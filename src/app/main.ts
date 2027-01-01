@@ -5,6 +5,7 @@ import { linkedStore } from './storage/work/link';
 import { recovery } from './storage/recovery';
 import { visitControls } from './visit';
 import { heard, noteFault } from '../core/workers/spawn';
+import { thisIsThePage } from '../core/workers/page-thread';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';
 import { read, type Moment } from '../universe/time/clock';
@@ -19,13 +20,13 @@ import { barePlace } from './place-reading';
 import { addressedVisit } from './flight/addressed-visit';
 import { installJobPort } from '../session/workers/job-port';
 
+thisIsThePage();
 installJobPort();
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
 const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', cause } as const));
 if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));
 const store = storage.ok ? storage.value : undefined;
-const build = recordBuild();
-if (build) keepWork(linkedStore(build));
+if (recordBuild()) keepWork(linkedStore());
 const linked = /^#(?:save|at)=/.test(location.hash) ? await import('../names/picture/doors/codec').then(({ readDoorLink }) => readDoorLink(location.hash)) : undefined;
 const door = linked?.ok ? linked.value.save : undefined;
 const startsOutside = !location.search && !door;
@@ -108,6 +109,7 @@ function launch(place: import('../session/workers/address').Destination, time: M
       else if (kept) status.value = kept;
       else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
     }, undefined, () => performance.now());
+    session.openPlace();
     await session.gpu.connect();
     if (door) {
       await session.whenOpened();

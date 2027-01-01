@@ -4,7 +4,7 @@ import { spawn } from '../../../core/workers/spawn';
 import { browserShelf } from '../memory/shelf';
 import type { PageWord, WorkPort, WorkState } from '../memory/port';
 
-type FrameMessage<Reading, Opening, WebOpening, Beside> = Reading | Beside | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
+type FrameMessage<Reading, Opening, WebOpening, Beside> = Reading | Beside | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { aside: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
 
 const isTransferablePort = (port: unknown): port is MessagePort =>
   typeof MessagePort !== 'undefined' ? port instanceof MessagePort : typeof (port as { close?: unknown } | undefined)?.close === 'function';
@@ -14,6 +14,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
   private statePort?: MessagePort;
   private receiver?: (message: FrameMessage<Reading, Opening, WebOpening, Beside>) => void;
   private refused?: string;
+  private early: FrameMessage<Reading, Opening, WebOpening, Beside>[] = [];
   private pending = false;
   private discard = false;
   chip?: ChipHand;
@@ -32,12 +33,13 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
       return;
     }
     if (this.receiver) this.receiver(message);
-    else if ('wake' in message && message.news) this.parts.learn(message.news);
+    else if ('wake' in message) { if (message.news) this.parts.learn(message.news); } else if (!('refused' in message) && !('reading' in message)) this.early.push(message);
   }
 
   attach(receiver: (message: FrameMessage<Reading, Opening, WebOpening, Beside>) => void) {
     this.receiver = receiver;
     if (this.refused) receiver({ refused: this.refused });
+    for (const message of this.early.splice(0)) receiver(message);
   }
 
   detach() {
@@ -54,6 +56,8 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
     if (!sent.ok) this.receive({ refused: 'Cannot change the worker state. ' + String(sent.error.cause) });
   }
 
+  ask(question: object) { return attempt(() => { this.worker.postMessage(question); }, cause => ({ kind: 'frame-copy', cause } as const)); }
+
   send(request: object, state?: WorkState) {
     const opened: MessagePort[] = [];
     const channel = () => {
@@ -65,7 +69,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
     const sent = attempt(() => {
       const saved = browserShelf();
       if (this.statePort || !saved && !state) { this.worker.postMessage(request); return; }
-      const states = channel(), work = saved && channel(), chips = this.chip && channel();
+      const states = channel(), work = saved && channel(), chips = channel();
       const link: WorkPort = { ...state && { workState: state }, ...states && { statePort: states.port2 }, ...work && { savedPort: work.port2 }, ...chips && { chipPort: chips.port2 } };
       if (chips) serveChip(chips.port1, () => this.chip);
       if (work) saved!.share(work.port1, shelfLost => { this.tell({ shelfLost }); });

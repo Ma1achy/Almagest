@@ -104,6 +104,8 @@ export interface WaterPlaceQuery {
   readonly localNorthOffsetM?: number;
   readonly bodyPositionM?: Vector3;
   readonly includeGroundWater?: boolean;
+  // source: OURS, land is laid down by the climate of its place, and neither by the wind and the tide of this hour nor by the storm behind its swell
+  readonly mean?: boolean;
 }
 
 export function waterPointFromWatcher(
@@ -226,6 +228,7 @@ function resolveWaterQuery(world: WatersWorld, query: WaterPlaceQuery): Result<R
     footprintM,
     subDepthM,
     includeGroundWater: query.includeGroundWater ?? true,
+    mean: !!query.mean,
   });
 }
 

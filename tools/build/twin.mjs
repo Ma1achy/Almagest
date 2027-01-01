@@ -49,6 +49,12 @@ export const TWINS = {
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
   },
+  'src/engine/run/level/share.twin.ts': {
+    from: 'src/engine/run/level/share.wgsl', functions: ['coarser_share'], emit: scalarLaw,
+  },
+  'src/engine/render/crowds/passing.twin.ts': {
+    from: 'src/engine/render/crowds/passing.wgsl', functions: ['passing_most', 'passing_step'],
+  },
   'src/engine/render/crowds/thin.twin.ts': {
     from: 'src/engine/render/crowds/thin.wgsl', functions: ['thinned'], emit: scalarLaw,
   },

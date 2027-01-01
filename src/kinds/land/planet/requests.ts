@@ -1,3 +1,4 @@
+import type { PageName } from './land/page/table';
 import type { Solved } from '../../../makers/land/terrain/landforms/store';
 import { latticePage } from '../../../core/random/lattice.twin';
 import { siteOf } from '../../../makers/land/planet-sites/site-place';
@@ -8,20 +9,29 @@ import type { Answer } from '../../../universe/address/faces';
 import { SHORT_MS } from '../../../engine/run/jobs/priority';
 import type { Jobs, Plan, Reason } from '../../../engine/run/jobs/queue';
 import { work } from '../../../engine/run/jobs/index';
+import { noteFault } from '../../../core/workers/spawn';
+import { chipSheetOf, chipSheets } from './land/page/chip';
 import { GROUND_MAP } from '../../../engine/run/fields/near';
 import type { StandJob } from './stand-job';
 import type { Stand } from '../../../makers/land/planet-sites/standing';
 import type { PageJob, pageOf } from './land/page/work';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import { inWorker } from '../../../makers/land/planet-sites/made';
+import type { ShoreJob } from './land/page/shore';
+import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
 import type { LifeJob } from './living/jobs';
 import type { Planet } from '../../../makers/land/planet-sites/living/record';
-import type { Globe } from '../../../makers/land/planet-sites/living/globe';
-import { held, hold, keyOf, mapNote, type MapNote } from '../../../makers/land/planet-sites/living/ground/relief';
+import type { Air, Charter, Globe } from '../../../makers/land/planet-sites/living/globe';
+import type { Crust } from '../../../makers/land/planet-sites/living/crust';
+import type { WorldClimate } from '../../../makers/land/climate';
+import { held, hold, mapNote, type MapNote } from '../../../makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../makers/land/planet-sites/living/globe';
 
-export type LifeAsk = Omit<LifeJob, 'id'>;
+export type LifeAsk = Omit<LifeJob, 'id'> & { readonly told?: Charter };
 type Surface = { land: Land; radiusM: number };
+export interface DryClimateAsk extends Surface { planet: Planet }
 export interface SolvedPlace { fields: readonly Solved[] }
+export interface FeetAsk extends Surface { names: readonly PageName[]; preview?: Charter; plain?: true }
 export const SOLVED_PLACE = 'solved place';
 export interface Climate { globe: Globe; weather: Uint8Array<ArrayBuffer> }
 const surfaceKey = ({ land, radiusM }: Surface) => JSON.stringify([land, radiusM]);
@@ -40,21 +50,28 @@ function columnKey({ pages, planet, radiusM }: LifeAsk) {
   const { at, cells, finest, side, way } = pages!;
   return JSON.stringify([planet, radiusM, finest, side, way, cells.map(({ page, step }) => [page, step, at[page]])]);
 }
-const stageKey = ({ preview, ...job }: PageJob) => JSON.stringify([preview && ('h' in preview ? 'form' : 'season'), job]);
+const stageKey = ({ preview, chip, ...job }: PageJob) => JSON.stringify([preview ? preview.air ? 'climate' : 'form' : false, job]);
 const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 
 // source: tools/perf/arrivals.test.ts, land/store.ts for geology, maps/ground.ts and living/clouds.ts
 export const planetPlan = { id: 'planet', jobs: {
   held: { estimateMs: 0 },
-  // source: seed 1 A1, 36 ms for the 4 by 8 crust and 9 ms for the six faces, 283 ms for the cold seasonal solve.
-  // source: the arrival at the meadow in the twin (31 December 2026), ms of the longest way behind each: the season and the first pages, the true pages, the air's own light and its dress
-  form: { estimateMs: 45, opens: 2100, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
+  // source: ESTIMATE, six faces of a designed place on its own grid
+  form: { estimateMs: 45, opens: 1000, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
   // source: dunes-transverse-air, 50 s in Node on a loaded Mac for 800 steps of wind and sand; slide-earth 26 s.
   solve: { estimateMs: 50000, hungMs: 600000, keep: 'solved-1', key: ({ land }: Surface) => siteOf(land.made)!.site },
-  season: { estimateMs: 283, opens: 300, keep: 'first-season-1', remember: true, key: surfaceKey },
+  // source: worlds of seeds 1, 16 and 22 in Node on a loaded Mac, 950 to 1400 ms with moving plates
+  charter: { estimateMs: 1100, opens: 4800, key: fixed, keep: 'charter-6', remember: true },
+  // source: worlds of seeds 1, 52 and 58 in Node on a loaded Mac, 1400 to 2900 ms of processor time
+  climate: { estimateMs: 1900, opens: 2900, key: fixed, keep: 'climate-1', remember: true },
+  // source: a visit to the meadow of a design in the twin, 321 ms for the crust and 219 ms for the climate of a world without a globe
+  crust: { estimateMs: 320, key: fixed, keep: 'crust-1', remember: true },
+  'dry-climate': { estimateMs: 220, key: ({ planet, ...ground }: DryClimateAsk) => JSON.stringify([surfaceKey(ground), planet]), keep: 'dry-climate-1', remember: true },
+  // source: the 6 widest pages and some 20 that lead down to one place, 3 to 5 ms each in Node
+  feet: { estimateMs: 90, opens: 1000, keep: 'feet-1', remember: true, key: ({ preview, ...ask }: FeetAsk) => JSON.stringify([preview ? preview.air ? 'climate' : 'form' : false, ask]) },
   preview: { sector, shared: 'preview', estimateMs: 2, remember: true, sliceMs: () => SHORT_MS, key: stageKey },
   // source: seed 1 A1 in Node, .5 to .9 s for each hand's own opening once the star and the map are known, then 2 to 290 ms a page and 60 to 750 ms with its heights and soils.
-  district: { estimateMs: 150, keep: 'district-1', remember: true, sector },
+  district: { estimateMs: 150, keep: 'district-2', remember: true, sector, world: ({ district }: PageJob) => district },
   page: { estimateMs: 50, keep: 'page-1', remember: true },
   patch: { estimateMs: 2, remember: true, sector, openingMs, alone: regionOwner,
     // source: seed 1 A1 twin, 0.9 to 4.1 ms per open planet patch, including every row.
@@ -63,15 +80,17 @@ export const planetPlan = { id: 'planet', jobs: {
   // each slice waits for the frame worker; and longer than SHORT_MS, for shorter work has one hand alone while tiles of the far web wait.
   relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, key: stageKey },
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
-  // source: seed 1 A1, twin 3713 ms for the climate and globe.
-  globe: { estimateMs: 3700, opens: 2000, key: fixed, keep: 'globe-1', remember: true },
-  weather: { estimateMs: 80, opens: 2000, keep: 'weather-1', key: fixed, remember: true },
-  pages: { estimateMs: 250, keep: 'pages-1', remember: true, key: columnKey },
+  // source: the same worlds, 590 to 860 ms once their charter and climate are told, and the weather
+  globe: { estimateMs: 900, opens: 2000, key: fixed, keep: 'globe-5', remember: true },
+  weather: { estimateMs: 80, opens: 2000, keep: 'weather-2', key: fixed, remember: true },
+  pages: { estimateMs: 250, keep: 'pages-6', remember: true, key: columnKey },
   sea: { estimateMs: 75, keep: 'sea-1', alone: water, remember: true },
   lumps: { estimateMs: 1500, remember: true, keep: 'billows-1' },
   sheet: { estimateMs: 1500, keep: 'sheet-1', alone: water, remember: true },
   light: { estimateMs: 75, alone: water },
   river: { estimateMs: 1000 },
+  // source: seed 1 A3 in Node on a loaded Mac, 1.3 s for the ground of a square of 400 m and its waves.
+  shore: { estimateMs: 1300, keep: 'shore-1', alone: water, remember: true },
   ground: { estimateMs: 1000, keep: 'ground-1', openingMs, alone: regionOwner, remember: true },
   marks: { estimateMs: 1000, keep: 'marks-1', openingMs, alone: regionOwner, remember: true },
   stand: { estimateMs: 1000, openingMs, alone: regionOwner },
@@ -90,6 +109,18 @@ export function holdClimate(planet: Planet, radiusM: number, { globe, weather }:
   hold(keyOf(planet, radiusM), globe);
 }
 
+export const charterOf = (jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number) =>
+  jobs.request<Charter>(planetPlan, 'charter', { planet, radiusM }, reason, signal, errorPx);
+
+export const crustAsked = (jobs: Jobs, planet: Planet, radiusM: number, reason: Reason) =>
+  jobs.request<Crust>(planetPlan, 'crust', { planet, radiusM }, reason);
+export const dryClimateOf = (jobs: Jobs, ask: DryClimateAsk, reason: Reason) => jobs.request<WorldClimate>(planetPlan, 'dry-climate', ask, reason);
+
+export async function charterWithClimate(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number, known?: Charter): Promise<Charter & { readonly air: Air }> {
+  const told = known ?? await charterOf(jobs, planet, radiusM, reason, signal, errorPx);
+  return { ...told, air: told.air ?? await jobs.request<Air>(planetPlan, 'climate', { planet, radiusM, told }, reason, signal, errorPx) };
+}
+
 export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number): Promise<Climate> {
   const job = { planet, radiusM };
   const ready = jobs.peek<Climate>(planetPlan, 'globe', job);
@@ -103,7 +134,7 @@ export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, rea
     }
     return { globe: have, weather };
   }
-  const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', job, reason, signal, errorPx);
+  const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', { ...job, told: await charterWithClimate(jobs, planet, radiusM, reason, signal, errorPx) }, reason, signal, errorPx);
   if (reason === 'screen' || reason === 'standing' || reason === 'sheet') holdClimate(planet, radiusM, made);
   else maps.set(made.globe, made.weather);
   return made;
@@ -125,7 +156,17 @@ export function askLife<T>(jobs: Jobs, job: LifeAsk, reason: Reason, signal?: Ab
 
 export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: () => number) {
   if (job.district) return jobs.request<Answer<ReturnType<typeof pageOf>>>(planetPlan, 'district', job, reason, signal, errorPx);
+  const ask = chipSheetOf(job);
+  if (ask) return jobs.request<Awaited<ReturnType<typeof chipSheets.run>>>(chipSheets, 'sheet', ask, reason, signal, errorPx).then(async made => {
+    if (!made.ok) noteFault('A sheet of ground came from its maker and not from the chip.', made.error.why);
+    return succeeded(await jobs.request<ReturnType<typeof pageOf>>(planetPlan, 'relief', made.ok ? { ...job, chip: made.value.texels } : job, reason, signal, errorPx));
+  });
   return jobs.request<ReturnType<typeof pageOf>>(planetPlan, job.relief ? 'relief' : job.preview ? 'preview' : job.side ? 'patch' : inWorker(job.land) ? 'deep' : 'page', job, reason, signal, errorPx).then(succeeded);
+}
+
+export function askShore(jobs: Jobs, job: ShoreJob): Promise<ShoreMap> {
+  tellMap(jobs, mapNote(job.land, job.radiusM));
+  return jobs.request(planetPlan, 'shore', job, 'standing');
 }
 
 export function stands(job: StandJob): Promise<Stand[]> {

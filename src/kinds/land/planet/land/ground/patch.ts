@@ -1,3 +1,4 @@
+import type { Sheet as GroundSheet } from '../../../../../engine/render/ground/relief';
 import { paintedSoilIndex } from '../page/samples';
 import { formingReading, livingReading } from '../../../../../makers/land/planet-sites/land/ground/readings';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
@@ -14,8 +15,9 @@ import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, volcanicHeatAt } fr
 import type { PageJob } from '../page/work';
 
 export interface Patch {
+  sheet?: GroundSheet;
   relief?: Float32Array;
-  stage?: 'form' | 'climate' | 'coarse';
+  stage?: 'form' | 'climate' | 'coarse' | 'plain';
   missing?: string;
   painted?: true;
   heightM: Float64Array;
@@ -142,7 +144,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     lowM = Math.min(lowM, h);
     highM = Math.max(highM, h);
     if (w.forming) {
-      formingReading(w.forming, up, soil.share);
+      formingReading(w.forming, up, page, 4, texel, soil);
       shares.set(soil.share, n * names.length);
       continue;
     }
@@ -199,9 +201,8 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     }
   }
 
-  if (w.forming) return { stage: 'form', heightM, lowM, highM, names, shares, waters };
+  if (w.forming) return { stage: w.forming.globe.air ? 'climate' : 'form', heightM, lowM, highM, names, shares, waters };
   return {
-    ...globe?.climateSide && { stage: 'climate' as const },
     heightM, lowM, highM, names, shares, waters, slope, warmthK, rainMYear,
     craterAge, plate, ...(crust ? { plateCount } : {}),
     plateSpeedMmYr, plateVelMmYr, floorAgeMyr, volcanicHeatWm2,

@@ -2,11 +2,12 @@ import { latticePage } from '../../../../../core/random/lattice.twin';
 import { broken } from '../../../../../core/result';
 import { DEEPEST } from '../../../../../core/math/geometry/cube';
 import { PAGE_TABLE_ENTRIES, PAGE_TABLE_PROBES, pageNameWord, type PageSlotName } from '../../../../../engine/render/ground/bounds';
+import { ARRIVES_S } from '../../../../../engine/run/level/passing';
 
 export type PageName = PageSlotName;
 export const BALLS = 256;
 export const ENTRIES = PAGE_TABLE_ENTRIES;
-export const PROBES = PAGE_TABLE_PROBES, FADE = 0.4;
+export const PROBES = PAGE_TABLE_PROBES, FADE = ARRIVES_S;
 const NONE = -1;
 
 export const nameWord = pageNameWord;

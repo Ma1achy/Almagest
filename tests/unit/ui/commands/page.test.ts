@@ -44,6 +44,8 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   selectView(session, 'bare');
   const { BareSteer } = await import('../../../../src/app/flight/steer');
   const steer = new BareSteer(session);
+  // source: on a busy Mac the code of a visit took 64 and 90 s to come through the test's own compiler, longer than a click may wait
+  await import('../../../../src/session/flight/travel');
   const DT = 1 / 120;
   const hands = (move: Partial<Move>, seconds: number) => { for (let i = 0; i < seconds / DT; i++) steer.step({ ...STILL, ...move }, DT); session.markDirty(); };
   async function whileTurning<T>(work: Promise<T>): Promise<T> {
@@ -99,6 +101,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   expect(steer.flying).toBe(true);
   hands({}, 17);
   expect(steer.flying).toBe(false);
+  for (const until = performance.now() + 120000; !trip.land && performance.now() < until;) await page.turn();
   expect(steer.land()).toBe(true);
   hands({}, 17);
   const solid = () => trip.flightFrames().solid!.find(s => s.frame.id.endsWith('/' + trip.target))!;

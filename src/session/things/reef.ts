@@ -2,12 +2,15 @@ import { standing, inFrame } from '../../core/physics/frames/stand';
 import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import { dot, len, scale, sub, type Vector3 } from '../../core/math/vec';
 import { inCell as seedInCell } from '../../core/random/chain';
-import { attemptAsync, succeeded } from '../../core/result';
+import { attemptAsync } from '../../core/result';
+import { BoundedMap } from '../../core/memory/cache';
+import { landDate } from '../deep-field/dated-surface';
+import { wetPlaces, wetSoon } from '../waters/ahead-jobs';
 import { heard } from '../../core/workers/spawn';
 import type { OpenWorld, WorldHost } from '../../engine/render/level/open-world';
 import type { Cell, Extent, WorldLevel } from '../../engine/render/level/world';
 import { GROUND_SIDE } from '../../engine/render/debug-picture/surface/sphere';
-import { work } from '../../engine/run/jobs';
+import { hasWorkers, work } from '../../engine/run/jobs';
 import { jobKey } from '../../engine/run/jobs/queue';
 import { ItemIndex } from '../../engine/run/things/items';
 import type { Cell as Site } from '../../engine/run/things/kind';
@@ -59,19 +62,6 @@ function siteOf({ tile: { face, i, j }, pointsM, radiusM }: GroundSamples, node:
   return { ground, at, floorM: len(pointsM[node]!), ...cellMiddle({ frame: '', level, at }, radiusM) };
 }
 
-function wetNodes(page: GroundSamples, waters: Waters, level: number): Answer<readonly number[]> {
-  const wet: number[] = [];
-  for (let x = 0; x < GROUND_SIDE; x++) for (let y = 0; y < GROUND_SIDE; y++) {
-    const node = y * (GROUND_SIDE + 1) + x;
-    const { dir, reachM } = siteOf(page, node, level);
-    const water = waters.at({ direction: [...dir], cellM: reachM });
-    if (!water.ok) return water;
-    const { surfacePresent, bodyKind } = water.value;
-    if (surfacePresent && (bodyKind === 'sea' || bodyKind === 'pool')) wet.push(node);
-  }
-  return succeeded(wet);
-}
-
 // source: ESTIMATE, the farthest colony of any reef view of scenes.ts
 const GARDEN_REACH_M = 45;
 function gardenOf(galaxy: string, body: string) {
@@ -83,7 +73,7 @@ export function reefWorld(host: WorldHost): OpenWorld {
   const opening = new Set<string>();
   const wake = () => host.wake();
   const seas = new Readings<Waters>({ face: 'waters', lasts: SEA_LASTS, wake, read: (asked, watch) => readFace(host.take('waters'), asked, watch) });
-  const beds = new WeakMap<Waters, WeakMap<GroundSamples, Answer<readonly number[]>>>();
+  const beds = new BoundedMap<string, Answer<readonly number[]> | 'asked'>(2048);
   const planted = new Set<string>();
   const growing = new Map<string, Growth>();
   function grow(request: ReefRequest) {
@@ -144,10 +134,15 @@ export function reefWorld(host: WorldHost): OpenWorld {
         if (sea.error.kind !== 'nothing-there') faults.add(asked.address + ' ' + sayFault(sea.error));
         return;
       }
-      let known = beds.get(sea.value);
-      if (!known) beds.set(sea.value, known = new WeakMap());
-      let bed = known.get(page);
-      if (!bed) known.set(page, bed = wetNodes(page, sea.value, siteLevel));
+      const { face, i, j } = page.tile, key = [parent.pictureKey, landDate(eye.time)].join(' '), place = { face, i, j, level: siteLevel, radiusM: page.radiusM };
+      if (!hasWorkers() && !beds.get(key)) beds.set(key, wetPlaces(sea.value, place));
+      const bed = beds.get(key);
+      if (!bed) {
+        beds.set(key, 'asked');
+        const water = { universe: { seed: host.seed, how: host.how }, address: asked.address, ticks: String(landDate(asked.moment)) };
+        heard(wetSoon({ sea: water, ...place }).then(found => { beds.set(key, found); host.wake(); }), 'The wet places of ' + parent.pictureKey);
+      }
+      if (!bed || bed === 'asked') { opening.add(asked.address); return; }
       if (!bed.ok) { faults.add(parent.pictureKey + ' ' + sayFault(bed.error)); return; }
       const frame = parent.frame;
       const eyeM = scale(convert(eye.at, frame).offset, frame.unitPc * 1000 / PC_PER_KM);

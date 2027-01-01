@@ -1,3 +1,4 @@
+import { dearly } from '../../core/tape/dear';
 import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
 import { solarLuminosityW } from '../../core/physics/constants';
 // source: cloud/planet-discs-3 (system.py) and cloud/many-suns (orbit.rs)
@@ -201,6 +202,10 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, dis
 export const keptAs = (s: Spec) => variableSystem(s) ? '' : JSON.stringify([s.seed, s.mass, s.age, s.metals, s.stars ?? null, s.light ?? null]);
 export const makeSystem = (spec: Spec): StarSystem => formSystem(spec);
 export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
+  return dearly('births of a system', [spec.seed, spec.mass, spec.age, spec.metals].join('/'), () => formed(spec, birth));
+}
+
+function formed(spec: Spec, birth?: SystemBirth): StarSystem {
   if (spec.fed) return holeSystem(spec);
   if (spec.birth) return youngSystem(spec);
   if (spec.compact) return isPair(spec.compact) ? pairSystem(spec) : isGassy(spec.compact) ? gassySystem(spec) : isSun(spec.compact) ? sunSystem(spec) : compactSystem(spec);

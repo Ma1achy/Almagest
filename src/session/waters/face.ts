@@ -1,5 +1,9 @@
 import { globeSoon } from '../deep-field/globe';
-import { failed, succeeded } from '../../core/result';
+import { attemptAsync, failed, succeeded } from '../../core/result';
+import { existingWork } from '../../engine/run/jobs/index';
+import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
+import { SHORE_HALF_M, shoreProbes } from '../../makers/land/waters/shore/frame';
+import { shoreSea } from '../../makers/land/waters/shore/sea';
 import { watersWorldOf } from '../../kinds/land/planet/living/sea/waters-of';
 import { channelAt } from '../../makers/land/waters/channel/reading';
 import { liquidDensityKgM3 } from '../../makers/land/waters/liquids';
@@ -7,7 +11,8 @@ import { openWaters, type WaterReading, type WatersFace, type WatersFault } from
 import type { RainForRunoff } from '../../makers/land/waters/rivers/runoff';
 import { sayWatersFault } from '../../makers/land/waters/verb';
 import { swellTracks } from './storms';
-import type { Answer, AnswerFault, Faces, PlaceAsked, Spot, Take } from '../../universe/address/faces';
+import { tracksSoon } from './ahead-jobs';
+import type { Answer, AnswerFault, Faces, PlaceAsked, Spot, Take, UniverseAsked } from '../../universe/address/faces';
 import { YEAR_S } from '../../universe/time/clock';
 import { wet } from '../../makers/land/planet-sites/wet';
 import { waterAccess, waterSupply, type WaterSupply } from './supply';
@@ -17,11 +22,16 @@ export const watersFault = (fault: WatersFault): AnswerFault => fault.kind === '
 
 const rainMmHToMetresPerYear = (rainMmH: number): number => rainMmH * YEAR_S / (3600 * 1000);
 
+// source: OURS, a shore is solved anew when its tide has moved by a tenth of a metre
+const LEVELS = 10;
+
 interface DatedWaters extends WatersFace {
+  swellsSoon?(): Promise<void>;
   readonly hasRainCycle: boolean;
+  readonly land: Land;
 }
 
-export async function watersAtDate(take: Take, asked: PlaceAsked): Promise<Answer<DatedWaters>> {
+export async function watersAtDate(take: Take, asked: PlaceAsked, universe?: UniverseAsked): Promise<Answer<DatedWaters>> {
   const planets = await take('planet');
   if (!planets.ok) return planets;
   const found = await planets.value.of(asked);
@@ -47,9 +57,11 @@ export async function watersAtDate(take: Take, asked: PlaceAsked): Promise<Answe
   const globe = held.value;
   const world = watersWorldOf({ planet, globe, radiusM, system, bodyId: body.id });
   const rainAt = air?.rainAt;
+  let tracks: ReturnType<typeof swellTracks> | undefined;
+  const swellsSoon = universe && (async () => { tracks ??= await tracksSoon(universe, asked); });
   const opened = openWaters({
     ...world,
-    stormTracks: () => swellTracks(air, asked.moment),
+    stormTracks: () => tracks ?? swellTracks(air, asked.moment),
     ...(rainAt && {
       rainForRunoff: (cellM): RainForRunoff => (direction, moment): Answer<{ readonly rainToNormal: number }> => {
         const rain = rainAt({ direction, cellM }, moment);
@@ -78,7 +90,7 @@ export async function watersAtDate(take: Take, asked: PlaceAsked): Promise<Answe
       });
     },
   });
-  return opened.ok ? succeeded({ ...opened.value, hasRainCycle: wet(planet) }) : failed(watersFault(opened.error));
+  return opened.ok ? succeeded({ ...opened.value, ...swellsSoon && { swellsSoon }, hasRainCycle: wet(planet), land: surface.land }) : failed(watersFault(opened.error));
 }
 
 async function weatherAtDate(take: Take, asked: PlaceAsked) {
@@ -86,16 +98,17 @@ async function weatherAtDate(take: Take, asked: PlaceAsked) {
   return weather.ok ? weather.value.of(asked) : weather;
 }
 
-export function watersFrom(take: Take): Faces['waters'] {
+export function watersFrom(take: Take, universe?: UniverseAsked): Faces['waters'] {
   return { of: async asked => {
-    const waters = await watersAtDate(take, asked);
+    const waters = await watersAtDate(take, asked, universe);
     if (!waters.ok) return waters;
-    const at = ({ direction, cellM, heightM = 0 }: Spot): Answer<WaterReading> => {
-      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: Math.max(0, -heightM) }, asked.moment);
+    const { swellsSoon } = waters.value;
+    const at = ({ direction, cellM, heightM = 0, mean }: Spot & { readonly mean?: boolean }): Answer<WaterReading> => {
+      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: Math.max(0, -heightM), mean }, asked.moment);
       return sample.ok ? sample : failed(watersFault(sample.error));
     };
     return succeeded({
-      at,
+      at, ...swellsSoon && { swellsSoon },
       accessAt(spot) {
         const sample = at(spot);
         return sample.ok ? succeeded(waterAccess(sample.value, asked.moment)) : sample;
@@ -119,6 +132,15 @@ export function watersFrom(take: Take): Faces['waters'] {
           liquidDensityKgM3: liquidDensityKgM3(liquidRecord, warmthK, saltGKg, world.pressurePa),
         });
         return found ? succeeded(found) : failed({ kind: 'nothing-there', address: asked.address, what: 'river near this place' });
+      },
+      async shoreAt(tile) {
+        const { land, world: { radiusM } } = waters.value, probed = shoreProbes(tile, radiusM).map(direction => at({ direction, cellM: SHORE_HALF_M }));
+        const seas = probed.flatMap(sample => sample.ok && sample.value.surfacePresent ? sample.value : []);
+        const sea = shoreSea(seas.reduce<WaterReading | undefined>((a, b) => a && a.wave.significantHeightM >= b.wave.significantHeightM ? a : b, undefined)?.wave), jobs = existingWork();
+        if (!sea || !jobs) return succeeded(undefined);
+        const levelM = Math.round(LEVELS * seas[0]!.stillLevelM) / LEVELS;
+        const { askShore } = await import('../../kinds/land/planet/requests');
+        return attemptAsync(() => askShore(jobs, { land, radiusM, tile, levelM, sea }), why => ({ kind: 'not-loaded', face: 'waters', why: String(why) } as const));
       },
       runoffAt({ direction, cellM }) {
         const sample = waters.value.runoff({ dir: direction, footprintM: cellM }, asked.moment);

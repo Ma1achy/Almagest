@@ -12,6 +12,7 @@ import { facesFor } from '../../../../../src/session/plug/faces';
 import { viewNamed, plugFaults } from '../../../../../src/session/plug/register';
 import { NONE } from '../../../../../src/universe/common';
 
+const GALAXIES = ['10/2/3/4/0', '10/2/3/5/0'];
 it('hangs fronts under every open galaxy, only marks resolved sources and hears edits', async () => {
   const asked: string[] = [];
   const listeners = new Set<(keys: readonly string[]) => void>();
@@ -47,11 +48,11 @@ it('hangs fronts under every open galaxy, only marks resolved sources and hears 
   };
   expect(open('')).toEqual({});
   expect(asked).toEqual([]);
-  const homes = ['a', 'b'].map(address => ({ address, galaxy: { address, frame, radiusM: 10 }, radiusM: 10, distanceM: 1, camera }));
+  const homes = GALAXIES.map(address => ({ address, galaxy: { address, frame, radiusM: 10 }, radiusM: 10, distanceM: 1, camera }));
   const levels = open('interstellar/fronts');
   const level = levels.interstellar!, fronts = levels['interstellar/fronts']!;
   for (const home of homes) expect([...level.here(home, eye)]).toEqual([]);
-  expect(world.late).toEqual(['a', 'b']);
+  expect(world.late).toEqual(GALAXIES);
   await ready;
   const scene = new FlatScene();
   scene.owners = new Map();
@@ -67,12 +68,12 @@ it('hangs fronts under every open galaxy, only marks resolved sources and hears 
     fronts.flat(region!, eye, scene, 1, 0);
     expect(world.about!(home.address + '>1/0/0/0/1')).toMatchObject({ massSun: 25 });
   }
-  expect(scene.owners.get(scene.marks)).toEqual(['a>1/0/0/0/1', 'b>1/0/0/0/1']);
-  expect(scene.owners.get(scene.lines)?.[0]).toBe('a>1/0/0/0/1>hii-region');
+  expect(scene.owners.get(scene.marks)).toEqual(GALAXIES.map(address => address + '>1/0/0/0/1'));
+  expect(scene.owners.get(scene.lines)?.[0]).toBe(GALAXIES[0] + '>1/0/0/0/1>hii-region');
   expect(scene.by).toBe('');
   expect(scene.marks.count).toBe(2);
   expect(scene.lines.count).toBe(16);
-  for (const hear of listeners) hear(['a>1/0/0/0/1']);
+  for (const hear of listeners) hear([GALAXIES[0] + '>1/0/0/0/1']);
   expect(listeners.size).toBe(1);
   expect(world.late).toEqual([]);
   open('');

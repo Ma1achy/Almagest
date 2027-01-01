@@ -15,9 +15,10 @@ export const haloSoftEmissivity = () =>
 // source: Free-free continuum on H and He, lineDeficit compares with AtomDB in the 0.5–2 keV band.
 export const hotGasContinuum = (nu: number, T: number) =>
   freeFreeEmissivity(nu, T, 1) + 0.0977 * freeFreeEmissivity(nu, T, 2);
+let deficit: number | undefined;
 export function lineDeficit() {
   const a = 500 * EV / H, b = 2000 * EV / H;
-  return haloSoftEmissivity() / integrateLog((nu) => hotGasContinuum(nu, HALO_GAS.T), a, b);
+  return deficit ??= haloSoftEmissivity() / integrateLog((nu) => hotGasContinuum(nu, HALO_GAS.T), a, b);
 }
 
 /**

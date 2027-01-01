@@ -1,4 +1,5 @@
 import { len } from '../../../../../core/math/vec';
+import { heard } from '../../../../../core/workers/spawn';
 import { convert } from '../../../../../core/physics/frames/coordinates';
 import { attemptAsync, succeeded } from '../../../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../../../engine/render/level/open-world';
@@ -14,6 +15,7 @@ import { sayFault, type Answer, type AnswerFault } from '../../../../../universe
 import { placeKey, touches } from '../../../../../universe/address/place-key';
 import { DatedReading } from '../../../../../universe/address/readings';
 import { cloudsOfGiantShow } from '../../giants/globe/near';
+import type { AirKept, AirOptics } from '../../../../../universe/systems/air/gives';
 import { airJobs, airSpot, makeAir, type AirRequest, type SolvedAir } from './jobs';
 
 // source: OURS, an air is solved in some fifteen seconds, and in one minute the Sun goes a quarter of a degree over it
@@ -51,7 +53,15 @@ export function airWorld(host: WorldHost): OpenWorld {
     entry.reading.clear();
   }
 
-  async function solve({ address, abort }: PendingAir, request: AirRequest, radiusPx: number): Promise<Answer<AirOverSpot>> {
+  function standFirst(entry: PendingAir, request: AirRequest, radiusPx: number) {
+    const { signal } = entry.abort;
+    heard(work().request<Answer<SolvedAir | undefined>>(airJobs, 'first', { ...request, first: true }, 'screen', signal, () => radiusPx).then(made => {
+      if (made.ok && !entry.reading.answer && !signal.aborted) stand(entry, succeeded({ solved: made.value, up: request.spot.direction }));
+    }), 'The first air at ' + entry.address);
+  }
+
+  async function solve(entry: PendingAir, request: AirRequest, radiusPx: number): Promise<Answer<AirOverSpot>> {
+    const { address, abort } = entry;
     const made = await attemptAsync(async (): Promise<Answer<SolvedAir | undefined>> => {
       const face = await host.take('air');
       if (!face.ok) return face;
@@ -63,7 +73,22 @@ export function airWorld(host: WorldHost): OpenWorld {
       });
       watched = true;
       if (!hasWorkers()) return makeAir(request, host.take);
-      return work().request<Answer<SolvedAir | undefined>>(airJobs, 'solve', request, 'screen', abort.signal, () => radiusPx);
+      const ask = <T>(job: keyof typeof airJobs.jobs, data: object) => work().request<Answer<T>>(airJobs, job, data, 'screen', abort.signal, () => radiusPx);
+      const optics = await ask<AirOptics | undefined>('optics', request);
+      if (!optics.ok) return optics;
+      if (!optics.value) return ask<SolvedAir | undefined>('solve', request);
+      if (!entry.column) standFirst(entry, request, radiusPx);
+      const { solves, drop, rain } = optics.value;
+      const [dropLight, rainLight, ...solved] = await Promise.all([ask<Float32Array>('phase', drop), rain && ask<Float32Array>('phase', rain),
+        ...solves.map(({ ask: { profile, radiusRad } }) => ask<Float32Array>('keep', { profile, radiusRad }))]);
+      if (!dropLight.ok) return dropLight;
+      if (rainLight && !rainLight.ok) return rainLight;
+      const words: { words: Float32Array; share: number }[] = [];
+      for (const [i, one] of solved.entries()) {
+        if (!one.ok) return one;
+        words.push({ words: one.value, share: solves[i]!.share });
+      }
+      return ask<SolvedAir | undefined>('solve', { ...request, kept: { solved: words, drop: dropLight.value, ...rainLight && { rain: rainLight.value } } satisfies AirKept });
     }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'air', why: address + ' ' + String(why) }));
     const solved = made.ok ? made.value : made;
     return solved.ok ? succeeded({ solved: solved.value, up: request.spot.direction }) : solved;
@@ -126,8 +151,8 @@ export function airWorld(host: WorldHost): OpenWorld {
         flat({ body, entry }, _eye, out) {
           const { own } = body;
           const { answer } = entry.reading;
-          if (!own || !answer) return;
-          if (!answer.ok) {
+          if (!own) return;
+          if (answer && !answer.ok) {
             const fault = answer.error;
             if (fault.kind !== 'nothing-there' || fault.what !== 'a world for air') tell(sayFault(fault));
             return;

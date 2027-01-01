@@ -8,7 +8,7 @@ it('keeps the frame worker across device loss, discards the old reply and asks f
   const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: (_event: unknown) => {} };
   const parts = { font: {}, worker: vi.fn(() => worker), learn: vi.fn() };
   const open = () => {
-    const host = { see: () => false, aim: () => {}, picture: { needs: () => false }, view: { nowS: 0 }, light: { observe: () => false } };
+    const host = { see: () => false, aim: () => {}, picture: { needs: () => false, laidRows: () => 0 }, view: { nowS: 0 }, light: { observe: () => false } };
     return new BareRenderer(host as never, {} as never, parts as never, {} as never);
   };
   const scene = universeFrame(), visit = { camera: defaultCamera(), debug: DEBUG, address: scene.id,
@@ -40,8 +40,10 @@ it('carries hidden state on the first message before the worker can dispatch gue
   const [request, transfer] = worker.postMessage.mock.calls[0]!;
   try {
     expect(request.workState).toBe('hidden');
-    expect(transfer).toEqual([request.statePort]);
-  } finally { request.statePort.close(); link.close(); }
+    expect(transfer).toHaveLength(2);
+    expect(transfer[0]).toBe(request.statePort);
+    expect(transfer[1]).toBe(request.chipPort);
+  } finally { request.statePort.close(); request.chipPort.close(); link.close(); }
 });
 
 it('reports a failed request copy and leaves no frame to drain', async () => {
@@ -71,4 +73,19 @@ it('sends workState without crashing when MessageChannel returns non-transferabl
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('keeps the opening of a place that comes before there is a picture to hear it', async () => {
+  const { FrameWorker } = await import('../../../../../src/engine/run/jobs/frame');
+  const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: (_: { data: unknown }) => {} }, learn = vi.fn(), heard: unknown[] = [];
+  const link = new FrameWorker<{ reading: unknown; coarse: boolean }, string>({ worker: () => worker, learn } as never);
+  worker.onmessage({ data: { wake: true, news: 'stars' } });
+  worker.onmessage({ data: { opened: 'home' } });
+  link.attach(message => { heard.push(message); });
+  expect(learn).toHaveBeenCalledExactlyOnceWith('stars');
+  expect(heard).toEqual([{ opened: 'home' }]);
+  link.detach();
+  link.attach(message => { heard.push(message); });
+  expect(heard).toHaveLength(1);
+  link.close();
 });

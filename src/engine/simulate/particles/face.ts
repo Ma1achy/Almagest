@@ -74,6 +74,7 @@ export function particlesFrom(take: Take, seed: number): Faces['particles'] {
     const weather = await atPlace(take, 'weather', asked);
     if (!weather.ok && !(weather.error.kind === 'nothing-there' && weather.error.what === 'an atmosphere')) return weather;
     const waters = weather.ok ? await atPlace(take, 'waters', asked) : undefined;
+    if (waters?.ok) await waters.value.swellsSoon?.();
     const crust = await atPlace(take, 'crust', asked);
     const recipe = crust.ok ? crust.value.surface : undefined;
     return sampled((spot: ParticleSpot, reachM: number, strike?: Strike): Answer<ParticleReading> => {

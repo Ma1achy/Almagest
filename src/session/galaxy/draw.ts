@@ -1,7 +1,7 @@
 import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer } from '../workers/catalogue-plan';
 import type { StarQuestion } from '../../search/distance/addressed';
 import { catalogueKey } from '../../universe/catalogue/key';
-import { attempt, attemptAsync, failed, succeeded } from '../../core/result';
+import { attempt, attemptAsync, failed, succeeded, unhandled } from '../../core/result';
 import { galaxyJobs, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import type { Reason } from '../../engine/run/jobs/priority';
@@ -10,6 +10,11 @@ import { catalogueAddress } from '../../universe/catalogue/address';
 import { type Sky, keyOf } from '../../universe/catalogue';
 import { drawnSeed } from '../../universe/address';
 import type { Planet } from '../../makers/land/planet-sites/living/record';
+import type { Charter } from '../../makers/land/planet-sites/living/globe';
+import type { Crust } from '../../makers/land/planet-sites/living/crust';
+import type { WorldClimate } from '../../makers/land/climate';
+import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
+import type { Climate } from '../../kinds/land/planet/requests';
 import type { Answer } from '../../universe/address/faces';
 import type { GalaxyRecord } from '../../universe/interface';
 import { galaxyScene } from './scene';
@@ -17,7 +22,9 @@ import { galaxyScene } from './scene';
 export interface DrawRequest { address: string; etaMpc: number }
 export interface GalaxyDraw extends StellarDraw { record: GalaxyRecord }
 export interface WorldRequest { planet: Planet; radiusM: number }
-export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { world: WorldRequest }; port: MessagePort }
+export interface WorldParts { globe: Climate; charter: Charter; crust: Crust; 'dry-climate': WorldClimate }
+export type WorldPart = { [P in keyof WorldParts]: { part: P } }[keyof WorldParts] & WorldRequest & { land?: Land };
+export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { world: WorldPart }; port: MessagePort }
 const unavailable = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
 
 export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: DrawRequest): Promise<Answer<GalaxyDraw>> {
@@ -53,8 +60,17 @@ export async function sendDraw(catalogue: CatalogueAsk, jobs: Jobs, { draw, port
   port.close();
 }
 
-async function sendWorld(jobs: Jobs, { planet, radiusM }: WorldRequest) {
-  return attemptAsync(async () => (await import('../../kinds/land/planet/requests')).climateOf(jobs, planet, radiusM, 'screen'),
+async function sendWorld(jobs: Jobs, { part, planet, radiusM, land }: WorldPart) {
+  return attemptAsync(async () => {
+    const { charterOf, climateOf, crustAsked, dryClimateOf } = await import('../../kinds/land/planet/requests');
+    switch (part) {
+      case 'charter': return charterOf(jobs, planet, radiusM, 'screen');
+      case 'crust': return crustAsked(jobs, planet, radiusM, 'screen');
+      case 'dry-climate': return dryClimateOf(jobs, { land: land!, radiusM, planet }, 'screen');
+      case 'globe': return climateOf(jobs, planet, radiusM, 'screen');
+      default: return unhandled(part);
+    }
+  },
     why => ({ kind: 'not-loaded', face: 'climate', why: String(why) } as const));
 }
 

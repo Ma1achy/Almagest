@@ -25,6 +25,7 @@ export interface Cell {
   standing?(): { is: Standing; frame: Frame; position: Vec3 };
   pictureKey?: string;
   picturePage?(): GroundSamples | undefined;
+  readonly bare?: number;
 }
 export interface Extent { distanceM: number; radiusM: number; errorM: number }
 
@@ -43,6 +44,7 @@ export interface World {
   roots: readonly string[];
   levels: Readonly<Record<string, WorldLevel<Cell>>>;
   spaces?: readonly FlatSpace[];
+  without?: readonly string[];
 }
 
 export interface Limits { errorPx: number; budget: number }
@@ -63,12 +65,15 @@ export interface FrameReading {
   coming: number;
   faults: string[];
   leftOut?: number;
+  long?: { readonly what: string; readonly ms: number }[];
+  feet?: readonly { readonly frame: string; readonly eye: Vec3; readonly heightM: number }[];
+  opened?: { readonly eyeKm: Vec3; readonly heightM?: number; readonly fault?: string };
   over: number;
   bytes: number;
   hostBytes: number;
   drawn: boolean;
   allocatedRowBytes: number;
   soil?: { batches: SoilBatch[]; other: boolean };
-  made?: { packed?: boolean; level: string; address: string; ends: number[]; page?: GroundSamples; pendingGround?: boolean }[];
+  made?: { packed?: boolean; level: string; address: string; ends: number[]; page?: GroundSamples; pendingGround?: boolean; bare?: number }[];
   ms: { clock: number; eye: number; ask: number; choose: number; make: number; place: number; draw: number; count: number };
 }

@@ -4,6 +4,7 @@ import type { ToolPlug as Plug } from '../../../session/plug/cards';
 export default {
   id: 'light', name: 'Light', ticket: '74',
   reads: ['ages', 'holes', 'ground', 'crust', 'waters', 'weather', 'climate', 'life', 'magnetism', 'stars', 'star-life', 'peoples', 'networks', 'works', 'nebulae', 'light'],
+  jobs: async () => [(await import('../../../engine/simulate/light/air-light')).airLightJobs],
   gives: {
     light: {
       from: ['ages', 'holes', 'ground', 'crust', 'waters', 'weather', 'climate', 'life', 'magnetism', 'stars', 'star-life', 'peoples', 'networks', 'works', 'nebulae'],

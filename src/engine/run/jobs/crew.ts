@@ -18,6 +18,8 @@ export interface CrewStep { id: number; step: 'resume' | 'drop' }
 export interface Paused { id: number; paused: true; part?: object }
 export interface Fetching { id: number; fetching: boolean }
 export const READY = { id: 0, ready: true } as const;
+// source: an unlisted shore in the twin, pieces of the far web of 60 to 90 ms kept every hand full for 1.35 s before the record of the galaxy
+const LEAD_WAITS_MS = 100;
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object; ms?: number; atMs?: number; dear?: readonly DearWork[] } | { id: number; error: string };
 interface Call {
@@ -206,11 +208,12 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
     get buffers() { return [news, ...all.map(hand => hand.calls)]; },
     each: (source, job) => Promise.all(all.map(hand => new Promise<object>((yes, no) =>
       give({ source, job, data: null, estimateMs: 0, yes, no }, hand)))),
-    available: (alone, sector) => {
+    available: (alone, sector, leads) => {
       const own = alone === undefined ? undefined : all.find(h => h.holds.has(alone));
       // source: half of AHEAD_MS, so that a hand which alone keeps a place has its next short piece at hand and does not wait for whoever holds the queue
       if (own) return !own.calls.size || load(own) < AHEAD_MS / 2 + awayMs;
       const local = preferred(sector);
+      if (leads && all.some(h => ![...h.calls.values()].some(isLong) && load(h) <= LEAD_WAITS_MS)) return true;
       return local ? !local.calls.size : all.length < hands || all.some(h => !h.calls.size);
     },
     behind: () => all.some(isLate),

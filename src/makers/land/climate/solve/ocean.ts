@@ -1,31 +1,17 @@
 import { fresnel } from '../../../../core/physics/light/fresnel.twin';
 import { planckUm } from '../../../../core/physics/light/planck';
-import { roughInterfaceReflectance } from '../../../../core/physics/light/within/rough-interface';
 import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { pile } from '../../../../core/physics/matter/substances/pile';
-import { makeSea, WATER, waterOptics } from '../../surfaces/sea';
+import { WATER, waterOptics } from '../../surfaces/sea';
+import { packed } from './sea-shine.json';
+import { ANGLES, WINDS, WIND_STEP_MS } from './sea-shine';
 import type { ClimateSky } from '../sky';
 
-const ANGLES = 128;
-const WINDS = 48;
-const WIND_STEP_MS = 0.5;
-
-function makeInterfaceTable(): Float32Array {
-  const table = new Float32Array((WINDS + 1) * (ANGLES + 1));
-  for (let wind = 0; wind <= WINDS; wind++) {
-    const slope = wind === 0 ? 0 : makeSea(wind * WIND_STEP_MS, WATER).mss;
-    for (let angle = 0; angle <= ANGLES; angle++) {
-      table[wind * (ANGLES + 1) + angle] = roughInterfaceReflectance(angle / ANGLES, WATER.n, slope, 24, 32);
-    }
-  }
-  return table;
-}
-
-let interfaceTable: Float32Array | undefined;
+// source: sea-shine.ts, laid down by tools/build/tables/sea-shine.ts and held to it by sea-shine.test.ts
+const table = new Float32Array(Uint8Array.from(atob(packed), c => c.charCodeAt(0)).buffer);
 
 export function oceanInterfaceReflectance(cosine: number, windMS: number): number {
   if (windMS === 0) return fresnel(cosine, WATER.n);
-  const table = interfaceTable ??= makeInterfaceTable();
   const angle = cosine * ANGLES;
   const wind = Math.min(windMS / WIND_STEP_MS, WINDS);
   const left = Math.min(Math.floor(angle), ANGLES - 1);

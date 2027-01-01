@@ -3,23 +3,18 @@ import { add, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
-import { pastRefusal } from '../../makers/cosmos/interiors/past/face';
 import type { WorldState } from '../../makers/cosmos/interiors/past/record';
-import { surfacePast } from '../../makers/cosmos/interiors/past/surface';
 import { isSmallBody } from '../../makers/cosmos/small-bodies/population';
-import { crustOf, plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
+import { plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
 import type { Crust, CrustPlace, PlateEdge } from '../../makers/land/planet-sites/living/gives';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
-import { held } from '../../makers/land/planet-sites/living/ground/relief';
-import { geologySoon } from '../../makers/land/terrain/geology';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Take } from '../../universe/address/faces';
 import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { YEAR_S } from '../../universe/time/clock';
-import { landAtDate } from '../star-systems/terrain';
 import { bodyAsked } from './body';
-import { crustSurface } from './surface';
-import { globeSoon } from './globe';
+import { atPlace } from '../../engine/run/fields/addressed';
+import { crustSoon, globeSoon } from './globe';
 
 export async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
   if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
@@ -28,11 +23,7 @@ export async function groundFromInterior(address: PlaceKey, system: StarSystem, 
   if (isSmallBody(body)) return failed({ kind: 'nothing-there', address, what: 'a planetary crust on this small body' });
   const planet = livingPlanet(system, body, inside, dated);
   if (!planet.tectonics) return failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
-  const crust = held(planet, inside.shape.meanRadiusM)?.crust;
-  if (crust) return succeeded(crust);
-  const ready = await geologySoon();
-  if (!ready.ok) return failed({ kind: 'not-loaded', face: 'crust', why: ready.error.message });
-  return succeeded(crustOf(planet, inside.shape.meanRadiusM));
+  return crustSoon(planet, inside.shape.meanRadiusM);
 }
 
 const edges: readonly PlateEdge[] = ['none', 'spreading', 'meeting', 'sliding'];
@@ -93,27 +84,13 @@ export function crustFrom(take: Take): Faces['crust'] {
     const at = await bodyAsked(take, asked);
     if (!at.ok) return at;
     const { system, body } = at.value;
-    const interior = await take('interior');
-    if (!interior.ok) return interior;
-    const inside = await interior.value.of(asked);
-    if (!inside.ok) return inside;
-    if (isSmallBody(body)) {
-      const recipe = crustSurface(system, body, inside.value);
-      const surface = recipe && { ...recipe, land: landAtDate(recipe.land, asked.moment) };
+    const dated = await atPlace(take, 'world-land', asked);
+    if (!dated.ok) return dated;
+    const { past, meanRadiusM, recipe: surface } = dated.value;
+    if (isSmallBody(body) || !past) {
       const absent = failed({ kind: 'nothing-there', address: asked.address, what: 'a planetary crust on this small body' });
       return succeeded({ surface, at: () => absent });
     }
-    if (inside.value.bodyClass !== 'rocky' && inside.value.bodyClass !== 'icy') {
-      return failed({ kind: 'nothing-there', address: asked.address, what: 'solid crust' });
-    }
-    const history = await take('worldPast');
-    if (!history.ok) return history;
-    const world = await history.value.of(asked);
-    if (!world.ok) return world;
-    const dated = surfacePast(world.value, asked.moment);
-    if (!dated.ok) return failed(pastRefusal(dated.error, asked.address));
-    const recipe = crustSurface(system, body, inside.value, dated.value);
-    const surface = recipe && { ...recipe, land: landAtDate(recipe.land, asked.moment) };
     const planet = surface?.planet;
     if (planet && !planet.tectonics) {
       const absent = failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
@@ -126,9 +103,11 @@ export function crustFrom(take: Take): Faces['crust'] {
       if (!grid) return failed({ kind: 'part-not-in-yet', what: 'a plate grid for this surface' });
       return succeeded({ ...crustSampler(grid, surface.radiusM), surface, grid });
     }
-    const crust = await groundFromInterior(asked.address, system, body, inside.value, dated.value.now);
+    const inside = await atPlace(take, 'interior', asked);
+    if (!inside.ok) return inside;
+    const crust = await groundFromInterior(asked.address, system, body, inside.value, past.now);
     if (!crust.ok) return crust;
-    return succeeded({ ...crustSampler(crust.value, inside.value.shape.meanRadiusM), surface, grid: crust.value });
+    return succeeded({ ...crustSampler(crust.value, meanRadiusM), surface, grid: crust.value });
   }
   return { of };
 }

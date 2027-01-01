@@ -17,20 +17,24 @@ it('keeps a search worker from reaching the crew worker through shared jobs', ()
   expect(barePage(files, roots).files).toContain(crew);
 });
 
-it('knows in the page\'s own workers what the ground of a world with weather needs', async () => {
+async function hand() {
   const said: unknown[] = [], scope = { onmessage: undefined as ((event: { data: unknown }) => Promise<void>) | undefined, postMessage: (data: unknown) => { said.push(data); } };
   vi.stubGlobal('self', scope);
   await import('../../../../src/session/workers/crew.worker');
-  const ask = async (job: string, data: unknown) => {
+  return async (job: string, data: unknown) => {
     await scope.onmessage!({ data: { id: 1, source: planetPlan.id, job, data } satisfies CrewCall });
     return said.at(-1) as CrewReply;
   };
-  const answer = await ask('globe', { planet: WORLDS.wet, radiusM: 6.2e6 });
+}
+
+it('makes in the page\'s own workers the globe of a world and its weather', async () => {
+  const answer = await (await hand())('globe', { planet: WORLDS.wet, radiusM: 6.2e6 });
   expect('made' in answer && Object.keys(answer.made)).toEqual(['globe', 'weather']);
-  for (const job of ['page', 'patch', 'deep', 'held', 'globe', 'weather']) {
-    const reply = await ask(job, null);
-    if ('error' in reply) expect(reply.error).not.toMatch(/No job/);
-  }
+});
+
+it.each(['charter', 'page', 'patch', 'deep', 'held', 'globe', 'weather', 'crust', 'dry-climate'])('knows in the page\'s own workers the job %s that the ground of a world needs', async job => {
+  const reply = await (await hand())(job, null);
+  if ('error' in reply) expect(reply.error).not.toMatch(/No job/);
 });
 
 it('applies earlier worker news before starting a dependent job', async () => {

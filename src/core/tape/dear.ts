@@ -1,3 +1,4 @@
+import { madeHere } from '../workers/page-thread';
 import { profileMs } from './profile';
 
 export interface DearWork { readonly what: string; readonly key: string; readonly ms: number }
@@ -12,6 +13,7 @@ export function* dearSteps<T>(what: string, key: string, work: Generator<void, T
     const startMs = profileMs(), step = work.next();
     ms += profileMs() - startMs;
     if (step.done) {
+      madeHere(what, key, ms);
       if (ms >= LEAST_MS && done.length < MOST) done.push({ what, key, ms });
       return step.value;
     }
@@ -21,6 +23,7 @@ export function* dearSteps<T>(what: string, key: string, work: Generator<void, T
 
 export function dearly<T>(what: string, key: string, make: () => T): T {
   const startMs = profileMs(), made = make(), ms = profileMs() - startMs;
+  madeHere(what, key, ms);
   if (ms >= LEAST_MS && done.length < MOST) done.push({ what, key, ms });
   return made;
 }

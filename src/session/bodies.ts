@@ -2,12 +2,14 @@ import { siteGridOnly } from '../makers/land/planet-sites/site-place';
 import type { LandingWish } from './things/landing';
 import { WorldChains } from './things/chains';
 import { heard } from '../core/workers/spawn';
+import { atPlace } from '../engine/run/fields/addressed';
 import type { Take, UniverseAsked } from '../universe/address/faces';
 import type { Moment } from '../universe/time/clock';
 import { designPlace } from '../engine/render/level/system';
 import { broken } from '../core/result';
 import { holds, placeKey, placeParts, type PlaceKey } from '../universe/address/place-key';
-import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../makers/land/planet-sites/living/ground/relief';
+import { globeOf, held, heldGlobes, mapNote, type MapNote } from '../makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../makers/land/planet-sites/living/globe';
 import type { Planet } from '../makers/land/planet-sites/living/record';
 import type { Page } from '../makers/land/planet-sites/land/pack';
 import type { PageMaker } from '../kinds/land/planet/land/page/maker';
@@ -15,7 +17,7 @@ import type { Patch } from '../kinds/land/planet/land/ground/patch';
 import type { Land } from '../makers/land/planet-sites/land/ground/relief';
 import { groundOf } from '../engine/simulate/surface/frame';
 import type { GroundBody, SystemView } from '../engine/render/level/system';
-import type { Cell, WorldLevel } from '../engine/render/level/world';
+import type { Cell, FrameReading, WorldLevel } from '../engine/render/level/world';
 import { convert, type FramePosition, type Frame, type Vec3 } from '../core/physics/frames/coordinates';
 import { cameraFocalPx } from '../engine/render/camera/flight/state';
 import type { EyeThen } from '../engine/render/frame/choice';
@@ -27,7 +29,7 @@ import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
 import { FlatGround, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
-interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: FlatGround; view: GroundView }
+interface PatchCell extends Cell { patch: GroundPatch; readonly tile: GroundPatch['name']; readonly radiusM: number; frame: Frame; ground: FlatGround; view: GroundView }
 
 // source: tools/perf/filling.test.ts: a horizon of 2,000 patches takes six makers a second; what is made for later has left the table again
 const GROUND_S = 5;
@@ -37,6 +39,10 @@ const gasLand = (planet: Planet): Land => ({ seed: planet.seed, gravity: planet.
 function surface({ land, planet }: GroundBody['sphere']) {
   return land ?? (planet?.giant ? gasLand(planet) : undefined);
 }
+
+// source: OURS, worlds asked for ahead of the eye at once; the steps of one follow on one another, so each takes one hand and leaves the others to what is in view
+const WORLDS_AHEAD = 2;
+interface NearWorld { key: string; land: Land; radiusM: number; near: boolean; goal: boolean; visible: boolean; radiusPx: number; inS: number }
 
 const groundKey = (id: string, radiusM: number, land: Land, depth?: number) => JSON.stringify([id, radiusM, land, depth]);
 
@@ -50,6 +56,8 @@ export class FlatBodies {
   private readonly loadingGlobes = new Map<string, number>();
   private readonly globesAhead = new Map<string, number>();
   private readonly globesSoon = new Set<string>();
+  private readonly madeAhead = new Set<string>();
+  private readonly comes = new Map<string, AbortController>();
   private readonly chains = new WorldChains();
   private readonly away = new Map<string, { awayM: number; nowS: number }>();
   readonly balls: string[] = [];
@@ -70,9 +78,13 @@ export class FlatBodies {
       return { frame: this.keep.get(key)?.id, ...ground.landing.report(), heightMoves: ground.terms.moves, largestPx: ground.terms.largestPx };
     }).filter(row => row.needed);
   }
+  get standingFrom() { return Object.fromEntries([...this.active].map(key => [this.keep.get(key)?.id ?? key, this.ground(key).standingFrom()])); }
+  get passing() { return [...this.active].some(key => this.ground(key).passing); }
   get refining() { return [...this.active].some(key => this.ground(key).passing || this.ground(key).late > 0); }
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
+  get grounds() { return [...this.active].map(key => { const ground = this.ground(key); return { frame: this.keep.get(key)?.id ?? key, planet: ground.land.planet, radiusM: ground.radiusM, stages: ground.stages.rows, fields: ground.shownFields }; }); }
+  get retries() { return [...this.setbacks.retries, ...[...this.active].flatMap(key => this.ground(key).retries.map(row => ({ ...row, frame: this.keep.get(key)?.id })))]; }
   get faults() { return [...this.searchFault ? [this.searchFault] : [], ...[...this.active].flatMap(key => this.ground(key).faults), ...this.setbacks.told.map(text => 'world ' + text)]; }
 
   private ground(key: string) {
@@ -81,11 +93,17 @@ export class FlatBodies {
   }
 
   get maps() { return heldGlobes(); }
+  get feet() {
+    return [...this.active].flatMap(key => {
+      const feet = this.ground(key).feet, frame = this.keep.get(key)?.id;
+      return feet && frame ? [{ frame, ...feet }] : [];
+    });
+  }
   get swapped() { return [...this.active].reduce((sum, key) => { const ground = this.ground(key); return { patches: sum.patches + ground.swaps, share: sum.share + ground.swapShare }; }, { patches: 0, share: 0 }); }
   get loading() { return this.loadingGlobes.size; }
   get waiting() { return this.loadingGlobes.size + this.balls.length; }
 
-  private ensureGlobe(planet: Planet, radiusM: number, reason: Reason, radiusPx: number): boolean {
+  private ensureGlobe(planet: Planet, radiusM: number, reason: Reason, radiusPx: number, signal?: AbortSignal): boolean {
     if (planet.giant || held(planet, radiusM)) return true;
     if (typeof Worker === 'undefined' && !this.jobs()) {
       globeOf(planet, radiusM);
@@ -100,8 +118,9 @@ export class FlatBodies {
       loading.set(k, radiusPx);
       if (visible || sooner) this.chains.began(k, planet, this.nowS);
       if (sooner) this.globesSoon.add(k);
-      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, reason, undefined, () => loading.get(k)!)).then(() => {
+      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, reason, signal, () => loading.get(k) ?? 0)).then(() => {
         this.setbacks.over(k);
+        this.madeAhead.add(k);
         if (!visible) return;
         loading.delete(k);
         this.globesAhead.delete(k);
@@ -109,27 +128,50 @@ export class FlatBodies {
       }, (why: unknown) => {
         loading.delete(k);
         this.globesSoon.delete(k);
+        if (signal?.aborted) return;
         this.setbacks.add(k, String(why), () => this.wake());
       });
     }
     return false;
   }
 
-  preload({ frame, land, radiusM, asked }: LandingWish, take?: Take, universe?: UniverseAsked) {
+  preload(wish: LandingWish, take?: Take, universe?: UniverseAsked) {
+    const { frame, land, radiusM, asked, view } = wish;
+    const telling = universe && this.jobs()?.tellWorld?.({ universe, address: asked.address, ticks: String(asked.moment) });
+    if (telling) heard(telling, 'Opening the ground of ' + asked.address);
+    if (!land) {
+      // source: OURS, the land goes from its hand straight to the ground that is made of it, and not by way of the page
+      if (take) heard(atPlace(take, 'world-land', asked).then(found => { const land = found.ok && found.value.recipe?.land; if (land) this.preload({ ...wish, land }, take, universe); }), 'The land of ' + asked.address);
+      return;
+    }
     const key = groundKey(frame, radiusM, land);
+    if (view) { this.goal = { key, view }; this.opened = undefined; this.wake(); }
     const saved = this.ledger.get(key, false);
     if (saved instanceof FlatGround) {
       saved.landing.restart();
       return;
     }
     const source = take && { universe, take, asked, roofReady: () => false };
-    const ground = new FlatGround(land, radiusM, this.wake, this.maker(), undefined, source);
+    // source: OURS, the ground of a goal takes its next step as soon as the last one is made, and not with the next picture
+    const ground = new FlatGround(land, radiusM, pages => { if (this.goal) queueMicrotask(() => { this.openGoal(); }); this.wake(pages); }, this.maker(), undefined, source);
     this.ledger.put(key, ground, { pinned: false, ms: ground.costMs, bytes: ground.bytes });
     ground.prepare(0, undefined, this.nowS);
     if (land.planet) this.ensureGlobe(land.planet, radiusM, 'chosen', 0);
   }
 
-  level(patches?: PatchView, depthBar?: number, dated?: { universe?: UniverseAsked; take: Take; moment: Moment }): WorldLevel<PatchCell, GroundBody> {
+  private goal?: { readonly key: string; readonly view: GroundView };
+  opened?: FrameReading['opened'];
+  private openGoal() {
+    const { goal, nowS } = this, ground = goal && this.ledger.get(goal.key);
+    if (!goal || !(ground instanceof FlatGround)) return;
+    const { view } = goal;
+    this.opened = { eyeKm: view.eye, ...ground.open(view, nowS, !this.keep.has(goal.key)) };
+    if (ground.land.planet) this.ensureGlobe(ground.land.planet, ground.radiusM, 'screen', view.focalPx);
+    if (this.opened.heightM !== undefined) this.goal = undefined;
+    if (!this.keep.has(goal.key)) this.ledger.put(goal.key, ground, { pinned: this.opened.heightM === undefined, ms: ground.costMs, bytes: ground.bytes });
+  }
+
+  level(patches?: PatchView, depthBar?: number, dated?: { universe?: UniverseAsked; take: Take; moment: Moment }, seaLeftOut = false): WorldLevel<PatchCell, GroundBody> {
     return {
       steady: true,
       here: ({ sphere, own, view, address, place, distanceM, system }) => {
@@ -143,28 +185,33 @@ export class FlatBodies {
         let ground = saved instanceof FlatGround ? saved : undefined;
         if (!ground) {
           const maker = this.maker();
-          if (land.planet && !maker.first && !this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx)) return [];
+          if (land.planet && !maker.first && !this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx)) {
+            // source: OURS, a globe whose maker stopped waits for its next try and is not being loaded, and its ground is late all the same
+            this.balls.push(address);
+            return [];
+          }
           const source = dated && place?.body && !land.small && !planet?.giant && !designPlace(system, sphere)
             ? { universe: dated.universe, take: dated.take, asked: { address: placeKey(place), moment: dated.moment }, roofReady: () => false }
             : undefined;
           ground = new FlatGround(land, radiusM, this.wake, maker, depth, source);
         }
+        ground.seen(seaLeftOut);
         const prepared = ground.prepare(radiusPx, view, this.nowS);
         if (land.planet) this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx);
-        const pages = prepared ? ground.select(view, true, this.nowS) : [];
+        const pages = prepared ? ground.selectWithin(view, this.nowS) : [];
         this.active.add(key);
         this.ledger.put(key, ground, { pinned: true, ms: ground.costMs, bytes: ground.bytes });
-        if (!ground.whole) {
+        if (!ground.drawable) {
           this.balls.push(address);
-          this.late += prepared ? ground.askRoots(radiusPx) : 6;
+          this.late += prepared ? ground.askRoots(radiusPx, view) : 6;
           return [];
         }
         return pages.map(patch => {
           const { face, level, i, j } = patch.name;
           const key = place && placeKey({ ...place, ground: patch.name });
           return { standing: () => ({ is: patch.slot >= 0 ? 'ready' : level ? 'coarse' : 'missing', frame: own, position: ground.middle(patch) }),
-            patch, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
-            ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined } };
+            patch, tile: patch.name, radiusM, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
+            ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined, bare: ground.bareShare } };
         });
       },
       size: ({ patch }) => patch,
@@ -176,6 +223,7 @@ export class FlatBodies {
           this.levels[patch.name.level] = (this.levels[patch.name.level] ?? 0) + 1;
           return;
         }
+        if (patch.drowned) return;
         this.late++;
         if (!patch.name.level) this.unmade++;
         return [address];
@@ -202,67 +250,81 @@ export class FlatBodies {
     return views;
   }
 
-  private comesSoon(key: string, awayM: number, seenM: number, planet: Planet | undefined): boolean {
+  private comesInS(key: string, awayM: number, seenM: number): number {
     const before = this.away.get(key), { nowS } = this;
     if (!before || nowS !== before.nowS) this.away.set(key, { awayM, nowS });
-    if (!before || !(nowS > before.nowS) || !planet || planet.giant) return false;
-    const speedMS = (before.awayM - awayM) / (nowS - before.nowS);
-    return speedMS > 0 && (awayM - seenM) / speedMS < this.chains.waitS(planet);
+    const speedMS = before && nowS > before.nowS ? (before.awayM - awayM) / (nowS - before.nowS) : 0;
+    return speedMS > 0 ? Math.max(0, awayM - seenM) / speedMS : Infinity;
   }
 
-  private roots(systems: Iterable<SystemView>, at?: FramePosition, depthBar?: number, search?: PlaceKey, focalPx?: number) {
-    const wanted = new Set<string>();
-    const target = search === undefined ? undefined : placeParts(search);
+  private nearWorlds(systems: Iterable<SystemView>, at: FramePosition, depthBar?: number, search?: PlaceKey, focalPx = 0): NearWorld[] {
+    const target = search === undefined ? undefined : placeParts(search), all: NearWorld[] = [];
     this.searchFault = target && !target.ok ? 'Unknown search address ' + target.error.key : undefined;
-    if (at && this.jobs()?.hands !== 1) for (const { scene } of systems) {
+    for (const { scene } of systems) {
       const near = scene.frame.radius > 0 && Math.hypot(...convert(at, scene.frame).offset) <= scene.frame.radius;
       const address = scene.of && scene.frame.parent ? placeKey({ galaxy: scene.frame.parent.id, star: scene.of }) : scene.frame.id;
       const sought = target?.ok && !!search && holds(address, search) ? target.value : undefined;
       if (!near && !sought) continue;
       for (const sphere of scene.spheres) {
-        if (!near && sought?.body && sought.body !== sphere.id) continue;
+        const goal = sought?.body === sphere.id;
+        if (!near && sought?.body && !goal) continue;
         const land = surface(sphere), { radiusM } = sphere;
         if (!land) continue;
+        const key = groundKey(groundOf(scene, sphere.id), radiusM, land, land.planet?.giant ? depthBar : undefined);
         const awayM = near && focalPx ? Math.hypot(...convert(at, scene.frame).offset.map((x, i) => x - sphere.position[i]!)) : Infinity;
-        const chosen = near && sought?.body === sphere.id;
-        const radiusPx = radiusM * (focalPx ?? 0) / Math.max(awayM, radiusM), visible = radiusPx >= WORLD_GLOBE_START_PX;
+        const radiusPx = radiusM * focalPx / Math.max(awayM, radiusM), visible = radiusPx >= WORLD_GLOBE_START_PX;
+        const inS = visible ? 0 : awayM < Infinity ? this.comesInS(key, awayM, radiusM * focalPx / WORLD_GLOBE_START_PX) : Infinity;
+        all.push({ key, land, radiusM, near, goal, visible, radiusPx, inS });
+      }
+    }
+    return all;
+  }
 
-        const depth = land.planet?.giant ? depthBar : undefined;
-        const key = groundKey(groundOf(scene, sphere.id), radiusM, land, depth);
-        if (this.keep.has(key) || this.ledger.get(key, false) || this.setbacks.waits(key)) continue;
-        wanted.add(key);
-        const soon = !visible && this.comesSoon(key, awayM, radiusM * (focalPx ?? 0) / WORLD_GLOBE_START_PX, land.planet);
-        if (this.nearby.has(key)) {
-          if (soon) this.ensureGlobe(land.planet!, radiusM, 'going', radiusPx);
-          continue;
-        }
-        const maker = this.maker();
-        this.nearby.set(key, maker);
-        if (maker.first && maker.season && (siteGridOnly(land) || land.planet && !land.planet.giant && !held(land.planet, radiusM))) {
-          const reason = visible || soon ? 'going' : chosen ? 'chosen' : near ? 'nearby' : 'search';
-          const surface = { land, radiusM };
-          heard(maker.first(surface, reason, () => radiusPx).then(({ map }) =>
-            map && maker.season!({ ...surface, form: map }, reason, () => radiusPx)
-          ).catch(why => {
-            this.nearby.delete(key);
-            this.setbacks.add(key, String(why), () => this.wake());
-          }), 'Preparing the ground ahead');
-          if (land.planet && (visible || soon || chosen)) this.ensureGlobe(land.planet, radiusM, reason, radiusPx);
-          continue;
-        }
-        if (land.planet && !this.ensureGlobe(land.planet, radiusM, visible ? 'screen' : soon ? 'going' : chosen ? 'chosen' : near ? 'nearby' : 'search', radiusPx)) {
+  private comeUp(worlds: readonly NearWorld[], focalPx = 0): ReadonlySet<string> {
+    const coming = worlds.flatMap(world => {
+      const { planet } = world.land, { key, radiusM, goal, inS } = world;
+      if (!planet || planet.giant || held(planet, radiusM) || this.keep.has(key) || this.madeAhead.has(keyOf(planet, radiusM)) || this.setbacks.waits(keyOf(planet, radiusM))) return [];
+      return goal || inS < this.chains.waitS(planet) ? [{ ...world, planet }] : [];
+    }).sort((a, b) => Number(b.goal) - Number(a.goal) || a.inS - b.inS || b.radiusPx - a.radiusPx).slice(0, WORLDS_AHEAD);
+    const wanted = new Set(coming.map(({ planet, radiusM }) => keyOf(planet, radiusM)));
+    for (const [k, stop] of this.comes) if (!wanted.has(k)) { this.comes.delete(k); stop.abort(); }
+    for (const { planet, radiusM, radiusPx, goal } of coming) {
+      const k = keyOf(planet, radiusM), stop = this.comes.get(k) ?? new AbortController();
+      this.comes.set(k, stop);
+      // source: OURS, the goal of a flight will fill the picture, so without its ground that is wrong by the picture's own size
+      this.ensureGlobe(planet, radiusM, 'going', goal ? focalPx : radiusPx, stop.signal);
+    }
+    return new Set(coming.map(({ key }) => key));
+  }
+
+  private roots(systems: Iterable<SystemView>, at?: FramePosition, depthBar?: number, search?: PlaceKey, focalPx?: number) {
+    const worlds = at && this.jobs()?.hands !== 1 ? this.nearWorlds(systems, at, depthBar, search, focalPx) : [];
+    const coming = this.comeUp(worlds, focalPx), wanted = new Set<string>();
+    for (const { key, land, radiusM, near, goal, visible, radiusPx } of worlds) {
+      if (this.keep.has(key) || this.ledger.get(key, false) || this.setbacks.waits(key)) continue;
+      wanted.add(key);
+      if (this.nearby.has(key)) continue;
+      const maker = this.maker(), reason = coming.has(key) ? 'going' : !near ? 'search' : goal ? 'chosen' : 'nearby';
+      this.nearby.set(key, maker);
+      if (maker.first && (siteGridOnly(land) || land.planet && !land.planet.giant && !held(land.planet, radiusM))) {
+        heard(maker.first({ land, radiusM }, reason, () => radiusPx).catch(why => {
           this.nearby.delete(key);
-          continue;
-        }
-        let left = 6;
-        for (let face = 0; face < 6 && this.nearby.has(key); face++) {
-          maker.ask(pageRequest(land, radiusM, root(face), depth),
-            () => { if (!--left) this.setbacks.over(key); }, why => {
-              this.nearby.delete(key);
-              maker.stop();
-              this.setbacks.add(key, why, () => this.wake());
-            }, visible || soon ? 'going' : chosen ? 'chosen' : near ? 'nearby' : 'search', () => radiusPx);
-        }
+          this.setbacks.add(key, String(why), () => this.wake());
+        }), 'Preparing the ground ahead');
+        continue;
+      }
+      if (land.planet && !this.ensureGlobe(land.planet, radiusM, reason, radiusPx)) {
+        this.nearby.delete(key);
+        continue;
+      }
+      let left = 6;
+      for (let face = 0; face < 6 && this.nearby.has(key); face++) {
+        maker.ask(pageRequest(land, radiusM, root(face), land.planet?.giant ? depthBar : undefined),
+          () => { if (!--left) this.setbacks.over(key); }, why => {
+            this.nearby.delete(key);
+            maker.stop();
+            this.setbacks.add(key, why, () => this.wake());
+          }, visible ? 'going' : reason, () => radiusPx);
       }
     }
     for (const [key, maker] of this.nearby) if (!wanted.has(key)) {
@@ -270,11 +332,13 @@ export class FlatBodies {
       this.nearby.delete(key);
       this.setbacks.over(key);
     }
-    for (const key of this.away.keys()) if (!wanted.has(key)) this.away.delete(key);
+    const near = new Set(worlds.map(({ key }) => key));
+    for (const key of this.away.keys()) if (!near.has(key)) this.away.delete(key);
   }
 
   end(systems: Iterable<SystemView> = [], at?: FramePosition, depthBar?: number, search?: PlaceKey, focalPx?: number) {
     this.roots(systems, at, depthBar, search, focalPx);
+    this.openGoal();
     for (const key of this.active) {
       const ground = this.ground(key);
       const frame = this.keep.get(key);

@@ -1,5 +1,3 @@
-import { dearly } from '../../../../../core/tape/dear';
-import { keyOf } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { levelForCellM } from '../../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { WatersWorld } from '../../../../../makers/land/waters/face';
@@ -7,7 +5,7 @@ import type { StarSystem } from '../../../../../universe/systems/record';
 import { FINE } from '../../maps/ground';
 import { broadGroundM } from '../ground/broad';
 import { plateNode } from '../../../../../makers/land/planet-sites/living/crust';
-import { CLIMATE_SIDE, GLOBE_SIDE, globe, lapse, readAt, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, GLOBE_SIDE, routingOf, lapse, readAt, type Globe, rainAt } from '../../../../../makers/land/planet-sites/living/globe';
 import { molar, type Planet } from '../../../../../makers/land/planet-sites/living/record';
 import type { RiverRouting } from '../../../../../makers/land/waters/rivers/runoff';
 
@@ -17,7 +15,7 @@ const routings = new WeakMap<Globe, RiverRouting>();
 function surveyedRoutes(p: Planet, radiusM: number, source: Globe): RiverRouting | undefined {
   const prior = routings.get(source);
   if (prior) return prior;
-  const routing = dearly('globe', keyOf(p, radiusM), () => globe(p, radiusM, true)).riverRouting;
+  const routing = routingOf(p, radiusM, source);
   if (routing) routings.set(source, routing);
   return routing;
 }
@@ -63,7 +61,7 @@ export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, b
       warmthK: readAt(g.warmth, CLIMATE_SIDE, d),
       windEastMS: readAt(g.east, CLIMATE_SIDE, d),
       windNorthMS: readAt(g.north, CLIMATE_SIDE, d),
-      rainMYr: readAt(g.rain, CLIMATE_SIDE, d),
+      rainMYr: rainAt(g, d),
       currentWarmingK: readAt(g.flows, CLIMATE_SIDE, d),
       inlandShare: readAt(g.inland, CLIMATE_SIDE, d),
     }),

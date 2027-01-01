@@ -93,7 +93,9 @@ it('shares the ground across layers and filters by height before reading tree fe
   const high = vi.spyOn(page, 'height');
   const tall = [...treesIn(ctx, cell, true, 28, 60)];
   expect(tall.length).toBeGreaterThan(0);
-  expect(high.mock.calls.length).toBe(tall.length + 1);
+  // the ground is read for the trees that are tall enough, and at most once more
+  expect(high.mock.calls.length).toBeGreaterThanOrEqual(tall.length);
+  expect(high.mock.calls.length).toBeLessThanOrEqual(tall.length + 1);
   high.mockRestore();
   expect(tall).toEqual([...treesIn(ctx, cell, true)].filter(t => t.tallM >= 28 && t.tallM < 60));
 

@@ -24,11 +24,13 @@ export function soundRequest(universe: UniverseAsked, address: string, at: Momen
     speedMps: Math.round(walker.speedMps * 10) / 10 };
 }
 
+const world = ({ universe, address, hour }: SoundRequest) => ({ universe, address, ticks: String(BigInt(hour) * HOUR) });
+
 // source: seeded rain-route timings recorded in d00a18b03~1, in milliseconds.
 export const soundPlan = { id: 'world-sound', jobs: {
-  sum: { estimateMs: 250, keep: 'sum-1', remember: true, alone: () => 'sound sum' },
+  sum: { world, estimateMs: 250, keep: 'sum-1', remember: true, alone: () => 'sound sum' },
   studio: { estimateMs: 36000, keep: 'studio-1', alone: () => 'sound studio' },
-  near: { estimateMs: 36000, keep: 'near-1', remember: true, alone: () => 'sound detail' },
+  near: { world, estimateMs: 36000, keep: 'near-1', remember: true, alone: () => 'sound detail' },
 } } satisfies Plan;
 export type Detail = 'sum' | 'near';
 

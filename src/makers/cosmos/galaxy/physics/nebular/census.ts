@@ -82,7 +82,8 @@ interface Birth { surge: number; share: number; settle: () => { x: number; y: nu
 function birthOf(seed: number, slot: number, r: number, phi: number, w: number): Birth {
   const next = stream(seed, slot), wide = L.armSpread(r), myr = -w * L.CYCLE;
   const at = pick(seed, next, r * Math.cos(phi), r * Math.sin(phi), myr, WIDE_TRIES, wide, 0, WIDE);
-  return { surge: at.high, share: at.mean, settle: () => pick(seed, next, at.x, at.y, myr, NEAR_TRIES, NEAR_KPC, WIDE, PATCHES.length) };
+  let near: ReturnType<typeof pick> | undefined;
+  return { surge: at.high, share: at.mean, settle: () => near ??= pick(seed, next, at.x, at.y, myr, NEAR_TRIES, NEAR_KPC, WIDE, PATCHES.length) };
 }
 function pick(seed: number, next: () => number, x: number, y: number, myr: number, tries: number, scatter: number, from: number, to: number) {
   let all = 0, sx = 0, sy = 0, sv = 0, sum = 0;

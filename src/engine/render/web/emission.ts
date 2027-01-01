@@ -14,6 +14,7 @@ import { WEB_POINT_FLAG, type WebLightUpdate } from '../picture/contract';
 import type { LuminousSpace } from '../volume/scene/radiance';
 import { mpcToMetres } from '../../simulate/web/entries';
 import { webSamples, type WebSample } from './light';
+import { WebPassages } from './passages';
 import type { WebSea } from './sea';
 import { WebSlots, type PointBlock } from './slots';
 import { WEB_BAND_STEPS, webForm, type WebBands } from './spectrum';
@@ -29,6 +30,7 @@ interface KeyedBlock extends PointBlock { readonly key: string }
 
 export class WebEmission {
   private readonly slots = new WebSlots();
+  private readonly passages = new WebPassages();
   private table?: WebBands;
   private asked?: { key: string; promise: Promise<Answer<WebBands>>; answer?: Answer<WebBands> };
   constructor(private readonly crew?: { jobs: Pick<Jobs, 'request'>; wake(): void }) {}
@@ -64,6 +66,7 @@ export class WebEmission {
     return null;
   }
 
+  get passing() { return this.passages.moving > 0; }
   get waiting() { return !!this.asked && !this.asked.answer; }
 
   private spectrum(key: string, ask: Parameters<typeof makeWebBands>[0]): Answer<WebBands> | undefined {
@@ -82,7 +85,7 @@ export class WebEmission {
   }
 
   choose(out: FlatScene, { tree, sea, space }: { tree: WebTree; sea?: WebSea; space: FlatSpace },
-    chosen: WebSelection, bands: Bands, how: Common = NONE): Answer<WebLightUpdate | undefined> {
+    chosen: WebSelection, bands: Bands, how: Common = NONE, nowS?: number): Answer<WebLightUpdate | undefined> {
     const ask = { bands, how }, key = jobKey(webBandWork, 'integrate', ask);
     let table = this.table, bandsChanged = !this.delivered;
     if (!table || key !== this.bandsKey) {
@@ -96,8 +99,9 @@ export class WebEmission {
     const frame = out.space(space.frame, space.cell);
     const open = new Set<string>();
     for (const place of out.spaces as LuminousSpace[]) if (place.light) open.add(place.light.address);
+    const shares = this.passages.take(chosen.chosenCells, tree.built, nowS);
     const geometryKey = JSON.stringify([frame, tree.originCell, [...open],
-      chosen.chosenCells.map(cell => this.identity(cell)),
+      Array.from(shares, ([cell, share]) => [this.identity(cell), share]),
       sea && chosen.seaCells?.map(({ tile, octants }) =>
         [this.identity(tile.samples), this.identity(sea.standPopulation(tile.level)), octants]),
     ]);
@@ -108,7 +112,7 @@ export class WebEmission {
     const unitM = space.frame.unitPc * parsecM;
     const { limitM } = table;
     const bandRows = table.rows.length / 4;
-    const encode = (samples: Iterable<Omit<WebSample, 'address'>>) => (out: FloatArena) => {
+    const encode = (samples: Iterable<Omit<WebSample, 'address'>>, share = 1) => (out: FloatArena) => {
       let general = 0;
       for (const { positionMpc, lightSun, spreadMpc, form } of samples) {
         if (!(lightSun > 0)) continue;
@@ -116,7 +120,7 @@ export class WebEmission {
         if (radiusM > 0) general++;
         out.push4((positionMpc[0] - xMpc) * unitsPerMpc, (positionMpc[1] - yMpc) * unitsPerMpc,
           (positionMpc[2] - zMpc) * unitsPerMpc, radiusM);
-        out.push4Bits(lightSun, webForm(form) * (WEB_BAND_STEPS + 1), 0, 0, 12);
+        out.push4Bits(lightSun * share, webForm(form) * (WEB_BAND_STEPS + 1), 0, 0, 12);
         out.push4Bits(unitM, frame, WEB_POINT_FLAG | 1, limitM, 6);
       }
       return general;
@@ -124,8 +128,8 @@ export class WebEmission {
     const blocks: PointBlock[] = [];
     const placing = JSON.stringify([frame, unitM, tree.originCell, limitM]);
     const openKey = placing + [...open].join();
-    for (const cell of chosen.chosenCells) {
-      blocks.push(this.block(cell, openKey, encode(unopened(webSamples(tree, [cell]), open))));
+    for (const [cell, share] of shares) if (share > 0) {
+      blocks.push(this.block(cell, openKey + share, encode(unopened(webSamples(tree, [cell]), open), share)));
     }
     if (sea) for (const { tile, octants } of chosen.seaCells ?? []) {
       const key = placing + this.identity(sea.standPopulation(tile.level));

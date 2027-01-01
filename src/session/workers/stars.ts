@@ -44,13 +44,13 @@ export async function crewStar(jobs: Jobs, question: StarQuestion): Promise<Answ
 
 async function foundStar(jobs: Jobs, question: StarQuestion, request: DrawRequest, star: StarPlace): Promise<Answer<StarReading>> {
   const inCluster = star[4] >= CLUSTER_RANK;
-  if (!star[0] || !inCluster && !inOwnCell(star)) return pointStar(jobs, question, request, star, 'screen');
-  const found = await queuedRecord(stellarCatalogue(question), jobs, request);
+  if (!star[0] || !inCluster && !inOwnCell(star)) return pointStar(jobs, question, request, star, 'pressed');
+  const found = await queuedRecord(stellarCatalogue(question), jobs, request, 'pressed');
   if (!found.ok) return found;
   const { record, params } = found.value;
-  if (inCluster) return readPoint(jobs, { question, record }, 'screen');
-  if (isComposed(params)) return pointStar(jobs, question, request, star, 'screen');
-  const read = await attemptAsync(() => jobs.request<Answer<StarReading>>(catalogueJobs, 'cellStar', { question, record } satisfies CellAsk, 'screen'), unavailable);
+  if (inCluster) return readPoint(jobs, { question, record }, 'pressed');
+  if (isComposed(params)) return pointStar(jobs, question, request, star, 'pressed');
+  const read = await attemptAsync(() => jobs.request<Answer<StarReading>>(catalogueJobs, 'cellStar', { question, record } satisfies CellAsk, 'pressed'), unavailable);
   return read.ok ? read.value : read;
 }
 

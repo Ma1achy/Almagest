@@ -11,7 +11,7 @@ export default {
     // source: cloud/alien-lands acf744467, Holm field and lift threshold
     imaginedLand: { name: 'Floating land', unit: 'field strength', usual: 0, least: 0, most: 9, step: 0.05 },
   },
-  reads: ['picture', 'substances', 'light', 'ground', 'landforms', 'crust', 'changes', 'minerals', 'climate', 'waters', 'ages', 'star-tree'],
+  reads: ['picture', 'substances', 'light', 'ground', 'landforms', 'crust', 'world-land', 'changes', 'minerals', 'climate', 'waters', 'ages', 'star-tree'],
   finders: [
     { names: ['ringed world', 'ringed planet', 'ringed', 'rings'], read: async ask => (await import('./find')).findRinged(ask) },
     { names: ['giant', 'giant planet', 'giant world'], read: async ask => (await import('./find')).findGiants(ask) },
@@ -60,7 +60,7 @@ export default {
     { order: 53, id: 'part', label: 'Body path', sentence: 'Show the highest numbered part reached by the ray.', scale: ['None', 'Ball test', 'Point', 'Face', 'Land', 'Air', 'Cloud', 'Reflection'] },
   ],
   jobs: {
-    eager: ['form', 'solve', 'season', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
+    eager: ['form', 'solve', 'crust', 'dry-climate', 'charter', 'climate', 'feet', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
     topics: ['ground map', 'solved place'],
     open: async (group, takeFor) => {
       const [{ planetPlan }, work] = await Promise.all([import('./requests'), import('./land/page/work')]);

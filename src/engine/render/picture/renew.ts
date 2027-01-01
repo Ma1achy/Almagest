@@ -3,23 +3,46 @@ import type { FlatView } from '../debug-picture/view';
 import type { CustomVolumeGiver, LightScene, VolumeGiver } from './contract';
 import { RENEW_RECTS, type PixelRect } from './pack';
 import { frameSight, type Sight } from './projection';
+import { profileMs } from '../../../core/tape/profile';
 
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i): Vector3 => [i & 1, (i >> 1) & 1, i >> 2]);
 // source: OURS, the stars that a galaxy gives away one by one change its glow by less than this, a fortieth of a stop, which no eye sees
 const UNSEEN = 0.02;
 const near = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]) || Math.abs(x - b[i]!) <= UNSEEN * Math.max(Math.abs(x), Math.abs(b[i]!)));
 
-function merged(all: readonly (PixelRect | undefined)[]): PixelRect[] {
+const meet = (a: PixelRect, b: PixelRect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+const areaPx = ([left, top, right, bottom]: PixelRect) => (right - left) * (bottom - top);
+
+/** Places apart from each other, so that one can be whole while another still waits. No more of them than `most`: those that waste the fewest pixels go together. */
+export function apart(all: readonly (PixelRect | undefined)[], most = RENEW_RECTS): PixelRect[] {
   let rects: PixelRect[] = [];
-  for (const rect of all) {
-    if (!rect || rects.some(one => covers(one, rect))) continue;
-    rects = [...rects.filter(one => !covers(rect, one)), rect];
-    if (rects.length > RENEW_RECTS) rects = [together(rects[0]!, rects[1]!), ...rects.slice(2)];
+  const join = (rect: PixelRect) => {
+    for (let hit = rects.find(one => meet(one, rect)); hit; hit = rects.find(one => meet(one, rect))) {
+      const gone = hit;
+      rects = rects.filter(one => one !== gone);
+      rect = together(gone, rect);
+    }
+    rects.push(rect);
+  };
+  for (const rect of all) if (rect) join(rect);
+  while (rects.length > most) {
+    let least = Infinity, pair: readonly [PixelRect, PixelRect] = [rects[0]!, rects[1]!];
+    for (const [i, a] of rects.entries()) for (const b of rects.slice(i + 1)) {
+      const waste = areaPx(together(a, b)) - areaPx(a) - areaPx(b);
+      if (waste < least) { least = waste; pair = [a, b]; }
+    }
+    rects = rects.filter(one => !pair.includes(one));
+    join(together(...pair));
   }
   return rects;
 }
 
-interface Place { readonly rect: PixelRect | undefined; readonly numbers: readonly number[] }
+export interface Change { readonly atMs: number; readonly address: string; readonly block: string; readonly revision: string; readonly rect: PixelRect; readonly renewed: boolean }
+// source: OURS, the last changes that a tool is told
+const CHANGES_KEPT = 32;
+interface Place { readonly rect: PixelRect | undefined; readonly numbers: readonly number[]; readonly wideM: number; readonly tables?: string }
+// source: OURS, of matter so many times wider than the way to a body, what lies before the body adds less than a millionth of its light
+const BEHIND = 1e-6;
 
 function boxPx({ camera, eye }: Sight, least: Vector3, edgeM: number, { width, height, focalPx }: LightScene['view']): PixelRect | undefined {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, behind = 0;
@@ -37,6 +60,7 @@ function boxPx({ camera, eye }: Sight, least: Vector3, edgeM: number, { width, h
   return rect[2] > rect[0] && rect[3] > rect[1] ? rect : undefined;
 }
 
+const tablesOf = ({ blocks = [] }: CustomVolumeGiver) => blocks.map(({ key, revision }) => key + '@' + revision).join('|');
 const volumeKey = ({ address, hookId, unitM, edge, blocks }: CustomVolumeGiver, filled: (colour: string) => string) =>
   [address, hookId, unitM, edge, blocks?.[0]?.key, blocks?.[1]?.key, blocks?.[1] && filled(blocks[1].key)].join('|');
 
@@ -51,48 +75,86 @@ export const sharePx = (rects: readonly PixelRect[], width: number, height: numb
 
 export class RenewedPlaces {
   private places?: ReadonlyMap<string, Place>;
-  private lit = '';
+  private seen = '';
+  /** A body nearer than this many metres stands before all that `since` found changed, so that a ray which ends on it is as it was. */
+  behindM = 0;
   private bodies?: string;
-  private far?: ReadonlyMap<string, PixelRect | undefined>;
+  private far?: ReadonlyMap<string, Place>;
+  private near?: ReadonlyMap<string, Place>;
 
   constructor(private readonly alone: ReadonlySet<number>) {}
 
-  since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string): readonly PixelRect[] | 'goes on' | undefined {
-    // source: MEASURED on the ground of spring-air (31 December 2026), its hits are written on the chip and not told here, and with its water taken for a place, 37 pages of ground each asked for the whole frame again; renewPicture finds the pixels whose hit is another
-    const world = scene.customVolumes.some(({ hookId }) => !this.alone.has(hookId));
-    const before = this.places, plain = !world && !scene.surfaces.length && balls(scene.volumes) && !scene.atmospheres.length && !scene.surfaceHits;
-    const lit = JSON.stringify([scene.view, scene.far.map(({ address, radianceWm2Sr }) => [address, radianceWm2Sr])]), same = lit === this.lit;
-    this.lit = lit;
-    const { bodies, far } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
-    this.bodies = plain ? undefined : JSON.stringify([scene.view, !!scene.surfaceHits, scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId)).map(name).sort()]);
+  private seenTables = new Map<string, string>();
+  private changes: Change[] = [];
+
+  recent(): readonly Change[] { return this.changes; }
+
+  // source: OURS, `drawnBy` names the program that draws the volumes of a kind: one that is still being compiled draws none, and its bodies are not there yet
+  since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined = () => ''): readonly PixelRect[] | 'goes on' | undefined {
+    const found = this.compared(scene, view, filled, drawnBy), sightOf = frameSight(view), before = this.seenTables, atMs = profileMs();
+    this.seenTables = new Map(scene.customVolumes.flatMap(({ address, blocks = [] }) => blocks.map(({ key, revision }) => [address + '\n' + key, String(revision)] as const)));
+    for (const volume of scene.customVolumes) for (const { key: block, revision: turn } of volume.blocks ?? []) {
+      const { address, frame, least, edge } = volume, revision = String(turn);
+      if (before.get(address + '\n' + block) === revision) continue;
+      const rect = boxPx(sightOf(frame), least, edge, scene.view) ?? [0, 0, 0, 0] as const, last = this.changes.at(-1);
+      const change = { atMs, address, block, revision, rect, renewed: !found || found !== 'goes on' && found.some(one => covers(one, rect)) };
+      this.changes = [...last?.address === address && last.block === block && last.renewed === change.renewed ? this.changes.slice(0, -1) : this.changes, change].slice(-CHANGES_KEPT);
+    }
+    return found;
+  }
+
+  private compared(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined): readonly PixelRect[] | 'goes on' | undefined {
+    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.surfaceHits;
+    const seen = JSON.stringify(scene.view), same = seen === this.seen, { width, height } = scene.view;
+    this.seen = seen;
+    const found = (changed: readonly Place[]) => {
+      this.behindM = BEHIND * Math.min(...changed.map(({ wideM }) => wideM));
+      return apart(changed.map(({ rect }) => rect));
+    };
+    this.behindM = 0;
+    const { bodies, far, near: closer } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
+    this.bodies = plain ? undefined : JSON.stringify([scene.view, !!scene.surfaceHits]);
     // source: Rybicki & Lightman 1.4, a galaxy far behind a world gives light to the rays that cross it and to no others
-    this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).map(volume => [name(volume), boxPx(sightOf(volume.frame), volume.least, volume.edge, scene.view)]));
+    this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).flatMap(volume => {
+      const sight = sightOf(volume.frame);
+      const { least, edge, unitM } = volume, place = (at: Vector3, wide: number): Place => ({ rect: boxPx(sight, at, wide, scene.view), numbers: [], wideM: wide * unitM });
+      return [[name(volume), place(least, edge)] as const,
+        ...(volume.inside ?? []).map(({ key, at, radius }) => [name(volume) + '|' + key, place([at[0] - radius, at[1] - radius, at[2] - radius], 2 * radius)] as const)];
+    }));
+    // source: OURS, an air that is solved finer is the same body with other tables, and no surface tells of it
+    this.near = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId) && drawnBy(hookId) !== undefined).map(volume => {
+      const { least, edge, unitM, frame, params, more = [] } = volume, numbers = volume.bySurface ? [] : [...params, ...more], held = closer?.get(name(volume)), tables = drawnBy(volume.hookId) + '|' + (volume.bySurface ? '' : tablesOf(volume));
+      return [name(volume), held?.tables === tables && near(held.numbers, numbers) ? held : { rect: boxPx(sightOf(frame), least, edge, scene.view), numbers, wideM: edge * unitM, tables }] as const;
+    }));
     if (!plain) {
       this.places = undefined;
       if (this.bodies !== bodies || !far) return undefined;
-      const now = this.far!, rects = merged([...now, ...far].filter(([key]) => now.has(key) !== far.has(key)).map(([, rect]) => rect));
+      const now = this.far!, rects = found([...[...now, ...far].filter(([key]) => now.has(key) !== far.has(key)), ...[...this.near!].filter(([key, place]) => closer?.get(key) !== place), ...[...closer ?? []].filter(([key]) => !this.near!.has(key))].map(([, place]) => place));
       return rects.length ? rects : 'goes on';
     }
-    const set = (key: string, rect: PixelRect | undefined, numbers: readonly number[] = []) => {
+    const set = (key: string, rect: PixelRect | undefined, wideM: number, numbers: readonly number[] = []) => {
       const held = before?.get(key);
-      places.set(key, held && near(held.numbers, numbers) ? held : { rect, numbers });
+      places.set(key, held && near(held.numbers, numbers) ? held : { rect, numbers, wideM });
     };
     const places = new Map<string, Place>();
+    if (scene.far.length) set('far ' + scene.far.map(({ address }) => address).join('|'), [0, 0, width, height], Infinity, scene.far.flatMap(({ radianceWm2Sr }) => radianceWm2Sr));
     for (const volume of scene.customVolumes) {
-      const { least, edge, frame, address } = volume, sight = sightOf(frame), box = (at: Vector3, wide: number) => boxPx(sight, at, wide, scene.view);
-      set(volumeKey(volume, filled), box(least, edge), [...volume.params, ...volume.more ?? []]);
-      for (const { key, at, radius } of volume.inside ?? []) set([address, key].join('|'), box([at[0] - radius, at[1] - radius, at[2] - radius], 2 * radius));
+      const alone = this.alone.has(volume.hookId), by = alone ? '' : drawnBy(volume.hookId);
+      if (by === undefined) continue;
+      const { least, edge, frame, address, unitM } = volume, sight = sightOf(frame), box = (at: Vector3, wide: number) => boxPx(sight, at, wide, scene.view);
+      set(volumeKey(volume, filled) + (alone ? '' : by + '|' + (volume.bySurface ? '' : tablesOf(volume))), box(least, edge), edge * unitM, volume.bySurface ? [] : [...volume.params, ...volume.more ?? []]);
+      for (const { key, at, radius } of volume.inside ?? []) set([address, key].join('|'), box([at[0] - radius, at[1] - radius, at[2] - radius], 2 * radius), 2 * radius * unitM);
     }
     for (const volume of scene.volumes) {
       const { address, shape, emissionWm3Sr, extinctionPerM, scatteringWm3Sr } = volume, { centreM: at, radiusM: r } = shape as Ball;
-      set(address, boxPx(HERE, [at[0] - r, at[1] - r, at[2] - r], 2 * r, scene.view), [...at, r, ...emissionWm3Sr, ...extinctionPerM, ...scatteringWm3Sr]);
+      set(address, boxPx(HERE, [at[0] - r, at[1] - r, at[2] - r], 2 * r, scene.view), 2 * r, [...at, r, ...emissionWm3Sr, ...extinctionPerM, ...scatteringWm3Sr]);
     }
     for (const { address, frame, position: at, unitM, radiusM, powerW, volumeWhenResolved } of scene.framePoints) {
       const r = radiusM / unitM;
-      if (volumeWhenResolved && r > 0) set('ball|' + address, boxPx(sightOf(frame), [at[0] - r, at[1] - r, at[2] - r], 2 * r, scene.view), [r, ...powerW]);
+      if (volumeWhenResolved && r > 0) set('ball|' + address, boxPx(sightOf(frame), [at[0] - r, at[1] - r, at[2] - r], 2 * r, scene.view), 2 * radiusM, [r, ...powerW]);
     }
     this.places = places;
     if (!before || !same) return undefined;
-    return merged([...[...places].filter(([key, place]) => before.get(key) !== place), ...[...before].filter(([key]) => !places.has(key))].map(([, { rect }]) => rect));
+    return found([...[...places].filter(([key, place]) => before.get(key) !== place), ...[...before].filter(([key]) => !places.has(key))].map(([, place]) => place));
   }
 }

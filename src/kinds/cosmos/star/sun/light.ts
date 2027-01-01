@@ -7,7 +7,7 @@ import type { SunLaws } from '../../../../makers/cosmos/magnetism/star/sun-rows'
 export interface SurfaceAsk { teff: number; logg: number; feh: number; elements?: import('../../../../universe/elements').Inventory }
 export interface SurfaceLight { light: Float32Array }
 export const starLight = {
-  id: 'star-light', jobs: { surface: {
+  id: 'stellar/light', jobs: { surface: {
     estimateMs: 800, remember: true, keep: 'star-light-1',
     run: (r: SurfaceAsk): SurfaceLight => ({ light: Float32Array.from(atmosphere(r.teff, r.logg, r.elements ?? r.feh).light) }),
     *steps(r: SurfaceAsk): Generator<void, SurfaceLight> {

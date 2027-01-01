@@ -33,7 +33,8 @@ it('leaves a seeded ground, returns to the same vertices and makes no patch agai
     return cells.map(cell => cell.ground.page(cell.patch)?.pointsM);
   }
   let first = draw();
-  for (let i = 0; i < 60 && (bodies.late || bodies.sheets || bodies.refining); i++) first = draw();
+  // source: things/ground.ts STILL_TEXEL_PX, an eye at rest is given finer ground than one on its way, so quiet must last
+  for (let i = 0, quiet = 0; i < 90 && quiet < 3; i++) { first = draw(); quiet = bodies.late || bodies.sheets || bodies.refining ? 0 : quiet + 1; }
   expect(bodies.late).toBe(0);
   expect(bodies.sheets).toBe(0);
   expect(bodies.refining).toBe(false);
@@ -165,7 +166,7 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   const jobs = new Jobs({ size: 4, stop() {}, run: () => new Promise(() => {}) });
   const asked: string[] = [], request = vi.spyOn(jobs, 'request').mockImplementation((_plan, job, _data, reason) => {
     asked.push(job + ' ' + reason);
-    return Promise.resolve({ globe: {}, weather: new Uint8Array(4) }) as never;
+    return new Promise<never>(() => {});
   });
   const ground = new FlatBodies(() => {}, () => ({ ask: vi.fn(), stop() {} }), () => jobs);
   const look = async (distanceM: number, nowS = 0) => {
@@ -175,9 +176,9 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   };
   await look(500 * radiusM);
   await look(400 * radiusM);
-  expect(asked).toEqual(['globe nearby']);
+  expect(asked).toEqual(['charter nearby']);
   await look(150 * radiusM);
-  expect(asked).toEqual(['globe nearby', 'globe screen']);
+  expect(asked).toEqual(['charter nearby', 'charter going']);
   request.mockRestore();
   jobs.stop();
 
@@ -193,7 +194,9 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   expect(cells()).toBe(0);
   expect(bare.waiting).toBe(1);
   replies.splice(0, 1)[0]!();
-  expect(cells()).toBeGreaterThanOrEqual(6);
+  let shown = 0;
+  for (let k = 0; k < 100 && !shown; k++) { shown = cells(); await vi.dynamicImportSettled(); }
+  expect(shown).toBeGreaterThanOrEqual(6);
   expect(bare.unmade).toBe(0);
 });
 
@@ -209,7 +212,7 @@ it('asks for a globe sooner once the eye comes on so fast that the world is seen
   const jobs = new Jobs({ size: 4, stop() {}, run: () => new Promise(() => {}) });
   const asked: string[] = [], request = vi.spyOn(jobs, 'request').mockImplementation((_plan, job, _data, reason) => {
     asked.push(job + ' ' + reason);
-    return Promise.resolve({ globe: {}, weather: new Uint8Array(4) }) as never;
+    return new Promise<never>(() => {});
   });
   const ground = new FlatBodies(() => {}, () => ({ ask: vi.fn(), stop() {} }), () => jobs);
   const look = async (distanceM: number, nowS = 0) => {
@@ -219,10 +222,10 @@ it('asks for a globe sooner once the eye comes on so fast that the world is seen
   };
   await look(500 * radiusM, 1);
   await look(400 * radiusM, 61);
-  expect(asked).toEqual(['globe nearby']);
+  expect(asked).toEqual(['charter nearby']);
   await look(200 * radiusM, 62);
   await look(180 * radiusM, 62.1);
-  expect(asked).toEqual(['globe nearby', 'globe going']);
+  expect(asked).toEqual(['charter nearby', 'charter going']);
   request.mockRestore();
 });
 
@@ -230,13 +233,13 @@ it('asks the dated ground face for resolved district pages of the ordinary globe
   const own = universeFrame();
   const land = { seed: 1, gravity: 9.8, oldestGyr: 4 };
   const place = { galaxy: '10/263/248/270/0', star: [0, 0, 0, 0, 24222] as const, body: 'C3' };
-  const body = { address: 'land', sphere: { radiusM: 1000, land }, place,
+  const body = { address: 'land', sphere: { radiusM: 400, land }, place,
     own, system: own, view: { eye: [0, 0, 5000], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 400, widthPx: 800, heightPx: 600 } } as GroundBody;
   const resolved = { ...land, reliefSites: [] };
   const seen: { address: string; moment: bigint }[] = [];
   const take = (async () => ({ ok: true, value: { of: async (asked: typeof seen[number]) => {
     seen.push(asked);
-    return { ok: true, value: { radiusM: 1000, land, pageLand: () => resolved } };
+    return { ok: true, value: { radiusM: 400, land, pageLand: () => resolved } };
   } } })) as import('../../../../../src/universe/address/faces').Take;
   let delivered!: () => void;
   const started = new Promise<void>(resolve => { delivered = resolve; });

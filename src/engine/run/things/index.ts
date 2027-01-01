@@ -26,7 +26,8 @@ export class Things {
       first: d.first, count: d.count, ...d.decision! }));
   }
   readonly index = new ItemIndex();
-  readonly placer = new Placer(this.index);
+  readonly placer = new Placer(this.index, () => this.onPlaced?.());
+  onPlaced?: () => void;
   private on: Chosen | null = null; private own: Chosen = {}; private from: readonly unknown[] | null = null;
   edits = 0;
   onChange?: () => void;

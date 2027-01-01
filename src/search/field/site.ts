@@ -1,14 +1,11 @@
 import { BoundedMap } from '../../core/memory/cache';
 import { broken } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
-import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
-import { lapse } from '../../makers/land/planet-sites/living/globe';
-import { wet, type Planet } from '../../makers/land/planet-sites/living/record';
-import { groundRelief, type World } from '../../makers/land/planet-sites/land/ground/relief';
-import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
+import { planetOf, surfaceOf } from '../../session/deep-field/dated-surface';
+import { climateOver } from '../../makers/land/planet-sites/living/dry-climate';
 import { faceOf } from '../../core/math/geometry/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
-import { landOf, lives } from '../../session/star-systems/scene';
+import { lives } from '../../session/star-systems/scene';
 import { causeLevel } from '../../makers/land/planet-sites/living/ground/causes';
 import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
@@ -52,16 +49,6 @@ export interface FieldPoint {
   depthM?: number;
   dir?: Vec3;
   groundLevel?: number;
-}
-
-const climates = new WeakMap<World, WorldClimate>();
-export function climateOver(w: World, p: Planet): WorldClimate {
-  const had = climates.get(w);
-  if (had) return had;
-  const high = groundRelief(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
-  const made = buildWorldClimate(climateRecordFromPlanet(p, w.radiusM, laws), d => high([...d]));
-  climates.set(w, made);
-  return made;
 }
 
 function once<T>(make: () => T) {
@@ -141,12 +128,12 @@ export class FieldSource {
     const orbitHost = () => body()?.about ?? sun()?.id;
     const planet = once(() => {
       const b = body();
-      if (b) return b.mix ? livingPlanet(system()!, b) : lives(system()!, b)?.planet;
+      if (b && (b.mix || lives(system()!, b))) return planetOf(system()!, b, time);
     });
     const land = once(() => {
       const b = body();
       if (!b || planet()?.giant) return;
-      return lives(system()!, b)?.land ?? landOf(system()!, b);
+      return surfaceOf(system()!, b, time).land;
     });
     const world = once(() => land() && worldFor(land()!, body()!.radius));
     const living = () => world()?.living;
@@ -156,7 +143,8 @@ export class FieldSource {
       const l = living();
       if (l) return l.globe.seasonal;
       const w = world();
-      return w && climateOver(w, livingPlanet(sys, b));
+      const p = planetOf(sys, b, time);
+      return w && p && climateOver(w, p);
     });
     const plants = once(() => living()?.grown ? growthOf(living()!) : undefined);
     const cells = new BoundedMap<string, ReturnType<typeof fieldsWith>>(8);

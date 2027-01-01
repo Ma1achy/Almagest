@@ -27,7 +27,6 @@ export const PRIM_KIND = {
   volumeSphere: 2,
   volumeSlab: 3,
   point: 4,
-  atmosphere: 6,
   surfaceSphere: 7,
   surfaceTriangle: 8,
   framePoint: 9,
@@ -304,23 +303,6 @@ export function packLightMatter(
       emitEntry(PRIM_KIND.volumeSlab, off);
       generalCount++;
     }
-  }
-
-  for (let i = 0; i < scene.atmospheres.length; i++) {
-    const air = scene.atmospheres[i]!;
-    const topM = air.topM ?? air.radiusM + 16 * air.scaleM;
-    const sun = unit(air.sunDir);
-    const emitterId = air.emitterId ?? 0;
-    if (emitterId !== 0) nonPointEmitters.add(emitterId);
-    const off = prims.vec4Count;
-    prims.push4(air.centreM[0], air.centreM[1], air.centreM[2], air.radiusM);
-    prims.push4u(air.scaleM, topM, air.asymmetryG, emitterId);
-    prims.push4(sun[0], sun[1], sun[2], 0);
-    prims.push4(air.sunFluxWm2[0], air.sunFluxWm2[1], air.sunFluxWm2[2], 0);
-    prims.push4(air.verticalTransmission[0], air.verticalTransmission[1], air.verticalTransmission[2], 0);
-    prims.push4(air.verticalScatter[0], air.verticalScatter[1], air.verticalScatter[2], 0);
-    emitEntry(PRIM_KIND.atmosphere, off);
-    generalCount++;
   }
 
   const customFirst = prims.vec4Count;
@@ -635,25 +617,6 @@ export function packLightScene(
       prims.push4(s0, s1, s2, 0);
       bin(PRIM_KIND.volumeSlab, off, clipped, shape.fromM);
     }
-  }
-
-  for (let i = 0; i < scene.atmospheres.length; i++) {
-    const air = scene.atmospheres[i]!;
-    const topM = air.topM ?? air.radiusM + 16 * air.scaleM;
-    const rect = projectCameraBox(scene.view, air.centreM, topM);
-    const clipped = clipBounds(rect, width, height);
-    if (!clipped) continue;
-    const sun = unit(air.sunDir);
-    const emitterId = air.emitterId ?? 0;
-    if (emitterId !== 0) nonPointEmitters.add(emitterId);
-    const off = prims.vec4Count;
-    prims.push4(air.centreM[0], air.centreM[1], air.centreM[2], air.radiusM);
-    prims.push4u(air.scaleM, topM, air.asymmetryG, emitterId);
-    prims.push4(sun[0], sun[1], sun[2], 0);
-    prims.push4(air.sunFluxWm2[0], air.sunFluxWm2[1], air.sunFluxWm2[2], 0);
-    prims.push4(air.verticalTransmission[0], air.verticalTransmission[1], air.verticalTransmission[2], 0);
-    prims.push4(air.verticalScatter[0], air.verticalScatter[1], air.verticalScatter[2], 0);
-    bin(PRIM_KIND.atmosphere, off, clipped, Math.max(0, len(air.centreM) - topM));
   }
 
   const customFirst = prims.vec4Count;
@@ -1080,6 +1043,7 @@ export function reprojectUniformWords(
   rowStart = 0,
   rowCount = height,
   renew: readonly PixelRect[] = [],
+  behindM = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(28 + 4 * RENEW_RECTS);
   const floats = new Float32Array(words.buffer);
@@ -1106,6 +1070,7 @@ export function reprojectUniformWords(
   words[24] = rowStart >>> 0;
   words[25] = rowCount >>> 0;
   words[26] = renew.length;
+  floats[27] = Math.min(behindM, 1e37);
   renew.forEach((rect, i) => words.set(rect, 28 + 4 * i));
   return words;
 }
@@ -1121,9 +1086,11 @@ export function resolveUniformWords(
   rowCount = height,
   leftAt = 0,
   points: PointsPlace = { pxInfoOffset: 0, ptSlotsOffset: 0, focalPx: 1 },
-  apart = false,
+  tailAt = 0,
+  apart = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(12);
+  words[10] = tailAt;
   words[0] = width;
   words[1] = height;
   words[2] = Math.max(1, stride);
@@ -1134,6 +1101,6 @@ export function resolveUniformWords(
   words[7] = points.pxInfoOffset >>> 0;
   words[8] = points.ptSlotsOffset >>> 0;
   new Float32Array(words.buffer)[9] = points.focalPx;
-  words[10] = Number(apart);
+  words[11] = apart;
   return words;
 }

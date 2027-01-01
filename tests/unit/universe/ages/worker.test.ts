@@ -61,7 +61,7 @@ it('shares the draw between exact clock ticks while dating the members of each c
   const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   for (const moment of [0n, 1n, 2n]) {
     expect(valueOf(await ages.of({ address, moment })).catalogue?.address).toBe(address);
-    expect(count).toHaveBeenCalledTimes(Number(moment) || 1);
+    expect(count, 'a star of the cells is read from its own cell').toHaveBeenCalledTimes(Number(moment));
     expect(valueOf(starAtAddress({ seed, how: NONE, address, moment })).star.in).toEqual(where.star!.in);
   }
   expect(count.mock.calls.map(call => call[3])).toEqual([0n, 1n, 2n]);

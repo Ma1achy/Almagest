@@ -4,7 +4,8 @@ import { atPlace } from '../../engine/run/fields/addressed';
 import { localToSphereDir } from '../../makers/built/settlements/world';
 import { texelM, finestLevel } from '../../core/math/geometry/cube';
 import { tileSpot } from '../../universe/address/tile-spot';
-import type { Answer, PlaceAsked, Spot, Take } from '../../universe/address/faces';
+import { spotRead } from '../surface/spots';
+import type { Answer, PlaceAsked, Spot, Take, UniverseAsked } from '../../universe/address/faces';
 import { placeKey, type PlaceParts } from '../../universe/address/place-key';
 
 export interface AddressSite {
@@ -73,15 +74,20 @@ async function spotAt(take: Take, asked: PlaceAsked, parts: PlaceParts, radiusM:
 }
 
 export async function addressSite(take: Take, asked: PlaceAsked, parts: PlaceParts, radiusM: number, direction?: Readonly<Spot['direction']>): Promise<Answer<AddressSite>> {
-  const found = direction ? succeeded({ spot: { direction: [...direction] as Spot['direction'], cellM: texelM(radiusM, finestLevel(radiusM)) }, sizeM: 0 }) : await spotAt(take, asked, parts, radiusM);
-  if (!found.ok) return found;
-  const body = await atPlace(take, 'ground', { ...asked, address: placeKey({ ...parts, ground: undefined, thing: undefined }) });
-  if (!body.ok) return body;
-  if ('heightAt' in body.value && typeof body.value.heightAt === 'function') {
-    const high = body.value.heightAt(found.value.spot) as Answer<number>;
-    return high.ok ? succeeded({ ...found.value, heightM: high.value }) : high;
-  }
-  const ground = body.value.at(found.value.spot);
-  if (!ground.ok) return ground;
-  return succeeded({ ...found.value, heightM: ground.value.heightM });
+  const found = direction ? spotUnder(direction, radiusM) : await spotAt(take, asked, parts, radiusM);
+  return found.ok ? siteHigh(take, asked, parts, found.value) : found;
+}
+
+export interface SiteSoon extends Omit<AddressSite, 'heightM'> { readonly exact: () => Promise<Answer<AddressSite>> }
+export async function siteSoon(take: Take, universe: UniverseAsked, asked: PlaceAsked, parts: PlaceParts, radiusM: number, direction?: Readonly<Spot['direction']>): Promise<Answer<SiteSoon>> {
+  const found = direction ? spotUnder(direction, radiusM) : await spotAt(take, asked, parts, radiusM);
+  return found.ok ? succeeded({ ...found.value, exact: () => siteHigh(take, asked, parts, found.value, universe) }) : found;
+}
+
+const spotUnder = (direction: Readonly<Spot['direction']>, radiusM: number) =>
+  succeeded({ spot: { direction: [...direction] as Spot['direction'], cellM: texelM(radiusM, finestLevel(radiusM)) }, sizeM: 0 });
+
+async function siteHigh(take: Take, asked: PlaceAsked, parts: PlaceParts, found: Omit<AddressSite, 'heightM'>, universe?: UniverseAsked): Promise<Answer<AddressSite>> {
+  const high = await spotRead('high', take, universe, { ...asked, address: placeKey({ ...parts, ground: undefined, thing: undefined }) }, found.spot);
+  return high.ok ? succeeded({ ...found, heightM: high.value.heightM }) : high;
 }

@@ -10,11 +10,12 @@ import { overOffered } from '../memory/offered';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
 
 let make: () => CrewPort;
-let replay: ReadonlyMap<string, number> | undefined;
+let replay: ReadonlyMap<string, number> | undefined, tellWorld: Jobs['tellWorld'];
 export const hasWorkers = () => typeof make === 'function' && typeof Worker !== 'undefined';
-export function supplyWorkers(factory: () => CrewPort, retained?: ReadonlyMap<string, number>): void {
+export function supplyWorkers(factory: () => CrewPort, retained?: ReadonlyMap<string, number>, tell?: Jobs['tellWorld']): void {
   make = factory;
   replay = retained;
+  tellWorld = tell;
 }
 
 let current: Jobs | undefined;
@@ -39,6 +40,7 @@ export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), KEPT_MS,
 export function work(): Jobs {
   if (!current) {
     current = new Jobs(workerCrew(make, undefined, undefined, replay), undefined, overOffered(shared ?? browserShelf()), makeWorkMemory());
+    current.tellWorld = tellWorld;
     current.control(state);
   }
   return current;

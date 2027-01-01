@@ -137,6 +137,6 @@ export class SkyMaker {
     const flowKmH = vectorAt(words(core), 0);
     if (!this.billows) { core.lumps(); this.billows = words(core); }
     return { radiusKm: this.radiusKm, topKm: TOP_KM, hours: this.world.hours, eyeDir: seen.up, flowKmH,
-      starDir: seen.sun, quality: 1, lean: true, drawClouds: true, shafts: true, sheets, billows: this.billows, vox, vols };
+      starDir: seen.sun, quality: 1, lean: true, drawClouds: true, shafts: true, sheets, billows: this.billows.slice(), vox, vols };
   }
 }

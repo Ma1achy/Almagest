@@ -50,7 +50,7 @@ it('takes a quarter of what the browser still gives, and a fixed room without a 
 
 it('makes the work again when the store worker is lost, for readers that wait and for readers to come', async () => {
   const port = { postMessage: vi.fn(), onerror: undefined as ((e: unknown) => void) | undefined };
-  const store = linkedStore('build', () => port as unknown as Worker);
+  const store = linkedStore(() => port as unknown as Worker);
   expect(port.postMessage).toHaveBeenCalledOnce();
   const waiting = store.through('a', () => Promise.resolve({ made: 1 }));
   port.onerror!({ message: 'stopped' });

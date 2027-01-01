@@ -1,3 +1,4 @@
+import { dearly } from '../../../tape/dear';
 import { pile } from './pile';
 import { RGB_EDGES_UM } from '../../light/colour/crossing';
 import { absorb, type Pigment } from '../../light/colour/pigment';
@@ -37,6 +38,10 @@ function lossOf(law: (S: number, K: number) => number, S: number, wanted: number
 // source: a sheet reflects and passes the mean of its light over a band, and not the light of its mean loss
 // source: one loss stands for both sides, that which misses the two lights by the least squares
 export function sheetLossPerM(mean: (of: (um: number) => number) => number, lossPerMAt: (um: number) => number, scatterPerM: number, sheetM: number): number {
+  return dearly('loss in a leaf', scatterPerM + '/' + sheetM, () => lossOfSheet(mean, lossPerMAt, scatterPerM, sheetM));
+}
+
+function lossOfSheet(mean: (of: (um: number) => number) => number, lossPerMAt: (um: number) => number, scatterPerM: number, sheetM: number): number {
   const S = scatterPerM * sheetM;
   const sides = [back, through].map(law => ({ law, light: mean(um => law(S, lossPerMAt(um) * sheetM)) }));
   const losses = sides.map(({ law, light }) => lossOf(law, S, light));

@@ -145,3 +145,13 @@ it('gives a worker that fetches the code of its job the time of one that starts,
   expect(hands).toHaveLength(2);
   crew.stop();
 });
+
+it('takes what opens the way behind a short piece, and nothing behind a long one', () => {
+  const crew = workerCrew(() => ({ postMessage() {}, terminate() {} }), 1);
+  void crew.run('web', 'stands', null, 5).catch(() => {});
+  expect(crew.available?.()).toBe(false);
+  expect(crew.available?.(undefined, undefined, true)).toBe(true);
+  void crew.run('galaxy', 'record', null, 2000).catch(() => {});
+  expect(crew.available?.(undefined, undefined, true)).toBe(false);
+  crew.stop();
+});

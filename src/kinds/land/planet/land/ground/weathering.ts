@@ -22,11 +22,12 @@ export function elevation(terrain: World, d: Vector3, cellM: number) {
 }
 
 export function weatheringOf(radiusM: number, weather: Weather, { sample }: ReturnType<typeof districts>) {
-  return (d: Vector3, widthM: number, cellM: number): Answer<Skin[]> => {
+  return function* (d: Vector3, widthM: number, cellM: number): Generator<void, Answer<Skin[]>> {
     const skins: Skin[] = [];
     if (2 * cellM >= COVER_LENGTH_M) return succeeded(skins);
     const cells = groundFootprint(radiusM, d, widthM + WIDEST_STREWN_M, WIDEST_STREWN_M);
     for (const cell of cells) {
+      yield;
       const district = sample(cell);
       if (!district.ok) return district;
       const { seed, centre, gradient, hollow, exposure, water } = district.value;

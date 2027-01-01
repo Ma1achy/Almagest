@@ -18,6 +18,9 @@ const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'sol
 export interface HitParts { readonly geometry: number; readonly hits: number; readonly strips?: (whole: readonly Strip[]) => readonly Strip[] }
 const ONE_PART: HitParts = { geometry: 1, hits: 1 };
 
+// source: the ground, the waters and the things lay their hits by the same two programs
+const compiled = new WeakMap<GPUDevice, Promise<[Pipeline, Pipeline]>>();
+
 export class ThingHits {
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
   private contacts?: GPUTexture[];
@@ -26,14 +29,22 @@ export class ThingHits {
   constructor(private readonly device: GPUDevice, private readonly whole: Pipeline, private readonly look: Pipeline = whole) {}
 
   static async open(device: GPUDevice) {
+    let programs = compiled.get(device);
+    if (!programs) compiled.set(device, programs = this.compile(device));
+    return new ThingHits(device, ...await programs);
+  }
+
+  private static compile(device: GPUDevice) {
     const label = 'Things in light';
     const open = async (code: string) => {
       const module = attempt(() => device.createShaderModule({ label, code }),
         cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the solid hit shader' } as const));
       return module.ok ? await computePipeline(device, label, { label, layout: 'auto', compute: { module: module.value, entryPoint: 'joinThingHits' } }) : module;
     };
-    return new ThingHits(device, ...await Promise.all([open(thingHitsCode), open(thingLooksCode)]));
+    return Promise.all([open(thingHitsCode), open(thingLooksCode)]);
   }
+
+  get drawn() { return this.textures?.geometry; }
 
   get bytes() {
     const texture = this.textures?.depth;
@@ -44,14 +55,14 @@ export class ThingHits {
     if (this.textures?.depth.width === width && this.textures.depth.height === height) return this.textures;
     this.destroy();
     const make = (format: GPUTextureFormat) => this.device.createTexture({
-      label: 'Solid hits', format, size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      label: 'Solid hits', format, size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (format === 'depth32float' ? 0 : GPUTextureUsage.COPY_SRC),
     });
     return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
   }
 
   encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[], part: number, strip: Strip) => number,
     source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number,
-    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number, parts: HitParts = ONE_PART): Answer<void> {
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder, part: number) => number, parts: HitParts = ONE_PART): Answer<void> {
     const kind: HitKind = target.kind ?? 'whole', made = this[kind];
     if (!made.ok) return failed(fault(made.error.message));
     const { width, height, buffer } = target, { device } = this, pipeline = made.value;
@@ -86,7 +97,7 @@ export class ThingHits {
         if (light) contacts.push(light(encoder, contacts));
       }
       // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
-      if (front && !raster('Solid front', [], front, 1, { after: true })) return false;
+      if (front && !raster('Solid front', [], front, parts.geometry, { after: true })) return false;
       if (front) contacts = [depth.createView()];
       if (!raster('Solid hits', views, (pass, part, strip) => paint(pass, contacts, part, strip), parts.hits, { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);

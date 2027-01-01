@@ -21,6 +21,7 @@ export default {
   fields: { science: 'physics', open: async () => (await import('./sampled/fields')).starFields },
   doctor: async ({ address, moment }, take) => (await import('./sampled/health')).checkStar(address, moment, take),
   views: [{ id: 'accretion', label: 'Accretion and nova', sentence: 'Trace the gas stream, disc and expanding nova shell.', flat: true }],
+  jobs: async () => [(await import('./sun/light')).starLight],
   world: { under: ['stars'], open: async host => (await import('./levels')).starWorld(host) },
   verbs: [{
     name: 'stellar', words: 'surface [ADDRESS]|variable [ADDRESS]|look [ADDRESS]|eclipse [ADDRESS]|pair [ADDRESS]|kept PAIR|close PAIR|cooling SUNS', inputs: 'action target?',

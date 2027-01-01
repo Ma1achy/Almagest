@@ -16,11 +16,11 @@ export default {
   verbs: [{
     name: 'light-picture',
     calculates: true,
-    words: 'status',
+    words: 'status|waits',
     inputs: 'action',
-    actions: { status: [0, 0] },
+    actions: { status: [0, 0], waits: [0, 0] },
     example: 'light-picture status',
-    help: 'Report live light picture timing, adaptive ray stride, reprojection and GPU matter upload bytes.',
+    help: 'Report live light picture timing, adaptive ray stride, reprojection and GPU matter upload bytes; waits fails when the chip stood idle most of the time while pixels lacked their first ray.',
     answer: async ask => (await import('./verb')).lightPictureStatus(ask),
   }],
 } satisfies Plug;

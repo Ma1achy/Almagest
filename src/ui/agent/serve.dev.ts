@@ -104,11 +104,15 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
       return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: numbers.error ? numbers.error.split('\n').length : 0,
         frame: stats.frame, seconds: session.clock.seconds, ...Object.fromEntries(chosen) };
     },
+    layings: host => flat.host.picture.states()[host]?.layings ?? [],
     failure: () => flat.numbers.error,
+    lacks: () => flat.host?.hitsLack ?? [],
     refusal: () => session.gpu.faults.refusal,
+    refused: () => session.gpu.faults.told,
     ms: () => flat.seenMs,
     turn: () => { session.markDirty(); return turnOf(waits); },
-    inquire: ask => { const told = flat.inquire(ask); session.markDirty(); return told; },
+    aside: ask => flat.askAside(ask),
+    inquire: ask => { if (session.held) return flat.inquireHeld(ask); const told = flat.inquire(ask); session.markDirty(); return told; },
   };
 }
 
@@ -136,7 +140,7 @@ async function answerOfSystem(session: BareSession, ask: Request, given: Waits, 
     visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
       get inspection() { return inspectVisit(session, faces, request); } },
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
-    measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
+    measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits, readySteer),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
   const answering = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);

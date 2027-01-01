@@ -76,11 +76,12 @@ function* stand({ settings, body, fields }: PlaceContext<{ laid: string }>, cell
   let first = 0;
   for (const said of JSON.parse(String(settings.laid)) as LaidRecord[]) {
     if (said.body !== body?.id) continue;
-    if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { yield* opening(said.line); const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
+    if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { yield* opening(said.line); yield; const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
     if (cell.layer === 1) continue;
     const l = said.find ? setDown(said, body.radiusM, fields) : said;
     if (!l || cell.at[0] !== 0) continue;
     yield* opening(l.line);
+    yield;
     const items = placedItems(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
   }
 }

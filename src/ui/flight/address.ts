@@ -1,3 +1,4 @@
+import { existingWork } from '../../engine/run/jobs/index';
 import type { BareSteer } from '../../app/flight/steer';
 import type { Metres } from '../../core/units';
 import { add, len, scale, unit, type Vector3 } from '../../core/math/vec';
@@ -12,7 +13,9 @@ import { flightOptions, type FlightOptions } from '../../session/flight/options'
 import { galaxyDistance } from '../../session/flight/galaxy-eye';
 import type { BareSession } from '../../session/index';
 import type { Plug, VerbFault } from '../../session/plug/contract';
-import { addressSite } from '../../session/flight/site';
+import { coarseHeightM } from '../../session/flight/coarse-height';
+import { addressSite, type SiteSoon } from '../../session/flight/site';
+import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { placeParts } from '../../universe/address/place-key';
 import type { AnswerFault } from '../../universe/address/faces';
 import { commonIn } from '../../universe/common';
@@ -20,9 +23,11 @@ import { seedOf } from '../../core/random/universe';
 import { settled, turnOf, type Waits } from '../agent/settled';
 import { facing, type Pose } from './travel';
 import { EYES } from './walk';
+import { heard } from '../../core/workers/spawn';
+import { vtCellSize } from '../../universe/web/lattice';
 
 const flight: Plug = { id: 'addressed-flight', name: 'Flight by address', ticket: 'flight',
-  reads: ['ages', 'ground', 'facts', 'things', 'peoples', 'buildings', 'town-works', 'weather', 'small-bodies', 'hole-records', 'nebulae', 'star-tree'] };
+  reads: ['ages', 'ground', 'facts', 'things', 'peoples', 'buildings', 'town-works', 'weather', 'small-bodies', 'hole-records', 'nebulae', 'star-tree', 'changes'] };
 
 const use = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say } as const);
 const oneWay = (up: Vector3, [bearingDeg, pitchDeg]: NonNullable<FlightOptions['aimDeg']>) => {
@@ -51,16 +56,30 @@ async function axesFor(session: BareSession, waits: Waits, galaxy: string, deadl
   return axes;
 }
 
+export async function turnTo(session: BareSession, steer: BareSteer, address: string) {
+  const place = placeParts(address);
+  if (!place.ok || !place.value.star?.[0] || place.value.galaxy !== session.address) return;
+  const travel = await session.visit(), frame = session.flightFrames().scene, [level, ...cell] = place.value.star;
+  const edge = vtCellSize(level), centre: Vector3 = [(cell[0]! + 0.5) * edge, (cell[1]! + 0.5) * edge, (cell[2]! + 0.5) * edge];
+  const { at } = travel.place(frame), way = add(centre, at, -1);
+  if (len(way) > edge) steer.flyAddress({ at, rows: facing(unit(way), [0, 0, 1]) }, centre, 0, frame);
+}
+
 export async function goAddress(session: BareSession, steer: BareSteer, waits: Waits, address: string, flags: Readonly<Record<string, string>>, withinS: number, settles = true): Promise<Result<{
-  address: string; moment: string; clearanceM?: Metres; clearanceFault?: AnswerFault; plannedS: number; preparationMs: number; flightMs: number;
+  address: string; moment: string; clearanceM?: Metres; clearanceFault?: AnswerFault; plannedS: number; preparationMs: number; waitedMs: Readonly<Record<string, number>>; flightMs: number;
 }, VerbFault>> {
   const options = flightOptions(flags);
   if (!options.ok) return options;
   const eye = options.value, startMs = performance.now(), deadline = startMs + withinS * 1000;
   const moment = eye.moment ?? session.clock.now;
+  existingWork()?.pressed();
   const { take } = await session.faces();
+  if (settles) heard(turnTo(session, steer, address), 'Turning to ' + address);
   const found = await flightTarget(take(flight), { seed: seedOf(session.obs), how: commonIn(session.obs) }, { address, moment }, eye.spot, session.nebulaAt);
   if (!found.ok) return found;
+  const waitedMs: Record<string, number> = {};
+  const passed = (what: string) => { waitedMs[what] = Math.round(performance.now() - startMs); };
+  passed('target');
   const target = found.value;
   if (eye.heightM !== undefined && (target.kind !== 'system' || !target.site)) return use('Use --height with a ground, region or placed thing address');
   if (eye.standKpc && target.kind !== 'galaxy') return use('Use --stand with the address of a galaxy');
@@ -73,6 +92,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
     return axes ? failed({ kind: 'nothing-there', address: target.galaxy, what: 'galaxy (' + axes.error.message + ')' }) :
       use('Still reading galaxy ' + target.galaxy + '. Give a longer --within');
   }
+  passed('galaxy');
   const travel = await session.visit(undefined, !!design);
   travel.underWay = () => steer.flying;
   if (axes?.ok) session.useAxes(axes.value);
@@ -82,6 +102,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   let frame: Frame = galaxyFrame, centre: Vector3 = [0, 0, 0], radius = 0, pose: Pose;
   let clearanceFault: AnswerFault | undefined;
   let checkGround = async () => {};
+  let stands: { clearanceM: number; up: Vector3; sphere: Sphere; exact: SiteSoon['exact'] } | undefined;
   let groundCheck: { frame: Frame; radiusM: number; terrainM: number } | undefined;
   if (target.kind !== 'system') {
     travel.stars.unselect();
@@ -101,6 +122,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
       : travel.stars.open({ ...target.saved, at: scale(target.atPc, 1 / galaxyFrame.unitPc) });
     const dated = await host.ready;
     if (dated && !dated.ok) return dated;
+    passed('system');
     if (!host.frame) return failed({ kind: 'nothing-there', address: target.address, what: 'system at this date' });
     frame = host.frame;
     const body = target.body ?? '';
@@ -112,10 +134,11 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
     if (target.site) {
       const ground = travel.ground(body);
       if (!ground || !sphere) return failed({ kind: 'nothing-there', address: target.address, what: 'solid ground' });
-      const { spot, sizeM, heightM } = target.site;
+      const { site } = target, { spot, sizeM } = site, heightM = 'exact' in site ? 0 : site.heightM;
       const clearanceM = eye.heightM ?? eye.distanceM ?? Math.max(EYES, sizeM);
       groundCheck = { frame: ground, radiusM: sphere.radiusM, terrainM: heightM };
       const up = unit(convertVector(spot.direction, ground, frame));
+      if ('exact' in site) stands = { clearanceM, up: unit(spot.direction), sphere, exact: site.exact };
       const look = oneWay(spot.direction, eye.aimDeg ?? [0, -90]);
       pose = { at: add(centre, up, radius + heightM + clearanceM),
         rows: [unit(convertVector(look[0], ground, frame)), unit(convertVector(look[1], ground, frame)), unit(convertVector(look[2], ground, frame))] };
@@ -145,9 +168,45 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
     }
   }
 
+  // source: OURS, an arrival at once keeps the picture it leaves until the first ground of its goal is there, and stands at the height of that ground
+  let firstM: number | undefined;
+  if (!settles && stands && groundCheck && session.flat) {
+    const { clearanceM, up } = stands, { frame: ground, radiusM } = groundCheck, eyeKm = scale(up, (radiusM + clearanceM) / 1000), lens = flightLens(session.camera, lensDeg);
+    const turned = (row: Vector3) => unit(convertVector(row, frame, ground)), [right, down, back] = pose.rows;
+    const view = { eye: eyeKm, axes: [turned(right), turned(down), turned(back)] as const, focalPx: cameraFocalPx(lens), widthPx: lens.width, heightPx: lens.height };
+    const ask = () => session.openLanding(session.forecast?.search?.address ?? '', view);
+    let asked = ask();
+    while (asked && firstM === undefined && performance.now() < deadline) {
+      await turnOf(waits);
+      if (asked === 'land comes') asked = travel.sphere(travel.target)?.land ? ask() : asked;
+      const opened = session.flat?.answer?.reading.opened;
+      if (!opened?.eyeKm.every((x, k) => x === eyeKm[k])) continue;
+      if (opened.fault) break;
+      firstM = opened.heightM;
+    }
+    passed('ground');
+    if (firstM !== undefined) pose = { ...pose, at: add(pose.at, unit(convertVector(up, ground, frame)), firstM) };
+  }
+
   const readyMs = performance.now();
   const plannedS = steer.flyAddress(pose, centre, radius, frame, lensDeg);
   if (!settles) steer.finishCourse();
+  if (stands && groundCheck) {
+    const { clearanceM, up, sphere, exact } = stands, check = groundCheck;
+    steer.standOn(check.frame, check.radiusM, clearanceM, up, firstM);
+    if (sphere.land && firstM === undefined) heard(coarseHeightM(sphere.land, sphere.radiusM, up).then(height => {
+      passed('coarse height');
+      if (height.ok) steer.follow(height.value);
+    }), 'The height of the goal by the charter');
+    checkGround = async () => {
+      // source: OURS, an arrival that waits for nothing tells how far it stands over the ground that is drawn
+      if (!settles) { check.terrainM = steer.standsM ?? 0; return; }
+      const height = await exact();
+      passed('height');
+      if (height.ok) check.terrainM = height.value.heightM;
+      else { clearanceFault = height.error; groundCheck = undefined; }
+    };
+  }
   while (steer.flying && performance.now() < deadline) await turnOf(waits);
   if (steer.flying) return use('Still on the way. Give a longer --within');
   const flightMs = performance.now() - readyMs;
@@ -159,5 +218,5 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   const at = session.camera.place!.at;
   const clearanceM = groundCheck ? len(convert(at, groundCheck.frame).offset) - groundCheck.radiusM - groundCheck.terrainM :
     !clearanceFault && radius > 0 ? (len(add(convert(at, frame).offset, centre, -1)) - radius) * frame.unitPc * parsecM : undefined;
-  return succeeded({ address: target.address, moment: String(moment), plannedS, preparationMs: readyMs - startMs, flightMs, clearanceM, ...clearanceFault && { clearanceFault } });
+  return succeeded({ address: target.address, moment: String(moment), plannedS, preparationMs: readyMs - startMs, waitedMs, flightMs, clearanceM, ...clearanceFault && { clearanceFault } });
 }

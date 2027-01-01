@@ -11,7 +11,8 @@ import { bareCamera } from './flight/galaxy-eye';
 import { cameraIn } from '../engine/render/camera/flight/view-axes';
 import { enterOrbitFromFly } from '../engine/render/camera/flight/state';
 import { BareRenderer } from '../engine/render/frame/render.gpu';
-import type { ChangeMark, GalaxyAxes } from '../engine/render/frame/choice';
+import { FrameWorker } from '../engine/run/jobs/frame';
+import type { BareParts, ChangeMark, GalaxyAxes } from '../engine/render/frame/choice';
 import { fieldWire, type FieldDebug } from './field/wire';
 import { DEBUG } from '../engine/run/config/debug-overlay';
 import type { ViewHost } from '../engine/render/views/view-choice.dev';
@@ -21,7 +22,8 @@ import { PictureHosts } from '../engine/render/frame/picture-hosts';
 import type { ChangeShelf } from '../names/change/shelf';
 import type { UniverseChanges } from '../names/change/updates';
 import { UniverseClock } from '../universe/time/clock';
-import { work } from '../engine/run/jobs/index';
+import { hasWorkers, work } from '../engine/run/jobs/index';
+import { ExpectedPlaces } from './expected';
 import { attempt, failed, succeeded, type Result } from '../core/result';
 import type { RecordFault } from '../universe/interface';
 import { timeLimitWords } from '../universe/time/now';
@@ -36,6 +38,7 @@ import type { GalaxyWish } from './galaxy/search';
 import type { BareTravel } from './flight/travel';
 import type { Destination } from './workers/address';
 import type { NebulaAsk } from './inquiry/nebula';
+import type { GroundView } from '../kinds/land/planet/land/ground/ask';
 import type { Answer } from '../universe/address/faces';
 import type { NebulaNear } from '../makers/cosmos/galaxy/physics/nebular/gives';
 
@@ -64,16 +67,18 @@ export class BareSession {
   get forecast() { return this.plan; }
   anticipate(plan?: TravelPlan<BareSession['camera']>) {
     this.plan = plan;
-    const worker = this.addressWorker;
-    if (worker && this.workerOpened && plan?.search) {
-      const landing = this.travel?.landingWish(plan.search.address);
-      if (landing) {
-        if (landing.star) rememberStar(landing.star, work());
-        const sent = attempt(() => worker.postMessage({ landing }), why => ({ kind: 'preparation' as const, why }));
-        if (!sent.ok) this.notice('Could not prepare the landing. ' + String(sent.error.why));
-      }
-    }
+    if (plan?.search) this.openLanding(plan.search.address);
     this.markDirty();
+  }
+  private expectations?: ExpectedPlaces;
+  expect(addresses: readonly string[], inView = false) { if (hasWorkers()) (this.expectations ??= new ExpectedPlaces(this)).expect(addresses, inView); }
+  openLanding(address: string, view?: GroundView): 'asked' | 'land comes' | undefined {
+    const worker = this.addressWorker, landing = worker && this.workerOpened && this.travel?.landingWish(address);
+    if (!landing) return;
+    if (landing.star) rememberStar(landing.star, work());
+    const sent = attempt(() => worker.postMessage({ landing: { ...landing, ...view && { view } } }), why => ({ kind: 'preparation' as const, why }));
+    if (sent.ok) return landing.land ? 'asked' : 'land comes';
+    this.notice('Could not prepare the landing. ' + String(sent.error.why));
   }
   flightStepS(stepS: number, halfDistanceS: number) {
     return plannedStepS(stepS, halfDistanceS, this.flat?.workMs);
@@ -227,6 +232,9 @@ export class BareSession {
   changeMarks(): ChangeMark[] { return this.kept?.marks() ?? NO_MARKS; }
   changesMoved(): void { this.travel?.stars.refresh(); this.markDirty(); }
 
+  private readonly parts: BareParts;
+  openPlace() { if (!this.flat) this.detached ??= new FrameWorker(this.parts); }
+
   get flat(): BareRenderer | undefined { return this.hosts.flat; }
   get ready() { return this.gpu.phase === 'ready' && !this.gpu.paused; }
 
@@ -235,7 +243,7 @@ export class BareSession {
     this.clock = new UniverseClock(destination.time);
     this.obs.universeSeed = destination.seed;
     Object.assign(this.obs, destination.how);
-    this.hosts = new PictureHosts({
+    this.parts = {
       font,
       pictures: async () => {
         const [{ cards, take }, { picturesOf }] = await Promise.all([this.faces(), import('./plug/pictures')]);
@@ -250,7 +258,8 @@ export class BareSession {
       },
       learn: news => { this.travel?.learn(news); },
       buffers: () => this.travel?.buffers() ?? {},
-    });
+    };
+    this.hosts = new PictureHosts(this.parts);
     this.gpu = new GpuContext(async lease => {
       const opened = await this.hosts.open(lease, this.gpu, canvas);
       if (!opened.ok) {

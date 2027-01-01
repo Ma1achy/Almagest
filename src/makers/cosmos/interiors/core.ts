@@ -20,7 +20,7 @@ export const coreConvectionMS = (buoyancyFluxWm2: number, spinS: number) => 5e-4
 export function coreState(input: InsideBodyInput, surface: ReturnType<typeof surfaceHeat>, layers: ReturnType<typeof rockyLayers>) {
   const {
     ironShare, waterShare, massEarth, meanRadiusM, rCoreShare, coolingTauGyr,
-    secularAtAgeW, tidalW, surfaceFluxWm2, tidalFluxWm2, tectonicRegime
+    secularAtAgeW, tidalW, surfaceFluxWm2, tidalFluxWm2, tectonicRegime, hasLiquidSurfaceWater
   } = surface;
   const { coreInv, grid, coreRadiusM, rockTopM } = layers;
   const coreCenterP = grid.pressurePa[0]!;
@@ -75,7 +75,7 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
   let highPressureIceTopM = rockTopM;
   if (waterShare > 0.001 && meanRadiusM > rockTopM + 10) {
     const totalWaterDepthM = meanRadiusM - rockTopM;
-    if (input.surfaceWarmthK < 273.15) {
+    if (input.surfaceWarmthK < 273.15 && !hasLiquidSurfaceWater) {
       const condIceM = conductiveIceM(Math.max(30, input.surfaceWarmthK), surfaceFluxWm2);
       iceShellThicknessM = Math.min(totalWaterDepthM, Math.max(100, condIceM));
     }

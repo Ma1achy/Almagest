@@ -51,3 +51,36 @@ it('puts the search for a visited star before far tiles that are wrong by many p
   expect(begun.slice(before)[0]).toBe('record');
   jobs.stop();
 });
+
+it('begins what a press asked for while the longest works of the picture it leaves hold their hands', async () => {
+  const begun: string[] = [];
+  // source: an arrival on the twin (1 January 2027), every hand had short pieces lying before it and the star of the press waited .7 s
+  const jobs = new Jobs({ size: 3, hands: 3, available: () => begun.length < 2, stop() {}, run: (_, job, ...rest) => { begun.push(job); rest[9]?.(() => undefined); return new Promise(() => undefined); } });
+  const source = { id: 'sky', jobs: { galaxy: { estimateMs: 5000, opens: 12_000 }, tile: { estimateMs: 90 }, star: { estimateMs: 400 } } };
+  const ask = (job: string, n: number, reason: 'screen' | 'pressed') => { void jobs.request(source, job, { n }, reason, undefined, () => 40).catch(() => undefined); };
+  ask('galaxy', 0, 'screen');
+  ask('galaxy', 1, 'screen');
+  ask('galaxy', 2, 'screen');
+  ask('star', 0, 'pressed');
+  expect(begun).toContain('star');
+  jobs.stop();
+});
+
+it('leaves what is asked about an expected place behind what is seen, until that place is pressed', async () => {
+  const begun: string[] = [], answers: (() => void)[] = [];
+  const jobs = new Jobs({ size: 1, hands: 1, available: () => begun.length === answers.length && !held, stop() {}, run: (_, job, data) => { begun.push(job + (data as { n?: number }).n); held = true; return new Promise(done => { answers.push(() => { held = false; done({}); }); }); } });
+  let held = false;
+  const source = { id: 'sky', jobs: { tile: { estimateMs: 90 }, land: { estimateMs: 60 } } };
+  const ask = (job: string, data: object) => { void jobs.request(source, job, data, 'screen', undefined, () => 4).catch(() => undefined); };
+  const next = async () => { answers[begun.length - 1]!(); await new Promise(done => { setTimeout(done, 0); }); };
+  ask('tile', { n: 0 });
+  jobs.expect('galaxy>star>A1');
+  ask('land', { n: 9, address: 'galaxy>star>A1' });
+  for (const n of [1, 2, 3]) ask('tile', { n });
+  await next();
+  expect(begun).toEqual(['tile0', 'tile1']);
+  jobs.pressed();
+  await next();
+  expect(begun).toEqual(['tile0', 'tile1', 'land9']);
+  jobs.stop();
+});

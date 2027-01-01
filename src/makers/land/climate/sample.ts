@@ -1,3 +1,4 @@
+import { dearly } from '../../../core/tape/dear';
 import { phase, rate, type Moment, type Rate } from '../../../universe/time/clock';
 import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from './math';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
@@ -117,11 +118,13 @@ export function buildWorldClimate(
   elevationM: (dir: Vector3) => number,
   options: BuildClimateOptions = {},
 ): WorldClimate {
-  const gen = buildWorldClimateSteps(record, elevationM, options);
-  for (;;) {
-    const step = gen.next();
-    if (step.done) return step.value;
-  }
+  return dearly('climate over the ground', JSON.stringify([record, options]), () => {
+    const gen = buildWorldClimateSteps(record, elevationM, options);
+    for (;;) {
+      const step = gen.next();
+      if (step.done) return step.value;
+    }
+  });
 }
 
 const seasons = new WeakMap<ClimateSky, { moment: Moment; state: SeasonState }>();

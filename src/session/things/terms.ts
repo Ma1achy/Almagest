@@ -19,46 +19,43 @@ const STILL_PX = .5;
 // source: FADE at 60 frames a second
 const MOST_STEPS = Math.round(60 * FADE);
 
+type GroundReason = 'pressed' | 'screen' | 'chosen';
 type Grid = GroundSamples & { pointsM: Vec3[] };
 
 export class GroundTerms {
   private readonly changes = new Map<number, { from: Grid; to: Grid; startS: number; taken: number }>();
   preview?: PageJob['preview'];
-  preparing?: 'screen' | 'chosen';
+  preparing?: GroundReason;
   private formed = false;
+  get told() { return this.preview && (this.preview.air ? 'climate' as const : 'form' as const); }
   solving?: 'coarse' | 'solved';
   moves = 0;
 
   prepare(maker: PageMaker<GroundDelivery['page']>, land: GroundDelivery['land'], radiusM: number, radiusPx: number,
-    setbacks: Setbacks, wake: (pages?: GroundDelivery[]) => void, reason: 'screen' | 'chosen') {
+    setbacks: Setbacks, wake: (pages?: GroundDelivery[]) => void, reason: GroundReason) {
     if (siteGridOnly(land) ? this.formed || !maker.first : !land.planet || land.planet.giant || held(land.planet, radiusM)) {
       this.preview = undefined;
       return true;
     }
-    const { first, season } = maker;
-    if (!first || !season && land.planet) return false;
-    const promote = this.preparing === 'chosen' && reason === 'screen' && !this.preview;
-    if (this.preparing && !promote || setbacks.waits('form')) return !!this.preview;
-    if (this.preview && 'warmth' in this.preview) return true;
+    const { first } = maker;
+    if (!first) return false;
+    if (this.preview) return true;
+    const promote = this.preparing === 'chosen' && reason !== 'chosen';
+    if (this.preparing && !promote || setbacks.waits('form')) return false;
     this.preparing = reason;
     const surface = { land, radiusM };
     const make = async () => {
-      if (!this.preview) {
-        const { map, coarse, pages } = await first(surface, reason, () => radiusPx);
-        if (this.preparing !== reason || land.planet && held(land.planet, radiusM)) return;
-        this.formed = true;
-        this.preview = map;
-        if (coarse && maker.solve) {
-          this.solving = 'coarse';
-          this.solve(maker, surface, reason, radiusPx, setbacks, wake);
-        }
-        wake(pages.map((page, face) => ({ ...surface, name: root(face), page })));
+      const { map, coarse, pages } = await first(surface, reason, () => radiusPx);
+      if (this.preparing !== reason || this.formed || land.planet && held(land.planet, radiusM)) return;
+      this.formed = true;
+      this.preview = map;
+      const after = reason === 'pressed' ? 'screen' : reason;
+      if (map && !map.air) this.clothe(maker, surface, after, radiusPx, setbacks, wake);
+      if (coarse && maker.solve) {
+        this.solving = 'coarse';
+        this.solve(maker, surface, after, radiusPx, setbacks, wake);
       }
-      const form = this.preview;
-      if (form && 'h' in form && season) {
-        const climate = await season({ ...surface, form }, reason, () => radiusPx);
-        if (this.preview === form) { this.preview = climate; wake(); }
-      }
+      wake(pages.map((page, face) => ({ ...surface, name: root(face), page })));
     };
     heard(make().then(() => {
       if (this.preparing !== reason) return;
@@ -69,10 +66,24 @@ export class GroundTerms {
       this.preparing = undefined;
       setbacks.add('form', String(why), wake);
     }), 'Making the first ground');
-    return !!this.preview;
+    return false;
   }
 
-  private solve(maker: PageMaker<GroundDelivery['page']>, surface: { land: GroundDelivery['land']; radiusM: number }, reason: 'screen' | 'chosen', radiusPx: number,
+  private clothe(maker: PageMaker<GroundDelivery['page']>, surface: { land: GroundDelivery['land']; radiusM: number }, reason: GroundReason, radiusPx: number,
+    setbacks: Setbacks, wake: () => void) {
+    const told = this.preview;
+    if (!maker.climate || !told) return;
+    heard(maker.climate(surface, told, reason, () => radiusPx).then(map => {
+      setbacks.over('climate');
+      if (!map || !this.preview) return;
+      this.preview = map;
+      wake();
+    }, why => {
+      setbacks.add('climate', String(why), () => { this.clothe(maker, surface, reason, radiusPx, setbacks, wake); });
+    }), 'The climate for the first ground');
+  }
+
+  private solve(maker: PageMaker<GroundDelivery['page']>, surface: { land: GroundDelivery['land']; radiusM: number }, reason: GroundReason, radiusPx: number,
     setbacks: Setbacks, wake: () => void) {
     heard(maker.solve!(surface, reason, () => radiusPx).then(() => {
       this.solving = 'solved';

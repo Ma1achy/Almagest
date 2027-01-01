@@ -1,11 +1,12 @@
 import type { StarHome } from '../../../engine/render/star-life/level';
+import type { Clouds } from '../../../engine/render/volume/clouds/gives';
 import { CloudSlots } from '../../../engine/render/volume/clouds/store';
 import type { Result } from '../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import { ParticleFrameWriter } from '../../../engine/render/particles/frame';
-import { nearby } from '../../../engine/render/particles/nearby';
+import { fallPlace, fallSeen, fallsRound, showFalls } from '../../../engine/render/particles/nearby';
 import type { Contact } from '../../../engine/simulate/solid/gives';
 import type { Particles } from '../../../makers/shared/particles/gives';
 import type { Answer, Face, FaceFault, Faces } from '../../../universe/address/faces';
@@ -14,13 +15,16 @@ import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import { hasWorkers, work } from '../../../engine/run/jobs/index';
 import { bricksAhead } from './columns/ahead';
 import { cloudLevels, type Atmosphere, type Volume } from './columns/levels';
+import { fallsAhead } from './falls/ahead';
 import { skiesAhead } from './sky/ahead';
 import { skyLevel } from './sky/level';
 
 type Read<K extends keyof Faces> = Faces[K] extends Face<infer T> ? T : never;
 interface DatedBody extends Cell {
   body: GroundBody;
+  round?: boolean;
   atmosphere?: Atmosphere;
+  clouds?: Clouds;
   particles?: Particles;
   contact?: Answer<Contact>;
 }
@@ -34,6 +38,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
   const wake = () => { changed = true; host.wake(); };
   const ahead = hasWorkers() ? bricksAhead(host, work(), wake) : undefined;
   const skies = hasWorkers() ? skiesAhead(host, work(), wake) : undefined;
+  const falls = hasWorkers() ? fallsAhead(host, work(), wake) : undefined;
   const shown = new Set<string>(), watched = new WeakSet<object>();
   const readings = <K extends 'clouds' | 'particles' | 'contact'>(name: K) => new Readings<Read<K>>({ face: name, lasts: DAYLIGHT_LASTS, wake,
     async read(asked, watch) {
@@ -44,6 +49,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
         if (![...shown].some(address => touches(moved, address))) return;
         ahead?.moved();
         skies?.moved();
+        falls?.moved();
       });
       watched.add(face.value);
       return face.value.of(asked);
@@ -56,6 +62,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       changed = false;
       ahead?.begin();
       skies?.begin();
+      falls?.begin();
       drawn.clear();
       slots.clear();
       faults.clear();
@@ -66,9 +73,9 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       shown.clear();
     },
     news: () => changed,
-    get late() { return [...new Set(all.flatMap(held => held.late))].concat([...waiting], ahead?.late ?? [], skies?.late ?? []); },
+    get late() { return [...new Set(all.flatMap(held => held.late))].concat([...waiting], ahead?.late ?? [], skies?.late ?? [], falls?.late ?? []); },
     get faults() { return [...faults]; },
-    get held() { return { shown, drawn, bricks: ahead?.held, skies: skies?.held }; },
+    get held() { return { shown, drawn, bricks: ahead?.held, skies: skies?.held, falls: falls?.held }; },
     about: key => drawn.get(key),
     levels({ request }): Record<string, WorldLevel<Cell>> {
       const outlines = request.debug.system === 'cloud-volumes/cells';
@@ -90,19 +97,23 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           const address = placeKey(place);
           shown.add(address);
           const asked = { address, moment: eye.time }, clouds = opened.at(asked);
-          const contact = outlines ? touched.at(asked) : undefined, particles = outlines ? grains.at(asked) : undefined;
+          const contact = outlines ? touched.at(asked) : undefined, round = (outlines || request.picture) && fallSeen(body, eye.focalPx), particles = round && (outlines || !falls) ? grains.at(asked) : undefined;
           for (const reading of [clouds, particles]) if (reading && !reading.ok && reading.error.kind !== 'nothing-there') tell(JSON.stringify(reading.error));
           const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
           if (clouds?.ok && !galaxy) waiting.add('the galaxy round the air of ' + address);
           const atmosphere = clouds?.ok && galaxy ? { address, own, place, galaxy, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
-          yield { address, body, atmosphere, contact, particles: particles?.ok ? particles.value : undefined };
+          yield { address, body, round, clouds: clouds?.ok ? clouds.value : undefined, contact, atmosphere, particles: particles?.ok ? particles.value : undefined };
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
         children: () => [],
         attached: ({ atmosphere }) => !atmosphere ? [] : outlines || atmosphere.clouds.volume ? ['cloud-volumes/cells'] : skies && atmosphere.clouds.sky ? ['cloud-volumes/sky'] : [],
-        flat({ address, body, particles, contact }, eye, out) {
-          if (!particles) return;
-          const reading = nearby(body, particles, eye, out, writer, tell, contact);
+        flat({ address, body, round: near, particles, contact, clouds }, eye, out) {
+          const { pictureBands: bands } = request, round = near ? fallPlace(body, eye) : undefined;
+          if (!round || !outlines && !(clouds && bands)) return;
+          const found = particles ? fallsRound(particles, round, contact, outlines ? undefined : { clouds: clouds!, bands: bands! }) : bands && falls?.need(address, eye.time, round, bands);
+          if (!found) return;
+          if (!found.ok) { if (found.error.kind !== 'nothing-there') tell(JSON.stringify(found.error)); return; }
+          const reading = showFalls(body, found.value, eye, out, writer, tell);
           if (reading) drawn.set(address, reading);
         },
       };

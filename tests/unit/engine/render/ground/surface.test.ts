@@ -11,7 +11,7 @@ it('registers one ground surface and packs unexposed matter into the solid hit a
     const code = surfaceHitCode(materialFrame(), undefined, target);
     validateWgsl('ground-hits-' + target, code);
     expect(code).toContain('shadeShare(');
-    expect(code).toContain('sample.direct + sample.scattered + sample.glow');
+    expect(code).toContain('sample.direct + sample.scattered + lightLeft(0u) * sample.glow');
     expect(code).not.toContain('linear_to_srgb(');
     expect(code.includes('fn sampleTriangle(')).toBe(target === 'triangles');
     expect(code.includes('fn sampleGround(')).toBe(target === 'soil');

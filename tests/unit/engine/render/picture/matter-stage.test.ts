@@ -90,7 +90,7 @@ it('moves a large volume that changed to a free place, and writes a small one wh
   expect(place(3)[0]).toBe(gas);
 });
 
-it('makes the next store of volumes when the one in use is three quarters full, and then only copies into it', () => {
+it('gives a store of volumes that is full the room of what it holds and a step of 64 MB at most, and copies into it in small submissions', () => {
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_DST: 8, COPY_SRC: 4 });
   const made: number[] = [], submitted: number[] = [];
   const device = {
@@ -111,13 +111,17 @@ it('makes the next store of volumes when the one in use is three quarters full, 
   };
   hold(62);
   expect(made).toEqual([128]);
-  hold(62, 40);
-  expect(made).toEqual([128, 256]);
+  hold(62, 60);
+  expect(made).toEqual([128]);
   submitted.length = 0;
-  hold(62, 40, 60);
-  expect(made).toEqual([128, 256]);
+  hold(62, 60, 60);
+  expect(made).toEqual([128, 192]);
   expect(Math.max(...submitted)).toBeLessThanOrEqual(8 << 20);
   expect(submitted.reduce((sum, bytes) => sum + bytes)).toBe(128 << 20);
+  hold(62, 60, 60, 38);
+  expect(made).toEqual([128, 192, 256]);
+  hold(62, 60, 60, 38, 290);
+  expect(made).toEqual([128, 192, 256, 512]);
   limit = 128 << 20;
   store.clear();
   hold(8);

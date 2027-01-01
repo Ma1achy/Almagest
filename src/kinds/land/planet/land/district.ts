@@ -44,7 +44,7 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
     if (!rock.ok) return rock;
     const air = climate.value.at(spot);
     if (!air.ok) return air;
-    const water = waters.value.at(spot);
+    const water = waters.value.at({ ...spot, mean: true });
     if (!water.ok) return water;
     const { annualRainMYr, seaLevelKelvin, warmestMonthKelvin, coldestMonthKelvin, windMS, windSpeedMS } = air.value;
     const local = { ...weather, gust: windSpeedMS > 0 && !water.value.surfacePresent ? weather.gust : 0,
@@ -64,13 +64,14 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
       incisionM: terrain.living ? (page as IncisedSheet).incisionM[4]! : 0, ageYr: local.age,
       exposure: cover.value, air: air.value, material: rock.value, water: water.value });
   }
-  function relief(d: Vector3, widthM: number, cellM: number): Answer<ReliefSite[]> {
+  function* reliefSteps(d: Vector3, widthM: number, cellM: number): Generator<void, Answer<ReliefSite[]>> {
     const result: ReliefSite[] = [];
     if (!resolvesDistrict(cellM)) return succeeded(result);
     for (const cell of groundFootprint(radiusM, d, widthM + DISTRICT_M, DISTRICT_M)) {
       const key = groundPart(cell.tile);
       let site = sites.get(key);
       if (!site) {
+        yield;
         const here = sample(cell);
         if (!here.ok) return here;
         sites.set(key, site = deposits(here.value));
@@ -79,5 +80,5 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
     }
     return succeeded(result);
   }
-  return { sample, relief };
+  return { sample, reliefSteps };
 }

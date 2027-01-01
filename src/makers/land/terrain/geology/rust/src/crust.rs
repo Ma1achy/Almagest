@@ -131,17 +131,34 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
                 * (1.0 - smooth(3.0, 12.0, s.strain[i]))
         }
     }
+    let w = n + 1;
+    let cells = 6 * w * w;
+    let spots: Vec<(V, Spot)> = (0..cells)
+        .map(|i| {
+            let d = node(n, i);
+            (d, Spot::at(n, d))
+        })
+        .collect();
+    let over: Vec<f32> = spots.iter().map(|(d, at)| s.over_float(*d, at, dx)).collect();
+    // source: Jacobian of central projection from a cube face to the unit sphere; the nodes of an edge stand on two faces
+    let share = |i: usize| {
+        let (x, y) = (i % w, i / w % w);
+        let m = spots[i].0.map(f32::abs).into_iter().fold(0.0, f32::max);
+        let half = |x: usize| if x == 0 || x == n { 0.5 } else { 1.0 };
+        m * m * m * half(x) * half(y)
+    };
     // Rain wears land down to near its sea and no lower: old plains lie some hundred metres over it, wherever that is (the freeboard of continents, Wise 1974). Ranges stand on their roots
     for turn in 0..if s.lid.plates > 1 && rc.rain > 0.0 { 4 } else { 1 } {
         if rc.sea > 0.0 {
-            let mut v: Vec<(f32, f32)> = (0..c).map(|i| (s.base(s.dir[i], dx), nt.area[i])).collect();
-            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut v: Vec<(f32, f32)> =
+                (0..cells).map(|i| (s.floating(&spots[i].1) + over[i], share(i))).collect();
+            v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
             let all: f64 = v.iter().map(|x| x.1 as f64).sum();
             let mut run = 0f64;
             for x in &v {
                 run += x.1 as f64;
                 if run >= all * rc.sea as f64 {
-                    s.sea = -x.0 + s.sea;
+                    s.sea = -x.0;
                     break;
                 }
             }
@@ -255,35 +272,24 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     let (gap, by) = nearest(&nt, &s.dir, rc.radius, &src, far);
     // volcanoes warm the ground about them; the floor cools as it ages (Stein and Stein 1992), old land gives less than young (PRIOR); all by the world's own heat
     let hot = rc.heat / 0.09;
-    let w = n + 1;
-    let cells = 6 * w * w;
     let mut nodes = vec![0f32; cells * NODE];
     let out = P(nodes.as_mut_ptr());
-    let look = Grid {
-        n,
-        c,
-        dir: vec![],
-        area: vec![],
-        nb: vec![],
-        el: vec![],
-        geo: vec![],
-        nrm: vec![],
-        lat: vec![],
-    };
     let vents = vent_heat::active(&s, km, hot);
     par(6 * w, |r| {
-        let directions: Vec<_> = (r * w..(r + 1) * w).map(|i| node(n, i)).collect();
+        let row_of = &spots[r * w..(r + 1) * w];
+        let directions: Vec<_> = row_of.iter().map(|x| x.0).collect();
         let row = out.slice(r * w * NODE, w * NODE);
-        for (i, &d) in directions.iter().enumerate() {
-            let k = look.cell(d);
+        for (i, (d, at)) in row_of.iter().enumerate() {
+            let d = *d;
+            let k = cell_of(n, d);
             let o = &mut row[i * NODE..][..NODE];
             let e = if by[k] == u32::MAX { [0.0; 3] } else { edge[by[k] as usize] };
-            let x = s.rd(&gap, d).max(0.0) * 1e-3;
-            let (floor, built) = (s.rd(&s.floor, d), s.rd(&s.built, d));
-            o[0] = s.base(d, dx);
-            o[1] = s.rd(&s.thick, d).max(0.0);
+            let x = at.of(&gap).max(0.0) * 1e-3;
+            let (floor, built) = (at.of(&s.floor), at.of(&s.built));
+            o[0] = s.floating(at) + over[r * w + i] + s.sea;
+            o[1] = at.of(&s.thick).max(0.0);
             o[2] = if s.floor[k] < 0.0 { -1.0 } else { floor.max(0.0) };
-            o[3] = s.rd(&s.strain, d).max(0.0);
+            o[3] = at.of(&s.strain).max(0.0);
             o[4] = built.max(0.0);
             o[5] = own[k] as f32;
             o[6] = e[0];
@@ -300,7 +306,7 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
                     }
                 } else {
                     0.05 + 0.03 * exp(-built.max(0.0) / 250.0)
-                        + 0.05 * bell(s.rd(&s.rift, d) / 6e4) * smooth(0.2, 3.0, s.rd(&s.open, d))
+                        + 0.05 * bell(at.of(&s.rift) / 6e4) * smooth(0.2, 3.0, at.of(&s.open))
                 }
             } else {
                 rc.heat
@@ -311,8 +317,8 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
             } else {
                 0.0
             };
-            o[11] = if s.lid.plates > 1 { uplift(&s, d) } else { 0.0 };
-            o[12] = s.rd(&s.fold, d);
+            o[11] = if s.lid.plates > 1 { uplift_at(&s, at) } else { 0.0 };
+            o[12] = at.of(&s.fold);
         }
         vent_heat::warm(&vents, &directions, row, km as f32);
     });

@@ -1,9 +1,12 @@
+import { SIDE } from '../ground/under';
+import { withSheet } from './samples';
+import { showsDistricts } from './districted';
 import { heldRegion } from '../../../../../makers/land/terrain/landforms/water/place';
 import { heldPlaces } from '../../../../../makers/land/terrain/patterns/place';
 import { reliefSteps } from './relief';
-import { coarseLand, firstGround, season, solve } from './first';
+import { coarseLand, firstGround, solve } from './first';
 import { world } from '../../../../../makers/land/planet-sites/land/ground/relief';
-import type { Globe, GlobeForm } from '../../../../../makers/land/planet-sites/living/globe';
+import { airSteps, charterSteps, type Charter } from '../../../../../makers/land/planet-sites/living/globe';
 import { sitePatchSteps } from './site';
 import { siteGridOnly } from '../../../../../makers/land/planet-sites/site-place';
 import { profileMs } from '../../../../../core/tape/profile';
@@ -15,9 +18,12 @@ import { heldWorlds, worldFor } from '../../../../../engine/run/fields/near';
 import { ledger } from '../../../../../core/memory/ledger';
 import { ownerBytes } from '../../../../../engine/run/memory/owner-bytes';
 import { heldGlobes } from '../../../../../makers/land/planet-sites/living/ground/relief';
-import { planetPlan } from '../../requests';
+import { atOnce } from '../../../../../makers/cosmos/galaxy/slices';
+import { planetPlan, type DryClimateAsk, type FeetAsk, type LifeAsk } from '../../requests';
+import { crustOf } from '../../../../../makers/land/planet-sites/living/crust';
+import { climateOver } from '../../../../../makers/land/planet-sites/living/dry-climate';
 
-export interface PageJob { relief?: true; coarse?: true; district?: import('./district').District; preview?: GlobeForm | Globe; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
+export interface PageJob { relief?: true; chip?: ArrayBuffer; coarse?: true; plain?: true; district?: import('./district').District; preview?: Charter; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
 export interface MadePage { page: Page | Patch; ms: number }
 
 export function* pageSteps(job: PageJob): Generator<void, MadePage> {
@@ -29,8 +35,10 @@ export function* pageSteps(job: PageJob): Generator<void, MadePage> {
   const w = job.preview ? world(land, job.radiusM, job.preview) : worldFor(land, job.radiusM);
   function* make(): Generator<void, Page | Patch> {
     if (!job.side) return yield* makePageSteps(w, job.face, job.level, job.i, job.j);
-    const patch = yield* (siteGridOnly(w) ? sitePatchSteps : samplePatchSteps)(w, job, job.side);
-    return job.relief ? yield* reliefSteps(w, job, job.side, patch) : patch;
+    const made = yield* (siteGridOnly(w) ? sitePatchSteps : samplePatchSteps)(w, job, job.side), patch = job.plain ? { ...made, stage: 'plain' as const } : made;
+    const whole = job.relief ? yield* reliefSteps(w, job, job.side, patch) : patch;
+    yield;
+    return withSheet(job.land, job.radiusM, job, whole);
   }
   yield;
   const run = make();
@@ -54,12 +62,25 @@ export function pageOf(job: PageJob): MadePage {
   return next.value;
 }
 
+function feetOf({ land, radiusM, names, preview, plain }: FeetAsk): Patch[] {
+  return names.map(name => pageOf({ land, radiusM, face: name.face, level: name.level, i: name.i, j: name.j, side: SIDE, ...preview && { preview },
+    ...plain && !preview && showsDistricts(radiusM, name.level) && { plain } }).page as Patch);
+}
+
 const { page, patch, relief, deep, held } = planetPlan.jobs;
+function* climateSteps({ planet, radiusM, told }: LifeAsk) {
+  return yield* airSteps(planet, radiusM, told ?? (yield* charterSteps(planet, radiusM)));
+}
+
 export const groundJobs = {
   form: { ...planetPlan.jobs.form, run: firstGround },
   solve: { ...planetPlan.jobs.solve, run: solve },
-  season: { ...planetPlan.jobs.season, run: season },
+  charter: { ...planetPlan.jobs.charter, steps: ({ planet, radiusM }: LifeAsk) => charterSteps(planet, radiusM), run: ({ planet, radiusM }: LifeAsk) => atOnce(charterSteps(planet, radiusM)) },
+  crust: { ...planetPlan.jobs.crust, run: ({ planet, radiusM }: LifeAsk) => crustOf(planet, radiusM) },
+  'dry-climate': { ...planetPlan.jobs['dry-climate'], run: ({ land, radiusM, planet }: DryClimateAsk) => climateOver(worldFor(land, radiusM), planet) },
+  climate: { ...planetPlan.jobs.climate, steps: climateSteps, run: (ask: LifeAsk) => atOnce(climateSteps(ask)) },
   preview: { ...planetPlan.jobs.preview, run: pageOf, steps: pageSteps },
+  feet: { ...planetPlan.jobs.feet, run: feetOf },
   page: { ...page, run: pageOf, steps: pageSteps },
   patch: { ...patch, run: pageOf, steps: pageSteps },
   relief: { ...relief, run: pageOf },

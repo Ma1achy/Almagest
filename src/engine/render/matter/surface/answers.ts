@@ -4,6 +4,7 @@ import { depositReader } from './deposit-jobs';
 import { depositPages, pageReadings } from './deposits';
 import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
 import { cornerShares, type CornerShares } from './corners';
+import { withAirLight } from '../../../simulate/light/air-light';
 import type { WithDaylight } from '../../../../makers/shared/light/sources/daylight';
 import { failed, succeeded } from '../../../../core/result';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
@@ -79,11 +80,12 @@ export async function lightAtBody(face: Faces['light'], asked: PlaceAsked, desig
     const sky = await face.of({ ...asked, address: WHOLE_UNIVERSE });
     if (!sky.ok) return sky;
     if (!sky.value.overDesign) return failed({ kind: 'part-not-in-yet', what: 'light over the design' } as const);
-    return succeeded(sky.value.overDesign(asked.moment, design));
+    return withAirLight(sky.value.overDesign(asked.moment, design));
   }
   const parts = placeParts(asked.address);
   const sourceAt = parts.ok && parts.value.ground ? { ...asked, address: placeKey({ ...parts.value, ground: undefined }) } : asked;
-  return face.of(sourceAt);
+  const light = await face.of(sourceAt);
+  return light.ok ? withAirLight(light.value) : light;
 }
 
 export async function catalogueFor(_picture: PictureOf, take: Take, asked: PlaceAsked, mode: 'full' | 'deposits' | 'edits' = 'full'): Promise<Answer<Substances | undefined>> {

@@ -32,7 +32,7 @@ export interface TideSchedule {
   readonly hoursToNextLow: number | null;
 }
 
-const NO_TIDE: TideReading = { heightM: 0, equilibriumRangeM: 0, rateMS: 0, horizontalEastMS2: 0, horizontalNorthMS2: 0, rising: false, lockedStill: false, contributors: [] };
+export const NO_TIDE: TideReading = { heightM: 0, equilibriumRangeM: 0, rateMS: 0, horizontalEastMS2: 0, horizontalNorthMS2: 0, rising: false, lockedStill: false, contributors: [] };
 const PROBE_S = 30;
 const PROBE_STEPS = steps(PROBE_S);
 const PROBE_RAD = 1e-3;

@@ -1,6 +1,5 @@
 import { BoundedMap } from '../../../../core/memory/cache';
-import { dearly } from '../../../../core/tape/dear';
-import { Air } from '../../../../core/physics/light/ball-air';
+import { Air, SkyLight } from '../../../../core/physics/light/ball-air';
 import type { SpectralBand } from '../../../../core/physics/light/spectrum/bands';
 import { succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
@@ -17,9 +16,21 @@ const GROUND_SENDS = 0.2;
 const LAST_DUSK = -0.18, DUSK_STEP = 0.04;
 
 // source: OURS, the airs of a system of suns and worlds, for the eye's and the picture's bands
-const airs = new BoundedMap<string, Air>(16);
+const airs = new BoundedMap<string, SkyLight>(16);
 
-export function skyShares(radiusM: number, column: AirWindowsRecord, bands: readonly SpectralBand[]): Answer<(zenithCosine: number) => Float64Array> {
+type Lost = Pick<Air, 'br' | 'bm' | 'am' | 'bo'>;
+export interface AirLightAsk { readonly key: string; readonly radiusM: number; readonly scaleM: number; readonly g: number; readonly lost: Lost }
+
+export const heldAirLight = (key: string) => airs.has(key);
+export const letAirLightGo = () => { airs.clear(); };
+export const takeAirLight = (key: string, made: Float64Array, bands: number) => { airs.set(key, new SkyLight(bands, made)); };
+
+export function makeAirLight({ radiusM, scaleM, g, lost }: AirLightAsk): Float64Array {
+  const kind = { top: TOP_SCALES * scaleM, ray: 0, hr: scaleM, mie: 0, hm: scaleM, mieSlope: 0, ssa: () => 1, g, ozone: 0, ground: GROUND_SENDS };
+  return new Air(kind, radiusM, [...lost.bm].map(() => 1), lost).E;
+}
+
+export function airLightAsk(radiusM: number, column: AirWindowsRecord, bands: readonly SpectralBand[]): Answer<AirLightAsk> {
   const scaleM = airScaleM(column), n = bands.length;
   const lost = { br: new Float64Array(n), bm: new Float64Array(n), am: new Float64Array(n), bo: new Float64Array(n) };
   let g = 0;
@@ -31,9 +42,13 @@ export function skyShares(radiusM: number, column: AirWindowsRecord, bands: read
     lost.am[i] = letThrough < 1 ? Math.min(1, (spread + reflected) / (1 - letThrough)) : 0;
     g = Math.max(g, asymmetryG ?? 0);
   }
-  const kind = { top: TOP_SCALES * scaleM, ray: 0, hr: scaleM, mie: 0, hm: scaleM, mieSlope: 0, ssa: () => 1, g, ozone: 0, ground: GROUND_SENDS };
-  const key = JSON.stringify([radiusM, scaleM, g, [...lost.bm], [...lost.am]]);
-  const air = airs.getOrMake(key, () => dearly('light of an air', key, () => new Air(kind, radiusM, bands.map(() => 1), lost)));
+  return succeeded({ key: JSON.stringify([radiusM, scaleM, g, [...lost.bm], [...lost.am]]), radiusM, scaleM, g, lost });
+}
+
+export function skyShares(radiusM: number, column: AirWindowsRecord, bands: readonly SpectralBand[]): Answer<(zenithCosine: number) => Float64Array> {
+  const asked = airLightAsk(radiusM, column, bands), n = bands.length;
+  if (!asked.ok) return asked;
+  const ask = asked.value, air = airs.getOrMake(ask.key, () => new SkyLight(n, makeAirLight(ask)));
   const at = (zenithCosine: number) => { const share = new Float64Array(n); air.skyE(zenithCosine, share); return share; };
   const last = at(LAST_DUSK), before = at(LAST_DUSK + DUSK_STEP);
   return succeeded(zenithCosine => zenithCosine >= LAST_DUSK ? at(zenithCosine)

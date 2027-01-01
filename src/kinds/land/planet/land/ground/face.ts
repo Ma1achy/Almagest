@@ -1,5 +1,6 @@
 import { datumRadiusM, plumbUp } from '../../../../../makers/land/planet-sites/land/ground/datum';
 import type { PageGround } from '../page/addressed';
+import { cornersM } from '../page/districted';
 import { WIDEST_STREWN_M } from '../../../../../makers/land/planet-sites/made/strewn';
 import { COVER_LENGTH_M } from '../../../../../makers/land/planet-sites/land/ground/skin';
 import { Traces } from '../../../../../makers/land/planet-sites/land/ground/traces';
@@ -22,7 +23,8 @@ import type { Answer, Face, PlaceAsked, Spot, Take } from '../../../../../univer
 import { imaginedLand } from '../../../../../makers/land/local-ground/isles/field';
 import { onStep } from '../../../../../universe/common';
 import { placeKey, placeParts, type TileAt } from '../../../../../universe/address/place-key';
-import { hollow, openings, roofSites } from '../passages';
+import { atOnce, inSlices } from '../../../../../makers/cosmos/galaxy/slices';
+import { hollow, openings, roofSites, type PassageSteps } from '../passages';
 import type { Ground, GroundPlace } from './gives';
 
 export interface GroundMeasurements {
@@ -63,30 +65,34 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
     const edits = hasEdits ? savedHeightM(changes.value, asked.moment) : undefined;
     if (edits) terrain.changeM = edits;
     const areas = weather && districts({ ...terrain, skins: undefined }, weathering, minerals.value, weather.climate, weather.water);
-    const skinsAt = areas && weatheringOf(radiusM, weathering, areas);
-    function layersAt(d: Spot['direction'], reachM: number, cellM: number) {
-      if (!areas || !skinsAt) return succeeded({ skins: [], reliefSites: [] });
-      const relief = areas.relief(d, reachM, cellM);
+    const skinSteps = areas && weatheringOf(radiusM, weathering, areas);
+    function* layerSteps(d: Spot['direction'], reachM: number, cellM: number, formsM = cellM) {
+      if (!areas || !skinSteps) return succeeded({ skins: [], reliefSites: [] });
+      const relief = yield* areas.reliefSteps(d, reachM, formsM);
       if (!relief.ok) return relief;
-      const skins = skinsAt(d, reachM, cellM);
+      yield;
+      const skins = yield* skinSteps(d, reachM, cellM);
       return skins.ok ? succeeded({ skins: skins.value, reliefSites: relief.value }) : skins;
     }
-    const passagesNear: NonNullable<Ground['passagesNear']> = weather
-      ? openings(terrain, minerals.value, weather.water, weather.climate, layersAt)
-      : () => succeeded([]);
+    const layersAt = (...at: Parameters<typeof layerSteps>) => atOnce(layerSteps(...at));
+    const passageSteps: PassageSteps = weather
+      ? openings(terrain, minerals.value, weather.water, weather.climate, layerSteps)
+      : function* () { return succeeded([]); };
+    const passagesNear: NonNullable<Ground['passagesNear']> = (...at) => atOnce(passageSteps(...at));
     const baseLand = land, baseTerrain = terrain;
-    const pageAt = (tile?: TileAt): Answer<OpenGround> => {
+    const pageSteps = function* (tile?: TileAt): Generator<void, Answer<OpenGround>> {
       const land = { ...baseLand }, terrain = { ...baseTerrain };
       const origin = { body, frame: address, gravity: land.gravity, seed: land.seed, radiusM, land };
       if (tile) {
         const { mid, reach } = patchOf(radiusM, tile.face, tile.level, tile.i, tile.j);
         const cellM = texelM(radiusM, tile.level);
-        const layers = layersAt(mid, reach + 4 * cellM, cellM);
+        const layers = yield* layerSteps(mid, reach + 4 * cellM, cellM, cornersM(radiusM, tile.level));
         if (!layers.ok) return layers;
         Object.assign(land, layers.value);
         Object.assign(terrain, layers.value);
         if (edits) land.edits = pageEdits(tile, edits);
-        const nearby = roofSites(terrain, mid, reach, cellM, passagesNear);
+        yield;
+        const nearby = yield* roofSites(terrain, mid, reach, cellM, passageSteps);
         if (!nearby.ok) return nearby;
         if (nearby.value.length) origin.land = { ...land, passages: nearby.value };
       }
@@ -103,7 +109,7 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
           : layers;
       }
       return succeeded({
-        land, radiusM, passagesNear, pageAt,
+        land, radiusM, passagesNear, pageSteps,
         pageLand(ready) {
           const passages = origin.land.passages?.filter(ready);
           return passages?.length ? { ...land, passages } : land;
@@ -158,6 +164,6 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
         },
       });
     };
-    return pageAt(parts.value.ground);
+    return inSlices(pageSteps(parts.value.ground));
   } };
 }

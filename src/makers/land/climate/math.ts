@@ -77,6 +77,14 @@ export function shareBelow(deltaK: number, spreadK: number): number {
   return 1 / (1 + exp(x));
 }
 
+// source: the integral of 1 / (1 + e^x) is x - ln(1 + e^x)
+export function meanShareBelow(fromK: number, toK: number, spreadK: number): number {
+  const width = spreadK * 0.56;
+  if (Math.abs(toK - fromK) < 1e-3) return shareBelow(fromK, spreadK);
+  const area = (deltaK: number) => { const x = clamp(deltaK / width, -30, 30); return x - log(1 + exp(x)) + (deltaK / width < -30 ? deltaK / width + 30 : 0); };
+  return width * (area(toK) - area(fromK)) / (toK - fromK);
+}
+
 // source: Shields et al. 2013 snow/ice albedo dependence on stellar spectrum (F to M stars)
 export function snowAlbedo(red: number): number {
   return mix(0.68, 0.40, sat(red));

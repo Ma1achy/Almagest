@@ -1,15 +1,22 @@
 import type { Plug } from '../plug/contract';
+import type { PartNote } from './globe';
 
 export default {
   id: 'deep-field',
   name: 'Insides and magnetic fields',
   ticket: 'deep-and-field',
-  reads: ['births', 'interior', 'worldPast'],
+  reads: ['births', 'interior', 'world-land'],
+  jobs: {
+    topics: ['world crust', 'dry climate'],
+    open: async (_group, takeFor) => [(await import('./land-jobs')).landJobs(takeFor!)],
+    news: async (topic, value) => { (await import('./globe')).takePart(topic, value as PartNote); },
+  },
   gives: {
     interior: { from: ['births'], open: async take => (await import('./faces')).interiorsFrom(take) },
     magnetism: { from: ['births'], open: async take => (await import('./faces')).magnetismFrom(take) },
     planet: { from: ['births'], open: async take => (await import('./faces')).planetsFrom(take) },
-    crust: { from: ['births', 'interior', 'worldPast'], open: async take => (await import('./crust')).crustFrom(take) },
+    'world-land': { from: ['births'], open: async (take, universe) => (await import('./land-jobs')).landFrom(take, universe) },
+    crust: { from: ['births', 'interior', 'world-land'], open: async take => (await import('./crust')).crustFrom(take) },
   },
   fields: { open: async () => (await import('../../search/field/world/inside')).insideFields },
   verbs: [{

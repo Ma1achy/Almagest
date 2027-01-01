@@ -18,7 +18,7 @@ pub(super) fn discs(sc: &Scene, eye_km: V, ray: V, cloud: f32, transmission: B, 
         }
         for b in 0..4 {
             let (direction, through) = if height_m < air.top && dot(flat, flat) > 0. {
-                let Some((bend, depth, peak)) = air.bent(height_m, elevation as f64, b, true) else {
+                let Some((bend, depth, peak, _)) = air.bent(height_m, elevation as f64, b, true) else {
                     continue;
                 };
                 let (s, c) = (elevation - bend as f32).sin_cos();

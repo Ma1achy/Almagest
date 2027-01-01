@@ -20,7 +20,7 @@ pub struct Node {
     pub sca: [B; KA],
 }
 #[path = "field/haze.rs"]
-mod haze;
+pub mod haze;
 #[path = "field/cells.rs"]
 mod cells;
 pub struct Sky {
@@ -45,12 +45,16 @@ impl Sky {
         Sky::with(dir, name, drop, bend, 4)
     }
     pub fn with(dir: &str, name: &str, drop: &str, bend: bool, order: usize) -> Sky {
-        Self::from_tables(dir, &format!("{dir}/{name}.air"), drop, air::Opt { nodes_mu: 40, ups: 8, around: 8, order, bend, delta: 1.0, beta: 0.7, quality: 0.6 })
+        Self::from_tables(dir, &format!("{dir}/{name}.air"), drop, air::Opt { nodes_mu: 40, ups: 8, around: 8, order, bend, delta: 1.0, beta: 0.7, quality: 0.6, few_rays: false })
     }
     pub fn from_tables(dir: &str, path: &str, drop: &str, opt: air::Opt) -> Sky {
-        let mut raw = air::Air::load(&path);
         let mut solved = air::Air::load(&path);
         solved.solve_kept(&opt, &path);
+        Self::of_solved(dir, path, drop, opt, solved, None)
+    }
+    pub fn of_solved(dir: &str, path: &str, drop: &str, opt: air::Opt, solved: air::Air, kept: Option<crate::kept::Kept>) -> Sky {
+        let mut raw = air::Air::load(&path);
+        (raw.tz, raw.tm) = (solved.tz, solved.tm);
         let mist = &raw.scat[usize::from(raw.scat.len() > 1)];
         let mist_phase = Phase::new(mist.phase.clone(), B1, true);
         let mist_sca = mist.sca;
@@ -58,7 +62,13 @@ impl Sky {
             direct.use_residual(residual);
         }
         raw.quality = opt.quality;
-        raw.sunlight(opt.bend);
+        let known = kept.map(|kept| {
+            (raw.tsun, raw.emin) = (kept.bare_sun, kept.bare_emin);
+            kept.haze
+        });
+        if known.is_none() {
+            if solved.twhole.is_empty() { raw.sunlight(opt.bend) } else { raw.lit_as(&solved) }
+        }
         let four = |v: &air::V| [v[0], v[1], v[2], v[3]];
         let k = raw.scat.len();
         assert!(k <= KA);
@@ -106,7 +116,7 @@ impl Sky {
             rgb[c] = bmap(|b| raw.rgb[c][b])
         }
         Sky {
-            haze: haze::Haze::new(&raw, &solved, &phase, opt.bend),
+            haze: known.unwrap_or_else(|| haze::Haze::new(&raw, &solved, &phase, opt.bend)),
             r: raw.r as f32 * 1e-3,
             top,
             e: four(&raw.e),

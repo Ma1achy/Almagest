@@ -26,6 +26,24 @@ it('opens the water-assisted lid only where surface water can be liquid', () => 
   expect(regimeAt(430, 10e9)).toBe('stagnant-lid');
 });
 
+it('lets plates move by a chance that falls with the heat, and never start again once it has cooled past them', () => {
+  const earth = SOLAR_SYSTEM_PRESETS.earth;
+  assert.isDefined(earth);
+  const moves = (seed: number, share: number, ageGyr: number) =>
+    surfaceHeat({ ...earth, seed, radiusM: undefined, massKg: share * earth.massKg, ageGyr }).tectonicRegime === 'mobile-lid';
+  const seeds = Array.from({ length: 400 }, (_, seed) => seed), part = (share: number, ageGyr: number) => seeds.filter(seed => moves(seed, share, ageGyr)).length / seeds.length;
+  const shares = [0.055, 0.147, 0.3, 0.5, 1].map(share => part(share, 4.5));
+  expect(shares).toEqual([...shares].sort((a, b) => a - b));
+  expect(shares[0]).toBe(0);
+  expect(shares[2]).toBeGreaterThan(0.4);
+  expect(shares[2]).toBeLessThan(0.6);
+  expect(shares[4]).toBe(1);
+  for (const seed of seeds.slice(0, 60)) {
+    const past = [1, 2, 3, 4.5, 7, 10].map(age => moves(seed, 0.3, age));
+    expect(past, String(seed)).toEqual([...past].sort((a, b) => Number(b) - Number(a)));
+  }
+});
+
 it('locates the water and ice boundaries at the IAPWS check points', () => {
   // source: IAPWS R14-08(2011), table 1, ice Ih, III, V, VI and VII melting pressures in Pa.
   expect(pureWaterCanBeLiquid(260, 138.268e6 - 1e3)).toBe(false);

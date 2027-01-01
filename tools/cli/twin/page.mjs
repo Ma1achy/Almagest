@@ -292,7 +292,15 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
         const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
         // The page's own timers let Node end (unref), so a question that waits for one of them holds it open.
         const open = setInterval(() => {}, 1000);
-        try { return await window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap, doctorProgress: progress, findProgress: progress }); }
+        try {
+          const told = window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap, doctorProgress: progress, findProgress: progress });
+          // The twin's own clock stands while nobody turns it, and some questions wait for the frame worker.
+          let over = !clock;
+          const end = () => { over = true; };
+          told.then(end, end);
+          while (!over) await turn();
+          return await told;
+        }
         finally { clearInterval(open); }
       },
     }, { graphics: false, engine: 'bare' });

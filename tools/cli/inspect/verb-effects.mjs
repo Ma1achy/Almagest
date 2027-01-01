@@ -43,6 +43,7 @@ export const effects = {
   check: (d, c) => d.pass && positive(d.actual) && d.actual === c.width && d.actual + ' px > 0',
   frame: (d, c) => c.units.frameMs === 'ms' && finite(d.numbers.workerMs) && d.numbers.workerMs + ' worker ms',
   lod: d => count(d.visitedCells) && Object.values(d.levels).some(positive) && d.visitedCells + ' cells visited',
+  without: d => list(d.after) && d.after.length > 0 && !d.before.without.length && d.after.join(' and ') + ' left out',
   views: d => d.some(v => v.id === 'patches') && d.length + ' views including patches',
   view: (d, c) => moved(d) && d.after === 'patches' && c.view === d.after && 'patches read back',
   overlay: (d, c) => overlayRows(d) && same(d.overlays, c.overlays) &&

@@ -7,7 +7,7 @@ import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { mpcOf } from '../../../universe/catalogue/place';
 import type { GalaxyWish } from '../../galaxy/search';
 import { homedDesigns, type HomedDesign } from './home';
-import { designNamed, sceneOfDesign, seatOf } from './index';
+import { heard } from '../../../core/workers/spawn';
 
 // source: OURS, the search for a galaxy takes some seconds, so it begins this many times farther out than the first pixel of the design
 const SEARCH_LEAD = 10;
@@ -19,7 +19,16 @@ export class StandingDesigns {
 
   private readonly near = new WeakMap<Frame, readonly HomedDesign[]>();
 
-  constructor(private readonly galaxyOf: (wish: GalaxyWish) => string | undefined) {}
+  private makers?: typeof import('./index');
+  private coming = false;
+
+  constructor(private readonly galaxyOf: (wish: GalaxyWish) => string | undefined, private readonly wake: () => void = () => {}) {}
+
+  private open() {
+    if (this.coming) return;
+    this.coming = true;
+    heard(import('./index').then(makers => { this.makers = makers; this.wake(); }), 'The makers of the designed places');
+  }
 
   *in({ galaxy: { address, frame, stars } }: StarHome, eye: Eye, shown: ReadonlyMap<string, unknown>): Generator<BodyScene> {
     if (!stars) return;
@@ -29,8 +38,9 @@ export class StandingDesigns {
     const visited = new Set(Array.from(shown.keys(), key => key.split('>')[0]));
     for (const { name, reachM, home: { wish, spot } } of from) {
       const aways = Math.hypot(x - spot[0], y - spot[1], z - spot[2]) * unitM / (reachM * eye.focalPx);
-      if (aways >= SEARCH_LEAD || visited.has(name) || this.galaxyOf(wish) !== address || aways >= 1) continue;
-      yield this.scene(name, frame, eye);
+      if (aways >= SEARCH_LEAD || visited.has(name) || this.galaxyOf(wish) !== address || aways >= 1 && this.makers) continue;
+      if (this.makers) yield this.scene(this.makers, name, frame, eye);
+      else this.open();
     }
   }
 
@@ -43,7 +53,7 @@ export class StandingDesigns {
     return near;
   }
 
-  private scene(name: string, galaxy: Frame, { time }: Eye) {
+  private scene({ designNamed, sceneOfDesign, seatOf }: NonNullable<StandingDesigns['makers']>, name: string, galaxy: Frame, { time }: Eye) {
     let held = this.stood.get(galaxy);
     if (!held) this.stood.set(galaxy, held = new Map());
     const before = held.get(name);

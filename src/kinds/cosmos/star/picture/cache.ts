@@ -1,7 +1,9 @@
 import { BoundedMap } from '../../../../core/memory/cache';
 import { lightSpeedCmS } from '../../../../core/physics/constants';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
+import { heard } from '../../../../core/workers/spawn';
 import { planckCgs } from '../../../../core/physics/light/planck';
+import { hasWorkers, work } from '../../../../engine/run/jobs/index';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { SOURCE, sunLaws, type SunNow, type SunStar } from '../../../../makers/cosmos/magnetism/star/sun-rows';
 import { makeArc, type ArcAsk, type ArcMade } from '../../../../makers/life/star-life/flight/arc';
@@ -19,7 +21,7 @@ import { pairOf, type Pair } from '../feeding/pair';
 import { makeStar, type StarMaps } from '../feeding/star';
 import { heatOf, type CrustAsk, type CrustMade } from '../neutron/crust';
 import { glowLogShift, glowRows } from '../neutron/index';
-import { overDisc, surfacesOf, type SurfaceAsk, type SurfaceLight } from '../sun/light';
+import { overDisc, starLight, surfacesOf, type SurfaceAsk, type SurfaceLight } from '../sun/light';
 import { LAID, sunNow, sunStar } from '../sun/sunspots';
 
 // source: Eddington linear grey-atmosphere limb-darkening I(mu) = B_nu(T) * (0.4 + 0.6 * mu) for immediate coarse fallback while exact atmosphere() computes
@@ -90,6 +92,16 @@ export class StarTableCache {
     });
   }
 
+  private byHands<T>(key: string, asked: () => Promise<T>, here: () => T, take: (made: T) => void): void {
+    if (!hasWorkers()) { this.schedule(key, () => { take(here()); }); return; }
+    if (this.pending.has(key)) return;
+    this.pending.add(key);
+    heard(asked().then(take).finally(() => {
+      this.pending.delete(key);
+      this.wakeCallback?.();
+    }), 'The light of a star, ' + key);
+  }
+
   get waiting(): boolean {
     return this.pending.size > 0;
   }
@@ -117,7 +129,8 @@ export class StarTableCache {
     const asks = surfacesOf(sunLaws(star), star.logg, 0, sphere.star?.elements);
     const key = JSON.stringify([star.teff, star.logg, sphere.star?.elements ?? 0, bands]);
     const cached = this.discTables.get(key);
-    if (cached && (cached.exact || !immediate)) return cached;
+    const ready = asks.every(ask => this.surfaces.has(JSON.stringify(ask)));
+    if (cached && (cached.exact || !immediate && !ready)) return cached;
 
     if (immediate) {
       const exactAll = asks.map(ask => {
@@ -131,7 +144,6 @@ export class StarTableCache {
       return built;
     }
 
-    const ready = asks.every(ask => this.surfaces.has(JSON.stringify(ask)));
     if (ready) {
       const exactAll = asks.map(ask => this.surfaces.get(JSON.stringify(ask))!);
       const built: SunSurfaceTable = { asks, light: overDisc(exactAll, asks, star.teff, bands), exact: true };
@@ -142,11 +154,9 @@ export class StarTableCache {
     for (const ask of asks) {
       const askKey = JSON.stringify(ask);
       if (!this.surfaces.has(askKey)) {
-        this.schedule('atm:' + askKey, () => {
-          if (!this.surfaces.has(askKey)) {
-            this.surfaces.set(askKey, { light: Float32Array.from(atmosphere(ask.teff, ask.logg, ask.elements ?? ask.feh).light) });
-          }
-        });
+        this.byHands('atm:' + askKey, () => work().request<SurfaceLight>(starLight, 'surface', ask, 'screen'), () => ({
+          light: Float32Array.from(atmosphere(ask.teff, ask.logg, ask.elements ?? ask.feh).light),
+        }), made => { this.surfaces.set(askKey, made); });
       }
     }
     const coarse = asks.map(coarseSurfaceLight);

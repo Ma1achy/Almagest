@@ -41,6 +41,9 @@ impl<T> Out<T> {
 
 #[path = "air_peak.rs"]
 mod air_peak;
+#[path = "air_solve.rs"]
+mod air_solve;
+pub use air_solve::Solving;
 
 pub struct Scat {
     pub eddington: [bool; NL],
@@ -60,6 +63,7 @@ pub struct Opt {
     pub delta: f32,
     pub beta: f32,
     pub quality: f32,
+    pub few_rays: bool,
 }
 pub struct Air {
     pub r: f64,
@@ -80,11 +84,13 @@ pub struct Air {
     pub n: usize,
     pub nc: usize,
     pub quality: f32,
+    pub few_rays: bool,
     pub tz: usize,
     pub tm: usize,
     pub emin: Vec<f32>,
     pub tsun: Vec<V>,
     pub tglow: Vec<V>,
+    pub twhole: Vec<V>,
     pub beta: f32,
     pub halo: (f32, f32),
     pub ax: Vec<f32>,
@@ -97,6 +103,7 @@ pub struct Air {
 pub struct Local {
     pub peak: V,
     pub ext: V,
+    pub kept: V,
     pub sca: [f32; 8],
 }
 
@@ -164,11 +171,13 @@ impl Air {
             n: 0,
             nc: 0,
             quality: 1.,
-            tz: 96,
-            tm: 256,
+            few_rays: false,
+            tz: 0,
+            tm: 0,
             emin: vec![],
             tsun: vec![],
             tglow: vec![],
+            twhole: vec![],
             beta: 0.,
             halo: (5., 2.),
             ax: vec![],
@@ -200,7 +209,11 @@ impl Air {
             }
         }
         a.hs = hs;
+        a.across(96);
         a
+    }
+    pub fn across(&mut self, rows: usize) {
+        (self.tz, self.tm) = (rows, rows * 8 / 3);
     }
     fn local_i(&self, i: usize) -> V {
         let mut e = ZERO;
@@ -225,7 +238,7 @@ impl Air {
     #[inline(always)]
     pub fn local(&self, z: f32) -> Local {
         let (i, f) = self.at(z);
-        let mut o = Local { peak: ZERO, ext: ZERO, sca: [0.; 8] };
+        let mut o = Local { peak: ZERO, ext: ZERO, kept: ZERO, sca: [0.; 8] };
         for (p, s) in &self.absorb {
             let d = p[i] + f * (p[i + 1] - p[i]);
             for l in 0..NL {
@@ -237,7 +250,10 @@ impl Air {
             o.sca[k] = d;
             for l in 0..NL {
                 o.ext[l] += d * (c.sca[l] + c.abs[l]);
-                o.peak[l] += d * c.peak[l]
+                o.peak[l] += d * c.peak[l];
+                if !c.eddington[l] {
+                    o.kept[l] += d * c.peak[l]
+                }
             }
         }
         o
@@ -286,19 +302,20 @@ impl Air {
         o
     }
 
-    pub fn bent(&self, z0: f64, a0: f64, lam: usize, bend: bool) -> Option<(f64, V, V)> {
-        let mut t2 = ZERO;
+    pub fn bent(&self, z0: f64, a0: f64, lam: usize, bend: bool) -> Option<(f64, V, V, V)> {
+        let (mut t2, mut t3) = (ZERO, ZERO);
         let (mut r, mut a, mut t, mut turned) = (self.r + z0, a0, ZERO, 0f64);
         let mut steps = 0;
         let clear = self.r + self.top;
         let n0 = if bend { self.refr[lam] as f64 } else { 0. };
+        let stride = if self.few_rays { 2. } else { 0.5 };
         loop {
             steps += 1;
             if steps > 6000 || t[NL - 1] > 60. || a < -0.5 && r < clear && z0 < 1. {
                 return None;
             }
             let z = r - self.r;
-            let h = (self.step(z, a.sin()) * 0.5).min(3000. + 0.03 * z).min(self.r * 0.02);
+            let h = (self.step(z, a.sin()) * stride).min(3000. + 0.03 * z).min(self.r * 0.02);
             let l = self.local(z as f32);
             let (d, g) = self.index(z);
             let k1 = a.cos() * (1. / r + n0 * g / (1. + n0 * d));
@@ -312,15 +329,21 @@ impl Air {
             let l2 = self.local((r - self.r).max(0.) as f32);
             for i in 0..NL {
                 t[i] += 0.5 * h as f32 * (l.ext[i] + l2.ext[i]);
-                t2[i] += 0.5 * h as f32 * (l.peak[i] + l2.peak[i])
+                t2[i] += 0.5 * h as f32 * (l.peak[i] + l2.peak[i]);
+                t3[i] += 0.5 * h as f32 * (l.kept[i] + l2.kept[i])
             }
             if r < self.r {
                 return None;
             }
             if r > self.r + self.top {
-                return Some((turned, t, t2));
+                return Some((turned, t, t2, t3));
             }
         }
+    }
+    pub fn lit_as(&mut self, solved: &Air) {
+        self.emin = solved.emin.clone();
+        self.tsun = solved.twhole.clone();
+        self.tglow = solved.twhole.clone();
     }
     pub fn sunlight(&mut self, bend: bool) {
         let (tz, tm) = (self.tz, self.tm);
@@ -329,7 +352,9 @@ impl Air {
         let hp = std::f64::consts::FRAC_PI_2;
         let mut rows = Vec::with_capacity(tz);
         let me: &Air = self;
-        for i in 0..tz {
+        // source: ESTIMATE, a quarter of the heights and a third of the rays for an air that stands until the whole one is there
+        let (every, n) = if me.few_rays { (4, 90) } else { (1, 260) };
+        for i in (0..tz).step_by(every).chain((every > 1).then_some(tz - 1)) {
             let z = me.top * (i as f64 / (tz - 1) as f64).powi(2);
             let z = z.min(me.top * 0.99999);
             let mut lo = -(me.r / (me.r + z)).acos() - 0.02;
@@ -346,42 +371,44 @@ impl Air {
                     lo = m
                 }
             }
-            let n = 260;
-            let mut s: Vec<(f64, f64, V, V)> = (0..n)
+            let mut s: Vec<(f64, f64, V, V, V)> = (0..n)
                 .map(|k| {
                     let a = hi + (hp - hi) * (k as f64 / (n - 1) as f64).powf(3.);
-                    let (b, t, t2) = me.bent(z, a, 3, bend).unwrap_or((0., [60.; NL], ZERO));
-                    (a - b, a, t, t2)
+                    let (b, t, t2, t3) = me.bent(z, a, 3, bend).unwrap_or((0., [60.; NL], ZERO, ZERO));
+                    (a - b, a, t, t2, t3)
                 })
                 .collect();
             s.sort_by(|a, b| a.0.total_cmp(&b.0));
             let q = me.sun.max(1e-5);
             let e0 = s[0].0 - q;
-            let val = |e: f64| -> (V, V) {
+            let val = |e: f64| -> (V, V, V) {
                 if e < s[0].0 {
-                    return (ZERO, ZERO);
+                    return (ZERO, ZERO, ZERO);
                 }
                 let k = s.partition_point(|p| p.0 <= e).clamp(1, n - 1);
                 let (a, b) = (&s[k - 1], &s[k]);
                 let w = (b.0 - a.0).max(1e-12);
                 let f = ((e - a.0) / w).min(1.) as f32;
                 let thin = ((b.1 - a.1) / w).clamp(0., 1.) as f32;
-                let (mut t, mut u) = (ZERO, ZERO);
+                let (mut t, mut u, mut x) = (ZERO, ZERO, ZERO);
                 for l in 0..NL {
                     t[l] = a.2[l] + f * (b.2[l] - a.2[l]);
-                    u[l] = t[l] + me.beta * (a.3[l] + f * (b.3[l] - a.3[l]))
+                    u[l] = t[l] + me.beta * (a.3[l] + f * (b.3[l] - a.3[l]));
+                    let (p, q) = (a.2[l] + a.4[l], b.2[l] + b.4[l]);
+                    x[l] = p + f * (q - p)
                 }
-                let (mut o, mut g) = (expm(&t), expm(&u));
+                let (mut o, mut g, mut y) = (expm(&t), expm(&u), expm(&x));
                 for l in 0..NL {
                     o[l] *= thin;
-                    g[l] *= thin
+                    g[l] *= thin;
+                    y[l] *= thin
                 }
-                (o, g)
+                (o, g, y)
             };
-            let row: Vec<(V, V)> = (0..tm)
+            let row: Vec<(V, V, V)> = (0..tm)
                 .map(|k| {
                     let e = e0 + (hp - e0) * (k as f64 / (tm - 1) as f64).powi(2);
-                    let (mut o, mut g) = (ZERO, ZERO);
+                    let (mut o, mut g, mut y) = (ZERO, ZERO, ZERO);
                     let mut ws = 0f32;
                     for j in 0..15 {
                         let x = (j as f64 + 0.5) / 7.5 - 1.;
@@ -390,24 +417,39 @@ impl Air {
                         ws += w;
                         for l in 0..NL {
                             o[l] += w * v.0[l];
-                            g[l] += w * v.1[l]
+                            g[l] += w * v.1[l];
+                            y[l] += w * v.2[l]
                         }
                     }
                     for l in 0..NL {
                         o[l] /= ws;
-                        g[l] /= ws
+                        g[l] /= ws;
+                        y[l] /= ws
                     }
-                    (o, g)
+                    (o, g, y)
                 })
                 .collect();
             rows.push((i, e0, row));
         }
         self.tglow = vec![ZERO; tz * tm];
+        self.twhole = vec![ZERO; tz * tm];
         for (i, e0, row) in rows {
             self.emin[i] = e0 as f32;
             for (k, r) in row.iter().enumerate() {
                 self.tsun[i * tm + k] = r.0;
-                self.tglow[i * tm + k] = r.1
+                self.tglow[i * tm + k] = r.1;
+                self.twhole[i * tm + k] = r.2
+            }
+        }
+        for i in (0..tz - 1).filter(|i| i % every > 0) {
+            let (from, to) = (i - i % every, (i - i % every + every).min(tz - 1));
+            let f = (i - from) as f32 / (to - from) as f32;
+            self.emin[i] = self.emin[from] + f * (self.emin[to] - self.emin[from]);
+            for table in [&mut self.tsun, &mut self.tglow, &mut self.twhole] {
+                for k in 0..tm {
+                    let (a, b) = (table[from * tm + k], table[to * tm + k]);
+                    table[i * tm + k] = std::array::from_fn(|l| a[l] + f * (b[l] - a[l]))
+                }
             }
         }
     }
@@ -483,6 +525,7 @@ impl Air {
         self.n = o.order;
         self.nc = (o.order + 1) * (o.order + 2) / 2;
         self.quality = o.quality;
+        self.few_rays = o.few_rays;
         self.beta = o.beta;
         let n = o.order;
         let nt = 4096;
@@ -635,215 +678,8 @@ impl Air {
         self.solve(o);
     }
     pub fn solve(&mut self, o: &Opt) {
-        self.setup(o);
-        self.sunlight(o.bend);
-        let (ni, nj, nc) = (self.zn.len(), self.ax.len(), self.nc);
-        let (x, w) = gauss(o.ups);
-        let mut dirs: Vec<(f64, f64)> = x.iter().zip(&w).map(|(x, w)| (-(x + 1.) * 0.5, w * 0.25)).collect();
-        let d2: Vec<_> = dirs.iter().map(|d| (-d.0, d.1)).collect();
-        dirs.extend(d2);
-        struct Leg {
-            t: f64,
-            z: f64,
-            w: V,
-            loc: Local,
-        }
-        struct Path {
-            legs: Vec<Leg>,
-            end: Option<(f64, V)>,
-        }
-        let mut paths: Vec<Path> = (0..ni * dirs.len()).map(|_| Path { legs: vec![], end: None }).collect();
-        {
-            let out = Out::new(&mut paths);
-            let me: &Air = self;
-            let dirs = &dirs;
-            par(ni * dirs.len(), |q| {
-                let (i, u) = (q / dirs.len(), q % dirs.len());
-                let z0 = me.zn[i] as f64;
-                let m = dirs[u].0;
-                let mut legs = vec![];
-                let end = me.walk(z0, m, |t, z, w, loc| legs.push(Leg { t, z, w, loc }));
-                unsafe { out.set(q, Path { legs, end }) }
-            })
-        }
-        let me: &Air = self;
-        let size = ni * nj * nc;
-        let na = o.around;
-        let pi = std::f64::consts::PI;
-        let sweep = |a: &[V], gd: &[V], first: bool| -> (Vec<V>, Vec<V>) {
-            let mut oa = vec![ZERO; size];
-            let mut og = vec![ZERO; nj];
-            let (pa, pg) = (Out::new(&mut oa), Out::new(&mut og));
-            par(ni * nj, |q| {
-                let (i, j) = (q / nj, q % nj);
-                let ms = me.ax[j] as f64;
-                let sh = (1. - ms * ms).max(0.).sqrt();
-                let r0 = me.r + me.zn[i] as f64;
-                let mut mom = [ZERO; 91];
-                let mut down = ZERO;
-                for (u, &(m, w)) in dirs.iter().enumerate() {
-                    let path = &paths[i * dirs.len() + u];
-                    let st = (1. - m * m).sqrt();
-                    for p in 0..na {
-                        let cp = ((p as f64 + 0.5) * pi / na as f64).cos();
-                        let cs = m * ms + st * sh * cp;
-                        let mut l = ZERO;
-                        let ph = if first { me.blunt(cs) } else { [ZERO; 8] };
-                        for g in &path.legs {
-                            let r = me.r + g.z;
-                            let sm = ((r0 * ms + g.t * cs) / r).clamp(-1., 1.);
-                            if first {
-                                let e = me.lit(g.z, sm);
-                                if e[NL - 1] > 0. {
-                                    for (c, _) in me.scat.iter().enumerate() {
-                                        let d = g.loc.sca[c];
-                                        for x in 0..NL {
-                                            l[x] += g.w[x] * d * ph[c][x] * e[x]
-                                        }
-                                    }
-                                }
-                            } else if sm > -0.42 {
-                                let up = (r0 * m + g.t) / r;
-                                let den = ((1. - sm * sm) * (1. - up * up)).max(1e-12).sqrt();
-                                let s = me.later(
-                                    a,
-                                    g.z as f32,
-                                    &g.loc,
-                                    up as f32,
-                                    sm as f32,
-                                    ((cs - sm * up) / den).clamp(-1., 1.) as f32,
-                                );
-                                for x in 0..NL {
-                                    l[x] += g.w[x] * s[x]
-                                }
-                            }
-                        }
-                        if let Some((t, tr)) = &path.end {
-                            let sm = ((r0 * ms + t * cs) / me.r).clamp(-1., 1.);
-                            let e = if first {
-                                let mut e = me.lit(0., sm);
-                                for x in 0..NL {
-                                    e[x] *= sm.max(0.) as f32
-                                }
-                                e
-                            } else {
-                                let (j, g) = me.mu_at(sm as f32);
-                                let mut e = ZERO;
-                                for x in 0..NL {
-                                    e[x] = gd[j][x] * (1. - g) + gd[j + 1][x] * g
-                                }
-                                e
-                            };
-                            for x in 0..NL {
-                                l[x] += tr[x] * me.albedo[x] / std::f32::consts::PI * e[x]
-                            }
-                        }
-                        let mut b = [0f32; 91];
-                        me.basis(m as f32, cp as f32, &mut b);
-                        let w = (w / na as f64 * 1.) as f32;
-                        for k in 0..nc {
-                            let wb = w * b[k];
-                            for x in 0..NL {
-                                mom[k][x] += wb * l[x]
-                            }
-                        }
-                        if i == 0 && m > 0. {
-                            let wd = w * m as f32 * 4. * std::f32::consts::PI;
-                            for x in 0..NL {
-                                down[x] += wd * l[x]
-                            }
-                        }
-                    }
-                }
-                for k in 0..nc {
-                    unsafe { pa.set(q * nc + k, mom[k]) }
-                }
-                if i == 0 {
-                    unsafe { pg.set(j, down) }
-                }
-            });
-            (oa, og)
-        };
-        // source: Anderson mixing
-        let (b, bg) = sweep(&[], &[], true);
-        let join = |a: Vec<V>, g: Vec<V>| {
-            let mut a = a;
-            a.extend(g);
-            a
-        };
-        let b = join(b, bg);
-        let mut x = b.clone();
-        let (mut dx, mut df): (Vec<Vec<V>>, Vec<Vec<V>>) = (vec![], vec![]);
-        let (mut lx, mut lf): (Vec<V>, Vec<V>) = (vec![], vec![]);
-        let mut n = 0;
-        loop {
-            let (a, g) = sweep(&x[..size], &x[size..], false);
-            let mut f = join(a, g);
-            n += 1;
-            for k in 0..f.len() {
-                for l in 0..NL {
-                    f[k][l] += b[k][l] - x[k][l]
-                }
-            }
-            let (mut e, mut t) = ([0f64; NL], [0f64; NL]);
-            for k in 0..f.len() {
-                for l in 0..NL {
-                    e[l] += (f[k][l] as f64).powi(2);
-                    t[l] += (x[k][l] as f64).powi(2)
-                }
-            }
-            let err = (0..NL).map(|l| (e[l] / t[l].max(1e-300)).sqrt()).fold(0., f64::max);
-            if err < 2e-5 && n >= 5 || n > 160 {
-                self.residual = err;
-                for k in 0..f.len() {
-                    for l in 0..NL {
-                        x[k][l] += f[k][l]
-                    }
-                }
-                break;
-            }
-            if !lx.is_empty() {
-                dx.push(x.iter().zip(&lx).map(|(a, b)| sub(a, b)).collect());
-                df.push(f.iter().zip(&lf).map(|(a, b)| sub(a, b)).collect());
-                if dx.len() > 10 {
-                    dx.remove(0);
-                    df.remove(0);
-                }
-            }
-            lx = x.clone();
-            lf = f.clone();
-            let m = dx.len();
-            let mut y = x.clone();
-            for k in 0..y.len() {
-                for l in 0..NL {
-                    y[k][l] += f[k][l]
-                }
-            }
-            if m > 0 && err > 1e-4 {
-                for l in 0..NL {
-                    let mut g = vec![vec![0f64; m + 1]; m];
-                    for a in 0..m {
-                        for b in 0..=m {
-                            let v = if b < m { &df[b] } else { &f };
-                            g[a][b] = (0..f.len()).map(|k| df[a][k][l] as f64 * v[k][l] as f64).sum()
-                        }
-                        g[a][a] *= 1. + 1e-9
-                    }
-                    if let Some(c) = gaussj(g) {
-                        for a in 0..m {
-                            for k in 0..y.len() {
-                                y[k][l] -= c[a] as f32 * (dx[a][k][l] + df[a][k][l])
-                            }
-                        }
-                    }
-                }
-            }
-            x = y
-        }
-        self.gd = x[size..].to_vec();
-        x.truncate(size);
-        self.a = x;
-        self.sweeps = n + 1;
+        let mut work = Solving::begin(self, o);
+        while !work.sweep(self) {}
     }
     pub fn walk<F: FnMut(f64, f64, V, Local)>(&self, z0: f64, m: f64, mut f: F) -> Option<(f64, V)> {
         let r0 = self.r + z0;

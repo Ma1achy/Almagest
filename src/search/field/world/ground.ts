@@ -14,7 +14,9 @@ import {
   BIOMES, LIFE_LEVELS, biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt,
   volcanicHeatAt, waterDepthAt,
 } from '../../../kinds/land/planet/land/ground/surface-fields';
-import { growing, LIVE, type IncisedSheet, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
+import { type IncisedSheet, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
+import { growing } from '../../../makers/land/planet-sites/living/ground/growing';
+import { LIVE } from '../../../makers/land/planet-sites/living/ground/soils';
 import { wet } from '../../../makers/land/planet-sites/living/record';
 import { causeLevel } from '../../../makers/land/planet-sites/living/ground/causes';
 import { entries, log, missing, share, withScience } from '../../field.ts';

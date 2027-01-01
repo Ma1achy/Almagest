@@ -149,7 +149,6 @@ export function dryWaterReading(spec: {
     inland,
   });
 
-  const sched = tideScheduleAt(world.system, world.bodyId, dir, momentNow);
   return {
     present: false,
     surfacePresent: false,
@@ -181,7 +180,8 @@ export function dryWaterReading(spec: {
     particles: particlesWaterAt(false, refLiquid, refDensity, 0, emptyWave, 0),
     sound: soundWaterAt(false, refDensity, world.pressurePa, world.gravityMS2, 0, 0, 0, emptyWave),
     harbour: harbourAt(false, 0, 0, 0, 0, 0, 0, 0, 0),
-    happening: waterHappeningAt(0, 0, sched, 0),
+    // source: a level 10 page of a dry world in Node, 5.2 s of its 6.7 s went into the next tides of 660 places whose ground never reads them
+    get happening() { return waterHappeningAt(0, 0, tideScheduleAt(world.system, world.bodyId, dir, momentNow), 0); },
     why: 'No stable liquid phase for this world warmth, pressure and volatile share',
   };
 }

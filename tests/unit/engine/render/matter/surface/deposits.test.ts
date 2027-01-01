@@ -95,3 +95,28 @@ it('applies worker deposits only to the tile and heights that requested them', a
   expect(write(soil, batch, 800, wake)).toEqual(succeeded(true));
   expect(request).toHaveBeenCalledTimes(3);
 });
+
+it('lets a page whose deposits are never made lie there with its own soil, gives the others theirs, and asks again later', async () => {
+  const { soil } = new FlatScene();
+  const batch = { address: 'body', names: ['soil'], ranges: [], firstPage: 0, pages: 2, vertices: 96, frame: 0 };
+  const starts = [soil.next(), soil.next()];
+  starts.forEach((start, page) => soil.words.set([0, 2, page, 1], start + 4));
+  const killed = failed({ kind: 'not-loaded', face: 'substances', why: 'Error: no answer after 20000 ms' } as const), now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  let kills = true;
+  const request = vi.fn(async (tile: { i: number }, _radiusM: number, fields: Float32Array) => {
+    if (kills && tile.i === 0) return killed;
+    fields[5] = 270;
+    return succeeded(fields);
+  });
+  const write = depositPages({ request }), at = (page: number) => starts[page]! + SOIL_WORDS - SOIL_NODES * DEPOSIT_WORDS + 5;
+  const turn = async () => { const said = write(soil, batch, 800); await Promise.resolve(); await Promise.resolve(); return said; };
+  await turn(); await turn();
+  expect(await turn()).toEqual(killed);
+  expect([soil.floats[at(0)], soil.floats[at(1)]]).toEqual([0, 270]);
+  kills = false;
+  now.mockReturnValue(1000 + 31_000);
+  await turn();
+  expect(await turn()).toEqual(succeeded(false));
+  expect(soil.floats[at(0)]).toBe(270);
+  now.mockRestore();
+});

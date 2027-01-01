@@ -5,7 +5,7 @@ import { WHOLE_UNIVERSE } from '../../../../universe/address/place-key';
 import { work } from '../../../run/jobs';
 import type { Plan } from '../../../run/jobs/queue';
 import type { GroundSamples } from '../gives';
-import { readDeposits, type DepositReader } from './deposits';
+import { depositSteps, type DepositReader } from './deposits';
 
 interface Query {
   universe: UniverseAsked; address: string; ticks: string;
@@ -14,7 +14,7 @@ interface Query {
 
 const plan = { id: 'surface', jobs: {
   // source: the same dated minerals, waters and climate as the ground district.
-  deposits: { estimateMs: 1000, keep: 'surface-deposits-1', alone: ({ address }: Query) => 'ground ' + address },
+  deposits: { world: (asked: Query) => asked, estimateMs: 1000, sliceMs: () => 100, keep: 'surface-deposits-1', alone: ({ address }: Query) => 'ground ' + address },
 } } satisfies Plan;
 
 export function depositJobs(takeFor: (universe: UniverseAsked, dated: boolean) => Take) {
@@ -27,15 +27,20 @@ export function depositJobs(takeFor: (universe: UniverseAsked, dated: boolean) =
     return base.value.atDeposits?.({ address, moment }) ?? failed({ kind: 'part-not-in-yet', what: 'dated deposits' } as const);
   }
   const sources = new BoundedMap<string, ReturnType<typeof open>>(4);
-  async function run(query: Query): Promise<Answer<Float32Array>> {
+  async function* steps(query: Query): AsyncGenerator<void, Answer<Float32Array>> {
     const { universe, address, ticks, tile, radiusM, stored } = query;
     const key = JSON.stringify([universe, address, ticks]);
     const catalogue = await sources.getOrMake(key, () => open(query));
     if (!catalogue.ok) { sources.delete(key); return catalogue; }
     if (!catalogue.value.deposits) return failed({ kind: 'part-not-in-yet', what: 'surface deposits' });
-    return readDeposits(catalogue.value.deposits, tile, radiusM, stored);
+    yield;
+    return yield* depositSteps(catalogue.value.deposits, tile, radiusM, stored);
   }
-  return [{ ...plan, jobs: { deposits: { ...plan.jobs.deposits, run } } }];
+  async function run(query: Query) {
+    const work = steps(query);
+    for (;;) { const step = await work.next(); if (step.done) return step.value; }
+  }
+  return [{ ...plan, jobs: { deposits: { ...plan.jobs.deposits, run, steps } } }];
 }
 
 export function depositReader(universe: UniverseAsked, { address, moment }: PlaceAsked): DepositReader {

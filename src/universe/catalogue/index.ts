@@ -125,6 +125,16 @@ export class Sky implements Catalogue {
     this.tiles.set(k, t); this.hostBytes += hostBytes(t);
     return succeeded(t);
   }
+  hostsOf(at: Address): Result<HostTile, RecordFault> {
+    const host = this.hostAt(at);
+    return host.ok ? succeeded(host.value.t) : host;
+  }
+  holdHosts(t: HostTile) {
+    const k = `${t.level}/${t.cell[0]}/${t.cell[1]}/${t.cell[2]}`;
+    if (this.tiles.has(k)) return;
+    this.tiles.set(k, t);
+    this.hostBytes += hostBytes(t);
+  }
   private trim() {
     if (this.litBytes > this.room / 2) { this.families.clear(); this.litBytes = 0; }
     for (const [k, t] of this.tiles) { if (this.hostBytes + this.litBytes <= this.room) break; this.tiles.delete(k); this.families.delete(t); this.hostBytes -= hostBytes(t); }

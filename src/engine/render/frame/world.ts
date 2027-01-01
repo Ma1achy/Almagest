@@ -4,7 +4,7 @@ import { profileMs } from '../../../core/tape/profile';
 import { cameraFocalPx, cameraPlace } from '../camera/flight/state';
 import { convert } from '../../../core/physics/frames/coordinates';
 import { moment } from '../../../universe/time/clock';
-import { ask, choose, make } from '../level/choice';
+import { ask, choose, make, pieceTold } from '../level/choice';
 import type { FrameReading, Limits, View, World } from '../level/world';
 import type { BareEnds } from '../debug-picture/draws';
 import type { FlatScene } from '../debug-picture/scene';
@@ -30,7 +30,9 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const chosen = choose(world, reading, here, limits);
   const selected = profileMs();
   make(withBodyLight(world), reading, chosen, scene);
+  const made = profileMs();
   if (reading.made) gatherSoil(reading, scene);
+  pieceTold(reading, 'soil gathered', made);
   ms.ask = asked - seen;
   ms.choose = selected - asked;
   ms.make = profileMs() - selected;

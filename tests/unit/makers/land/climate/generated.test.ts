@@ -8,7 +8,7 @@ import { makeSystem } from '../../../../../src/universe/systems/make';
 import { luminosity, starsUnder, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
 import { globe, level } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { wet } from '../../../../../src/makers/land/planet-sites/living/record';
-import { keyOf } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { livingPlanet } from '../../../../../src/makers/land/planet-sites/living/of-body';
 import { CLIMATES } from './worlds';
 
@@ -55,7 +55,7 @@ describe('generated worlds', () => {
       expect(Math.abs(grid.mean(solution.meanSeaLevelK) - planet.warmth), b.id).toBeLessThan(1.5);
       expect(Math.max(...solution.meanSeaLevelK)).toBeLessThan(350);
       expect(Math.min(...solution.runoffKgM2S.flatMap(m => [...m]))).toBeGreaterThanOrEqual(0);
-      expect(Math.abs(solution.radiationBalanceWm2) < 8 || solution.greenhouse === 0, b.id).toBe(true);
+      expect(Math.abs(solution.radiationBalanceWm2) < 1 || solution.greenhouse === 0, b.id).toBe(true);
     }
   });
 

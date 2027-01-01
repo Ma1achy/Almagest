@@ -14,6 +14,13 @@ export interface LitGround {
   sky: Daylight;
 }
 
+// source: soils.ts, what grows or lies on a ground, and the soil that holds it
+const COVERS = ['leaves', 'snow'], HOLDS = 'stained soil';
+function coverOnGround({ names, bare = 0 }: SoilBatch) {
+  const under = names.indexOf(HOLDS), mask = COVERS.reduce((sum, name) => sum | (names.includes(name) ? 1 << names.indexOf(name) : 0), 0);
+  return under < 0 ? 0 : (under | mask << 8 | Math.round(255 * bare) << 16) >>> 0;
+}
+
 // source: five vec4s per body, two per stellar disc, two per air sample, one for total vertical scattering and one per occulting sphere in sunlight.wgsl
 export function packSunlight(groups: LitGround[], batches: number, surface: Pick<SurfacePass, 'exposure' | 'meter'>, material: NonNullable<FlatFrame['material']>) {
   let size = 20 * batches, brightest = 0;
@@ -33,7 +40,7 @@ export function packSunlight(groups: LitGround[], batches: number, surface: Pick
       if (recipe) words[at + 8 + (i < batch.names.length ? i : 8 + i - batch.names.length)] = material(recipe);
     });
     words[at + 18] = batch.frame;
-    words[at + 19] = batch.names.length;
+    words[at + 19] = coverOnGround(batch);
     for (const sphere of sky.occluders) {
       data.set([...sphere.positionM, sphere.radiusM], next);
       next += 4;

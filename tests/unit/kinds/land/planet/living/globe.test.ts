@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CLIMATE_SIDE, BIN_SIDE, GLOBE_SIDE, REACH, broad, globe, large, level, readAt } from '../../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS, fromBody, molar, wet, type Planet } from '../../../../../../src/makers/land/planet-sites/living/record';
-import { hold, globeOf, keyOf, livingMatter, livingSheet, type LivingMatter } from '../../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { hold, globeOf, livingSheet } from '../../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../../src/makers/land/planet-sites/living/globe';
+import { livingMatter, type LivingMatter } from '../../../../../../src/makers/land/planet-sites/living/ground/soils';
 import { world } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { makePage } from '../../../../../../src/kinds/land/planet/land/page/index';
 import { landOf } from '../../../../../../src/makers/land/planet-sites/living/record';

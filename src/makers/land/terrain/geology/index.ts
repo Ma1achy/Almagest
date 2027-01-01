@@ -11,7 +11,7 @@ export interface GeoWorld { geology: Geology;   cells: number; site?: GeoSite }
 export const GEO = { h: 0, sent: 1, warm: 4, melt: 5, water: 6, deep: 7, crack: 8, all: 10 } as const;
 
 interface Core extends Maker { open(which: number, n: number): number; site(halves: number, cells: number, steps: number, arch: number, spring: number): number; crust(coarse: number, fine: number, every: number): number; crust_part(k: number): number; heights(n: number, fp: number): number; sheet(nx: number, ny: number, fp: number): number }
-const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), 'fab10afaae2f');
+const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), 'e58d6ca397c4');
 export const geologySoon = () => core.soon();
 let world = '', place = '';
 function ask<T>(w: GeoWorld, f: (c: Core) => T): T {

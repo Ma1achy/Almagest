@@ -2,11 +2,13 @@ import { BoundedMap } from '../../core/memory/cache';
 import { attemptAsync, broken, failed, type Result } from '../../core/result';
 import { heard } from '../../core/workers/spawn';
 import type { Face, FaceFault, FaceName, Faces, Take, UniverseAsked } from '../../universe/address/faces';
+import { heardBy } from '../../engine/run/fields/asks';
 import type { Plug } from './contract';
 import { designedFace } from '../worlds/design/face';
 import { circleFrom, giverOf, isOn } from './register';
 
 export function facesFor(list: readonly Plug[], universe: UniverseAsked, dated = false) {
+  const listened = new Map<string, { readonly face: unknown; readonly told: Result<Face<unknown>, FaceFault> }>();
   const held = new Map<FaceName, Promise<Result<Faces[FaceName], FaceFault>>>();
   async function open<F extends FaceName>(face: F, giver: Plug): Promise<Result<Faces[F], FaceFault>> {
     const giving = giver.gives![face]!;
@@ -54,7 +56,16 @@ export function facesFor(list: readonly Plug[], universe: UniverseAsked, dated =
     }
     return held.get(face) as Promise<Result<Faces[F], FaceFault>>;
   }
+  async function takenBy<F extends FaceName>(asker: string, face: F): Promise<Result<Faces[F], FaceFault>> {
+    const found = await find(face, asker);
+    if (!found.ok) return heardBy(asker, face, found) as Result<Faces[F], FaceFault>;
+    const key = asker + ' ' + face, had = listened.get(key);
+    if (had?.face === found.value) return had.told as Result<Faces[F], FaceFault>;
+    const told = heardBy(asker, face, found as Result<Face<unknown>, FaceFault>);
+    listened.set(key, { face: found.value, told });
+    return told as Result<Faces[F], FaceFault>;
+  }
   const takeFor = (asker: Plug, allowed: readonly FaceName[] = asker.reads ?? []): Take => async face =>
-    allowed.includes(face) ? find(face, asker.id) : broken(`${asker.id} names ${String(face)} among what it reads`);
+    allowed.includes(face) ? takenBy(asker.id, face) : broken(`${asker.id} names ${String(face)} among what it reads`);
   return takeFor;
 }

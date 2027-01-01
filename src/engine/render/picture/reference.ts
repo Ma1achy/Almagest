@@ -1,15 +1,13 @@
 import { each } from '../../../core/math/geometry/components';
 import { cross, dot, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
-import { phaseCs } from '../../../core/physics/light/phase.twin';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import type { FlatView } from '../debug-picture/view';
-import { SURFACE_HIT_FLOATS, type AtmosphereGiver, type Bounds, type LightScene, type Projection } from './contract';
+import { SURFACE_HIT_FLOATS, type Bounds, type LightScene, type Projection } from './contract';
 import { disc } from './disc';
 import { bounds, boxSpan, frameSight, sphere, type Sight } from './projection';
 import { Picture, type Radiance } from './target';
 
-const AIR_STEPS = 16;
 
 function cameraRayDir({ width, height, focalPx }: Projection, x: number, y: number): Vector3 {
   return unit([x + 0.5 - width / 2, y + 0.5 - height / 2, focalPx]);
@@ -60,52 +58,6 @@ function hitTriangle(direction: Vector3, aM: Vector3, bM: Vector3, cM: Vector3):
   if (v < 0 || u + v > 1) return;
   const distM = dot(e2, q) * inv;
   return distM > 0 ? distM : undefined;
-}
-
-function addAtmosphere(picture: Picture, air: AtmosphereGiver): void {
-  const edgeM = air.topM ?? air.radiusM + 16 * air.scaleM;
-  const sun = unit(air.sunDir);
-  const box = projectCameraBox(picture.view, air.centreM, edgeM);
-  picture.add((ray, x, y) => {
-    const dir = cameraRayDir(picture.view, x, y);
-    const outer = sphere(dir, air.centreM, edgeM);
-    if (!outer) return;
-    const inner = sphere(dir, air.centreM, air.radiusM);
-    const beginM = outer.start;
-    const endM = inner && inner.start > beginM ? Math.min(outer.end, inner.start) : outer.end;
-    if (!(endM > beginM)) return;
-    const stepM = (endM - beginM) / AIR_STEPS;
-    const phase = phaseCs(Math.max(-1, Math.min(1, dot(dir, sun))), air.asymmetryG);
-    for (let i = 0; i < AIR_STEPS; i++) {
-      const fromM = beginM + i * stepM;
-      const toM = fromM + stepM;
-      const midM = 0.5 * (fromM + toM);
-      const pointM = sub(scale(dir, midM), air.centreM);
-      const dist = len(pointM);
-      const altitudeM = Math.max(0, dist - air.radiusM);
-      const up = dist > 0 ? scale(pointM, 1 / dist) : sun;
-      if (dot(up, sun) <= 0) continue;
-      // source: hydrostatic exponential column and single scattering matching sunlight.wgsl skyColour.
-      const densityPerM = Math.exp(-altitudeM / air.scaleM) / air.scaleM;
-      const extinctionPerM: Vec3 = each(c => -Math.log(Math.max(1e-30, air.verticalTransmission[c]!)) * densityPerM);
-      const scatteringWm3Sr: Vec3 = each(c => {
-        const trans = Math.max(1e-30, air.verticalTransmission[c]!);
-        const denom = Math.max(1e-7, 1 - trans);
-        const scatterCoeff = -Math.log(trans) * air.verticalScatter[c]! / denom;
-        return air.sunFluxWm2[c]! * scatterCoeff * densityPerM * phase;
-      });
-      ray.add({
-        kind: 'volume',
-        address: air.address,
-        emitterId: air.emitterId,
-        fromM,
-        toM,
-        emissionWm3Sr: [0, 0, 0],
-        scatteringWm3Sr,
-        extinctionPerM,
-      });
-    }
-  }, box);
 }
 
 export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: (index: number) => Sight): void {
@@ -234,9 +186,6 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
         });
       }, shape.bounds);
     }
-  }
-  for (const air of scene.atmospheres) {
-    addAtmosphere(picture, air);
   }
   for (const pt of scene.points) {
     disc(picture, pt);

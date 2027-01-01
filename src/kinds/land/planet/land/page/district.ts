@@ -3,7 +3,8 @@ import { failed, succeeded } from '../../../../../core/result';
 import type { Answer, PlaceAsked, Take, UniverseAsked } from '../../../../../universe/address/faces';
 import { planetPlan } from '../../requests';
 import { addressedLand, sharedGround } from './addressed';
-import { pageOf, type MadePage, type PageJob } from './work';
+import { inSlices } from '../../../../../makers/cosmos/galaxy/slices';
+import { pageSteps, type MadePage, type PageJob } from './work';
 
 export interface District { universe: UniverseAsked; address: PlaceAsked['address']; ticks: string }
 export type DistrictJob = PageJob & { district: District };
@@ -21,7 +22,7 @@ export function districtJob(takeFor: (universe: UniverseAsked, dated: boolean) =
     const opened = await addressedLand({ take, asked, roofReady: () => false }, job, read);
     if (!opened.ok) return opened;
     if (opened.value.radiusM !== job.radiusM) return failed({ kind: 'outside-law', law: 'ground', says: 'Use the radius of this body at the requested date.' });
-    return succeeded(pageOf({ ...job, ...opened.value }));
+    return succeeded(await inSlices(pageSteps({ ...job, ...opened.value })));
   }
   return { ...planetPlan.jobs.district, run };
 }

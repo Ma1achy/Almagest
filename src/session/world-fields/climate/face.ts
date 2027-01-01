@@ -1,4 +1,4 @@
-import { globeSoon } from '../../deep-field/globe';
+import { dryClimateSoon, globeSoon } from '../../deep-field/globe';
 import { failed, succeeded } from '../../../core/result';
 import { len, unit } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
@@ -10,7 +10,6 @@ import { groundRelief } from '../../../makers/land/planet-sites/land/ground/reli
 import { finerClimate, type Globe } from '../../../makers/land/planet-sites/living/globe';
 import type { Climate } from '../../../makers/land/climate/gives';
 import type { ClimateMean } from '../../../makers/land/weather';
-import { climateOver } from '../../../search/field/site';
 import type { Answer, Face, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { climateUnderWorks } from './shade';
@@ -20,9 +19,10 @@ const forcings = new WeakMap<WorldClimate, ClimateMean>();
 
 export interface SeasonalClimate extends Climate {
   yearAt(spot: Spot): Answer<readonly ClimateSample[]>;
+  groundM(spot: Spot): Answer<number>;
 }
 
-export type WorkedClimate = Pick<SeasonalClimate, 'sky' | 'at' | 'yearAt'>;
+export type WorkedClimate = Pick<SeasonalClimate, 'sky' | 'at' | 'yearAt' | 'groundM'>;
 
 declare module '../../../universe/address/faces' {
   interface Faces { readonly 'worked-climate': Face<WorkedClimate> }
@@ -66,7 +66,9 @@ async function localClimate(take: Take, asked: PlaceAsked): Promise<Answer<{
       forcing: () => forcingOf(globe.seasonal, () => climateFromGlobe(planet, globe)) });
   }
   const world = worldFor(land, radiusM);
-  const climate = climateOver(world, planet);
+  const solved = await dryClimateSoon(land, radiusM, planet);
+  if (!solved.ok) return solved;
+  const climate = solved.value;
   const heightM = groundRelief(world, 0);
   return succeeded({ climate, heightM, system, bodyId: body.id,
     forcing: () => forcingOf(climate, () => climateOverDryGround(climate, heightM)) });
@@ -115,6 +117,7 @@ function seasonAtDate(climate: WorldClimate, groundM: (direction: Vec3) => numbe
   }
   return {
     sky: climate.record.sky,
+    groundM: spot => atSpot(spot, groundM),
     at(spot) {
       return atSpot(spot, direction => sampleClimateAt(climate, direction, groundM(direction), moment, globe && finerClimate(globe, direction)));
     },

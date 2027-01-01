@@ -1,8 +1,7 @@
 import type { StarQuestion, StarReading } from './addressed';
 import { attempt, failed } from '../../core/result';
-import type { DrawMessage, DrawRequest, GalaxyDraw, WorldRequest } from '../../session/galaxy/draw';
+import type { DrawMessage, DrawRequest, GalaxyDraw, WorldPart, WorldParts } from '../../session/galaxy/draw';
 import type { Answer } from '../../universe/address/faces';
-import type { Climate } from '../../kinds/land/planet/requests';
 import type { Common } from '../../universe/common';
 import { catalogueCauses } from '../../universe/catalogue/causes';
 import { catalogueKey } from '../../universe/catalogue/key';
@@ -19,7 +18,7 @@ interface Visit {
   star(ask: StarQuestion): Promise<Answer<StarReading>>;
   draw(ask: DrawRequest): DrawSource;
   hosts(): Promise<Answer<ArrayBuffer>>;
-  world(ask: WorldRequest): Promise<Answer<Climate>>;
+  world<P extends keyof WorldParts>(part: P, ask: Omit<WorldPart, 'part'>): Promise<Answer<WorldParts[P]>>;
 }
 const visits = new Map<string, Visit>();
 const fault = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
@@ -58,7 +57,7 @@ export function shareDraws(worker: Worker, seed: number, how: Common) {
     };
   }
   const visit = { draw: request, star: (star: StarQuestion) => read<StarReading>({ star }), hosts: () => read<ArrayBuffer>('hosts'),
-    world: (world: WorldRequest) => read<Climate>({ world }) };
+    world: <P extends keyof WorldParts>(part: P, ask: Omit<WorldPart, 'part'>) => read<WorldParts[P]>({ world: { ...ask, part } }) };
   visits.set(key, visit);
   return () => {
     if (visits.get(key) === visit) visits.delete(key);

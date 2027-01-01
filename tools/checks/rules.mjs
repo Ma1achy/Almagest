@@ -10,6 +10,7 @@ import { FAILURE_SAYS, failurePlaces } from './code/failures.mjs';
 import { PLUG_SAYS, isPlug, plugPlaces, TABLES } from './architecture/plug.mjs';
 import { STOPWATCH_SAYS, stopwatchPlaces } from './code/stopwatch.mjs';
 import { MARCH_SAYS, marchPlaces } from './wgsl/marches.mjs';
+import { OPERATOR_SAYS, operatorPlaces } from './wgsl/operators.mjs';
 import { APART_SAYS, apartPlaces } from './wgsl/apart.mjs';
 import { COMMAND_SAYS, commandPlaces } from './code/commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './code/private.mjs';
@@ -24,6 +25,7 @@ import { treeOf } from './parsed.mjs';
 import { HOARD_SAYS, hoardPlaces } from './code/hoards.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
+import { WORLD_RECIPE_SAYS, worldRecipePlaces } from './architecture/world-recipe.mjs';
 import { SYSTEM_SAYS, systemPlaces } from './architecture/systems.mjs';
 import { entryPlaces, MACHINERY_SAYS, machineryPlaces } from './architecture/machinery.mjs';
 import { LIGHT_LAW_SAYS, lightLawPlaces } from './architecture/light-laws.mjs';
@@ -87,7 +89,7 @@ export const SAYS = {
   ...COSMOLOGY_SAYS,
   ...LIMIT_SAYS,
   ...HOARD_SAYS,
-  ...MACHINERY_SAYS, ...SYSTEM_SAYS,
+  ...MACHINERY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
   ...MATH_SAYS,
   ...LIGHT_LAW_SAYS,
   ...PHYSICS_SAYS,
@@ -97,7 +99,7 @@ export const SAYS = {
   ...SWITCH_SAYS,
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
-  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...APART_SAYS,
+  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...OPERATOR_SAYS, ...APART_SAYS,
 };
 
 function insideType(node) {
@@ -266,7 +268,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(hoardPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */

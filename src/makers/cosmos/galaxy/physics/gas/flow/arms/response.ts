@@ -1,12 +1,15 @@
 import { mark } from '../../../../../../../core/tape/start';
-import source from '../../data/roberts-table.txt?raw';
+import { heldFile } from '../../../../../../../core/loading/held-file';
 import { type ResponseTable, unpack } from './table';
+
+// source: in Node, 30 ms and 5 MB for every worker that opened with the table in its own code, whether it made a galaxy or not
+export const ARMS = heldFile('gas of spiral arms', () => new URL('../../data/roberts-table.txt', import.meta.url));
 
 let cache: ResponseTable | undefined;
 export function responseTable() {
   if (cache) return cache;
   mark('unpack arms');
-  cache = unpack(source);
+  cache = unpack(new TextDecoder().decode(ARMS.loaded()));
   mark('arms ready');
   return cache;
 }

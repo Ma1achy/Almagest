@@ -64,15 +64,19 @@ it('checks the live frame without opening faces and reports each deep check as i
   const { doctor } = await import('../../../../src/ui/agent/doctor.dev');
   const events: string[] = [];
   const session = {
-    ...sound(), obs: {},
+    ...sound(), obs: {}, markDirty() {},
     faces: async () => {
       events.push('faces');
       return { cards: [{ ...plugs[0], doctor: () => { events.push('check'); } }], take: () => undefined };
     },
   };
-  await doctor(session as never, undefined, true);
+  const nothing = { late: [], coarse: [], caps: [], stages: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, chosen: {} };
+  Object.assign(session.flat, { askAside: async () => ({ ok: true, value: nothing }) });
+  Object.assign(session.flat.host, { picture: { states: () => ({}) }, scanLight() {} });
+  const waits = { turn: async () => undefined };
+  await doctor(session as never, undefined, true, waits);
   expect(events).toEqual([]);
-  const full = await doctor(session as never, undefined, false, step => events.push(step.ms === undefined ? 'start' : 'done'));
+  const full = await doctor(session as never, undefined, false, { ...waits, doctorProgress: step => { events.push(step.ms === undefined ? 'start' : 'done'); } });
   expect(events).toEqual(['faces', 'start', 'check', 'done']);
   expect(full.timings).toEqual([{ id: plugs[0]!.id, ms: expect.any(Number) }]);
 });

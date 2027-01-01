@@ -8,7 +8,8 @@ export default {
   finders: [
     { names: ['seas', 'world with seas'], read: async ask => (await import('./find')).findSeas(ask) },
   ],
-  gives: { waters: { from: ['planet', 'crust', 'climate', 'weather', 'changes'], open: async take => (await import('./face')).watersFrom(take) } },
+  gives: { waters: { from: ['planet', 'crust', 'climate', 'weather', 'changes'], open: async (take, universe) => (await import('./face')).watersFrom(take, universe) } },
+  jobs: async takeFor => [(await import('./ahead-jobs')).waterJobs(takeFor)],
   changes: { withdrawalM3Yr: { of: 'ground', name: 'Annual freshwater use', unit: 'm³/year', range: [0, Number.MAX_VALUE] } },
   world: { under: ['ground'], open: async host => (await import('./world')).waterWorld(host) },
   picture: { host: 'water', open: async lease => (await import('../../engine/render/waters/pass.gpu')).openWaterPass(lease) },

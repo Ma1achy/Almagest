@@ -6,8 +6,9 @@ import { axisOf, CELLS, faceOf, finestLevel, texelM } from '../../core/math/geom
 import { clamp, cross, dot, len, scale, sub, unit } from '../../core/math/vec';
 import { failed, succeeded } from '../../core/result';
 import { globeSoon } from '../deep-field/globe';
-import { siteGridOnly } from '../../makers/land/planet-sites/site-place';
-import type { Answer, Face, Take } from '../../universe/address/faces';
+import { siteGridOnly, siteOf } from '../../makers/land/planet-sites/site-place';
+import { siteSoon } from '../../makers/land/terrain/site';
+import type { Answer, Face, Take, UniverseAsked } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { GroundSamples, PictureOf, SurfaceHere } from '../../engine/render/matter/gives';
 import { ageOf, groundRows } from '../../engine/render/matter/surface/ground-rows';
@@ -17,6 +18,7 @@ import { makePage } from '../../kinds/land/planet/land/page/index';
 import { groundSky } from '../../kinds/land/planet/land/page/sky';
 import { groundSamples } from '../../kinds/land/planet/land/page/samples';
 import { samplePatch } from '../../kinds/land/planet/land/ground/patch';
+import { spotRead } from './spots';
 import { pictureSphere } from './sphere';
 import { patchMesh, SIDE } from '../things/ground';
 
@@ -33,7 +35,7 @@ function triangle(page: GroundSamples, u: number, v: number) {
   return { corners, weights, facet: 2 * (i + SIDE * j) + Number(s + t > 1), normal: dot(normal, p) < 0 ? scale(normal, -1) : normal, p };
 }
 
-export function groundPicture(take: Take): Face<PictureOf> {
+export function groundPicture(take: Take, universe?: UniverseAsked): Face<PictureOf> {
   return { async of(asked): Promise<Answer<PictureOf>> {
     const { address } = asked, parts = placeParts(address);
     if (!parts.ok || !parts.value.body || placeKey(parts.value) !== address)
@@ -43,6 +45,8 @@ export function groundPicture(take: Take): Face<PictureOf> {
     if (!target.ok) return target;
     const { sphere, design } = target.value, { land, radiusM } = sphere;
     if (!land) return failed({ kind: 'nothing-there', address, what: 'solid ground' });
+    const maker = await siteSoon(siteOf(land.made)?.site ?? '');
+    if (!maker.ok) return failed({ kind: 'not-loaded', face: 'ground', why: maker.error.message });
     if (land.planet && !land.planet.giant && !siteGridOnly(land)) {
       const globe = await globeSoon(land.planet, radiusM);
       if (!globe.ok) return globe;
@@ -58,12 +62,7 @@ export function groundPicture(take: Take): Face<PictureOf> {
       if (missing) return failed({ kind: 'part-not-in-yet', what: 'ground recipe for ' + missing });
       return succeeded({ rows, age: ageOf(place) });
     };
-    const rockAt: PictureOf['rockAt'] = async spot => {
-      const { rockWallFromFaces } = await import('../../kinds/land/rock-wall/adapter');
-      const wall = await rockWallFromFaces(take, asked, spot);
-      return wall.ok ? succeeded(wall.value.record) : wall;
-    };
-    return succeeded({ design, palette, ...!design && { rockAt }, surface({ direction, cellM }, drawn): Answer<SurfaceHere> {
+    return succeeded({ design, palette, ...!design && { rockAt: spot => spotRead('rock', take, universe, asked, spot) }, surface({ direction, cellM }, drawn): Answer<SurfaceHere> {
       if (!(cellM > 0 && Number.isFinite(cellM) && len(direction) > 0 && Number.isFinite(len(direction))))
         return failed({ kind: 'outside-law', law: 'ground', says: 'Give a finite direction and a positive cell width in metres' });
       const up = unit(direction);

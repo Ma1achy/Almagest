@@ -1,4 +1,5 @@
 // source: Hillaire 2020 (ESTIMATE)
+import { dearly } from '../../tape/dear';
 import { type Vector3, add as mad, clamp, dot, magnitude as len } from '../../math/vec';
 import { smoothstep01 as smooth } from '../../math/smooth';
 import { phaseCs } from './phase.twin';
@@ -10,16 +11,22 @@ export const pick = (t: [number, number][], x: number) => { if (x <= t[0]![0]) r
 
 const NR = 28, NM = 96, MR = 12, MM = 32, DS = 26, DE = 26, DA = 13;
 
-export class Air {
-  k: AirKind; R: number; n: number; um: number[]; br: Float64Array; bm: Float64Array; am: Float64Array; bo: Float64Array;
-  T: Float64Array; M: Float64Array; dome: Float64Array; E: Float64Array;
+export class SkyLight {
+  constructor(readonly n: number, readonly E: Float64Array) {}
+  protected dsX(mu: number) { return clamp((Math.sign(mu) * (Math.abs(mu) / 0.483) ** (1 / 1.6) + 0.55) / 2 * (DS - 1), 0, DS - 1.001); }
+  skyE(ms: number, out: Float64Array): void { const n = this.n, x = this.dsX(ms), i = x | 0, a = x - i; for (let l = 0; l < n; l++) out[l] = this.E[i * n + l]! * (1 - a) + this.E[i * n + n + l]! * a; }
+}
+
+export class Air extends SkyLight {
+  k: AirKind; R: number; um: number[]; br: Float64Array; bm: Float64Array; am: Float64Array; bo: Float64Array;
+  T: Float64Array; M: Float64Array; dome: Float64Array;
   constructor(k: AirKind, R: number, um: number[], lost?: Pick<Air, 'br' | 'bm' | 'am' | 'bo'>) {
-    this.k = k; this.R = R; this.um = um; const n = this.n = um.length;
+    const n = um.length; super(n, new Float64Array(DS * n)); this.k = k; this.R = R; this.um = um;
     this.br = Float64Array.from(um, x => k.ray * (0.55 / x) ** 4.09); this.bm = Float64Array.from(um, x => k.mie * (0.55 / x) ** k.mieSlope);
     this.am = Float64Array.from(um, x => k.ssa(x)); this.bo = Float64Array.from(um, x => k.ozone * pick(CHAPPUIS, x));
     if (lost) Object.assign(this, lost);
-    this.T = new Float64Array(NR * NM * n); this.M = new Float64Array(MR * MM * n); this.dome = new Float64Array(DS * DE * DA * n); this.E = new Float64Array(DS * n);
-    this.tables();
+    this.T = new Float64Array(NR * NM * n); this.M = new Float64Array(MR * MM * n); this.dome = new Float64Array(DS * DE * DA * n);
+    dearly('light of an air', JSON.stringify([R, k, [...this.bm], [...this.am]]), () => { this.tables(); });
   }
   dens(h: number): [number, number, number] { return [Math.exp(-h / this.k.hr), Math.exp(-h / this.k.hm), Math.max(0, 1 - Math.abs(h - 25e3) / 15e3)]; }
   private horizon(r: number) { const q = this.R / r; return -Math.sqrt(Math.max(0, 1 - q * q)); }
@@ -80,11 +87,9 @@ export class Air {
     }
   }
   private dsMu(i: number) { const x = i / (DS - 1) * 2 - 0.55; return clamp(Math.sign(x) * Math.abs(x) ** 1.6 * 0.483, -0.35, 1); }
-  private dsX(mu: number) { return clamp((Math.sign(mu) * (Math.abs(mu) / 0.483) ** (1 / 1.6) + 0.55) / 2 * (DS - 1), 0, DS - 1.001); }
   sky(ms: number, mv: number, ca: number, out: Float64Array): void {
     const n = this.n, x = this.dsX(ms), y = Math.sqrt(sat(mv)) * (DE - 1), z = (Math.acos(clamp(ca, -1, 1)) / Math.PI) ** (1 / 1.5) * (DA - 1), i = x | 0, j = Math.min(y | 0, DE - 2), k = Math.min(z | 0, DA - 2), a = x - i, b = y - j, c = z - k, D = this.dome;
     for (let l = 0; l < n; l++) { let s = 0; for (let q = 0; q < 8; q++) s += (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c) * D[(((i + (q & 1)) * DE + j + ((q >> 1) & 1)) * DA + k + (q >> 2)) * n + l]!; out[l] = s; }
   }
-  skyE(ms: number, out: Float64Array): void { const n = this.n, x = this.dsX(ms), i = x | 0, a = x - i; for (let l = 0; l < n; l++) out[l] = this.E[i * n + l]! * (1 - a) + this.E[i * n + n + l]! * a; }
 }
 const A = new Float64Array(32), B = new Float64Array(32);

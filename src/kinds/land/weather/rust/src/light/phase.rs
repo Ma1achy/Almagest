@@ -13,6 +13,7 @@ pub fn hg_at(g: f32, mu: f32) -> f32 {
     (1.0 - g * g) / (1.0 + g * g - 2.0 * g * mu).powf(1.5)
 }
 
+#[derive(Clone)]
 pub struct Phase {
     cdf: Vec<f32>,
     pdf: Vec<f32>,
@@ -42,6 +43,82 @@ pub fn bent_depth(k: usize) -> f32 {
 fn bent_row(t: f32) -> f32 {
     (1.0 + t / 0.3).log2() / 8.0 * (NB - 1) as f32
 }
+struct Built {
+    given: Vec<B>,
+    deep: bool,
+    phase: Phase,
+}
+thread_local! {
+    static BUILT: std::cell::RefCell<Vec<Built>> = const { std::cell::RefCell::new(vec![]) };
+}
+const PARTS: usize = 32;
+const SUB: usize = 6;
+const RUN: usize = 60;
+// source: ESTIMATE, a run of moments whose share of the phase stays under this is the error of the quadrature
+const NOISE: f64 = 1e-5;
+fn moments(p: &[B], most: usize) -> Vec<[f64; 4]> {
+    struct At {
+        part: usize,
+        m: f64,
+        v: [f64; 4],
+        w: f64,
+        a: f64,
+        b: f64,
+    }
+    let n = NT;
+    let mut samples = Vec::with_capacity((n - 1) * SUB);
+    for part in 0..PARTS {
+        for i in (part * (n - 1) / PARTS)..((part + 1) * (n - 1) / PARTS) {
+            for s in 0..SUB {
+                let x = i as f64 + (s as f64 + 0.5) / SUB as f64;
+                let u = x / (n - 1) as f64;
+                let th = std::f64::consts::PI * u * u;
+                let dth = std::f64::consts::PI * 2.0 * u / ((n - 1) * SUB) as f64;
+                let m = th.cos();
+                let f = x - i as f64;
+                samples.push(At {
+                    part,
+                    m,
+                    v: [0, 1, 2, 3].map(|b| p[i][b] as f64 * (1.0 - f) + p[i + 1][b] as f64 * f),
+                    w: 0.5 * th.sin() * dth,
+                    a: 1.0,
+                    b: m,
+                });
+            }
+        }
+    }
+    let mut chi: Vec<[f64; 4]> = vec![];
+    while chi.len() < most {
+        let from = chi.len();
+        let run = RUN.min(most - from);
+        let mut parts = vec![[[0f64; 4]; RUN]; PARTS];
+        for at in samples.iter_mut() {
+            let c = &mut parts[at.part];
+            for (l, c) in (from..).zip(c[..run].iter_mut()) {
+                for k in 0..4 {
+                    c[k] += at.w * at.a * at.v[k]
+                }
+                let t = ((2 * l + 3) as f64 * at.m * at.b - (l + 1) as f64 * at.a) / (l + 2) as f64;
+                at.a = at.b;
+                at.b = t
+            }
+        }
+        chi.extend((0..run).map(|l| {
+            let mut sum = [0f64; 4];
+            for part in &parts {
+                for k in 0..4 {
+                    sum[k] += part[l][k]
+                }
+            }
+            sum
+        }));
+        let share = |(l, c): (usize, &[f64; 4])| (0..4).map(|k| (2 * l + 1) as f64 * (c[k] / chi[0][k]).abs()).fold(0.0, f64::max);
+        if from > 0 && chi.iter().enumerate().skip(from).map(share).fold(0.0, f64::max) < NOISE {
+            break;
+        }
+    }
+    chi
+}
 impl Phase {
     pub fn load(path: &str) -> Phase {
         let f = floats(path);
@@ -61,43 +138,17 @@ impl Phase {
         )
     }
     pub fn new(p: Vec<B>, omega: B, deep: bool) -> Phase {
-        let n = NT;
-        let nm = if deep { NM } else { 8 };
-        let sub = 6;
-        let parts = 32;
-        let contributions = (0..parts).map(|q| {
-            let mut c = vec![[0f64; 4]; nm];
-            for i in (q * (n - 1) / parts)..((q + 1) * (n - 1) / parts) {
-                for s in 0..sub {
-                    let x = i as f64 + (s as f64 + 0.5) / sub as f64;
-                    let u = x / (n - 1) as f64;
-                    let th = std::f64::consts::PI * u * u;
-                    let dth = std::f64::consts::PI * 2.0 * u / ((n - 1) * sub) as f64;
-                    let m = th.cos();
-                    let w = 0.5 * th.sin() * dth;
-                    let f = x - i as f64;
-                    let v = [0, 1, 2, 3].map(|b| p[i][b] as f64 * (1.0 - f) + p[i + 1][b] as f64 * f);
-                    let (mut a, mut b) = (1f64, m);
-                    for (l, c) in c.iter_mut().enumerate() {
-                        for k in 0..4 {
-                            c[k] += w * a * v[k]
-                        }
-                        let t = ((2 * l + 3) as f64 * m * b - (l + 1) as f64 * a) / (l + 2) as f64;
-                        a = b;
-                        b = t
-                    }
-                }
+        BUILT.with_borrow_mut(|built| {
+            if let Some(known) = built.iter().find(|b| b.given == p && b.phase.omega == omega && b.deep == deep) {
+                return known.phase.clone();
             }
-            c
-        });
-        let mut chi = vec![[0f64; 4]; nm];
-        for c in contributions {
-            for l in 0..nm {
-                for k in 0..4 {
-                    chi[l][k] += c[l][k]
-                }
-            }
-        }
+            let phase = Phase::build(p.clone(), omega, deep);
+            built.push(Built { given: p, deep, phase: phase.clone() });
+            phase
+        })
+    }
+    fn build(p: Vec<B>, omega: B, deep: bool) -> Phase {
+        let mut chi = moments(&p, if deep { NM } else { 8 });
         let c0 = chi[0];
         for c in chi.iter_mut() {
             for k in 0..4 {

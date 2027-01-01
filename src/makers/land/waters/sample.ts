@@ -47,6 +47,7 @@ export interface ResolvedWaterQuery {
   readonly footprintM: number;
   readonly subDepthM: number;
   readonly includeGroundWater: boolean;
+  readonly mean: boolean;
 }
 
 export function sampleWaterPlace(
@@ -55,9 +56,9 @@ export function sampleWaterPlace(
   windBeltsOfWorld: () => readonly WindBelt[],
   resolved: ResolvedWaterQuery,
   momentNow: Moment,
-  stormTracks?: () => Answer<readonly StormSwellTrack[]>,
+  stormTracksNow?: () => Answer<readonly StormSwellTrack[]>,
 ): Result<WaterReading, WatersFault> {
-  const climateFn = world.climateAt;
+  const climateFn = world.climateAt, stormTracks = resolved.mean ? undefined : stormTracksNow;
   const baseOpenSeaSaltGKg = world.saltGKg ?? 34.8;
   const basePh = world.pH ?? 8.1;
   const lockedToStar = !!world.lockedToStar;
@@ -66,7 +67,7 @@ export function sampleWaterPlace(
 
   const [east, north] = eastNorthAt(dir);
   const bedHereM = bedFn(dir);
-  const forcing = world.surfaceAt?.(dir, footprintM);
+  const forcing = resolved.mean ? undefined : world.surfaceAt?.(dir, footprintM);
   if (forcing && !forcing.ok) return failed({ kind: 'surface-forcing', cause: forcing.error });
   const atSeaLevel = forcing?.value ?? climateFn(dir);
   const warmthK = atSeaLevel.warmthK - (world.lapseKPerM ?? 0) * Math.max(0, bedHereM);
@@ -133,7 +134,7 @@ export function sampleWaterPlace(
     bodyId: world.bodyId,
   };
 
-  const lvl = levelAt(levelInputs, dir, bedHereM, shoreNormalEast, shoreNormalNorth, climate, inland, momentNow);
+  const lvl = levelAt(levelInputs, dir, bedHereM, shoreNormalEast, shoreNormalNorth, climate, inland, resolved.mean ? undefined : momentNow);
 
   if (!worldLiquid) {
     return succeeded(dryWaterReading({

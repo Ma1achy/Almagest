@@ -10,6 +10,7 @@ import { answerJobs, READY, type CrewCall } from '../../../src/engine/run/jobs/c
 import { galaxyJobs } from '../../../src/engine/render/web/galaxy-work';
 import { webTileJobs } from '../../../src/engine/simulate/web/work';
 import solidContact from '../../../src/engine/simulate/solid/plug';
+import deepField from '../../../src/session/deep-field/plug';
 import { thingJobs } from '../../../src/kinds/shared/registry/thing-jobs';
 import { WORLD_KINDS } from '../../../src/kinds/shared/registry/world';
 import { groundJobs } from '../../../src/kinds/land/planet/land/page/work';
@@ -63,8 +64,8 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   let tiles = 0;
   let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
-  const make = answerJobs([galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, interstellarJobs, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
-  const contactJobs = pluggedJobs([solidContact]);
+  const make = answerJobs([interstellarJobs, galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
+  const contactJobs = pluggedJobs([solidContact, deepField]);
   const scopes = new WeakMap<object, { onmessage?: Handler; postMessage(data: unknown): void }>();
   const TestWorker = fakeWorkerClass<unknown, unknown>(
     (message, worker, url) => {

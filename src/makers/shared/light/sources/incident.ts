@@ -18,7 +18,8 @@ import { pathsTo } from './paths';
 import { sourcesForPlace } from './place';
 
 import { lampChannels } from './channels';
-import { skyShares } from './sky-share';
+import { airLightAsk, heldAirLight, skyShares, type AirLightAsk } from './sky-share';
+import { visibleBands } from '../../../../core/physics/matter/substances/paint';
 import { daylightAt, type Lamp, type Illumination, type Daylight } from './daylight';
 
 export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, body: Body, centre: Vector3,
@@ -56,6 +57,8 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
     ? failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' }) : illuminate(bands));
 }
 
+let pictured: Bands = visibleBands;
+
 export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: AirWindowsRecord | undefined,
   illuminate: (bands: Bands) => Answer<Illumination>) {
   const held = new WeakMap<Bands, Answer<Illumination>>();
@@ -67,6 +70,7 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
 
   const tables = new WeakMap<Bands, Answer<Daylight>>();
   function daylight(bands: Bands): Answer<Daylight> {
+    pictured = bands;
     const table = tables.get(bands);
     if (table) return table;
     const sky = field(bands);
@@ -74,6 +78,18 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     const made = daylightAt(radius, air, sky.value);
     tables.set(bands, made);
     return made;
+  }
+
+  function airLights(bands: Bands = pictured): Answer<AirLightAsk[]> {
+    const sky = air ? field(bands) : succeeded({ lamps: [] });
+    if (!sky.ok) return sky;
+    const asks: AirLightAsk[] = [];
+    for (const { channels } of sky.value.lamps) {
+      const ask = airLightAsk(radius, air!, channels.map(({ band }) => band));
+      if (!ask.ok) return ask;
+      if (!heldAirLight(ask.value.key)) asks.push(ask.value);
+    }
+    return succeeded(asks);
   }
 
   const dusks = new WeakMap<Bands, Map<string, ReturnType<typeof skyShares>>>();
@@ -140,5 +156,5 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     }
     return succeeded({ ...beams[0]!, skyNmgy, ...path && { path }, ...beams.length > 1 && { others: beams.slice(1) } });
   };
-  return { incident, daylight };
+  return { incident, daylight, airLights };
 }

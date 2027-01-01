@@ -65,7 +65,7 @@ export interface Sphere {
   inertia?: ThermalInertiaJPerM2KRootS;
   reflects?: readonly (readonly [um: number, share: number])[];
   land?: Land;
-  groundDesign?: { gases?: Planet['gases']; wetSurface: boolean };
+  groundDesign?: { gases?: Planet['gases']; wetSurface: boolean; airRecipe?: Planet };
   air?: Air; gravity?: MetresPerSecond2;
   lamps?: readonly Lamp[];
   planet?: Planet;
@@ -80,6 +80,7 @@ export interface Sphere {
 }
 export interface BodyScene {
   of?: StarPlace;
+  designed?: readonly Frame[];
   omittedBalls?: number;
   omittedGrounds?: number;
   omittedAir?: number;

@@ -25,10 +25,10 @@ it('begins work that has a hand of its own while every hand of the crew is held,
   const crew: string[] = [], own: number[] = [];
   const jobs = new Jobs({ size: 2, available: () => crew.length < 2, stop() {}, run: (_, job) => { crew.push(job); return new Promise(() => undefined); } });
   const long = { id: 'crew', jobs: { long: { estimateMs: 500 } } };
-  const chip = { id: 'chip', jobs: { sheet: { estimateMs: 2 } }, run: async (_: string, data: unknown) => { own.push((data as { n: number }).n); return succeeded(data); } };
+  const chip = { id: 'chip', jobs: { sheet: { estimateMs: 2 } }, run: async (_: string, data: unknown, errorPx = 0) => { own.push(errorPx); return succeeded(data); } };
   for (let n = 0; n < 3; n++) void jobs.request(long, 'long', { n }, 'screen').catch(() => undefined);
-  const made = await Promise.all([0, 1, 2].map(n => jobs.request(chip, 'sheet', { n }, 'screen')));
-  expect(own).toEqual([0, 1, 2]);
+  const made = await Promise.all([0, 1, 2].map(n => jobs.request(chip, 'sheet', { n }, 'screen', undefined, () => 5 + n)));
+  expect(own.sort()).toEqual([5, 6, 7]);
   expect(made).toEqual([0, 1, 2].map(n => succeeded({ n })));
   expect(crew).toEqual(['long', 'long']);
   jobs.stop();
