@@ -20,6 +20,8 @@ export class FlatRows {
   private known = 0;
   private spans = new Uint32Array(16);
   private end = 0;
+  private writes = 0;
+  private written = new Uint32Array(0);
   constructor(readonly stride: number, capacity = 0) { this.reserve(capacity); }
 
   reserve(rows: number) {
@@ -30,6 +32,13 @@ export class FlatRows {
     words.set(this.words);
     this.words = words;
     this.floats = new Float32Array(words.buffer);
+  }
+
+  // source: OURS, counted where the words go out to the chip, so that a row that waits keeps the number of the one drawn; nought was never sent
+  writtenVersionOf(row: number) { return this.written[row] ?? 0; }
+  waits(row: number) {
+    for (let i = 0; i < this.end; i += 2) if (this.spans[i]! < (row + 1) * this.stride && this.spans[i + 1]! > row * this.stride) return true;
+    return false;
   }
 
   get changed() {
@@ -115,7 +124,16 @@ export class FlatRows {
     }
     let bytes = 0, owed = 0, from = 0, to = 0;
     const write = () => {
-      if (to > from) send(from, to);
+      if (to > from) {
+        send(from, to);
+        const last = Math.ceil(to / this.stride);
+        if (last > this.written.length) {
+          const more = new Uint32Array(Math.max(last, 2 * this.written.length));
+          more.set(this.written);
+          this.written = more;
+        }
+        this.written.fill(++this.writes, Math.floor(from / this.stride), last);
+      }
       bytes += 4 * (to - from);
     };
     for (let i = 0; i < this.end; i += 2) {

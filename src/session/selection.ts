@@ -100,7 +100,7 @@ export class BareSelection {
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
     ground?.begin(data.ahead, data.nowS, data.frameMs, data.volumeBytes, out.reliefPlaces);
-    const reading = makeFrame(world, { seed: data.seed, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items || marks.rows.some(({ marks }) => marks.world));
+    const reading = makeFrame(world, { seed: data.seed, nowS: coarse ? undefined : data.nowS, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items || marks.rows.some(({ marks }) => marks.world));
     ground?.end(this.scenes.values(), reading.eye.at, data.depthBar, data.search, reading.eye.focalPx);
     if (ground) reading.faults.push(...ground.faults);
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); reading.leftOut = worlds.leftOut; }
@@ -112,6 +112,7 @@ export class BareSelection {
     else if (ground?.refining) reading.late.push('ground detail');
     if (ground?.passing) reading.late.push('ground passing to finer');
     if (ground?.loading) reading.late.push('globes');
+    if (ground?.arriving) reading.late.push('ground that comes');
     for (const address of ground?.balls ?? []) reading.late.push('ground ' + address);
     const finish = () => {
       out.markLayers = marks.layersAt('');

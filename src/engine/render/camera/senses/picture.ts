@@ -33,7 +33,7 @@ export function rayThrough({ forward, up, width, height, fovRad }: View, x: numb
 }
 
 // source: a recipe's parts lie side by side, so their reflectances add by their shares.
-function albedoOf(row: MaterialRow): Vector3 {
+export function albedoOf(row: MaterialRow): Vector3 {
   const out: Vector3 = [0, 0, 0];
   let all = 0;
   row.sub.forEach((id, i) => {

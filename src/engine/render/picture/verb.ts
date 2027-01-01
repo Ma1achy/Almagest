@@ -91,6 +91,10 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     uploadMs: n.lightUploadMs ?? 0,
     matterUploadedBytes: n.lightMatterUploadedBytes ?? 0,
     primitiveCount: n.lightPrimitiveCount ?? 0,
+    ground: {
+      pages: n.groundPages ?? 0, pagesUnbounded: n.groundPagesUnbounded ?? 0, pieces: n.groundPieces ?? 0, passes: n.groundPasses ?? 0,
+      pagesOverPieces: n.groundStripPages ?? 0, pagesOverStripsUncut: n.groundStripPagesUncut ?? 0,
+    },
     passBounds: PASS_WORK_BOUNDS,
     units: {
       lacks: 'parts of the scene that the solids shown were laid without, and why; they are laid again until none is left out',
@@ -105,6 +109,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
       everyPixelMs: 'ms from when the eye came to stand here until the last ray of the first visit to each pixel was sent, nothing while pixels wait',
       everyPixelRayMs: 'ms of the chip for rays within everyPixelMs',
       settledMs: 'ms from when the eye came to stand here until the last ray was sent, nothing while rays go on',
+      ground: 'of the last frame that laid the ground: pages drawn, summed over its pieces, against every page of a program in every strip; a page unbounded is drawn everywhere',
       pageLightMs: 'ms',
       gatherMs: 'ms',
       packMs: 'ms',

@@ -17,7 +17,7 @@ struct PlacedCell {
   posHi: vec3f, radiusM: f32,
   posLo: vec3f, frameIndex: u32,
   parentIndex: u32, cellFlags: u32, firstInstance: u32, instanceCount: u32,
-  bornS: f32, growS: f32, coarseLowerM: f32, minPixelSize: f32,
+  bornS: f32, growS: f32, gives: u32, minPixelSize: f32,
 }
 struct PlacedItem {
   posHi: vec3f, radiusM: f32,
@@ -59,7 +59,7 @@ fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f {
 }
 fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + body.spheres]).xyz; }
 
-fn standing(item: PlacedItem, there: f32) -> Standing {
+fn standing(item: PlacedItem) -> Standing {
   let v = eyes[placedCells[item.cellIndex].frameIndex];
   let rel = apart(item.posHi, item.posLo, v.origin, v.residual, v.spare) - v.shift * v.back;
   let up = normalize(item.posHi);
@@ -82,7 +82,7 @@ fn standing(item: PlacedItem, there: f32) -> Standing {
   it.up = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   it.sun = vec3f(dot(ax, sun), dot(ay, sun), dot(az, sun));
   it.rise_km = (length(item.posHi) * v.metres - body.radiusM) * 1e-3;
-  it.there = there;
+  it.gives = unpack2x16unorm(placedCells[item.cellIndex].gives);
   it.shown = 1.0;
   it.joints = item.joints;
   it.pieces = item.pieces;
@@ -111,7 +111,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let first = select(crowdCounters[bucket.firstsOffset + bucket.index], 0u, bucket.indirectFirst != 0u);
   let seen = shownItems[first + shown];
   let item = placedItems[seen.instanceIndex];
-  let own = standing(item, bitcast<f32>(seen.growBits));
+  let own = standing(item);
   corner_sky = 1.0;
   corner_share = 1.0;
   corner_blade = vec2f(0.0);
@@ -170,7 +170,7 @@ const GROUND_SENT = 0.18;
 struct ThingLight { leaving: vec3f, normal: vec3f, exposure: f32, through: vec3f, between: vec3f }
 fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   let item = placedItems[c.item.x];
-  let own = standing(item, bitcast<f32>(c.item.y));
+  let own = standing(item);
   let it = own.head;
   let metres = eyes[placedCells[item.cellIndex].frameIndex].metres;
   let eye = -normalize(c.fromEyeM);

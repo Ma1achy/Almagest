@@ -12,6 +12,9 @@ import { GalaxyCells, type NebulaSpheres } from '../galaxies/cells';
 import type { GalaxyPart } from '../galaxies/part-colour';
 import type { Eye } from '../../level/world';
 import type { StarHome } from '../../star-life/level';
+import type { Seconds, UnitInterval } from '../../../../core/units';
+import { givingWay } from '../../../run/level/gives-way';
+import { arrivalStep } from '../../../run/level/passing';
 import { TreeOnChip } from '../tree/chip';
 import { galaxyRoots } from '../tree/content';
 import type { VtTree } from '../tree';
@@ -29,6 +32,8 @@ interface Kept {
   roots?: ReturnType<typeof galaxyRoots>;
   asked?: { readonly side: number; readonly stop: AbortController };
   fault?: AnswerFault;
+  shown: UnitInterval;
+  steppedS?: Seconds;
 }
 
 // source: OURS, more than the galaxies whose matter a view shows at once: with fewer each would throw out the next in every frame, and all be made for ever
@@ -66,6 +71,16 @@ export class GalaxyMatters {
 
   get held() { return this.kept; }
 
+  shownOf(address: string, nowS: Seconds | undefined): UnitInterval {
+    const kept = this.kept.peek(address);
+    if (!kept) return 1;
+    const isReady = kept.parts.length > 0;
+    kept.shown = givingWay(kept.shown, isReady, arrivalStep(nowS, kept.steppedS ?? nowS));
+    kept.steppedS = nowS;
+    if (isReady && kept.shown < 1) this.wake();
+    return kept.shown;
+  }
+
   clear(): void {
     for (const kept of this.kept.values()) kept.asked?.stop.abort();
     this.kept.clear();
@@ -97,7 +112,7 @@ export class GalaxyMatters {
     let kept = this.kept.get(address);
     if (!kept || kept.revision !== revision || moment - kept.moment > LASTS || kept.moment - moment > LASTS) {
       kept?.asked?.stop.abort();
-      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false };
+      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false, shown: kept?.shown ?? 0, steppedS: kept?.steppedS };
       this.kept.set(address, kept);
     }
     if (radiusPx !== undefined) kept.radiusPx = radiusPx;

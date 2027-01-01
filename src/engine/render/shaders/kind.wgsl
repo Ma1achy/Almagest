@@ -55,12 +55,11 @@ fn unfolded(q: vec2f) -> vec3f {
 }
 
 // Size of a thing or a piece, 0 to 1, so that none is seen to come or go: towards the end of the reach it sinks away, each at a distance of its own; and what is
-// put there late grows in, the largest on the screen first. p: its middle, on the view's axes, m; across: its width, m; own: its number, 0 to 1.
-fn arrived(it: Head, p: vec3f, across: f32, reach: f32, own: f32) -> f32 {
+// put there late comes in by its pixels, in things/comings.ts. p: its middle, on the view's axes, m; own: its number, 0 to 1.
+fn arrived(p: vec3f, reach: f32, own: f32) -> f32 {
   let far = length(p);
   let end = reach * (0.6 + 0.4 * own);
-  let wait = 0.6 * (1.0 - clamp(4.0 * across / max(far, 0.01), 0.0, 1.0));
-  return clamp((end - far) / (0.2 * end), 0.0, 1.0) * smoothstep(wait, wait + 0.4, it.there);
+  return clamp((end - far) / (0.2 * end), 0.0, 1.0);
 }
 
 // source: surface/ball.ts, 20 n² triangles on a unit sphere

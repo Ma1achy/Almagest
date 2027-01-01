@@ -36,14 +36,13 @@ it('holds first placements until the cells answer, including a refusal, with no 
     if (calls++) throw new Error('bad cell');
     return { items: [{ n: 1 }] };
   } }, failed);
-  const update = () => p.update(kinds, [ground('world', 1001)], () => ({}), () => jobs, placing(kinds), 12, 400);
+  const update = () => p.update(kinds, [ground('world', 1001)], () => ({}), () => jobs, placing(kinds), 400);
   update();
   expect(p.holding).toBe(true);
   await later();
   update();
   expect(p.holding).toBe(false);
   expect(failed).toHaveBeenCalledOnce();
-  expect([...index.all()].map(e => e.came)).toEqual([-Infinity]);
   expect([...index.all()].map(e => e.groundSeed)).toEqual([ground('world', 1001).seed]);
 });
 
@@ -54,7 +53,7 @@ it('keeps the larger ground cells under pressure and lets a near tie change plac
   vi.spyOn(jobs, 'ask').mockImplementation((source, job, data) => { const key = jobKey(source, job, data); asked.add(key); return key; });
   vi.spyOn(jobs, 'take').mockImplementation(() => asked.size ? [...asked].map(key => { asked.delete(key); return { key, made: { items: [] } as never }; }) : []);
   const update = (aM: number, bM: number, focalPx: number) => {
-    for (let look = 0; look < 2; look++) p.update([kind], [ground('a', aM), ground('b', bM)], () => ({}), () => jobs, placing([kind]), 12, focalPx);
+    for (let look = 0; look < 2; look++) p.update([kind], [ground('a', aM), ground('b', bM)], () => ({}), () => jobs, placing([kind]), focalPx);
   };
   const full = (frame: string) => kind.place!.layers.every((_, layer) => p.filled(kind, layer, frame).length === 1);
   update(5000, 1001, 400);

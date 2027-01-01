@@ -1,0 +1,45 @@
+import type { LitBall } from '../../../core/physics/light/lambert-ball';
+import { len, scale, sub, type Vector3 } from '../../../core/math/vec';
+import { PC_PER_KM } from '../../../core/physics/frames/coordinates';
+import type { Metres, UnitInterval } from '../../../core/units';
+import { cameraFocalPx } from '../camera/flight/state';
+import type { FlatView } from '../debug-picture/view';
+import type { FlatFrame } from '../frame/hosts';
+import { sight } from '../picture/projection';
+import type { BodySpace } from '../volume/scene/bodies';
+
+// source: pass.wgsl Ball and Balls
+const MOST = 8, HEAD = 8, BALL = 28;
+export const BALLS_BYTES = 4 * (HEAD + MOST * BALL);
+// source: OURS, a smaller one is a point of the same light
+const LEAST_PX = 1;
+// source: OURS, the highest mountains stand under a thirtieth of the radius over the mean of their worlds
+const GROUND_REACH = 1.035;
+
+interface Stood { readonly address: string; readonly at: Vector3; readonly radiusM: Metres; readonly radiusPx: number; readonly ground?: UnitInterval; readonly toward: readonly Vector3[]; readonly light: LitBall }
+
+export function ballsIn({ scene, camera }: Pick<FlatFrame, 'scene' | 'camera'>, view: FlatView): Stood[] {
+  const focalPx = cameraFocalPx(camera), found: Stood[] = [];
+  for (const [index, space] of (scene.spaces as readonly BodySpace[]).entries()) for (const { address, positionM, radiusM, light, ground } of space.emitters ?? []) {
+    if (!light) continue;
+    const { eye, camera: turned } = sight(view, index), at = turned(sub(positionM, scale(eye, space.frame.unitPc * 1000 / PC_PER_KM))), awayM = len(at), radiusPx = focalPx * radiusM / Math.max(awayM, radiusM);
+    if (awayM > radiusM && radiusPx >= LEAST_PX) found.push({ address, at, radiusM, radiusPx, ground, light, toward: light.suns.map(({ toward }) => turned(toward)) });
+  }
+  return found.sort((a, b) => b.radiusPx - a.radiusPx).slice(0, MOST);
+}
+
+export function ballWords(balls: readonly Stood[], [width, height, focalPx]: readonly [number, number, number], round: number, numberOf: (address: string) => number): Float32Array<ArrayBuffer> {
+  const floats = new Float32Array(BALLS_BYTES / 4), words = new Uint32Array(floats.buffer);
+  words.set([width, height]);
+  floats[2] = focalPx;
+  words[3] = round;
+  words[4] = balls.length;
+  balls.forEach(({ address, at, radiusM, ground, toward, light }, k) => {
+    const first = HEAD + BALL * k;
+    floats.set([...at, radiusM, ...light.ownWm2Sr, ground ?? 0], first);
+    light.suns.slice(0, 2).forEach(({ sentWm2Sr }, n) => { floats.set(toward[n]!, first + 8 + 4 * n); floats.set(sentWm2Sr, first + 16 + 4 * n); });
+    words[first + 24] = numberOf(address);
+    floats[first + 25] = ground === undefined ? 0 : GROUND_REACH ** 2;
+  });
+  return floats;
+}

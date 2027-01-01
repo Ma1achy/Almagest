@@ -29,3 +29,24 @@ it('counts the maps of nebulae, so that a far galaxy yields to them and none ask
   expect(scene.framePoints.map(({ address }) => address)).toEqual(['far']);
   expect(room).toEqual({ left: 30, nebulae: 1 });
 });
+
+it('hands the light of a galaxy from its disc to its matter with none lost or given twice', () => {
+  const block = (key: string, rows: number) => ({ key, revision: 0, data: new Float32Array(4 * rows) });
+  const march = { observed: {}, colours: { of: () => block('colour', 20), knotsOf: () => undefined }, shelf: { get: (key: string) => block(key, 50) } } as unknown as MarchFrom;
+  const given = (shown: number | undefined, parts = true) => {
+    const scene = new LightScene({ width: 32, height: 32, focalPx: 32 }, visibleBands, valueOf(channelsOf(visibleBands)));
+    const field = { address: 'a', watts: [1, 2, 3], regions: { takenW: [.1, .1, .1] }, shown, parts: parts ? [{ matter: 'a', tree: 'a/tree', frame: 0, unitPc: 1, radius: 1, lum: 1 }] : [] } as unknown as GalaxyLight;
+    valueOf(galaxyScene(scene, field, 1, 0, [.2, .2, .2], march, { count: 0 } as PackedFramePointBatch));
+    const { params, more } = scene.customVolumes[0] ?? { params: [0, 0, 0], more: [0, 0, 0] };
+    return { disc: scene.framePoints[0]?.powerW[0] ?? 0, matter: params![0]! - more![0]! };
+  };
+  const whole = given(1), before = given(0, false);
+  expect(whole.disc).toBe(0);
+  expect(before.disc).toBeCloseTo(.7, 12);
+  expect(given(undefined)).toEqual(whole);
+  for (const shown of [0, .25, .5, .9]) {
+    const now = given(shown);
+    expect(now.disc / before.disc + now.matter / whole.matter).toBeCloseTo(1, 12);
+    expect(now.matter / whole.matter).toBeCloseTo(shown, 12);
+  }
+});

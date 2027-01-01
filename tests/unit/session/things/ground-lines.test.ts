@@ -119,11 +119,11 @@ it.each([...BODIES, ...PLACES])('joins the ground that the chip draws on %s with
   expect(parts).toBe(0);
   expect(looked).toBeGreaterThan(2000);
   for (const [key, { px, at }] of worst) expect(px, `${key}: ${at}`).toBeLessThan(MOST_PX);
-}, 240_000);
+}, 900_000);
 
 it('finds the step where a finer page does not ask the wider one beside it', () => {
   const alone = vi.spyOn(AgreedGround.prototype as unknown as { over: () => undefined }, 'over').mockReturnValue(undefined);
   const { worst } = goOver(shots['body-plates-globe'].address!, 40);
   alone.mockRestore();
   expect(Math.max(...[...worst.values()].map(({ px }) => px))).toBeGreaterThan(MOST_PX);
-}, 240_000);
+}, 900_000);

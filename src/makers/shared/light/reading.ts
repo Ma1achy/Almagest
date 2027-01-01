@@ -17,6 +17,7 @@ export interface EmissionPart {
   readonly axis?: Vec3;
   readonly halfAngleRad?: number;
   readonly bipolar?: boolean;
+  readonly reflected?: true;
   readonly basis: Basis;
   readonly source: string;
 }

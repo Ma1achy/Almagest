@@ -1,6 +1,6 @@
 fn KIND_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = KIND_read(it.row);
-  let size = one.size * arrived(it, it.at, one.reach, one.seen, one.own);
+  let size = one.size * arrived(it.at, one.seen, one.own);
   let number = KIND_piece_read(piece).number;
   if (it.level == 0u) {
     if (number > 0u) { return bh_nothing(); }
@@ -19,7 +19,7 @@ fn KIND_pose(it: Head, piece: u32, v: u32) -> Vertex {
 fn KIND_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let one = KIND_read(it.row);
   if (it.level == 0u) { var far = being_plain(one.mean, normalize(h.n)); far.kelvin = one.kelvin; return far; }
-  let size = one.size * arrived(it, it.at, one.reach, one.seen, one.own);
+  let size = one.size * arrived(it.at, one.seen, one.own);
   var g = h;
   g.p = h.p / size - one.go * one.now;
   var i = it;

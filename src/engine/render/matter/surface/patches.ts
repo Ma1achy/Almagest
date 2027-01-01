@@ -13,6 +13,7 @@ import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { FlatFrame } from '../../frame/hosts';
 import { vertexAt } from './vertex';
 import { atPlace, keptPages, type KeptPages, type SurfaceFaces, type SurfacePoint } from './answers';
+import { spaceAt } from '../../debug-picture/scene';
 
 export interface SurfaceRange { first: number; count: number }
 interface Ready extends SurfaceRange { points: SurfacePoint[] }
@@ -36,7 +37,7 @@ function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands
   const point = (i: number) => vertexAt(floats, i * stride);
   const points: SurfacePoint[] = [];
   for (let i = range.first; i < range.first + range.count; i += 3) {
-    const index = words[i * stride + 7]!, space = frame.scene.spaces[index];
+    const index = spaceAt(words[i * stride + 7]!), space = frame.scene.spaces[index];
     if (!space) return failed({ kind: 'part-not-in-yet', what: 'surface coordinate frame' });
     const centre = scale(add(add(point(i), point(i + 1)), point(i + 2)), 1 / 3);
     const origin = positionAt(space.frame, [0, 0, 0]);

@@ -20,8 +20,11 @@ import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
 import { easedErrorPx } from './arrivals';
+import { Comings } from '../../run/level/comings';
+import { GivingWay } from '../../run/level/gives-way';
+import { arrivalStep } from '../../run/level/passing';
 import { PASSING, ProgramPipes, SAMPLES, type DrawnCode, type Seeing } from './pipes.gpu';
-import { copiesOf, drawParts } from './parts';
+import { copiesOf, drawParts, formsThatPass, stepThings, takersReady } from './parts';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, innerM, texelM, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
@@ -32,7 +35,7 @@ import { breeze, windWords, WIND_FLOATS } from './wind/rows';
 import type { WindWaveField } from '../../simulate/motion/plant';
 import { rayStartWords } from '../picture/grain/ray-start';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
-import type { SolidItem } from './scene';
+import type { SolidItem, SolidScene } from './scene';
 import { lackingOf, type Seen } from './state';
 import { ThingStore, type LaidForms } from './store.gpu';
 
@@ -115,6 +118,10 @@ class ThingHost implements Host<FlatFrame> {
   private misses = 0;
   private allowed?: { readonly errorPx: number; readonly atS: number };
   private easing = false;
+  private shadersWanted = 0;
+  private readonly comings = new Comings<SolidItem>();
+  private readonly givingWay = new GivingWay();
+  private steppedS?: number;
   private lit = false;
 
   constructor(private readonly device: GPUDevice, daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly mist: MistPass, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
@@ -134,7 +141,7 @@ class ThingHost implements Host<FlatFrame> {
     attachMemoryReader(store.store.ledger);
   }
 
-  get waiting(): boolean { return this.lightWaiting || this.lights.late.length > 0 || this.drawsWaiting || this.misses > 0 && this.misses < MOST_MISSES || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
+  get waiting(): boolean { return this.lightWaiting || this.lights.late.length > 0 || this.drawsWaiting || this.misses > 0 && this.misses < MOST_MISSES || this.shadersWanted > 0 || !this.lit && !this.pipes.join || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
   get reusable(): boolean { return !this.waiting && !this.easing; }
   get bytes(): number {
     let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + this.ranks.size + this.look.size + 4 * TEXELS * TEXELS * HALF_M.length;
@@ -165,13 +172,16 @@ class ThingHost implements Host<FlatFrame> {
     this.prepared = undefined;
     this.drawnRows = 0;
     this.lightWaiting = this.drawsWaiting = false;
-    const { scene, reading, points, material, camera } = frame, { solids } = scene;
+    const { scene, reading, points, material, camera } = frame, solids = Object.assign(Object.create(scene.solids) as SolidScene, { items: this.comings.drawn(scene.solids.items) });
     if (reading) for (const text of this.told) { const at = reading.faults.indexOf(text); if (at >= 0) reading.faults.splice(at, 1); }
     this.told.clear();
     if (reading) reading.late = reading.late.filter(what => !what.startsWith(NO_ROOM));
     this.stood = { items: solids.items };
     const missing = Object.entries({ things: solids.items.size, reading, points, material }).filter(([, there]) => !there).map(([name]) => name);
     this.unready = missing.length ? `the frame brought no ${missing.join(', no ')}` : '';
+    this.lit ||= !!frame.forLight;
+    this.shadersWanted = 0;
+    const passes = solids.programs.map(program => this.pipes.passes(program, this.lit ? 'hit' : 'see'));
     if (!solids.items.size || !reading || !points || !material) return false;
     if (!this.ready.ok) return this.tell(frame, this.ready.error);
     const { store } = this.ready.value;
@@ -188,15 +198,21 @@ class ThingHost implements Host<FlatFrame> {
     if (!crowd.count) { this.unready = `none of ${solids.items.size} things has a row on the chip`; return false; }
 
     const spaces = nearRows(scene.spaces);
-    const sky = this.skies(frame);
+    const sky = this.skies(frame, solids.items);
     this.stood = { ...this.stood, sky };
     const ready = readyFrames(crowd.items, spaces, sky);
+    this.shadersWanted = passes.filter((pass, n) => pass === 'coming' && forms.buckets.some(({ form, corners }) => form.program === n && corners)).length;
+    const levelsPass = passes.every((pass, n) => pass || !forms.buckets.some(({ form, corners }) => form.program === n && corners));
+    const takes = takersReady(solids.programs, passes, solids.awaiting);
+    stepThings(this.comings, crowd.items.filter(item => ready.has(item.frame)), formsThatPass(solids.forms, forms.archetypes, passes), levelsPass, nowS, item => takes(item, 'near') && takes(item, 'far'));
+    this.givingWay.step(crowd.items, takes, arrivalStep(nowS, this.steppedS), ({ key }) => scene.solids.items.has(key));
+    this.steppedS = nowS;
     const cells = crowd.items.map(({ key, frame: id, at, radiusM }) => {
       const frameIndex = spaces.get(id) ?? 0;
-      return { key, owner: 'things', frameIndex, center: [at[0], at[1], at[2]] as Vector3, radiusM, parentIndex: NO_PARENT_CELL, ready: ready.has(id), replaced: false, keepPoint: true, bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 };
+      return { key, owner: 'things', frameIndex, center: [at[0], at[1], at[2]] as Vector3, radiusM, parentIndex: NO_PARENT_CELL, ready: ready.has(id), replaced: false, keepPoint: true, shows: this.comings.shows(key), gives: this.givingWay.of(key), bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 };
     });
-    this.easing = store.arrivals.moving || errorPx !== askedPx;
-    const switches = { ...SWITCHES, levelsPass: solids.programs.every((program, n) => !forms.buckets.some(({ form, corners }) => form.program === n && corners) || this.pipes.passes(program, this.lit ? 'hit' : 'see')) };
+    this.easing = store.arrivals.moving || this.comings.moving || this.givingWay.moving || errorPx !== askedPx;
+    const switches = { ...SWITCHES, levelsPass };
     const limit = Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize);
     const seen: CrowdPlan = { width: camera.width, height: camera.height, nearM: NEAR_M, targetErrorPx: errorPx, minSizePx: solids.view.leastPx, logDepthSpan: 32, switches, archetypes: forms.archetypes, cells };
     const focalPx = cameraFocalPx(camera), sun = this.sunOf(frame, crowd.items.map(item => item.frame), spaces, sky);
@@ -220,7 +236,7 @@ class ThingHost implements Host<FlatFrame> {
     const copies = copiesOf(crowd);
     this.prepared = { forms, crowds, parts: crowds.map((_, eye) => drawParts(forms.buckets, copies, this.eyes[eye]!.drawnCopies)), shade: !!sun, bands: points.light.bands, groups: laid.value, mist: sun && this.mistOf(frame, crowd.items, sun) };
     const resident = forms.archetypes.flatMap(form => form.lods.map(level => level.ripe)).join();
-    this.surfaceRevision = [solids.version, errorPx, switches.levelsPass, reading.eye.time, crowd.count, resident, this.pipes.waiting, ...ready].join('/');
+    this.surfaceRevision = [solids.version, errorPx, switches.levelsPass, reading.eye.time, crowd.count, resident, ...this.comings.moving || this.givingWay.moving ? cells.map(cell => [...cell.shows, ...cell.gives].join('-')) : [], this.shadersWanted, ...ready].join('/');
     this.drawnRows = crowd.count;
     if (sun) frame.standing = this.standing;
     return true;
@@ -250,11 +266,11 @@ class ThingHost implements Host<FlatFrame> {
     return at;
   }
 
-  private skies(frame: FlatFrame): Map<string, Daylight> {
+  private skies(frame: FlatFrame, items: SolidScene['items']): Map<string, Daylight> {
     this.lights.begin();
     const { scene, reading, points } = frame, places = groundPlaces(scene, reading!, why => this.tell(frame, why));
     const out = new Map<string, Daylight>(), moment = reading!.eye.time;
-    for (const id of new Set([...scene.solids.items.values()].map(item => item.frame))) {
+    for (const id of new Set([...items.values()].map(item => item.frame))) {
       const address = places.get(id) ?? bodyOfFrame(id);
       if (!address) { this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight for frame ' + id }); continue; }
       const lit = this.lights.at({ address, moment });

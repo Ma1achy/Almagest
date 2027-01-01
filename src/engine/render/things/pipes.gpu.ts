@@ -70,9 +70,9 @@ export class ProgramPipes {
     return made.includes('coming') ? 'coming' : made.every(pipe => pipe !== 'coming' && pipe.ok);
   }
 
-  passes(program: SolidProgram, seen: Seeing): boolean {
-    if (this.whole(program, seen) !== true) return false;
-    return PASSES[seen].map(stage => this.of(program, PASSING[stage])).every(made => made !== 'coming' && made.ok);
+  passes(program: SolidProgram, seen: Seeing): 'coming' | boolean {
+    const whole = this.whole(program, seen), made = PASSES[seen].map(stage => this.of(program, PASSING[stage]));
+    return whole === 'coming' || made.includes('coming') ? 'coming' : whole && made.every(pipe => pipe !== 'coming' && pipe.ok);
   }
 
   faultsOf({ id }: SolidProgram): PipelineFault[] {

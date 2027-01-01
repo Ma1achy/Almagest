@@ -1,9 +1,11 @@
 import type { MaterialRow } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/math/vec';
 import type { PlacedMist } from './mist/rows';
+import type { GivesWay, Side } from '../../run/level/gives-way';
 import type { Made } from '../../../makers/shared/records/things';
 
-export interface SolidProgram { readonly id: string; readonly source: string }
+export interface SolidProgram { readonly id: string; readonly source: string; readonly givesWay?: GivesWay }
+export type Awaiting = ReadonlyMap<string, readonly Side[]>;
 export interface SolidMesh { readonly key: string; readonly index: Uint32Array<ArrayBuffer>; readonly words: Uint32Array<ArrayBuffer> }
 export interface SolidItem {
   readonly key: string;
@@ -35,6 +37,7 @@ export interface SolidEdit {
   readonly items: readonly SolidItem[];
   readonly gone: { readonly meshes: readonly string[]; readonly items: readonly string[] };
   readonly view: SolidView;
+  readonly awaiting?: Awaiting;
 }
 
 // source: OURS, seven eighths of the corners that store.gpu.ts holds; made-moon at 960 by 600 would take 101 MB at 1.5 pixels of error and stands at 2.4
@@ -49,10 +52,12 @@ export class SolidScene {
   readonly meshes = new Map<string, SolidMesh>();
   readonly items = new Map<string, SolidItem>();
   view: SolidView = { errorPx: 1, leastPx: 1 };
+  awaiting: Awaiting = new Map();
   version = 0;
 
   apply(edit: SolidEdit): void {
-    const { programs, materials, forms, meshes, items, gone, view } = edit;
+    const { programs, materials, forms, meshes, items, gone, view, awaiting } = edit;
+    if (awaiting) this.awaiting = awaiting;
     this.programs.push(...programs);
     this.materials.push(...materials);
     for (const [at, form] of forms) this.forms[at] = form;
@@ -85,9 +90,16 @@ export class SolidSender {
     if (at === undefined) { this.rows.set(key, at = this.rows.size); this.next.materials.push(row()); }
     return at;
   }
-  program(id: string, source: () => string): number {
+  await(awaiting: Awaiting): void {
+    if (awaiting === this.awaited) return;
+    this.awaited = this.awaitsNow = awaiting;
+    this.changed = true;
+  }
+  private awaited?: Awaiting;
+  private awaitsNow?: Awaiting;
+  program(id: string, source: () => string, givesWay?: GivesWay): number {
     let at = this.programs.get(id);
-    if (at === undefined) { this.programs.set(id, at = this.programs.size); this.next.programs.push({ id, source: source() }); }
+    if (at === undefined) { this.programs.set(id, at = this.programs.size); this.next.programs.push({ id, source: source(), ...givesWay && { givesWay } }); }
     return at;
   }
   form(key: string, form: SolidForm): number {
@@ -132,9 +144,11 @@ export class SolidSender {
   take(): SolidEdit | undefined {
     const { programs, materials, forms, meshes, items, goneMeshes, goneItems } = this.next;
     if (!this.view || !(this.changed || programs.length || materials.length || forms.size || meshes.size || items.size || goneMeshes.size || goneItems.size)) return;
+    const { awaitsNow } = this;
     this.next = nothingYet();
     this.changed = false;
-    return { programs, materials, forms: [...forms], meshes: [...meshes.values()], items: [...items.values()],
+    this.awaitsNow = undefined;
+    return { ...awaitsNow && { awaiting: awaitsNow }, programs, materials, forms: [...forms], meshes: [...meshes.values()], items: [...items.values()],
       gone: { meshes: [...goneMeshes], items: [...goneItems] }, view: this.view };
   }
 }

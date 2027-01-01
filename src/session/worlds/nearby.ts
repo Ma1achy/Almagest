@@ -75,7 +75,7 @@ export class NearbySystems {
     for (const star of tree.value.near(middlePc, radiusPc, Infinity)) {
       const address = systemAddress(galaxy.address, star.place);
       if (!address || known?.has(address)) continue;
-      const local = this.locals.getOrMake(address, () => ({ reading: new DatedReading(), charts: new SystemCharts() }));
+      const local = this.locals.getOrMake(address, () => ({ reading: new DatedReading(), charts: new SystemCharts(undefined, this.wake) }));
       const dated = local.reading.at(eye.time, () => systemDate(this.take, { address, moment: eye.time }), this.wake);
       if (!dated?.ok) { this.report(dated); continue; }
       const date = dated.value;

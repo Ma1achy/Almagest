@@ -152,7 +152,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     population.prepare(epoch.value);
     if (request.systemRecords?.size && !universe.charts) {
       const { SystemCharts } = await untilLoaded('System orbits', () => import('../map/charts'));
-      universe.charts = new SystemCharts();
+      universe.charts = new SystemCharts(undefined, () => { wake(); });
     }
     const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
     if (picture.ahead) ahead.push(picture.ahead);

@@ -56,7 +56,7 @@ export function plottedBuildings(face: Face<Building>, wake: () => void) {
         faults.set(address, answerWords(mesh.error));
         return [];
       }
-      return [{ ...plotCell, building, mesh: mesh.value, extent: { ...extent, errorM: 0 } }];
+      return [{ ...plotCell, passKey: address + '/' + cellM, building, mesh: mesh.value, extent: { ...extent, errorM: 0 } }];
     },
     size: built => built.extent,
     children: () => [],

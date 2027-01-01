@@ -74,7 +74,7 @@ function fits(block: VolumeBlock, room: MarchFrom['room']): boolean {
 }
 
 function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, comes = () => false, room, pack }: MarchFrom): number {
-  const { address, parts, watts, nebulae } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
+  const { address, parts, watts, nebulae, shown = 1 } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
   if (room) {
     const wanted = parts.reduce((sum, part) => sum + rowsOf([shelf.get(part.matter), colours.of(part, observed), shelf.get(part.tree), part.near]), 0);
     if (wanted > room.left) return 0;
@@ -98,7 +98,7 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
       params: [...scale(watts, share), dark ? 1 : 0], more: [...scale(resolvedW, share), 0], beside: part.near,
       blocks: [matter, colour, tree],
       ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide }) => ({ key: name + (map ? '+' : sheet(name)?.block.key ?? ''), at, radius: wide })) },
-      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, perSr / unitM / unitM, { first, sheet, comes }) },
+      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, perSr * shown / unitM / unitM, { first, sheet, comes }) },
     });
   }
   return given;
@@ -113,17 +113,18 @@ export function galaxyScene(
   march: MarchFrom,
   points = packNebulaPoints(field.regions, scene.channels, unitPc, galaxyFrameIndex),
 ): Answer<Inventory> {
-  const { channels } = scene, { address, watts, regions } = field, regionsW = regions.takenW;
+  const { channels } = scene, { address, watts, regions, shown = 1 } = field, regionsW = regions.takenW;
   const diffuseW = sub(sub(watts, pointsW), regionsW);
   if (diffuseW.some(w => w < 0)) return failed({ kind: 'outside-law', law: 'light',
     says: 'Reconcile the point and line power with the parent spectrum at ' + address });
   // source: isotropic volume emissivity per steradian and Tolman surface brightness dimming.
   const perSr = 1 / (4 * Math.PI * (1 + channels.bands.z) ** 4);
-  if (!giveMarch(scene, field, add(pointsW, regionsW), perSr, march) && diffuseW.some(w => w > 0)) {
+  const left = giveMarch(scene, { ...field, watts: scale(watts, shown) }, scale(add(pointsW, regionsW), shown), perSr, march) ? 1 - shown : 1;
+  if (left > 0 && diffuseW.some(w => w > 0)) {
     const unitM = unitPc * parsecM;
     scene.add({
       kind: 'frame-point', address, emitterId: scene.emitterId(address), frame: galaxyFrameIndex, position: [0, 0, 0],
-      unitM, radiusM: FALLBACK_RADIUS * unitM, powerW: diffuseW, perSr, transparent: true, volumeWhenResolved: true,
+      unitM, radiusM: FALLBACK_RADIUS * unitM, powerW: scale(diffuseW, left), perSr, transparent: true, volumeWhenResolved: true,
     });
   }
   scene.addFramePointBatch(points);

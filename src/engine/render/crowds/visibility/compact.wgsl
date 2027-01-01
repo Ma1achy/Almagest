@@ -69,17 +69,16 @@ fn scatterInstances(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= cmp_cfg.sliceCount) { return; }
   let instIdx = cmp_cfg.sliceFirst + gid.x;
   if (instIdx >= cmp_cfg.instanceCount) { return; }
-  let pickBase = cmp_cfg.pickOffset + instIdx * 7u;
+  let pickBase = cmp_cfg.pickOffset + instIdx * 8u;
   let depthKey = cmp_scratch[pickBase + 4u];
   let growBits = cmp_scratch[pickBase + 5u];
   let ends = cmp_scratch[pickBase + 6u];
   let bins = max(1u, cmp_cfg.sortBins);
-  var begins = 0u;
+  var begins = cmp_scratch[pickBase + 7u];
   for (var k = 0u; k < 4u; k++) {
     let subBucket = cmp_scratch[pickBase + k];
     if (subBucket == 0xffffffffu) { return; }
-    var end = 255u;
-    if (k < 3u) { end = (ends >> (8u * k)) & 0xffu; }
+    let end = (ends >> (8u * k)) & 0xffu;
     let bucketIdx = subBucket / bins;
     let dst = atomicLoad(&cmp_counters[cmp_cfg.firstsOffset + bucketIdx]) + atomicAdd(&cmp_counters[cmp_cfg.countsOffset + subBucket], 1u);
     visible_instances[dst] = VisibleInstance(instIdx, (bucketIdx % cmp_cfg.lodBuckets) | passing_word(begins, end), depthKey, growBits);

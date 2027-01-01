@@ -4,7 +4,7 @@ fn ground_pieces_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let over = vec3f(1.0, select(1.0, -1.0, (one.shape & 0x8000u) != 0u), 1.0);
   let own = f32((one.shape >> 16u) & 255u) / 255.0;
   let middle = it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z;
-  let size = one.size * arrived(it, middle, one.size, ground_pieces_read(it.row).reach, own);
+  let size = one.size * arrived(middle, ground_pieces_read(it.row).reach, own);
   var p: vec3f;
   var n: vec3f;
   var c: vec4f;
