@@ -26,11 +26,13 @@ import { vogelWindPush } from '../../../makers/shared/motion/law.twin';
 import type { CompiledBody, EnvironmentSpec, SwingChainRecord } from '../../../makers/shared/motion/record';
 import { evaluateWayAt, type MotionWay } from '../../../makers/shared/motion/way';
 import { hangingRopePointAt, leafFlutterAnglesRad, windFeltByOscillator, type WindField } from '../../../makers/shared/motion/wind';
-import { clampRotationToLimits } from './ik';
+import { clampRotationToLimits } from './limbs/ik';
 
 const SWING_STEP_TICKS: Moment = SECOND >> 5n;
 const SWING_STEP_S = 1 / 32;
 const TAPER_STEPS = 8;
+// source: ESTIMATE, the sway of a tail is given for three pieces and is shared out among more
+const SWAYED_PIECES = 3;
 
 interface Damped { decayPerS: number; ringRadPerS: number }
 
@@ -207,7 +209,7 @@ export function solveSwingChain(
     ? earFlickAt(seconds(t), 3.5, toU64(seed ^ (jointIndices[0]! * 131))) * 0.55 * (1 - 0.6 * movingShare)
     : 0.14 * dsin(TAU * (idlePh + 0.17 * jointIndices[0]!));
 
-  const rots: [number, number, number, number][] = [];
+  const rots: [number, number, number, number][] = [], each = Math.min(1, SWAYED_PIECES / count);
   let curWorldRot: [number, number, number, number] = [parentWorldRot[0], parentWorldRot[1], parentWorldRot[2], parentWorldRot[3]];
 
   for (let i = 0; i < count; i++) {
@@ -225,7 +227,7 @@ export function solveSwingChain(
     const pitch = gaitPitch - clamp(inertiaLocal[2] * invLen * 0.6, -0.5, 0.5) - windLocal[0] * 0.012 * s;
     const roll = clamp(-inertiaLocal[1] * invLen * 0.25, -0.35, 0.35);
 
-    const q = clampRotationToLimits(qEulerZyx(yaw, pitch, roll), j.record.limitsRad);
+    const q = clampRotationToLimits(qEulerZyx(each * yaw, each * pitch, each * roll), j.record.limitsRad);
     rots.push(q);
     curWorldRot = qUnit(qMul(curWorldRot, q));
   }

@@ -20,7 +20,9 @@ import { FPS } from '../../../../makers/life/fauna/plans/records/clips';
 import { filmRoom, filmSecs } from '../../../../makers/life/fauna/aloft/index';
 import { sizeOfAloft } from '../../../../makers/life/fauna/aloft/sizes';
 import { placedSize, sizeOf, sizeOfBred, wayOf } from '../../../../makers/life/fauna/cast/index';
-import { phase, rate } from '../../../../universe/time/clock';
+import { phase, rate, type Moment } from '../../../../universe/time/clock';
+import { each } from '../../../../core/math/geometry/components';
+import { hairsOf, roomOfShape, shapeCellM } from '../../../../makers/life/creatures/skin/room';
 import { COUNTS, FILMS, MADE_BY } from '../../../../makers/life/fauna/counts';
 
 export interface Animal {
@@ -36,7 +38,9 @@ export interface Animal {
   filmS: number;
   mean: Vector3;
   go: Vector3;
-  kelvin?: number }
+  kelvin?: number;
+  moves?: Mover }
+export interface Mover { readonly joints: number; pose(at: Moment, out: Float32Array): void }
 export interface Form { being: Being; longM: number; pieces: Pieces }
 export type Pieces = readonly [skin: number, hair: number, scales: number];
 export interface Part { number: number }
@@ -51,6 +55,7 @@ export function roomOf(b: Being): Room {
     return { lo: lo.map((v, k) => v - 0.2 * long + Math.min(0, way[k]!)) as Vector3, hi: hi.map((v, k) => v + 0.2 * long + Math.max(0, way[k]!)) as Vector3 };
   }
   if (b.bred) { const { lo, hi } = placedSize(sizeOfBred(b.bred)); return { lo: [...lo], hi: [...hi] }; }
+  if (b.grown) return roomOfShape(b.grown);
   if (b.cousin) { const { h, up } = b.cousin; return { lo: [-1.6 * h, -1.6 * h, -0.2 * h], hi: [1.6 * h, 1.6 * h, 1.1 * up + 0.1 * h] }; }
   if (b.sea) return b.sea.is === 'sea' ? { lo: [-1, -0.7, -0.5], hi: [1, 0.7, 0.5] } : b.pose === 'specks' ? {
     lo: [-2.7, 0.1, -1.9], hi: [2.7, 5.4, 1.9] } : { lo: [-0.2, -0.09, -0.06], hi: [0.2, 0.09, 0.06] };
@@ -87,15 +92,15 @@ function formed(b: Being): Omit<Animal, 'size' | 'own' | 'ahead' | 'seenM' | 'go
   const key = JSON.stringify(b), had = known.get(key); if (had) return had;
   const film = b.pose === 'clip' ? FILMS[b.design] : undefined,
     { lo, hi } = film ? { lo: film[0] as Vector3, hi: film[1] as Vector3 } : roomOf(b),
-    d: Pick<Design, 'coat' | 'poses'> = b.beast || b.cast || b.bred || b.aloft || b.swims || b.sea || b.cousin ? { poses: {} } : design(b.design),
-    n = b.cast ? [placedSize(sizeOf(b.cast)).triangles, placedSize(sizeOf(b.cast)).hairs ?? 0, 0] : b.bred
+    d: Pick<Design, 'coat' | 'poses'> = b.grown || b.beast || b.cast || b.bred || b.aloft || b.swims || b.sea || b.cousin ? { poses: {} } : design(b.design),
+    n = b.grown ? [1.6e5, hairsOf(b.grown), 0] : b.cast ? [placedSize(sizeOf(b.cast)).triangles, placedSize(sizeOf(b.cast)).hairs ?? 0, 0] : b.bred
       ? [placedSize(sizeOfBred(b.bred)).triangles, 0, 0] : b.aloft ? [placedSize(sizeOfAloft(b.aloft)).triangles, 0, 0]
         : b.swims ? [40000, 0, 0] : COUNTS[b.design] ?? (b.cousin ? [2.5e5, 4.2e5, 0] : b.beast ? [2.5e5, beastOf(b.beast).f.hide.fur ? 4.2e5 : 0, 0] : [4e5, 0, 0]),
     cut = (corners: number) => corners ? Math.ceil(corners / BIG) : 0,
     still = b.pose === 'clip' && !b.cast ? roomOf({ ...b, pose: Object.keys(d.poses)[0]! }) : { lo, hi },
     longM = Math.max(...still.hi.map((v, k) => v - still.lo[k]!));
   const coat = d.coat?.body ?? d.coat?.stem ?? Object.values(d.coat ?? {})[0],
-    mean = (coat ? coat.back.map((v, i) => 0.7 * v + 0.3 * (coat.belly?.[i] ?? v)) : b.cast ? placedSize(sizeOf(b.cast)).mean
+    mean = (b.grown ? each(k => 0.7 * b.grown!.coat.back[k]! + 0.3 * b.grown!.coat.belly[k]!) : coat ? coat.back.map((v, i) => 0.7 * v + 0.3 * (coat.belly?.[i] ?? v)) : b.cast ? placedSize(sizeOf(b.cast)).mean
       : b.bred ? placedSize(sizeOfBred(b.bred)).mean : b.aloft ? placedSize(sizeOfAloft(b.aloft)).mean : b.cousin
         ? [0.12, 0.09, 0.06] : b.swims ? [0.3, 0.35, 0.4] : b.beast ? tones(beastOf(b.beast).f).base : [0.18, 0.18, 0.18]) as Vector3;
   const made = {
@@ -112,7 +117,7 @@ export function animalAt(
   n: number,
   place: Item<Animal>['place'],
   being: Being,
-  o: { size?: number; ahead?: number; seenM?: number; go?: Vector3; kelvin?: number } = {}
+  o: { size?: number; ahead?: number; seenM?: number; go?: Vector3; kelvin?: number; moves?: Mover } = {}
 ): Result<Item<Animal, Part>, AnimalFault> {
   const checked = checkAnimal(being);
   if (!checked.ok) return checked;
@@ -125,7 +130,7 @@ export function animalAt(
   return succeeded<Item<Animal, Part>>({
     n,
     place,
-    data: { ...f, reachM: f.reachM + way, go, size, own: stream(n, 'alien.own') / det.whole(2, 32), ahead: o.ahead ?? 0, seenM: o.seenM ?? 400 * f.longM, ...o.kelvin && { kelvin: o.kelvin } },
+    data: { ...f, reachM: f.reachM + way, go, size, own: stream(n, 'alien.own') / det.whole(2, 32), ahead: o.ahead ?? 0, seenM: o.seenM ?? 400 * f.longM, ...o.kelvin && { kelvin: o.kelvin }, ...o.moves && { moves: o.moves } },
     pieces: runs.flatMap(k => Array.from({ length: k }, (_, number) => ({ number }))),
     groups: runs.flatMap((count, mesh) => count ? [{ ...ball, count, mesh }] : []),
     size });
@@ -145,7 +150,7 @@ const painted = (c: Vector3): MaterialRow => {
   const all = Math.max(1, c[0] + c[1] + c[2]), s = c.map(v => v / all);
   return materialRow({ sub: COLOURS as [number, number, number, number], share: [s[0]!, s[1]!, s[2]!, Math.max(0, 1 - s[0]! - s[1]! - s[2]!)], rough: 0.5 });
 };
-const own = (f: Form): number => f.being.cast ? placedSize(sizeOf(f.being.cast)).px
+const own = (f: Form): number => f.being.grown ? shapeCellM(f.being.grown) : f.being.cast ? placedSize(sizeOf(f.being.cast)).px
   : f.being.bred || f.being.aloft || f.being.swims || f.being.sea || f.being.cousin ? f.longM / 250 : f.being.beast ? BEAST_CELL * beastOf(f.being.beast).size : planOf(f.being).cell;
 const FINE: readonly ((f: Form) => Fine)[] = [
   f => ({ cell: f.longM / 60 / own(f), hairs: 0.05, plain: true }),
@@ -156,10 +161,11 @@ const FINE: readonly ((f: Form) => Fine)[] = [
 const OFF: readonly ((a: Animal) => number)[] = [a => 0.5 * a.longM, a => a.longM / 60, a => Math.max(1.2 * own(a.form), a.longM / 170), a => own(a.form), a => 0.3 * own(a.form)];
 // source: OURS, measured: one body of a cast takes 25 to 90 s to grow at any level on one core
 const HUNG_MS = 900_000;
+const SKINS = MADE_BY + '-taut-2';
 const MS = [4000, 12000, 60000, 60000], MAKE = { skin: skinWords, hair: hairWords, scales: plateWords };
 const job = (make: keyof typeof MAKE, l: number) => ({
   estimateMs: MS[l]!, hungMs: HUNG_MS,
-  keep: make === 'skin' && l < 2 ? MADE_BY + '-reduced-1' : MADE_BY,
+  keep: make === 'skin' && l < 2 ? SKINS + '-reduced-1' : SKINS,
   of: (a: Animal) => a.form,
   run(f: Form): Made {
     const pieces = f.pieces[make === 'skin' ? 0 : make === 'hair' ? 1 : 2] || 1;
@@ -187,6 +193,7 @@ export const animalKind = (id: string, o: { imagined?: true } & Placing) => worl
   row: { fixed: { middle: 'vec3f', size: 'f32', half: 'vec3f', reach: 'f32', mean: 'vec3f', own: 'f32', seen: 'f32', go: 'vec3f', kelvin: 'f32' }, time: { now: 'f32' } },
   fixed: (a: Animal) => ({ middle: a.middleM, size: a.size, half: a.halfM, reach: a.reachM, mean: a.mean, own: a.own, seen: a.seenM, go: a.go, kelvin: a.kelvin ?? 0 }),
   time: (a, t) => ({ now: a.filmS ? (phase(t, rate(a.filmS)) + a.ahead) % 1 : 0 }),
+  joints: { count: (a: Animal) => a.moves?.joints ?? 0, at: (a: Animal, t: Moment, out: Float32Array) => a.moves?.pose(t, out) },
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
   jobs: Object.fromEntries([
     ['skin', 1],

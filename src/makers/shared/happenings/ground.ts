@@ -14,6 +14,9 @@ export const steeperBy = (least: number, most: number, slope: number, share: num
 export interface QuakeMap { readonly nodesAcross: number; readonly yearlyPer10000Km2: ArrayLike<number> }
 export interface WorldGround { readonly address: string; readonly seed: number; readonly radiusM: number }
 
+// source: PRIOR, quakes of magnitude 5 and more a year on 10000 km2 far from any edge of a plate: one or two in a hundred of Earth's, by its heat flow of 0.09 W/m2; a shell in one piece has no others
+export const quakesAwayFromEdges = (heatWm2: number): number => 0.0004 * Math.max(0.1, heatWm2 / 0.09);
+
 const FACE_CELLS = 8, LEVEL = 3, SMALL_AREA_M2 = 1e10;
 const density = (u: number, v: number) => 1 / Math.sqrt(1 + u * u + v * v) ** 3;
 const nearestTo0 = (from: number, to: number) => from > 0 ? from : to < 0 ? to : 0;

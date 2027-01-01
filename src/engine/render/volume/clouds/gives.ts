@@ -54,8 +54,21 @@ export interface SkySeen {
   readonly roomy?: boolean;
 }
 
+export interface SkyAirStrip {
+  readonly row: number;
+  readonly radiusM: number;
+  readonly pressuresPa: Float64Array;
+  readonly surface: Float32Array;
+  readonly fields: Float32Array;
+  readonly land: Float32Array;
+}
+
 export interface Clouds {
-  sky?(seen: SkySeen): Answer<VolumeBoundRecord | undefined>;
+  // source: OURS, the weather of a whole globe is one for every eye over it, so it is read in strips beside one another and handed to each sky
+  skyAir?(strip: number): Generator<void, Answer<SkyAirStrip>>;
+  // source: OURS, what every sky of this hand needs and no other hand can give is made while others read the air
+  skyReady?(): Generator<void, void>;
+  sky?(seen: SkySeen, air?: readonly SkyAirStrip[]): Generator<void, Answer<VolumeBoundRecord | undefined>>;
   readonly finestM?: number;
   readonly widestM?: number;
   // source: OURS, the one box that gives all of a small cloud; what it gave before stands until the next has come, in whatever box that is

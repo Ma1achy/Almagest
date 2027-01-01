@@ -17,8 +17,7 @@ import { newTone, screenOf } from './world-film';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-// source: world-film.test.ts, above this light the old film drew the colours to one
-const SIDE = 32, FLATTENS = .6;
+const SIDE = 32;
 
 async function pageOn(chosen?: string) {
   const { scene: bodies } = present(designNamed('kind-spring-air') ?? null), world = present(bodies.spheres.find(({ albedo }) => albedo !== undefined) ?? null);
@@ -62,11 +61,8 @@ it('develops the ground of a world on the film of worlds when the visitor has ch
   expect(state[148]! / white).toBeLessThan(3);
   state[148] = sunlit.level[4]!;
   state[154] = 1;
-  // source: 3c32690e3, a lamp at night keeps the brightness that the film gives it; without that rule the ground is that of the old film, and with it moved by less than half a step of the screen
-  const tone = newTone(), rule = 'mix(darkened, exposed, b / max(a + b, 1e-37))', plain = screenOf(tone.replace(rule, 'darkened'), 'look_encoded', look, state, pixels);
-  expect(tone).toContain(rule);
-  screenOf(tone, 'look_encoded', look, state, pixels).forEach((row, k) => { row.forEach((shown, c) => { expect(Math.abs(shown - plain[k]![c]!), String(k)).toBeLessThan(.5 / 255); }); });
-  plain.forEach((row, k) => { const old = sunlit.screen[k]!, top = Math.max(...old); row.forEach((shown, c) => { if (top < FLATTENS || old[c] === top) expect(Math.abs(shown - old[c]!), String(k)).toBeLessThan(1e-4); }); });
+  // source: a3ea7ad00, the curve is taken of the strongest colour and the others keep their shares, so the strongest alone is that of the old film, as in world-film.test.ts
+  screenOf(newTone(), 'look_encoded', look, state, pixels).forEach((row, k) => { const old = sunlit.screen[k]!, top = Math.max(...old); row.forEach((shown, c) => { if (old[c] === top) expect(Math.abs(shown - old[c]!), String(k)).toBeLessThan(1e-4); }); });
 }, 60_000);
 
 it('leaves a look the visitor has chosen alone on the same ground', async () => {

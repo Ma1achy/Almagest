@@ -45,32 +45,27 @@ export interface MomentCell {
   readonly cell: Vec3;
   readonly moments: Moments;
   readonly children: this[];
-  octants?: (Moments | undefined)[];
-  sub64?: (Moments | undefined)[];
+  readonly own?: readonly number[];
 }
+export type AddGalaxy = (into: Moments, galaxy: number) => void;
 
-export function subMomentsOf(node: MomentCell): readonly (Moments | undefined)[] {
-  if (node.level === DEEPEST) return node.sub64 ?? [];
+// source: OURS, the eight and sixty-four parts of a leaf are reckoned again from its galaxies: kept, they were most of what the web held
+export function subMomentsOf(node: MomentCell, sub12: Uint8Array, add: AddGalaxy): readonly (Moments | undefined)[] {
   const grid = new Array<Moments | undefined>(64);
-  const baseX = node.cell[0] * 4, baseY = node.cell[1] * 4, baseZ = node.cell[2] * 4;
-  if (node.level === DEEPEST - 1) {
-    for (const child of node.children) {
-      const ox = (child.cell[0] * 2) - baseX, oy = (child.cell[1] * 2) - baseY, oz = (child.cell[2] * 2) - baseZ;
-      const octs = child.octants!;
-      for (let o = 0; o < 8; o++) {
-        const m = octs[o];
-        if (!m?.count) continue;
-        const idx = ((ox + ((o >> 2) & 1)) << 4) | ((oy + ((o >> 1) & 1)) << 2) | (oz + (o & 1));
-        grid[idx] = m;
-      }
-    }
+  if (node.level === DEEPEST) {
+    for (const g of node.own!) add(grid[sub12[g]!] ??= emptyMoments(), g);
     return grid;
   }
+  const baseX = node.cell[0] * 4, baseY = node.cell[1] * 4, baseZ = node.cell[2] * 4;
   for (const child of node.children) {
-    for (const grand of child.children) {
-      if (!grand.moments.count) continue;
-      const idx = ((grand.cell[0] - baseX) << 4) | ((grand.cell[1] - baseY) << 2) | (grand.cell[2] - baseZ);
-      grid[idx] = grand.moments;
+    if (node.level === DEEPEST - 1) {
+      const ox = (child.cell[0] * 2) - baseX, oy = (child.cell[1] * 2) - baseY, oz = (child.cell[2] * 2) - baseZ;
+      for (const g of child.own!) {
+        const s = sub12[g]!, part = ((ox + ((s >> 5) & 1)) << 4) | ((oy + ((s >> 3) & 1)) << 2) | (oz + ((s >> 1) & 1));
+        add(grid[part] ??= emptyMoments(), g);
+      }
+    } else for (const grand of child.children) {
+      if (grand.moments.count) grid[((grand.cell[0] - baseX) << 4) | ((grand.cell[1] - baseY) << 2) | (grand.cell[2] - baseZ)] = grand.moments;
     }
   }
   return grid;

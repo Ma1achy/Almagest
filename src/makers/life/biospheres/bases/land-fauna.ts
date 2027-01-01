@@ -23,6 +23,7 @@ interface FaunaSeed {
   massKg: number;
   heightM: number;
   lengthM: number;
+  legs?: number;
   group: number;
   tMid: number;
   tSpan: number;
@@ -41,19 +42,19 @@ interface FaunaSeed {
 const LAND_FAUNA_SPECS: readonly FaunaSeed[] = [
   {
     name: 'ground beetle', home: 'soil', source: 'earth-small', role: 'eater', clade: 'clade:fauna:arthropod', era: 'forest',
-    massKg: 0.003, heightM: 0.015, lengthM: 0.03, group: 12, tMid: 14, tSpan: 18, rainLo: 80, rainHi: 5500,
+    massKg: 0.003, heightM: 0.015, lengthM: 0.03, legs: 6, group: 12, tMid: 14, tSpan: 18, rainLo: 80, rainHi: 5500,
     seaCross: 0.22, mountainCross: 0.45, coat: ['chitin', 'shell', 0.4, [0.14, 0.12, 0.09]],
     diet: 'shoots and seeds', social: 'group', ectotherm: true, divergedGyr: 3.3,
   },
   {
     name: 'meadow hopper', source: 'earth-small', role: 'eater', clade: 'clade:fauna:arthropod', era: 'forest',
-    massKg: 0.004, heightM: 0.025, lengthM: 0.05, group: 40, tMid: 18, tSpan: 16, rainLo: 140, rainHi: 4200,
+    massKg: 0.004, heightM: 0.025, lengthM: 0.05, legs: 6, group: 40, tMid: 18, tSpan: 16, rainLo: 140, rainHi: 4200,
     seaCross: 0.28, mountainCross: 0.5, coat: ['chitin', 'shell', 0.3, [0.24, 0.31, 0.14]],
     diet: 'grass and leaves', social: 'herd', ectotherm: true, divergedGyr: 3.35,
   },
   {
     name: 'hunting spider', home: 'boughs', source: 'earth-small', role: 'hunter', clade: 'clade:fauna:arachnid', era: 'forest',
-    massKg: 0.006, heightM: 0.02, lengthM: 0.04, group: 1, tMid: 15, tSpan: 18, rainLo: 80, rainHi: 5500,
+    massKg: 0.006, heightM: 0.02, lengthM: 0.04, legs: 8, group: 1, tMid: 15, tSpan: 18, rainLo: 80, rainHi: 5500,
     seaCross: 0.24, mountainCross: 0.45, coat: ['bristled chitin', 'shell', 0.3, [0.21, 0.17, 0.12]],
     diet: 'insects', social: 'solitary', ectotherm: true, divergedGyr: 3.3,
   },
@@ -150,7 +151,7 @@ export function earthLandFaunaBases(worldSeed: number, gravityMS2: number): Spec
       }),
       coat: makeCoat(sp.coat[0], sp.coat[1], sp.coat[2], sp.coat[3], [sp.role, sp.ectotherm ? 'ectotherm' : 'endotherm']),
       parts: [
-        { name: 'legs', kind: 'limbs', quantities: { radiusM: quantity(legR, 'm', 0.001, 0.8), lengthM: quantity(sp.heightM * 0.65, 'm', 0.005, 4) }, tags: ['walking'] },
+        { name: 'legs', kind: 'limbs', quantities: { radiusM: quantity(legR, 'm', 0.001, 0.8), lengthM: quantity(sp.heightM * 0.65, 'm', 0.005, 4), count: quantity(sp.legs ?? 4, 'legs', 0, 12) }, tags: ['walking'] },
         { name: 'mouth', kind: 'feeding', quantities: { gapeM: quantity(Math.max(0.005, sp.lengthM * 0.12), 'm', 0.001, 1.2) }, tags: [sp.diet] },
       ],
       ways: {

@@ -101,7 +101,7 @@ export interface Plan {
   fine?: { on: string; at: number; r: Metres; k: number }[];
 }
 
-export interface Station { p: Vector3; s: Vector3; u: Vector3; t: Vector3; w: number; d: number; b: [number, number]; bw: number }
+export interface Station { p: Vector3; s: Vector3; u: Vector3; t: Vector3; w: number; d: number; square?: number; b: [number, number]; bw: number }
 export interface Limb { a: Axis; key: string; side: 1 | -1; i: number; spin: number; st: Station[]; joints: Vector3[]; bone0: number; parent?: Limb; at: number; limb: number; strand: number }
 export interface Bone { a: Vector3; b: Vector3; up: Vector3; parent: number; limb: Limb }
 export const list = (l: number[], t: number): number => { const x = clamp(t, 0, 1) * (l.length - 1), i = Math.min(l.length - 2, Math.floor(x)); if (l.length < 2) return l[0]!; const f = x - i, q = (k: number) => l[clamp(k, 0, l.length - 1)]!, a = q(i), b = q(i + 1), m0 = (b - q(i - 1)) / 2, m1 = (q(i + 2) - a) / 2, f2 = f * f, f3 = f2 * f; return Math.max(Math.min(a, b) * 0.6, (2 * f3 - 3 * f2 + 1) * a + (f3 - 2 * f2 + f) * m0 + (3 * f2 - 2 * f3) * b + (f3 - f2) * m1); };
@@ -140,25 +140,29 @@ export const bonesOf = (L: Limb[]): Bone[] => L.flatMap(l => l.a.pieces.map((_, 
 
 export interface Skin { n: number; nt: number; rec: Float32Array; tri: Uint32Array; strands: { hide: string; limb?: Limb; flesh?: number }[]; limbs: Limb[] }
 export const REC = 32;
-export function grow(P: Plan, o: { cell?: number; limbs?: Limb[]; plain?: boolean } = {}): Skin {
+export interface GrownStrand { hide: string; k: number; slack: number; carve: boolean; n: number; st: Station[] }
+export function grow(P: Plan, o: { cell?: number; limbs?: Limb[]; plain?: boolean; flesh?: readonly GrownStrand[] } = {}): Skin {
   const L = o.limbs ?? limbs(P), cell = o.cell ?? P.cell, out: number[] = [], strands: Skin['strands'] = [], nl = Math.max(...L.map(l => l.limb)) + 1, join = new Array(nl).fill(0) as number[]; for (const l of L) if (l.limb && !join[l.limb]) join[l.limb] = l.a.join ?? 0.9 * l.st[0]!.w; let count = 0;
-  const put = (limb: number, k: number, carve: boolean, st: Station[], n: number, hide: string, l?: Limb, flesh?: number) => { out.push(limb, k, carve ? 1 : 0, st.length); for (const s of st) out.push(...s.p, ...s.s, ...s.u, s.w, s.d, n, ...s.b, s.bw); strands.push({ hide, limb: l, flesh }); count++; };
+  const put = (limb: number, k: number, carve: boolean, st: Station[], n: number, hide: string, l?: Limb, flesh?: number, slack?: number) => { out.push(limb, k, (carve ? 1 : 0) + (slack === undefined ? 0 : 2), st.length, slack ?? 0); for (const s of st) out.push(...s.p, ...s.s, ...s.u, s.w, s.d, s.square ?? n, ...s.b, s.bw); strands.push({ hide, limb: l, flesh }); count++; };
   for (const l of L) { if (l.a.hidden || l.a.thread) continue; l.strand = count; put(l.a.carve ? 0 : l.limb, l.a.k ?? 0.5 * Math.min(...l.st.filter((_, i) => i % 5 === 0).map(s => Math.max(s.w, cell))), !!l.a.carve, l.st, l.a.n ?? 2, l.a.hide ?? l.parent?.a.hide ?? 'body', l); }
   for (const l of L) if (l.a.sole !== undefined && !l.a.hidden) { const e = l.joints[l.joints.length - 1]!, r = 2.2 * Math.max(...l.st.slice(-20).map(s => s.w)), z = e[2] - l.a.sole - r, b = l.st[l.st.length - 1]!.b; put(0, 0.12 * r, true, [-1, 1].map(x => ({ p: [e[0] + x * r, e[1], z] as Vector3, s: [0, 1, 0] as Vector3, u: Z, t: [1, 0, 0] as Vector3, w: r, d: r, b, bw: 0 })), 12, 'sole', undefined, -2); }
   for (const l of L) if (l.a.socket && l.parent && !l.a.hidden) { const q = l.st[0]!, w = Math.max(q.w, q.d), [r, h] = l.a.socket, pq = where(l.parent, l.at), e = w * h, st = [-0.6, 0, 0.35, 0.7, 1].map((x): Station => ({ ...q, p: mad(q.p, q.t, x * e), w: r * w * (1 - 0.72 * Math.max(0, x)) , d: r * w * (1 - 0.72 * Math.max(0, x)), b: [pq.b[0], pq.b[1]], bw: pq.bw })); put(l.parent.limb, 0.8 * r * w, false, st, 2, l.parent.a.hide ?? 'body', undefined, -3); }
+  for (const f of o.flesh ?? []) put(0, f.k, f.carve, f.st, f.n, f.hide, undefined, undefined, f.slack);
   P.flesh.forEach((f, fi) => { const A = L.filter(l => l.a.id === f.from[0]), B = L.filter(l => l.a.id === f.to[0]); if (!A.length || !B.length) broken(`flesh ${f.from[0]} to ${f.to[0]}: no such axis`);
     const kin = (x: Limb, y: Limb): boolean => { for (let q: Limb | undefined = y; q; q = q.parent) if (q === x) return true; for (let q: Limb | undefined = x; q; q = q.parent) if (q === y) return true; const px = x.parent, py = y.parent; return px === py && x.side === y.side && x.spin === y.spin && (x.i === y.i || !x.a.row || !y.a.row); };
     for (const a of A) for (const b of B) { if (!kin(a, b)) continue; const host = a.limb ? a : b, sides = (host.limb && (host.a.pair || host.side === -1) ? [host.side] : f.pair ? [1, -1] : [host.side]) as (1 | -1)[]; for (const s of sides) { const p = beside(a, f.from[1], f.from[2], f.from[3], s), q = beside(b, f.to[1], f.to[2], f.to[3], s), ba = where(a, f.from[1]).b[0], bb = where(b, f.to[1]).b[0], t = unit(sub(q, p)), up0 = where(a, f.from[1]).u, u = unit(mad(up0, t, -dot(up0, t))), sd = cross(u, t), N = 10, belly = f.belly ?? 0.42, full = f.full ?? 0.75; const st: Station[] = []; for (let i = 0; i <= N; i++) { const x = i / N, y = x < belly ? x / belly / 2 : 0.5 + (x - belly) / (1 - belly) / 2, r = 0.10 + 0.90 * Math.sin(Math.PI * y) ** full; st.push({ p: mad(p, sub(q, p), x), s: sd, u, t, w: Math.max(f.w * r, 1e-4), d: Math.max((f.d ?? f.w) * r, 1e-4), b: [ba, bb], bw: x }); } put(host.limb, f.k ?? 0.8 * Math.min(f.w, f.d ?? f.w), false, st, 2, f.hide ?? host.a.hide ?? 'body', undefined, fi); } } });
   for (const e of eyes(P, L)) { const r = e.r * (1 + (e.e.lid ?? 0.16)), b = where(e.l, e.e.at).b, S = (p: Vector3, w: number, d: number): Station => ({ p, s: e.side, u: e.up, t: e.look, w, d, b, bw: 0 }); put(e.l.limb, 0.55 * e.r, false, [S(mad(e.c, e.look, -0.05 * r), r, r), S(mad(e.c, e.look, 0.05 * r), r, r)], 2, e.e.on === e.l.a.id ? 'lid' : 'lid', undefined, -1); if (e.e.brow) { const p = (x: number): Vector3 => mad(mad(mad(e.c, e.side, x * e.r), e.up, e.r * (0.95 - 0.35 * x * x)), e.look, 0.25 * e.r), q = [-1.3, -0.6, 0, 0.6, 1.3]; put(e.l.limb, 0.5 * e.r, false, q.map((x, i) => ({ ...S(p(x), 0.40 * e.e.brow! * e.r * (1 - 0.35 * Math.abs(x)), 0.30 * e.e.brow! * e.r * (1 - 0.35 * Math.abs(x))), s: e.look, u: e.up, t: e.side, i })), 2, 'lid', undefined, -1); }
     const h = (e.e.open ?? 0.6) * e.r, w = (e.e.wide ?? 0.95) * e.r, c = Math.cos((e.e.tilt ?? 0) * Math.PI / 180), z = Math.sin((e.e.tilt ?? 0) * Math.PI / 180), ax = add(scale(e.side, c), scale(e.up, z)), uy = add(scale(e.up, c), scale(e.side, -z)), st = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((x): Station => ({ p: mad(mad(e.c, ax, x * w), e.look, e.r * 0.80), s: e.look, u: uy, t: ax, w: e.r * 0.80, d: h * Math.sqrt(Math.max(0.02, 1 - x * x * 0.97)), b, bw: 0 })); put(0, 0.10 * e.r, true, st, 2, 'lid', undefined, -1); }
   const balls = o.plain ? [] : (P.fine ?? []).flatMap(f => L.filter(l => l.a.id === f.on).map(l => ({ c: where(l, f.at).p, r: f.r, k: f.k })));
-  const one = (cell: number, inside: boolean, B: typeof balls) => {
-    const buf = skinOf([cell, inside ? 1 : 0, B.length, ...B.flatMap(b => [...b.c, b.r]), nl, ...join, count, ...out]);
+  const one = (cell: number, net: 0 | 1 | 2, B: typeof balls) => {
+    const buf = skinOf([cell, net, B.length, ...B.flatMap(b => [...b.c, b.r]), nl, ...join, count, ...out]);
     const head = new Uint32Array(buf, 0, 2);
     const n = head[0]!, nt = head[1]!;
     return { n, nt, rec: new Float32Array(buf, 8, n * REC), tri: new Uint32Array(buf, 8 + 4 * n * REC, 3 * nt) };
   };
-  const G = [one(cell, false, balls), ...[...new Set(balls.map(b => b.k))].map(k => one(cell / k, true, balls.filter(b => b.k === k)))];
+  // source: ESTIMATE, one net for body and face costs no more when its small cells are .42 of the body's own and the body takes twice those
+  const WHOLE = 0.415;
+  const G = o.flesh && balls.length ? [one(WHOLE * cell, 2, balls)] : [one(cell, 0, balls), ...[...new Set(balls.map(b => b.k))].map(k => one(cell / k, 1, balls.filter(b => b.k === k)))];
   const n = G.reduce((s, g) => s + g.n, 0), nt = G.reduce((s, g) => s + g.nt, 0);
   const rec = new Float32Array(n * REC), tri = new Uint32Array(3 * nt);
   let a = 0, t = 0;

@@ -1,5 +1,5 @@
 import { bonesOf, limbs as growAnatomyLimbs } from '../../fauna/plans/anatomy';
-import type { BaseBodyDesign } from '../growth/bases';
+import { DEFAULT_LIMITS_BY_ROLE, type BaseBodyDesign } from '../growth/bases';
 import type { CheckedPlanMetrics } from '../growth/limits';
 import type { BoneSegment, ChainRecord, FootOrgan, Vec3, WorldLimitsInput } from '../growth/types';
 import { chainId, norm3, sub3, type RawJointEntry } from './graph';
@@ -97,8 +97,8 @@ export function buildExactAnatomyOriginalGraph(
         restDir: norm3(sub3(nextPt, pt)),
         lengthM: Math.max(0.002, segLen),
         radiusM: rad,
-        limitsMinRad: role === 'leg' ? [-1.15, -0.35, -0.28] : [-0.55, -0.55, -0.4],
-        limitsMaxRad: role === 'leg' ? [1.05, 0.38, 0.28] : [0.55, 0.55, 0.4],
+        limitsMinRad: role === 'leg' ? DEFAULT_LIMITS_BY_ROLE.leg[0] : [-0.55, -0.55, -0.4],
+        limitsMaxRad: role === 'leg' ? DEFAULT_LIMITS_BY_ROLE.leg[1] : [0.55, 0.55, 0.4],
         ...(footOrgan ? { foot: footOrgan } : {}),
         cause: `original axis ${limb.key}`,
         massAccKg: 0,

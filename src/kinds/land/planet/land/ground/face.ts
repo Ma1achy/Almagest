@@ -9,7 +9,7 @@ import { liftOf } from '../../../../../makers/land/planet-sites/wet';
 import { get } from '../../../../../makers/land/terrain/history/state';
 import { districts } from '../district';
 import { patchOf } from './ask';
-import { elevation, weatheringOf } from './weathering';
+import { elevation, reliefOf, weatheringOf } from './weathering';
 import { len, sub, unit } from '../../../../../core/math/vec';
 import { broken, failed, succeeded } from '../../../../../core/result';
 import { atPlace } from '../../../../../engine/run/fields/addressed';
@@ -97,27 +97,23 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
         if (nearby.value.length) origin.land = { ...land, passages: nearby.value };
       }
       const { top, bottom } = endsOf(land, radiusM);
-      function measure(spot: Spot, traces?: Traces): Answer<ReturnType<typeof elevation> & { direction: Spot['direction'] }> {
+      function measured<T>(spot: Spot, read: (terrain: ReturnType<typeof world>, direction: Spot['direction']) => T): Answer<T> {
         const length = len(spot.direction);
         if (!(length > 0 && Number.isFinite(length) && spot.cellM > 0 && Number.isFinite(spot.cellM))) {
           return failed({ kind: 'outside-law', law: 'ground', says: 'Give a finite direction and positive cell size in metres.' } as const);
         }
         const direction = unit(spot.direction, length);
         const layers = layersAt(direction, 2 * spot.cellM, spot.cellM);
-        return layers.ok
-          ? succeeded({ direction, ...elevation({ ...terrain, traces, ...layers.value }, direction, spot.cellM) })
-          : layers;
+        return layers.ok ? succeeded(read({ ...terrain, ...layers.value }, direction)) : layers;
       }
+      const measure = (spot: Spot, traces: Traces) => measured(spot, (terrain, direction) => ({ direction, ...elevation({ ...terrain, traces }, direction, spot.cellM) }));
       return succeeded({
         land, radiusM, passagesNear, pageSteps,
         pageLand(ready) {
           const passages = origin.land.passages?.filter(ready);
           return passages?.length ? { ...land, passages } : land;
         },
-        reliefAt(spot) {
-          const read = measure(spot);
-          return read.ok ? succeeded(read.value.page.reliefM?.[4] ?? read.value.heightM) : read;
-        },
+        reliefAt: spot => measured(spot, (terrain, direction) => reliefOf(terrain, direction, spot.cellM)),
         heatAt(spot) {
           const read = crust.value.at(spot);
           return read.ok ? succeeded(read.value.heatWm2) : read;

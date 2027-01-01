@@ -57,7 +57,7 @@ const declared = `
   found[id.x] = vec4f(depth, t, toStar, f32(region.present));
 }`;
 
-function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[], modules = cloudModules) {
+function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[], modules = cloudModules, main = probe) {
   const frame = childFrame(universeFrame(), { id: 'steam', kind: 'body', unitPc: PC_PER_KM / 1000 }), space: VolumeSpace = { cell: [0, 0, 0], frame, volumes };
   const { block, count } = valueOf(cloudBlock(space, 'steam', 1))!, store = new Float32Array(block.data.length + 16);
   store.fill(radiusM / 1000, 0, 16);
@@ -66,7 +66,7 @@ function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[]
   prims.set([1, 0, 0, 0], 8);
   new Uint32Array(prims.buffer).set([0, 0, 4, 0], 12);
   prims.set([...up, count], 16);
-  return drawNative([declared, phase, ...airLaws, ...modules, probe].join('\n'), [prims, store, Float32Array.from(rays.flat()), new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
+  return drawNative([declared, phase, ...airLaws, ...modules, main].join('\n'), [prims, store, Float32Array.from(rays.flat()), new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
 }
 
 it('reads a row of ten boxes at two levels without a step at their joints', () => {
@@ -106,4 +106,19 @@ it('finds the same depths with the program of steam alone as with the clouds of 
   expect(sky.filter((x, i) => i % 4 === 0 && x > 0.01).length).toBeGreaterThan(20);
   expect(sky.filter((x, i) => i % 4 === 2 && x > 0.001).length).toBeGreaterThan(5);
   for (let i = 0; i < sky.length; i++) expect(Math.abs(alone[i]! - sky[i]!), 'number ' + i).toBeLessThan(1e-4 * Math.max(1, Math.abs(sky[i]!)));
+});
+
+it('reads the sky that comes on the share of the rays that it has, and the one that goes on all others', () => {
+  const at: Vector3[] = [[-110, -110, radiusM - 2], [220, 220, 22]], law = (z: number) => z < 0 || z > topM ? 0 : 40;
+  const thin = packDenseVolume({ up, halfM: 110, lowM: 0, topM, cellM: 1, column: () => law }, radiusM, { leastM: at[0]!, sizeM: at[1]! }, up), thick = steam(1, at[0]!, at[1]!);
+  const ray = [[0, 0, 0.03, 0], [0, 0, -1, 0]], draws = 400, shares = [0, 0.25, 0.7, 1];
+  const main = probe.replace('let eye = rays', `airCloudsTurned = array<f32, 4>(${shares.map(x => x.toFixed(2)).join(', ')})[id.x / ${draws}u]; airLot = fract(f32(id.x % ${draws}u) * 0.6180339); let eye = rays`);
+  const many = shares.flatMap(() => Array.from({ length: draws }, () => ray)).flat(), found = read([{ ...thin, turn: 'comes' }, { ...thick, turn: 'goes' }], many, cloudModules, main);
+  const [comes, goes] = [thin, thick].map(one => Math.exp(-read([one], ray)[0]!)) as [number, number];
+  expect(Math.abs(comes - goes)).toBeGreaterThan(0.005);
+  for (const [n, share] of shares.entries()) {
+    let sum = 0;
+    for (let i = 0; i < draws; i++) sum += Math.exp(-found[4 * (n * draws + i)]!);
+    expect(Math.abs(sum / draws - (share * comes + (1 - share) * goes)), 'share ' + share).toBeLessThan(0.01 * Math.abs(comes - goes) + 1e-5);
+  }
 });

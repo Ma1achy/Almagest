@@ -72,13 +72,14 @@ export function fireLaws(address: string, seed: number, fuelAt: (direction: Dire
       if (!span.area) return { happenings: [], tooMany: [] };
       const hours = seconds(span.to - span.from) / HOUR_S;
       if (hours > MOST_HOURS) return { happenings: [], tooMany: [{ kind, about: hours, what: 'hours of weather to look through for fire' }] };
-      const fuel = fuelAt(span.area.middle);
-      if (!fuel) return { happenings: [], tooMany: [] };
       const place = placeFor(span.area.middle), where = span.area.middle.map(x => x.toFixed(4)).join(',');
       const found: Happening[] = [];
       let out = -Infinity;
       for (let hour = hourNumber(span.from) - BURNS_FOR_H; hour <= hourNumber(span.to - 1n); hour++) {
         if (hour <= out || !lights(seed, place, hour)) continue;
+        // source: OURS, what grows at a place is dear to know, and most hours have no lightning that could set it on fire
+        const fuel = fuelAt(span.area.middle);
+        if (!fuel) break;
         const burn = burnAt(`${where}/${hour}`, fuel, place, hour);
         out = hour + Math.ceil(burn.endS / HOUR_S);
         const start = hourStart(hour), end = start + steps(burn.endS);

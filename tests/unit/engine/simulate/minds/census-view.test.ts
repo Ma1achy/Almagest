@@ -19,7 +19,7 @@ const body = placeParts(bodyAddress);
 if (!body.ok) expect.fail('Expected the generated world address.');
 const address = placeKey({ ...body.value, ground: tile });
 const group = { count: 7 } as AnimalGroup;
-const inventory: AnimalInventory = { address, tile, spot, count: 7, groups: [group], moment: 0n, areaM2: 1e6 };
+const inventory: AnimalInventory = { address, tile, spot, count: 7, groups: [group], moment: 0n, populations: [], areaM2: 1e6 };
 
 it('draws one counted mark when multiple visible ground pages share its census tile, and updates after an edit', async () => {
   const frame = childFrame(universeFrame(), { id: 'ground', kind: 'body', unitPc: PC_PER_KM / 1000 });

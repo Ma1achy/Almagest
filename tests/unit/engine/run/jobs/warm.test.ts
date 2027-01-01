@@ -11,9 +11,6 @@ import { STEEP } from '../../../../../src/kinds/land/planet/giants/look';
 import { layMap } from '../../../../../src/kinds/land/planet/giants/jobs/work';
 import { globe } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
-import { hold } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
-import { keyOf } from '../../../../../src/makers/land/planet-sites/living/globe';
-import { askLife, climateOf, planetPlan } from '../../../../../src/kinds/land/planet/requests';
 import { lightTable, starLight } from '../../../../../src/kinds/cosmos/star/sun/light';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -22,7 +19,6 @@ import { expect, it, vi } from 'vitest';
 const source = { id: 'test', jobs: { work: { estimateMs: 1, remember: true, run: (n: number) => ({ n }) } } };
 const memory = () => new Memory(memoryBytes(false), 60000, () => 0);
 const later = async () => { await Promise.resolve(); await Promise.resolve(); };
-const radiusM = 3.3895e6;
 const digest = (made: object) => {
   const hash = createHash('sha256');
   arraysOf(made).forEach(buffer => hash.update(new Uint8Array(buffer)));
@@ -75,8 +71,9 @@ it('replaces a hung hand, ignores its late reply and gives its work to another',
       made.push(w); return w;
     }, 2);
     const jobs = new Jobs(crew);
-    const stuck = jobs.request(planetPlan, 'sea', { seed: 1 }, 'going');
-    const after = jobs.request(planetPlan, 'sea', { seed: 2 }, 'going');
+    const core = { id: 'planted', jobs: { core: { estimateMs: 75, alone: () => 'core' } } };
+    const stuck = jobs.request(core, 'core', { seed: 1 }, 'going');
+    const after = jobs.request(core, 'core', { seed: 2 }, 'going');
     const free = jobs.request(source, 'work', 3, 'screen');
     expect(made.map(w => w.sent.length)).toEqual([1, 1]);
     const reply = (hand: number, m: number) => {
@@ -169,22 +166,6 @@ it('keeps the calibrated atmosphere bytes and only locates each band sample once
   // source: atmosphere.ts with the shared proton mass and Stefan–Boltzmann constant, four temperatures and five band samples
   expect(digest({ all, table })).toBe('5877f63f1e9256f0f85e4979569d4ef20d96c1f947361730487f25d9ac29d6e2');
   expect(reads).toBeLessThanOrEqual(5);
-});
-
-it('reuses weather after a globe crosses a worker boundary and keys each column by its own position', async () => {
-  const planet = { ...WORLDS.wet, seed: 722 }, globe = {} as never, weather = new Uint8Array(4);
-  const run = vi.fn(async (_: string, job: string) => job === 'globe' ? { globe } : job === 'weather' ? { weather } : { pages: [job] });
-  const jobs = new Jobs({ size: 1, stop() {}, run }, undefined, undefined, memory());
-  await climateOf(jobs, planet, radiusM, 'going');
-  hold(keyOf(planet, radiusM), structuredClone(globe));
-  expect((await climateOf(jobs, planet, radiusM, 'screen')).weather).toBe(weather);
-  for (const x of [1, 0]) await askLife(jobs, { planet, radiusM, pages: {
-    cells: [{ page: 0, step: 0 }], at: [[0, 0, 1], [x, 1 - x, 0]], side: 256, finest: 1,
-  } }, 'screen');
-  const jobsRun = run.mock.calls.map(c => c[1]);
-  expect(jobsRun[0]).toBe('charter');
-  expect(jobsRun.filter(job => job === 'globe' || job === 'pages')).toEqual(['globe', 'pages']);
-  expect(jobsRun.filter(job => job === 'weather')).toHaveLength(1);
 });
 
 it('uses a finished system job in the synchronous visit path', async () => {

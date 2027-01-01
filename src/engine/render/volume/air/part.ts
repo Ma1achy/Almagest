@@ -47,9 +47,9 @@ export const airPart = { ...air, id: 'air', modules: [...airLaws, ...cloudModule
 // source: OURS, a band as wide as a colour of the eye is read at so many places
 const PLACES = 5;
 
-export function cameraBands({ windows }: Channels, shown: UnitInterval, kelvin: number, toBall: Vector3 = ROUND, cloudsShown: UnitInterval = 1): VolumeBlock {
+export function cameraBands({ windows }: Channels, shown: UnitInterval, kelvin: number, toBall: Vector3 = ROUND, cloudsShown: UnitInterval = 1, cloudsTurned: UnitInterval = 1): VolumeBlock {
   const data = new Float32Array(ALL_ROWS * ROW);
-  data.set([shown, cloudsShown], ROWS.shown * ROW);
+  data.set([shown, cloudsShown, cloudsTurned], ROWS.shown * ROW);
   data.set(toBall, ROWS.toBall * ROW);
   for (const { channel, band, weight } of windows) {
     const partUm = (band.umHi - band.umLo) / PLACES;
@@ -109,8 +109,8 @@ function markOf(record: VolumeBoundRecord): number {
 }
 
 const airs = ({ scene }: FlatFrame): readonly LitBody[] => scene.spaces.flatMap(space => {
-  const { airColumns = [], volumes = [] } = space as Partial<AirSpace & VolumeSpace>;
-  const clouds = volumes.length + '/' + volumes.filter(({ live }) => !live).map(markOf).join(',');
+  const { airColumns = [], volumes = [], cloudsTurned = 1 } = space as Partial<AirSpace & VolumeSpace>;
+  const clouds = volumes.length + '/' + volumes.filter(({ live }) => !live).map(markOf).join(',') + '/' + Math.floor(SHOWN_STEPS * cloudsTurned);
   return airColumns.map(({ address, shown = 1 }) => ({ hookId: airPart.hookId, address, turn: Math.floor(SHOWN_STEPS * shown) + '/' + clouds }));
 });
 
@@ -131,7 +131,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, lives: Lives, { scene, r
       const block = scene.volumes.get(key);
       if (!block) { picture.comesLate(airPart.hookId, { address, what: 'solved air', waitsFor: [key] }); continue; }
       const radius = (radiusM + outerKm * 1e3) / Math.min(...toBall) / unitM;
-      const seenBands = cameraBands(channels, shown, starKelvin(starLight(block.data)), toBall, picture.cloudsShown?.(frame));
+      const seenBands = cameraBands(channels, shown, starKelvin(starLight(block.data)), toBall, picture.cloudsShown?.(frame), (space as Partial<VolumeSpace>).cloudsTurned);
       const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;

@@ -28,6 +28,13 @@ export const codeJobs = (open: ReturnType<typeof pluggedJobs>, list: readonly Pl
   },
 } satisfies Job<HandAsked> } });
 
-export function codeAhead(jobs: Pick<Jobs, 'hands' | 'request'>) {
+export function codeAhead(jobs: Pick<Jobs, 'hands' | 'request'>, list: readonly Plug[] = plugs) {
   for (let hand = 0; hand < jobs.hands; hand++) heard(jobs.request<Loaded>(code, 'load', { hand, hands: jobs.hands }, 'preview'), 'Loading the makers ahead');
+  // source: OURS, what is the same in every world is made in one hand before any world asks for it
+  for (const { id, jobs: of } of list) {
+    const resting = typeof of === 'object' ? of.resting : undefined;
+    if (!resting) continue;
+    const { job, estimateMs, sector } = resting;
+    heard(jobs.request({ id, jobs: { [job]: { estimateMs, sector: () => sector } } }, job, {}, 'preview'), 'Making ahead what ' + id + ' always needs');
+  }
 }

@@ -81,6 +81,8 @@ export interface BeingMeetingState {
   readonly decisionPlaceM: Vec3M;
 }
 
+export type PlannedPlace = Pick<BeingSnapshot, 'id' | 'positionM' | 'shoulderHeightM'>;
+
 export interface BeingSnapshot {
   readonly id: BeingId;
   readonly record: MindRecord;

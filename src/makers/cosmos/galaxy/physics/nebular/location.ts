@@ -28,7 +28,7 @@ export function* nebulaLocation(laws: GalaxyLaws, moment: Moment, address: strin
     if (!census.value || census.value.complexes[0]?.generation !== generation) return absent;
     const found = census.value;
     const { complexes, regions } = found;
-    const children = nebulaChildren(family.laws, moment, new Set([body]), null, { complexes, regions });
+    const children = [...nebulaChildren(family.laws, moment, new Set([body]), null, { complexes, regions })];
     for (const [index, region] of found.regions.entries()) {
       const child = children[index]!;
       const source = brightestIn(family, found.complexes[region.complex]!, region.members);
@@ -55,7 +55,7 @@ export function* nebulaLocation(laws: GalaxyLaws, moment: Moment, address: strin
       const selection = selectedBirths(body, family.laws.record.seed, seed);
       const census = reading(yield* selectedCensusSteps(family.laws, moment, selection));
       if (!census.ok) return census;
-      const children = nebulaChildren(family.laws, moment, new Set([body]), census.value, null);
+      const children = [...nebulaChildren(family.laws, moment, new Set([body]), census.value, null)];
       const found = children.find(child => child.seed === seed);
       return found ? succeeded({ atPc: nebulaPosition(family, body, found.positionKpc, seed), radiusPc: found.radiusPc }) : absent;
     }

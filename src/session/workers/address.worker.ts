@@ -11,6 +11,8 @@ import { catalogueJobs, type GalaxyAnswer } from './catalogue-plan';
 import { initialGalaxy, rememberedGalaxy } from './start-work';
 import { webPopulation } from './web-population';
 import { prepareStands } from '../../engine/render/waters/level';
+import { daySkies, outshinesGalaxy } from '../../engine/render/level/day-sky';
+import { channelsOf } from '../../engine/render/picture/bands';
 import { pictureNow } from '../../engine/render/level/picture-now';
 import { webFrustum } from '../../engine/render/level/web';
 import { galaxyWorkKey, sendDraw, type DrawMessage } from '../galaxy/draw';
@@ -192,6 +194,8 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     if (picture.ahead) ahead.push(picture.ahead);
     const shows = pictureNow(picture.request.bodies ?? bodies, camera, frames);
     galaxies.shows = shows;
+    const channels = request.pictureBands && channelsOf(request.pictureBands), skies = daySkies(picture.request.bodies ?? bodies, camera, frames);
+    galaxies.outshone = channels?.ok ? pxPerM => outshinesGalaxy(skies, channels.value, pxPerM) : undefined;
     const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames }, now: shows,
       about: frames.scene.kind !== 'universe' && (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };
     if (!first && !finding) lookRound();

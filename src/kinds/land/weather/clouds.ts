@@ -18,6 +18,7 @@ import { bricksAhead } from './columns/ahead';
 import { cloudLevels, type Atmosphere, type Volume } from './columns/levels';
 import { fallsAhead } from './falls/ahead';
 import { skiesAhead } from './sky/ahead';
+import { skyTurns } from './sky/turns';
 import { skyLevel, type SkyBody } from './sky/level';
 
 type Read<K extends keyof Faces> = Faces[K] extends Face<infer T> ? T : never;
@@ -40,6 +41,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
   const wake = () => { changed = true; host.wake(); };
   const ahead = hasWorkers() ? bricksAhead(host, work(), wake) : undefined;
   const skies = hasWorkers() ? skiesAhead(host, work(), wake) : undefined;
+  const turns = skyTurns();
   const falls = hasWorkers() ? fallsAhead(host, work(), wake) : undefined;
   const shown = new Set<string>(), watched = new WeakSet<object>();
   const readings = <K extends 'clouds' | 'particles' | 'contact'>(name: K) => new Readings<Read<K>>({ face: name, lasts: DAYLIGHT_LASTS, wake,
@@ -132,7 +134,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
         here: (parent, eye) => 'body' in parent ? parent.atmosphere ? cells.here(parent.atmosphere, eye) : [] : cells.here(parent, eye),
       };
       if (!skies) return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer };
-      const whole = skyLevel(skies, drawn, tell, request.volumeBytes);
+      const whole = skyLevel(skies, drawn, tell, turns, request.volumeBytes, request.passing);
       const over: WorldLevel<SkyBody, DatedBody> = { ...whole, here: (parent, eye) => parent.sky ? whole.here(parent.sky, eye) : [] };
       return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer, 'cloud-volumes/sky': over };
     },

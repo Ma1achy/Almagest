@@ -103,6 +103,16 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     return made;
   }
 
+  // source: OURS, what asks only where the star stands does not wait for the light of dusk, .2 s of each hand
+  const sunAt: NonNullable<LightOf['sunAt']> = ({ direction, heightM = 0 }) => {
+    const sky = field(pictured);
+    if (!sky.ok) return sky;
+    const world = { radiusM: radius, land: { datum: figure() } }, way = unit(direction), observerPositionM = placedOver(world, way, heightM), lamp = sky.value.lamps[0]!;
+    const seen = defaultContactOcclusion.visibility({ observerPositionM, observerNormal: levelUp(world, way), observerBodyRadiusM: len(observerPositionM),
+      sourceId: lamp.id, sourcePositionM: lamp.positionM, sourceRadiusM: lamp.radiusM, occluders: sky.value.occluders, moment });
+    return succeeded([...seen.effectiveDirection]);
+  };
+
   const incident: LightOf['incident'] = ({ direction, heightM = 0, cellM, eyeM, horizonSine }, bands): Answer<Incident> => {
     if (!(len(direction) > 0 && Number.isFinite(len(direction)) && cellM > 0 && Number.isFinite(cellM) && Number.isFinite(heightM) && (!eyeM || Number.isFinite(len(eyeM)))))
       return failed({ kind: 'outside-law', law: 'light', says: 'Give a direction, height and positive cell width in metres' });
@@ -158,5 +168,5 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     }
     return succeeded({ ...beams[0]!, skyNmgy, ...path && { path }, ...beams.length > 1 && { others: beams.slice(1) } });
   };
-  return { incident, daylight, airLights };
+  return { incident, sunAt, daylight, airLights };
 }

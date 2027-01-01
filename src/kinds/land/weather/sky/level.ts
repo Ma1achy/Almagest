@@ -10,6 +10,8 @@ import { sayFault } from '../../../../universe/address/faces';
 import { placeKey } from '../../../../universe/address/place-key';
 import type { Atmosphere } from '../columns/levels';
 import type { skiesAhead } from './ahead';
+import type { skyTurns } from './turns';
+import type { Passing } from '../../../../engine/run/level/passing';
 import { looksAhead, ROOMY_BYTES, setAt } from './plan';
 
 // source: OURS, the middle of the pages follows the eye in steps of a thirtieth of the finest page's half width, and turns with it in steps of 30 degrees
@@ -38,7 +40,7 @@ function bearing(eye: Eye, own: Frame, up: Vector3): Vector3 {
 
 export type SkyBody = Pick<Atmosphere, 'address' | 'place' | 'own' | 'radiusM' | 'toBall'>;
 
-export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void, volumeBytes = 0): WorldLevel<SkyBody, SkyBody> {
+export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void, turns: ReturnType<typeof skyTurns>, volumeBytes = 0, passing?: Passing): WorldLevel<SkyBody, SkyBody> {
   return {
     here: atmosphere => [{ ...atmosphere, address: atmosphere.address + ' sky' }],
     size({ own, radiusM, toBall }, eye) {
@@ -53,9 +55,10 @@ export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string
       if (!sky.ok) return tell(sayFault(sky.error));
       if (!sky.value) return;
       drawn.set(address, { set, up, ahead });
-      const index = out.space(own), space: Partial<VolumeSpace> = out.spaces[index]!;
-      if (space.volumes) space.volumes.push(sky.value);
-      else out.spaces[index] = { ...out.spaces[index]!, volumes: [sky.value] } as VolumeSpace;
+      const index = out.space(own), space: Partial<VolumeSpace> = out.spaces[index]!, { volumes, share } = turns.of(address, sky.value, passing, volumeBytes >= ROOMY_BYTES);
+      if (space.volumes) space.volumes.push(...volumes);
+      else out.spaces[index] = { ...out.spaces[index]!, volumes: [...volumes] } as VolumeSpace;
+      (out.spaces[index] as VolumeSpace).cloudsTurned = share;
     },
   };
 }

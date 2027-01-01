@@ -7,7 +7,11 @@ export default {
   causes: { grow: { name: 'Grow cloud parcels', unit: 'on', usual: 1, least: 0, most: 1, step: 1 } },
   reads: ['weather', 'waters', 'crust', 'light', 'clouds', 'particles', 'contact', 'ages', 'star-tree'],
   finders: [{ names: ['rainbow cloud', 'nacreous cloud'], read: async ask => (await import('./find')).findRainbowCloud(ask) }],
-  jobs: async takeFor => [(await import('./columns/jobs')).openCloudJobs(takeFor)],
+  jobs: {
+    // source: sky/layer.ts, and sky/jobs.ts, which lays every sky in the same hand
+    resting: { job: 'sky-layer', estimateMs: 640, sector: 0.99 },
+    open: async (_group, takeFor) => [(await import('./columns/jobs')).openCloudJobs(takeFor!)],
+  },
   fields: { science: 'climate', open: async () => (await import('./fields')).cloudFields },
   doctor: async (ask, take) => (await import('./verb')).checkColumn(ask, take),
   verbs: [{

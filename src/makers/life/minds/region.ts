@@ -1,5 +1,6 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 import { SECOND, type Moment } from '../../../universe/time/clock';
+import { BoundedMap } from '../../../core/memory/cache';
 import { byName } from '../../../core/random/chain';
 import { selectMindRecords } from './bases';
 import {
@@ -44,6 +45,7 @@ import {
   type MindRegionFault,
   type MindRegionOptions,
   type MindWorkCounters,
+  type PlannedPlace,
   type RegionFarSummary,
 } from './memory/snapshots';
 import { buildBeingLifeHistory, buildFarSummary, buildGroupDayLine } from './memory/summaries';
@@ -54,6 +56,8 @@ import { populationFromYield, slotsInGroup, type SpeciesPopulation } from './yie
 
 const FEWEST_DAYS = 24;
 const JOIN_S = 3;
+// source: ESTIMATE, thirty groups each followed for a hundred seconds in stretches of eight
+const MOST_COMPANIES = 400;
 
 function handedOver(calm: KinematicState, inside: KinematicState, share: number, sharePerS: number): KinematicState {
   const w = easeQuintic(share), slope = easeQuinticSlope(share) * sharePerS;
@@ -85,7 +89,7 @@ export class MindRegion {
   private readonly yearBooks = new Map<bigint, YearBook>();
   private readonly solvedMeetings = new Map<string, SolvedMeeting>();
   private readonly windowPlans = new Map<string, GroupWindowPlan>();
-  private readonly companyBlocks = new Map<string, CompanyBlock>();
+  private readonly companyBlocks = new BoundedMap<string, CompanyBlock>(MOST_COMPANIES);
   private seenStoreRevision: number;
 
   static open(options: MindRegionOptions): Result<MindRegion, MindRegionFault> {
@@ -230,7 +234,7 @@ export class MindRegion {
           return { positionM: ZERO_VEC3, velocityMps: ZERO_VEC3, present: false };
         }
         const plan = this.groupWindowPlan(record, groupIndex, this.windowAt(record, t));
-        const plain = memberPlainAt(regionSeed, plan, slotIndex, t, ground, this.solveScheduledMeeting);
+        const plain = memberPlainAt(plan, slotIndex, t, ground, this.solveScheduledMeeting);
         return { positionM: plain.positionM, velocityMps: plain.velocityMps, present: true };
       },
       threatsAtStep: (stepNum: bigint): readonly CompanyThreat[] => {
@@ -260,21 +264,24 @@ export class MindRegion {
 
     const built = buildCompanyBlock(script, blockNumber);
     this.work.companySteps += built.stepsComputed;
-    if (this.companyBlocks.size >= 64) {
-      this.companyBlocks.clear();
-    }
     this.companyBlocks.set(key, built);
     return built;
+  }
+
+  private ageYearsOf({ cycle }: MindRecord, { bornYear }: BeingId, time: Moment): number {
+    const { grid } = this.world, birthDay = grid.firstDay(bornYear) + BigInt(Math.floor(cycle.breedingYearShare * grid.daysIn(bornYear)));
+    // source: OLD-exact-minds digest.rs, an age of whole days, so that a body does not grow in mid-stride
+    return Math.max(0, Number((grid.dayOf(time) - birthDay) * grid.daySteps) / Number(grid.yearSteps));
   }
 
   private snapshotSlotAt(record: MindRecord, groupIndex: number, slotIndex: number, time: Moment): BeingSnapshot | null {
     const { alive, id } = this.isSlotAliveAt(record, groupIndex, slotIndex, time);
     if (!alive || !id) return null;
 
-    const { ground, grid, seed: regionSeed } = this.world;
+    const { ground } = this.world;
     const onGround = record.body.medium === 'ground';
     const plan = this.groupWindowPlan(record, groupIndex, this.windowAt(record, time));
-    const meta = memberActivityAt(regionSeed, plan, slotIndex, time);
+    const meta = memberActivityAt(plan, slotIndex, time);
     const calm = () => companyMemberAtMoment(
       block => this.companyBlock(record, groupIndex, block),
       slotIndex,
@@ -308,12 +315,10 @@ export class MindRegion {
     } else kin = calm();
 
     const { positionM, velocityMps, accelerationMps2 } = kin;
-    const { facingDir } = memberPlainAt(regionSeed, plan, slotIndex, time, ground, this.solveScheduledMeeting);
+    const { facingDir } = memberPlainAt(plan, slotIndex, time, ground, this.solveScheduledMeeting);
     const facing = lengthVec3(velocityMps) > 0.06 ? velocityMps : facingDir;
     const headingRad = atan2Det(facing[1], facing[0]);
-    const birthDay = grid.firstDay(id.bornYear) + BigInt(Math.floor(record.cycle.breedingYearShare * grid.daysIn(id.bornYear)));
-    // source: OLD-exact-minds digest.rs, an age of whole days, so that a body does not grow in mid-stride
-    const ageYears = Math.max(0, Number((grid.dayOf(time) - birthDay) * grid.daySteps) / Number(grid.yearSteps));
+    const ageYears = this.ageYearsOf(record, id, time);
 
     return {
       id,
@@ -336,11 +341,7 @@ export class MindRegion {
 
   livingAt(time: Moment): number {
     let living = 0;
-    for (const pop of this.populations) {
-      for (let g = 0; g < pop.groupCount; g++) {
-        for (let s = 0; s < slotsInGroup(pop, g); s++) living += Number(this.isSlotAliveAt(pop.record, g, s, time).alive);
-      }
-    }
+    for (const { record, g, s } of this.slots()) living += Number(this.isSlotAliveAt(record, g, s, time).alive);
     return living;
   }
 
@@ -371,17 +372,24 @@ export class MindRegion {
     return this.snapshotSlotAt(pop.record, target.groupIndex, target.slotIndex, time);
   }
 
-  allBeingsAt(time: Moment): BeingSnapshot[] {
-    const out: BeingSnapshot[] = [];
-    for (const pop of this.populations) {
-      for (let g = 0; g < pop.groupCount; g++) {
-        for (let s = 0; s < slotsInGroup(pop, g); s++) {
-          const snap = this.snapshotSlotAt(pop.record, g, s, time);
-          if (snap) out.push(snap);
-        }
-      }
+  private *slots(populations = this.populations) {
+    for (const pop of populations) {
+      for (let g = 0; g < pop.groupCount; g++) for (let s = 0; s < slotsInGroup(pop, g); s++) yield { record: pop.record, g, s };
     }
-    return out;
+  }
+
+  allBeingsAt(time: Moment): BeingSnapshot[] {
+    return [...this.slots()].flatMap(({ record, g, s }) => this.snapshotSlotAt(record, g, s, time) ?? []);
+  }
+
+  plannedPlacesAt(time: Moment, populations = this.populations): PlannedPlace[] {
+    const { ground } = this.world;
+    return [...this.slots(populations)].flatMap(({ record, g, s }) => {
+      const { alive, id } = this.isSlotAliveAt(record, g, s, time);
+      if (!alive || !id) return [];
+      const plan = this.groupWindowPlan(record, g, this.windowAt(record, time));
+      return { id, positionM: memberPlainAt(plan, s, time, ground, this.solveScheduledMeeting).positionM, shoulderHeightM: shoulderHeightAtAgeM(record, this.ageYearsOf(record, id, time)) };
+    });
   }
 
   followBeingLife(key: string): Result<BeingLifeHistory, { kind: 'no-such-being'; key: string }> {

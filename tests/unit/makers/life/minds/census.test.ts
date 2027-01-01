@@ -39,7 +39,7 @@ it('uses every slot from the supplied life census and keeps near and far herds c
       } };
     },
   }, face => ({ kind: 'not-in-yet', face, asker: mindsPlug.id }));
-  const minds = await mindsPlug.gives.minds.open(take);
+  const minds = await mindsPlug.gives.minds.open(take, { seed: 1, how: {} as never });
   const reading = await minds.of(asked);
   if (!reading.ok) expect.fail(JSON.stringify(reading.error));
   if (!reading.value.census) expect.fail('Minds must publish their source counts');
@@ -66,7 +66,7 @@ it('uses every slot from the supplied life census and keeps near and far herds c
     const again = region.groupAt(horse.id, 0, date).members.map(member => member.id.key);
     expect(again).toEqual(followed[dates.indexOf(date)]);
   }
-  expect(reading.value.near(spot, 100, 5)).toEqual(failed({ kind: 'part-not-in-yet', what: 'daily routes for live herds' }));
+  expect(reading.value.near(spot, 100, 5)).toEqual(failed({ kind: 'part-not-in-yet', what: 'herds without the address of a census tile' }));
 });
 
 it('samples animal density with the cell size and reports an unopened life sample', async () => {

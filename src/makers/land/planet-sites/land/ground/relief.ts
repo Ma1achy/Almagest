@@ -211,6 +211,13 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
   if (w.traces && trace) w.traces.forms.push(...heightForms([...trace.impact.forms(), ...trace.forms]));
   return out;
 }
+// source: OURS, the slope of a place needs the eight points round it and its height does not: the one in the middle of three by three, as sheet has it
+export function middleReliefM(w: World, face: number, level: number, x0: number, y0: number): number {
+  const planet = w.living ?? w.forming, alone = planet && !w.made && !w.skins?.length && !w.traces && !tape ? livingPlaces(planet, face, level, x0, y0, 3, 3) : undefined;
+  alone?.fill(4);
+  const page = alone ? compose(w, face, level, alone.sheet) : sheet(w, face, level, x0, y0, 3, 3);
+  return (page.reliefM ?? page.h)[4]!;
+}
 export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
   const planet = w.living ?? w.forming;
   if (!planet || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny, true), fill() {} };

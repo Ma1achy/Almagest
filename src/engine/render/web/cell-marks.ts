@@ -4,7 +4,7 @@ import { lightBits } from '../../run/level/growth';
 import { haloStrength, packFormColour, lightStrength, mixFormColour } from './colour';
 import { Shape } from '../debug-picture/scene';
 import type { WebNode, WebTree } from './tree';
-import { KIND_COUNT, type Moments, addGalaxyMoment, emptyMoments, subMomentsOf } from '../../simulate/web/moments';
+import { KIND_COUNT, type Moments, addGalaxyMoment, emptyMoments } from '../../simulate/web/moments';
 
 export const MARK_STRIDE = 12;
 export const DIRECT_LEAF_MAX = 24;
@@ -16,8 +16,19 @@ export interface CellLight {
   readonly middleMpc: Vec3;
   readonly spreadMpc: number;
   readonly summedLightSun: number;
-  readonly forms: Float64Array;
 }
+
+const LIGHT_ROW = 7;
+export class CellLights implements Iterable<CellLight> {
+  constructor(private readonly rows: Float64Array) {}
+  get length() { return this.rows.length / LIGHT_ROW; }
+  at(i: number): CellLight {
+    const row = (k: number) => this.rows[LIGHT_ROW * i + k]!;
+    return { subIdx: row(0), count: row(1), middleMpc: [row(2), row(3), row(4)], spreadMpc: row(5), summedLightSun: row(6) };
+  }
+  *[Symbol.iterator]() { for (let i = 0; i < this.length; i++) yield this.at(i); }
+}
+const NO_LIGHTS = new CellLights(new Float64Array(0));
 
 export interface BuiltMarks {
   readonly words: Uint32Array<ArrayBuffer>;
@@ -25,7 +36,7 @@ export interface BuiltMarks {
   readonly standsFor: number;
   readonly summedLightSun: number;
   readonly counts: Uint32Array;
-  readonly summaries: readonly CellLight[];
+  readonly summaries: CellLights;
   spaceIndex: number;
 }
 
@@ -82,16 +93,13 @@ export class CellMarks {
       this.writeMark(floats, words, i * MARK_STRIDE, spaceIndex,
         this.tree.xMpc[g]!, this.tree.yMpc[g]!, this.tree.zMpc[g]!, colour, sizePx, leastPx, shape, this.tree.lightSun[g]!);
     }
-    return { words, markCount, standsFor: markCount, summedLightSun, counts, summaries: [], spaceIndex };
+    return { words, markCount, standsFor: markCount, summedLightSun, counts, summaries: NO_LIGHTS, spaceIndex };
   }
 
-  private readonly summaries = new WeakMap<WebNode, readonly CellLight[]>();
+  lightIn(node: WebNode): CellLights { return node.closedMarks?.summaries ?? this.lightsOf(node).lights; }
 
-  lightIn(node: WebNode): readonly CellLight[] {
-    const cached = this.summaries.get(node);
-    if (cached) return cached;
-    node.topSet ??= new Set<number>(node.top);
-    const grid = subMomentsOf(node);
+  private lightsOf(node: WebNode) {
+    const grid = this.tree.partsOf(node);
     const subTop = new Map<number, Moments>();
     for (let i = 0; i < node.top.length; i++) {
       const g = node.top[i]!, s = this.tree.subIndexIn(node, g);
@@ -100,7 +108,7 @@ export class CellMarks {
       addGalaxyMoment(acc, this.tree.xMpc[g]!, this.tree.yMpc[g]!, this.tree.zMpc[g]!, this.tree.lightSun[g]!, this.tree.form[g]!);
     }
 
-    const summaries: CellLight[] = [];
+    const rows: number[] = [], forms: Float64Array[] = [];
     for (let s = 0; s < 64; s++) {
       const m = grid[s];
       if (!m || !m.count) continue;
@@ -113,17 +121,17 @@ export class CellMarks {
       const mz = (m.lz - (sub?.lz ?? 0)) / restLight;
       const meanSq = (m.lSq - (sub?.lSq ?? 0)) / restLight;
       const spreadMpc = restCount > 1 ? Math.sqrt(Math.max(0, (meanSq - (mx * mx + my * my + mz * mz)) / 3)) : 0;
-      const forms = new Float64Array(KIND_COUNT);
-      for (let f = 0; f < KIND_COUNT; f++) forms[f] = Math.max(0, m.forms[f]! - (sub?.forms[f] ?? 0));
-      summaries.push({ subIdx: s, count: restCount, middleMpc: [mx, my, mz], spreadMpc, summedLightSun: restLight, forms });
+      const rest = new Float64Array(KIND_COUNT);
+      for (let f = 0; f < KIND_COUNT; f++) rest[f] = Math.max(0, m.forms[f]! - (sub?.forms[f] ?? 0));
+      forms.push(rest);
+      rows.push(s, restCount, mx, my, mz, spreadMpc, restLight);
     }
-    this.summaries.set(node, summaries);
-    return summaries;
+    return { lights: new CellLights(Float64Array.from(rows)), forms };
   }
 
   buildClosedMarks(node: WebNode, spaceIndex: number): BuiltMarks {
     if (node.moments.count <= DIRECT_LEAF_MAX) return node.closedMarks = this.buildDirectMarks(node, spaceIndex);
-    const summaries = this.lightIn(node);
+    const { lights: summaries, forms } = this.lightsOf(node);
     const markCount = node.top.length + summaries.length;
     const words = new Uint32Array(markCount * MARK_STRIDE);
     const floats = new Float32Array(words.buffer);
@@ -140,12 +148,13 @@ export class CellMarks {
         this.tree.xMpc[g]!, this.tree.yMpc[g]!, this.tree.zMpc[g]!, colour, sizePx, leastPx, shape, this.tree.lightSun[g]!);
     }
 
-    for (const s of summaries) {
+    for (let i = 0; i < summaries.length; i++) {
+      const s = summaries.at(i), rest = forms[i]!;
       counts[idx] = s.count;
       standsFor += s.count;
       summedLightSun += s.summedLightSun;
-      const strength = lightStrength(s.summedLightSun), total = s.forms.reduce((sum, light) => sum + light, 0);
-      const colour = mixFormColour(s.forms, total, strength);
+      const strength = lightStrength(s.summedLightSun), total = rest.reduce((sum, light) => sum + light, 0);
+      const colour = mixFormColour(rest, total, strength);
       const sizePx = Math.min(3.2, singleSizePx(strength) + 0.18 * Math.log2(s.count));
       this.writeMark(floats, words, idx * MARK_STRIDE, spaceIndex,
         s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], colour, sizePx, sizePx, Shape.square, s.summedLightSun);

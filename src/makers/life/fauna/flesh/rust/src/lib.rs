@@ -1,4 +1,6 @@
 //! source: cloud/aliens-2 life-core/flesh
+mod cells;
+mod hide;
 mod skin;
 #[cfg(target_arch = "wasm32")]
 pub mod door {

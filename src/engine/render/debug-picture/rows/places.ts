@@ -46,9 +46,10 @@ export class FreeRows {
 
 export class RowRoom {
   constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES, private readonly roomBytes = PAGES_SHARE * wholeBytes) {}
-  next(frameMs?: number, othersBytes = 0, freeBytes = 0) {
+  // source: MEASURED, Mars on the chip (1 January 2027), pictures that stood 1.2 to 2 s let in 1.6 pages each, for the page's own 25 to 41 ms were taken for the whole of them; what a picture can send goes by how long it stands
+  next(frameMs?: number, othersBytes = 0, freeBytes = 0, pictureMs = frameMs) {
     const used = this.roomBytes - this.leftBytes > this.wholeBytes / 3;
-    const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1, late = (frameMs ?? 0) > FRAME_MS ? OF_LATE * frameMs! / MS_A_BYTE : 0;
+    const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1, stoodMs = Math.max(frameMs ?? 0, pictureMs ?? 0), late = stoodMs > FRAME_MS ? OF_LATE * stoodMs / MS_A_BYTE : 0;
     const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, late, factor * this.wholeBytes));
     const room = PAGES_SHARE * Math.max(besideOthers(whole, othersBytes), freeBytes) + Math.min(0, this.leftBytes);
     return new RowRoom(room, whole, room);

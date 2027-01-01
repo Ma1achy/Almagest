@@ -28,6 +28,7 @@ const GRAZE_CREEP_MPS = 0.045;
 
 export interface GroupWindowPlan {
   readonly speciesId: string;
+  readonly kindSeed: number;
   readonly groupIndex: number;
   readonly windowNumber: bigint;
   readonly start: Moment;
@@ -50,10 +51,11 @@ export interface GroupWindowPlan {
   readonly activeChanges: readonly MindChange[];
 }
 
-export function windowSeedOf(regionSeed: number, speciesId: string, groupIndex: number, windowNumber: bigint, salt: number): number {
-  const sp = byName(regionSeed >>> 0, 'species', speciesId);
+export const kindSeedOf = (regionSeed: number, speciesId: string): number => byName(regionSeed >>> 0, 'species', speciesId);
+
+export function windowSeedOf(kindSeed: number, groupIndex: number, windowNumber: bigint, salt: number): number {
   const [wLo, wHi] = words(windowNumber);
-  return streamOf(streamOf(streamOf(sp ^ salt, 0x6777696e, groupIndex), 0x776e6c6f, wLo), 0x776e6869, wHi);
+  return streamOf(streamOf(streamOf(kindSeed ^ salt, 0x6777696e, groupIndex), 0x776e6c6f, wLo), 0x776e6869, wHi);
 }
 
 export function windowChance(seed: number, index: number): number {
@@ -116,7 +118,7 @@ function pickScoredAnchorM(
   }
 
   const home = groupHomeOf(world, record, groupIndex, groupCount);
-  const seed = windowSeedOf(regionSeed, record.id, groupIndex, anchorNumber, 0x101);
+  const seed = windowSeedOf(kindSeedOf(regionSeed, record.id), groupIndex, anchorNumber, 0x101);
   let bestScore = -1e9;
   let bestPoint: Vec3M = home.centerM;
   let bestWhy = '';
@@ -358,7 +360,7 @@ export function buildGroupWindowPlan(
   const activeChanges = store.activeAt(start);
   const happenings = world.happenings.between(start, end);
 
-  const creepSeed = windowSeedOf(regionSeed, record.id, groupIndex, windowNumber, 0x303);
+  const kindSeed = kindSeedOf(regionSeed, record.id), creepSeed = windowSeedOf(kindSeed, groupIndex, windowNumber, 0x303);
   const creepAngle = TAU_RAD * windowChance(creepSeed, 1);
   let creepVelocityMps = curr.stayActivity === 'feed' && record.needs.diet !== 'craft' && curr.meetingHit === null
     ? ([cos(creepAngle) * GRAZE_CREEP_MPS, sin(creepAngle) * GRAZE_CREEP_MPS, 0] as Vec3M)
@@ -383,6 +385,7 @@ export function buildGroupWindowPlan(
 
   return {
     speciesId: record.id,
+    kindSeed,
     groupIndex,
     windowNumber,
     start,

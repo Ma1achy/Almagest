@@ -32,7 +32,7 @@ import {
   standingShiftAt,
 } from './alive';
 import { LateChain, SoftMass } from './late';
-import { MultiLimb } from './limb';
+import { MultiLimb } from './limbs/limb';
 import {
   AXIS_X,
   AXIS_Y,

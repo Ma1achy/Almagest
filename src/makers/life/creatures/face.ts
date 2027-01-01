@@ -249,7 +249,7 @@ export function bodyOf(
     lengthM: measuredLengthM,
     boundingRadiusM,
     material,
-    grounded: raw.rooted || (living.ways.land.can && living.feeds !== 'water'),
+    grounded: raw.rooted,
     trunkHalfLengthM: Math.max(0.02, measuredLengthM * 0.36),
     trunkHalfWidthM: Math.max(0.015, measuredWidthM * 0.32),
     bellyClearanceM,

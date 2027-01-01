@@ -1,11 +1,11 @@
 import { BoundedMap } from '../../../../core/memory/cache';
 import { failed } from '../../../../core/result';
 import { profileMs } from '../../../../core/tape/profile';
-import { atPlace } from '../../../../engine/run/fields/addressed';
+import { atPlace, worldOf } from '../../../../engine/run/fields/addressed';
 import type { Clouds } from '../../../../engine/render/volume/clouds/gives';
 import type { Answer, Take, UniverseAsked } from '../../../../universe/address/faces';
 import { read } from '../../../../universe/time/clock';
-import { openSkyJob, type SkyRequest } from '../sky/jobs';
+import { openSkyJobs } from '../sky/jobs';
 import { openFallJob } from '../falls/jobs';
 import { fillVolume, type Fill, type Filled } from './fill';
 
@@ -46,9 +46,10 @@ async function fill(request: BrickRequest, takeFor?: TakeFor): Promise<MadeBrick
   return { result, fillMs: profileMs() - start };
 }
 
-export const cloudJobs = { id: 'cloud-volumes', jobs: { brick: { estimateMs: 20, run: (request: BrickRequest) => fill(request) } } };
+const brick = { world: worldOf, estimateMs: 20 };
+export const cloudJobs = { id: 'cloud-volumes', jobs: { brick: { ...brick, run: (request: BrickRequest) => fill(request) } } };
 
 export const openCloudJobs = (takeFor: TakeFor) => ({
   id: cloudJobs.id,
-  jobs: { brick: { estimateMs: 20, run: (request: BrickRequest) => fill(request, takeFor) }, sky: openSkyJob((request: SkyRequest) => cloudsFor(request, takeFor)), fall: openFallJob(takeFor) },
+  jobs: { brick: { ...brick, run: (request: BrickRequest) => fill(request, takeFor) }, ...openSkyJobs(request => cloudsFor(request, takeFor)), fall: openFallJob(takeFor) },
 });

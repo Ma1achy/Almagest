@@ -618,7 +618,13 @@ const BEING_PLATE = 17u;
 fn bh_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn bh_v(o: u32) -> vec3f { return vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])); }
 struct Bones { first: u32, which: u32, share: vec4f, now: f32 }
+var<private> being_joints = 0xffffffffu;
 fn bh_carried(by: Bones, p: vec3f, n: vec3f) -> Posed {
+  if (being_joints != 0xffffffffu) {
+    var it: Head;
+    it.joints = being_joints;
+    return skinned(it, p, n, (vec4u(by.which) >> vec4u(0u, 8u, 16u, 24u)) & vec4u(255u), by.share);
+  }
   let frames = pool[by.first];
   if (frames == 0u) { return Posed(p, n); }
   let count = pool[by.first + 1u];

@@ -61,3 +61,18 @@ it('asks for no far web that daylight hides, whichever way the eye looks, and fo
   expect(night.length).toBeGreaterThan(5000);
   expect(day.map(({ level }) => level)).toEqual([6, 7, 8, 9, 10, 11, 12]);
 });
+
+it('asks for the far web bit by bit as the daylight goes, the brightest first', () => {
+  const counts = [100, ...Array.from({ length: 11 }, (_, i) => 10 ** (-2 - i)), 0].map(whiteWm2Sr => {
+    const asked: LatticeCell[] = [], eye = { frame: universeFrame(), cell: [0, 0, 0] as [number, number, number], offset: [.5, .5, .5] as [number, number, number] };
+    const web = new EndlessWeb(tile => { asked.push(tile); return new Promise(() => {}); }, undefined, { hands: 1e6 });
+    web.look(eye, { nowS: 0, now: { whiteWm2Sr: 100, solids: [] } });
+    web.look(eye, { nowS: 1, now: { whiteWm2Sr, solids: [] } });
+    web.destroy();
+    return asked.length;
+  });
+  expect(counts).toEqual([...counts].sort((a, b) => a - b));
+  expect(counts[0]).toBe(7);
+  expect(counts.at(-1)).toBeGreaterThan(5000);
+  expect(counts.filter(count => count > 7 && count < counts.at(-1)!).length).toBeGreaterThan(0);
+});

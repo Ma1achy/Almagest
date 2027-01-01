@@ -20,4 +20,4 @@ variety('thorn-acacia', 'acacia', { H: 4.4, R: 3.0, D: 0.2, niche: { T: 24, dT: 
 variety('young-pine', 'pine', { H: 11, D: 0.24, R: 2.6 });
 variety('tall-spruce', 'spruce', { H: 34, D: 0.8, R: 5.6, niche: { T: 9, dT: 5, wet: 0.72, dw: 0.25, shade: 0.75 } });
 variety('old-fir', 'fir', { H: 46, D: 1.3, R: 6.8, niche: { T: 9, dT: 5, wet: 0.72, dw: 0.25, shade: 0.9 } });
-variety('cloud-laurel', 'laurel-understory', { H: 15, D: 0.55, R: 5.2, lai: 6.5, niche: { T: 15, dT: 5, wet: 0.85, dw: 0.25, shade: 0.7 } });
+variety('cloud-laurel', 'olive', { H: 15, D: 0.55, R: 5.2, lai: 6.5, niche: { T: 15, dT: 5, wet: 0.85, dw: 0.25, shade: 0.7 } });

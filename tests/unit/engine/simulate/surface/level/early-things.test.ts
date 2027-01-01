@@ -10,7 +10,7 @@ import { nearGrounds } from '../../../../../../src/engine/simulate/surface/level
 import { twoSuns, type BodyScene } from '../../../../../../src/engine/simulate/worlds/scene';
 import { looseStones } from '../../../../../../src/kinds/land/loose-stones/world';
 import { groundJobs, pageOf } from '../../../../../../src/kinds/land/planet/land/page/work';
-import { climateOf, terrainOf } from '../../../../../../src/kinds/land/planet/requests';
+import { terrainOf } from '../../../../../../src/kinds/land/planet/requests';
 import { herb } from '../../../../../../src/kinds/life/herb/world';
 import { redDeer } from '../../../../../../src/kinds/life/red-deer/world';
 import { tree } from '../../../../../../src/kinds/life/tree/world';
@@ -158,7 +158,7 @@ it.each([11, 20261])('places generated coast, lowland and upland from seed %i wh
   }
 }, 60_000);
 
-it('admits a routed world after drainage even when the weather job fails', async () => {
+it('admits a routed world after drainage and asks for nothing after its globe', async () => {
   vi.stubGlobal('Worker', class {});
   const planet = { ...WORLDS.wet, seed: 904 }, land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: planet.age, planet };
   const charter = groundJobs.charter.run({ planet, radiusM }), climate = groundJobs.climate.run({ planet, radiusM, told: charter });
@@ -181,30 +181,25 @@ it('admits a routed world after drainage even when the weather job fails', async
   holdPage(land, radiusM, tile, pageOf({ ...tile, land, radiusM, side: 4, preview: charter }).page);
   const placement = placingAt(land, up, heightM);
   const calls: string[] = [];
-  let drain!: () => void, refuseWeather!: (why: Error) => void;
+  let drain!: () => void;
   const jobs = new Jobs({ size: 1, stop() {}, async run(_, job) {
     calls.push(job);
     switch (job) {
       case 'charter': return charter;
       case 'climate': return climate;
       case 'globe': return new Promise<{ globe: Globe }>(done => { drain = () => done({ globe }); });
-      case 'weather': return new Promise<never>((_, refuse) => { refuseWeather = refuse; });
       default: throw new Error(`Unexpected fixture job ${job}`);
     }
   } });
   try {
-    const opening = climateOf(jobs, planet, radiusM, 'screen', undefined, undefined, () => {});
-    const failure = expect(opening).rejects.toThrow('weather unavailable');
+    const opening = terrainOf(jobs, planet, radiusM, 'screen', undefined, undefined, () => {});
     await vi.waitFor(() => expect(drain).toBeTypeOf('function'));
     expect(placement.update()).toHaveLength(0);
     drain();
-    await vi.waitFor(() => expect(refuseWeather).toBeTypeOf('function'));
+    await opening;
     expect(held(planet, radiusM)).toBe(globe);
     expect(new Set(placement.update().map(({ ask }) => ask.kind))).toEqual(new Set(kinds.map(kind => kind.id)));
-    refuseWeather(new Error('weather unavailable'));
-    await failure;
-    expect(placement.update().length).toBeGreaterThan(0);
-    expect(calls).toEqual(['charter', 'climate', 'globe', 'weather']);
+    expect(calls).toEqual(['charter', 'climate', 'globe']);
   } finally {
     jobs.stop();
   }

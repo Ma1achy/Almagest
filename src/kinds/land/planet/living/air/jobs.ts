@@ -3,8 +3,9 @@ import { len, type Vector3 } from '../../../../../core/math/vec';
 import { failed, succeeded } from '../../../../../core/result';
 import { airExtentKm } from '../../../../../engine/render/volume/air/record';
 import { dropPhaseSteps } from '../../../../../engine/render/light/sky/drops';
-import { atPlace } from '../../../../../engine/run/fields/addressed';
+import { atPlace, worldOf } from '../../../../../engine/run/fields/addressed';
 import { Until } from '../../../../../engine/run/jobs/queue';
+import { atTheEnd } from '../../../../../core/workers/steps';
 import type { AirColumn, AirKept, AirOptics, PhaseAsk, SolveAsk } from '../../../../../universe/systems/air/gives';
 import type { Answer, Spot, Take, UniverseAsked } from '../../../../../universe/address/faces';
 import { read } from '../../../../../universe/time/clock';
@@ -70,10 +71,6 @@ export async function* airSteps(request: AirRequest, take: Take, kept?: AirKept)
 
 export const makeAir = (request: AirRequest, take: Take, kept?: AirKept) => atTheEnd(airSteps(request, take, kept));
 
-async function atTheEnd<T>(work: Generator<void | Until, T> | AsyncGenerator<void | Until, T>): Promise<T> {
-  for (;;) { const step = await work.next(); if (step.done) return step.value; }
-}
-
 function* phaseSteps({ sizes, radiusRad }: PhaseAsk): Generator<void, Answer<Float32Array>> {
   return succeeded(yield* dropPhaseSteps(sizes, radiusRad));
 }
@@ -82,15 +79,14 @@ export interface DressAsk extends AirRequest { readonly kept?: AirKept }
 
 // source: OURS, the hand that has read the weather of a world for its optics dresses its air too
 const sameHand = ({ address }: AirRequest) => 'air of ' + address;
-const world = ({ seed, how, address, ticks }: AirRequest) => ({ universe: { seed, how }, address, ticks });
 const spotKey = ({ seed, how, address, ticks, revision, spot, changes }: AirRequest) => JSON.stringify([seed, how, address, ticks, revision, spot, changes]);
 // source: OURS, weather.wasm in Node on an M3: 6.4 s to solve an air, 4 s for the light of rain, 0.7 s to dress it with its clouds
 export const airJobs = { id: 'planet-air', jobs: {
-  optics: { estimateMs: 1500, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-optics-1', key: spotKey, world },
-  first: { estimateMs: 2000, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-first-1', world },
+  optics: { estimateMs: 1500, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-optics-1', key: spotKey, world: worldOf },
+  first: { estimateMs: 2000, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-first-1', world: worldOf },
   keep: { estimateMs: 6400, opens: 1500, sliceMs: () => SLICE_MS, keep: 'air-keep-1', remember: true, key: solveKey },
   phase: { estimateMs: 4000, sliceMs: () => SLICE_MS, keep: 'air-phase-1', remember: true },
-  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-dress-1', key: spotKey, world },
+  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-dress-1', key: spotKey, world: worldOf },
 } } satisfies Plan;
 
 export function openAirJobs(takeFor: (universe: UniverseAsked) => Take) {

@@ -78,7 +78,6 @@ const LAW_SOURCES: Readonly<Record<string, string>> = {
   'storm-surge': 'waters face (wind-driven coastal surge)',
   'river-flood': 'waters face (runoff flood stage)',
   drought: 'waters face (low-water deficit)',
-  migration: 'minds face (moving animal groups)',
   milestone: 'peoples face (civilisation milestones and decline)',
   shock: 'peoples face (plague, famine, war-decline, recovery)',
   work: 'works face (orbital station and megastructure construction)',

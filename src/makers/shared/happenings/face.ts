@@ -16,7 +16,6 @@ import { falls } from './ground';
 import { changesAsHappenings, type ChangeEntry } from './laws/changes';
 import { crustLaws } from './laws/crust';
 import { compactFlares, geomagneticStorms, stellarFlareActivity, stellarFlares } from './laws/flares';
-import { mindMigrations } from './laws/migrations';
 import { peopleHappenings, workHappenings } from './laws/peoples';
 import { galaxyTransients, systemTransients } from './laws/transients';
 import { waterHappenings } from './laws/waters';
@@ -289,22 +288,6 @@ async function addWorldLaws(
       if (hard) return hard;
     } else {
       laws.push(...waterHappenings(worldAddress, moment, water.value));
-    }
-  }
-
-  if (universe.how.imagined > 0) {
-    const mindsFace = await take('minds');
-    if (!mindsFace.ok) {
-      const hard = noteMissing(missing, 'migration', mindsFace.error);
-      if (hard) return hard;
-    } else {
-      const minds = await mindsFace.value.of({ address: worldAddress, moment });
-      if (!minds.ok) {
-        const hard = noteMissing(missing, 'migration', minds.error);
-        if (hard) return hard;
-      } else {
-        laws.push(mindMigrations(worldAddress, moment, minds.value));
-      }
     }
   }
 

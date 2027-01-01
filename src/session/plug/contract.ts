@@ -20,7 +20,7 @@ import type { Answer, AnswerFault, FaceName, Faces, Take, UniverseAsked } from '
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;
-export type TakeFor = (universe: UniverseAsked, dated?: boolean) => Take;
+export type TakeFor = (universe: UniverseAsked) => Take;
 
 export interface Giving<F extends FaceName> {
   readonly from?: readonly FaceName[];
@@ -111,6 +111,7 @@ export interface JobPlug {
   readonly topics?: readonly string[];
   readonly eager?: readonly string[];
   readonly first?: string;
+  readonly resting?: { readonly job: string; readonly estimateMs: number; readonly sector: number };
   open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;
 }

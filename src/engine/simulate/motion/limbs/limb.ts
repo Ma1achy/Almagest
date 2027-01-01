@@ -1,4 +1,4 @@
-import { clamp, datan2, vAdd, vCross, vDot, vLen, vScale, vSub, type Vec3 } from '../../../makers/shared/motion/det';
+import { clamp, datan2, vAdd, vCross, vDot, vLen, vScale, vSub, type Vec3 } from '../../../../makers/shared/motion/det';
 import {
   AXIS_Y,
   IDENTITY_BASIS,
@@ -10,7 +10,7 @@ import {
   vecUnitScale,
   type Basis3,
   type MutableVec3,
-} from './spring';
+} from '../spring';
 
 interface LimbTurn {
   readonly axis: MutableVec3;

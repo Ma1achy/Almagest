@@ -8,9 +8,11 @@ import {
   buildInwardProfile,
   defaultStuffIdForSubject,
   microbesPerMlFromYield,
+  resolveStuff,
   subjectForStuff,
   subjectFromThingId,
   type InwardProfile,
+  type InwardStuff,
 } from './chemistry';
 import { childrenOf, explainInwardStep, resolveInwardAddress, stepAt, walkLadder } from './ladder';
 
@@ -66,6 +68,18 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
         return life;
       }
 
+      const watersFace = await take('waters');
+      const waters = watersFace.ok ? await watersFace.value.of(bodyAsked) : undefined;
+      const covered = (spot: Spot): boolean | undefined => {
+        const here = waters?.ok ? waters.value.at(spot) : undefined;
+        return here?.ok ? here.value.surfacePresent : undefined;
+      };
+      const liquidAt = (spot: Spot): string => {
+        const here = waters?.ok ? waters.value.at(spot) : undefined;
+        return `liquid ${here?.ok && here.value.surfacePresent && here.value.liquid ? here.value.liquid : 'water'}`;
+      };
+      const stuffOf = (id: string): Answer<InwardStuff> => id.startsWith('liquid ') ? resolveStuff(id, asked.address) : substances.value.stuff({ id });
+
       const thingSubject = thing ? subjectFromThingId(thing) : undefined;
       if (thingSubject === 'alien' && !(universe.how.imagined > 0)) {
         return failed({ kind: 'off', face: 'inward', giver: 'imagined' });
@@ -106,7 +120,7 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
           if (!mineralShares || !Object.keys(mineralShares).length) {
             mineralShares = sampledGround.value.minerals;
           }
-          if (!overrideSubject && sampledGround.value.wet >= 0.98) {
+          if (!overrideSubject && (covered(spot) ?? sampledGround.value.wet >= 0.98)) {
             groundSubject = 'water';
           }
           causes.push(`ground warmth ${temperatureK.toFixed(1)} K`);
@@ -125,7 +139,7 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
           }
         }
 
-        let stuffId = overrideSubject ? defaultStuffIdForSubject(overrideSubject) : (groundStuffId ?? defaultStuffIdForSubject(groundSubject));
+        let stuffId = (overrideSubject ?? groundSubject) === 'water' ? liquidAt(spot) : overrideSubject ? defaultStuffIdForSubject(overrideSubject) : groundSubject === 'ice' ? defaultStuffIdForSubject(groundSubject) : (groundStuffId ?? defaultStuffIdForSubject(groundSubject));
         if (overrideSubject === 'skin' && thing) {
           const bodiesFace = await take('bodies');
           if (bodiesFace.ok) {
@@ -154,10 +168,11 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
           }
         }
 
-        let stuffRes = substances.value.stuff({ id: stuffId });
+        let stuffRes = stuffOf(stuffId);
+        if (!stuffRes.ok && stuffId.startsWith('liquid ')) return stuffRes;
         if (!stuffRes.ok) {
           const fallbackId = defaultStuffIdForSubject(groundSubject);
-          stuffRes = substances.value.stuff({ id: fallbackId });
+          stuffRes = stuffOf(fallbackId);
           if (!stuffRes.ok) return stuffRes;
           stuffId = fallbackId;
         }
@@ -213,7 +228,7 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
 
           let subject: InwardSubject = thingSubject ?? 'rock';
           if (!thingSubject) {
-            if (groundAt.ok && groundAt.value.wet >= 0.98) subject = 'water';
+            if (covered(cleanSpot) ?? (groundAt.ok && groundAt.value.wet >= 0.98)) subject = 'water';
             else if (mineralAt?.ok && mineralAt.value.ices.totalShare > 0.5) subject = 'ice';
             else if (mineralAt?.ok && mineralAt.value.formation.weathering > 0.25 && mineralAt.value.soil.organicShare > 0.005) subject = 'soil';
             else subject = 'rock';
@@ -221,16 +236,17 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
           const topMineral = mineralShares
             ? Object.entries(mineralShares).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1])[0]?.[0]
             : undefined;
-          const wantedStuff = thingSubject
+          const wantedStuff = thingSubject && thingSubject !== 'water'
             ? defaultStuffIdForSubject(thingSubject)
-            : topMineral
+            : subject === 'water' ? liquidAt(cleanSpot) : topMineral && subject !== 'ice'
               ? stuffIdFromMineralKey(topMineral)
               : defaultStuffIdForSubject(subject);
-          let stuffRes = substances.value.stuff({ id: wantedStuff });
+          let stuffRes = stuffOf(wantedStuff);
           let stuffId = wantedStuff;
+          if (!stuffRes.ok && subject === 'water') return stuffRes;
           if (!stuffRes.ok) {
             stuffId = defaultStuffIdForSubject(subject);
-            stuffRes = substances.value.stuff({ id: stuffId });
+            stuffRes = stuffOf(stuffId);
             if (!stuffRes.ok) return stuffRes;
           }
           const spotProfile = buildInwardProfile({

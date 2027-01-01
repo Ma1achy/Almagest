@@ -409,7 +409,7 @@ export function reefWorld(host: WorldHost): OpenWorld {
     },
     get late() { return [...opening, ...readings.late]; },
     get faults() {
-      const list = [...faults, ...readings.faults.map(([address, fault]) => `${address} ${sayFault(fault)}`)];
+      const list = [...new Set([...faults, ...readings.faults.map(([address, fault]) => `${bodyKeyOf(address.split('#')[0]!) ?? address} reef ${sayFault(fault)}`)])];
       return missingSpot ? [...list, missingSpot] : list;
     },
   };

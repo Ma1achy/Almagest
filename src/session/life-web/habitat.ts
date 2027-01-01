@@ -7,7 +7,10 @@ import type { ConditionsFrom } from '../../makers/life/biospheres/habitat/condit
 import type { LifeWorld } from '../../makers/life/biospheres';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 
-export type DatedHabitat = ConditionsFrom & Pick<Minerals, 'burialReach'>;
+export type DatedHabitat = ConditionsFrom & Pick<Minerals, 'burialReach'> & {
+  // source: kinds/land/planet/land/ground/face.ts, all that the unchanged heights of a world hang on
+  readonly heightsOf?: string;
+};
 
 export async function habitatAt(take: Take, asked: PlaceAsked, worldFrom: (chemistry: AirSeaState) => LifeWorld): Promise<Answer<DatedHabitat>> {
   const ground = await atPlace(take, 'ground', asked);
@@ -18,7 +21,9 @@ export async function habitatAt(take: Take, asked: PlaceAsked, worldFrom: (chemi
   if (!water.ok) return water;
   const minerals = await atPlace(take, 'minerals', asked);
   if (!minerals.ok) return minerals;
-  const { yearAt } = climate.value, { heatAt, reliefAt } = ground.value;
+  const changes = await atPlace(take, 'changes', asked);
+  if (!changes.ok) return changes;
+  const { yearAt } = climate.value, { heatAt, reliefAt, land, radiusM } = ground.value;
   if (!yearAt) {
     return failed({ kind: 'part-not-in-yet', what: 'climate over a year for the life web' });
   }
@@ -30,6 +35,7 @@ export async function habitatAt(take: Take, asked: PlaceAsked, worldFrom: (chemi
   }
   return succeeded({
     world: worldFrom(minerals.value.profile.airSea),
+    ...land && changes.value.tileDates?.length === 0 && { heightsOf: JSON.stringify([asked.address, land, radiusM]) },
     ...minerals.value.burialReach && { burialReach: minerals.value.burialReach },
     yearAt: (dir, heightM, cellM) => yearAt({ direction: [...dir], heightM, cellM }),
     heightAt: (dir, cellM) => reliefAt({ direction: [...dir], cellM }),

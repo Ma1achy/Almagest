@@ -17,7 +17,7 @@ const opened = (seed, change) => {
   if (!how.ok) throw Error(how.error.why);
   return { camera: defaultCamera(), debug: {}, obs: { universeSeed: Number(seed), ...how.value } };
 };
-const shots = ['petrova-arc', 'settlement-camp', 'merger-tails', 'portrait-spiral'].map(shotNamed);
+const shots = ['petrova-arc', 'bone-town', 'merger-tails', 'portrait-spiral'].map(shotNamed);
 
 it.each(shots)('goes to $name only in a page opened with its settings', async shot => {
   const { seed, change } = shotStart(shot), steer = { halt: vi.fn() };

@@ -74,7 +74,7 @@ it('keeps one copy of a river map that exceeds the per-hand allowance', () => {
   const river = surface('water-meander-air');
   // source: channels/scenes meander and region.ts allocate eight planes before cover and the height pyramid.
   expect(8 * 2048 ** 2 * Float32Array.BYTES_PER_ELEMENT).toBeGreaterThan(memoryBytes(false) / 3);
-  const plans: JobPlan<PageJob>[] = [planetPlan.jobs.form, planetPlan.jobs.deep, planetPlan.jobs.ground, planetPlan.jobs.marks];
+  const plans: JobPlan<PageJob>[] = [planetPlan.jobs.form, planetPlan.jobs.deep, planetPlan.jobs.patch, planetPlan.jobs.relief];
   const keys = plans.map(plan => plan.alone?.({ ...river, ...tile }));
   for (const plan of plans) expect(plan.openingMs?.({ ...river, ...tile })).toBeGreaterThan(plan.estimateMs / 2);
   expect(keys[0]).toBeTruthy();

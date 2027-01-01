@@ -2,6 +2,7 @@ import { openVisit } from '../../search/distance/galaxy';
 import { existingWork, hasWorkers, work } from '../../engine/run/jobs';
 import { inNameOf } from '../../engine/run/jobs/priority';
 import { attemptAsync, failed, succeeded } from '../../core/result';
+import { heard } from '../../core/workers/spawn';
 import type { Globe } from '../../makers/land/planet-sites/living/globe';
 import { globeOf, held, hold, mapNote } from '../../makers/land/planet-sites/living/ground/relief';
 import { keyOf } from '../../makers/land/planet-sites/living/globe';
@@ -99,4 +100,11 @@ async function openWorld(universe: UniverseAsked, asked: PlaceAsked) {
   if (!crust.ok || !crust.value.surface?.planet || crust.value.surface.planet.giant) return;
   const { planet, radiusM } = crust.value.surface;
   await Promise.all([atPlace(take, 'climate', asked), globeSoon(planet, radiusM, asked.address)]);
+  const jobs = existingWork();
+  if (jobs && planet.pressure > 0) {
+    const [{ rainSoon }, { readySky }] = await Promise.all([import('../world-fields/weather/rain-job'), import('../../kinds/land/weather/sky/ahead')]);
+    const { address } = asked, ticks = String(asked.moment);
+    heard(rainSoon(jobs, { universe, address, ticks }), 'The rain of ' + address);
+    readySky(jobs, { ...universe, address, ticks, revision: 0 }, 'nearby');
+  }
 }

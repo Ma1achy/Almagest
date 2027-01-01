@@ -17,6 +17,8 @@ import { body, recordedDesign as design } from './bodies';
 import { wear, type Plate, type Rest, type Wear } from './cover';
 import { Scene, UNIT, cross, dot, mad, sub, unit, type Affine, type Hold, type Vector3 } from './kit';
 import { type Stance, strike } from './stance';
+import { dressShape } from '../../creatures/skin/dress';
+import type { Shape } from '../../creatures/skin/lines';
 import { CLIPS, FPS } from './records/clips';
 import { CLIPS as VESPER_CLIPS } from './records/vesper/clips';
 import { vary, type Who } from './records/vesper/vary';
@@ -31,6 +33,7 @@ export interface Being {
   cast?: InCast;
   bred?: Bred;
   aloft?: Aloft;
+  grown?: Shape;
   swims?: Swims;
   /* source: cloud/earth-animals */ sea?: OfSea;
   /* source: cloud/earth-cousins */ cousin?: Cousin;
@@ -119,6 +122,7 @@ function under(h: Readonly<Record<string, number>>, L: Limb[]): (x: number, y: n
 }
 export function dressed(b: Being, f: Fine): Dressed {
   const key = JSON.stringify([b, f]), had = kept.get(key); if (had) return had;
+  if (b.grown) { const { scene } = dressShape(b.grown, f), made = { scene, plates: [], clip: new Uint32Array(0), frames: 0, bones: 1 }; kept.clear(); kept.set(key, made); return made; }
   if (b.beast) { const made = dressedBeast(b.beast, f); kept.clear(); kept.set(key, made); return made; }
   if (b.cast) { const made = dressedCast(b.cast, f); kept.clear(); kept.set(key, made); return made; }
   if (b.aloft) { const g = aloftOn(b.aloft, f.cell); let made: Dressed; if (g.film) made = filmOfCast(g.scene, g.film); else { for (const m of g.scene.mesh) for (let i = 0; i < m.nv; i++) m.hold.push(0, 1, 0, 0, 0, 0, 0, 0); made = { scene: g.scene, plates: [], clip: new Uint32Array(0), frames: 0, bones: 1 }; } kept.clear(); kept.set(key, made); return made; }

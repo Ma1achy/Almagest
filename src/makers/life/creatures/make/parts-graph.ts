@@ -123,6 +123,11 @@ export function buildPartsGraph(
         const woundLenFactor = wound ? 1 - 0.55 * wound.severityShare : 1;
         const woundStiffFactor = wound ? 1 - 0.6 * wound.severityShare * (1 - 0.5 * wound.healedShare) : 1;
 
+        const limitsAt = (piece: number) => {
+          const [least, most] = part.segments[Math.min(piece, part.segments.length - 1)]!.limitsRad ?? [part.limitsMinRad, part.limitsMaxRad];
+          const [min, max] = side < 0 ? [[-most[0], least[1], -most[2]] as const, [-least[0], most[1], -least[2]] as const] : [least, most];
+          return { limitsMinRad: scale3(min, woundStiffFactor), limitsMaxRad: scale3(max, woundStiffFactor) };
+        };
         let roleLenScale = heightScale * sprout * woundLenFactor;
         let roleRadScale = heightScale * Math.sqrt(sprout);
         if (part.role === 'leg') {
@@ -165,8 +170,7 @@ export function buildPartsGraph(
             restDir: dir0,
             lengthM: Math.max(0.002, firstSeg.lengthM * roleLenScale),
             radiusM: Math.max(0.0012, firstSeg.radiusM * roleRadScale),
-            limitsMinRad: scale3(part.limitsMinRad, woundStiffFactor),
-            limitsMaxRad: scale3(part.limitsMaxRad, woundStiffFactor),
+            ...limitsAt(0),
             cause: `${part.role} proximal joint (${norm.id})`,
             massAccKg: 0,
           });
@@ -216,8 +220,7 @@ export function buildPartsGraph(
             restDir: dir,
             lengthM: isLast ? Math.max(0.002, segRadM) : segLenM,
             radiusM: segRadM * 0.84,
-            limitsMinRad: scale3(part.limitsMinRad, woundStiffFactor),
-            limitsMaxRad: scale3(part.limitsMaxRad, woundStiffFactor),
+            ...limitsAt(si + 1),
             ...(footOrgan ? { foot: footOrgan } : {}),
             cause: `${part.role} segment ${si + 1} (${wound ? 'healed scar' : 'grown'})`,
             massAccKg: 0,

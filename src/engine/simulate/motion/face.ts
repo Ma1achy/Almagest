@@ -7,6 +7,7 @@ import type { Motion, MotionOnGround } from '../../../makers/shared/motion/gives
 import { compileBody } from '../../../makers/shared/motion/record';
 import type { MotionWay } from '../../../makers/shared/motion/way';
 import type { Answer, Face, Take, UniverseAsked } from '../../../universe/address/faces';
+import { placeParts } from '../../../universe/address/place-key';
 import { atPlace } from '../../run/fields/addressed';
 import { airDensityAtKgM3 } from '../creatures/habitat';
 import { contactGround } from './contact-ground';
@@ -17,6 +18,7 @@ export function openMotion(take: Take, { seed }: UniverseAsked): Face<Motion> {
       atPlace(take, 'bodies', asked), atPlace(take, 'ground', asked), atPlace(take, 'contact', asked),
       atPlace(take, 'planet', asked), atPlace(take, 'weather', asked), atPlace(take, 'minds', asked),
     ]);
+    const herds = minds.ok && minds.value.herds && tileOf(asked.address) ? await minds.value.herds() : undefined;
     if (!bodies.ok) return bodies;
     if (!ground.ok) return ground;
     if (!contact.ok) return contact;
@@ -52,10 +54,15 @@ export function openMotion(take: Take, { seed }: UniverseAsked): Face<Motion> {
     };
     const posed = (id: string): Answer<MotionOnGround> => {
       if (!minds.ok) return minds;
-      const move = minds.value.movement?.(id);
+      const move = herds?.ok ? herds.value.movement(id) : herds;
       if (!move) return failed({ kind: 'part-not-in-yet', what: 'daily routes for live herds' });
       return move.ok ? at(move.value.individual, move.value.way) : move;
     };
     return succeeded({ of: posed, at, posed });
   } };
+}
+
+function tileOf(address: string) {
+  const parts = placeParts(address);
+  return parts.ok ? parts.value.ground : undefined;
 }

@@ -31,21 +31,25 @@ import turtle from '../../fauna/cast/records/reptiles/green-turtle.body?raw';
 import streamer from '../../fauna/cast/records/reptiles/streamer.body?raw';
 import tortoise from '../../fauna/cast/records/reptiles/tortoise.body?raw';
 import newt from '../../fauna/cast/records/reptiles/tripod-newt.body?raw';
+import hoofed from '../../fauna/cast/records/body/hoofed.body?raw';
+import { fleshOf, type JointOf } from './flesh';
+import { limitsOver, rangedLeg } from './limits';
 import { readBones, type TextBody, type TextBone } from './bones';
 import type { BaseBodyDesign, BasePartSpec, BaseSegmentSpec } from '../growth/bases';
 import { GILLS, LUNGS, type Breath, type Habits } from '../media';
 import type { CoatWord, FootOrgan, SpeciesRecord, Vec3 } from '../growth/types';
 
 type Role = BasePartSpec['role'];
-interface Cast { readonly text: string; readonly metres?: number; readonly coat: CoatWord; readonly rgb: Vec3; readonly eats?: SpeciesRecord['trophic']; readonly invented?: true; readonly limbs?: Readonly<Record<string, Role>>; readonly webbed?: true; readonly chord?: number; readonly habits?: Habits }
+export interface Cast { readonly text: string; readonly metres?: number; readonly coat: CoatWord; readonly rgb: Vec3; readonly eats?: SpeciesRecord['trophic']; readonly invented?: true; readonly limbs?: Readonly<Record<string, Role>>; readonly webbed?: true; readonly chord?: number; readonly habits?: Habits; readonly longHairM?: Readonly<Record<string, number>> }
 const MM = 0.001;
 // source: Tattersall and Ultsch 2008, Biol. Rev. 83:119: at rest a frog of this kind takes about a third of its oxygen through the skin, all of it when it winters under water
 const FROG: Breath = { lungs: 0.65, gills: 0, skin: 0.35 }, NEWT: Breath = { lungs: 0.2, gills: 0.5, skin: 0.3 };
 const MADE_BY_PATH = { a1x: 'tail', a2x: 'leg', a3x: 'leg', a4x: 'leg' } as const;
 
 export const CASTS: Readonly<Record<string, Cast>> = {
-  horse: { text: horse, coat: 'fur', rgb: [0.34, 0.23, 0.15] },
-  wolf: { text: wolf, coat: 'fur', rgb: [0.41, 0.37, 0.32], eats: 'carnivore' },
+  // source: ESTIMATE from photographs of wild horses in summer: a tail to the hock, an upright mane and a short coat
+  horse: { text: horse, coat: 'fur', rgb: [0.34, 0.23, 0.15], longHairM: { tail: 0.6, mane: 0.14, body: 0.012 } },
+  wolf: { text: wolf, coat: 'fur', rgb: [0.41, 0.37, 0.32], eats: 'carnivore', longHairM: { tail: 0.07, body: 0.035 } },
   person: { text: person, coat: 'skin', rgb: [0.54, 0.39, 0.29], eats: 'omnivore', limbs: { arma: 'arm' } },
   lizard: { text: lizard, coat: 'scale', rgb: [0.32, 0.38, 0.21], eats: 'carnivore' },
   'six-legs': { text: sixLegs, coat: 'chitin', rgb: [0.24, 0.18, 0.12], invented: true },
@@ -116,7 +120,7 @@ function linesOf(bones: readonly TextBone[], roles: readonly Role[]): Line[] {
 }
 
 const stepOf = (l: Line): number => Math.ceil(l.at.length / MOST_PIECES);
-const DEG = 180 / Math.PI, RAD = Math.PI / 180;
+const DEG = 180 / Math.PI;
 function pieceOf(bones: readonly TextBone[], from: number, to: number, acrossM: number): BaseSegmentSpec {
   const a = bones[from]!.fromM, b = bones[to]!.toM, long = Math.max(apart(a, b), 1e-9), mean = bones.slice(from, to + 1);
   return { lengthM: long, pitchDeg: Math.asin((b[2] - a[2]) / long) * DEG, yawDeg: Math.atan2(b[1] - a[1], b[0] - a[0]) * DEG, radiusM: mean.reduce((sum, x) => sum + x.radiusM, 0) / mean.length, ...acrossM > 0 && { acrossM } };
@@ -136,29 +140,42 @@ function partsOf(cast: Cast, body: TextBody): BasePartSpec[] {
     const toesOf = (i: number) => lines.filter(l => l.role === 'digit' && line.at.includes(i) && bones[l.at[0]!]!.up === i), digits = line.at.flatMap(toesOf).map(l => bones[l.at[0]!]!);
     const sisters = line.role === 'digit' ? lines.filter(l => l.role === 'digit' && bones[l.at[0]!]!.up === first.up).map(l => bones[l.at.at(-1)!]!.toM) : [];
     const spreadM = Math.max(0, ...sisters.flatMap(a => sisters.map(b => apart(a, b)))), webM = !cast.webbed ? 0 : line.role === 'digit' ? spreadM / 2 / sisters.length : line.role === 'leg' && !digits.length ? last.radiusM * 5 : 0;
-    const half = line.at.reduce((sum, i) => sum + bones[i]!.lengthM, 0), segments: BaseSegmentSpec[] = [];
+    const half = line.at.reduce((sum, i) => sum + bones[i]!.lengthM, 0), segments: BaseSegmentSpec[] = [], own = line.at.map(i => bones[i]!), limbed = line.role === 'leg' ? rangedLeg(own) : own;
     for (let k = 0; k < line.at.length; k += step) {
       const from = line.at[k]!, to = line.at[Math.min(k + step, line.at.length) - 1]!, flat = line.role === 'fin' || line.role === 'tail' ? bones[to]!.acrossM : 0;
-      segments.push(pieceOf(bones, from, to, line.role === 'wing' ? half * (cast.chord ?? 0.25) : line.role === 'digit' || to === line.at.at(-1) ? Math.max(webM, flat) : flat));
+      segments.push({ ...pieceOf(bones, from, to, line.role === 'wing' ? half * (cast.chord ?? 0.25) : line.role === 'digit' || to === line.at.at(-1) ? Math.max(webM, flat) : flat), limitsRad: limitsOver(limbed.slice(k, k + step), limbed[k - 1]) });
     }
+    const [limitsMinRad, limitsMaxRad] = segments[0]!.limitsRad!;
     const bearer = up && lines.indexOf(up.line), piece = up ? Math.floor(up.k / stepOf(up.line)) : 0, attachShare = up ? piece / Math.ceil(up.line.at.length / stepOf(up.line)) : 0;
     const anchor = up ? bones[up.line.at[piece * stepOf(up.line)]!]!.fromM : first.fromM, bears = line.role === 'leg';
     return {
       id: idOf(n), role: line.role, parentPartId: bearer === undefined ? null : idOf(bearer), attachShare,
       forwardOffsetM: first.fromM[0] - anchor[0], sideOffsetM: first.fromM[1] - anchor[1], upOffsetM: first.fromM[2] - anchor[2],
       mirrorPair: first.paired, pairIndex: bears ? pairs++ : 0, ringCount: 1, sproutAgeShare: line.role === 'horn' ? 0.22 : 0, segments,
-      limitsMinRad: [first.minDeg[0] * RAD, first.minDeg[1] * RAD, first.minDeg[2] * RAD], limitsMaxRad: [first.maxDeg[0] * RAD, first.maxDeg[1] * RAD, first.maxDeg[2] * RAD], ...bears && { footKind: footOf(body, digits, last) },
+      limitsMinRad, limitsMaxRad, ...bears && { footKind: footOf(body, digits, last) },
     };
   });
 }
 
+function jointsOf(bones: readonly TextBone[], roles: readonly Role[]): JointOf {
+  const lines = linesOf(bones, roles), placed = new Map(lines.flatMap((line, n) => line.at.map((i, k) => [i, { line, n, k }] as const)));
+  return (i, side) => {
+    const { line, n, k } = placed.get(i)!, step = stepOf(line), piece = Math.floor(k / step), first = bones[line.at[0]!]!, start = bones[line.at[piece * step]!]!;
+    const joint = piece === 0 && first.up < 0 ? 'root' : `${first.id}_${n}${first.paired ? side < 0 ? '_r' : '_l' : ''}_${piece}`;
+    return { joint, fromM: start.fromM };
+  };
+}
+
 const DENSITY = 1000, EYE_SHARE = 0.015;
-function designOf(id: string, cast: Cast): BaseBodyDesign {
+export function designOf(id: string, cast: Cast): BaseBodyDesign {
   const body = readBones(cast.text, cast.metres ?? 1), { bones } = body, parts = partsOf(cast, body), ends = bones.flatMap(b => [b.fromM, b.toM]), over = (axis: 0 | 1 | 2) => [Math.min(...ends.map(p => p[axis])), Math.max(...ends.map(p => p[axis]))] as const;
   const [back, fore] = over(0), [low, high] = over(2), wide = over(1)[1], thick = Math.max(...bones.map(b => b.radiusM));
   const volumeKg = DENSITY * bones.reduce((sum, b) => sum + Math.PI * b.radiusM ** 2 * b.lengthM * (b.paired ? 2 : 1), 0);
   const eats = cast.eats ?? 'herbivore', heightM = high - low + thick, bodyRgb = cast.rgb;
+  let flesh: BaseBodyDesign['flesh'];
   return {
+    // source: OURS, a world looks through all the cast bodies for the nearest of its kinds and wears one or two of them
+    get flesh() { return flesh ??= fleshOf(cast.text, { hoofed }, cast.metres ?? 1, bones, jointsOf(bones, bones.map((_, i) => roleOf(bones, i, cast.limbs ?? {}))), cast.longHairM); },
     id, sourceKind: 'cast-body', kind: 'animal', trophic: eats, playerVisible: true, imagined: cast.invented ?? false,
     referenceMassKg: body.saysKg ?? volumeKg, referenceHeightM: heightM, referenceLengthM: fore - back, canopyRadiusM: Math.max(fore - back, 2 * wide) / 2, densityKgM3: DENSITY, rootPosM: bones[0]!.fromM, parts,
     coatWord: cast.coat, patternWord: eats === 'carnivore' ? 'mottled' : 'countershaded', primaryRgb: bodyRgb, secondaryRgb: [bodyRgb[0] * 1.28, bodyRgb[1] * 1.24, bodyRgb[2] * 1.2], bioluminescenceWPerSr: 0,
@@ -166,4 +183,5 @@ function designOf(id: string, cast: Cast): BaseBodyDesign {
     coatRoughness: 0.62, ...cast.habits && { habits: cast.habits },
   };
 }
-export const castBodies = (): BaseBodyDesign[] => Object.entries(CASTS).map(([id, cast]) => designOf(id, cast));
+let cast: readonly BaseBodyDesign[] | undefined;
+export const castBodies = (): readonly BaseBodyDesign[] => cast ??= Object.entries(CASTS).map(([id, one]) => designOf(id, one));

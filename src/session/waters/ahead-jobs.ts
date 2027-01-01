@@ -41,10 +41,10 @@ async function tracksHere(take: Take, asked: PlaceAsked): Promise<Answer<readonl
   return weather.ok ? swellTracks(weather.value, asked.moment) : weather;
 }
 
-export const waterJobs = (takeFor: (universe: UniverseAsked, dated: boolean) => Take) => ({ ...plan, jobs: {
-  wet: { ...plan.jobs.wet, run: (ask: WetAsk) => wetHere(takeFor(ask.sea.universe, true), ask) },
+export const waterJobs = (takeFor: (universe: UniverseAsked) => Take) => ({ ...plan, jobs: {
+  wet: { ...plan.jobs.wet, run: (ask: WetAsk) => wetHere(takeFor(ask.sea.universe), ask) },
   tracks: { ...plan.jobs.tracks,
-  run: ({ universe, address, ticks }: SwellAsk) => tracksHere(takeFor(universe, true), { address, moment: BigInt(ticks) }),
+  run: ({ universe, address, ticks }: SwellAsk) => tracksHere(takeFor(universe), { address, moment: BigInt(ticks) }),
 } } });
 
 export async function tracksSoon(universe: UniverseAsked, { address, moment }: PlaceAsked): Promise<Answer<readonly StormSwellTrack[]> | undefined> {

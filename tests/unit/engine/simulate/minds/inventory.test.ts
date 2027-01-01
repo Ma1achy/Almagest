@@ -4,7 +4,7 @@ import { openMinds } from '../../../../../src/engine/simulate/minds/face';
 import { readInventory } from '../../../../../src/engine/simulate/minds/inventory-verb';
 import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gives';
 import type { Life } from '../../../../../src/makers/life/biospheres/gives';
-import type { AnimalPopulation } from '../../../../../src/makers/life/minds/inventory';
+import { animalInventory, memberAddress, type AnimalPopulation } from '../../../../../src/makers/life/minds/inventory';
 import type { VerbAsk } from '../../../../../src/session/plug/contract';
 import type { Face, PlaceAsked, Spot, Take } from '../../../../../src/universe/address/faces';
 import { standIns } from '../../../names/stand-in';
@@ -37,7 +37,7 @@ function faces(rows = [population]) {
   const take: Take = standIns({
     ground: groundFace,
     life: lifeFace,
-    minds: { of: (asked: PlaceAsked) => openMinds(take).of(asked) },
+    minds: { of: (asked: PlaceAsked) => openMinds(take, { seed: 1, how: {} as never }).of(asked) },
   }, face => {
     expect(face).toBe('minds');
     return { kind: 'not-in-yet', face, asker: 'test' };
@@ -48,7 +48,7 @@ function faces(rows = [population]) {
 it('addresses every member once from a census independent of the requested picture scale', async () => {
   const { take, takes } = faces();
   for (const moment of [0n, YEAR_STEPS, 0n]) {
-    const minds = await openMinds(take).of({ address, moment });
+    const minds = await openMinds(take, { seed: 1, how: {} as never }).of({ address, moment });
     if (!minds.ok || !minds.value.inventory) expect.fail('Expected an inventory from the minds face.');
     const wide = await minds.value.inventory(spot);
     const near = await minds.value.inventory({ ...spot, cellM: 0.1 });
@@ -75,7 +75,20 @@ it('addresses every member once from a census independent of the requested pictu
 
 it('reports a census with more groups than animals', async () => {
   const { take } = faces([{ ...population, count: 3, groupCount: 4 }]);
-  const minds = await openMinds(take).of({ address, moment: 0n });
+  const minds = await openMinds(take, { seed: 1, how: {} as never }).of({ address, moment: 0n });
   if (!minds.ok || !minds.value.inventory) expect.fail('Expected an inventory from the minds face.');
   expect(await minds.value.inventory(spot)).toMatchObject({ ok: false, error: { kind: 'outside-law', law: 'animal census groups' } });
+});
+
+it('counts a tile of more groups than could be listed, and names a member without listing them', () => {
+  const place = placeParts(address), tile = { face: 0, level: 13, i: 1, j: 2 };
+  if (!place.ok) expect.fail(address);
+  const many = { ...population, count: 4e9, groupCount: 2e9 }, census = animalInventory(place.value, tile, spot, { moment: 0n, areaM2: 1e6, populations: [many] });
+  if (!census.ok) expect.fail(JSON.stringify(census.error));
+  expect(census.value.count).toBe(4e9);
+  const few = animalInventory(place.value, tile, spot, { moment: 0n, areaM2: 1e6, populations: [population] });
+  if (!few.ok) expect.fail(JSON.stringify(few.error));
+  const { address: of, groups } = few.value;
+  expect(groups.map(({ memberAddress: member }, n) => member(1) === memberAddress(of, population, n, 1))).toEqual([true, true, true]);
+  expect(groups.reduce((sum, { count }) => sum + count, 0)).toBe(few.value.count);
 });

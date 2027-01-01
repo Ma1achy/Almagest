@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { succeeded, type Result } from '../../../../core/result';
 import type { WeatherError } from '../faults';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
@@ -13,8 +14,24 @@ const SPREAD = 0.6180339887498949;
 
 type WeatherAt = typeof weatherAt;
 interface BandRain { readonly due: number; readonly fell: number }
-interface Shares { readonly climate: ClimateMean; readonly bands: (BandRain | undefined)[]; readonly storms: (readonly StormRecord[] | undefined)[] }
+export interface RainTable { readonly of: string; readonly bands: readonly BandRain[] }
+interface Shares { readonly climate: ClimateMean; bands: (BandRain | undefined)[]; isWhole?: true; readonly storms: (readonly StormRecord[] | undefined)[] }
 const kept = new WeakMap<WeatherWorld['sky'], Shares>();
+// source: world-fields/weather/rain-job.ts tells the table of a world; near.ts keeps four worlds a hand
+const tables = new BoundedMap<string, RainTable>(4), names = new WeakMap<WeatherWorld['sky'], string>();
+export const takeRain = (table: RainTable): void => { tables.set(table.of, table); };
+/** Says of which world this sky is, so that a table made elsewhere is known for its own. */
+export const nameRain = (sky: WeatherWorld['sky'], of: string): void => { names.set(sky, of); };
+
+function sharesOf({ sky }: WeatherWorld, climate: ClimateMean): Shares {
+  let shares = kept.get(sky);
+  if (shares?.climate !== climate) kept.set(sky, shares = { climate, bands: [], storms: [] });
+  if (!shares.isWhole) {
+    const of = names.get(sky), table = of === undefined ? undefined : tables.get(of);
+    if (table) { shares.bands = [...table.bands]; shares.isWhole = true; }
+  }
+  return shares;
+}
 
 const momentOf = (world: WeatherWorld, k: number) =>
   steps(world.sky.yearS * (k + 0.5) / MOMENTS + Math.abs(world.sky.spinS) * (k * SPREAD % 1));
@@ -47,6 +64,17 @@ function bandRain(world: WeatherWorld, shares: Shares, band: number, weather: We
   return succeeded(rain);
 }
 
+export function* rainSteps(world: WeatherWorld, climate: ClimateMean, weather: WeatherAt): Generator<void, Result<readonly BandRain[], WeatherError>> {
+  const shares = sharesOf(world, climate), bands: BandRain[] = [];
+  for (let band = 0; band < BANDS; band++) {
+    const rain = bandRain(world, shares, band, weather);
+    if (!rain.ok) return rain;
+    bands.push(rain.value);
+    yield;
+  }
+  return succeeded(bands);
+}
+
 // source: OURS, rain comes in few hours, so a band is judged together with half of each neighbour: the share is the inverse of a mean, and a mean of few samples makes it too great
 function bandExcess(world: WeatherWorld, shares: Shares, band: number, weather: WeatherAt): Result<number, WeatherError> {
   let due = 0, fell = 0;
@@ -60,8 +88,7 @@ function bandExcess(world: WeatherWorld, shares: Shares, band: number, weather: 
 }
 
 export function rainShareAt(world: WeatherWorld, climate: ClimateMean, sinLat: number, weather: WeatherAt): Result<number, WeatherError> {
-  let shares = kept.get(world.sky);
-  if (shares?.climate !== climate) kept.set(world.sky, shares = { climate, bands: [], storms: [] });
+  const shares = sharesOf(world, climate);
   const at = Math.min(BANDS - 1, Math.max(0, (sinLat + 1) * BANDS / 2 - 0.5));
   const low = Math.min(BANDS - 2, Math.floor(at));
   const left = bandExcess(world, shares, low, weather);

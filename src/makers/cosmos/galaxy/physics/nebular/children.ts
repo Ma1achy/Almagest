@@ -2,7 +2,7 @@ import { failed, succeeded, unhandled } from '../../../../../core/result';
 import type { Answer } from '../../../../../universe/address/faces';
 import type { StarPlace } from '../../../../../universe/address';
 import { placeKey } from '../../../../../universe/address/place-key';
-import { censusAt, nebulaeAt } from '../../laws/nebulae';
+import { censusAt, eachNebula, type Bright } from '../../laws/nebulae';
 import type { NebulaChildKind, NebulaChildRecord } from '../../laws/types';
 import { reading } from '../reading';
 import type { Family } from './families';
@@ -29,13 +29,13 @@ export function nebulaPosition(family: Family, kind: NebulaChildKind, positionKp
 }
 
 export type Born = Map<string, { readonly family: Family; readonly atKpc: NebulaChildRecord['positionKpc'] }>;
-export function childrenOf(galaxy: string, parts: readonly Family[], born?: Born): Answer<NebulaNear[]> {
+export function childrenOf(galaxy: string, parts: readonly Family[], born?: Born, brightOf?: ReadonlyMap<Family, Bright>): Answer<NebulaNear[]> {
   const children: NebulaNear[] = [];
   for (const family of parts) {
     const { laws, moment, part } = family;
-    const census = reading(censusAt(laws, moment));
+    const bright = brightOf?.get(family), census = bright ? succeeded(bright.census) : reading(censusAt(laws, moment));
     if (!census.ok) return census;
-    const regions = reading(nebulaeAt(laws, moment, ['hii-region', 'wind-bubble', 'supernova-remnant', 'dark-cloud', 'planetary-nebula']));
+    const regions = reading(eachNebula(laws, moment, bright ? ['hii-region', 'planetary-nebula'] : ['hii-region', 'wind-bubble', 'supernova-remnant', 'dark-cloud', 'planetary-nebula'], bright));
     if (!regions.ok) return regions;
     let front = 0, cloud = 0;
     for (const child of regions.value) {

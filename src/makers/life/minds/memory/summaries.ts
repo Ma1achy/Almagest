@@ -38,7 +38,7 @@ export interface MindRegionReader {
 }
 
 export function buildFarSummary(region: MindRegionReader, time: Moment): RegionFarSummary {
-  const { grid, climate, ground, seed: regionSeed } = region.world;
+  const { grid, climate, ground } = region.world;
   const day = grid.dayOf(time);
   const year = grid.yearOfDay(day);
   const book = region.yearBook(year);
@@ -65,7 +65,7 @@ export function buildFarSummary(region: MindRegionReader, time: Moment): RegionF
       for (let s = 0; s < slotsInGroup(pop, g); s++) {
         const { alive } = region.isSlotAliveAt(rec, g, s, time);
         if (!alive) continue;
-        const act = memberActivityAt(regionSeed, plan, s, time).activity;
+        const act = memberActivityAt(plan, s, time).activity;
         groupDoing[act]++;
         speciesDoing[act]++;
         totalDoing[act]++;

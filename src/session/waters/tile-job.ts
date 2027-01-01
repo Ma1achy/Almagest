@@ -16,7 +16,7 @@ const makeLace = () => seaCore.ask(core => lacePyramid(core).data);
 
 export function waterJobs(takeFor: TakeFor): JobSource {
   async function open({ universe, address, ticks, lit }: WaterAsk) {
-    const take = takeFor(universe, true), asked = { address, moment: BigInt(ticks) };
+    const take = takeFor(universe), asked = { address, moment: BigInt(ticks) };
     const water = await atPlace(take, 'waters', asked);
     if (!water.ok) return water;
     const light = lit ? await openWaterLight(take, asked) : succeeded(undefined);

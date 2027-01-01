@@ -9,10 +9,10 @@ export default {
     { names: ['forest', 'forests'], read: async ask => (await import('./find')).findForest(ask) },
   ],
   gives: { life: {
-    from: ['ages', 'changes', 'ground', 'climate', 'waters', 'minerals'],
+    from: ['ages', 'changes', 'world-land', 'ground', 'climate', 'waters', 'minerals'],
     open: async (take, universe) => (await import('./face')).openLife(take, universe),
   }, crowds: {
-    from: ['ages', 'changes', 'ground', 'life'],
+    from: ['ages', 'changes', 'world-land', 'ground', 'life'],
     open: async (take, universe) => (await import('./crowds')).openCrowds(take, universe),
   } },
   changes: { taken: { of: 'body', name: 'Taken away', unit: 'one thing ID' }, extinct: { of: 'body', name: 'Removed species', unit: 'species ID' } },

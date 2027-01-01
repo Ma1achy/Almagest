@@ -37,8 +37,8 @@ const made = { rock: rockHere, high: highHere };
 type Kind = keyof typeof made;
 type Read<K extends Kind> = ReturnType<(typeof made)[K]>;
 
-export function spotJobs(takeFor: (universe: UniverseAsked, dated: boolean) => Take) {
-  const run = <K extends Kind>(kind: K) => ({ universe, address, ticks, spot }: SpotAsk) => made[kind](takeFor(universe, true), { address, moment: BigInt(ticks) }, spot);
+export function spotJobs(takeFor: (universe: UniverseAsked) => Take) {
+  const run = <K extends Kind>(kind: K) => ({ universe, address, ticks, spot }: SpotAsk) => made[kind](takeFor(universe), { address, moment: BigInt(ticks) }, spot);
   return { ...plan, jobs: { rock: { ...plan.jobs.rock, run: run('rock') }, high: { ...plan.jobs.high, run: run('high') } } };
 }
 

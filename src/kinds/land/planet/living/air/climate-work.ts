@@ -1,8 +1,7 @@
 import { dearSteps } from '../../../../../core/tape/dear';
 import { atOnce } from '../../../../../makers/cosmos/galaxy/slices';
-import { planetPlan, type LifeAsk, type WeatherAsk } from '../../requests';
+import { planetPlan, type LifeAsk } from '../../requests';
 import { globeSteps, keyOf } from '../../../../../makers/land/planet-sites/living/globe';
-import { weatherMap } from './weather';
 import { shoreOf } from '../../land/page/shore';
 import { seaCore } from '../../../../../makers/land/sea/core';
 
@@ -15,5 +14,4 @@ await seaCore.soon();
 export const climateJobs = {
   shore: { ...planetPlan.jobs.shore, run: shoreOf },
   globe: { ...planetPlan.jobs.globe, steps: climate, run: (job: LifeAsk) => atOnce(climate(job)) },
-  weather: { ...planetPlan.jobs.weather, run: ({ planet, fields }: WeatherAsk) => ({ weather: weatherMap(planet, fields) }) },
 };

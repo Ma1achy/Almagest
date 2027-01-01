@@ -9,8 +9,13 @@ import { GROUND_SIDE } from '../debug-picture/surface/sphere';
 import { BOUNDS_WORDS } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
 
+// source: OURS, a reading works out its tides, sounds and words when they are asked for, and sending or weighing a tile would ask for them all
+const DRAWN = ['surfacePresent', 'bodyKind', 'depthM', 'surfaceLevelM', 'stillLevelM', 'bedHeightM', 'figureRiseM', 'levelUp', 'flowSpeedMS', 'liquidRecord', 'iceCoverShare', 'iceThicknessM', 'ice', 'wave', 'column'] as const satisfies readonly (keyof WaterReading)[];
+export type DrawnWater = Pick<WaterReading, typeof DRAWN[number]>;
+const drawnOf = (water: WaterReading) => Object.fromEntries(DRAWN.flatMap(name => water[name] === undefined ? [] : [[name, water[name]]])) as unknown as DrawnWater;
+
 export interface WaterCorner {
-  readonly reading: WaterReading;
+  readonly reading: DrawnWater;
   readonly clearanceM: number;
   readonly light?: WaterLight;
 }
@@ -47,7 +52,7 @@ export function seaCorner(way: Vector3, cellM: number, waters: Waters, lightAt?:
   const spot = { direction: way, cellM }, reading = waters.at(spot);
   if (!reading.ok) return reading;
   const light = lightAt ? lightAt(spot, reading.value) : succeeded(null);
-  return light.ok ? succeeded({ reading: reading.value, clearanceM: 0, ...light.value && { light: light.value } }) : light;
+  return light.ok ? succeeded({ reading: drawnOf(reading.value), clearanceM: 0, ...light.value && { light: light.value } }) : light;
 }
 
 export function waterTile(page: Bed, waters: Waters, lightAt?: WaterLightAt): Answer<WaterTile> {
@@ -70,7 +75,7 @@ export function waterTile(page: Bed, waters: Waters, lightAt?: WaterLightAt): An
       : Math.min(0, figureM + water.stillLevelM - Math.max(groundRadiusM, figureM + water.bedHeightM));
     const light = clearanceM > 0 && lightAt ? lightAt(spot, water) : succeeded(null);
     if (!light.ok) return light;
-    corners.push({ reading: water, clearanceM, ...(light.value && { light: light.value }) });
+    corners.push({ reading: drawnOf(water), clearanceM, ...(light.value && { light: light.value }) });
     if (water.surfacePresent) {
       pointsM.push(scale(way, surfaceRadiusM));
     } else pointsM.push(bedM);

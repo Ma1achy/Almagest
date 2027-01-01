@@ -177,7 +177,7 @@ function massKgForStep(profile: InwardProfile, step: InwardStep, sizeM: number, 
     return Math.max(atomMassKgOf(element), sumU * atomicMassKg);
   }
   const volumeM3 = (4 / 3) * Math.PI * (0.5 * sizeM) ** 3;
-  const density = profile.medium === 'water' ? 1050 : profile.medium === 'air' ? 1.2 : profile.stuff.density.value;
+  const density = profile.medium === 'water' && step === 'cell' ? 1050 : profile.medium === 'air' ? 1.2 : profile.stuff.density.value;
   return Math.max(1e-26, volumeM3 * density);
 }
 

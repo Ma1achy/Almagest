@@ -1,4 +1,4 @@
-import { attemptAsync, failed } from '../../core/result';
+import { attemptAsync, failed, succeeded } from '../../core/result';
 import { BoundedMap } from '../../core/memory/cache';
 import { heard, noteFailure } from '../../core/workers/spawn';
 import { existingWork, hasWorkers, work } from '../../engine/run/jobs/index';
@@ -14,12 +14,22 @@ import type { TakeFor } from '../plug/contract';
 import { landDate, worldLandAt } from './dated-surface';
 
 interface LandRequest extends UniverseAsked { readonly address: string; readonly ticks: string }
+export const LAND_TOPIC = 'world land';
+export interface LandNote { readonly of: string; readonly land: WorldLand }
+const landKey = ({ seed, how, address, ticks }: LandRequest) => JSON.stringify([seed, how, address, ticks]);
+// source: near.ts, four worlds a hand
+const told = new BoundedMap<string, WorldLand>(4);
+export const takeLand = ({ of, land: given }: LandNote): void => { told.set(of, given); };
 interface MeanRequest { readonly land: Land; readonly radiusM: number; readonly map?: Charter & { readonly air: Air } }
 interface MadeMean { readonly result: Answer<GroundMean> }
 interface MadeLand { readonly result: Answer<WorldLand> }
 
 // source: seed 1 star 11/0/0/0/39 in Node on a shared Mac, 926 ms for its fifteen bodies with their star
-const land = { estimateMs: 60, keep: 'world-land-1', remember: true } as const;
+// source: the same star told, .12 to .29 s of every hand that reads its world went into the past of it again
+const land = { estimateMs: 60, keep: 'world-land-1', remember: true, tells: (asked: LandRequest, made: object) => {
+  const { result } = made as MadeLand;
+  return result.ok ? { topic: LAND_TOPIC, name: landKey(asked), value: { of: landKey(asked), land: result.value } satisfies LandNote } : undefined;
+} } as const;
 // source: seed 1 star 11/0/0/0/39 in Node on a shared Mac, 40 to 220 ms of processor time a world
 const mean = { estimateMs: 130, keep: 'ground-mean-2', remember: true, key: ({ land: of, radiusM }: MeanRequest) => JSON.stringify([of, radiusM]) } as const;
 const plan = { id: 'deep-field', jobs: { land, mean } } satisfies Plan;
@@ -37,7 +47,7 @@ const landAt = ({ seed, how }: UniverseAsked, { address, moment }: PlaceAsked): 
 export function landFrom(take: Take, universe: UniverseAsked): Face<WorldLand> {
   return { of: async (asked): Promise<Answer<WorldLand>> => {
     const jobs = hasWorkers() ? existingWork() ?? work() : undefined;
-    if (!jobs) return worldLandAt(take, asked);
+    if (!jobs) { const given = told.get(landKey(landAt(universe, asked))); return given ? succeeded(given) : worldLandAt(take, asked); }
     const made = await attemptAsync(() => jobs.request<MadeLand>(plan, 'land', landAt(universe, asked), 'screen'), why => ({ kind: 'not-loaded', face: 'world-land', why: String(why) } as const));
     return made.ok ? made.value.result : made;
   } };

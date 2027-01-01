@@ -48,8 +48,8 @@ export interface ClosedDayPiece {
   readonly toM: Vec3M;
 }
 
-function memberLagAndBoutPhase(regionSeed: number, plan: GroupWindowPlan, slotIndex: number): { lagS: number; boutPhaseS: number } {
-  const seed = windowSeedOf(regionSeed, plan.speciesId, plan.groupIndex, plan.windowNumber, 9000 + slotIndex);
+function memberLagAndBoutPhase(plan: GroupWindowPlan, slotIndex: number): { lagS: number; boutPhaseS: number } {
+  const seed = windowSeedOf(plan.kindSeed, plan.groupIndex, plan.windowNumber, 9000 + slotIndex);
   return {
     lagS: 12.0 * windowChance(seed, 1),
     boutPhaseS: FEED_BOUT_S * windowChance(seed, 2),
@@ -57,14 +57,13 @@ function memberLagAndBoutPhase(regionSeed: number, plan: GroupWindowPlan, slotIn
 }
 
 function feedingBiteOffsetM(
-  regionSeed: number,
   plan: GroupWindowPlan,
   slotIndex: number,
   boutIndex: number,
   boutPhaseS: number,
   ground: OpenGround,
 ): Vec3M {
-  const slotSeed = windowSeedOf(regionSeed, plan.speciesId, plan.groupIndex, plan.windowNumber, 7000 + slotIndex);
+  const slotSeed = windowSeedOf(plan.kindSeed, plan.groupIndex, plan.windowNumber, 7000 + slotIndex);
   const pauseLook = windowChance(slotSeed, boutIndex * 2) < 0.26;
   const effectiveBout = pauseLook ? boutIndex - 1 : boutIndex;
   const boutTimeS = effectiveBout * FEED_BOUT_S + boutPhaseS;
@@ -94,12 +93,11 @@ function feedingBiteOffsetM(
 }
 
 export function memberActivityAt(
-  regionSeed: number,
   plan: GroupWindowPlan,
   slotIndex: number,
   time: Moment,
 ): { activity: MindActivity; reason: string; pieceStart: Moment; pieceEnd: Moment } {
-  const { lagS } = memberLagAndBoutPhase(regionSeed, plan, slotIndex);
+  const { lagS } = memberLagAndBoutPhase(plan, slotIndex);
   const lagSteps = BigInt(Math.round(lagS * 1000)) * SECOND / 1000n;
   const travelSteps = BigInt(Math.round(plan.travelDurationS * 1000)) * SECOND / 1000n;
   const arriveMoment = plan.start + lagSteps + travelSteps;
@@ -146,7 +144,6 @@ export function memberActivityAt(
 }
 
 export function memberPlainAt(
-  regionSeed: number,
   plan: GroupWindowPlan,
   slotIndex: number,
   time: Moment,
@@ -156,8 +153,8 @@ export function memberPlainAt(
   const elapsedS = clampScalar(Number(time - plan.start) / Number(SECOND), 0, plan.durationS);
   const seat0 = plan.seatsBeforeM[slotIndex] ?? ZERO_VEC3;
   const seat1 = plan.seatsNowM[slotIndex] ?? ZERO_VEC3;
-  const { lagS, boutPhaseS } = memberLagAndBoutPhase(regionSeed, plan, slotIndex);
-  const meta = memberActivityAt(regionSeed, plan, slotIndex, time);
+  const { lagS, boutPhaseS } = memberLagAndBoutPhase(plan, slotIndex);
+  const meta = memberActivityAt(plan, slotIndex, time);
 
   if (plan.meeting && plan.meetingSide) {
     const meetStartS = Number(plan.meeting.start - plan.start) / Number(SECOND);
@@ -217,7 +214,7 @@ export function memberPlainAt(
     }
   }
 
-  const standYawSeed = windowSeedOf(regionSeed, plan.speciesId, plan.groupIndex, plan.windowNumber, 9600 + slotIndex);
+  const standYawSeed = windowSeedOf(plan.kindSeed, plan.groupIndex, plan.windowNumber, 9600 + slotIndex);
   const standFacing = plan.route.lengthM >= 20
     ? turnFlatVec3(routeEnd.direction, (windowChance(standYawSeed, 1) - 0.5) * 1.1)
     : ([cos(TAU_RAD * windowChance(standYawSeed, 2)), sin(TAU_RAD * windowChance(standYawSeed, 2)), 0] as Vec3M);
@@ -235,8 +232,8 @@ export function memberPlainAt(
   const boutCoord = (elapsedS - boutPhaseS) / FEED_BOUT_S;
   const boutIndex = Math.floor(boutCoord);
   const withinBoutS = (boutCoord - boutIndex) * FEED_BOUT_S;
-  const biteA = feedingBiteOffsetM(regionSeed, plan, slotIndex, boutIndex - 1, boutPhaseS, ground);
-  const biteB = feedingBiteOffsetM(regionSeed, plan, slotIndex, boutIndex, boutPhaseS, ground);
+  const biteA = feedingBiteOffsetM(plan, slotIndex, boutIndex - 1, boutPhaseS, ground);
+  const biteB = feedingBiteOffsetM(plan, slotIndex, boutIndex, boutPhaseS, ground);
   const stepVec = subVec3(biteB, biteA);
   const stepDist = hypot2(stepVec[0], stepVec[1]);
   const goneShare = stepDist > 1e-6 ? goneDistanceM(withinBoutS, stepDist, 0.72) / stepDist : 1;

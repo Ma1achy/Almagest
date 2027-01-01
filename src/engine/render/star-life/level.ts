@@ -16,8 +16,7 @@ const MARKS_PER_PX2 = 0.1;
 const MOST_MARKS = 60_000;
 
 function markDensity(open: readonly OneGalaxy[]) {
-  const areas = open.map(({ radiusPx, stars }) => ({ areaPx2: marksFor(radiusPx, 1),
-    capacity: stars instanceof FlatStars ? stars.markCapacity : stars.catalogue }));
+  const areas = open.map(({ radiusPx, stars }) => ({ areaPx2: marksFor(radiusPx, 1), capacity: stars.catalogue }));
   const wanted = areas.reduce((sum, { areaPx2, capacity }) => sum + Math.min(areaPx2 * MARKS_PER_PX2, capacity), 0);
   if (wanted <= MOST_MARKS) return MARKS_PER_PX2;
 
@@ -86,16 +85,14 @@ export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelec
     },
     children: () => [],
     flat(item, _, out) {
-      const { of } = item, { galaxy, stars } = of, shown = galaxy.starsCome?.shown ?? 1, first = out.marks.count, firstLit = out.spectra.count;
+      const { of } = item, { galaxy, stars } = of, shown = galaxy.starsCome?.shown ?? 1, first = out.marks.count;
       if (out.marksLayer('marks') && !selected.marks) out.marks.reserve(first + MOST_MARKS);
       if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end, shown);
       else {
         const most = Math.floor(marksFor(of.radiusPx, selected.each));
         stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera, shown);
         if (lit && stars instanceof FlatStars) stars.drawNear(out, out.space(galaxy.frame));
-        // source: OURS, what the picture's edge has cut off the catalogue leaves its room to the stars drawn from the laws of the galaxy
-        const drawn = Math.max(out.marks.count - first, out.spectra.count - firstLit);
-        if (most > stars.catalogue && stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, most - drawn);
+        if (stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera);
       }
       of.marks += out.marks.count - first;
       selected.marks += out.marks.count - first;

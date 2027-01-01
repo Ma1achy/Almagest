@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { placing, settingsOf, type PlaceAsk, type Placed } from '../../../../../src/engine/run/things/place';
 import { herb } from '../../../../../src/kinds/life/herb/world';
@@ -7,23 +6,24 @@ import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
 import { charterSteps, globeSteps, groundClimateSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { Ground } from '../../../../../src/makers/life/flora/sites/grown';
+import { digest } from '../../../names/digits';
 
 const radiusM = 6.2e6, kinds = { herb, tree };
-// source: exact placement records from the two seeded land transects, as 526f84c98 makes them: the line before the blocks and the kept samples of causes.ts came to it.
+// source: placement records to ten digits from the two seeded land transects, as 526f84c98 makes them: the line before the blocks and the kept samples of causes.ts came to it; the lowland of seed 20261 has hazels where its clipped hedges stood before c52742222.
 const cells = [
-  [11, 'coast', 'herb', 2, 22, [1, 3458980, 3031942], '6828bad51f038dcdc6ffd897d692631354ad5e087e3bfc3b41017f411f38d4c5'],
-  [11, 'coast', 'herb', 4, 19, [1, 432372, 378992], 'ede5b1083d1a7c2e3a9c76b3cf7a6495fc492ac569c31044040b2f852387f1e8'],
-  [11, 'coast', 'tree', 0, 19, [1, 432372, 378992], '4c2758de399e286be73141ce1dd426523f07db108ca335f62a6662783f04d97a'],
-  [11, 'lowland', 'herb', 2, 22, [0, 2970422, 2035417], 'cd11774cd11499ee1503db77992ba6dc48d3b49e03ad18765d3fd7549d4dc6ab'],
-  [11, 'lowland', 'tree', 0, 19, [0, 371302, 254427], '1e5455af56ca232dbb7a5c119397062f39de0265b830eac24c551163149419d0'],
-  [11, 'upland', 'herb', 2, 22, [0, 522659, 1911948], '612a6429fac4c75ab4aab05d5f83efebcb9db994e4838ae46fc71acc8b45b6c1'],
-  [11, 'upland', 'tree', 0, 19, [0, 65332, 238993], '90e1563b162745428e69c71542c190a0436413486d649db4d7ce874ba0655c67'],
-  [20261, 'coast', 'herb', 2, 22, [2, 2736682, 3351206], '660eba49cae9cbd0068e9f4f353f9555ea64e7ae988eca3c77619fbeeb920079'],
-  [20261, 'coast', 'tree', 0, 19, [2, 342085, 418900], 'ccaaf137e039d44f4a92b321449fb64f7458468d8e3038e95940beb8814c8ad9'],
-  [20261, 'lowland', 'herb', 2, 22, [0, 2970422, 2035417], '6523458fa3a71d0a4d1437be4e6209201b15c5e9a02d961bc7f600789948d297'],
-  [20261, 'lowland', 'tree', 0, 19, [0, 371302, 254427], '68ebc66e1775661b560c041b477ea61e56a9d2dc25c5ec6ceba069c41da79bcd'],
-  [20261, 'upland', 'herb', 2, 22, [3, 1134600, 894240], '22e7eb4c04fb2604627e68fba35d35ec5678e802c0948e5a582fede68aabded2'],
-  [20261, 'upland', 'tree', 0, 19, [3, 141825, 111780], '69dab31b86b273195fa4b226fb2bb46b7831b2e78066d39c1cdaa2766a7a0f37'],
+  [11, 'coast', 'herb', 2, 22, [1, 3458980, 3031942], 'b036b2e9f1d9f71939a6f2c99dce943c0a102e449971ae3bd02912c1f7ff23cb'],
+  [11, 'coast', 'herb', 4, 19, [1, 432372, 378992], 'f0b6a763cae4b672601246d1c60db37b9450ad6bf82a8b89f72b6b86af85db5e'],
+  [11, 'coast', 'tree', 0, 19, [1, 432372, 378992], '315cf13b2b2d71dd4e63b2dce1cbe7737acd8e2b383e76ef2413392085194f54'],
+  [11, 'lowland', 'herb', 2, 22, [0, 2970422, 2035417], '0586ad9e1935b61f65ba4b86bc95c2c381c2f3bfce34060535185e29109d6b4f'],
+  [11, 'lowland', 'tree', 0, 19, [0, 371302, 254427], '351d9d91ff07050bf29e85f8d1892466f3aa61f6df29b65a1e3f67ad8a87570d'],
+  [11, 'upland', 'herb', 2, 22, [0, 522659, 1911948], 'a5612834fe254fdfd992fda59f15a7f5bed488309f2e3c6edcdfa7d7c2ac2615'],
+  [11, 'upland', 'tree', 0, 19, [0, 65332, 238993], 'f99087cd19a571766e35900e1dd6fae4cfc06a74fdd57bfa0f0968756214e344'],
+  [20261, 'coast', 'herb', 2, 22, [2, 2736682, 3351206], 'b696311fc9fc41c0e2f4b6551865b66496fbd45d3a0ce934bbb627f97a6f855c'],
+  [20261, 'coast', 'tree', 0, 19, [2, 342085, 418900], '2216015cb30a9a7461d79e024806dfc4104f3c14b0106d01931c6c16284ebab3'],
+  [20261, 'lowland', 'herb', 2, 22, [0, 2970422, 2035417], '4e86bef6c8f45a78a02f73e3a0aafe682adbecc9b2aaa2e537aaea936db576ff'],
+  [20261, 'lowland', 'tree', 0, 19, [0, 371302, 254427], '42ee745310a38dae0344f6b3bf630b75ac008f6a2f87f736aac95c081b71d010'],
+  [20261, 'upland', 'herb', 2, 22, [3, 1134600, 894240], '01bc179561bcc378034a34944acb80d62ffdab9b685caf509eee4f06591d8ca5'],
+  [20261, 'upland', 'tree', 0, 19, [3, 141825, 111780], '6c4b5a417efb9ba675cd952c045702b00cf1db591f805490b9948f88c17eff67'],
 ] as const;
 
 function requests(seed: number) {
@@ -40,15 +40,10 @@ function requests(seed: number) {
   });
 }
 
-function digest(made: Placed): string {
-  const records = JSON.stringify(made, (_, value: unknown) => Object.is(value, -0) ? '~negative-zero' : value);
-  return createHash('sha256').update(records).digest('hex');
-}
-
 it('keeps the exact herb and tree records on the coast, lowland and upland of two seeds', () => {
   const job = placing(Object.values(kinds)).jobs!.cell!;
   for (const seed of [11, 20261]) for (const { area, expected, ask } of requests(seed)) {
-    expect(digest(job.run(ask) as Placed), `${seed} ${area} ${ask.kind} layer ${ask.cell.layer}`).toBe(expected);
+    expect(digest(job.run(ask)), `${seed} ${area} ${ask.kind} layer ${ask.cell.layer}`).toBe(expected);
   }
 }, 30_000);
 

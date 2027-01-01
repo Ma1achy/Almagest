@@ -26,15 +26,16 @@ const SETS: readonly Set_[] = [
     depths: [{ halfKm: 1900, cells: 800, levels: 40, topKm: 18, aheadKm: 1300 }] },
   { underKm: Infinity, pages: [{ halfKm: 9000, size: 2900, aheadKm: 0 }], depths: [] },
 ];
+// source: OURS, a sketch of the pages alone, laid in a tenth of a second, goes before the towers
 // source: OURS, millions of words for the pages, the grown clouds and the star depths of a sky: the first stands within seconds, and the last leaves half of the 128 MB that a chip must bind to all other matter
-export const SHARPNESS = [{ pages: 0.6, grown: 1.2, depths: 0.2 }, { pages: 2.5, grown: 3, depths: 0.6 }, { pages: 6, grown: 5.5, depths: 1.2 }] as const;
+export const SHARPNESS = [{ pages: 0.08, grown: 0, depths: 0.02 }, { pages: 0.6, grown: 1.2, depths: 0.2 }, { pages: 2.5, grown: 3, depths: 0.6 }, { pages: 6, grown: 5.5, depths: 1.2 }] as const;
 // source: OURS, a chip that binds 384 MB and more holds a sky two and a half times as large
 export const ROOMY_BYTES = 384 << 20;
 const ROOMY = 2.5;
 const PAGE_WORDS = 8, HALVES_A_WORD = 2, MILLION = 1e6;
-const LEAST_CELLS = 64, FINE_WIDE = [256, 512, 1024] as const;
+const LEAST_CELLS = 64, SKETCH_CELLS = 40, FINE_WIDE = [128, 256, 512, 1024] as const, WHOLE_WIDE = [64, 256, 512, 512] as const;
 
-const eighths = (cells: number) => Math.max(LEAST_CELLS, 8 * Math.floor(cells / 8));
+const eighths = (cells: number, least = LEAST_CELLS) => Math.max(least, 8 * Math.floor(cells / 8));
 const total = (words: readonly number[]) => words.reduce((sum, x) => sum + x, 0);
 const fitting = (words: number, millions: number, across: 2 | 3) => Math.min(1, (millions * MILLION / Math.max(words, 1)) ** (1 / across));
 
@@ -47,11 +48,11 @@ export function skyPlan({ set: chosen, sharp, roomy }: Pick<SkySeen, 'set' | 'sh
   const pageShare = fitting(total(set.pages.map(({ size }) => PAGE_WORDS * size ** 2)), towers.length ? room.pages : room.pages + room.grown, 2);
   const grownShare = fitting(total(towers.map(({ cells, halfKm, topKm }) => cells ** 3 * topKm / (2 * halfKm))), room.grown, 3);
   const depthShare = fitting(total(set.depths.map(({ cells, levels }) => cells ** 2 * levels / HALVES_A_WORD)), room.depths, 3);
-  const grown = <T extends TowerPlan>(plan: T | undefined) => plan && { ...plan, cells: eighths(plan.cells * grownShare) };
+  const grown = <T extends TowerPlan>(plan: T | undefined) => room.grown && plan ? { ...plan, cells: eighths(plan.cells * grownShare) } : undefined;
   const pages = set.pages.map(page => ({ ...page, halfKm: Math.min(page.halfKm, mostKm), size: eighths(page.size * pageShare) }));
-  const depths = set.depths.map(depth => ({ ...depth, halfKm: Math.min(depth.halfKm, mostKm), cells: eighths(depth.cells * depthShare), levels: Math.max(12, Math.round(depth.levels * depthShare)) }));
+  const depths = set.depths.map(depth => ({ ...depth, halfKm: Math.min(depth.halfKm, mostKm), cells: eighths(depth.cells * depthShare, sharp ? LEAST_CELLS : SKETCH_CELLS), levels: Math.max(12, Math.round(depth.levels * depthShare)) }));
   const farKm = Math.max(...pages.map(({ halfKm, aheadKm }) => Math.SQRT2 * halfKm + aheadKm));
   const whole = 2 * farKm > mostKm;
   return { pages, depths, heaps: grown(set.heaps), storms: grown(set.storms),
-    fineWide: whole ? Math.min(FINE_WIDE[sharp]!, 512) : FINE_WIDE[sharp]!, fineReachKm: whole ? Math.PI * radiusKm : 1.1 * farKm + 2 * Math.PI * radiusKm / FINE_WIDE[sharp]! * 3 };
+    fineWide: whole ? WHOLE_WIDE[sharp]! : FINE_WIDE[sharp]!, fineReachKm: whole ? Math.PI * radiusKm : 1.1 * farKm + 2 * Math.PI * radiusKm / FINE_WIDE[sharp]! * 3 };
 }

@@ -6,6 +6,8 @@ export default {
   id: 'body-motion',
   name: 'Motion and poses',
   ticket: 'body-motion',
+  world: { under: ['ground'], open: host => import('../../../session/things/animals/world').then(m => m.animalWorld(host)) },
+  jobs: async takeFor => (await import('./herd/jobs')).herdJobs(takeFor),
   reads: ['motion', 'bodies', 'minds', 'ground', 'contact', 'planet', 'weather'],
   gives: { motion: {
     from: ['bodies', 'minds', 'ground', 'contact', 'planet', 'weather'],

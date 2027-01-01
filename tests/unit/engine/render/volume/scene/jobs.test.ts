@@ -4,13 +4,13 @@ import type { Slice } from '../../../../../../src/engine/run/jobs/queue';
 import * as clouds from '../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { failed, succeeded } from '../../../../../../src/core/result';
 import { galaxyMatter, starSideOf } from '../../../../../../src/engine/render/volume/galaxies/matter';
-import { interstellarJobs, matterKey, regionsKey, type GalaxyMatterAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
+import { interstellarJobs, matterKey, regionsKey, type GalaxyMatterAsk, type NebulaeAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
 import { Jobs } from '../../../../../../src/engine/run/jobs/queue';
 import { catalogueGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/catalogue';
 import { NONE } from '../../../../../../src/universe/common';
 import { valueOf } from '../../../../names/value';
 
-const ask: GalaxyMatterAsk = { seed: 1, how: NONE, address: '10/273/448/247/0', ticks: '0', revision: 0, side: 32 };
+const ask: GalaxyMatterAsk & NebulaeAsk = { leastShare: 0, seed: 1, how: NONE, address: '10/273/448/247/0', ticks: '0', revision: 0, side: 32 };
 
 it('asks for another galaxy under every other seed, setting, place, date and size', () => {
   const others: Partial<GalaxyMatterAsk>[] = [{ seed: 2 }, { how: { ...NONE, gas: 0.5 } }, { how: { ...NONE, systems: { 'cosmos.matterShare': 0.4 } } }, { address: '10/24/-26/-27/0' }, { ticks: '9' }, { side: 64 }];

@@ -324,6 +324,7 @@ export class FlatBodies {
     if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = RESTING_ROWS; }
     this.mostPages = pagesIn(bufferBytes);
     this.passes = passing;
+    const beforeS = this.nowS;
     this.nowS = passing?.nowS ?? 0;
     if (Math.min(...this.left.values()) < this.nowS - STAYS_S) {
       this.letGo();
@@ -331,7 +332,7 @@ export class FlatBodies {
     }
     for (const [address, { picture }] of this.comes) if (picture < this.picture) this.comes.delete(address);
     this.picture++;
-    this.room = this.room.next(frameMs, othersBytes, freeRowsBytes);
+    this.room = this.room.next(frameMs, othersBytes, freeRowsBytes, frameMs === undefined ? undefined : 1000 * Math.max(0, this.nowS - beforeS));
     this.keep.clear();
     for (const key of this.loadingGlobes.keys()) this.loadingGlobes.set(key, 0);
     this.patches = this.late = this.unmade = this.arriving = this.balls.length = this.lacking.length = 0;

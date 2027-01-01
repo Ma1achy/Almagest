@@ -1,3 +1,4 @@
+import { SECOND } from '../../../src/universe/time/clock';
 import { expect, it } from 'vitest';
 import { standIns } from '../names/stand-in';
 import { nextTurn } from '../../../src/core/workers/turn';
@@ -18,7 +19,7 @@ const sea = system.bodies.find(body => body.make === 'sea')!;
 const planet = livingPlanet(system, sea);
 const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: sea.id });
 
-it('reuses the dated life web until an edit or a new date changes its inputs', async () => {
+it('reuses the dated life web until an edit or a new day changes its inputs', async () => {
   let version = 0, reads = 0;
   let firstTurn: Promise<number> | undefined;
   const chemistry = { gases: planet.gases, pressurePa: sea.air, temperatureK: sea.warmth, ageGyr: system.spec.age };
@@ -46,7 +47,9 @@ it('reuses the dated life web until an edit or a new date changes its inputs', a
   version++;
   expect((await face.of({ address, moment: 0n })).ok).toBe(true);
   expect(reads).toBe(2 * built);
-  expect((await face.of({ address, moment: 1n })).ok).toBe(true);
+  expect((await face.of({ address, moment: 86399n * SECOND })).ok).toBe(true);
+  expect(reads).toBe(2 * built);
+  expect((await face.of({ address, moment: 86400n * SECOND })).ok).toBe(true);
   expect(reads).toBe(3 * built);
 });
 

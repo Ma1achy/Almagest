@@ -6,6 +6,7 @@ import type { WorldHost, WorldAsk } from '../../../../../src/engine/render/level
 import type { Eye } from '../../../../../src/engine/render/level/world';
 import * as workers from '../../../../../src/engine/run/jobs/index';
 import { cloudWorld } from '../../../../../src/kinds/land/weather/clouds';
+import { AIR_STRIPS } from '../../../../../src/kinds/land/weather/sky/globe';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { steps } from '../../../../../src/universe/time/clock';
 
@@ -25,7 +26,7 @@ it('asks for the eye’s cloud layer once while the star tree is held and leaves
   const brick = vi.fn(), volume = vi.fn(), sky = vi.fn();
   const requestJob = vi.fn(() => new Promise(() => {}));
   const supplied = vi.spyOn(workers, 'hasWorkers').mockReturnValue(true);
-  const crew = vi.spyOn(workers, 'work').mockReturnValue({ request: requestJob } as unknown as ReturnType<typeof workers.work>);
+  const crew = vi.spyOn(workers, 'work').mockReturnValue({ request: requestJob, kept: async () => undefined } as unknown as ReturnType<typeof workers.work>);
   try {
     const world = cloudWorld({ seed: 1, take: async () => succeeded({
       of: async ({ address }: { address: string }) => succeeded(address === cellAddress ? { brick, volume } : { brick, sky }),
@@ -45,8 +46,9 @@ it('asks for the eye’s cloud layer once while the star tree is held and leaves
     const layerCell = [...skies.here(layer, eye)][0]!;
     skies.flat(layerCell, eye, out, 100, 1);
     skies.flat(layerCell, eye, out, 100, 1);
-    expect(requestJob).toHaveBeenCalledTimes(1);
-    expect(requestJob).toHaveBeenCalledWith(expect.anything(), 'sky', expect.objectContaining({ address }), 'screen', expect.anything(), expect.anything());
+    await vi.waitFor(() => expect(requestJob).toHaveBeenCalled());
+    expect(requestJob.mock.calls.map(call => (call as unknown[])[1])).toEqual(['sky-ready', ...Array<string>(AIR_STRIPS).fill('sky-air')]);
+    expect(requestJob).toHaveBeenCalledWith(expect.anything(), 'sky-air', expect.objectContaining({ address, strip: 0 }), 'screen', undefined, expect.anything());
     expect(world.late).toEqual([address + ' sky']);
 
     const cellsRead = waitForReading();

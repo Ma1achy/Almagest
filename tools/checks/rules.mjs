@@ -13,6 +13,7 @@ import { STOPWATCH_SAYS, stopwatchPlaces } from './code/stopwatch.mjs';
 import { MARCH_SAYS, marchPlaces } from './wgsl/marches.mjs';
 import { OPERATOR_SAYS, operatorPlaces } from './wgsl/operators.mjs';
 import { HOOK_SAYS, hookPlaces } from './wgsl/hooks.mjs';
+import { PROGRAM_SAYS, programPlaces } from './wgsl/entries.mjs';
 import { APART_SAYS, apartPlaces } from './wgsl/apart.mjs';
 import { COMMAND_SAYS, commandPlaces } from './code/commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './code/private.mjs';
@@ -107,7 +108,7 @@ export const SAYS = {
   ...SWITCH_SAYS,
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
-  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...OPERATOR_SAYS, ...APART_SAYS, ...HOOK_SAYS,
+  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...OPERATOR_SAYS, ...APART_SAYS, ...HOOK_SAYS, ...PROGRAM_SAYS,
   ...TOOL_SAYS,
 };
 
@@ -306,7 +307,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(hoardPlaces(files), registryPlaces(files), fallbackPlaces(files), bareCallPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), threadPlaces(files), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), registryPlaces(files), fallbackPlaces(files), bareCallPlaces(files), hookPlaces(files), programPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), threadPlaces(files), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */

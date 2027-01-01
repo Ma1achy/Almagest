@@ -55,7 +55,7 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
       atomicAdd(&left_out[resolve_cfg.tailAt + 6u], (steps * (marched & 15u) + 7u) / 15u);
     }
   }
-  let met = (traced & FLAG_TRACED) != 0u || (!renewed && history_real(traced));
+  let met = (traced & FLAG_TRACED) != 0u || (!renewed && !outdated && history_real(traced));
   var depthM = pixel.depthM;
   if ((layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) != 0u) { depthM = surface_grid[5u * idx].x; }
   var before = 1.0;
@@ -157,6 +157,8 @@ struct Gathered {
 }
 var<private> found: Gathered;
 var<private> renewed: bool;
+// source: OURS, the rays round a pixel have met another light than stood there: what stood is no sample for the pictures after it, or a round that begins anew with the same rays would find them unchanged and show the old light between them as a grid
+var<private> outdated: bool;
 
 fn res_forget() {
   found = Gathered();
@@ -364,8 +366,9 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   let stops = found.stops / max(found.stopsW, 1e-30);
   let sure = f32(stood && found.stopsW > 0.0) * (1.0 - smoothstep(ALIKE, UNLIKE, found.highStops - found.lowStops)) * (1.0 - smoothstep(0.75 * ANOTHER, ANOTHER, abs(stops)));
   let keeps = sure * f32(around.known);
+  let changed = smoothstep(UNCHANGED, CHANGED, abs(stops));
+  outdated = changed >= 0.5;
   if (keeps > 0.0) {
-    let changed = smoothstep(UNCHANGED, CHANGED, abs(stops));
     let hue = mix(selfPix.radiance / max(pic_most(selfPix.radiance), 1e-37), shown.radiance / max(pic_most(shown.radiance), 1e-37), changed);
     shown.radiance = mix(shown.radiance, hue * pic_most(selfPix.radiance) * exp2(stops * changed - since), keeps);
     shown.transmission = mix(shown.transmission, selfPix.transmission, keeps * (1.0 - changed));

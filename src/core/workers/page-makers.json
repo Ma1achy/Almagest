@@ -2,7 +2,7 @@
   "makers": [
     { "what": "globe", "name": "globeSteps", "file": "src/makers/land/planet-sites/living/globe.ts" },
     { "what": "crust", "name": "crustMaps", "file": "src/makers/land/terrain/geology/index.ts" },
-    { "what": "climate over the ground", "name": "buildWorldClimate", "file": "src/makers/land/climate/sample.ts" },
+    { "what": "climate over the ground", "name": "worldClimateSteps", "file": "src/makers/land/climate/sample.ts" },
     { "what": "ages of a system", "name": "lifeOfSystem", "file": "src/universe/ages/system.ts" },
     { "what": "births of a system", "name": "formSystem", "file": "src/universe/systems/make.ts" },
     { "what": "light of an air", "name": "Air", "file": "src/core/physics/light/ball/air.ts" },
@@ -13,5 +13,5 @@
   ],
   "onThePageToday": ["ages of a system", "births of a system", "light of an air", "loss in a leaf"],
   "unmarkedToday": [],
-  "loadedFirstToday": ["ages of a system", "births of a system", "light of an air", "loss in a leaf", "stars of a galaxy"]
+  "loadedFirstToday": ["ages of a system", "births of a system", "loss in a leaf", "stars of a galaxy"]
 }

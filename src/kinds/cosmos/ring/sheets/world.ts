@@ -40,13 +40,12 @@ interface RingCell extends Cell { readonly body: GroundBody }
 // source: ESTIMATE, the eye this near to the plane of the rings (a sine) has the light of both their faces made
 const BOTH_FACES = .1;
 type ExchangeResult = Awaited<ReturnType<typeof ringJobs.jobs.exchange.run>>;
-type Exchange =
-  | { readonly name: string; readonly state: 'waiting' | 'running' | 'refused' }
-  | { readonly name: string; readonly state: 'ready'; readonly shine: VolumeBlock; readonly back: VolumeBlock };
+interface ExchangeMade { readonly name: string; readonly state: 'ready'; readonly shine: VolumeBlock; readonly back: VolumeBlock }
+type Exchange = { readonly name: string; readonly state: 'waiting' | 'running' | 'refused' } | ExchangeMade;
 
 interface Laid {
   readonly book: RingPicture; readonly serial: number; readonly ask: BookAsk; readonly sine: number; readonly rungs: Map<string, VolumeBlock | 'coming' | 'refused'>; readonly shown: Map<string, readonly Rungs[]>;
-  exchange?: Exchange;
+  exchange?: Exchange; exchanged?: ExchangeMade;
   readonly fines: Map<string, { readonly key: string; readonly rows: NearRows; readonly made: Fine }>; fining: string; fineRefused?: string; nearCome: number;
 }
 interface Held { now?: Laid; next?: Laid; key: string; making: string; refused?: string; readonly set: Map<number, { rung: number; each: number }> }
@@ -111,7 +110,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
     });
     const whole = blocks.every(block => block && typeof block !== 'string') ? { ...set, blocks: blocks as VolumeBlock[] } : undefined;
     if (whole) own.shown.set(name, [whole]);
-    return whole ?? own.shown.get(name)?.[0];
+    return whole ?? own.shown.get(name)?.[0] ?? own.shown.get([own.serial, sheet, sun, 1 - face].join('/'))?.[0];
   }
 
   function shineOf(address: string, own: Laid, look: BallLook, bands: Bands, kelvin: number, wideRad: number, ready: boolean): void {
@@ -200,9 +199,11 @@ export function ringWorld(host: WorldHost): OpenWorld {
         return [{ k, inner: r0, outer, rungs: all, near, common: { key: ['ring', address, own.serial, 'common', k].join('/'), revision: 1, data: book.commons[k]! } }];
       });
       shineOf(address, own, look, bands, kelvin, suns[0]!.wideRad, whole);
-      const exchange = own.exchange?.state === 'ready' ? own.exchange : undefined;
-      return { book, sheets, whole, shine: exchange?.shine, back: exchange?.back };
+      if (own.exchange?.state === 'ready') own.exchanged = own.exchange;
+      const exchanged = own.exchanged?.name === own.exchange?.name ? own.exchanged : undefined;
+      return { book, sheets, whole, shine: exchanged?.shine, back: exchanged?.back };
     };
+    if (held.next && held.now?.exchanged) held.next.exchanged ??= held.now.exchanged;
     const next = held.next && given(held.next);
     if (!held.now && !next?.whole) return;
     const shown = next?.whole ? next : given(held.now!);

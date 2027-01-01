@@ -8,7 +8,7 @@ import { worldLevels } from '../../../../src/session/levels';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { readPlugs } from '../../../../src/session/plug/read.mjs';
 import type { BareRequest } from '../../../../src/engine/render/frame/choice';
-import type { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import type { OpenWorld, WorldAsk } from '../../../../src/engine/render/level/open-world';
 import type { Cell, Eye, WorldLevel } from '../../../../src/engine/render/level/world';
 import { fieldList } from '../../../../src/search/field/list.dev';
@@ -257,7 +257,7 @@ it('tells of a system that throws or takes a strange name, and the others stand'
   expect(Object.keys(worlds.levels(asked).levels)).toEqual(['good']);
   expect(worlds.levels(asked).roots).toEqual(['good']);
   expect(worlds.faults.join('\n')).toMatch(/thief: name the level ground thief or thief\/[^]*thrown: Error: no star/);
-  worlds.draw({} as FlatScene, { ...request, debug: { system: 'good/marks' } } as BareRequest);
+  worlds.draw(new FlatScene(), { ...request, debug: { system: 'good/marks' } } as BareRequest);
   expect(drawn).toEqual(['marks']);
 });
 

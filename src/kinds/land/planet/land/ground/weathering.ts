@@ -5,7 +5,7 @@ import { two } from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/math/vec';
 import { succeeded } from '../../../../../core/result';
 import { groundFootprint } from './footprint';
-import { sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { middleReliefM, sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { COVER_LENGTH_M, type Skin } from '../../../../../makers/land/planet-sites/land/ground/skin';
 import { WIDEST_STREWN_M } from '../../../../../makers/land/planet-sites/made/strewn';
 import { body } from '../../../../../makers/land/terrain/history/ground/surface';
@@ -13,11 +13,14 @@ import type { World as Weather } from '../../../../../makers/land/terrain/histor
 import type { Answer } from '../../../../../universe/address/faces';
 import { steep } from '../page';
 
+function pageRound(radiusM: number, d: Vector3, cellM: number) {
+  const level = levelForCellM(radiusM, cellM), { face, u, v } = faceOf(d), half = CELLS / 2 * two(level);
+  return [face, level, (u + 1) * half - 1, (v + 1) * half - 1] as const;
+}
+export const reliefOf = (terrain: World, d: Vector3, cellM: number): number => middleReliefM(terrain, ...pageRound(terrain.radiusM, d, cellM));
+
 export function elevation(terrain: World, d: Vector3, cellM: number) {
-  const { radiusM } = terrain;
-  const level = levelForCellM(radiusM, cellM);
-  const { face, u, v } = faceOf(d), half = CELLS / 2 * two(level);
-  const page = sheet(terrain, face, level, (u + 1) * half - 1, (v + 1) * half - 1, 3, 3);
+  const at = pageRound(terrain.radiusM, d, cellM), [face, level] = at, page = sheet(terrain, ...at, 3, 3);
   return { page, heightM: page.h[4]!, rise: steep(terrain, face, level, page, 1, 1), level };
 }
 

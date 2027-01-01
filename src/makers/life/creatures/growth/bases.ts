@@ -27,35 +27,22 @@ export function isParkedDesignId(designId: string): boolean {
   return /(^|[-_\s])(deer|red-deer|stag|hind|pigeon|bird|birds|sparrow|gull|eagle|owl)($|[-_\s])/.test(clean);
 }
 
-const baseCache = new Map<string, BaseBodyDesign>();
+type Make = () => BaseBodyDesign;
+let makers: ReadonlyMap<string, Make> | undefined;
+const made = new Map<string, BaseBodyDesign>();
 
-function populateStaticBases(): void {
-  if (baseCache.size > 0) return;
-
-  for (const id of Object.keys(DESIGNS)) {
-    if (isParkedDesignId(id)) continue;
-    baseCache.set(id, designOfPlan(id, DESIGNS[id]!));
-  }
-
-  for (const design of castBodies()) baseCache.set(design.id, design);
-
-  for (const sp of [...earthTrees, ...earthBushes]) baseCache.set(sp.name, adaptTreeSpeciesBase(sp.name, sp, false));
-  for (const sp of imaginedTrees) baseCache.set(sp.name, adaptTreeSpeciesBase(sp.name, sp, true));
-
-  for (const reef of REEF_SPECIES_BASES) {
-    baseCache.set(reef.id, adaptReefSpeciesBase(reef));
-  }
-
-  for (const name of Object.keys(ALOFT_KINDS)) {
-    baseCache.set(`aloft-${name}`, adaptAloftKindBase(name));
-  }
-
+// source: .14 to .23 s of the first herd of each hand for all of them at once, in Node on an M3, seed 1 A2; a herd wears a few, so each is made when it is asked for
+function makersOf(): ReadonlyMap<string, Make> {
+  const all = new Map<string, Make>(), known = (ids: readonly string[]) => ids.filter(id => !isParkedDesignId(id));
+  for (const id of known(Object.keys(DESIGNS))) all.set(id, () => designOfPlan(id, DESIGNS[id]!));
+  for (const design of castBodies()) all.set(design.id, () => design);
+  for (const sp of [...earthTrees, ...earthBushes]) all.set(sp.name, () => adaptTreeSpeciesBase(sp.name, sp, false));
+  for (const sp of imaginedTrees) all.set(sp.name, () => adaptTreeSpeciesBase(sp.name, sp, true));
+  for (const reef of REEF_SPECIES_BASES) all.set(reef.id, () => adaptReefSpeciesBase(reef));
+  for (const name of Object.keys(ALOFT_KINDS)) all.set(`aloft-${name}`, () => adaptAloftKindBase(name));
   const windLogics: readonly WindBodyLogic[] = ['reed-organ', 'ripple-lattice', 'cilia-mat', 'whorl-crown', 'gorge-span', 'bellows-bladder'];
-  for (const logic of windLogics) {
-    baseCache.set(`wind-${logic}`, makeWindLifeBase(logic, byName(0x57494e44, 'species', logic)));
-  }
-
-  baseCache.set('nest-mound', {
+  for (const logic of windLogics) all.set(`wind-${logic}`, () => makeWindLifeBase(logic, byName(0x57494e44, 'species', logic)));
+  all.set('nest-mound', () => ({
     ...makeWindLifeBase('whorl-crown', 0x4e455354),
     id: 'nest-mound',
     sourceKind: 'other-chemistry',
@@ -65,16 +52,22 @@ function populateStaticBases(): void {
     imagined: false,
     coatWord: 'bark',
     mouthKind: 'none',
-  });
+  }));
+  return all;
+}
+
+function designNamed(id: string): BaseBodyDesign | undefined {
+  const known = made.get(id) ?? (makers ??= makersOf()).get(id)?.();
+  if (known) made.set(id, known);
+  return known;
 }
 
 export function getBaseBodyDesign(baseId: string): Result<BaseBodyDesign, BodyBuildFault> {
   if (isParkedDesignId(baseId)) {
     return failed({ kind: 'parked-design', designId: baseId, reason: 'birds and deer are parked and excluded' });
   }
-  populateStaticBases();
-  const cached = baseCache.get(baseId);
-  if (cached) return succeeded(cached);
+  const design = designNamed(baseId);
+  if (design) return succeeded(design);
 
   if (baseId.startsWith('lith-')) {
     const seed = byName(0x4c495448, 'species', baseId);
@@ -88,11 +81,11 @@ export function getBaseBodyDesign(baseId: string): Result<BaseBodyDesign, BodyBu
 export function listBaseBodyDesigns(
   options: { readonly includeImagined?: boolean; readonly includeInternalHidden?: boolean } = {},
 ): readonly BaseBodyDesign[] {
-  populateStaticBases();
   const includeImagined = options.includeImagined ?? true;
   const includeHidden = options.includeInternalHidden ?? false;
   const out: BaseBodyDesign[] = [];
-  for (const design of baseCache.values()) {
+  for (const id of (makers ??= makersOf()).keys()) {
+    const design = designNamed(id)!;
     if (isParkedDesignId(design.id)) continue;
     if (!includeImagined && design.imagined) continue;
     if (!includeHidden && !design.playerVisible) continue;

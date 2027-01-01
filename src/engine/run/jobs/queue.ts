@@ -48,6 +48,8 @@ export interface JobPlan<R = unknown> {
   shared?: string;
   move?(r: R): ArrayBuffer[];
   tells?(r: R, made: object): { readonly topic: string; readonly name: string; readonly value: unknown } | undefined;
+  // source: OURS, a plan that comes with its maker tells here that the work is made in steps
+  steps?(r: R): unknown;
 }
 export class Until { constructor(readonly end: Promise<unknown>) {} }
 export type Steps<M> = Generator<void | object, M> | AsyncGenerator<void | object, M>;
@@ -300,7 +302,7 @@ export class Jobs {
   begin(...sources: readonly JobSource[]): void {
     const ids = new Set(sources.map(s => s.id));
     this.longs = this.shorts = undefined;
-    for (const w of this.running.values()) if (ids.has(w.source.id) && !this.asked.has(w.key) && 'steps' in w.plan) w.priority = undefined;
+    for (const w of this.running.values()) if (ids.has(w.source.id) && !this.asked.has(w.key) && w.plan.steps) w.priority = undefined;
     for (const [key, w] of this.pending) if (ids.has(w.source.id) && !this.asked.has(key)) {
       w.priority = undefined;
       if (!needed(w)) { this.unpend(w); w.slice?.drop(); }
@@ -431,7 +433,7 @@ export class Jobs {
     return !!first && isAhead(first);
   }
   private mayLieBehind(w: Wish): boolean {
-    return canStart(w) && !this.isLate(w) && !w.slice && w.alone === undefined && !('steps' in w.plan) && w.plan.estimateMs <= MOST_BEHIND_MS;
+    return canStart(w) && !this.isLate(w) && !w.slice && w.alone === undefined && !w.plan.steps && w.plan.estimateMs <= MOST_BEHIND_MS;
   }
   private outranked(w: Wish): boolean {
     if (this.shortsDue <= 0) return false;
@@ -468,7 +470,7 @@ export class Jobs {
     this.aparts.delete(w);
     if (w.short) { this.waiting--;
     this.shortsDue -= estimateMs; } else if (!w.apart) { if (!w.behind) this.long++;
-    this.shortsDue = SHORTS_SHARE * ('steps' in w.plan ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
+    this.shortsDue = SHORTS_SHARE * (w.plan.steps ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
     this.running.set(w.key, w);
     if (w.slice) {
       const slice = w.slice;

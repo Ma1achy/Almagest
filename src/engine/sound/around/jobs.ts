@@ -8,6 +8,7 @@ import { cartesianCell, cellMiddleM, type CartesianCell } from '../../../core/ma
 import { levelAt, ROOM_CELL_M, type Around, type Walker } from './here';
 import { openAround } from './open';
 import { Listener, type Soundscape } from './scene';
+import type { StudioRequest } from '../studio.dev';
 
 export interface SoundRequest {
   readonly universe: UniverseAsked;
@@ -29,7 +30,7 @@ const world = ({ universe, address, hour }: SoundRequest) => ({ universe, addres
 // source: seeded rain-route timings recorded in d00a18b03~1, in milliseconds.
 export const soundPlan = { id: 'world-sound', jobs: {
   sum: { world, estimateMs: 250, keep: 'sum-1', remember: true, alone: () => 'sound sum' },
-  studio: { estimateMs: 36000, keep: 'studio-1', alone: () => 'sound studio' },
+  studio: { world: ({ universe, address, moment }: StudioRequest) => address ? { universe, address, ticks: moment } : undefined, estimateMs: 36000, keep: 'studio-1', alone: () => 'sound studio' },
   near: { world, estimateMs: 36000, keep: 'near-1', remember: true, alone: () => 'sound detail' },
 } } satisfies Plan;
 export type Detail = 'sum' | 'near';
@@ -51,7 +52,7 @@ export function soundJobs(takeFor: (universe: UniverseAsked) => Take): JobSource
   return [{ ...soundPlan, jobs: {
     sum: { ...soundPlan.jobs.sum, run: run(true) },
     near: { ...soundPlan.jobs.near, run: run(false) },
-    studio: { ...soundPlan.jobs.studio, run: async (data: import('../studio.dev').StudioRequest) => {
+    studio: { ...soundPlan.jobs.studio, run: async (data: StudioRequest) => {
       const { studio } = await import('../studio.dev');
       return studio(data, takeFor(data.universe));
     } },

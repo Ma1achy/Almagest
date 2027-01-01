@@ -23,6 +23,8 @@ const AIR_UNASKED = AirHeld(AirLocalSample(vec4f(0.0), vec4f(0.0)), 1.0, -1.0, -
 var<private> airHeld: AirHeld;
 // source: OURS, the share of the clouds of this air that has come in over its coarse ones
 var<private> airCloudsShown: f32 = 1.0;
+var<private> airCloudsTurned: f32 = 1.0;
+var<private> airLot: f32 = 0.0;
 
 struct AirSegment {
   beginKm: f32,

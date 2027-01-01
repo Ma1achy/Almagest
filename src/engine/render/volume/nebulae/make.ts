@@ -2,6 +2,7 @@ import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { readTile, STIR_N } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/stir';
 import { STIR_TEXELS, STIR_TILES, stirNow, stirSteps } from '../tree/stir';
 import { deathOf, shellChildren, shellsLeftBy } from '../../../../makers/cosmos/galaxy/physics/remnant/left';
+import { isCloud } from './dark-clouds';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import { mixAsk, mixOf } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/mix';
 import { octWrap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/octa';
@@ -67,6 +68,7 @@ export function* nebulaObjects(children: readonly NebulaNear[]): Generator<void,
     made.push(...shellChildren(child, shellsLeftBy(death)));
     yield;
   }
+  for (const child of children) if (isCloud(child)) made.push(child);
   return made;
 }
 

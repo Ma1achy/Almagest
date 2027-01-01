@@ -13,7 +13,7 @@ import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 import { steps } from '../../../../../src/universe/time/clock';
 
-const asked = { address: placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1' }), moment: steps(6) };
+const asked = { address: placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1', ground: { face: 0, level: 13, i: 4096, j: 4096 } }), moment: steps(6) };
 const query: BodyAsked = { species: 'horse', individual: 3, ageShare: 0.55, spot: { direction: [1, 0, 0], cellM: 0.5 } };
 const base = bodyOf({ id: 'horse', seed: 2, baseId: 'horse', massKg: 460, heightM: 1.62 });
 
@@ -34,7 +34,7 @@ it('poses the grown animal against solid contact and reports absent ground at a 
     } },
     planet: { airShares: { o2: 0.21 }, gravityMS2: 12 },
     weather: { at: () => succeeded({ pressurePa: 9e4, temperatureK: 280, wind: { velocityMS: scale([0, 1, 0], 3), roughnessM: 0.03 } }) },
-    minds: { movement: () => succeeded({ individual: query, way: { kind: 'still', atM: [0, 0], yawRad: 0 } }) },
+    minds: { herds: async () => succeeded({ movement: () => succeeded({ individual: query, way: { kind: 'still', atM: [0, 0], yawRad: 0 } }) }) },
   });
   const motion = await motionPlug.gives.motion.open(take, { seed: 29, how: NONE });
   const opened = await motion.of(asked);

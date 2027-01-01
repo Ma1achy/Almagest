@@ -20,10 +20,10 @@ it('shares exact crust samples and rules out submerged plants before opening gro
   const land = host.land()!, living = host.living()!, { radiusM } = living;
   const sample = fieldNode(living, 0, 1, 16, 32);
   expect(fieldNode(living, 0, 2, 32, 64)).toBe(sample);
-  // source: SHA-256 of every patch array and tally on the seed 1 A1 twin landing with eastward prograde spin; of its arrays warmthK alone follows slope-warmth.ts, by which a texel nearly as wide as its hills tells little of their warm and cold side.
+  // source: SHA-256 of every patch array and tally on the seed 1 A1 twin landing with eastward prograde spin; of its arrays warmthK alone follows slope-warmth.ts, by which a texel nearly as wide as its hills tells little of their warm and cold side. heightM holds the rise of the figure since 3fefc11c7: less figureRiseM it is the height before, to 2e-11 m.
   for (const [level, i, j, digest] of [
-    [1, 0, 0, '04e4348c7f941d93162493e92e4373ecf5e4daaced6293cc1e0aaa2cf4854b56'],
-    [9, 213, 249, 'a1e892b0cf508f5fd0aef8d0f796ec4176204634749a18541a1b6bc2465446dc'],
+    [1, 0, 0, '2e41a306b53e31e847bd1c2d3394b5380fe1ad7e9f9dde1afe2050785342c4f5'],
+    [9, 213, 249, 'af9d6f480aff2455ddcb8068699e052923deeb254afae98caa6d30fae8f6c924'],
   ] as const) {
     const job = { land, radiusM, face: 0, level, i, j, side: 4 };
     const { page } = pageOf(job);

@@ -21,9 +21,9 @@ import {
   wrapRad,
   type Quat,
   type Vec3,
-} from '../../../makers/shared/motion/det';
-import { hingedLimb, hingeReach } from '../../../makers/shared/motion/law.twin';
-import type { CompiledBody, JointLimitsRad, JointRecord } from '../../../makers/shared/motion/record';
+} from '../../../../makers/shared/motion/det';
+import { hingedLimb, hingeReach } from '../../../../makers/shared/motion/law.twin';
+import type { CompiledBody, JointLimitsRad, JointRecord } from '../../../../makers/shared/motion/record';
 
 const FIXED_CHAIN_IK_STEPS = 12;
 const SHORT_ENOUGH_M = 5e-5;

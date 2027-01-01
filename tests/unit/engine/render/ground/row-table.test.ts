@@ -327,6 +327,14 @@ it('counts what all others send into the same bound, and keeps half of the named
   expect(new RowRoom().next(undefined, 50 * mb).leftBytes).toBeCloseTo(PAGES_SHARE * 1.5 * mb);
 });
 
+it('gives ground as many rows as a long picture can send, also where the page itself was quick, and no quick one more than before', () => {
+  const mb = 1 << 20, pages = (frameMs: number, pictureMs: number) => new RowRoom().next(frameMs, 3 * mb, 0, pictureMs).leftBytes;
+  expect(pages(41, 1800)).toBeCloseTo(PAGES_SHARE * 9 * mb);
+  expect(pages(41, 41)).toBeCloseTo(PAGES_SHARE * 1.5 * mb);
+  expect(pages(6, 1000 / 60)).toBe(new RowRoom().next(6, 3 * mb).leftBytes);
+  expect(new RowRoom().next(41, 0, 0, 1e9).wholeBytes).toBe(12 * mb);
+});
+
 it('shares the remaining room across tables even when their edits cannot fit in one chip buffer', () => {
   const deviceBytes = 64, { device, writes } = chip(deviceBytes), worker = [new FlatRows(1), new FlatRows(1)];
   const page = worker.map(() => new FlatRows(1)), tables = page.map((_, n) => new RowTable(device, 'table ' + n));

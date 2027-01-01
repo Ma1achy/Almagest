@@ -1,5 +1,6 @@
 import { ledger } from '../../../../core/memory/ledger';
 import { failed, succeeded, type Result } from '../../../../core/result';
+import { HA_PER_PHOTON } from '../../../../core/physics/dynamics/blast';
 import { YEAR_S, seconds, type Moment } from '../../../../universe/time/clock';
 import { absorbedRate } from '../physics/gas/light/ionisation';
 import type { CensusSelection } from '../physics/nebular/census-selection';
@@ -12,7 +13,8 @@ import type { GalaxyLawsError, NebulaChildKind, NebulaChildRecord } from './type
 const ACTIVITY = 1;
 const MYR_S = 1e6 * YEAR_S;
 
-// source: MEASURED, two galaxies of seed 1 in Node (1 January 2027), the heap after a collection: 66 MB for 87,496 complexes and what is on them and 23 MB for 28,328; of regions alone 51 MB for 61,240 and 18 MB for 19,822
+// source: MEASURED, two galaxies of seed 1 in Node (1 January 2027), the heap after a collection:
+// 66 MB for 87,496 complexes and what is on them and 23 MB for 28,328; of regions alone 51 MB for 61,240 and 18 MB for 19,822
 const COMPLEX_BYTES = 850;
 const censuses = ledger.map<string, Census | null>('galaxy censuses', census => COMPLEX_BYTES * (census?.complexes.length ?? 0));
 const numbers = new WeakMap<GalaxyLaws, number>();
@@ -67,6 +69,16 @@ export function* censusAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void
   return succeeded(censuses.set(name, made));
 }
 
+export interface Bright { readonly census: Census | null; readonly gasErgPerS: number; readonly share: number }
+export function* brightSteps(laws: GalaxyLaws, moment: Moment, share: number): Generator<void, Result<Bright, GalaxyLawsError>> {
+  if (laws.meeting) return failed(MEETING);
+  const { gas } = laws.structure, had = censuses.get(nameOf(laws, moment)), census = had ?? (gas ? yield* censusSteps(grown(laws, moment), gas, ACTIVITY) : null);
+  const held = census?.regions.reduce((sum, region) => sum + region.held, 0) ?? 0;
+  return succeeded({ share, gasErgPerS: HA_PER_PHOTON * held * (census?.scale ?? 0), census: census && { ...census, regions: census.regions.filter(region => region.held >= share * held) } });
+}
+
+export function letCensusGo(laws: GalaxyLaws, moment: Moment): void { censuses.delete(nameOf(laws, moment)); }
+
 export function* regionsAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void, Result<Regions | null, GalaxyLawsError>> {
   if (laws.meeting) return failed(MEETING);
   const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure, name = regionsName(laws, moment);
@@ -99,11 +111,16 @@ export function* selectedCensusSteps(laws: GalaxyLaws, moment: Moment, selection
   return succeeded(gas ? yield* censusSteps(grown(laws, moment), gas, ACTIVITY, selection) : null);
 }
 
-export function nebulaeAt(laws: GalaxyLaws, moment: Moment, kinds: readonly NebulaChildKind[]): Result<readonly NebulaChildRecord[], GalaxyLawsError> {
+export function nebulaeAt(laws: GalaxyLaws, moment: Moment, kinds: readonly NebulaChildKind[], bright?: Bright): Result<readonly NebulaChildRecord[], GalaxyLawsError> {
+  const each = eachNebula(laws, moment, kinds, bright);
+  return each.ok ? succeeded([...each.value]) : each;
+}
+
+export function eachNebula(laws: GalaxyLaws, moment: Moment, kinds: readonly NebulaChildKind[], bright?: Bright): Result<Iterable<NebulaChildRecord>, GalaxyLawsError> {
   if (kinds.includes('pillars')) return failed({ kind: 'not-in-yet', what: 'pillars' });
   const wanted = new Set(kinds);
-  const some = wanted.size === 1 && wanted.has('hii-region') ? censusAt(laws, moment, 'regions') : undefined, census = some ? succeeded(null) : censusAt(laws, moment);
+  const some = !bright && wanted.size === 1 && wanted.has('hii-region') ? censusAt(laws, moment, 'regions') : undefined, census = bright ? succeeded(bright.census) : some ? succeeded(null) : censusAt(laws, moment);
   if (some && !some.ok) return some;
   if (!census.ok) return census;
-  return succeeded(nebulaChildren(laws, moment, wanted, census.value, census.value ?? some?.value ?? null));
+  return succeeded(nebulaChildren(laws, moment, wanted, census.value, census.value ?? some?.value ?? null, bright));
 }
