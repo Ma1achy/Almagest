@@ -18,7 +18,7 @@ import { phase, rate, type Moment } from '../../../../universe/time/clock';
 import { CAST, RingBook, type Fine } from '../book';
 import { EDGE, edgeTable } from '../shade';
 import { rungOf, RUNGS } from '../table';
-import { ARRIVES_S, LONGEST_STEP_S } from '../../../../engine/run/level/passing';
+import { arrivalStep } from '../../../../engine/run/level/passing';
 import type { Seconds } from '../../../../core/units';
 import { across, heights, nearest, orbitS, rungsFor } from '../view';
 import { LAMPS_HELD, RUNGS_HELD, sheetRows, type NearRows, type Rungs } from './rows';
@@ -189,7 +189,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
   return {
     roots: ['ring'],
     begin({ nowS }) {
-      step = nowS === undefined || atS === undefined ? Infinity : Math.min(LONGEST_STEP_S, Math.max(0, nowS - atS)) / ARRIVES_S;
+      step = arrivalStep(nowS, atS);
       atS = nowS;
       changed = false;
       late.clear();

@@ -1,5 +1,5 @@
 import type { Seconds, UnitInterval } from '../../../core/units';
-import { ARRIVES_S, LONGEST_STEP_S } from './passing';
+import { arrivalStep } from './passing';
 
 export type Shows = readonly [begins: UnitInterval, ends: UnitInterval];
 interface Known<T> { item: T; share: number; goes: boolean }
@@ -26,7 +26,7 @@ export class Comings<T> {
   *standing(): Generator<T> { for (const { item, share } of this.known.values()) if (share > 0) yield item; }
 
   step(here: Iterable<readonly [key: string, item: T]>, isWhole: (item: T) => boolean, passes: boolean, nowS: Seconds): void {
-    const step = Math.min(LONGEST_STEP_S, Math.max(0, nowS - (this.atS ?? nowS))) / ARRIVES_S;
+    const step = arrivalStep(nowS, this.atS ?? nowS);
     this.atS = nowS;
     this.moving = false;
     for (const [key, item] of here) if (!this.known.has(key)) this.known.set(key, { item, share: isWhole(item) ? 1 : 0, goes: false });
