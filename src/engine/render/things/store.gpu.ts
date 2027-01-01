@@ -98,7 +98,7 @@ export class ThingStore {
   forms(scene: SolidScene): LaidForms {
     const { ledger } = this.store, counting = (ledger.get('mesh', 'counting/' + this.counting)?.secondaryOffset ?? 0) / 4;
     const buckets: LaidForms['buckets'][number][] = [];
-    const shown = ({ levels }: SolidForm) => { const meshes = levels.filter(({ needs }) => needs.length && needs.every(key => this.ready(key))); return levels.filter(one => !outdone(one, meshes)); };
+    const shown = ({ levels, settled }: SolidForm) => { const made = levels.filter(({ needs }) => needs.length), meshes = made.filter(({ needs }) => needs.every(key => this.ready(key))); return levels.filter(one => !outdone(one, meshes, settled && meshes.length === made.length)); };
     const archetypes = scene.forms.map((form, at): CrowdArchetypeSpec => ({
       key: String(at), emittedWm2Sr: [0, 0, 0], transmission: 0, pointRadiusM: 0,
       lods: shown(form).map(({ level, errorM, needs, mesh, corners }) => {

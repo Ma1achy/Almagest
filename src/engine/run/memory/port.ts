@@ -3,7 +3,7 @@ import { answering, heard, noteFault } from '../../../core/workers/spawn';
 import type { Cost, WorkShelf } from './shelf';
 
 export type WorkState = 'hidden' | 'visible' | 'pressure';
-export interface WorkPort { workState?: WorkState; statePort?: MessagePort; savedPort?: MessagePort }
+export interface WorkPort { workState?: WorkState; statePort?: MessagePort; savedPort?: MessagePort; chipPort?: MessagePort }
 type Request = { id: number; name: string; made?: object; cost?: Cost };
 type Reply = Result<object | undefined, { kind: 'copy'; why: string }>;
 type Response = { id: number; reply: Reply };

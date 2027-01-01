@@ -16,12 +16,14 @@ export function lack(w: Wish) {
   for (const a of w.waiters) px = Math.max(px, a.errorPx());
   return px;
 }
+// source: Kelley and Walker 1959, the critical path: of the work that a picture waits for, the piece with the longest way still to go behind it goes first; no pixel shows yet how wrong the picture is without it
+export const leads = (w: Wish) => w.plan.opens !== undefined && rank(w) >= urgency.screen;
 export const unseen = (w: Wish) => rank(w) === urgency.going && lack(w) <= 0;
 export function order(w: Wish) {
   const priority = rank(w);
   if (priority === urgency.frame) return priority;
   if (unseen(w)) return -1;
-  return priority >= urgency.going && lack(w) > ERROR_PX ? urgency.standing + 1 : priority;
+  return leads(w) || priority >= urgency.going && lack(w) > ERROR_PX ? urgency.standing + 1 : priority;
 }
 // source: making-ahead, chosen destination, motion, proximity and search estimates
 const chances: Partial<Record<Reason, number>> = { chosen: .9, perhaps: .6, nearby: .4, search: .2 };
@@ -38,9 +40,18 @@ function pieceLevel(w: Wish): number {
   if (w.data && typeof w.data === 'object' && 'level' in w.data && typeof w.data.level === 'number') return w.data.level;
   return Infinity;
 }
+const chainMs = (w: Wish) => leads(w) ? w.plan.estimateMs + w.plan.opens! : 0;
+// source: OURS, a place wrong by as many pixels as this has no ground, tree or star of its own yet, whatever stands there
+const COVER_PX = 32;
+const cover = (w: Wish) => rank(w) < urgency.going || lack(w) < COVER_PX ? 0 : lack(w);
+// source: Smith 1956, weighted jobs one after another wait least together when the one that mends the most in each ms goes first; the hand over of a job costs some 2 ms
+const HANDED_MS = 2;
+const mendsPxPerMs = (w: Wish) => rank(w) < urgency.going ? 0 : lack(w) / Math.max(HANDED_MS, w.plan.estimateMs - (w.spentMs ?? 0));
 export const compare = (a: Wish, b: Wish) => order(b) - order(a)
   || (rank(a) === urgency.perhaps ? chance(b) - chance(a) : 0)
-  || (order(a) === urgency.screen ? a.plan.estimateMs - b.plan.estimateMs : 0)
+  || chainMs(b) - chainMs(a)
+  || cover(b) - cover(a)
+  || mendsPxPerMs(b) - mendsPxPerMs(a)
   || lack(b) - lack(a)
   || pieceLevel(a) - pieceLevel(b)
   || a.plan.estimateMs - b.plan.estimateMs

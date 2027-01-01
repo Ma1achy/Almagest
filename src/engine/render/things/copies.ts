@@ -45,6 +45,35 @@ export function copyRungs(s: Seen, camera: { readonly width: number; readonly he
 }
 
 export const aloneM = (heightM: number, reachM: number): number => Math.min(Math.max(heightM, 0.02), reachM);
+const standsAlone = ({ entry: { kind, item } }: Seen): boolean => !!item.pieces && kind.piece?.row.fixed.at === 'vec3f' && !kind.levels[0]?.whole;
+// source: OURS, of a group far off for its size a few copies tell how far all stand; of one about the eye each is looked at, up to the second number
+const FEW_COPIES = 24, MANY_COPIES = 256, NEAR_REACHES = 4;
+// source: R2 and golden ratio sequences, M. Roberts (2018), extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences
+const GOLDEN = 0.6180339887498949;
+export function copiesByDistance(s: Seen, camera: { readonly width: number; readonly height: number }, focalPx: number): readonly CopyRung[] | undefined {
+  if (!standsAlone(s) || s.entry.item.pieces!.length < 2) return undefined;
+  const { at, axes, entry: { kind, reachM: wholeM, item } } = s, { size = 1, pieces } = item, rungs = new Map<number, { slot: number; distM: number; seen: number; reachM: number }>();
+  const from = (own: Vec3) => [0, 1, 2].map(k => at[k]! + size * (own[0] * axes[0][k]! + own[1] * axes[1][k]! + own[2] * axes[2][k]!)) as [number, number, number];
+  let first = 0;
+  for (const { at: own, reachM, count, mesh: slot = 0 } of item.groups ?? [{ at: [0, 0, 0] as const, reachM: wholeM / size, count: pieces!.length }]) {
+    const start = first, reach = reachM * size, middle = from(own);
+    first += count;
+    if (!count || !sphereInView(middle, reach, camera, focalPx)) continue;
+    const asked = Math.min(count, Math.hypot(...middle) < NEAR_REACHES * reach ? MANY_COPIES : FEW_COPIES);
+    for (let n = 0; n < asked; n++) {
+      const piece = pieces![start + (asked === count ? n : Math.floor((start + n + 0.5) * GOLDEN % 1 * count))]!, spot = from(count > 1 ? kind.piece!.values(piece).at as Vec3 : own);
+      const radiusM = count > 1 ? aloneM(kind.heightM?.(item.data, piece) ?? reach, reach) : reach;
+      if (!sphereInView(spot, radiusM, camera, focalPx)) continue;
+      const distM = Math.max(NEAR_M, Math.hypot(...spot) - radiusM), step = Math.floor(2 * Math.log(distM / NEAR_M) / STEP), key = step * 64 + slot, share = count / asked, rung = rungs.get(key);
+      if (!rung) { rungs.set(key, { slot, distM, seen: share, reachM: radiusM }); continue; }
+      const seen = rung.seen + share;
+      rung.distM += (distM - rung.distM) * share / seen;
+      rung.reachM += (radiusM - rung.reachM) * share / seen;
+      rung.seen = seen;
+    }
+  }
+  return [...rungs.values()];
+}
 export interface Beside { readonly besideM: number; readonly turns: number }
 const ALL: Beside = { besideM: Infinity, turns: 1 };
 // source: OURS, plants a little beside the picture are there already when an eye turns, and the nearest give shade into it: as many of both as there is room for
@@ -53,7 +82,7 @@ export interface Kept { readonly count: number; readonly share: number }
 // source: crowds/thin.wgsl, the share of small things that a device keeps, here told for the nearest and largest of a group, so that what is left out here is what a device would leave out
 export function keptOf(s: Seen, { camera: { width, height }, focalPx }: { readonly camera: { readonly width: number; readonly height: number }; readonly focalPx: number }, leastPx: number, { besideM, turns }: Beside = ALL): Kept[] {
   const { at, axes, entry: { kind, item: { data, pieces, groups, size = 1 } } } = s;
-  const spread = !!pieces && kind.piece?.row.fixed.at === 'vec3f' && !kind.levels[0]?.whole, tallM = spread ? kind.heightM?.(data) : undefined;
+  const tallM = standsAlone(s) ? kind.heightM?.(data) : undefined;
   const aside = focalPx / Math.hypot(focalPx, width / 2, height / 2);
   return (groups ?? [{ count: pieces?.length ?? 1, at: [0, 0, 0] as const, reachM: s.entry.reachM / size }]).map(({ count, at: own, reachM }) => {
     if (tallM === undefined || count < 2) return { count, share: 1 };

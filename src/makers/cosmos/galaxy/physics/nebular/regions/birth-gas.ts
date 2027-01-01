@@ -37,6 +37,10 @@ export async function gasAtBirth(laws: GalaxyLaws, child: NebulaNear, atKpc: Vec
     const d = octDirection(i % directions, Math.floor(i / directions) % directions, directions), r = LEAST_PC * (farPc / LEAST_PC) ** ((Math.floor(i / directions ** 2) + .5) / radii);
     ln[i] = Math.log(Math.max(1e-4, density(d, r, 3.5 / directions * r)));
   }
-  return { photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC, dustToGas: 10 ** cluster.logZ, directions, radii, edge, mean, meanLow, ln, seed: child.seed, massMsun: cluster.massMsun, eddyKmS: cluster.eddy,
-    clouds: { atPc: at, sigmaPc: sigma, peakCm3: peak, giantAtPc: giantAt, widePc: wide, giantCm3: giantPeak } };
+  return {
+    photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC,
+    dustToGas: 10 ** cluster.logZ, directions, radii, edge, mean, meanLow, ln,
+    seed: child.seed, massMsun: cluster.massMsun, eddyKmS: cluster.eddy,
+    clouds: { atPc: at, sigmaPc: sigma, peakCm3: peak, giantAtPc: giantAt, widePc: wide, giantCm3: giantPeak },
+  };
 }

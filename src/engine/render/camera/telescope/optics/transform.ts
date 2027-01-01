@@ -1,1 +1,1 @@
-export { fft1dStrided } from '../../../../../core/math/fft';
+export { fft1dStrided } from '../../../../../core/math/fourier/fft';
