@@ -1,5 +1,5 @@
 import { each } from '../../../../core/math/geometry/components';
-import { len, sub, type Vector3 } from '../../../../core/math/vec';
+import { len, scale, sub, type Vector3 } from '../../../../core/math/vec';
 import { lightSpeedMS, parsecM } from '../../../../core/physics/constants';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
@@ -63,6 +63,8 @@ export const STAR_FLAG_THREADS = 1 << 12;
 export interface StarInput {
   readonly record: StarPictureRecord;
   readonly sight: Sight;
+  readonly frame: number;
+  readonly unitM: number;
   readonly emitterId: number;
   readonly occulter?: readonly [number, number];
 }
@@ -632,15 +634,7 @@ export function addStarLampsAndFallback(
     const ratio = Math.min(0.999999, rec.radiusM / distM);
     const radiusPx = focalPx * (rec.radiusM / distM) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
     if (radiusPx < RESOLVED_DISC_PX) continue;
-    if (centreM[2] + rec.radiusM <= 0) continue;
-    scene.add({
-      kind: 'surface',
-      address: rec.address,
-      emitterId: input.emitterId,
-      shape: { type: 'sphere', centreM, radiusM: rec.radiusM },
-      emittedWm2Sr: meanWm2Sr,
-      reflectedWm2Sr: [0, 0, 0],
-      transmission: [0, 0, 0],
-    });
+    // source: OURS, the even disc stands in the frame of its system, so that a table made for another view has it where it belongs
+    scene.add({ kind: 'frame-point', address: rec.address, emitterId: input.emitterId, frame: input.frame, position: scale(rec.positionM, 1 / input.unitM), unitM: input.unitM, radiusM: rec.radiusM, powerW });
   }
 }

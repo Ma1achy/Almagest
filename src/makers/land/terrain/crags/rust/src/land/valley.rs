@@ -5,12 +5,9 @@ pub fn shapes() -> Vec<Shape> { let mut s = stone_shapes(&kinds()); s.extend((0.
 pub fn things(v: &Valley, shapes: &[Shape], full: f32, hfov: f32) -> (Vec<Put>, Bank) { let mut b = vec![]; let bank = Bank::new(&lay_within(&|x, y, f| v.at(x, y, f), &kinds(), shapes, &mut b, full, hfov, &EVERYWHERE), (0.0, -1.0)); tussocks(v, &mut b, hfov); (b, bank) }
 /// How the stones of a place are: worn round 0..1, colours by share, and how far out they are drawn.
 pub struct Kinds { pub round: f32, pub tone: Vec<(f32, V)>, pub far: f32, pub ochre: f32, pub seed: u32 }
-/// The ground asked for, m, and the thinnest and thickest stones of it. Every stone comes from its own cell, so a part of the ground has the stones the whole has there.
 pub struct Within { pub x: (f32, f32), pub y: (f32, f32), pub thick: (f32, f32) }
 pub const EVERYWHERE: Within = Within { x: (-1e9, 1e9), y: (-1e9, 1e9), thick: (0.0, 1e9) };
-/// A stone reaches less than this from its middle, over the width of its cell's size.
 const REACH: f32 = 1.5;
-/// How finely the stones are cut, by how near they lie, and how many there are of each.
 const SIDES: [usize; 5] = [120, 40, 14, 6, 3];
 const MANY: [usize; 5] = [14, 24, 40, 40, 40];
 pub const STONES: u32 = 158;

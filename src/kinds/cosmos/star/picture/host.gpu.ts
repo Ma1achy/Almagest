@@ -5,6 +5,7 @@ import { readFace, Readings } from '../../../../universe/address/readings';
 import type { AgeState } from '../../../../universe/ages/face';
 import { SECOND } from '../../../../universe/time/clock';
 import type { Vector3 } from '../../../../core/math/vec';
+import { parsecM } from '../../../../core/physics/constants';
 import { cameraFocalPx } from '../../../../engine/render/camera/flight/state';
 import { NEAR_M } from '../../../../engine/render/debug-picture/view';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
@@ -306,11 +307,11 @@ class StarPictureHost implements Host<FlatFrame> {
     const spaces: (StarSpace & BodySpace)[] = frame.scene.spaces;
     for (let i = 0; i < spaces.length; i++) {
       const space = spaces[i]!;
-      const axis = sight(view, i);
+      const axis = sight(view, i), unitM = space.frame.unitPc * parsecM;
       if (space.stars) {
         for (const record of space.stars) {
           seen.add(record.address);
-          out.push({ record, sight: axis, emitterId: emitterOf(record.address) });
+          out.push({ record, sight: axis, frame: i, unitM, emitterId: emitterOf(record.address) });
         }
       }
       if (space.emitters) {
@@ -320,7 +321,7 @@ class StarPictureHost implements Host<FlatFrame> {
           const record = age?.ok ? starRecordFromAge(age.value, em.address, em.galaxyAddress, [em.positionM[0], em.positionM[1], em.positionM[2]], moment) : undefined;
           if (!record) continue;
           seen.add(em.address);
-          out.push({ record, sight: axis, emitterId: emitterOf(em.address) });
+          out.push({ record, sight: axis, frame: i, unitM, emitterId: emitterOf(em.address) });
         }
       }
     }

@@ -5,6 +5,8 @@ import type { GroundSamples } from '../gives';
 import { add, scale, unit } from '../../../../core/math/vec';
 import { PC_PER_KM, positionAt, separationPc } from '../../../../core/physics/frames/coordinates';
 import { rest } from '../../../../core/memory/rested';
+import { profileMs } from '../../../../core/tape/profile';
+import { Waves } from '../../../run/level/waves';
 import { attemptAsync, failed, succeeded } from '../../../../core/result';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
 import { placeKey, placeParts, touches } from '../../../../universe/address/place-key';
@@ -66,6 +68,7 @@ export class SurfacePatches {
   private sampleKey = '';
   private readonly places = new Map<string, Place>();
   private readonly stops: (() => void)[] = [];
+  private readonly waves = new Waves();
   constructor(private readonly faces: SurfaceFaces, private readonly wake: () => void) {
     for (const face of [faces.picture, faces.light, faces.substances]) {
       const stop = face?.moved?.(moved => {
@@ -84,7 +87,7 @@ export class SurfacePatches {
   private ask(asked: PlaceAsked, mode: Mode, tell: (address: string, error: AnswerFault) => void) {
     const { address, moment } = asked, key = mode + ' ' + address;
     let place = this.places.get(key);
-    if (!place) this.places.set(key, place = { used: true, address, kept: keptPages(), reading: new DatedReading(DAYLIGHT_LASTS) });
+    if (!place) this.places.set(key, place = { used: true, address, kept: keptPages(this.waves), reading: new DatedReading(DAYLIGHT_LASTS) });
     const { kept, reading } = place;
     place.used = true;
     const opened = reading.at(moment, async () => {
@@ -97,6 +100,7 @@ export class SurfacePatches {
 
   collect(frame: FlatFrame, bands: Bands, tell: (address: string, error: AnswerFault) => void) {
     this.waiting = this.unopened = false;
+    this.waves.frame(profileMs() / 1000);
     const reading = frame.reading, ready: Ready[] = [];
     const above = new Map<string, string>(), lit = new Set<string>(), coming = new Set<string>();
     this.lit = lit;

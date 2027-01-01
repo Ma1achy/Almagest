@@ -2,7 +2,7 @@ import { parsecM } from '../../../../core/physics/constants';
 import { interpolateAt } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/math/vec';
 import { rest } from '../../../../core/memory/rested';
-import { failed, succeeded } from '../../../../core/result';
+import { succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatFrame, Host } from '../../frame/hosts';
@@ -80,7 +80,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
     const unitM = space.frame.unitPc * parsecM;
     for (const { address, key, east, up, radiusM, outerKm } of columns) {
       const block = scene.volumes.get(key);
-      if (!block) return failed({ kind: 'part-not-in-yet', what: 'Solved air at ' + address });
+      if (!block) { picture.comesLate(airPart.hookId, { address, what: 'solved air', waitsFor: [key] }); continue; }
       const radius = (radiusM + outerKm * 1e3) / unitM;
       bands ??= cameraBands(channels);
       const clouds = held.of(space, address);

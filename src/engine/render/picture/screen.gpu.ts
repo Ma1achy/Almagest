@@ -719,8 +719,8 @@ export class LightScreen {
   // source: OURS, matter that is in the scene and not in the picture, for its program is not made yet or was refused
   get undrawn(): readonly string[] {
     const asked = new Set(this.uploadedMatter?.customBlocks.map(({ hookId }) => hookId)), refused = !!this.refusedKey && this.refusedKey === partsKey(this.wantedParts);
-    return this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
-      .map(({ id }) => id + (refused ? ': the device refused its program' : ': its program is being made'));
+    return [...this.collector.late.map(({ address, what }) => `${address}: ${what}`), ...this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
+      .map(({ id }) => id + (refused ? ': the device refused its program' : ': its program is being made'))];
   }
 
   syncVolumeParts(parts: readonly GpuVolumeShaderPart[], wake: () => void): void {
@@ -755,7 +755,7 @@ export class LightScreen {
 
   get volumeRows(): SurfaceHitEncodeStep['volumes'] {
     const { volumes: buffer } = this.buffers;
-    return this.staging || !buffer ? undefined : { buffer, first: key => this.arenas.volumes.first(key) };
+    return buffer && this.uploadedMatter && { buffer, first: key => this.arenas.volumes.standing(key) };
   }
 
   // source: OURS, where a page of ground brings water with it, the frame is asked for anew at each: a standing eye whose picture is not whole yet asks for no more pages for so long. Bodies alone hold nothing up, for each answer brings the wishes for the next pieces
