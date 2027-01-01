@@ -2,6 +2,8 @@ import type { DearWork } from '../../../core/tape/dear';
 import { ERROR_PX } from '../level/choose';
 
 export const makerMs = new WeakMap<object, number>();
+// source: OURS, when the hand itself began, on the clock of the thread that asked; a hand may hold what it was given behind other work
+export const workedFromMs = new WeakMap<object, number>();
 export const dearWork = new WeakMap<object, readonly DearWork[]>();
 
 export interface WorkSample {

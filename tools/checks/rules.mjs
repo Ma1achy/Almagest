@@ -7,6 +7,7 @@ import ts from 'typescript';
 import { bareImports, drawing, worldFiles } from './architecture/bare-imports.mjs';
 import { slopAgainst, slopCounts, SLOP_SAYS } from './slop/index.mjs';
 import { FAILURE_SAYS, failurePlaces } from './code/failures.mjs';
+import { FALLBACK_SAYS, fallbackPlaces } from './code/fallbacks.mjs';
 import { PLUG_SAYS, isPlug, plugPlaces, TABLES } from './architecture/plug.mjs';
 import { STOPWATCH_SAYS, stopwatchPlaces } from './code/stopwatch.mjs';
 import { MARCH_SAYS, marchPlaces } from './wgsl/marches.mjs';
@@ -30,6 +31,7 @@ import { BARE_CALL_SAYS, bareCallPlaces } from './code/bare-calls.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
 import { WORLD_RECIPE_SAYS, worldRecipePlaces } from './architecture/world-recipe.mjs';
+import { REGISTRY_SAYS, registryPlaces } from './architecture/registries.mjs';
 import { SYSTEM_SAYS, systemPlaces } from './architecture/systems.mjs';
 import { entryPlaces, MACHINERY_SAYS, machineryPlaces } from './architecture/machinery.mjs';
 import { LIGHT_LAW_SAYS, lightLawPlaces } from './architecture/light-laws.mjs';
@@ -95,7 +97,7 @@ export const SAYS = {
   ...COSMOLOGY_SAYS,
   ...LIMIT_SAYS,
   ...HOARD_SAYS, ...ASKED_NAME_SAYS, ...CAST_TAKE_SAYS,
-  ...MACHINERY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
+  ...FALLBACK_SAYS, ...MACHINERY_SAYS, ...REGISTRY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
   ...MATH_SAYS,
   ...LIGHT_LAW_SAYS,
   ...PHYSICS_SAYS,
@@ -304,7 +306,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(hoardPlaces(files), bareCallPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), threadPlaces(files), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), registryPlaces(files), fallbackPlaces(files), bareCallPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), threadPlaces(files), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */

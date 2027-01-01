@@ -8,7 +8,7 @@ import { StellarField } from '../../points/stellar/field';
 import { stellarFrustum } from '../../../../makers/cosmos/galaxy/scene/stellar/view';
 import { projectedFraction, stellarView } from '../../camera/flight/stellar';
 import { resolvedStarFracOf } from '../../../../makers/cosmos/galaxy/scene/stellar/populations';
-import { FIELD_CAP } from '../../../../makers/cosmos/galaxy/scene/stellar/projection';
+import { FIELD_CAP, smooth } from '../../../../makers/cosmos/galaxy/scene/stellar/projection';
 import { CameraStarfieldRefiner } from '../../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import { tierBudgets } from '../../../../makers/cosmos/galaxy/subsystems/disc-pattern';
 import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../makers/cosmos/galaxy/types';
@@ -37,6 +37,9 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
     if (marks) out.mark(frame, x, y, z, colour, 2);
   }
 }
+
+// source: stellar/field.ts, whose own list fades over the last .35 of its room. OURS, the faintest stand last in it, so a star that the room will not hold is gone by little and little as the eye turns, and none at once
+const FADES_OVER = 0.35;
 
 export const CATALOGUE_STAR = 0xffffffff;
 export const OLD_STAR = 0xffffd8ad;
@@ -68,6 +71,7 @@ export class FlatStars {
 
   readonly near: NearShare;
   private nearWeights = new Float32Array(0);
+  private fieldWeights = new Float32Array(0);
 
   constructor(scene: Frame, { data, discs, stars, order }: GalaxyMade, readonly again = () => {}) {
     const { params } = data.structureCtx;
@@ -132,7 +136,13 @@ export class FlatStars {
 
   drawField(out: FlatScene, frame: number, camera: CameraState, most: number) {
     if (!USE_GAS_FIELD) return;
-    const count = Math.min(most, this.field.project(this.data, camera, this.reserved));
-    starList(out, frame, this.field.list, count, 0xffffb99e, undefined, undefined, 0, stellarFrustum(stellarView(camera)));
+    const count = Math.min(most, this.field.project(this.data, camera, this.reserved)), fades = FADES_OVER * most, first = Math.max(0, most - fades);
+    let weights: Float32Array | undefined;
+    if (count > first) {
+      if (this.fieldWeights.length < count) this.fieldWeights = new Float32Array(2 * count);
+      weights = this.fieldWeights.fill(1, 0, count);
+      for (let i = Math.ceil(first); i < count; i++) weights[i] = smooth((most - i) / fades);
+    }
+    starList(out, frame, this.field.list, count, 0xffffb99e, undefined, weights, 0, stellarFrustum(stellarView(camera)));
   }
 }

@@ -86,14 +86,16 @@ export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelec
     },
     children: () => [],
     flat(item, _, out) {
-      const { of } = item, { galaxy, stars } = of, shown = galaxy.starsCome?.shown ?? 1, first = out.marks.count;
+      const { of } = item, { galaxy, stars } = of, shown = galaxy.starsCome?.shown ?? 1, first = out.marks.count, firstLit = out.spectra.count;
       if (out.marksLayer('marks') && !selected.marks) out.marks.reserve(first + MOST_MARKS);
       if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end, shown);
       else {
         const most = Math.floor(marksFor(of.radiusPx, selected.each));
         stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera, shown);
         if (lit && stars instanceof FlatStars) stars.drawNear(out, out.space(galaxy.frame));
-        if (most > stars.catalogue && stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, most - stars.catalogue);
+        // source: OURS, what the picture's edge has cut off the catalogue leaves its room to the stars drawn from the laws of the galaxy
+        const drawn = Math.max(out.marks.count - first, out.spectra.count - firstLit);
+        if (most > stars.catalogue && stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, most - drawn);
       }
       of.marks += out.marks.count - first;
       selected.marks += out.marks.count - first;

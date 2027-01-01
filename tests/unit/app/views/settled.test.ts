@@ -6,6 +6,7 @@ import { views } from '../../../../src/engine/render/views/debug/views.dev';
 import { chooseFields, fieldList } from '../../../../src/search/field/list.dev';
 import type { BareSession } from '../../../../src/session/index';
 import { plugs } from '../../../../src/session/plug/cards';
+import { viewsIn } from '../../../../src/session/plug/register';
 import { askBare } from '../../../../src/ui/agent/serve.dev';
 import { settled } from '../../../../src/ui/agent/settled';
 import { onBare } from '../../../../src/ui/verbs.mjs';
@@ -35,7 +36,7 @@ it('is settled only when nothing is under way and nothing is late', async () => 
 it('gives one answer for every view on the page and to the tool', async () => {
   vi.stubGlobal('__ALMAGEST_VERSION__', '0');
   const listed = (await ask(quiet(), 'views')).value.map((v: { id: string }) => v.id);
-  const plugged = plugs.flatMap(plug => (plug.views ?? []).filter(view => view.order === undefined && plugDrawsOnBare(view)).map(view => plug.id + '/' + view.id));
+  const plugged = viewsIn(plugs).filter(plugDrawsOnBare).map(view => view.id);
   expect(listed).toEqual([...views.filter(drawsOnBare).map(v => v.id), ...plugged]);
   for (const { id, drawn } of viewOptions()) {
     expect(!!valueOf(bareView(id)), id).toBe(drawn);

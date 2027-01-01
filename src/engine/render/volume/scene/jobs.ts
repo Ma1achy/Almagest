@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../../core/memory/cache';
 import { ledger } from '../../../../core/memory/ledger';
 import { failed, succeeded } from '../../../../core/result';
 import { makeSeenSpectrum } from '../../../../makers/shared/light/adapters/sky/galactic-light';
@@ -78,7 +77,9 @@ interface Opened {
   readonly moment: Moment;
   matter?: ReturnType<typeof prepareMatter>;
 }
-const openedLaws = new BoundedMap<string, Promise<Answer<Opened>>>(8);
+// source: MEASURED, two galaxies of seed 1 in Node (1 January 2027), the heap after a collection: up to 1.1 MB for the laws and 2.0 to 5.1 MB for what their matter is made from
+const OPENED_BYTES = 5e6;
+const openedLaws = ledger.map<string, Promise<Answer<Opened>>>('opened galaxies', () => OPENED_BYTES);
 
 function galaxyCacheKey({ seed, how, address, ticks, revision }: GalaxyRegionsAsk): string {
   return JSON.stringify([seed, how, address, ticks, revision]);
@@ -88,13 +89,13 @@ const galaxyWorker = ({ address }: GalaxyRegionsAsk) => 'galaxy laws ' + address
 
 function lawsFor(req: GalaxyRegionsAsk, record?: GalaxyRecord): Promise<Answer<Opened>> {
   const key = galaxyCacheKey(req);
-  return openedLaws.getOrMake(key, () => {
-    const pending = openLaws(req, record).then(answer => {
-      if (!answer.ok && openedLaws.peek(key) === pending) openedLaws.delete(key);
-      return answer;
-    });
-    return pending;
+  const had = openedLaws.get(key);
+  if (had) return had;
+  const pending = openLaws(req, record).then(answer => {
+    if (!answer.ok && openedLaws.get(key) === pending) openedLaws.delete(key);
+    return answer;
   });
+  return openedLaws.set(key, pending);
 }
 
 async function openLaws({ seed, how, address, ticks }: GalaxyRegionsAsk, record?: GalaxyRecord): Promise<Answer<Opened>> {
@@ -237,6 +238,7 @@ export const interstellarJobs = {
     'nebula-location': {
       // source: processor probes of generated nebulae at seeds 1 and 12, under 110 ms for sampled young fronts, planetary shells, clouds and Wolf–Rayet bubbles, with larger costs for legacy superbubble IDs
       estimateMs: 1000,
+      keep: 'nebula-location-1',
       first: true,
       sliceMs: () => SLICE_MS,
       run: (req: NebulaLocationAsk) => whole(locationSteps(req)),

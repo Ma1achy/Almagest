@@ -142,16 +142,16 @@ it('asks the crew for all six named ground roots once before opening their detai
   world.answer(request);
   while (jobs.count.made < 6) { crewDone.shift()?.(); await new Promise(resolve => setImmediate(resolve)); }
   expect(order).toEqual([0, 1, 2, 3, 4, 5]);
-  const next = world.answer(request).result;
+  // source: session/things/ground.ts drawable, a ground that is new to the eye stands once the column under the eye is there too
+  expect(world.answer(request).result.patches).toBe(0);
+  let next = world.answer(request).result;
+  while (!next.patches) { crewDone.shift()?.(); await new Promise(resolve => setImmediate(resolve)); next = world.answer(request).result; }
   expect(next.patches).toBe(6);
   expect(next.reading.bytes).toBeGreaterThan(0);
   const radiusM = request.bodies!.spheres[0]!.radiusM, cellM = texelM(radiusM, 0);
   const close = { ...camera, place: { ...camera.place, at: positionAt(ground, [cellM, 2 * cellM, radiusM + 4 * cellM]) } };
   const detail = world.answer({ ...request, camera: close }).result.reading;
-  const requested = detail.choices.filter(choice => detail.late.includes('ground ' + choice.address));
-  expect(requested.length).toBeGreaterThan(1);
-  const awayM = requested.map(choice => choice.distanceM);
-  expect(awayM[0]).toBe(Math.min(...awayM));
-  expect(awayM[0]).toBeLessThan(awayM.at(-1)!);
+  // source: 1a5d02b22, a page that is not there is no cell of the picture, and its ground says that it lacks some
+  expect(detail.late).toContain(`ground pages of ${frames.scene.id}/system/moon`);
   jobs.stop();
 });

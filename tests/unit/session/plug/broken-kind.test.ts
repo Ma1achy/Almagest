@@ -21,5 +21,8 @@ it.each(['begin', 'levels', 'news', 'drawView', 'drawPicture'] as const)('keeps 
   expect(made.roots).toEqual(expect.arrayContaining(['grass', 'meadow']));
   worlds.draw(out, request, reading as never);
   expect(drew).toEqual(expect.arrayContaining(['grass', 'meadow']));
-  if (where !== 'news') expect([...worlds.faults, ...reading.faults].join()).toContain('cells: Error: planted in ' + where);
+  expect([...worlds.faults, ...reading.faults].join()).toContain('cells: Error: planted in ' + where);
+  expect(worlds.news(request), 'the same fault again is no news').toBe(false);
+  expect(worlds.onlyThrew(worlds.faults.join('\n'))).toBe(true);
+  expect(worlds.onlyThrew([...worlds.faults, 'the star did not load'].join('\n'))).toBe(false);
 });

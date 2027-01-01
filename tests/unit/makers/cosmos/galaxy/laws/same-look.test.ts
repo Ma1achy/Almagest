@@ -48,6 +48,7 @@ function handedToDrawing(): Record<string, string> {
 
 describe('the accepted look', () => {
   // source: exp/one without the retired AGN cone field, whose legacy value was 30 degrees.
+  // source: the exact arithmetic of e62d8564f moved no number of these discs by more than a part in 10^14, and the pulls in the groups by at most six millionths of the strongest
   // source: feb5f1ea3 weighs the swept gas of a bar on the grid of its disc; the dust of the six barred ones of these ten discs moved by 3.4e-6 at most, and nothing else of them
   it('hands the accepted values to drawing', () => {
     expect(DISCS).toHaveLength(10);
@@ -55,17 +56,17 @@ describe('the accepted look', () => {
       {
         "census disc 0": "c40dcb17bd824267",
         "census disc 1": "18f92969581bd9cc",
-        "census disc 2": "3ccb6ed7c8325e3d",
-        "census disc 3": "93414eb86be64bc4",
-        "census disc 4": "6209532eed4d44bd",
-        "census disc 5": "e483c032bc6dbfc0",
-        "census disc 6": "0a5ee44825b9d82f",
-        "census disc 7": "3b9099d4033e3fa5",
-        "census disc 8": "c97ddf5b065635d1",
-        "census disc 9": "9e77074999a38e6d",
-        "group of 3, seed 5": "fc44a946bd59b041",
-        "group of 3, seed 77": "3ba406c472da2838",
-        "group of 4, seed 1234": "cd5b78a41b719ae3",
+        "census disc 2": "363647f4ace532dd",
+        "census disc 3": "c029f5d998cf6180",
+        "census disc 4": "1bf63b3ba11ce235",
+        "census disc 5": "d329a5e6700a8f3d",
+        "census disc 6": "4b723da30aaf6016",
+        "census disc 7": "8d090b33d2fca341",
+        "census disc 8": "5317862104cd3b82",
+        "census disc 9": "c87f9d8f255a59f8",
+        "group of 3, seed 5": "37f11cdcee72589c",
+        "group of 3, seed 77": "fd265b38bbf12595",
+        "group of 4, seed 1234": "3afe01ea9ddad36b",
         "preset antennae_merger": "d15547f170ce1c4f",
         "preset barred": "2c3447d835e4b55a",
         "preset cartwheel_ring": "dc0aa0794edea2b3",

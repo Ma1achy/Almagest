@@ -29,7 +29,6 @@ export class SpaceMap {
   private next: { net: SpaceNet; left: number } | null = null;
   private asked: { view: SpaceView; picture: Picture } | null = null;
   private stage = 0;
-  private id = 0;
   private cancel?: AbortController;
 
   constructor(
@@ -53,7 +52,7 @@ export class SpaceMap {
 
   private begin(): void {
     const step = STEPS[this.stage]!;
-    const { picture: p, view } = this.asked!;
+    const { picture: p, view } = this.asked!, viewed = JSON.stringify([view, p]);
     const width = Math.ceil(p.width / step), height = Math.ceil(p.height / step);
     const net: SpaceNet = { key: `${this.key} ${step}`, width, height, step, rays: new Float32Array(8 * width * height) };
     this.next = { left: height, net };
@@ -64,7 +63,7 @@ export class SpaceMap {
       const rows = Math.min(ROWS, height - row);
       const ways = netWays(p, step, row, rows);
       const workBand = jobs
-        ? jobs.request<SpaceBandMade>(spaceMapPlan, 'band', { id: this.id++, view, ways } satisfies SpaceBandAsk, 'screen', cancel.signal)
+        ? jobs.request<SpaceBandMade>(spaceMapPlan, 'band', { of: `${viewed}/${step}/${row}`, view, ways } satisfies SpaceBandAsk, 'screen', cancel.signal)
         : Promise.resolve().then(() => ({ rays: cancel.signal.aborted ? null : spacePixels(view, ways) }));
       workBand.then(
         ({ rays }) => {

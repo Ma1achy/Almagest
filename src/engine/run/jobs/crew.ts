@@ -1,5 +1,5 @@
 import type { DearWork } from '../../../core/tape/dear';
-import { dearWork, makerMs } from './measure';
+import { dearWork, makerMs, workedFromMs } from './measure';
 import { jobTimes } from '../profile/job-times';
 import { pieceBytes, toldBytes } from '../memory/usage';
 import { noteFault, resolveFault, spawn } from '../../../core/workers/spawn';
@@ -24,10 +24,12 @@ export const THROUGH_MS = 8;
 // source: an unlisted shore in the twin, pieces of the far web of 60 to 90 ms kept every hand full for 1.35 s before the record of the galaxy
 const LEAD_WAITS_MS = 100;
 export interface CrewNews { topic: string; value: unknown }
-export type CrewReply = { id: number; made: object; ms?: number; atMs?: number; bytes?: number; dear?: readonly DearWork[] } | { id: number; error: string };
+export type CrewReply = { id: number; made: object; ms?: number; atMs?: number; workedFromMs?: number; bytes?: number; dear?: readonly DearWork[] } | { id: number; error: string };
 interface Call {
   through?: (stop: () => void) => void;
   unbroken?: boolean;
+  first?: boolean;
+  givenMs?: number;
   behind?: boolean;
   shared?: string;
   lost?: number;
@@ -88,11 +90,23 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   let next = 1, started = 0;
   const mayRestart = (call: Call) => !call.move?.length && !call.sentPart;
   const waitsOver = (h: Hand) => [...h.waiting].map(([id, { call, limit }]) => { limit.cancel(); h.waiting.delete(id); return call; });
+  // source: OURS, a first form that has stood behind other work on a hand for as long as it takes to make is given anew to the first hand that is free; the old hand may still make it, and is not heard. What is alone keeps its hand, for its place would be opened a second time
+  const isOverdue = (c: Call) => !!c.first && c.alone === undefined && mayRestart(c) && c.givenMs !== undefined && nowMs() - c.givenMs >= costMs(c.source, c.job, c.estimateMs);
+  const relieve = (free: Hand) => {
+    if (free.gone || free.calls.size) return;
+    for (const h of all) for (const [id, c] of [...h.calls].slice(1)) {
+      if (!isOverdue(c) || c.unbroken && isKept(free)) continue;
+      h.calls.delete(id);
+      give(c, free);
+      return;
+    }
+  };
   const waits = (h: Hand, { id, waits: begins }: Waiting) => {
     const call = h.calls.get(id), before = h.waiting.get(id);
     if (begins && call) {
       const limit = deadlineAction(nowMs);
       h.calls.delete(id);
+      call.givenMs = undefined;
       h.waiting.set(id, { call, limit });
       limit.at(nowMs() + START_MS, () => {
         h.waiting.delete(id);
@@ -105,6 +119,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       h.calls.set(id, before.call);
     }
     watch(h);
+    relieve(h);
   };
   const lose = (h: Hand, why: string) => {
     if (h.gone) return;
@@ -156,6 +171,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       }
       const c = h.calls.get(r.id);
       h.calls.delete(r.id); watch(h);
+      relieve(h);
       if (!c) return;
       for (const scene of ('made' in r ? r.made as Opened : 'paused' in r ? r.part as Opened | undefined : undefined)?.opened ?? []) h.holds.add(scene);
       if ('paused' in r && c.pause) {
@@ -177,6 +193,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
         if (r.atMs !== undefined && r.ms !== undefined) jobTimes.log?.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
         if (r.ms !== undefined) makerMs.set(r.made, r.ms);
+        if (r.workedFromMs !== undefined) workedFromMs.set(r.made, r.workedFromMs - performance.timeOrigin);
         if (r.bytes) toldBytes.set(r.made, r.bytes);
         if (r.dear) dearWork.set(r.made, r.dear);
         if (r.ms !== undefined && r.atMs !== undefined) heard(r.atMs + r.ms);
@@ -215,6 +232,13 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         id = next++;
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
+      if (c.first && h.calls.size > 1) {
+        c.givenMs = nowMs();
+        deadlineAction(nowMs).at(c.givenMs + costMs(c.source, c.job, c.estimateMs), () => {
+          const free = h.calls.has(id) ? all.find(x => x.ready && !x.calls.size) : undefined;
+          if (free) relieve(free);
+        });
+      }
       if (h.ready && h.calls.size === 1) watch(h);
       const shared = c.shared;
       const input = shared && (c.data as Record<string, object>)[shared];
@@ -265,7 +289,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken) => new Promise((yes, no) => give({ unbroken, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
+    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken, first) => new Promise((yes, no) => give({ first, unbroken, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
     stop: () => {
       for (const h of all.splice(0)) {
         h.deadline.cancel();
@@ -294,7 +318,7 @@ export function answer(
       const owner = sources.find(k => k.id === source), work = owner?.jobs?.[job];
       if (!work) return { reply: { id, error: `No job '${job}' of '${source}'` }, move: [] };
       const start = profileMs(), made = prepared?.(owner!, job, data) ?? work.run(data);
-      return { reply: { id, made, ms: profileMs() - start, atMs: performance.timeOrigin + start, ...weighed(made) }, move: arraysOf(made) };
+      return { reply: { id, made, ms: profileMs() - start, atMs: performance.timeOrigin + start, workedFromMs: performance.timeOrigin + start, ...weighed(made) }, move: arraysOf(made) };
     } catch (e) { return { reply: { id, error: e instanceof Error ? e.stack ?? e.message : String(e) }, move: [] }; }
   };
 }

@@ -1,6 +1,6 @@
 import * as det from '../../../../../core/math/det';
 import { APART, SALT } from '../../../../../makers/life/flora/herbs/wants';
-import { WANTS } from '../../../../../makers/life/flora/places/place';
+import { EARTH_HERBS, WANTS } from '../../../../../makers/life/flora/places/place';
 import { sat, smooth } from '../../../../../makers/land/terrain/noise';
 import type { CensusEntry } from '../form';
 import { seasonOf, type Habit } from '../season';
@@ -18,7 +18,8 @@ const ELSEWHERE: ReadonlySet<string> = new Set(['moss', 'lichen', 'toadstool', '
 
 export function herbEntries(at: Floor, counted: ReadonlySet<string>): CensusEntry[] {
   const { face, under, yearPhase, salty } = at, growing = face.monthlyWarmthC.filter(c => c > 5), warm = growing.length ? growing.reduce((a, c) => a + c, 0) / growing.length : face.meanWarmthC;
-  const fits = Object.entries(WANTS).filter(([name]) => !APART.has(name) && !ELSEWHERE.has(name) && !counted.has(name)).map(([name, want]) => {
+  const fits = EARTH_HERBS.filter(name => !APART.has(name) && !ELSEWHERE.has(name) && !counted.has(name)).map(name => {
+    const want = WANTS[name]!;
     const soil = smooth(0, 0.22, face.soilShare), slope = smooth(1.6, 0.8, face.slope), brine = SALT.has(name) ? smooth(0, 0.35, salty) : 1 - 0.85 * salty;
     return { name, want, fit: bell(face.wetness, want.wet) * bell(under, want.light) * bell(warm, want.T) * soil * slope * brine };
   }).filter(({ fit }) => fit > 0.002);

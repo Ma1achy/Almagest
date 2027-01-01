@@ -5,7 +5,7 @@ import { BoundedMap } from '../../../../core/memory/cache';
 import { type Vector3, dot, len, unit } from '../../surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../landforms/scene.ts';
 import { HOLDS_TOPS, type HangingRock, hasHanging } from '../hanging.ts';
-import type { Painting, SiteMaker } from '../site.ts';
+import type { Painting, RisingSteam, SiteMaker, StandingWater } from '../site.ts';
 import { type Entry, LANDS as KINDS } from './scenes.ts';
 import { LANDS as ROCKS } from '../rock-look/scenes.ts';
 import type { Land } from './render.ts';
@@ -91,7 +91,7 @@ class Place implements Site {
   hollow(R: number): number { let v = this.hollows.get(R); if (v === undefined) { const { X: x, Y: y, B } = this, d = 0.7 * R, k = this.broadLevel(R), b = (p: number, q: number) => B.read(k, p, q); v = ((b(x + R, y) + b(x - R, y) + b(x, y + R) + b(x, y - R) + b(x + d, y + d) + b(x - d, y + d) + b(x + d, y - d) + b(x - d, y - d)) / 8 - b(x, y)) / R; this.hollows.set(R, v); } return v; }
   rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const k = this.broadLevel(R), z = this.B.read(k, this.X, this.Y); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.B.read(k, this.X + R * Math.cos(a), this.Y + R * Math.sin(a)) - z) / R); } this.rises.set(R, v); } return v; }
 }
-export interface LandPlace extends SiteMaker { land: Land; R: number; lift: number; c0: number; broad: Broad }
+export interface LandPlace extends SiteMaker { land: Land; R: number; lift: number; c0: number; broad: Broad; steam?: RisingSteam; standing?: StandingWater }
 const places = new BoundedMap<string, LandPlace>(2, { onEvict: (_, id) => entryOf(id)?.cache?.clear() });
 export const heldPlaces = () => places as ReadonlyMap<string, LandPlace> & { readonly limit: number };
 export function landKind(id: string): LandPlace {

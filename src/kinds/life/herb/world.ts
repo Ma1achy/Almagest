@@ -23,6 +23,7 @@ import { groundFrame } from '../../../engine/run/things/ground/stand-frame';
 import { placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { FORMS } from '../../../makers/life/flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../../makers/life/flora/herbs/wants';
+import { EARTH_HERBS } from '../../../makers/life/flora/places/place';
 import { noise, smooth } from '../../../makers/life/flora/kit';
 import { wetness } from '../../../makers/life/flora/wet';
 import { library, trianglesOf } from './library';
@@ -93,7 +94,7 @@ export const fits = (id: string, C: number, wet: number, light: number): UnitInt
   const W = WANTS[id]!;
   return bell((wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((C - W.T[0]) / W.T[1]);
 };
-const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sort() as PlantId[];
+const NAMES = EARTH_HERBS.filter(id => id in PLANT && id !== 'fern' && !APART.has(id)) as PlantId[];
 
 function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb> | undefined> {
   const body = ctx.body;

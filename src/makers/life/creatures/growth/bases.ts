@@ -2,7 +2,7 @@ import { byName, draw } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { KINDS as ALOFT_KINDS } from '../../fauna/aloft/kinds';
 import { DESIGNS } from '../../fauna/plans/bodies';
-import { BUSHES, SPECIES as FLORA_SPECIES } from '../../flora/growth/species';
+import { earthBushes, earthTrees, imaginedTrees } from '../../flora/growth/species/earth';
 import { castBodies } from '../cast/bodies';
 import { REEF_SPECIES_BASES } from '../reef-records';
 import { adaptAloftKindBase } from './bases/aloft';
@@ -39,16 +39,8 @@ function populateStaticBases(): void {
 
   for (const design of castBodies()) baseCache.set(design.id, design);
 
-  for (const [id, sp] of Object.entries(FLORA_SPECIES)) {
-    if (isParkedDesignId(id)) continue;
-    const imagined = id.startsWith('dusk-') || id.startsWith('heavy-');
-    baseCache.set(id, adaptTreeSpeciesBase(id, sp, imagined));
-  }
-
-  for (const [id, sp] of Object.entries(BUSHES)) {
-    if (isParkedDesignId(id)) continue;
-    baseCache.set(id, adaptTreeSpeciesBase(id, sp, false));
-  }
+  for (const sp of [...earthTrees, ...earthBushes]) baseCache.set(sp.name, adaptTreeSpeciesBase(sp.name, sp, false));
+  for (const sp of imaginedTrees) baseCache.set(sp.name, adaptTreeSpeciesBase(sp.name, sp, true));
 
   for (const reef of REEF_SPECIES_BASES) {
     baseCache.set(reef.id, adaptReefSpeciesBase(reef));

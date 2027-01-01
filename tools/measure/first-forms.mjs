@@ -55,7 +55,7 @@ function laneOf(work, { maker, begunMs, doneMs }) {
 
 // source: OURS, backwards from the last piece of its makers that was done before a kind stood: its own work, what it lay behind, its stand in the queue beside what the hands did meanwhile, and the piece before it
 export function waitedFor(spans, makers, heldMs, work = []) {
-  const row = ([maker, , key, parent, askedMs, begunMs, doneMs]) => ({ maker, key, parent, askedMs, begunMs, doneMs });
+  const row = ([maker, , key, parent, askedMs, begunMs, doneMs, , workedFromMs]) => ({ maker, key, parent, askedMs, begunMs, doneMs, workedFromMs });
   const jobs = spans.map(row).filter(({ doneMs }) => doneMs <= heldMs).sort((a, b) => a.doneMs - b.doneMs), byKey = new Map(jobs.map(job => [job.key, job]));
   const last = jobs.findLast(({ maker }) => makers.test(maker)), steps = [], seen = new Set();
   const told = (why, of, ms, atMs) => { if (ms >= TOLD_MS) steps.push({ why, of, ms: Math.round(ms), atMs: Math.round(atMs) }); };
@@ -63,10 +63,10 @@ export function waitedFor(spans, makers, heldMs, work = []) {
   told('reply', 'the page or the frame worker', heldMs - last.doneMs, last.doneMs);
   for (let at = last; at && !seen.has(at);) {
     seen.add(at);
-    const { maker, askedMs, begunMs, doneMs } = at, lane = laneOf(work, at), others = lane ? sums(work.filter(row => row[0] === lane && row[1] !== named(maker)), begunMs, doneMs) : [];
-    const behindMs = others.reduce((sum, [, ms]) => sum + ms, 0);
+    const { maker, askedMs, begunMs, doneMs, workedFromMs } = at, lane = laneOf(work, at), others = lane ? sums(work.filter(row => row[0] === lane && row[1] !== named(maker)), begunMs, doneMs) : [];
+    const behindMs = typeof workedFromMs === 'number' ? Math.max(0, workedFromMs - begunMs) : others.reduce((sum, [, ms]) => sum + ms, 0);
     told('work', maker, doneMs - begunMs - behindMs, begunMs + behindMs);
-    told('behind', `${maker} on a hand behind ${list(others)}`, behindMs, begunMs);
+    told('behind', `${maker} on a hand behind ${list(others) || 'what is not told'}`, behindMs, begunMs);
     told('queue', `${maker}, while the hands did ${list(sums(work.filter(([lane]) => lane.startsWith('crew')), askedMs, begunMs)) || 'nothing that is told'}`, begunMs - askedMs, askedMs);
     const parent = byKey.get(at.parent), earlier = job => job !== at && job.doneMs <= askedMs, kin = jobs.findLast(job => earlier(job) && askedMs - job.doneMs <= TURN_MS && sourceOf(job) === sourceOf(at));
     const before = parent && parent.doneMs <= askedMs ? parent : kin ?? jobs.findLast(earlier);

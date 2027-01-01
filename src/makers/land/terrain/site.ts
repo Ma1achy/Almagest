@@ -12,7 +12,7 @@ import { cragPlace, isCrag } from './crags/place.ts';
 import { faultSoon } from './faults/index.ts';
 import { faultPlace, isFault } from './faults/place.ts';
 import type { Lamp } from './lava-places/heat.ts';
-import { isLandKind, landKind } from './patterns/place.ts';
+import { isLandKind, landKind, type LandPlace } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms/water/place.ts';
 
 export interface Painting { sent: Float64Array; rough: number; matte?: number; wet?: number; facing?: Vector3; soil: boolean; water?: number; closed?: number; warm?: number; open?: number; lamp?: Lamp; gloss?: number }
@@ -40,8 +40,6 @@ export interface DeadTrees {
 }
 export interface SiteMaker {
   deadTrees?: DeadTrees;
-  steam?: RisingSteam;
-  standing?: StandingWater;
   hangs?: HangingRock;
   soils?: { names: string[]; sample: () => ArrayLike<number>; wet?: () => number; exposed?(x: number, y: number, fp: number): number };
   flat(d: Vector3): [x: number, y: number, here: boolean];
@@ -66,6 +64,8 @@ export function siteMaker(id: string, um: readonly number[]): Result<SiteMaker, 
   if (isLandform(id)) return succeeded(landform(id, mats.m, um.length));
   return failed({ kind: 'site', id });
 }
+// source: patterns/place.ts, of all places only these hold standing water or steam. Whoever asks for either asks here, for making a place to find that it has none takes up to half a minute: the sand of a dune is blown there first
+export const wateredPlace = (id: string): LandPlace | undefined => isLandKind(id) ? landKind(id) : undefined;
 export const siteSoon = (id: string): Loading => isCrag(id) ? cragSoon() : isFault(id) ? faultSoon() : Promise.resolve(succeeded(undefined));
 export function recordedSite(id: string, um: readonly number[]): SiteMaker {
   const made = siteMaker(id, um);

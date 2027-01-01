@@ -79,7 +79,10 @@ export class OpenGalaxies implements Galaxies {
     this.now = now;
     for (const key of this.held.keys()) {
       const shown = this.shown(key);
-      if (shown?.first || shown?.stars) this.before.set(key, shown);
+      if (!shown?.first && !shown?.stars) continue;
+      // source: OURS, a still picture asks for nothing, however long it stands, and what is in it is seen until the next one
+      if (shown.seen === this.picture) shown.seenMs = this.nowMs();
+      this.before.set(key, shown);
     }
     this.held.clear();
     this.missing.clear();

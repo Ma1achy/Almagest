@@ -185,7 +185,7 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   expect(asked[0]).toBe('charter nearby');
   expect(globes()).toEqual(['globe nearby']);
   await look(150 * radiusM);
-  expect(globes()).toEqual(['globe nearby', 'globe screen']);
+  expect(globes()).toEqual(['globe nearby', 'globe going']);
   request.mockRestore();
   jobs.stop();
 

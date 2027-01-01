@@ -272,3 +272,17 @@ it('leaves the hand where a begun page rests to that page, and gives it to a lon
     jobs.stop();
   }
 });
+
+// source: a cold jump to Mars on the twin (1 January 2027)
+it('keeps no hand for short work that cannot begin, and gives it to the first form of the air and to a page', () => {
+  const begun: string[] = [];
+  const jobs = new Jobs({ size: 6, hands: 6, ahead: () => false, stop() {}, run: (_, job) => { begun.push(job); return new Promise(() => undefined); } });
+  const source = { id: 'planet', jobs: { galaxy: { estimateMs: 6000 }, short: { estimateMs: 2 }, air: { estimateMs: 300, first: true as const }, page: { estimateMs: 60 } } };
+  const ask = (job: string, n: number, px: number, reason: 'screen' | 'going' = 'screen') => { void jobs.request(source, job, { n }, reason, undefined, () => px).catch(() => undefined); };
+  for (let n = 0; n < 5; n++) ask('short', n, .001, 'going');
+  for (let n = 0; n < 3; n++) ask('galaxy', n, 4);
+  ask('page', 0, 20);
+  ask('air', 0, 346);
+  expect(begun).toEqual(['galaxy', 'galaxy', 'galaxy', 'page', 'air']);
+  jobs.stop();
+});

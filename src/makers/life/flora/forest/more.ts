@@ -1,8 +1,7 @@
 // source: cloud/living-places adea8756b living-places/more.ts
 import * as det from '../../../../core/math/det';
 import { Mesh, Scene, TAU, UNIT, type Vector3, along, hash4, mix, noise, sat, scale, smooth, tube, unit } from '../growth/kit';
-import { PLANTS, plant } from '../herbs/plants';
-import { WANTS } from '../places/place';
+import { plant } from '../herbs/plants';
 import { people } from '../growth/species/invent';
 import { SPECIES } from '../growth/species';
 import type { Placed } from '../places/placed';
@@ -19,7 +18,6 @@ export const river = (seed: number, halfWidthM: number, swingM = 14, turnRad = 0
   return Math.abs(v - m) - w + 0.35 * noise(xM / 4, yM / 4, 3, seed) + 0.12 * noise(xM / 1.1, yM / 1.1, 4, seed);
 };
 export const banked = (b: (x: number, y: number) => number, o: { deep?: number; lip?: number; flat?: number; rise?: number } = {}) => (x: number, y: number): number => { const d = b(x, y), deep = o.deep ?? 1.1, lip = o.lip ?? 0.35; return d < 0 ? -deep * (1 - det.exp(d / 2.2)) - 0.02 : lip * (1 - det.exp(-d / 0.8)) + smooth(o.flat ?? 14, (o.flat ?? 14) + 16, d) * (o.rise ?? 0.8); };
-PLANTS.fireweed = PLANTS.loosestrife!; WANTS.fireweed = { n: 1.6, wet: [0.42, 0.22], light: [1, 0.42], T: [5, 8], patch: 8 };
 if (!SPECIES['charred-pine']) SPECIES['charred-pine'] = { ...SPECIES['young-pine']!, name: 'charred-pine', bark: { ...SPECIES.pine!.bark, top: [0.030, 0.027, 0.025], low: [0.010, 0.009, 0.009], odd: [0.075, 0.070, 0.066], moss: 0, lichen: 0 } };
 Object.assign(PLACES, {
   'cloud-forest': (): Placed => ({ ground: { cause: { T: 15, swing: 3, wet: 0.92, soil: 0.75, age: 260, wind: 5, to: 40 }, seed: 58, swell: 3.5, wide: 45, hummock: 0.12, far: ['tropic', 900, 300], shape: (_x, y) => 0.20 * y }, wood: { kinds: [{ name: 'cloud-laurel', share: 0.6 }, ...people('mist', { T: 15, wet: 0.93, swing: 3, wind: 0.3 }, 4, 3).map(name => ({ name, share: 0.08 })), { name: 'tree-fern', share: 0.14 }], first: [{ name: 'tree-fern', share: 0.92 }, { name: 'bamboo', share: 0.08 }], bushes: [{ name: 'laurel-understory', share: 1 }], young: 800, brush: 500 }, herbs: ['fern', 'moss', 'feather-moss', 'begonia', 'haircap', 'sphagnum', 'sorrelwood', 'twigs', 'seedling'], moss: 0.9, much: { fern: 6, moss: 4, 'feather-moss': 5, begonia: 1.6, haircap: 2, sphagnum: 1.5 }, eye: [0, 0], high: 1.6, open: 5, to: [80, 5], fov: 64, trees: 90, end: 1100, near: [14, 32, 65, 180], stones: { much: 0.25, max: 0.9 }, view: { sun: [120, 52], mist: 0.010, haze: 0.3, wet: 0.5, stops: 0.35, cloud: 0.7 }, traces: { webs: 1, dew: 1 }, carpet: { near: 14, far: 50 } }),

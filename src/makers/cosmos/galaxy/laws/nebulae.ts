@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../../core/memory/cache';
 import { ledger } from '../../../../core/memory/ledger';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { YEAR_S, seconds, type Moment } from '../../../../universe/time/clock';
@@ -13,8 +12,8 @@ import type { GalaxyLawsError, NebulaChildKind, NebulaChildRecord } from './type
 const ACTIVITY = 1;
 const MYR_S = 1e6 * YEAR_S;
 
-// source: seed 1 at 10/273/448/247/0 in Node, 35 MB as sent for 87,496 complexes and what is on them
-const COMPLEX_BYTES = 450;
+// source: MEASURED, two galaxies of seed 1 in Node (1 January 2027), the heap after a collection: 66 MB for 87,496 complexes and what is on them and 23 MB for 28,328; of regions alone 51 MB for 61,240 and 18 MB for 19,822
+const COMPLEX_BYTES = 850;
 const censuses = ledger.map<string, Census | null>('galaxy censuses', census => COMPLEX_BYTES * (census?.complexes.length ?? 0));
 const numbers = new WeakMap<GalaxyLaws, number>();
 let opened = 0;
@@ -25,14 +24,9 @@ function nameOf(laws: GalaxyLaws, moment: Moment): string {
 }
 
 export type Regions = Pick<Census, 'complexes' | 'regions' | 'scale'>;
-const bySlot = new WeakMap<GalaxyLaws, BoundedMap<string, Regions>>();
-
-function slotsOf(laws: GalaxyLaws) {
-  let slots = bySlot.get(laws);
-  if (!slots) bySlot.set(laws, slots = new BoundedMap(2));
-  return slots;
-}
-export function keepRegions(laws: GalaxyLaws, moment: Moment, regions: Regions): void { slotsOf(laws).set(moment + '/regions', regions); }
+const drawnRegions = ledger.map<string, Regions>('regions of galaxies', ({ complexes }) => COMPLEX_BYTES * complexes.length);
+const regionsName = (laws: GalaxyLaws, moment: Moment) => nameOf(laws, moment) + '/regions';
+export function keepRegions(laws: GalaxyLaws, moment: Moment, regions: Regions): void { drawnRegions.set(regionsName(laws, moment), regions); }
 export interface RegionShare extends Pick<Regions, 'complexes' | 'regions'> { readonly photons: readonly (readonly [slot: number, perS: number])[]; readonly ratePerS: number }
 export function* regionShareSteps({ structure, record, meeting }: GalaxyLaws, moment: Moment, share: Share): Generator<void, Result<RegionShare | null, GalaxyLawsError>> {
   if (meeting) return failed(MEETING);
@@ -75,14 +69,13 @@ export function* censusAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void
 
 export function* regionsAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void, Result<Regions | null, GalaxyLawsError>> {
   if (laws.meeting) return failed(MEETING);
-  const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure, name = moment + '/regions';
+  const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure, name = regionsName(laws, moment);
   if (had !== undefined) return succeeded(had);
   if (!gas) return succeeded(null);
-  const kept = slotsOf(laws).get(name);
+  const kept = drawnRegions.get(name);
   if (kept) return succeeded(kept);
   const made = yield* censusSteps(grown(laws, moment), gas, ACTIVITY, 'regions');
-  slotsOf(laws).set(name, made);
-  return succeeded(made);
+  return succeeded(drawnRegions.set(name, made));
 }
 
 export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null, GalaxyLawsError>;
@@ -94,8 +87,8 @@ export function censusAt(laws: GalaxyLaws, moment: Moment, slot?: number | 'regi
   const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure;
   if (had !== undefined) return succeeded(had);
   if (!gas) return succeeded(null);
-  const slots = slotsOf(laws);
-  return succeeded(slots.get(moment + '/regions') ?? slots.getOrMake(moment + '/' + slot, () => drawCensus(grown(laws, moment), gas, ACTIVITY, slot)));
+  const name = nameOf(laws, moment) + '/' + slot;
+  return succeeded(drawnRegions.get(regionsName(laws, moment)) ?? drawnRegions.get(name) ?? drawnRegions.set(name, drawCensus(grown(laws, moment), gas, ACTIVITY, slot)));
 }
 
 export type NebulaBirths = Pick<Census, 'complexes' | 'regions' | 'blasts' | 'clouds' | 'holes' | 'wolfRayet'>;

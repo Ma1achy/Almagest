@@ -1,4 +1,4 @@
-import { attemptAsync } from '../../../../core/result';
+import { attemptAsync, unhandled } from '../../../../core/result';
 import { dot, type Vector3 } from '../../../../core/math/vec';
 import { convertVector, type Frame } from '../../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
@@ -121,6 +121,8 @@ export function ringWorld(host: WorldHost): OpenWorld {
     switch (own.exchange.state) {
       case 'ready': case 'refused': return;
       case 'running': late.add(what); return;
+      case 'waiting': break;
+      default: unhandled(own.exchange);
     }
     const light = look.light(bands, kelvin);
     if (!light && look.fault) {

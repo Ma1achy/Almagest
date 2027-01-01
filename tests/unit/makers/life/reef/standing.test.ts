@@ -20,6 +20,7 @@ import { standIns } from '../../../names/stand-in';
 import { valueOf } from '../../../names/value';
 
 vi.mock('../../../../../src/engine/run/jobs', () => ({
+  hasWorkers: () => true,
   work: () => ({ request: async (source: typeof reefJobs, job: 'grow', request: ReefRequest) => source.jobs[job].run(request) }),
 }));
 

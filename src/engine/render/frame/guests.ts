@@ -3,7 +3,7 @@ import type { Lease } from '../gpu/context.gpu';
 import type { FlatFrame, Guest, Host, HostFault, HostName, Hosts } from './hosts';
 
 export interface PicturePart { readonly name: string; readonly host: HostName; open(lease: Lease): Promise<Host<FlatFrame>> }
-const balls: PicturePart = { name: 'balls without ground', host: 'ball', open: async lease => (await import('../balls/host.gpu')).openBalls(lease) };
+const balls: PicturePart = { name: 'balls without ground', host: 'ball', open: async lease => (await import('../balls/host.gpu')).ballsLater(lease) };
 export type PictureParts = () => Promise<readonly PicturePart[]>;
 
 const registrationOrder: readonly HostName[] = ['body', 'surface', 'water', 'solid', 'ball', 'point', 'volume', 'lens', 'telescope', 'film'];

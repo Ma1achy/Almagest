@@ -9,17 +9,17 @@ type Result = { reply: CrewReply | Paused; move: Transferable[] };
 export function slices(sources: readonly JobSource[], prepared?: Parameters<typeof answer>[1], nowMs = profileMs, tell: (news: Waiting) => void = () => {}) {
   const run = answerJobs(sources, prepared);
   const going = new Set<number>(), stopped = new Set<number>();
-  const waiting = new Map<number, { work: Steps<object>; ms: number; sliceMs: number; through?: boolean }>();
+  const waiting = new Map<number, { work: Steps<object>; ms: number; fromMs: number; sliceMs: number; through?: boolean }>();
   return async (call: CrewCall | CrewStep): Promise<Result | undefined> => {
     const { id } = call;
     try {
-      let ms = 0, sliceMs = 0, through: boolean | undefined;
+      let ms = 0, fromMs = nowMs(), sliceMs = 0, through: boolean | undefined;
       let work: Steps<object> | undefined;
       if ('step' in call) {
         if (going.has(id)) { stopped.add(id); return; }
         const paused = waiting.get(id);
         if (!paused) broken('There is no paused job to resume');
-        ({ work, ms, sliceMs, through } = paused);
+        ({ work, ms, fromMs, sliceMs, through } = paused);
         waiting.delete(id);
         if (call.step === 'drop') { await work.return({}); return; }
       } else {
@@ -36,13 +36,13 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
         for (;;) {
           const made = work.next(), next = made instanceof Promise ? await made : made;
           if (next.done || !(next.value instanceof Until)) return next;
-          const fromMs = nowMs();
+          const awayFromMs = nowMs();
           going.add(id);
           tell({ id, waits: true });
           await Promise.allSettled([next.value.end]);
           if (!through) going.delete(id);
           tell({ id, waits: false });
-          startMs += nowMs() - fromMs;
+          startMs += nowMs() - awayFromMs;
           if (stopped.delete(id)) return;
         }
       };
@@ -70,8 +70,8 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
         going.delete(id);
         stopped.delete(id);
       }
-      if (next.done) return { reply: { id, ms, made: next.value, ...weighed(next.value) }, move: arraysOf(next.value) };
-      waiting.set(id, { work, ms, sliceMs, through });
+      if (next.done) return { reply: { id, ms, workedFromMs: performance.timeOrigin + fromMs, made: next.value, ...weighed(next.value) }, move: arraysOf(next.value) };
+      waiting.set(id, { work, ms, fromMs, sliceMs, through });
       return { reply: { id, paused: true, ...next.value && { part: next.value } }, move: [] };
     } catch (error) {
       going.delete(id);

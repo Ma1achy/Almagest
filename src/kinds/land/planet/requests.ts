@@ -87,7 +87,7 @@ export const planetPlan = { id: 'planet', jobs: {
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
   // source: the same worlds, 590 to 860 ms once their charter and climate are told, and the weather
   globe: { estimateMs: 900, opens: 2000, key: fixed, keep: 'globe-8', remember: true },
-  weather: { estimateMs: 80, opens: 2000, keep: 'weather-4', key: fixed, remember: true },
+  weather: { estimateMs: 80, opens: 2000, keep: 'weather-5', key: fixed, remember: true },
   pages: { estimateMs: 250, keep: 'pages-8', remember: true, key: columnKey },
   sea: { estimateMs: 75, keep: 'sea-1', alone: water, remember: true },
   lumps: { estimateMs: 1500, remember: true, keep: 'billows-1' },

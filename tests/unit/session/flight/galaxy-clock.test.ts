@@ -46,7 +46,10 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
   session.debug.system = 'bare';
   const flat = session.flat!;
   const until = async (ready: () => boolean) => {
-    for (let i = 0; i < 240 && !ready(); i++) await turn();
+    for (let i = 0; i < 240 && !ready(); i++) {
+      await turn();
+      if (flat.numbers.requests === flat.numbers.replies) await vi.dynamicImportSettled();
+    }
     expect(faults).toEqual([]);
     if (!ready()) {
       const reading = flat.answer?.reading;

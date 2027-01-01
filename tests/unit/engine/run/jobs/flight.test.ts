@@ -68,6 +68,8 @@ it('replays the same web, star, descent, departure, return and five minutes at r
       await new Promise<void>(resolve => setImmediate(resolve));
     }
     let tick = 0;
+    // source: OURS, the same flight told 1.5 and 122 px s of lateness on two loaded runs, so only the flight moves the clock that the work is measured by
+    vi.spyOn(performance, 'now').mockImplementation(() => tick * 50);
     const look = async (upM?: number, targetM?: number) => {
       const nowS = tick++ / 20;
       jobs.stamp(nowS * 1000);
@@ -125,5 +127,5 @@ it('replays the same web, star, descent, departure, return and five minutes at r
     expect(after.first).toEqual(before.first);
     expect(after.used).toBeGreaterThan(0);
     expect(after.latePxS).toBeLessThan(before.latePxS);
-  } finally { stopWork(); vi.unstubAllGlobals(); }
+  } finally { vi.restoreAllMocks(); stopWork(); vi.unstubAllGlobals(); }
 });

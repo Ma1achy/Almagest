@@ -51,7 +51,7 @@ export const catalogueJobs = { id: 'catalogue addresses', jobs: {
   // source: cold seed 21 catalogue search and frame worker profile
   pick: { estimateMs: 25_000, sliceMs: () => 4 },
   // source: the arrival at bone-shore in the twin (31 December 2026), ms behind each: the galaxy 6000, its root 8500, the star 600, the world's globe 2700
-  // source: OURS, no world is known before its galaxy and its star, so the first ground of it waits for these two
+  // source: OURS, no world is known before its galaxy; its star is pressed by whoever goes there, and many stars that are only seen may not take every hand
   // source: MEASURED on four cold jumps to the meadow on the twin (1 January 2027, load 55 to 110), .48 to .52 s the record of a galaxy and .48 to 1.33 s its age
   record: { first: true, estimateMs: 500, opens: 18_000, key: recordKey, keep: 'galaxy-record-2', remember: true, tells: hostsToTell },
   age: { estimateMs: 500, remember: true },
@@ -60,7 +60,7 @@ export const catalogueJobs = { id: 'catalogue addresses', jobs: {
   ages: { estimateMs: 485, opens: 0, sliceMs: () => 4 },
   // source: seed 1 CPU profiles, root totals 4–8 s, cell paths 0.1–0.6 s, galaxy and bright catalogue several seconds.
   stellarRoot: { estimateMs: 6000, inPieces: true, sliceMs: () => 100, opens: 3500, key: rootKey, shared: 'draw', remember: true, keep: 'stellar-root-3' },
-  star: { first: true, estimateMs: 400, opens: 2900, keep: 'star-1', key: pointKey, shared: 'draw', remember: true },
+  star: { estimateMs: 400, opens: 2900, keep: 'star-1', key: pointKey, shared: 'draw', remember: true },
   // source: five galaxies in Node, 180 to 510 ms for the shape of each and a few for the cell
   cellStar: { estimateMs: 400, opens: 2900, keep: 'cell-star-1', key: pointKey, remember: true },
   // source: ESTIMATE, the same way as to the root, and the clusters of the galaxy besides

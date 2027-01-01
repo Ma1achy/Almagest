@@ -17,6 +17,7 @@ export const edgePlanePlan = {
   jobs: {
     plane: {
       estimateMs: 150,
+      keep: 'edge-plane-1',
       key: ({ k, z, W }: EdgePlaneAsk) => `${W}|${k}|${z}`,
     },
   },

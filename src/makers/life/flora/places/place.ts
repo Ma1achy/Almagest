@@ -110,7 +110,10 @@ export const WANTS: Record<string, {
   'dusk-fern': { n: 0.5, wet: [0.58, 0.18], light: [0.6, 0.5], T: [12, 9], patch: 7 }, lichen: { n: 3, wet: [0.45, 0.3], light: [0.9, 0.5], T: [8, 10], patch: 3 },
   bramble: { n: 0.35, wet: [0.5, 0.18], light: [0.5, 0.25], T: [11, 5], patch: 8 }, nettle: { n: 0.9, wet: [0.62, 0.12], light: [0.55, 0.3], T: [11, 5], patch: 5 }, agave: { n: 0.035, wet: [0.13, 0.05], light: [1, 0.25], T: [20, 6], patch: 12 }, stonecrop: { n: 0.12, wet: [0.18, 0.08], light: [1, 0.3], T: [16, 8], patch: 4 }, barrel: { n: 0.018, wet: [0.10, 0.05], light: [1, 0.25], T: [21, 5], patch: 15 }, toadstool: { n: 0.10, wet: [0.68, 0.15], light: [0.05, 0.25], T: [9, 5], patch: 3 }, seedling: { n: 0.7, wet: [0.55, 0.2], light: [0.35, 0.3], T: [11, 7], patch: 4 }, twigs: { n: 1.3, wet: [0.5, 0.5], light: [0.0, 0.32], T: [12, 14], patch: 3 },
 };
-Object.assign(WANTS, HERB_WANTS);
+Object.assign(WANTS, HERB_WANTS, { fireweed: { n: 1.6, wet: [0.42, 0.22], light: [1, 0.42], T: [5, 8], patch: 8 } });
+PLANTS.fireweed = PLANTS.loosestrife!;
+// source: OURS, a place chooses among these and no others; adopt() adds the herbs of alien worlds as they are opened
+export const EARTH_HERBS: readonly string[] = Object.keys(WANTS).sort();
 export function adopt(name: string, make: Make, want: (typeof WANTS)[string]): void { PLANTS[name] = make; WANTS[name] = want; }
 export const wants = (name: string): (typeof WANTS)[string] => WANTS[name]!;
 export const shadeRadiusM = (radiusM: Metres): Metres => radiusM * 1.02;

@@ -149,7 +149,7 @@ export class BareSelection {
   }
 
   private stands(data: BareRequest, last: BareAnswer) {
-    return !(this.underWay || last.coarse || data.picture && !last.reading.made || last.error || last.late || data.afresh || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
+    return !(this.underWay || last.coarse || data.picture && !last.reading.made || last.error && !this.worlds?.onlyThrew(last.error) || last.late || data.afresh || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
       data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 

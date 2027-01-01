@@ -6,11 +6,12 @@ import type { Sphere } from '../../../../src/engine/simulate/worlds/scene';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { footing } from '../../../../src/ui/flight/walk';
 import { formSystem } from '../../../../src/universe/systems/make';
+import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { sessionFor } from '../../engine/render/frame/session';
 
 it('uses the same gravity for the pace control and footing on a small world', () => {
   const session = sessionFor(1, defaultCamera(320, 240));
-  const travel = session.travel = new BareTravel(session, 1);
+  const travel = session.travel = new BareTravel(session, 1, flightFrames(1));
   const system = formSystem({ seed: 1, mass: 1, age: 4.5, metals: 0 }), body = system.bodies[0]!;
   const ground = session.flightFrames().scene;
   travel.stars.focus.system = system;

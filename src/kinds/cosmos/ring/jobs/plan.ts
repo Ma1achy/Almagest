@@ -16,8 +16,9 @@ const key = ({ address, revision }: BookAsk) => JSON.stringify([address, revisio
 
 // source: tools/perf/arrivals.test.ts, Saturn book; lighting estimates are provisional pending a timeline run
 export const ringPlan = { id: 'ring', jobs: {
-  rings: { estimateMs: 400, sliceMs: () => SLICE_MS, first: true, alone: hand, key },
-  starlight: { estimateMs: 25, first: true, alone: hand, key: (ask: RungAsk) => JSON.stringify([key(ask), ask.sheet, ask.sun, ask.face, ask.rung]) },
-  ringlets: { estimateMs: 120, sliceMs: () => SLICE_MS, alone: hand, key: (ask: FinerAsk) => JSON.stringify([key(ask), ask.first, ask.long, ask.across, ask.lit]) },
-  exchange: { estimateMs: 400, sliceMs: () => SLICE_MS, alone: hand, key: (ask: ExchangeAsk) => JSON.stringify([key(ask), ask.look, ask.wideRad, ask.sine]) },
+  rings: { estimateMs: 400, keep: 'rings-1', sliceMs: () => SLICE_MS, first: true, alone: hand, key },
+  starlight: { estimateMs: 25, keep: 'ring-starlight-1', first: true, alone: hand, key: (ask: RungAsk) => JSON.stringify([key(ask), ask.sheet, ask.sun, ask.face, ask.rung]) },
+  ringlets: { estimateMs: 120, keep: 'ringlets-1', sliceMs: () => SLICE_MS, alone: hand, key: (ask: FinerAsk) => JSON.stringify([key(ask), ask.first, ask.long, ask.across, ask.lit]) },
+  // source: OURS, the light the ball sends is part of the question, for it changes with the bands and the star and the name of the look tells neither
+  exchange: { estimateMs: 400, keep: 'ring-exchange-1', sliceMs: () => SLICE_MS, alone: hand, key: (ask: ExchangeAsk) => JSON.stringify([key(ask), ask.look, ask.inv, ask.light, ask.wideRad, ask.sine]) },
 } } satisfies Plan;

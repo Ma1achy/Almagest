@@ -4,15 +4,12 @@ import { type Vector3, Rand, TAU, along, mix, noise, sat, scale, smooth, unit } 
 import type { Stem } from '../places/place';
 import type { Look } from '../growth/tree';
 import { people } from '../growth/species/invent';
-import { BUSHES, SPECIES } from '../growth/species';
+import '../growth/species/varieties';
 import { plant } from '../herbs/plants';
 import { TALL_GRASSES } from '../herbs/grasses';
 import type { Placed } from '../places/placed';
 import { path, marks } from '../places/between';
 import { rockTone } from '../sites/causes/land';
-const as = (name: string, from: string, o: Record<string, unknown>) => { if (!SPECIES[name]) SPECIES[name] = { ...(SPECIES[from] ?? BUSHES[from])!, name, ...o } as never; return name; };
-as('low-juniper', 'juniper', { H: 1.0, R: 1.3, D: 0.08, sag: 0.3, angle: [1.45, 0.2] }); as('oak-of-the-north', 'oak', { H: 17, R: 7.5 }); as('dwarf-spruce', 'bog-spruce', { H: 6, R: 1.2, niche: { T: -2, dT: 4, wet: 0.55, dw: 0.3, shade: 0.4 } }); as('thorn-acacia', 'acacia', { H: 4.4, R: 3.0, D: 0.2, niche: { T: 24, dT: 7, wet: 0.17, dw: 0.12, shade: 0.02 } }); as('date', 'palm', { H: 15, D: 0.42, niche: { T: 24, dT: 7, wet: 0.7, dw: 0.35, shade: 0.1 } }); as('young-pine', 'pine', { H: 11, D: 0.24, R: 2.6 });
-as('tall-spruce', 'spruce', { H: 34, D: 0.8, R: 5.6, niche: { T: 9, dT: 5, wet: 0.72, dw: 0.25, shade: 0.75 } }); as('old-fir', 'fir', { H: 46, D: 1.3, R: 6.8, niche: { T: 9, dT: 5, wet: 0.72, dw: 0.25, shade: 0.9 } }); as('cloud-laurel', 'laurel-understory' in SPECIES ? 'laurel-understory' : 'olive', { H: 15, D: 0.55, R: 5.2, lai: 6.5, niche: { T: 15, dT: 5, wet: 0.85, dw: 0.25, shade: 0.7 } });
 export const turning = (base: Record<string, number>, spread = 0.24, bare = 0.1) => (s: Stem): Look => { const b = base[s.S.name] ?? 0, q = (s.id >>> 9 & 255) / 255; return b ? { autumn: Math.round(Math.max(0, b + spread * (q - 0.5)) * 10) / 10, bare: Math.round(10 * bare * (0.5 + q)) / 10 } : {}; };
 const GRASS = ['sward', 'fescue', 'meadow', 'lawn'], RAIN = (): string[] => people('rain', { T: 26, wet: 0.9, swing: 3 }, 6);
 const sunny = { cloud: 0.2 };

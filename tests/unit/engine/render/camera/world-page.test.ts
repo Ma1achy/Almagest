@@ -62,7 +62,11 @@ it('develops the ground of a world on the film of worlds when the visitor has ch
   expect(state[148]! / white).toBeLessThan(3);
   state[148] = sunlit.level[4]!;
   state[154] = 1;
-  screenOf(newTone(), 'look_encoded', look, state, pixels).forEach((row, k) => { const old = sunlit.screen[k]!, top = Math.max(...old); row.forEach((shown, c) => { if (top < FLATTENS || old[c] === top) expect(Math.abs(shown - old[c]!), String(k)).toBeLessThan(1e-4); }); });
+  // source: 3c32690e3, a lamp at night keeps the brightness that the film gives it; without that rule the ground is that of the old film, and with it moved by less than half a step of the screen
+  const tone = newTone(), rule = 'mix(darkened, exposed, b / max(a + b, 1e-37))', plain = screenOf(tone.replace(rule, 'darkened'), 'look_encoded', look, state, pixels);
+  expect(tone).toContain(rule);
+  screenOf(tone, 'look_encoded', look, state, pixels).forEach((row, k) => { row.forEach((shown, c) => { expect(Math.abs(shown - plain[k]![c]!), String(k)).toBeLessThan(.5 / 255); }); });
+  plain.forEach((row, k) => { const old = sunlit.screen[k]!, top = Math.max(...old); row.forEach((shown, c) => { if (top < FLATTENS || old[c] === top) expect(Math.abs(shown - old[c]!), String(k)).toBeLessThan(1e-4); }); });
 }, 60_000);
 
 it('leaves a look the visitor has chosen alone on the same ground', async () => {

@@ -65,6 +65,8 @@ export async function turnTo(session: BareSession, steer: BareSteer, address: st
   if (len(way) > edge) steer.flyAddress({ at, rows: facing(unit(way), [0, 0, 1]) }, centre, 0, frame);
 }
 
+// source: OURS, ground that is drawn this near to the plumb line of the eye is the ground under it
+const UNDER_EYE_M = 50;
 export async function goAddress(session: BareSession, steer: BareSteer, waits: Waits, address: string, flags: Readonly<Record<string, string>>, withinS: number, settles = true): Promise<Result<{
   address: string; moment: string; clearanceM?: Metres; clearanceFault?: AnswerFault; plannedS: number; preparationMs: number; waitedMs: Readonly<Record<string, number>>; flightMs: number;
 }, VerbFault>> {
@@ -153,8 +155,15 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
       const ground = travel.ground(body), parts = placeParts(target.address);
       if (ground && sphere && parts.ok) {
         const direction = unit(convert(positionAt(frame, look.eye), ground).offset);
-        const radiusM = radius, asked = addressSite(take(flight), { address: target.address, moment }, parts.value, radiusM, direction);
+        const radiusM = radius, asked = settles ? addressSite(take(flight), { address: target.address, moment }, parts.value, radiusM, direction) : undefined;
         checkGround = async () => {
+          // source: a cold jump to the meadow on the twin (1 January 2027), the ground was drawn after 3.1 s and the jump answered after 7.5, for the height of its rivers; an arrival that waits for nothing tells how far it stands over the ground that is drawn
+          if (!asked) {
+            const drawn = session.flat?.answer?.reading.feet?.find(feet => feet.frame === ground.id && len(add(unit(feet.eye), direction, -1)) * radiusM <= UNDER_EYE_M);
+            if (drawn) groundCheck = { frame: ground, radiusM, terrainM: drawn.heightM };
+            else clearanceFault = { kind: 'part-not-in-yet', what: 'ground under the eye' };
+            return;
+          }
           const sample = await asked;
           if (sample.ok) groundCheck = { frame: ground, radiusM: radiusM + sample.value.figureRiseM, terrainM: sample.value.reliefM };
           else clearanceFault = sample.error;

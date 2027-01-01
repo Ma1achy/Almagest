@@ -19,6 +19,8 @@ it('tells work of its own from lying on a hand behind another piece', () => {
   expect(steps[1].of).toBe('planet/preview on a hand behind catalogue addresses ages 13415, galaxy made 5093');
   const after = waitedFor([job('planet/preview', 5041, 5041, 24017), job('web tiles/stands', 24000, 24100, 24480), job('planet/preview', 24485, 24485, 24900)], /^planet\/preview/, 24950, work);
   expect(after.filter(({ why }) => why === 'behind').map(({ ms }) => ms)).toEqual([18508]);
+  const told = waitedFor([[...job('planet/preview', 5041, 5041, 24017), 23747]], /^planet\/preview/, 24100, work);
+  expect(told.map(({ why, ms }) => [why, ms])).toEqual([['reply', 5041], ['behind', 18706], ['work', 270], ['reply', 83]]);
   const queued = waitedFor([job('planet/charter', 40, 6000, 6200)], /^planet/, 6200, work);
   expect(queued[0]).toMatchObject({ why: 'queue', of: 'planet/charter, while the hands did galaxy made 6241' });
 });

@@ -4,7 +4,7 @@ import { profileMs } from '../../../core/tape/profile';
 import { canWait, givesWay, canStart, chance, compare, inTurn, isAhead, isFirstForm, lack, leads, pressed, needed, order, rank, roomForUnseen, roomToWait, unseen, reasonOf, SHORT_MS, urgency, type Errand, type Reason } from './priority';
 export { PERHAPS_PX, SHORT_MS, type Reason } from './priority';
 import { tellDear } from '../../../core/tape/dear';
-import { dearWork, makerMs, WorkMeasures } from './measure';
+import { dearWork, makerMs, workedFromMs, WorkMeasures } from './measure';
 import { noteFault } from '../../../core/workers/spawn';
 import { Setbacks } from './setbacks';
 import { Refusals } from './refusals';
@@ -81,7 +81,8 @@ export interface Crew {
     shared?: string,
     behind?: boolean,
     through?: (stop: () => void) => void,
-    unbroken?: boolean
+    unbroken?: boolean,
+    first?: boolean
   ): Promise<object>;
   stop(): void;
 }
@@ -507,7 +508,7 @@ export class Jobs {
       w.startedMs = this.clockMs();
       return needed(w) && !this.stopped
       ? w.source.run?.(w.job, w.data, lack(w)) ?? this.crew.run(id, w.job, w.data, estimateMs, w.alone, w.sector, move?.(w.data), pause, hungMs, w.plan.shared, w.behind,
-        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined, !givesWay(w)) : Promise.reject(workCancelled);
+        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined, !givesWay(w), isFirstForm(w)) : Promise.reject(workCancelled);
     };
     const cached = this.memory?.get(w.key, !guessed);
     (cached ? Promise.resolve(cached) : run()).then(made => {
@@ -556,7 +557,7 @@ export class Jobs {
     }
     this.refusals.answered(`${id}/${w.job}`, key, made, this.clockMs());
     this.timeline.done(...this.lineOf(w), { key, ms: fresh ? ms : 0, value: made, ahead: !visible });
-    this.timeline.ended({ maker: row.maker, level: row.level, key, askedMs: w.askedMs ?? this.clockMs(), begunMs: w.begunMs ?? this.clockMs(), doneMs: this.clockMs(), workMs: fresh ? ms : 0, parent: piece?.parent });
+    this.timeline.ended({ maker: row.maker, level: row.level, key, askedMs: w.askedMs ?? this.clockMs(), begunMs: w.begunMs ?? this.clockMs(), workedFromMs: fresh ? workedFromMs.get(made) : undefined, doneMs: this.clockMs(), workMs: fresh ? ms : 0, parent: piece?.parent });
     this.count.made++;
     const note = plan.tells?.(w.data, made);
     if (note) this.know(note.topic, note.name, note.value);
@@ -564,7 +565,13 @@ export class Jobs {
   }
 
   private get busy(): number {
-    return this.long + (this.short ? Math.min(!this.waiting ? 1 : this.shortsFirst ? this.hands - 1 : Math.floor(this.hands / 2), this.hands - 1) : 0);
+    return this.long + (this.short ? Math.min(!this.shortWaits ? 1 : this.shortsFirst ? this.hands - 1 : Math.floor(this.hands / 2), this.hands - 1) : 0);
+  }
+  // source: a cold jump to Mars on the twin (1 January 2027), three of six hands were kept for 3 s for five short jobs of which none could begin: what is read from the disk, waits for its world or is not seen keeps no hand
+  private get shortWaits(): boolean {
+    if (!this.waiting) return false;
+    const [short] = this.shorts ??= this.pendingOf(true);
+    return !!short && !unseen(short);
   }
   // source: an arrival on the twin (1 January 2027), 282 wide pages of its ground came over 3.3 s from two or three hands, while the others began long work that the picture lacked less
   private get shortsFirst(): boolean {
@@ -618,12 +625,12 @@ export class Jobs {
     let spare: boolean | undefined;
     let first = -1, local = -1, steal = -1;
     // source: OURS, one picking asks the crew once for each kind of hand, and not for each of thousands that wait
-    const free = new Map<string, boolean>();
+    const free = new Map<string | undefined, (boolean | undefined)[]>();
     const mayTake = (w: Wish) => {
-      const { alone } = w, ahead = isAhead(w), unbroken = !givesWay(w), kind = JSON.stringify([alone, ahead, unbroken]);
-      let may = free.get(kind);
-      if (may === undefined) free.set(kind, may = this.crew.available?.(alone, undefined, ahead, unbroken) !== false);
-      return may;
+      const { alone } = w, ahead = isAhead(w), unbroken = !givesWay(w);
+      let asked = free.get(alone);
+      if (!asked) free.set(alone, asked = []);
+      return asked[2 * Number(ahead) + Number(unbroken)] ??= this.crew.available?.(alone, undefined, ahead, unbroken) !== false;
     };
     for (let i = 0; i < list.length; i++) {
       const w = list[i]!;

@@ -41,6 +41,6 @@ while (sinceMs() < 1000 * seconds) {
 const arrival = await told(['arrival']), ahead = await told(['ahead']);
 sumsMs.push(fixedSumMs());
 const answer = JSON.stringify({ place, on: 'twin', hands: Number(hands), seconds: sinceMs() / 1000, sumsMs, went, unheard, faults: twin.faults, firsts: await told(['light-picture', 'holds', 'arrived']),
-  late: [...late].map(([what, row]) => ({ what, ...row })), jobs: arrival.rows ?? arrival.error, spans: (arrival.spans ?? []).map(({ maker, level, key, parent, askedMs, begunMs, doneMs, seenMs }) => [maker, level, key, parent ?? null, ...[askedMs, begunMs, doneMs, seenMs].map(ms => ms === undefined ? null : Math.round(ms))]), spansDropped: arrival.spansDropped, waits: arrival.waits, makers: ahead.makers ?? ahead.error,
+  late: [...late].map(([what, row]) => ({ what, ...row })), jobs: arrival.rows ?? arrival.error, spans: (arrival.spans ?? []).map(({ maker, level, key, parent, askedMs, begunMs, doneMs, seenMs, workedFromMs }) => [maker, level, key, parent ?? null, ...[askedMs, begunMs, doneMs, seenMs, workedFromMs].map(ms => ms === undefined ? null : Math.round(ms))]), spansDropped: arrival.spansDropped, waits: arrival.waits, makers: ahead.makers ?? ahead.error,
   work: twin.work.filter(({ startMs, ms }) => startMs + ms >= began && ms > 20).map(({ lane, what, startMs, ms }) => [lane, what, Math.round(startMs - began), Math.round(ms)]) });
 process.stdout.write(answer + '\n', () => process.exit(0));

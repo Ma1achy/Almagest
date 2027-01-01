@@ -63,7 +63,9 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
           expect((items as Item<Wood, FarTree>[]).every(t => t.data.gather === 2)).toBe(true);
         }
         if (kind === herb) {
-          expect(parts.groundN ?? 0).toBeLessThan(10);
+          expect(Object.keys(parts.groundOf ?? {}).length).toBeLessThan(10);
+          // source: causes.ts BLOCK and BLOCKS_PER_SIDE, a tile is made in blocks since d422ff2d7, 64 of them at most
+          expect(parts.groundN ?? 0).toBeLessThan(10 * 64);
           for (const item of items as Item<Bed, Herb>[]) {
             expect(item.data.largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
           }

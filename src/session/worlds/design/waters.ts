@@ -1,8 +1,7 @@
 import { failed, succeeded } from '../../../core/result';
-import { PAINT_UM } from '../../../makers/land/planet-sites/land/paint';
 import { molar } from '../../../makers/land/planet-sites/living/record';
 import { siteOf } from '../../../makers/land/planet-sites/site-place';
-import { recordedSite } from '../../../makers/land/terrain/site';
+import { wateredPlace } from '../../../makers/land/terrain/site';
 import { openWaters, type SpringWater, type WaterReading } from '../../../makers/land/waters/face';
 import type { Waters } from '../../../makers/land/waters/gives';
 import type { Answer, PlaceAsked, Spot } from '../../../universe/address/faces';
@@ -18,7 +17,7 @@ const LIGHT_AIR_MS = 1;
 interface WaterOfDesign extends PlacedWater { readonly spring?: SpringWater; readonly tableM?: number; readonly reachM?: number | undefined }
 
 function standingWater({ land }: Sphere): WaterOfDesign | undefined {
-  const site = land && siteOf(land.made), place = site && recordedSite(site.site, PAINT_UM), standing = place?.standing;
+  const site = land && siteOf(land.made), place = site && wateredPlace(site.site), standing = place?.standing;
   if (!place || !standing) return;
   return { level: 'pool', spring: standing.spring, windMS: standing.windMS, reachM: standing.reachM, tableM: standing.tableM,
     bedM(direction, cellM) { const [x, y, here] = place.flat(direction); return here ? standing.bedM(x, y, cellM) : 0; },

@@ -14,7 +14,8 @@ import { grownAt } from '../../../../makers/life/flora/sites/all';
 import type { Grown } from '../../../../makers/life/flora/sites/places';
 import { sharedForms } from '../../../../makers/life/flora/sites/wood';
 import { SPECIES, suits, type SpeciesId } from '../../../../makers/life/flora/species';
-import { INVENTED, TREES } from '../../../../makers/life/flora/trees/all';
+import { earthBushes, earthTrees } from '../../../../makers/life/flora/growth/species/earth';
+import { TREES } from '../../../../makers/life/flora/trees/all';
 import { wetness } from '../../../../makers/life/flora/wet';
 import { alienTrees } from '../../../../makers/life/alien/species/stems';
 import { isAlien } from '../../../../makers/land/local-ground/makers';
@@ -48,8 +49,7 @@ export interface Standing {
   afloat?: true;
   open?: number }
 
-const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith(
-  'dusk') && !S.name.startsWith('heavy') && !INVENTED.has(S.name)).map(S => S.name).sort();
+const WHOLE = [...earthTrees, ...earthBushes].filter(S => S.form === 'crown' || S.form === 'whorl').map(S => S.name).sort();
 const RIVER: Readonly<Record<string, number>> = { willow: 0.45, alder: 0.35, ash: 0.2, elder: 0.15, hawthorn: 0.15 };
 const bell = (x: number) => det.exp(-0.5 * x * x);
 // source: living-ground/place.ts (suits)

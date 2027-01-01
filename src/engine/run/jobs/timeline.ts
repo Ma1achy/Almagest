@@ -20,7 +20,7 @@ export interface TimelineRow {
   firstSeenMs?: number;
 }
 
-export interface TimelineSpan { readonly maker: string; readonly level: number | null; readonly key: string; readonly askedMs: number; readonly begunMs: number; readonly doneMs: number; readonly workMs: number; seenMs?: number; readonly parent?: string }
+export interface TimelineSpan { readonly maker: string; readonly level: number | null; readonly key: string; readonly askedMs: number; readonly begunMs: number; readonly workedFromMs?: number; readonly doneMs: number; readonly workMs: number; seenMs?: number; readonly parent?: string }
 // source: OURS, some ten times the pieces of an arrival on the ground
 const MOST_SPANS = 32_768;
 
@@ -49,7 +49,7 @@ export class WorkTimeline {
     if (!this.spans) return;
     if (this.spans.length >= MOST_SPANS) { this.spansDropped++; return; }
     const { fromMs } = this;
-    const own = { ...span, askedMs: span.askedMs - fromMs, begunMs: span.begunMs - fromMs, doneMs: span.doneMs - fromMs }, kept = this.byKey.get(span.key);
+    const own = { ...span, askedMs: span.askedMs - fromMs, begunMs: span.begunMs - fromMs, ...span.workedFromMs !== undefined && { workedFromMs: span.workedFromMs - fromMs }, doneMs: span.doneMs - fromMs }, kept = this.byKey.get(span.key);
     this.spans.push(own);
     if (kept) kept.span = own;
   }

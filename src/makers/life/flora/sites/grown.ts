@@ -15,13 +15,12 @@ import { meanOf } from '../herbs/carpet';
 import { ALWAYS, SHEDS } from '../herbs/litter';
 import { WARM_WANTS } from '../herbs/tropics';
 import { APART, SALT } from '../herbs/wants';
-import '../growth/flora';
-import '../forest/more-places';
-import { BUSHES, SPECIES } from '../growth/species';
-import { WANTS as DRAWN } from '../places/place';
+import { earthBushes, earthTrees } from '../growth/species/earth';
+import { SPECIES } from '../growth/species';
+import { EARTH_HERBS, WANTS as DRAWN } from '../places/place';
 import { patchMean, patchShare } from './patch';
 import type { Species } from '../growth/grow';
-import { INVENTED, TREES } from '../trees/all';
+import { TREES } from '../trees/all';
 import { homeOf, isWild, kindsNear, WILD_CROWN_RADIUS_M, type Home } from '../trees/wild';
 import { type Borne, breathing, freed, freeing, onTrees, readyOnTree } from './borne';
 import { type Cause, closure, litterMass } from './causes/cause';
@@ -37,12 +36,9 @@ import { atOnce } from '../../../cosmos/galaxy/slices';
 
 const lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
 
-const NOT_WILD = /^(dusk|heavy|charred|laden|first|young)-|^(date|oak-of-the-north)$|:/;
-const wild = (all: Readonly<Record<string, Species>>) => Object.values(all).filter(S => !INVENTED.has(S.name) && !NOT_WILD.test(S.name)).sort((a, b) => a.name < b.name ? -1 : 1);
-const TALL_ONES = wild(SPECIES), LOW_ONES = wild(BUSHES);
-const STAND_CROWN_M = widestCrownM(Math.max(WILD_CROWN_RADIUS_M, ...TALL_ONES.map(s => s.R), ...LOW_ONES.map(s => s.R)));
+const STAND_CROWN_M = widestCrownM(Math.max(WILD_CROWN_RADIUS_M, ...earthTrees.map(s => s.R), ...earthBushes.map(s => s.R)));
 const suits = (S: Species, T: number, wet: number) => bell((T - S.niche.T) / S.niche.dT) * bell((wet - S.niche.wet) / S.niche.dw);
-const ELSEWHERE = new Set([...APART, 'sunflower', 'bracket', 'lichen']), KNOWN = Object.keys(DRAWN).filter(k => k in PLANT && !k.includes(':') && !ELSEWHERE.has(k) || k === 'twigs').sort();
+const ELSEWHERE = new Set([...APART, 'sunflower', 'bracket', 'lichen']), KNOWN = EARTH_HERBS.filter(k => k in PLANT && !ELSEWHERE.has(k) || k === 'twigs');
 export const WANTS: typeof DRAWN = { ...DRAWN, ...WARM_WANTS };
 const SMALL = [...KNOWN, ...Object.keys(WARM_WANTS).filter(k => !KNOWN.includes(k)).sort()];
 export const HERBS: readonly string[] = SMALL;
@@ -81,9 +77,9 @@ export function companyOf(s: Step, home?: Home): Recipe {
   const c = causeFor(s), here = (S: Species) => 0.03 + 0.97 * smooth(0.4, 0.65, draw(byName(s.flora, 'species', S.name), 'flora.reached')), old = [0, 0.5, 1][s.age]!;
   const pick = (all: readonly Species[], weigh: (S: Species) => number, most: number, least: number): Kind[] => { const w = all.map(S => ({ name: S.name, share: weigh(S) })).sort((a, b) => b.share - a.share || (a.name < b.name ? -1 : 1)), top = w[0]?.share ?? 0; return top < least ? [] : w.filter(x => x.share > 0.25 * top).slice(0, most).map(x => ({ name: x.name, share: det.pow((x.share / top), 1.6) })); };
   const kin = home ? 0.55 * kinOf(home) : 1, own = (layer: number) => home ? kindsNear(home, c.T, c.wet, layer).map(n => TREES[n]!) : [], own2 = [...own(0), ...own(1)], ours = new Set(own2), much = (S: Species) => ours.has(S) ? here(S) : kin * here(S);
-  const fresh = [...own2, ...kin > 0.02 ? TALL_ONES : []].filter(S => !(S.niche as { salt?: boolean }).salt), r: Recipe = {
+  const fresh = [...own2, ...kin > 0.02 ? earthTrees : []].filter(S => !(S.niche as { salt?: boolean }).salt), r: Recipe = {
     kinds: pick(fresh, S => suits(S, c.T, c.wet) * much(S) * mix(1.15 - S.niche.shade, 0.35 + 0.65 * S.niche.shade, old), 6, 0.02),
-    first: pick(fresh, S => suits(S, c.T, c.wet) * much(S) * smooth(0.35, 0.05, S.niche.shade), 2, 0.05), bushes: pick([...own(2), ...kin > 0.02 ? LOW_ONES : []], S => suits(S, c.T, c.wet) * (isWild(S.name) ? 1 : kin) * here(S), 4, 0.02),
+    first: pick(fresh, S => suits(S, c.T, c.wet) * much(S) * smooth(0.35, 0.05, S.niche.shade), 2, 0.05), bushes: pick([...own(2), ...kin > 0.02 ? earthBushes : []], S => suits(S, c.T, c.wet) * (isWild(S.name) ? 1 : kin) * here(S), 4, 0.02),
     young: 60 + 420 * closure(c),
     brush: mix(300, c.T < 2 ? 3400 : 700, smooth(0.45, 0.05, closure(c))) * smooth(0.03, 0.1, c.wet),
   };
@@ -293,7 +289,7 @@ export class Growth {
   }
 }
 
-export const treesAt = (growth: Growth, face: number, h: Here): readonly Species[] => { if (!growth.landPlants) return []; const { home } = growth, own = growth.steps(face, h.x, h.y).map(({ step }) => companyOf(step, home)).flatMap(c => [...c.kinds, ...c.first ?? [], ...c.bushes ?? []]).map(k => TREES[k.name]!); return [...own, ...home ? [0, 1, 2].flatMap(layer => kindsNear(home, h.T, h.wet, layer).map(n => TREES[n]!)) : [], ...!home || kinOf(home) > 0.02 ? [...TALL_ONES, ...LOW_ONES] : []].filter((S, i, all) => all.indexOf(S) === i); };
+export const treesAt = (growth: Growth, face: number, h: Here): readonly Species[] => { if (!growth.landPlants) return []; const { home } = growth, own = growth.steps(face, h.x, h.y).map(({ step }) => companyOf(step, home)).flatMap(c => [...c.kinds, ...c.first ?? [], ...c.bushes ?? []]).map(k => TREES[k.name]!); return [...own, ...home ? [0, 1, 2].flatMap(layer => kindsNear(home, h.T, h.wet, layer).map(n => TREES[n]!)) : [], ...!home || kinOf(home) > 0.02 ? [...earthTrees, ...earthBushes] : []].filter((S, i, all) => all.indexOf(S) === i); };
 export const treeGround = (h: Here) => ({ snow: 1 - h.snow, salt: unsalted(h), 'dry ground': h.whole });
 export const herbNeeds = (name: string, h: Here, light: number) => { const W = WANTS[name]!; return { warmth: HERB_NEEDS.warmth(W, h), water: HERB_NEEDS.water(W, h), light: HERB_NEEDS.light(W, light), slope: HERB_NEEDS.slope(h), soil: HERB_NEEDS.soil(h), salt: Number(HERB_NEEDS.salt(name, h)), snow: 1 - h.snow }; };
 
