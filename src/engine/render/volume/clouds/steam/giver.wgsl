@@ -21,11 +21,9 @@ fn giverStepPlan(base: u32, pKm: vec3f, upLocal: vec3f, zKm: f32, am: f32, near:
 fn giverCloudExt(base: u32, pKm: vec3f, footKm: f32, includeFog: bool) -> VolumeSkySample {
   var res: VolumeSkySample;
   for (var i = 0u; i < cl_counts(base).y; i++) {
-    let cell = vox_ext_one(base, i, pKm, footKm);
-    if (!cell.hit || cell.ext <= 0.0) { continue; }
-    res.drops = cell.ext * (1.0 - cell.burnt);
-    // source: ../sunvol.wgsl cloud_only, in the place of ice stands what was burnt
-    res.ice = cell.ext * cell.burnt;
+    let cell = vox_read(base, i, pKm);
+    if (!cell.hit || cell.depth <= 0.0) { continue; }
+    res.drops = cell.depth * vox_wisps(base, i, pKm, footKm);
     res.grown = true;
     break;
   }
@@ -41,8 +39,7 @@ fn giverWalk(base: u32, walk: CloudWalk) -> f32 {
     if (goneKm >= steps.length || depth > 90.0) { break; }
     cloudWalked += 1u;
     let at = walk.at + walk.toward * (goneKm + stepKm * fract(walk.jitter + f32(i) * 0.618));
-    let ext = giverCloudExt(base, at, max(walk.foot, stepKm * 0.5), false);
-    depth += (ext.drops + ext.ice) * stepKm;
+    depth += giverCloudExt(base, at, max(walk.foot, stepKm * 0.5), false).drops * stepKm;
     goneKm += ray_step(goneKm, stepKm, 0.0);
     stepKm *= steps.growth;
   }

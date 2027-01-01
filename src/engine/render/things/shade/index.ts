@@ -7,8 +7,8 @@ export const HALF_M = [16, 96, 640] as const;
 const DEEP_M = 2048;
 const AWAY = 64;
 export const LAMP_FACES = 6;
-// source: sample.wgsl ShadeView, its leaf and two lights, then a matrix, four numbers and two ways for each square
-export const HEAD = 20, SQUARE = 28;
+// source: sample.wgsl ShadeView, its leaf and two lights, then a matrix and four numbers for each square
+const HEAD = 20, SQUARE = 20;
 export const SHADE_FLOATS = HEAD + SQUARE * (HALF_M.length + LAMP_FACES);
 // source: OURS, a lamp that stands near throws the shades of things on the six faces about it; `light` is its row among the lights of the frame
 export interface ShadeLamp { readonly fromEyeM: Vector3; readonly wideM: number; readonly light: number }
@@ -24,17 +24,17 @@ export function sunSquares(eyeM: Vector3, toSun: Vector3): SunSquares {
   return { x, y, z, eyeM, middlesM };
 }
 
-interface Seen { readonly rows: readonly Vector3[]; readonly moved: readonly [x: number, y: number, depth: number, far: number]; readonly texelM: number; readonly wide: number; readonly edge: number; readonly fades: number; readonly across: Vector3; readonly down: Vector3 }
+interface Seen { readonly rows: readonly Vector3[]; readonly moved: readonly [x: number, y: number, depth: number, far: number]; readonly texelM: number; readonly wide: number; readonly edge: number; readonly fades: number }
 const SUN_LOOKS = 5, LAMP_LOOKS = 8, NO_LAMP = 0xffffffff;
 function squareSeen({ x, y, z, middlesM }: SunSquares, i: number): Seen {
   const halfM = HALF_M[i]!, [mx, my, mz] = middlesM[i]!;
   return { rows: [scale(x, 1 / halfM), scale(y, 1 / halfM), scale(z, 0.5 / DEEP_M), [0, 0, 0]], moved: [-mx / halfM, -my / halfM, 0.5 - 0.5 * mz / DEEP_M, 1],
-    texelM: 2 * halfM / TEXELS, wide: 0.75 * Math.SQRT2 / TEXELS, edge: 0.96, fades: 1, across: scale(x, -halfM / DEEP_M), down: scale(y, halfM / DEEP_M) };
+    texelM: 2 * halfM / TEXELS, wide: 0.75 * Math.SQRT2 / TEXELS, edge: 0.96, fades: Number(i + 1 === HALF_M.length) };
 }
 function faceSeen({ fromEyeM, wideM }: ShadeLamp, face: number): Seen {
   const { x, y, z } = faceAxes(face), rows: readonly Vector3[] = [x, y, [0, 0, 0], scale(z, -1)];
   const [mx, my, , far] = rows.map(row => -dot(row, fromEyeM)) as [number, number, number, number];
-  return { rows, moved: [mx, my, wideM, far], texelM: 2 / TEXELS, wide: 1.5 / TEXELS, edge: 1, fades: 0, across: [0, 0, 0], down: [0, 0, 0] };
+  return { rows, moved: [mx, my, wideM, far], texelM: 2 / TEXELS, wide: 1.5 / TEXELS, edge: 1, fades: 0 };
 }
 export function shadeWords(squares: SunSquares, frame: number, leaf: Readonly<Vector3>, lamp?: ShadeLamp): Float32Array<ArrayBuffer> {
   const out = new Float32Array(SHADE_FLOATS), words = new Uint32Array(out.buffer), count = HALF_M.length;
@@ -45,17 +45,17 @@ export function shadeWords(squares: SunSquares, frame: number, leaf: Readonly<Ve
   if (lamp) out.set([...lamp.fromEyeM, 1], 12);
   words.set([lamp?.light ?? NO_LAMP, count, count + LAMP_FACES, LAMP_LOOKS], 16);
   const seen = [...HALF_M.map((_, i) => squareSeen(squares, i)), ...lamp ? Array.from({ length: LAMP_FACES }, (_, face) => faceSeen(lamp, face)) : []];
-  seen.forEach(({ rows, moved, texelM, wide, edge, fades, across, down }, i) => {
+  seen.forEach(({ rows, moved, texelM, wide, edge, fades }, i) => {
     for (let column = 0; column < 4; column++) for (let row = 0; row < 4; row++) out[HEAD + SQUARE * i + 4 * column + row] = column < 3 ? rows[row]![column]! : moved[row]!;
-    out.set([texelM, wide, edge, fades, ...across, 0, ...down, 0], HEAD + SQUARE * i + 16);
+    out.set([texelM, wide, edge, fades], HEAD + SQUARE * i + 16);
   });
   return out;
 }
 
 // source: OURS, shade is told no finer than one texel, so what casts it may be as much coarser
 export const texelM = (square: number) => 2 * HALF_M[square]! / TEXELS;
-// source: shadeShare in sample.wgsl reads a square only from 0.8 of the one within it outwards, moved by two texels at most and spread over two; its middle may lie one of its texels off
-export const innerM = (square: number): number => square ? 0.8 * HALF_M[square - 1]! - 5 * texelM(square) : 0;
+// source: shadeShare in sample.wgsl reads a square only from 0.96 of the one within it outwards, moved by two texels at most and spread over two; its middle may lie one of its texels off
+export const innerM = (square: number): number => square ? 0.96 * HALF_M[square - 1]! - 5 * texelM(square) : 0;
 
 export const squareFocalPx = (square: number): number => AWAY * DEEP_M * TEXELS / (2 * HALF_M[square]!);
 export const SQUARE_NEAR_M = (AWAY - 1) * DEEP_M;

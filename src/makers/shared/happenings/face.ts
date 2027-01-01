@@ -2,6 +2,10 @@ import { failed, succeeded, unhandled } from '../../../core/result';
 import type { Answer, AnswerFault, Face, PlaceAsked, Take, UniverseAsked } from '../../../universe/address/faces';
 import { placeKey, placeParts, WHOLE_UNIVERSE, type PlaceKey } from '../../../universe/address/place-key';
 import type { Dated } from '../../../universe/ages/face';
+import { kinOf } from '../../../universe/ages/galaxy';
+import { openCatalogue, type Sky } from '../../../universe/catalogue';
+import { catalogueAddress } from '../../../universe/catalogue/address';
+import { galaxiesOf } from '../../../universe/census/causes';
 import { bodyOf, stars, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { YEAR_S, type Moment } from '../../../universe/time/clock';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
@@ -25,7 +29,7 @@ import { skySightLaws } from './laws/sky-sights';
 import type { Weather } from '../../land/weather/gives';
 import { fireRiskOf } from '../../../core/physics/matter/weather/fire-weather';
 import type { BodyEnvironment } from '../../cosmos/magnetism/face';
-import { lives } from './lives';
+import { joinings, lives } from './lives';
 import { novae } from './novae';
 import { overlaps, type Happening, type HappeningLaw, type Span, type Told } from './record';
 import { eclipses, tides } from './sky';
@@ -324,6 +328,7 @@ async function addWorldLaws(
 }
 
 export function openHappenings(take: Take, universe: UniverseAsked): Face<Happenings> {
+  let sky: Sky | undefined;
   return {
     async of(asked: PlaceAsked): Promise<Answer<Happenings>> {
       const { address, moment } = asked;
@@ -353,6 +358,9 @@ export function openHappenings(take: Take, universe: UniverseAsked): Face<Happen
         if (!aged.ok) return aged;
         const dated = datedLaw(galaxyAddress, 'galaxy-age', aged.value.changes);
         if (dated) laws.push(dated);
+        const at = catalogueAddress(galaxy), kin = at.ok ? kinOf(sky ??= openCatalogue({ seed: universe.seed, causes: galaxiesOf(universe.how) }), at.value) : undefined;
+        if (kin?.ok) laws.push(joinings(kin.value, universe.how));
+        else missing.push({ kind: 'joining', what: kin && kin.error.kind === 'address-not-found' ? kin.error.why : 'a catalogue address of the galaxy' });
         const galaxyRecord = aged.value.galaxy?.record;
         if (galaxyRecord) {
           laws.push(...galaxyTransients(galaxyAddress, universe.seed, galaxyRecord.galaxy));

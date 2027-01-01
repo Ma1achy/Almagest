@@ -60,8 +60,8 @@ fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f {
   return turned(local, item.quat);
 }
 // source: host.gpu.ts lay, where the names of the soil stand for a ground
-fn bodyCentre(index: u32) -> vec3f { return bitcast<vec4f>(sunlight[6u * index + 2u]).xyz; }
-fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + body.spheres]).xyz; }
+fn bodyCentre(index: u32) -> vec3f { return bitcast<vec4f>(sunlight[7u * index + 2u]).xyz; }
+fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + 2u * body.spheres]).xyz; }
 
 fn standing(item: PlacedItem) -> Standing {
   let v = eyes[placedCells[item.cellIndex].frameIndex];
@@ -86,7 +86,7 @@ fn standing(item: PlacedItem) -> Standing {
   it.item = item.emitterId;
   it.up = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   it.sun = vec3f(dot(ax, sun), dot(ay, sun), dot(az, sun));
-  it.rise_km = (length(fromMiddleM) - body.radiusM) * 1e-3;
+  it.rise_km = (length(fromMiddleM) - body.radiusM - figureRiseM(body, up)) * 1e-3;
   it.gives = unpack2x16unorm(placedCells[item.cellIndex].gives);
   it.shown = 1.0;
   it.joints = item.joints;
@@ -207,7 +207,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
     let shaft = shaftAt(body, i, pointM, up, altitudeM, altitudeM);
     let sun = vec3f(dot(ax, shaft.sun), dot(ay, shaft.sun), dot(az, shaft.sun));
     var clear = shaft.visible;
-    if (clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n), i, false); }
+    if (clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n), i); }
     light += shaft.flux * clear * matter_sun(skin, sun, shaft.radiusRad, eyeOwn);
     let open = clamp(c.sky, 0.0, 1.0);
     let level = shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0);

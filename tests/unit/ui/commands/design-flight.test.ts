@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { broken } from '../../../../src/core/result';
 import { isUniverse } from '../../../../src/core/random/universe';
-import type { Ground } from '../../../../src/kinds/land/planet/land/ground/gives';
 import { groundDesignNames } from '../../../../src/session/worlds/design/ground';
 import { starDesignNames } from '../../../../src/session/worlds/design/star';
 import { flightTarget } from '../../../../src/session/flight/address';
@@ -79,12 +78,12 @@ it('reads designed ground height from the same made surface and identifies missi
   const answer = await face.of(asked);
   expect(answer).toMatchObject({ ok: true, value: { radiusM: 6371000, land: { seed: design.seed } } });
   if (!answer.ok) return;
-  const ground = answer.value as Ground;
+  const ground = answer.value as import('../../../../src/kinds/land/planet/land/ground/gives').Ground;
   const world = design.scene.spheres.find(sphere => sphere.id === design.body)!;
   const direction = unit(sub(design.scene.look!.eye, world.position));
   expect(ground.reliefAt!({ direction, cellM: 1 })).toMatchObject({ ok: true, value: expect.any(Number) });
   expect(ground.at({ direction, cellM: 1 })).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
-  await expect(designedFace('ages', absent, take).of(asked)).resolves.toMatchObject({ ok: false, error: { kind: 'nothing-there', what: 'age told of ' + design.name } });
+  await expect(designedFace('ages', absent, take).of(asked)).resolves.toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
 });
 
 it('opens a visited design under the galaxy level, and makes none of the others for it', async () => {

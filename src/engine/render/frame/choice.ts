@@ -87,6 +87,14 @@ export interface BareRequest {
 }
 export type GalaxyTime = Result<GalaxyAxes & { epoch: number }, RecordFault>;
 
+export interface JobQueueCounts {
+  readonly waiting: number;
+  readonly running: number;
+  readonly requested: number;
+  readonly made: number;
+  readonly failed: number;
+  readonly memoryBytes?: number;
+}
 export interface BareAnswer {
   galaxyTime?: GalaxyTime;
   epoch?: number;
@@ -98,6 +106,7 @@ export interface BareAnswer {
   memory?: Record<string, number>;
   spans?: Span[];
     queue?: unknown;
+    jobs?: JobQueueCounts;
   asked?: readonly AskedJob[];
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];

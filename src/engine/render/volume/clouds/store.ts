@@ -1,11 +1,15 @@
 import type { Frame } from '../../../../core/physics/frames/coordinates';
+import type { Answer } from '../../../../universe/address/faces';
+import type { VolumeBoundRecord } from '../march/layout';
 import type { FlatTree } from '../tree/content';
+import type { VtSlot } from '../tree/slots';
+import { packSlotWord, VtNodeWord } from '../layout';
 
 export type VolumeStore = Pick<FlatTree, 'tree' | 'res' | 'frames'>;
 
-// source: OURS, the boxes of clouds stand in the tree of their galaxy, and take none of its bricks: a cloud brings its own densities
-export class CloudTrees {
+export class CloudSlots {
   private readonly systems: { store: VolumeStore; system: number }[] = [];
+  private readonly leased: { store: VolumeStore; slot: VtSlot }[] = [];
   private hosts = new Map<string, VolumeStore>();
   private before = new Map<string, VolumeStore>();
 
@@ -23,13 +27,26 @@ export class CloudTrees {
     this.systems.push({ store, system });
   }
 
+  pack(store: VolumeStore, node: number, fill: (slot?: number) => Answer<VolumeBoundRecord | undefined>) {
+    const slot = store.res.pool.alloc('dust', false);
+    const result = fill(slot?.slot);
+    if (slot) {
+      if (result.ok && result.value?.slot !== undefined) {
+        store.tree.setWord(node, VtNodeWord.dust, packSlotWord(slot.slot, { resident: true }));
+        this.leased.push({ store, slot });
+      } else store.res.pool.free(slot);
+    }
+    return result;
+  }
+
   clear() {
+    for (const { store, slot } of this.leased) store.res.pool.free(slot);
     for (const { store, system } of this.systems.reverse()) {
       store.res.drop(system);
       store.tree.removeSystem(system);
       store.frames.pop();
     }
-    this.systems.length = 0;
+    this.leased.length = this.systems.length = 0;
     this.before = this.hosts;
     this.hosts = new Map();
   }

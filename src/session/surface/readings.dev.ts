@@ -2,6 +2,7 @@ import { plugCards } from '../../core/plugs/cards';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { VerbFault } from '../plug/contract';
 import type { AgentRequest } from '../agent-tools/visit';
+import { plugViewForm } from '../../engine/render/views/view-forms.dev';
 import { views, type View } from '../../engine/render/views/debug/views.dev';
 
 function describe({ id, label, sentence, scale, onBare }: View) {
@@ -19,7 +20,7 @@ export function surfaceReadings() {
 
 export function availableViews() {
   const listed = views.filter(view => !view.onBare?.waits).map(describe);
-  const other = plugCards.flatMap(plug => (plug.views ?? []).filter(view => view.order === undefined).map(view => ({
+  const other = plugCards.flatMap(plug => (plug.views ?? []).filter(view => view.order === undefined && !plugViewForm(plug.id, view)?.waits).map(view => ({
     id: plug.id + '/' + view.id, label: view.label, sentence: view.sentence,
     scale: Array.isArray(view.scale) ? view.scale.join(', ') : view.scale ?? '',
   })));

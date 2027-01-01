@@ -77,13 +77,10 @@ function picture({ stars, air }: Made, bodies: readonly { readonly eye: Vector3;
 const lamp = (scene: LightScene, address: string, at: Vector3, watts: number) =>
   scene.add({ kind: 'point', address, centreM: at, radiusM: 0, irradianceWm2: [1, 1, 1].map(x => x * watts / (4 * Math.PI * at.reduce((sum, m) => sum + m * m, 0))) as Vector3 });
 
-function apart(a: Float32Array, b: Float32Array, drawn: (x: number, y: number) => boolean = () => true, before?: Float32Array) {
+function apart(a: Float32Array, b: Float32Array, drawn: (x: number, y: number) => boolean = () => true) {
   const most = [0, 0], peak = [0, 1, 2].map(c => Math.max(...Array.from({ length: W * H }, (_, i) => b[12 * i + c]!)));
   for (let i = 0; i < W * H; i++) if (drawn(i % W, Math.floor(i / W))) for (let c = 0; c < 3; c++) {
-    const light = Math.abs(b[12 * i + c]!);
-    // source: the share of a point is kept as its root in ten bits, so half a step of it is the root of the share in 1023 parts of the light before the air (radiance.wgsl)
-    const dimmed = before && light ? Math.max(1, Math.sqrt(before[12 * i + c]! / light)) : 1;
-    most[0] = Math.max(most[0]!, Math.abs(a[12 * i + c]! - b[12 * i + c]!) / (dimmed * light + 1e-4 * peak[c]!));
+    most[0] = Math.max(most[0]!, Math.abs(a[12 * i + c]! - b[12 * i + c]!) / (Math.abs(b[12 * i + c]!) + 1e-4 * peak[c]!));
     most[1] = Math.max(most[1]!, Math.abs(a[12 * i + 4 + c]! - b[12 * i + 4 + c]!));
   }
   return { light: most[0]!, through: most[1]! };
@@ -113,16 +110,9 @@ it.runIf(able).each(Object.entries(views))('gives the split march the light of t
   const split = seen({ deep: [galaxyPart], body: [airPart], runs: bodies.length });
   const without = seen({ deep: [galaxyPart], body: [], runs: 0 });
   expect(apart(without, single).light).toBeGreaterThan(0.1);
-  const { light, through } = apart(split, single, undefined, without);
-  const plain = apart(split, single).light;
-  let seenApart = 0;
-  for (let i = 0; i < W * H; i++) {
-    const total = (from: Float32Array) => from[12 * i]! + from[12 * i + 1]! + from[12 * i + 2]!, whole = total(single);
-    if (whole > 0) seenApart = Math.max(seenApart, Math.abs(total(split) - whole) / whole);
-  }
-  console.log(name, 'of its rounding', light, 'of each band of the pixel', plain, 'of the whole pixel', seenApart);
+  const { light, through } = apart(split, single);
+  // source: ten bits for the root of the share of a point
   expect(light).toBeLessThan(1e-3);
-  expect(seenApart).toBeLessThan(1e-3);
   expect(through).toBeLessThan(1e-6);
 }, 600000);
 

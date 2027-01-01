@@ -5,28 +5,17 @@ export interface AgeWgslOptions {
   readonly sediment?: boolean;
   readonly streaks?: boolean;
   readonly pattern?: boolean;
-  readonly metal?: boolean;
 }
 
 // source: Beer-Lambert transmission averaged over bare ground and one film, traversed on the way in and out: a film over part of a pixel dims it as one so much thinner over the whole
-// source: substance_row, the third row of a substance holds its loss and its scatter, the second its mirror and whether it is metal, and the first ends in its front
 export const filmMeanWgsl = `fn filmMeanUm(r: MaterialRow, cover: f32) -> f32 {
-  let film = bitcast<vec4f>(matter_table[matter_table[0].x + 4u * r.film + 2u]); let depth = 2e-6 * r.film_um * (film.w + film.y);
+  let film = substance_row(r.film); let depth = 2e-6 * r.film_um * (film.scatter + film.loss.y);
   if (depth <= 0.0 || cover >= 1.0) { return r.film_um * min(cover, 1.0); }
   return -r.film_um * log(mix(1.0, exp(-depth), cover)) / depth;
 }`;
-export const filmRoughWgsl = (metal: boolean): string => `
-// source: OURS, the mirrored light of a place is spread as what mirrors it, each part by the light it sends; dull rust on a fifth of a bright metal dulls a fifth of the area and hardly any of its light
-fn filmRough(r: MaterialRow, m: Matter, cover: f32) -> f32 {
-  var part = min(cover, 1.0);
-  ${metal ? `let first = matter_table[0].x;
-  let under = bitcast<vec4f>(matter_table[first + 4u * m.sub.x + 1u]);
-  if (under.w > 0.5) { let film = part * bitcast<f32>(matter_table[first + 4u * r.film].w); part = film / max(film + (1.0 - part) * under.y, 1e-6); }` : ''}
-  return mix_rough(m.rough, max(m.rough, 0.75), part);
-}`;
 
 export function ageWgslFor(options: AgeWgslOptions = {}): string {
-  const { moss = true, sediment = true, streaks = true, pattern = true, metal = true } = options;
+  const { moss = true, sediment = true, streaks = true, pattern = true } = options;
   const sedimentCover = sediment
     ? `if (r.layers > 0u && (r.flags & SEDIMENT) != 0u) {
       let settled = patches_of(p, stainM, cover, 0.03, fp, r.seed + 31u);
@@ -75,7 +64,7 @@ export function ageWgslFor(options: AgeWgslOptions = {}): string {
         }
       }`
     : '';
-  return /* wgsl */`${filmMeanWgsl}${filmRoughWgsl(metal)}
+  return /* wgsl */`${filmMeanWgsl}
 var<private> surfaceWeather: vec2f;
 fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause) -> Matter {
   let hasAging = r.film != NO_ROW || r.ages.x > 0.0 || r.ages.z > 0.0;
@@ -187,7 +176,7 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
       ${sedimentGlint}
     }
     heightM += m.film_um * 1e-6;
-    m.rough = filmRough(r, m, cover);
+    m.rough = mix_rough(m.rough, max(m.rough, 0.75), min(cover, 1.0));
   }
   let pitted = r.ages.z * age;
   m.shade *= (1.0 + 0.18 * touch) * (1.0 - 0.15 * pitted);

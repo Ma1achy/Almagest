@@ -15,6 +15,7 @@ export default {
     science: 'generation',
     open: async () => (await import('./fields')).guideFields,
   },
+  world: { when: {}, open: async host => (await import('./views/discoveries.dev')).guideView(host) },
   views: [{
     id: 'discoveries',
     label: 'Field guide sightings',
@@ -28,7 +29,7 @@ export default {
     next: 'guide check',
   }),
   verbs: [{
-    order: 62,
+    order: 72,
     name: 'guide',
     calculates: true,
     words: 'status|entries|show|photograph|atlas|why|check [id|layer|draw] [more...]',

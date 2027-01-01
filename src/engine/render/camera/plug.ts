@@ -3,9 +3,12 @@ import type { ToolPlug as Plug } from '../../../session/plug/cards';
 export default {
   id: 'lens-and-shutter', name: 'Camera', ticket: '212',
   views: [
-    { id: 'focus-coc', label: 'Focus circle of confusion', sentence: 'Signed thin-lens defocus radius in pixels across depth.', scale: 'px' },
-    { id: 'camera-optics', label: 'Camera optics', sentence: 'Wave diffraction starburst, ray-traced lens ghosts and bokeh from linear radiance.', scale: 'W/(m²·sr)' },
-    { id: 'eye-opening', label: 'Opening of the eye', sentence: 'What the pupil, lids and lashes let through, and the wave error across it.', scale: 'mm' },
+    { id: 'focus-coc', label: 'Focus circle of confusion', sentence: 'Signed thin-lens defocus radius in pixels across depth.', scale: 'px',
+      onBare: { waits: 'thin-lens depth-of-field circle-of-confusion output from the camera chain' } },
+    { id: 'camera-optics', label: 'Camera optics', sentence: 'Wave diffraction starburst, ray-traced lens ghosts and bokeh from linear radiance.', scale: 'W/(m²·sr)',
+      onBare: { waits: 'isolated lens diffraction and ghost pass output from the camera chain' } },
+    { id: 'eye-opening', label: 'Opening of the eye', sentence: 'What the pupil, lids and lashes let through, and the wave error across it.', scale: 'mm',
+      onBare: { waits: 'pupil aperture and wavefront output from the eye optics pass' } },
   ],
   doctor: () => ({
     of: 'Camera chain',

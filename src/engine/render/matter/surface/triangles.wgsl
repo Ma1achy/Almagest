@@ -70,7 +70,7 @@ fn sampleTriangle(p: SurfaceVertex, channel: u32, footprintM: f32) -> SurfaceSam
     s = lightMatter(skin.recipe, skin.matter, skin.optics, face.shape, normalize(p.toEyeM), footprintM, skin.cause, select(face.placement, f32(skin.index), start > 0u), light, skin.lost);
   }
   var visibility = recipeSun(s.recipe, atM, inBasis(basis, face.shape), footprintM, s.cause, inBasis(basis, light.sun), light.angularRadiusRad);
-  visibility *= shadeShare(p.frame, -p.toEyeM, face.shape, 0u, true);
+  visibility *= shadeShare(p.frame, -p.toEyeM, face.shape, 0u);
   s.direct *= visibility;
   s.shine *= visibility;
   s.incident.shadow = 1.0 - visibility * (1.0 - light.shadow);

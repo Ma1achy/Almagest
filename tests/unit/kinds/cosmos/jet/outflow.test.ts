@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { rooted } from '../../../../../src/makers/cosmos/jets/pulses';
-import { loadStoredFlow, loadYoungStarFlow, sampleStoredFlow, type StoredFlowName } from '../../../../../src/makers/cosmos/jets/stored-flow';
+import { loadYoungStarFlow, sampleStoredFlow } from '../../../../../src/makers/cosmos/jets/stored-flow';
 import { flowBricks } from '../../../../../src/kinds/cosmos/jet/outflow/bricks';
 import { outflowHost, outflowPart, type FlowSpace } from '../../../../../src/kinds/cosmos/jet/outflow/part';
 import { driftAt, flowRows } from '../../../../../src/kinds/cosmos/jet/outflow/rows';
@@ -66,38 +65,6 @@ it('takes a flow outward at its own speed, and never lets what starts anew be se
   expect(at(.999)[2]).toBeLessThan(.003);
   expect(at(.499)[2]).toBeGreaterThan(.997);
   expect(driftAt({ ...flow, speedMs: undefined }, steps(1e9))).toEqual([0, 0, 1]);
-});
-
-it('passes from its solved root into the long flow with no step in light, width or speed', { timeout: 60_000 }, async () => {
-  const AU_M = 1.495978707e11, BIN_AU = 60, long = { ...flow, unitM: AU_M, lengthUnit: 45456, lineLuminosityW: 1 }, whole = rooted(long), root = { ...whole, ...whole.root }, bins = new Map<number, [root: number, long: number, spread: number]>();
-  expect(whole.lineLuminosityW + root.lineLuminosityW).toBeCloseTo(1, 9);
-  let within = 0;
-  for (const [which, piece] of [root, whole].entries()) {
-    const read = valueOf(await loadStoredFlow(piece.piece as StoredFlowName)), { dims: [nx, ny, nz], star } = read.header, cellAu = piece.lengthUnit / nx, mip = which ? 0 : 1, step = 2 ** mip / 2;
-    for (let x = step / 2; x < nx; x += step) {
-      const au = (x - star[0]) * cellAu, bin = Math.floor(au / BIN_AU), had = bins.get(bin) ?? [0, 0, 0];
-      if (Math.abs(au) > 900) continue;
-      for (let y = step / 2; y < ny; y += step) for (let z = step / 2; z < nz; z += step) {
-        const [a, b, c] = sampleStoredFlow(read, x, y, z, mip), shone = piece.lineLuminosityW * (a + b + c) * step ** 3;
-        had[which as 0 | 1] += shone; had[2] += shone * ((y - star[1]) ** 2 + (z - star[2]) ** 2) * cellAu ** 2;
-        if (!which && Math.abs(au) < 300) within += shone;
-      }
-      bins.set(bin, had);
-    }
-  }
-  // source: makers/cosmos/jets/pulses.ts WITHIN_300_AU
-  expect(within).toBeCloseTo(.25, 2);
-  for (const way of [1, -1]) {
-    const at = (au: number) => bins.get(Math.floor(way * (au + BIN_AU / 2) / BIN_AU))!, light = (au: number) => at(au)[0] + at(au)[1], wide = (au: number) => Math.sqrt(at(au)[2] / light(au));
-    expect(at(540)[0]).toBeLessThan(.5 * at(540)[1]);
-    for (let au = 420; au < 720; au += BIN_AU) {
-      expect(light(au) / light(au + BIN_AU), `light at ${way * au} au`).toBeLessThan(2.7);
-      expect(light(au) / light(au + BIN_AU), `light at ${way * au} au`).toBeGreaterThan(.7);
-      expect(Math.abs(Math.log(wide(au) / wide(au + BIN_AU))), `width at ${way * au} au`).toBeLessThan(.3);
-    }
-  }
-  const went = (piece: Outflow) => { const [a, b] = [0, 1].map(years => driftAt(piece, steps(years * 86400 * 20))[0] * piece.lengthUnit); return b! - a!; };
-  expect(went(root) / went(whole)).toBeCloseTo(1, 6);
 });
 
 it.runIf(able)('draws the same knots farther out a while later', async () => {

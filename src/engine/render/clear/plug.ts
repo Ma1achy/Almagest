@@ -13,10 +13,13 @@ export default {
     open: async () => (await import('./measure')).clearFields,
   },
   views: [
-    { id: 'order', label: 'Clear depth order', sentence: 'Inspect depth-ordered clear interfaces and media crossings.', flat: true },
-    { id: 'refraction', label: 'Clear refraction', sentence: 'Inspect Snell deflection angles and critical-angle cones.', flat: true },
+    { id: 'order', label: 'Clear depth order', sentence: 'Inspect depth-ordered clear interfaces and media crossings.', flat: true,
+      onBare: { waits: 'the order of clear surfaces along a ray in the clear pass' } },
+    { id: 'refraction', label: 'Clear refraction', sentence: 'Inspect Snell deflection angles and critical-angle cones.', flat: true,
+      onBare: { waits: 'the bent rays of the clear pass' } },
     { id: 'thickness', label: 'Optical thickness', sentence: 'Show the fraction of red, green and blue light reaching the bed through ice and water.', scale: 'Black 0 to white 1', flat: true },
-    { id: 'work', label: 'Clear ray work', sentence: 'Count clear interface crossings and volume steps per tile.', flat: true },
+    { id: 'work', label: 'Clear ray work', sentence: 'Count clear interface crossings and volume steps per tile.', flat: true,
+      onBare: { waits: 'the counts of crossings and steps in the clear pass' } },
   ],
   verbs: [{
     name: 'optics',

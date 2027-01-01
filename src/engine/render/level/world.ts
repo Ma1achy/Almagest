@@ -66,6 +66,7 @@ export interface FrameReading {
   asked: number;
   choices: Choice[];
   chosen: Record<string, number>;
+  reached?: Record<string, number>;
   late: string[];
   coming: number;
   faults: string[];

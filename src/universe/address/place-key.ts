@@ -48,3 +48,9 @@ export function placeParts(key: string): Result<PlaceParts, PlaceKeyFault> {
 
 export const holds = (outer: string, inner: string) => inner === outer || inner.startsWith(outer + WITHIN);
 export const touches = (moved: readonly string[], asked: string) => moved.some(place => holds(place, asked) || holds(asked, place));
+
+export function bodyKeyOf(address: string): PlaceKey | undefined {
+  const parts = placeParts(address);
+  if (!parts.ok || !parts.value.star || !parts.value.body) return undefined;
+  return placeKey({ galaxy: parts.value.galaxy, star: parts.value.star, body: parts.value.body });
+}

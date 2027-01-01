@@ -14,8 +14,6 @@ export interface AirRequest extends UniverseAsked {
   readonly address: string;
   readonly ticks: string;
   readonly revision: number;
-  /** What people have changed, by name: the weather and the ground of a place hang on it. */
-  readonly changes?: string;
   readonly spot: Spot;
 }
 
@@ -35,35 +33,22 @@ export function airSpot(eyeM: Vector3, radiusM: number, focalPx: number): Spot {
   return { direction: direction(face, snap(u), snap(v)), cellM };
 }
 
-// source: OURS, a hand that solves an air is free for the ground after so long
-const SLICE_MS = 20;
-// source: OURS, while a world opens its faces one after another the hand is free for others at every turn, and the watch hears from it
-async function* meanwhile<T>(work: Promise<T>): AsyncGenerator<void, T> {
-  let under = true;
-  const end = work.finally(() => { under = false; });
-  for (;;) {
-    await Promise.race([end, new Promise<void>(done => { setTimeout(done, SLICE_MS); })]);
-    if (!under) return end;
-    yield;
-  }
-}
-
-async function* columnOf(request: AirRequest, take: Take): AsyncGenerator<void, Answer<AirColumn>> {
+async function columnOf(request: AirRequest, take: Take): Promise<Answer<AirColumn>> {
   const moment = read(request.ticks);
   if (!moment.ok) return failed({ kind: 'outside-law', law: 'air clock', says: moment.error.message });
-  const field = yield* meanwhile(atPlace(take, 'air', { address: request.address, moment: moment.value }));
+  const field = await atPlace(take, 'air', { address: request.address, moment: moment.value });
   if (!field.ok) return field;
   return field.value.at(request.spot);
 }
 
-export async function* opticsSteps(request: AirRequest, take: Take): AsyncGenerator<void, Answer<AirOptics | undefined>> {
-  const column = yield* columnOf(request, take);
+export async function opticsOf(request: AirRequest, take: Take): Promise<Answer<AirOptics | undefined>> {
+  const column = await columnOf(request, take);
   if (!column.ok) return column;
-  return column.value.topM > 0 && column.value.optics ? yield* column.value.optics() : succeeded(undefined);
+  return column.value.topM > 0 && column.value.optics ? column.value.optics() : succeeded(undefined);
 }
 
 export async function* airSteps(request: AirRequest, take: Take, kept?: AirKept): AsyncGenerator<void, Answer<SolvedAir | undefined>> {
-  const column = yield* columnOf(request, take);
+  const column = await columnOf(request, take);
   if (!column.ok) return column;
   if (column.value.topM === 0) return succeeded(undefined);
   const view = yield* column.value.opening(kept);
@@ -87,21 +72,23 @@ function* phaseSteps({ sizes, radiusRad }: PhaseAsk): Generator<void, Answer<Flo
 
 export interface DressAsk extends AirRequest { readonly kept?: AirKept }
 
+// source: OURS, a hand that solves an air is free for the ground after so long
+const SLICE_MS = 20;
 // source: OURS, the hand that has read the weather of a world for its optics dresses its air too
 const sameHand = ({ address }: AirRequest) => 'air of ' + address;
-const spotKey = ({ seed, how, address, ticks, revision, spot, changes }: AirRequest) => JSON.stringify([seed, how, address, ticks, revision, spot, changes]);
+const spotKey = ({ seed, how, address, ticks, revision, spot }: AirRequest) => JSON.stringify([seed, how, address, ticks, revision, spot]);
 // source: OURS, weather.wasm in Node on an M3: 6.4 s to solve an air, 4 s for the light of rain, 0.7 s to dress it with its clouds
 export const airJobs = { id: 'planet-air', jobs: {
-  optics: { estimateMs: 1500, sliceMs: () => SLICE_MS, keep: 'air-optics-1', alone: sameHand, key: spotKey },
+  optics: { estimateMs: 1500, alone: sameHand, key: spotKey },
   keep: { estimateMs: 6400, opens: 1500, sliceMs: () => SLICE_MS, keep: 'air-keep-1', remember: true, key: solveKey },
   phase: { estimateMs: 4000, sliceMs: () => SLICE_MS, keep: 'air-phase-1', remember: true },
-  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, keep: 'air-solve-1', alone: sameHand, key: spotKey },
+  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, key: spotKey },
 } };
 
 export function openAirJobs(takeFor: (universe: UniverseAsked) => Take) {
   const own = ({ seed, how }: AirRequest) => takeFor({ seed, how });
   return { id: airJobs.id, jobs: {
-    optics: { ...airJobs.jobs.optics, run: (request: AirRequest) => atTheEnd(opticsSteps(request, own(request))), steps: (request: AirRequest) => opticsSteps(request, own(request)) },
+    optics: { ...airJobs.jobs.optics, run: (request: AirRequest) => opticsOf(request, own(request)) },
     keep: { ...airJobs.jobs.keep, run: (ask: SolveAsk) => atTheEnd(keepAirSteps(ask)), steps: keepAirSteps },
     phase: { ...airJobs.jobs.phase, run: (ask: PhaseAsk) => atTheEnd(phaseSteps(ask)), steps: phaseSteps },
     solve: { ...airJobs.jobs.solve, run: (ask: DressAsk) => makeAir(ask, own(ask), ask.kept), steps: (ask: DressAsk) => airSteps(ask, own(ask), ask.kept) },

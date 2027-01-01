@@ -523,7 +523,7 @@ it('reaches a ray in every pixel of a world while its ground, trees and clock ch
 it('gathers round after round for a standing eye in the air of a launch while the clock of its smoke runs', async () => {
   const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1), R = 1e24, up: [number, number, number] = [0, 0, 1];
   const camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = makeGalaxyFlatScene(frames, 50);
-  const born = [{ bornS: 1, atM: [0, 0, 6.3712e6] as [number, number, number], drift: [1, 0, 2] as [number, number, number], grow: 3, wideM: 20, covers: 1e5, longM: 0, until: -768, burnt: 0, windMS: [0, 0, 0] as [number, number, number] }];
+  const born = [{ bornS: 1, atM: [0, 0, 6.3712e6] as [number, number, number], drift: [1, 0, 2] as [number, number, number], grow: 3, wideM: 20, stuff: 1, longM: 0 }];
   Object.assign(scene.spaces[0]!, { airColumns: [{ address: 'pad', key: 'air', radiusM: R, outerKm: 60, east: [1, 0, 0], up }], volumes: [packPuffVolume({ born, up, cellM: 10, untilS: 20 }, 6.371e6, up)] });
   vi.spyOn(scene.volumes, 'get').mockReturnValue({ key: 'air', revision: 1, data: new Float32Array(1024) });
   const ground = { name: 'solid', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '1',

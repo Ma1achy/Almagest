@@ -228,8 +228,7 @@ it('takes ice that carries a mover as ground at the level of the water, and leav
     at: () => succeeded({ pressurePa: 101325, temperatureK: 268, densityKgM3: 1.3 } as WayWeatherSample),
     windMS: () => succeeded([0, 0, 0]),
   }); } };
-  const life = { async of() { return failed({ kind: 'nothing-there', address: asked.address, what: 'life' } as const); } };
-  const faces = { ground: land, waters, weather, life };
+  const faces = { ground: land, waters, weather };
   const ways = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(faces[name])) as Take);
   const opened = await ways.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));

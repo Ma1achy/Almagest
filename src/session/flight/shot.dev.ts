@@ -6,6 +6,8 @@ export interface ShotDestination {
   readonly date: number | string | null;
   readonly lensDeg: number | null;
   readonly eye: ShotEye;
+  readonly seed: number | null;
+  readonly settings: Readonly<Record<string, number>>;
   readonly view?: string;
   readonly reason?: string;
 }

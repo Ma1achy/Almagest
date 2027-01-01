@@ -5,7 +5,7 @@ import type { FlatView } from '../debug-picture/view';
 import type { FlatFrame, Host, HostName } from '../frame/hosts';
 import type { Channels } from '../picture/bands';
 import type { LightScene } from '../picture/contract';
-import { attachMemoryReader } from '../memory/inspect';
+import { attachMemoryReader, detachMemoryReader } from '../memory/inspect';
 import type { StoreBudget } from '../memory/types';
 import type { ChipStore } from '../memory/arena.gpu';
 import { attachCrowdReader } from './inspect';
@@ -146,7 +146,7 @@ export class CrowdHost implements Host<FlatFrame> {
     if (this.destroyed) return;
     this.destroyed = true;
     attachCrowdReader(undefined);
-    attachMemoryReader(undefined);
+    detachMemoryReader(this.pipeline.store.ledger);
     this.pipeline.destroy();
   }
 }

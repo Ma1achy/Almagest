@@ -1,4 +1,3 @@
-import { GROWN_SINCE } from './grown-since';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { broken } from '../../../src/core/result';
@@ -21,7 +20,7 @@ describe('the one table of stuffs', () => {
   // source: the list as it stood at ed266daa0; 598977234 and 0b336ac74 then set edges between the colours that are given as three numbers
   it('sends light back as the engine\'s own list did before the two were one, and a colour given as three numbers still does so within each of the three', () => {
     const digits = (list: readonly number[] = []) => list.map(x => x.toPrecision(9)), digest = (rows: unknown) => createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16);
-    const edges = RGB_EDGES_UM.flat(), rows = SUBSTANCES.filter(({ id }) => !GROWN_SINCE.test(id)).slice(0, LIGHT_ROWS_BEFORE), ofThree = rows.filter(({ um }) => edges.every(edge => um.includes(edge)));
+    const edges = RGB_EDGES_UM.flat(), rows = SUBSTANCES.slice(0, LIGHT_ROWS_BEFORE), ofThree = rows.filter(({ um }) => edges.every(edge => um.includes(edge)));
     const measured = rows.filter(s => !ofThree.includes(s)).map(s => [s.id, s.index, digits(s.um), digits(s.sent), digits(s.metal?.n), digits(s.metal?.k), digits(s.lossPerM), digits([s.scatterPerM ?? 0])]);
     expect([measured.length, digest(measured)]).toEqual([986, '8c8f3565b5d56841']);
     const within = ofThree.map(({ id, index, um, sent, lossPerM = [], scatterPerM = 0 }) => {

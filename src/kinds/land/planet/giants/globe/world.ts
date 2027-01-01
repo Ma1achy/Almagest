@@ -9,6 +9,7 @@ import type { GroundBody } from '../../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../../engine/render/level/world';
 import { steadyBlocks } from '../../../../../engine/render/picture/steady-blocks';
 import type { VolumeBlock } from '../../../../../engine/render/picture/volume-store';
+import { equatorM } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { ballLooks, type RingedSpace } from '../../../../../engine/render/volume/rings/gives';
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
@@ -117,7 +118,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
         children: () => [],
         flat({ address, body, planet }, eye, out) {
-          const { own, view, sphere: { radiusM }, system, distanceM } = body, kind = kindOf(planet), scene = systems?.get(system.id)?.scene ?? bodies;
+          const { own, view, sphere, system, distanceM } = body, radiusM = equatorM(sphere), kind = kindOf(planet), scene = systems?.get(system.id)?.scene ?? bodies;
           if (!own || !scene) return;
           const suns = sunsOver(scene, system, own), kelvin = kelvinOf(suns), map = mapOf(kind, radiusM, address);
           const light = lightOf(kind, planet, bands, kelvin, address);

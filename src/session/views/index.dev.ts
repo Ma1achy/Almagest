@@ -1,6 +1,6 @@
 import { heard, noteFault } from '../../core/workers/spawn';
 import type { BareRenderer } from '../../engine/render/frame/render.gpu';
-import { viewByName, type View } from '../../engine/render/views/debug/views.dev';
+import { plugView, viewByName, type View } from '../../engine/render/views/debug/views.dev';
 import { cellLevel, itemTable, keepSince, type ItemTable } from '../../engine/render/views/items.dev';
 import { BINS_PER_TEN, limiting, type Census } from '../../engine/render/views/limits.dev';
 import { viewingKey } from './words';
@@ -9,6 +9,7 @@ import type { LookPlan, RowsLook } from '../../engine/render/views/rows.gpu';
 import type { LookForm } from '../../engine/render/views/view-forms.dev';
 import { selectedView, whenLeft } from '../../engine/render/views/view-choice.dev';
 import type { Choice } from '../../engine/render/level/world';
+import { viewNamed } from '../plug/register';
 import { beatOf, panelOf, type Beat, type Panel } from './panels.dev';
 import type { BareSession } from '../index';
 import { cameraViewKey } from '../../engine/render/camera/flight/state';
@@ -79,12 +80,17 @@ export class BareLook {
     if (ages) session.markDirty();
   }
 
+  private plugView(id: string): View | undefined {
+    const card = viewNamed(id);
+    return card && plugView(card.system.id, card);
+  }
+
   private choose(flat: BareRenderer) {
     const { session } = this, { viewing } = session, { split, beside } = viewing, id = selectedView(session);
     const key = id + viewingKey(viewing);
     if (key === this.key) return;
     this.key = key;
-    const main = id === 'none' ? undefined : viewByName(id), second = beside ? viewByName(beside) : undefined;
+    const main = id === 'none' ? undefined : viewByName(id) ?? this.plugView(id), second = beside ? viewByName(beside) : undefined;
     const drawable = [main, second].filter((v): v is View => !!v && !v.onBare?.waits);
     const both = drawable.length > 1 && !!drawable[1]!.onBare?.look;
     this.shown = drawable.map((view, i) => this.showing(view, i ? split : 0, i ? 1 : both ? split : 1));

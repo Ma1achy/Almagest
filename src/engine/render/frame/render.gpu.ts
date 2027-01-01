@@ -60,6 +60,12 @@ const LIGHT_NUMBERS = ['lightPixels', 'raySamples', 'lightEntries', 'lightEntrie
   'lightRestartsByGround', 'lightRestartsByChoice', 'lightRestartsByRest', 'lightRestartsStood', 'lightStoodMs', 'lightStoodRayMs', 'lightStoodFrames', 'lightStoodFreeMs', 'lightEyeStep',
   'lightCoverMs', 'lightShownMixed', 'lightOpenRays', 'lightOpenSteps', 'lightSolidRays', 'lightSolidSteps', 'lightStepsBehind'] as const;
 
+export interface MemoryByKind {
+  readonly worker: Record<string, number>;
+  readonly page: Record<string, number>;
+  readonly chip: Record<string, number>;
+}
+
 export class BareRenderer {
   readonly scene = new FlatScene();
   readonly numbers = { framesPerSecond: 0, worstMs: 0, p99Ms: 0, late: 0, coming: 0, error: '', workerMs: 0, advanceMs: 0, prepareMs: 0, chooseMs: 0, receiveMs: 0, pageMs: 0, firstMs: null as number | null,
@@ -95,6 +101,7 @@ export class BareRenderer {
   private readonly questions = new BareQuestions(() => this.gpu.onOpticsReady?.());
   private readonly aside = new AsideQuestions();
   memory?: Record<string, number>;
+  memoryByKind?: MemoryByKind;
   onGalaxyTime?: (address: string, time: GalaxyTime) => void;
   onWebOpen?: (opening: WebOpening) => void;
   onOpenFault?: (why: string) => void;
@@ -335,10 +342,17 @@ export class BareRenderer {
     if (data.structure) this.takeStructure(data.structure, data.reading.eye.address);
     if (data.base) this.base = data.base;
     if (data.dynamic) this.dynamic = data.dynamic;
-    if (data.memory) this.memory = { ...data.memory, ...ownerBytes({
-      pageRows: scene, view: this.host.view, heldStars: [this.base, this.dynamic, this.structure], reply: data,
-      pageBodies: this.bodies, population: this.gpu.population, timing: this.intervals, ...this.parts.buffers?.(),
-    }) };
+    if (data.memory) {
+      const worker = { ...data.memory };
+      const page = ownerBytes({
+        pageRows: scene, view: this.host.view, heldStars: [this.base, this.dynamic, this.structure], reply: data,
+        pageBodies: this.bodies, population: this.gpu.population, timing: this.intervals, ...this.parts.buffers?.(),
+      });
+      const chip: Record<string, number> = {};
+      for (const host of this.hosts.readings) chip[host.name] = host.bytes;
+      this.memoryByKind = { worker, page, chip };
+      this.memory = { ...worker, ...page, ...chip };
+    }
     if (data.stars) telemetry.starfield = data.stars;
     telemetry.baseStarCount = data.stars?.baseStarCount ?? 0;
     numbers.visited = data.visited; numbers.galaxies = data.galaxies; numbers.standsFor = data.standsFor ?? data.galaxies;
@@ -456,7 +470,12 @@ export class BareRenderer {
     numbers.groundUnshadedBehind = Number(unshaded?.behind ?? false);
     this.countLate();
     telemetry.waiting = telemetry.unfinished = !!numbers.late;
-    if (this.memory) for (const host of this.hosts.readings) this.memory[host.name] = host.bytes;
+    if (this.memory) {
+      for (const host of this.hosts.readings) {
+        this.memory[host.name] = host.bytes;
+        if (this.memoryByKind) this.memoryByKind.chip[host.name] = host.bytes;
+      }
+    }
     telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = profileMs() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;
     return telemetry;
   }

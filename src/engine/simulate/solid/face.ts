@@ -21,6 +21,9 @@ import { changeWindow, inWindow } from './ground/changes';
 import { warmAhead } from './ground/ahead';
 import { holdNearby } from './ground/nearby';
 
+const hasContactGround = <T extends object>(value: T): value is T & { readonly contactGround: ContactGround } =>
+  'contactGround' in value && typeof value.contactGround === 'object' && value.contactGround !== null;
+
 interface Scenery {
   readonly placed: Things;
   readonly contactGround: ContactGround;
@@ -38,8 +41,9 @@ export async function openContact(take: Take, sample?: Underfoot): Promise<Face<
   async function sceneryAt(place: PlaceAsked): Promise<Result<Scenery, AnswerFault>> {
     const placed = await atPlace(take, 'things', place);
     if (!placed.ok) return placed;
-    const { contactGround } = placed.value.ground;
-    if (!contactGround) return failed({ kind: 'part-not-in-yet', what: 'ground shapes and caves' });
+    const land = placed.value.ground;
+    if (!hasContactGround(land)) return failed({ kind: 'part-not-in-yet', what: 'ground shapes and caves' });
+    const { contactGround } = land;
     const ground = new Ground(contactGround.relief);
     return succeeded({ placed: placed.value, contactGround, ground, landNear: holdNearby(contactGround, ground) });
   }

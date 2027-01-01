@@ -1,6 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
-import type { Plugin, Rollup } from 'vite';
+import type { Plugin } from 'vite';
 
 type Tree = { type?: string; [key: string]: unknown };
 function* workersIn(tree: unknown): Generator<string> {
@@ -15,34 +14,6 @@ function* workersIn(tree: unknown): Generator<string> {
   for (const x of Object.values(node)) yield* workersIn(x);
 }
 
-const TYPES = /\b(?:import|export)\s+type\s[^;'"]*?\sfrom\s+'[^']+'/g, ASKED = /\b(?:from|import)\s*\(?\s*'(\.[^'?]+)'/g, STARTED = /\bnew Worker\(\s*new URL\('(\.[^']+)'/g;
-const fileOf = (path: string) => [path, path + '.ts', path + '/index.ts'].find(name => /\.\w+$/.test(name) && existsSync(name));
-
-// source: OURS, a bundler holds all modules of a bundle until it is written, and a worker that is met on the way is bundled beside all that wait for it: page, address and crew together took more than 6 GB. So the workers are made before the page, each after those that it starts itself
-export function innermostFirst(entries: readonly string[]): string[] {
-  const texts = new Map<string, { asks: string[]; starts: string[] }>(), order: string[] = [], seen = new Set<string>();
-  const read = (file: string) => {
-    let had = texts.get(file);
-    if (!had) {
-      const text = readFileSync(file, 'utf8').replace(TYPES, ''), all = (pattern: RegExp) => [...text.matchAll(pattern)].flatMap(([, path]) => fileOf(resolve(dirname(file), path!)) ?? []);
-      texts.set(file, had = { asks: all(ASKED).filter(name => name.endsWith('.ts') && !name.endsWith('.dev.ts')), starts: all(STARTED) });
-    }
-    return had;
-  };
-  const visit = (from: readonly string[]) => {
-    const reached = new Set(from);
-    for (const file of reached) for (const next of read(file).asks) reached.add(next);
-    for (const file of reached) for (const worker of read(file).starts) if (!seen.has(worker)) {
-      seen.add(worker);
-      visit([worker]);
-      order.push(worker);
-    }
-  };
-  visit(entries);
-  return order;
-}
-const scriptsIn = (html: string) => [...readFileSync(html, 'utf8').matchAll(/<script type="module" src="([^"]+)"/g)].map(([, path]) => resolve(dirname(html), path!.replace(/^\//, './')));
-
 export function workersOnce(root: string) {
   const made = new Map<string, Promise<void>>(), waits = new Map<string, Set<string>>();
   let line: Promise<void> = Promise.resolve();
@@ -52,21 +23,11 @@ export function workersOnce(root: string) {
     seen.add(from);
     for (const next of waits.get(from) ?? []) { const rest = chain(next, to, seen); if (rest) return [from, ...rest]; }
   };
-  const bundled = (context: Pick<Rollup.PluginContext, 'load'>, file: string) => {
-    let had = made.get(file);
-    if (!had) made.set(file, had = context.load({ id: file + '?once' }).then(() => {   }));
-    return had;
-  };
   return (): Plugin => {
     let own = 'page';
     return {
       name: 'workers-once', apply: 'build',
-      options({ input }) { if (typeof input === 'string' && !input.endsWith('.html')) own = input; },
-      buildStart: { order: 'post', sequential: true, async handler({ input }) {
-        if (own !== 'page') return;
-        const pages = [input].flatMap(named => typeof named === 'string' ? named : Object.values(named)).filter(name => name.endsWith('.html'));
-        for (const file of innermostFirst(pages.flatMap(scriptsIn))) await bundled(this, file);
-      } },
+      options({ input }) { if (typeof input === 'string') own = input; },
       load(id) {
         if (!id.endsWith('?once')) return;
         const file = id.slice(0, -5);
@@ -80,7 +41,11 @@ export function workersOnce(root: string) {
           const round = chain(file, own);
           if (round) throw Error('Workers that start each other cannot be bundled: ' + [own, ...round].map(f => relative(root, f)).join(' -> '));
           waits.set(own, (waits.get(own) ?? new Set()).add(file));
-          const bundle = () => bundled(this, file);
+          const bundle = () => {
+            let had = made.get(file);
+            if (!had) made.set(file, had = this.load({ id: file + '?once' }).then(() => {   }));
+            return had;
+          };
           if (own !== 'page') { await bundle(); continue; }
           const turn = line.then(bundle);
           line = turn.catch(() => {   });

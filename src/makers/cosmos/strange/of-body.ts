@@ -1,23 +1,32 @@
 import { broken } from '../../../core/result';
-import { TAU } from '../../../core/math/vec';
+import { scale, TAU, type Vector3 } from '../../../core/math/vec';
 import { gravityM3KgS2 } from '../../../core/physics/constants';
+import { turnOf } from '../../../universe/systems/orbits/orbit';
 import type { Body, StarSystem } from '../../../universe/systems/record';
+import type { Moment } from '../../../universe/time/clock';
 import { insideInputFromBody, solveInside, type InsideProfile } from '../interiors/face';
 import { datumBoundsM, datumOf, type Datum } from '../../land/planet-sites/land/ground/datum';
-import { deriveRecordFromFaces } from './face';
+import { deriveRecordFromFaces, LEAST_FLATTENING } from './face';
 import type { StrangeWorldRecord } from './record';
 
 export function strangeRecordOf(system: StarSystem, body: Body, seed: number, inside?: InsideProfile): StrangeWorldRecord {
-  if (!inside) {
-    const solved = solveInside(insideInputFromBody(system, body));
-    if (!solved.ok) return broken('Supply a valid generated body for ground ' + body.id + ' ' + JSON.stringify(solved.error));
-    inside = solved.value;
-  }
-  return deriveRecordFromFaces(seed, { system, body, interior: inside });
+  return deriveRecordFromFaces(seed, { system, body, interior: inside ?? insideOf(system, body) });
 }
 
-// source: Maclaurin, a fluid ball flattens by 1.25 times the pull of its spin over its gravity, so below this share none comes near the least flattening that cosmos/strange/face.ts classifyFigure takes for an oblate world
-const SLOW = 0.05;
+function insideOf(system: StarSystem, body: Body): InsideProfile {
+  const solved = solveInside(insideInputFromBody(system, body));
+  return solved.ok ? solved.value : broken('Supply a valid generated body for ground ' + body.id + ' ' + JSON.stringify(solved.error));
+}
+
+const flattenings = new WeakMap<Body, number>();
+export function flatteningOf(system: StarSystem, body: Body, inside?: InsideProfile): number {
+  let held = flattenings.get(body);
+  if (held === undefined) flattenings.set(body, held = (inside ?? insideOf(system, body)).shape.flattening);
+  return held;
+}
+
+// source: Maclaurin, a fluid ball flattens by 1.25 times the pull of its spin over its gravity, and a denser middle makes it less
+const SLOW = LEAST_FLATTENING / 1.25;
 const figures = new WeakMap<Body, Datum | null>();
 
 export function figureOfBody(system: StarSystem, body: Body): Datum | undefined {
@@ -27,6 +36,11 @@ export function figureOfBody(system: StarSystem, body: Body): Datum | undefined 
   let held = figures.get(body);
   if (held === undefined) figures.set(body, held = datumOf(strangeRecordOf(system, body, system.spec.seed).shape) ?? null);
   return held ?? undefined;
+}
+
+export function coverOf(system: StarSystem, body: Body, moment: Moment): { readonly radiusM: number; readonly stretch: Vector3 } | undefined {
+  const figure = figureOfBody(system, body)?.figure;
+  return figure && !figure.lobeSeparationM ? { radiusM: figure.axisXM, stretch: scale(turnOf(system, body, moment)[2], Math.sqrt(Math.max(0, figure.axisXM / figure.axisZM - 1))) } : undefined;
 }
 
 export function farthestRadiusM(system: StarSystem, body: Body): number {

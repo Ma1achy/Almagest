@@ -48,7 +48,7 @@ function withPlans(plans: readonly HabitatPlan[]): Take {
   const works = { stations: [], greatWorks: [], enclosurePlans: () => succeeded(plans) } as unknown as WorksWithEnclosureSites;
   const faces: Partial<Faces> = {
     works: { async of() { return succeeded(works); } },
-    changes: { async of() { return succeeded({ records: [], version: 0, state: 'as made', value: () => undefined, tile: () => undefined }); } },
+    changes: { async of() { return succeeded({ records: [], version: 0, value: () => undefined, tile: () => undefined }); } },
   };
   return async name => faces[name] ? succeeded(faces[name]) : failed({ kind: 'not-in-yet', face: name, asker: 'enclosures' });
 }
@@ -181,7 +181,7 @@ it('keeps shell failure separate from a power cut and exposes the pressure of th
       { field: '@enclosures.seal', op: 'set', since: String(breachAt), value: 0 },
       { field: '@enclosures.power', op: 'set', since: String(cutAt), value: 0 },
     ] as import('../../../../../src/names/change/record').ChangeRecord[];
-    return succeeded({ records, version: 2, state: 'two', value: () => undefined, tile: () => undefined });
+    return succeeded({ records, version: 2, value: () => undefined, tile: () => undefined });
   } };
   const take: Take = async name => name === 'changes' ? succeeded(changes as Faces[typeof name]) : launch(name);
   const face = await plug.gives.enclosures.open(take);

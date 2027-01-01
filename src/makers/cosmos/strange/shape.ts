@@ -1,6 +1,7 @@
 import * as det from '../../../core/math/det';
 import { add, clamp, dot, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { surfaceRadiusAlong } from './radius';
+import { equatorRadiusM, evenShareOf, spunFlattening } from '../../../core/physics/dynamics/figure';
 import { gravityM3KgS2 } from '../../../core/physics/constants';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import { lobe } from '../../../core/physics/orbits/roche';
@@ -20,8 +21,7 @@ const DEG_TO_RAD = Math.PI / 180;
 
 // source: Murray & Dermott 1999 Solar System Dynamics eq. 4.101, Darwin-Radau Love number h = 5 / (1 + lambda^2)
 export function darwinRadauLoveH(momentOfInertiaFactor: number): number {
-  const lambda = 2.5 * (1 - 1.5 * clamp(momentOfInertiaFactor, 0.05, 0.42));
-  return 5 / (1 + lambda * lambda);
+  return 2.5 * evenShareOf(clamp(momentOfInertiaFactor, 0.05, 0.42));
 }
 
 // source: Lineweaver & Norman 2010 potato-radius fluidity factor from central pressure vs yield strength
@@ -32,7 +32,7 @@ function fluidityShare(spec: ShapeSpec): number {
   return 1 / (1 + det.whole(spec.yieldStrengthPa / Math.max(1, centralPressurePa), 2));
 }
 
-// source: Murray & Dermott 1999 secs. 4.6 & 4.11: synchronous triaxial figure a = R(1 + 7 q_t h / 6), b = R(1 - q_t h / 3), c = R(1 - 5 q_t h / 6); oblate Darwin-Radau f = 5 q_r / (2 (1 + lambda^2))
+// source: Murray & Dermott 1999 secs. 4.6 & 4.11: synchronous triaxial figure a = R(1 + 7 q_t h / 6), b = R(1 - q_t h / 3), c = R(1 - 5 q_t h / 6)
 export function solveFigure(spec: ShapeSpec): FigureSolution {
   const meanRadiusM = spec.meanRadiusM;
   const loveNumberH = darwinRadauLoveH(spec.momentOfInertiaFactor);
@@ -62,15 +62,8 @@ export function solveFigure(spec: ShapeSpec): FigureSolution {
         sharesEnvelope: false,
       };
     case 'oblate': {
-      let flattening = 0;
-      let rotQ = rotationalQ;
-      const denom = 2 * (1 + det.whole(2.5 * (1 - 1.5 * clamp(spec.momentOfInertiaFactor, 0.05, 0.42)), 2));
-      for (let i = 0; i < 6; i++) {
-        const eqR = meanRadiusM / det.cbrt(Math.max(0.2, 1 - flattening));
-        rotQ = (omega * omega * det.whole(eqR, 3)) / (gravityM3KgS2 * spec.massKg);
-        flattening = clamp((5 * rotQ / denom) * fluid, 0, 0.46);
-      }
-      const axisXM = meanRadiusM / det.cbrt(Math.max(0.2, 1 - flattening));
+      const flattening = spunFlattening(rotationalQ, (spec.evenShare ?? evenShareOf(spec.momentOfInertiaFactor)) * fluid);
+      const axisXM = equatorRadiusM(meanRadiusM, flattening);
       const axisZM = axisXM * (1 - flattening);
       return {
         kind: 'oblate',
@@ -80,7 +73,7 @@ export function solveFigure(spec: ShapeSpec): FigureSolution {
         axisZM,
         flattening,
         loveNumberH,
-        rotationalQ: rotQ,
+        rotationalQ,
         tidalQ,
         lobeSeparationM: 0,
         secondLobeRadiusM: 0,

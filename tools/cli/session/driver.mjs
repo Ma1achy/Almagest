@@ -46,7 +46,7 @@ export async function start(ask, connected) {
   const host = await opened().catch(async e => { leave(); await early?.stop(); throw e; });
   async function opened() {
     if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945' }, settings, 'screen');
-    return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ['pattern', 'pictures'].includes(ask.args[0]) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+    return connected ?? (flags.file || ['compare','sheet','diff','join-check'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ['pattern', 'pictures'].includes(ask.args[0]) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     : on === 'screen' ? await startHand({...flags,page:'bare?menu=0'},settings,on)
     : on === 'twin' ? await (await import('../twin/page.mjs')).bareTwin(flags, settings.define, undefined, !!flags.title)
@@ -78,7 +78,21 @@ export async function start(ask, connected) {
     if (name==='inspect' && args[0]==='pictures') { const { judgePictures, pictureFiles } = await import('../inspect/pictures.mjs'); return judgePictures(pictureFiles(args.slice(1)), { before: flags.before }); }
     if (name==='inspect' && args[0]==='pattern') return (await import('../inspect/pattern.mjs')).patternReport(args.slice(1));
     if (name==='sheet') return (await import('../inspect/evidence.mjs')).sheet(args,flags.out);
-    if (name==='diff' || name==='stats' && args.length) return (await import('../inspect/metrics.mjs')).readRecordings(args);
+    if (name === 'join-check') {
+      const checked = await (await import('../inspect/join-check.mjs')).joinCheck(process.cwd(), {
+        base: flags.base ?? 'main',
+        full: !!flags.full,
+        typesRunner: process.env.ALMAGEST_TYPES_RUNNER,
+        testRunner: process.env.ALMAGEST_TEST_RUNNER,
+      });
+      if (!checked.ok) usage(checked.error.reason || checked.error.kind);
+      return checked.value;
+    }
+    if (name==='diff') return (await import('../inspect/metrics.mjs')).readRecordings(args);
+    if (name==='stats') {
+      const metrics = await import('../inspect/metrics.mjs');
+      return args.length ? metrics.readRecordings(args) : metrics.analyse([await metrics.recordFrames(host, { ...flags, n: '1' })]);
+    }
     if (name === 'compare' || name === 'gen' && args[0] === 'diff' && args.slice(1).every(x=>x.endsWith('.json')))
       return (await import('../inspect/compare.mjs')).compare(name==='compare'?args:args.slice(1), flags);
     if (flags.scene && host.run && name !== 'open') await host.run(toScene(flags));

@@ -132,16 +132,6 @@ export function infallStateAt(
   };
 }
 
-// source: Frank et al. 2014 (arXiv:1402.3553), a tenth of what a star takes in leaves by its jet, at .85 of the speed that escapes the star; 4 in 100 of its work shine in lines
-export const JET = { takes: 0.10, speed: 0.85, shines: 0.04 } as const;
-const OUTER_KNOTS = 5, OUTER_CADENCE_YR = 55, AU_IN_YEAR = ( YEAR_S * 1000 ) / AU;
-export function jetSpeedKmPerS(starKg: number, starRadiusM: number): number {
-  return clamp(JET.speed * Math.sqrt(2 * G * starKg / Math.max(starRadiusM, 0.2 * SUN_M)) / 1000, 95, 850);
-}
-// source: OURS, as far as the oldest knot comes before the next takes its place, so that a flow keeps its length from knot to knot; what left before has mixed with the gas about the star. No flow is longer than its star's age lets it be
-export const jetLengthAu = (speedKmPerS: number, ageMyr: number): number =>
-  Math.max(300, speedKmPerS * AU_IN_YEAR * Math.min(1.08 * OUTER_KNOTS * OUTER_CADENCE_YR, 1e6 * ageMyr));
-
 export function jetStateAt(
   seed: number,
   currentStarKg: number,
@@ -150,7 +140,6 @@ export function jetStateAt(
   discGasKg: number,
   discLifetimeMyr: number,
   ysoClass: YsoClass,
-  ageMyr: number,
   moment: Moment,
 ): ProtostellarJetState {
   // source: viscous accretion onto star M_dot_disc ~ M_gas / (2 * t_life) plus envelope infall
@@ -173,17 +162,19 @@ export function jetStateAt(
     };
   }
   // source: Frank et al. 2014 (arXiv:1402.3553) & Tazaki et al. 2024 (arXiv:2412.07523), M_dot_jet ~ 0.1 M_dot_acc, v_jet ~ 1.2 v_esc
-  const massFluxKgPerS = JET.takes * totalAccretionKgPerS;
-  const launchSpeedKmPerS = jetSpeedKmPerS(currentStarKg, starRadiusM);
+  const massFluxKgPerS = 0.10 * totalAccretionKgPerS;
+  const escapeMs = Math.sqrt(2 * G * currentStarKg / Math.max(starRadiusM, 0.2 * SUN_M));
+  const launchSpeedKmPerS = clamp(0.85 * escapeMs / 1000, 95, 850);
   const halfAngleRad = (ysoClass === 'class-0' ? 4.5 : 3.2) * DEG_RAD;
   const kineticWatts = 0.5 * massFluxKgPerS * det.whole(launchSpeedKmPerS * 1000, 2);
-  const lineLuminositySuns = clamp((JET.shines * kineticWatts) / SUN_W, 1e-6, 0.5);
+  const lineLuminositySuns = clamp((0.04 * kineticWatts) / SUN_W, 1e-6, 0.5);
   const emissionLines = ysoClass === 'class-0' ? 'molecular-H2-CO-SiO' : 'atomic-Halpha-SII-OI';
 
   // source: Ray et al. 2023 (PMC10550818, HH 211) & Frank et al. 2014, ballistic knots every ~4 yr inner and ~60 yr outer with S-precession
-  const knots: JetKnot[] = [];
+  const OUTER_KNOTS = 5, OUTER_CADENCE_YR = 55, knots: JetKnot[] = [];
   const precessionPeriodYr = 420 + 600 * draw(seed, 'birth.jet.prec');
   const wiggleAngle = 0.035 + 0.04 * draw(seed, 'birth.jet.wig');
+  const kmPerYrToAu = ( YEAR_S * 1000 ) / AU;
   for (let i = 0; i < 10; i++) {
     const cadenceYr = i < 5 ? 4 : OUTER_CADENCE_YR;
     const slotSteps = BigInt(cadenceYr) * BigInt(YEAR_S) * SECOND;
@@ -193,7 +184,7 @@ export function jetStateAt(
     const born = win.number - BigInt(back);
     const serial = Number(born & 0xffffffn) * 2 + Number(i >= 5);
     const speed = launchSpeedKmPerS * (0.92 + 0.16 * draw(seed, 'birth.jet.v', serial));
-    const distanceAu = speed * ageYears * AU_IN_YEAR;
+    const distanceAu = speed * ageYears * kmPerYrToAu;
     const precession = det.turn(Number(born) * cadenceYr / precessionPeriodYr + draw(seed, 'birth.jet.p0'));
     const radiusAu = 2.5 + distanceAu * det.tan(halfAngleRad);
     for (const lobe of [1, -1] as const) {
@@ -210,7 +201,8 @@ export function jetStateAt(
       });
     }
   }
-  const lengthAu = jetLengthAu(launchSpeedKmPerS, ageMyr);
+  // source: OURS, as far as the oldest knot comes before the next takes its place, so that a flow keeps its length from knot to knot
+  const lengthAu = Math.max(300, 1.08 * launchSpeedKmPerS * (OUTER_KNOTS * OUTER_CADENCE_YR) * kmPerYrToAu);
   return {
     active: true,
     massFluxKgPerS,

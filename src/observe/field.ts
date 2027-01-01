@@ -1,6 +1,8 @@
+import { standardPressurePa } from '../core/physics/constants';
 import { succeeded, unhandled } from '../core/result';
 import type { Answer, AnswerFault, PlaceAsked, Spot, Take } from '../universe/address/faces';
 import { directionalSky } from './planner';
+import { dustHaze } from './sky/air';
 import { observingWeatherFromSample, type ObservingWeather } from './weather';
 
 interface SeeingSite {
@@ -55,9 +57,9 @@ export function skyBrightnessField(
       azDeg: 0,
       heightM: cond.altitudeM,
       sunAltDeg: cond.solarElevationDeg,
-      haze: Math.max(0.02, 0.06 + cond.dustOpticalDepth),
+      haze: dustHaze(cond.dustOpticalDepth),
       cloudCover: cond.cloudCover,
-      pressureShare: Math.min(1, cond.pressurePa / 101325),
+      pressureShare: Math.min(1, cond.pressurePa / standardPressurePa),
     });
     return sky.ok ? sky.value.skyV : formatFault(sky.error);
   });

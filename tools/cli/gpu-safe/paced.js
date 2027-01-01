@@ -44,7 +44,12 @@
   wrap(GPUDevice, 'createShaderModule', function (old, d) { const m = old.call(this, d); made.set(m, d.label ?? ''); return m })
   // Compiling can hold up what is in flight. A pipeline made at once gives no sign of its end: it counts as unfinished until an empty submission sent later is back.
   const compiles = new Map(); let compiled = 0, during = null
-  const compiling = (d, background = false) => { const id = ++compiled, name = `${made.get(d?.compute?.module ?? d?.vertex?.module) || 'unnamed'}/${d?.compute?.entryPoint ?? d?.vertex?.entryPoint ?? ''}`; compiles.set(id, { name, background }); during?.add(name); return () => compiles.delete(id) }
+  const compiling = (d, background = false) => { const id = ++compiled, name = `${made.get(d?.compute?.module ?? d?.vertex?.module) || 'unnamed'}/${d?.compute?.entryPoint ?? d?.vertex?.entryPoint ?? ''}`; compiles.set(id, { name, background }); during?.add(name); return () => over(id) }
+  // For what is said of a stop only: programs whose compiling ended within the last second.
+  let ended = []
+  const over = id => { const c = compiles.get(id); if (compiles.delete(id)) ended = [...ended.filter(x => x.at > performance.now() - 2000), { name: c.name, at: performance.now() }] }
+  const compilesSay = (beside, from) => { const late = ended.filter(x => x.at <= from && from - x.at <= 1000).map(x => `${x.name} ${(from - x.at).toFixed(0)} ms before`)
+    return `; being compiled: ${beside.size ? [...beside].join(', ') : 'nothing'}; compiled within the second before: ${late.length ? late.join(', ') : 'nothing'}` }
   const madeOf = d => `${made.get(d.compute.module) ?? ''}/${d.compute.entryPoint ?? ''}`
   wrap(GPUDevice, 'createComputePipeline', function (old, d) { compiling(d); const p = old.call(this, d); made.set(p, madeOf(d)); return p })
   wrap(GPUDevice, 'createRenderPipeline', function (old, d) { compiling(d); const p = old.call(this, d); made.set(p, `${made.get(d?.vertex?.module) ?? ''}/${d?.fragment?.entryPoint ?? ''}`); return p })
@@ -150,11 +155,8 @@
    * runs from the begin to the end of the piece, that is read. (A small pass before and after would not do: nothing ties it to the work, and the chip runs it out of order.)
    */
   const theirs = u => (u.pass?.desc ?? u.desc)?.timestampWrites
-  /**
-   * What may go together: a copy goes alone (only so can it be sent again), one pass with a clock of the page (which is read), and all else of one kind (which is stamped).
-   * Drawing and computing do not go together: with a begin stamped on the first pass and an end on the last, an M3 lost what two or more compute passes after a render pass had computed, in part or all of it, and said nothing.
-   */
-  const sort = u => u.kind === 'copy' ? u : theirs(u) ? u.pass ?? u : u.kind
+  /** What may go together: a copy goes alone (only so can it be sent again), one pass with a clock of the page (which is read), and all else (which is stamped). */
+  const sort = u => u.kind === 'copy' ? u : theirs(u) ? u.pass ?? u : ''
   function stamps(dev, units, rec) {
     const c = clockOf(dev), a = units[0], b = units[units.length - 1], t = theirs(a)
     if (c.off) { rec.says = c.off; return null }
@@ -188,10 +190,35 @@
   }
   const pipeName = p => made.get(p) || p?.label || 'unnamed'
   const costName = u => u.pipe ? pipeName(u.pipe) : typeof u.key === 'string' ? u.key : 'unnamed' // never by its pass, which it may share with a march
+  // For what is said of a long piece only: buffers and textures made and destroyed in the last two seconds, and what all of them hold.
+  const held = new Map([['buffers', 0], ['textures', 0]]), sizes = new WeakMap(); let moves = []
+  const moved = (what, thing, kind, bytes, label) => { held.set(kind, held.get(kind) + (what === 'made' ? bytes : -bytes)); const at = performance.now(); moves = [...moves.length > 256 ? moves.filter(m => at - m.at <= 2000).slice(-256) : moves, { at, bytes, says: `${what} ${label || 'unnamed'} of ${(bytes / MB).toFixed(1)} MB` }]; if (what === 'made') sizes.set(thing, { kind, bytes, label }); else sizes.delete(thing); return thing }
+  const texelBytes = f => { const [, parts, bits] = /^(rgba|bgra|rg|r)(\d+)/.exec(f) ?? []; return parts ? parts.length * bits / 8 : 4 }
+  const textureBytes = d => { const [w = 1, h = 1, n = 1] = Array.isArray(d.size) ? d.size : [d.size?.width, d.size?.height, d.size?.depthOrArrayLayers]; return Math.round(w * h * n * texelBytes(String(d.format)) * (d.sampleCount ?? 1) * (d.mipLevelCount > 1 ? 4 / 3 : 1)) }
+  wrap(GPUDevice, 'createBuffer', function (old, d) { return moved('made', old.call(this, d), 'buffers', d.size, d.label) })
+  if (GPUDevice.prototype.createTexture) wrap(GPUDevice, 'createTexture', function (old, d) { return moved('made', old.call(this, d), 'textures', textureBytes(d), d.label) })
+  const gone = thing => { const was = sizes.get(thing); if (was) moved('destroyed', thing, was.kind, was.bytes, was.label) }
+  const memorySays = to => { const recent = moves.filter(m => to - m.at <= 2000 && m.bytes >= MB / 16).sort((a, b) => b.bytes - a.bytes); return `; made and destroyed in the 2 s before: ${recent.length ? recent.slice(0, 12).map(m => `${m.says} ${(to - m.at).toFixed(0)} ms before`).join(', ') + (recent.length > 12 ? ` and ${recent.length - 12} smaller` : '') : 'nothing of 64 KB or more'}; held in all: ${[...held].map(([k, n]) => `${(n / MB).toFixed(0)} MB of ${k}`).join(', ')}` }
+  // source: W3C Long Tasks and Long Animation Frames. The end of a piece is heard on the page's own thread, so a task of the page that runs meanwhile is counted as time of the piece on the wall.
+  const tasks = [], watchers = [], keep = list => { for (const e of list) { const s = [...e.scripts ?? []].sort((a, b) => b.duration - a.duration)[0]; tasks.push({ from: e.startTime, ms: e.duration, who: s && `${s.sourceFunctionName || s.invoker || 'unnamed'} in ${String(s.sourceURL).split('/').pop().split('?')[0]}, ${s.duration.toFixed(0)} ms` }) } tasks.splice(0, Math.max(0, tasks.length - 64)) }
+  const Watcher = globalThis.PerformanceObserver
+  for (const type of ['longtask', 'long-animation-frame']) if (Watcher?.supportedEntryTypes?.includes(type)) { const w = new Watcher(l => keep(l.getEntries())); w.observe({ type }); watchers.push(w) }
+  // What is told beside a stop never keeps the stop itself from being made.
+  const told = says => { try { return says() } catch (e) { return `; what else was under way could not be told: ${e}` } }
+  // For what is said of a stop only: where a render pass drew and how much it was asked to draw.
+  const drewSays = units => { const all = units.filter(u => u.kind === 'render'); if (!all.length) return ''
+    const ops = all.flatMap(u => u.ops), area = ops.findLast(([n]) => n === 'setScissorRect')?.[1], count = names => ops.filter(([n]) => names.includes(n)), direct = count(['draw', 'drawIndexed'])
+    return `; it drew ${direct.length + count(['drawIndirect', 'drawIndexedIndirect']).length} times, ${direct.reduce((s, [, [corners, times = 1]]) => s + corners * times, 0)} corners as far as the page knows them, ${area ? `within ${area[2]}x${area[3]} px from ${area[0]} ${area[1]}` : 'over its whole target'}` }
+  const threadSays = (from, to) => {
+    if (!watchers.length) return ''
+    for (const w of watchers) keep(w.takeRecords())
+    const own = tasks.map(t => ({ ...t, over: Math.min(to, t.from + t.ms) - Math.max(from, t.from) })).filter(t => t.over > 0).sort((a, b) => b.over - a.over), who = own.find(t => t.who)?.who
+    return own.length ? `; the page's own thread was in one task for ${own[0].over.toFixed(0)} of these ${(to - from).toFixed(0)} ms${who ? ` (${who})` : ''}; the processor's time of it is not known here, it may have waited for a core` : ''
+  }
   const copied = u => u.name === 'copyBufferToBuffer' && [u.a[0], u.a[2]].some(large) ? [`from ${using(u.a[0])} to ${using(u.a[2])}, ${(u.a[4] / MB).toFixed(1)} MB copied`] : []
   const nameOf = u => u.pass?.label || u.key?.label || made.get(u.pipe) || (typeof u.key === 'string' ? u.key : 'unnamed')
   /** Waits until what was compiled before is over, so that it is not counted as time on the chip. */
-  async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) compiles.delete(id); alive() } }
+  async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) over(id); alive() } }
   // Log only (set.log): the march's own counters (buffer 'vt stats') after a dear piece, as they grew since they were last read.
   const books = new Map(); if (set.log) wrap(GPUDevice, 'createBuffer', function (old, d) { const b = old.call(this, d); if (d.label === 'vt stats') books.set(this, { b, size: d.size, was: null, to: null }); return b })
   /** Said of the tree as it is written: how many prims of each kind lie in its lists, and how long the longest lists are. */
@@ -224,6 +251,7 @@
     const late = globalThis.setTimeout?.(() => stop(`a submission is not back after ${set.stall} ms`, 'limit'), set.stall)
     try { await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted]) } finally { during = null; globalThis.clearTimeout?.(late) }
     const all = rec.wall = performance.now() - t0, meanwhile = beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : '', memory = rec.beside && `; memory: ${rec.beside}`
+    rec.around = () => told(() => `${threadSays(t0, t0 + all) || (watchers.length ? '; no long task of the page fell on it' : '')}${drewSays(units)}${compilesSay(beside, t0)}${memorySays(t0)}`)
     stats.sent++; stats.units += units.length; stats.longest = Math.max(stats.longest, all)
     alive()
     if (all > set.stall) stop(`a submission took ${all.toFixed(0)} ms, limit ${set.stall}${meanwhile}`, 'limit')
@@ -233,13 +261,13 @@
       await readClock(q, dev, set.stall); alive() // what held up the piece may hold up its stamps too
       if (rec.end > rec.begin) {
         ms = rec.ms
-        if (all - ms > set.limit) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${rec.says}${meanwhile}${memory}`) }
+        if (all - ms > set.limit) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${rec.says}${meanwhile}${memory}${told(() => threadSays(t0, t0 + all))}`) }
         if (ms > set.stop) stop(`a submission took ${ms.toFixed(0)} ms on the chip, limit ${set.stop}${meanwhile}`, 'limit')
       } else {
         if (repeats && beside.size) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${all.toFixed(0)} ms on the wall, ${rec.says}, sent once more${meanwhile}${memory}`); return run(q, dev, units, what, false) }
         // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
         const usual = wait, now = await soon(ping(q, dev, true))
-        if (all > set.stop) stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${meanwhile}`, 'limit')
+        if (all > set.stop) stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${meanwhile}${rec.around()}`, 'limit')
         ms = Math.max(0.05, all - Math.max(wait, Number.isFinite(now) ? now : 0))
       }
     }
@@ -253,7 +281,7 @@
     if (ms > set.limit) stats.over++
     alive(); return ms
   }
-  const tooLong = ms => { stop(`a piece of work that cannot be cut took ${ms.toFixed(0)} ms of its own, limit ${set.limit}; an empty submission takes ${wait.toFixed(0)} ms here${last?.beside ? `; memory: ${last.beside}` : ''}`, 'limit'); alive() }
+  const tooLong = ms => { stop(`a piece of work that cannot be cut took ${ms.toFixed(0)} ms of its own, limit ${set.limit}; an empty submission takes ${wait.toFixed(0)} ms here${last?.around?.() ?? ''}${last?.beside ? `; memory: ${last.beside}` : ''}`, 'limit'); alive() }
   const note = (name, ms) => { if (!(ms <= dearest.get(name)?.ms)) dearest.set(name, { ms, chip: last }) }
 
   // ---- work other than marches: a piece is known by its pipeline or name and by its place among the same in one command buffer
@@ -387,7 +415,7 @@
   wrap(GPUQueue, 'onSubmittedWorkDone', function () { return later(() => { }) })
   wrap(GPUBuffer, 'mapAsync', function (old, ...a) { return later(() => old.apply(this, a)) })
   // What is thrown away may still be waited for.
-  for (const C of [GPUBuffer, GPUTexture]) wrap(C, 'destroy', function (old) { if (dead || !queue.length && !running) old.call(this); else queue.push({ f: () => old.call(this) }) })
+  for (const C of [GPUBuffer, GPUTexture]) wrap(C, 'destroy', function (old) { const end = () => { gone(this); old.call(this) }; if (dead || !queue.length && !running) end(); else queue.push({ f: end }) })
 
   // ---------------------------------------------------------------- the canvas: a texture of the page's own, read back when asked
   const shown = new WeakMap(), canvases = new WeakSet()

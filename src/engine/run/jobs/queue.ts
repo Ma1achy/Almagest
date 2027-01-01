@@ -576,8 +576,9 @@ export class Jobs {
         state: running ? 'at a worker' : !w.slice ? 'waiting for a hand' : w.slice.ready() ? 'resting, its worker free' : 'resting, its worker busy' };
   }
   get retries() { return this.setbacks.retries; }
+  counts() { return { waiting: this.pending.size, running: this.running.size, requested: this.asked.size, ...this.count }; }
   status() {
-    return { waiting: this.pending.size, running: this.running.size, requested: this.asked.size, ...this.count, ahead: { ...this.measures.report(), memory: this.memory?.usage() } };
+    return { ...this.counts(), ahead: { ...this.measures.report(), memory: this.memory?.usage() } };
   }
   list(): AskedJob[] {
     const say = (wish: Wish, state: AskedJob['state']): AskedJob => {

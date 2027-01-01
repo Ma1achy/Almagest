@@ -1,6 +1,5 @@
 import { addressed } from '../../names';
 import { usage } from '../verbs.mjs';
-import { workerFaults } from '../../core/workers/spawn';
 import { attemptAsync } from '../../core/result';
 import { seconds } from '../../universe/time/clock';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
@@ -16,6 +15,7 @@ import { lateness, sayRefusal, type Waits } from './settled';
 import { liveChecks } from './checks/gather.dev';
 import { worstFirst } from './checks/live.dev';
 import { knownIn } from '../../session/inquiry/known';
+import { faultsOf } from './subjects/status.dev';
 import { firstLightWaiting } from '../../engine/render/frame/light-readiness';
 
 type Line = DoctorLine;
@@ -57,9 +57,11 @@ function waiting(s: BareSession): Line {
   return late.length ? line('what is wanted', 'late', `${late.length} late: ${some(late)}`, 'lod') : line('what is wanted', 'healthy', 'all of it is here');
 }
 function faults({ flat }: BareSession): Line {
-  const frame = new Set([...flat?.numbers.error ? flat.numbers.error.split('\n') : [], ...(flat?.answer?.reading.faults ?? [])]);
-  const all = [...frame, ...workerFaults.map(f => f.split('\n')[0]!)];
-  return all.length ? line('errors', 'fails', `${all.length}: ${some(all)}`, 'frame') : line('errors', 'healthy', 'none in the page or its workers');
+  const { standing, past } = faultsOf(flat);
+  const pastNote = past.length ? ` (${past.length} past: ${some(past)})` : '';
+  if (standing.length) return line('errors', 'fails', `${standing.length}: ${some(standing)}${pastNote}`, 'frame');
+  if (past.length) return line('errors', 'healthy', `none standing${pastNote}`);
+  return line('errors', 'healthy', 'none in the page or its workers');
 }
 function choices({ flat }: BareSession): Line {
   const reading = flat?.answer?.reading;

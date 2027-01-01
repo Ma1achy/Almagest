@@ -107,7 +107,7 @@ export const TWINS = {
   },
   'src/engine/render/matter/feature.twin.ts': { from: 'src/engine/render/matter/feature.wgsl', functions: ['largest_feature'] },
   'src/engine/render/volume/clouds/voxels.twin.ts': { from: 'src/engine/render/volume/clouds/voxels.wgsl', functions: ['vox_slot'] },
-  'src/engine/render/volume/clouds/puffs.twin.ts': { from: 'src/engine/render/volume/clouds/puffs.wgsl', functions: ['PUFF_ROUND', 'PUFF_SEEN', 'CLOCK_TURN_S', 'puff_radius', 'puff_thick', 'puff_shown'] },
+  'src/engine/render/volume/clouds/puffs.twin.ts': { from: 'src/engine/render/volume/clouds/puffs.wgsl', functions: ['PUFF_ROUND', 'CLOCK_TURN_S', 'puff_radius', 'puff_thick', 'puff_shown'] },
   'src/core/physics/light/srgb.twin.ts': {
     from: 'src/engine/render/shaders/srgb.wgsl',
     functions: ['REC709_LUMA', 'rec709_luma', 'linear_to_srgb_scalar', 'linear_to_srgb', 'srgb_to_linear_scalar', 'srgb_to_linear'],

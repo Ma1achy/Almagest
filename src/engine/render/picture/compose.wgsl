@@ -1174,7 +1174,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   // source: OURS, a first ray as narrow as its pixel is a sample like those after it; a wide one has met the mean of its neighbours too, so the next ray takes its place
   let rounds = max(turn, u32(pic_ray_px <= 1.0));
   if (pic_narrow && stride > LEAST_FIXED && veiled == 0u) { own = 1.0; }
-  let outFlags = leftOut | veiled | (FLAG_HAS_MOTION * u32(hasMotion)) | FLAG_TRACED | FLAG_HISTORY_VALID | (FLAG_WIDE * u32(pic_ray_px > 1.0)) | (((((absent & 3u) << 2u) | keeps) << LIVES_BIT) * u32(keeps != 0u)) | stops;
+  let outFlags = leftOut | veiled | FLAG_HAS_MOTION * u32(hasMotion) | FLAG_TRACED | FLAG_HISTORY_VALID | FLAG_WIDE * u32(pic_ray_px > 1.0) | (((absent & 3u) << 2u | keeps) << LIVES_BIT) * u32(keeps != 0u) | stops;
   radiance_buf[pixelIdx] = SparsePixel(
     rad, depthM, trans, pic_pack_ray(samples, rounds, own), pack2x16float(motionPx), points, firstEmitter, outFlags,
   );

@@ -10,7 +10,7 @@ export function filmPath(entries) {
     return [item].flat().map(line=>{
       if (typeof line !== 'string') usage('Use a command string or an array of commands per frame');
       const request = parse(wordsOf(line));
-      if (!['goto','go','tp','time','speed','seed','view','debug','turn','lens','orbit','walk','set'].includes(request.name)
+      if (!['go','tp','time','speed','seed','view','debug','turn','lens','orbit','walk','set'].includes(request.name)
           || ['session','scene','on'].some(key=>request.flags[key])) usage('Use camera, time or settings commands inside a film');
       return request;
     });

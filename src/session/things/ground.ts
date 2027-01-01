@@ -634,10 +634,8 @@ export class FlatGround {
 
   // source: OURS, ground all about the eye stands one level coarser than in the picture, so that an eye that turns finds it there; when the pages do not fit it is the first to become coarser, and then to go
   private around(view: GroundView, most: number) {
-    // source: OURS, an eye that has turned comes to rest and then asks by the finer rule, so the ground round it is measured by that one from the first
-    const still = this.rests ? 1 : STILL_TEXEL_PX / TEXEL_PX;
     for (let roundCoarser = ROUND_COARSER; roundCoarser <= ROUND_MOST; roundCoarser *= 2) {
-      const read = this.read({ ...view, roundCoarser: still * roundCoarser }, Infinity);
+      const read = this.read({ ...view, roundCoarser }, Infinity);
       if (read.pages.length <= most) return read;
     }
     return this.read(view, most);
@@ -756,12 +754,11 @@ export class FlatGround {
       asked.drop?.();
     }
   }
-  letGo() { this.places.clear(); }
-  rest(stays = false) {
+  rest() {
     for (const [slot, fine] of this.blending) this.mesh(slot, fine);
     this.blending.clear();
     this.shares.fill(1);
-    if (!stays) this.letGo();
+    this.places.clear();
     this.waits.clear();
     this.before = undefined;
     for (const { drop } of this.pending.values()) drop?.();

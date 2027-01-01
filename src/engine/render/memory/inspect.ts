@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { AnswerFault } from '../../../universe/address/faces';
 import { defaultStoreBudget, MemoryLedger } from './ledger';
-import type { MemorySnapshot } from './types';
+import { RESOURCE_KINDS, type KindAccounting, type LeakCandidate, type MemorySnapshot, type OwnerHolding, type ResourceKind } from './types';
 
 export type MemoryVerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 
@@ -21,14 +21,99 @@ export interface LiveMemoryReader {
   snapshot(): MemorySnapshot;
 }
 
-let activeReader: LiveMemoryReader | undefined;
+const activeReaders = new Set<LiveMemoryReader>();
 
 export function attachMemoryReader(reader: LiveMemoryReader | undefined): void {
-  activeReader = reader;
+  if (!reader) {
+    activeReaders.clear();
+    return;
+  }
+  activeReaders.add(reader);
+}
+
+export function detachMemoryReader(reader: LiveMemoryReader): void {
+  activeReaders.delete(reader);
+}
+
+function mergeSnapshots(snapshots: readonly MemorySnapshot[]): MemorySnapshot {
+  const byKind = new Map<ResourceKind, {
+    bytes: number; capacityBytes: number; entries: number; pinnedEntries: number; pinnedBytes: number;
+    usedUnits: number; capacityUnits: number; evictions: number; dedupHits: number;
+  }>();
+  for (const kind of RESOURCE_KINDS) {
+    byKind.set(kind, { bytes: 0, capacityBytes: 0, entries: 0, pinnedEntries: 0, pinnedBytes: 0, usedUnits: 0, capacityUnits: 0, evictions: 0, dedupHits: 0 });
+  }
+  const owners = new Map<string, {
+    bytes: number; entries: number; pinnedBytes: number; pinnedEntries: number;
+    byKind: Record<ResourceKind, number>; oldestUnusedFrames: number; growthFrames: number;
+  }>();
+  const stuck: LeakCandidate[] = [];
+  let frame = 0, totalBytes = 0, budgetBytes = 0, peakBytes = 0, coarseBytes = 0, pinnedBytes = 0;
+  let entries = 0, evictions = 0, reclaimedBytes = 0, dedupHits = 0;
+  let uploadedBytesThisFrame = 0, pendingUploadBytes = 0, pendingUploadItems = 0;
+  for (const snap of snapshots) {
+    if (snap.frame > frame) frame = snap.frame;
+    totalBytes += snap.totalBytes;
+    budgetBytes += snap.budgetBytes;
+    peakBytes += snap.peakBytes;
+    coarseBytes += snap.coarseBytes;
+    pinnedBytes += snap.pinnedBytes;
+    entries += snap.entries;
+    evictions += snap.evictions;
+    reclaimedBytes += snap.reclaimedBytes;
+    dedupHits += snap.dedupHits;
+    uploadedBytesThisFrame += snap.uploadedBytesThisFrame;
+    pendingUploadBytes += snap.pendingUploadBytes;
+    pendingUploadItems += snap.pendingUploadItems;
+    for (const row of snap.byKind) {
+      const target = byKind.get(row.kind)!;
+      target.bytes += row.bytes;
+      target.capacityBytes += row.capacityBytes;
+      target.entries += row.entries;
+      target.pinnedEntries += row.pinnedEntries;
+      target.pinnedBytes += row.pinnedBytes;
+      target.usedUnits += row.usedUnits;
+      target.capacityUnits += row.capacityUnits;
+      target.evictions += row.evictions;
+      target.dedupHits += row.dedupHits;
+    }
+    for (const owner of snap.owners) {
+      let row = owners.get(owner.owner);
+      if (!row) {
+        row = {
+          bytes: 0, entries: 0, pinnedBytes: 0, pinnedEntries: 0,
+          byKind: { mesh: 0, instance: 0, brick: 0, page: 0, texture: 0 },
+          oldestUnusedFrames: 0, growthFrames: 0,
+        };
+        owners.set(owner.owner, row);
+      }
+      row.bytes += owner.bytes;
+      row.entries += owner.entries;
+      row.pinnedBytes += owner.pinnedBytes;
+      row.pinnedEntries += owner.pinnedEntries;
+      for (const kind of RESOURCE_KINDS) row.byKind[kind] += owner.byKind[kind];
+      if (owner.oldestUnusedFrames > row.oldestUnusedFrames) row.oldestUnusedFrames = owner.oldestUnusedFrames;
+      if (owner.growthFrames > row.growthFrames) row.growthFrames = owner.growthFrames;
+    }
+    stuck.push(...snap.stuck);
+  }
+  const mergedKinds: KindAccounting[] = RESOURCE_KINDS.map(kind => ({ kind, ...byKind.get(kind)! }));
+  const mergedOwners: OwnerHolding[] = [...owners.entries()]
+    .map(([owner, row]) => ({ owner, ...row }))
+    .sort((a, b) => b.bytes - a.bytes || (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0));
+  return {
+    frame, totalBytes, budgetBytes, peakBytes,
+    utilisationShare: budgetBytes > 0 ? totalBytes / budgetBytes : 0,
+    coarseBytes, pinnedBytes, entries, evictions, reclaimedBytes, dedupHits,
+    uploadedBytesThisFrame, pendingUploadBytes, pendingUploadItems,
+    byKind: mergedKinds, owners: mergedOwners, stuck,
+  };
 }
 
 export function readChipMemory(): MemorySnapshot | undefined {
-  return activeReader?.snapshot();
+  if (!activeReaders.size) return undefined;
+  const snapshots = [...activeReaders].map(reader => reader.snapshot());
+  return snapshots.length === 1 ? snapshots[0] : mergeSnapshots(snapshots);
 }
 
 export function evaluateBudgetReport(): {
@@ -48,12 +133,12 @@ export function evaluateBudgetReport(): {
   };
 }
 
-export function answerChipMemory(ask: MemoryVerbAsk, reader: LiveMemoryReader | undefined = activeReader): Result<unknown, MemoryVerbFault> {
+export function answerChipMemory(ask: MemoryVerbAsk, reader?: LiveMemoryReader): Result<unknown, MemoryVerbFault> {
   const action = ask.args[0] ?? 'status';
   if (!['status', 'owners', 'leaks', 'why', 'budget'].includes(action)) {
     return failed({ kind: 'usage', say: 'Use chip-memory [status|owners|leaks|why|budget].' });
   }
-  const live = reader?.snapshot();
+  const live = reader ? reader.snapshot() : readChipMemory();
   if (action === 'budget') {
     return succeeded(evaluateBudgetReport());
   }
@@ -86,8 +171,8 @@ export function answerChipMemory(ask: MemoryVerbAsk, reader: LiveMemoryReader | 
   return succeeded({ attached: true, ...live, units });
 }
 
-export function checkChipMemory(reader: LiveMemoryReader | undefined = activeReader): MemoryDoctorLine {
-  const live = reader?.snapshot();
+export function checkChipMemory(reader?: LiveMemoryReader): MemoryDoctorLine {
+  const live = reader ? reader.snapshot() : readChipMemory();
   if (!live) {
     const { budget } = evaluateBudgetReport();
     return {

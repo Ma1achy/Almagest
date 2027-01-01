@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest';
-import { inWordsOf } from '../names/stand-in';
 import { nextTurn } from '../../../src/core/workers/turn';
 import { failed, succeeded } from '../../../src/core/result';
 import { lifeWorldOf } from '../../../src/kinds/land/planet/living/life-of-body';
@@ -22,10 +21,10 @@ it('reuses the dated life web until an edit or a new date changes its inputs', a
   let version = 0, reads = 0;
   let firstTurn: Promise<number> | undefined;
   const chemistry = { gases: planet.gases, pressurePa: sea.air, temperatureK: sea.warmth, ageGyr: system.spec.age };
-  const answers = inWordsOf({
+  const answers = {
     changes: () => ({ version, records: [] }),
     ages: () => ({ body: sea, system: { system }, ageGyr: system.spec.age }),
-    ground: () => ({ heatAt: () => succeeded(0.1), reliefAt: () => {
+    ground: () => ({ heatAt: () => succeeded(0.1), heightAt: () => {
       firstTurn ??= nextTurn().then(() => reads);
       reads++;
       return succeeded(5);
@@ -33,7 +32,7 @@ it('reuses the dated life web until an edit or a new date changes its inputs', a
     minerals: () => ({ profile: { airSea: chemistry } }),
     climate: () => ({ yearAt: () => succeeded([]) }),
     waters: () => ({}),
-  });
+  };
   const take = (async (name: keyof typeof answers) => succeeded({
     of: async () => succeeded(answers[name]()),
   })) as Take;
@@ -55,8 +54,8 @@ it('reuses the dated life web until an edit or a new date changes its inputs', a
 
 it('reads both underwater depths through the addressed waters sampler', async () => {
   const samples: Spot[] = [];
-  const answers = inWordsOf({
-    ground: { reliefAt: () => succeeded(-60), heatAt: () => succeeded(0.1) },
+  const answers = {
+    ground: { heightAt: () => succeeded(-60), heatAt: () => succeeded(0.1) },
     climate: { yearAt: () => succeeded([]) },
     minerals: { profile: {} },
     waters: { at: (spot: Spot) => {
@@ -67,7 +66,7 @@ it('reads both underwater depths through the addressed waters sampler', async ()
         column: { optics: { surfaceShare: Math.exp(0.1 * spot.heightM!) } },
       });
     } },
-  });
+  };
   const take = (async (name: keyof typeof answers) => succeeded({
     of: async () => succeeded(answers[name]),
   })) as Take;
@@ -89,10 +88,10 @@ it.each([true, false])('distinguishes a historic habitat refusal from unknown fu
   const dated: bigint[] = [];
   const opened: bigint[] = [];
   const chemistry = { gases: planet.gases, pressurePa: sea.air, temperatureK: sea.warmth, ageGyr: system.spec.age, sea: {} };
-  const answers = inWordsOf({
+  const answers = {
     changes: () => ({ version: 0, records: [] }),
     ages: () => ({ body: sea, system: { system }, ageGyr: system.spec.age }),
-    ground: () => ({ heatAt: () => succeeded(0.1), reliefAt: () => succeeded(30) }),
+    ground: () => ({ heatAt: () => succeeded(0.1), heightAt: () => succeeded(30) }),
     minerals: () => ({ profile: { airSea: chemistry }, at: () => succeeded({ soil: { fertility: 0.8 } }) }),
     climate: (moment: bigint) => ({ yearAt: () => {
       dated.push(moment);
@@ -102,7 +101,7 @@ it.each([true, false])('distinguishes a historic habitat refusal from unknown fu
       })));
     } }),
     waters: () => ({ at: () => succeeded({ surfacePresent: false }) }),
-  });
+  };
   const take = (async (name: keyof typeof answers) => succeeded({
     of: async ({ moment }: PlaceAsked) => {
       if (name === 'ages') opened.push(moment);

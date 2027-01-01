@@ -20,7 +20,7 @@ it('opens the life face and identifies a missing source by name', async () => {
     ok: false, error: { kind: 'not-in-yet', face: 'ages', asker: 'life-web' },
   });
   const changes: Plug = { id: 'changes', name: 'Changes', ticket: 'test', gives: {
-    changes: { open: async () => ({ of: async () => ({ ok: true, value: { version: 0, state: 'as made', records: [], value: () => undefined, tile: () => undefined } }) }) },
+    changes: { open: async () => ({ of: async () => ({ ok: true, value: { version: 0, records: [], value: () => undefined, tile: () => undefined } }) }) },
   } };
   const withChanges = await facesFor([reader, life, changes], { seed: 12, how: NONE })(reader)('life');
   expect(withChanges.ok).toBe(true);

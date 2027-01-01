@@ -203,8 +203,14 @@ export function ask(world: World, reading: FrameReading, cell: Cell, names: read
   return { pool, start: 0, end: pool.count };
 }
 
+export function levelReached(reading: Pick<FrameReading, 'chosen' | 'reached'> | undefined, level: string): boolean {
+  if (!reading) return false;
+  return ((reading.reached ?? reading.chosen)[level] ?? 0) > 0;
+}
+
 export function choose(world: World, reading: FrameReading, roots: PoolSlice, limits: Limits): PoolSlice {
   const { pool } = roots;
+  const reached = reading.reached ?? (reading.reached = {});
   let pendingLen = roots.end - roots.start;
   for (let i = 0; i < pendingLen; i++) pool.pendingBuf[i] = roots.start + i;
   if (pendingLen > 1) sortIds(pool.pendingBuf, 0, pendingLen - 1, (a, b) => importantId(pool, a, b));
@@ -268,7 +274,10 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
                 pool.chosenBuf[chosenLen++] = id;
               }
             }
-            if (replace) continue;
+            if (replace) {
+              reached[level] = (reached[level] ?? 0) + 1;
+              continue;
+            }
           }
         } catch (error) { fault(reading, level, item, error); }
       }
@@ -302,6 +311,7 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
         sortIds(chosenIds, 0, chosenLen - 1, (a, b) => nearId(pool, a, b));
       }
       reading.chosen[levelName] = chosenLen;
+      reached[levelName] = (reached[levelName] ?? 0) + chosenLen;
     } else {
       sortIds(chosenIds, 0, chosenLen - 1, (a, b) => {
         const dr = pool.levelRank[a]! - pool.levelRank[b]!;
@@ -311,6 +321,7 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
       for (let i = 0; i < chosenLen; i++) {
         const lev = pool.levels[chosenIds[i]!]!;
         reading.chosen[lev] = (reading.chosen[lev] ?? 0) + 1;
+        reached[lev] = (reached[lev] ?? 0) + 1;
       }
     }
     const { choices } = reading;

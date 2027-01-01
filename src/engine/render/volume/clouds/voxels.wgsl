@@ -32,7 +32,7 @@ fn vox_cell(off: u32, idx: u32) -> vec2f {
 fn vox_read(base: u32, vi: u32, p: vec3f) -> VoxRead {
   let vs = vox_slot(base, vi);
   let vk = cl_config(vs + 3u);
-  if (vk.w == PUFF_KIND) { return puff_read(base, vs, p); }
+  if (vk.w == PUFF_KIND) { return puff_read(vs, p); }
   let vat = bitcast<vec4u>(cl_config(vs + 4u));
   let q = vox_proj(base, vi, p);
   let xy = vox_xy(base, q);
@@ -68,10 +68,8 @@ fn vox_way_one(base: u32, vi: u32, p: vec3f) -> f32 {
   let vk = cl_config(vs + 3u);
   let vat = bitcast<vec4u>(cl_config(vs + 4u));
   let room = 0.75 * vk.x + 0.05;
-  puffAsked = 0u;
   let rd = vox_read(base, vi, p);
-  puffAsked = 1u;
-  if (rd.hit) { return mix(max(-rd.depth - room, 0.0), rd.dry, f32(vk.w > 0.0)); }
+  if (rd.hit) { return select(max(-rd.depth - room, 0.0), rd.dry, vk.w > 0.0); }
   let z = cl_height(base, p);
   let over = z - f32(vat.w - 1u) * vk.x;
   let q = vox_proj(base, vi, p);
@@ -86,11 +84,6 @@ fn vox_dense_km(base: u32) -> f32 {
   let vk = cl_config(vox_slot(base, 0u) + 3u);
   return vk.x * min(vk.w, 1.0);
 }
-// source: puffs.ts ALBEDO, how much of the light that meets what was burnt goes on, in the bands of the air; the other kinds of block hold nothing burnt, and what is read for them counts for nought
-fn puff_albedo(base: u32) -> vec4f {
-  let slot = vox_slot(base, 0u);
-  return cl_config(slot + 4u * u32(cl_config(slot + 3u).w == PUFF_KIND));
-}
 fn vox_reach(base: u32, p: vec3f) -> f32 {
   let slot = vox_slot(base, 0u);
   return puff_reach(slot, p);
@@ -104,7 +97,7 @@ fn vox_wisps(base: u32, vi: u32, p: vec3f, foot: f32) -> f32 {
   var size = 3.4 * cl_config(slot + 3u).x;
   var share = 0.55;
   var sum = 0.0;
-  for (var o = 0u; o < 4u * u32(cl_config(slot + 3u).w != PUFF_KIND); o++) {
+  for (var o = 0u; o < 4u; o++) {
     let turns = cl_config(slot + 5u + o);
     sum += clamp((size / foot - 2.0) / 2.4, 0.0, 1.0) * share * 3.0 * cl_billow(base, turns.xyz + rot * turns.w).x;
     size /= 2.05;
@@ -123,23 +116,21 @@ fn vox_way(base: u32, p: vec3f) -> f32 {
 }
 
 struct VoxExt {
-  burnt: f32,
   ext: f32,
   way: f32,
   hit: bool,
 }
 
 fn vox_ext_one(base: u32, vi: u32, p: vec3f, foot: f32) -> VoxExt {
-  puffFootKm = foot;
   let rd = vox_read(base, vi, p);
-  if (!rd.hit) { return VoxExt(0.0, 0.0, 0.0, false); }
+  if (!rd.hit) { return VoxExt(0.0, 0.0, false); }
   let vs = vox_slot(base, vi);
   if (cl_config(vs + 3u).w > 0.0) {
-    return VoxExt(rd.base * f32(cl_config(vs + 3u).w == PUFF_KIND), rd.depth * vox_wisps(base, vi, p, foot), rd.dry, true);
+    return VoxExt(rd.depth * vox_wisps(base, vi, p, foot), rd.dry, true);
   }
   let c = cl_config(vs + 3u).x;
   let room = 0.75 * c + 0.05;
-  if (rd.depth < -room) { return VoxExt(0.0, 0.0, -rd.depth - room, true); }
+  if (rd.depth < -room) { return VoxExt(0.0, -rd.depth - room, true); }
   let z = cl_height(base, p);
   let hz = z - rd.base;
   let body = cl_on_body(base, p);
@@ -164,7 +155,7 @@ fn vox_ext_one(base: u32, vi: u32, p: vec3f, foot: f32) -> VoxExt {
       t += k * a * (b.x - 0.02) * 3.0;
       lumps += k * a * b.x;
       let m = o % 3u;
-      let comp = b[m + 1u];
+      let comp = select(select(b.w, b.z, m == 1u), b.y, m == 0u);
       fray += k * a * comp;
     } else {
       lost += a * a;
@@ -182,5 +173,5 @@ fn vox_ext_one(base: u32, vi: u32, p: vec3f, foot: f32) -> VoxExt {
   let w = 22.0 + 112.0 * pow(cl_sm(0.0, 1.5, hz), 0.55);
   let heart = 0.70 + 0.30 * cl_sm(0.0, 0.25, g);
   let ext = e0 * torn * whole * min(w * heart, 140.0);
-  return VoxExt(0.0, ext, 0.0, true);
+  return VoxExt(ext, 0.0, true);
 }

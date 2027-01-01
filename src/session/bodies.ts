@@ -35,8 +35,6 @@ interface PatchCell extends Cell { patch: GroundPatch; readonly tile: GroundPatc
 
 // source: tools/perf/filling.test.ts: a horizon of 2,000 patches takes six makers a second; what is made for later has left the table again
 const GROUND_S = 5;
-// source: ESTIMATE, a short look away from every ground; what lay on the chip lies there still while no other ground asks for the room
-const STAYS_S = 2;
 
 const gasLand = (planet: Planet): Land => ({ seed: planet.seed, gravity: planet.gravity, oldestGyr: Math.min(3.9, planet.age), planet });
 
@@ -59,7 +57,6 @@ export class FlatBodies {
   private readonly nearby = new Map<string, PageMaker<Page | Patch>>();
   readonly ledger;
   private readonly active = new Set<string>();
-  private readonly left = new Map<string, number>();
   private readonly keep = new Map<string, Frame>();
   private readonly loadingGlobes = new Map<string, number>();
   private readonly globesAhead = new Map<string, number>();
@@ -176,7 +173,6 @@ export class FlatBodies {
         if (land.planet) this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx);
         const pages = prepared ? ground.select(view, true, this.nowS, this.room, this.mostPages) : [];
         this.active.add(key);
-        this.left.delete(key);
         this.ledger.put(key, ground, { pinned: true, ms: ground.costMs, bytes: ground.bytes });
         if (!ground.whole) {
           this.balls.push(address);
@@ -225,10 +221,6 @@ export class FlatBodies {
     this.mostPages = pagesIn(bufferBytes);
     this.passes = passing;
     this.nowS = passing?.nowS ?? 0;
-    if (Math.min(...this.left.values()) < this.nowS - STAYS_S) {
-      this.letGo();
-      rows?.release(new Set(), 0);
-    }
     for (const [address, { picture }] of this.comes) if (picture < this.picture) this.comes.delete(address);
     this.picture++;
     this.room = this.room.next(frameMs, othersBytes);
@@ -306,24 +298,13 @@ export class FlatBodies {
 
   end(systems: Iterable<SystemView> = [], at?: FramePosition, depthBar?: number, search?: PlaceKey, focalPx?: number) {
     this.roots(systems, at, depthBar, search, focalPx);
-    const alone = !this.keep.size;
-    if (!alone) this.letGo();
     for (const key of this.active) {
       const ground = this.ground(key);
       const frame = this.keep.get(key);
       if (frame) { ground.end(this.foreseen(key, frame)); continue; }
-      ground.rest(alone);
-      if (alone) this.left.set(key, this.nowS);
+      ground.rest();
       this.ledger.put(key, ground, { pinned: false, ms: ground.costMs, bytes: ground.bytes });
       this.active.delete(key);
     }
-  }
-
-  private letGo() {
-    for (const key of this.left.keys()) {
-      const ground = this.ledger.get(key, false);
-      if (ground instanceof FlatGround) ground.letGo();
-    }
-    this.left.clear();
   }
 }

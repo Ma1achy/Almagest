@@ -28,15 +28,9 @@ function edgeTaper(x: number, y: number, half: number): number {
   return t * t * (3 - 2 * t);
 }
 
-export function* airCellSteps(clouds: Clouds, weather: Weather, waters: Waters | undefined, spot: Spot, radiusM: number,
-  giant = false): Generator<void, Answer<AirCells>> {
+export function airCells(clouds: Clouds, weather: Weather, waters: Waters | undefined, spot: Spot, radiusM: number,
+  giant = false): Answer<AirCells> {
   const { direction, cellM } = spot;
-  // source: MEASURED, what the weather's own makers do once for a date or a place and not in pieces (#301), on an M3 at a quarter of its speed: the tracks of the storms and the light over the place 1.3 s, the swell that they raise .8 s, the first column of cloud .6 s, and where a column is first read below, the first parcel of cloud 1.6 s
-  const here = weather.at({ direction, cellM, heightM: 0 }, 'sustained');
-  if (!here.ok) return here;
-  yield;
-  if (!giant && waters) waters.at({ direction, cellM });
-  yield;
   const center = clouds.column({ direction, cellM });
   if (!center.ok) return center;
   const originM = center.value.surfaceM;
@@ -52,7 +46,6 @@ export function* airCellSteps(clouds: Clouds, weather: Weather, waters: Waters |
   const columns = [];
   let topM = cellM;
   for (let i = 0; i < plane; i++) {
-    yield;
     const x = (i % width + 0.5 - width / 2) * cellM;
     const y = (Math.floor(i / width) + 0.5 - width / 2) * cellM;
     const up = unit(add(add(direction, east, x / radiusM), north, y / radiusM));
@@ -70,10 +63,9 @@ export function* airCellSteps(clouds: Clouds, weather: Weather, waters: Waters |
   }
   const layerM = topM / width;
   let ice = false, rain = false, weightedRadius = 0, weightedIndex = 0, drops = 0;
-  for (const [i, { column, taper, mixedDepthM, mistBaseKm }] of columns.entries()) {
-    if (taper <= 0) continue;
+  columns.forEach(({ column, taper, mixedDepthM, mistBaseKm }, i) => {
+    if (taper <= 0) return;
     for (let k = 0; k < width; k++) {
-      yield;
       const lowM = k * layerM, highM = (k + 1) * layerM;
       const medium = column.sample(lowM, highM);
       const at = plane + k * plane + i;
@@ -92,7 +84,7 @@ export function* airCellSteps(clouds: Clouds, weather: Weather, waters: Waters |
       weightedIndex += liquid * medium.refractiveIndex;
       drops += liquid;
     }
-  }
+  });
   return succeeded({ data, width, cellM, layerM, sea, ice, rain,
     ...drops > 0 && { radiusUm: weightedRadius / drops, refractiveIndex: weightedIndex / drops } });
 }

@@ -1,4 +1,4 @@
-import { solarLuminosityW } from '../core/physics/constants';
+import { solarLuminosityW, standardPressurePa } from '../core/physics/constants';
 import { failed, succeeded } from '../core/result';
 import type { Answer } from '../universe/address/faces';
 import { rootOf, systemOf } from '../journey/worlds/bodies';
@@ -48,7 +48,7 @@ export class Sky {
       return { id: b.id, name: b.name, altDeg: alt, azDeg: az, v: light > 0 ? SUN_V - 2.5 * log10(light) : 99, wide: 2 * Math.asin(Math.min(1, b.radius / d)) / DEG, sun, phaseDeg: phase / DEG, kelvin: sun ? b.temperature : 5772 };
     });
   }
-  get air(): Share { return clamp((bodyOf(this.s, this.spot.world)?.air ?? 0) / 101325, 0, 1); }
+  get air(): Share { return clamp((bodyOf(this.s, this.spot.world)?.air ?? 0) / standardPressurePa, 0, 1); }
   at(t: number, haze = 1): { night: Answer<Night>; lamps: Lamp[] } {
     const lamps = this.lamps(t), pressurePa = bodyOf(this.s, this.spot.world)?.air ?? 0;
     return { lamps, night: worldNight(lamps, pressurePa, this.spot.heightM, haze, this.model) };

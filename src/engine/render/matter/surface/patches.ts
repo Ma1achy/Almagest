@@ -12,7 +12,7 @@ import { placeKey, placeParts, touches } from '../../../../universe/address/plac
 import { DatedReading, DAYLIGHT_LASTS } from '../../../../universe/address/readings';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { FlatFrame } from '../../frame/hosts';
-import { withNearLamps } from '../../light/near-lamps';
+import { daylightIn, withNearLamps } from '../../light/near-lamps';
 import { vertexAt } from './vertex';
 import { atPlace, keptPages, type KeptPages, type SurfaceFaces, type SurfacePoint } from './answers';
 import { spaceAt } from '../../debug-picture/scene';
@@ -139,9 +139,9 @@ export class SurfacePatches {
       const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM, this.wake);
       if (deposits && !deposits.ok) tell(address, deposits.error);
       else if (deposits?.value) { this.waiting = true; coming.add(address); }
-      const solids = new Map<number, SolidStage>();
+      const solids = new Map<number, SolidStage>(), own = frame.scene.spaces[batch.frame]!.frame;
       if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error), solids)) this.waiting = true;
-      this.soil.push({ index, batch, solids, sky: withNearLamps({ ...sky.value, centreM: [0, 0, 0] }, frame.scene.spaces[batch.frame]!.frame, frame.scene.spaces), toBall: batch.toBall, ...recipes.value });
+      this.soil.push({ index, batch, solids, sky: withNearLamps(daylightIn(sky.value, own, own, batch.toBall), own, frame.scene.spaces), ...recipes.value });
       this.covered.push(...batch.ranges);
     }
     if (reading && (!reading.soil || reading.soil.other)) for (const [i, item] of (reading.made ?? []).entries()) {

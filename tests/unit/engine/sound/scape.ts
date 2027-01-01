@@ -57,7 +57,7 @@ export function around(scene: Scene, at: Walker = walker): Around {
     waters: succeeded({ at: spot => succeeded((scene.sea && spot.direction[0] > 1e-6 ? wet : dry) as never) }),
     weather: succeeded({ at: () => succeeded(air as never), windMS: () => succeeded([0, 0, 0] as never) }),
     life: succeeded({ web: () => succeeded(web as never), numbers: () => succeeded({} as never), fuels: () => succeeded({} as never) }),
-    ground: succeeded({ radiusM: RADIUS_M, at: () => succeeded({ reliefM: 0, figureRiseM: 0, looseM: 0, rockId: 'granite' } as never) }),
+    ground: succeeded({ radiusM: RADIUS_M, at: () => succeeded({ heightM: 0, looseM: 0, rockId: 'granite' } as never) }),
     contact: succeeded({ sweep, sweepBody: sweep } as never),
     peoples: scene.townPeople ? succeeded({ sites: () => succeeded([{ address: `${address}/site`, tier: 'village', populationCount: scene.townPeople, urbanRadiusM: 150 }] as never) } as never) : { ok: false, error: { kind: 'off', face: 'peoples', giver: 'settlements' } },
     vehicles: { ok: false, error: { kind: 'off', face: 'vehicles', giver: 'vehicles' } },

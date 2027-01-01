@@ -45,7 +45,7 @@ function providers(stations = [station], records: readonly ChangeRecord[] = [], 
   } };
   const changes: Face<Changes> = { async of(asked) {
     expect(asked.address).toBe(address);
-    return succeeded({ records, state: 'as made', version: records.length, value: () => undefined, tile: () => undefined });
+    return succeeded({ records, version: records.length, value: () => undefined, tile: () => undefined });
   } };
   return takeFrom({ works, changes });
 }
@@ -202,7 +202,7 @@ it('samples a drum from the seeded works maker through the registered face', asy
   if (!built) return;
   const face = await plug.gives.enclosures.open(takeFrom({
     works,
-    changes: { async of() { return succeeded({ records: [], state: 'as made', version: 0, value: () => undefined, tile: () => undefined }); } },
+    changes: { async of() { return succeeded({ records: [], version: 0, value: () => undefined, tile: () => undefined }); } },
   }));
   const drum = good(await face.of({ address: built.record.address, moment }));
   const known = good(drum.at(spot)), overhead = good(drum.at({ ...spot, direction: [0, 0, 1] }));

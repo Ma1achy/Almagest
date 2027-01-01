@@ -3,7 +3,7 @@ import type { Answer, PlaceAsked, Spot, Take } from '../universe/address/faces';
 import type { WeatherSample } from '../makers/land/weather/sky/column';
 import type { AtmosphereConditions, LightBand } from '../engine/render/camera/capture/input';
 import { clampRange as clamp } from '../engine/render/camera/capture/input';
-import { depths, extinction, usualSeeing } from './sky/air';
+import { depths, dustHaze, extinction, usualSeeing } from './sky/air';
 
 export type SkyConditionKind = 'clear' | 'hazy' | 'partly-cloudy' | 'overcast' | 'precipitating';
 
@@ -98,7 +98,7 @@ export function atmosphereFromWeather(
 ): AtmosphereConditions {
   const air = depths({
     heightM: weather.altitudeM,
-    haze: Math.max(0.02, 0.06 + weather.dustOpticalDepth),
+    haze: dustHaze(weather.dustOpticalDepth),
     cloud: 0,
   });
   const extinctionMagPerAirMass = bands.map(band => {

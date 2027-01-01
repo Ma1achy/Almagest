@@ -147,7 +147,7 @@ export function shade(points: readonly Vector3[], indices: ArrayLike<number>): V
       accum[2] += faceNormal[2];
     }
   }
-  return normals.map(v => unit(v));
+  return normals.map(unit);
 }
 
 export interface CrownOptions {

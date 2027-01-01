@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { LIVING, livingPlace, type LivingId } from '../../../../../../src/makers/life/flora/sites/all';
-import { TALL_GRASSES } from '../../../../../../src/makers/life/flora/herbs/grasses';
 import { sizeAt } from '../../../../../../src/makers/life/flora/growth/grow';
 import type { Sprout } from '../../../../../../src/makers/life/flora/sites/wood/floor';
 import type { Grown } from '../../../../../../src/makers/life/flora/sites/places';
@@ -41,8 +40,6 @@ export function matchesOld(name: string, old: Seen, { shadeMoved = false, evenly
       if (here.length) (counts[herb] ??= [0, 0])[band] = here.length;
     }));
     for (const herb of new Set([...Object.keys(counts), ...Object.keys(old.plants)])) for (const band of [0, 1]) {
-      // source: 9775ead23, the tall grasses were sown into the meadows after the old pictures
-      if (herb in TALL_GRASSES && !old.plants[herb]) continue;
       const now = counts[herb]?.[band] ?? 0, then = old.plants[herb]?.[band] ?? 0;
       if (herb === evenly) expect(Math.abs(now - then), herb).toBeLessThan(4 * Math.sqrt(now + then));
       else if (shadeMoved) expect(Math.abs(now - then), `${herb} ${now} for ${then}`).toBeLessThanOrEqual(3 + 0.02 * then);

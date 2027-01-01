@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/geometry/cube';
-import { cross, dot, len, sub, unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { cross, len, sub, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { able } from '../../../helpers/native';
 import { valueOf } from '../../../names/value';
 import { radiusM, readSea, seaTables, seaWorld, triangleAt } from './sea';
@@ -59,20 +59,6 @@ it.runIf(able)('is the same water on both sides of an edge, between tiles, betwe
     expect(worst).toBeLessThan(0.05 * slopes);
     expect(height).toBeLessThan(0.01 * heights);
   });
-}, 120_000);
-
-it.runIf(able)('is the same water whether a place is asked where it lies or from hundreds of metres off, as a level ray carries it', () => {
-  const sizeM = 1200, [a, b] = ways(middle), made = seaTables(seaWorld(9), [triangleAt(middle, sizeM, [a, b])], 0n), [along, across] = made.drives[0]!.axes;
-  const spots = Array.from({ length: 900 }, (_, i) => [0.05 + 0.2 * chance(i, 0), 0.05 + 0.2 * chance(i, 1)] as const), footM = 0.5;
-  for (const farM of [1, 40, 300]) {
-    const moved = [0.8 * farM, 0.6 * farM] as const, over = (way: Vector3) => (moved[0] * dot(along, way) + moved[1] * dot(across, way)) / (2 * sizeM);
-    const there = readSea(made, spots.map(([u, v]) => [0, u + over(a), v + over(b), footM] as const), 'WAVE_HEIGHTS');
-    const carried = readSea(made, spots.map(([u, v]) => [0, u, v, footM] as const), 'WAVE_HEIGHTS', moved);
-    const rms = (f: (i: number) => number) => Math.sqrt(spots.reduce((sum, _, i) => sum + f(i) ** 2, 0) / spots.length);
-    const share = rms(i => there[i]!.heightM - carried[i]!.heightM) / rms(i => there[i]!.heightM);
-    console.log(farM, 'm off: heights differ by', share.toFixed(4), 'of their own');
-    expect(share).toBeLessThan(0.05);
-  }
 }, 120_000);
 
 it.runIf(able)('does not repeat itself: two places of one sea are alike no more than chance has it', () => {

@@ -105,7 +105,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var s = whole;
   let bed = coursesOf(r);
   let fallen = bed.fallen;
-  let packed = bed.bedded;
+  let packed = bed.packed;
   for (var level = 0u; level < bed.count; level++) {
     if (left <= 0.0) { break; }
     let i = level % 3u;

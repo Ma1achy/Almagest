@@ -5,7 +5,6 @@ import type { Item } from '../../../../../src/makers/shared/records/things';
 import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
 import { inFrame, turnBy } from '../../../../../src/core/physics/frames/stand';
 import { CORNER } from '../../../../../src/makers/life/flora/pack';
-import { TALL_GRASSES } from '../../../../../src/makers/life/flora/herbs/grasses';
 import { livingPlace } from '../../../../../src/makers/life/flora/sites/all';
 import { LivingPlace } from '../../../../../src/makers/life/flora/sites/places';
 import { fern } from '../../../../../src/kinds/life/fern/index';
@@ -44,12 +43,9 @@ it('has the old ground, height and colour', () => {
 it('sows the old small plants, one by one', () => {
   const now = [...meadow.plants(0, 0, -3, -3, 3, 3)];
   for (const [x, y, z, size] of old.sward) { const s = now.find(p => Math.hypot(p.x + EYE[0] - x!, p.y + EYE[1] - y!) < 1e-3)!; expect(s, `${x}, ${y}`).toBeDefined(); expect(s.z).toBeCloseTo(z!, 3); expect(s.size).toBeCloseTo(size!, 3); }
-  const counts = old.counts as Record<string, number[]>;
   meadow.herbs.forEach((id, q) => [[0, 9], [9, 26]].forEach(([from, to], band) => {
-    // source: 9775ead23, the tall grasses were sown into the meadows after the old pictures
-    if (id in TALL_GRASSES && !counts[id]) return;
     let n = 0; for (const p of meadow.plants(q, band, -to!, -to!, to!, to!)) { const r = Math.hypot(p.x, p.y); if (r >= from! && r < to!) n++; }
-    const was = counts[id]![band]!; expect(Math.abs(n - was), `${id} ${band}: ${n} for ${was}`).toBeLessThanOrEqual(2 + 0.01 * was);
+    const was = (old.counts as Record<string, number[]>)[id]![band]!; expect(Math.abs(n - was), `${id} ${band}: ${n} for ${was}`).toBeLessThanOrEqual(2 + 0.01 * was);
   }));
 });
 

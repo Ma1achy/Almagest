@@ -24,9 +24,7 @@ import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './slop/comments.mjs';
 import { treeOf } from './parsed.mjs';
 import { ASKED_NAME_SAYS, askedNames } from './code/asked-names.mjs';
-import { CAST_TAKE_SAYS, castTakes } from './code/cast-takes.mjs';
 import { HOARD_SAYS, hoardPlaces } from './code/hoards.mjs';
-import { BARE_CALL_SAYS, bareCallPlaces } from './code/bare-calls.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
 import { WORLD_RECIPE_SAYS, worldRecipePlaces } from './architecture/world-recipe.mjs';
@@ -38,6 +36,7 @@ import { ENGINE_SAYS, enginePlaces } from './architecture/engine-layers.mjs';
 import { resolveRuntime as resolved, triageRules } from './architecture/triage.mjs';
 import { STUFF_SAYS, stuffPlaces } from './code/stuffs.mjs';
 import { SUFFIX_SAYS, suffixPlaces } from './architecture/suffixes.mjs';
+import { TOOL_SAYS, toolsPlaces } from './code/tools/index.mjs';
 
 /** The layers of src, lowest first: each imports only from its own and from those before it. */
 export const LAYERS = [['core'], ['generated'], ['universe'], ['makers'], ['engine'], ['kinds'], ['session', 'journey', 'names', 'search', 'guide', 'observe'], ['ui', 'app']];
@@ -71,7 +70,7 @@ const part = (file, n = 1) => file.split('/')[n];
 
 /** What each rule says to whoever breaks it. */
 export const SAYS = {
-  ...STRUCTURE_SAYS, ...BARE_CALL_SAYS,
+  ...STRUCTURE_SAYS,
   'rust-mod-name': 'A Rust module uses the name of its file. Use the filename in mod and in every reference to it.',
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
@@ -92,7 +91,7 @@ export const SAYS = {
   ...ENGINE_SAYS,
   ...COSMOLOGY_SAYS,
   ...LIMIT_SAYS,
-  ...HOARD_SAYS, ...ASKED_NAME_SAYS, ...CAST_TAKE_SAYS,
+  ...HOARD_SAYS, ...ASKED_NAME_SAYS,
   ...MACHINERY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
   ...MATH_SAYS,
   ...LIGHT_LAW_SAYS,
@@ -104,6 +103,7 @@ export const SAYS = {
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
   ...STOPWATCH_SAYS, ...MARCH_SAYS, ...OPERATOR_SAYS, ...APART_SAYS, ...HOOK_SAYS,
+  ...TOOL_SAYS,
 };
 
 function insideType(node) {
@@ -272,7 +272,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(hoardPlaces(files), bareCallPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -311,7 +311,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), path = join(root, 'tools/checks/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files), program = programOf(root);
   const paths = trackedPaths(root), tree = trackedFiles(root, undefined, paths), nonSrc = new Map([...tree].filter(([path]) => !files.has(path)));
-  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(program, root), ...askedNames(program, root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree), ...castTakes(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(program, root), ...askedNames(program, root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree), ...toolsPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));

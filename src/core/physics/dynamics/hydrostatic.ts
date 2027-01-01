@@ -1,4 +1,5 @@
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { equatorRadiusM, evenShareOfLayers, spunFlattening } from './figure';
 
 export interface ShapeSolution {
   readonly meanRadiusM: number;
@@ -6,6 +7,7 @@ export interface ShapeSolution {
   readonly polarRadiusM: number;
   readonly flattening: number;
   readonly momentOfInertiaFactor: number;
+  readonly evenShare: number;
   readonly rotationalParameterQ: number;
 }
 
@@ -125,20 +127,10 @@ export function integrateHydrostaticGrid(spec: HydrostaticSpec): {
     ? 1 / (1 + (spec.yieldStrengthPa / centralP) ** 2)
     : 1;
 
-  // source: Murray & Dermott 1999 Solar System Dynamics eq. 4.101 Darwin-Radau relation
-  const radauLambda = 2.5 * (1 - 1.5 * momentOfInertiaFactor);
-  const radauDenom = 2 * (1 + radauLambda * radauLambda);
-
-  let flattening = 0;
-  let rotationalParameterQ = 0;
-  for (let k = 0; k < 4; k++) {
-    const eqR = outerR / Math.cbrt(Math.max(0.2, 1 - flattening));
-    rotationalParameterQ = (omegaRadS * omegaRadS * eqR * eqR * eqR) / (G * spec.massKg);
-    const fluidFlattening = (5 * rotationalParameterQ) / radauDenom;
-    flattening = Math.min(0.48, Math.max(0, fluidFlattening * fluidityShare));
-  }
-
-  const equatorialRadiusM = outerR / Math.cbrt(Math.max(0.2, 1 - flattening));
+  const rotationalParameterQ = (omegaRadS * omegaRadS * outerR * outerR * outerR) / (G * spec.massKg);
+  const evenShare = evenShareOfLayers({ count, radiusM, densityKgM3, enclosedMassKg });
+  const flattening = spunFlattening(rotationalParameterQ, evenShare * fluidityShare);
+  const equatorialRadiusM = equatorRadiusM(outerR, flattening);
   const polarRadiusM = equatorialRadiusM * (1 - flattening);
 
   return {
@@ -160,6 +152,7 @@ export function integrateHydrostaticGrid(spec: HydrostaticSpec): {
       polarRadiusM,
       flattening,
       momentOfInertiaFactor,
+      evenShare,
       rotationalParameterQ,
     },
   };

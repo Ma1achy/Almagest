@@ -11,7 +11,7 @@ export default {
         const numbers = live?.numbers();
         return { ok: true, value: { framesPerSecond: numbers?.framesPerSecond || null, pageMs: numbers?.pageMs ?? null } };
       } },
-    { order: 9, name: 'stats', words: '[recording]', help: 'Show engine statistics or analyse a recording', example: 'stats before.json', photographExample: 'stats', needs: 'a recording', options: ['out'], byTool: true,
+    { order: 9, name: 'stats', words: '[recording]', help: 'Show engine statistics or analyse a recording', example: 'stats', options: ['out'], byTool: true,
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'stats is answered by the tool' } }) },
     { order: 50, name: 'diff', words: 'first second', inputs: 'first:file second:file', help: 'Compare recorded medians against measured variation', example: 'diff before.json after.json', needs: 'two recordings', options: ['out'], byTool: true,
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'diff is answered by the tool' } }) },

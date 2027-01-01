@@ -28,8 +28,7 @@ export const landJobs = (takeFor: TakeFor): JobSource => ({ id: plan.id, jobs: {
     const moment = read(ticks);
     return { result: moment.ok ? await worldLandAt(takeFor({ seed, how }), { address, moment: moment.value }) : failed({ kind: 'outside-law', law: 'land clock', says: moment.error.message }) };
   },
-}, mean: { ...mean, async run({ land: of, radiusM, map }: MeanRequest): Promise<MadeMean> { return { result: (await import('./ground-mean')).meanOf(of, radiusM, map) }; },
-  async *steps({ land: of, radiusM, map }: MeanRequest) { return { result: yield* (await import('./ground-mean')).meanSteps(of, radiusM, map) }; } } } });
+}, mean: { ...mean, async run({ land: of, radiusM, map }: MeanRequest): Promise<MadeMean> { return { result: (await import('./ground-mean')).meanOf(of, radiusM, map) }; } } } });
 
 const landAt = (universe: UniverseAsked, { address, moment }: PlaceAsked): LandRequest => ({ ...universe, address, ticks: written(landDate(moment)) });
 

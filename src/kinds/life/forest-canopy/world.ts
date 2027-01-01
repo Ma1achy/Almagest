@@ -26,7 +26,7 @@ export { HAND } from '../../../engine/simulate/life/tree/sown';
 
 export const BLADES = 600, SOME = [6, 160, 40, 200, BLADES] as const, GROWN = 2;
 const TRUNK = 12;
-export const FORMS_VERSION = 'db6a5459064d';
+export const FORMS_VERSION = '495afe6b91d0';
 const HEAD = 4, FORM = 8, BLADE = 6, LEAVES = 5;
 
 type Radians = number;

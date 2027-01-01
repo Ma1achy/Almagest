@@ -21,7 +21,7 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const seen = profileMs();
   const ms = { clock: clock - begin, eye: seen - clock, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
   const bareEnds: number[] = [];
-  const reading: FrameReading & BareEnds = { eye, bareEnds, asked: 0, choices: [], chosen: {}, late: [], coming: 0, faults: [], over: 0, bytes: 0, hostBytes: 0, drawn: false, allocatedRowBytes: 0, ms };
+  const reading: FrameReading & BareEnds = { eye, bareEnds, asked: 0, choices: [], chosen: {}, reached: {}, late: [], coming: 0, faults: [], over: 0, bytes: 0, hostBytes: 0, drawn: false, allocatedRowBytes: 0, ms };
   if (look) reading.made = [];
   if (scene.markCollection?.rows.length) Object.assign(reading, { markOverlays: scene.markCollection.rows });
   const before = rowBytes(scene);

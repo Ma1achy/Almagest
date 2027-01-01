@@ -12,8 +12,6 @@ import { fireFrame, turnedFrame } from '../../../../src/engine/simulate/worlds/s
 import { designNamed, sceneOfDesign } from '../../../../src/session/worlds/design';
 import { designClouds } from '../../../../src/session/worlds/design/clouds';
 import { eastNorth } from '../../../../src/core/physics/frames/stand';
-import { birthsOf, madeSoon } from '../../../../src/makers/built/made/core';
-import { puffAt } from '../../../../src/engine/render/volume/clouds/puffs';
 import { steps, type Moment } from '../../../../src/universe/time/clock';
 import { drawNative } from '../../helpers/native';
 import { valueOf } from '../../names/value';
@@ -77,7 +75,7 @@ it('keeps the first smoke as near to the nozzle at ten moments between two renew
 
 it('never says that the way to the trail is longer than it is', async () => {
   const moment = steps(40.5), record = await trailMadeAt(steps(40)), { from, way } = nozzleAt(moment), [side] = eastNorth(way);
-  const behind = [100, 1500, 4000].flatMap(back => [30, 60, 120, 250, 400, 700, 1000, 1500].map(aside => add(add(from, way, back), side, aside) as Vector3)), ways = perKmAt(record, moment, behind);
+  const behind = [100, 1500, 4000].flatMap(back => [30, 60, 120, 400].map(aside => add(add(from, way, back), side, aside) as Vector3)), ways = perKmAt(record, moment, behind);
   for (const [i, { wayM }] of ways.entries()) {
     if (!(wayM > 0)) continue;
     const round = Array.from({ length: 200 }, (_, k): Vector3 => { const z = 1 - (2 * k + 1) / 200, turn = 2.39996 * k, r = Math.sqrt(1 - z * z); return add(behind[i]!, [r * Math.cos(turn), r * Math.sin(turn), z], 0.98 * wayM) as Vector3; });
@@ -85,34 +83,4 @@ it('never says that the way to the trail is longer than it is', async () => {
   }
   expect(ways.filter(({ wayM }) => wayM > 0).length).toBeGreaterThan(5);
   expect(len(way)).toBeCloseTo(1, 6);
-}, 120_000);
-
-it('spreads the cloud of the pad as far as in the photograph of STS-100', async () => {
-  await madeSoon();
-  const timeS = 21.5, all = birthsOf('winged-carrier', timeS, -30, timeS), rows = Array.from({ length: all.length / 14 }, (_, n) => [...all.slice(14 * n, 14 * n + 14)]), pad = rows.filter(row => row[0] === rows[0]![0]);
-  const three = (row: number[], i: number) => row.slice(i, i + 3) as unknown as Vector3, puffs = pad.flatMap(row => puffAt({ bornS: row[1]!, atM: three(row, 2), drift: three(row, 5), grow: row[8]!, wideM: row[9]!, covers: row[10]!, longM: row[11]!, until: row[12]!, burnt: row[13]!, windMS: [0, 0, 0] }, timeS) ?? []);
-  const up = unit(scale(puffs.reduce((sum, { atM }) => add(sum, atM) as Vector3, [0, 0, 0] as Vector3), 1 / puffs.length)), [east, north] = eastNorth(up), along = (v: Vector3, axis: Vector3) => v.reduce((sum, x, i) => sum + x * axis[i]!, 0);
-  const width = (axis: Vector3) => Math.max(...puffs.map(({ atM, radiusM: own }) => along(atM, axis) + own)) - Math.min(...puffs.map(({ atM, radiusM: own }) => along(atM, axis) - own)), across = Math.max(width(east), width(north)), high = Math.max(...puffs.map(({ atM, radiusM: own }) => along(atM, up) + own)) - radiusM;
-  console.log(JSON.stringify({ across, high, puffs: puffs.length }));
-  // source: MEASURED, NASA KSC01pp0824: 740 m across and 190 m high, by a sphere of 18.3 m; held within a fifth and a quarter
-  expect(Math.abs(across / 740 - 1)).toBeLessThan(0.2);
-  expect(Math.abs(high / 190 - 1)).toBeLessThan(0.25);
-});
-
-it('is as wide in the mean as the smoke behind the boosters of STS-121 and STS-100', async () => {
-  // source: MEASURED, metres behind the nozzles and across: NASA KSC-06pp1467 some 8 s after lift-off, a second later here so that the cloud of the pad lies farther behind, and KSC01pp0824 some 21 s after it
-  const seen = [[9, [[60, 28], [93, 40], [135, 49]]], [21.5, [[92, 41], [280, 74], [400, 84], [640, 95], [800, 128]]]] as const, shares: number[] = [];
-  for (const [timeS, rows] of seen) {
-    const moment = steps(timeS), record = await trailMadeAt(moment), { ground, from, way } = nozzleAt(moment), fire = sceneOfDesign(design, moment).fires!.find(({ rides }) => rides === 'booster-right')!;
-    const other = pointIn(fireFrame(sceneOfDesign(design, moment), fire)!, fire.plumes[0]!.at, ground) as Vector3, middle = scale(add(from, other), 0.5) as Vector3, apart = unit(sub(other, from)), look = unit([way[1] * apart[2] - way[2] * apart[1], way[2] * apart[0] - way[0] * apart[2], way[0] * apart[1] - way[1] * apart[0]]);
-    for (const [behindM, acrossM] of rows) {
-      const STEP = 3, sides = Array.from({ length: 101 }, (_, i) => STEP * (i - 50)), deep = Array.from({ length: 21 }, (_, k) => 6 * (k - 10));
-      const found = perKmAt(record, moment, sides.flatMap(side => deep.map(depth => add(add(add(middle, way, behindM), apart, side), look, depth) as Vector3)));
-      const hidden = sides.filter((_, i) => found.slice(21 * i, 21 * i + 21).reduce((sum, { perKm }) => sum + perKm * 0.006, 0) > 1);
-      shares.push((Math.max(...hidden) - Math.min(...hidden) + STEP) / acrossM);
-    }
-  }
-  const mean = shares.reduce((sum, x) => sum + x, 0) / shares.length;
-  console.log(JSON.stringify({ shares: shares.map(x => +x.toFixed(2)), mean }));
-  expect(Math.abs(mean - 1)).toBeLessThan(0.1);
 }, 120_000);

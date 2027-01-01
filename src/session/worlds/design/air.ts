@@ -7,7 +7,7 @@ import { skyBandsUm } from '../../../engine/render/light/sky/bands';
 import type { Lighting } from '../../../engine/render/light/sky/lamps';
 import { airMaterial } from '../../../engine/render/volume/air/profile';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
-import { airCellSteps, type AirCells } from '../../../kinds/land/planet/living/air/cells';
+import { airCells, type AirCells } from '../../../kinds/land/planet/living/air/cells';
 import { airOver, airUnder } from '../../../kinds/land/planet/living/air/face';
 import { localEastNorth } from '../../../makers/land/weather/math';
 import type { Answer, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
@@ -35,8 +35,7 @@ function lightingOver(design: Design, sphere: Sphere, moment: Moment, { directio
 // source: src/kinds/land/weather/rust/src/light/tables/request.rs air_cells, one plane of ground and two layers of four matters
 const CLEAR_LAYERS = 2, CLEAR_PLANES = 1 + 4 * CLEAR_LAYERS;
 
-function* clearCells({ cellM }: Spot): Generator<void, Answer<AirCells>> {
-  yield;
+function clearCells({ cellM }: Spot): Answer<AirCells> {
   return succeeded({ data: new Float32Array(CLEAR_PLANES * VT_INTERIOR ** 2), width: VT_INTERIOR, layers: CLEAR_LAYERS, cellM, layerM: cellM, sea: false, ice: false, rain: false });
 }
 
@@ -58,5 +57,5 @@ export async function designAir(asked: PlaceAsked, design: Design, body: string 
   const material = airMaterial(recipe);
   if (!material) return failed({ kind: 'part-not-in-yet', what: 'gas optics at this pressure and gravity' });
   return airOver({ recipe, seed, lighting, state: airUnder(weather.value, material),
-    cells: (point, radiusM) => airCellSteps(clouds.value, weather.value, undefined, point, radiusM, true) });
+    cells: (point, radiusM) => airCells(clouds.value, weather.value, undefined, point, radiusM, true) });
 }

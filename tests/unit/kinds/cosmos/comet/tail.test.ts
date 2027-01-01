@@ -88,7 +88,7 @@ it('stands in the picture because a comet of the system gives dust, and is made 
     let found: TailSpace['cometTails'];
     for (let i = 0; i < 2; i++) {
       world.begin?.({} as never);
-      const level = world.levels({ request: { pictureBands: visibleBands } } as never)['comet-tails/tail'] as WorldLevel<never>, out = new FlatScene();
+      const level = world.levels({ request: { pictureBands: visibleBands } } as never)['comet/tail'] as WorldLevel<never>, out = new FlatScene();
       for (const cell of level.here(parent as never, eye as never)) level.flat(cell, eye as never, out, 1, 0);
       found = (out.spaces.find(({ frame: { id } }) => id === frame.id) as TailSpace | undefined)?.cometTails;
       await scheduler.yield();

@@ -30,7 +30,7 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
     const { candidates, observerVelocityMS } = orbit();
     const paths = lightAnswer(pathsTo(candidates, centre, moment, observerVelocityMS, body.id));
     if (!paths.ok) return paths;
-    const occluders = paths.value.occluders.map(o => ({ ...o, positionM: local(sub(o.positionM, centre)) }));
+    const occluders = paths.value.occluders.map(o => ({ ...o, positionM: local(sub(o.positionM, centre)), ...o.stretch && { stretch: local(o.stretch) } }));
     const lamps: Lamp[] = [];
     for (const star of stars(system)) {
       if (star.id === body.id) continue;

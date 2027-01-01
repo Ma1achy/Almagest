@@ -1,4 +1,4 @@
-fn tree_stood(it: Head, piece: u32, v: u32) -> Vertex {
+fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let tree = tree_read(it.row);
   let size = tree.size * arrived(it.at, select(1e9, tree.seen, tree.log > 0.5), tree.own);
   let gone = select(smoothstep(0.75 * tree.seen, tree.seen, length(it.at)), 0.0, tree.log > 0.5);
@@ -10,7 +10,7 @@ fn tree_stood(it: Head, piece: u32, v: u32) -> Vertex {
     let a = 1.5707963 * side + 0.785;
     let way = vec3f(cos(a), sin(a), 0.0);
     corner_sky = tree_sky(tree.open, tree.crown, tree.log, high * 0.75 * tree.crown.z);
-    return Vertex(size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z)), way, tree.bark.yz, 0u, tree.bark.x, 0.5);
+    return Vertex(tree_blown(tree, size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z))), way, tree.bark.yz, 0u, tree.bark.x, 0.5);
   }
   if (it.level < TREE_FIRST) {
     let sprays = TREE_SPRAYS[it.level];
@@ -21,12 +21,12 @@ fn tree_stood(it: Head, piece: u32, v: u32) -> Vertex {
     let middle = vec3f(0.85 * tree.crown.x * spray.at.xy, tree.crown.y + half * (1.0 + 0.85 * spray.at.z));
     // source: OURS, sprays enough to lay the crown's own ground four times over
     let side = sqrt(4.0 * 3.14159265 / f32(sprays)) * tree.crown.x * far_stays(f32(v / 6u), tree.own, 1.0 - gone);
-    return Vertex(size * (middle + side * (spray.up * q.x + cross(spray.along, spray.up) * q.y + spray.along * q.z)), spray.up, vec2f(0.5), 1u, spray.deep, 0.6 * spray.tone + 0.25);
+    return Vertex(tree_blown(tree, size * (middle + side * (spray.up * q.x + cross(spray.along, spray.up) * q.y + spray.along * q.z))), spray.up, vec2f(0.5), 1u, spray.deep, 0.6 * spray.tone + 0.25);
   }
   if (it.mesh == 0u) {
     let c = flora_corner(it.made + 6u * v);
     corner_sky = tree_sky(tree.open, tree.crown, tree.log, c.p.z);
-    return Vertex(size * c.p, c.n, c.four.yz, 0u, c.four.x, tree.own);
+    return Vertex(tree_blown(tree, size * c.p), c.n, c.four.yz, 0u, c.four.x, tree.own);
   }
   let bunch = tree_piece_read(piece).number;
   let g = flora_bunch(it.made, bunch, v);
@@ -37,7 +37,7 @@ fn tree_stood(it: Head, piece: u32, v: u32) -> Vertex {
   let left = unpack2x16float(pool[it.made + 6u]);
   let part = select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5);
   let stood = select(part, select(select(1u, 3u, lot < left.x + left.y), 2u, lot < left.x), part == 1u);
-  return Vertex(size * mix(g.mid, g.p, stays), g.n, g.four.zw, stood, g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
+  return Vertex(tree_blown(tree, size * mix(g.mid, g.p, stays)), g.n, g.four.zw, stood, g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
 }
 
 fn tree_mark(it: Head, number: u32) -> vec4f {
@@ -54,7 +54,7 @@ fn tree_boughs(it: Head, tree: tree_Row, v: u32, size: f32, kept: f32) -> Vertex
     let b = vec4f(bitcast<f32>(pool[o + 4u]), bitcast<f32>(pool[o + 5u]), bitcast<f32>(pool[o + 6u]), bitcast<f32>(pool[o + 7u]));
     let corner = tree_limb_corner(a, b, unfolded(unpack2x16snorm(pool[o + 8u])), unfolded(unpack2x16snorm(pool[o + 9u])), v % (6u * LIMB_SIDES));
     corner_sky = tree_sky(tree.open, tree.crown, tree.log, corner[0].z);
-    return Vertex(size * corner[0], corner[1], tree.bark.yz, 0u, tree.bark.x, 0.5);
+    return Vertex(tree_blown(tree, size * corner[0]), corner[1], tree.bark.yz, 0u, tree.bark.x, 0.5);
   }
   let number = v / 6u;
   let sprays = TREE_SPRAYS[it.level];
@@ -78,14 +78,7 @@ fn tree_boughs(it: Head, tree: tree_Row, v: u32, size: f32, kept: f32) -> Vertex
   let tone = 2.5 * (lit * (0.8 + 0.4 * corner[1].w) - 0.8);
   let open = mark.w - select(0.0, 2.0, mark.w > 1.5);
   corner_blade = size * corner[2].xy;
-  return Vertex(size * corner[0].xyz, corner[1].xyz, vec2f(0.5), select(u32(corner[0].w), 4u, strewn && held.w > 0.0 && corner[0].w == 1.0), select(clamp(0.15 + 0.85 * open * open, 0.0, 1.0), open, grown), tone);
-}
-
-// source: OURS, the wind is asked in one place for every form of a tree, or its program would lay it out once for each
-fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
-  var corner = tree_stood(it, piece, v);
-  corner.p = tree_blown(tree_read(it.row), corner.p);
-  return corner;
+  return Vertex(tree_blown(tree, size * corner[0].xyz), corner[1].xyz, vec2f(0.5), select(u32(corner[0].w), 4u, strewn && held.w > 0.0 && corner[0].w == 1.0), select(clamp(0.15 + 0.85 * open * open, 0.0, 1.0), open, grown), tone);
 }
 
 fn tree_blown(tree: tree_Row, p: vec3f) -> vec3f { return tree_swayed(p, select(tree.crown.z * tree.size, 0.0, tree.log > 0.5), tree.thick * tree.size); }

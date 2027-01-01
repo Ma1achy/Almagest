@@ -39,7 +39,7 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
     totalGround += back * terrain.reflected;
     reflected += mix(back * terrain.reflected, sky / 3.14159265, skyShare(view, up) * terrain.open);
     let flux = lightLeft(SUN_PART) * shaft.flux;
-    let standing = shadeShare(pages[page].frame, -p.toEyeM, face.normal, i, true);
+    let standing = shadeShare(pages[page].frame, -p.toEyeM, face.normal, i);
     if (i == 0u) {
       thingsOpen = standing;
       terrainOpen = visible;

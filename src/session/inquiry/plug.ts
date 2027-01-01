@@ -20,15 +20,15 @@ export default {
     help: 'Read any face at a place: list them, read numbers in their units at a spot, map one number over the globe with its colour scale, or compare two dates or seeds.',
     answer: async ask => (await import('./face/verb')).faceVerbAsked(ask),
   }, {
-    name: 'facts', order: 36, words: '[ADDRESS]', inputs: 'address?', example: 'facts 10/273/448/247/0',
+    name: 'facts', order: 65, words: '[ADDRESS]', inputs: 'address?', example: 'facts 10/273/448/247/0',
     help: 'Read the name, tags and measured facts at an address or catalogue number. With no address, use the visit.',
     answer: async ask => (await import('./facts/verb')).factsVerb(ask, false),
   }, {
-    name: 'why', order: 37, words: '[X Y | ADDRESS] [READING]', inputs: 'address? reading?', example: 'why 10/273/448/247/0',
+    name: 'why', order: 66, words: '[X Y | ADDRESS] [READING]', inputs: 'address? reading?', example: 'why 10/273/448/247/0',
     help: 'Why a pixel, or a thing, page or body that is not to be seen, looks as it does: follow it through asked, chosen, made, uploaded, drawn, met by the light, lit, resolved and shown, up to the first step that fails, with its reason. With an address the dated causes of the place follow. Give a step or reading to start there.',
     answer: async ask => (await import('./follow/verb')).whyAsked(ask),
   }, {
-    name: 'known', order: 37, words: '[SYMPTOM]', inputs: 'symptom?', example: 'known "the sea is white from orbit"',
+    name: 'known', order: 66.5, words: '[SYMPTOM]', inputs: 'symptom?', example: 'known "the sea is white from orbit"',
     help: 'Faults that were met before, by what is to be seen: the check that names each, its cause, its mend and its test. With no words, all of them.',
     answer: async ({ args }) => {
       const { KNOWN, knownBy } = await import('./known');

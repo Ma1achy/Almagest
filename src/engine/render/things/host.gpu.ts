@@ -3,7 +3,7 @@ import { scale, sub, type Vector3 } from '../../../core/math/vec';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
 import { daylightIn, strongestNear, withNearLamps, type DaylightIn } from '../light/near-lamps';
-import { groundPlaces, litPlace, nearRows, readyFrames, bodyOfFrame } from './grounds';
+import { groundPlaces, litPlace, nearRows, readyFrames } from './grounds';
 import { seconds } from '../../../universe/time/clock';
 import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import { cameraFocalPx } from '../camera/flight/state';
@@ -15,8 +15,8 @@ import { NEAR_M } from '../debug-picture/view';
 import type { FlatFrame, Host, HostState, LayingNote } from '../frame/hosts';
 import type { Lease } from '../gpu/context.gpu';
 import type { lightAtBody } from '../matter/surface/answers';
-import { packSunlight } from '../matter/surface/sunlight';
-import { attachMemoryReader } from '../memory/inspect';
+import { BODY_WORDS, packSunlight } from '../matter/surface/sunlight';
+import { attachMemoryReader, detachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
 import { Comings } from '../../run/level/comings';
 import { GivingWay } from '../../run/level/gives-way';
@@ -284,7 +284,7 @@ class ThingHost implements Host<FlatFrame> {
     // source: OURS, what is only passing out may have lost its space already
     const asked = new Set([...scene.solids.items.values()].map(item => item.frame));
     const balls = ballsOf(frame);
-    for (const [id, { at }] of new Map([...items.values()].map(item => [item.frame, item] as const))) {
+    for (const id of new Set([...items.values()].map(item => item.frame))) {
       const place = litPlace(id, known, places);
       if (!place.ok) { if (asked.has(id)) this.tell(frame, place.error.message); continue; }
       const { own, ground, address } = place.value;
@@ -293,7 +293,7 @@ class ThingHost implements Host<FlatFrame> {
       if (!lit.ok) { this.tell(frame, lit.error); continue; }
       const day = lit.value.daylight?.(points!.light.bands);
       if (!day) this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight at ' + address });
-      else if (day.ok) out.set(id, withNearLamps(daylightIn(day.value, ground, own, at, balls.get(address)), own, scene.spaces)); else this.tell(frame, day.error);
+      else if (day.ok) out.set(id, withNearLamps(daylightIn(day.value, ground, own, balls.get(address)), own, scene.spaces)); else this.tell(frame, day.error);
     }
     return out;
   }
@@ -330,11 +330,10 @@ class ThingHost implements Host<FlatFrame> {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
-    const balls = ballsOf(frame);
-    const groups = [...sky].map(([id, day]) => ({ toBall: balls.get(bodyOfFrame(id) ?? id), batch: { address: id, names: [], ranges: [], firstPage: 0, pages: 0, vertices: 0, frame: 0 }, index: this.lightOf(id), rows: [], age: 0, sky: day }));
+    const groups = [...sky].map(([id, day]) => ({ batch: { address: id, names: [], ranges: [], firstPage: 0, pages: 0, vertices: 0, frame: 0 }, index: this.lightOf(id), rows: [], age: 0, sky: day }));
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
-    for (const [id, { centreM }] of sky) lit.set(centreM, 24 * this.lightOf(id) + 8);
-    this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(96, lit.byteLength), GPUBufferUsage.STORAGE);
+    for (const [id, { centreM }] of sky) lit.set(centreM, BODY_WORDS * this.lightOf(id) + 8);
+    this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(4 * BODY_WORDS, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
     queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands), sun.lamp) : new Float32Array(SHADE_FLOATS));
 
@@ -490,7 +489,7 @@ class ThingHost implements Host<FlatFrame> {
 
   destroy(): void {
     attachCrowdReader(undefined);
-    attachMemoryReader(undefined);
+    if (this.ready.ok) detachMemoryReader(this.ready.value.store.store.ledger);
     for (const eye of this.eyes) eye.destroy();
     if (this.ready.ok) this.ready.value.store.destroy();
     this.uniform?.destroy();

@@ -4,6 +4,24 @@ import { bareQuery } from './twin/query.mjs';
 import { writeFileSync } from 'node:fs';
 import { releaseVisit } from './session/release.mjs';
 
+export function writeOutputFile(ask, value) {
+  if (!ask.flags.out) return;
+  if (ask.flags.out.endsWith('.f32')) {
+    if (typeof value?.f32 !== 'string') usage('The page did not return raw float32 bytes for ' + ask.flags.out);
+    writeFileSync(ask.flags.out, Buffer.from(value.f32, 'base64'));
+    delete value.f32;
+    value.out = ask.flags.out;
+  } else if (typeof value?.f32 === 'string') {
+    writeFileSync(ask.flags.out, Buffer.from(value.f32, 'base64'));
+    delete value.f32;
+    value.out = ask.flags.out;
+  } else if (typeof value?.png === 'string') {
+    writeFileSync(ask.flags.out, Buffer.from(value.png, 'base64'));
+    delete value.png;
+    value.out = ask.flags.out;
+  }
+}
+
 export async function pageHost(channel, info={}) {
   let at;
   const run=async (ask, progress)=>{
@@ -11,11 +29,7 @@ export async function pageHost(channel, info={}) {
     if (!result?.at?.build) throw Error('This page has no engine build name');
     at=result.at;
     const value=result.value;
-    if (ask.flags.out && typeof value?.png==='string') {
-      writeFileSync(ask.flags.out,Buffer.from(value.png,'base64'));
-      delete value.png;
-      value.out=ask.flags.out;
-    }
+    writeOutputFile(ask, value);
     return value;
   };
   try {

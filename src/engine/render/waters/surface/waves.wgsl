@@ -26,7 +26,7 @@ fn water_round_foot(footM: f32) -> WaterFoot { return WaterFoot(vec2f(0.0), foot
 // source: cloud/ocean-2 tiles.rs, `leanM` is how far the water of a place has moved toward its crest, `fold` how much closer it stands there
 struct Sea { slope: vec2f, spread: f32, heightM: f32, fold: f32, folded: f32, leanM: vec2f }
 
-struct SeaChart { base: vec2i, local: vec2f, ground: mat2x2f, grows: mat2x2f, turn: vec2f, share: f32, face: u32 }
+struct SeaChart { base: vec2i, local: vec2f, ground: mat2x2f, turn: vec2f, share: f32, face: u32 }
 struct SeaLane { way: vec2f, name: f32, kind: u32, strengths: array<vec4f, 4> }
 struct SeaPlace {
   along: vec3f, across: vec3f,
@@ -52,7 +52,7 @@ fn sea_chart(tables: vec3u, weights: vec3f, offM: vec2f, row: u32) -> SeaChart {
   let size = grows.x * grows.w - grows.y * grows.z;
   let back = vec4f(grows.w, -grows.y, -grows.z, grows.x) / (size + f32(size == 0.0));
   let ground = mat2x2f(back.xy, back.zw);
-  return SeaChart(vec2i(a.xy), moved + weights.x * a.zw + weights.y * (b.xy - a.xy + b.zw) + weights.z * (c.xy - a.xy + c.zw), ground, mat2x2f(grows.xy, grows.zw), vec2f(1.0, 0.0), 1.0, 0u);
+  return SeaChart(vec2i(a.xy), moved + weights.x * a.zw + weights.y * (b.xy - a.xy + b.zw) + weights.z * (c.xy - a.xy + c.zw), ground, vec2f(1.0, 0.0), 1.0, 0u);
 }
 
 fn sea_place(slot: u32, tables: vec3u, weights: vec3f, offM: vec2f) {
@@ -123,8 +123,7 @@ fn wave_patches(t: WaveTile, chart: SeaChart, shiftM: vec2f, turnedRad: f32, see
   let patchM = 4.0 * t.longestM;
   let wideM = max(patchM, 1.0);
   let first = floor(vec2f(chart.base) / wideM);
-  // source: OURS, a place that is moved over the ground lies in the patch where it comes to lie, for along a level ray it is carried hundreds of metres
-  let at = (vec2f(chart.base - vec2i(first) * i32(wideM)) + chart.local + chart.grows * shiftM) / patchM;
+  let at = (vec2f(chart.base - vec2i(first) * i32(wideM)) + chart.local) / patchM;
   let cell = vec2i(first) * i32(wideM / patchM) + vec2i(floor(at));
   let p = at - floor(at);
   let over = i32(p.x + p.y >= 1.0);
@@ -139,7 +138,7 @@ fn wave_patches(t: WaveTile, chart: SeaChart, shiftM: vec2f, turnedRad: f32, see
     let bits = sea_patch_hash(cell + step, seed);
     let angle = turnedRad + 0.31 * (f32(bits & 1023u) / 1023.0 - 0.5);
     let mirror = 1.0 - 2.0 * f32((bits >> 10u) & 1u);
-    let away = chart.ground * (patchM * (p - vec2f(step)));
+    let away = chart.ground * (patchM * (p - vec2f(step))) + shiftM;
     let c = cos(angle);
     let s = sin(angle);
     let place = vec2f(c * away.x + s * away.y, mirror * (c * away.y - s * away.x)) / (8.0 * t.longestM)

@@ -245,11 +245,16 @@ export async function making([action, ...args]: string[], flags: Record<string, 
     return { address, change: flags.change, ...await compared(make(address).steps, make(address, flags.change).steps) };
   }
   if (action === 'part') return { a: address, b: args[1], ...await compared(make(address).steps, make(args[1] ?? usage('Give two addresses')).steps) };
+  if (action === 'diff') {
+    const second = args[1] ?? usage('Use gen diff SEED SEED or gen diff A.json B.json');
+    const toAddress = (word: string) => word.includes(':') ? word : 'system:' + word;
+    return { a: address, b: second, ...await compared(make(toAddress(address)).steps, make(toAddress(second)).steps) };
+  }
   if (action === 'twice') {
     const first = make(address).steps;
     make(args[1] ?? (address.includes('here') ? 'system:1' : address.replace(/(\d+)(?!.*\d)/, n => String(+n + 1))));
     const second = make(address).steps;
     return { address, ...await compared(first, second), faults: faultsOf(first), drawnAgain: { count: againOf(first).length, first: againOf(first).slice(0, 4) } };
   }
-  usage('Choose things, steps, again, part, twice or why');
+  usage('Choose things, steps, again, part, diff, twice or why');
 }

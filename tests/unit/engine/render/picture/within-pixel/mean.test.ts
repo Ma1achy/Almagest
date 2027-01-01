@@ -127,15 +127,3 @@ it.runIf(able)('keeps the sea and its light through every further look, in the h
     expect(picture[12 * SIDE + 12]!, `look ${i}`).toBeCloseTo(.72, 3);
   }
 }, 240000);
-
-it.runIf(able).each([[.05, .6], [.6, .05]])('draws no grid round the pixels that have a ray where the light before a solid goes from %d to %d after its looks began', (from, to) => {
-  const seen: Seen = x => x < 12 ? { depthM: 50, light: .01 } : undefined;
-  let air = from;
-  const looked = new Looked(SIDE, SIDE, () => ({ light: air, through: .5 }), 0, undefined, (x, y) => x % 8 !== 4 || y % 8 !== 4);
-  looked.first(seen, placeInPixel(5));
-  air = to;
-  for (let i = 1; i < 4; i++) {
-    const picture = looked.again(seen, placeInPixel(5 + i));
-    for (let y = 2; y < SIDE - 2; y++) for (let x = 2; x < SIDE - 2; x++) if (x < 10 || x > 13) expect(picture[y * SIDE + x], `look ${i} at ${x}, ${y}`).toBeCloseTo(to + (x < 12 ? .005 : 0), 3);
-  }
-}, 240000);

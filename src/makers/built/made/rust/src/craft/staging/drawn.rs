@@ -65,6 +65,6 @@ impl Flight {
         engines.iter_mut().for_each(|e| (e.on, e.from) = (swap(e.on), swap(e.from)));
         parts.iter_mut().flat_map(|p| &mut p.leaves).for_each(|l| l.bodies.iter_mut().for_each(|b| *b = swap(*b)));
         let nose = log.iter().map(|g| (g.t, g.nose.to_degrees())).collect();
-        Flight { air: d.world, bodies, engines, parts, nose, roll: 0.0, lit: 0.0, low: c.bounds().0.2 }
+        Flight { air: d.world, bodies, engines, parts, nose, roll: 0.0, low: c.bounds().0.2 }
     }
 }

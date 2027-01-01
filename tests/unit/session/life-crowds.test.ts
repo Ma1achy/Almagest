@@ -17,7 +17,7 @@ function takeFor(body: typeof sea, how = NONE, heightM = 300) {
   const answers: Record<string, unknown> = {
     changes: { version: 0, records },
     ages: { body, system: { system }, ageGyr: system.spec.age },
-    ground: { heatAt: () => succeeded(0.09), reliefAt: () => succeeded(heightM) },
+    ground: { heatAt: () => succeeded(0.09), heightAt: () => succeeded(heightM) },
     minerals: { profile: { airSea: { gases: planet.gases, pressurePa: planet.pressure, temperatureK: planet.warmth, ageGyr: system.spec.age, sea: {} } }, at: () => succeeded({ soil: { fertility: 0.8 } }) },
     climate: { yearAt: () => succeeded(Array.from({ length: 12 }, () => month)) },
     waters: { at: () => succeeded({ surfacePresent: false }) },

@@ -16,7 +16,7 @@ export default {
   },
   fields: { open: async () => (await import('../../search/field/world/inside')).insideFields },
   verbs: [{
-    name: 'deep', calculates: true, words: 'presets|inside|depth|field|line|wind|star|cut [body]', inputs: 'action body? latitude? longitude? height?', example: 'deep inside', needs: 'a visited star (go star)',
+    name: 'deep', calculates: true, words: 'presets|inside|depth|field|line|wind|star|cut [body]', inputs: 'action body? latitude? longitude? height?', example: 'deep inside Earth',
     actions: { presets: [0, 0], inside: [0, 1], depth: [0, 4], field: [0, 4], line: [0, 4], wind: [0, 1], star: [0, 3], cut: [3, 3] },
     flags: { geometry: 'flag' },
     help: 'Say what is inside the visited body or one named, its magnetic field, the wind on it, or a star\'s surface. Use deep cut with three body IDs to compare worlds',

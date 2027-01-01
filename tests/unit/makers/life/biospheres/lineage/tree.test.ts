@@ -61,7 +61,7 @@ describe('the tree of life', () => {
 
   it('reads recorded changes and refuses nonsense', () => {
     const record = (field: string, v: number | string) => ({ op: 'set' as const, address: {} as never, field, value: v, since: '0', order: 0 });
-    const changes = (records: ReturnType<typeof record>[]) => ({ state: 'as made', version: 1, records, value: () => undefined, tile: () => undefined });
+    const changes = (records: ReturnType<typeof record>[]) => ({ version: 1, records, value: () => undefined, tile: () => undefined });
     expect(value(worldChanges(changes([record('@lineage.light', 0.8)]), 4.5))).toEqual([{ kind: 'light', factor: 0.8, sinceGyr: 4.5 }]);
     expect(worldChanges(changes([record('@lineage.water', 'wet')]), 4.5).ok).toBe(false);
   });

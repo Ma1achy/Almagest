@@ -32,6 +32,7 @@ export class OpenWorlds {
   private readonly inactive = new Set<string>();
   private readonly under = new Map<string, readonly string[]>([['things', ['ground']]]);
   private items?: BareRequest['items'];
+  private changeMarks?: BareRequest['changeMarks'];
   private told: string[] = [];
 
   constructor(open: Readonly<Record<string, OpenWorld>> = {}, private readonly later?: Later, readonly groundTake?: WorldHost['take']) {
@@ -80,17 +81,24 @@ export class OpenWorlds {
   begin(request: BareRequest) {
     this.told = [];
     if (request.items) this.items = request.items;
+    if (request.changeMarks !== undefined) this.changeMarks = request.changeMarks;
     if (this.later) for (const plug of this.later.plugs) {
       if (!plug.world?.when) continue;
       if (!neededAt(plug.id, plug.world.when, request, this.later.universe.how)) this.inactive.add(plug.id);
       else {
-        this.inactive.delete(plug.id);
+        if (this.inactive.delete(plug.id)) {
+          const existing = this.worlds.find(([id]) => id === plug.id)?.[1];
+          if (existing) this.fresh.add(existing);
+        }
         if (!plug.world.under) this.ask(plug);
       }
     }
     for (const [id, world] of this.worlds) if (!this.inactive.has(id)) {
       const own = viewForWorld(id, request);
-      world.begin?.(this.fresh.delete(world) && this.items ? { ...own, items: this.items } : own);
+      const fresh = this.fresh.delete(world);
+      const withItems = fresh && this.items && own.items === undefined ? { items: this.items } : undefined;
+      const withMarks = fresh && this.changeMarks !== undefined && own.changeMarks === undefined ? { changeMarks: this.changeMarks } : undefined;
+      world.begin?.(withItems || withMarks ? { ...own, ...withItems, ...withMarks } : own);
     }
   }
   news(request: BareRequest) { return this.worlds.some(([id, world]) => !this.inactive.has(id) && world.news?.(request)); }
@@ -151,7 +159,7 @@ export class OpenWorlds {
         out.markLayers = collection.layersAt('');
       } else {
         const [owner, view] = request.debug.system?.split('/') ?? [];
-        if (owner === id && view) world.drawView?.(out, view, request, reading);
+        if (owner === id && view) world.drawView?.(out, view, request, reading, request.debug.markView);
       }
       world.drawPicture?.(out);
     }

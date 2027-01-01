@@ -423,7 +423,6 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
     gasMassKg,
     Math.max(life.lifetimeMyr, 0.1),
     ysoClass,
-    input.ageMyr,
     input.moment,
   );
 

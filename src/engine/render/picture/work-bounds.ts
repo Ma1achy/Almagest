@@ -29,8 +29,8 @@ export const MAX_BODY_SPACES = 4;
 export const SPACE_PIXEL_BYTES = 64;
 // source: galaxies/shaders/march.wgsl, a hundred and fifty steps of a usual ray through a galaxy, each some twenty reads of the store; on the chip a dispatch of four times this work took 7 ms.
 export const CUSTOM_VOLUME_WORK = 3_072;
-// source: nebulae/shaders/ray.wgsl NEB_MOST and NEB_LATE_KNOTS, front.wgsl HII_KNOTS, the longest walk of the three forms, and nebulae/layout.ts NEBULAE_MOST
-export const NEBULA_STEPS = 24 * 128 + 176 * 24;
+// source: nebulae/shaders/ray.wgsl NEB_MOST and front.wgsl HII_KNOTS, the longest walk of the three forms.
+export const NEBULA_STEPS = 24 * 96;
 // source: galaxies/shaders/march.wgsl GAL_RAY_STEPS, and march/air.wgsl AIR_RAY_STEPS for the air
 export const CUSTOM_VOLUME_STEPS = 1024;
 export const MEASURE_STEPS = CUSTOM_VOLUME_STEPS;

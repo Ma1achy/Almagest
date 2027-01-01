@@ -438,7 +438,7 @@ interface CatchUp { readonly id: number; readonly rect: PixelRect; readonly area
 const CATCH_SHARE = 0.6, CATCH_ROUNDS = 16;
 // source: OURS, what comes within this time comes together; one whole picture passes into the next over a fifth of a second, longer than the eye takes for a cut (Ricco and Bloch, a tenth)
 const GATHER_MS = 1000, PASS_MS = 200;
-// source: OURS, the longest that a rule may keep the screen as it is: the first picture of a place an eye has come to, and what comes after it. Then the next sweep that is whole is shown, and never one on its way, whose tiles stand as squares beside the old ones
+// source: OURS, the longest that a rule may keep the screen as it is: the first picture of a place an eye has come to, and what comes after it. Then what there is is shown, whole or not
 const FIRST_HELD_MS = 1000, HELD_MS = 5000;
 // source: OURS, the next visit begins in the same frame when it finds room for a fourth of what the frame has already
 const RUN_SHARE = 4;
@@ -469,8 +469,6 @@ export class LightScreen {
   private newHitsGroup?: GPUBindGroup;
   private hitsNew = false;
   private lookNew = false;
-  private looksOld = false;
-  private cutShort = false;
   private historyEye = '';
   private hitsEye = '';
   private passedUniform?: GPUBuffer;
@@ -1122,15 +1120,12 @@ export class LightScreen {
     const sameEye = this.standing === standing && !!this.uploadedMatter, eye = [width, height, cameraViewKey(frame.camera)].join();
     this.standsStill = this.lastEye === eye;
     this.lastEye = eye;
-    const sight = [eye, rayReading(mode), light.revision].join('/'), sameSight = this.hitsEye === sight && !!this.uploadedMatter;
-    this.hitsEye = sight;
+    this.hitsEye = [eye, rayReading(mode), light.revision].join('/');
     this.standing = standing;
     const nearer = news.replace(FAR_WEB, ''), sameNear = this.nearMatter === nearer;
     // source: OURS, far tiles that come while the first whole picture of a standing eye is drawn wait for its end; what is nearer waits until the last that came stands whole, and maps that are being made come together
-    // source: OURS, a picture that new matter has cut short is not cut short a second time: the next matter waits until every pixel has had its ray
-    const sinceTakenMs = profileMs() - this.takenMs, gathered = this.liveRound > 0 || !this.cutShort && (this.covered && (!this.sheets.waiting || sinceTakenMs >= GATHER_MS) || sinceTakenMs >= HELD_MS);
-    // source: OURS, ground that comes piece by piece under a standing eye is no other eye: while it came, all matter was let in at once, and no picture came to its end
-    const holds = sameSight && !exact && !!this.liveSceneKey && !this.liveSettled && (sameNear ? this.liveRound === 0 : !gathered);
+    const sinceTakenMs = profileMs() - this.takenMs, gathered = this.covered && (!this.sheets.waiting || sinceTakenMs >= GATHER_MS) || sinceTakenMs >= HELD_MS;
+    const holds = sameEye && !exact && !!this.liveSceneKey && !this.liveSettled && (sameNear ? this.liveRound === 0 : !gathered);
     this.hitsNews = hosts.surfaceRevision + '/' + (holds ? this.nearMatter : nearer);
     if (!holds && !this.staging) this.nearMatter = nearer;
     this.owed = holds && news !== this.uploadedMatterKey;
@@ -1142,7 +1137,7 @@ export class LightScreen {
     }
     this.owed ||= !!this.staging;
     const matterSig = this.uploadedMatterKey, uploadMatter = comes.value;
-    const sceneKey = holds && sameEye && !uploadMatter ? this.liveSceneKey : [matterSig, standing, this.measures.finished, this.fills.finished].join('/');
+    const sceneKey = holds && !uploadMatter ? this.liveSceneKey : [matterSig, standing, this.measures.finished, this.fills.finished].join('/');
     const key = [sceneKey, mode, gain, mode === 'light' ? this.chain?.turn : 0].join('/');
 
     if (this.shownReady && (this.shownWidth !== width || this.shownHeight !== height)) {
@@ -1403,7 +1398,6 @@ export class LightScreen {
         this.livePhase = 0;
         this.liveRound = 0;
         this.stats.lightRestarts++;
-        this.cutShort = sameView && !wasWhole;
         this.stats[RESTART_COUNTS[cause]]++;
         this.stats.lightRestartsStood++;
         this.stats.lightEveryPixelMs = this.stats.lightEveryPixelRayMs = 0;
@@ -1478,7 +1472,7 @@ export class LightScreen {
       }
       endsRound = swept && phase + 1 >= (roundNow ? stride ** 2 : this.liveSweeps.length);
       if (endsRound && this.roundsToFill) this.roundsToFill--;
-      if (endsRound) { this.rounds++; this.cutShort = false; }
+      if (endsRound) this.rounds++;
       if (endsRound) this.liveRound = measuring && roundNow + 1 >= LIGHT_ROUNDS ? 1 : roundNow + 1;
       this.sweptOnce ||= endsRound;
       if (swept) {
@@ -1508,7 +1502,7 @@ export class LightScreen {
     this.raysHeld += raysAsked;
     if (rested && !idle) this.unsettledMs = startMs;
     const heldMs = startMs - Math.max(this.shownMs, this.stood.atMs, this.unsettledMs), first = this.shownMs < this.stood.atMs;
-    const shows = !this.liveBlank && (!stands || whole && due || settledAfter) || raysAsked > 0 && (!this.shownReady || whole) && heldMs >= (first ? FIRST_HELD_MS : HELD_MS);
+    const shows = !this.liveBlank && (!stands || whole && due || settledAfter) || raysAsked > 0 && heldMs >= (first ? FIRST_HELD_MS : HELD_MS);
     if (shows) { this.shownMs = startMs; this.shownScene = this.liveSceneKey; }
     if (isNewScene && sameView && !stays) this.coverFromMs ||= startMs;
     if (!stands) this.coverFromMs = 0;
@@ -1698,7 +1692,6 @@ export class LightScreen {
     this.hitsNew = this.lookNew = false;
     // source: OURS, solids are laid again also where no key has changed, as while a part of them is on its way: a ray that ended on what has left since then is asked for again there too
     const laidAnew = hitsNew && !places && !runReproject && !exact && !reexposeOnly && this.hasHistory, renew = laidAnew ? [] : places;
-    this.looksOld ||= !!renew?.length;
     if (laidAnew) {
       this.roundsToFill = 2;
       this.liveRound = Math.min(this.liveRound, LIGHT_ROUNDS - CATCH_ROUNDS);
@@ -1868,11 +1861,8 @@ export class LightScreen {
             rowChunks.forEach(({ rowStart, rowCount }, i) => scratch.set(reprojectUniformWords(geom.width, geom.height, false, false, geom.focalPx, geom.focalPx, 0, true, still, still, still, still, rowStart, rowCount), i * strideWords));
             this.device.queue.writeBuffer(this.reprojectUniform!, 0, scratch);
           }
-          // source: OURS, what the looks met on other solids stands before the light as it was; where its places are renewed they begin again once the rays have come
-          const looksAnew = this.looksOld && runResolve && this.covered;
-          if (looksAnew) this.looksOld = false;
           this.means.encode(encoder, { width: geom.width, height: geom.height, picture: this.radianceBuf!, hits: this.surfaceHitsBuf!, meter: this.meterBuf!, reproject: this.reprojectUniform! },
-            { anew: runReproject && !this.gpuSurfaceHitsWritten || looksAnew, stands: this.standsStill, round, whitePerRef: 1 / (NEUTRAL_FILM.grey * gain), further: this.gpuSurfaceHitsWritten && !matter.hasSurfaceHits });
+            { anew: runReproject && !this.gpuSurfaceHitsWritten, stands: this.standsStill, round, whitePerRef: 1 / (NEUTRAL_FILM.grey * gain), further: this.gpuSurfaceHitsWritten && !matter.hasSurfaceHits });
         }
         this.stats.lightLooks = this.means.looks.count;
         this.stats.lightLooksOwed = Number(this.means.looks.early);

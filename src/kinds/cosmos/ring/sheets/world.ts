@@ -12,6 +12,7 @@ import { steadyBlocks } from '../../../../engine/render/picture/steady-blocks';
 import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
 import { ballLooks, type BallLook, type RingedSpace } from '../../../../engine/render/volume/rings/gives';
 import type { Sends } from '../../../../engine/simulate/light/visible-bands';
+import { equatorM, equatorOverPole } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { inSlices } from '../../../../makers/cosmos/galaxy/slices';
 import { phase, rate, type Moment } from '../../../../universe/time/clock';
@@ -33,7 +34,8 @@ const SINE = 1 / 573;
 // source: ESTIMATE, a planet without gas over it
 const evenly: Sends = star => { const x = .3 * Math.max(star, 0); return [x, x, x]; };
 const PLAIN_LIGHT: Vector3 = [1, 1, 1];
-const PLAIN: BallLook = { known: '', inv: 1, haze: 5e-4, sends: () => evenly };
+const PLAIN = { known: '', haze: 5e-4, sends: () => evenly } as const;
+export const solidLook = (sphere: Pick<Sphere, 'radiusM' | 'land'>): BallLook => ({ ...PLAIN, inv: equatorOverPole(sphere) });
 
 interface RingCell extends Cell { readonly body: GroundBody }
 // source: ESTIMATE, the eye this near to the plane of the rings (a sine) has the light of both their faces made
@@ -68,13 +70,13 @@ export function ringWorld(host: WorldHost): OpenWorld {
 
   function bookOf(address: string, sphere: Sphere, suns: readonly Sun[], bands: Bands): Held | undefined {
     const ring = sphere.ring!, sines = suns.slice(0, CAST).map(({ way }) => way[2]), kelvin = kelvinOf(suns);
-    const key = JSON.stringify([ring, sphere.radiusM, bands, kelvin, sines.map(x => Math.round(x / SINE))]);
+    const key = JSON.stringify([ring, equatorM(sphere), bands, kelvin, sines.map(x => Math.round(x / SINE))]);
     let own = held.get(address);
     if (!own) held.set(address, own = { come: 0, key: '', making: '', set: new Map() });
     const mine = own, what = 'the rings of ' + address;
     if (mine.key !== key && !mine.making && !mine.next && sines.length) {
       mine.making = key;
-      work(what, () => RingBook.make(ring, sphere.radiusM, { sines, bands, kelvin }, ACROSS), book => {
+      work(what, () => RingBook.make(ring, equatorM(sphere), { sines, bands, kelvin }, ACROSS), book => {
         mine.key = key;
         mine.next = { book, serial: ++serial, rungs: new Map(), shown: new Map(), look: '', shone: false, fines: new Map(), fining: '', nearCome: 0 };
       }, () => { mine.making = ''; });
@@ -145,7 +147,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
   function told(address: string, sphere: Sphere, suns: readonly Sun[], bands: Bands, view: NonNullable<GroundBody['view']>, stillRad: number, time: Moment, look: BallLook, hold: (block: VolumeBlock) => void): RingedSpace['rings'] {
     const held = bookOf(address, sphere, suns, bands);
     if (!held) return;
-    const [right, up, back] = view.axes, pole: Vector3 = [right[2], up[2], back[2]], eye = view.eye.map(x => 1e3 * x / sphere.radiusM) as Vector3;
+    const wideM = equatorM(sphere), [right, up, back] = view.axes, pole: Vector3 = [right[2], up[2], back[2]], eye = view.eye.map(x => 1e3 * x / wideM) as Vector3;
     const seen = { width: view.widthPx, height: view.heightPx, focal: view.focalPx }, [low, high] = heights(seen, pole), lit = suns.slice(0, LAMPS_HELD), faces = lit.map(({ way }) => eye[2] * way[2] > 0 ? 0 as const : 1 as const);
     const both = Math.abs(eye[2]) < BOTH_FACES * Math.hypot(...eye), kelvin = kelvinOf(suns);
     const given = (own: Laid): Given => {
@@ -177,7 +179,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
     const { book, sheets, shine, back: returned } = shown, { kind, par } = book.rings, turnRad = stillRad + (kind === 1 || kind === 3 ? 2 * Math.PI * phase(time, rate(orbitS(sphere, par[0]!))) : 0);
     const warm = [0, 1, 2].map(c => bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(sphere.ring!.kelvin, um, bands.z), 0));
     const lamps = lit.map(sun => ({ way: sun.way, wideRad: sun.wideRad, wm2: sunWm2(sun, bands, PLAIN_LIGHT) }));
-    return { radiusM: sphere.radiusM, sheets: sheets.map(({ k, inner, outer, rungs, near, common }) => {
+    return { radiusM: wideM, sheets: sheets.map(({ k, inner, outer, rungs, near, common }) => {
       for (const block of [common, edgeBlock(), shine, returned, ...rungs.flatMap(r => r.blocks), ...blocksOf(near)]) if (block) hold(block);
       const { data, points, light } = sheetRows({ book, sheet: k, inv: look.inv, haze: look.haze, turnRad, lamps, common, edge: edgeBlock(), shine, back: returned, lit: rungs, near, come: held.come,
         glow: [0, 1, 2].map(c => warm[c]! * book.glow[k]![c]!) as Vector3 });
@@ -212,7 +214,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
           if (!own || !view || !scene) return;
           const space = out.spaces[out.space(own)]! as RingedSpace;
           space.rings = told(address, sphere, sunsOver(scene, system, own), bands, view, stillOf(sphere, system, own), eye.time,
-            ballLooks.get(address.slice(0, -'/ring/sheets'.length)) ?? PLAIN, block => { out.volumes.hold(block); });
+            ballLooks.get(address.slice(0, -'/ring/sheets'.length)) ?? solidLook(sphere), block => { out.volumes.hold(block); });
         },
       };
       return { ring: sheets };

@@ -55,6 +55,7 @@ export interface VolumeBoundRecord {
   readonly airData?: Float32Array;
   readonly flags: number;
   readonly maxSteps: number;
+  readonly slot?: number;
   readonly extras?: readonly Float32Array[];
   readonly offsets?: readonly VolumeOffset[];
   readonly sharedBillows?: boolean;

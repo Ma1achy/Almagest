@@ -5,7 +5,7 @@ export default {
   name: 'Flight and navigation',
   ticket: 'flight',
   verbs: [
-    { order: 18, name: 'shots', words: '[NAME | check [NAME…]]', inputs: 'action? name?', help: 'Read a named picture record or list them. Use shots check [NAME…] on the twin to check addresses and eye clearance.', example: 'shots', options: ['within'],
+    { order: 64, name: 'shots', words: '[NAME | check [NAME…]]', inputs: 'action? name?', help: 'Read a named picture record or list them. Use shots check [NAME…] on the twin to check addresses and eye clearance.', example: 'shots', options: ['within'],
       async answer({ args: [name, extra] }) {
         if (name === 'check' || extra !== undefined) return { ok: false, error: { kind: 'usage', say: 'Use shots check [NAME] through the command line or MCP' } };
         const shots = Object.entries((await import('./shots.json')).default).map(([name, shot]) => ({ name, ...shot }));
@@ -14,8 +14,6 @@ export default {
         return shot ? { ok: true, value: { shots: [shot] } } : { ok: false, error: { kind: 'usage', say: 'Unknown shot ' + name + '. Run shots for the names' } };
       },
     },
-    { order: 1, name: 'goto', words: 'NAME or ADDRESS', inputs: 'destination', help: 'Go to a scene, body, place or address', example: 'goto galaxy', photographExample: 'goto spiral', options: ['within'],
-      answer: ({ page }) => page!('goto') },
     { order: 2, name: 'tp', words: 'X [Y Z]', inputs: 'X:number:m-or-scene Y?:number:m-or-scene Z?:number:m-or-scene', help: 'Move in scene units or system metres', example: 'tp 1 2 3',
       answer: ({ page }) => page!('tp') },
     { order: 4, name: 'speed', words: '[speed]', inputs: 'speed?:number:ratio', help: 'Set flight speed from 0.001 to 50', example: 'speed 2',

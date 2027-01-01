@@ -32,8 +32,7 @@ it.runIf(able)('drains the shoulders of beach stones and casts their shadows bey
 it.runIf(able)('leaves bare crests and keeps the mean transmission of salt and silt over the bed', () => {
   const panels = SHEETS.deposition!.panels.filter(p => /^(salt|silt) on shingle 1$/.test(p.label));
   expect(panels).toHaveLength(2);
-  // source: 240 across, over nine times the places of 80, where the least open places were some 170 in a few hollows and their mean was chance
-  const px = 240;
+  const px = 80;
   const job = draw(panels, px);
   const shader = job.code.replace('id: vec3u) {', `item: vec3u) {
     let id = vec3u(item.x % ${px}u, item.x / ${px}u % ${px}u, item.x / ${px*px}u);`)

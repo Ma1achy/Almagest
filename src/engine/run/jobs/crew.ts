@@ -1,5 +1,5 @@
 import { makerMs } from './measure';
-import { noteFault, spawn } from '../../../core/workers/spawn';
+import { noteFault, resolveFault, spawn } from '../../../core/workers/spawn';
 import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
 import { profileMs } from '../../../core/tape/profile';
@@ -141,6 +141,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         };
         c.pause({ ready: () => !h.calls.size, resume: () => send('resume'), drop: () => send('drop') }, r.part);
       } else if ('made' in r) {
+        if (c.lost) resolveFault('A worker stopped. Trying the work again.');
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
         if (r.atMs !== undefined && r.ms !== undefined) jobTimes.log?.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
         if (r.ms !== undefined) makerMs.set(r.made, r.ms);

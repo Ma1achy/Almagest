@@ -4,13 +4,11 @@ import { METER_STATE_WORDS } from '../../../../../../src/engine/render/camera/de
 import meter from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import { evenly, spread } from './counted';
-import numbers from '../../../../../../src/core/math/numbers.wgsl?raw';
 import reading from '../../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
 
 const upTo = (s: string, end: string) => s.slice(0, s.indexOf(end));
 const body = meter.slice(meter.indexOf('  if (tid != 0u) {\n    return;\n  }\n') + 34), adapt = upTo(body, '\n}\n'), after = body.slice(adapt.length + 3);
 const code = `${spread}
-${numbers}
 ${upTo(bins, '// Bins 0-63 hold').replace('// #import ./point-types.wgsl', '').replace(/^\/\/.*$/gm, '')}
 @group(0) @binding(0) var<storage, read> u_ae: AutoExposureUniform;
 @group(0) @binding(1) var<storage, read> given: array<u32>;

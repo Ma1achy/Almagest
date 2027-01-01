@@ -34,7 +34,7 @@ export default {
   }],
   doctor: (ask, take?) => import('./doctor').then(m => m.motionRenderDoctor(ask, take)),
   views: [
-    { order: 23, id: 'motion-vectors', label: 'Motion vectors', sentence: 'Show per-pixel velocity handed on to temporal rebuilding and shutter blur.', scale: 'Hue is direction, brightness is speed in px per frame', live: true, flat: true },
-    { order: 24, id: 'motion-levels', label: 'Motion levels', sentence: 'Show screen-size motion LOD levels without freezing far crowds.', scale: 'Green full, amber coarse, blue mark', live: true, flat: true },
+    { order: 23.5, id: 'motion-vectors', label: 'Motion vectors', sentence: 'Show per-pixel velocity handed on to temporal rebuilding and shutter blur.', scale: 'Hue is direction, brightness is speed in px per frame', live: true, flat: true },
+    { order: 24.5, id: 'motion-levels', label: 'Motion levels', sentence: 'Show screen-size motion LOD levels without freezing far crowds.', scale: 'Green full, amber coarse, blue mark', live: true, flat: true },
   ],
 } satisfies Plug;

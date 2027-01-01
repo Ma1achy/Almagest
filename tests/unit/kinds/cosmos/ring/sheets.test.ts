@@ -11,6 +11,9 @@ import type { RingedSpace, RingSheet } from '../../../../../src/engine/render/vo
 import { RingBook } from '../../../../../src/kinds/cosmos/ring/book';
 import { EDGE, edgeTable } from '../../../../../src/kinds/cosmos/ring/shade';
 import { sheetHost, sheetPart } from '../../../../../src/kinds/cosmos/ring/sheets/part';
+import { solidLook } from '../../../../../src/kinds/cosmos/ring/sheets/world';
+import { STRANGE_WORLDS } from '../../../../../src/makers/cosmos/strange/catalogue';
+import { datumOf } from '../../../../../src/makers/land/planet-sites/land/ground/datum';
 import { sheetRows, type Rungs } from '../../../../../src/kinds/cosmos/ring/sheets/rows';
 import { able } from '../../../helpers/native';
 import { valueOf } from '../../../names/value';
@@ -72,3 +75,9 @@ it.runIf(able)('lets a ring thinner than a pixel run on from row to row without 
   const bends = middleRows.slice(1, -1).map((row, i) => Math.abs(middleRows[i]! + middleRows[i + 2]! - 2 * row));
   expect(Math.max(...bends)).toBeLessThan(.25);
 }, 90_000);
+
+it('shades the rings of a solid world by the figure it has', () => {
+  const { shape } = STRANGE_WORLDS.find(({ id }) => id === 'fast-spinner')!, datum = datumOf(shape)!;
+  expect(solidLook({ radiusM: shape.meanRadiusM, land: { datum } as never }).inv).toBeCloseTo(1 / (1 - datum.figure.flattening), 9);
+  expect(solidLook({ radiusM: 1 }).inv).toBe(1);
+});

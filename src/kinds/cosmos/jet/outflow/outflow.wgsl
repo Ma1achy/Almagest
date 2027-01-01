@@ -72,7 +72,7 @@ fn outflow_soften(ray: OutflowRay, texel: f32) -> vec3f {
   return amount * (fract(start + f32(ray.reads) * vec3f(0.8191725, 0.6710436, 0.5497005)) - vec3f(0.5));
 }
 
-// source: OURS, every part of a flow goes out at the speed of the flow: what is stored is read where it stood before it had gone `drift` cells from the star; nearer than two such ways the flow is drawn out, so that none of it parts from the star
+// source: OURS, every part of a flow goes out at the speed of the flow: what is stored is read where it stood before it had gone `drift` cells from the star
 fn outflow_gather(row: u32, begun: OutflowRay, to: f32, drift: f32) -> OutflowSum {
   let base = bitcast<u32>(volume_store[row + OUTFLOW_LIGHT + 2u].w);
   let dims = volume_store[row + 4u].xyz;
@@ -93,7 +93,12 @@ fn outflow_gather(row: u32, begun: OutflowRay, to: f32, drift: f32) -> OutflowSu
     let down = place.x - star_x;
     let lobe = select(-1.0, 1.0, (down == 0.0 && ray.way.x > 0.0) || down > 0.0);
     let leaves = select(1e9, (-down) * inverse.x, down * ray.way.x < 0.0);
-    let here = place - vec3f(lobe * min(drift, 0.5 * abs(down)), 0.0, 0.0);
+    if (drift > 0.0 && abs(down) < drift) {
+      let beyond = (select(-drift, drift, inverse.x > 0.0) - down) * inverse.x;
+      ray.at += ray_step(ray.at, min(beyond, to - ray.at) + 0.02, 0.05);
+      continue;
+    }
+    let here = place - vec3f(lobe * drift, 0.0, 0.0);
     let brick = outflow_block(row, base, dims, here / size - vec3f(0.5), level);
     outflow_steps += 1u;
     if ((brick.word & OUTFLOW_FILLED) == 0u) {

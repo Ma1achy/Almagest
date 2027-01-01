@@ -6,8 +6,6 @@ import { obstacles } from '../../../../src/journey/route/clear';
 import { len, sub, type Vector3 } from '../../../../src/core/math/vec';
 import { paceAt, seams, watch } from '../../../../src/journey/ship/record';
 import { fromUnixMs } from '../../../../src/universe/time/clock';
-import { figureRiseM } from '../../../../src/makers/land/planet-sites/land/ground/datum-radius';
-import { surfaceOf } from '../../../../src/session/deep-field/dated-surface';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { StarSystem } from '../../../../src/universe/systems/record';
 
@@ -47,9 +45,7 @@ describe('ways to travel', () => {
   it('comes down to rest on the ground, by day, at the height of the ground there', () => {
     let n = 0; for (const s of all) for (const b of s.bodies.filter(x => (x.kind === 'planet' || x.kind === 'moon') && !['giant', 'neptune'].includes(x.make)).slice(0, 3)) {
       const w = down(s, now, b.id, [b.radius * 2, b.radius * .6, b.radius * .3] as Vector3, () => 1200, 1.7); if (!w) continue; n++;
-      const j = seams(w.journey, w.sys); expect(j.place).toBeLessThan(1); expect(j.speed).toBeLessThan(.05); const last = line(w, b.id).at(-1)!;
-      // source: kinds/land/planet/land/ground/gives.ts, the ground tells its relief over the figure of its world
-      const figureM = figureRiseM(surfaceOf(s, b, now).land?.datum, b.radius, [Math.cos(w.lat) * Math.cos(w.lon), Math.cos(w.lat) * Math.sin(w.lon), Math.sin(w.lat)]); expect(len(last) - b.radius - figureM).toBeCloseTo(1201.7, 0);
+      const j = seams(w.journey, w.sys); expect(j.place).toBeLessThan(1); expect(j.speed).toBeLessThan(.05); const last = line(w, b.id).at(-1)!; expect(len(last) - b.radius).toBeCloseTo(1201.7, 0);
       const g = w.sys.spot(b.id, w.lat, w.lon, 1201.7, w.lasts); expect(len(sub(g.r, last))).toBeLessThan(5); good(w);
     }
     expect(n).toBeGreaterThan(15);

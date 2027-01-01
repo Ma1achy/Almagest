@@ -81,13 +81,9 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   process.once('exit', () => { if (!finished && !state.why) { console.log(`GPU FAILED: ${job} ended without finish(), so nobody knows whether its march was cut`); process.exitCode ||= 1 } })
   const halt = ({ kind, why, pass = 'not known', chip }) => {
     if (state.why) return; state.why = why; const utc = new Date().toISOString()
-    // Nothing that is written or told about a stop keeps the job from being ended.
-    const tried = (what, tell) => { try { tell() } catch (e) { console.log(`GPU STOP ${what} could not be written: ${e}`) } }
-    try {
-      const line = JSON.stringify({ utc, lane, pose: job, pass, reason: why, chip }) + '\n'
-      if (kind === 'lost') tried('in the stop file', () => appendFileSync(process.env.GPU_STOP_FILE, line)); if (jobFile()) tried('in the file of the job', () => appendFileSync(jobFile(), line))
-      console.log(`GPU STOP ${utc} ${lane} ${job}, ${pass}: ${why}${chip ? `; ${chip}` : ''}`); tried('with its cause', () => console.log('GPU WHY ' + causeOf({ pass, why, chip }, machineNow()).says))
-    } finally { end(Error('GPU STOP ' + why)); leave() }
+    const line = JSON.stringify({ utc, lane, pose: job, pass, reason: why, chip }) + '\n'
+    if (kind === 'lost') appendFileSync(process.env.GPU_STOP_FILE, line); if (jobFile()) appendFileSync(jobFile(), line)
+    console.log(`GPU STOP ${utc} ${lane} ${job}, ${pass}: ${why}${chip ? `; ${chip}` : ''}`); console.log('GPU WHY ' + causeOf({ pass, why, chip }, machineNow()).says); end(Error('GPU STOP ' + why)); leave()
   }
   const told = s => { let x; try { x = JSON.parse(s) } catch { x = { kind: 'fault', why: s } } halt(x) }
   await page.exposeFunction('gpuStop', told)

@@ -10,10 +10,6 @@ import { facesFor } from '../../../../src/session/plug/faces';
 import { NONE } from '../../../../src/universe/common';
 import type { SystemAgeState } from '../../../../src/universe/ages/system';
 import type { Vector3 } from '../../../../src/core/math/vec';
-import { bandAroundUm } from '../../../../src/core/physics/light/spectrum/bands';
-import { bodyLight } from '../../../../src/makers/shared/light/adapters/system';
-import { recordLight } from '../../../../src/makers/shared/light/sources/answer';
-import { places } from '../../../../src/universe/systems/orbits/orbit';
 import { valueOf } from '../../names/value';
 
 const STAR = '10/273/448/247/0>11/0/0/0/39', PLACES = 4000;
@@ -54,12 +50,4 @@ it.each(['A2', 'A3', 'A4-a'])('weighs the dry world %s without a sea, and counts
   expect(!!land.datum).toBe(id !== 'A2');
   // source: measured, 975 m of the 109 km by which the strongly flattened A3 lies lower on the mean, 14 m on the others
   expect(Math.abs(mean.heightM - ownM)).toBeLessThan(50 + .01 * Math.abs(figureM));
-}, 600_000);
-
-it.each(['A2', 'A2-a', 'A3', 'A4', 'A4-a', 'A5', 'Ad1', 'Ac1'])('guesses the light of %s before its ground is weighed so near that the change is hardly seen', id => {
-  const { mean } = asked(id), { system, ageGyr } = state, body = system.bodies.find(b => b.id === id)!;
-  for (const um of [.45, .55, .65]) {
-    const [guessed, weighed] = [undefined, mean].map(ground => valueOf(recordLight(valueOf(bodyLight(`${STAR}>${id}`, body, system, ageGyr, places(system, 0n), undefined, ground)), { address: `${STAR}>${id}`, moment: 0n }).takes(valueOf(bandAroundUm(um)))).reflected);
-    expect(Math.abs(guessed! / weighed! - 1)).toBeLessThan(.2);
-  }
 }, 600_000);

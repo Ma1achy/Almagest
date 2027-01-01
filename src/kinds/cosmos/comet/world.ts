@@ -15,7 +15,7 @@ import type { TailSpace } from './part';
 import { tailRows, type TailTold } from './rows';
 import { dustLaid } from './work';
 
-const LEVEL = 'comet-tails/tail';
+const LEVEL = 'comet/tail';
 // source: OURS, a tail narrower than this is less than the light of a point
 const LEAST_PX = 2;
 // source: OURS, a comet at 1 au goes some two hundredths of its way from the star in a day, so a tail made for a day stands for it

@@ -17,6 +17,7 @@ export default {
     science: 'generation' as const,
     open: () => import('./fields').then(module => module.savingFields),
   },
+  world: { when: {}, open: async host => (await import('./views/marks.dev')).savingMarksView(host) },
   views: [{
     id: 'marks',
     label: 'Saved changes',

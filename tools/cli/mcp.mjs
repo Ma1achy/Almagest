@@ -137,7 +137,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (ask.flags.schema) return content(await answerFor(ask,words));
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
-      if (!engine && (ask.name === 'shots' || ask.name === 'look' && ask.flags.shot)) {
+      if (!engine && (ask.name === 'shots' || ask.name === 'join-check' || ask.name === 'look' && ask.flags.shot)) {
         const standalone = await launch(ask);
         try {
           const answer = await answerFor(ask, words, standalone, register);
@@ -192,6 +192,11 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         value.artifact=save(bytes,'png',undefined,[value.height,value.width],register);
         value.out=value.artifact.file;
         for (const picture of value.pictures ?? []) picture.file??=value.out;
+      }
+      if (value?.f32) {
+        value.artifact=save(Buffer.from(value.f32,'base64'),'f32',undefined,[value.height,value.width,value.channels ?? 1],register);
+        delete value.f32;
+        value.out=value.artifact.file;
       }
       if (value?.wav) {
         value.artifact=save(Buffer.from(value.wav,'base64'),'wav',undefined,[value.sampleRateHz],register);

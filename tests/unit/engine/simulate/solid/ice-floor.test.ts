@@ -21,7 +21,7 @@ async function over(ice: (eastM: number) => number) {
   const ground = { radiusM, contactGround, at: () => failed({ kind: 'part-not-in-yet', what: 'ground' } as const) };
   const faces = {
     things: { of: async () => succeeded({ ground, near: () => succeeded([]), solids: () => succeeded([]) }) } as unknown as Face<Things>,
-    changes: { of: async () => succeeded({ state: 'as made', version: 0, records: [], value: () => undefined, tile: () => undefined }) } as Faces['changes'],
+    changes: { of: async () => succeeded({ version: 0, records: [], value: () => undefined, tile: () => undefined }) } as Faces['changes'],
     waters: { of: async () => succeeded({ at: ({ direction }: { direction: readonly number[] }) => {
       const iceThicknessM = ice(direction[0]! * radiusM), iceCoverShare = iceThicknessM > 0 ? 1 : 0;
       return succeeded({ surfacePresent: true, surfaceLevelM: 0, stillLevelM: 0, flowVectorBodyMS: [0, 0, 0], iceThicknessM, iceCoverShare, iceGrip: 0.12,

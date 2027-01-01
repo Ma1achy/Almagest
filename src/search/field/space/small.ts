@@ -2,9 +2,9 @@ import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { cometNow } from '../../../makers/cosmos/small-bodies/comet-now';
 import { patches, sampleEquirect } from '../../../makers/cosmos/small-bodies/comet';
 import { longOver, reach } from '../../../makers/cosmos/small-bodies/form';
-import { beltSummary, ringPiecesSummary, smallBodyOf } from '../../../makers/cosmos/small-bodies/population';
+import { beltSummary, isSmallBody, ringPiecesSummary, smallBodyOf } from '../../../makers/cosmos/small-bodies/population';
 import { pullForSmall, slopeAgainstPull } from '../../../makers/cosmos/small-bodies/pull';
-import { isSmallBody, gravity, shortestDay } from '../../../universe/systems/record';
+import { gravity, shortestDay } from '../../../universe/systems/record';
 import { entries, log, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 

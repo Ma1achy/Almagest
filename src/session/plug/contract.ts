@@ -70,6 +70,8 @@ export interface VerbAsk extends AddressedVerbAsk {
   readonly how: Common;
   readonly bodies?: readonly Body[];
   readonly system?: StarSystem;
+  readonly systemEyeM?: import('../../core/math/vec').Vector3;
+  readonly spherePositions?: ReadonlyMap<string, { readonly position: import('../../core/math/vec').Vector3; readonly radiusM: number }>;
   page?(verb: string): Promise<Result<unknown, VerbFault>>;
   readonly visit?: Visit;
 }

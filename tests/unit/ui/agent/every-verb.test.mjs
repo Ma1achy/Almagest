@@ -2,13 +2,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import ts from 'typescript';
 import { parse, verbs, wordsOf } from '../../../../src/ui/verbs.mjs';
-import { examples, judged } from '../../../../tools/cli/inspect/every-verb.mjs';
+import { EXAMPLE_SKIPS, examples, extraExamples, judged, proveViews, runExtraExample } from '../../../../tools/cli/inspect/every-verb.mjs';
 import { effects } from '../../../../tools/cli/inspect/verb-effects.mjs';
 import { builtEffects } from '../../../../tools/cli/inspect/built-effects.mjs';
 import { landEffects } from '../../../../tools/cli/inspect/land-effects.mjs';
 import { skyEffects } from '../../../../tools/cli/inspect/sky-effects.mjs';
 import { verbVisit } from '../../../../tools/cli/inspect/verb-visit.mjs';
 import { mcp } from '../../../../tools/cli/mcp.mjs';
+import { pngBytes } from '../../../../tools/cli/png.mjs';
 import { NONE } from '../../../../src/universe/common';
 import { HOME } from '../../../../src/universe/address/home';
 import { keyOf } from '../../../../src/universe/rows';
@@ -262,4 +263,152 @@ it('reads a bare page picture through MCP and refuses a file outside that visit'
     expect(read.ok && read.value.equals(picture)).toBe(true);
     expect((await visit.bytes('absent.png')).ok).toBe(false);
   } finally { await server.close(); }
+});
+
+it('proves each advertised view by running it and catches inert views and view faults', async () => {
+  let current = 'none';
+  let hasGround = false;
+  const advertised = [
+    { id: 'none', label: 'None' },
+    { id: 'reef/cover', label: 'Reef cover' },
+    { id: 'reef/depth', label: 'Planted inert reef view' },
+    { id: 'clear/order', label: 'Faulting view' },
+    { id: 'gpu-memory/owners', label: 'Chip owners' },
+    { id: 'light-picture/plain', label: 'Plain picture' },
+  ];
+  const server = mcp({ launch: async () => ({
+    info: { page: 'bare' }, close() {},
+    run({ name, args }) {
+      if (name === 'views') return advertised;
+      if (name === 'view') {
+        const next = args[0];
+        if (next === 'reef/cover' && !hasGround) throw Object.assign(Error('reef/cover needs ground in view first'), { status: 2 });
+        const before = current;
+        current = next;
+        return {
+          before,
+          after: next,
+          changed: before !== next,
+          ...next === 'gpu-memory/owners' && { reading: [{ id: next, label: 'Chip owners', panel: { rows: [{ label: 'flat', value: 1, unit: 'bytes' }] } }] },
+        };
+      }
+      if (name === 'frame') {
+        const marks = current === 'reef/cover' ? 4 : 0;
+        const letters = current === 'reef/cover' ? 20 : 0;
+        return {
+          numbers: { patches: 1 },
+          host: { marks, lines: 0, triangles: 3, letters },
+          chosen: hasGround ? { ground: 2 } : { galaxies: 1 },
+          errors: current === 'clear/order' ? ['Clear order view is not in yet.'] : [],
+        };
+      }
+      if (name === 'status') {
+        const mode = current === 'none' || current === 'light-picture/plain' ? 'light' : null;
+        return { light: { mode, active: mode !== null }, faults: current === 'clear/order' ? ['Clear order view is not in yet.'] : [] };
+      }
+      return {};
+    },
+  }) });
+  const visit = verbVisit(server);
+  try {
+    await visit.start();
+    await visit.call('open', { on: 'twin' });
+    const firstPass = await proveViews(visit, { on: 'twin' });
+    const byId = new Map(firstPass.map(row => [row.view, row]));
+    expect(byId.get('none')?.holds).toBe(true);
+    expect(byId.get('gpu-memory/owners')?.holds).toBe(true);
+    expect(byId.get('light-picture/plain')?.holds).toBe(true);
+    expect(byId.get('reef/depth')?.holds).toBeNull();
+    expect(byId.get('reef/depth')?.effect).toMatch(/--on soft/);
+    expect(byId.get('clear/order')?.holds).toBe(false);
+    expect(byId.get('clear/order')?.effect).toMatch(/not in yet/i);
+    expect(byId.get('reef/cover')?.holds).toBe(false);
+    expect(byId.get('reef/cover')?.deferred).toBe(true);
+
+    hasGround = true;
+    const retry = await proveViews(visit, { on: 'twin' }, ['reef/cover']);
+    expect(retry).toHaveLength(1);
+    expect(retry[0]?.holds).toBe(true);
+    expect(current).toBe('none');
+  } finally { await server.close(); }
+});
+
+it('runs or explicitly explains every advertised bareExample and photographExample', async () => {
+  const primary = new Map(examples('twin').map(words => [words[0], words.join(' ')]));
+  const extras = extraExamples('twin');
+  const extraByKey = new Map(extras.map(entry => [`${entry.verb}:${entry.kind}`, entry]));
+  const validKeys = new Set();
+  for (const card of verbs) {
+    const pairs = [
+      ['bareExample', card.bareExample],
+      ...card.example !== card.bareExample ? [['photographExample', card.example]] : [],
+    ];
+    for (const [kind, text] of pairs) {
+      if (!text) continue;
+      const key = `${card.name}:${kind}`;
+      validKeys.add(key);
+      const ranPrimary = primary.get(card.name) === wordsOf(text).join(' ');
+      const extra = extraByKey.get(key);
+      const skipped = EXAMPLE_SKIPS[key];
+      expect(ranPrimary || !!extra || (typeof skipped === 'string' && skipped.trim().length > 0), `unaccounted example ${key}: ${text}`).toBe(true);
+      if (extra) expect(() => parse(extra.words), key).not.toThrow();
+    }
+  }
+  for (const key of Object.keys(EXAMPLE_SKIPS)) {
+    expect(validKeys.has(key), `stale EXAMPLE_SKIPS entry ${key}`).toBe(true);
+  }
+
+  const server = mcp({ launch: async () => ({
+    info: { page: 'bare' }, close() {},
+    run({ name, args }) {
+      if (name === 'view' && args[0] === 'field' && args[1] === 'planet.height') {
+        throw Object.assign(Error('No field planet.height'), { status: 2 });
+      }
+      if (name === 'sound' && args[0] === 'hear') return { sampleRateHz: 48000, peakDb: -6 };
+      return { ok: true };
+    },
+  }) });
+  const visit = verbVisit(server);
+  try {
+    await visit.start();
+    await visit.call('open', { on: 'twin' });
+    const viewPhoto = extraByKey.get('view:photographExample');
+    expect(viewPhoto).toBeDefined();
+    const failedView = await runExtraExample(visit, viewPhoto, { on: 'twin' });
+    expect(failedView.holds).toBe(false);
+    expect(failedView.effect).toMatch(/planet\.height/);
+
+    const soundPhoto = extraByKey.get('sound:photographExample');
+    expect(soundPhoto).toBeDefined();
+    const passedSound = await runExtraExample(visit, soundPhoto, { on: 'twin' });
+    expect(passedSound.holds).toBe(true);
+  } finally { await server.close(); }
+});
+
+it('proves a view by a picture that changes more than it does by itself, or by its own reason', async () => {
+  const size = 40, pictures = new Map();
+  let current = 'none', taken = 0;
+  const level = { none: 40, patches: 40, gas: 90, noisy: 60, 'light-picture/plain': 40 };
+  const visit = {
+    unpack: async reply => reply,
+    async run(verb, [id] = []) {
+      if (verb === 'views') return { ok: true, data: Object.keys(level).map(view => ({ id: view })) };
+      if (verb !== 'view') return { ok: true, data: { chosen: {}, faults: [] } };
+      const before = current; current = id;
+      return { ok: true, data: { before, after: id } };
+    },
+    async call() {
+      const pixels = new Uint8Array(size * size * 3).fill(40), file = 'look ' + ++taken;
+      const changed = current === 'noisy' ? 1 : current === 'none' ? taken % 2 : size * size;
+      for (let i = 0; i < changed; i++) pixels[i * 3] = current === 'none' ? 80 : level[current];
+      pictures.set(file, pngBytes(size, size, pixels));
+      return { ok: true, data: { artifact: { file } } };
+    },
+    bytes: async file => ({ ok: true, value: pictures.get(file) }),
+  };
+  const rows = new Map((await proveViews(visit, { on: 'soft' })).map(row => [row.view, row]));
+  expect(rows.get('gas')).toMatchObject({ holds: true, effect: expect.stringContaining('100.00 %') });
+  expect(rows.get('patches').holds).toBe(false);
+  expect(rows.get('noisy').holds).toBe(false);
+  expect(rows.get('light-picture/plain')).toMatchObject({ holds: true, effect: expect.stringContaining('unchanged') });
 });

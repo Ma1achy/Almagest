@@ -4,6 +4,7 @@ import type { AgentVisit } from '../../session/agent-tools/visit';
 import { clearHistory, copyHistory, history } from './history.dev';
 import { check, read, set } from './more.dev';
 import { lateness } from './settled';
+import { statusOf } from './subjects/status.dev';
 
 function controls() {
   return Array.from(document.querySelectorAll('button,select,input')).map(node => {
@@ -20,7 +21,7 @@ export function agentVisit(session: BareSession, state: () => object, frame: () 
     return { ...state(), frame: frame(), late, settled: !late.length };
   };
   return {
-    state, history, copyHistory, clearHistory,
+    state, status: () => statusOf(session), history, copyHistory, clearHistory,
     page: () => ({ status: document.querySelector('output')?.textContent ?? '', controls: controls() }),
     read: path => read(session, root(), path),
     check: condition => check(root(), condition),

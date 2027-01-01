@@ -1,8 +1,7 @@
-import type { World, Visitor, Wish } from './visitor';
+import { upOf, type World, type Visitor, type Wish } from './visitor';
 import { len, type Vector3, cross, add, mul, dot, unit, clamp, flat, carry } from './geometry/vec';
 import { cos, sin } from '../../../core/math/det';
 
-export const upOf = (s: Visitor, eye = s.eye): Vector3 => s.plumb ?? unit(eye);
 export function plumbed(w: World, s: Visitor): void {
   const there = w.space.contents.relief.plumb?.(unit(s.eye));
   if (there) s.plumb = there.up;

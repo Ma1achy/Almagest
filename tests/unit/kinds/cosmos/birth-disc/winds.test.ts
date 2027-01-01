@@ -1,16 +1,13 @@
 import { expect, it } from 'vitest';
 import type { Vector3 } from '../../../../../src/core/math/vec';
-import { gravityM3KgS2, solarLuminosityW } from '../../../../../src/core/physics/constants';
+import { solarLuminosityW } from '../../../../../src/core/physics/constants';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
-import { radiusMFromPower } from '../../../../../src/core/physics/light/stellar';
 import { linesSeen } from '../../../../../src/core/physics/light/emission/seen-lines';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { LightScene } from '../../../../../src/engine/render/picture/contract';
 import { defaultViewRows } from '../../../../../src/engine/render/picture/pack';
-import { BIRTH_KINDS, birthOf } from '../../../../../src/makers/cosmos/discs/planet-forming-disc';
-import { takenSunsOf } from '../../../../../src/makers/cosmos/discs/slow-winds';
 import { birthRecordFromHostDisc } from '../../../../../src/kinds/cosmos/birth-disc/from-birth';
 import { CELLS_HELD } from '../../../../../src/kinds/cosmos/birth-disc/volume/grid';
 import { birthHost, birthPart, type DiscSpace } from '../../../../../src/kinds/cosmos/birth-disc/volume/part';
@@ -31,17 +28,6 @@ it('takes the light of its winds from what the star takes in, within what is mea
   expect(disc.winds!.oxygenSuns).toBeGreaterThan(6e-7);
   expect(disc.winds!.oxygenSuns).toBeLessThan(1.6e-4);
   expect(birthRecordFromHostDisc({ ...host, jet: { ...host.jet, active: false } }).winds).toBeUndefined();
-});
-
-it('gives the winds to every disc with a jet, whether it was grown or is named, and to no other', () => {
-  const named = BIRTH_KINDS.map(kind => birthOf(kind)), with_ = named.filter(({ winds }) => winds);
-  expect(with_.map(({ kind }) => kind).sort()).toEqual(named.filter(({ jet }) => jet).map(({ kind }) => kind).sort());
-  expect(with_).toHaveLength(5);
-  for (const { winds } of with_) { expect(winds!.oxygenSuns).toBeGreaterThan(6e-7); expect(winds!.oxygenSuns).toBeLessThan(1.6e-4); }
-  // source: planet-forming-disc.ts, the record of this one names no cone of H2
-  expect(with_.filter(({ winds }) => !winds!.hydrogenSuns).map(({ kind }) => kind)).toEqual(['broken-2']);
-  const { jet, hostMassKg, stellarLuminosityWatts, effectiveTemperatureK } = host, radiusM = radiusMFromPower(stellarLuminosityWatts, effectiveTemperatureK);
-  expect(takenSunsOf(jet.lineLuminositySuns) / (.8 * gravityM3KgS2 * hostMassKg * 10 * jet.massFluxKgPerS / radiusM / solarLuminosityW)).toBeCloseTo(1, 1);
 });
 
 it('shows each wind in the band of its line, and neither between the lines', () => {

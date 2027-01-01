@@ -1,7 +1,6 @@
 // #import ./bins.wgsl
 // #import ../../volume/light/packed.wgsl
 // #import ./light-reading.wgsl
-// #import ../../../../core/math/numbers.wgsl
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> u_ae: AutoExposureUniform;
@@ -134,7 +133,7 @@ fn display_levels() {
     }
   } else if (u_ae.look.y > 0.) { aim[6] = max(white,STARLIGHT); }
   if (u_ae.cfg0.x < 1.5 && u_ae.cfg1.y > 0.) { aim[6] = middle_light(total)/u_ae.cfg1.z; }
-  if (wide && u_ae.daylight.z > 0.) { aim[6] = no_brighter(aim[6],u_ae.daylight.z,sunlit(real_brightest(0.).light)); }
+  if (wide && u_ae.daylight.z > 0.) { aim[6] = no_brighter(aim[6],u_ae.daylight.z,sunlit(real_brightest().light)); }
   if (u_ae.look.y > 0.) {
     // source: ESTIMATE, the log mean of a disc of stars under its white, before its light has come
     let mean = max(lit_log_mean(total,aim[5],white-aim[5]),select(0.,.1,held));
@@ -143,11 +142,11 @@ fn display_levels() {
 }
 
 // source: picture/expose.wgsl meterSolve, what stands at middle grey where no look is asked for
-const HALF_LIT = .5;
+const MIDDLE = .5;
 const TOP = .995;
 fn middle_light(total: f32) -> f32 {
   let dark = f32(sh_counts[64u]);
-  let of_lit = vec2f(dark)+vec2f(HALF_LIT,TOP)*(total-dark);
+  let of_lit = vec2f(dark)+vec2f(MIDDLE,TOP)*(total-dark);
   return exp2(max(level_percentile(of_lit.x/total,total),level_percentile(of_lit.y/total,total)-u_ae.cfg1.y));
 }
 
@@ -183,8 +182,6 @@ const SHINES_SPAN = .6;
 // source: OURS, what is brighter than a white thing counts as no brighter than 1.2 of it while it is small
 const WHITE_THING = .25;
 const WHITE_SPAN = .15;
-// source: the natural logarithm of two
-const LN_TWO = .6931472;
 fn white_there() -> f32 { return select(.5*(LAMP_FROM+LAMP_WHOLE)-log2(CD_PER_NMGY),log2(max(u_ae.turned.x,1e-30)),u_ae.turned.x > 0.); }
 fn shining(light: f32) -> f32 {
   let over = clamp((light-white_there()-SHINES)/SHINES_SPAN,-1.,1.);
@@ -192,11 +189,11 @@ fn shining(light: f32) -> f32 {
 }
 fn as_surface(light: f32) -> f32 {
   let over = clamp((light-white_there()-WHITE_THING)/WHITE_SPAN,-30.,60.);
-  return light-WHITE_SPAN*softplus(over*LN_TWO)/LN_TWO;
+  return light-WHITE_SPAN*log2(1.+exp2(over));
 }
 // source: Bonato & Gilchrist (1999), Percept. Psychophys. 61, 786, the light at which a patch seems to shine rises with its size. ESTIMATE, half of what is lit in the view leads the exposure whole, and a flame, a lamp or the sun hardly at all
 const LEADS = .5;
-fn shining_cells(base: u32) -> vec2f {
+fn shining_leads(base: u32) -> f32 {
   let least = white_there()-DIM_STOPS;
   var lit = 0.;
   var shines = 0.;
@@ -204,25 +201,21 @@ fn shining_cells(base: u32) -> vec2f {
     let c = f32(sh_counts[base+i]);
     if (!(c > 0.)) { continue; }
     for (var k=0u; k<READINGS; k++) {
-      let light = stops_at(base,i,k);
+      let light = light_at(base,i,k);
       lit += c*smoothstep(-1.,0.,clamp(light-least,-1.,0.))/f32(READINGS);
       shines += c*shining(light)/f32(READINGS);
     }
   }
-  return vec2f(shines,lit);
+  return smoothstep(0.,LEADS,min(LEADS,shines/max(lit,1.)));
 }
 
-// source: ESTIMATE, of light that shines and leads, such as the sky round a sun on the horizon, a photograph lets the brightest tenth burn into its shoulder
-const BURNS = .1;
-
 struct Brightest { base: u32, light: f32, cells: f32, surface: f32 }
-fn lit_base() -> u32 { return select(192u,64u,sh_counts[255] > 0u || !(u_ae.world.x > 0.)); }
-fn real_brightest(least: f32) -> Brightest {
-  let base = lit_base();
+fn real_brightest() -> Brightest {
+  let base = select(192u,64u,sh_counts[255] > 0u || !(u_ae.world.x > 0.));
   var all = 0.;
   var lit = 0.;
   for (var i=0u; i<64u; i++) { let c = f32(sh_counts[base+i]); all += c; if (i > 0u) { lit += c; } }
-  let part = max(max(1.,least),min(REAL_PART*all,.25*lit));
+  let part = max(1.,min(REAL_PART*all,.25*lit));
   var above = 0.;
   var sum = 0.;
   var surface = 0.;
@@ -253,11 +246,10 @@ fn no_brighter(light: f32, least: f32, sun: f32) -> f32 {
 // source: OURS, only a look that shows the card at white takes snow there: one that opens a stop or more beyond the card keeps the light of its old picture
 const WHITE_CARD = .42;
 fn careful_light() -> vec2f {
-  let cells = shining_cells(lit_base());
-  let leads = smoothstep(0.,LEADS,min(LEADS,cells.x/max(cells.y,1.)));
-  let found = real_brightest(0.);
+  let found = real_brightest();
+  let leads = shining_leads(found.base);
   let small = careful_of(found.base,found.surface,found.cells,true);
-  let whole = careful_of(found.base,real_brightest(BURNS*cells.x).light,found.cells,false);
+  let whole = careful_of(found.base,found.light,found.cells,false);
   return exp2(mix(log2(small),log2(whole),leads));
 }
 // source: OURS, over one stop, so that nothing leaves the body at a blow
@@ -269,7 +261,7 @@ fn careful_of(base: u32, top: f32, all: f32, surfaces: bool) -> vec2f {
     let c = f32(sh_counts[base+i])/f32(READINGS);
     if (!(c > 0.)) { continue; }
     for (var k=0u; k<READINGS; k++) {
-      let light = stops_at(base,i,k);
+      let light = light_at(base,i,k);
       let l = select(light,as_surface(light),surfaces);
       let part = of_body(l,top)*c;
       logs += part*l;
@@ -294,7 +286,7 @@ fn careful_of(base: u32, top: f32, all: f32, surfaces: bool) -> vec2f {
     let c = f32(sh_counts[base+i])/f32(READINGS);
     if (!(c > 0.)) { continue; }
     for (var k=0u; k<READINGS; k++) {
-      let l = stops_at(base,i,k);
+      let l = light_at(base,i,k);
       if (l <= top-DIM_STOPS) { continue; }
       let part = (1.-of_body(l,top))*c;
       dim += part*l;
@@ -308,7 +300,7 @@ fn careful_of(base: u32, top: f32, all: f32, surfaces: bool) -> vec2f {
 
 // source: OURS, what a bin holds is read at eight places of its spread, so that no law of the light depends on which lights fell into one bin
 const READINGS = 8u;
-fn stops_at(base: u32, i: u32, k: u32) -> f32 {
+fn light_at(base: u32, i: u32, k: u32) -> f32 {
   let rank = (f32(k)+.5)/f32(READINGS);
   let count = f32(sh_counts[base+i]);
   if (base == 64u) { return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+place_in(LEVEL_SUMS+i,LEVEL_SQUARES+i,count,rank))*level_width(); }
@@ -324,7 +316,7 @@ fn world_light() -> vec2f {
   var light = light_sent_back();
   if (u_ae.daylight.y > 0. && (u32(u_ae.world.w)&(4u|OWN_NIGHT)) == 0u) {
     let asked = light.y;
-    light.y = no_brighter(asked,u_ae.daylight.y/u_ae.daylight.w,sunlit(real_brightest(0.).light));
+    light.y = no_brighter(asked,u_ae.daylight.y/u_ae.daylight.w,sunlit(real_brightest().light));
     aim_held = max(1.,aim_held*asked/light.y);
   }
   return light;

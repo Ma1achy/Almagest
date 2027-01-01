@@ -15,12 +15,26 @@ const notFinite = (v: unknown, path: string): string[] => typeof v === 'string' 
   Array.isArray(v) ? v.flatMap((x, i) => notFinite(x, path + '[' + i + ']')) :
     typeof v === 'object' && v ? Object.entries(v).flatMap(([k, x]) => notFinite(x, path ? path + '.' + k : k)) : [];
 
-export function readRows(words: Uint32Array, type: string, stride: number, first: number, end: number, count: number, spaces: number) {
-  const layout = layoutOf(type, [code]);
-  const bytes = words.slice(first * stride, end * stride).buffer;
-  return (decodeRows(bytes, layout).rows as Row[]).map((value, i) => {
-    const marks = [...notFinite(value, ''), ...RANGES[type]?.(value, spaces).filter(Boolean) as string[] ?? [], ...first + i >= count ? ['past the count'] : []];
-    return { row: first + i, ...value, ...marks.length && { marks } };
+export function rowBytesOf(type: string) {
+  return layoutOf(type, [code]).size;
+}
+
+export function readRows(words: Uint32Array, type: string, stride: number, first: number, end: number, count: number, spaces: number, asType?: string) {
+  const decodeAs = asType ?? type;
+  const layout = layoutOf(decodeAs, [code]);
+  const rowBytes = layout.size;
+  const bytes = asType
+    ? new Uint8Array(words.buffer, words.byteOffset + first * rowBytes, (end - first) * rowBytes).slice().buffer
+    : words.slice(first * stride, end * stride).buffer;
+  const totalRows = asType ? Math.floor((count * stride * 4) / rowBytes) : count;
+  return (decodeRows(bytes, layout).rows as unknown[]).map((value, i) => {
+    const marks = [
+      ...notFinite(value, ''),
+      ...(!asType && typeof value === 'object' && value ? RANGES[type]?.(value as Row, spaces).filter(Boolean) as string[] ?? [] : []),
+      ...first + i >= totalRows ? ['past the count'] : [],
+    ];
+    const fields = typeof value === 'object' && value !== null ? value as Row : { value };
+    return { row: first + i, ...fields, ...marks.length && { marks } };
   });
 }
 

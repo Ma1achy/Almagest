@@ -90,7 +90,6 @@ export async function pageVerb(name: string, ask: PageAsk): Answer {
     case 'without': return tools.without(args);
     case 'debug': return tools.debug(first);
     case 'go': return tools.travel(args, within, !flags.arrive, flags);
-    case 'goto': return tools.travel(args, within);
     case 'look': {
       if (session.held && (first || flags.view)) return unusable('A frame is held. Use look alone for its picture, or run first');
       if (first) {

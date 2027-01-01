@@ -250,7 +250,7 @@ export function speciesShares(id: string): { wood: number; extra: number } {
   if (!had) known.set(S, had = meanShares(shootsOf(S), FINEST));
   return had;
 }
-// source: tree/draw.wgsl, tree_stood reads the two shares of leaves that stand for twigs and tips left out of a coarser form
+// source: tree/draw.wgsl, tree_pose reads the two shares of leaves that stand for twigs and tips left out of a coarser form
 function withShares(made: Made, k: FormKey, level?: number): Made {
   const full = sharesOf(k, FINEST), own = level === undefined ? { wood: 0, extra: 0 } : sharesOf(k, level), leaf = Math.max(1e-6, 1 - own.wood - own.extra);
   made.words[SHARES_AT] = packHalf2(Math.max(0, full.wood - own.wood) / leaf, Math.max(0, full.extra - own.extra) / leaf);

@@ -102,7 +102,7 @@ fn mistAlong(ray: vec3f, farM: f32, grain: f32) -> MistSeen {
     }
     if (loss <= 0.0) { continue; }
     let stopped = seen.left * (1.0 - exp(-loss * (b - a)));
-    let open = shadeShare(mistView.frame, atM, shadeView.lights[0].at.xyz, 0u, true);
+    let open = shadeShare(mistView.frame, atM, shadeView.lights[0].at.xyz, 0u);
     seen.light += stopped / loss * (beam * open * fromSun + fromSky);
     seen.left -= stopped;
   }

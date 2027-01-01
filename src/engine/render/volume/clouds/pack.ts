@@ -87,7 +87,7 @@ export interface CloudSurfInput {
 // source: puffs.wgsl puff_read: where the chord of a trail starts, its way, the length of its bins, then the words of its bins and births
 export interface CloudPuffInput {
   readonly start: Vector3; readonly along: Vector3; readonly binKm: number; readonly bins: number;
-  readonly rowsAt: number; readonly cellKm: number; readonly albedo: readonly [number, number, number, number]; readonly fields: Float32Array;
+  readonly rowsAt: number; readonly cellKm: number; readonly fields: Float32Array;
 }
 
 export interface CloudSkyInput {
@@ -120,6 +120,7 @@ export interface CloudVolumeSceneOptions {
   readonly seaSurface?: boolean;
   readonly sunDisc?: boolean;
   readonly sphereGround?: boolean;
+  readonly slot?: number;
 }
 
 export interface CloudSkyBoundInput extends CloudVolumeSceneOptions {
@@ -377,14 +378,12 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     }
   };
   if (puffs) {
-    const base = voxSlot(0, voxList.length), { start, along, binKm, cellKm, albedo } = puffs;
+    const base = voxSlot(0, voxList.length), { start, along, binKm, cellKm } = puffs;
     v4(base, ...start, 0);
     v4(base + 1, ...along, binKm);
     u4(base + 2, 0, puffs.bins, 0, puffs.rowsAt, [4, 0, 0, 4]);
     v4(base + 3, cellKm, 0, input.topKm, 2);
-    v4(base + 4, ...albedo);
-    // source: puffs.wgsl LUMP_KM, its largest form
-    wisps(base, 0.1 / 3.4);
+    wisps(base, cellKm);
   }
   for (let i = 0; i < voxList.length; i++) {
     const v = voxList[i]!;
@@ -541,6 +540,7 @@ export function packSkyVolumeBound(input: CloudSkyBoundInput): VolumeBoundRecord
     airData: input.airData,
     flags,
     maxSteps: input.maxSteps ?? 4000,
+    slot: input.slot,
     extras: [packed.config, packed.pages, packed.billows, packed.voxWords, packed.fields],
     offsets: packed.offsets,
   };

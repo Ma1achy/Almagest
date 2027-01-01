@@ -4,7 +4,7 @@ import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
-import { isSmallBody, AU, massOf, SUN_KG, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
+import { AU, massOf, SUN_KG, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../../../src/core/physics/orbits/period';
 import { boltzmannJK } from '../../../../../src/core/physics/constants';
 import { carbonMonoxideIce, sublimation } from '../../../../../src/core/physics/matter/sublimation';
@@ -15,7 +15,7 @@ import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WID
 import { cometNow, cometStateOf } from '../../../../../src/makers/cosmos/small-bodies/comet-now';
 import { formOf, waysRound } from '../../../../../src/makers/cosmos/small-bodies/form';
 import { movingBody, roundHost } from '../../../../../src/makers/cosmos/small-bodies/moving';
-import { beltMember, beltNear, beltSummary, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../../../src/makers/cosmos/small-bodies/population';
+import { beltMember, beltNear, beltSummary, isSmallBody, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../../../src/makers/cosmos/small-bodies/population';
 import { STUFF } from '../../../../../src/makers/cosmos/small-bodies/substance';
 import { fieldAnswer } from '../../../../../src/search/fields';
 import { FieldSource } from '../../../../../src/search/field/site';

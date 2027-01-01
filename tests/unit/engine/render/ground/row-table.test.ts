@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import type { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
-import { PAGES_SHARE, ROWS_A_FRAME_BYTES, RowRoom } from '../../../../../src/engine/render/debug-picture/rows/places';
+import { ROWS_A_FRAME_BYTES, RowRoom } from '../../../../../src/engine/render/debug-picture/rows/places';
 import { RowsAhead } from '../../../../../src/engine/render/debug-picture/rows/ahead.gpu';
 import { RowTable } from '../../../../../src/engine/render/debug-picture/rows/upload.gpu';
 import { SentBytes } from '../../../../../src/engine/render/memory/sent.gpu';
@@ -228,7 +228,7 @@ it('sends more in a frame while frames have time to spare, and never less than t
   expect(wholeMB(sentMB => 1 + .5 * sentMB).at).toBe(12);
   const between = wholeMB(sentMB => 4 + 1.5 * sentMB);
   expect(between.at).toBeGreaterThan(least);
-  expect(PAGES_SHARE * between.most * 1.5 + 4).toBeLessThan(1000 / 60);
+  expect(.64 * between.most * 1.5 + 4).toBeLessThan(1000 / 60);
   const idle = new RowRoom().next();
   expect(idle.next(1).next(1).wholeBytes).toBe(ROWS_A_FRAME_BYTES);
 });
@@ -295,6 +295,6 @@ it('counts what all others send into the same bound, and keeps half of the named
   expect([sent.total - sent.rows, sent.others(), sent.others()]).toEqual([4096, 4096, 0]);
   expect(SentBytes.on(device.queue)).toBe(sent);
   const mb = 2 ** 20;
-  expect(new RowRoom().next(undefined, mb).leftBytes).toBeCloseTo(PAGES_SHARE * 2 * mb);
-  expect(new RowRoom().next(undefined, 50 * mb).leftBytes).toBeCloseTo(PAGES_SHARE * 1.5 * mb);
+  expect(new RowRoom().next(undefined, mb).leftBytes).toBeCloseTo(.64 * 2 * mb);
+  expect(new RowRoom().next(undefined, 50 * mb).leftBytes).toBeCloseTo(.64 * 1.5 * mb);
 });

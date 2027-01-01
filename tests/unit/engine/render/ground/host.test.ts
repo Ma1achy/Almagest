@@ -245,7 +245,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
     let fired = 0;
     let notify: ((moved: readonly string[]) => void) | undefined;
     const changesFace = {
-      of: async () => succeeded({ state: 'as made', version: 1, records: [], value: () => undefined, tile: () => undefined }),
+      of: async () => succeeded({ version: 1, records: [], value: () => undefined, tile: () => undefined }),
       moved: (hear: (moved: readonly string[]) => void) => { notify = hear; return () => { notify = undefined; }; },
     };
     const sub = await watchGroundChanges(mockFaces({ changes: changesFace }), asked.address, () => { fired++; });
@@ -377,7 +377,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
         of: async () => succeeded({
           radiusM: 6371000,
           land: { seed: 42, gravity: 9.81, oldestGyr: 4 },
-          at: () => succeeded({ reliefM: 120, figureRiseM: 0, normal: [0, 0, 1], rockId: 'granite', looseM: 0.2 }),
+          at: () => succeeded({ heightM: 120, normal: [0, 0, 1], rockId: 'granite', looseM: 0.2 }),
         }),
       };
       const mineralsFace = {

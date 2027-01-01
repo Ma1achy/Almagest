@@ -155,7 +155,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     owners.add(tileKey(batch.address, page.tile));
     coming += Number(reliefPlaces.keep(page.relief) === undefined);
   }
-  if (groups.size) reliefPlaces.release(owners, coming);
+  reliefPlaces.release(owners, coming);
   const runs = soilRuns.lay(new Map(Array.from(groups, ([key, { blocks }]) => [key, blocks.length])));
   if (!groups.size) { soilSlots.clear(); soilTiles.clear(); return; }
   const previous = new Map(soilSlots);
