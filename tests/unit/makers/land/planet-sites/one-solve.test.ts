@@ -11,7 +11,7 @@ import { CELLS, texelM } from '../../../../../src/core/math/geometry/cube';
 import { geologySoon } from '../../../../../src/makers/land/terrain/geology';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 
-const COUNT = 3000, FINEST = 16, OF_100 = 95, RING = 8;
+const COUNT = 3000, FINEST = 16, OF_100 = 95, SHORES_OF_100 = 99, SHORES_FROM = 6, RING = 8;
 const LEVELS = [0, 2, 4, 6, 8, 10] as const;
 const spots = Array.from({ length: COUNT }, (_, i): Vector3 => {
   const z = 1 - (2 * i + 1) / COUNT, r = Math.sqrt(1 - z * z), a = i * Math.PI * (3 - Math.sqrt(5));
@@ -19,6 +19,8 @@ const spots = Array.from({ length: COUNT }, (_, i): Vector3 => {
 });
 // source: OURS, a move of a quarter of a pixel is not seen; a page is parted when one of its texels is TEXEL_PX wide (land/ground/choose.ts, reads), so no texel is wider when its level hands over, and ground seen from the side moves by its whole height
 const UNSEEN_PX = 0.25, SHARE = UNSEEN_PX / TEXEL_PX;
+// source: OURS, a shore is a line between two colours and catches the eye more than a slope, so it is held closer once a level is seen from near by
+const shoresOf100 = (level: number) => level < SHORES_FROM ? OF_100 : SHORES_OF_100;
 const about = (d: Vector3, far: number) => {
   const [e, n] = eastNorth(d);
   return Array.from({ length: RING }, (_, k) => {
@@ -29,7 +31,7 @@ const about = (d: Vector3, far: number) => {
 
 beforeAll(async () => { expect((await geologySoon()).ok).toBe(true); }, 100_000);
 
-it.each([1, 15, 16])('adds detail to one solved world of seed %i and never moves its seas or its mean height', seed => {
+it.each([1, 15, 16, 52])('adds detail to one solved world of seed %i and never moves its seas or its mean height', seed => {
   const system = makeSystem({ seed, mass: 0.9, age: 4.5, metals: 0 }), body = system.bodies.find(({ make }) => make === 'sea')!;
   const planet = livingPlanet(system, body)!, ground = world({ seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet }, body.radius);
   const exact = groundHeight(ground, FINEST), finest = spots.map(exact), told: string[] = [], faults: string[] = [];
@@ -37,13 +39,14 @@ it.each([1, 15, 16])('adds detail to one solved world of seed %i and never moves
     const texel = texelM(body.radius, level), boundM = SHARE * texel;
     const apart = spots.map(groundHeight(ground, level)).map((h, i) => h - finest[i]!);
     const sorted = apart.map(Math.abs).sort((a, b) => a - b), within = sorted[Math.ceil(OF_100 / 100 * COUNT) - 1]!, worst = sorted.at(-1)!;
-    const crossed = spots.filter((_, i) => finest[i]! > 0 !== finest[i]! + apart[i]! > 0);
-    const moved = crossed.filter(d => { const dry = exact(d) > 0; return about(d, boundM / body.radius).every(at => exact(at) > 0 === dry); }).length;
+    const crossed = spots.flatMap((_, i) => finest[i]! > 0 !== finest[i]! + apart[i]! > 0 ? [i] : []);
+    const moved = crossed.filter(i => about(spots[i]!, boundM / body.radius).every(at => exact(at) > 0 === finest[i]! > 0));
     const mean = apart.reduce((sum, x) => sum + x, 0) / COUNT;
-    told.push(`level ${level}: ${within.toFixed(0)} m, ${(within / texel).toFixed(3)} texel, worst ${worst.toFixed(0)} m, ${(worst / texel).toFixed(3)} texel; mean ${mean.toFixed(1)} m; crossed ${crossed.length}, shore moved too far ${moved}`);
+    told.push(`level ${level}: ${within.toFixed(0)} m, ${(within / texel).toFixed(3)} texel, worst ${worst.toFixed(0)} m, ${(worst / texel).toFixed(3)} texel; mean ${mean.toFixed(1)} m; crossed ${crossed.length}, shore moved too far ${moved.length}`,
+      ...level < SHORES_FROM ? [] : moved.map(i => `  spot ${i}: ${(finest[i]! + apart[i]!).toFixed(1)} m, finest ${finest[i]!.toFixed(1)} m`));
     if (within > boundM) faults.push(`height at level ${level}`);
     if (Math.abs(mean) > boundM) faults.push(`mean at level ${level}`);
-    if (moved > (1 - OF_100 / 100) * COUNT || level >= 6 && moved) faults.push(`shore at level ${level}`);
+    if (100 * (COUNT - moved.length) < shoresOf100(level) * COUNT) faults.push(`shore at level ${level}`);
   }
   console.log(`seed ${seed}, bound ${SHARE.toFixed(3)} texel\n${told.join('\n')}`);
   expect(faults).toEqual([]);

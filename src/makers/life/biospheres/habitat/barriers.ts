@@ -281,6 +281,39 @@ function graphFrom(dirs: Dir3[], elev: Float32Array, radiusM: number, gridN: num
   const cellStepKm = (Math.PI * 0.5 * radiusM) / gridN / 1000;
   const pairCache = new Map<number, BarrierCost>();
 
+  /** The lowest way over the side that two regions share, by the lesser of their numbers first. */
+  const passes = new Map<number, number>();
+  for (let c = 0; c < total; c++) for (let k = 0; k < 4; k++) {
+    const nxt = nb[c * 4 + k]!, from = regionOf[c]!, to = regionOf[nxt]!;
+    if (from >= to) continue;
+    const key = from * regionCount + to;
+    passes.set(key, Math.min(passes.get(key) ?? Infinity, Math.max(elev[c]!, elev[nxt]!)));
+  }
+  const MOST_STEPS = gridN * 4, stepsKept = new Map<number, Int16Array>();
+  /** Cells of sea between one region and every other, by the shortest way. */
+  function seaStepsFrom(from: number): Int16Array {
+    const had = stepsKept.get(from);
+    if (had) return had;
+    const steps = new Int16Array(regionCount).fill(MOST_STEPS), seen = new Uint8Array(total);
+    let level = [...regionCells[from]!];
+    for (let far = 0; far < MOST_STEPS && level.length; far++) {
+      const next: number[] = [];
+      for (let q = 0; q < level.length; q++) {
+        const cur = level[q]!;
+        if (seen[cur]) continue;
+        seen[cur] = 1;
+        for (let k = 0; k < 4; k++) {
+          const nxt = nb[cur * 4 + k]!, region = regionOf[nxt]!;
+          if (far < steps[region]!) steps[region] = far;
+          if (!seen[nxt]) (isSea(nxt) ? next : level).push(nxt);
+        }
+      }
+      level = next;
+    }
+    stepsKept.set(from, steps);
+    return steps;
+  }
+
   function barrierBetween(a: number, b: number): BarrierCost {
     const ra = regions[a];
     const rb = regions[b];
@@ -305,63 +338,16 @@ function graphFrom(dirs: Dir3[], elev: Float32Array, radiusM: number, gridN: num
     if (!ra.isSea && !rb.isSea) {
       if (sameLandmass) {
         seaKm = 0;
-        let saddleM = MOUNTAIN_BARRIER_M;
-        const cellsA = regionCells[lo]!;
-        let minEdgeM = Infinity;
-        for (const c of cellsA) {
-          for (let k = 0; k < 4; k++) {
-            const nxt = nb[c * 4 + k]!;
-            if (regionOf[nxt] === hi) {
-              minEdgeM = Math.min(minEdgeM, Math.max(elev[c]!, elev[nxt]!));
-            }
-          }
-        }
-        if (Number.isFinite(minEdgeM)) saddleM = Math.max(MOUNTAIN_BARRIER_M, minEdgeM);
-        maxMountainM = saddleM;
+        maxMountainM = Math.max(MOUNTAIN_BARRIER_M, passes.get(key) ?? MOUNTAIN_BARRIER_M);
       } else {
-        const dist = new Int16Array(total).fill(-1);
-        let head = 0;
-        let tail = 0;
-        for (const c of regionCells[lo]!) {
-          dist[c] = 0;
-          queue[tail++] = c;
-        }
-        let seaSteps = gridN * 4;
-        while (head < tail) {
-          const cur = queue[head++]!;
-          const d0 = dist[cur]!;
-          if (d0 >= seaSteps) continue;
-          for (let k = 0; k < 4; k++) {
-            const nxt = nb[cur * 4 + k]!;
-            if (regionOf[nxt] === hi) {
-              seaSteps = Math.min(seaSteps, d0);
-              continue;
-            }
-            const nextDist = d0 + (isSea(nxt) ? 1 : 0);
-            if (dist[nxt]! < 0 || nextDist < dist[nxt]!) {
-              dist[nxt] = nextDist;
-              queue[tail++] = nxt;
-            }
-          }
-        }
-        seaKm = Math.max(cellStepKm, seaSteps * cellStepKm);
+        seaKm = Math.max(cellStepKm, seaStepsFrom(lo)[hi]! * cellStepKm);
         maxMountainM = 0;
       }
     } else if (ra.isSea && rb.isSea) {
       seaKm = gcKm;
       maxMountainM = 1000;
     } else {
-      let adjacent = false;
-      for (const c of regionCells[lo]!) {
-        for (let k = 0; k < 4; k++) {
-          if (regionOf[nb[c * 4 + k]!] === hi) {
-            adjacent = true;
-            break;
-          }
-        }
-        if (adjacent) break;
-      }
-      seaKm = adjacent ? 0 : gcKm;
+      seaKm = passes.has(key) ? 0 : gcKm;
     }
 
     const res: BarrierCost = { sameRegion: false, sameLandmass, seaKm, maxMountainM, greatCircleKm: gcKm };

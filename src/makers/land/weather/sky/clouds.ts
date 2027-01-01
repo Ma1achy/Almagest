@@ -1,6 +1,7 @@
 import { stabilityN2 } from './scorer';
 import { extinctionPerKm } from '../../../../core/physics/light/dust/extinction';
 import { waveLayers } from './wave-ice';
+import { flashesPerKm2H } from './storms/lightning';
 import { flowingSky } from './flow';
 import {
   clamp01,
@@ -280,8 +281,7 @@ export function diagnoseSky(
     const qsBase = saturationMixingRatio(world, col.lift.baseTemperatureK, readProfile(col.heightsM, col.pressurePa, lclM));
     const stormRain = Math.min(180, 14 * stormIntensity * Math.log(1 + col.lift.capeJKg / 300) * clampValue((qsBase / 0.012) * (rho0 / 1.2), 0, 6));
     const hailIndex = smoothRange(18, 34, updraughtMS) * smoothRange(5200 * depthScale, 2800 * depthScale, col.lift.freezingLevelM);
-    // source: Price & Rind (1992) fifth-power convective cloud-top lightning scaling; whole-weather kinds.rs
-    const flashRatePerKm2H = 2.0 * stormIntensity * (updraughtMS / 20) ** 2 * anvilShare;
+    const flashRatePerKm2H = anvilShare * flashesPerKm2H(world, stormIntensity, stormRain, climate.inlandShare, col.tropicalWetness);
     const partialStorm: Omit<StormCloud, 'kindName'> = {
       intensity: stormIntensity,
       baseM: lclM,
