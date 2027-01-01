@@ -30,7 +30,7 @@ import type { GpuContext } from '../gpu/context.gpu';
 import { LightPlace, snapshotCamera } from '../picture/reproject';
 import { pictureExact, pictureInstrument, pictureMode } from '../picture/mode';
 import { lightStillComing } from './light-readiness';
-import { bodiesInSight } from '../level/bodies-in-sight';
+import { bodiesOnTheWay } from '../level/bodies-in-sight';
 import type { FrameTelemetry } from './telemetry';
 import { StructureJoin, type StructurePiece } from './structure-pieces';
 
@@ -51,7 +51,7 @@ export interface Visit {
 const LIGHT_NUMBERS = ['lightPixels', 'raySamples', 'lightEntries', 'lightEntriesLost', 'lightPointsLost', 'maxRaySamples', 'referenceWm2Sr', 'lightTiles', 'lightPasses',
   'lightBinDispatches', 'lightComposeDispatches', 'lightMaxPtSlots', 'lightStride', 'lightExact', 'lightSettled', 'lightRounds', 'lightRestarts', 'lightRenewals',
   'lightRaysThrown', 'lightThrownMs', 'lightRaysUnsound', 'lightRaysCut', 'lightRaysFull', 'lightLooks', 'lightLooksOwed', 'lightSweepsSent', 'lightRaysSent',
-  'lightRayMs', 'lightFramesWaited', 'lightBatchRays', 'lightLongestMs', 'lightEveryPixelMs', 'lightEveryPixelRayMs', 'lightSettledMs', 'lightPageMs', 'lightGatherMs',
+  'lightRayMs', 'lightByWall', 'lightFramesWaited', 'lightBatchRays', 'lightLongestMs', 'lightEveryPixelMs', 'lightEveryPixelRayMs', 'lightSettledMs', 'lightPageMs', 'lightGatherMs',
   'lightPackMs', 'lightUploadMs', 'lightMatterUploadedBytes', 'lightPrimitiveCount', 'lightRestartsByEye', 'lightRestartsByProgram', 'lightRestartsByMatter',
   'lightRestartsByGround', 'lightRestartsByChoice', 'lightRestartsByRest', 'lightRestartsStood', 'lightStoodMs', 'lightStoodRayMs', 'lightStoodFrames', 'lightStoodFreeMs', 'lightEyeStep',
   'lightCoverMs', 'lightShownMixed', 'lightOpenRays', 'lightOpenSteps', 'lightSolidRays', 'lightSolidSteps', 'lightStepsBehind'] as const;
@@ -63,7 +63,7 @@ export class BareRenderer {
     visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
     lightPixels: 0, lightEntries: 0, lightEntriesLost: 0, lightPointsLost: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
-    lightStride: 1, lightCoverMs: 0, lightShownMixed: 0, groundUnshaded: 0, groundUnshadedX: 0, groundUnshadedY: 0, groundUnshadedBehind: 0, lightOpenRays: 0, lightOpenSteps: 0, lightSolidRays: 0, lightSolidSteps: 0, lightStepsBehind: 0, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightRestartsByEye: 0, lightRestartsByProgram: 0, lightRestartsByMatter: 0, lightRestartsByGround: 0, lightRestartsByChoice: 0, lightRestartsByRest: 0, lightRestartsStood: 0, lightStoodMs: 0, lightStoodRayMs: 0, lightStoodFrames: 0, lightStoodFreeMs: 0, lightEyeStep: 0, waterTriangles: 0, lightWaterTriangles: 0, lightLooks: 0, lightLooksOwed: 0, lightRenewals: 0, lightRaysThrown: 0, lightThrownMs: 0, lightRaysUnsound: 0, lightRaysCut: 0, lightRaysFull: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
+    lightStride: 1, lightCoverMs: 0, lightShownMixed: 0, groundUnshaded: 0, groundUnshadedX: 0, groundUnshadedY: 0, groundUnshadedBehind: 0, lightOpenRays: 0, lightOpenSteps: 0, lightSolidRays: 0, lightSolidSteps: 0, lightStepsBehind: 0, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightRestartsByEye: 0, lightRestartsByProgram: 0, lightRestartsByMatter: 0, lightRestartsByGround: 0, lightRestartsByChoice: 0, lightRestartsByRest: 0, lightRestartsStood: 0, lightStoodMs: 0, lightStoodRayMs: 0, lightStoodFrames: 0, lightStoodFreeMs: 0, lightEyeStep: 0, waterTriangles: 0, lightWaterTriangles: 0, lightLooks: 0, lightLooksOwed: 0, lightRenewals: 0, lightRaysThrown: 0, lightThrownMs: 0, lightRaysUnsound: 0, lightRaysCut: 0, lightRaysFull: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightByWall: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0, firstLightMs: undefined as number | undefined };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseStarCount: 0, activeMarkCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -101,6 +101,7 @@ export class BareRenderer {
   private receivedMs = 0;
   private askedMs = 0;
   private nowS = 0;
+  private coming: ReturnType<typeof this.forecast.next> = [];
   private growsUntilS = 0;
   private pending = 0;
   private pendingBehind = 0;
@@ -335,6 +336,7 @@ export class BareRenderer {
       camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, systemRecords };
     const ahead = this.forecast.next(camera, frames, this.nowS, request.viewChanged, this.workMs, visit.forecast);
     if (this.forecast.search) request.search = this.forecast.search;
+    this.coming = ahead;
     if (ahead.length) request.ahead = ahead;
     if (picture || litMode) request.picture = true;
     if (debug.fields || picture || litMode) request.seed = visit.obs?.universeSeed;
@@ -419,7 +421,7 @@ export class BareRenderer {
   }
 
   draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force: boolean, start: number, reading?: FrameReading, whole = !this.numbers.late, behind = false) {
-    const drawn = showFrame(this.hosts, { scene, camera, frames, force, bodies: bodiesInSight(this.gpu.bodies, camera, frames), reading: reading ?? this.answer?.reading }, reading);
+    const drawn = showFrame(this.hosts, { scene, camera, frames, force, bodies: bodiesOnTheWay(this.gpu.bodies, [{ camera, frames }, ...this.coming]), reading: reading ?? this.answer?.reading }, reading);
     if (reading && !this.failed) this.numbers.error = reading.faults.join('\n');
     if (!drawn) return;
     this.rate(start);

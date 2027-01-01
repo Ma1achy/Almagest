@@ -1,12 +1,13 @@
+import { WITH_ROOM } from '../../memory/room';
+
 export interface FlatEdits {
   count: number;
   spans: Uint32Array<ArrayBuffer>;
   data: Uint32Array<ArrayBuffer>;
 }
 
-const WITH_ROOM = 1.25;
-// source: OURS, 64 KB; copying what lies between two changes costs less than one more write
-const JOINED_WORDS = 16_384;
+// source: OURS, 4 KB, less than a row of ground; copying what lies between two changes costs less than one more write
+const JOINED_WORDS = 1_024;
 
 export class FlatRows {
   words = new Uint32Array(0);
@@ -43,6 +44,11 @@ export class FlatRows {
   }
   get bytes() { return this.count * this.stride * 4; }
   clear() { this.count = 0; this.pass++; }
+  upTo(count: number) {
+    if (count <= this.count) return;
+    this.reserve(count);
+    this.count = count;
+  }
   next() {
     const at = this.count++ * this.stride;
     if (at >= this.words.length) this.reserve(this.count);
@@ -95,8 +101,8 @@ export class FlatRows {
     this.reserve(Math.max(count, Math.ceil(this.known / this.stride)));
     for (let i = 0, offset = 0; i < spans.length; i += 2) {
       const a = spans[i]!, b = spans[i + 1]!;
-      if (spans.length === 2) this.words.set(data, a);
-      else for (let k = a; k < b; k++) this.words[k] = data[offset++]!;
+      this.words.set(data.subarray(offset, offset + b - a), a);
+      offset += b - a;
       this.dirty(a, b);
     }
   }

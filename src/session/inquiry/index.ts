@@ -87,7 +87,7 @@ function waiting(selection: BareSelection, reading: FrameReading) {
 }
 function standing({ ground, around }: BareSelection) {
   return {
-    ground: { ready: ground?.patches ?? 0, coarse: (ground?.late ?? 0) - (ground?.unmade ?? 0), missing: (ground?.unmade ?? 0) + (ground?.waiting ?? 0), withoutDetail: ground?.sheets ?? 0 },
+    ground: { ready: ground?.patches ?? 0, coarse: (ground?.late ?? 0) - (ground?.unmade ?? 0), missing: (ground?.unmade ?? 0) + (ground?.waiting ?? 0), withoutDetail: ground?.sheets ?? 0, waitForRoom: ground?.roomWaits },
     galaxies: around.standing,
   };
 }

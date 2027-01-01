@@ -17,3 +17,9 @@ it('lets a busy chip, a picture long whole and an eye that has just come to stan
   expect(kind({ lightStoodMs: 2000, lightStoodRayMs: 10 })).toBe('fine');
   expect(kind({ lightStoodMs: 40_000, lightRayMs: 0 })).toBe('part-not-in-yet');
 });
+
+it('names our own part beside the passed time and refuses on the passed time alone', () => {
+  const answer = chipWaits({ ...clocks, lightStoodMs: 40_000, lightStoodRayMs: 8000, lightStoodFrames: 500, lightStoodFreeMs: 10_000 });
+  expect(answer.ok ? 'fine' : answer.error.kind).toBe('chip-idle');
+  expect(!answer.ok && 'say' in answer.error ? answer.error.say : '').toMatch(/Our own part: 8(\.0)? s of rays in 500 frames, which take 10(\.0)? s/);
+});

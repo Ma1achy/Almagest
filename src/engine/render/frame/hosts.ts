@@ -61,6 +61,8 @@ export interface Host<F> {
   // source: OURS, hits that belong to the table of light that stands are laid with every laying, whatever the newest scene has ready; a laying without them would wipe them out
   readonly hitsStand?: boolean;
   holdsHits?(frame: F): boolean;
+  // source: OURS, the commands of the last laying are thrown away: nothing of it reaches the chip
+  hitsAside?(): void;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   clouded?(): Clouded;
   expects?(body: Sphere): boolean;
@@ -85,9 +87,9 @@ export interface Host<F> {
   readonly chipMs: number | null;
 }
 
-export interface HitsLack { readonly part: HostName; readonly says: string }
+export interface HitsLack { readonly part: HostName; readonly says: string; readonly whole?: true }
 export interface LayingNote { readonly says: string; readonly laid: boolean; readonly draws?: number; counts?: Readonly<Record<string, number>> }
-export interface Laying { readonly atMs: number; readonly again: boolean; readonly ready: boolean; readonly note: LayingNote }
+export interface Laying { readonly atMs: number; readonly again: boolean; readonly ready: boolean; readonly aside?: true; readonly note: LayingNote }
 const LAYINGS_KEPT = 24;
 
 export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
@@ -102,6 +104,7 @@ export class Hosts<F> {
   private readonly layings = new Map<HostName, Laying[]>();
   // source: OURS, the one law of the solids in light: a laying that had to leave out what the scene holds is not whole, whichever part it was, and is asked for again
   hitsLack: readonly HitsLack[] = [];
+  lookLack: readonly HitsLack[] = [];
   readonly readings: { name: HostName; drawn: boolean; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
   private generation = 0;
   trace?: HitTrace;
@@ -151,7 +154,7 @@ export class Hosts<F> {
 
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
   probe(name: HostName, views: GPUBuffer, at: readonly [number, number], part: number) { return this.active.find(({ host }) => host.name === name)?.host.probe?.(views, at, part); }
-  laidRows(name: HostName) { const note = this.layings.get(name)?.filter(({ again }) => !again).at(-1)?.note; return note?.laid ? note.draws ?? 0 : 0; }
+  laidRows(name: HostName) { const note = this.layings.get(name)?.filter(({ again, aside }) => !again && !aside).at(-1)?.note; return note?.laid ? note.draws ?? 0 : 0; }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
   get surfacesThere() { return this.active.map(({ host }) => host.surfaceRevision ? 1 : 0).join(''); }
   get surfaceRevision() { return this.active.map(({ host, ready }) => (host.surfaceRevision ?? 0) + (host.encodeSurfaceHits && !ready ? '-' : '')).join(','); }
@@ -164,12 +167,26 @@ export class Hosts<F> {
       this.layings.set(host.name, kept);
       kept.push({ atMs, again, ready, note: sent.ok ? host.laying(ready || !!host.hitsStand) : { laid: false, says: 'the laying broke off: ' + JSON.stringify(sent.error) } });
       if (kept.length > LAYINGS_KEPT) kept.shift();
+      if (!again && !kept.at(-1)!.note.laid) this.hitsLack = this.hitsLack.map(one => one.part === host.name ? { ...one, whole: true } : one);
     }
     return sent;
   }
 
+  hitsUnready(frame: F): readonly HitsLack[] {
+    return this.active.flatMap(({ host, ready }) => host.encodeSurfaceHits && !ready && !host.hitsStand && host.holdsHits?.(frame) ? [{ part: host.name, says: 'not ready', whole: true as const }] : []);
+  }
+
+  layingAside(look = false): void {
+    if (!look) this.trace?.aside();
+    for (const { host } of this.active) {
+      host.hitsAside?.();
+      const kept = this.layings.get(host.name), last = kept?.pop();
+      if (kept && last) kept.push({ ...last, aside: true });
+    }
+  }
+
   private layHits(frame: F, step: SurfaceHitEncodeStep, again: boolean): Answer<void> {
-    const lack: HitsLack[] = [], refused: AnswerFault[] = [], lacks = ({ name: part }: Host<F>, error: AnswerFault) => { lack.push({ part, says: sayFault(error) }); refused.push(error); };
+    const lack: HitsLack[] = [...this.hitsUnready(frame)], refused: AnswerFault[] = [], lacks = ({ name: part }: Host<F>, error: AnswerFault) => { lack.push({ part, says: sayFault(error), whole: true }); refused.push(error); };
     const broken = new Set<Host<F>>();
     for (const { host, ready } of this.active) if (!again && ready && host.prepareSurfaceHits) {
       const sent = host.prepareSurfaceHits(frame, step);
@@ -179,13 +196,13 @@ export class Hosts<F> {
     let preserve = 'hasPriorHits' in step.target && step.target.hasPriorHits === true;
     const target = { ...step.target, markWritten() { preserve = true; step.target.markWritten(); } };
     for (const { host, ready } of this.active) if (host.encodeSurfaceHits && !broken.has(host)) {
-      if (!ready && !host.hitsStand) { if (host.holdsHits?.(frame)) lack.push({ part: host.name, says: 'not ready' }); continue; }
+      if (!ready && !host.hitsStand) continue;
       const sent = host.encodeSurfaceHits(frame, { ...step, target, ...!again && this.trace && { note: (after: string, marks?: GPUTexture) => this.trace?.note(step, after, marks) } }, preserve);
       if (!sent.ok) lacks(host, sent.error);
       else for (const says of sent.value ?? []) lack.push({ part: host.name, says });
       if (sent.ok && !again) this.trace?.note(step, host.name, host.drawnMarks);
     }
-    if (!again) this.hitsLack = lack;
+    this[again ? 'lookLack' : 'hitsLack'] = lack;
     return refused.length ? failed(refused[0]!) : succeeded(undefined);
   }
 

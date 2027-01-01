@@ -5,7 +5,7 @@ import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Answer } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { add, clamp, sat, scale, smooth, unit } from '../terrain/noise';
-import { currentAt, measureStrait } from './sea/currents';
+import { currentAt, measureStrait, upwellingAt } from './sea/currents';
 import { depthColumnAt } from './depth';
 import { dryWaterReading, groundFlowAt, STILL_CURRENT } from './dry';
 import { illuminationAt } from './light/daylight';
@@ -243,7 +243,8 @@ export function sampleWaterPlace(
       inlandShare: climate.inlandShare, gravityMS2: world.gravityMS2, airDensityKgM3: airDensity, liquid: worldLiquid,
       bedHeightM: bedFn,
     }, local, windBeltsOfWorld, stormTracks);
-    return { fetchM, swell };
+    // source: OURS, a place as wide as a cell seen from orbit lies in the mean half its width from any shore within it, or one island under its middle would still the whole cell and leave a dark square in the glint
+    return { fetchM: kind === 'none' ? Math.max(fetchM, 0.5 * footprintM) : fetchM, swell };
   };
 
   let cachedWave: ReturnType<typeof waterWavesAt> | undefined;
@@ -311,9 +312,10 @@ export function sampleWaterPlace(
     if (cachedColumn) return cachedColumn;
     const starInfo = illuminationAt(world, dir, momentNow);
     const oxygenGasShare = world.gases?.o2 ?? 0;
+    const { coastMS, equatorMS } = upwellingAt(dir[2], climate.currentWarmingK, climate.windEastMS, surfaceLiquidWarmthK);
     const matter = inland.spring?.matter ?? world.matter ?? openWaterMatter(
       localLiquidRecord, surfaceLiquidWarmthK, oxygenGasShare,
-      world.haze ?? 0.1, world.hazeKind, effectiveDepthM, riverInfluenceShare,
+      world.haze ?? 0.1, world.hazeKind, effectiveDepthM, riverInfluenceShare, bodyKind === 'sea' ? coastMS + equatorMS : 0,
     );
     return cachedColumn = depthColumnAt({
       seed: world.seed,

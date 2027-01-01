@@ -1,3 +1,4 @@
+import { RowRoom } from '../engine/render/debug-picture/rows/places';
 import { siteGridOnly } from '../makers/land/planet-sites/site-place';
 import type { LandingWish } from './things/landing';
 import { heard } from '../core/workers/spawn';
@@ -41,6 +42,7 @@ const groundKey = (id: string, radiusM: number, land: Land, depth?: number) => J
 
 export class FlatBodies {
   private nowS = 0;
+  private room = new RowRoom();
   private searchFault?: string;
   private readonly nearby = new Map<string, PageMaker<Page | Patch>>();
   readonly ledger;
@@ -68,6 +70,10 @@ export class FlatBodies {
   }
   get standingFrom() { return Object.fromEntries([...this.active].map(key => [this.keep.get(key)?.id ?? key, this.ground(key).standingFrom()])); }
   get refining() { return [...this.active].some(key => this.ground(key).passing || this.ground(key).late > 0); }
+  get roomWaits() {
+    const all = [...this.active].map(key => this.ground(key).waitsForRoom(this.nowS));
+    return { pages: all.reduce((sum, { pages }) => sum + pages, 0), longestS: Math.max(0, ...all.map(({ longestS }) => longestS)) };
+  }
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
   get grounds() { return [...this.active].map(key => { const ground = this.ground(key); return { frame: this.keep.get(key)?.id ?? key, planet: ground.land.planet, radiusM: ground.radiusM, stages: ground.stages.rows, fields: ground.shownFields }; }); }
@@ -152,7 +158,7 @@ export class FlatBodies {
         ground.seen(seaLeftOut);
         const prepared = ground.prepare(radiusPx, view, this.nowS);
         if (land.planet) this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx);
-        const pages = prepared ? ground.select(view, true, this.nowS) : [];
+        const pages = prepared ? ground.select(view, true, this.nowS, this.room) : [];
         this.active.add(key);
         this.ledger.put(key, ground, { pinned: true, ms: ground.costMs, bytes: ground.bytes });
         if (!ground.whole) {
@@ -187,6 +193,7 @@ export class FlatBodies {
 
   begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], nowS = 0) {
     this.nowS = nowS;
+    this.room = this.room.next();
     this.keep.clear();
     for (const key of this.loadingGlobes.keys()) this.loadingGlobes.set(key, 0);
     this.patches = this.late = this.unmade = this.balls.length = 0;

@@ -96,11 +96,10 @@ it('shows a thing that comes or leaves in the very next frame, also while the pi
 });
 
 it('asks again for the rays that ended on what has left also where solids are laid anew under the same key', async () => {
-  const { host, writer, show, labels } = await open({ prepare: () => true, surfaceRevision: 'one', encodeSurfaceHits: (_, { target }) => { target.markWritten(); return succeeded(undefined); } });
-  for (let i = 0; i < 2000 && (host.lightWaiting || i < 2); i++) show(0);
-  expect(host.lightStats!.lightSettled).toBe(1);
   let whole = false;
-  writer.encodeSurfaceHits = (_, { target }) => { target.markWritten(); return succeeded(whole ? undefined : ['a form that is on its way']); };
+  const { host, writer, show, labels } = await open({ prepare: () => true, surfaceRevision: 'one', encodeSurfaceHits: (_, { target }) => { target.markWritten(); return succeeded(whole ? undefined : ['a form that is on its way']); } });
+  for (let i = 0; i < 2000 && (!host.lightStats?.lightSettled || i < 2); i++) show(0);
+  expect(host.lightStats!.lightSettled).toBe(1);
   writer.surfaceRevision = 'two';
   show(0);
   show(0);

@@ -11,6 +11,7 @@ import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/co
 import { withRows } from '../volume/nebulae/sent';
 import { webLightAfter } from '../web/arrived';
 import { FlatRows, type FlatEdits } from './rows';
+import { FreePlaces, RunPlaces } from './rows/places';
 import { SolidScene, SolidSender, type SolidEdit } from '../things/scene';
 import type { PackedWebLight, WebLightUpdate } from '../picture/contract';
 
@@ -67,6 +68,9 @@ export class FlatScene {
   readonly water = new FlatRows(WATER_VERTEX_WORDS);
   readonly waves = new FlatRows(4);
   readonly soilSlots = new Map<Uint32Array, number>();
+  readonly soilTiles = new Map<string, number>();
+  readonly soilRuns = new RunPlaces();
+  readonly reliefPlaces = new FreePlaces<Float32Array>();
   readonly spectra = new Spectra();
   readonly solids = new SolidScene();
   readonly standing: Entry[] = [];

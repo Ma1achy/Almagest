@@ -366,7 +366,7 @@ const WORLD_CLIMB_TILES = 2;
 const PASS_MS = 28;
 // source: OURS, a processor has no other work to give way to, and each frame costs it more than its rays do
 const PROCESSOR_RAYS = 2 ** 17;
-const BATCH_GROWTH = 4, JUDGED = 16, PASS_RAYS = 2048;
+const BATCH_GROWTH = 4, WALL_GROWTH = 2, JUDGED = 16, PASS_RAYS = 2048;
 // source: OURS, once the chip's clock has told what rays cost: all pixels of a frame of two megapixels; one pass, whose rays each keep 64 bytes a body beside the eye; the times that are kept to have seen each tile
 const TIMED_RAYS = 2 ** 21, TIMED_PASS_RAYS = 2 ** 16, TIMES_KEPT = 512;
 // source: OURS, a tile that got fewer rays than this in one visit has not shown what its dearest cost
@@ -468,7 +468,7 @@ export class TileBatch {
   private seen: BatchTime[] = [];
   private readonly left = new BoundedMap<string, { readonly times: readonly BatchTime[]; readonly seen: BatchTime[] }>(VIEWS_KEPT);
 
-  constructor(private readonly stamped: boolean, private readonly processor = false) {}
+  constructor(private readonly stamped: boolean, private readonly processor = false, private readonly byWall = false) {}
 
   open(key: string, volumes: boolean, worlds = false): void {
     if (this.key === key) return;
@@ -496,7 +496,7 @@ export class TileBatch {
     const chance = dear * (stands ? STANDING_DEVIATIONS : DEVIATIONS) ** 2 / 4, aimMs = (Math.sqrt(chance + Math.max(1, BATCH_REACH_MS - wait * this.priced({ ...recent.at(-1)!, ms: 1 }))) - Math.sqrt(chance)) ** 2;
     const most = BATCH_LATE_MS / Math.max(...latest.map(one => this.priced(one) / one.rays));
     const few = Math.max(...latest.map(one => one.rays)), climbs = visits === 1 && few <= CLIMB * perTile && latest.every(one => one.ms <= WAIT_MS + 5) ? Math.min(CLIMB * few, this.worlds ? WORLD_CLIMB_TILES * perTile : Infinity) : 0;
-    return Math.max(1, Math.min(stands ? TIMED_RAYS : estimate, BATCH_GROWTH * Math.max(...recent.map(one => one.rays)), Math.max(climbs, Math.min(most, aimMs * pace))));
+    return Math.max(1, Math.min(stands ? TIMED_RAYS : estimate, (this.byWall ? WALL_GROWTH : BATCH_GROWTH) * Math.max(...recent.map(one => one.rays)), Math.max(climbs, Math.min(most, aimMs * pace))));
   }
 
   private wait(recent: readonly BatchTime[]): number {

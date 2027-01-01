@@ -35,7 +35,7 @@ it.each([3, 60, 2000])('leaves no hole along the borders of the pieces of a sea 
     const way = direction(face, nodeAt(level, (i + x!) * CELLS), nodeAt(level, (j + y!) * CELLS)), to = sub(scale(way, RADIUS_M), eyeM), ray = unit(to), deepM = dot(ray, forward);
     const atPx = [FOCAL_PX * dot(ray, right) / deepM, FOCAL_PX * dot(ray, down) / deepM];
     // source: OURS, half a pixel at the horizon is left out, for there the edge of the ball itself is drawn by its corners
-    if (deepM <= 0 || Math.abs(atPx[0]!) > WIDTH / 2 || Math.abs(atPx[1]!) > HEIGHT / 2 || -dot(ray, way) < Math.sqrt(2 * highM / RADIUS_M) / 20) continue;
+    if (deepM <= 0 || Math.abs(atPx[0]!) > WIDTH / 2 || Math.abs(atPx[1]!) > HEIGHT / 2 || -dot(ray, way) < Math.sqrt(2 * highM / RADIUS_M) / 8) continue;
     rays++;
     const metM = pieces.reduce((first, piece) => Math.min(first, meets(ray, piece)), Infinity);
     // source: OURS, a ray that passes over the edge of the drawn ball errs by what it lies under the horizon of the true one

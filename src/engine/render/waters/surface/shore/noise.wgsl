@@ -25,14 +25,27 @@ fn shore_noise(p: vec3f, seed: u32) -> f32 {
   let f = p - low;
   let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let cell = vec3i(low);
-  var line = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
-  for (var i = 0u; i < 4u; i++) {
-    let at = vec2i(i32(i & 1u), i32(i >> 1u));
-    let a = shore_grad(shore_hash(cell.x, cell.y + at.x, cell.z + at.y, seed) >> 7u, f - vec3f(0.0, vec2f(at)));
-    let b = shore_grad(shore_hash(cell.x + 1, cell.y + at.x, cell.z + at.y, seed) >> 7u, f - vec3f(1.0, vec2f(at)));
-    line[i] = a + (b - a) * w.x;
+  var sum = 0.0;
+  for (var i = 0; i < 8; i++) {
+    let x = i & 1;
+    let y = (i >> 1u) & 1;
+    let z = i >> 2u;
+    let share = select(1.0 - w.x, w.x, x == 1) * select(1.0 - w.y, w.y, y == 1) * select(1.0 - w.z, w.z, z == 1);
+    sum += share * shore_grad(shore_hash(cell.x + x, cell.y + y, cell.z + z, seed) >> 7u, vec3f(f.x - f32(x), f.y - f32(y), f.z - f32(z)));
   }
-  let near = line[0] + (line[1] - line[0]) * w.y;
-  let far = line[2] + (line[3] - line[2]) * w.y;
-  return near + (far - near) * w.z;
+  return sum;
+}
+// source: coast/sea.rs size, waves of a sea differ in height as Rayleigh has it, and neighbours are alike
+fn shore_size_part(seed: u32, n: i32, crestM: f32, k: i32) -> f32 {
+  let g = (0.55 * shore_bell(shore_hash(n - 1, k, 0, seed), 1u) + shore_bell(shore_hash(n, k, 0, seed), 1u)
+    + 0.55 * shore_bell(shore_hash(n + 1, k, 0, seed), 1u)) / 1.267;
+  return (0.86 * g + 1.8 * shore_noise(vec3f(crestM / 85.0, f32(n) * 0.71, f32(k) * 3.7), seed + 5u)) * 0.5;
+}
+fn shore_size(seed: u32, n: i32, crestM: f32) -> f32 {
+  let a = shore_size_part(seed, n, crestM, 1);
+  let b = shore_size_part(seed, n, crestM, 2);
+  return clamp(sqrt(a * a + b * b), 0.12, 1.9);
+}
+fn shore_late(seed: u32, n: i32, crestM: f32) -> f32 {
+  return clamp(0.10 * shore_bell(shore_hash(n, 9, 9, seed), 2u) + 0.10 * shore_noise(vec3f(crestM / 60.0, f32(n) * 0.63, 0.5), seed + 6u), -0.33, 0.33);
 }

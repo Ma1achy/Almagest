@@ -45,6 +45,11 @@ export const TWINS = {
     ],
     uses: { lattice_terrain: 'src/core/random/lattice.twin.ts', lattice_weather: 'src/core/random/lattice.twin.ts' },
   },
+  'src/makers/land/waters/shore/noise.twin.ts': {
+    from: 'src/engine/render/waters/surface/shore/noise.wgsl', resolveImports: true,
+    functions: ['shore_hash', 'shore_bit', 'shore_bell', 'shore_grad', 'shore_noise', 'shore_size', 'shore_late'],
+    uses: { lattice_weather: 'src/core/random/lattice.twin.ts' },
+  },
   'src/core/random/lattice.twin.rs': { from: lattice, functions: ['lattice_star', 'lattice_weather', 'lattice_water', 'lattice_skin', 'lattice_flight'], emit: rustWords },
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,

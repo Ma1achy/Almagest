@@ -1,7 +1,7 @@
 import { MatterBuffers, STAGE_BYTES } from './matter-stage.gpu';
 import { PointPlaces } from './point-places';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
-import { drawsByProcessor } from '../gpu/processor';
+import { drawsByProcessor, makesOnChip } from '../gpu/processor';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { profileMs } from '../../../core/tape/profile';
 import { heard } from '../../../core/workers/spawn';
@@ -48,7 +48,9 @@ import {
   type PackedMatter,
 } from './pack';
 import { type Change, apart, covers, RenewedPlaces, sharePx } from './renew';
+import { useOnce, type FirstUse } from './first-use.gpu';
 import { TileLists } from './tile-lists.gpu';
+import { WallTime, type Mark } from './wall-time.gpu';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { ShownWatch } from './shown/watch.gpu';
 import { EyeJumps, reprojectTransform, snapshotCamera, type CameraSnap } from './reproject';
@@ -128,6 +130,8 @@ export interface GpuSurfaceHitTarget {
   readonly turn?: number;
   readonly kind?: HitKind;
   markWritten(): void;
+  // source: OURS, what was laid is shown from here on; until then the hits before it stand
+  take?(): void;
 }
 
 export interface SurfaceHitEncodeStep {
@@ -180,6 +184,11 @@ export interface GpuCameraChain<Optical = GpuRadianceTarget, Signal = Optical, D
 }
 
 type BufferUse = 'uniform' | 'dynamic-uniform' | 'read' | 'write';
+const USES = {
+  compose: ['dynamic-uniform', 'read', 'read', 'read', 'write', 'read', 'write', 'read'],
+  resolve: ['dynamic-uniform', 'read', 'read', 'write', 'write', 'write', 'read'],
+  newHits: ['dynamic-uniform', 'read', 'read', 'write', 'write', 'write', 'read', 'write'],
+} as const satisfies Record<string, FirstUse['uses']>;
 const BUFFER_TYPES: Readonly<Record<BufferUse, GPUBufferBindingType>> = {
   uniform: 'uniform',
   'dynamic-uniform': 'uniform',
@@ -268,9 +277,9 @@ export async function openScreen(
     measureLayout: layoutOf(device, 'Measure volumes', GPUShaderStage.COMPUTE, ['uniform', 'write']),
     binLayout: layoutOf(device, 'Bin light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write', 'write', 'write', 'write']),
     reprojectLayout: layoutOf(device, 'Reproject light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write']),
-    composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write', 'read', 'write', 'read']),
-    resolveLayout: layoutOf(device, 'Resolve light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'write', 'write', 'write', 'read']),
-    newHitsLayout: layoutOf(device, 'Show new hits', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'write', 'write', 'write', 'read', 'write']),
+    composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, USES.compose),
+    resolveLayout: layoutOf(device, 'Resolve light radiance', GPUShaderStage.COMPUTE, USES.resolve),
+    newHitsLayout: layoutOf(device, 'Show new hits', GPUShaderStage.COMPUTE, USES.newHits),
     exposeLayout: layoutOf(device, 'Expose light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'write', 'write']),
     means: makeMeanPipes(device),
     presentLayout: layoutOf(device, 'Read radiance', GPUShaderStage.FRAGMENT, ['read', 'read', 'uniform']),
@@ -314,6 +323,8 @@ export async function openScreen(
     reproject, renew, compose, resolve, newHits,
     meterClear, meterBins, meterSolve, developScreen, present, take, show, carry, ...measures
   ] = pipes.value;
+  const first = (label: keyof typeof USES, pipeline: GPUComputePipeline): FirstUse => ({ label, pipeline, layout: m[`${label}Layout`].group, uses: USES[label], uniformBytes: UNIFORM_ALIGN_BYTES });
+  await useOnce(device, [first('compose', compose), first('resolve', resolve), first('newHits', newHits)]);
   return succeeded(new LightScreen(device, {
     layouts: {
       bin: m.binLayout.group,
@@ -437,6 +448,10 @@ export class LightScreen {
   private readonly lists?: TileLists;
   private readonly clocks: FlatTime[];
   private timing: { readonly clock: FlatTime; readonly sent: Told; readonly runs: number }[] = [];
+  // source: OURS, many devices have no clocks; there a batch is a submission of its own and is timed by the wall
+  private readonly wall?: WallTime;
+  private walled: { readonly sent: Told; readonly from: Mark; readonly to: Mark }[] = [];
+  private beganMs = 0;
   private readonly filling = new FrameFill();
   private readonly collector = new Collector();
   private arenas: PackArenas & { readonly points: PointPlaces } = { ...createPackArenas(), points: new PointPlaces(1 << 14) };
@@ -602,6 +617,7 @@ export class LightScreen {
     lightSweepsSent: 0,
     lightRaysSent: 0,
     lightRayMs: 0,
+    lightByWall: 0,
     lightFramesWaited: 0,
     lightBatchRays: 0,
     lightCoverMs: 0,
@@ -629,9 +645,11 @@ export class LightScreen {
   ) {
     this.arenas.volumes.staged = true;
     this.buffers = new MatterBuffers(device);
-    const stamped = device.features?.has('timestamp-query') ?? false;
-    this.batch = new TileBatch(stamped, drawsByProcessor(device.adapterInfo));
-    if (stamped) this.lists = new TileLists(device, () => this.wakeNow());
+    const stamped = device.features?.has('timestamp-query') ?? false, byWall = !stamped && makesOnChip(device.adapterInfo);
+    this.batch = new TileBatch(stamped || byWall, drawsByProcessor(device.adapterInfo), byWall);
+    if (byWall) this.wall = new WallTime(device.queue);
+    this.stats.lightByWall = Number(byWall);
+    if (stamped || byWall) this.lists = new TileLists(device, () => this.wakeNow());
     this.clocks = Array.from({ length: stamped ? CLOCKS : 0 }, () => new FlatTime(device, {}));
     this.means = new PixelMeans(device, pipes.means);
     this.sheets = new NebulaMaps(device, () => this.wakeNow());
@@ -651,6 +669,7 @@ export class LightScreen {
     this.shownKey = undefined;
   }
 
+  private get timesRays(): boolean { return this.clocks.length > 0 || !!this.wall; }
   get ready() { return this.shownReady && !!this.presentGroup; }
   get making() { return this.sheets.waiting > 0; }
   private get passed(): number { return Math.min(1, (profileMs() - this.passFromMs) / PASS_MS); }
@@ -716,7 +735,8 @@ export class LightScreen {
       label,
       layout,
       compute: { module, entryPoint: 'composeTile' },
-    }, true).then(built => {
+    }, true).then(async built => {
+      if (built.ok) await useOnce(this.device, [{ label, pipeline: built.value, layout: this.pipes.layouts.compose, uses: USES.compose, uniformBytes: UNIFORM_ALIGN_BYTES }]);
       this.recompilingVolume = false;
       if (this.destroyed) return;
       if (!built.ok) { this.refusedKey = key; return; }
@@ -800,8 +820,8 @@ export class LightScreen {
 
   beginSurfaceHits(width: number, height: number, stood = false): Result<GpuSurfaceHitTarget, ScreenFault> {
     const same = stood && !!this.solids && this.solids.standing === this.standing;
-    if (!same) this.solids = { standing: this.standing, turn: this.nextLook() };
-    const { turn } = this.solids!;
+    const solids = same ? this.solids! : { standing: this.standing, turn: this.nextLook() };
+    let written = false;
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     const byteLength = Math.max(80, width * height * SURFACE_HIT_FLOATS * 4);
     return attempt(() => {
@@ -812,19 +832,23 @@ export class LightScreen {
         this.reprojectGroup = undefined;
         this.resolveGroup = undefined;
       }
-      if (this.uploadedMatter?.hasSurfaceHits) {
-        this.device.queue.writeBuffer(sh.buffer, 0, this.uploadedMatter.surfaceHits);
-      }
-      this.gpuSurfaceHitsWritten = false;
-      this.hitsNew = true;
+      if (this.uploadedMatter?.hasSurfaceHits) this.device.queue.writeBuffer(sh.buffer, 0, this.uploadedMatter.surfaceHits);
       return {
         width,
         height,
         strideFloats: SURFACE_HIT_FLOATS,
         buffer: sh.buffer,
         hasPriorHits: this.uploadedMatter?.hasSurfaceHits === true,
-        markWritten: () => { this.gpuSurfaceHitsWritten = true; this.hitsOf = this.hitsNews; if (!same) this.means.lay('first'); },
-        turn,
+        markWritten: () => { written = true; },
+        take: () => {
+          this.solids = solids;
+          this.gpuSurfaceHitsWritten = written;
+          this.hitsNew = true;
+          if (!written) return;
+          this.hitsOf = this.hitsNews;
+          if (!same) this.means.lay('first');
+        },
+        turn: solids.turn,
       } as GpuSurfaceHitTarget;
     }, fault);
   }
@@ -842,9 +866,9 @@ export class LightScreen {
   }
 
   beginLook(width: number, height: number): Result<GpuSurfaceHitTarget, ScreenFault> {
-    this.lookNew = true;
+    let written = false;
     return attempt(() => {
-      return { width, height, strideFloats: SURFACE_HIT_FLOATS, buffer: this.means.lookBuffer(width, height), hasPriorHits: false, kind: 'look', markWritten: () => { this.means.lay('again'); } } as GpuSurfaceHitTarget;
+      return { width, height, strideFloats: SURFACE_HIT_FLOATS, buffer: this.means.lookBuffer(width, height), hasPriorHits: false, kind: 'look', markWritten: () => { written = true; }, take: () => { this.lookNew = true; if (written) this.means.lay('again'); } } as GpuSurfaceHitTarget;
     }, fault);
   }
 
@@ -1064,7 +1088,7 @@ export class LightScreen {
     wake: () => void,
   ): Result<boolean, ScreenFault> {
     this.means.looks.frame();
-    const startMs = profileMs();
+    const startMs = this.beganMs = profileMs();
     const { width, height } = frame.camera;
     const focalPx = cameraFocalPx(frame.camera);
     const tilePx = VT_INTERIOR;
@@ -1401,7 +1425,7 @@ export class LightScreen {
     const composeChunks: RayChunk[] = [], sendings = [{ sent, first: 0 }];
     this.filling.frame(startMs, isNewScene || !sameView);
     // source: OURS, one batch alone is kept small in fear of a dear ray, and most of a frame went by with an idle chip: a standing eye has several, each a submission of its own with the bound of one
-    const freeClocks = this.clocks.filter(({ available }) => available).length, roomMs = this.filling.roomMs(startMs);
+    const freeClocks = this.wall?.free ?? this.clocks.filter(({ available }) => available).length, roomMs = this.filling.roomMs(startMs);
     // source: OURS, the frame that ends a sweep also draws the whole picture, so that last batch goes in a frame of its own
     const another = (cursor: number) => {
       const left = cursor < sweepStart ? sweepStart - cursor : tiles - cursor + sweepStart;
@@ -1423,7 +1447,7 @@ export class LightScreen {
       const { stride, rays, share } = sweep, phase = catching ? 0 : this.livePhase, perTile = raysPerTile(geom.tilePx, stride);
       const run = this.batch.next(at, ahead, perTile, estimate, weight, sent);
       sent.push(run);
-      composeChunks.push(...run.passes.flatMap(({ first, count }) => this.clocks.length
+      composeChunks.push(...run.passes.flatMap(({ first, count }) => this.timesRays
         ? [{ firstTile: first, tileBatch: count }]
         : planComposeDispatches(first, count, geom.tilePx, stride, matter.generalCount, matter.lampCount, matter.customCount)).map(({ firstTile: first, tileBatch }) => ({ firstTile: first, tileBatch, stride, phase, rays })));
       raysAsked += run.count * perTile * share;
@@ -1440,7 +1464,7 @@ export class LightScreen {
           this.coverAgain &&= tiles !== geom.tileCount;
           this.frameTurn = true;
         }
-        more = swept ? !(stands && due) && this.catching[0] === catching && sameView && this.clocks.length > 0 && this.batch.timed : another(cursor);
+        more = swept ? !(stands && due) && this.catching[0] === catching && sameView && this.timesRays && this.batch.timed : another(cursor);
         if (more) sweep = catching.sweeps![catching.phase]!;
         continue;
       }
@@ -1454,7 +1478,7 @@ export class LightScreen {
         if (endsRound || !this.keepsWhole) this.liveBlank = this.keepsWhole = false;
       }
       this.liveTileCursor = cursor;
-      more = run.count === ahead ? !(swept && (stands && due || this.catching.length)) && !endsRound && sameView && this.clocks.length > 0 && this.batch.timed : another(cursor);
+      more = run.count === ahead ? !(swept && (stands && due || this.catching.length)) && !endsRound && sameView && this.timesRays && this.batch.timed : another(cursor);
       sweep = this.liveSweep;
     }
     const settledAfter = idle || endsRound && !measuring && !this.catching.length && roundNow + 1 >= (matter.customCount > 0 ? LIGHT_ROUNDS : 1);
@@ -1648,7 +1672,7 @@ export class LightScreen {
     return offsetSlot;
   }
 
-  encodeCompute(encoder: GPUCommandEncoder, another: () => GPUCommandEncoder = () => encoder): Result<void, ScreenFault> {
+  encodeCompute(encoder: GPUCommandEncoder, another?: () => GPUCommandEncoder): Result<void, ScreenFault> {
     const slice = this.scheduled;
     if (!slice) return succeeded(undefined);
     this.scheduled = undefined;
@@ -1763,9 +1787,12 @@ export class LightScreen {
         }
         this.device.queue.writeBuffer(this.composeUniform!, 0, scratch);
         this.timing = [];
-        let from = 0;
+        this.walled = [];
+        const wall = another && sendings?.length ? this.wall : undefined;
+        let from = 0, mark: Mark | undefined;
         for (const [n, { chunks: count, sent }] of (sendings?.length ? sendings : [{ chunks: chunks.length, sent: undefined }]).entries()) {
-          if (n) encoder = another();
+          if (another && (wall ? !mark : n)) encoder = another();
+          mark ??= wall?.mark();
           const clock = sent && this.clocks.find(one => one.available && !this.timing.some(({ clock: taken }) => taken === one)), slots = count * passes;
           clock?.begin(slots);
           let whole: GPUComputePassEncoder | undefined;
@@ -1780,6 +1807,12 @@ export class LightScreen {
           whole?.end();
           clock?.resolve(encoder);
           if (clock && sent) this.timing.push({ clock, sent, runs: passes });
+          if (another && wall && sent && mark) {
+            encoder = another();
+            const to = wall.mark();
+            this.walled.push({ sent, from: mark, to });
+            mark = to;
+          }
           from += slots;
         }
         composeDispatches = chunks.length * passes;
@@ -1915,12 +1948,25 @@ export class LightScreen {
     }, fault);
   }
 
+  private tookMs(ms: number): void {
+    this.stats.lightRayMs += ms;
+    this.stats.lightLongestMs = Math.max(this.stats.lightLongestMs, ms);
+  }
+
   submitted(): void {
     this.measures.submitted();
     this.lists?.submitted();
     const { timing } = this;
     this.timing = [];
-    for (const one of timing) one.clock.measure(0, () => { if (this.destroyed) return; const ms = one.clock.eachMs.reduce((sum, one) => sum + one, 0); this.stats.lightRayMs += ms; this.stats.lightLongestMs = Math.max(this.stats.lightLongestMs, ms); this.batch.told(one.sent, one.sent.passes.map((_, k) => one.clock.eachMs.slice(k * one.runs, (k + 1) * one.runs).reduce((sum, one) => sum + one, 0))); });
+    const { wall, walled } = this;
+    this.walled = [];
+    wall?.worked(this.beganMs, profileMs());
+    for (const { sent, from, to } of walled) heard(wall!.between(from, to).then(ms => {
+      if (ms === undefined || this.destroyed) return;
+      this.tookMs(ms);
+      this.batch.told(sent, [ms]);
+    }), 'The time of a batch of rays was lost');
+    for (const one of timing) one.clock.measure(0, () => { if (this.destroyed) return; this.tookMs(one.clock.eachMs.reduce((sum, one) => sum + one, 0)); this.batch.told(one.sent, one.sent.passes.map((_, k) => one.clock.eachMs.slice(k * one.runs, (k + 1) * one.runs).reduce((sum, one) => sum + one, 0))); });
     if (!this.copiedStats || this.mapping || !this.readbackBuf || this.destroyed) return;
     this.copiedStats = false;
     this.mapping = true;

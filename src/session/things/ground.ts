@@ -4,14 +4,15 @@ import { FACES, root } from '../../kinds/land/planet/land/page/first';
 import { forecastPages, Landing } from './landing';
 import { GroundTerms } from './terms';
 import { StageMoves } from './stages';
-import { groundWishes, type GroundHere } from './wishes';
+import { groundWishes, inPicture, type GroundHere } from './wishes';
+import { RowRoom, keptPlaces } from '../../engine/render/debug-picture/rows/places';
 import { withGroundStar } from '../ages/ground';
 import { addressedMaker, type GroundSource } from '../../kinds/land/planet/land/page/addressed';
 import { ParentPages } from '../../kinds/land/planet/land/page/parents';
 import { madeBytes } from '../../engine/run/memory/buffers';
 import { existingWork } from '../../engine/run/jobs/index';
-import { COVERED_AT, edgedPages, movedRows, nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
-import { BOUNDS_WORDS, cornerSheet, isPainted, type Sheet } from '../../engine/render/ground/relief';
+import { SOIL_WORDS, COVERED_AT, edgedPages, movedRows, nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
+import { BOUNDS_WORDS, RELIEF_WORDS, cornerSheet, isPainted, type Sheet } from '../../engine/render/ground/relief';
 import { AgreedGround } from '../../kinds/land/planet/land/ground/agreed';
 import { refineGrid } from '../../engine/run/level/refine';
 import { groundSamples } from '../../kinds/land/planet/land/page/samples';
@@ -19,8 +20,9 @@ import type { GroundSamples } from '../../engine/render/matter/gives';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { STILL_TEXEL_PX, TEXEL_PX } from '../../engine/run/level/texels';
+import { shownShare } from '../../kinds/land/planet/land/ground/aslant';
 import { detailShare, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
-import { UNMADE_KM, boundsKm, choose, lowestKm, unseenUnderWater, waterOverKm, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
+import { UNMADE_KM, boundsKm, choose, lowestKm, onward, unseenUnderWater, waterOverKm, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
 import type { Page } from '../../makers/land/planet-sites/land/pack';
 import { endsOf, unevenOf, type Land } from '../../makers/land/planet-sites/land/ground/relief';
 import { standingWaterM } from '../../makers/land/planet-sites/standing-water';
@@ -37,6 +39,12 @@ import type { Extent } from '../../engine/render/level/world';
 // source: requested 2,000 ground patches, plus space for their parents
 const ROOM = 3072;
 const KEPT = ENTRIES / 4;
+// source: ESTIMATE, so long a page of a jump waits for its turn; what the eye will have left by then is not written
+const SOON_S = .5;
+// source: OURS, what comes and what passes in goes before what leaves
+const LEAVE_SHARE = 4;
+// source: scene.ts, the eight words of a corner; a page has two triangles for each square and for each step of its four sides
+const PAGE_BYTES = 4 * (RELIEF_WORDS + SOIL_WORDS + 8 * 6 * (SIDE ** 2 + 4 * SIDE));
 // source: a step of a sixteenth moves no corner by more than a tenth of a texel of the picture
 const SHARES = 16;
 export { SIDE };
@@ -110,6 +118,11 @@ export class FlatGround {
   private readonly shownIn = new Uint32Array(KEPT);
   private readonly isShown = (slot: number) => this.shownIn[slot] === this.picture;
   private readonly fresh = new Set<number>();
+  private places = new Map<number, number>();
+  private disturbed = 0;
+  private waitingPx = 0;
+  private readonly waits = new Map<string, number>();
+  private before?: { view: GroundView; nowS: number };
   private readonly points: Vec3[][] = [];
   private readonly parents = new ParentPages();
   private readonly samples: (GroundSamples & { pointsM: Vec3[] } | undefined)[] = [];
@@ -198,9 +211,10 @@ export class FlatGround {
     return !!stage && (!map || stage === 'form' && 'warmth' in map);
   }
 
-  select(view: GroundView, blended = false, nowS = 0): GroundPatch[] {
+  select(view: GroundView, blended = false, nowS = 0, room = new RowRoom()): GroundPatch[] {
     const { radiusM, table, answers, under } = this;
     const waiting: typeof answers = [];
+    let held = 0;
     for (const answer of answers.sort((a, b) => a.name.level - b.name.level)) {
       const { name, page, ahead, ms, bare } = answer;
       if (name.level && table.find(aboveOf(name)) < 0) {
@@ -208,7 +222,9 @@ export class FlatGround {
         continue;
       }
       const previous = table.find(name);
+      if (previous >= 0 && this.places.has(previous) && !room.take(PAGE_BYTES)) { waiting.push(answer); held++; continue; }
       const slot = table.take(name, this.picture, true);
+      if (previous < 0) this.places.delete(slot);
       if (slot < 0) {
         if (ahead) continue;
         this.setback(nameKey(name), 'no room to keep it');
@@ -254,22 +270,23 @@ export class FlatGround {
     const from = JSON.stringify(view), same = this.seenFrom === from;
     this.seenFrom = from;
     this.rests &&= same;
-    const { pages, texelPx } = this.read(view);
-    this.wanted = pages.length;
-    this.count = this.beneath = this.late = this.sheets = this.asks = 0;
+    const { pages: chosen, texelPx } = this.read(view), pages = [...this.admit(chosen, view, nowS, room), ...this.leaving(chosen, room)];
+    this.wanted = chosen.length;
+    this.count = this.beneath = this.sheets = this.asks = 0;
+    this.late = held + this.waits.size;
     const { waterKm } = this.heights, overKm = waterKm === undefined ? undefined : waterOverKm([view], radiusM / 1000, waterKm);
     const here = this.here(view), dry = new Set<string>();
     // source: OURS, a page can only stand under those above it, so one that is guessed to lie deep under water is wanted all the same where a page below it is guessed to show
     const sunk = (read: Read) => overKm !== undefined && read.name.level > 0 && unseenUnderWater(here.highKm(read), overKm);
-    if (overKm !== undefined) for (let n = pages.length - 1; n >= 0; n--) {
-      const { name, slot } = pages[n]!;
-      if (slot >= 0 || sunk(pages[n]!) && !dry.has(nameKey(name))) continue;
+    if (overKm !== undefined) for (let n = chosen.length - 1; n >= 0; n--) {
+      const { name, slot } = chosen[n]!;
+      if (slot >= 0 || sunk(chosen[n]!) && !dry.has(nameKey(name))) continue;
       for (const key of [name, aboveOf(name)]) dry.add(nameKey(key));
     }
-    const drowned = (read: Read) => sunk(read) && !dry.has(nameKey(read.name));
+    const drowned = (read: Read) => sunk(read) && !dry.has(nameKey(read.name)) && !this.waits.has(nameKey(read.name));
     for (const read of pages) {
       const { slot } = read;
-      if (slot < 0) this.late += Number(!drowned(read));
+      if (slot < 0) this.late += Number(!this.waits.has(nameKey(read.name)) && !drowned(read));
       else {
         table.want(slot, this.picture);
         this.shownIn[slot] = this.picture;
@@ -280,7 +297,10 @@ export class FlatGround {
     if (this.agreed) {
       const stood = pages.filter(({ slot }) => slot >= 0);
       under.cover(stood, slot => table.above(slot), slot => { const { i, j } = table.nameOf(slot); return (i & 1) + 2 * (j & 1); });
-      this.agreed.settle(stood.map(({ slot, name }) => ({ slot, name, covered: under.covered[slot]! })), view, nowS, (slot, sheet) => { this.lay(slot, sheet); }, this.arriving);
+      this.agreed.settle(stood.map(({ slot, name }) => ({ slot, name, covered: under.covered[slot]! })), view, nowS, (slot, sheet) => {
+        if (this.places.has(slot)) room.leftBytes -= PAGE_BYTES;
+        this.lay(slot, sheet);
+      }, this.arriving || this.waitingPx > ARRIVING_PX, Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed));
     } else {
       this.blend(pages, view, blended ? texelPx : 0);
       this.bytes -= this.parents.bytes;
@@ -288,9 +308,9 @@ export class FlatGround {
       this.bytes += this.parents.bytes;
       this.lower(pages, widthKm);
     }
-    if (this.whole) this.wish(overKm === undefined ? pages : pages.filter(read => !drowned(read)), view, here, new Set(waiting.map(({ name }) => nameKey(name))));
+    if (this.whole) this.wish(overKm === undefined ? chosen : chosen.filter(read => !drowned(read)), view, here, new Set(waiting.map(({ name }) => nameKey(name))));
     else this.askRoots(view.focalPx);
-    this.holdsUp(waiting, pages, drowned);
+    this.holdsUp(waiting, chosen, drowned);
     for (const read of pages) {
       const { name, slot } = read, { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
       const overKm = this.uneven && slot >= 0 ? (this.heights.low[slot]! + this.heights.high[slot]!) / 2 : 0;
@@ -305,7 +325,73 @@ export class FlatGround {
       this.rests = true;
       this.wake();
     }
-    return [...shown, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
+    const laid = keptPlaces(shown, ({ slot }) => this.places.get(slot));
+    this.places = new Map(laid.map(({ slot }, place) => [slot, place]));
+    return [...laid, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
+  }
+
+  // source: OURS, a page that leaves changes the lines of those beside it, so no more leave at once than a part of what is left of the frame has room for, the finest first; one with none beside it that stays changes nothing
+  private leaving(chosen: readonly Read[], room: RowRoom): Read[] {
+    const { table, places, agreed } = this;
+    if (room.leftBytes === Infinity || !agreed) return [];
+    const wanted = new Set(chosen.map(({ slot }) => slot)), stays = new Set<number>(), touched = new Set<number>(), out: Read[] = [];
+    const most = Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed) / LEAVE_SHARE;
+    for (const { slot, name } of [...places.keys()].filter(slot => !wanted.has(slot)).map(slot => ({ slot, name: table.nameOf(slot) })).sort((a, b) => b.name.level - a.name.level)) {
+      if (!stays.has(slot)) {
+        const beside = touched.size <= most ? [...new Set([slot, table.above(slot)].flatMap(at => at < 0 ? [] : agreed.beside(at)))].filter(other => wanted.has(other) && !touched.has(other)) : undefined;
+        if (beside && (!beside.length || !this.waits.size && !touched.size && most >= 1 || touched.size + beside.length <= most)) { for (const other of beside) touched.add(other); continue; }
+      }
+      out.push({ name, slot, when: 0 });
+      const above = table.above(slot);
+      if (above >= 0 && !wanted.has(above)) stays.add(above);
+    }
+    this.disturbed += touched.size;
+    return out.reverse();
+  }
+
+  private admit(pages: Read[], view: GroundView, nowS: number, room: RowRoom): Read[] {
+    const { waits, before } = this, held = new Set<string>();
+    this.waitingPx = this.disturbed = 0;
+    this.before = { view, nowS };
+    if (room.leftBytes === Infinity) { waits.clear(); return pages; }
+    const { table, places } = this, radiusKm = this.radiusM / 1000, widthKm = texelKm(radiusKm);
+    const moved = before && nowS > before.nowS && (before.view.eye.some((x, k) => x !== view.eye[k]) || before.view.axes.some((axis, n) => axis.some((x, k) => x !== view.axes[n]![k])));
+    const soon = moved ? onward(view, before.view, nowS - before.nowS, SOON_S, radiusKm) : undefined;
+    const come: { read: Read; key: string; needPx: number }[] = [], needs = new Map<string, number>();
+    for (const read of pages) if (read.slot >= 0 && !places.has(read.slot)) {
+      const { name: { face, level, i, j }, slot } = read, { mid, reach } = patchOf(radiusKm, face, level, i, j);
+      const atKm = radiusKm + (this.heights.low[slot]! + this.heights.high[slot]!) / 2, middle = mid.map(x => x * atKm) as Vec3;
+      const needIn = (seen: GroundView) => {
+        const errorPx = widthKm(level) * seen.focalPx / Math.max(Math.hypot(...middle.map((x, k) => x - seen.eye[k]!)), reach);
+        return inPicture(seen, middle, reach) ? 1 + errorPx : errorPx / (1 + errorPx);
+      };
+      const own = !level ? Infinity : soon ? Math.max(needIn(view), needIn(soon)) : needIn(view);
+      const needPx = Math.min(own, level ? needs.get(nameKey({ ...read.name, level: level - 1, i: i >> 1, j: j >> 1 })) ?? Infinity : Infinity);
+      needs.set(nameKey(read.name), needPx);
+      come.push({ read, key: nameKey(read.name), needPx });
+    }
+    if (!come.length) { waits.clear(); return pages; }
+    const { agreed } = this, forPassing = agreed?.moving ? room.leftBytes / 2 : 0;
+    // source: OURS, ground that was whole before it left tells its own on every line at once, so those beside it change in the same frame
+    const beside = new Set<number>(), roomFor = (slot: number) => {
+      const more = agreed?.whole(slot) ? agreed.beside(slot).filter(other => places.has(other) && !beside.has(other) && table.nameOf(other).level === table.nameOf(slot).level) : [];
+      if (room.leftBytes - PAGE_BYTES * (1 + beside.size + more.length) < forPassing && places.size) return false;
+      for (const other of more) beside.add(other);
+      return room.take(PAGE_BYTES);
+    };
+    const later = soon && new Set(this.read(soon).pages.map(({ name }) => nameKey(name)));
+    for (const { read, key, needPx } of come.sort((a, b) => b.needPx - a.needPx || a.read.name.level - b.read.name.level))
+      // source: OURS, a page that passes in changes all finer ones on it, so those come once it is whole
+      if (needPx < Infinity && (later && !later.has(key) || agreed && !agreed.whole(table.above(read.slot)) || !roomFor(read.slot))) { held.add(key); this.waitingPx = Math.max(this.waitingPx, needPx); table.want(read.slot, this.picture); }
+    this.disturbed = beside.size;
+    for (const key of waits.keys()) if (!held.has(key)) waits.delete(key);
+    for (const key of held) if (!waits.has(key)) waits.set(key, nowS);
+    if (!held.size) return pages;
+    return pages.flatMap(read => {
+      const { level, i, j } = read.name;
+      if (level && held.has(nameKey({ ...read.name, level: level - 1, i: i >> 1, j: j >> 1 }))) { held.add(nameKey(read.name)); return []; }
+      return held.has(nameKey(read.name)) ? [{ ...read, slot: -1 }] : [read];
+    });
   }
 
   // source: OURS, an answer may wait only for a page that is itself on its way or told late; one that waits for nothing and is wanted is a fault, and one that nobody wants any more is let go
@@ -315,7 +401,7 @@ export class FlatGround {
     const wanted = new Set(pages.filter(read => !drowned(read)).map(({ name }) => nameKey(name))), held = new Set(waiting.map(({ name }) => nameKey(name)));
     for (const { name } of waiting) {
       const key = nameKey(name), above = nameKey(aboveOf(name));
-      if (held.has(above) || wanted.has(above) || this.pending.has(above) || this.setbacks.waits(above)) continue;
+      if (this.table.find(name) >= 0 || held.has(above) || wanted.has(above) || this.pending.has(above) || this.setbacks.waits(above)) continue;
       if (wanted.has(key)) this.stuck.push(`${key} waits for ${above}, which is neither asked for nor late`);
       this.answers.splice(this.answers.findIndex(answer => answer.name === name), 1);
     }
@@ -424,8 +510,15 @@ export class FlatGround {
     return missing;
   }
 
+  // source: choose.ts, the parts of a page grow in by the measure that parts it, so they begin at nothing
+  private ownShare(parent: number, view: GroundView, texelPx: number) {
+    const radiusKm = this.radiusM / 1000, { face, level, i, j } = this.table.nameOf(parent);
+    const page = { ...patchOf(radiusKm, face, level, i, j), low: this.heights.low[parent]!, high: this.heights.high[parent]! };
+    return detailShare(view, radiusKm, page, texelKm(radiusKm)(level + 1) * Math.sqrt(shownShare(view, radiusKm, page, 0)), texelPx, this.uneven);
+  }
+
   private blend(pages: readonly Read[], view: GroundView, texelPx: number) {
-    const { table, blending, shares, fresh, radiusM } = this, radiusKm = radiusM / 1000, widthKm = texelKm(radiusKm);
+    const { table, blending, shares, fresh } = this;
     for (const [slot, fine] of blending) if (table.wanted[slot] !== this.picture) {
       this.mesh(slot, fine);
       blending.delete(slot);
@@ -434,9 +527,8 @@ export class FlatGround {
     for (const { slot, name } of pages) {
       const parent = slot < 0 ? -1 : table.above(slot);
       if (parent < 0) continue;
-      const { face, level, i, j } = name, overKm = this.uneven ? (this.heights.low[slot]! + this.heights.high[slot]!) / 2 : 0;
       // source: OURS, a page with its own texels differs from the one above by less than two pixels, so it is shown as it is
-      const exact = texelPx && !(blending.get(slot) ?? this.samples[slot]!).relief ? detailShare(view, radiusKm, patchOf(radiusKm, face, level, i, j), overKm, widthKm(level), texelPx) : 1;
+      const exact = texelPx && !(blending.get(slot) ?? this.samples[slot]!).relief ? this.ownShare(parent, view, texelPx) : 1;
       const share = Math.round(exact * SHARES) / SHARES;
       if (fresh.delete(slot) && share > 0) { this.swaps++; this.swapShare += share; }
       if (share === shares[slot]) continue;
@@ -461,12 +553,15 @@ export class FlatGround {
   }
 
   private read(view: GroundView) {
+    // source: OURS, pages of a giant have no texels and grow out of the one above by their size, so a finer choice at rest would set them down half grown
     const { table } = this, finest = this.land.planet?.giant ? 4 : undefined;
     const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [view], texelPx, Infinity, finest);
-    let texelPx = this.rests ? STILL_TEXEL_PX : TEXEL_PX, pages = ask(texelPx);
+    let texelPx = this.rests && !finest ? STILL_TEXEL_PX : TEXEL_PX, pages = ask(texelPx);
     while (pages.length > ROOM) pages = ask(texelPx = fitted(texelPx, pages.length, ROOM));
     return { pages, texelPx };
   }
+
+  waitsForRoom(nowS: number) { return { pages: this.waits.size, longestS: nowS - Math.min(nowS, ...this.waits.values()) }; }
 
   middle({ name: { face, level, i, j } }: GroundPatch): Vec3 {
     const at = (k: number) => nodeAt(level, (k + .5) * CELLS), [x, y, z] = direction(face, at(i), at(j));
@@ -574,6 +669,9 @@ export class FlatGround {
     for (const [slot, fine] of this.blending) this.mesh(slot, fine);
     this.blending.clear();
     this.shares.fill(1);
+    this.places.clear();
+    this.waits.clear();
+    this.before = undefined;
     for (const { drop } of this.pending.values()) drop?.();
     this.pending.clear();
     this.setbacks.clear();

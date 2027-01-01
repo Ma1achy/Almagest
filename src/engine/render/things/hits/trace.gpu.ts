@@ -16,6 +16,7 @@ export class HitTrace {
 
   isAt(x: number, y: number) { return this.at[0] === x && this.at[1] === y; }
   begin() { this.frame++; }
+  aside() { this.steps = this.steps.filter(({ frame }) => frame !== this.frame); }
 
   private numberOf(buffer: GPUBuffer) {
     const at = this.seen.findIndex(ref => ref.deref() === buffer);

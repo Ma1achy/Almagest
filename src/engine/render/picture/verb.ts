@@ -12,13 +12,15 @@ export interface LightPictureAsk {
 // source: OURS, a standing eye is judged after so long, and its chip must be at rays for at least this share of the time in which pixels lack their first ray
 const JUDGED_MS = 5000, LEAST_BUSY = .5;
 const seconds = (ms: number) => (ms / 1000).toFixed(1) + ' s';
+const ofRays = (n: Readonly<Record<string, number>>, ms = 0) => `${seconds(ms)} of rays on the chip${n.lightByWall ? ', by the wall' : ''}`;
 
 export function chipWaits(n: Readonly<Record<string, number>>): Result<unknown, AnswerFault | { readonly kind: 'chip-idle'; readonly say: string }> {
   const whole = (n.lightEveryPixelMs ?? 0) > 0, ms = (whole ? n.lightEveryPixelMs : n.lightStoodMs) ?? 0, rayMs = (whole ? n.lightEveryPixelRayMs : n.lightStoodRayMs) ?? 0;
   if ((n.lightRaysSent ?? 0) > 0 && !(n.lightRayMs! > 0)) return failed({ kind: 'part-not-in-yet', what: 'the clocks of the chip, without which its work cannot be told' });
-  const says = `${seconds(rayMs)} of rays on the chip in ${seconds(ms)}, ${whole ? 'until every pixel had its first ray' : 'and pixels still wait for their first ray'}`;
-  if (ms >= JUDGED_MS && rayMs < LEAST_BUSY * ms) return failed({ kind: 'chip-idle', say: `The chip stood idle most of the time: ${says}. Look at batchRays and framesWaited in light-picture status.` });
-  return succeeded({ judged: ms >= JUDGED_MS, says });
+  const says = `${ofRays(n, rayMs)} in ${seconds(ms)}, ${whole ? 'until every pixel had its first ray' : 'and pixels still wait for their first ray'}`;
+  const own = `Our own part: ${seconds(n.lightStoodRayMs ?? 0)} of rays${n.lightByWall ? ', by the wall,' : ''} in ${n.lightStoodFrames ?? 0} frames, which take ${seconds(n.lightStoodFreeMs ?? 0)} at one a turn of the display`;
+  if (ms >= JUDGED_MS && rayMs < LEAST_BUSY * ms) return failed({ kind: 'chip-idle', say: `The chip stood idle most of the time: ${says}. ${own}. Look at batchRays and framesWaited in light-picture status.` });
+  return succeeded({ judged: ms >= JUDGED_MS, says, own });
 }
 
 export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightPictureFault> {
@@ -45,7 +47,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     rounds: n.lightRounds ?? 0,
     restarts: n.lightRestarts ?? 0,
     restartsBy: { eye: n.lightRestartsByEye, program: n.lightRestartsByProgram, matter: n.lightRestartsByMatter, ground: n.lightRestartsByGround, choice: n.lightRestartsByChoice, rest: n.lightRestartsByRest },
-    stood: { ms: n.lightStoodMs ?? 0, frames: n.lightStoodFrames ?? 0, chipRayMs: n.lightStoodRayMs ?? 0, says: `${seconds(n.lightStoodRayMs ?? 0)} of rays on the chip in ${seconds(n.lightStoodMs ?? 0)}${n.lightEveryPixelMs ? '' : ', and pixels still wait for their first ray'}. ${n.lightStoodFrames ?? 0} frames, which take ${seconds(n.lightStoodFreeMs ?? 0)} where each comes at a turn of the display; the rest of the time went by outside of the rays' own rule`, restarts: n.lightRestartsStood ?? 0, step: n.lightEyeStep ?? 0 },
+    stood: { ms: n.lightStoodMs ?? 0, frames: n.lightStoodFrames ?? 0, chipRayMs: n.lightStoodRayMs ?? 0, says: `${ofRays(n, n.lightStoodRayMs)} in ${seconds(n.lightStoodMs ?? 0)}${n.lightEveryPixelMs ? '' : ', and pixels still wait for their first ray'}. ${n.lightStoodFrames ?? 0} frames, which take ${seconds(n.lightStoodFreeMs ?? 0)} where each comes at a turn of the display; the rest of the time went by outside of the rays' own rule`, restarts: n.lightRestartsStood ?? 0, step: n.lightEyeStep ?? 0 },
     renewals: n.lightRenewals ?? 0,
     waterTriangles: { chosen: n.waterTriangles ?? 0, laid: n.lightWaterTriangles ?? 0, layings: ask.live?.layings?.('water').slice(-8) },
     raysThrown: Math.round(n.lightRaysThrown ?? 0),
@@ -55,6 +57,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     sweepsSent: n.lightSweepsSent ?? 0,
     raysSent: n.lightRaysSent ?? 0,
     rayMs: n.lightRayMs ?? 0,
+    rayMsBy: n.lightByWall ? 'the wall' : 'the clocks of the chip',
     framesWaited: n.lightFramesWaited ?? 0,
     batchRays: n.lightBatchRays ?? 0,
     longestMs: n.lightLongestMs ?? 0,
@@ -92,6 +95,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
       groundUnshaded: 'pixels whose hits name a page of the ground that gave them no light',
       raysUnsound: 'pixels whose light is infinite or no number',
       rayMs: 'ms of the chip since the page opened',
+      rayMsBy: 'a device without clocks is timed by the wall, from the end of the work before to the end of a batch, which is never told shorter than it may have been',
       longestMs: 'ms of the chip, the longest frame of rays since the page opened',
       everyPixelMs: 'ms from when the eye came to stand here until the last ray of the first visit to each pixel was sent, nothing while pixels wait',
       everyPixelRayMs: 'ms of the chip for rays within everyPixelMs',

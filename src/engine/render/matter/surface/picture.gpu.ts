@@ -327,6 +327,7 @@ class SurfaceHost implements Host<Frame> {
   private readonly counted: UnshadedGround;
   get unshaded() { return { ...this.counted.last, behind: this.counted.behind }; }
   submitted() { this.readings?.submitted(); this.counted.submitted(() => this.wake?.()); }
+  hitsAside() { this.readings?.setAside(); }
 
   private standNow({ scene: { soil, relief }, surface }: Frame): GroundStand | undefined {
     const lit = this.patches?.soil[0], view = surface?.view;
