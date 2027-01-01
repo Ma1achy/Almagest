@@ -90,7 +90,6 @@ pub struct Plate {
     pub r: Mat,
     pub c: Vec<Cell>,
     on: Vec<u32>,
-    /// The thickness of every cell it holds, and below nought elsewhere.
     top: Vec<f32>,
 }
 const NONE: f32 = -1.0;

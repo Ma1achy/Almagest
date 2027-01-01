@@ -107,7 +107,6 @@ pub struct Grid {
     pub lat: Vec<f32>,
     rows: Vec<f32>,
 }
-/// Where each row of cells begins on a face, in tangents of its angle: the first number that `place` puts into it.
 fn rows(n: usize) -> Vec<f32> {
     let row = |x: f32| ((turn(x) * n as f32) as usize).min(n - 1);
     let mut o = vec![f32::NEG_INFINITY];

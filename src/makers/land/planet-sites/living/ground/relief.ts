@@ -4,7 +4,7 @@ import { BoundedMap } from '../../../../../core/memory/cache';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
 import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
-import { coursesAt } from './courses';
+import { AT, coursesAt } from './courses';
 import { bankRiseM } from '../../../terrain/relief/bank';
 import type { Sheet } from '../../land/ground/relief';
 import { bentPlaceM, lakeEdgeM, lakeSeed, riverDepthM, riverHalfWidthM } from '../../../waters/rivers/inland';
@@ -36,6 +36,9 @@ export interface IncisedSheet extends LivingSheet { incisionM: Float32Array; flo
 export interface LivingSheet extends Sheet { water: Float32Array; warm: Float32Array; rain: Float32Array; damp: Float32Array }
 export const DEEP_M = 60;
 const SLOPE = 0.6, RISE_M = 190, RISE_OVER_M = 1500, RISE_POWER = 1.35;
+// source: ESTIMATE, the outer side of the ground that holds a lake grows steeper with the way down until it lies as steep as any other side
+const DAM_SLOPE = 0.3, DAM_BENDS_PER_M = 3e-4, DAM_BENDS_M = (SLOPE - DAM_SLOPE) / DAM_BENDS_PER_M;
+const damFallM = (outM: number): number => { const bentM = Math.min(outM, DAM_BENDS_M); return DAM_SLOPE * bentM + DAM_BENDS_PER_M / 2 * bentM * bentM + SLOPE * (outM - bentM); };
 const plainM = (halfWidthM: number) => 260 + 5 * halfWidthM;
 /** From brim to brim of the valley that a river has cut to this depth. */
 const valleyWidthM = (halfWidthM: number, deepM: number) => 2 * (halfWidthM + plainM(halfWidthM) + RISE_OVER_M * positivePower(Math.max(deepM, 0) / RISE_M, 1 / RISE_POWER));
@@ -125,29 +128,35 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
     const { reaches, lakes, distances: at_ } = courses.inCell(cellOf(d));
     if (reaches.length || lakes.length) {
       let bed = 0, bank = -Infinity;
-      let cap = Infinity, capShown = 1; const nR = reaches.length, nL = lakes.length;
+      let cap = Infinity; const nR = reaches.length, nL = lakes.length;
       const b = bentPlaceM(q, texel, R, s);
       for (let k = 0; k < nR; k++) {
         const e = reaches[k]!, t = sat(dot(add(b, scale(e.a, -1)), e.ab) / e.l2);
         const widthM = riverHalfWidthM(e.qa + (e.qb - e.qa) * t);
         const farM = len(add(b, scale(unit(add(e.a, scale(e.ab, t))), -R)));
         const offM = farM - widthM;
-        at_[3 * k] = t;
-        at_[3 * k + 1] = offM;
-        at_[3 * k + 2] = widthM;
+        at_[AT * k] = t;
+        at_[AT * k + 1] = offM;
+        at_[AT * k + 2] = widthM;
         const lowM = e.za + (e.zb - e.za) * t + 1.6, sideM = lowM + SLOPE * Math.max(offM, 0);
-        if (offM <= VALLEY_M && sideM < cap) { cap = sideM; capShown = shown(valleyWidthM(widthM, h - lowM), texel); }
+        const reached = offM <= VALLEY_M;
+        at_[AT * k + 3] = reached ? sideM : Infinity;
+        at_[AT * k + 4] = reached ? shown(valleyWidthM(widthM, h - lowM), texel) : 0;
+        if (reached) cap = Math.min(cap, sideM);
       }
       for (let k = 0; k < nL; k++) {
         const e = lakes[k]!, far = len(add(b, scale(e.c, -1))), edge = lakeEdgeM(q, e.r, lakeSeed(s, e.index));
-        const o = 3 * (nR + k);
+        const o = AT * (nR + k);
         at_[o] = far;
         at_[o + 1] = edge;
-        if (far - edge <= e.marginM) { const sideM = e.z + 1.6 + SLOPE * Math.max(far - edge, 0); if (sideM < cap) { cap = sideM; capShown = 1; } }
+        const sideM = far - edge <= e.marginM ? e.z + 1.6 + SLOPE * Math.max(far - edge, 0) : Infinity;
+        at_[o + 3] = sideM;
+        at_[o + 4] = 1;
+        cap = Math.min(cap, sideM);
       }
       const pour = (code: number, z: number) => { if (z > cap || water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
       for (let k = 0; k < nR; k++) {
-        const e = reaches[k]!, t = at_[3 * k]!, off = at_[3 * k + 1]!, W = at_[3 * k + 2]!, flow = e.qa + (e.qb - e.qa) * t, z = e.za + (e.zb - e.za) * t, far = off + W;
+        const e = reaches[k]!, t = at_[AT * k]!, off = at_[AT * k + 1]!, W = at_[AT * k + 2]!, flow = e.qa + (e.qb - e.qa) * t, z = e.za + (e.zb - e.za) * t, far = off + W;
         if (off > VALLEY_M) continue;
         const plain = plainM(W), side = Math.max(off - plain, 0) / RISE_OVER_M;
         const riseM = RISE_M * positivePower(side, RISE_POWER);
@@ -162,14 +171,18 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
       }
       cutM = Math.max(0, originalM - h);
       for (let k = 0; k < nL; k++) {
-        const e = lakes[k]!, far = at_[3 * (nR + k)]!, edge = at_[3 * (nR + k) + 1]!, off = far - edge;
+        const e = lakes[k]!, far = at_[AT * (nR + k)]!, edge = at_[AT * (nR + k) + 1]!, off = far - edge;
         if (off > e.marginM) continue;
         const out_ = Math.max(off, 0); h = Math.min(h, e.z + 2 + 0.05 * out_ + 6e-5 * out_ * out_); const down = Math.max(out_ - 0.15 * e.r - 200, 0);
-        bank = Math.max(bank, e.z + 1.5 - 0.004 * out_ - 0.3 * down - 1.5e-4 * down * down); if (off > 0) damp = Math.max(damp, sat(1 - off / 900));
+        bank = Math.max(bank, e.z + 1.5 - 0.004 * out_ - damFallM(down)); if (off > 0) damp = Math.max(damp, sat(1 - off / 900));
         const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
         if (share > 0) { const fe = Math.min(far / edge, 1), deep = e.deep * (1 - fe * fe * Math.sqrt(fe)), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
       }
-      h = Math.max(h, bank); if (h > cap) h = mix(h, cap, capShown);
+      h = Math.max(h, bank);
+      if (h > cap) {
+        const high = h;
+        for (let k = 0; k < nR + nL; k++) { const sideM = at_[AT * k + 3]!; if (high > sideM) h = Math.min(h, mix(high, sideM, at_[AT * k + 4]!)); }
+      }
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
     const shut = basins ? basins.at[nodeNear(d)]! : 0, stands = shut ? basins!.level[shut]! : -1;

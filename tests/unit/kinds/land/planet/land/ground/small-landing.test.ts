@@ -91,9 +91,10 @@ it('draws every place of a two-lobe comet once and no patch turned inside out wh
   };
   const ground = new FlatGround(land, comet.radiusM, () => {}, maker);
   let drawn = picture(ground, view);
-  for (let i = 0; i < 40; i++) {
+  // source: session/things/ground.ts, an eye at rest asks for finer ground one picture after the first quiet one
+  for (let i = 0, quiet = 0; i < 40 && quiet < 3; i++) {
     drawn = picture(ground, view);
-    if (!ground.late) break;
+    quiet = ground.late ? 0 : quiet + 1;
   }
   const out = new FlatScene();
   ground.draw(out, 0, view);

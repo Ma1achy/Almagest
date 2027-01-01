@@ -1,10 +1,17 @@
 import { expect, it } from 'vitest';
+import { CELLS, direction, nodeAt } from '../../../../../../../src/core/math/geometry/cube';
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
 import { samplePatch } from '../../../../../../../src/kinds/land/planet/land/ground/patch';
 import { world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
 import { FlatGround, SIDE, type Patch } from '../../../../../../../src/session/things/ground';
 import { bounds, reach, rough, key, picture, parentOf, twiceAndNever, over, settled, some, breathe, whollyCovered, PLACES } from '../ground/under';
+
+// source: the picture of ground/under.ts sets a page that finer ones stand on lower as a whole, so a corner is held to the line between the points that its law gives
+const ownPoints = (R: number, { face, level, i, j }: PageName) => Array.from({ length: (SIDE + 1) ** 2 }, (_, n): [number, number, number] => {
+  const u = nodeAt(level, (i + n % (SIDE + 1) / SIDE) * CELLS), v = nodeAt(level, (j + Math.floor(n / (SIDE + 1)) / SIDE) * CELLS), d = direction(face, u, v), far = R + rough(R)(face, level, u, v);
+  return [d[0] * far, d[1] * far, d[2] * far];
+});
 
 it('draws every place once, by the finest patch that stands there, on rough land, all six faces, with patches missing', async () => {
   const R = 1e5;
@@ -23,8 +30,13 @@ it('draws every place once, by the finest patch that stands there, on rough land
       const half = 1 / 2 ** level;
       expect(reach(page, u + half, v + half) - R, 'the middle of a page that still shows stands on its own ground').toBeCloseTo(rough(R)(face, level, u + half, v + half), 3);
       const corner = Array.from({ length: level + 1 }, (_, l) => rough(R)(face, l, u, v)), at = reach(page, u, v) - R;
-      expect(at, 'its corner stands on ground that it shares with the pages there').toBeGreaterThan(Math.min(...corner) - 1e-3);
-      expect(at).toBeLessThan(Math.max(...corner) + 1e-3);
+      const byLaw = at > Math.min(...corner) - 1e-3 && at < Math.max(...corner) + 1e-3;
+      const onWider = [...drawn.values()].some(wide => {
+        const [a, b] = bounds(wide.name), side = 2 / 2 ** wide.name.level;
+        return wide.name.face === face && wide.name.level < level && !whollyCovered(drawn, wide.name)
+          && u >= a && u <= a + side && v >= b && v <= b + side && Math.abs(reach({ ...wide, points: ownPoints(R, wide.name) }, u, v) - R - at) < 1e-2;
+      });
+      expect(byLaw || onWider, `the corner of ${key(name)}, ${at} m, stands on ground of its own or on that of a wider page that still shows there`).toBe(true);
     }
     for (const { name } of drawn.values()) {
       faces.add(name.face);

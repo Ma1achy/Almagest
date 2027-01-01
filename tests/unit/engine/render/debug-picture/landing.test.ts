@@ -175,9 +175,11 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   };
   await look(500 * radiusM);
   await look(400 * radiusM);
-  expect(asked).toEqual(['globe nearby']);
+  const globes = () => asked.filter(job => job.startsWith('globe'));
+  expect(asked[0]).toBe('charter nearby');
+  expect(globes()).toEqual(['globe nearby']);
   await look(150 * radiusM);
-  expect(asked).toEqual(['globe nearby', 'globe screen']);
+  expect(globes()).toEqual(['globe nearby', 'globe screen']);
   request.mockRestore();
   jobs.stop();
 

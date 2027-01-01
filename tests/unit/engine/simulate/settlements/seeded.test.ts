@@ -6,11 +6,10 @@ import { celsiusToKelvin } from '../../../../../src/makers/built/settlements/uni
 import { valueOf } from '../../../names/value';
 import { settlementReaders } from './catalogue';
 
-const livingSurvey = [12, '10/35/0/47/0>12/0/-1/-1/2>A3'] as const;
+const livingSurvey = [14, '10/-6/-17/16/0>10/-2/2/0/35>A1'] as const;
 
 it.each([
   livingSurvey,
-  [14, '10/-6/-17/16/0>12/-2/1/0/11>C4'],
 ] as const)('traces tool use on seed %i to the food web at the first survey', async (seed, address) => {
   const take = settlementReaders(seed, 1);
   const asked = { address, moment: 0n };

@@ -1,3 +1,4 @@
+import { direction } from '../../../../../src/core/math/geometry/cube';
 import { steps } from '../../../../../src/universe/time/clock';
 import { expect, it } from 'vitest';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
@@ -25,17 +26,21 @@ it('reads real seeded light face through clear why, doctor, and field', async ()
 });
 
 it('reports the dated column under a selected tile from the same waters face as the view', async () => {
-  // source: the dated seed 11 waters face on C5.
-  const take = facesFor(plugs, { seed: 11, how: NONE })(clearPlug);
-  const body = '10/263/248/270/0>0/0/0/0/24222>C5', moment = steps(43200), cellM = 10;
+  const take = facesFor(plugs, { seed: 1, how: NONE })(clearPlug);
+  const body = '10/273/448/247/0>11/0/0/0/39>A1', moment = steps(43200), cellM = 10;
   const read = (address: string) => measureClear({ args: ['column', address], flags: { distance: String(cellM) }, address, moment, take });
-  const dry = body + '>ground 5/20/90656/325625';
-  expect(await read(dry)).toEqual({ ok: false, error: { kind: 'nothing-there', address: dry, what: 'water column' } });
-
-  const address = body + '>ground 0/0/0/0';
   const waters = valueOf(await atPlace(take, 'waters', { address: body, moment }));
-  const surface = valueOf(waters.at({ direction: [1, 0, 0], cellM }));
-  const bed = valueOf(waters.at({ direction: [1, 0, 0], cellM, heightM: -surface.depthM }));
+  const middles = Array.from({ length: 24 }, (_, tile) => {
+    const face = tile >> 2, i = tile & 1, j = tile >> 1 & 1;
+    const middle = direction(face, i - 0.5, j - 0.5), surface = waters.at({ direction: middle, cellM });
+    return { address: `${body}>ground ${face}/1/${i}/${j}`, middle, surface: surface.ok ? surface.value : undefined };
+  });
+  const sea = middles.find(({ surface }) => surface && surface.depthM > 0), dry = middles.find(({ surface }) => !(surface && surface.depthM > 0));
+  if (!sea?.surface || !dry) expect.fail('The world must have a tile with sea and a tile with land in its middle');
+  expect(await read(dry.address)).toEqual({ ok: false, error: { kind: 'nothing-there', address: dry.address, what: 'water column' } });
+
+  const { address, middle, surface } = sea;
+  const bed = valueOf(waters.at({ direction: middle, cellM, heightM: -surface.depthM }));
   expect(surface.depthM).toBeGreaterThan(0);
   expect(await read(address)).toMatchObject({ ok: true, value: {
     address, cellM, depthM: surface.depthM, iceThicknessM: surface.iceThicknessM,

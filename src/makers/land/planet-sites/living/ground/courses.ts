@@ -6,6 +6,7 @@ import type { Living } from './relief';
 interface Reach { a: Vector3; ab: Vector3; l2: number; za: number; zb: number; qa: number; qb: number }
 interface Lake { marginM: number; c: Vector3; r: number; z: number; deep: number; index: number }
 
+export const AT = 5;
 interface Courses { reaches: Reach[]; lakes: Lake[]; distances: Float64Array }
 
 export function coursesAt({ globe, radiusM }: Pick<Living, 'globe' | 'radiusM'>, texelM: number) {
@@ -32,7 +33,7 @@ export function coursesAt({ globe, radiusM }: Pick<Living, 'globe' | 'radiusM'>,
         pools.push({ c, r, z: lakes[o + 4]!, deep: lakes[o + 5]!, index: id - count, marginM: 1.2 * r + 6500 });
       }
     }
-    const courses = { reaches, lakes: pools, distances: new Float64Array(3 * (reaches.length + pools.length)) };
+    const courses = { reaches, lakes: pools, distances: new Float64Array(AT * (reaches.length + pools.length)) };
     cells.set(cell, courses);
     return courses;
   }
