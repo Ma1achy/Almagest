@@ -45,6 +45,7 @@ export class BareSteer {
     about?: string;
     message = '';
   private trip?: BareCourse;
+  private flown = false;
   private push = 0;
   private descending = false;
   private glide = 0;
@@ -96,10 +97,12 @@ export class BareSteer {
   take(said: Said, dt: number) {
     if (said.toggleFly) this.toggleFly();
     for (const id of said.struck) heard(this.act(id, said.at), 'That could not be done');
-    this.step(moveOf(said, this.mode === 'orbit'), dt);
+    this.advance(moveOf(said, this.mode === 'orbit'), dt);
   }
 
-  step(v: Move, dt: number) {
+  step(v: Move, dt: number) { this.advance(v, dt); this.shown(); }
+
+  private advance(v: Move, dt: number) {
     const push = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up), held = push > 1e-4;
     const pressed = held && push > this.push;
     this.push = push;
@@ -127,7 +130,7 @@ export class BareSteer {
       dt, this.session.structure?.anchors, this.session.flightFrames(), v.fast && held ? 4 : 1);
     this.yaw = this.pitch = 0;
     if (!moved) return;
-    travel?.stars.update();
+    this.flown = true;
     this.session.markDirty();
   }
 
@@ -253,7 +256,16 @@ export class BareSteer {
     return trip.seconds;
   }
 
+  // source: OURS, a picture holds up to 30 steps of the hands; the eye is set and its star's scene made once for all of them, for a slow picture would else make the next one slower
+  shown() {
+    this.trip?.show();
+    if (!this.flown) return;
+    this.flown = false;
+    this.travel?.stars.update();
+  }
+
   halt() {
+    this.trip?.show();
     this.trip = undefined;
     this.descending = false;
     this.glide = 0;

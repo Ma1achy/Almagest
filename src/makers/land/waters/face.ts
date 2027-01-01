@@ -143,6 +143,7 @@ export interface WaterReading {
   readonly surfaceLevelM: number;
   readonly depthM: number;
   readonly waterTableM: number;
+  readonly figureRiseM?: number;
   readonly aquiferDepthM: number;
   readonly flowEastMS: number;
   readonly flowNorthMS: number;

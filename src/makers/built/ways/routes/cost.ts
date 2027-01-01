@@ -120,8 +120,8 @@ export function evaluateWayStep(
   heading?: Vector3
 ): StepVerdict {
   const { body, land, water, climb, air, burrow, inside, fear } = who.parts;
-  const worldFromZ = (fromLayer === 'water' && fromSample.waterSurfaceM !== null ? fromSample.waterSurfaceM : fromSample.heightM) + fromOffsetM;
-  const worldToZ = (toLayer === 'water' && toSample.waterSurfaceM !== null ? toSample.waterSurfaceM : toSample.heightM) + toOffsetM;
+  const worldFromZ = (fromLayer === 'water' && fromSample.waterSurfaceM !== null ? fromSample.waterSurfaceM : fromSample.heightM) - (fromSample.figureRiseM ?? 0) + fromOffsetM;
+  const worldToZ = (toLayer === 'water' && toSample.waterSurfaceM !== null ? toSample.waterSurfaceM : toSample.heightM) - (toSample.figureRiseM ?? 0) + toOffsetM;
   const dzM = worldToZ - worldFromZ;
   const distance3dM = Math.max(1e-4, Math.hypot(horizontalM, dzM));
   const runM = Math.max(1e-3, horizontalM);

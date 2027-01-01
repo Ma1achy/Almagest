@@ -15,9 +15,10 @@ import type { StarHome } from '../../star-life/level';
 import { TreeOnChip } from '../tree/chip';
 import { galaxyRoots } from '../tree/content';
 import type { VtTree } from '../tree';
-import { interstellarJobs, type GalaxyMatterAsk, type GalaxyMatterResult } from './jobs';
+import { starSideOf } from '../galaxies/matter';
+import { interstellarJobs, type GalaxyMatterAsk, type GalaxyMatterResult, type OlderStarsResult } from './jobs';
 
-export type MatterQueue = Pick<Jobs, 'request' | 'peek'>;
+export type MatterQueue = Pick<Jobs, 'request' | 'peek'> & Partial<Pick<Jobs, 'kept' | 'hands'>>;
 
 interface Kept {
   readonly opened: number;
@@ -38,6 +39,9 @@ const LASTS: Moment = 1_000_000n * YEAR_STEPS;
 const FIRST_SIDE = 64;
 // source: OURS, three cells of the map of stars a pixel at every step; the last, 62 MB, is for a galaxy that fills the picture
 const SIDES = [128, 256, 512, 1024] as const;
+
+// source: one thread in Node, the older stars take 2 s of a map of 512 a side and 8 of one of 1024, and every further hand some 2.6 s to open the galaxy
+const BANDS = 4, BANDED_SIDE = 1024;
 
 const sideFor = (radiusPx: number) => SIDES.find(side => 2 * radiusPx < 0.6 * side) ?? SIDES.at(-1)!;
 
@@ -77,7 +81,7 @@ export class GalaxyMatters {
     const { seed, how } = this.universe;
     const wish: GalaxyMatterAsk = { seed, how, address, ticks: written(kept.moment), revision: kept.revision, side };
     heard(attemptAsync(
-      () => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', wish, first ? 'frame' : 'screen', stop.signal, () => first ? kept.radiusPx : 2 * kept.radiusPx / kept.parts[0]!.side),
+      () => this.make(queue, wish, first ? 'frame' : 'screen', stop.signal, () => first ? kept.radiusPx : 2 * kept.radiusPx / kept.parts[0]!.side),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'galaxy', why: String(why) }),
     ).then(made => {
       if (stop.signal.aborted) return;
@@ -87,6 +91,22 @@ export class GalaxyMatters {
       else kept.fault = result.error;
       this.wake();
     }), 'Matter of the galaxy at ' + address);
+  }
+
+  private async make(queue: MatterQueue, wish: GalaxyMatterAsk, reason: 'frame' | 'screen', signal: AbortSignal, errorPx: () => number): Promise<GalaxyMatterResult> {
+    const whole = (older?: GalaxyMatterAsk['older']) => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', { ...wish, older }, reason, signal, errorPx);
+    if (wish.side < BANDED_SIDE || (queue.hands ?? 1) <= 1) return whole();
+    const kept = await queue.kept?.<GalaxyMatterResult>(interstellarJobs, 'matter', wish);
+    if (kept) return kept;
+    const rows = starSideOf(wish.side) / BANDS;
+    const bands = await Promise.all(Array.from({ length: BANDS }, (_, i) => queue.request<OlderStarsResult>(
+      interstellarJobs, 'older-stars', { ...wish, from: i * rows, to: (i + 1) * rows }, reason, signal, errorPx)));
+    const older: (readonly Float32Array[])[] = [];
+    for (const { result } of bands) {
+      if (!result.ok) return { result };
+      older.push(result.value);
+    }
+    return whole(older);
   }
 
   prepare(address: string, moment: Moment, radiusPx?: number) {

@@ -15,7 +15,7 @@ import { peakLevels, type GalaxyPeaks } from './cells';
 import {
   GALAXY_LIGHT_GROUPS, GALAXY_THREAD_LUT_BANDS, GALAXY_THREAD_LUT_N, GalaxyHead,
 } from './layout';
-import { buildLayerMap, buildMipChain2D, buildStarMaps, cloudRows, inHalves, unevenGas } from './maps';
+import { buildLayerMap, buildMipChain2D, buildStarMaps, cloudRows, inHalves, olderRows, unevenGas } from './maps';
 import { params as gasLaw } from '../../../../makers/cosmos/galaxy/physics/data/params';
 import { galaxyMixture, type GalaxyMixture } from './mixture';
 
@@ -75,16 +75,21 @@ function preparePart(ctx: GalaxyStructureContext, haloMsun: number, place: VtPla
 
 export function prepareMatter(ctx: GalaxyStructureContext, haloMsun: number) {
   const parts = placedParts(ctx).map(part => preparePart(part.ctx, haloMsun, part.place));
-  return (side: number) => parts.map(part => matterAt(part, side));
+  return {
+    at: (side: number, older?: readonly (readonly Float32Array[])[]) => parts.map((part, i) => matterAt(part, side, older?.map(band => band[i]!))),
+    older: (side: number, from: number, to: number) => parts.map(({ ctx, pattern, half }) => olderRows(ctx, pattern, starSideOf(side), STAR_MAP_SPAN * half, from, to)),
+  };
 }
+
+export const starSideOf = (side: number) => Math.min(2 * side, STAR_SIDE_MOST);
 
 export function galaxyMatter(ctx: GalaxyStructureContext, side: number, haloMsun = 1e12): GalaxyMatter {
   return matterAt(preparePart(ctx, haloMsun, VT_IDENTITY), side);
 }
 
-function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMatter {
+function matterAt(part: ReturnType<typeof preparePart>, side: number, older?: Float32Array[]): GalaxyMatter {
   const { ctx, haloMsun, place, k, mixture, dustOn, radius, halfZ, pattern, half, layers } = part;
-  const p = ctx.params, gasSide = Math.min(side, GAS_SIDE_MOST), starSide = Math.min(2 * side, STAR_SIDE_MOST), tallSide = Math.min(starSide, STAR_SIDE_MOST / 2), starHalf = STAR_MAP_SPAN * half;
+  const p = ctx.params, gasSide = Math.min(side, GAS_SIDE_MOST), starSide = starSideOf(side), tallSide = Math.min(starSide, STAR_SIDE_MOST / 2), starHalf = STAR_MAP_SPAN * half;
   let gas: GasMaps | null = null;
   if (ctx.gas) {
     const prepared = prepareGasMaps(ctx.gas, ctx, gasSide, gasSide, true, false);
@@ -94,7 +99,7 @@ function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMat
   }
   const none = new Float32Array(4), gasMap = gas ? buildMipChain2D(gas.map, gasSide, gasSide) : { data: none, mipCount: 1 };
   const gasAux = gas ? buildMipChain2D(gas.aux, gasSide, gasSide) : { data: none, mipCount: 1 };
-  const faces = buildStarMaps(ctx, pattern, starSide, starHalf, tallSide), stars = buildMipChain2D(faces.light, starSide, starSide), tall = buildMipChain2D(faces.tall, tallSide, tallSide);
+  const faces = buildStarMaps(ctx, pattern, starSide, starHalf, tallSide, older), stars = buildMipChain2D(faces.light, starSide, starSide), tall = buildMipChain2D(faces.tall, tallSide, tallSide);
   const clouds = gas && dustOn ? cloudRows(gas) : { rows: new Float32Array(0), halves: new Float32Array(0) };
 
   const parts = [inHalves(gasMap.data), inHalves(gasAux.data), inHalves(stars.data), layers, threads(gamerOf({ lanes: hasLanes(ctx) })), clouds.rows, inHalves(tall.data)];

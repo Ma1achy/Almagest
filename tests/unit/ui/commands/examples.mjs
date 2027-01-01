@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { onBare, verbs, wordsOf } from '../../../../src/ui/verbs.mjs';
 import { agent, opens } from './twin.mjs';
 
@@ -41,27 +41,31 @@ const waits = async (words, fault) => {
 };
 
 export function checkExamples(part) {
-  it(`runs the example of every bare verb on the bare twin > ${part}`, async () => {
-    await opens(part === 'imagined' ? { change: 'imagined=1,peoples=1' } : {});
-    if (part === 'world') {
+  describe(`runs the example of every bare verb on the bare twin > ${part}`, () => {
+    it('opens', async () => {
+      await opens(part === 'imagined' ? { change: 'imagined=1,peoples=1' } : {});
+      if (part !== 'world') return;
       const { starWithAir } = await import('./star-with-air');
       await run(`go ${starWithAir()} --arrive`);
-    }
-    for (const [name, [example, needs = '']] of examples.filter(entry => group(entry) === part)) {
+    });
+    it.each(examples.filter(entry => group(entry) === part))('%s', async (name, [example, needs = '']) => {
       if (needs.includes('(stop)')) await run('stop');
       if (needs.includes('(tp)')) await run('tp 1 2 3');
-      if (WAITING[name]) await waits(example, WAITING[name]); else await run(example);
-      if (needs.includes('(stop)')) await run('run');
-      if (name === 'go') await run('go galaxy');
-    }
-    if (part === 'tools') {
+      try {
+        if (WAITING[name]) await waits(example, WAITING[name]); else await run(example);
+      } finally {
+        if (needs.includes('(stop)')) await run('run');
+        if (name === 'go') await run('go galaxy');
+      }
+    });
+    if (part === 'tools') it('tells the bare example in its help and holds its proofs', async () => {
       const help = await agent.tool('help', { verb: 'go' });
       expect(JSON.stringify(help.data)).toContain('"bareExample":"go star"');
       const proof = await agent.tool('do', { verb: 'proof', args: ['seam'] });
       expect(proof.ok, proof.error).toBe(true);
       expect(proof.data.rows).toMatchObject([{ name: 'seam', verdict: 'holds', evidence: { distanceM: 2 } }]);
       expect((await agent.tool('do', { verb: 'proof', args: ['unknown'] })).error).toMatch(/proof list/i);
-    }
-    expect((await agent.tool('close')).ok).toBe(true);
+    });
+    it('closes', async () => { expect((await agent.tool('close')).ok).toBe(true); });
   });
 }

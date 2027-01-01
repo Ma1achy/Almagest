@@ -137,6 +137,7 @@ export function buildKnotsFromSolve<E extends Fault>(
       dir,
       positionM: posM,
       surfaceHeightM: sample.heightM,
+      ...sample.figureRiseM !== undefined && { figureRiseM: sample.figureRiseM },
       offsetFromSurfaceM: st.offsetM,
       layer: st.layer,
       mode: (leg ?? legs[0])?.mode ?? 'walk',

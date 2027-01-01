@@ -38,7 +38,11 @@ export interface GalaxyRegionsAsk extends UniverseAsked {
 
 export interface GalaxyMatterAsk extends GalaxyRegionsAsk {
   readonly side: number;
+  readonly older?: readonly (readonly Float32Array[])[];
 }
+
+export interface OlderStarsAsk extends GalaxyRegionsAsk { readonly side: number; readonly from: number; readonly to: number }
+export interface OlderStarsResult { readonly result: Answer<readonly Float32Array[]> }
 
 export interface GalaxyMatterResult {
   readonly result: Answer<readonly GalaxyMatter[]>;
@@ -165,9 +169,14 @@ export const regionsKey = (req: GalaxyRegionsAsk): string =>
 async function runMatter(req: GalaxyMatterAsk): Promise<GalaxyMatterResult> {
   const opened = await lawsFor(req);
   if (!opened.ok) return { result: opened };
-  const { laws } = opened.value;
-  const matter = opened.value.matter ??= prepareMatter(laws.structure, laws.record.causes.haloMassMsun);
-  return { result: succeeded(matter(req.side)) };
+  return { result: succeeded(matterOf(opened.value).at(req.side, req.older)) };
+}
+
+const matterOf = (opened: Opened) => opened.matter ??= prepareMatter(opened.laws.structure, opened.laws.record.causes.haloMassMsun);
+
+async function runOlderStars(req: OlderStarsAsk): Promise<OlderStarsResult> {
+  const opened = await lawsFor(req);
+  return { result: opened.ok ? succeeded(matterOf(opened.value).older(req.side, req.from, req.to)) : opened };
 }
 
 export const matterKey = (req: GalaxyMatterAsk): string =>
@@ -184,7 +193,16 @@ export const interstellarJobs = {
       keep: 'galaxy-matter-9',
       hungMs: 120000,
       key: matterKey,
+      move: ({ older }: GalaxyMatterAsk) => older?.flat().map(({ buffer }) => buffer as ArrayBuffer) ?? [],
       run: runMatter,
+    },
+    'older-stars': {
+      // source: 10/273/448/247/0 of seed 1 in Node, 512 of the 2048 rows of its finest map and the opening of the galaxy on another hand
+      estimateMs: 4500,
+      hungMs: 120000,
+      into: 'matter',
+      key: (req: OlderStarsAsk): string => `${galaxyCacheKey(req)}|older-stars|${req.side}|${req.from}`,
+      run: runOlderStars,
     },
     regions: {
       alone: galaxyWorker,

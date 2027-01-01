@@ -57,7 +57,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   const touched = new Hands(Profile.read(null).profile, () => steer.mode);
   let nowMs = 1000;
   const report = (...events: (Omit<Event, 'at'> & Record<string, unknown>)[]) => { for (const event of events) touched.say({ ...event, at: nowMs } as Event); };
-  const play = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) touched.frame(nowMs += 1000 / 60, said => steer.take(said, DT)); };
+  const play = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { touched.frame(nowMs += 1000 / 60, said => steer.take(said, DT)); steer.shown(); } };
   play(.1);
 
   expect(page.tiles).toBeGreaterThan(20);

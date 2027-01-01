@@ -4,7 +4,7 @@ import { figureBoundsM } from '../../../../cosmos/strange/radius';
 import { effectiveGravityVecMS2, solveFigure } from '../../../../cosmos/strange/shape';
 import { datumRadiusM, type Datum } from './datum-radius';
 
-export { datumRadiusM, type Datum } from './datum-radius';
+export { datumRadiusM, figureRiseM, type Datum } from './datum-radius';
 
 export function datumOf(shape: ShapeSpec): Datum | undefined {
   return shape.kind === 'sphere' ? undefined : { shape, figure: solveFigure(shape) };

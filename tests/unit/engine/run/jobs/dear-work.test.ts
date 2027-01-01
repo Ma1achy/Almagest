@@ -20,7 +20,7 @@ async function sources(): Promise<JobSource[]> {
 
 it('keeps on disk whatever takes longer than 20 ms to make again; the list of what does not only shrinks', async () => {
   const again = (await sources()).flatMap(({ id, jobs = {} }) => Object.entries(jobs)
-    .filter(([, plan]) => plan.estimateMs > DEAR_MS && !plan.keep).map(([job]) => `${id}/${job}`)).sort();
+    .filter(([, plan]) => plan.estimateMs > DEAR_MS && !plan.keep && !(plan.into && jobs[plan.into]?.keep)).map(([job]) => `${id}/${job}`)).sort();
   expect(again, 'Give the job `keep`, or let its answer depend on its question alone so that it can be kept').toEqual([...MADE_AGAIN]);
 });
 

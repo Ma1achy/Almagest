@@ -44,6 +44,8 @@ const RUN_SIZES = 4;
 const COARSE = [5, 14, 45, 150] as const;
 export const LEVELS = COARSE.length + 1;
 const cutLevel = (level: number) => Math.max(0, level - 1);
+// source: OURS, a shape that is cut at four sizes has its first level from the coarsest cut, in cells three times as large; what falls into one cell is off by half of it
+const FIRST_CELLS = 3, firstCellM = ({ cellsM }: Extract<Source, { cut: unknown }>) => FIRST_CELLS * cellsM[0]!;
 
 const stretch = (m: Rows) => Math.max(Math.hypot(m[0]!, m[4]!, m[8]!), Math.hypot(m[1]!, m[5]!, m[9]!), Math.hypot(m[2]!, m[6]!, m[10]!));
 function runs(all: readonly Copy[], sizeM: number): (readonly Copy[])[] {
@@ -79,7 +81,7 @@ export function item(n: number, place: {
     pieces: parts.flat(),
     groups };
 }
-const offByM = (t: Thing, l: number) => t.grow * ('cut' in t.of ? 0.3 * t.of.cellsM[cutLevel(l)]! : l === LEVELS - 1 ? 1e-5 * Math.max(...t.half) : Math.max(...t.half) / COARSE[l]!);
+const offByM = (t: Thing, l: number) => t.grow * ('cut' in t.of ? l === 0 ? 0.5 * firstCellM(t.of) : 0.3 * t.of.cellsM[cutLevel(l)]! : l === LEVELS - 1 ? 1e-5 * Math.max(...t.half) : Math.max(...t.half) / COARSE[l]!);
 const keys = new Map<string, Source>(), keyOf = (t: Thing): Source => { const k = JSON.stringify(t.of); return keys.get(k) ?? keys.set(k, t.of).get(k)!; };
 
 // source: OURS, whoever has laid a scene cuts all of its shapes; a sea took 37 s and a gigabyte on every hand
@@ -95,7 +97,7 @@ export function wordsOf(maker: LaidMaker, q: Source, level: number, skied = fals
   if ('cut' in q) {
     const all = gather([maker.cut!(q.cut, cutLevel(level))], [{ mesh: 0 }], (q.cut as { mats?: readonly number[] }).mats); let o = all;
     for (let n = 400; o.index.length / 3 > (maker.most ?? Infinity); n *= 0.7) o = coarser(all, spanOf(all) / n);
-    return pack(o, skied);
+    return pack(level ? o : coarser(o, firstCellM(q)), skied);
   }
   const whole = gather(maker.scene(q.ask).meshes, q.parts);
   return pack(level === LEVELS - 1 ? whole : coarser(whole, spanOf(whole) / COARSE[level]!), skied);
@@ -166,7 +168,7 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
         faces: (q: Source) => firm(maker, q) } },
     jobs: Object.fromEntries(Array.from(
       { length: LEVELS },
-      (_, l) => [`cut${l}`, { estimateMs: o.sceneMs ?? 8000, keep: `${maker.version}|laid-${o.skied ? 4 : 3}`, of: keyOf, alone: (q: Source) => sceneOf(id, q), run: (q: Source) => wordsOf(maker, q, l, o.skied) }]
+      (_, l) => [`cut${l}`, { estimateMs: o.sceneMs ?? 8000, keep: `${maker.version}|laid-${o.skied ? 6 : 5}`, of: keyOf, alone: (q: Source) => sceneOf(id, q), run: (q: Source) => wordsOf(maker, q, l, o.skied) }]
     )),
   }), { laid: { skied: !!o.skied, moving: !!o.moving, heat: !!o.heat, ...o.wears && { wears: o.wears } } });
 }

@@ -115,17 +115,28 @@ function inFours(texels: Float32Array, size: number): Float32Array {
 
 export interface StarMaps { readonly light: Float32Array; readonly tall: Float32Array; readonly knots?: Float32Array }
 
-// source: e0d9805e3 stellar-source.wgsl star_map, uneven-gpu.ts withUneven and young-map.ts youngFace: old stars, knots, skirt, middle-aged stars; then where the young ones stand in their layer
-export function buildStarMaps(ctx: GalaxyStructureContext, pattern: Float32Array, size: number, half: number, tallSize = size): StarMaps {
-  const light = new Float32Array(4 * size * size), texel = 2 * half / size, surface = discSurface(ctx, pattern, texel), { uneven } = ctx;
-  for (let iy = 0, o = 0; iy < size; iy++) {
+// source: as discSurface, two words a texel, the light of the old stars and of the middle-aged
+export function olderRows(ctx: GalaxyStructureContext, pattern: Float32Array, size: number, half: number, from: number, to: number): Float32Array {
+  const out = new Float32Array(2 * size * (to - from)), texel = 2 * half / size, surface = discSurface(ctx, pattern, texel), { uneven } = ctx;
+  for (let iy = from, o = 0; iy < to; iy++) {
     const y = (iy + .5) * texel - half;
-    for (let ix = 0; ix < size; ix++, o += 4) {
+    for (let ix = 0; ix < size; ix++, o += 2) {
       const x = (ix + .5) * texel - half, own = uneven && unevenAt(uneven, x, y);
       const [old, middle] = own ? surface(x - own.shift[0], y - own.shift[1]) : surface(x, y), share = own ? own.stars : 1;
-      light[o] = old * share;
-      light[o + 3] = middle * share;
+      out[o] = old * share;
+      out[o + 1] = middle * share;
     }
+  }
+  return out;
+}
+
+// source: e0d9805e3 stellar-source.wgsl star_map, uneven-gpu.ts withUneven and young-map.ts youngFace: old stars, knots, skirt, middle-aged stars; then where the young ones stand in their layer
+export function buildStarMaps(ctx: GalaxyStructureContext, pattern: Float32Array, size: number, half: number, tallSize = size, older = [olderRows(ctx, pattern, size, half, 0, size)]): StarMaps {
+  const light = new Float32Array(4 * size * size), { uneven } = ctx;
+  let o = 0;
+  for (const rows of older) for (let i = 0; i < rows.length; i += 2, o += 4) {
+    light[o] = rows[i]!;
+    light[o + 3] = rows[i + 1]!;
   }
   const young = youngGroups(ctx);
   if (!young) return { light, tall: new Float32Array(4 * tallSize * tallSize) };
