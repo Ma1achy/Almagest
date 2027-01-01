@@ -1,54 +1,66 @@
-import { atan2, sin } from '../../../core/math/det';
-import { add, dot, len, sub, TAU } from '../../../core/math/vec';
-import { eccentricAnomaly, stateAtTurn } from '../../../core/physics/orbits/ellipse';
-import { kepler3 } from '../../../core/physics/orbits/period';
-import { broken } from '../../../core/result';
-import { orbitAxes, places } from '../../../universe/systems/orbits/orbit';
-import { massOf, type StarSystem, type Vector3 } from '../../../universe/systems/record';
-import { phase, rate, type Moment } from '../../../universe/time/clock';
-import type { Moving } from './moving';
-import { orbitalRail, phaseInSector, sizeBand, type OrbitalCells } from './orbital-cells';
+import { atan2, sin } from '../../../../core/math/det';
+import { add, dot, len, sub, TAU } from '../../../../core/math/vec';
+import { eccentricAnomaly, stateAtTurn } from '../../../../core/physics/orbits/ellipse';
+import { kepler3 } from '../../../../core/physics/orbits/period';
+import { broken } from '../../../../core/result';
+import { places } from '../../../../universe/systems/orbits/orbit';
+import { massOf, type StarSystem, type Vector3 } from '../../../../universe/systems/record';
+import { phase, rate, type Moment } from '../../../../universe/time/clock';
+import type { Moving } from '../moving';
+import { phaseInSector, sizeBand, type OrbitalCells } from './cells';
+import { nextWithin, railAt, type Rails } from './rails';
 
 type Seen = Moving & { readonly index: number; readonly distanceM: number; readonly angularRad: number };
 export interface Near<T> {
   readonly members: readonly (T & Seen)[];
   readonly count: number;
   readonly lookedAt: number;
+  readonly railsTried: number;
+  readonly partial?: true;
 }
+
+export interface Search { readonly most: number; readonly leastRad?: number; readonly newRails?: number }
 
 const order = (a: Seen, b: Seen) => b.angularRad - a.angularRad || a.distanceM - b.distanceM || a.index - b.index;
 const angular = (radiusM: number, distanceM: number) => Math.min(1, radiusM / distanceM);
 
 export function populationNear<T>(
-  system: StarSystem, about: string, cells: OrbitalCells, eyeM: Vector3, time: Moment, most: number,
+  system: StarSystem, about: string, cells: OrbitalCells, rails: Rails, eyeM: Vector3, time: Moment, { most, leastRad = 0, newRails = Infinity }: Search,
   radiusAt: (index: number) => number, memberAt: (index: number) => T,
 ): Near<T> {
   const { count } = cells;
-  if (!count || most <= 0) return { members: [], count, lookedAt: 0 };
+  if (!count || most <= 0) return { members: [], count, lookedAt: 0, railsTried: 0 };
   const hostM = places(system, time).get(about) ?? broken(`what a belt or ring goes round has a place, ${about}`);
   const hostKg = massOf(system, about);
   const eyeRelativeM = sub(eyeM, hostM), eyeDistanceM = len(eyeRelativeM);
   const coordinateScaleM = Math.max(eyeDistanceM, len(hostM));
   const best: Seen[] = [];
-  let lookedAt = 0;
+  let lookedAt = 0, railsTried = 0;
   const canShow = (radiusM: number, leastDistanceM: number) => {
+    const largestAngle = angular(radiusM, leastDistanceM);
+    if (largestAngle < leastRad) return false;
     if (best.length < most) return true;
-    const last = best[best.length - 1]!, largestAngle = angular(radiusM, leastDistanceM);
+    const last = best[best.length - 1]!;
     return largestAngle > last.angularRad || (largestAngle === last.angularRad && leastDistanceM <= last.distanceM);
   };
 
+  const seen = () => ({ count, lookedAt, railsTried, members: best.map(found => ({ ...memberAt(found.index), ...found })) });
+  let drawn = 0;
   for (let start = 0; start < count;) {
-    const band = sizeBand(cells, start);
-    for (let radialCell = 0; radialCell < Math.min(band.radialCells, band.count); radialCell++) {
-      const { first, orbit, occupiedSectors } = orbitalRail(cells, band, radialCell);
-      const { sectors } = band;
-      const { a, e } = orbit;
+    const band = sizeBand(cells, start), { rows, made } = rails.drawn(band, newRails - drawn);
+    drawn += made;
+    if (!rows) return { ...seen(), partial: true };
+    const largestM = radiusAt(start), slackM = 64 * Number.EPSILON * Math.max(2 * eyeDistanceM, coordinateScaleM);
+    const reachM = () => { const leastSeen = Math.max(leastRad, best.length < most ? 0 : best[best.length - 1]!.angularRad); return leastSeen > 0 ? largestM / leastSeen * (1 + 1e-9) + slackM : Infinity; };
+    for (let radialCell = -1; (radialCell = nextWithin(rows, radialCell + 1, eyeRelativeM, eyeDistanceM, reachM())) < Math.min(band.radialCells, band.count);) {
+      const orbit = railAt(rows, radialCell), { a, e, basis } = orbit, first = band.first + radialCell;
+      railsTried++;
       const allowanceM = 64 * Number.EPSILON * Math.max(a, coordinateScaleM);
       const radialAllowanceM = a * e + allowanceM;
       if (!canShow(radiusAt(first), Math.max(0, Math.abs(eyeDistanceM - a) - radialAllowanceM))) continue;
 
       // source: x = a(cos E - e), y = b sin E. Scaling by the shorter axis b gives a lower bound on distances.
-      const basis = orbitAxes(system, about, orbit), [x, y, z] = basis;
+      const [x, y, z] = basis, { sectors } = band, occupiedSectors = Math.ceil((band.count - radialCell) / band.radialCells);
       const b = a * Math.sqrt(1 - e * e);
       const eyeX = dot(eyeRelativeM, x) / a + e;
       const eyeY = dot(eyeRelativeM, y) / b;
@@ -95,5 +107,5 @@ export function populationNear<T>(
     }
     start += band.count;
   }
-  return { count, lookedAt, members: best.map(seen => ({ ...memberAt(seen.index), ...seen })) };
+  return seen();
 }

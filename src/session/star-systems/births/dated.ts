@@ -69,7 +69,7 @@ export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, fo
     orbitAxes: orbitAxesInScene(outward(dressed)) };
   if (eyeM && date.debris?.ok) {
     const rings = dressed.bodies.flatMap(({ id, ring }) => ring ? [{ body: id, inner: ring.inner, outer: ring.outer }] : []);
-    scene.spheres.push(...piecesShown(date.debris.value, dressed.belts, rings, sceneOrbits(dressed, date.moment), [...eyeM], focalPx));
+    scene.spheres.push(...piecesShown(date.debris.value, dressed, rings, sceneOrbits(dressed, date.moment), [...eyeM], focalPx));
   }
   if (!date.formation) return scene;
   bornDiscs(scene.spheres, date.formation, system);

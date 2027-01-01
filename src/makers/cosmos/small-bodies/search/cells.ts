@@ -1,5 +1,5 @@
-import { log2, two } from '../../../core/math/det';
-import type { Orbit } from '../../../universe/systems/record';
+import { log2, two } from '../../../../core/math/det';
+import type { Orbit } from '../../../../universe/systems/record';
 
 export interface OrbitalCells {
   readonly count: number;
@@ -26,7 +26,7 @@ export function orbitalRail(cells: OrbitalCells, band: SizeBand, radialCell: num
   return { first, occupiedSectors, orbit: cells.railAt(first, radialCell, band.radialCells) };
 }
 
-export const phaseInSector = (cells: OrbitalCells, orbit: Orbit, index: number, sector: number, sectors: number) =>
+export const phaseInSector = (cells: OrbitalCells, orbit: Pick<Orbit, 'phase'>, index: number, sector: number, sectors: number) =>
   orbit.phase + (sector + cells.withinSector(index)) / sectors;
 
 export function memberOrbit(cells: OrbitalCells, index: number): Orbit {

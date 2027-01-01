@@ -1,3 +1,4 @@
+import { formOf } from '../../../src/makers/cosmos/small-bodies/form';
 import { expect, it } from 'vitest';
 import { len, sub, type Vector3 } from '../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../src/core/physics/frames/coordinates';
@@ -34,16 +35,27 @@ const dateWith = async (withDebris = true) => { const { take, asked } = takeOf(w
 it('shows the pieces of a belt and a ring beside the eye as bodies of the scene, where the small-bodies face puts them', async () => {
   const { date, asked } = await dateWith(), { system } = date, debris = valueOf(date.debris!), flip = outward(system);
   expect(asked).toContain('small-bodies');
-  const block = valueOf(debris.member(system.belts[0]!.id, 0)), ring = debris.rings[0]!, piece = valueOf(debris.piece(ring.body, 0));
-  for (const one of [block, piece]) {
+  const member = (index: number) => valueOf(debris.member(system.belts[0]!.id, index)), round = member(0), block = member(200), ring = debris.rings[0]!, piece = valueOf(debris.piece(ring.body, 0));
+  // source: Lineweaver & Norman 2010, rock pulls itself round from some 250 km of radius
+  expect(round.small.radiusM).toBeGreaterThan(2.5e5);
+  expect(block.small.radiusM).toBeLessThan(2e5);
+  for (const one of [round, block, piece]) {
     const at = flip(one.posM), eye: Vector3 = [at[0] + 40 * one.small.radiusM, at[1], at[2]];
     const scene = datedScene(date, frame, eye, FOCAL);
     const seen = scene.spheres.find(({ id }) => address + '>' + id === one.address);
     expect(seen).toMatchObject({ radiusM: one.small.radiusM, reflects: one.reflects });
-    expect(len(sub(seen!.position as Vector3, at))).toBeLessThan(1);
+    const axes = seen!.spin!.axes!, centre = one === round ? [0, 0, 0] : formOf(one.small).mass, centreOfMassM = [0, 1, 2].map(q => seen!.position[q]! + one.small.radiusM * centre.reduce((sum, m, k) => sum + m * axes[3 * k + q]!, 0)) as Vector3;
+    expect(len(sub(centreOfMassM, at))).toBeLessThan(1);
+    expect(seen!.land).toBeDefined();
+    expect(seen!.land!.small).toEqual(one === round ? undefined : { body: one.small, stuff: one.stuff });
+    expect(seen!.spin!.periodS).toBeCloseTo(one.small.dayS, 6);
+    expect(datedScene(date, frame, eye, FOCAL).spheres.find(({ id }) => id === seen!.id)!.land).toEqual(seen!.land);
     // source: Newton, the pull on its own ground
     expect(seen!.gravity).toBeCloseTo(6.6743e-11 * one.small.massKg / one.small.radiusM ** 2, 6);
   }
+  const from = flip(block.posM), dot = datedScene(date, frame, [from[0] + FOCAL * block.small.radiusM, from[1], from[2]], FOCAL).spheres.find(({ id }) => address + '>' + id === block.address);
+  expect(dot, 'a pixel wide it is there').toMatchObject({ radiusM: block.small.radiusM, reflects: block.reflects });
+  expect(dot!.land, 'and asks for no ground').toBeUndefined();
   const world = system.bodies.find(({ kind }) => kind === 'planet')!, by = flip(places(system, moment).get(world.id)!);
   const far = datedScene(date, frame, [by[0], by[1], by[2] + 1e12], FOCAL).spheres;
   expect(far.filter(({ id }) => id.includes('>thing'))).toEqual([]);
