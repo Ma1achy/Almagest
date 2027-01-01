@@ -1,4 +1,5 @@
 import constants from '../../../../generated/shaders/constants.gen.wgsl?raw';
+import { BEYOND_TEXELS } from '../graph/glare';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import pointTypes from '../../points/point-types.wgsl?raw';
 import neutralFilm from '../../shaders/neutral-film.wgsl?raw';
@@ -37,7 +38,8 @@ const files: Readonly<Record<string, string>> = {
 };
 const joined = (entry: string) => resolveWgslModule('engine/render/' + entry, files);
 
+const pyramidWords = `const LOOK_BEYOND = ${BEYOND_TEXELS};\n`;
 export const gatherCode = () => gather;
 export const meterCode = () => joined('camera/meter/auto-exposure-hist.wgsl');
-export const pyramidCode = () => joined('camera/look.wgsl');
-export const toneCode = () => joined('camera/developed/tone.wgsl');
+export const pyramidCode = () => pyramidWords + joined('camera/look.wgsl');
+export const toneCode = () => pyramidWords + joined('camera/developed/tone.wgsl');

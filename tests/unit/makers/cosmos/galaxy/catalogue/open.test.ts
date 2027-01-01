@@ -23,7 +23,8 @@ const digest = (data: ArrayBufferView) => createHash('sha256').update(new Uint8A
 // source: Seed 1 at clock zero with the live equilibrium gas and molecular birth records, measured by this test.
 const baseline = {
   group: ['5a46691a7b32626f','81b01704a1cd9890','8128ba2d60e0077a','59fb62ba1bd6370a','25bed5384c160b14','040d6f4912706a2c'],
-  'compact-group': ['35679fa84f065a7f','037ed243f9001c28','b0755f9f61f3e74a','2826ca0ec1dd0b13','24923c2a4d5a2d39','213e5615cdf011c2'],
+  // source: 1e92702e0 gave bars their lens and took the young stars from beside them, 468e28325 weighs the swept gas on the disc's own rings
+  'compact-group': ['1374df6f4f6c470e','b66f229898d1ead6','557df2aa80808b99','fa8083b6b960e7d1','0cb8181f90e80ff4','213e5615cdf011c2'],
   cluster: ['35e542467029b4dd','b8727a27a16abedc','c378d036dcc6c8d5','96f7e31d403a7662','456d9e602f8aca00','58a425ef91a92433'],
   merger: ['74c41355e7343f35','921556fd3d6c3cfa','af3ae9cf001563a0','c14b18039d313183','97b881dc22d85dae','2aaddf05e22a805d','3abe03484f24dec2'],
 };

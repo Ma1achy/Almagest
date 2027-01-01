@@ -6,7 +6,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { sheet } from '../../../../src/makers/land/planet-sites/land/ground/relief';
 import { scales } from '../../../../src/search/field';
 import { CELLS, direction, texelM } from '../../../../src/core/math/geometry/cube';
-import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/slope-warmth';
 import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/leaks';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../src/universe/time/clock';

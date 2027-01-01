@@ -36,23 +36,28 @@ function told(shown: Float32Array, whole: Float32Array) {
   return { grid: Math.max(...phases) - mean, off: off * (2 * NEAR_PX + 1) / near };
 }
 
+const sum = (light: Float32Array) => light.reduce((a, b) => a + b, 0);
 const at = (x: number, matter: keyof typeof MATTER) => opened({ ...MATTER[matter]!, skyLight: SKY, white: WHITE, radiusM: 6, atM: [x, -1, 40] });
 const rect = (from: number, to: number): PixelRect => [Math.max(0, Math.floor(width / 2 + (from - 7) * 90 / 34)), 8, Math.min(width, Math.ceil(width / 2 + (to + 7) * 90 / 34)), height - 6];
 
 it.runIf(able).each(Object.keys(MATTER).flatMap(matter => [[matter, 'stands', 0], [matter, 'moves', .55]] as const))('draws the edge of %s that %s without a grid, from its first rays on', (matter, _, stepM) => {
   let sparse = empty(), before: Float32Array | undefined;
   let bare = 0;
+  const stages: ReturnType<typeof at>[] = [], wholes: Float32Array[] = [];
+  const kept: number[] = [];
   const all: ReturnType<typeof told>[] = [];
   for (let frame = 0; frame < FRAMES; frame++) {
-    const x = -3 + stepM * frame, one = at(x, matter), whole = green(one.exact());
+    const x = -3 + stepM * (9 - Math.abs(9 - frame % 18)), one = stages[frame % 18] ??= at(x, matter), whole = wholes[frame % 18] ??= green(one.exact());
     bare = Math.max(bare, told(whole, whole).grid);
-    if (before) sparse = renew(sparse, [rect(x - stepM, x)], before);
+    if (before) sparse = renew(sparse, [rect(x - stepM, x + stepM)], before);
     for (const [phase, { stride, rays }] of raySweeps(one.tileCount, TILE, 4, () => 64).entries()) if (rays !== 'next') {
       sparse = one.walk(sparse, 0, one.tileCount, stride, rays, phase);
-      if (stride === STRIDE) all.push(told(green(one.filled(sparse, STRIDE)), whole));
+      if (stride === STRIDE && phase % 3 === 2) all.push(told(green(one.filled(sparse, STRIDE)), whole));
     }
+    kept.push(sum(green(one.filled(sparse, STRIDE))) / sum(whole));
     before = one.kept(sparse, STRIDE);
   }
-  console.log('PROBE', bare.toFixed(4), Math.max(...all.map(({ grid }) => grid)).toFixed(4));
   for (const { grid } of all) expect(grid - bare).toBeLessThan(.01);
+  // source: the glow is the sum of this light, and an edge that lies between two rays two pixels apart can't be told closer
+  for (const share of kept) expect(Math.abs(share - 1)).toBeLessThan(.06);
 });

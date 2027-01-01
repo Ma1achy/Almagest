@@ -21,8 +21,8 @@ const seen = lookedAt(undefined, 'signature');
 it('sees by default through the eye bands of the Signature look, with its numbers', () => {
   expect(seen.look).toBe('signature');
   expect(seen.obs.bandIds).toEqual(['eye.l+ha5', 'eye.m+ha5', 'eye.s+ha5']);
-  const { white, hydrogen, glare, reach, black, key, stretch } = LOOKS.signature;
-  expect({ white, hydrogen, glare, reach, black, key, stretch }).toEqual({ white: 5772, hydrogen: 5, glare: .15, reach: .7, black: .9, key: .072, stretch: [2.5, 45] });
+  const { white, hydrogen, black, key, stretch } = LOOKS.signature;
+  expect({ white, hydrogen, black, key, stretch }).toEqual({ white: 5772, hydrogen: 5, black: .9, key: .072, stretch: [2.5, 45] });
   const meter = meterNumbers(seen.obs, 640, 360);
   expect([...meter.slice(36, 39)].map(x => +x.toFixed(6))).toEqual([.02, .995, 2.2]);
   expect([...meter.slice(40, 44)].map(x => +x.toFixed(6))).toEqual([.9, +(.072 ** (1 / 1.6)).toFixed(6), 2.5, 45]);

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { lookNumbers, lookedAt, meterNumbers } from '../../../../../src/engine/render/camera/developed/numbers';
+import { LOOKS, lookUniform } from '../../../../../src/engine/render/camera/graph/looks';
 import { linearToSrgbScalar } from '../../../../../src/core/physics/light/srgb.twin';
 import { filmTone, record, neutral } from '../../../../../src/engine/render/picture/camera';
 import { able } from '../../../helpers/native';
@@ -34,6 +35,15 @@ it.runIf(able)('keeps a night dark', () => {
   console.log('night', shown(light)[1]!.toFixed(3));
   expect(shown(light)[1]).toBeLessThan(.3);
 }, 120_000);
+
+it.each(['plain', 'signature'] as const)('darkens the picture of a dark ground, and keeps what shines there white, in the %s look', id => {
+  const look = id === 'plain' ? lookNumbers(id, H) : lookUniform(LOOKS[id], H, 1, undefined, LOOKS.world), state = fresh(), tone = newTone(), at = (shade: number) => { state[146] = 1; state[152] = shade; return screenOf(tone, 'look_encoded', look, state, [.01, .03, .1, 1e3, 1e5].map(x => ({ light: [x, x, x], at: [240, 135] as const }))).map(([, g]) => g!); };
+  state[6] = state[148] = 1; state[154] = 1;
+  const day = at(1), night = at(.5);
+  for (const i of [0, 1, 2]) expect(night[i]! / day[i]!).toBeLessThan(.8);
+  for (const i of [3, 4]) expect(night[i]!).toBeGreaterThan(.95);
+  expect(day[4]!).toBeGreaterThan(.95);
+});
 
 it('shows a galaxy as the neutral film did, and passes to a world without a step', () => {
   const patches: Patch[] = [[.5, 0], [.2, 3], [.15, 10], [.1, 60], [.05, 400]], obs = lookedAt(undefined, 'plain').obs, state = step(meterNumbers(obs, W, H), histogram(patches, meterNumbers(obs, W, H)), fresh());

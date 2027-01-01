@@ -9,7 +9,7 @@ import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '.
 import { faceOf } from '../../core/math/geometry/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
 import { lives } from '../../session/star-systems/scene';
-import { causeLevel } from '../../makers/land/planet-sites/living/ground/causes';
+import { causeLevel } from '../../makers/land/planet-sites/living/ground/slope-warmth';
 import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';

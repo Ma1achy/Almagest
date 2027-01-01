@@ -14,16 +14,18 @@ const cases = {
 };
 
 // source: Packed rows and IEEE-754 values from the original galaxy maker for the inputs below.
+// source: the stars of spiral, barred, merger and Milky Way changed with 1e92702e0, the lens of the bar and few young stars beside it;
+// those of the Milky Way also with dcb043bcb, births on the ridges of its shocks, 207248539, the real stars near the Sun on their side, and f6e77e50e, its mirror
 const checksums = {
   spiral: {
-    stars: '1a186087569594aa129046fd2ca74b751487a795799fc2f4f6e25820c893a239',
+    stars: 'b859dae5689addc4464630ae2436f3375d34394403c96271c13138144a14747d',
     order: 'e90e41df585d597e4368027fa467f367301de8e0a9080900a55700f3a9d33ba7',
     donors: '63ba193ec083ff649fb46f41ad6586ac63045f08bf74e9c7b38f5b4c25dc830a',
     clusters: 'b6a2a25e41f29c261c6b030e229adfa64d892ad4a7792c450ebaf0740aab9e35',
     discs: '84661ad15f47f20b2e5a9def5993c96303c1fb0933e4110458fe4ee5a379cdcb',
   },
   barred: {
-    stars: '4a80d763d6fce685d5dff1e129863be472a32ccbd29dc29e72eb869e3d29a5cf',
+    stars: '592c09b85093e04b0be8747374374486eca6999cb0435d15675a125e35cf8910',
     order: '6e78fda343a328784a30168318b19a7d4e04a1a8e99c6ed6f7486dcc686593b9',
     donors: '0e3528d54e4e0fb0270ac64478e9031800ea5646b7100f51c5699e2b70bc489c',
     clusters: '6ec6e9f7337477cca1fe55001e37fef605ce27a2c8022a566ce088bfaa254355',
@@ -37,14 +39,14 @@ const checksums = {
     discs: '33020840721b02b749a712b89633343d5791f0e7f5b1553f70859c6b0c2c84f5',
   },
   merger: {
-    stars: 'cbdae7379f28089d6132cbac54d91c295829ad05ae5b31f4caaa369c9f7acfa3',
+    stars: '04d2f968ee1b0b2ca44467f600033f374063caed53272fcf69e6869e344df739',
     order: 'd7e0c2f285fd2411478555df16a57921259d803bb65e36fc994a2fbe47bcc0d0',
     donors: 'b6fa3a40e1c265d6c18032dae309346b79601a12e1ae706fdbcb277ef96a3675',
     clusters: '5cbd7e6da60363974afba1c85b0edb6c5164ff98c7e9876c1d252b643be5e44d',
     discs: 'c862bd5afed2dc18bba8d26e13132b97dbac1ec1c752dcbd08cc2e75534cc4e2',
   },
   milky_way: {
-    stars: 'da06357625ee86ff2581ce3b76a6f4901328b9112d9fb36515a18e5d59d33c0e',
+    stars: 'ee10176698da5de456e79dea638c784614029397bdf492052bed861791c19779',
     order: 'eb1a17db6187e21d62ba8b201bf8874d2583a004e99bff5b533f5d9ecf315f91',
     donors: 'bde2b9189ce0966823b2c111592608df462f7317bf6156b3a14f21c2e1375566',
     clusters: '5c0296a157ce54f5b20d1ab705ce30dbe7f71bfd88ba9899a006fe605c4a767c',

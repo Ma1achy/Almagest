@@ -34,6 +34,7 @@ export function verifySoftwareAdapter(browser: Browser, driver?: string): Promis
 export function adapterDetails(browser: Browser): Promise<'none' | AdapterInfoRecord>;
 export function softwareAdapterOf(browser: Browser): SoftwareAdapter | undefined;
 export function realAdapter(line: string): string | null;
+export function withoutSwiftShader(shell: string, store?: string): string;
 export function findShell(env?: Record<string, string | undefined>, platform?: string): string;
 export function chipOptions(args?: string[]): { executablePath: string; args: string[] };
 export function chipBrowser(type: BrowserType, options?: { args?: string[] }): Promise<Browser>;

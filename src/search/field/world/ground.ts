@@ -18,7 +18,7 @@ import { type IncisedSheet, type LivingSheet } from '../../../makers/land/planet
 import { growing } from '../../../makers/land/planet-sites/living/ground/growing';
 import { LIVE } from '../../../makers/land/planet-sites/living/ground/soils';
 import { wet } from '../../../makers/land/planet-sites/living/record';
-import { causeLevel } from '../../../makers/land/planet-sites/living/ground/causes';
+import { causeLevel } from '../../../makers/land/planet-sites/living/ground/slope-warmth';
 import { entries, log, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 

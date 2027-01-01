@@ -5,14 +5,17 @@ import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url)), OFFERED = 3;
 
-export async function homes() {
+export async function homes(only) {
   const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
   try {
     const at = path => server.ssrLoadModule('/src/' + path);
-    const [{ openCatalogue, placeOf, keyOf }, { firstGalaxy }, { TODAY }, { homedDesigns }, { wishName }, { HOMES, HOMES_FROM }, { filesDigest }] = await Promise.all([at('universe/catalogue/index.ts'), at('session/galaxy/start.ts'),
-      at('universe/time/now.ts'), at('session/worlds/design/home.ts'), at('session/galaxy/search.ts'), at('session/worlds/design/homes-from.ts'), server.ssrLoadModule('/tools/build/page/laws.ts')]);
-    const laws = filesDigest(root, HOMES_FROM);
-    if (JSON.parse(readFileSync(root + HOMES, 'utf8')).laws === laws) return;
+    const [{ HOMES, HOMES_FROM }, { filesDigest }] = await Promise.all([at('session/worlds/design/homes-from.ts'), server.ssrLoadModule('/tools/build/page/laws.ts')]);
+    const laws = filesDigest(root, HOMES_FROM), stands = JSON.parse(readFileSync(root + HOMES, 'utf8')).laws === laws;
+    if (only === '--laws') { console.log(laws); return; }
+    if (stands) return;
+    if (only === '--check') { console.error(`${HOMES} is stale: its laws are now ${laws}. Run: node tools/build/tables/design-homes.mjs, or take the file "design-homes" from the last run of the suite`); process.exitCode = 1; return; }
+    const [{ openCatalogue, placeOf, keyOf }, { firstGalaxy }, { TODAY }, { homedDesigns }, { wishName }] = await Promise.all([at('universe/catalogue/index.ts'), at('session/galaxy/start.ts'),
+      at('universe/time/now.ts'), at('session/worlds/design/home.ts'), at('session/galaxy/search.ts')]);
     const shots = JSON.parse(readFileSync(root + 'src/session/flight/shots.json', 'utf8')), designs = new Map(homedDesigns().map(design => [design.name, design]));
     const wanted = new Map(), views = {};
     for (const { seed } of Object.values(shots)) views[seed] = (views[seed] ?? 0) + 1;
@@ -34,4 +37,4 @@ export async function homes() {
   } finally { await server.close(); }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await homes();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await homes(process.argv[2]);

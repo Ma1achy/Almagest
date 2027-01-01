@@ -19,12 +19,6 @@ struct LookUniform {
   film: vec4f,
 }
 
-fn look_even(p: vec2f, size: vec2f, area: f32, look: LookUniform) -> f32 {
-  if (look.mix0.w < .5) { return 1.; }
-  let x = (p-.5*size)*sqrt(area)/206264.806;
-  return pow(1.+dot(x,x),1.5);
-}
-
 fn look_luma(c: vec3f, look: LookUniform) -> f32 {
   return rec709_luma(vec3f(dot(look.m0.xyz,c),dot(look.m1.xyz,c),dot(look.m2.xyz,c)));
 }

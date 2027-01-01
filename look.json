@@ -8,6 +8,8 @@
     { "place": "moon-globe", "size": "480x300", "seconds": 2400, "picture": "moon-globe.png" },
     { "place": "mars-ground", "size": "480x300", "seconds": 2400, "picture": "mars-ground.png" },
     { "place": "giant-saturn-edge", "size": "480x300", "seconds": 2400, "picture": "giant-saturn-edge.png" },
-    { "place": "young-disc", "size": "480x300", "seconds": 2400, "picture": "young-disc.png" }
+    { "place": "young-disc", "size": "480x300", "seconds": 2400, "picture": "young-disc.png" },
+    { "place": "moon-globe", "size": "480x300", "seconds": 2400, "picture": "moon-globe-swiftshader.png", "driver": "swiftshader" },
+    { "place": "young-disc", "size": "480x300", "seconds": 2400, "picture": "young-disc-swiftshader.png", "driver": "swiftshader" }
   ]
 }

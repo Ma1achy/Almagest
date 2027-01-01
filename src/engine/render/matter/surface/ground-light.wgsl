@@ -10,7 +10,7 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
   let local = skin.local;
   let view = mirrorView(skin.optics, face.normal, eye);
   var sample: SurfaceSample;
-  readSoils(index);
+  // #place land
   var totalSky = vec3f(0.0);
   var totalGround = vec3f(0.0);
   var reflected = vec3f(0.0);

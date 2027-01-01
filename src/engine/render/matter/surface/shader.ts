@@ -7,7 +7,7 @@ import laidFlat from '../../ground/flat.wgsl?raw';
 import distant from '../../ground/distant.wgsl?raw';
 import resolve from '../../ground/resolve.wgsl?raw';
 import groundPixel from '../../ground/pixel.wgsl?raw';
-import around from '../../ground/around.wgsl?raw';
+import aroundSoils from '../../ground/around.wgsl?raw';
 import groundSky from '../../ground/sky.wgsl?raw';
 import painted from '../../ground/painted.wgsl?raw';
 import { groundTrace, nodeCover, pageEntry, pageMoves, reliefCover } from '../../ground/shader';
@@ -153,14 +153,16 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const seen = mode === 'resolve';
   // source: ground/sky.wgsl, where the way to a sun was followed over the ground itself, that and not the horizon of a smooth ball says whether it is up
   const overlooks = seen ? 'max(aboveM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(aboveM, 0.0)';
-  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, aboveM, ${overlooks});`), 'lying', seen && !law ? 'let lying = cover.weights;' : ''), 'around',
-    seen ? `let terrain = seenLight(i, landSent(${law ? 'skin.optics.sent' : 'sentBack(lying)'}), shaft, max(dot(up, shaft.sun), 0.0) * f32((identityAtPixel.w & (1u << i)) == 0u));` : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
+  const around = 'if (any(landHere != vec2u(0u))) { ';
+  const land = !seen ? 'readSoils(index);' : law ? `var around = skin.optics.sent;\n  ${around}${law.includes('fn paintOver(') ? 'let root = unpack4x8unorm(landHere.x).xyz; around = lawChannels(root * root);' : 'around = sentBack(index, array<vec4f, 2>(unpack4x8unorm(landHere.x), unpack4x8unorm(landHere.y)));'} }`
+    : `${around}lying = array<vec4f, 2>(unpack4x8unorm(landHere.x), unpack4x8unorm(landHere.y)); }\n  let around = sentBack(index, lying);`;
+  const lit = fillSlot(fillSlot(fillSlot(fillSlot(groundLight, 'land', land), 'shaft', `let shaft = shaftAt(body, i, pointM, up, aboveM, ${overlooks});`), 'lying', seen && !law ? 'var lying = ownSoils(cover.weights);' : ''), 'around',
+    seen ? `let terrain = seenLight(i, around, shaft, max(dot(up, shaft.sun), 0.0) * f32((identityAtPixel.w & (1u << i)) == 0u));` : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
     law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
   const body = fillSlot(asked, 'base', groundPlaces(mode));
   if (law) modules.push('var<private> pixelOnPage: SurfaceVertex;', law);
-  if (seen) modules.push(fillSlot(around, 'sent', law?.includes('fn paintOver(') ? 'let root = unpack4x8unorm(landHere.x).xyz; return lawChannels(root * root);' : `let low = unpack4x8unorm(landHere.x); let high = unpack4x8unorm(landHere.y);
-  return sentBack(array<f32, 9>(low.x, low.y, low.z, low.w, high.x, high.y, high.z, high.w, 0.0));`));
+  if (seen) modules.push(aroundSoils);
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);

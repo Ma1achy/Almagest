@@ -77,9 +77,13 @@ export function livingSheet(w: Living | Forming, face: number, level: number, x0
   return sheet;
 }
 
+const tiles = new WeakMap<LivingSheet, { readonly face: number; readonly level: number }>();
+export const tileOf = (sheet: LivingSheet) => tiles.get(sheet);
+
 export function livingPlaces(w: Living | Forming, face: number, level: number, x0: number, y0: number, nx: number, ny: number, page = { x0, y0, nx, ny }): { sheet: IncisedSheet; fill(i: number): void; record(): void } {
   const n = nx * ny, R = w.radiusM, p = w.planet, s = p.seed, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y)), none = () => new Float32Array(n), up = Math.min(9.81 / p.gravity, 2);
   const out: IncisedSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: none(), age: none(), fresh: none(), held: none(), wake: none(), rubble: none(), m: new Float64Array(n * 6), incisionM: none(), flowM3S: none(), water: none(), warm: none(), rain: none(), damp: none(), crest: none() };
+  tiles.set(out, { face, level });
   const m = new Float64Array(n * F);
   let smoothed: ((x: number, y: number, o: number) => void) | undefined;
   if (smoothFields(R, texel)) {

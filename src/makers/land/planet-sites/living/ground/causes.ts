@@ -1,6 +1,6 @@
 import { deepTile } from './deep';
 import { steep } from '../../land/ground/tangent';
-import { atan, atan2, exp, hypot, log, log2, positivePower, tan, tanh, two } from '../../../../../core/math/det';
+import { atan, atan2, exp, hypot, log, positivePower, tan, tanh, two } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { tape } from '../../../../../core/tape/record';
 import { BANK_M, neighbourhood } from './neighbourhood';
@@ -14,10 +14,8 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, daylight, readAt } from '../globe';
 import { DEEP_M, livingPlaces, type Living, type LivingSheet } from './relief';
 import { growing, takes } from './growing';
+import { causeLevel } from './slope-warmth';
 import { atOnce } from '../../../../cosmos/galaxy/slices';
-
-const TEXEL_M = 8;
-export const causeLevel = (radiusM: number): number => Math.max(0, Math.round(log2(texelM(radiusM, 0) / TEXEL_M)));
 
 export const wetOf = (C: number, mm: number): number => 0.9 * tanh(mm / (Math.max(C, -8) + 10) / 60 / 0.9);
 // source: ESTIMATE, Earth continentality (40 K inland, 12 K coast at 50 deg); K

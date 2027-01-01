@@ -145,6 +145,15 @@ export function withLlvm(shell, library = LLVM, store = tmpdir()) {
   }
   return join(dir, basename(real));
 }
+/** A copy of `shell` without its own SwiftShader. WebGPU prefers that library wherever it lies beside the program, whatever driver VK_DRIVER_FILES names. */
+export function withoutSwiftShader(shell, store = tmpdir()) {
+  const from = dirname(shell);
+  if (!existsSync(join(from, OWN))) return shell;
+  const made = mkdtempSync(join(store, 'soft-shell-bare-'));
+  cpSync(from, made, { recursive: true, filter: file => !/^(libvk_swiftshader\.so|vk_swiftshader_icd\.json)$/.test(basename(file)) });
+  process.once('exit', () => rmSync(made, { recursive: true, force: true }));
+  return join(made, basename(shell));
+}
 /**
  * A script that starts `shell` with the chip refused (macOS) and all it says in a file. Playwright's own `logger` hands on nothing the
  * browser writes. `watch` gives each new line and stops the clock with `end`; `heard` says whether the file has been read at all.
@@ -167,7 +176,7 @@ export async function softBrowser(chromium, { args = [], log = () => {}, driver 
   if (!plan.ok) throw faultError(plan.error);
   const { driver: chosen, args: launchArgs, ignoreDefaultArgs, env } = plan.value;
   const dir = mkdtempSync(join(tmpdir(), 'soft-browser-'));
-  const shell = chosen === 'swiftshader' && !process.env.SOFT_CHROME ? withLlvm(findShell()) : findShell();
+  const found = findShell(), shell = chosen === 'lavapipe' ? withoutSwiftShader(found) : process.env.SOFT_CHROME ? found : withLlvm(found);
   const g = guarded(shell, dir);
   let browser;
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }));

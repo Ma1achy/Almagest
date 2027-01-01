@@ -45,7 +45,7 @@ jobs:
           VIEWS: ${{ inputs.views }}
           DRIVER: ${{ inputs.driver }}
         run: node tools/cli/batch.mjs plan
-      - run: node tools/build/tables/design-homes.mjs
+      - uses: ./.github/actions/design-homes
       - name: Build page once
         env:
           # Every worker is bundled with all it uses, side by side: more than Node's own 4 GB.
