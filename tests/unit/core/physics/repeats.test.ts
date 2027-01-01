@@ -261,13 +261,13 @@ it('keeps the original Wien sky weights and generates the shader coefficient fro
 });
 
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { fieldCode } from '../../../../src/kinds/cosmos/birth-disc/belts/rows';
-it('assembles the disc with its scattering law and evaluates the shader radiation ratio', () => {
-  const code = fieldCode();
-  for (const name of ['slab_j', 'erfc', 'radiation_ratio']) expect(code.split('fn ' + name + '(')).toHaveLength(2);
-  const start = code.indexOf('const RADIATION_UM_K');
+import { birthPart } from '../../../../src/kinds/cosmos/birth-disc/volume/part';
+it('gives the disc each shared law once and evaluates the shader radiation ratio', () => {
+  const code = birthPart.modules.join('\n');
+  for (const name of ['phase_hg', 'erfc', 'radiation_ratio']) expect(code.split('fn ' + name + '(')).toHaveLength(2);
   const out = new Float32Array(4);
-  const shader = code.slice(start, code.indexOf('fn field_glow(', start)) + `
+  const [planck, ratio] = ['planck.gen.wgsl', 'emission/ratio.wgsl'].map(name => readFileSync('src/core/physics/light/' + name, 'utf8'));
+  const shader = planck! + ratio! + `
 @group(0) @binding(0) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn main() {
   let x = RADIATION_UM_K / vec3f(0.61, 0.55, 0.465);

@@ -36,7 +36,7 @@ it('uses the registered faces to trace a named species at the requested date and
     give('births', () => ({ system, birthMoment: -18n, cloud: nebula, discs: [{ hostId: 'A', lifetimeMyr: 5, targetHostMassKg: 15 }],
       embryos: [{ bodyId: body, hostId: 'A', formedAu: 2, finalMassKg: 8 }], events: [{ kind: 'disc-birth', targetId: 'A', peakMoment: -16n }, { kind: 'pebble-isolation', targetId: body, peakMoment: -13n }] })),
     give('planet', () => ({ body: world, system, gravityMS2: 9, meanK: 280, airPa: 1000 })),
-    give('ground', () => ({ at: () => succeeded({ heightM: 12, rockId: 'basalt' }) })),
+    give('ground', () => ({ at: () => succeeded({ reliefM: 12, figureRiseM: 0, rockId: 'basalt' }) })),
     give('climate', () => ({ at: () => succeeded({ zoneName: 'marine', annualMeanKelvin: 280, annualRainMYr: 2 }) })),
     give('waters', () => ({ at: () => succeeded({ bodyKind: 'sea', depthM: 10, saltGKg: 2, why: 'Water covers the basin' }) })),
     give('life', asked => { expect(asked.moment).toBe(moment); expect(asked.address).toBe(placeKey({ galaxy, star, body })); return { web: estimate }; }),

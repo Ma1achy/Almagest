@@ -1,12 +1,18 @@
+import * as det from '../../../../core/math/det';
 import { add, magnitude, scale } from '../../../../core/math/vec';
 import { gravityM3KgS2, kiloparsecM, parsecM, solarMassKg } from '../../../../core/physics/constants';
 import { commonFrame, convertVector, positionAt, separationPc, universeFrame, type Frame, type FramePosition, type Vec3 } from '../../../../core/physics/frames/coordinates';
 import { broken, failed, succeeded, type Result } from '../../../../core/result';
 import type { Answer, AnswerFault, Face, Take } from '../../../../universe/address/faces';
-import { placeKey, WHOLE_UNIVERSE } from '../../../../universe/address/place-key';
+import type { StarPlace } from '../../../../universe/address';
+import { placeKey, placeParts, WHOLE_UNIVERSE, type PlaceParts } from '../../../../universe/address/place-key';
+import { datedSystemAt } from '../../../../universe/systems/dated';
+import type { StarSystem } from '../../../../universe/systems/record';
+import type { Moment } from '../../../../universe/time/clock';
 import { galaxyAt } from '../laws/place';
 import { massOf } from './dark-matter';
 import { inGalaxy, inKiloparsecs, pointPc, reading, type GalaxyVerbAsk, type GalaxyVerbFault } from './reading';
+import { systemMasses } from './system-masses';
 import type { Gravity, GravityMass, GravitySight, MassProfile, SeenStellarPair, SightMass, StellarPair, WebMasses, WebPull } from './gives';
 
 const pending = (what: string): Result<never, Extract<AnswerFault, { kind: 'part-not-in-yet' }>> => failed({ kind: 'part-not-in-yet', what });
@@ -42,13 +48,36 @@ function validSight(sight: GravitySight, most: number) {
     (sight.maxErrorRad === undefined || sight.maxErrorRad >= 0 && Number.isFinite(sight.maxErrorRad));
 }
 
-function matchingFrame(from: Frame, address: string): Frame | undefined {
+function matchingFrame(from: Frame, kind: 'galaxy' | 'system', address: string): Frame | undefined {
   for (let frame: Frame | null = from; frame; frame = frame.parent) {
-    if (frame.kind === 'galaxy' && frame.id === address) return frame;
+    if (frame.kind === kind && frame.id === address) return frame;
   }
 }
 
-export function gravity(take: Take) {
+export function gravity(take: Take): Face<Gravity> {
+  const galaxy = galaxyGravity(take);
+  return { async of(asked): Promise<Answer<Gravity>> {
+    const parts = placeParts(asked.address);
+    if (!parts.ok || !parts.value.star) return galaxy.of(asked);
+    const ofGalaxy = (): Answer<never> => failed({ kind: 'nothing-there', address: asked.address, what: `the pull of the galaxy, which is asked at ${parts.value.galaxy}` });
+    const system = await datedSystemAt(take, asked);
+    const own = system.ok ? matterOfSystem(system.value.dated.system, system.value.place, asked.moment) : () => system;
+    return succeeded({ at: ofGalaxy, pullMS2: ofGalaxy, potentialM2S2: ofGalaxy, matterAlong: own });
+  } };
+}
+
+export function matterOfSystem(system: StarSystem, place: Pick<PlaceParts, 'galaxy'> & { readonly star: StarPlace }, moment: Moment): NonNullable<Gravity['matterAlong']> {
+  return (sight, most) => {
+    if (!validSight(sight, most)) return tooCoarse('Give a finite sight line and a positive whole mass budget.');
+    const frame = matchingFrame(sight.from.frame, 'system', placeKey(place));
+    if (!frame) return pending('the position and axes of this star system in the sight line');
+    const records = systemMasses(system, place, frame, moment);
+    if (records.length > most) return tooCoarse(`Allow ${records.length} masses, one for each body of the system.`);
+    return succeeded({ records: records.map(record => seenFrom(record, sight.from)), scope: 'system' });
+  };
+}
+
+function galaxyGravity(take: Take) {
   return inGalaxy<Gravity>(take, (laws, { moment }) => {
     const at = (atPc: Vec3) => {
       const state = reading(galaxyAt(laws, inKiloparsecs(atPc), moment));
@@ -73,7 +102,7 @@ export function gravity(take: Take) {
       },
       matterAlong(sight, most) {
         if (!validSight(sight, most)) return tooCoarse('Give a finite sight line and a positive whole mass budget.');
-        const frame = matchingFrame(sight.from.frame, laws.record.address);
+        const frame = matchingFrame(sight.from.frame, 'galaxy', laws.record.address);
         if (!frame) return pending('the position and axes of this galaxy in the sight line');
         if (sight.maxErrorRad !== undefined) return pending('an angular error bound covering the web and the galaxy’s resolved bodies');
         const { stars, gas, bulge, rd } = laws.potential;
@@ -114,7 +143,7 @@ function webPull(masses: WebMasses, query: WebPull) {
     const radiusM = profileInEyeAxes.kind === 'opaque-sphere' ? profileInEyeAxes.radiusM : 0;
     if (distanceM <= radiusM) return pending(`an interior gravity profile at ${record.address}`);
     // source: Newton's shell theorem, exterior acceleration GM/r² towards the centre.
-    pullMS2 = add(pullMS2, offsetM, gravityM3KgS2 * record.massKg / distanceM ** 3);
+    pullMS2 = add(pullMS2, offsetM, gravityM3KgS2 * record.massKg / det.whole(distanceM, 3));
   }
   return succeeded({ pullMS2, coverageErrorMS2 });
 }
@@ -124,14 +153,17 @@ export function gravityWithWeb(take: Take): Face<Gravity> {
   return { async of(asked): Promise<Answer<Gravity>> {
     const local = asked.address === WHOLE_UNIVERSE ? undefined : await galaxy.of(asked);
     if (local && !local.ok) return local;
+    // source: OURS, the web tells of the galaxies round a galaxy; the star systems in it have no web of their own
+    const parts = placeParts(asked.address);
+    if (local && parts.ok && parts.value.star) return local;
     const needGalaxy = (): Answer<never> => failed({ kind: 'nothing-there', address: asked.address, what: 'a galaxy for local gravity' });
-    const localGravity = local?.value ?? { at: needGalaxy, pullMS2: needGalaxy, potentialM2S2: needGalaxy };
+    const localGravity: Gravity = local?.value ?? { at: needGalaxy, pullMS2: needGalaxy, potentialM2S2: needGalaxy };
     const web = await take('web');
     const around = web.ok ? await web.value.of(asked) : web;
     const masses = around.ok ? around.value.gravityMasses : undefined;
     const unavailable = () => around.ok ? pending('the web mass tree with bounds on unresolved matter') : around;
     return succeeded({ ...localGravity,
-      matterAlong(sight, most) {
+      matterAlong: localGravity.matterAlong ?? ((sight, most) => {
         if (!masses) return unavailable();
         if (!validSight(sight, most)) return tooCoarse('Give a finite sight line and a positive whole mass budget.');
         const along = masses.along(sight, most);
@@ -142,7 +174,7 @@ export function gravityWithWeb(take: Take): Face<Gravity> {
           return tooCoarse('Increase the mass budget or allow a larger angular error.');
         }
         return succeeded({ records: records.map(record => seenFrom(record, sight.from)), scope: 'web', coverageErrorRad });
-      },
+      }),
       webPull: query => masses ? webPull(masses, query) : unavailable(),
     });
   } };

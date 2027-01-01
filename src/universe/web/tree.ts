@@ -1,7 +1,8 @@
+import { atOnce } from '../../core/workers/steps';
 import { tileName } from '../rows';
 import { profileMs } from '../../core/tape/profile';
 import { TILE, type Vec3 } from '../interface';
-import { above, COARSEST, pack, parentBox, region, sample, secondOrder, spacing, TIDE, tileBox, type Packed } from '../address/field';
+import { aboveSteps, COARSEST, pack, parentBox, region, sample, secondOrder, spacing, TIDE, tileBox, type Packed } from '../address/field';
 import { findPeaks, judge, nearOf, patches, pullOn, type Chain, type Patch, type Peaks } from './peaks';
 
 export const FINEST = 9;
@@ -28,18 +29,25 @@ export class Web {
       for (let l = level, c = cell; l >= COARSEST; l--, c = c.map(v => Math.floor(v / 2)) as Vec3) { const q = tileName({ level: l, cell: c }), v = this.held.get(q); if (v) { this.held.delete(q); this.held.set(q, v); } }
       return old;
     }
-    const parent = level > COARSEST ? this.knot(level - 1, cell.map(c => Math.floor(c / 2)) as Vec3) : undefined;
-    const t0 = profileMs(), made = this.make(level, cell, parent);
+    return atOnce(this.openSteps(level, cell));
+  }
+  // source: the arrival at bone-shore in the twin (1 January 2027), the first tile of a hand makes all fields above it, 1.1 to 1.6 s in one piece; each of them is copied out of the kernels' memory before the rest
+  *openSteps(level: number, cell: Vec3): Generator<void, Knot> {
+    const k = tileName({ level, cell }), old = this.held.get(k);
+    if (old) return old;
+    const parent = level > COARSEST ? yield* this.openSteps(level - 1, cell.map(c => Math.floor(c / 2)) as Vec3) : undefined;
+    const box = tileBox(level, cell), p = parentBox(box.lo, box.n), over = parent?.total ?? (yield* aboveSteps(this.seed, level - 1, p.lo, p.n));
+    const t0 = profileMs(), made = this.make(level, cell, box, parent, over);
     this.seconds += (profileMs() - t0) / 1000; this.made++; this.byLevel[level]!++;
     this.held.set(k, made); this.bytes += made.bytes;
     for (const [q, v] of this.held) { if (this.bytes <= this.room || v === made || v === parent) break; this.held.delete(q); this.bytes -= v.bytes; }
+    yield;
     return made;
   }
   forget() { this.held.clear(); this.bytes = 0; }
 
-  private make(level: number, cell: Vec3, parent: Knot | undefined): Knot {
-    const box = tileBox(level, cell), p = parentBox(box.lo, box.n);
-    const r = region(this.seed, level, box.lo, box.n, parent?.total ?? above(this.seed, level - 1, p.lo, p.n), true);
+  private make(level: number, cell: Vec3, box: ReturnType<typeof tileBox>, parent: Knot | undefined, over: Packed | undefined): Knot {
+    const r = region(this.seed, level, box.lo, box.n, over, true);
     const peaks = findPeaks(r, level, cell, this.seed), chain = [...parent?.chain ?? [], nearOf(peaks)];
     judge(chain);
     const m = level < FINEST ? 16 : 14, lo = cell.map(c => c * TILE - m) as Vec3, total = pack(r.total, box.lo, box.n, lo, TILE + 2 * m);

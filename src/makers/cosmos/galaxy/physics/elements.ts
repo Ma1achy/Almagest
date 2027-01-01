@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { initialHelium, heliumYield } from '../../../../universe/elements';
 import data from './data/light/elements.json';
 
@@ -27,7 +28,7 @@ export function mixture(s: Sources): Float64Array {
   return x;
 }
 export function sourcesFrom(logOxygen: number, alphaFe: number): Sources {
-  const cc = 10 ** logOxygen, fe = 10 ** (logOxygen - alphaFe), f = data.share[0]![at.Fe]!, ia = Math.max(0, (fe - f * cc) / (1 - f));
+  const cc = det.pow10(logOxygen), fe = det.pow10((logOxygen - alphaFe)), f = data.share[0]![at.Fe]!, ia = Math.max(0, (fe - f * cc) / (1 - f));
   return { cc, ia, agb: 0.5 * (cc + ia), r: cc };
 }
 export const perHydrogen = (x: ArrayLike<number>, e: ElementName) => x[at[e]]! / data.mass[at[e]]! / (x[0]! / data.mass[0]!);
@@ -35,8 +36,8 @@ export const perHydrogen = (x: ArrayLike<number>, e: ElementName) => x[at[e]]! /
 export type Debris = 'coreCollapse' | 'chandra' | 'light';
 export function layerMasses(kind: Debris, birthMass = 15, envelope = true): number[] {
   if (kind !== 'coreCollapse') return [...data.typeIa[kind].mass];
-  const a = data.coreCollapse.massAt['15'], b = data.coreCollapse.massAt['25'], w = Math.min(1.6, Math.max(-0.75, Math.log(birthMass / 15) / Math.log(25 / 15)));
-  const m = a.map((v, i) => v ** (1 - w) * b[i]! ** w), rest = m.slice(1).reduce((p, q) => p + q);
+  const a = data.coreCollapse.massAt['15'], b = data.coreCollapse.massAt['25'], w = Math.min(1.6, Math.max(-0.75, det.log(birthMass / 15) / det.log(25 / 15)));
+  const m = a.map((v, i) => det.pow(v, (1 - w)) * det.pow(b[i]!, w)), rest = m.slice(1).reduce((p, q) => p + q);
   m[0] = !envelope ? 0.1 : birthMass < 30 ? Math.max(birthMass * (1 - 0.01 * (birthMass - 8)) - 1.5 - rest, 0.5) : 2;
   return m;
 }
@@ -46,7 +47,7 @@ export function layerWeights(masses: readonly number[], m: number, mix = 0.1): n
   let edge = 0, above = 1, sum = 0;
   masses.forEach((q, i) => {
     edge += q / all;
-    const below = i === masses.length - 1 ? 0 : 0.5 * (1 + Math.tanh((m - edge) / Math.max(1e-6, mix * Math.min(edge, 1 - edge) + 1e-6)));
+    const below = i === masses.length - 1 ? 0 : 0.5 * (1 + det.tanh((m - edge) / Math.max(1e-6, mix * Math.min(edge, 1 - edge) + 1e-6)));
     w.push(Math.max(0, above - below)); sum += w[i]!; above = below;
   });
   return w.map(v => v / sum);
@@ -59,7 +60,7 @@ export function debris(kind: Debris, masses: readonly number[], m: number, mix =
 
 export type Isotope = keyof typeof data.isotopes;
 export function nickelChain(days: number): [ni: number, co: number, fe: number] {
-  const a = data.isotopes.Ni56.meanLifeDays, b = data.isotopes.Co56.meanLifeDays, ni = Math.exp(-days / a), co = b / (b - a) * (Math.exp(-days / b) - ni);
+  const a = data.isotopes.Ni56.meanLifeDays, b = data.isotopes.Co56.meanLifeDays, ni = det.exp(-days / a), co = b / (b - a) * (det.exp(-days / b) - ni);
   return [ni, co, 1 - ni - co];
 }
 export function dyingStar(birthMass: number, feh: number): Record<string, number> {
@@ -69,7 +70,7 @@ export function dyingStar(birthMass: number, feh: number): Record<string, number
   };
   const [i, a] = cell(d.birthMass, birthMass), [j, b] = cell(d.feh, feh);
   return Object.fromEntries(d.elements.map((e, k) => {
-    const v = (p: number, q: number) => Math.log(d.perH[p]![q]![k]!);
-    return [e, Math.exp((1 - a) * ((1 - b) * v(i, j) + b * v(i, j + 1)) + a * ((1 - b) * v(i + 1, j) + b * v(i + 1, j + 1)))];
+    const v = (p: number, q: number) => det.log(d.perH[p]![q]![k]!);
+    return [e, det.exp((1 - a) * ((1 - b) * v(i, j) + b * v(i, j + 1)) + a * ((1 - b) * v(i + 1, j) + b * v(i + 1, j + 1)))];
   }));
 }

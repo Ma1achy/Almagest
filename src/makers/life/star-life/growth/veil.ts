@@ -1,4 +1,5 @@
 import { phase, rate, type Moment, type Rate } from '../../../../universe/time/clock';
+import { atOnce } from '../../../cosmos/galaxy/slices';
 import { PcgGenerator } from '../random';
 import { KEPT, POINTS, WAY, type Strand } from './strand';
 import type { Vec3 } from './surface-noise';
@@ -51,16 +52,20 @@ export interface Cloths {
   readonly middle: Float32Array<ArrayBuffer>;
 }
 
-export function makeCloths(waySets: readonly (readonly Strand[])[]): Cloths {
+export const makeCloths = (waySets: readonly (readonly Strand[])[]): Cloths => atOnce(makeClothsSteps(waySets));
+
+export function* makeClothsSteps(waySets: readonly (readonly Strand[])[]): Generator<void, Cloths> {
   const paths: number[] = [];
   const rows: number[] = [];
   let clothIndex = 0;
-  waySets.forEach((set, isInbound) => {
+  for (let isInbound = 0; isInbound < waySets.length; isInbound++) {
+    const set = waySets[isInbound]!;
     const tuftCount = Math.max(...set.map(strand => strand.own)) + 1;
     const startOffset = rows.length;
     let totalShare = 0;
     let totalWeight = 0;
     for (let tuft = 0; tuft < tuftCount; tuft++) {
+      yield;
       const members = set.filter(strand => strand.own === tuft);
       if (!members.length) continue;
       for (let ptIdx = 0; ptIdx < POINTS; ptIdx++) {
@@ -138,11 +143,12 @@ export function makeCloths(waySets: readonly (readonly Strand[])[]): Cloths {
     for (let offset = startOffset; offset < rows.length; offset += 4 * CLOTH.rows) {
       rows[offset]! *= totalShare / totalWeight;
     }
-  });
+  }
 
   const outbound = waySets[0]!;
   const middle = new Float32Array(3 * POINTS);
   for (let ptIdx = 0; ptIdx < POINTS; ptIdx++) {
+    if ((ptIdx & 15) === 0) yield;
     for (let axis = 0; axis < 3; axis++) {
       const sorted = outbound.map(strand => strand.W[ptIdx * KEPT]![axis]!).sort((left, right) => left - right);
       middle[3 * ptIdx + axis] = 0.5 * (sorted[(sorted.length - 1) >> 1]! + sorted[sorted.length >> 1]!);

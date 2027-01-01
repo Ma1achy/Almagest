@@ -8,6 +8,7 @@ import { lifeAtAddress } from '../../../src/session/life-web/at';
 import { plugs } from '../../../src/session/plug/cards';
 import type { VerbAsk } from '../../../src/session/plug/contract';
 import { facesFor } from '../../../src/session/plug/faces';
+import { landDate } from '../../../src/session/deep-field/dated-surface';
 import { datedScene, systemDate, SystemScenes } from '../../../src/session/star-systems/births/dated';
 import { DatedLands } from '../../../src/session/star-systems/lands';
 import { surfaceToday } from '../../../src/session/star-systems/surface';
@@ -47,6 +48,12 @@ it.each([['today', moment], ['200 million years on', momentFromDeltaGyr(0.2)]])(
   console.log({ causesMs, apartM: Math.max(...was.map((h, i) => Math.abs(h - near[i]!))), swapped: was.filter((h, i) => h > 0 !== near[i]! > 0).length });
   expect(drawn.land).toEqual(surface!.land);
   expect(far).toEqual(near);
+});
+
+it.each([-1, 0, 0.2])('gives the land the same past as the history of the world tells, %s billion years from now', async gyr => {
+  const at = { address, moment: landDate(momentFromDeltaGyr(gyr)) };
+  const land = valueOf(await atPlace(take, 'world-land', at)).past!.now, told = valueOf(valueOf(await atPlace(take, 'worldPast', at)).at(at.moment));
+  expect(land).toEqual(told);
 });
 
 it('tells of one world in the climate, weather, water and life of a place', async () => {

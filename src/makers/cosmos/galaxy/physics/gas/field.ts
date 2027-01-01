@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
 import { params as catalogueParams } from '../../generator/params';
@@ -52,16 +53,16 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
       base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
   }
   const { HI, H2, W, cold } = base;
-  if (catalogue) accepted.scatterRing(HI, H2, first.ctx.params.seed, index);
+  if (catalogue) accepted.scatterRing(HI, H2, first.ctx.params.seed, index, first.ctx.hand);
   function cumulative(a: Float64Array) {
     let sum = 0;
-    const values = a.map(x => sum += x);
+    const values = (first.ctx.hand < 0 ? a.slice().reverse() : a).map(x => sum += x);
     const shift = values.reduce((s, x, i) => s + x - i - 1, 0) / bins;
     return { values, shift };
   }
   const carrying = cold.map(carrier);
   const coldMean = HI.reduce((sum, x, j) => sum + x * carrying[j]!, 0) / bins;
-  return { HI, H2, W, cold, carrying, coldMean, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
+  return { HI, H2, W, cold, carrying, coldMean, peak: Math.max(...W), hand: first.ctx.hand, atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
 }
 
 export const SHEAR_SAMPLES = 16;
@@ -72,9 +73,9 @@ function shearTable(model: GalaxyPotential, maxR: number) {
   let angle = 0, omega = model.sample('omega', 0);
   for (let k = 1; k < SHEAR_SAMPLES; k++) {
     for (let j = 1; j <= steps; j++) {
-      const r = maxR * ((k - 1 + j / steps) / (SHEAR_SAMPLES - 1)) ** 2;
+      const r = maxR * det.whole(((k - 1 + j / steps) / (SHEAR_SAMPLES - 1)), 2);
       const next = model.sample('omega', r);
-      const mid = maxR * ((k - 1 + (j - .5) / steps) / (SHEAR_SAMPLES - 1)) ** 2;
+      const mid = maxR * det.whole(((k - 1 + (j - .5) / steps) / (SHEAR_SAMPLES - 1)), 2);
       angle += (next - omega) / model.sample('nuZ', mid);
       omega = next;
     }
@@ -87,10 +88,10 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   const catalogue = isAccepted(ctx.params);
   const profile = catalogue ? catalogueParams : p;
   const { stars, mH2 } = g.masses;
-  const ms = 10 ** (p.msSlope * Math.log10(stars) + p.msIntercept);
+  const ms = det.pow10((p.msSlope * det.log10(stars) + p.msIntercept));
   const ep = profile.epFraction * Math.min(profile.msLimit, mH2 / g.masses.depletion / ms);
   const maxR = Math.max(12 * g.rd, g.rb + 10 * g.hOut);
-  const edge = (i: number) => maxR * (i / bins) ** 1.5;
+  const edge = (i: number) => maxR * det.pow((i / bins), 1.5);
   const patterns = armPatterns(ctx);
   const bar = ctx.wBar ? barFlow(model, g, Math.max(ctx.params.barLen, p.barMinimum) * model.kpcPerUnit, ctx.params.bar) : null;
   const rings = Array.from({ length: bins }, (_, i) => {

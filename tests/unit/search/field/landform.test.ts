@@ -4,8 +4,8 @@ import { failed, succeeded } from '../../../../src/core/result';
 import { groundFields } from '../../../../src/search/field/world/ground';
 import type { FieldSite } from '../../../../src/search/field/site';
 import { sayFault } from '../../../../src/session/plug/register';
-import type { Take } from '../../../../src/universe/address/faces';
 import { placeKey } from '../../../../src/universe/address/place-key';
+import { standIns } from '../../names/stand-in';
 import { valueOf } from '../../names/value';
 
 it('publishes the dated landform map and samples at the map cell size', async () => {
@@ -17,9 +17,11 @@ it('publishes the dated landform map and samples at the map cell size', async ()
     .mockReturnValueOnce(succeeded([{ id: 'river valley', share: 1, seed: 4, why: 'Incision' }]))
     .mockReturnValueOnce(failed(fault));
   const of = vi.fn(async () => succeeded({ at }));
-  const take = vi.fn(async () => succeeded({ of }));
+  const host = { take: standIns({ landforms: { of } }) };
+  vi.spyOn(host, 'take');
+  const { take } = host;
   expect(field.state).toBe('used');
-  const sample = valueOf(await field.from!(asked, take as Take));
+  const sample = valueOf(await field.from!(asked, take));
   expect(take).toHaveBeenCalledWith('landforms');
   expect(of).toHaveBeenCalledWith(asked);
 

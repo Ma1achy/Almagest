@@ -1,28 +1,14 @@
 // The law of a place, asked at each pixel for ground as wide as that pixel: the page gives the shape and the place.
 var<private> lawTexelM: f32;
 var<private> lawHollowOf: vec2f;
+fn lawRead(away: vec2f, wideM: f32) -> f32 { return lawBase(lawAt.x + away.x, lawAt.y + away.y, wideM); }
+// source: patterns/place.ts Broad, ground read through nodes a quarter to a half as far apart as it reaches, and none finer than the texel
+fn lawWide(reachM: f32) -> f32 { return max(lawTexelM, 0.35 * reachM); }
 fn lawHollow(reachM: f32) -> f32 {
-  if (lawHollowOf.x == reachM) { return lawHollowOf.y; }
-  let x = lawAt.x;
-  let y = lawAt.y;
-  let r = 0.7 * reachM;
-  // source: patterns/place.ts Broad, ground read through nodes a quarter to a half as far apart as it reaches, and none finer than the texel
-  let wideM = max(lawTexelM, 0.35 * reachM);
-  let round_ = lawBase(x + reachM, y, wideM) + lawBase(x - reachM, y, wideM) + lawBase(x, y + reachM, wideM) + lawBase(x, y - reachM, wideM)
-    + lawBase(x + r, y + r, wideM) + lawBase(x - r, y + r, wideM) + lawBase(x + r, y - r, wideM) + lawBase(x - r, y - r, wideM);
-  lawHollowOf = vec2f(reachM, (round_ / 8.0 - lawBase(x, y, wideM)) / reachM);
+  if (lawHollowOf.x != reachM) { lawHollowOf = vec2f(reachM, lawRing(reachM, lawWide(reachM), false).x); }
   return lawHollowOf.y;
 }
-fn lawRise(reachM: f32) -> f32 {
-  let wideM = max(lawTexelM, 0.35 * reachM);
-  let here = lawBase(lawAt.x, lawAt.y, wideM);
-  var most = 0.0;
-  for (var i = 0; i < 8; i++) {
-    let a = 0.7854 * f32(i);
-    most = max(most, (lawBase(lawAt.x + reachM * cos(a), lawAt.y + reachM * sin(a), wideM) - here) / reachM);
-  }
-  return most;
-}
+fn lawRise(reachM: f32) -> f32 { return lawRing(reachM, lawWide(reachM), true).y; }
 var<private> lawAt: vec3f;
 
 // source: OURS, the middle of the place is taken off in whole cells first, for the ball is too wide for a grain in 32 bits
@@ -37,16 +23,31 @@ fn lawSeen(at: vec3f, texelM: f32, fp: f32) -> LawSeen {
   lawTexelM = max(texelM, LAW_FINEST_M);
   lawHollowOf = vec2f(0.0);
   let e = lawTexelM;
-  let slope = vec2f(lawBase(at.x + e, at.y, e) - lawBase(at.x - e, at.y, e), lawBase(at.x, at.y + e, e) - lawBase(at.x, at.y - e, e)) / (2.0 * e);
-  let here = lawMatter(at, slope, fp);
+  var sides: vec4f;
+  for (var i = 0u; i < 4u; i++) {
+    let place = at.xy + e * lawWay(i);
+    sides[i] = lawBase(place.x, place.y, e);
+  }
+  let slope = (sides.xz - sides.yw) / (2.0 * e);
   // source: cloud/land-kinds render.ts, the small relief stands on the face and is felt over seven tenths of a pixel; on a wall it is felt in space
   let d = max(0.7 * fp, 2e-5);
   let k = sqrt(1.0 + dot(slope, slope));
   let isWall = dot(slope, slope) > 1.0;
   let follows = select(slope * d, vec2f(0.0), isWall);
-  let rise = vec2f(lawMatter(at + vec3f(d, 0.0, follows.x), slope, fp).heightM, lawMatter(at + vec3f(0.0, d, follows.y), slope, fp).heightM) - here.heightM;
+  var here: LawMatter;
+  var heights = vec3f(0.0);
+  for (var i = 0u; i < 4u; i++) {
+    if (i == 3u && !isWall) { break; }
+    var away = vec3f(0.0);
+    if (i > 0u) { away[i - 1u] = d; }
+    if (i == 1u) { away.z = follows.x; }
+    if (i == 2u) { away.z = follows.y; }
+    let matter = lawMatter(at + away, slope, fp);
+    if (i == 0u) { here = matter; } else { heights[i - 1u] = matter.heightM; }
+  }
+  let rise = heights.xy - here.heightM;
   if (!isWall) { return LawSeen(here, normalize(vec3f(-slope - rise * (k / d), 1.0))); }
-  let grows = vec3f(rise, lawMatter(at + vec3f(0.0, 0.0, d), slope, fp).heightM - here.heightM) / d;
+  let grows = vec3f(rise, heights.z - here.heightM) / d;
   let face = vec3f(-slope, 1.0) / k;
   return LawSeen(here, normalize(face - grows + dot(grows, face) * face));
 }

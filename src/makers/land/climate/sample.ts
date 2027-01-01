@@ -1,10 +1,12 @@
+import { dearSteps } from '../../../core/tape/dear';
+import { atOnce } from '../../../core/workers/steps';
 import { phase, rate, type Moment, type Rate } from '../../../universe/time/clock';
-import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from './math';
+import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from '../../../universe/systems/air/climate/math';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gridOf } from './grid';
-import type { ClimateRecord } from './record';
+import type { ClimateRecord } from '../../../universe/systems/air/climate/record';
 import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';
-import { noonTurnAt, share, sunHeightAt, type ClimateSky } from './sky';
+import { noonTurnAt, share, sunHeightAt, type ClimateSky } from '../../../universe/systems/air/climate/sky';
 import { solveClimateSteps } from './solve';
 import { MONTHS, type ClimateSolution, type SolveOptions } from './solve/state';
 import { CLIMATE_ZONES, classifyClimateZone, drynessIndex, type ClimateZoneName } from './zones';
@@ -112,17 +114,10 @@ export function* buildWorldClimateSteps(
   };
 }
 
-export function buildWorldClimate(
-  record: ClimateRecord,
-  elevationM: (dir: Vector3) => number,
-  options: BuildClimateOptions = {},
-): WorldClimate {
-  const gen = buildWorldClimateSteps(record, elevationM, options);
-  for (;;) {
-    const step = gen.next();
-    if (step.done) return step.value;
-  }
-}
+export const worldClimateSteps = (record: ClimateRecord, elevationM: (dir: Vector3) => number, options: BuildClimateOptions = {}): Generator<void, WorldClimate> =>
+  dearSteps('climate over the ground', JSON.stringify([record, options]), buildWorldClimateSteps(record, elevationM, options));
+
+export const buildWorldClimate = (...asked: Parameters<typeof worldClimateSteps>): WorldClimate => atOnce(worldClimateSteps(...asked));
 
 const seasons = new WeakMap<ClimateSky, { moment: Moment; state: SeasonState }>();
 const rates = new WeakMap<ClimateSky, { year: Rate; spin: Rate }>();

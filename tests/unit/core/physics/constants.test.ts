@@ -1,6 +1,14 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import * as physics from '../../../../src/core/physics/constants';
+
+it('loads the light laws in the standalone Node generators', () => {
+  const inputs = ['cie.ts', 'planck.ts'].map(file => new URL(`../../../../src/core/physics/light/${file}`, import.meta.url));
+  const imports = inputs.map(file => `import ${JSON.stringify(file.href)};`).join('\n');
+  expect(() => execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '--eval', imports],
+    { stdio: 'pipe' })).not.toThrow();
+});
 
 it('uses the CODATA 2018 SI values and their derived constants', () => {
   expect(physics.gravityM3KgS2).toBe(6.67430e-11);

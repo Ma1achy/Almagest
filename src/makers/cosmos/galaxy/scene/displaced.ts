@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { latticeRing } from '../../../../core/random/lattice.twin';
 import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 // source: Cartwheel collisional ring, polar disc and ram-pressure stripping models. Canonical disc scale length 0.55.
@@ -17,7 +18,7 @@ function ripple(x: number, y: number, seed: number): number {
   const at = (a: number, b: number) => {
     const h = latticeRing(a, b, seed, 0);
     const f = TURN * (h >>> 0) / 4294967296;
-    return Math.cos(f) * (x - a) + Math.sin(f) * (y - b);
+    return det.cos(f) * (x - a) + det.sin(f) * (y - b);
   };
   const a = at(i, j) + s * (at(i + 1, j) - at(i, j)), b = at(i, j + 1) + s * (at(i + 1, j + 1) - at(i, j + 1));
   return 1.6 * (a + t * (b - a));
@@ -51,7 +52,7 @@ abstract class PlaceMap implements DeformationMap {
       const d = [0, 1, 2].map(k => (b[k]! - from[k]!) / e);
       for (let k = 0; k < 3; k++) out.J[3 * k + j] = s * (R[k]! * d[0]! + R[3 + k]! * d[1]! + R[6 + k]! * d[2]!);
     }
-    out.stretch = Math.hypot(...from) / Math.max(Math.hypot(px, py, pz), .05);
+    out.stretch = det.hypot(...from) / Math.max(det.hypot(px, py, pz), .05);
   }
 }
 
@@ -64,9 +65,9 @@ abstract class PlaceMap implements DeformationMap {
 export class RingMap extends PlaceMap {
   constructor(place: VtPlace, readonly o: {   kick: number; size: number; at: readonly [number, number]; time: number; speed: number; kpcPerUnit: number; core: number }) { super(place); }
   protected at(x: number, y: number, z: number, _star: boolean, out: Vec3) {
-    const { kick, size, at: c, time, speed, kpcPerUnit, core } = this.o, dx = x - c[0], dy = y - c[1], q = Math.hypot(dx, dy) / size;
-    const kappa = Math.SQRT2 / Math.hypot(Math.hypot(x, y), core), phase = kappa * time * speed * KPC_PER_KMS_MYR / kpcPerUnit;
-    const swing = Math.sin(phase) * Math.exp(-((phase / 7.5) ** 2));
+    const { kick, size, at: c, time, speed, kpcPerUnit, core } = this.o, dx = x - c[0], dy = y - c[1], q = det.hypot(dx, dy) / size;
+    const kappa = Math.SQRT2 / det.hypot(det.hypot(x, y), core), phase = kappa * time * speed * KPC_PER_KMS_MYR / kpcPerUnit;
+    const swing = det.sin(phase) * det.exp(-(det.whole((phase / 7.5), 2)));
     const move = kick * 2 / (1 + q * q) / size * swing / kappa;
     out[0] = x - dx * move; out[1] = y - dy * move; out[2] = z;
   }
@@ -75,9 +76,9 @@ export class RingMap extends PlaceMap {
 export class OpenMap extends PlaceMap {
   constructor(place: VtPlace, readonly o: { inner: number; share: number; warp: number; node: number }) { super(place); }
   protected at(x: number, y: number, z: number, _star: boolean, out: Vec3) {
-    const { inner, share, warp, node } = this.o, r = Math.max(Math.hypot(x, y), 1e-6), to = inner + share * r, k = to / r;
+    const { inner, share, warp, node } = this.o, r = Math.max(det.hypot(x, y), 1e-6), to = inner + share * r, k = to / r;
     out[0] = x * k; out[1] = y * k;
-    out[2] = z + warp * (to - inner) * Math.sin(Math.atan2(y, x) - node);
+    out[2] = z + warp * (to - inner) * det.sin(det.atan2(y, x) - node);
   }
 }
 
@@ -89,23 +90,23 @@ export class WindMap extends PlaceMap {
   private readonly to: Vec3;
   constructor(place: VtPlace, readonly o: { strength: number; angle: number; dip: number; reach: number; seed: number; winding: 1 | -1 }) {
     super(place);
-    this.to = [Math.cos(o.dip) * Math.cos(o.angle), Math.cos(o.dip) * Math.sin(o.angle), -Math.sin(o.dip)];
+    this.to = [det.cos(o.dip) * det.cos(o.angle), det.cos(o.dip) * det.sin(o.angle), -det.sin(o.dip)];
   }
   get hold(): number { return SCENE_RD * (5.6 - 4.6 * Math.min(1, this.o.strength)); }
   protected at(x: number, y: number, z: number, star: boolean, out: Vec3) {
     out[0] = x; out[1] = y; out[2] = z;
     if (star) return;
-    const { reach, seed, angle, winding } = this.o, r = Math.hypot(x, y), f = Math.atan2(y, x), to = this.to;
-    const lost = Math.max(0, (r - this.hold * (1 + .18 * Math.cos(f - angle))) / SCENE_RD);
+    const { reach, seed, angle, winding } = this.o, r = det.hypot(x, y), f = det.atan2(y, x), to = this.to;
+    const lost = Math.max(0, (r - this.hold * (1 + .18 * det.cos(f - angle))) / SCENE_RD);
     const press = .05 * this.o.strength * smooth(.2, 1.4, r);
     if (lost <= 0) { for (let k = 0; k < 3; k++) out[k] = out[k]! + press * to[k]!; return; }
-    const clump = ripple(3.2 * Math.cos(f), 3.2 * Math.sin(f), seed) + .7 * ripple(1.9 * x, 1.9 * y, seed + 1);
-    const way = reach * (1 - Math.exp(-.33 * lost * lost / (1 + .5 * lost))) * Math.exp(.55 * clump);
+    const clump = ripple(3.2 * det.cos(f), 3.2 * det.sin(f), seed) + .7 * ripple(1.9 * x, 1.9 * y, seed + 1);
+    const way = reach * (1 - det.exp(-.33 * lost * lost / (1 + .5 * lost))) * det.exp(.55 * clump);
     const drift = .07 * way, wide = .07 * Math.sqrt(Math.max(way, 0) * reach) * smooth(0, .4, way);
-    const narrow = 1 - .55 * smooth(0, .6 * reach, way), across = x * -Math.sin(angle) + y * Math.cos(angle), pull = (narrow - 1) * across;
-    out[0] += pull * -Math.sin(angle); out[1] += pull * Math.cos(angle);
-    out[0] += (press + way) * to[0] - winding * -Math.sin(f) * drift + wide * ripple(1.4 * x + .5 * way, 1.4 * y, seed + 2);
-    out[1] += (press + way) * to[1] - winding * Math.cos(f) * drift + wide * ripple(1.4 * x, 1.4 * y + .5 * way, seed + 3);
+    const narrow = 1 - .55 * smooth(0, .6 * reach, way), across = x * -det.sin(angle) + y * det.cos(angle), pull = (narrow - 1) * across;
+    out[0] += pull * -det.sin(angle); out[1] += pull * det.cos(angle);
+    out[0] += (press + way) * to[0] - winding * -det.sin(f) * drift + wide * ripple(1.4 * x + .5 * way, 1.4 * y, seed + 2);
+    out[1] += (press + way) * to[1] - winding * det.cos(f) * drift + wide * ripple(1.4 * x, 1.4 * y + .5 * way, seed + 3);
     out[2] += (press + way) * to[2] + wide * ripple(1.4 * x + 7, 1.4 * y + .5 * way, seed + 4);
   }
 }
@@ -121,19 +122,19 @@ export function displacedParts(p: ProceduralGalaxyParams, kpc: number): Displace
   const way = TURN * randF32(p.seed >>> 0, STREAM_PHOTO_VARIATION, 15300, 0);
   const ring = Math.min(1, p.collisionalRing ?? 0), polar = Math.min(1, p.polarRing ?? 0), ram = Math.min(1, p.ramPressure ?? 0), winding = (p.winding ?? 1) < 0 ? -1 : 1;
   // source: Tully & Fisher (200 km/s at 2e10 Lsun)
-  const speed = 200 * (p.intrinsicLum1e6LsunR / 20000) ** .25;
+  const speed = 200 * det.pow((p.intrinsicLum1e6LsunR / 20000), .25);
   let map: DeformationMap | null = null;
   const parts: DisplacedPart[] = [];
   if (ram > 1e-3) map = new WindMap(REST, { strength: ram, angle: (p.ramAngleDeg ?? 32) * Math.PI / 180, dip: .5, reach: 6 * ram, seed: p.seed >>> 0, winding });
   else if (ring > 1e-3) {
-    map = new RingMap(REST, { kick: .7 * ring, size: 1.5, at: [.42 * ring * Math.cos(way), .42 * ring * Math.sin(way)], time: p.encounterMyr ?? RING_MYR, speed, kpcPerUnit: kpc, core: .2 });
+    map = new RingMap(REST, { kick: .7 * ring, size: 1.5, at: [.42 * ring * det.cos(way), .42 * ring * det.sin(way)], time: p.encounterMyr ?? RING_MYR, speed, kpcPerUnit: kpc, core: .2 });
     parts.push({
       key: 1, share: .08 * ring, map: null,
       params: { ...plain, bulge: .86, bulgeSize: .4, bulgeFlat: .78, sersicN: 3, arms: 0, armStrength: 0, flocc: 0, bar: 0, ring: 0, dust: 0, knots: 0, gasFraction: 0 }
     });
   }
   if (polar > 1e-3) {
-    const tilt = (p.polarTiltDeg ?? 84) * Math.PI / 180, c = Math.cos(tilt), s = Math.sin(tilt);
+    const tilt = (p.polarTiltDeg ?? 84) * Math.PI / 180, c = det.cos(tilt), s = det.sin(tilt);
     const place: VtPlace = { ...REST, rotation: [1, 0, 0, 0, c, s, 0, -s, c] };
     parts.push({ key: 2, share: .24 * polar, map: new OpenMap(place, { inner: 1.15, share: .55, warp: .1, node: 1.1 }),
       params: { ...plain, bulge: 0, thick: Math.min(p.thick, .06), arms: 2, armStrength: .4, pitchDeg: 14, flocc: .6, bar: 0, ring: 0, quenchRadius: 0, knots: Math.max(p.knots, .6) } });

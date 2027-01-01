@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
-import type { Face, Take } from '../../../../../src/universe/address/faces';
+import type { Face } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import type { Ground, GroundPlace } from '../../../../../src/kinds/land/planet/land/ground/gives';
 import wayPlug from '../../../../../src/engine/simulate/ways/plug';
@@ -18,9 +19,7 @@ const missing = { kind: 'part-not-in-yet', what: 'ground patch' } as const;
 const ground: Face<Ground> = { async of() { return failed(missing); } };
 
 it('opens ways by address and keeps the reason when the ground has not been made', async () => {
-  const take = (async name => name === 'ground'
-    ? succeeded(ground)
-    : failed({ kind: 'not-in-yet', face: name, asker: wayPlug.id })) as Take;
+  const take = standIns({ ground }, face => ({ kind: 'not-in-yet', face, asker: wayPlug.id }));
   const ways = await wayPlug.gives.ways.open(take);
   expect(await ways.of(asked)).toEqual(failed(missing));
 });
@@ -46,7 +45,7 @@ it('routes through sampled terrain and returns the missing-water fault from a ti
   const waterFault = { kind: 'part-not-in-yet', what: 'river surface' } as const;
   let missingWater = false;
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: flat.radiusM, at({ direction, cellM }) {
-    const at: GroundPlace & WayGroundPlace = { heightM: 0, looseM: 0, rockId: 'rock', normal: direction,
+    const at: GroundPlace & WayGroundPlace = { reliefM: 0, figureRiseM: 0, looseM: 0, rockId: 'rock', normal: direction,
       wayTerrain: flat.sample(direction, cellM, asked.moment) };
     return succeeded(at);
   } }); } };
@@ -56,15 +55,14 @@ it('routes through sampled terrain and returns the missing-water fault from a ti
     at: () => succeeded({ pressurePa: 101325, temperatureK: 288, densityKgM3: 1.225 } as WayWeatherSample),
     windMS: () => succeeded([0, 0, 0]),
   }); } };
-  const faces = { ground: land, waters, weather };
-  const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
+  const take = standIns({ ground: land, waters, weather });
   const ways = await wayPlug.gives.ways.open(take);
   const opened = await ways.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
   const route = { from: [1, 0, 0], to: [1, 0.01, 0], mover: 'walker' } as const;
   const ends = { ...route, from: [...route.from] as [number, number, number], to: [...route.to] as [number, number, number] };
   expect(await opened.value.between(ends)).toMatchObject({ ok: true, value: { departMoment: asked.moment, worldAddress: asked.address } });
-  const toolTake = (async () => succeeded(ways)) as Take;
+  const toolTake = standIns({ ways });
   await expect(wayPlug.verbs[0]!.answer({
     args: ['route', asked.address, 'walker', '0', '0', '0', '0.5'], flags: {}, seed: 9,
     how: NONE, moment: asked.moment, address: null, take: toolTake,
@@ -74,7 +72,7 @@ it('routes through sampled terrain and returns the missing-water fault from a ti
 });
 
 it('lists movers in a bare invocation and names the older actions that still need a page', async () => {
-  const take = (async name => failed({ kind: 'not-in-yet', face: name, asker: wayPlug.id })) as Take;
+  const take = standIns({}, face => ({ kind: 'not-in-yet', face, asker: wayPlug.id }));
   const ctx = { flags: {}, seed: 9, how: NONE, moment: asked.moment, address: null, take };
   await expect(wayPlug.verbs[0]!.answer({ ...ctx, args: ['bases'] })).resolves.toMatchObject({
     ok: true, value: { bases: expect.arrayContaining([expect.objectContaining({ id: 'wheeled' })]) },
@@ -87,7 +85,7 @@ it('lists movers in a bare invocation and names the older actions that still nee
 it('derives slope, grip and canopy cover from ground, waters and life when wayTerrain is absent', async () => {
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: 10, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: 10, figureRiseM: 0, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () =>
     succeeded({ surfacePresent: false, bodyKind: 'none', iceCoverShare: 0, flowVectorBodyMS: [0, 0, 0] } as WaterReading) }); } };
@@ -103,8 +101,7 @@ it('derives slope, grip and canopy cover from ground, waters and life when wayTe
       ? succeeded({ cover: { share: 0.35, heightM: 12 } })
       : failed({ kind: 'outside-law', law: 'life sample', says: 'Give a unit direction and a positive cell size in metres' } as const);
   } }); } };
-  const faces = { ground: land, waters, weather, life };
-  const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
+  const take = standIns({ ground: land, waters, weather, life });
   const ways = await wayPlug.gives.ways.open(take);
   const opened = await ways.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
@@ -116,9 +113,9 @@ it('derives slope, grip and canopy cover from ground, waters and life when wayTe
   expect(lifeReads).toBeGreaterThan(0);
 
   const steep: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at() {
-    return succeeded({ heightM: 10, looseM: 0.4, rockId: 'basalt', normal: [0.2, 0.98, 0] as [number, number, number] });
+    return succeeded({ reliefM: 10, figureRiseM: 0, looseM: 0.4, rockId: 'basalt', normal: [0.2, 0.98, 0] as [number, number, number] });
   } }); } };
-  const steepWays = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(name === 'ground' ? steep : faces[name])) as Take);
+  const steepWays = await wayPlug.gives.ways.open(standIns({ ground: steep }, undefined, take));
   const steepOpen = await steepWays.of(asked);
   if (!steepOpen.ok) expect.fail(JSON.stringify(steepOpen.error));
   expect(await steepOpen.value.between({ from: [1, 0, 0], to: [1, 0.01, 0], mover: 'wheeled', layer: 'ground' })).toMatchObject({
@@ -131,7 +128,7 @@ it('samples only the cells the way search visits instead of whole tiles on block
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     groundReads++;
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: 10, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: 10, figureRiseM: 0, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () =>
     succeeded({ surfacePresent: false, bodyKind: 'none', iceCoverShare: 0, flowVectorBodyMS: [0, 0, 0] } as WaterReading) }); } };
@@ -140,8 +137,7 @@ it('samples only the cells the way search visits instead of whole tiles on block
     windMS: () => succeeded([0, 0, 0]),
   }); } };
   const life = { async of() { return failed({ kind: 'nothing-there', address: asked.address, what: 'life' } as const); } };
-  const faces = { ground: land, waters, weather, life };
-  const ways = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(faces[name])) as Take);
+  const ways = await wayPlug.gives.ways.open(standIns({ ground: land, waters, weather, life }));
   const opened = await ways.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
   expect(await opened.value.between({ from: [1, 0, 0], to: [1, 0.01, 0], mover: 'boat', layer: 'water' })).toMatchObject({
@@ -153,7 +149,7 @@ it('samples only the cells the way search visits instead of whole tiles on block
 it('samples air at or above the sea surface when the seabed lies below datum', async () => {
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: -25, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: -25, figureRiseM: 0, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () =>
     succeeded({ surfacePresent: true, surfaceLevelM: 0, bodyKind: 'sea', iceCoverShare: 0, flowVectorBodyMS: [0, 0, 0] } as WaterReading) }); } };
@@ -166,8 +162,7 @@ it('samples air at or above the sea surface when the seabed lies below datum', a
       : succeeded([0, 0, 0]),
   }); } };
   const life = { async of() { return failed({ kind: 'nothing-there', address: asked.address, what: 'life' } as const); } };
-  const faces = { ground: land, waters, weather, life };
-  const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
+  const take = standIns({ ground: land, waters, weather, life });
   const ways = await wayPlug.gives.ways.open(take);
   const opened = await ways.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
@@ -181,7 +176,7 @@ it('reads water currents only for drifting water travel and wind only for flight
   let windReads = 0;
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: -2, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: -2, figureRiseM: 0, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () => succeeded({
     surfacePresent: true, surfaceLevelM: -1.8, bodyKind: 'river', iceCoverShare: 0,
@@ -196,8 +191,8 @@ it('reads water currents only for drifting water travel and wind only for flight
     windMS: () => { windReads++; return succeeded([0, 0, 0]); },
   }); } };
   const life = { async of() { return failed({ kind: 'nothing-there', address: asked.address, what: 'life' } as const); } };
-  const faces = { ground: land, waters, weather, life };
-  const ways = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(faces[name])) as Take);
+  const base = standIns({ ground: land, waters, weather, life });
+  const ways = await wayPlug.gives.ways.open(base);
   const opened = await ways.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
 
@@ -209,7 +204,7 @@ it('reads water currents only for drifting water travel and wind only for flight
   expect(flowReads).toBe(0);
   expect(windReads).toBeGreaterThan(0);
 
-  const seaWays = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(name === 'waters' ? deepWaters : faces[name])) as Take);
+  const seaWays = await wayPlug.gives.ways.open(standIns({ waters: deepWaters }, undefined, base));
   const seaOpen = await seaWays.of(asked);
   if (!seaOpen.ok) expect.fail(JSON.stringify(seaOpen.error));
   const beforeBoatWind = windReads;
@@ -217,3 +212,23 @@ it('reads water currents only for drifting water travel and wind only for flight
   expect(flowReads).toBeGreaterThan(0);
   expect(windReads).toBe(beforeBoatWind);
 });
+
+it('takes ice that carries a mover as ground at the level of the water, and leaves water to one too heavy for it', async () => {
+  const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at: ({ direction }) =>
+    succeeded({ reliefM: -30, figureRiseM: 0, looseM: 0, rockId: 'basalt', normal: unitOf(direction) }) }); } };
+  const waters: Face<Waters> = { async of() { return succeeded({ at: () => succeeded({
+    surfacePresent: true, surfaceLevelM: 0, bodyKind: 'sea', iceCoverShare: 0.6, iceCarriesKg: 500, iceGrip: 0.12, flowVectorBodyMS: [0, 0, 0],
+  } as unknown as WaterReading) }); } };
+  const weather: Face<Weather> = { async of() { return succeeded({
+    at: () => succeeded({ pressurePa: 101325, temperatureK: 268, densityKgM3: 1.3 } as WayWeatherSample),
+    windMS: () => succeeded([0, 0, 0]),
+  }); } };
+  const life = { async of() { return failed({ kind: 'nothing-there', address: asked.address, what: 'life' } as const); } };
+  const ways = await wayPlug.gives.ways.open(standIns({ ground: land, waters, weather, life }));
+  const opened = await ways.of(asked);
+  if (!opened.ok) expect.fail(JSON.stringify(opened.error));
+  const between = (mover: string) => opened.value.between({ from: [1, 0, 0], to: [1, 0.01, 0], mover });
+  expect(await between('walker')).toMatchObject({ ok: true });
+  expect(await between('wheeled')).toMatchObject({ ok: false });
+});
+const unitOf = (v: readonly number[]): [number, number, number] => { const l = Math.hypot(...v); return [v[0]! / l, v[1]! / l, v[2]! / l]; };

@@ -1,7 +1,7 @@
 import { direction, faceOf } from '../../core/math/geometry/cube';
 import { add, dot, scale } from '../../core/math/vec';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
-import { outward } from '../../session/star-systems/placement';
+import { outward } from '../../universe/systems/orbits/outward';
 import type { TileAt } from '../../universe/address/place-key';
 import type { StarSystem } from '../../universe/systems/record';
 import { steps, type Moment } from '../../universe/time/clock';

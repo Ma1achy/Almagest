@@ -2,28 +2,44 @@ import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { SaveView } from '../../names/saving/write';
 import type { AnswerFault } from '../../universe/address/faces';
 import { placeParts } from '../../universe/address/place-key';
-import { readSight, writtenSight, type Sight } from '../../universe/time/sight';
+import { readSight, type Sight } from '../../universe/time/sight';
 import type { BareSession } from '../index';
 import { eyeOf, readEye, type Eye } from '../flight/eye';
 import { addressOf } from '../galaxy/scene';
+import { compactSavedSystem } from '../star-systems/compact';
 
-export function savedView(session: BareSession, sight?: Sight): SaveView | undefined {
+export function eyeState(eye: Eye, hasSystem: boolean, address?: string): string {
+  const star = eye.star && hasSystem && eye.star.system !== undefined
+    ? { body: eye.star.body, ...(eye.star.at ? { at: eye.star.at, rows: eye.star.rows } : {}) }
+    : eye.star;
+  return JSON.stringify({
+    ...eye,
+    ...(star !== undefined ? { star } : {}),
+    ...(address !== undefined ? { address } : {}),
+  });
+}
+
+export function savedView(session: BareSession): SaveView | undefined {
   const { address, camera } = session;
   if (!address) return undefined;
   const eye = eyeOf(session), position = eye.position;
-  const state = sight && sight.mode !== 'everywhere'
-    ? JSON.stringify({ ...eye, sight: writtenSight(sight) })
-    : JSON.stringify(eye);
+  const system = !session.travel?.stars.focus.design && session.travel?.stars.saved
+    ? compactSavedSystem(session.travel.stars.saved)
+    : undefined;
   return {
     scene: { galaxy: addressOf(address) },
-    ...session.travel?.stars.saved && { system: session.travel.stars.saved },
-    state,
+    ...(system !== undefined ? { system } : {}),
+    state: eyeState(eye, system !== undefined),
     camera: {
       ...position && { frame: position.frame, cell: position.cell },
       offset: position?.offset ?? [...(camera.flyPos ?? [0, 0, 0])],
       turn: [...(camera.flyQuat ?? [0, 0, 0, 1])],
       fov: camera.fovYDeg ?? 40,
       mode: camera.mode === 'fly' ? 'fly' : 'orbit',
+      ...eye.walking && { walking: true },
+      ...eye.about !== undefined && { about: eye.about },
+      ...eye.walkMs !== undefined && { walkMs: eye.walkMs },
+      ...camera.instrument && { instrument: camera.instrument },
       ...camera.mode === 'orbit' && { pivot: [...camera.panGal] },
     },
   };
@@ -42,12 +58,30 @@ export function sightInView(view: SaveView | undefined): Result<Sight | undefine
 }
 
 export function eyeIn(view: SaveView): Eye {
-  const eye = readEye(view.state ?? null);
-  if (eye) return eye;
   const { camera } = view;
+  const eye = readEye(view.state ?? null);
+  if (eye) {
+    const star = eye.star && eye.star.system === undefined && view.system !== undefined
+      ? { ...eye.star, system: view.system }
+      : eye.star;
+    return {
+      ...eye,
+      ...(star !== undefined ? { star } : {}),
+      camera: { ...eye.camera, ...(eye.camera.instrument === undefined && camera.instrument ? { instrument: camera.instrument } : {}) },
+      ...(eye.walking === undefined && camera.walking ? { walking: true } : {}),
+      ...(eye.about === undefined && camera.about !== undefined ? { about: camera.about } : {}),
+      ...(eye.walkMs === undefined && camera.walkMs !== undefined ? { walkMs: camera.walkMs } : {}),
+    };
+  }
   return {
-    camera: { mode: camera.mode, flyPos: camera.offset, flyQuat: camera.turn, fovYDeg: camera.fov,
-      ...camera.pivot && { panGal: camera.pivot } },
+    camera: {
+      mode: camera.mode, flyPos: camera.offset, flyQuat: camera.turn, fovYDeg: camera.fov,
+      ...camera.pivot && { panGal: camera.pivot },
+      ...camera.instrument && { instrument: camera.instrument },
+    },
+    ...(camera.walking ? { walking: true } : {}),
+    ...(camera.about !== undefined ? { about: camera.about } : {}),
+    ...(camera.walkMs !== undefined ? { walkMs: camera.walkMs } : {}),
     ...(view.system ? { star: { system: view.system, body: camera.about ?? '' } } : {}),
     ...(camera.frame ? { position: { frame: camera.frame, cell: camera.cell ?? [0, 0, 0], offset: camera.offset } } : {}),
   };

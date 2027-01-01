@@ -1,6 +1,6 @@
 import { USUAL_UNIVERSE } from '../core/random/universe';
 import { succeeded, type Result } from '../core/result';
-import { startOf } from '../session/galaxy/start';
+import { startOf } from '../universe/starts';
 import type { Destination } from '../session/workers/address';
 import { commonIn } from '../universe/common';
 import { readLeft, type Left } from '../ui/saving/left';

@@ -48,6 +48,7 @@ export class FlightSystems {
   get address() { return this.focus.address; }
   get star() { return this.focus.star; }
   get ready() { return this.focus.ready; }
+  get late() { return this.focus.late; }
 
   asSeeded(...args: Parameters<StarSystemHost['asSeeded']>) { return this.focus.asSeeded(...args); }
   edit(...args: Parameters<StarSystemHost['edit']>) { return this.focus.edit(...args); }
@@ -80,6 +81,7 @@ export class FlightSystems {
     }
   }
 
+  get piecesOwed(): boolean { return [...this.hosts.values()].some(({ scene }) => !!scene?.piecesOwed); }
   update() { this.focus.update(); }
   advance() { for (const host of this.hosts.values()) host.update(); }
   refresh() { for (const host of this.hosts.values()) host.refresh(); }

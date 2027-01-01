@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import bodyPlug from '../../../../../src/engine/simulate/creatures/plug';
-import type { Spot, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Spot } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { NONE } from '../../../../../src/universe/common';
 import { earthLandFaunaBases } from '../../../../../src/makers/life/biospheres/bases/land-fauna';
-import type { PlaceWeb } from '../../../../../src/makers/life/biospheres/web';
 
 const asked = { address: placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1' }), moment: 17n };
 const spot: Spot = { direction: [1, 0, 0], cellM: 40 };
@@ -15,25 +15,29 @@ const universe = { seed: 9, how: NONE };
 
 it('uses dated local bodies and preserves missing and limiting conditions', async () => {
   let food = 250, oxygenShare = 0.21, hasWeather = true;
-  const faces = {
-    life: {
-      web: () => succeeded({ address: asked.address, matter: { fixed: { C: food } }, species: [{
-        record, variant: { massScale: 1.25, heightScale: 1.1 }, needs: { values: { depthM: 12, pressurePa: 1e5, oxygenShare } },
-      }] } as unknown as PlaceWeb),
+  const check = (where: PlaceAsked) => { expect(where).toEqual(asked); };
+  const take = standIns({
+    life: (where: PlaceAsked) => {
+      check(where);
+      return {
+        web: () => succeeded({ address: asked.address, matter: { fixed: { C: food } }, species: [{
+          record, variant: { massScale: 1.25, heightScale: 1.1 }, needs: { values: { depthM: 12, pressurePa: 1e5, oxygenShare } },
+        }] }),
+      };
     },
-    planet: { gravityMS2: 13, airShares: { n2: 0.79, o2: 0.21 } },
-    climate: {
-      sky: { yearS: 400 * 86400, suns: [{ teffK: 4500, fluxWm2: 1000 }] },
-      at: () => succeeded({ sunlightWm2: 300, soilWetness: 0.4 }),
+    planet: (where: PlaceAsked) => { check(where); return { gravityMS2: 13, airShares: { n2: 0.79, o2: 0.21 } }; },
+    climate: (where: PlaceAsked) => {
+      check(where);
+      return {
+        sky: { yearS: 400 * 86400, suns: [{ teffK: 4500, fluxWm2: 1000 }] },
+        at: () => succeeded({ sunlightWm2: 300, soilWetness: 0.4 }),
+      };
     },
-    weather: { at: () => hasWeather ? succeeded({ temperatureK: 280, wind: { eastMS: 2, northMS: 0, upMS: 0, speedMS: 2 } }) : missing },
-  };
-  const take = (async (key: keyof typeof faces) => Object.hasOwn(faces, key)
-    ? succeeded({ async of(where: typeof asked) {
-      expect(where).toEqual(asked);
-      return succeeded(faces[key]);
-    } })
-    : failed({ kind: 'not-in-yet', face: key, asker: bodyPlug.id })) as Take;
+    weather: (where: PlaceAsked) => {
+      check(where);
+      return { at: () => hasWeather ? succeeded({ temperatureK: 280, wind: { eastMS: 2, northMS: 0, upMS: 0, speedMS: 2 } }) : missing };
+    },
+  }, face => ({ kind: 'not-in-yet', face, asker: bodyPlug.id }));
   const bodies = await bodyPlug.gives.bodies.open(take, universe);
   const opened = await bodies.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));

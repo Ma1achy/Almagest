@@ -10,7 +10,8 @@ function inventory(code, settings) {
 
 const hit = new Set(['groundGeometry', 'surfaceHit', 'thingHit', 'crossingHit']);
 const paired = { readSurface: 'surfaceVertex', groundGeometry: 'surfaceVertex', surfaceHit: 'surfaceVertex',
-  thingHit: 'thingVertex', crossingHit: 'crossingVertex', readPixel: 'corner' };
+  thingHit: 'thingVertex', thingPassing: 'thingVertex', thingPassingPixel: 'thingVertex', shadePassing: 'shadePassingVertex', crossingHit: 'crossingVertex', readPixel: 'corner' };
+const seen = new Set(['thingPixel', 'thingPassingPixel']), shapeOnly = new Set(['thingPassing', 'shadePassing']);
 
 export function pipelineEntries(code, settings) {
   const { vertex, fragment, compute } = inventory(code, settings);
@@ -24,11 +25,11 @@ export function pipelineEntries(code, settings) {
     const start = points.find(v => v.name === point);
     if (!start) throw Error('Pair the fragment ' + name + ' with its vertex entry.');
     used.add(point);
-    const formats = hit.has(name) ? ['rgba32uint', 'rgba32uint']
-      : [name === 'readSurface' ? 'rgba32float' : name === 'thingPixel' ? 'bgra8unorm-srgb' : 'bgra8unorm'];
+    const formats = shapeOnly.has(name) ? [] : hit.has(name) ? ['rgba32uint', 'rgba32uint']
+      : [name === 'readSurface' ? 'rgba32float' : seen.has(name) ? 'bgra8unorm-srgb' : 'bgra8unorm'];
     list.push({ vertex: point, fragment: name, formats, vertexCode: external ? settings.vertex : undefined,
       constants: external || /override\s+nearM\b/.test(code) ? { nearM: settings.nearM } : undefined,
-      samples: name === 'thingPixel' ? settings.samples : 1, buffers: Math.max(start.buffers, pixel.buffers) });
+      samples: seen.has(name) ? settings.samples : 1, buffers: Math.max(start.buffers, pixel.buffers) });
   }
   for (const entry of vertex) if (!used.has(entry.name)) {
     list.push({ vertex: entry.name, buffers: entry.buffers });
@@ -55,19 +56,20 @@ export async function buildPipeline({ code, plan, label }) {
   await Promise.race([build, device.lost.then(info => { throw Error('Device lost. ' + info.message); })]);
 }
 
-export const deadlineMs = 10000;
+// source: OURS, a program that is not made after five minutes is not made; how long it takes before that is told and not judged, for it is the time of a loaded machine and of a processor in the place of the chip. What a program may cost is held by laid-out.mjs
+export const deadlineMs = 300_000;
 export async function timedBuild(page, request) {
   let timer;
   const start = performance.now();
   try {
     const deadline = new Promise(resolve => {
-      timer = setTimeout(() => resolve({ kind: 'slow', message: 'Exceeded ' + deadlineMs + ' ms' }), deadlineMs);
+      timer = setTimeout(() => resolve({ kind: 'slow', ms: deadlineMs, message: 'Exceeded ' + deadlineMs + ' ms' }), deadlineMs);
     });
     const result = await Promise.race([deadline, page.evaluate(buildPipeline, request).then(() => ({ kind: 'built' }))]);
     const ms = Math.round(performance.now() - start);
-    return result.kind === 'built' && ms > deadlineMs ? { kind: 'slow', message: 'Took ' + ms + ' ms' } : { ...result, ms };
+    return result.kind === 'built' && ms > deadlineMs ? { kind: 'slow', ms, message: 'Took ' + ms + ' ms' } : { ...result, ms };
   } catch (cause) {
-    return { kind: 'refused', message: String(cause) };
+    return { kind: 'refused', ms: Math.round(performance.now() - start), message: String(cause) };
   } finally {
     clearTimeout(timer);
   }

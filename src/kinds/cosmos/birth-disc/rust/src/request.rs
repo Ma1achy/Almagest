@@ -1,6 +1,7 @@
 use crate::{
     disc::COUNT,
     field::{Field, NP},
+    spread::{Spread, WIDE},
 };
 
 #[repr(i32)]
@@ -67,6 +68,16 @@ pub fn coarse_record(v: &[f64]) -> Result<(), Fault> {
 pub fn field_record(v: &[f64]) -> Result<(), Fault> {
     let gaps = count(*v.get(NP).ok_or(Fault::Record)?)?;
     require(v.len() == NP + 1 + 4 * gaps && v.iter().all(|x| x.is_finite()))
+}
+
+pub fn spread_record(v: &[f64]) -> Result<Spread, Fault> {
+    let h = v.get(..6).ok_or(Fault::Record)?;
+    require(v.iter().all(|x| x.is_finite()) && h[0] > 0.0 && h[1] > h[0])?;
+    let shape = [count(h[2])?, count(h[3])?, count(h[4])?];
+    volume(&shape)?;
+    require(Some(v.len() - 6) == count(h[5])?.checked_mul(WIDE))?;
+    let belts = v[6..].chunks_exact(WIDE).map(|b| std::array::from_fn(|i| b[i])).collect();
+    Ok(Spread { shape, ends: [h[0], h[1]], belts })
 }
 
 pub fn field_ready(field: &Field) -> Result<(), Fault> {

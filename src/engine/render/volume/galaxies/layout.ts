@@ -28,7 +28,7 @@ export const GalaxyHead = new Table('GALAXY_HEAD', {
   solar2: ['wallScale', 'blendRadius', 'winding', 'shearMaxR'],
   gamerScale: ['topPeriod', 'ratio', 'shear', 'vertical'],
   gamerShape: ['strengthOn', 'coreRadius', 'driveFull', 'driveSmall'],
-  gamerPhase: ['phaseX', 'phaseY', 'phaseZ', 'flatMode'],
+  gamerPhase: ['phaseX', 'phaseY', 'phaseZ', 'hand'],
   gamerAmp: 4,
   gamerMeta: ['alpha', 'octaveRms', 'decay', 'filamentBands'],
   shearTurn: 4,

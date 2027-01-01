@@ -14,6 +14,7 @@ export interface ContactGround {
   nearby(atM: Vec3, radiusM: number): Answer<LandContact>;
 }
 export interface Contact {
+  readonly missing?: readonly string[];
   near(atM: Vec3, radiusM: number): Answer<LandContact & { readonly puts: readonly Put[] }>;
   sweep(atM: Vec3, wayM: Vec3, radiusM: number): Answer<Stopped | null>;
   sweepBody(atM: Vec3, wayM: Vec3, body: Body): Answer<Stopped | null>;

@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { spheroidFit } from '../../physics/stellar/spheroid';
 import { acceptedMark, isAccepted } from '../../generator/index';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
@@ -9,9 +10,10 @@ import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } 
 export const NEAR_ROWS = 16;
 export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8 + 4 * NEAR_ROWS;
 
-// source: cloud/galaxy-real stellar-volume.ts armDepth: 1.32 in the Milky Way at .62, Drimmel and Spergel (2001), and .81 mag in I, the mean of large samples, Rix and Rieke (1993); ESTIMATE, the power between them
+// source: cloud/galaxy-real stellar-volume.ts armDepth: 1.32 in the Milky Way at .62, Drimmel and Spergel (2001), and .81 mag in I, the mean of large samples, Rix and Rieke (1993);
+// ESTIMATE, the power between them
 export function armDepth(strength: number, flocculent: number) {
-  return .463 * Math.max(0, Math.min(1, strength)) ** 3 * (1 - .9 * flocculent);
+  return .463 * det.whole(Math.max(0, Math.min(1, strength)), 3) * (1 - .9 * flocculent);
 }
 
 export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) {
@@ -30,7 +32,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
 
   const slim = isAccepted(p), mark = slim ? acceptedMark(p) : 0, arms = mark && mark + (p.scaffoldOnly ? 0 : p.armStrength);
   table.set([
-    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (slim && mark !== 8 ? p.barWidth ?? .066 : Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q))),
+    det.cos(ctx.barAngleRad), det.sin(ctx.barAngleRad), p.barLen, p.barLen * (slim && mark !== 8 ? p.barWidth ?? .066 : Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q))),
     bulgeRe, p.bulgeFlat, index, p.bpPseudobulge ?? 0,
     n, arms, p.armWidth, p.thick,
     ctx.wBar, p.seed % 1024, layerReach(ctx, radius), 0,
@@ -51,7 +53,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
     for (let a = 0; a < n; a++) table[j + a] = spiralArmAngleAtR(ctx, a, r);
     const kin = evalSpiralKinematics(ctx, Math.max(.01, r));
 
-    table.set([slim ? 1 / (2 * Math.PI * SCENE_RD ** 2) : old[i]!, slim ? 0 : middle[i]!, depth, middleDepth(depth, n, ctx.tanPitch, kin.kappa / kin.omega)], j + 8);
+    table.set([slim ? 1 / (2 * Math.PI * (SCENE_RD * SCENE_RD)) : old[i]!, slim ? 0 : middle[i]!, depth, middleDepth(depth, n, ctx.tanPitch, kin.kappa / kin.omega)], j + 8);
   }
   return table;
 }

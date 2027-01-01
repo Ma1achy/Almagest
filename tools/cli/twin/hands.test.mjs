@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { parse } from '../../../src/ui/verbs.mjs';
-import { handCount } from '../../../src/engine/run/jobs/crew';
+import { handCount } from '../../../src/core/workers/cores';
 import { twinCores } from './page.mjs';
 
 it('opens a twin with exactly the requested maker count', () => {

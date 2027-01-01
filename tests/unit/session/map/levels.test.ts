@@ -34,7 +34,7 @@ const sky: Plug = {
       branches: { cells: [], clusters: [], star: () => succeeded({ address: star, place: [14, -1, 0, 0, 16403], atPc: [8000, 0, 0], massSun: .08, ageGyr: 6, lightLsunR: .16, ironDex: 0 }) } as never,
     }) }) },
     ground: { open: async () => ({ of: async () => succeeded({
-      radiusM, at: ({ direction }) => succeeded({ heightM: 10, normal: direction, rockId: 'basalt', looseM: 0, flowM3S: direction[2] > 0 ? 3 : 0 }),
+      radiusM, at: ({ direction }) => succeeded({ reliefM: 10, figureRiseM: 0, normal: direction, rockId: 'basalt', looseM: 0, flowM3S: direction[2] > 0 ? 3 : 0 }),
     }) }) },
   },
 };

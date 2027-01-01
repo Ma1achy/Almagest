@@ -7,7 +7,7 @@ import type { AirWindowsRecord } from '../records';
 import { airScaleM, airTakes } from '../adapters/air';
 import type { OccluderSphere } from '../sources';
 import { lightAnswer } from './answer';
-import { skyShares } from './sky-share';
+import { skyShares, type AirLightAsk } from './sky-share';
 
 export interface Channel { index: number; band: SpectralBand; weight: number; fluxNmgy: number }
 export interface Lamp extends OccluderSphere { channels: Channel[] }
@@ -20,7 +20,7 @@ export interface Daylight {
   lamps: { disc: OccluderSphere; fluxNmgy: Vector3; air: Float32Array }[];
   occluders: OccluderSphere[];
 }
-export interface WithDaylight { daylight?(bands: Bands): Answer<Daylight> }
+export interface WithDaylight { daylight?(bands: Bands): Answer<Daylight>; airLights?(bands?: Bands): Answer<AirLightAsk[]> }
 
 // source: interpolate in the root of the sine of the elevation, with its sign, to resolve the slant path near the horizon.
 // source: 32 intervals from dusk to the zenith put a knot on the horizon and one each 0.0025 beside it.

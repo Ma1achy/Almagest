@@ -6,6 +6,7 @@ import type { Clouds } from '../../../../engine/render/volume/clouds/gives';
 import type { Answer, Take, UniverseAsked } from '../../../../universe/address/faces';
 import { read } from '../../../../universe/time/clock';
 import { openSkyJob, type SkyRequest } from '../sky/jobs';
+import { openFallJob } from '../falls/jobs';
 import { fillVolume, type Fill, type Filled } from './fill';
 
 type TakeFor = (universe: UniverseAsked) => Take;
@@ -49,5 +50,5 @@ export const cloudJobs = { id: 'cloud-volumes', jobs: { brick: { estimateMs: 20,
 
 export const openCloudJobs = (takeFor: TakeFor) => ({
   id: cloudJobs.id,
-  jobs: { brick: { estimateMs: 20, run: (request: BrickRequest) => fill(request, takeFor) }, sky: openSkyJob((request: SkyRequest) => cloudsFor(request, takeFor)) },
+  jobs: { brick: { estimateMs: 20, run: (request: BrickRequest) => fill(request, takeFor) }, sky: openSkyJob((request: SkyRequest) => cloudsFor(request, takeFor)), fall: openFallJob(takeFor) },
 });

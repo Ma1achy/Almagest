@@ -1,3 +1,4 @@
+import { type Figured } from '../../../land/planet-sites/land/ground/datum-radius';
 import type { ToolUseOrigin } from '../../../life/biospheres/gives';
 import { childOf, draw } from '../../../../core/random/chain';
 import { carriedBy } from '../../../../universe/common';
@@ -29,6 +30,7 @@ export interface WorldCauses {
   readonly bodyAddress: string;
   readonly worldSeed: number;
   readonly radiusM: Metres;
+  readonly land?: Figured['land'];
   readonly gravityMs2: number;
   readonly temperatureK: Kelvin;
   readonly foundingTemperatureK?: Kelvin;
@@ -147,6 +149,16 @@ export function settledWarmthFits(temperatureK: Kelvin): boolean {
 export function settledAirFits(pressurePa: number): boolean {
   return pressurePa >= 1.5e4 && pressurePa <= 6e5;
 }
+
+// source: isWorldHabitableForPeople asks the same air and age of a world whose own people rose there; neither needs its ground or its life to be read, and both hold at every earlier date
+export const mayRaisePeople = ({ air, ageGyr }: { readonly air: number; readonly ageGyr: number | null }) =>
+  settledAirFits(air) && (ageGyr === null || ageGyr >= PEOPLE_AGE_GYR);
+
+const fitsOthers = (temperatureK: Kelvin, radiusM: number, gravityMs2: number) =>
+  temperatureK >= 180 && temperatureK <= 540 && radiusM >= 4e5 && gravityMs2 >= 0.5 && gravityMs2 <= 25;
+
+export const maySettle = ({ air, warmth, radius }: { readonly air: number; readonly warmth: Kelvin; readonly radius: number }, gravityMs2: number, includeOtherSocieties: boolean) =>
+  settledAirFits(air) && settledWarmthFits(warmth) || includeOtherSocieties && fitsOthers(warmth, radius, gravityMs2);
 
 export function isWorldHabitableForPeople(causes: WorldCauses, includeOtherSocieties: boolean): { readonly fit: boolean; readonly origin: 'native' | 'arrived'; readonly reason: string } {
   const temperate = settledWarmthFits(causes.foundingTemperatureK ?? causes.temperatureK) && settledAirFits(causes.pressurePa);

@@ -1,6 +1,9 @@
+import { workerFaults } from '../../core/workers/spawn';
+import { isUnderWay } from '../../engine/run/level/passing';
 import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
 import { selectedView, selectPlugView, selectView } from '../../engine/render/views/view-choice.dev';
 import { viewByName } from '../../engine/render/views/debug/views.dev';
+import { plugViewForm } from '../../engine/render/views/view-forms.dev';
 import { attemptAsync } from '../../core/result';
 import { commonIn, NONE } from '../../universe/common';
 import type { BareSession } from '../../session/index';
@@ -18,9 +21,10 @@ import { keep } from './history.dev';
 import { agentVisit } from './tools.dev';
 import { addressOfVisit, placeOfVisit } from '../../session/inquiry/visit-address';
 import { commandVisit } from './visit.dev';
-import { drawsOnBare, notInYet } from '../../app/views/cards.dev';
+import { drawsOnBare, notInYet, plugDrawsOnBare, plugNotInYet, plugViewNeeds } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
-import { askApart } from './apart.dev';
+import { askApart, endApart } from './apart.dev';
+import { inTime } from './subjects/in-time.dev';
 import { viewWords } from '../../session/views/view-words.dev';
 import { inspectVisit } from '../inspect/inspection.dev';
 import { questionLogs, type QuestionTrace } from './subjects/question-log.dev';
@@ -76,13 +80,18 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs?: num
   const own = viewNamed(name), view = own?.id === name.toLowerCase() ? undefined : viewByName(name);
   if (own && !view) {
     if (!isOn(own.system, commonIn(settingsOf(s)))) usage(`${own.system.name} is off in this universe: ${own.system.onlyWith} is 0`);
+    if (!plugDrawsOnBare(own)) usage(plugNotInYet(own));
+    const missingParent = plugViewNeeds(own, s.flat?.answer?.reading);
+    if (missingParent) usage(missingParent);
+    const form = plugViewForm(own.system.id, own);
+    if (form?.panel) s.look ??= new (await import('../../session/views/index.dev')).BareLook(s);
     selectPlugView(s, own);
     if (!s.held) {
       await settledOrFail(s, waits, mostMs);
-      return { before, after: own.id, changed: before !== own.id };
+      return { before, after: own.id, changed: before !== own.id, ...s.look && { reading: s.look.readings() } };
     }
-    const done = await settledView(s, waits, mostMs);
-    return { before, after: own.id, changed: before !== own.id, ...!done.ok && { late: done.error.late } };
+    const done = await settledView(s, waits, mostMs, !!(form?.panel || form?.look || form?.field));
+    return { before, after: own.id, changed: before !== own.id, ...s.look && { reading: s.look.readings() }, ...!done.ok && { late: done.error.late } };
   }
   if (!view) usage('Run views for what the bare engine draws');
   if (!drawsOnBare(view)) usage(notInYet(view));
@@ -101,18 +110,25 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
     numbers: () => {
       const { numbers, host: { stats }, answer } = flat;
       const chosen = Object.entries(answer?.reading.chosen ?? {}).map(([level, count]) => [`chosen.${level}`, count] as const);
-      return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: numbers.error ? numbers.error.split('\n').length : 0,
+      return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: (numbers.error ? numbers.error.split('\n').length : 0) + workerFaults.length,
         frame: stats.frame, seconds: session.clock.seconds, ...Object.fromEntries(chosen) };
     },
+    layings: host => flat.host.picture.states()[host]?.layings ?? [],
     failure: () => flat.numbers.error,
+    lacks: () => flat.host?.hitsLack ?? [],
+    holds: () => flat.host?.holds() ?? [],
+    passes: () => [flat.host?.passing, flat.answer?.reading.eye.passing].some(passing => !!passing && isUnderWay(passing)),
+    watchHolds: starts => flat.host?.watchHolds(starts),
     refusal: () => session.gpu.faults.refusal,
+    refused: () => session.gpu.faults.told,
     ms: () => flat.seenMs,
     turn: () => { session.markDirty(); return turnOf(waits); },
-    inquire: ask => { const told = flat.inquire(ask); session.markDirty(); return told; },
+    aside: ask => flat.askAside(ask),
+    inquire: ask => { if (session.held) return flat.inquireHeld(ask); const told = flat.inquire(ask); session.markDirty(); return told; },
   };
 }
 
-const pageHost = { frameCounts, placeOf, withinS, lateMs };
+const pageHost = { placeOf, withinS, lateMs };
 
 async function answerOfSystem(session: BareSession, ask: Request, given: Waits, steer: Steers, trace?: QuestionTrace) {
   const { name, args, flags } = ask, waits = flags.rays ? { ...given, rays: Number(flags.rays) } : given;
@@ -132,16 +148,22 @@ async function answerOfSystem(session: BareSession, ask: Request, given: Waits, 
     findEye: name === 'find' ? placeOfVisit(session) : undefined,
     findProgress: name === 'find' ? waits.findProgress : undefined,
     finders: name === 'find' ? faces.cards.flatMap(own => (own.finders ?? []).map(card => ({ card, take: faces.take(own) }))) : undefined,
-    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: faces.take(card.readsAll ? { ...plug, reads: faceNames(faces.cards) } : plug), room: card.readsAll ? faceRoom(how, faces.cards) : undefined,
+    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined,
+    systemEyeM: session.travel?.stars.system ? session.travel.place().at : undefined,
+    spherePositions: session.travel?.stars.scene
+      ? new Map(session.travel.stars.scene.spheres.map(sphere => [sphere.id, { position: sphere.position, radiusM: sphere.radiusM }]))
+      : undefined,
+    take: faces.take(card.readsAll ? { ...plug, reads: faceNames(faces.cards) } : plug), room: card.readsAll ? faceRoom(how, faces.cards) : undefined,
     visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
       get inspection() { return inspectVisit(session, faces, request); } },
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits, readySteer),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
-  const answering = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);
+  const apart = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined';
+  const answering = apart ? askApart(card.name, request) : card.answer(request);
   trace?.end();
-  const told = await answering;
+  const told = await (card.calculates ? inTime(card.name, answering, flags.within ? Number(flags.within) : undefined, apart ? endApart : undefined) : answering);
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
 }
 

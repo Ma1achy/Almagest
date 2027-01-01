@@ -35,13 +35,69 @@ jobs:
         if: always()
       - run: npm run validate:wgsl
         if: always()
+      - run: node tools/build/tables/design-homes.mjs --check
+        if: always()
+      - uses: ./.github/actions/design-homes
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-homes
+          path: src/session/worlds/design/homes.gen.json
       - run: npx vite build
+        id: page
         env: { NODE_OPTIONS: '--max-old-space-size=8192' }
         if: always()
+      - name: The built page names no folder of a machine
+        run: |
+          if grep -rlE "$GITHUB_WORKSPACE|/home/runner|/Users/|/Volumes/" dist; then exit 1; fi
+        id: clean
+        if: always() && steps.page.outcome == 'success'
+      - name: Name the built page
+        run: echo "name=dist-$(echo "$GITHUB_REF_NAME" | tr '/' '-')-${GITHUB_SHA::9}" >> "$GITHUB_OUTPUT"
+        id: named
+        if: always() && steps.clean.outcome == 'success'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.named.outputs.name }}
+          path: |
+            dist
+            !dist/**/*.map
+          retention-days: 2
+          if-no-files-found: error
+        if: always() && steps.named.outcome == 'success'
+      - uses: actions/cache@v4
+        if: always()
+        id: naga
+        with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
+      - run: cargo install naga-cli --version 30.0.0 --locked
+        if: always() && steps.naga.outputs.cache-hit != 'true'
+      - run: npm run laid:out
+        if: always()
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
       - run: npx playwright install --with-deps chromium-headless-shell
-        if: always()
-      - run: npm run chrome:wgsl
-        if: always()
+      - run: npm run chrome:wgsl -- --part=${{ matrix.part }}/6
+  unread:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npm run unread -- --progress
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -60,18 +116,9 @@ jobs:
         with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
       - run: cargo install naga-cli --version 30.0.0 --locked
         if: steps.naga.outputs.cache-hit != 'true'
-      - shell: bash
-        run: |
-          set +e
-          npx vitest run tests/unit tools/ --exclude 'tools/studies/objects/**' --config tools/measure/suite/config.mjs --shard=${{ matrix.part }}/16 --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000 --reporter=default --reporter=json --outputFile.json=result.json 2>&1 | tee out.txt
-          code=${PIPESTATUS[0]}
-          [ "$code" = 0 ] && exit 0
-          sed 's/\x1b\[[0-9;]*m//g' out.txt > plain.txt
-          node -e "
-            const r = JSON.parse(require('fs').readFileSync('result.json', 'utf8')), t = require('fs').readFileSync('plain.txt', 'utf8');
-            const caught = +(/Vitest caught (\\d+) unhandled error/.exec(t) ?? [0, 0])[1], lost = (t.match(/Timeout calling .onTaskUpdate/g) ?? []).length;
-            const good = r.numTotalTests > 0 && r.numFailedTests === 0 && r.numFailedTestSuites === 0 && r.testResults.every(f => f.status === 'passed') && caught > 0 && caught === lost;
-            console.log(good ? 'Every test passed; the runner only lost touch with a busy worker, ' + lost + ' times.' : 'Red stands.'); process.exit(good ? 0 : 1);"
+      # the code of the twins once, before four test processes ask for it at the same time
+      - run: node tools/cli/twin/warm.mjs
+      - run: node tools/measure/suite/deaths/run.mjs tests/unit tools/ --exclude 'tools/studies/objects/**' --config tools/measure/suite/config.mjs --shard=${{ matrix.part }}/16 --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000
         env: { NODE_OPTIONS: '--max-old-space-size=6000', MADE_ALL: '1', BUILT: 'all', STREETS: 'all', PEOPLES: 'all', OLD_CAMERAS: '1', ALIEN_SITES_ALL: '1' }
       - uses: actions/upload-artifact@v4
         with:

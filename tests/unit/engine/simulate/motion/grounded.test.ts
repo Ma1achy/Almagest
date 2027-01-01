@@ -8,8 +8,8 @@ import motionPlug from '../../../../../src/engine/simulate/motion/plug';
 import { poseBodyOn } from '../../../../../src/engine/simulate/motion/pose';
 import { bodyOf } from '../../../../../src/makers/life/creatures/face';
 import type { BodyAsked } from '../../../../../src/makers/life/creatures/gives';
-import type { Take } from '../../../../../src/universe/address/faces';
 import { placeKey } from '../../../../../src/universe/address/place-key';
+import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 import { steps } from '../../../../../src/universe/time/clock';
 
@@ -22,9 +22,9 @@ it('poses the grown animal against solid contact and reports absent ground at a 
   const r = 6400000, solidM = 1.1, roughM = 0.9;
   const missing = failed({ kind: 'part-not-in-yet', what: 'ground along the sweep' });
   let fault = false;
-  const faces = {
+  const take = standIns({
     bodies: { grown: () => base },
-    ground: { radiusM: r, at: () => succeeded({ heightM: roughM }) },
+    ground: { radiusM: r, at: () => succeeded({ reliefM: roughM, figureRiseM: 0 }) },
     contact: { sweep(atM: Vector3, wayM: Vector3, radiusM: number) {
       expect(wayM[0]).toBeLessThan(0);
       expect(radiusM).toBe(0);
@@ -35,8 +35,7 @@ it('poses the grown animal against solid contact and reports absent ground at a 
     planet: { airShares: { o2: 0.21 }, gravityMS2: 12 },
     weather: { at: () => succeeded({ pressurePa: 9e4, temperatureK: 280, wind: { velocityMS: scale([0, 1, 0], 3), roughnessM: 0.03 } }) },
     minds: { movement: () => succeeded({ individual: query, way: { kind: 'still', atM: [0, 0], yawRad: 0 } }) },
-  };
-  const take = (async (name: keyof typeof faces) => succeeded({ of: async () => succeeded(faces[name]) })) as Take;
+  });
   const motion = await motionPlug.gives.motion.open(take, { seed: 29, how: NONE });
   const opened = await motion.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
@@ -56,7 +55,7 @@ it('poses the grown animal against solid contact and reports absent ground at a 
   for (const foot of planted) expect(foot.supportZM).toBeCloseTo(solidM, 6);
   const mark = poseBodyOn(body, way, environment, asked.moment, heightAt, { wind, level: 'mark' });
   expect(mark).toMatchObject({ ok: true, value: { level: 'mark', cost: { groundSamples: 1 } } });
-  const takeMotion = (async () => succeeded(motion)) as Take;
+  const takeMotion = standIns({ motion });
   const shown = await motionPlug.verbs[0]!.answer({
     args: ['stand', 'horse', '3', '0.55', '1', '0', '0', '0.5'], address: null, flags: { address: asked.address },
     moment: asked.moment, seed: 29, how: NONE, take: takeMotion,

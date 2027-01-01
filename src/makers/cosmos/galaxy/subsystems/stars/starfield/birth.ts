@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { draw } from '../../../../../../core/random/chain';
 import { AGE_EDGES } from '../../../../../../universe/census/galaxy';
 import type { GalaxyLaws } from '../../../laws/face';
@@ -23,7 +24,7 @@ export function stellarBirth(laws: GalaxyLaws, sample: StarTreePlaceSample, seed
       birth -= mass;
     }
   }
-  const mean = Math.min(late, 10 ** (band.logAgeYr - 9));
+  const mean = Math.min(late, det.pow10((band.logAgeYr - 9)));
   const half = Math.max(0, Math.min(mean - early, late - mean));
   return { ageGyr: mean + (2 * share - 1) * half, ironDex: band.ironDex };
 }

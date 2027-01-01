@@ -16,6 +16,7 @@
  * (populations.ts, `resolvedStarFracOf`), so the diffuse LF stops there.
  */
 
+import * as det from '../../../../../core/math/det';
 export const LF_M0 = -8;
 export const LF_DM = 1;
 export const LF_N = 25;
@@ -42,7 +43,7 @@ export const starCountTables = (() => {
   let n = 0, l = 0, q = 0, total = 0;
   for (let m = LF_M0 - 2; m < LF_M0 + (LF_N - 1) * LF_DM + 2; m += step) {
     const mid = m + step / 2;
-    if (mid >= LF_TOP) total += 10 ** logPhi(mid) * 10 ** (-.4 * mid) * step;
+    if (mid >= LF_TOP) total += det.pow10(logPhi(mid)) * det.pow10((-.4 * mid)) * step;
   }
   let edge = 0;
   for (let m = LF_M0 - 2; edge < LF_N; m += step) {
@@ -57,22 +58,22 @@ export const starCountTables = (() => {
     }
     const mid = m + step / 2;
     if (mid >= LF_TOP) {
-      const phi = 10 ** logPhi(mid) * step;
+      const phi = det.pow10(logPhi(mid)) * step;
       n += phi;
-      l += phi * 10 ** (-.4 * mid);
-      q += phi * 10 ** (-.8 * mid);
+      l += phi * det.pow10((-.4 * mid));
+      q += phi * det.pow10((-.8 * mid));
     }
   }
   return { brighter, light, square, starsPerM0Light: n / total };
 })();
 
 const solarG = 4.67;
-export const faintCeiling = 1e-6 * 10 ** (.4 * (solarG - LF_TOP));
+export const faintCeiling = 1e-6 * det.pow10((.4 * (solarG - LF_TOP)));
 
 export function sampleLocalStar(rank: number, faintLum: number) {
   const { brighter } = starCountTables;
   const faint = Math.min(LF_N - 1, Math.max(0,
-    (solarG - 2.5 * Math.log10(faintLum * 1e6) - LF_M0) / LF_DM));
+    (solarG - 2.5 * det.log10(faintLum * 1e6) - LF_M0) / LF_DM));
   const j = Math.min(LF_N - 2, Math.floor(faint));
   const count = brighter[j]! + (faint - j) * (brighter[j + 1]! - brighter[j]!);
   const target = (1 - rank) * count;
@@ -81,5 +82,5 @@ export function sampleLocalStar(rank: number, faintLum: number) {
   const width = brighter[i]! - brighter[i-1]!;
   const fraction = width > 0 ? (target - brighter[i-1]!) / width : 0;
   const magnitude = Math.max(LF_TOP, LF_M0 + (i - 1 + fraction) * LF_DM);
-  return 1e-6 * 10 ** (.4 * (solarG - magnitude));
+  return 1e-6 * det.pow10((.4 * (solarG - magnitude)));
 }

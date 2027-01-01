@@ -1,18 +1,19 @@
 import {
-  addressKey, bodyAddrKey, cloneAddress, galaxyAddrKey, groundAddrKey, groundTileKey, starAddrKey, type ChangeAddress, type GroundTileId,
+  addressKey, bodyAddrKey, cloneAddress, galaxyAddrKey, groundAddrKey, groundTileKey, isFullStar, starAddrKey,
+  type ChangeAddress, type ChangeStar, type GroundTileId, type StarAddressRef,
 } from './address';
-import { changeTargetKey, cloneChange, isTile, registeredField, type ChangeItem, type ChangeRecord, type ChangeValue } from './record';
-import { cloneGroundTile, type GroundTileDiff } from '../place/ground-tile';
+import { changeTargetKey, cloneChange, compactChange, isTile, registeredField, type ChangeItem, type ChangeRecord, type ChangeValue } from './record';
+import { cloneGroundTile, compactGroundTile, type GroundTileDiff } from '../place/ground-tile';
 import type { GalaxyAt } from '../../universe/address/index';
 import { holds } from '../../universe/address/place-key';
-import type { StarAt } from '../place/where';
 
-export type StarKeyed = Pick<StarAt, 'in' | 'seed' | 'at'>;
+export type StarKeyed = StarAddressRef;
 export const tileSlot = (a: GroundTileDiff['address']) => `tile:${bodyAddrKey(a.galaxy, a.star, a.body)}\x1f${groundTileKey(a.ground)}`;
 export const slotOf = (x: ChangeItem) => isTile(x) ? tileSlot(x.address) : changeTargetKey(x.address, x.field);
 export const cloneItem = <T extends ChangeItem>(x: T): T => (isTile(x) ? cloneGroundTile(x) : cloneChange(x as ChangeRecord)) as T;
+export const compactItem = <T extends ChangeItem>(x: T): T => (isTile(x) ? compactGroundTile(x) : compactChange(x as ChangeRecord)) as T;
 
-interface OfStar { star: StarAt; keys: Set<string> }
+interface OfStar { star: ChangeStar; keys: Set<string> }
 
 export class ChangeIndex {
   readonly all = new Map<string, ChangeItem>();
@@ -55,6 +56,7 @@ export class ChangeIndex {
     let of = this.stars.get(s), list = this.starsOf.get(g);
     if (add) {
       if (!of) this.stars.set(s, of = { star: cloneAddress(a).star!, keys: new Set() });
+      else if (isFullStar(a.star) && !isFullStar(of.star)) of.star = cloneAddress(a).star!;
       of.keys.add(key);
       if (!list) this.starsOf.set(g, list = new Set());
       list.add(s);
@@ -80,7 +82,7 @@ export class ChangeIndex {
   }
   starKeys(g: GalaxyAt, s: StarKeyed): ReadonlySet<string> | undefined { return this.starKeysAt(starAddrKey(g, s)); }
   starKeysAt(address: string): ReadonlySet<string> | undefined { return this.stars.get(address)?.keys; }
-  starsIn(g: GalaxyAt, into = new Map<string, StarAt>()) {
+  starsIn(g: GalaxyAt, into = new Map<string, ChangeStar>()) {
     for (const s of this.starsOf.get(galaxyAddrKey(g)) ?? []) into.set(s, this.stars.get(s)!.star);
     return into;
   }

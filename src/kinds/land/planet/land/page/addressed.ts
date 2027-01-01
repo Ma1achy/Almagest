@@ -1,6 +1,6 @@
+import { inSlices } from '../../../../../makers/cosmos/galaxy/slices';
 import { profileMs } from '../../../../../core/tape/profile';
-import { texelM } from '../../../../../core/math/geometry/cube';
-import { resolvesDistrict } from '../../../../../makers/land/terrain/landforms/erosion/deposits';
+import { showsDistricts } from './districted';
 import { heard } from '../../../../../core/workers/spawn';
 import { failed, succeeded } from '../../../../../core/result';
 import { atPlace } from '../../../../../engine/run/fields/addressed';
@@ -9,7 +9,9 @@ import type { PlacedPassage } from '../../../../../makers/land/terrain/landforms
 import { sayFault, type Answer, type PlaceAsked, type Take, type UniverseAsked } from '../../../../../universe/address/faces';
 import { groundPart, placeKey, placeParts, WITHIN, type TileAt } from '../../../../../universe/address/place-key';
 import type { Ground } from '../ground/gives';
-import type { Opening, PageMaker } from './maker';
+import { drawnWhole, type Opening, type PageMaker } from './maker';
+import type { PageJob } from './work';
+import { existingWork } from '../../../../../engine/run/jobs/index';
 
 export interface GroundSource {
   readonly universe?: UniverseAsked;
@@ -19,7 +21,7 @@ export interface GroundSource {
 }
 
 export interface PageGround {
-  pageAt(tile: TileAt): Answer<Ground & PageGround>;
+  pageSteps(tile: TileAt): Generator<void, Answer<Ground & PageGround>>;
   pageLand(ready: (passage: PlacedPassage) => boolean): Land;
 }
 
@@ -33,17 +35,17 @@ type ReadGround = (here: PlaceAsked, tile: TileAt) => Promise<Answer<Ground & Pa
 
 export function sharedGround(take: Take): ReadGround {
   let opening: ReturnType<ReadGround> | undefined;
-  let pageAt: PageGround['pageAt'] | undefined;
+  let pageSteps: PageGround['pageSteps'] | undefined;
   return async (here, tile) => {
     if (opening) {
       const first = await opening;
       if (!first.ok) return first;
     }
-    if (pageAt) return pageAt(tile);
+    if (pageSteps) return inSlices(pageSteps(tile));
     opening = atPlace(take, 'ground', here);
     try {
       const ground = await opening;
-      if (ground.ok) pageAt = ground.value.pageAt;
+      if (ground.ok) pageSteps = ground.value.pageSteps;
       return ground;
     } finally {
       opening = undefined;
@@ -63,20 +65,34 @@ export async function addressedLand(source: GroundSource, tile: TileAt, read?: R
   return land.ok ? succeeded({ land: land.value, radiusM: ground.value.radiusM }) : land;
 }
 
-export function addressedMaker<P>(source: GroundSource, maker: PageMaker<P>): PageMaker<P> {
-  const read = sharedGround(source.take);
+export function addressedMaker<P>(source: GroundSource, maker: PageMaker<P>, wake?: () => void): PageMaker<P> {
+  const read = sharedGround(source.take), { universe } = source;
+  const district = universe && { universe, address: source.asked.address, ticks: String(source.asked.moment) };
+  let districted = !district, opening = false, stopped = false;
+  // source: an arrival on the twin at a world never visited, the crust, the climate and the waters came 12 s after the first ground, and then 3 to 7 s in each hand until its first page
+  function openDistricts(job: PageJob, errorPx?: () => number) {
+    if (opening) return;
+    opening = true;
+    const over = () => { opening = false; };
+    heard(Promise.resolve(existingWork()?.tellWorld?.(district!)).then(() => {
+      if (stopped) return;
+      maker.ask({ ...job, district }, () => { districted = true; wake?.(); }, over, 'screen', errorPx);
+    }, over), 'Opening the districts of ' + source.asked.address);
+  }
   const reading = new Map<() => void, () => Opening>();
 
   return {
-    first: maker.first, season: maker.season, solve: maker.solve,
+    first: maker.first, climate: maker.climate, solve: maker.solve,
+    ...maker.feet && { feet: (ask, reason, px) => maker.feet!({ ...ask, ...district && !districted && { plain: true } }, reason, px) },
+    get districted() { return districted; },
     opening: () => Array.from(reading.values(), describe => describe()),
     ask(job, done, refuse, reason = 'screen', errorPx) {
-      if (job.preview || !resolvesDistrict(texelM(job.radiusM, job.level))) return maker.ask(job, done, refuse, reason, errorPx);
-      if (source.universe) {
-        const { address, moment } = source.asked;
-        const district = { universe: source.universe, address, ticks: String(moment) };
-        return maker.ask({ ...job, district }, done, refuse, reason, errorPx);
+      if (job.preview || !showsDistricts(job.radiusM, job.level)) return maker.ask(job, done, refuse, reason, errorPx);
+      if (district && !districted && !drawnWhole(job)) {
+        openDistricts(job, errorPx);
+        return maker.ask({ ...job, plain: true }, done, refuse, reason, errorPx);
       }
+      if (district) return maker.ask({ ...job, district }, done, refuse, reason, errorPx);
       let drop: ReturnType<PageMaker<P>['ask']>;
       function cancel() { reading.delete(cancel); drop?.(); }
       const sinceMs = profileMs();
@@ -96,6 +112,7 @@ export function addressedMaker<P>(source: GroundSource, maker: PageMaker<P>): Pa
       return cancel;
     },
     stop() {
+      stopped = true;
       for (const cancel of reading.keys()) cancel();
       maker.stop();
     },

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { byName, draw, inCell } from '../../../../core/random/chain';
 import { succeeded } from '../../../../core/result';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
@@ -36,9 +37,9 @@ function oneAt(grounds: Grounds, form: CrowdForm, leaf: SphereCell, k: number, d
   let u = draw(own, 'life.u'), v = draw(own, 'life.v');
   if (cluster >= 0) {
     const centre = inCell(stand, 'community', leaf.face, leaf.level, leaf.i, leaf.j, cluster), wide = 1.5 * Math.sqrt(form.company) * Math.max(form.widthM, 0.1) / cellSideM(grounds.radiusM, leaf.level);
-    const r = wide * Math.sqrt(-2 * Math.log(1 - 0.999 * u)), turn = 2 * Math.PI * v;
-    u = reflected(draw(centre, 'life.u') + r * Math.cos(turn));
-    v = reflected(draw(centre, 'life.v') + r * Math.sin(turn));
+    const r = wide * Math.sqrt(-2 * det.log(1 - 0.999 * u)), turn = 2 * Math.PI * v;
+    u = reflected(draw(centre, 'life.u') + r * det.cos(turn));
+    v = reflected(draw(centre, 'life.v') + r * det.sin(turn));
   }
   const id = `${form.id}@${leaf.face}.${leaf.level}.${leaf.i}.${leaf.j}#${k}`;
   const span = form.lifeYr * (0.6 + 0.8 * draw(own, 'life.span')), turns = years(date) / span + draw(own, 'life.phase'), ageYr = (turns - Math.floor(turns)) * span;
@@ -46,18 +47,18 @@ function oneAt(grounds: Grounds, form: CrowdForm, leaf: SphereCell, k: number, d
   return {
     id, formId: form.id, dir: dirIn(leaf, u, v), ageYr,
     // source: von Bertalanffy 1938, growth slows towards the full size
-    sizeShare: Math.max(0.1, (1 - Math.exp(-3 * ageYr / span)) / (1 - Math.exp(-3))),
+    sizeShare: Math.max(0.1, (1 - det.exp(-3 * ageYr / span)) / (1 - det.exp(-3))),
     ...ageYr < form.fallenYr && { fallenForYr: ageYr },
     taken: since !== undefined && since <= date && years(since) >= years(date) - ageYr,
   };
 }
 
 export function insideCell({ face, level, i, j }: SphereCell, dir: Vec3): boolean {
-  const at = faceOf([...dir]), n = 2 ** level;
+  const at = faceOf([...dir]), n = det.pow2(level);
   return at.face === face && Math.min(n - 1, Math.floor((at.u + 1) / 2 * n)) === i && Math.min(n - 1, Math.floor((at.v + 1) / 2 * n)) === j;
 }
 
-const ancestor = ({ face, level, i, j }: SphereCell, at: number): SphereCell => ({ face, level: at, i: Math.floor(i / 2 ** (level - at)), j: Math.floor(j / 2 ** (level - at)) });
+const ancestor = ({ face, level, i, j }: SphereCell, at: number): SphereCell => ({ face, level: at, i: Math.floor(i / det.pow2((level - at))), j: Math.floor(j / det.pow2((level - at))) });
 
 export interface Crowded { readonly entry: CensusEntry; readonly living: number }
 export interface CrowdedCell { readonly cell: SphereCell; readonly areaM2: number; readonly forms: readonly Crowded[] }
@@ -119,11 +120,11 @@ export function onesOf(grounds: Grounds, place: Placer, cell: SphereCell, date: 
   const tallest = [...coarse.value.counts].filter(c => c.entry.form.heightM >= leastHeightM).sort((a, b) => b.entry.form.heightM - a.entry.form.heightM || (a.entry.form.id < b.entry.form.id ? -1 : 1));
   for (const { entry, count } of tallest) {
     const level = leafLevel(grounds.radiusM, entry.form, place.base);
-    if (ones.length >= most || cell.level < level && 4 ** (level - cell.level) > MOST_LEAVES) {
+    if (ones.length >= most || cell.level < level && det.pow(4, (level - cell.level)) > MOST_LEAVES) {
       left += count;
       continue;
     }
-    const wide = 2 ** Math.max(0, level - cell.level), top = cell.level >= level ? ancestor(cell, level) : { face: cell.face, level, i: cell.i * wide, j: cell.j * wide };
+    const wide = det.pow2(Math.max(0, level - cell.level)), top = cell.level >= level ? ancestor(cell, level) : { face: cell.face, level, i: cell.i * wide, j: cell.j * wide };
     for (let b = 0; b < wide; b++) for (let a = 0; a < wide; a++) {
       const leaf = { ...top, i: top.i + a, j: top.j + b }, held = place.crowd(leaf, date);
       if (!held.ok) return held;

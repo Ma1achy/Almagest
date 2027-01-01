@@ -8,10 +8,11 @@ export default {
   finders: [
     { names: ['seas', 'world with seas'], read: async ask => (await import('./find')).findSeas(ask) },
   ],
-  gives: { waters: { from: ['planet', 'crust', 'climate', 'weather', 'changes'], open: async take => (await import('./face')).watersFrom(take) } },
-  changes: { withdrawalM3Yr: { of: 'ground', name: 'Annual freshwater use', unit: 'm³/year', range: [0, Number.MAX_VALUE] } },
+  gives: { waters: { from: ['planet', 'crust', 'climate', 'weather', 'changes'], open: async (take, universe) => (await import('./face')).watersFrom(take, universe) } },
+  jobs: async takeFor => [(await import('./ahead-jobs')).waterJobs(takeFor), (await import('./tile-job')).waterJobs(takeFor)],
+  changes: { withdrawalM3Yr: { of: 'ground', name: 'Annual freshwater use', unit: 'm³/year', range: [0, Number.MAX_VALUE], usual: 0 } },
   world: { under: ['ground'], open: async host => (await import('./world')).waterWorld(host) },
-  picture: { host: 'water', open: async lease => (await import('../../engine/render/waters/pass.gpu')).openWaterPass(lease) },
+  picture: { host: 'water', open: async lease => (await import('../../engine/render/waters/pass.gpu')).waterLater(lease) },
   views: [
     { id: 'surface', label: 'Water surface', sentence: 'Show the liquid surface and its depth zone.', flat: true },
     { id: 'depth', label: 'Water depth', sentence: 'Show the depth from the surface to the bed.', scale: 'Depth in metres by powers of ten', flat: true },

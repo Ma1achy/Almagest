@@ -1,5 +1,6 @@
+import * as det from '../../../../../../core/math/det';
 import { latticeSum as gamerCellHash, latticeDebris } from '../../../../../../core/random/lattice.twin';
-import { fft } from '../../../../../../core/math/fft';
+import { fft } from '../../../../../../core/math/fourier/fft';
 // GAMER dust structure (Groeneboom & Dahle 2014, ApJ 783, 138, eq. 3).
 
 import { randF32 } from '../../../../../../core/random/rng';
@@ -13,8 +14,8 @@ export const GAMER_K = 16;
 const gdraw = (k: number, axis: number) => randF32(0x5d057 + 500, STREAM_PHOTO_DUST, k, axis);
 export const GAMER_ROTATIONS = Array.from({ length: GAMER_K }, (_, k) => {
   const u = gdraw(k, 0), a = 2 * Math.PI * gdraw(k, 1), b = 2 * Math.PI * gdraw(k, 2);
-  const x = Math.sqrt(1 - u) * Math.sin(a), y = Math.sqrt(1 - u) * Math.cos(a);
-  const z = Math.sqrt(u) * Math.sin(b), w = Math.sqrt(u) * Math.cos(b);
+  const x = Math.sqrt(1 - u) * det.sin(a), y = Math.sqrt(1 - u) * det.cos(a);
+  const z = Math.sqrt(u) * det.sin(b), w = Math.sqrt(u) * det.cos(b);
   return [
     1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
     2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
@@ -42,7 +43,7 @@ export interface GamerParams {
 export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7, topNu: 1, topAlpha: 2, topFloor: .1 };
 // source: cloud/galaxy-real 129a8dc23, the coarsest band peaks on surfaces, which seen from the side join into the long broken lanes of real discs; the finer ones peak on lines
 export const GAMER_LANES: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 8 / 3, floor: 0.1, decay: 0.75, topNu: .5, topAlpha: 2.5, topFloor: .15, sheets: 1 };
-export const gamerBandAlpha = (g: GamerParams, b: number) => b ? g.alpha * g.decay ** b : g.topAlpha;
+export const gamerBandAlpha = (g: GamerParams, b: number) => b ? g.alpha * det.pow(g.decay, b) : g.topAlpha;
 export const gamerBandFloor = (g: GamerParams, b: number) => b ? g.floor : g.topFloor;
 export const gamerBandOf = (g: GamerParams, b: number): GamerParams => ({ ...g, alpha: gamerBandAlpha(g, b), floor: gamerBandFloor(g, b) });
 type SpectrumParams = Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 'topNu' | 'sheets'>;
@@ -50,7 +51,7 @@ export const GAMER_PAIR: readonly (readonly number[])[] = [[0, 1, 2, 3]];
 const LINES: readonly (readonly number[])[] = [[0, 3], [1, 2]];
 export const gamerSums = (g: Pick<GamerParams, 'sheets'>, b: number) => g.sheets === undefined || b < g.sheets ? GAMER_PAIR : LINES;
 // source: Kolmogorov 1941, an eddy of size l turns over in l^(2/3), so a small one gathers less of the disc's shear
-export const gamerAges = (g: Pick<GamerParams, 'sheets'>, f: readonly number[]) => f.map(v => g.sheets === undefined ? 1 : Math.max(v, 1) ** (-2 / 3));
+export const gamerAges = (g: Pick<GamerParams, 'sheets'>, f: readonly number[]) => f.map(v => g.sheets === undefined ? 1 : det.pow(Math.max(v, 1), (-2 / 3)));
 // source: ESTIMATE, cloud/galaxy-real 129a8dc23: how far the finer bands are shifted along the coarser strands (periods), and what that squeezes
 export const LANE_WARP = .03, LANE_SQUEEZE = 1.2;
 export const GAMER_BAND = 4;
@@ -87,11 +88,11 @@ export function gamerFrequencies(ratio: number) {
 
 export function gamerSpectrum(g: SpectrumParams, ratio: number) {
   const f = gamerFrequencies(ratio);
-  const a = f.map((v, k) => k < GAMER_BAND ? v ** -g.topNu : v <= g.fBreak ? v ** -g.nu : g.fBreak ** -g.nu * (v / g.fBreak) ** -g.nuSmall);
+  const a = f.map((v, k) => k < GAMER_BAND ? det.pow(v, -g.topNu) : v <= g.fBreak ? det.pow(v, -g.nu) : det.pow(g.fBreak, -g.nu) * det.pow((v / g.fBreak), -g.nuSmall));
   const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
   const band = a.map((v, k) => {
     const b = k - k % GAMER_BAND, own = gamerSums(g, b / GAMER_BAND).find(sum => sum.includes(k - b))!;
-    return v / (Math.hypot(...own.map(j => a[b + j]!)) * GAMER_OCTAVE_RMS);
+    return v / (det.hypot(...own.map(j => a[b + j]!)) * GAMER_OCTAVE_RMS);
   });
   return { f, a, total, band };
 }
@@ -110,13 +111,13 @@ export function gamerDrive(band: number, r: number, [full, core]: readonly [numb
 export const GAMER_PATH = -.1;
 export interface Drawn { at: readonly [number, number, number]; inner: number; stretch: number }
 export const gamerBoth = (x: number, y: number, came: number, apart: number) =>
-  (Math.sqrt(came) * x + Math.sqrt(1 - came) * y) / Math.sqrt(1 + 2 * Math.exp(-6.6 * apart) * Math.sqrt(came * (1 - came)));
+  (Math.sqrt(came) * x + Math.sqrt(1 - came) * y) / Math.sqrt(1 + 2 * det.exp(-6.6 * apart) * Math.sqrt(came * (1 - came)));
 export interface GamerSample { zr: number; su: number }
 
 // source: Independent octave variances add, with unresolved share 1 − w².
 export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, drawn?: Drawn): GamerSample[] {
   const lanes = g.sheets !== undefined, { spectrum: { f, band }, ages } = keptFor(g, p.ratio), whole = dustFrame(p, world, shear);
-  const here = drawn && drawn.inner > 0 && !lanes ? drawn : undefined, now = here ? dustFrame(p, here.at, shear).q : whole.q, radius = Math.hypot(world[0], world[1]);
+  const here = drawn && drawn.inner > 0 && !lanes ? drawn : undefined, now = here ? dustFrame(p, here.at, shear).q : whole.q, radius = det.hypot(world[0], world[1]);
   const samples: GamerSample[] = [];
   let moved: readonly [number, number, number] = [0, 0, 0];
   for (let b = 0; b < GAMER_BANDS; b++) {
@@ -128,13 +129,13 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
         const k = b * GAMER_BAND + j, { q: still, stretch } = lanes ? dustFrame(p, world, shear, ages[k]!) : whole;
         const q = lanes ? [still[0] + moved[0], still[1] + moved[1], still[2] + moved[2]] as const : still;
         const scale = f[k]! / p.topPeriod, came = here ? gamerResolve(here.inner * stretch * scale) : 1;
-        const w = gamerResolve(footprint * stretch * squeeze * scale * (here ? 1 + came * (here.stretch - 1) : 1)) * (p.depth ? (1 + p.depth * scale) ** GAMER_PATH : 1);
+        const w = gamerResolve(footprint * stretch * squeeze * scale * (here ? 1 + came * (here.stretch - 1) : 1)) * (p.depth ? det.pow((1 + p.depth * scale), GAMER_PATH) : 1);
         const ak = band[k]! * (b || !p.drive ? 1 : gamerDrive(b, radius, p.drive, f[k]!));
         driven += ak * ak;
         unresolved += (1 - w * w) * ak * ak;
         if (w <= 0) continue;
         sum += w * ak * (came >= 1 ? octave(q, k, scale, p.phase) : came <= 0 ? octave(now, k, scale, p.phase) :
-          gamerBoth(octave(q, k, scale, p.phase), octave(now, k, scale, p.phase), came, q.reduce((s, v, i) => s + ((v - now[i]!) * scale) ** 2, 0)));
+          gamerBoth(octave(q, k, scale, p.phase), octave(now, k, scale, p.phase), came, q.reduce((s, v, i) => s + det.whole(((v - now[i]!) * scale), 2), 0)));
       }
       const z = sum / Math.sqrt(driven) / GAMER_OCTAVE_RMS;
       square += z * z;
@@ -157,36 +158,36 @@ function octave(q: readonly [number, number, number], k: number, scale: number, 
     (r[6]! * q[0] + r[7]! * q[1] + r[8]! * q[2]) * scale + 17 * o[2]! + 31 * phase[2]);
 }
 
-export const gamerT = (r: number, g: GamerParams) => (g.floor * g.floor + r * r) ** (-0.5 * g.alpha);
+export const gamerT = (r: number, g: GamerParams) => det.pow((g.floor * g.floor + r * r), (-0.5 * g.alpha));
 
 export function gamerG(r: number, su: number, g: GamerParams, sums: number = GAMER_PAIR.length) {
   if (su < 1e-4) return gamerT(r, g);
   const a = g.alpha / 2, dt = .2; let sum = 0, unit = 0;
-  for (let t = -20; t < Math.log(40) - 2 * Math.log(g.floor); t += dt) {
-    const s = Math.exp(t), w = Math.exp(a * t - s * g.floor * g.floor), wide = 1 / (1 + 2 * s * su * su);
-    unit += w; sum += w * wide ** (sums / 2) * Math.exp(-s * r * r * wide);
+  for (let t = -20; t < det.log(40) - 2 * det.log(g.floor); t += dt) {
+    const s = det.exp(t), w = det.exp(a * t - s * g.floor * g.floor), wide = 1 / (1 + 2 * s * su * su);
+    unit += w; sum += w * det.pow(wide, (sums / 2)) * det.exp(-s * r * r * wide);
   }
-  return sum / unit * g.floor ** -g.alpha;
+  return sum / unit * det.pow(g.floor, -g.alpha);
 }
 
 export const LUT_N = 64, LUT_NA = GAMER_BANDS, LUT_ZMAX = 8;
 const ZG = 10, NG = 4001, DG = 2 * ZG / (NG - 1);
 export const GAMER_FINE_GRID = { ZG, NG, DG } as const;
-export const RADIAL_SAMPLES = 601, RADIAL_SCALE = ZG / (RADIAL_SAMPLES - 1) ** 2;
+export const RADIAL_SAMPLES = 601, RADIAL_SCALE = ZG / det.whole((RADIAL_SAMPLES - 1), 2);
 const rowSigma = (j: number, n = LUT_N) => j / (n - 1);
 
 export function gamerRow(g: GamerParams, su: number, sums: number = GAMER_PAIR.length) {
-  if (su < 1e-4) return Float64Array.from({ length: RADIAL_SAMPLES }, (_, i) => Math.log(gamerT(i * i * RADIAL_SCALE, g)));
+  if (su < 1e-4) return Float64Array.from({ length: RADIAL_SAMPLES }, (_, i) => det.log(gamerT(i * i * RADIAL_SCALE, g)));
   const amount: number[] = [], sharp: number[] = [], a = g.alpha / 2, dt = .2; let unit = 0;
-  for (let t = -20; t < Math.log(40) - 2 * Math.log(g.floor); t += dt) {
-    const s = Math.exp(t), w = Math.exp(a * t - s * g.floor * g.floor), wide = 1 / (1 + 2 * s * su * su);
-    unit += w; amount.push(w * wide ** (sums / 2)); sharp.push(s * wide);
+  for (let t = -20; t < det.log(40) - 2 * det.log(g.floor); t += dt) {
+    const s = det.exp(t), w = det.exp(a * t - s * g.floor * g.floor), wide = 1 / (1 + 2 * s * su * su);
+    unit += w; amount.push(w * det.pow(wide, (sums / 2))); sharp.push(s * wide);
   }
-  const top = g.floor ** -g.alpha, m = amount.length;
+  const top = det.pow(g.floor, -g.alpha), m = amount.length;
   return Float64Array.from({ length: RADIAL_SAMPLES }, (_, i) => {
     const r = i * i * RADIAL_SCALE, r2 = r * r; let sum = 0;
-    for (let k = 0; k < m; k++) { const x = sharp[k]! * r2; if (x > 745) break; sum += amount[k]! * Math.exp(-x); }
-    return Math.log(sum / unit * top);
+    for (let k = 0; k < m; k++) { const x = sharp[k]! * r2; if (x > 745) break; sum += amount[k]! * det.exp(-x); }
+    return det.log(sum / unit * top);
   });
 }
 const gridAt = (row: Float64Array, r: number) => {
@@ -200,7 +201,7 @@ export function gamerOctaveCdf() {
   if (octaveCdf) return octaveCdf;
   const h = new Float64Array(OCT_BINS);
   let seed = 0x2545f491;
-  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / det.whole(2, 32));
   const count = 1 << 22;
   for (let i = 0; i < count; i++) {
     const v = gamerNoise(997 * rnd(), 997 * rnd(), 997 * rnd());
@@ -265,7 +266,7 @@ export function gamerLengthMass(sums: number[][]) {
     if (mass < 1e-12) continue;
     let last = 0;
     for (let k = Math.max(0, Math.floor(Math.sqrt(z / RADIAL_SCALE) - .5)); k < RADIAL_SAMPLES && last < 1 - 1e-9; k++) {
-      const edge = (k + .5) ** 2 * RADIAL_SCALE, c = k === RADIAL_SAMPLES - 1 ? 1 : edge > z ? below(Math.sqrt(edge * edge - z * z)) : 0;
+      const edge = det.whole((k + .5), 2) * RADIAL_SCALE, c = k === RADIAL_SAMPLES - 1 ? 1 : edge > z ? below(Math.sqrt(edge * edge - z * z)) : 0;
       out[k]! += mass * (c - last); last = c;
     }
   }
@@ -284,8 +285,8 @@ export function gamerWeights(g: SpectrumParams, ratio: number, band: number, fp:
 function gamerResolvedMass(g: SpectrumParams, ratio: number, band: number, n = LUT_N) {
   return Array.from({ length: n }, (_, j) => {
     let lo = -9, hi = 4;
-    for (let it = 0; it < 60; it++) { const mid = 0.5 * (lo + hi); if (gamerWeights(g, ratio, band, 10 ** mid).su < rowSigma(j, n)) lo = mid; else hi = mid; }
-    return gamerLengthMass(gamerWeights(g, ratio, band, 10 ** (0.5 * (lo + hi))).sums);
+    for (let it = 0; it < 60; it++) { const mid = 0.5 * (lo + hi); if (gamerWeights(g, ratio, band, det.pow10(mid)).su < rowSigma(j, n)) lo = mid; else hi = mid; }
+    return gamerLengthMass(gamerWeights(g, ratio, band, det.pow10((0.5 * (lo + hi)))).sums);
   });
 }
 
@@ -301,8 +302,8 @@ export class GamerTable {
     return mass;
   }
   // source: measured over 4e6 noise reads
-  measured() { return this.mass.map((mass, j) => this.row(j).reduce((s, v, i) => s + mass[i]! * Math.exp(v), 0)); }
-  get lnMean() { return this.means ??= Float64Array.from(bakedMean(this.g, this.ratio, this.band) ?? this.measured(), Math.log); }
+  measured() { return this.mass.map((mass, j) => this.row(j).reduce((s, v, i) => s + mass[i]! * det.exp(v), 0)); }
+  get lnMean() { return this.means ??= Float64Array.from(bakedMean(this.g, this.ratio, this.band) ?? this.measured(), det.log); }
 }
 export const gamerMeanKey = (g: GamerParams, ratio: number) => [g.nu, g.nuSmall, g.fBreak, g.topNu, g.alpha, g.floor, ratio, ...g.sheets === undefined ? [] : [g.sheets]].join('|');
 const bakedMean = (g: GamerParams, ratio: number, band: number) => baked.mean[[band, GAMER_BANDS + band].find(at => baked.of[at] === gamerMeanKey(g, ratio)) ?? -1];
@@ -333,15 +334,15 @@ function keptFor(g: GamerParams, ratio: number) {
 
 export function gamerPhi(s: GamerSample | GamerSample[], g: GamerParams, ratio = 2) {
   const { tables } = keptFor(g, ratio);
-  return Math.exp(Array.isArray(s) ? s.reduce((t, x, b) => t + lnPhi(tables[b]!, x), 0) : lnPhi(tables[0]!, s));
+  return det.exp(Array.isArray(s) ? s.reduce((t, x, b) => t + lnPhi(tables[b]!, x), 0) : lnPhi(tables[0]!, s));
 }
 
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
 
 export function f16Round(x: number) {
   if (x === 0 || !Number.isFinite(x)) return x;
-  const e = Math.max(Math.floor(Math.log2(Math.abs(x))), -14);
-  const q = 2 ** (e - 10);
+  const e = Math.max(Math.floor(det.log2(Math.abs(x))), -14);
+  const q = det.pow2((e - 10));
   return Math.round(x / q) * q;
 }
 export function gamerLutRowRead(row: ArrayLike<number>, zr: number, n = LUT_N) {
@@ -351,7 +352,7 @@ export function gamerLutRowRead(row: ArrayLike<number>, zr: number, n = LUT_N) {
 }
 export function rowReadMean(row: ArrayLike<number>, mass: Float64Array, n: number) {
   let s = 0;
-  for (let i = 0; i < RADIAL_SAMPLES; i++) if (mass[i]! > 0) s += mass[i]! * Math.exp(gamerLutRowRead(row, i * i * RADIAL_SCALE, n));
+  for (let i = 0; i < RADIAL_SAMPLES; i++) if (mass[i]! > 0) s += mass[i]! * det.exp(gamerLutRowRead(row, i * i * RADIAL_SCALE, n));
   return s;
 }
 export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
@@ -369,7 +370,7 @@ export function computeGamerLut(g: GamerParams, ratio: number, n: number, na: nu
         row[i] = f16Round(gridAt(t.row(j), zr) - t.lnMean[j]!);
       }
       for (let it = 0; it < 3 && j < n - 1; it++) {
-        const c = Math.log(rowReadMean(row, t.mass[j]!, n));
+        const c = det.log(rowReadMean(row, t.mass[j]!, n));
         for (let i = 0; i < n; i++) row[i] = f16Round(row[i]! - c);
       }
       for (let i = 0; i < n; i++) out[4 * (i + n * (j + n * k))] = row[i]!;

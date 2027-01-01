@@ -1,3 +1,4 @@
+import { iceGrip } from '../../../core/physics/matter/ice-bearing';
 import { eastNorthAt } from './compass';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
@@ -9,7 +10,6 @@ import {
   particlesWaterAt,
   soundWaterAt,
   waterHappeningAt,
-  waysWaterAt,
 } from './givers';
 import { iceAt } from './sea/ice';
 import type { InlandWaterHit, LevelReading } from './sea/level';
@@ -149,7 +149,6 @@ export function dryWaterReading(spec: {
     inland,
   });
 
-  const sched = tideScheduleAt(world.system, world.bodyId, dir, momentNow);
   return {
     present: false,
     surfacePresent: false,
@@ -172,16 +171,18 @@ export function dryWaterReading(spec: {
     clearnessM: 0,
     iceThicknessM: 0,
     iceCoverShare: 0,
+    iceCarriesKg: 0,
+    iceGrip: iceGrip(climate.warmthK),
     ice: emptyIce,
     level: lvl,
     current: emptyCurrent,
     wave: emptyWave,
     column: emptyColumn,
-    ways: waysWaterAt(false, 'none', refLiquid, 0, 0, 0, 0, 0),
     particles: particlesWaterAt(false, refLiquid, refDensity, 0, emptyWave, 0),
     sound: soundWaterAt(false, refDensity, world.pressurePa, world.gravityMS2, 0, 0, 0, emptyWave),
     harbour: harbourAt(false, 0, 0, 0, 0, 0, 0, 0, 0),
-    happening: waterHappeningAt(0, 0, sched, 0),
+    // source: a level 10 page of a dry world in Node, 5.2 s of its 6.7 s went into the next tides of 660 places whose ground never reads them
+    get happening() { return waterHappeningAt(0, 0, tideScheduleAt(world.system, world.bodyId, dir, momentNow), 0); },
     why: 'No stable liquid phase for this world warmth, pressure and volatile share',
   };
 }

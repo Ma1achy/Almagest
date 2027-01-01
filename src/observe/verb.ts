@@ -2,13 +2,8 @@ import { failed, succeeded, type Result } from '../core/result';
 import type { VerbAsk, VerbFault } from '../session/plug/contract';
 import type { Spot } from '../universe/address/faces';
 import { placeParts } from '../universe/address/place-key';
-import { summarizeCameraCapture } from '../engine/render/camera/capture/meter';
-import { listInstrumentRecords, resolveInstrumentRecord } from '../engine/render/camera/capture/presets';
 import { area, fieldDeg, GEAR, type GearName } from './gear';
 import type { Exposed, Readout } from './gives';
-import { directionalSky, planObservations } from './planner';
-import { makeCalibratedField } from './scene';
-import { weatherAboveTelescope } from './weather';
 
 const gearName = (name: string): name is GearName => Object.hasOwn(GEAR, name);
 const misused = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say });
@@ -44,6 +39,7 @@ export async function observeVerb({ args, flags, moment, address, seed, take }: 
     })));
   }
   if (action === 'presets') {
+    const { listInstrumentRecords } = await import('../engine/render/camera/capture/presets');
     return succeeded(listInstrumentRecords());
   }
   if (action === 'sky') {
@@ -54,6 +50,7 @@ export async function observeVerb({ args, flags, moment, address, seed, take }: 
     if (![altDeg, azDeg, sunAltDeg, heightM].every(Number.isFinite)) {
       return misused('Give altitude, azimuth and sun altitude in degrees.');
     }
+    const { directionalSky } = await import('./planner');
     const sky = directionalSky({ altDeg, azDeg, sunAltDeg, heightM });
     if (!sky.ok) return sky;
     const { spectrum: _ignored, ...summary } = sky.value;
@@ -65,6 +62,7 @@ export async function observeVerb({ args, flags, moment, address, seed, take }: 
     const spot = spotFrom(flags);
     if (!spot.ok) return spot;
     if (!spot.value) return misused('Give --observe-up x,y,z and --observe-cell in metres.');
+    const { weatherAboveTelescope } = await import('./weather');
     return weatherAboveTelescope(take, { address: place, moment }, spot.value);
   }
   if (action === 'plan') {
@@ -78,13 +76,20 @@ export async function observeVerb({ args, flags, moment, address, seed, take }: 
     if (!spot.ok) return spot;
     let weather;
     if (place && placeParts(place).ok && spot.value) {
+      const { weatherAboveTelescope } = await import('./weather');
       const cond = await weatherAboveTelescope(take, { address: place, moment }, spot.value);
       if (cond.ok) weather = cond.value;
     }
     const sunAltDeg = flags['observe-sun-alt'] !== undefined ? Number(flags['observe-sun-alt']) : undefined;
+    const { planObservations } = await import('./planner');
     return planObservations({ gear: GEAR[gearId], exposureS: seconds, weather, sunAltDeg });
   }
   if (action === 'capture') {
+    const [{ resolveInstrumentRecord }, { summarizeCameraCapture }, { makeCalibratedField }] = await Promise.all([
+      import('../engine/render/camera/capture/presets'),
+      import('../engine/render/camera/capture/meter'),
+      import('./scene'),
+    ]);
     const instrumentId = first ?? 'hubble';
     const record = resolveInstrumentRecord(instrumentId);
     if (!record) return misused(`Unknown instrument '${instrumentId}'. Run observe presets to list instruments.`);

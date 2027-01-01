@@ -10,7 +10,8 @@ import type { TownPlot } from '../../../../../src/makers/built/settlements/town'
 import buildings from '../../../../../src/makers/built/towns/buildings/plug';
 import { passagesOf } from '../../../../../src/makers/built/towns/buildings/passages';
 import { makeHouse } from '../../../../../src/makers/built/towns/buildings/house';
-import type { FaceName, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { NONE } from '../../../../../src/universe/common';
 import { SECOND, YEAR_STEPS } from '../../../../../src/universe/time/clock';
@@ -61,26 +62,23 @@ it('reads the same seeded house before abandonment and a thousand years later', 
     return succeeded({ record: { originMoment: 0n, fall: { years: 50 } }, snapshot: { moment }, regions: [{ centreDir: [1, 0, 0], grid: { stepM: 30 },
       settlements, town: (at: { moment: bigint }) => plotsAt(at.moment) }] });
   });
-  const readers = {
-    peoples: (moment: bigint) => ({ people: { fall: { years: 50 }, originMoment: 0n, baseRecord: { body },
-      causes: { gravityMs2: 9.8, radiusM: 6_371_000 } }, town: async (address: string) => {
+  const take = standIns({
+    peoples: ({ moment }: PlaceAsked) => ({
+      people: { fall: { years: 50 }, originMoment: 0n, baseRecord: { body }, causes: { gravityMs2: 9.8, radiusM: 6_371_000 } },
+      town: async (address: string) => {
         const answer = survey(moment);
         return townSurvey(answer.value as unknown as WorldCivilisation, address);
-      } }),
-    life: () => ({ web: () => succeeded({ cover: { share: 0.6, heightM: 0.3 }, species: [
+      },
+    }),
+    life: { web: () => succeeded({ cover: { share: 0.6, heightM: 0.3 }, species: [
       { record: { role: 'producer', id: 'grass' }, densityPerM2: 4 },
       { record: { role: 'eater', id: 'grazer' }, densityPerM2: 1 },
-    ] }) }),
-    climate: () => ({ at: () => succeeded({ soilWetness: 0.7 }) }),
-    substances: () => stuff,
-    ground: () => ({ radiusM: 6_371_000, at: () => succeeded({ heightM: 30 }) }),
-    changes: () => ({ records: [] }),
-  };
-  const take = (async (face: FaceName) => {
-    const reader = readers[face as keyof typeof readers];
-    return reader ? succeeded({ of: async ({ moment }: { moment: bigint }) => succeeded(reader(moment)) })
-      : failed({ kind: 'not-in-yet', face, asker: 'fixture' });
-  }) as Take;
+    ] }) },
+    climate: { at: () => succeeded({ soilWetness: 0.7 }) },
+    substances: stuff,
+    ground: { radiusM: 6_371_000, at: () => succeeded({ reliefM: 30, figureRiseM: 0 }) },
+    changes: { records: [] },
+  }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' }));
   const face = await buildings.gives.buildings.open(take, fixture);
   const last = await face.of({ address, moment: ruin });
   expect(last).toMatchObject({ ok: true, value: { regrowth: succeeded({
@@ -171,7 +169,7 @@ it('opens the shared passage overlay only in its debug view', async () => {
   const { openPassages } = await import('../../../../../src/kinds/built/towns/passages');
   type Host = Parameters<typeof openPassages>[0];
   const reader = vi.fn(async () => succeeded(answer.value.building));
-  const take = (async () => succeeded({ of: reader })) as Take;
+  const take = standIns({ buildings: { of: reader } });
   let ready!: () => void;
   const waiting = new Promise<void>(resolve => { ready = resolve; });
   const overlay = await openPassages({ take, wake: ready } as Host);
@@ -200,7 +198,7 @@ it('lists the street that serves a plot at the requested visit date', async () =
   const plans = vi.fn(async () => succeeded({ infrastructure: () => succeeded({ regions: [{
     towns: [{ town: { address: site, plots: [plot] }, houses: [{ plotId: plot.id, streetId: road }] }],
   }] }) }));
-  const take = (async () => succeeded({ of: plans })) as Take;
+  const take = standIns({ networks: { of: plans } });
   const verb = buildings.verbs.find(card => card.name === 'building-plots')!;
   const reading = await verb.answer({ ...fixture, address: fixture.address, moment: best, args: [site], flags: {}, take });
   expect(plans).toHaveBeenCalledWith({ address: fixture.address, moment: best });

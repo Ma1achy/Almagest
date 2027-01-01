@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { NearRows } from './limit';
 import { nearStars } from '../../generator';
 import { faintest, inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc, NEAR_LIMIT as LIMIT } from '../../scene/stellar/near-light';
@@ -24,7 +25,7 @@ const SHARE = (() => {
   const light = [0, 0], point = Array.from({ length: SHARES }, () => [0, 0] as [number, number]), ages = 24, steps = 400;
   for (const c of [0, 1] as const) for (let a = 0; a < ages; a++) {
     const age = c ? KNOT_LIFE + (YOUNG_LIFE - KNOT_LIFE) * (a + .5) / ages : 1 + (KNOT_LIFE - 1) * (a + .5) / ages;
-    const w = (1 - youngPlace(age).region) * lightPerFormed(age), lf = clusterLuminosityFunction(1, 6 + Math.log10(age)), low = lightOf(SHARES / 2 - 10), f = (lf.top / low) ** (1 / steps);
+    const w = (1 - youngPlace(age).region) * lightPerFormed(age), lf = clusterLuminosityFunction(1, 6 + det.log10(age)), low = lightOf(SHARES / 2 - 10), f = det.pow((lf.top / low), (1 / steps));
     light[c]! += w;
     for (let j = 0, l = low; j < steps; j++, l *= f) {
       const mid = l * Math.sqrt(f), own = w * mid * (lf.brighterThan(l) - lf.brighterThan(l * f));
@@ -40,7 +41,7 @@ export function pointShare(kpc: number, limit: number): [number, number, number,
   return [f * fieldShare(0, l), young(0), young(1), f * fieldShare(1, l)];
 }
 
-export const rowKpc = (i: number) => (i / (NEAR_ROWS - 1)) ** 2 * REACH;
+export const rowKpc = (i: number) => det.whole((i / (NEAR_ROWS - 1)), 2) * REACH;
 
 export function keep(limit = LIMIT): Float32Array {
   const out = new Float32Array(4 * NEAR_ROWS);
@@ -64,12 +65,15 @@ interface Group {
   lf: ReturnType<typeof clusterLuminosityFunction>
 }
 
-export interface NearInput { rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput;   short?: number }
+export interface NearInput {
+  rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; hand?: 1 | -1;
+  kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput; short?: number;
+}
 
 export interface NearView { eye: number[]; ahead: number[]; half: number; limit: number }
 export const wholeSky = (eye: readonly number[], limit = LIMIT): NearView => ({ eye: [...eye], ahead: [1, 0, 0], half: Math.PI, limit });
 
-export const pictureLimit = (pixel: number, detected: number) => Math.min(LIMIT - 2.5 * Math.log10(pixel / PIXEL ** 2), 22.5 - 2.5 * Math.log10(Math.max(detected, 1e-30)));
+export const pictureLimit = (pixel: number, detected: number) => Math.min(LIMIT - 2.5 * det.log10(pixel / (PIXEL * PIXEL)), 22.5 - 2.5 * det.log10(Math.max(detected, 1e-30)));
 
 export function nearInput(ctx?: GalaxyStructureContext, includeOlder?: boolean): NearInput | undefined {
   const t = ctx?.gas?.tables;
@@ -77,7 +81,7 @@ export function nearInput(ctx?: GalaxyStructureContext, includeOlder?: boolean):
   const rate = t.mH2 / t.depletion / 1e6, { births } = historyOf(ctx.params);
   const how = nearStars(ctx.params);
   return { rows: ctx.young, stars: ctx.youngStars, light: [rate * births[0] * GROUP_LIGHT[0], rate * births[1] * GROUP_LIGHT[1]],
-    seed: ctx.params.seed, kpcPerUnit: ctx.gas!.kpcPerUnit, reach: REACH / ctx.gas!.kpcPerUnit, real: !!ctx.params.solarNeighbourhood,
+    seed: ctx.params.seed, hand: ctx.hand, kpcPerUnit: ctx.gas!.kpcPerUnit, reach: REACH / ctx.gas!.kpcPerUnit, real: !!ctx.params.solarNeighbourhood,
     short: how.short, field: how.older && includeOlder ? fieldInput(ctx) : undefined };
 }
 
@@ -100,10 +104,10 @@ export class NearStars {
 
   private fit(view: NearView, inside: (x: number, y: number, z: number, radius: number) => boolean): number {
     const { kpcPerUnit: kpc, reach } = this.n, { eye, ahead, half } = view, rays = 48, steps = 16;
-    const [a, b, c] = ahead as [number, number, number], s = Math.hypot(a, b), e1 = s > 1e-6 ? [-b / s, a / s, 0] : [1, 0, 0], e2 = [-c * e1[1]!, c * e1[0]!, a * e1[1]! - b * e1[0]!];
-    const seen: [number, number, number][] = [], cap = 1 - Math.cos(half);
+    const [a, b, c] = ahead as [number, number, number], s = det.hypot(a, b), e1 = s > 1e-6 ? [-b / s, a / s, 0] : [1, 0, 0], e2 = [-c * e1[1]!, c * e1[0]!, a * e1[1]! - b * e1[0]!];
+    const seen: [number, number, number][] = [], cap = 1 - det.cos(half);
     if (this.field) for (let i = 0; i < rays; i++) {
-      const u = 1 - cap * (i + .5) / rays, v = Math.sqrt(Math.max(0, 1 - u * u)), t = 2.399963 * i, x = v * Math.cos(t), y = v * Math.sin(t);
+      const u = 1 - cap * (i + .5) / rays, v = Math.sqrt(Math.max(0, 1 - u * u)), t = 2.399963 * i, x = v * det.cos(t), y = v * det.sin(t);
       const d = [0, 1, 2].map(k => u * ahead[k]! + x * e1[k]! + y * e2[k]!);
       for (let j = 0; j < steps; j++) {
         const q = (j + .5) / steps, r = q * q * reach, w = 2 * Math.PI * cap / rays * r * r * 2 * q / steps * reach * 1e6;
@@ -111,7 +115,7 @@ export class NearStars {
         seen.push([r * kpc, w * old, w * middle]);
       }
     }
-    const groups = this.near.map(g => [g, Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!)] as const).filter(
+    const groups = this.near.map(g => [g, det.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!)] as const).filter(
       ([g, d]) => d < reach && inside(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!, 4 * g.sigma));
     const count = (limit: number) => seen.reduce((n, [d, old, middle]) => { const m = magnitudeOf(faintest(d, limit)); return n + old * brighter(0, m) + middle * brighter(1, m); },
       groups.reduce((n, [g, d]) => n + g.lf.brighterThan(faintest(Math.max(d, .5 * g.sigma) * kpc, limit)), 0));
@@ -123,7 +127,7 @@ export class NearStars {
 
   private select(eye: readonly number[]) {
     const { rows, stars, light, reach } = this.n;
-    const moved = this.centre ? Math.hypot(...this.centre.map((c, i) => c - eye[i]!)) : Infinity;
+    const moved = this.centre ? det.hypot(...this.centre.map((c, i) => c - eye[i]!)) : Infinity;
     if (moved < .05 * reach) return;
     this.centre = [eye[0]!, eye[1]!, eye[2]!];
     const far = 1.05 * reach, held = new Map<number, Group>();
@@ -142,7 +146,7 @@ export class NearStars {
       held.set(i, g);
     }
     this.held = held;
-    this.near = [...held.values()].sort((a, b) => Math.hypot(a.x - eye[0]!, a.y - eye[1]!) - Math.hypot(b.x - eye[0]!, b.y - eye[1]!));
+    this.near = [...held.values()].sort((a, b) => det.hypot(a.x - eye[0]!, a.y - eye[1]!) - det.hypot(b.x - eye[0]!, b.y - eye[1]!));
   }
 
   private next(g: Group) {
@@ -155,9 +159,9 @@ export class NearStars {
       a.set(g.raw); b.set(g.records); g.raw = a; g.records = b;
     }
     const at: [number, number, number] = [0, 0, 0], w = this.writer;
-    memberPlace(seed, id, j, g.sigma * 1000 * this.n.kpcPerUnit, 10 ** (g.logAge - 6), at);
+    memberPlace(seed, id, j, g.sigma * 1000 * this.n.kpcPerUnit, det.pow10((g.logAge - 6)), at);
     w.count = 0;
-    w.emit({ x: g.x + g.sigma * at[0], y: g.y + g.sigma * at[1], z: g.z + .7 * g.sigma * at[2], sx: 1e-4, sy: 1e-4, sz: 1e-4,
+    w.emit({ x: g.x + g.sigma * at[0], y: g.y + (this.n.hand ?? 1) * g.sigma * at[1], z: g.z + .7 * g.sigma * at[2], sx: 1e-4, sy: 1e-4, sz: 1e-4,
       qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: raw, u0: g.logAge, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 1,
       component: GalacticComponent.CLUMP, archetype: SourceShape.POINT_STAR, seedId: (Math.imul(id, 0x9e3779b1) + j) >>> 0 });
     g.records.set(w.buf.subarray(0, STRIDE), j * STRIDE);
@@ -171,7 +175,7 @@ export class NearStars {
     this.select(eye);
     const inside = (x: number, y: number, z: number, radius: number) => {
       const d = Math.sqrt(x * x + y * y + z * z);
-      return half >= Math.PI || d <= radius || Math.acos(Math.max(-1, Math.min(1, (x * ahead[0]! + y * ahead[1]! + z * ahead[2]!) / d))) - Math.asin(radius / d) <= half;
+      return half >= Math.PI || d <= radius || det.acos(Math.max(-1, Math.min(1, (x * ahead[0]! + y * ahead[1]! + z * ahead[2]!) / d))) - det.asin(radius / d) <= half;
     };
     const deep = this.fit(view, inside), limit = this.limit = deep - (this.n.short ?? 0);
     const { kpcPerUnit: kpc, reach } = this.n;
@@ -187,9 +191,9 @@ export class NearStars {
       if (listed > 1e-4) selected.put(from, o, raw, listed);
     };
     for (const g of this.near) {
-      const d = Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!), size = 4 * g.sigma;
+      const d = det.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!), size = 4 * g.sigma;
       if (d - size > reach || !inside(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!, size)) continue;
-      if (limit < deep) { const c = g.logAge < Math.log10(KNOT_LIFE) + 6 ? 1 : 2; this.left += g.light * (pointShare(d * kpc, deep)[c] - pointShare(d * kpc, limit)[c]); }
+      if (limit < deep) { const c = g.logAge < det.log10(KNOT_LIFE) + 6 ? 1 : 2; this.left += g.light * (pointShare(d * kpc, deep)[c] - pointShare(d * kpc, limit)[c]); }
       let from = new Uint32Array(g.records.buffer);
       const nearest = faintest(Math.max(0, d - size) * kpc, limit);
       for (let j = 0; ; j++) {

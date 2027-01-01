@@ -5,18 +5,19 @@ import { GalaxyMatters, type MatterQueue } from './matters';
 import { GalaxyNebulae, sameNebulae } from './nebulae';
 import { NO_NEBULAE } from '../nebulae/points';
 import { pictureMode } from '../../picture/mode';
-import { bandsKey, channelsOf, powerW } from '../../picture/bands';
+import { bandsKey, channelsOf, powerW, type Channels } from '../../picture/bands';
 import type { LightOf } from '../../../../makers/shared/light/gives';
 import { attemptAsync } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
-import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { GasLevels, Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
+import { catalogueAddress } from '../../../../universe/catalogue/address';
 import { touches } from '../../../../universe/address/place-key';
 import { written } from '../../../../universe/time/clock';
 import { existingWork, hasWorkers, work } from '../../../run/jobs/index';
 import type { OpenWorld, WorldHost } from '../../level/open-world';
 import type { Cell, WorldLevel } from '../../level/world';
+import { webBandLuminosityW } from '../../web/spectrum';
 import type { StarHome } from '../../star-life/level';
 import { interstellarJobs, type GalaxyRegionsAsk, type GalaxyRegionsResult, type GalaxySpectrumResult } from './jobs';
 import { keepSpectrum, spectrumHeld } from '../../../../makers/shared/light/adapters/sky/galactic-light';
@@ -32,7 +33,6 @@ interface Pending extends PlaceAsked {
   stop?: () => void;
   answer?: Answer<GasLevels | Nebulae>;
   regions?: Answer<readonly NebulaNear[]>;
-  wattsByBands: Map<string, Answer<Vec3>>;
 }
 
 const MAX_KEPT_ENTRIES = 32;
@@ -41,7 +41,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
   const pending = new BoundedMap<string, Pending>(MAX_KEPT_ENTRIES);
   const drawn = new Map<string, object>();
   const faults: string[] = [];
-  let changed = false;
+  let changed = false, seenIn: Answer<Channels> | undefined;
   const wakeAll = () => { changed = true; host.wake(); };
   const bodies = new BodyLight(host, wakeAll);
   const revisions = new Map<string, number>();
@@ -81,14 +81,18 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
   }
 
   async function readLight(entry: Pending, queue?: MatterQueue) {
-    const result = await attemptAsync(async () => {
-      if (queue) await makeSpectrum(entry, queue);
+    const dated = async () => {
       const face = await host.take('light');
       if (!face.ok) return face;
       watch(entry, face.value);
       return face.value.of({ address: entry.address, moment: entry.moment });
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
+    };
+    const result = await attemptAsync(async () => (await Promise.all([dated(), queue && makeSpectrum(entry, queue)]))[0],
+      (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
     entry.light = result.ok ? result.value : result;
+    // source: an arrival on the twin (1 January 2027), the light of all galaxies that came since the last picture was summed within one, .165 s
+    const power = entry.light.ok && seenIn?.ok ? powerW(entry.light.value, seenIn.value) : undefined;
+    if (power && !power.ok) entry.light = power;
   }
 
   async function readField(entry: Pending, queue?: MatterQueue) {
@@ -125,7 +129,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       entry = undefined;
     }
     if (!entry) {
-      entry = { address, moment, used: false, face, lit, wattsByBands: new Map() };
+      entry = { address, moment, used: false, face, lit };
       pending.set(address, entry);
       heard(load(entry), 'Interstellar matter at ' + address);
     }
@@ -179,12 +183,14 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const lit = !!pictureMode(view);
       const fronts = view === 'interstellar/fronts' || lit && request.debug.overlays?.some(({ marks }) => marks.levels?.includes('interstellar/fronts'));
       const bands = lit && request.pictureBands && channelsOf(request.pictureBands);
+      if (bands) seenIn = bands;
       const bKey = lit && request.pictureBands ? bandsKey(request.pictureBands) : '';
       if (!lit && view !== 'interstellar/fronts' && view !== 'interstellar/layers') return {};
       const face = lit || view === 'interstellar/fronts' ? 'nebulae' : 'gas-levels';
       const level: WorldLevel<StarHome | Fronts | EmittingHome, StarHome> = {
         *here(home, eye) {
           const { address } = home;
+          if (!catalogueAddress(address).ok) return;
           const radiusPx = home.radiusM * eye.focalPx / Math.max(home.distanceM, home.radiusM);
           const entry = prepare({ address, moment: eye.time }, lit, face, radiusPx);
           entry.used = true;
@@ -197,10 +203,9 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
             if (!entry.light.ok) { tell(entry.light.error); return; }
             if (!bands) { tell({ kind: 'part-not-in-yet', what: 'picture bands' }); return; }
             if (!bands.ok) { tell(bands.error); return; }
-            const power = entry.wattsByBands.get(bKey) ?? powerW(entry.light.value, bands.value);
-            entry.wattsByBands.set(bKey, power);
+            const power = powerW(entry.light.value, bands.value);
             if (!power.ok) { tell(power.error); return; }
-            const light = { address, bands: bKey, watts: power.value, regions: NO_NEBULAE, parts: [] };
+            const light = { address, bands: bKey, watts: power.value, own: matters.ownShare(address, radiusPx, eye.passing), ...home.dot && { dotW: webBandLuminosityW(bands.value, home.dot.lightSun, home.dot.form, 0) }, regions: NO_NEBULAE, parts: [] };
             yield { ...home, field: regions?.ok ? { children: regions.value } : field, light };
           } else if (field) yield { address, field, frame: home.galaxy.frame, radiusM: home.radiusM, distanceM: home.distanceM };
           else if (answer?.ok) yield home;
@@ -219,6 +224,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
               if (seen) home.light.regions = seen.points;
               home.light.nebulae = seen?.drawn;
               home.light.parts = matters.partsOf(home, eye, out, tell, seen?.spheres);
+              home.light.shown = matters.shownOf(home.address, eye.passing);
+              home.light.older = matters.olderOf(home, out);
               if (home.light.parts.length) nebulae.hold(home.address, out);
             }
             drawn.set(home.address, home.light);

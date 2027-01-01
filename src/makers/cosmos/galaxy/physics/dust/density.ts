@@ -1,3 +1,4 @@
+import * as exactMath from '../../../../../core/math/det';
 import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, TILE_SPAN, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
 import { solarRows, CLOUD_ROWS, GAS_TABLE, type GasMaps } from './gas/grid/maps';
@@ -56,38 +57,38 @@ export function solarLayer(gas: Parameters<typeof solarRows>[0]) {
 
 export function dustPhases(m: GasMaps, world: readonly [number, number, number]) {
   const [x, y, z] = world, q = m.params;
-  const r = Math.hypot(x, y);
-  const u = Math.log(Math.max(r, 1e-9) / q[Q.rMin]!) / q[Q.lnSpan]!;
+  const r = exactMath.hypot(x, y);
+  const u = exactMath.log(Math.max(r, 1e-9) / q[Q.rMin]!) / q[Q.lnSpan]!;
   const h = row(m, u, 0), variance = row(m, u, 1);
-  const turns = (Math.atan2(y, x) - h[3]!) / (2 * Math.PI);
+  const turns = (exactMath.atan2(y, x) - h[3]!) / (2 * Math.PI);
   const v = turns - Math.floor(turns);
   const dz = z - bilinear(m, m.aux, u, v, 0);
   const edge = Math.min(1, Math.max(0, (1 - u) * m.params[Q.nR]!));
   const layer = (c: number) => {
     const s = Math.max(h[c]!, 1e-9);
     const rate = Math.PI / (Math.sqrt(3) * s);
-    const e = Math.exp(-Math.abs(dz) * rate);
-    return rate * e / (1 + e) ** 2;
+    const e = exactMath.exp(-Math.abs(dz) * rate);
+    return rate * e / exactMath.whole((1 + e), 2);
   };
   const he = q[Q.lifted]!;
   const b = bubble(m, x, y, z) * edge;
   const rho = [0, 1, 2].map(c => bilinear(m, m.map, u, v, c) * layer(c) * b);
-  rho.push(bilinear(m, m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
+  rho.push(bilinear(m, m.map, u, v, 3) * exactMath.exp(-Math.abs(dz) / he) / (2 * he) * b);
   const hd = q[Q.digHeight]!, dig = q[Q.digShare]!;
   const s = Math.max(h[0]!, 1e-9);
-  const thin = Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s) * edge, ha = q[Q.halpha]!, young = bilinear(m, m.aux, u, v, 2);
+  const thin = exactMath.exp(-.5 * exactMath.whole((dz / s), 2)) / (Math.sqrt(2 * Math.PI) * s) * edge, ha = q[Q.halpha]!, young = bilinear(m, m.aux, u, v, 2);
   return {
     rho, variance,
     clumped: bilinear(m, m.aux, u, v, 3) * layer(0) * b,
     hii: young * ha * (1 - dig) * thin,
-    dig: bilinear(m, m.aux, u, v, 1) * ha * dig * edge * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
+    dig: bilinear(m, m.aux, u, v, 1) * ha * dig * edge * exactMath.exp(-Math.abs(dz) / hd) / (2 * hd),
     young: young * thin,
   };
 }
 
 export function mapColumn(m: GasMaps, x: number, y: number) {
-  const q = m.params, u = Math.log(Math.max(Math.hypot(x, y), 1e-9) / q[Q.rMin]!) / q[Q.lnSpan]!;
-  const turns = (Math.atan2(y, x) - row(m, u, 0)[3]!) / (2 * Math.PI), v = turns - Math.floor(turns);
+  const q = m.params, u = exactMath.log(Math.max(exactMath.hypot(x, y), 1e-9) / q[Q.rMin]!) / q[Q.lnSpan]!;
+  const turns = (exactMath.atan2(y, x) - row(m, u, 0)[3]!) / (2 * Math.PI), v = turns - Math.floor(turns);
   const edge = Math.min(1, Math.max(0, (1 - u) * m.params[Q.nR]!));
   return ([0, 1, 2, 3].reduce((s, c) => s + bilinear(m, m.map, u, v, c), 0) + bilinear(m, m.aux, u, v, 3)) * edge
     + cloudColumn(m, x, y);
@@ -112,7 +113,7 @@ export function cloudDensity(m: GasMaps, world: readonly [number, number, number
       q += x * x / s2;
       norm *= Math.sqrt(s2);
     }
-    rho += c[o + 3]! * Math.exp(-.5 * q) / norm;
+    rho += c[o + 3]! * exactMath.exp(-.5 * q) / norm;
   }
   return rho;
 }
@@ -129,7 +130,7 @@ export function cloudColumn(m: GasMaps, x: number, y: number) {
     }
     const det = cxx * cyy - cxy * cxy, dx = x - c[o]!, dy = y - c[o + 1]!;
     if (!(det > 0)) continue;
-    tau += c[o + 3]! * Math.exp(-.5 * (cyy * dx * dx - 2 * cxy * dx * dy + cxx * dy * dy) / det) / (2 * Math.PI * Math.sqrt(det));
+    tau += c[o + 3]! * exactMath.exp(-.5 * (cyy * dx * dx - 2 * cxy * dx * dy + cxx * dy * dy) / det) / (2 * Math.PI * Math.sqrt(det));
   }
   return tau;
 }
@@ -138,9 +139,9 @@ export function bubble(m: GasMaps, x: number, y: number, z: number) {
   const q = m.params;
   if (!(q[Q.on]! > 0)) return 1;
   const dz = z - q[Q.z]!;
-  const d = Math.hypot(Math.hypot(x - q[Q.x]!, y - q[Q.y]!) / q[Q.radius]!, dz / (dz > 0 ? q[Q.north]! : q[Q.south]!));
+  const d = exactMath.hypot(exactMath.hypot(x - q[Q.x]!, y - q[Q.y]!) / q[Q.radius]!, dz / (dz > 0 ? q[Q.north]! : q[Q.south]!));
   if (!d) return 0;
-  const offset = Math.hypot(x - q[Q.x]!, y - q[Q.y]!, dz) * (1 - 1 / d);
+  const offset = exactMath.hypot(x - q[Q.x]!, y - q[Q.y]!, dz) * (1 - 1 / d);
   const t = Math.min(1, Math.max(0, .5 + offset / q[Q.shell]!));
   return t * t * (3 - 2 * t);
 }
@@ -166,9 +167,9 @@ export function dustFieldBand(p: DustFieldParams, tile: TileSampler, world: read
   const { q, stretch } = dustFrame(p, world, shear);
   const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod;
   const u = 0.5 * x, w = 0.5 * y;
-  const dx = 0.33 * (Math.sin(1.73 * w + 0.51 * u) + Math.sin(2.31 * w - 1.13 * u) + Math.sin(1.06 * w + 1.67 * u));
-  const dy = 0.33 * (Math.sin(1.87 * u - 0.43 * w) + Math.sin(2.17 * u + 1.37 * w) + Math.sin(0.79 * u - 1.89 * w));
-  const dzw = 0.33 * (Math.sin(1.32 * u + 1.47 * w) + Math.sin(1.57 * u - 1.11 * w) + Math.sin(0.53 * u + 2.07 * w));
+  const dx = 0.33 * (exactMath.sin(1.73 * w + 0.51 * u) + exactMath.sin(2.31 * w - 1.13 * u) + exactMath.sin(1.06 * w + 1.67 * u));
+  const dy = 0.33 * (exactMath.sin(1.87 * u - 0.43 * w) + exactMath.sin(2.17 * u + 1.37 * w) + exactMath.sin(0.79 * u - 1.89 * w));
+  const dzw = 0.33 * (exactMath.sin(1.32 * u + 1.47 * w) + exactMath.sin(1.57 * u - 1.11 * w) + exactMath.sin(0.53 * u + 2.07 * w));
   let density = 1, frequency = 1;
   for (let k = 0; k < DUST_OCTAVES.length; k++) {
     const oc = DUST_OCTAVES[k]!;
@@ -178,7 +179,7 @@ export function dustFieldBand(p: DustFieldParams, tile: TileSampler, world: read
       const R = OCTAVE_ROTATIONS[k]!, o = OCTAVE_OFFSETS[k]!;
       const zz = dzw / frequency + q[2] * oc.vertical / p.topPeriod;
       const coord = (r: number) => (R[3 * r]! * (x + dx / frequency) + R[3 * r + 1]! * (y + dy / frequency) + R[3 * r + 2]! * zz) * (frequency / TILE_SPAN) + o[r]! + p.phase[r]!;
-      const lod = Math.log2(width * DUST_TILE / TILE_SPAN);
+      const lod = exactMath.log2(width * DUST_TILE / TILE_SPAN);
       const t = tile([coord(0), coord(1), coord(2)], Math.max(0, lod, 3 * lod - 6));
       const mix = Math.min(2, Math.max(0, (sigma - 0.36) * 5));
       const fine2 = t[2] + Math.min(1, Math.max(0, p.regime - 1)) * (t[3] - t[2]);
@@ -196,7 +197,7 @@ export function dustS2Band(p: DustFieldParams, world: readonly [number, number, 
   let s2 = 0, frequency = 1;
   for (let k = 0; k < DUST_OCTAVES.length; k++) {
     if (octaveWidth(p, stretch, k, fine, frequency) < .5 && !(octaveWidth(p, stretch, k, coarse, frequency) < .5)) {
-      s2 += (DUST_OCTAVES[k]!.sigma * gain) ** 2;
+      s2 += exactMath.whole((DUST_OCTAVES[k]!.sigma * gain), 2);
     }
     frequency *= p.ratio * DUST_OCTAVES[k]!.ratioScale;
   }

@@ -6,13 +6,17 @@ import { surfaceOf } from '../../session/star-systems/scene';
 import { world, sheet, matter, DRY, listOf } from '../../makers/land/planet-sites/land/ground/relief';
 import { steep } from '../../kinds/land/planet/land/page/index';
 import { globe } from '../../makers/land/planet-sites/living/globe';
-import { globeOf, growing, hold, keyOf, livingMatter, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { globeOf, hold, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../makers/land/planet-sites/living/globe';
+import { growing } from '../../makers/land/planet-sites/living/ground/growing';
+import { livingMatter } from '../../makers/land/planet-sites/living/ground/soils';
 import { TREES } from '../../makers/life/flora/trees/all';
 import { grow } from '../../makers/life/flora/growth/grow';
 import { openCatalogue, NOW } from '../../universe/catalogue/index';
 import { HOME } from '../../universe/address/home';
 import { drawnSeed } from '../../universe/address/index';
 import { catalogueAddress, galaxyScene } from '../../session/galaxy/scene';
+import { ARMS } from '../../makers/cosmos/galaxy/physics/gas/flow/arms/response';
 import { makeGalaxyPopulation } from '../../makers/cosmos/galaxy/presets/procedural/index';
 import { STELLAR_POINT_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { base64Of, pngOf } from '../picture/png.dev';
@@ -227,6 +231,10 @@ async function why(address: string, species: string | undefined, change?: string
 export async function making([action, ...args]: string[], flags: Record<string, string>) {
   if (action === 'things') return THINGS;
   const address = args[0] ?? usage('Give an address. Ask gen things for the forms');
+  if (address.startsWith('galaxy')) {
+    const arms = await ARMS.soon();
+    if (!arms.ok) usage(arms.error.message);
+  }
   if (action === 'why') return why(address, args.slice(1).join(' ') || undefined, flags.change);
   if (action === 'steps') {
     const { steps } = make(address, flags.change);
@@ -243,11 +251,16 @@ export async function making([action, ...args]: string[], flags: Record<string, 
     return { address, change: flags.change, ...await compared(make(address).steps, make(address, flags.change).steps) };
   }
   if (action === 'part') return { a: address, b: args[1], ...await compared(make(address).steps, make(args[1] ?? usage('Give two addresses')).steps) };
+  if (action === 'diff') {
+    const second = args[1] ?? usage('Use gen diff SEED SEED or gen diff A.json B.json');
+    const toAddress = (word: string) => word.includes(':') ? word : 'system:' + word;
+    return { a: address, b: second, ...await compared(make(toAddress(address)).steps, make(toAddress(second)).steps) };
+  }
   if (action === 'twice') {
     const first = make(address).steps;
     make(args[1] ?? (address.includes('here') ? 'system:1' : address.replace(/(\d+)(?!.*\d)/, n => String(+n + 1))));
     const second = make(address).steps;
     return { address, ...await compared(first, second), faults: faultsOf(first), drawnAgain: { count: againOf(first).length, first: againOf(first).slice(0, 4) } };
   }
-  usage('Choose things, steps, again, part, twice or why');
+  usage('Choose things, steps, again, part, diff, twice or why');
 }

@@ -1,4 +1,5 @@
 // #import ./solid.wgsl
+// #import ../../../core/physics/light/schlick.wgsl
 
 fn clr_coating(hit: ClrSurfaceHit, sOff: u32, dir: vec3f, upDir: vec3f, curMed: i32, bounce: u32) -> ClrShade {
   var pxOptDepth = vec3f(0.0);
@@ -86,7 +87,7 @@ fn clr_coating(hit: ClrSurfaceHit, sOff: u32, dir: vec3f, upDir: vec3f, curMed: 
         fSpec = clr_thin_film_r(sp.y, nIn, fIdx, m3.w, m4.w, m5.w, m6.xyz, wls);
       } else {
         for (var c = 0u; c < 3u; c++) {
-          if (m4[c] > 0.0) { fSpec[c] = m4[c] + (1.0 - m4[c]) * pow(1.0 - sp.y, 5.0); }
+          if (m4[c] > 0.0) { fSpec[c] = schlick(m4[c], sp.y); }
         }
       }
       let nonMetal = vec3f(1.0) - m4.xyz;
@@ -126,7 +127,7 @@ fn clr_coating(hit: ClrSurfaceHit, sOff: u32, dir: vec3f, upDir: vec3f, curMed: 
     let rDir = normalize(dir - nrm * (2.0 * dot(dir, nrm)));
     let envR = clr_sky_eval(rDir);
     for (var c = 0u; c < 3u; c++) {
-      let rf = select(fv, m4[c] + (1.0 - m4[c]) * pow(1.0 - cosV, 5.0), m4[c] > 0.0);
+      let rf = select(fv, schlick(m4[c], cosV), m4[c] > 0.0);
       shaded[c] += rf * envR[c] * (1.0 - effRough * 0.8);
     }
   }

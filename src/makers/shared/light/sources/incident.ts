@@ -1,7 +1,9 @@
+import { figureOfBody } from '../../../cosmos/strange/of-body';
+import { altitudeOver, levelUp, placedOver, type Datum } from '../../../land/planet-sites/land/ground/datum-radius';
 import { airPath, finiteColumn } from './air-path';
 import type { AirWindowsRecord } from '../records';
 import { phaseCs } from '../../../../core/physics/light/phase.twin';
-import { dot, len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
+import { dot, len, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { W_M2_HZ_PER_NMGY } from '../../../../core/physics/light/planck';
 import { bandAroundUm } from '../../../../core/physics/light/spectrum/bands';
@@ -18,7 +20,8 @@ import { pathsTo } from './paths';
 import { sourcesForPlace } from './place';
 
 import { lampChannels } from './channels';
-import { skyShares } from './sky-share';
+import { airLightAsk, heldAirLight, skyShares, type AirLightAsk } from './sky-share';
+import { visibleBands } from '../../../../core/physics/matter/substances/paint';
 import { daylightAt, type Lamp, type Illumination, type Daylight } from './daylight';
 
 export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, body: Body, centre: Vector3,
@@ -28,7 +31,7 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
     const { candidates, observerVelocityMS } = orbit();
     const paths = lightAnswer(pathsTo(candidates, centre, moment, observerVelocityMS, body.id));
     if (!paths.ok) return paths;
-    const occluders = paths.value.occluders.map(o => ({ ...o, positionM: local(sub(o.positionM, centre)) }));
+    const occluders = paths.value.occluders.map(o => ({ ...o, positionM: local(sub(o.positionM, centre)), ...o.stretch && { stretch: local(o.stretch) } }));
     const lamps: Lamp[] = [];
     for (const star of stars(system)) {
       if (star.id === body.id) continue;
@@ -53,11 +56,13 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
 
   const air = body.air > 0 && body.mix ? airColumn(address, body, body.mix.gases, 0, 1) : undefined;
   return surfaceBeams(moment, body.radius, air, bands => body.air > 0 && !air
-    ? failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' }) : illuminate(bands));
+    ? failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' }) : illuminate(bands), () => figureOfBody(system, body));
 }
 
+let pictured: Bands = visibleBands;
+
 export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: AirWindowsRecord | undefined,
-  illuminate: (bands: Bands) => Answer<Illumination>) {
+  illuminate: (bands: Bands) => Answer<Illumination>, figure: () => Datum | undefined = () => undefined) {
   const held = new WeakMap<Bands, Answer<Illumination>>();
   function field(bands: Bands) {
     const sky = held.get(bands) ?? illuminate(bands);
@@ -67,6 +72,7 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
 
   const tables = new WeakMap<Bands, Answer<Daylight>>();
   function daylight(bands: Bands): Answer<Daylight> {
+    pictured = bands;
     const table = tables.get(bands);
     if (table) return table;
     const sky = field(bands);
@@ -74,6 +80,18 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     const made = daylightAt(radius, air, sky.value);
     tables.set(bands, made);
     return made;
+  }
+
+  function airLights(bands: Bands = pictured): Answer<AirLightAsk[]> {
+    const sky = air ? field(bands) : succeeded({ lamps: [] });
+    if (!sky.ok) return sky;
+    const asks: AirLightAsk[] = [];
+    for (const { channels } of sky.value.lamps) {
+      const ask = airLightAsk(radius, air!, channels.map(({ band }) => band));
+      if (!ask.ok) return ask;
+      if (!heldAirLight(ask.value.key)) asks.push(ask.value);
+    }
+    return succeeded(asks);
   }
 
   const dusks = new WeakMap<Bands, Map<string, ReturnType<typeof skyShares>>>();
@@ -90,11 +108,11 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
       return failed({ kind: 'outside-law', law: 'light', says: 'Give a direction, height and positive cell width in metres' });
     const sky = field(bands);
     if (!sky.ok) return sky;
-    const normal = unit(direction), radiusM = radius + heightM, observerPositionM = scale(normal, radiusM);
+    const world = { radiusM: radius, land: { datum: figure() } }, way = unit(direction), normal = levelUp(world, way), observerPositionM = placedOver(world, way, heightM), radiusM = len(observerPositionM);
     const column = air && { ...air, observerAltitudeM: heightM, areaM2: cellM ** 2 };
     const path = column && eyeM ? {
       transmission: [0, 0, 0] as Vector3, scatteredNmgySr: [0, 0, 0] as Vector3,
-      ...airPath(observerPositionM, eyeM, airScaleM(column)),
+      ...airPath(observerPositionM, eyeM, airScaleM(column), altitudeOver(world, eyeM) - heightM),
     } : undefined;
     const thinness = column ? Math.exp(-Math.max(0, heightM) / airScaleM(column)) : 1;
     const beams: SunBeam[] = [], skyNmgy: Vector3 = [0, 0, 0];
@@ -140,5 +158,5 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     }
     return succeeded({ ...beams[0]!, skyNmgy, ...path && { path }, ...beams.length > 1 && { others: beams.slice(1) } });
   };
-  return { incident, daylight };
+  return { incident, daylight, airLights };
 }

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { broken } from '../../../../core/result';
 import { kpcPerUnit } from '../../../../core/physics/dynamics/units';
 import { galaxyInput, USE_GAS_FIELD } from '../physics/galaxy-model';
@@ -26,7 +27,7 @@ export function galaxyScale(p: ProceduralGalaxyParams): number {
     const rd = params.sizeSpin * spin(input.seed) * halo.virialRadius() / params.reOverRd;
     return kpcPerUnit(input.phases ? coupledDisc(rd, input.phases).rd : rd);
   }
-  const mr = 4.65 - 2.5 * Math.log10(p.intrinsicLum1e6LsunR * 1e6);
-  const r50 = 10 ** (-0.4 * .21 * mr - 1.31) * (1 + 10 ** (-.4 * (mr + 20.52))) ** (.53 - .21);
+  const mr = 4.65 - 2.5 * det.log10(p.intrinsicLum1e6LsunR * 1e6);
+  const r50 = det.pow10((-0.4 * .21 * mr - 1.31)) * det.pow((1 + det.pow10((-.4 * (mr + 20.52)))), (.53 - .21));
   return kpcPerUnit(r50 / 1.67834699001666);
 }

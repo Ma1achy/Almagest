@@ -1,4 +1,3 @@
-import { gasSoundMS } from '../../../../../core/physics/matter/gas-scale';
 import { sinDeclinationAt } from '../../sun';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { steps, window, type Moment } from '../../../../../universe/time/clock';
@@ -10,6 +9,7 @@ import {
   drawUnit,
   eastNorthToTangent,
   scaleHeightM,
+  smoothRange,
   transportOnSphere,
   windowSeed,
 } from '../../math';
@@ -23,6 +23,7 @@ import {
   spinDayS,
 } from '../../records';
 import { failed, succeeded, type Result } from '../../../../../core/result';
+import { BoundedMap } from '../../../../../core/memory/cache';
 import type { WeatherError } from '../../faults';
 
 export * from './storm-record';
@@ -36,11 +37,43 @@ export interface StormTrackPoint {
 }
 
 export function rossbyRadiusM(world: WeatherWorld): number {
-  // source: Rossby deformation radius L_d = sqrt(R_d T) / f_45 (Holton; planet-wind weather.ts)
-  const omega = (2 * Math.PI) / Math.max(spinDayS(world), 3600);
-  const f45 = 2 * omega * Math.SQRT1_2;
-  const cWave = gasSoundMS(1, specificGasConstant(world) * world.meanTemperatureK);
-  return clampValue((cWave / Math.max(f45, 1e-6)) * 1.4, 2.5e5, 0.32 * world.radiusM);
+  // source: Munich lectures on dynamical meteorology, synoptic-scale instability and cyclogenesis (2007), the deformation radius N H / f, here at 45 degrees; N from the lapse of the air under that of dry air, H its scale height
+  const { gravityMS2, heatCapacityJKgK, lapseKM, meanTemperatureK } = world;
+  const holdsKM = Math.max(gravityMS2 / heatCapacityJKgK - lapseKM, 0.1 * gravityMS2 / heatCapacityJKgK);
+  return specificGasConstant(world) * Math.sqrt(meanTemperatureK * holdsKM / gravityMS2) / middleTurnPerS(world);
+}
+
+function middleTurnPerS(world: WeatherWorld): number { return 4 * Math.PI / Math.max(spinDayS(world), 3600) * Math.SQRT1_2; }
+
+// source: Eady's waves as told in the same lecture, the wave that grows fastest is 3.9 deformation radii long; so many stand round the middle latitudes, and none where the air turns too slowly to hold one
+export function wavesRound(world: WeatherWorld): number { return 2 * Math.PI * Math.SQRT1_2 * world.radiusM / (3.9 * rossbyRadiusM(world)); }
+
+const BAND_RAD: readonly [number, number] = [20 * Math.PI / 180, 65 * Math.PI / 180];
+const EARTH_SHEAR_MS = 26;
+const shears = new WeakMap<ClimateMean, number>();
+// source: thermal wind over one scale height, from the warmth at 20 and 65 degrees of latitude through the year; its share of the 26 m/s that this climate gives the Earth is that of the wind of its storms
+export function stormShare(world: WeatherWorld, climate: ClimateMean): number {
+  const known = shears.get(climate);
+  if (known !== undefined) return known;
+  let contrastK = 0;
+  for (let i = 0; i < 64; i++) {
+    const [lat, sign] = i & 1 ? [BAND_RAD[1], -1] : [BAND_RAD[0], 1], hemisphere = i & 2 ? -1 : 1, lon = 2 * Math.PI * ((i >> 2) % 8 + 0.5) / 8, season = i >> 5;
+    const dir: Vector3 = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), hemisphere * Math.sin(lat)];
+    contrastK += sign * climate.sampleAt(dir, steps(world.sky.yearS * season / 2)).seaLevelTemperatureK / 32;
+  }
+  const shearMS = specificGasConstant(world) * Math.abs(contrastK) / (middleTurnPerS(world) * world.radiusM * (BAND_RAD[1] - BAND_RAD[0]));
+  const share = shearMS / EARTH_SHEAR_MS * smoothRange(0.5, 1.5, wavesRound(world));
+  shears.set(climate, share);
+  return share;
+}
+
+// source: an arrival on the twin (1 January 2027), a track reads all storms of a world at nine moments of one storm's life, and the climate at the birth of each was asked anew every time, a tenth of all work
+const births = new WeakMap<ClimateMean, BoundedMap<string, ReturnType<ClimateMean['sampleAt']>>>();
+const MOST_BIRTHS = 1024;
+function birthClimate(climate: ClimateMean, dir: Vector3, moment: Moment) {
+  let known = births.get(climate);
+  if (!known) births.set(climate, known = new BoundedMap(MOST_BIRTHS));
+  return known.getOrMake([...dir, moment].join(), () => climate.sampleAt(dir, moment));
 }
 
 function synopticLifeS(world: WeatherWorld): number {
@@ -50,8 +83,8 @@ function synopticLifeS(world: WeatherWorld): number {
 }
 
 function pairSlotCount(world: WeatherWorld): number {
-  const rd = rossbyRadiusM(world);
-  return clampValue(Math.round(0.14 * (world.radiusM / rd) ** 2), 3, 8);
+  // source: OURS, more than eight round a small quick world are told as eight
+  return Math.min(8, Math.round(wavesRound(world)));
 }
 
 function buildSynopticPair(
@@ -88,7 +121,7 @@ function buildSynopticPair(
   const lonRad = lonBirthDeg * (Math.PI / 180);
   const birthDir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 
-  const baseClimate = climate.sampleAt(birthDir, birthMoment);
+  const baseClimate = birthClimate(climate, birthDir, birthMoment);
   const way = world.sky.spinWay;
   const jetScale = clampValue(
     (starFluxWm2(world) / 1361) ** 0.25 * (101325 / Math.max(world.surfacePressurePa, 500)) ** 0.12,
@@ -103,7 +136,8 @@ function buildSynopticPair(
   const rd = rossbyRadiusM(world);
   const radiusM = rd * (0.75 + 0.45 * drawUnit(seed, 4));
   const intensityDraw = 0.65 + 0.7 * drawUnit(seed, 5);
-  const peakWindMS = (10 + 11 * intensityDraw) * jetScale * envelope;
+  // source: ESTIMATE, the lows of the Earth on a usual day, so that with the wind of the month its seas have the 6.64 m/s at 10 m of Archer and Jacobson 2005
+  const peakWindMS = (6 + 6.6 * intensityDraw) * stormShare(world, climate) * envelope;
   const density = world.surfacePressurePa / (specificGasConstant(world) * world.meanTemperatureK);
   // source: cyclostrophic/geostrophic pressure drop ΔP ~ rho * V * f * R (Holton)
   const omega = (2 * Math.PI) / Math.max(spinDayS(world), 3600);
@@ -146,7 +180,8 @@ function buildSynopticPair(
     ageShare: age,
     centerDir: centerHigh,
     radiusM: radiusM * 1.15,
-    peakWindMS: peakWindMS * 0.85,
+    // source: ESTIMATE, a high blows half as hard as a low, for the balance of push and turning bounds the wind round a high and not round a low
+    peakWindMS: peakWindMS * 0.5,
     centralPressureAnomalyPa: pressureMagPa,
     hemisphereSign: hemi,
     steeringEastMS,
@@ -184,7 +219,7 @@ function tropicalCyclonesAt(world: WeatherWorld, climate: ClimateMean, moment: M
     const birthDir: Vector3 = [Math.cos(lat0Rad) * Math.cos(lon0Rad), Math.cos(lat0Rad) * Math.sin(lon0Rad), Math.sin(lat0Rad)];
 
     const birthMoment = win.number * lifeTicks + offset;
-    const cBirth = climate.sampleAt(birthDir, birthMoment);
+    const cBirth = birthClimate(climate, birthDir, birthMoment);
     if (cBirth.seaShare < 0.65 || cBirth.seaLevelTemperatureK < warmThresholdK) continue;
 
     const steerEastMS = -6.2 * world.sky.spinWay * (1 - 1.5 * age) + 0.35 * cBirth.meanWindEastMS;
@@ -252,7 +287,7 @@ function dustStormsAt(world: WeatherWorld, climate: ClimateMean, moment: Moment)
     const birthDir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 
     const birthMoment = win.number * lifeTicks + offset;
-    const cBirth = climate.sampleAt(birthDir, birthMoment);
+    const cBirth = birthClimate(climate, birthDir, birthMoment);
     if (cBirth.seaShare > 0.25 || cBirth.relativeHumidity > 0.45) continue;
 
     const steerEastMS = cBirth.meanWindEastMS + (drawUnit(seed, 4) - 0.3) * 14;

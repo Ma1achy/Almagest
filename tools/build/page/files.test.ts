@@ -52,16 +52,14 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
       const pageGzipBytes = rows.reduce((n, r) => n + r.gzip, 0);
       console.log('page bytes', pageBytes, 'gzip', pageGzipBytes);
       expect(pageGzipBytes).toBeLessThan(150 * 1024);
-      expect(names.filter(n => n.includes('/arm-table-'))).toHaveLength(1);
+      const tables = names.filter(n => n.includes('/roberts-table-'));
+      expect(tables, 'one table of spiral arms, which is no code').toHaveLength(1);
+      expect(tables[0]).toMatch(/\.txt$/);
       expect(names.filter(name => name.endsWith('.html'))).toEqual(['index.html']);
       expect(names.some(name => name.includes('/address.worker-'))).toBe(true);
       expect(names.some(name => name.includes('/crew.worker-'))).toBe(true);
       expect(names.some(name => name.endsWith('.js') && bytes(name).includes(commit))).toBe(true);
-      const shared = names.find(n => n.includes('/arm-table-'))!.slice(7);
-      const armUser = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/makers/cosmos/galaxy/physics/gas/flow/arms/response.ts')))!;
-      expect(armUser).toBeDefined();
-      const users = names.filter(name => name.endsWith('.js') && bytes(name).includes('./' + shared));
-      expect(users).toContain(armUser.fileName);
+      const users = names.filter(name => name.endsWith('.js') && bytes(name).includes(tables[0]!.slice('assets/'.length)));
       expect(users.length).toBeGreaterThan(1);
       for (const name of ['srgb', 'p3']) {
         const source = readFileSync('public/aces/' + name + '.bin');

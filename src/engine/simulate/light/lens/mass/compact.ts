@@ -1,5 +1,5 @@
 import { broken } from '../../../../../core/result';
-import { criticalImpactM, kerrBoundary } from '../../../../../core/physics/dynamics/kerr';
+import { criticalImpactM, kerrBoundary } from '../../../../../core/physics/dynamics/holes/kerr';
 import { bend, positive } from './fields';
 import { integrate } from '../../../../../core/math/integration/quadrature';
 

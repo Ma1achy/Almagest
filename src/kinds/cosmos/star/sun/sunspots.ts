@@ -1,10 +1,9 @@
 import { DAY, SUN_K, SUN_M } from '../../../../universe/systems/record';
 import { groupsClock, LAID, starNow } from '../../../../makers/cosmos/magnetism/star/poles';
-import { seconds, window, type Moment } from '../../../../universe/time/clock';
+import type { Moment } from '../../../../universe/time/clock';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
-import { spotsSeen, type Spot } from '../../../../makers/cosmos/magnetism/star/spots';
-import { starPairs } from '../../../../makers/cosmos/magnetism/star/sun-groups';
+import type { Spot } from '../../../../makers/cosmos/magnetism/star/spots';
 import { sunLaws, type SunStar, type SunNow } from '../../../../makers/cosmos/magnetism/star/sun-rows';
 
 export function sunStar(s: Sphere): SunStar {
@@ -14,16 +13,14 @@ export function sunStar(s: Sphere): SunStar {
 export const sunLike = (s: Sphere) => !!s.star && s.temperatureK > 3700 && s.star.gravity > 30 && sunLaws(sunStar(s)).convective > .5;
 export { LAID };
 export const groupsAt = (s: Sphere, t: Moment): Moment => groupsClock(t, sunLaws(sunStar(s)), s.star!.cycle === undefined ? undefined : { cycle: s.star!.cycle, since: s.star!.since });
-export function sunSpots(s: Sphere, at: Moment): Spot[] {
-  const t = groupsAt(s, at);
-  const star = sunStar(s), pairs = starPairs(star.seed, seconds(window(t, LAID).number * LAID) / DAY, sunLaws(star)), out = pairs.map(p => { const m = p.plus.map((x, i) => x + p.minus[i]!) as Vector3, l = Math.hypot(...m); return { at: m.map(x => x / l) as Vector3, radius: Math.sqrt(2 * p.area) }; }).sort((a, b) => b.radius - a.radius);
-  return out.length ? out : spotsSeen(s.star!, s.temperatureK, at).spots;
-}
+export const spotsOf = ({ pairs }: Pick<SunNow, 'pairs'>): Spot[] => pairs.map(p => { const m = p.plus.map((x, i) => x + p.minus[i]!) as Vector3, l = Math.hypot(...m); return { at: m.map(x => x / l) as Vector3, radius: Math.sqrt(2 * p.area) }; }).sort((a, b) => b.radius - a.radius);
+export const sunSpots = (s: Sphere, at: Moment): Spot[] => spotsOf(sunNow(s, at));
 
 export const SUN_POLES = 1536;
-export function sunNow(s: Sphere, at: Moment): SunNow {
-  const now = starNow(sunStar(s), groupsAt(s, at));
-
-  if (now.poles.length > SUN_POLES) now.poles = [...now.poles].sort((a, b) => Math.abs(b.q) - Math.abs(a.q)).slice(0, SUN_POLES);
-  return now;
+export const strongestPoles = (now: SunNow): SunNow =>
+  now.poles.length > SUN_POLES ? { ...now, poles: [...now.poles].sort((a, b) => Math.abs(b.q) - Math.abs(a.q)).slice(0, SUN_POLES) } : now;
+export const sunNow = (s: Sphere, at: Moment): SunNow => strongestPoles(starNow(sunStar(s), groupsAt(s, at)));
+export function unspotted(s: Sphere): SunNow {
+  const laws = sunLaws(sunStar(s));
+  return { laws, pairs: [], poles: [], m: [0, 0, 0], t0: laws.teff };
 }

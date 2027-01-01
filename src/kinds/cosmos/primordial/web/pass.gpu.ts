@@ -6,6 +6,7 @@ import { BLOCK, POINTS, SIDE, blocksInView } from '../view-blocks';
 import type { WebView } from './view';
 import type { Jobs } from '../../../../engine/run/jobs/queue';
 import wgsl from './pass.wgsl?raw';
+import numbersWgsl from '../../../../core/math/numbers.wgsl?raw';
 import srgbWgsl from '../../../../engine/render/shaders/srgb.wgsl?raw';
 import { resolveWgslModule } from '../../../../engine/render/gpu/wgsl-modules';
 import darkWgsl from './dark.wgsl?raw';
@@ -28,7 +29,7 @@ export class EarlyWeb {
   missing = 0; pending = false;
 
   constructor(private readonly device: GPUDevice) {
-    this.module = device.createShaderModule({ label: 'early web', code: resolveWgslModule('kinds/cosmos/primordial/web/pass.wgsl', { 'kinds/cosmos/primordial/web/pass.wgsl': wgsl, 'engine/render/shaders/srgb.wgsl': srgbWgsl }) });
+    this.module = device.createShaderModule({ label: 'early web', code: resolveWgslModule('kinds/cosmos/primordial/web/pass.wgsl', { 'kinds/cosmos/primordial/web/pass.wgsl': wgsl, 'engine/render/shaders/srgb.wgsl': srgbWgsl, 'core/math/numbers.wgsl': numbersWgsl }) });
     const pipe = (entryPoint: string) => device.createComputePipeline({ label: `early web ${entryPoint}`, layout: 'auto', compute: { module: this.module, entryPoint } });
     this.pipes = { move: pipe('cs_move'), lay: pipe('cs_lay') };
     const buffer = (label: string, size: number, usage: number) => device.createBuffer({ label: `early web: ${label}`, size, usage });
@@ -36,7 +37,7 @@ export class EarlyWeb {
   }
   private pipe(kind: Mark): GPURenderPipeline {
     let p = this.stars_[kind]; if (p) return p; const flat = kind === 'dark' || kind === 'grain';
-    const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, module = this.device.createShaderModule({ label: `early web ${kind}`, code: flat ? darkWgsl : stampWgsl });
+    const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, module = this.device.createShaderModule({ label: `early web ${kind}`, code: flat ? numbersWgsl + darkWgsl : stampWgsl });
     p = this.device.createRenderPipeline({ label: `early web ${kind}`, layout: 'auto', primitive: { topology: flat ? 'triangle-list' : 'triangle-strip' }, vertex: { module, entryPoint: flat ? 'vs_full' : `vs_${kind}` }, fragment: { module, entryPoint: `fs_${kind}`, targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] } });
     return this.stars_[kind] = p;
   }

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import settlementPlug from '../../../../../src/makers/built/settlements/plug';
-import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { NONE } from '../../../../../src/universe/common';
 import { steps } from '../../../../../src/universe/time/clock';
@@ -14,12 +15,13 @@ it.each([
   { index: 1, args: ['star'], address: star, face: 'civilisations' },
 ])('asks $face at the requested clock date', async ({ index, args, address, face }) => {
   const queries: { face: string; asked: PlaceAsked }[] = [];
-  const take = (async (face: string) => succeeded({
+  const refused = (name: string) => ({
     of: async (asked: PlaceAsked) => {
-      queries.push({ face, asked });
+      queries.push({ face: name, asked });
       return failed({ kind: 'part-not-in-yet', what: 'fixture' });
     },
-  })) as Take;
+  });
+  const take = standIns({ peoples: refused('peoples'), civilisations: refused('civilisations') });
   const command = settlementPlug.verbs[index]!;
   const ask = { args, flags: { at: '-12.5' }, address, moment: 0n, seed: 101, how: NONE, take };
   expect(await command.answer(ask)).toEqual(failed({ kind: 'part-not-in-yet', what: 'fixture' }));

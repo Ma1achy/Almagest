@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { sampleTable } from '../../physics/potential';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/units';
 import type { GalaxyStructureContext } from '../disc-pattern';
@@ -22,11 +23,11 @@ export function evalSpiralKinematics(
 } {
   const t = ctx.potential?.table;
   const rSafe = t ? Math.max(0, r) * ctx.units.kpcPerUnit : Math.max(r, 0.06);
-  const omega = t ? sampleTable(t, 'omega', rSafe) : 1.0 / Math.hypot(rSafe, ctx.rCoreRot);
+  const omega = t ? sampleTable(t, 'omega', rSafe) : 1.0 / det.hypot(rSafe, ctx.rCoreRot);
   const kappa = t ? sampleTable(t, 'kappa', rSafe)
-    : omega * Math.sqrt(4 - 2 * (rSafe * omega) ** 2);
+    : omega * Math.sqrt(4 - 2 * det.whole((rSafe * omega), 2));
   const deltaOmega = omega - ctx.omegaPattern;
-  const sinPitch = ctx.tanPitch / Math.hypot(1.0, ctx.tanPitch);
+  const sinPitch = ctx.tanPitch / det.hypot(1.0, ctx.tanPitch);
   const csEff = t ? 10 : 0.046; // source: Cold ISM sound speed in km/s, normalized to v_flat = 1 in G0.
   const machPerp = (rSafe * Math.abs(deltaOmega) * sinPitch) / csEff;
   const shockGate = (machPerp * machPerp) / (1.0 + machPerp * machPerp);

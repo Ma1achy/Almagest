@@ -125,13 +125,24 @@ export function curve(k: Six, T: number, t: number): [value: number, speed: numb
   const p = 10 * d - 4 * e + f / 2, q = -15 * d + 7 * e - f, r = 6 * d - 3 * e + f / 2;
   return [a + t * (b + t * c / 2) + x * x * x * (p + x * (q + x * r)), b + c * t + x * x * (3 * p + x * (4 * q + 5 * r * x)) / T, c + x * (6 * p + x * (12 * q + 20 * r * x)) / (T * T)];
 }
+// source: OURS, a piece over the ground counts its height from the figure, which rises and falls beneath it
+function figureAlong(p: Ground, T: number, s: number, sys: System): { rise: Metres; climbs: MetresPerS } {
+  if (!sys.get(p.frame).datum) return { rise: 0, climbs: 0 };
+  const side = cross(p.from, p.ahead), at = (x: number) => {
+    const [a] = curve(p.along, T, x), [b] = curve(p.side, T, x), cb = turnCos(b);
+    return sys.riseM(p.frame, add(add(scale(p.from, turnCos(a) * cb), p.ahead, turnSin(a) * cb), side, turnSin(b)));
+  };
+  return { rise: at(s), climbs: (at(s + 0.5) - at(s - 0.5)) };
+}
 mover<Ground>('ground', (p, t, sys, since, elapsed) => {
   const T = p.t1 - p.t0, s = clamp(since(p.t0), 0, T), [a, a1] = curve(p.along, T, s), [b, b1] = curve(p.side, T, s), [h, h1] = curve(p.up, T, s);
   const g = sys.ground(p.frame, elapsed ?? t), turned = (v: Vector3): Vector3 => add(add(scale(g.x, v[0]), g.y, v[1]), g.z, v[2]);
+  const { rise, climbs } = figureAlong(p, T, s, sys), high = h + rise;
   const X = turned(p.from), Y = turned(p.ahead), Z = cross(X, Y), ca = turnCos(a), sa = turnSin(a), cb = turnCos(b), sb = turnSin(b);
   const out = add(scale(add(scale(X, ca), Y, sa), cb), Z, sb), on = add(scale(X, -sa), Y, ca), over = add(scale(add(scale(X, ca), Y, sa), -sb), Z, cb);
-  const v = add(add(scale(out, h1), on, h * cb * a1), over, h * b1);
-  return { r: scale(out, h), v: add(v, cross(g.w, scale(out, h))) };
+  const v = add(add(scale(out, h1 + climbs), on, high * cb * a1), over, high * b1);
+  const middle = sys.middle(p.frame, g), r = middle ? add(scale(out, high), middle) : scale(out, high);
+  return { r, v: add(v, cross(g.w, r)) };
 });
 
 interface Flown<P extends Piece = Piece> { readonly pieces: readonly P[] }

@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/math/vec';
 
 export interface StellarView {
@@ -16,7 +17,7 @@ export interface StellarView {
 export function stellarFrustum(sight: StellarView, past = 0) {
   const { rotation: r, origin, shift, focalPx } = sight;
   const halfX = sight.widthPx / 2, halfY = sight.heightPx / 2;
-  const more = (half: number) => past ? focalPx * Math.tan(Math.min(1.5, Math.atan(half / focalPx) + past)) - half : 0;
+  const more = (half: number) => past ? focalPx * det.tan(Math.min(1.5, det.atan(half / focalPx) + past)) - half : 0;
   const moreX = more(halfX), moreY = more(halfY);
   return (x: number, y: number, z: number) => {
     const dx = x - origin[0], dy = y - origin[1], dz = z - origin[2];

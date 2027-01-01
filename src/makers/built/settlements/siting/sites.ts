@@ -1,3 +1,4 @@
+import { pow } from '../../../../core/math/det';
 import type { Quay } from '../town/quay';
 import { settlementPart } from '../address';
 import { childOf } from '../../../../core/random/chain';
@@ -165,7 +166,7 @@ function planOccupiedRegion(
   );
   const rankedCores = [...rankedTowns, ...camps];
   const alpha = snapshot.rankExponent;
-  const rankWeights = rankedTowns.map((_, idx) => Math.pow(idx + 1, -alpha));
+  const rankWeights = rankedTowns.map((_, idx) => pow(idx + 1, -alpha));
   const campTarget = Math.round(desiredPop * campCapacity / Math.max(1, regionalCapacity));
   const settledTarget = desiredPop - campTarget;
   const urbanTarget = Math.round(settledTarget * Math.max(0.15, snapshot.urbanShare));

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import type { AnalyticDiscGas } from '../physics/gas/field';
 import { clump, LEVELS, type SceneDust } from '../physics/gas/birthplace';
 import { solveVertical, verticalAt, type VerticalTable } from '../physics/gas/flow/vertical';
@@ -19,7 +20,7 @@ export function birthplace(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, du
   let table = first.get(gas);
   if (!table) first.set(gas, table = solveVertical(gas.model, gas.tables.profiles));
   const height = verticalAt(table, r).H2.rms, radius = r / gas.kpcPerUnit;
-  const p = clump(dust, seed, id, [radius * Math.cos(phi), radius * Math.sin(phi), evalYoungMidplaneZ(ctx, radius, phi)], pc,
+  const p = clump(dust, seed, id, [radius * det.cos(phi), radius * det.sin(phi), evalYoungMidplaneZ(ctx, radius, phi)], pc,
     LEVELS.map((l, k) => k ? l : { ...l, height: Math.min(l.scatter, height) }));
   births.at.set(key, p);
   return p;

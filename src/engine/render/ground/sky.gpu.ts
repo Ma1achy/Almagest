@@ -1,3 +1,5 @@
+import { retire } from '../gpu/memory/retired.gpu';
+import { textureBytes } from '../gpu/memory/size';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
 import { computePipeline, type Compiled, type PipelineFault } from '../gpu/pipelines.gpu';
@@ -10,10 +12,11 @@ const PIXELS_PER_PASS = 65_536;
 export class GroundSky {
   private pipeline?: Compiled<GPUComputePipeline>;
   private texture?: GPUTexture;
+  private skyBytes = 0;
   private rows?: GPUBuffer;
   constructor(private readonly device: GPUDevice) {}
 
-  get bytes() { return (this.texture ? 8 * this.texture.width * this.texture.height : 0) + (this.rows?.size ?? 0); }
+  get bytes() { return this.skyBytes + (this.rows?.size ?? 0); }
 
   open(wake: () => void): Result<boolean, PipelineFault> {
     if (this.pipeline) return this.pipeline.ok ? succeeded(true) : this.pipeline;
@@ -31,9 +34,12 @@ export class GroundSky {
 
   view(width: number, height: number) {
     if (this.texture?.width !== width || this.texture.height !== height) {
-      this.texture?.destroy();
-      this.texture = this.device.createTexture({ label: 'Ground sky', format: 'rg32uint', size: [width, height],
-        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+      const descriptor: GPUTextureDescriptor = { label: 'Ground sky', format: 'rgba32uint', size: [width, height],
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING };
+      const next = this.device.createTexture(descriptor);
+      retire(this.device, this.texture);
+      this.texture = next;
+      this.skyBytes = textureBytes(descriptor);
     }
     return this.texture.createView();
   }
@@ -60,5 +66,7 @@ export class GroundSky {
   destroy() {
     this.texture?.destroy();
     this.rows?.destroy();
+    this.rows = this.texture = undefined;
+    this.skyBytes = 0;
   }
 }

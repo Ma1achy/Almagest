@@ -5,7 +5,7 @@ import type { WalkingContact } from '../../engine/simulate/solid/face';
 import { viewOf, visitor, type Visitor } from '../../engine/simulate/solid/visitor';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import type { Moment } from '../../universe/time/clock';
-import { EYES } from '../../ui/flight/walk';
+import { EYES } from '../../engine/render/camera/flight/over-ground';
 
 interface WalkingAsk extends PlaceAsked {
   readonly ahead: Vector3;

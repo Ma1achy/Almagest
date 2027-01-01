@@ -32,11 +32,18 @@ export interface Live {
   readonly build?: string;
   measureHeap?(): () => { heapChangeBytes: number; allocatedHeapBytes: number | null; reclaimedHeapBytes: number };
   numbers(): Readonly<Record<string, number>>;
+  layings?(host: string): readonly object[];
   failure(): string;
+  lacks?(): readonly { readonly part: string; readonly says: string }[];
+  holds?(): readonly string[];
+  watchHolds?(starts: boolean): object | undefined;
+  passes?(): boolean;
   refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
+  refused?(): { readonly count: number; readonly said: readonly string[] };
   ms(): number;
   turn(): Promise<void>;
   inquire(question: Inquiry): Promise<PictureReply>;
+  aside?(question: import('../../engine/render/frame/aside').AsideAsk): Promise<Result<unknown, import('../../engine/render/frame/aside').AsideFault>>;
 }
 export interface Visit {
   readonly tools?: VisitTools;
@@ -63,6 +70,8 @@ export interface VerbAsk extends AddressedVerbAsk {
   readonly how: Common;
   readonly bodies?: readonly Body[];
   readonly system?: StarSystem;
+  readonly systemEyeM?: import('../../core/math/vec').Vector3;
+  readonly spherePositions?: ReadonlyMap<string, { readonly position: import('../../core/math/vec').Vector3; readonly radiusM: number }>;
   page?(verb: string): Promise<Result<unknown, VerbFault>>;
   readonly visit?: Visit;
 }
@@ -92,12 +101,14 @@ export interface Change {
   readonly name: string;
   readonly unit: string;
   readonly range?: readonly [number, number];
+  readonly usual?: ChangeValue;
 }
 export type Changes = Readonly<Record<string, Change>>;
 export interface JobPlug {
   readonly fallback?: boolean;
   readonly topics?: readonly string[];
   readonly eager?: readonly string[];
+  readonly first?: string;
   open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;
 }

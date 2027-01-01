@@ -91,17 +91,20 @@ it('replays the same web, star, descent, departure, return and five minutes at r
       jobs.shown();
       await new Promise<void>(resolve => setImmediate(resolve));
       expect(ground.faults).toEqual([]);
-      return cells.map(cell => cell.ground.page(cell.patch)?.rows);
+      // source: OURS, a page keeps its place in the list as long as it is shown, so after a return the same pages may stand in another order
+      return new Map(cells.map(cell => [JSON.stringify(cell.patch.name), cell.ground.page(cell.patch)?.rows]));
     };
     const landingM = place.view.kind === 'ground' ? place.view.altitudeM : NaN;
     for (const up of [radiusM, radiusM / 10, radiusM / 100, radiusM / 1000])
       for (let i = 0; i < 6; i++) await look(up, landingM);
-    for (let i = 0; i < 40; i++) await look(landingM);
+    for (let i = 0; i < 40 || i < 4000 && (ground.passing || ground.late > 0); i++) await look(landingM);
     const first = await look(landingM);
-    expect(first.length).toBeGreaterThan(6);
+    expect(first.size).toBeGreaterThan(6);
     expect(ground.late).toBe(0);
     const made = jobs.count.made;
     await look();
+    await look(landingM);
+    for (let i = 0; i < 4000 && ground.passing; i++) await look(landingM);
     expect(await look(landingM)).toEqual(first);
     const again = jobs.count.made - made;
     jobs.stamp(300000 + tick * 50);

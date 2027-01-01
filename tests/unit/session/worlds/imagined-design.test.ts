@@ -35,7 +35,7 @@ it.each(['shallows', 'purple', 'vents'] as const)('opens the sea of %s with its 
   expect(read.value.column.optics.pigmentScatteringPerM).toBeCloseTo(0.3 * chl ** 0.62, 5);
   const ground = await designedFace('ground', absent, take).of(asked) as Answer<Ground>;
   if (!ground.ok) return broken(JSON.stringify(ground.error));
-  const bed = ground.value.heightAt!({ direction: unit(seen), cellM: 0.5 });
+  const bed = ground.value.reliefAt!({ direction: unit(seen), cellM: 0.5 });
   if (!bed.ok) return broken(JSON.stringify(bed.error));
   expect(Math.abs(bed.value - read.value.bedHeightM)).toBeLessThan(0.5);
 });
@@ -47,7 +47,7 @@ it('opens the reef garden at the camera of its old picture, with its colonies ab
   expect(len(seen) - world.radiusM).toBeCloseTo(want.eye[2], 1);
   const ground = await designedFace('ground', absent, take).of(asked) as Answer<Ground>;
   if (!ground.ok) return broken(JSON.stringify(ground.error));
-  const bed = ground.value.heightAt!({ direction: unit(seen), cellM: 0.5 });
+  const bed = ground.value.reliefAt!({ direction: unit(seen), cellM: 0.5 });
   expect(bed.ok && bed.value).toBeLessThan(want.eye[2] - 0.6);
   const { meshes, copies } = reefPlaceScene('garden-2m');
   expect(meshes.length).toBeGreaterThan(20);

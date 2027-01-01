@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import { avogadroPerMol } from '../../constants';
 import {
   C, EV, H, KB, MEC2, MEC2_EV, QE, SIGMA_T, assertInDomain, evOfNu, integrateLog,
@@ -7,7 +8,7 @@ import type { PhotonField } from './opacity';
 
 const GEV = 1e9 * EV;
 const MP_GEV = 0.93827209, MPI_GEV = 0.1349768;
-const beta2 = (t: number, m: number) => t * (t + 2 * m) / (t + m) ** 2;
+const beta2 = (t: number, m: number) => t * (t + 2 * m) / det.whole((t + m), 2);
 
 /**
  * Local interstellar protons, m^-2 s^-1 sr^-1 GeV^-1 at kinetic energy t
@@ -15,8 +16,8 @@ const beta2 = (t: number, m: number) => t * (t + 2 * m) / (t + m) ** 2;
  * Voyager 1 and PAMELA over 4 MeV - 100 GeV.
  */
 export function protonLIS(t: number) {
-  const q = 0.7 ** 0.98;
-  return 2620 / beta2(t, MP_GEV) * t ** 1.1 * ((t ** 0.98 + q) / (1 + q)) ** -4 + 30 * t * t * ((t + 8) / 9) ** -12;
+  const q = det.pow(0.7, 0.98);
+  return 2620 / beta2(t, MP_GEV) * det.pow(t, 1.1) * det.whole(((det.pow(t, 0.98) + q) / (1 + q)), -4) + 30 * t * t * det.whole(((t + 8) / 9), -12);
 }
 
 /** Gaisser 2012 (arXiv:1111.6675) Table 1, Galactic populations 1 and 2: [Z, A, a1, gamma1, a2]; cutoffs 4 and 30 PV, gamma2 = 1.4. */
@@ -25,7 +26,7 @@ export function nucleonFlux(e: number) {
   let s = 0;
   for (const [z, a, a1, g1, a2] of NUCLEI) {
     const E = a * e;
-    s += a * (a1 * E ** -g1 * Math.exp(-E / (z * 4e6)) + a2 * E ** -1.4 * Math.exp(-E / (z * 3e7)));
+    s += a * (a1 * det.pow(E, -g1) * det.exp(-E / (z * 4e6)) + a2 * det.pow(E, -1.4) * det.exp(-E / (z * 3e7)));
   }
   return s / e;
 }
@@ -37,8 +38,8 @@ export function effectiveProtonFlux(t: number) {
   const lo = NUCLEAR * protonLIS(t);
   if (t < 50) return lo;
   const hi = PER_NUCLEON * nucleonFlux(t + MP_GEV);
-  const w = Math.min(1, Math.log(t / 50) / Math.log(10));
-  return Math.exp((1 - w) * Math.log(lo) + w * Math.log(Math.max(hi, 1e-300)));
+  const w = Math.min(1, det.log(t / 50) / det.log(10));
+  return det.exp((1 - w) * det.log(lo) + w * det.log(Math.max(hi, 1e-300)));
 }
 
 /**
@@ -52,11 +53,11 @@ export function effectiveProtonFlux(t: number) {
 export function electronLIS(t: number): number {
   const me = MEC2_EV / 1e9;
   if (t <= 100) {
-    const b = beta2(t, me), q = 0.2 ** 1.1;
-    return 255 / b / t * ((t + 0.63) / 1.63) ** -2.43 + 6.4 * t * t * ((t + 15) / 16) ** -26 +
-      25 / b * t ** 0.1 * ((t ** 1.1 + q) / (1 + q)) ** -3.31 + 23 * Math.sqrt(t) * ((t + 2.2) / 3.2) ** -9.5;
+    const b = beta2(t, me), q = det.pow(0.2, 1.1);
+    return 255 / b / t * det.pow(((t + 0.63) / 1.63), -2.43) + 6.4 * t * t * det.whole(((t + 15) / 16), -26) +
+      25 / b * det.pow(t, 0.1) * det.pow(((det.pow(t, 1.1) + q) / (1 + q)), -3.31) + 23 * Math.sqrt(t) * det.pow(((t + 2.2) / 3.2), -9.5);
   }
-  const s = (e: number) => e ** -3.1 * (1 + (e / 900) ** 8) ** (-0.8 / 8);
+  const s = (e: number) => det.pow(e, -3.1) * det.pow((1 + det.whole((e / 900), 8)), (-0.8 / 8));
   return electronLIS(100) * s(t) / s(100);
 }
 const density = (flux: number, b: number) => 4 * Math.PI * flux * 1e-4 / (b * C);
@@ -65,53 +66,53 @@ const density = (flux: number, b: number) => 4 * Math.PI * flux * 1e-4 / (b * C)
 export function sigmaPP(e: number) {
   const th = 1.22;
   if (e <= th) return 0;
-  const l = Math.log(e / 1e3);
-  return 1e-27 * (34.3 + 1.88 * l + 0.25 * l * l) * (1 - (th / e) ** 4) ** 2;
+  const l = det.log(e / 1e3);
+  return 1e-27 * (34.3 + 1.88 * l + 0.25 * l * l) * det.whole((1 - det.whole((th / e), 4)), 2);
 }
 /** Photon spectrum per collision, x = E_gamma / E_p (Kelner et al. 2006 Eq. 58, a fit to SIBYLL that counts eta mesons; E_p above 0.1 TeV). */
 export function kelnerGamma(x: number, eTeV: number) {
   if (x >= 1) return 0;
-  const l = Math.log(eTeV);
+  const l = det.log(eTeV);
   const B = 1.30 + 0.14 * l + 0.011 * l * l, b = 1 / (1.79 + 0.11 * l + 0.008 * l * l), k = 1 / (0.801 + 0.049 * l + 0.014 * l * l);
-  const y = x ** b, D = 1 + k * y * (1 - y);
-  return B * Math.log(x) / x * ((1 - y) / D) ** 4 * (1 / Math.log(x) - 4 * b * y / (1 - y) - 4 * k * b * y * (1 - 2 * y) / D);
+  const y = det.pow(x, b), D = 1 + k * y * (1 - y);
+  return B * det.log(x) / x * det.whole(((1 - y) / D), 4) * (1 / det.log(x) - 4 * b * y / (1 - y) - 4 * k * b * y * (1 - 2 * y) / D);
 }
-const T_TH = 2 * MPI_GEV + MPI_GEV ** 2 / (2 * MP_GEV);
+const T_TH = 2 * MPI_GEV + (MPI_GEV * MPI_GEV) / (2 * MP_GEV);
 /** Inclusive pi0 cross-section, cm^2, at proton kinetic energy t (GeV): Kafexhiu et al. 2014 (PRD 90, 123014; arXiv:1406.7369) Eqs. 1-7, measured data to 2 GeV and Geant 4 above. */
 export function sigmaPi0(t: number) {
   if (t <= T_TH) return 0;
   if (t < 2) {
     const s = 2 * MP_GEV * (t + 2 * MP_GEV), rs = Math.sqrt(s);
-    const eta = Math.sqrt(Math.max(0, (s - MPI_GEV ** 2 - 4 * MP_GEV ** 2) ** 2 - 16 * MPI_GEV ** 2 * MP_GEV ** 2)) / (2 * MPI_GEV * rs);
+    const eta = Math.sqrt(Math.max(0, det.whole((s - (MPI_GEV * MPI_GEV) - 4 * (MP_GEV * MP_GEV)), 2) - 16 * (MPI_GEV * MPI_GEV) * (MP_GEV * MP_GEV))) / (2 * MPI_GEV * rs);
     const M = 1.1883, G = 0.2264, g = Math.sqrt(M * M * (M * M + G * G));
     const K = Math.sqrt(8) * M * G * g / (Math.PI * Math.sqrt(M * M + g));
-    const bw = MP_GEV * K / (((rs - MP_GEV) ** 2 - M * M) ** 2 + M * M * G * G);
-    const one = 7.66e-3 * eta ** 1.95 * (1 + eta + eta ** 5) * bw ** 1.86;
-    return 1e-27 * (one + (t < 0.56 ? 0 : 5.7 / (1 + Math.exp(-9.3 * (t - 1.4)))));
+    const bw = MP_GEV * K / (det.whole((det.whole((rs - MP_GEV), 2) - M * M), 2) + M * M * G * G);
+    const one = 7.66e-3 * det.pow(eta, 1.95) * (1 + eta + det.whole(eta, 5)) * det.pow(bw, 1.86);
+    return 1e-27 * (one + (t < 0.56 ? 0 : 5.7 / (1 + det.exp(-9.3 * (t - 1.4)))));
   }
-  const l = Math.log(t / T_TH);
-  const inel = (30.7 - 0.96 * l + 0.18 * l * l) * (1 - (T_TH / t) ** 1.9) ** 3;
+  const l = det.log(t / T_TH);
+  const inel = (30.7 - 0.96 * l + 0.18 * l * l) * det.whole((1 - det.pow((T_TH / t), 1.9)), 3);
   const q = (t - T_TH) / MP_GEV, x = (t - 3) / MP_GEV;
   const n = t < 5 ? -6e-3 + 0.237 * q - 0.023 * q * q
-    : 0.728 * x ** 0.2503 * (1 + Math.exp(-0.596 * x ** 0.117)) * (1 - Math.exp(-0.491 * x ** 0.25));
+    : 0.728 * det.pow(x, 0.2503) * (1 + det.exp(-0.596 * det.pow(x, 0.117))) * (1 - det.exp(-0.491 * det.pow(x, 0.25)));
   return 1e-27 * inel * n;
 }
 // source: Kafexhiu+2014 Eqs. 8-15, Tables V, VII (cm^2 GeV^-1)
 export function pionGammaCrossSection(t: number, eg: number) {
   if (t <= T_TH) return 0;
   const s = 2 * MP_GEV * (t + 2 * MP_GEV), rs = Math.sqrt(s);
-  const eCm = (s - 4 * MP_GEV ** 2 + MPI_GEV ** 2) / (2 * rs), pCm = Math.sqrt(Math.max(0, eCm * eCm - MPI_GEV ** 2));
+  const eCm = (s - 4 * (MP_GEV * MP_GEV) + (MPI_GEV * MPI_GEV)) / (2 * rs), pCm = Math.sqrt(Math.max(0, eCm * eCm - (MPI_GEV * MPI_GEV)));
   const gCm = (t + 2 * MP_GEV) / rs, ePi = gCm * (eCm + pCm * Math.sqrt(1 - 1 / (gCm * gCm)));
   const gPi = ePi / MPI_GEV, eMax = MPI_GEV / 2 * (gPi + Math.sqrt(gPi * gPi - 1));
-  const Y = eg + MPI_GEV ** 2 / (4 * eg), yMax = eMax + MPI_GEV ** 2 / (4 * eMax), X = (Y - MPI_GEV) / (yMax - MPI_GEV);
+  const Y = eg + (MPI_GEV * MPI_GEV) / (4 * eg), yMax = eMax + (MPI_GEV * MPI_GEV) / (4 * eMax), X = (Y - MPI_GEV) / (yMax - MPI_GEV);
   if (X >= 1) return 0;
   const th = t / MP_GEV, q = (t - 1) / MP_GEV;
-  const mu = t > 1 ? 1.25 * q ** 1.25 * Math.exp(-1.25 * q) : 0;
-  const [a, b, g] = t <= 1 ? [1, 3.29 - 0.2 * th ** -1.5, 0] : t <= 4 ? [1, mu + 2.45, mu + 1.45]
+  const mu = t > 1 ? 1.25 * det.pow(q, 1.25) * det.exp(-1.25 * q) : 0;
+  const [a, b, g] = t <= 1 ? [1, 3.29 - 0.2 * det.pow(th, -1.5), 0] : t <= 4 ? [1, mu + 2.45, mu + 1.45]
     : t <= 20 ? [1, 1.5 * mu + 4.95, mu + 1.5] : t <= 100 ? [0.5, 4.2, 1] : [0.5, 4.9, 1];
   const [b1, b2, b3] = t < 5 ? [9.53, 0.52, 0.054] : [9.13, 0.35, 9.7e-3];
-  const amax = sigmaPi0(t) * (t < 1 ? 5.9 / ePi : b1! * th ** -b2! * Math.exp(b3! * Math.log(th) ** 2) / MP_GEV);
-  return amax * (1 - X ** a!) ** b! / (1 + X * yMax / (3 * MPI_GEV)) ** g!;
+  const amax = sigmaPi0(t) * (t < 1 ? 5.9 / ePi : b1! * det.pow(th, -b2!) * det.exp(b3! * det.whole(det.log(th), 2)) / MP_GEV);
+  return amax * det.pow((1 - det.pow(X, a!)), b!) / det.pow((1 + X * yMax / (3 * MPI_GEV)), g!);
 }
 // source: Geant 4 / SIBYLL join (GeV)
 const T_JOIN = 100;
@@ -138,38 +139,38 @@ function comptonKernel(g: number, eps: number, e1: number) {
   if (x >= G / (1 + G)) return 0;
   const q = x / (G * (1 - x));
   if (q <= 1 / (4 * g * g) || q > 1) return 0;
-  return 3 / 4 * SIGMA_T * C / (g * g) / eps * (2 * q * Math.log(q) + (1 + 2 * q) * (1 - q) + 0.5 * (G * q) ** 2 / (1 + G * q) * (1 - q));
+  return 3 / 4 * SIGMA_T * C / (g * g) / eps * (2 * q * det.log(q) + (1 + 2 * q) * (1 - q) + 0.5 * det.whole((G * q), 2) / (1 + G * q) * (1 - q));
 }
 export function inverseComptonEmissivity(nu: number, field: PhotonField, flux = electronLIS) {
   assertInDomain(nu, 'inverse Compton');
   const e1 = H * nu, kT = KB * field.T, me = MEC2_EV / 1e9;
-  const norm = field.u / (7.5657e-15 * field.T ** 4) * 8 * Math.PI / (H * C) ** 3;
-  const gMin = Math.max(1.02, 0.5 * (e1 / MEC2 + Math.sqrt((e1 / MEC2) ** 2 + e1 / (25 * kT))));
+  const norm = field.u / (7.5657e-15 * det.whole(field.T, 4)) * 8 * Math.PI / det.whole((H * C), 3);
+  const gMin = Math.max(1.02, 0.5 * (e1 / MEC2 + Math.sqrt(det.whole((e1 / MEC2), 2) + e1 / (25 * kT))));
   if (gMin * me > 1e8) return 0;
   return H * e1 * integrateLog((g) => {
     const t = (g - 1) * me, n = density(flux(t), Math.sqrt(1 - 1 / (g * g))) * me;
-    return n * integrateLog((eps) => norm * eps * eps / Math.expm1(eps / kT) * comptonKernel(g, eps, e1), 1e-3 * kT, 25 * kT, 60);
+    return n * integrateLog((eps) => norm * eps * eps / det.expm1(eps / kT) * comptonKernel(g, eps, e1), 1e-3 * kT, 25 * kT, 60);
   }, gMin, Math.min(gMin * 1e5, 1e11), 160);
 }
 
 /** Synchrotron F averaged over isotropic pitch angles, x = nu / nu_c with nu_c = 3 e B gamma^2 / (4 pi m c): Aharonian, Kelner & Prosekin 2010 (arXiv:1006.1045) Eq. D7, to 0.2 %. */
 export function synchrotronG(x: number) {
   if (x > 600) return 0;
-  const c = Math.cbrt(x), c2 = c * c, c4 = c2 * c2;
-  return 1.808 * c / Math.sqrt(1 + 3.4 * c2) * (1 + 2.21 * c2 + 0.347 * c4) / (1 + 1.353 * c2 + 0.217 * c4) * Math.exp(-x);
+  const c = det.cbrt(x), c2 = c * c, c4 = c2 * c2;
+  return 1.808 * c / Math.sqrt(1 + 3.4 * c2) * (1 + 2.21 * c2 + 0.347 * c4) / (1 + 1.353 * c2 + 0.217 * c4) * det.exp(-x);
 }
 // source: Razin suppression below about 20 nₑ/B Hz for B in gauss and nₑ in cm⁻³.
 export function synchrotronEmissivity(nu: number, b: number, ne = 0, flux = electronLIS) {
   assertInDomain(nu, 'synchrotron');
-  const r = (plasmaFrequency(ne) / nu) ** 2;
+  const r = det.whole((plasmaFrequency(ne) / nu), 2);
   if (r >= 1) return 0;
   const me = MEC2_EV / 1e9, nuB = 3 * QE * b / (4 * Math.PI * MEC2) * C;
-  const gRef = Math.sqrt(nu / nuB), norm = Math.sqrt(3) * QE ** 3 * b / MEC2;
+  const gRef = Math.sqrt(nu / nuB), norm = Math.sqrt(3) * det.whole(QE, 3) * b / MEC2;
   return norm * integrateLog((g) => {
     if (g < 1.0005) return 0;
     const f = 1 + g * g * r;
     return density(flux((g - 1) * me), Math.sqrt(1 - 1 / (g * g))) * me *
-      synchrotronG(nu / (nuB * g * g) * f ** 1.5) / Math.sqrt(f);
+      synchrotronG(nu / (nuB * g * g) * det.pow(f, 1.5)) / Math.sqrt(f);
   }, Math.max(1.001, gRef / 30), Math.max(gRef * 1e3, 1e3), 300);
 }
 

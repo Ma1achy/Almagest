@@ -1,3 +1,4 @@
+import { drawsNothing as nothingDrawn } from '../../../engine/render/gpu/processor';
 import { kinds, type Draw } from '../../../engine/render/debug-picture/draws';
 import { flat as code } from '../../../engine/render/debug-picture/code';
 import type { BareSession } from '../../../session/index';
@@ -9,10 +10,11 @@ import { until } from '../../flight/moves.dev';
 import { colourOf, withPixels, replayFrame } from '../../picture/replay.gpu';
 import { base64Of, pngOf } from '../../picture/png.dev';
 import { usage } from '../../verbs.mjs';
-import { readRows, depthGrey } from './values.dev';
+import { readRows, depthGrey, rowBytesOf } from './values.dev';
 import { poseOf } from '../../flight/moves.dev';
 import { addressOfVisit } from '../../../session/inquiry/visit-address';
 import { selectedView } from '../../../engine/render/views/view-choice.dev';
+import { lateKinds } from '../../../session/inquiry/survey/kinds';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
 
 export interface Pass { name: string; reads: string[]; writes: string[]; rows?: Record<string, [before: number, after: number]>; detail?: unknown; ms?: number; bytes?: number }
@@ -106,7 +108,7 @@ export function rememberHold(s: BareSession, isApart: boolean) {
 
 function lateOf(s: BareSession) {
   const { late } = lateness(s);
-  return late.length ? { count: flatOf(s).numbers.late, what: late.slice(0, 16) } : null;
+  return late.length ? { count: flatOf(s).numbers.late, kinds: lateKinds(late), what: late } : null;
 }
 
 export async function stop(s: BareSession, waits: Waits, withinS = 0, atCapture?: () => void) {
@@ -169,14 +171,18 @@ export function buffer(s: BareSession, action: string, name: string, flags: Reco
   const after = flags.after ?? (h && h.cursor ? h.passes[h.cursor]!.name : undefined);
   const written = after === undefined ? null : writtenAt(h ?? usage('Hold a frame with stop before --after'), after);
   const count = written?.get(b.name) ?? (written && b.name === 'Flat view' && h!.passes.findIndex(p => p.name === after) < h!.passes.findIndex(p => p.name === 'view') ? 0 : b.count);
-  const [first, end] = flags.rows ? flags.rows.split(':').map(Number) as [number, number] : [0, Math.min(count, 64)];
-  if (end * b.stride > b.words.length) usage('Choose --rows within 0:' + Math.floor(b.words.length / b.stride));
-  return { name: b.name, type: b.type, after, count, first, omitted: Math.max(0, count - (end - first)),
-    rows: readRows(b.words, b.type, b.stride, first, end, count, spaces) };
+  const decodeType = flags.as || b.type;
+  const rowBytes = flags.as ? rowBytesOf(flags.as) : b.rowBytes;
+  const totalRows = flags.as ? Math.floor((count * b.rowBytes) / rowBytes) : count;
+  const maxRows = Math.floor(b.words.byteLength / rowBytes);
+  const [first, end] = flags.rows ? flags.rows.split(':').map(Number) as [number, number] : [0, Math.min(totalRows, 64)];
+  if (end > maxRows) usage('Choose --rows within 0:' + maxRows);
+  return { name: b.name, type: b.type, ...flags.as && { as: decodeType }, after, count: totalRows, first, omitted: Math.max(0, totalRows - (end - first)),
+    rows: readRows(b.words, b.type, b.stride, first, end, count, spaces, flags.as) };
 }
 
 const TWIN = 'The twin draws nothing, so there is no picture. Open with on soft or chip';
-const drawsNothing = (s: BareSession) => s.gpu.adapter?.info.vendor === 'twin';
+const drawsNothing = (s: BareSession) => nothingDrawn(s.gpu.adapter?.info);
 
 async function colourPng(look: ReturnType<typeof replayed>) {
   const read = await colourOf(look);
@@ -196,15 +202,28 @@ export async function texture(s: BareSession, action: string, name: string | und
   const upTo = h.passes.slice(0, at + 1).filter(p => p.name.startsWith('draw ')).length;
   const look = replayed(s, upTo);
   try {
+    if (flags.format !== undefined && flags.format !== 'png' && flags.format !== 'f32') usage('Use --format png or f32');
+    const rawFloat = flags.format === 'f32';
     const drawn = { name, after: h.passes[at]!.name, ...size, draws: look.draws };
-    if (name === 'colour') return { ...drawn, ...await colourPng(look) };
+    if (name === 'colour') {
+      if (!rawFloat) return { ...drawn, ...await colourPng(look) };
+      const read = await colourOf(look);
+      if (!read.ok) usage(read.error.message);
+      const { picture, litPixels } = read.value;
+      const floats = new Float32Array(picture.data.length);
+      for (let i = 0; i < picture.data.length; i++) floats[i] = picture.data[i]! / 255;
+      return { ...drawn, litPixels, format: 'rgba32float', channels: 4, f32: base64Of(new Uint8Array(floats.buffer, floats.byteOffset, floats.byteLength)) };
+    }
     const read = await withPixels(look, look.depth, 'depth-only', (mapped, row) => {
       const raw = mapped.getMappedRange(), values = new Float32Array(size.width * size.height);
       for (let y = 0; y < size.height; y++) values.set(new Float32Array(raw, y * row, size.width), y * size.width);
-      return depthGrey(values);
+      return { values, ...depthGrey(values) };
     });
     if (!read.ok) usage(read.error.message);
-    const { grey, ...numbers } = read.value;
+    const { values, grey, ...numbers } = read.value;
+    if (rawFloat) {
+      return { ...drawn, ...numbers, format: 'r32float', channels: 1, f32: base64Of(new Uint8Array(values.buffer, values.byteOffset, values.byteLength)) };
+    }
     const rgba = new Uint8Array(size.width * size.height * 4);
     grey.forEach((v, i) => { rgba.fill(v, i * 4, i * 4 + 3); rgba[i * 4 + 3] = 255; });
     return { ...drawn, ...numbers, scale: 'grey 255 nearest to 64 farthest by the logarithm of distance, black nothing', png: base64Of(await pngOf(rgba, size.width, size.height)) };

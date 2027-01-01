@@ -1,4 +1,5 @@
 // source: cloud/dinosaurs 9aba078c8 dinosaurs/clock.ts
+import * as det from '../../../../core/math/det';
 type MillionYearsAgo = number;
 type Celsius = number;
 type Ppm = number;
@@ -48,7 +49,7 @@ export interface World {
 }
 export function stage(w: World): number | null { if (!w.imaginedLife || w.g < 4 || w.g > 16 || w.T < 3 || w.T > 38 || w.water < 0.2 || w.water > 0.97 || w.oxygen < 12) return null; const start = 3000 + 3000 * u(w.seed, 1), pace = 0.6 + 0.9 * u(w.seed, 2), t = (w.age * 1000 - start) * pace; return t < 0 ? null : 360 - t; }
 // source: ESTIMATE, ~100 Myr mean impact interval
-export const dying = (seed: number, from = 230): number | null => { const wait = -100 * Math.log(1 - u(seed, 3)); return wait < from ? from - wait : null; };
+export const dying = (seed: number, from = 230): number | null => { const wait = -100 * det.log(1 - u(seed, 3)); return wait < from ? from - wait : null; };
 export interface Find {
   kind: string;
   what: 'bone' | 'skeleton' | 'track';
@@ -61,8 +62,8 @@ export interface Find {
   speed?: MetresPerSecond;
 }
 // source: ESTIMATE, ~1 scrap/400 m^2, 1 skeleton/40000 m^2 (side in m)
-export function finds(seed: number, laid: number, where: string, now: number, side: number): Find[] { if (laid <= now + 0.01) return []; const l = alive(laid, where).filter(k => k.kg), out: Find[] = []; if (!l.length) return out; const w = l.map(k => k.kg! ** 0.25), sum = w.reduce((a, b) => a + b, 0), pick = (r: number): Kind => { let x = r * sum; for (let i = 0; i < l.length; i++) if ((x -= w[i]!) <= 0) return l[i]!; return l[l.length - 1]!; }, count = (rate: number, k: number): number => { const m = rate * side * side; return Math.floor(m) + (u(seed, k) < m % 1 ? 1 : 0); };
+export function finds(seed: number, laid: number, where: string, now: number, side: number): Find[] { if (laid <= now + 0.01) return []; const l = alive(laid, where).filter(k => k.kg), out: Find[] = []; if (!l.length) return out; const w = l.map(k => det.pow(k.kg!, 0.25)), sum = w.reduce((a, b) => a + b, 0), pick = (r: number): Kind => { let x = r * sum; for (let i = 0; i < l.length; i++) if ((x -= w[i]!) <= 0) return l[i]!; return l[l.length - 1]!; }, count = (rate: number, k: number): number => { const m = rate * side * side; return Math.floor(m) + (u(seed, k) < m % 1 ? 1 : 0); };
   for (const [what, rate, s] of [['bone', 1 / 400, 10], ['skeleton', 1 / 40000, 20], ['track', 1 / 6000, 30]] as const) for (let i = 0, n = count(rate, s); i < n; i++) { const r = (j: number) => u(seed * 31 + s * 1009 + i * 97, j), k = pick(r(1)), f: Find = { kind: k.id, what, x: side * r(2), y: side * r(3), yaw: 360 * r(4), whole: what === 'bone' ? 0.02 + 0.1 * r(5) : 0.3 + 0.6 * r(5) }; if (what === 'track') { if (!k.foot || !k.hip) continue; const fr = 0.08 + 0.22 * r(6), v = Math.sqrt(fr * 9.81 * k.hip), step = trail(v, k.hip) / 2; f.foot = k.foot; f.speed = v; f.prints = Array.from({ length: 4 + Math.floor(10 * r(7)) }, (_, j) => [j * step * (1 + 0.04 * (u(seed + j, 8) - 0.5)), (j % 2 ? 1 : -1) * k.foot! * 0.55]); } out.push(f); } return out; }
 // source: Alexander (1976), S29 (v in m/s, h in m)
-export const trail = (v: number, h: number): number => (v / 0.25 / Math.sqrt(9.81) * h ** 1.17) ** (1 / 1.67);
-export const speed = (stride: number, h: number): number => 0.25 * Math.sqrt(9.81) * stride ** 1.67 * h ** -1.17;
+export const trail = (v: number, h: number): number => det.pow((v / 0.25 / Math.sqrt(9.81) * det.pow(h, 1.17)), (1 / 1.67));
+export const speed = (stride: number, h: number): number => 0.25 * Math.sqrt(9.81) * det.pow(stride, 1.67) * det.pow(h, -1.17);

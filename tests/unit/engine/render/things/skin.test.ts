@@ -3,7 +3,7 @@ import { scenes } from '../../../../../src/kinds/life/animal/scenes';
 import { animal } from '../../../../../src/kinds/life/animal/world';
 import { errorsOf, factsOf, levelsOf } from '../../../../../src/engine/render/things/levels';
 import * as skin from '../../../../../src/engine/simulate/life/fauna/skin';
-import { appearance, measuredM } from '../../../../../src/engine/simulate/surface/measure';
+import { appearanceAcross, measuredM } from '../../../../../src/engine/simulate/surface/measure';
 import { facesOf } from '../../../../../src/engine/simulate/solid/geometry/bodies';
 import type { Made } from '../../../../../src/makers/shared/records/things';
 import { CORNER } from '../../../../../src/makers/life/fauna/plans/words';
@@ -36,7 +36,7 @@ it('keeps projected cover and each tone within two percent through both reductio
     expect(made.error!.coverage).toBeLessThanOrEqual(.02);
     expect(made.error!.light).toBeLessThanOrEqual(.02);
     for (const channel of [0, 1, 2]) {
-      const difference = appearance(paint(near, channel), paint(mesh, channel), 256);
+      const difference = appearanceAcross(paint(near, channel), paint(mesh, channel), 256);
       expect(difference.light).toBeLessThanOrEqual(.02);
     }
   }

@@ -5,9 +5,10 @@
  * 1.2), so a V < 6.5 selection is complete even for stars whose true
  * extinction exceeds the mean by 0.8 mag.
  */
+import * as det from '../../../../../core/math/det';
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../../../../generated/hipparcos-data.gen';
 import { inReach } from './near-light';
-import { SUN_POSITION } from '../../catalogue/milky-way';
+import { SUN_POSITION, fromTable } from '../../catalogue/milky-way';
 import { attenuationKLambda, visualContinuum } from '../../spectrum/emission/stellar-spectra';
 
 export const CATALOGUE_V = 6.5;
@@ -23,26 +24,26 @@ const M_R_SUN = 4.65;
 export function meanExtinctionV(dKpc: number, sinB: number) {
   const s = Math.max(Math.abs(sinB), 1e-3);
   const x = dKpc * s / EXTINCTION_H;
-  return x > 1e-6 ? EXTINCTION_A0 * EXTINCTION_H / s * -Math.expm1(-x) : EXTINCTION_A0 * dKpc;
+  return x > 1e-6 ? EXTINCTION_A0 * EXTINCTION_H / s * -det.expm1(-x) : EXTINCTION_A0 * dKpc;
 }
 
 // source: Hipparcos V selection in tools/build/tables/hipparcos.py and the distance modulus at 1 kpc.
-const LIMIT_NMGY = 10 ** (.4 * (22.5 - CATALOGUE_V));
-const SUN_POWER_KPC2 = 1e6 * 10 ** (.4 * (CATALOGUE_V - M_R_SUN - 10));
+const LIMIT_NMGY = det.pow10((.4 * (22.5 - CATALOGUE_V)));
+const SUN_POWER_KPC2 = 1e6 * det.pow10((.4 * (CATALOGUE_V - M_R_SUN - 10)));
 
 export function measuredPowerKpc2(visualScale: number, age: number, extinctionMag: number, distanceKpc: number) {
   const observedNmgy = visualScale * visualContinuum(age, CATALOGUE_LOG_Z);
-  return observedNmgy / LIMIT_NMGY * distanceKpc ** 2 * 10 ** (.4 * extinctionMag);
+  return observedNmgy / LIMIT_NMGY * (distanceKpc * distanceKpc) * det.pow10((.4 * extinctionMag));
 }
 
 function requiredPowerKpc2(distanceKpc: number, heightKpc: number) {
   const extinctionMag = meanExtinctionV(distanceKpc, heightKpc / distanceKpc);
-  return distanceKpc ** 2 * 10 ** (.4 * extinctionMag);
+  return (distanceKpc * distanceKpc) * det.pow10((.4 * extinctionMag));
 }
 
 export function ownedByCatalogue(x: number, y: number, z: number, lum1e6LsunR: number, kpcPerUnit: number) {
   const dx = x - SUN_POSITION[0], dy = y - SUN_POSITION[1], dz = z - SUN_POSITION[2];
-  const distanceKpc = Math.max(Math.hypot(dx, dy, dz) * kpcPerUnit, 1e-6);
+  const distanceKpc = Math.max(det.hypot(dx, dy, dz) * kpcPerUnit, 1e-6);
   return lum1e6LsunR * SUN_POWER_KPC2 > requiredPowerKpc2(distanceKpc, dz * kpcPerUnit);
 }
 
@@ -95,17 +96,17 @@ export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
   return Array.from({length: HIPPARCOS_COUNT}, (_, i) => {
     const o = 5 * i;
     // source: tools/build/tables/hipparcos.py
-    const pc = Math.hypot(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!);
-    const av = meanExtinctionV(pc / 1000, decoded![o + 2]! / pc);
-    const v = decoded![o + 3]! + 5 * Math.log10(pc / 10) + .41 * decoded![o + 4]! - .01 + av;
+    const [x, y, z] = fromTable(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!), pc = det.hypot(x, y, z);
+    const av = meanExtinctionV(pc / 1000, z / pc);
+    const v = decoded![o + 3]! + 5 * det.log10(pc / 10) + .41 * decoded![o + 4]! - .01 + av;
     const age = ageForColour(decoded![o + 4]!);
-    const visualScale = 10 ** (.4 * (22.5 - v)) / visualContinuum(age, CATALOGUE_LOG_Z);
+    const visualScale = det.pow10((.4 * (22.5 - v))) / visualContinuum(age, CATALOGUE_LOG_Z);
     return {
       visualScale, av,
-      x: SUN_POSITION[0] + decoded![o]! * unit,
-      y: SUN_POSITION[1] + decoded![o + 1]! * unit,
-      z: SUN_POSITION[2] + decoded![o + 2]! * unit,
-      lum1e6LsunR: 10 ** (-.4 * (decoded![o + 3]! - M_R_SUN)) * 1e-6,
+      x: SUN_POSITION[0] + x * unit,
+      y: SUN_POSITION[1] + y * unit,
+      z: SUN_POSITION[2] + z * unit,
+      lum1e6LsunR: det.pow10((-.4 * (decoded![o + 3]! - M_R_SUN))) * 1e-6,
       age,
       gr: decoded![o + 4]!,
       depth: colourDepth(decoded![o + 4]!),

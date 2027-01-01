@@ -11,7 +11,8 @@ import { sessionFor } from '../frame/session';
 import { BareTravel } from '../../../../../src/session/flight/travel';
 import { scenarioState } from '../../run/config/scenario-state';
 import { HOME } from '../../../../../src/session/universe';
-import { fromFile, readMade, toFile } from '../../../../../src/ui/universe/list';
+import { saveToJson } from '../../../../../src/names/saving/write';
+import { readFile, readMade, saveOfMade } from '../../../../../src/ui/universe/list';
 import { keyOf } from '../../../../../src/universe/catalogue/index';
 import { barren, carried, carriedBy, commonIn, KINDS, lawful, LAWS, LAW_KEYS, sameLaws, specIn, MOST, NONE, setCommon, share, withLife } from '../../../../../src/universe/common';
 import { makeSystem } from '../../../../../src/universe/systems/make';
@@ -66,7 +67,7 @@ describe('the settings belong to the universe', () => {
   });
   it('are kept with a universe that somebody made', () => {
     const u = readMade({ id: 3, name: 'Two', seed: 9, start: 'spiral', imagined: .4, peoples: 5 })!; expect(u).toMatchObject({
-      imagined: .4, peoples: 1 }); expect(fromFile(toFile(u))).toMatchObject({ seed: 9, imagined: .4,
+      imagined: .4, peoples: 1 }); expect(valueOf(readFile(saveToJson(saveOfMade(u)))).made).toMatchObject({ seed: 9, imagined: .4,
         peoples: 1 }); expect(readMade({ name: 'One', seed: 9, start: 'spiral' })).not.toHaveProperty('imagined');
   });
   it('raised in the engine, the system one is in follows, and undone it is what it was', () => {
@@ -133,7 +134,7 @@ describe('causes that are not ours', () => {
       const v = lawful(k, LAWS[k].least + i * LAWS[k].step), how = { [k]: v }, want = commonIn({ imagined: 1, peoples: 1, ...how }), r = { ...base, ...how };
       expect(commonIn(readHash(valueOf(placeHash(r)))!.record)).toEqual(want); expect(commonIn(fromLayers(valueOf(
         layersOf(r)))!.record)).toEqual(want); expect(commonIn(decodeStateFromHash(encodeStateToHash(state(how),
-          true))!.obs)).toEqual(commonIn(how)); expect(commonIn(fromFile(toFile({ id: 1, name: 'a', seed: 9, start: 'spiral', ...how }))!)).toEqual(commonIn(how));
+          true))!.obs)).toEqual(commonIn(how)); expect(commonIn(valueOf(readFile(saveToJson(saveOfMade({ id: 1, name: 'a', seed: 9, start: 'spiral', ...how })))).made)).toEqual(commonIn(how));
       const cut = valueOf(layersOf(r)); delete (cut as { edits?: Uint8Array }).edits; expect(fromLayers(cut)!.missing.includes('common')).toBe(v !== LAWS[k].usual);
     }
     const plain = valueOf(layersOf(base)); expect(plain.edits.every(x => !x)).toBe(true); expect(fromLayers(plain)!.missing).toEqual([]);

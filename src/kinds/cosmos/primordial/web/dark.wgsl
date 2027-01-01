@@ -11,7 +11,7 @@ struct Dark {
 fn chance(a: u32, b: u32, c: u32) -> f32 { var h = (a * 374761393u) ^ (b * 668265263u) ^ (c * 1274126177u); h = (h ^ (h >> 13u)) * 1274126177u; h = (h ^ (h >> 16u)) * 2246822519u; return (f32((h ^ (h >> 13u)) >> 8u) + .5) / 16777216.; }
 // source: cloud/early-universe scenes.py (_deep)
 @fragment fn fs_grain(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let p = vec2u(pos.xy); var n = vec3f(0.); for (var b = 0u; b < 3u; b++) { n[b] = sqrt(-2. * log(chance(p.x, p.y, 2u * b + 1u))) * cos(6.2831853 * chance(p.x, p.y, 2u * b + 2u)); }
+  let p = vec2u(pos.xy); var n = vec3f(0.); for (var b = 0u; b < 3u; b++) { n[b] = normal_radius(chance(p.x, p.y, 2u * b + 1u)) * cos(6.2831853 * chance(p.x, p.y, 2u * b + 2u)); }
   return vec4f(k.fog.rgb * n + k.glow.rgb, 0.);
 }
 @fragment fn fs_dark(@builtin(position) pos: vec4f) -> @location(0) vec4f {

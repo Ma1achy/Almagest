@@ -2,21 +2,22 @@ import type { BareSession } from '../session/index';
 import type { SavedWorldView } from '../session/world-face';
 import type { PageWorld } from '../ui/page/world';
 import { savesOf } from '../ui/saving/door';
-import { FIRST, fromFile, randomSeed, STARTING, toFile, Universes, type Made } from '../ui/universe/list';
+import { compactMadeLast } from '../ui/saving/view';
+import { FIRST, randomSeed, STARTING, Universes, type Made } from '../ui/universe/list';
 import { failed, succeeded, type Result } from '../core/result';
 import { heard, noteFault } from '../core/workers/spawn';
 import { validMoment } from '../universe/time/clock';
 import type { SaveFault } from '../names/saving/fault';
 import { eyeOf, holdEye, readEye, visitEye, type Eye } from './flight/eye';
 import { commonIn, NONE, type Common } from '../universe/common';
-import { startOf, type Start } from '../session/galaxy/start';
+import { startOf, type Start } from '../universe/starts';
 import { howOf, howText } from './settings';
 import { universeOf } from '../core/random/universe';
 
 const DRIFT_DEG_PER_S = 2;
 
 export class BareWorld implements PageWorld {
-  readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed, toFile, fromFile };
+  readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed };
   readonly shelf: Universes;
   entered: number;
   private before: number | null = null;
@@ -29,6 +30,7 @@ export class BareWorld implements PageWorld {
     this.entered = Number(query.get('save')) || 0;
     this.pending = eye;
     session.saveOf = () => this.madeHere()?.id ?? 0;
+    session.saveName = () => this.madeHere()?.name;
   }
   changeShelf() { return this.session.keeping().then(kept => kept.shelf); }
 
@@ -106,7 +108,7 @@ export class BareWorld implements PageWorld {
     const view = this.saved(), made = this.madeHere(), left = this.shelf.leave({ made: made?.id ?? 0, view });
     if (!left.ok) return left;
     if (!made) return succeeded(undefined);
-    made.last = view;
+    made.last = compactMadeLast(view);
     return this.shelf.write();
   }
   enter(id: number): Result<{ reloads: boolean }, SaveFault> {

@@ -1,3 +1,4 @@
+import { dearly } from '../../core/tape/dear';
 import { cohesiveLimitM, hillFraction } from '../../core/physics/orbits/roche';
 import { stuffById } from '../../core/physics/matter/substances/face';
 import { broken, failed, succeeded, type Result } from '../../core/result';
@@ -7,6 +8,7 @@ import * as det from '../../core/math/det';
 import { elapsedGyr } from '../time/now';
 import { balance, life } from '../systems/bodies';
 import { acos } from '../systems/chance';
+import { datedFrom } from '../systems/dated';
 import { makeSystem } from '../systems/make';
 import { eccentricAnomaly, meanTurnFromEccentric } from '../../core/physics/orbits/ellipse';
 import { surfaceAt } from '../systems/air/planet';
@@ -16,7 +18,7 @@ import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { leavings } from '../systems/stars/remnant';
 import { lobe } from '../../core/physics/orbits/roche';
 import { momentFromDeltaGyr, STELLAR_LAW_END_GYR } from './cosmic-time';
-import { chanceLeft, starBodyAtAge, stageEdgesGyr, SUN_WATTS, type StellarPoint } from './stellar-track';
+import { chanceLeft, lifeOfStar, stageEdgesGyr, SUN_WATTS, type StellarPoint } from './stellar-track';
 import { SystemFormation } from './formation';
 
 const YOUNGEST_GYR = .01;
@@ -118,7 +120,13 @@ export class SystemLife {
   }
 
   momentOf(ageGyr: number): Moment { return momentFromDeltaGyr(ageGyr - this.spec.age); }
-  track(star: Body, ageGyr: number): StellarPoint { return starBodyAtAge(star, this.spec.age, this.spec.metals, ageGyr); }
+  private readonly lives = new Map<Body, { at: (ageGyr: number) => StellarPoint; radiiM: Map<number, number> }>();
+  private lifeOf(star: Body) {
+    let life = this.lives.get(star);
+    if (!life) this.lives.set(star, life = { at: lifeOfStar(star, this.spec.age, this.spec.metals), radiiM: new Map() });
+    return life;
+  }
+  track(star: Body, ageGyr: number): StellarPoint { return this.lifeOf(star).at(ageGyr); }
 
   trackAt(star: Body, moment: Moment): StellarPoint {
     const ageGyr = this.spec.age + elapsedGyr(moment), { deathGyr } = this.track(star, this.spec.age).dates, over = deathGyr <= STELLAR_LAW_END_GYR && moment >= this.momentOf(deathGyr);
@@ -161,7 +169,9 @@ export class SystemLife {
 
   private swells(star: Body, roomM: (ageGyr: number) => number): number | null {
     if (star.gone) return null;
-    const over = (gyr: number) => this.track(star, gyr).radiusSuns * SUN_M >= roomM(gyr), edges = stageEdgesGyr(this.track(star, this.spec.age));
+    // source: OURS, every world of a star asks at the same ages whether it reaches it
+    const { at, radiiM } = this.lifeOf(star), radiusM = (gyr: number) => { let r = radiiM.get(gyr); if (r === undefined) radiiM.set(gyr, r = at(gyr).radiusSuns * SUN_M); return r; };
+    const over = (gyr: number) => radiusM(gyr) >= roomM(gyr), edges = stageEdgesGyr(this.track(star, this.spec.age));
     let last = this.spec.age;
     if (over(last)) return null;
     for (let k = 1; k < edges.length - 1; k++) for (let i = 0; i <= SAMPLES; i++) {
@@ -216,17 +226,17 @@ export class SystemLife {
       if (ageGyr >= this.knownToGyr && this.knownToGyr < STELLAR_LAW_END_GYR) return failed({ kind: 'not-in-yet', what: this.whyNot.after });
       if (ageGyr >= 0 && ageGyr < this.knownFromGyr) return failed({ kind: 'not-in-yet', what: this.whyNot.before });
     }
-    const young = moment === 0n || this.knownFromGyr > 0
+    const young = this.knownFromGyr > 0
       ? succeeded(null) : this.formation.at(moment, ageGyr, this.changes[0]?.ageGyr ?? Infinity);
     if (!young.ok) return young;
     const formation = young.value;
     const early = formation ? { formation } : {};
     if (ageGyr < 0) return succeeded({ ageGyr, moment, system: formation?.system ?? { ...s, bodies: [], pairs: [], belts: [] }, tracks: new Map(), water: { innerAu: 0, outerAu: 0 }, gone: new Map(), ...early });
     const tracks = new Map(stars(s).map(b => [b.id, this.trackAt(b, moment)])), gone = new Map([...this.ends].filter(([, c]) => c.moment <= moment));
-    const system = moment === 0n ? s : formation?.system ?? this.moved(moment, ageGyr, tracks, gone), suns = stars(system).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
+    const system = formation?.system ?? (moment === 0n ? s : this.moved(moment, ageGyr, tracks, gone)), suns = stars(system).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
     // source: BARE warmth between which water stays liquid, systems/planet.ts.
     const edge = (kelvin: number) => det.whole(278.3 / kelvin, 2) * Math.sqrt(suns);
-    return succeeded({ ageGyr, moment, system, tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone, ...early });
+    return succeeded({ ageGyr, moment, system: datedFrom(s, system), tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone, ...early });
   }
 
   private moved(moment: Moment, ageGyr: number, tracks: ReadonlyMap<string, StellarPoint>, gone: ReadonlyMap<string, SystemChange>): StarSystem {
@@ -283,6 +293,6 @@ const MOST_KEPT = 64, kept = new Map<string, SystemLife>();
 export function lifeOfSystem(spec: Spec): SystemLife {
   const key = JSON.stringify(spec);
   let one = kept.get(key);
-  if (!one) { if (kept.size >= MOST_KEPT) kept.clear(); kept.set(key, one = new SystemLife(spec)); }
+  if (!one) { if (kept.size >= MOST_KEPT) kept.clear(); kept.set(key, one = dearly('ages of a system', key, () => new SystemLife(spec))); }
   return one;
 }

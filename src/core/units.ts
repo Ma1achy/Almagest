@@ -8,6 +8,7 @@ export type GravitationalRadii = number;
 export type Hertz = number;
 export type Kelvin = number;
 export type KgPerM3 = number;
+export type Kilograms = number;
 export type Kiloparsecs = number;
 export type LocalHour = number;
 export type MagnitudesPerArcsec2 = number;

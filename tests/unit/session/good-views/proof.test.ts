@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { dot } from '../../../../src/core/math/vec';
 import { atPlace } from '../../../../src/engine/run/fields/addressed';
 import { UniverseChanges } from '../../../../src/names/change/updates';
@@ -52,65 +52,68 @@ async function discoverFiveSeededWorlds(take: ReturnType<typeof liveTake>): Prom
   return picked;
 }
 
+const offersAt = async (take: ReturnType<typeof liveTake>, address: PlaceKey) =>
+  valueOf(await valueOf(await atPlace(take, 'good-views', { address, moment: MOMENT })).offers({ most: 10 }));
+const written = (offers: unknown) => JSON.stringify(offers, (_k, v) => typeof v === 'bigint' ? String(v) : v);
+
 describe('good-views seeded universe five-world proof', () => {
-  it('offers ten distinct scored marks with reason and hour on each of five real seeded worlds deterministically', async () => {
-    const take = liveTake();
-    const worlds = await discoverFiveSeededWorlds(take);
+  const take = liveTake(), offered = new Map<PlaceKey, ReturnType<typeof offersAt>>();
+  const again = liveTake();
+  let worlds: readonly ProofWorld[] = [];
+  const firstOffers = (address: PlaceKey) => {
+    if (!offered.has(address)) offered.set(address, offersAt(take, address));
+    return offered.get(address)!;
+  };
+  beforeAll(async () => { worlds = await discoverFiveSeededWorlds(take); }, 180_000);
+
+  it('finds five worlds of two makes or more', () => {
     expect(worlds).toHaveLength(5);
     expect(new Set(worlds.map(w => w.make)).size).toBeGreaterThanOrEqual(2);
+  });
 
-    const resultsByWorld = new Map<PlaceKey, string>();
+  it.each([0, 1, 2, 3, 4])('offers ten distinct scored marks with reason and hour on world %i', async index => {
+    const world = worlds[index]!, offers = await firstOffers(world.address);
+    expect(offers, `${world.name} (${world.make}) should produce ten offers`).toHaveLength(10);
 
-    for (const world of worlds) {
-      const opened = valueOf(await atPlace(take, 'good-views', { address: world.address, moment: MOMENT }));
-      const offers = valueOf(await opened.offers({ most: 10 }));
-      expect(offers, `${world.name} (${world.make}) should produce ten offers`).toHaveLength(10);
-
-      const ids = new Set<string>();
-      for (let i = 0; i < offers.length; i++) {
-        const mark = offers[i]!;
-        ids.add(mark.id);
-        const parts = valueOf(placeParts(mark.address));
-        expect(parts.body).toBeDefined();
-        expect(parts.ground).toBeDefined();
-        expect(mark.worldAddress).toBe(world.address);
-        expect(mark.reason.length).toBeGreaterThan(15);
-        expect(mark.hour.dayPart).not.toBe('unknown');
-        expect(mark.hour.solarElevationDeg).not.toBeNull();
-        expect(mark.hour.localSolarHour).not.toBeNull();
-        expect(Number.isFinite(mark.score.total)).toBe(true);
-        expect(mark.score.light).not.toBeNull();
-        expect(mark.lens.focalLengthMm).toBeGreaterThan(0);
-        expect(mark.lens.fovYDeg).toBeGreaterThan(0);
-        expect(mark.causes).toHaveLength(6);
-        if (i > 0) {
-          expect(offers[i - 1]!.score.total).toBeGreaterThanOrEqual(mark.score.total);
-        }
+    const ids = new Set<string>();
+    for (let i = 0; i < offers.length; i++) {
+      const mark = offers[i]!;
+      ids.add(mark.id);
+      const parts = valueOf(placeParts(mark.address));
+      expect(parts.body).toBeDefined();
+      expect(parts.ground).toBeDefined();
+      expect(mark.worldAddress).toBe(world.address);
+      expect(mark.reason.length).toBeGreaterThan(15);
+      expect(mark.hour.dayPart).not.toBe('unknown');
+      expect(mark.hour.solarElevationDeg).not.toBeNull();
+      expect(mark.hour.localSolarHour).not.toBeNull();
+      expect(Number.isFinite(mark.score.total)).toBe(true);
+      expect(mark.score.light).not.toBeNull();
+      expect(mark.lens.focalLengthMm).toBeGreaterThan(0);
+      expect(mark.lens.fovYDeg).toBeGreaterThan(0);
+      expect(mark.causes).toHaveLength(6);
+      if (i > 0) {
+        expect(offers[i - 1]!.score.total).toBeGreaterThanOrEqual(mark.score.total);
       }
-      expect(ids.size).toBe(10);
-
-      let minDot = 1;
-      for (let i = 0; i < offers.length; i++) {
-        for (let j = i + 1; j < offers.length; j++) {
-          minDot = Math.min(minDot, dot(offers[i]!.direction, offers[j]!.direction));
-        }
-      }
-      expect(minDot).toBeLessThan(0.5);
-
-      resultsByWorld.set(
-        world.address,
-        JSON.stringify(offers, (_k, v) => (typeof v === 'bigint' ? String(v) : v)),
-      );
     }
+    expect(ids.size).toBe(10);
 
-    const reversedTake = liveTake();
-    const fifth = worlds[4]!;
+    let minDot = 1;
+    for (let i = 0; i < offers.length; i++) {
+      for (let j = i + 1; j < offers.length; j++) {
+        minDot = Math.min(minDot, dot(offers[i]!.direction, offers[j]!.direction));
+      }
+    }
+    expect(minDot).toBeLessThan(0.5);
+  }, 180_000);
+
+  it.each([4, 0])('offers the same on world %i to another visit that asks in another order', async index => {
+    const { address } = worlds[index]!;
+    expect(written(await offersAt(again, address))).toBe(written(await firstOffers(address)));
+  }, 180_000);
+
+  it('answers the check of the command and the field of the map', async () => {
     const first = worlds[0]!;
-    const fifthAgain = valueOf(await valueOf(await atPlace(reversedTake, 'good-views', { address: fifth.address, moment: MOMENT })).offers({ most: 10 }));
-    const firstAgain = valueOf(await valueOf(await atPlace(reversedTake, 'good-views', { address: first.address, moment: MOMENT })).offers({ most: 10 }));
-    expect(JSON.stringify(fifthAgain, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(resultsByWorld.get(fifth.address));
-    expect(JSON.stringify(firstAgain, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(resultsByWorld.get(first.address));
-
     const verbCheck = await goodViewsVerb({
       args: ['check', first.address],
       flags: { most: '10' },

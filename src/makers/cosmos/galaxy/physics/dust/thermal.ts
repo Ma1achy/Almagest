@@ -8,7 +8,7 @@ const lowestHz = nuOfUm(1e5);
 const highestHz = nuOfUm(.1);
 const opacity = new Map<number, number>();
 const powerPerVisualPc2 = (temperatureK: number) =>
-  (4 * Math.PI * PC ** 2 / (1e6 * solarLuminosityErgS)) * integrateLog(frequencyHz => {
+  (4 * Math.PI * (PC * PC) / (1e6 * solarLuminosityErgS)) * integrateLog(frequencyHz => {
     let absorption = opacity.get(frequencyHz);
     if (absorption === undefined) {
       const grain = dustOptics(frequencyHz);

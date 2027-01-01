@@ -3,7 +3,8 @@ import { Ground, Growth, HERBS } from '../../../../../../src/makers/life/flora/s
 import { livingPlanet } from '../../../../../../src/makers/land/planet-sites/living/of-body';
 import { placed, systemFrame } from '../../../../../../src/session/star-systems/scene';
 import { WORLDS, wet } from '../../../../../../src/makers/land/planet-sites/living/record';
-import { globeOf, keyOf } from '../../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { globeOf } from '../../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../../src/makers/land/planet-sites/living/globe';
 import { level, levelAt } from '../../../../../../src/makers/land/planet-sites/living/globe';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { steps } from '../../../../../../src/universe/time/clock';

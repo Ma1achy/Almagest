@@ -9,6 +9,9 @@
 // #import ../air/glow.wgsl
 // #import ../air/sight.wgsl
 
+// source: OURS, this ray met a cloud that moves with the clock, or one that a flame lights
+var<private> airMoves: bool;
+
 // source: OURS, the light of the air as last asked along this ray, so that the next interval asks again only where it has changed
 struct AirHeld {
   sample: AirLocalSample,
@@ -18,6 +21,8 @@ struct AirHeld {
 }
 const AIR_UNASKED = AirHeld(AirLocalSample(vec4f(0.0), vec4f(0.0)), 1.0, -1.0, -1e9);
 var<private> airHeld: AirHeld;
+// source: OURS, the share of the clouds of this air that has come in over its coarse ones
+var<private> airCloudsShown: f32 = 1.0;
 
 struct AirSegment {
   beginKm: f32,
@@ -110,8 +115,12 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     let up = dot(airUp(p, r), d);
     if (h > topKm && up > 0.0) { break; }
     let foot = (dist + t) * pxRad;
-    let sc = airScaleKm(base, h);
+    // source: OURS, a ray that comes down steps by the thinner of the layer it is in and the one half of that under it, so that it does not pass over the haze near the ground
+    let around = airScaleKm(base, h);
+    let sc = min(around, airScaleKm(base, max(h - 0.5 * around * step(up, 0.0), 0.0)));
     var da = min(0.22 * sc / max(abs(up), 0.02), 0.16 * sqrt(2.0 * r * sc));
+    // source: OURS, the first step is shorter by each pixel's own share, so that the last ones do not end together and draw rings on the ground
+    da *= 1.0 - 0.6 * segment.jitter * step(f32(nStep), 0.5);
     if (hasLevel && airLevelInside(base, q) > 0.0) {
       da = min(da, 2.0 * lvlCell + 0.02 * (dist + t));
     }
@@ -142,11 +151,11 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     }
     if (coarseShare != airHeld.share || t >= airHeld.nextT || t - airHeld.lastT > da || (t + 0.5 * ds > airHeld.nextT && ds > 1.6 * (airHeld.nextT - airHeld.lastT))) {
       let overlap = coarseShare > 0.0 && coarseShare < 1.0;
-      let reach = select(min(max(ds, 0.5 * da), farKm - t), ds, overlap);
+      let reach = select(min(max(ds, 0.5 * da), endKm - t), ds, overlap);
       let c = p + d * (0.5 * reach);
       var shade = 1.0;
       // #place cloud_shadow
-      airHeld = AirHeld(airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare), coarseShare, t + 0.7 * da, t);
+      airHeld = AirHeld(airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare), coarseShare, min(endKm, t + 0.7 * da), t);
     }
     let a = airHeld.sample.radiance;
     let ea = airHeld.sample.ext;

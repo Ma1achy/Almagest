@@ -233,7 +233,7 @@ export function makeInfrastructureLevels(
       const { context, region } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.worldCiv.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.worldCiv.causes);
 
       for (const net of region.nets) {
         const solved = region.solvedByKind[net.kind];
@@ -262,7 +262,7 @@ export function makeInfrastructureLevels(
     },
     size(item, eye) {
       const eyePos = eyeInBodyFrame(eye, item.context.bodyFrame);
-      const tangent = makeBodyTangentFrame(0, item.region.centreDir, item.context.world.worldCiv.causes.radiusM);
+      const tangent = makeBodyTangentFrame(0, item.region.centreDir, item.context.world.worldCiv.causes);
       const pos = localPointToBody3(tangent, item.townInfra.site.centre, item.townInfra.site.elevationM);
       return {
         distanceM: dist3(eyePos, pos),
@@ -278,7 +278,7 @@ export function makeInfrastructureLevels(
       const { context, region, townInfra } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.worldCiv.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.worldCiv.causes);
 
       for (const net of townInfra.nets) {
         const solved = townInfra.solvedByKind[net.kind];
@@ -309,7 +309,7 @@ export function makeInfrastructureLevels(
     },
     size(item, eye) {
       const eyePos = eyeInBodyFrame(eye, item.context.bodyFrame);
-      const tangent = makeBodyTangentFrame(0, item.region.centreDir, item.context.world.worldCiv.causes.radiusM);
+      const tangent = makeBodyTangentFrame(0, item.region.centreDir, item.context.world.worldCiv.causes);
       const mid = item.street.points[Math.floor(item.street.points.length / 2)] ?? item.townInfra.site.centre;
       const midZ = item.street.elevationsM[Math.floor(item.street.elevationsM.length / 2)] ?? item.townInfra.site.elevationM;
       const pos = localPointToBody3(tangent, mid, midZ);
@@ -325,7 +325,7 @@ export function makeInfrastructureLevels(
       const { context, region, townInfra, street } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.worldCiv.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.worldCiv.causes);
       const plotSet = new Set(street.plotIds);
 
       for (const [kindKey, pipeId] of Object.entries(street.pipeIdsByKind)) {

@@ -1,9 +1,10 @@
+import * as det from '../../../../../core/math/det';
 import { broken } from '../../../../../core/result';
 import type { PlaceConditions, PlaceWeb } from '../../../../../makers/life/biospheres';
 import { sat, smooth } from '../../../../../makers/land/terrain/noise';
 import type { CrowdForm, CrowdGroup } from '../form';
 
-export const bell = (x: number, [at, wide]: readonly [number, number]): number => Math.exp(-0.5 * ((x - at) / wide) ** 2);
+export const bell = (x: number, [at, wide]: readonly [number, number]): number => det.exp(-0.5 * det.whole(((x - at) / wide), 2));
 export const rows = (text: string): string[][] => text.split('\n').filter(line => line && !line.startsWith('#') && !line.startsWith('name\t')).map(line => line.split('\t'));
 export const pair = (word: string): [number, number] => {
   const [a, b] = word.split(':').map(Number);

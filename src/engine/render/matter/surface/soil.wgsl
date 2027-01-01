@@ -7,7 +7,6 @@ struct SoilPage {
   first: u32, count: u32, body: u32, frame: u32,
   tile: vec4u,
   halo: array<u32, HALO_SIZE>,
-  // the nine squares about a page, row by row, each with the page as wide as this one or the narrowest that is wider
   ring: array<u32, 12>,
   facets: array<Facet, FACETS>,
   nodes: array<SoilNode, NODES>,
@@ -20,7 +19,7 @@ struct SoilPage {
 }
 @group(0) @binding(8) var<storage, read> pages: array<SoilPage>;
 fn soilRow(body: u32, index: u32) -> u32 {
-  return sunlight[5u * body + 2u + index / 4u][index % 4u];
+  return sunlight[7u * body + 2u + index / 4u][index % 4u];
 }
 fn facetNodes(page: u32, triangle: u32) -> vec3u {
   return (vec3u(pages[page].facets[triangle].corners) >> vec3u(0u, 8u, 16u)) & vec3u(255u);

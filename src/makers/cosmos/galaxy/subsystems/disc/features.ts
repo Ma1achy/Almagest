@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { smoothstep01 } from '../../../../../core/math/smooth';
 import type { ArmBranchVariation, SfComplexHub, GalaxyStructureContext } from '../disc-pattern';
 import { spiralArmAngleAtR } from './arms';
@@ -16,8 +17,8 @@ export function evalArmBranchAngleAtR(
   phaseShiftRad = 0,
 ): number {
   const phiFork = (br.forkPhase ?? spiralArmAngleAtR(ctx, br.parentArmIdx, br.rFork)) + phaseShiftRad;
-  const u = Math.log(Math.max(r / Math.max(br.rFork, 0.15), 1.0));
-  const wig = 0.045 * Math.sin(3.4 * u + br.wigglePhase) * smoothstep01(0.0, 0.22, u);
+  const u = det.log(Math.max(r / Math.max(br.rFork, 0.15), 1.0));
+  const wig = 0.045 * det.sin(3.4 * u + br.wigglePhase) * smoothstep01(0.0, 0.22, u);
   return phiFork + ctx.winding * (u / Math.max(br.tanPitchBranch, 0.12) + wig);
 }
 
@@ -30,7 +31,7 @@ export function evalFlocculentResponse(
 ): { fleece: number; tangentAngle: number } {
   const chi = ctx.winding;
   if (ctx.flocWavelets.length === 0 || r < 0.14 || r > 3.85) {
-    return { fleece: 0, tangentAngle: phi + chi * (Math.PI * 0.5 - Math.atan(ctx.tanPitch)) };
+    return { fleece: 0, tangentAngle: phi + chi * (Math.PI * 0.5 - det.atan(ctx.tanPitch)) };
   }
   let best = 0;
   let bestPitch = ctx.tanPitch;
@@ -39,10 +40,10 @@ export function evalFlocculentResponse(
     if (Math.abs(r - w.r0) > w.sigR * 3.8) continue;
     let dPhi = ((phi - w.phi0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
     if (Math.abs(dPhi) > w.dPhiHalf * 2.6) continue;
-    const rSpine = w.r0 * Math.exp(chi * dPhi * w.tanPitchLocal) + radialEdgeShift;
+    const rSpine = w.r0 * det.exp(chi * dPhi * w.tanPitchLocal) + radialEdgeShift;
     const dr = (r - rSpine) / w.sigR;
     const da = dPhi / w.dPhiHalf;
-    const val = w.amp * Math.exp(-0.5 * (dr * dr + da * da));
+    const val = w.amp * det.exp(-0.5 * (dr * dr + da * da));
     if (val > best) {
       best = val;
       bestPitch = w.tanPitchLocal;
@@ -50,7 +51,7 @@ export function evalFlocculentResponse(
   }
   return {
     fleece: Math.min(best, 1.0),
-    tangentAngle: phi + chi * (Math.PI * 0.5 - Math.atan(bestPitch)),
+    tangentAngle: phi + chi * (Math.PI * 0.5 - det.atan(bestPitch)),
   };
 }
 
@@ -65,7 +66,7 @@ export function evalTngStellarPopulation(
   const p = ctx.params;
   const qRad = p.quenchRadius ?? 0;
   const qAct = smoothstep01(0.0, 0.22, qRad);
-  const rawSig = 1.0 / (1.0 + Math.exp(-(r - qRad) / 0.18));
+  const rawSig = 1.0 / (1.0 + det.exp(-(r - qRad) / 0.18));
   const quenchGate = 1.0 - qAct * (1.0 - rawSig);
 
   const zBase = 0.08 + 0.04 * smoothstep01(0.45, 0.85, p.bulge);
@@ -78,7 +79,7 @@ export function evalTngStellarPopulation(
   const thickFrac = Math.min(zAbs / Math.max(hThick * 1.15, 0.025), 1.0);
   const baseAge = 9.51 - 0.105 * Math.min(r, 3.2) + 0.42 * thickFrac + (jitterU - 0.5) * 0.26;
   const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.2);
-  const sfArm = Math.pow(Math.min(Math.max(armBoost, 0.0), 1.0), 0.72) * Math.pow(knotsCont, 0.65);
+  const sfArm = det.pow(Math.min(Math.max(armBoost, 0.0), 1.0), 0.72) * det.pow(knotsCont, 0.65);
   const activeAge = baseAge - sfArm * (.76 + 0.40 * (1.0 - jitterU));
   const quenchedAge = Math.max(baseAge, 9.86 + 0.22 * (1.0 - quenchGate));
   const logAge = quenchedAge * (1.0 - quenchGate) + activeAge * quenchGate;

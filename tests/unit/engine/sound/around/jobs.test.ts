@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../../../src/core/result';
 import type { Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { WHOLE_UNIVERSE } from '../../../../../src/universe/address/place-key';
 import { steps } from '../../../../../src/universe/time/clock';
 import { address, around, walker } from '../scape';
@@ -16,11 +16,23 @@ const query = soundRequest(universe, address, 0n, walker);
 
 it('opens no local makers on the page and asks only for the combined footprint in the first job', async () => {
   const calls: string[] = [];
-  const faces = { ...around({ windMps: 7, rainMmH: 2 }), changes: succeeded({ records: [] }), planet: succeeded({ airShares: { o2: 0.21 } }) };
-  const take = (async (name: keyof typeof faces) => {
+  const scene = around({ windMps: 7, rainMmH: 2 });
+  const base = standIns({
+    waters: { of: async () => scene.waters },
+    weather: { of: async () => scene.weather },
+    life: { of: async () => scene.life },
+    ground: { of: async () => scene.ground },
+    contact: { of: async () => scene.contact },
+    peoples: { of: async () => scene.peoples },
+    vehicles: { of: async () => scene.vehicles },
+    substances: { of: async () => scene.substances },
+    changes: { records: [] },
+    planet: { airShares: { o2: 0.21 } },
+  });
+  const take: Take = name => {
     calls.push(name);
-    return succeeded({ of: async () => faces[name] });
-  }) as Take;
+    return base(name);
+  };
   const entry = sure(await openSound(take, universe).of({ address: WHOLE_UNIVERSE, moment: 0n }));
   expect(sure(await entry.universe!(address))).toEqual(universe);
   expect(calls).toEqual(['changes']);

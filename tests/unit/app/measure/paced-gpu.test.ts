@@ -150,6 +150,15 @@ describe('capture jobs on a shared graphics chip', () => {
     const { g, open, sent } = page({ cost: () => .1 }), d = await open(), a = {}, frame = async () => { const e = d.createCommandEncoder(); for (let k = 0; k < 2; k++) { for (let i = 0; i < 3; i++) { const p = e.beginComputePass(); p.setPipeline(a); p.dispatchWorkgroups(i); p.end(); } e.copyBufferToBuffer({}, 0, {}, 0, 4); e.copyBufferToBuffer({}, 0, {}, 0, 4); } d.queue.submit([e.finish()]); await g.paced.idle(); };
     await frame(); expect(sent).toHaveLength(10); const from = sent.length; await frame(); expect(sent.slice(from).map(x => x.ops.map(o => o[0]).join())).toEqual(['dispatch,dispatch,dispatch', 'copy', 'copy', 'dispatch,dispatch,dispatch', 'copy', 'copy']);
   });
+  it('sends drawing and computing apart', async () => {
+    const { g, open, sent } = page({ cost: () => .1 }), d = await open(), a = {}, frame = async () => {
+      const e = d.createCommandEncoder(), draw = e.beginRenderPass({ colorAttachments: [] }); draw.draw(3); draw.end();
+      for (let i = 0; i < 2; i++) { const p = e.beginComputePass(); p.setPipeline(a); p.dispatchWorkgroups(i); p.end(); }
+      d.queue.submit([e.finish()]); await g.paced.idle();
+    };
+    await frame(); const from = sent.length; await frame();
+    expect(sent.slice(from).map(x => x.ops.map(o => o[0]).join())).toEqual(['draw', 'dispatch,dispatch']);
+  });
   it('keeps the history of A to B, then C to A, whichever of the two is held up and sent again', async () => {
     for (const held of [1, 2, 3, 4]) {
       // The copies are done for real, on one number a buffer. Two frames; the held-th submission runs beside a compile and takes 700 ms.
@@ -163,6 +172,14 @@ describe('capture jobs on a shared graphics chip', () => {
     let k = 0, making = () => { }; const p = page({ get others() { if (++k === 2) { making(); return 700; } return 0; } }), d: any = await p.open(); making = () => d.createComputePipeline({ compute: { module: d.createShaderModule({ label: 'late' }), entryPoint: 'x' } });
     const e = d.createCommandEncoder(); e.copyBufferToBuffer({}, 0, {}, 0, 4); d.queue.submit([e.finish()]); await p.g.paced.idle();
     expect(p.g.paced.dead).toBe(''); expect(p.sent.map(x => x.ops[0][0])).toEqual(['copy', 'copy']); expect(p.said.filter(x => /^GPU STALL.*sent once more/.test(x))).toHaveLength(1);
+  });
+  it('names the large buffers of a copy that took too long, and which of them it was the first to use', async () => {
+    let slow = false; const { g, open } = page({ get others() { const ms = slow ? 150 : 0; slow = false; return ms; } }), d: any = await open(), MB = 2 ** 20;
+    const large = (label: string, size: number) => Object.assign(d.createBuffer({ label, size }), { label, size }), from = large('Volumes', 128 * MB), to = large('Volumes', 256 * MB);
+    d.queue.writeBuffer(from, 0, new Uint8Array(2 * MB)); const e = d.createCommandEncoder(); e.copyBufferToBuffer(from, 0, to, 0, 8 * MB);
+    await g.paced.idle(); const warm = d.createCommandEncoder(); warm.beginComputePass().end(); d.queue.submit([warm.finish()]); await g.paced.idle();
+    d.queue.submit([e.finish()]); await null; await null; slow = true; await g.paced.idle();
+    expect(g.paced.dead).toContain('cannot be cut took 150 ms'); expect(g.paced.dead).toContain('memory: from Volumes of 128.0 MB to Volumes of 256.0 MB, its first use, 8.0 MB copied');
   });
   it('ends the job when the wall shows more than 15 s, whatever the stamps say', async () => {
     const { g, sent, go } = beside({ compile: 16000 }); await expect(go()).rejects.toThrow('a submission took 16003 ms, limit 15000; 1 pipelines compiled meanwhile: late/x'); expect(sent.length).toBe(5); expect(g.paced.dead).toContain('16003');

@@ -1,6 +1,7 @@
 import { stabilityN2 } from './scorer';
 import { extinctionPerKm } from '../../../../core/physics/light/dust/extinction';
 import { waveLayers } from './wave-ice';
+import { flashesPerKm2H } from './storms/lightning';
 import { flowingSky } from './flow';
 import {
   clamp01,
@@ -13,6 +14,7 @@ import {
   smoothRange,
 } from '../math';
 import {
+  hadleyEdgeRad,
   specificGasConstant,
   WATER_VAPOUR,
   type ClimateMeanSample,
@@ -243,10 +245,12 @@ export function diagnoseSky(
     }
     : { baseM: 0, depthM: 0, cover: 0, halfWidthM: 0, vigour: 0, streetAlignment: 0, torn: 0, kindName: 'Clear' };
 
+  // source: OURS, where the winds of the month run together the moist air rises by itself, by night and over the sea too, and its rain is the sign of it: from a metre a year on, in the patches where the middle of the air is moist; ESTIMATE, the bounds
+  const gathered = smoothRange(0.8, 2.2, climate.precipitationMYr) * smoothRange(0.86, 1, Math.min(col.midMoisture, col.highMoisture));
   const stormTrigger = smoothRange(110, 850, col.lift.capeJKg)
     * smoothRange(3000 * depthScale, 5500 * depthScale, col.lift.equilibriumM - lclM)
-    * smoothRange(0, 1, (12 + 0.25 * liveFlux + 130 * col.coldFrontProximity + 50 * col.tropicalWetness - col.lift.cinJKg) / 40);
-  const stormIntensity = clamp01(stormTrigger * vapourFactor * Math.max(smoothRange(20, 130, liveFlux), col.coldFrontProximity, col.tropicalWetness));
+    * smoothRange(0, 1, (12 + 0.25 * liveFlux + 130 * col.coldFrontProximity + 50 * col.tropicalWetness + 60 * gathered - col.lift.cinJKg) / 40);
+  const stormIntensity = clamp01(stormTrigger * vapourFactor * Math.max(smoothRange(20, 130, liveFlux), col.coldFrontProximity, col.tropicalWetness, gathered));
   let storm: StormCloud = {
     intensity: 0, baseM: 0, topM: 0, coreHalfWidthM: 0, updraughtMS: 0, shear6kmMS: 0,
     rotation: 0, gustFrontMS: 0, shelfCloud: 0, rollCloud: 0, mammatus: 0, wallCloud: 0,
@@ -280,8 +284,9 @@ export function diagnoseSky(
     const qsBase = saturationMixingRatio(world, col.lift.baseTemperatureK, readProfile(col.heightsM, col.pressurePa, lclM));
     const stormRain = Math.min(180, 14 * stormIntensity * Math.log(1 + col.lift.capeJKg / 300) * clampValue((qsBase / 0.012) * (rho0 / 1.2), 0, 6));
     const hailIndex = smoothRange(18, 34, updraughtMS) * smoothRange(5200 * depthScale, 2800 * depthScale, col.lift.freezingLevelM);
-    // source: Price & Rind (1992) fifth-power convective cloud-top lightning scaling; whole-weather kinds.rs
-    const flashRatePerKm2H = 2.0 * stormIntensity * (updraughtMS / 20) ** 2 * anvilShare;
+    // source: OURS, the storms of the tropics are those within the first belt of the air, whose edge wavers by a tenth, and those of a cyclone
+    const tropicalShare = Math.max(col.tropicalWetness, smoothRange(1.1, 0.9, col.absLatDeg * Math.PI / 180 / hadleyEdgeRad(world)));
+    const flashRatePerKm2H = anvilShare * flashesPerKm2H(world, stormIntensity, stormRain, climate.inlandShare, tropicalShare);
     const partialStorm: Omit<StormCloud, 'kindName'> = {
       intensity: stormIntensity,
       baseM: lclM,

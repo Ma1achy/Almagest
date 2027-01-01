@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { smoothstep01 as smooth } from '../../../../../../core/math/smooth';
 import type { Fraction } from '../../../laws/types';
 // source: Orion proplyds, HH 34 and HH 46/47. [R] read, [M] recalled, [A] assumed.
@@ -23,41 +24,41 @@ export function youngAt(kind: number, seed: number, shape: number, x: number, y:
   out[0] = out[1] = out[2] = 0;
   const rho2 = y * y + z * z, rho = Math.sqrt(rho2);
   if (kind === YoungKind.TEARDROP) {
-    const s = x >= 0 ? 1 : Math.max(1 + x / shape, 0) ** 0.75, wide = Math.max(s, 0.02);
+    const s = x >= 0 ? 1 : det.pow(Math.max(1 + x / shape, 0), 0.75), wide = Math.max(s, 0.02);
     const d = x >= 0 ? Math.sqrt(x * x + rho2) - 1 : (rho - wide) * Math.min(1, 0.4 + wide);
-    const lit = x >= 0 ? 0.14 + 0.86 * Math.max(x, 0) / Math.max(Math.sqrt(x * x + rho2), 1e-6) : 0.14 * Math.exp(x / (0.55 * shape));
+    const lit = x >= 0 ? 0.14 + 0.86 * Math.max(x, 0) / Math.max(Math.sqrt(x * x + rho2), 1e-6) : 0.14 * det.exp(x / (0.55 * shape));
     const end = smooth(-1.02 * shape, -0.8 * shape, x);
-    out[0] = lit * end * (d > 0 ? Math.exp(-d / 0.16) : Math.exp(d / 0.1));
-    out[1] = 0.6 * lit * end * Math.exp(-Math.abs(d) / 0.1);
-    const a = 6.2832 * seed, t = Math.cos(1.1 * a), c = Math.sqrt(1 - t * t), nx = c * Math.cos(a), ny = c * Math.sin(a), h = nx * x + ny * y + t * z, q = Math.sqrt(Math.max(x * x + rho2 - h * h, 0));
-    out[2] = 30 * Math.exp(-((q / 0.42) ** 6)) * Math.exp(-((h / (0.03 + 0.12 * q)) ** 2));
+    out[0] = lit * end * (d > 0 ? det.exp(-d / 0.16) : det.exp(d / 0.1));
+    out[1] = 0.6 * lit * end * det.exp(-Math.abs(d) / 0.1);
+    const a = 6.2832 * seed, t = det.cos(1.1 * a), c = Math.sqrt(1 - t * t), nx = c * det.cos(a), ny = c * det.sin(a), h = nx * x + ny * y + t * z, q = Math.sqrt(Math.max(x * x + rho2 - h * h, 0));
+    out[2] = 30 * det.exp(-(det.whole((q / 0.42), 6))) * det.exp(-(det.whole((h / (0.03 + 0.12 * q)), 2)));
     return out;
   }
   if (kind === YoungKind.JET) {
     const back = x < 0, u = Math.abs(x) / (back ? 0.5 + 0.5 * knotNoise(seed, 41) : 1), side = back ? 0.06 + 0.7 * knotNoise(seed, 40) : 1, g = seed + (x >= 0 ? 0 : 0.37);
-    const sway = (0.035 * u * Math.sin(5 * u + 6.28 * seed) + 0.16 * (knotNoise(seed, 42) - 0.5) * u * u) * Math.sign(x), yy = y - sway, r2 = yy * yy + z * z, w = 0.006 + shape * u;
-    const beam = Math.exp(-r2 / (w * w)) * Math.exp(-2.6 * u) * smooth(0.015, 0.05, u) * smooth(0.72, 0.55, u);
+    const sway = (0.035 * u * det.sin(5 * u + 6.28 * seed) + 0.16 * (knotNoise(seed, 42) - 0.5) * u * u) * Math.sign(x), yy = y - sway, r2 = yy * yy + z * z, w = 0.006 + shape * u;
+    const beam = det.exp(-r2 / (w * w)) * det.exp(-2.6 * u) * smooth(0.015, 0.05, u) * smooth(0.72, 0.55, u);
     let e = 0.5 * beam;
     for (let k = 0; k < KNOTS; k++) {
       const n = knotNoise(g, k), at = 0.07 + 0.085 * (k + 0.75 * n), b = u - at + r2 / (1.6 * w), l = b > 0 ? 0.006 : 0.02 + 0.02 * n;
-      e += (0.4 + 1.4 * knotNoise(g, k + 10)) * Math.exp(-((b / l) ** 2)) * Math.exp(-r2 / (2.2 * w * w)) * Math.exp(-1.2 * at);
+      e += (0.4 + 1.4 * knotNoise(g, k + 10)) * det.exp(-(det.whole((b / l), 2))) * det.exp(-r2 / (2.2 * w * w)) * det.exp(-1.2 * at);
     }
     let bow = 0;
     for (let k = 0; k < 2; k++) {
       const nose = k ? 0.98 : 0.66 + 0.08 * knotNoise(g, 20), c = (k ? 0.055 : 0.03) * (0.8 + 0.5 * knotNoise(g, 21 + k)), b = u - (nose - r2 / (2 * c)), th = 0.007 + 0.05 * Math.sqrt(r2);
-      const ragged = 0.55 + 0.45 * Math.sin(3.1 * Math.atan2(z, yy) + 60 * Math.sqrt(r2) + 40 * g);
-      bow += (k ? 0.75 : 0.5) * (b > 0 ? Math.exp(-((b / 0.004) ** 2)) : Math.exp(b / th)) * Math.exp(-r2 / (3.2 * c * c)) * ragged;
+      const ragged = 0.55 + 0.45 * det.sin(3.1 * det.atan2(z, yy) + 60 * Math.sqrt(r2) + 40 * g);
+      bow += (k ? 0.75 : 0.5) * (b > 0 ? det.exp(-(det.whole((b / 0.004), 2))) : det.exp(b / th)) * det.exp(-r2 / (3.2 * c * c)) * ragged;
     }
     out[0] = side * (0.55 * e + bow); out[1] = side * (e + 0.6 * bow);
     return out;
   }
   const l = Math.sqrt(x * x + rho2),
     mu = l > 0 ? x / l : 0,
-    R = 1 + 0.18 * shape * mu + 0.07 * Math.sin(3.1 * y + 2 * z + 9 * seed) + 0.05 * Math.sin(5.3 * z - 4.1 * x + 17 * seed),
+    R = 1 + 0.18 * shape * mu + 0.07 * det.sin(3.1 * y + 2 * z + 9 * seed) + 0.05 * det.sin(5.3 * z - 4.1 * x + 17 * seed),
     d = l - R,
     thick = 0.035 + 0.02 * (1 - mu);
-  const e = (0.12 + 0.88 * smooth(-0.9, 0.7, mu)) * (0.55 + 0.45 * Math.sin(2.7 * x + 3.3 * y - 2.1 * z + 11 * seed)) * (d > 0 ? Math.exp(-d / (0.35 * thick)) : Math.exp(d / thick));
-  out[0] = e; out[1] = 0.25 * e * Math.exp(Math.min(d, 0) / (0.4 * thick));
+  const e = (0.12 + 0.88 * smooth(-0.9, 0.7, mu)) * (0.55 + 0.45 * det.sin(2.7 * x + 3.3 * y - 2.1 * z + 11 * seed)) * (d > 0 ? det.exp(-d / (0.35 * thick)) : det.exp(d / thick));
+  out[0] = e; out[1] = 0.25 * e * det.exp(Math.min(d, 0) / (0.4 * thick));
   return out;
 }
 
@@ -91,14 +92,14 @@ export interface YoungSite { seed: number; key: number; ageMyr: number; massMsun
 export function youngBodies(s: YoungSite): YoungBodies {
   let lane = 0;
   const u = () => random(s.seed, s.key, 6000 + lane++), into = (a: number, b: number) => a + (b - a) * u();
-  const normal = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, u()))) * Math.cos(2 * Math.PI * u());
-  const dir = (): Vector3 => { const z = into(-1, 1), a = 2 * Math.PI * u(), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; };
+  const normal = () => Math.sqrt(-2 * det.log(Math.max(1e-9, u()))) * det.cos(2 * Math.PI * u());
+  const dir = (): Vector3 => { const z = into(-1, 1), a = 2 * Math.PI * u(), r = Math.sqrt(1 - z * z); return [r * det.cos(a), r * det.sin(a), z]; };
   const scale = (d: Vector3, r: number) => d.map(x => x * r) as Vector3, bodies: YoungBody[] = [];
   let caught = 0;
   // source: ESTIMATE, proplyds within ~0.5 pc, ~2 Myr
-  const drops = s.ageMyr < 3 ? Math.min(24, Math.round(s.massMsun / 60 * Math.exp(-s.ageMyr / 1.5) * into(0.5, 1.5))) : 0;
+  const drops = s.ageMyr < 3 ? Math.min(24, Math.round(s.massMsun / 60 * det.exp(-s.ageMyr / 1.5) * into(0.5, 1.5))) : 0;
   for (let k = 0; k < drops; k++) {
-    const d = dir(), r = 0.05 + 0.45 * u() ** 1.5, size = 0.0009 * Math.exp(0.45 * normal()) * (r / 0.15) ** 0.6, part = size * size / (4 * r * r);
+    const d = dir(), r = 0.05 + 0.45 * det.pow(u(), 1.5), size = 0.0009 * det.exp(0.45 * normal()) * det.pow((r / 0.15), 0.6), part = size * size / (4 * r * r);
     bodies.push({ kind: YoungKind.TEARDROP, at: scale(d, r), size, axis: scale(d, -1), light: part * s.qH, seed: u(), shape: 3 + 0.5 * Math.floor(7 * u()) });
     caught += part;
   }
@@ -106,14 +107,14 @@ export function youngBodies(s: YoungSite): YoungBodies {
   const jets = s.ageMyr < 4 ? 1 + Math.floor(5 * u()) : 0;
   for (let k = 0; k < jets; k++) {
     const h = homes.length && u() < 0.7 ? homes[Math.floor(u() * homes.length)]! : null, d = dir();
-    const tip = h ? h.segments.reduce((a, g) => Math.hypot(...g.b) < Math.hypot(...a) ? g.b : a, h.segments[0]!.b) : scale(d, s.front(d) * into(0.75, 0.97));
+    const tip = h ? h.segments.reduce((a, g) => det.hypot(...g.b) < det.hypot(...a) ? g.b : a, h.segments[0]!.b) : scale(d, s.front(d) * into(0.75, 0.97));
     // source: ESTIMATE, bright jets ~0.1 Lsun in Ha
-    const size = 0.28 * Math.exp(0.5 * normal());
-    bodies.push({ kind: YoungKind.JET, at: tip, size, axis: dir(), light: 3e-5 * (size / 0.28) * Math.exp(0.7 * normal()), seed: u(), shape: into(0.012, 0.028) });
+    const size = 0.28 * det.exp(0.5 * normal());
+    bodies.push({ kind: YoungKind.JET, at: tip, size, axis: dir(), light: 3e-5 * (size / 0.28) * det.exp(0.7 * normal()), seed: u(), shape: into(0.012, 0.028) });
   }
   const blown = s.massMsun > 500 ? Math.floor(2.4 * u()) : 0;
   for (let k = 0; k < blown; k++) {
-    const d = dir(), r = s.front(d) * into(0.35, 0.95), size = Math.min(0.12 * s.meanR, 0.5 * Math.exp(0.5 * normal())), part = Math.min(0.012, 0.25 * (size / s.meanR) ** 2 * 1.5);
+    const d = dir(), r = s.front(d) * into(0.35, 0.95), size = Math.min(0.12 * s.meanR, 0.5 * det.exp(0.5 * normal())), part = Math.min(0.012, 0.25 * det.whole((size / s.meanR), 2) * 1.5);
     bodies.push({ kind: YoungKind.BUBBLE, at: scale(d, r), size, axis: dir(), light: part * s.qH, seed: Math.floor(8 * u()) / 8, shape: 0.2 + 0.2 * Math.floor(5 * u()) });
     caught += part;
   }
@@ -126,17 +127,17 @@ export function youngRay(b: YoungBody, o: readonly number[], v: readonly number[
   const [lo, hi] = YOUNG_SHOW[b.kind]!, show = smooth(lo!, hi!, b.size / Math.max(px, 1e-9));
   if (show <= 0) return NaN;
   const p = [0, 1, 2].map(a => (o[a]! - b.at[a]!) / b.size), tm = -(p[0]! * v[0]! + p[1]! * v[1]! + p[2]! * v[2]!), n = [0, 1, 2].map(a => p[a]! + tm * v[a]!);
-  const reach = b.kind === YoungKind.TEARDROP ? 1.1 * b.shape : YOUNG_REACH[b.kind]!, h2 = reach * reach - n[0]! ** 2 - n[1]! ** 2 - n[2]! ** 2;
+  const reach = b.kind === YoungKind.TEARDROP ? 1.1 * b.shape : YOUNG_REACH[b.kind]!, h2 = reach * reach - det.whole(n[0]!, 2) - det.whole(n[1]!, 2) - det.whole(n[2]!, 2);
   if (h2 <= 0) return NaN;
   const e = b.axis,
     f0 = Math.abs(e[2]) < 0.9 ? [e[1], -e[0], 0] : [0, e[2], -e[1]],
-    fl = Math.hypot(...f0),
+    fl = det.hypot(...f0),
     f = f0.map(x => x / fl),
     g = [e[1] * f[2]! - e[2] * f[1]!, e[2] * f[0]! - e[0] * f[2]!, e[0] * f[1]! - e[1] * f[0]!];
   const P = [e, f, g].map(w => n[0]! * w[0]! + n[1]! * w[1]! + n[2]! * w[2]!), D = [e, f, g].map(w => v[0]! * w[0]! + v[1]! * w[1]! + v[2]! * w[2]!);
   let a = -Math.sqrt(h2), z = -a;
   if (b.kind !== YoungKind.BUBBLE) {
-    const r = b.kind === YoungKind.JET ? 0.2 : 1.7, A = D[1]! ** 2 + D[2]! ** 2, B = P[1]! * D[1]! + P[2]! * D[2]!, C = P[1]! ** 2 + P[2]! ** 2 - r * r, q = B * B - A * C;
+    const r = b.kind === YoungKind.JET ? 0.2 : 1.7, A = det.whole(D[1]!, 2) + det.whole(D[2]!, 2), B = P[1]! * D[1]! + P[2]! * D[2]!, C = det.whole(P[1]!, 2) + det.whole(P[2]!, 2) - r * r, q = B * B - A * C;
     if (q <= 0) return NaN;
     if (A > 1e-9) { a = Math.max(a, (-B - Math.sqrt(q)) / A); z = Math.min(z, (-B + Math.sqrt(q)) / A); }
     if (z <= a) return NaN;
@@ -146,7 +147,7 @@ export function youngRay(b: YoungBody, o: readonly number[], v: readonly number[
   for (let i = 0; i < YOUNG_SAMPLES; i++) {
     const t = a + (i + jitter) * dt;
     youngAt(b.kind, b.seed, b.shape, P[0]! + t * D[0]!, P[1]! + t * D[1]!, P[2]! + t * D[2]!, s);
-    const pass = Math.exp(-dust);
+    const pass = det.exp(-dust);
     h += s[0]! * pass; l += s[1]! * pass; dust += s[2]! * dt;
   }
   const k = show * b.light / youngUnit(b.kind, b.seed, b.shape) * dt / (b.size * b.size);

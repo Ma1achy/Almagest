@@ -1,0 +1,33 @@
+import { broken } from '../../core/result';
+import { heard } from '../../core/workers/spawn';
+import type { Job, Jobs, Plan } from '../../engine/run/jobs/queue';
+import { plugs } from './cards';
+import type { Plug } from './contract';
+import type { pluggedJobs } from './jobs';
+
+interface HandAsked { readonly hand: number; readonly hands: number }
+interface Loaded { readonly systems: readonly string[] }
+
+const firsts = (list: readonly Plug[]) => list.flatMap(({ id, jobs }) => typeof jobs === 'object' && jobs.first ? [{ id, job: jobs.first }] : []);
+
+const plan = {
+  // source: the code of the land and of its pages, in Node on a resting machine (1 January 2027)
+  estimateMs: 250,
+  sector: ({ hand, hands }: HandAsked) => (hand + 0.5) / hands,
+};
+const code: Plan = { id: 'code of the makers', jobs: { load: plan } };
+
+export const codeJobs = (open: ReturnType<typeof pluggedJobs>, list: readonly Plug[] = plugs) => ({ ...code, jobs: { load: {
+  ...plan,
+  async run() {
+    for (const { id, job } of firsts(list)) {
+      const run = await open(id, job);
+      if (!run?.ok) broken(`The work of ${id} did not load: ${run?.error.why ?? 'no system gives it'}`);
+    }
+    return { systems: firsts(list).map(({ id }) => id) } satisfies Loaded;
+  },
+} satisfies Job<HandAsked> } });
+
+export function codeAhead(jobs: Pick<Jobs, 'hands' | 'request'>) {
+  for (let hand = 0; hand < jobs.hands; hand++) heard(jobs.request<Loaded>(code, 'load', { hand, hands: jobs.hands }, 'preview'), 'Loading the makers ahead');
+}

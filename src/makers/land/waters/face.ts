@@ -14,7 +14,6 @@ import type {
   ParticlesWaterReading,
   SoundWaterReading,
   WaterHappeningReading,
-  WaysWaterReading,
 } from './givers';
 import type { LiquidKind, LiquidRecord } from './liquids';
 import { sampleWaterPlace, type ResolvedWaterQuery } from './sample';
@@ -104,6 +103,8 @@ export interface WaterPlaceQuery {
   readonly localNorthOffsetM?: number;
   readonly bodyPositionM?: Vector3;
   readonly includeGroundWater?: boolean;
+  // source: OURS, land is laid down by the climate of its place, and neither by the wind and the tide of this hour nor by the storm behind its swell
+  readonly mean?: boolean;
 }
 
 export function waterPointFromWatcher(
@@ -143,6 +144,8 @@ export interface WaterReading {
   readonly surfaceLevelM: number;
   readonly depthM: number;
   readonly waterTableM: number;
+  readonly figureRiseM?: number;
+  readonly levelUp?: Vector3;
   readonly aquiferDepthM: number;
   readonly flowEastMS: number;
   readonly flowNorthMS: number;
@@ -156,12 +159,13 @@ export interface WaterReading {
   readonly clearnessM: number;
   readonly iceThicknessM: number;
   readonly iceCoverShare: number;
+  readonly iceCarriesKg: number;
+  readonly iceGrip: number;
   readonly ice: IceReading;
   readonly level: LevelReading;
   readonly current: CurrentReading;
   readonly wave: WaveReading;
   readonly column: DepthColumnReading;
-  readonly ways: WaysWaterReading;
   readonly particles: ParticlesWaterReading;
   readonly sound: SoundWaterReading;
   readonly harbour: HarbourReading;
@@ -226,6 +230,7 @@ function resolveWaterQuery(world: WatersWorld, query: WaterPlaceQuery): Result<R
     footprintM,
     subDepthM,
     includeGroundWater: query.includeGroundWater ?? true,
+    mean: !!query.mean,
   });
 }
 

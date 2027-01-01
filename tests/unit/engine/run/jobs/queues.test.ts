@@ -310,7 +310,7 @@ describe('placing', () => {
         *items(ctx, c) {
           const n = Math.floor(ctx.chance(0, 0) * 4);
           for (let i = 0; i < n; i++) {
-            const dir = inCell(c, ctx.chance(i, 1), ctx.chance(i, 2)), h = ctx.fields.at('land.height', { body: 'a', dir, radiusM: R });
+            const dir = inCell(c, ctx.chance(i, 1), ctx.chance(i, 2)), h = ctx.fields.at('land.relief', { body: 'a', dir, radiusM: R });
             yield { n: i, place: { frame: c.frame, offset: [dir[0] * (R + h), dir[1] * (R + h), dir[2] * (R + h)], turn: [0, 0, 0, 1] as const }, data: greyBall(.1 + ctx.chance(i, 3) + c.layer!) };
           }
         } } });
@@ -336,7 +336,7 @@ describe('placing', () => {
       one = groundHeight(world(land, R), c.level),
       sheet = groundOfCell(land, R, c);
     for (let i = 0; i < 30; i++) { const d = inCell(c, random(), random());
-    expect(sheet.height(d)).toBeCloseTo(one([...d]), 6);
+    expect(sheet.relief(d)).toBeCloseTo(one([...d]), 6);
     expect(sheet.broken(d)).toBeGreaterThanOrEqual(0); }
   });
 });

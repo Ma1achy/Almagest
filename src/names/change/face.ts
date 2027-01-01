@@ -10,6 +10,7 @@ export function changesFace(store: UniverseChanges): Required<Face<Changes>> {
       const values = new Map(records.filter(record => record.op === 'set').map(record => [record.field, record.value]));
       return succeeded({
         version: store.version,
+        state: store.state,
         tileDates: Array.from(tiles.values(), ({ since }) => since === undefined ? undefined : BigInt(since)),
         records,
         placements: store.placementsAt(address),

@@ -5,7 +5,8 @@ fn groundGap(posM: vec3f, fp: f32) -> vec4f {
 // #place cliff-begin
   if (field.cliff) {
     let rock = rock_solid_field_eval(posM, fp, pages[field.page].rock);
-    gapM = rock[0];
+    // source: OURS, rock that comes late grows out of the plain ground
+    gapM = mix(rock[0], plane, bitcast<f32>(pages[field.page].ring[11]));
     stepM = min(abs(gapM), rock[1]);
   }
 // #place cliff-end

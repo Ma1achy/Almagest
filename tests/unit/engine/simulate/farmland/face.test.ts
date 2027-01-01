@@ -7,7 +7,8 @@ import type { WaterReading } from '../../../../../src/makers/land/waters/face';
 import type { ClimateSample } from '../../../../../src/makers/land/climate/sample';
 import type { FarmFoodSupply } from '../../../../../src/makers/built/farmland/gives';
 import type { Networks } from '../../../../../src/makers/built/networks/gives';
-import type { Face, FaceName, Spot, Take } from '../../../../../src/universe/address/faces';
+import type { Face, PlaceAsked, Spot, Take } from '../../../../../src/universe/address/faces';
+import { inWordsOf, standIns } from '../../../names/stand-in';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 import { window, YEAR_S, YEAR_STEPS } from '../../../../../src/universe/time/clock';
 import { NONE } from '../../../../../src/universe/common';
@@ -23,33 +24,37 @@ const record = { ...people, fall: { years: abandonYear, cause: 'test abandonment
 const survey = { surfaceFactory: () => ground, regionCount: 1, gridSize: 24, halfExtentM: 3600, maxSitesPerRegion: 2 };
 
 async function valley(waterAt: (spot: Spot) => boolean = () => false, history = record, cultivars = false) {
-  const take = (async (name: FaceName) => {
-    if (name === 'peoples') return succeeded({ of: async ({ moment }: { moment: bigint }) => succeeded({ people: history,
+  const recipes = (['grain', 'garden', 'orchard'] as const).map((food): CropRecipe => ({
+    speciesId: 'valley-' + food, food, leastFertility: 0.4, workAboveC: 2, sowAboveC: 8, frostBelowC: 0,
+    growthAboveC: 4, greenAtKDays: 40, ripeAtKDays: 160, cutAtKDays: 240, leaveStubbleS: YEAR_S / 12,
+  }));
+  const base = standIns({
+    peoples: ({ moment }: PlaceAsked) => ({ people: history,
       world: async () => succeeded(buildCivilisationFromRecord(history, moment, undefined, survey)),
-    }) });
-    if (name === 'waters') return succeeded({ of: async () => succeeded({
-      at: (spot: Spot) => succeeded({ surfacePresent: waterAt(spot) } as WaterReading),
-    }) });
-    if (name === 'climate') return succeeded({ of: async ({ moment }: { moment: bigint }) => succeeded({
+    }),
+    waters: { at: (spot: Spot) => succeeded({ surfacePresent: waterAt(spot) } as WaterReading) },
+    climate: ({ moment }: PlaceAsked) => ({
       sky: { yearS: YEAR_S, yearTurn0: 0, spinS: 86_400, spinWay: 1, locked: false, tiltRad: 0, eccentricity: 0, perihelionTurn: 0, noonTurn0: 0, suns: [] },
       at: () => succeeded({ monthKelvin: 290 + window(moment, YEAR_STEPS).share, rainMmDay: 3 } as ClimateSample),
-    }) });
-    if (name === 'life' && cultivars) {
-      const recipes = (['grain', 'garden', 'orchard'] as const).map((food): CropRecipe => ({
-        speciesId: 'valley-' + food, food, leastFertility: 0.4, workAboveC: 2, sowAboveC: 8, frostBelowC: 0,
-        growthAboveC: 4, greenAtKDays: 40, ripeAtKDays: 160, cutAtKDays: 240, leaveStubbleS: YEAR_S / 12,
-      }));
-      return succeeded({ of: async () => succeeded({
-        cropRecipes: () => succeeded([{ ...recipes[0], speciesId: 'absent-grain' }, ...recipes]),
-        web: () => succeeded({ species: recipes.map(({ speciesId }) => ({ record: { id: speciesId }, growsGM2Yr: 1 })),
-          place: { dry: { monthlyWarmthC: [-6, -2, 4, 9, 14, 20, 22, 19, 10, 7, 0, -3] } },
-        }),
-      }) });
-    }
-    return succeeded({ of: async () => succeeded({}) });
-  }) as Take;
+    }),
+    life: {},
+    networks: {},
+  });
+  const cultivated = inWordsOf({
+    life: {
+      web: () => succeeded({ species: recipes.map(({ speciesId }) => ({ record: { id: speciesId }, growsGM2Yr: 1 })),
+        place: { dry: { monthlyWarmthC: [-6, -2, 4, 9, 14, 20, 22, 19, 10, 7, 0, -3] } },
+      }),
+    },
+  });
+  const take: Take = cultivars
+    ? (async name => name === 'life' ? succeeded({ of: async () => succeeded({
+      ...cultivated.life,
+      cropRecipes: () => succeeded([{ ...recipes[0]!, speciesId: 'absent-grain' }, ...recipes]),
+    }) }) : base(name)) as Take
+    : base;
   const face = await farmland.gives.farmland.open(take);
-  return { face, take: (async (name: FaceName) => name === 'farmland' ? succeeded(face) : take(name)) as Take };
+  return { face, take: standIns({ farmland: face }, undefined, take) };
 }
 
 it('reads addressed fields from the same settlement census throughout the year and after abandonment', async () => {
@@ -115,7 +120,7 @@ it('returns a conserved food account from the existing network face for the addr
     },
   };
   const networksFace: Face<Networks> = { of: async () => succeeded(networks) };
-  const take = (async (name: FaceName) => name !== 'networks' ? valleyVisit.take(name) : succeeded(networksFace)) as Take;
+  const take = standIns({ networks: networksFace }, undefined, valleyVisit.take);
   expect(await farmland.verbs[0]!.answer({ address, moment, take, how, seed, args: ['food', region.address], flags: {} })).toMatchObject({
     ok: true, value: { grownG: 90n, eatenG: 50n, storedG: 40n },
   });
@@ -152,7 +157,7 @@ it('leaves submerged land standing and passes through a water reading failure', 
   expect(reading.ok).toBe(true);
   if (reading.ok) expect(reading.value.regions.flatMap(region => region.cells)).toHaveLength(0);
   const unavailable = failed({ kind: 'part-not-in-yet', what: 'dated waters' });
-  const take = (async (name: FaceName) => name === 'waters' ? succeeded({ of: async () => unavailable }) : wet.take(name)) as Take;
+  const take = standIns({ waters: { of: async () => unavailable } }, undefined, wet.take);
   const farm = await farmland.gives.farmland.open(take);
   expect(await farm.of({ address, moment })).toEqual(unavailable);
 });

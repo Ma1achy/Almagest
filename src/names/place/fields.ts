@@ -1,4 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
+import { decodeLawDecimal, encodeLawDecimal, encodeLawValue, MAX_LAW_DECIMALS } from '../law-steps';
 import type { Reading, BitReader, BitWriter } from '../picture/bits';
 
 function* bad(message: string): Reading<never> { return yield { kind: 'invalid', message }; }
@@ -30,4 +31,61 @@ function* getText(r: BitReader): Reading<string> {
   return text;
 }
 
-export { bad, need, getF32, putF32, getF64, putF64, getBig, putBig, getText, putText };
+function putLawValue(w: BitWriter, value: number): Result<void, { kind: 'place'; message: string }> {
+  const encoded = encodeLawValue(value);
+  if (!encoded.ok) return failed({ kind: 'place', message: encoded.error.message });
+  if (encoded.value.kind === 'decimal') {
+    w.put(1, 1).put(encoded.value.negative ? 1 : 0, 1).put(encoded.value.decimals, 4);
+    putBig(w, BigInt(encoded.value.digits), 6);
+  } else {
+    w.put(0, 1);
+    putF64(w, encoded.value.value);
+  }
+  return succeeded(undefined);
+}
+
+function* getLawValue(r: BitReader): Reading<number> {
+  if (!(yield* r.flag())) {
+    const value = yield* getF64(r);
+    yield* need(Number.isFinite(value), 'Not a number');
+    return Object.is(value, -0) ? 0 : value;
+  }
+  const negative = yield* r.flag();
+  const decimals = yield* r.get(4);
+  const digits = Number(yield* getBig(r, 6, 53));
+  yield* need(decimals <= MAX_LAW_DECIMALS && Number.isSafeInteger(digits), 'Not a number');
+  const value = decodeLawDecimal({ negative, decimals, digits });
+  yield* need(value !== null, 'Not a number');
+  return value!;
+}
+
+const MAX_SHORT_DECIMALS = 7;
+const MAX_SHORT_DIGITS = 16383;
+
+function putPositiveLawValue(w: BitWriter, value: number): Result<void, { kind: 'place'; message: string }> {
+  if (!Number.isFinite(value) || value <= 0) return failed({ kind: 'place', message: 'Not a positive number' });
+  const decimal = encodeLawDecimal(value);
+  if (decimal && !decimal.negative && decimal.decimals <= MAX_SHORT_DECIMALS && decimal.digits > 0 && decimal.digits <= MAX_SHORT_DIGITS) {
+    w.put(1, 1).put(decimal.decimals, 3).put(decimal.digits, 14);
+    return succeeded(undefined);
+  }
+  w.put(0, 1);
+  return putLawValue(w, value);
+}
+
+function* getPositiveLawValue(r: BitReader): Reading<number> {
+  if (yield* r.flag()) {
+    const decimals = yield* r.get(3), digits = yield* r.get(14);
+    const value = decodeLawDecimal({ negative: false, decimals, digits });
+    yield* need(value !== null && value > 0, 'Not a positive number');
+    return value!;
+  }
+  const value = yield* getLawValue(r);
+  yield* need(value > 0, 'Not a positive number');
+  return value;
+}
+
+export {
+  bad, need, getF32, putF32, getF64, putF64, getBig, putBig, getText, putText,
+  putLawValue, getLawValue, putPositiveLawValue, getPositiveLawValue,
+};

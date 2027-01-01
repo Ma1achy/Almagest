@@ -1,6 +1,8 @@
+import { GROWN_SINCE } from './grown-since';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { broken } from '../../../src/core/result';
+import { RGB_EDGES_UM } from '../../../src/core/physics/light/colour/crossing';
 import { SUBSTANCES } from '../../../src/core/physics/matter/substances/index';
 import { NONE } from '../../../src/universe/common';
 import { formulaElements, parseChemicalFormula } from '../../../src/core/physics/matter/substances/tables/elements';
@@ -16,9 +18,17 @@ const stuff = (id: string): Stuff => { const s = stuffById(id); if (!s.ok) throw
 const LIGHT_ROWS_BEFORE = 2341;
 
 describe('the one table of stuffs', () => {
-  it('sends light back as the engine\'s own list did before the two were one', () => {
-    const light = SUBSTANCES.slice(0, LIGHT_ROWS_BEFORE).map(s => [s.id, s.index, ...[s.um, s.sent, s.metal?.n ?? [], s.metal?.k ?? [], s.lossPerM ?? [], [s.scatterPerM ?? 0]].map(l => l.map(x => x.toPrecision(9)))]);
-    expect(createHash('sha256').update(JSON.stringify(light)).digest('hex').slice(0, 16)).toBe('1b7af44ed9e5d016');
+  // source: the list as it stood at ed266daa0; 598977234 and 0b336ac74 then set edges between the colours that are given as three numbers
+  it('sends light back as the engine\'s own list did before the two were one, and a colour given as three numbers still does so within each of the three', () => {
+    const digits = (list: readonly number[] = []) => list.map(x => x.toPrecision(9)), digest = (rows: unknown) => createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16);
+    const edges = RGB_EDGES_UM.flat(), rows = SUBSTANCES.filter(({ id }) => !GROWN_SINCE.test(id)).slice(0, LIGHT_ROWS_BEFORE), ofThree = rows.filter(({ um }) => edges.every(edge => um.includes(edge)));
+    const measured = rows.filter(s => !ofThree.includes(s)).map(s => [s.id, s.index, digits(s.um), digits(s.sent), digits(s.metal?.n), digits(s.metal?.k), digits(s.lossPerM), digits([s.scatterPerM ?? 0])]);
+    expect([measured.length, digest(measured)]).toEqual([986, '8c8f3565b5d56841']);
+    const within = ofThree.map(({ id, index, um, sent, lossPerM = [], scatterPerM = 0 }) => {
+      const places = [0, ...[edges[0], edges[2], edges[3]].map(edge => um.indexOf(edge!)), ...um.flatMap((x, i) => x >= 1 ? [i] : [])], at = (list: readonly number[]) => list.length ? digits(places.map(i => list[i]!)) : [];
+      return [id, index, at(sent), at(lossPerM), digits([scatterPerM])];
+    });
+    expect([within.length, digest(within)]).toEqual([1355, '3e88acf2f1386364']);
   });
 
   it('is what light, sound and ground read, row for row', () => {

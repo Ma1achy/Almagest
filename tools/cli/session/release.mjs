@@ -24,7 +24,8 @@ export function releaseVisit(page, timeout) {
     if (shot && !shot.address) usage(shot.reason ?? 'This shot has no address');
     const { within, arrive, ...asked } = flags;
     const route = { address: shot?.address ?? name, flags: shot ? shotFlags(shot, asked) : asked,
-      withinS: Number(within ?? timeout / 1000), arrive: arrive === true };
+      withinS: Number(within ?? timeout / 1000), arrive: arrive === true,
+      ...shot && { shot: { name, seed: shot.seed, settings: shot.settings } } };
     const result = await page.evaluate(flight => globalThis.almagestVisit?.go(flight), route);
     if (!result?.ok) usage(result?.error.message ?? 'Flight by address is unavailable in this build');
     return result.value;

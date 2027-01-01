@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { skinLevel } from './skin';
 import { succeeded, type Result } from '../../../../core/result';
 import { checkAnimal, type AnimalFault } from '../../../../makers/life/fauna/request';
@@ -101,7 +102,7 @@ function formed(b: Being): Omit<Animal, 'size' | 'own' | 'ahead' | 'seenM' | 'go
     form: { being: b, longM, pieces: [cut(3 * n[0]), cut(18 * n[1]), cut(180 * n[2])] as Pieces },
     middleM: lo.map((v, k) => (v + hi[k]!) / 2) as Vector3,
     halfM: lo.map((v, k) => (hi[k]! - v) / 2) as Vector3,
-    reachM: Math.hypot(...lo.map((v, k) => Math.max(-v, hi[k]!))),
+    reachM: det.hypot(...lo.map((v, k) => Math.max(-v, hi[k]!))),
     longM,
     filmS: b.cast ? b.cast.film ?? 0 : b.bred ? b.bred.film ?? 0 : b.aloft ? filmSecs(b.aloft) : film ? film[2] : b.pose === 'clip' ? filmOf(b.design)!.secs : 0,
     mean };
@@ -118,20 +119,20 @@ export function animalAt(
   const f = formed(being),
     size = o.size ?? 1,
     go = o.go ?? [0, 0, 0],
-    way = Math.hypot(...go),
-    ball = { at: f.middleM.map((v, k) => v + go[k]! / 2) as Vector3, reachM: Math.hypot(...f.halfM) + way / 2 },
+    way = det.hypot(...go),
+    ball = { at: f.middleM.map((v, k) => v + go[k]! / 2) as Vector3, reachM: det.hypot(...f.halfM) + way / 2 },
     runs = f.form.pieces;
   return succeeded<Item<Animal, Part>>({
     n,
     place,
-    data: { ...f, reachM: f.reachM + way, go, size, own: stream(n, 'alien.own') / 2 ** 32, ahead: o.ahead ?? 0, seenM: o.seenM ?? 400 * f.longM, ...o.kelvin && { kelvin: o.kelvin } },
+    data: { ...f, reachM: f.reachM + way, go, size, own: stream(n, 'alien.own') / det.whole(2, 32), ahead: o.ahead ?? 0, seenM: o.seenM ?? 400 * f.longM, ...o.kelvin && { kelvin: o.kelvin } },
     pieces: runs.flatMap(k => Array.from({ length: k }, (_, number) => ({ number }))),
     groups: runs.flatMap((count, mesh) => count ? [{ ...ball, count, mesh }] : []),
     size });
 }
 
 export function sizeTurn(m: ArrayLike<number>): { size: number; turn: Quat } {
-  const size = Math.hypot(m[0]!, m[4]!, m[8]!);
+  const size = det.hypot(m[0]!, m[4]!, m[8]!);
   return { size, turn: mat3ToQuat([0, 1, 2, 4, 5, 6, 8, 9, 10].map(i => m[i]! / size)) as Quat };
 }
 export const after = (a: Quat, b: Quat): Quat => [

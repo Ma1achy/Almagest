@@ -24,19 +24,20 @@ export interface Web { readonly tree: WebTree; readonly sea?: WebSea; readonly s
 
 export class OpenUniverse {
   private readonly emission: WebEmission;
-  get lightWaiting() { return this.emission.waiting; }
+  get lightLate() { return this.emission.late; }
   get roots() { return ['web', ...this.web.sea ? ['sea'] : [], ...this.web.hasTile ? ['galaxies'] : []]; }
   deliveries?: number;
   nearby?: NearbySystems;
   constructor(private readonly web: Web, private readonly galaxies: OpenGalaxies, public charts?: SystemCharts, webLight?: ConstructorParameters<typeof WebEmission>[0]) {
     this.emission = new WebEmission(webLight);
+    this.designs = new StandingDesigns(wish => this.galaxies.placeOfWish(wish), webLight?.wake);
   }
 
   get epoch() { return this.galaxies.epoch; }
   get spaces() { return [this.web.space]; }
   axesAt(address: Address) { return this.galaxies.readAxes(address); }
   nearest(wish: GalaxyWish) { return this.galaxies.nearest(wish); }
-  readonly designs = new StandingDesigns(wish => this.galaxies.placeOfWish(wish));
+  readonly designs: StandingDesigns;
   axes(address: string) { return this.galaxies.axes(address); }
   begin(data: BareRequest) {
     this.galaxies.begin(data.address);
@@ -52,9 +53,10 @@ export class OpenUniverse {
       samePlacement(shown.frame, frames.scene) && ridesGalaxy(camera, cameraPlace(camera, frames), frames.scene) ? shown : undefined;
     return { galaxies: galaxyLevel(this.galaxies, tree, space, camera, resident), web: webLevel({ tree, space, camera, selection, sent: selection.catalogue === false ? undefined : sent, maxDelivery: this.deliveries, opensM }), ...sea && { sea: seaLevel(sea, space, camera, selection) } };
   }
-  light(out: FlatScene, chosen: WebSelection, bands?: Bands, how?: Common) {
+  get passing() { return this.emission.passing; }
+  light(out: FlatScene, chosen: WebSelection, bands?: Bands, how?: Common, nowS?: number) {
     if (!bands) return succeeded(this.emission.clear());
-    const answer = this.emission.choose(out, this.web, chosen, bands, how);
+    const answer = this.emission.choose(out, this.web, chosen, bands, how, nowS);
     if (!answer.ok) this.emission.clear();
     return answer;
   }

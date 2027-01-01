@@ -9,8 +9,8 @@ const record = (maxExtinctionPerM: number): VolumeBoundRecord => ({ leastM: [0, 
   recordFirst: 0, recordCount: 1, lamps: [], flags: 0, maxSteps: 1, offsets: [], extras: [] });
 const frame = childFrame(universeFrame(), { id: 'body', kind: 'body', unitPc: PC_PER_KM / 1000 });
 
-it('uses the galaxy tree and returns its brick leases after the picture', async () => {
-  const { CloudSlots } = await import('../../../../../src/engine/render/volume/clouds/store');
+it('stands in the tree of its galaxy, leaves it after the picture, and needs none of its bricks though all are taken', async () => {
+  const { CloudTrees } = await import('../../../../../src/engine/render/volume/clouds/store');
   const { VtTree } = await import('../../../../../src/engine/render/volume/tree');
   const { VtSlots } = await import('../../../../../src/engine/render/volume/tree/slots');
   const { VtResidency } = await import('../../../../../src/engine/render/volume/tree/residency');
@@ -19,7 +19,8 @@ it('uses the galaxy tree and returns its brick leases after the picture', async 
   const { positionAt } = await import('../../../../../src/core/physics/frames/coordinates');
   const tree = new VtTree(), pool = new VtSlots({ dustSlots: 1 });
   const store = { tree, res: new VtResidency(tree, pool, 10), frames: [] };
-  const slots = new CloudSlots();
+  expect(pool.alloc('dust', false)).not.toBeNull();
+  const slots = new CloudTrees();
   const galaxy = '10/263/248/270/0';
   function picture() {
     slots.join(galaxy, store);
@@ -34,15 +35,14 @@ it('uses the galaxy tree and returns its brick leases after the picture', async 
     const scene = new FlatScene();
     const empty = { ...node, clouds: { ...node.clouds, volume: () => succeeded(record(0)) } };
     cells.flat(empty, eye, scene, 16, 1);
-    expect(pool.dustUsed).toBe(0);
     expect(scene.spaces).toEqual([]);
     cells.flat(node, eye, scene, 16, 1);
     const space = scene.spaces[0] as VolumeSpace;
-    expect(space.volumes[0]!.slot).toBe(0);
+    expect(space.volumes).toHaveLength(1);
     expect(pool.dustUsed).toBe(1);
     expect(faults).toEqual([]);
     slots.clear();
-    expect(pool.dustUsed).toBe(0);
+    expect(pool.dustUsed).toBe(1);
     expect([...tree.nodesOf(0)]).toEqual([]);
     expect(store.frames).toEqual([]);
     return tree.count;

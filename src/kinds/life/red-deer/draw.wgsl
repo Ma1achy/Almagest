@@ -1,6 +1,6 @@
 fn red_deer_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let deer = red_deer_read(it.row);
-  let size = deer.size * arrived(it, it.at, 2.0, deer.seen, deer.own);
+  let size = deer.size * arrived(it.at, deer.seen, deer.own);
   if (it.level == 0u) {
     let d = ball_corner(v, 1u);
     return Vertex(size * (vec3f(0.0, 0.0, 0.85) + d * vec3f(0.75, 0.25, 0.32)), d, vec2f(0.8, 0.1), 0u, 0.0, deer.own);

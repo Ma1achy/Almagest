@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { drawNative, runNative } from './index';
+import { able, drawNative, runNative } from './index';
 
 it('keeps the scalar after each three-component vector at byte twelve in storage', () => {
   const code = `
@@ -58,6 +58,24 @@ struct FILE { x: f32 }
   expect([...result]).toEqual([7]);
 });
 
+it.each([2, 3, 4])('chooses each of %i lanes by its own truth, in a loop that the compiler unrolls', lanes => {
+  const each = (of: (bit: number) => string) => Array.from({ length: lanes }, (_, lane) => of(1 << lane)).join(', '), rest = ', 0.0'.repeat(4 - lanes);
+  const code = `
+@group(0) @binding(0) var<storage, read_write> answer: array<vec4f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  for (var k = 0u; k < 16u; k++) {
+    let far = vec${lanes}<bool>(${each(bit => `(k & ${bit}u) == ${bit}u`)});
+    answer[32u * id.x + 2u * k] = vec4f(select(vec${lanes}f(0.0), vec${lanes}f(${each(bit => `${bit}.0`)}), far)${rest});
+    answer[32u * id.x + 2u * k + 1u] = vec4f(select(0.0, 1.0, any(far)), select(0.0, 1.0, all(far)), 0.0, 0.0);
+  }
+}`;
+  const result = runNative(code, [new Float32Array(128)], 1), every = (1 << lanes) - 1;
+  for (let k = 0; k < 16; k++) {
+    expect([...result.slice(8 * k, 8 * k + 4)]).toEqual([1, 2, 4, 8].map(bit => k & bit & every));
+    expect([...result.slice(8 * k + 4, 8 * k + 6)]).toEqual([k & every ? 1 : 0, (k & every) === every ? 1 : 0]);
+  }
+});
+
 it('refuses a comparison made into numbers, which it would read with the wrong sign', () => {
   const code = `
 @group(0) @binding(0) var<storage, read_write> answer: array<f32>;
@@ -74,4 +92,24 @@ it('takes numbers apart into share and power of two, and puts them together agai
   answer[id.x] = vec4f(one.fract, f32(one.exp), ldexp(v, vec3i(3, 4, -2)).yz);
 }`;
   expect([...runNative(code, [new Float32Array([12, 5, 3, 0])], 1)]).toEqual([.75, 4, 80, .75]);
+});
+
+it.runIf(able)('knows how long each of its lists is, past a list that the shader keeps to itself', () => {
+  const told = runNative(`var<private> own: u32;
+@group(0) @binding(0) var<storage, read> few: array<vec4f>;
+@group(0) @binding(1) var<storage, read> many: array<u32>;
+@group(0) @binding(2) var<storage, read_write> told: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { own = 1u; told[id.x] = f32(select(arrayLength(&few), arrayLength(&many), id.x == own)); }`, [new Float32Array(12), new Uint32Array(7), new Float32Array(2)], 2);
+  expect([...told]).toEqual([3, 7]);
+});
+
+it('gives each list its own length where a function needs the later one first', () => {
+  const answer = drawNative(`
+fn lengths() -> f32 { return f32(arrayLength(&late)) + 100.0 * f32(arrayLength(&first)); }
+var<private> own: f32 = 0.5;
+@group(0) @binding(1) var<storage, read> late: array<f32>;
+@group(0) @binding(0) var<storage, read> first: array<f32>;
+@group(0) @binding(2) var<storage, read_write> answer: array<f32>;
+@compute @workgroup_size(1) fn main() { answer[0] = lengths() + own; }`, [new Float32Array(7), new Float32Array(3), new Float32Array(1)], [1, 1]);
+  expect(answer[0]).toBe(703.5);
 });

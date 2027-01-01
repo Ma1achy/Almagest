@@ -1,5 +1,5 @@
 import { exitanceWm2, temperatureKFromFlux } from '../../../../../core/physics/light/stellar';
-import { integrateBandMean, integrateBandWatts, planckRadianceSiWPerM2SrHz, type SpectralBand } from '../../../../../core/physics/light/spectrum/bands';
+import { integrateBandMean, integrateBandWatts, maxPlanckArgumentInBand, planckRadianceSiWPerM2SrHz, type SpectralBand } from '../../../../../core/physics/light/spectrum/bands';
 import type { LightFault } from '../../../../../core/physics/light/spectrum/fault';
 import { failed, unhandled, type Result } from '../../../../../core/result';
 import type { Moment } from '../../../../../universe/time/clock';
@@ -217,7 +217,7 @@ export function emitterGives(
       const layerAreaM2 = effectiveSurfaceAreaM2(layer, areaM2, tempK, state);
       const dir = directionOfShape(layer.shape ?? record.shape);
 
-      if (layerAreaM2 > 0 && tempK > 0) {
+      if (layerAreaM2 > 0 && tempK > 0 && maxPlanckArgumentInBand(band, tempK) <= 710) {
         const thermal = integrateBandWatts(band, nuHz => {
           const trans = overlyingTransmissionAtNu(volumes, nuHz);
           return layerAreaM2 * Math.PI * trans * surfaceRadianceWPerM2SrHz(
@@ -253,6 +253,7 @@ export function emitterGives(
             mechanism: layer.reflectionMechanism ?? 'Surface reflectance and scatter of incident light',
             ...dir,
             watts: refl.watts,
+            reflected: true,
             basis: layer.reflectionBasis ?? 'extrapolated',
             source: layer.reflectionSource ?? layer.source,
           });
@@ -286,7 +287,7 @@ export function emitterGives(
       const tempK = Math.max(0, vol.temperatureK * state.temperatureScale);
       const dir = directionOfShape(vol.shape ?? record.shape);
 
-      if (volAreaM2 > 0 && depthM > 0 && tempK > 0) {
+      if (volAreaM2 > 0 && depthM > 0 && tempK > 0 && maxPlanckArgumentInBand(band, tempK) <= 710) {
         // source: Slab radiative transfer solution integrating j_nu = kappa_abs * B_nu(T) over depth L yields (1 - exp(-tau_abs)) * B_nu(T).
         const thermal = integrateBandWatts(band, nuHz => {
           const opt = volumeOpticsAtNu(vol.optics, nuHz, depthM);

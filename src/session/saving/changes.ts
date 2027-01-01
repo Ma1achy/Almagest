@@ -3,12 +3,13 @@ import type { Vec3 } from '../../core/physics/frames/coordinates';
 import type { ChangeMark } from '../../engine/render/frame/choice';
 import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
 import { groundOf } from '../../engine/simulate/surface/frame';
-import { addressKey, galaxyAddrKey, groundTileKey, type ChangeAddress, type ChangeScope, type GroundTileId } from '../../names/change/address';
+import { addressKey, galaxyAddrKey, groundTileKey, isFullStar, type ChangeAddress, type ChangeScope, type GroundTileId } from '../../names/change/address';
 import type { ChangeRecord } from '../../names/change/record';
 import type { UniverseChanges } from '../../names/change/updates';
 import type { GroundTileDiff } from '../../names/place/ground-tile';
 import type { GalaxyAt } from '../../universe/address/index';
-import type { StarAt } from '../../names/place/where';
+import { starPart } from '../../universe/address/place-key';
+import { starKey, type StarAt } from '../../names/place/where';
 import { designsFromRecords } from './designs';
 import { groundTileStats } from './ground-edit';
 import { groupedChangeEntries, type GroupedChangeItem } from './history';
@@ -66,7 +67,10 @@ export class ChangeMarks {
     if (changes.hasGalaxyEdits(galaxy) || changes.atAddress(galaxyAddrKey(galaxy)).records.length > 0) {
       this.stars.push({ frame: this.frameId, position: [0, 0, 0], scope: 'galaxy' });
     }
-    for (const s of changes.changedStars(galaxy)) this.stars.push({ frame: this.frameId, position: [s.at[0], s.at[1], s.at[2]], scope: 'star' });
+    for (const s of changes.changedStars(galaxy)) {
+      const at = isFullStar(s) ? s.at : star && starKey(s) === starKey(star) ? star.at : undefined;
+      if (at) this.stars.push({ frame: this.frameId, position: [at[0], at[1], at[2]], scope: 'star' });
+    }
     this.bodies = [];
     if (!star) return;
     const seenGround = new Set<string>();
@@ -120,7 +124,7 @@ function placeLabel(a: ChangeAddress): string {
   return a.thing ? `Thing ${a.thing} on ${a.body}`
     : a.ground ? `Ground on ${a.body}`
       : a.body ? `Body ${a.body}`
-        : a.star ? `Star ${a.star.seed}`
+        : a.star ? `Star ${isFullStar(a.star) ? a.star.seed : starPart(a.star.in)}`
           : `Galaxy ${galaxyAddrKey(a.galaxy)}`;
 }
 
@@ -190,7 +194,7 @@ export function bareChangeList(host: BareChangeHost): BareChangeEntry[] {
 function summarizeGroupedEntry(entry: GroupedChangeItem, n: number) {
   const { address, scope, kind, tile, records, since, order } = entry;
   const { star, body } = address;
-  const head = { n, kind, scope, address: addressKey(address), ...star ? { star: star.seed } : {}, ...body ? { body } : {} };
+  const head = { n, kind, scope, address: addressKey(address), ...star ? { star: isFullStar(star) ? star.seed : starPart(star.in) } : {}, ...body ? { body } : {} };
   if (tile) return { ...head, field: 'ground.tile', ground: tile.address.ground, ...groundTileStats(tile), since, order };
   if (kind === 'sight') {
     const sight = sightFromRecords(records);

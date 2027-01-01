@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { pcg4d } from '../../../../../core/random/rng';
 import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, GalacticComponent } from '../../types';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
@@ -48,7 +49,7 @@ const COLOUR = [
   [106, 108, 109, 110, 111, 112, 114, 115]],
 ] as const;
 const M_SUN = 4.65;
-export const lightOf = (m: number) => 1e-6 * 10 ** (.4 * (M_SUN - m)), magnitudeOf = (l: number) => M_SUN - 2.5 * Math.log10(l * 1e6);
+export const lightOf = (m: number) => 1e-6 * det.pow10((.4 * (M_SUN - m))), magnitudeOf = (l: number) => M_SUN - 2.5 * det.log10(l * 1e6);
 
 export function brighter(pop: number, m: number): number {
   const t = COUNT[pop]!, u = Math.min(t.length - 1, Math.max(0, (m - FIRST) / STEP)), i = Math.min(t.length - 2, Math.floor(u));
@@ -62,14 +63,14 @@ function rank(pop: number, n: number, from: number): number {
 }
 
 export function fieldShare(pop: number, l: number): number {
-  const t = COUNT[pop]!, a = .4 * Math.LN10, light = (m: number) => 10 ** (.4 * (M_SUN - m)) / a, m = magnitudeOf(l);
+  const t = COUNT[pop]!, a = .4 * Math.LN10, light = (m: number) => det.pow10((.4 * (M_SUN - m))) / a, m = magnitudeOf(l);
   let s = 0;
   for (let i = 0; i < t.length - 1; i++) {
     const m0 = FIRST + STEP * i, m1 = m0 + STEP, slope = (t[i + 1]! - t[i]!) / STEP;
-    const whole = Math.min(m1, Math.max(m0, m - 2.5 * Math.log10(2)));
+    const whole = Math.min(m1, Math.max(m0, m - 2.5 * det.log10(2)));
     s += slope * (light(m0) - light(whole));
     const end = Math.min(m1, m), d = (end - whole) / 8;
-    if (d > 0) for (let k = 0; k < 8; k++) s += slope * (light(whole + k * d) - light(whole + (k + 1) * d)) * smoothstep01(1, 2, 10 ** (.4 * (m - whole - (k + .5) * d)));
+    if (d > 0) for (let k = 0; k < 8; k++) s += slope * (light(whole + k * d) - light(whole + (k + 1) * d)) * smoothstep01(1, 2, det.pow10((.4 * (m - whole - (k + .5) * d))));
   }
   return s;
 }
@@ -89,7 +90,7 @@ const HOT = { age: 6.7, metals: -.5, gr: -.274 };
 const starDepth = (gr: number) => Math.max(0, (gr - HOT.gr) / (2.5 / Math.LN10 * (attenuationKLambda(.4686) - K_R)));
 
 export function drawnShares(kinds: FieldInput['kinds'], lut: Float32Array, k: readonly number[], limits: readonly (readonly [number, number])[]): Float32Array {
-  const out = new Float32Array(8 * limits.length), a = .4 * Math.LN10, light = (m: number) => 10 ** (.4 * (M_SUN - m)) / a;
+  const out = new Float32Array(8 * limits.length), a = .4 * Math.LN10, light = (m: number) => det.pow10((.4 * (M_SUN - m))) / a;
   for (let p = 0; p < 2; p++) {
     const whole = [0, 0, 0], own = kinds[p]!, n = own.length / 2, t = COUNT[p]!;
     for (let i = 0; i < n; i++) bandLight(lut, own[2 * i]!, own[2 * i + 1]!).forEach((v, c) => { whole[c]! += v / n; });
@@ -97,16 +98,16 @@ export function drawnShares(kinds: FieldInput['kinds'], lut: Float32Array, k: re
       const s = [0, 0, 0];
       for (const g of row) {
         const d = starDepth(g / 100);
-        bandLight(lut, HOT.age, HOT.metals).forEach((v, c) => { s[c]! += v * Math.exp(-d * (k[c]! - K_R)) / SPREAD; });
+        bandLight(lut, HOT.age, HOT.metals).forEach((v, c) => { s[c]! += v * det.exp(-d * (k[c]! - K_R)) / SPREAD; });
     }
       return s;
     });
     limits.forEach(([l, weight], row) => {
       const m = magnitudeOf(l);
       for (let i = 0; i < t.length - 1; i++) {
-        const m0 = FIRST + STEP * i, m1 = m0 + STEP, solid = Math.min(m1, Math.max(m0, m - 2.5 * Math.log10(2))), d = (Math.min(m1, m) - solid) / 8;
+        const m0 = FIRST + STEP * i, m1 = m0 + STEP, solid = Math.min(m1, Math.max(m0, m - 2.5 * det.log10(2))), d = (Math.min(m1, m) - solid) / 8;
         let s = light(m0) - light(solid);
-        if (d > 0) for (let j = 0; j < 8; j++) s += (light(solid + j * d) - light(solid + (j + 1) * d)) * smoothstep01(1, 2, 10 ** (.4 * (m - solid - (j + .5) * d)));
+        if (d > 0) for (let j = 0; j < 8; j++) s += (light(solid + j * d) - light(solid + (j + 1) * d)) * smoothstep01(1, 2, det.pow10((.4 * (m - solid - (j + .5) * d))));
         s *= weight * (t[i + 1]! - t[i]!) / STEP;
         for (let c = 0; c < 3; c++) if (whole[c]! > 0) out[8 * row + 4 * p + c]! += s * looks[i]![c]! / whole[c]!;
       }
@@ -136,25 +137,25 @@ export class NearField {
     this.size = Array.from({ length: BINS }, (_, b) => far(lightOf(FIRST + b)) / 6);
   }
 
-  private warp(x: number, y: number) { return evalDiscWarpZ(this.n.warp, Math.hypot(x, y), Math.atan2(y, x)); }
+  private warp(x: number, y: number) { return evalDiscWarpZ(this.n.warp, det.hypot(x, y), det.atan2(y, x)); }
 
   private light(x: number, y: number, z: number, out: Float64Array) {
-    const { pattern: t, light, height } = this.n, r = Math.hypot(x, y);
+    const { pattern: t, light, height } = this.n, r = det.hypot(x, y);
     out[0] = out[1] = 0;
     if (r >= 3.98) return;
-    const v = r * 64, j = Math.floor(v), g = v - j, q = 20 + 12 * j, n = t[8]!, angle = Math.atan2(y, x);
+    const v = r * 64, j = Math.floor(v), g = v - j, q = 20 + 12 * j, n = t[8]!, angle = det.atan2(y, x);
     if (this.n.inner !== undefined) { out[0] = this.accepted(r, angle, z); return; }
     let ridge = 0;
     for (let a = 0; a < Math.ceil(n); a++) {
       const w = (t[q + a]! * (1 - g) + t[q + 12 + a]! * g - angle) / (2 * Math.PI) + .5, s = Math.min(Math.abs(w - Math.floor(w) - .5) * Math.max(n, 1), .5);
-      ridge = Math.max(ridge, Math.exp(ARM_K * (Math.cos(2 * Math.PI * s) - 1)) * smoothstep01(a, a + 1, n));
+      ridge = Math.max(ridge, det.exp(ARM_K * (det.cos(2 * Math.PI * s) - 1)) * smoothstep01(a, a + 1, n));
     }
     const start = .12 + (t[2]! - .12) * t[12]!, on = Math.min(1, n) * smoothstep01(.7 * start, start + .22, r) * (ridge / ARM_MEAN - 1);
-    const u = Math.max(0, v - .5), i = Math.floor(u), f = u - i, o = 28 + 12 * i, e = Math.exp(-r / SCENE_RD);
+    const u = Math.max(0, v - .5), i = Math.floor(u), f = u - i, o = 28 + 12 * i, e = det.exp(-r / SCENE_RD);
     for (let p = 0; p < 2; p++) {
       const h = p ? height[j]! * (1 - g) + height[j + 1]! * g : OLD_HEIGHT * Math.max(.01, t[11]!), lift = Math.min(30, Math.abs(z / h));
       const row = (k: number) => t[o + k + p]! * (1 - f) + t[o + 12 + k + p]! * f;
-      out[p] = light[p]! * e * row(0) * (1 + row(2) * on) / (2 * h) * (p ? 1 / Math.cosh(lift) ** 2 : Math.exp(-lift));
+      out[p] = light[p]! * e * row(0) * (1 + row(2) * on) / (2 * h) * (p ? 1 / det.whole(det.cosh(lift), 2) : det.exp(-lift));
     }
   }
 
@@ -163,11 +164,11 @@ export class NearField {
     let ridge = 0;
     for (let a = 0; a < Math.ceil(n); a++) {
       const w = (t[q + a]! * (1 - f) + t[q + 12 + a]! * f - angle) / (2 * Math.PI) + .5;
-      ridge = Math.max(ridge, Math.max(0, 1 - 2 * Math.abs(w - Math.floor(w) - .5)) ** power * smoothstep01(a, a + 1, n));
+      ridge = Math.max(ridge, det.pow(Math.max(0, 1 - 2 * Math.abs(w - Math.floor(w) - .5)), power) * smoothstep01(a, a + 1, n));
     }
-    const m = Math.max(n, 1), mean = m * (1 - (1 - 1 / m) ** (power + 1)) / (power + 1), start = .12 + (t[2]! - .12) * t[12]!;
-    const on = Math.min(1, n) * (t[9]! - (t[9]! < 8 ? 1 : t[9]! < 16 ? 8 : 16)) * smoothstep01(.7 * start, start + .22, r) * .9, e = Math.exp(-r / SCENE_RD), h = OLD_HEIGHT * Math.max(.01, t[11]!);
-    return light[0] * e / (2 * Math.PI * SCENE_RD * SCENE_RD) * (1 + on * (ridge / mean - 1)) * (inner * 4 * e + (1 - inner) * (1 - e) / .75) / (2 * h * Math.cosh(Math.min(30, z / h)) ** 2);
+    const m = Math.max(n, 1), mean = m * (1 - det.pow((1 - 1 / m), (power + 1))) / (power + 1), start = .12 + (t[2]! - .12) * t[12]!;
+    const on = Math.min(1, n) * (t[9]! - (t[9]! < 8 ? 1 : t[9]! < 16 ? 8 : 16)) * smoothstep01(.7 * start, start + .22, r) * .9, e = det.exp(-r / SCENE_RD), h = OLD_HEIGHT * Math.max(.01, t[11]!);
+    return light[0] * e / (2 * Math.PI * SCENE_RD * SCENE_RD) * (1 + on * (ridge / mean - 1)) * (inner * 4 * e + (1 - inner) * (1 - e) / .75) / (2 * h * det.whole(det.cosh(Math.min(30, z / h)), 2));
   }
 
   density(x: number, y: number, z: number): [number, number] {
@@ -181,7 +182,7 @@ export class NearField {
     for (let b = 0; b < BINS; b++) {
       const s = this.size[b]!, reach = far(lightOf(FIRST + b));
       const down = (level: number, x: number, y: number, z: number) => {
-        const w = s * 2 ** level, cx = (x + .5) * w - eye[0]!, cy = (y + .5) * w - eye[1]!, cz = (z + .5) * w - eye[2]!, ball = .8661 * w;
+        const w = s * det.pow2(level), cx = (x + .5) * w - eye[0]!, cy = (y + .5) * w - eye[1]!, cz = (z + .5) * w - eye[2]!, ball = .8661 * w;
         if (Math.sqrt(cx * cx + cy * cy + cz * cz) - ball > reach || !inside(cx, cy, cz, ball)) return;
         if (level) { for (let k = 0; k < 8; k++) down(level - 1, 2 * x + (k & 1), 2 * y + (k >> 1 & 1), 2 * z + (k >> 2)); return; }
         const key = `${b},${x},${y},${z}`;
@@ -190,7 +191,7 @@ export class NearField {
         cell.seen = this.stamp;
         if (cell.raw.length) use(cell);
       };
-      const top = Math.max(0, Math.ceil(Math.log2(reach / s))), w = s * 2 ** top, at = eye.map(e => Math.floor(e / w));
+      const top = Math.max(0, Math.ceil(det.log2(reach / s))), w = s * det.pow2(top), at = eye.map(e => Math.floor(e / w));
       for (let k = 0; k < 27; k++) down(top, at[0]! + k % 3 - 1, at[1]! + Math.floor(k / 3) % 3 - 1, at[2]! + Math.floor(k / 9) - 1);
     }
     if (this.cells.size > KEPT) for (const [k, c] of this.cells) if (c.seen < this.stamp) this.cells.delete(k);
@@ -208,11 +209,11 @@ export class NearField {
     let records = new Float32Array(0), n = 0;
     const m0 = FIRST + b, place = pcg4d(ix, iy, iz, b), uni = (u: number) => (u >>> 0) / 4294967296;
     for (let p = 0; p < 2; p++) {
-      const bound = 1.15 * max[p]!, n0 = brighter(p, m0), n1 = brighter(p, m0 + 1), mean = bound * s ** 3 * 1e6 * (n1 - n0);
+      const bound = 1.15 * max[p]!, n0 = brighter(p, m0), n1 = brighter(p, m0 + 1), mean = bound * det.whole(s, 3) * 1e6 * (n1 - n0);
       if (!(mean > 0)) continue;
       for (let j = 0, at = 0; j < FULL; j++) {
         const q = pcg4d(place[0]!, place[1]! ^ this.n.seed, j, 2 * p), r = pcg4d(place[2]!, place[3]! ^ this.n.seed, j, 2 * p + 1);
-        at -= Math.log(1 - uni(q[3]!));
+        at -= det.log(1 - uni(q[3]!));
         if (at > mean) break;
         const x = x0 + uni(q[0]!) * s, y = y0 + uni(q[1]!) * s, z = z0 + uni(q[2]!) * s;
         this.light(x, y, z - this.warp(x, y), d);

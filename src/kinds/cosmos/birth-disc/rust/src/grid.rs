@@ -31,6 +31,8 @@ pub struct Scene {
     pub rout: f64,
     pub around: bool,
     pub second: bool,
+    pub fall: Fall,
+    pub planets: Vec<[f64; 3]>,
 }
 
 fn sm(a: f64) -> f64 {
@@ -79,34 +81,16 @@ impl Scene {
             dl: (rmax / r0).ln() / shape[0] as f64,
             shape,
             octaves,
-            rout: p[RD] * if second { 7.0 } else { 5.0 },
+            rout: if second { p[RD] * 7.0 } else { ends(&p) },
             second,
             around: second || p[ENV] + p[CLOUD] > 0.0 || !st.is_empty(),
             st,
+            fall: Fall::new(p[WARM]),
+            planets: flow.as_ref().map_or(vec![], |f| f.planets.clone()),
             p,
         };
         if let Some(f) = flow {
             s.lay(f);
-        }
-        if s.p[SNOWD] > 0.0 {
-            let (n, m) = (320, 512);
-            let mut v = Vec::with_capacity(n * m);
-            let sd = s.p[SEED] as i64;
-            for i in 0..n {
-                for j in 0..m {
-                    let lr = 0.2f64.ln() + 25f64.ln() * (i as f64 + 0.5) / n as f64;
-                    let ph = (j as f64 + 0.5) / m as f64 * 2.0 * PI;
-                    let r = lr.exp() * s.p[RMAP];
-                    v.push(
-                        [SNOW1, SNOW2, SNOW3]
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, k)| front(r, ph, s.p[k], i, 0.97, sd).powf(2.2))
-                            .product::<f64>() as f32,
-                    );
-                }
-            }
-            s.d = Map { n, m, v };
         }
         s.p.0[CELL as usize] = s.dl.max(2.0 * PI / shape[2] as f64);
         s
@@ -166,23 +150,26 @@ impl Scene {
         self.ht = Map { n: f.nt, m: f.nq, v: f.t };
     }
     pub fn row(&self, j: usize, g: &mut [f32]) {
-        let [nr, nt, nf] = self.shape;
         let p = &self.p;
-        let lat = lat_of(j, nt);
-        let (cl, sl) = (lat.cos(), lat.sin());
-        for k in 0..nf {
-            let phi = 2.0 * PI * (k as f64 + 0.5) / nf as f64;
-            let (cx, sx) = (phi.cos() * cl, phi.sin() * cl);
-            let mut n0 = inner_column(p, lat, phi);
-            let mut n1 = 0.3 * n0;
-            let mut so = 0.0;
-            for i in 0..nr {
-                let r = self.r0 * (self.dl * (i as f64 + 0.5)).exp();
-                let (x, y, z) = (r * cx, r * sx, r * sl);
+        let mut so = 0.0;
+        laid(
+            self.shape,
+            [self.r0, self.dl],
+            j,
+            g,
+            |lat, phi| {
+                let n = inner_column(p, lat, phi);
+                (n, 0.3 * n)
+            },
+            |i, [x, y, z], r| {
                 let (mut a, mut b) = (0.0, 0.0);
+                if i == 0 {
+                    so = 0.0;
+                }
                 if r < self.rout {
                     (a, b) = (if self.second { crate::second::disc_at } else { disc_at })(
                         p,
+                        &self.fall,
                         &self.m,
                         &self.ht,
                         x,
@@ -203,36 +190,59 @@ impl Scene {
                         a += so;
                     }
                 }
-                let d = r * self.dl;
-                n0 += 0.5 * d * a;
-                n1 += 0.5 * d * b;
-                let o = 4 * (i * nf + k);
-                g[o] = a as f32;
-                g[o + 1] = b as f32;
-                g[o + 2] = n0 as f32;
-                g[o + 3] = n1 as f32;
-                n0 += 0.5 * d * a;
-                n1 += 0.5 * d * b;
-            }
+                (a, b)
+            },
+        );
+    }
+}
+
+// source: OURS, the dust of one row of latitude and its columns to the star, by what `starts` at the inner edge and what `dens` tells of a place.
+pub fn laid(
+    [nr, nt, nf]: [usize; 3],
+    [r0, dl]: [f64; 2],
+    j: usize,
+    g: &mut [f32],
+    starts: impl Fn(f64, f64) -> (f64, f64),
+    mut dens: impl FnMut(usize, [f64; 3], f64) -> (f64, f64),
+) {
+    let lat = lat_of(j, nt);
+    let (cl, sl) = (lat.cos(), lat.sin());
+    for k in 0..nf {
+        let phi = 2.0 * PI * (k as f64 + 0.5) / nf as f64;
+        let (cx, sx) = (phi.cos() * cl, phi.sin() * cl);
+        let (mut n0, mut n1) = starts(lat, phi);
+        for i in 0..nr {
+            let r = r0 * (dl * (i as f64 + 0.5)).exp();
+            let (a, b) = dens(i, [r * cx, r * sx, r * sl], r);
+            let d = r * dl;
+            n0 += 0.5 * d * a;
+            n1 += 0.5 * d * b;
+            let o = 4 * (i * nf + k);
+            g[o] = a as f32;
+            g[o + 1] = b as f32;
+            g[o + 2] = n0 as f32;
+            g[o + 3] = n1 as f32;
+            n0 += 0.5 * d * a;
+            n1 += 0.5 * d * b;
         }
     }
-    pub fn coarse(&self, j: usize, g: &[f32], by: [usize; 3]) -> Vec<f64> {
-        let [nr, nt, nf] = self.shape;
-        let (fr, ff) = (by[0], by[2]);
-        let (cr, cf) = (nr / fr, nf / ff);
-        let c = lat_of(j, nt).cos();
-        let mut out = vec![0.0; cr * cf * 2 + cf];
-        for i in 0..cr * fr {
-            for k in 0..cf * ff {
-                let o = (i / fr * cf + k / ff) * 2;
-                let q = 4 * (i * nf + k);
-                out[o] += c * g[q] as f64;
-                out[o + 1] += c * g[q + 1] as f64;
-            }
-        }
+}
+
+pub fn coarse([nr, nt, nf]: [usize; 3], j: usize, g: &[f32], by: [usize; 3]) -> Vec<f64> {
+    let (fr, ff) = (by[0], by[2]);
+    let (cr, cf) = (nr / fr, nf / ff);
+    let c = lat_of(j, nt).cos();
+    let mut out = vec![0.0; cr * cf * 2 + cf];
+    for i in 0..cr * fr {
         for k in 0..cf * ff {
-            out[cr * cf * 2 + k / ff] += g[4 * k + 2] as f64;
+            let o = (i / fr * cf + k / ff) * 2;
+            let q = 4 * (i * nf + k);
+            out[o] += c * g[q] as f64;
+            out[o + 1] += c * g[q + 1] as f64;
         }
-        out
     }
+    for k in 0..cf * ff {
+        out[cr * cf * 2 + k / ff] += g[4 * k + 2] as f64;
+    }
+    out
 }

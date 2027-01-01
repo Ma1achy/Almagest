@@ -1,4 +1,5 @@
-const halfScale = Float32Array.from({ length: 32 }, (_, i) => 2 ** (i - 15));
+import * as det from '../../../../../core/math/det';
+const halfScale = Float32Array.from({ length: 32 }, (_, i) => det.pow2((i - 15)));
 
 export function f16BitsToF32(h: number): number {
   const s = (h & 0x8000) !== 0 ? -1 : 1;

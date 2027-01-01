@@ -1,8 +1,8 @@
-import { firstClimate, firstForm, type GlobeForm } from '../../../../../makers/land/planet-sites/living/globe';
+import type { Charter } from '../../../../../makers/land/planet-sites/living/globe';
 import { world, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
-import { samplePatch } from '../ground/patch';
+import type { Patch } from '../ground/patch';
 import { sitePatch } from './site';
-import { siteGridOnly, siteOf } from '../../../../../makers/land/planet-sites/site-place';
+import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
 import { coarseOf, isLandform } from '../../../../../makers/land/terrain/landforms/place';
 import { fieldsOf, isSlow } from '../../../../../makers/land/terrain/landforms/sites';
 import type { SolvedPlace } from '../../requests';
@@ -19,16 +19,9 @@ export function coarseLand(land: Land): Land | undefined {
 export const solve = ({ land }: FirstAsk): SolvedPlace => ({ fields: fieldsOf(siteOf(land.made)!.site) });
 export interface FirstAsk { land: Land; radiusM: number }
 
-export function firstGround({ land, radiusM }: FirstAsk) {
-  if (siteGridOnly(land)) {
-    const first = coarseLand(land), surface = world(first ?? land, radiusM);
-    return { map: undefined, coarse: !!first, pages: FACES.map(face => sitePatch(surface, root(face), SIDE)) };
-  }
-  const map = firstForm(land.planet!, radiusM);
-  const surface = world(land, radiusM, map);
-  return { map, coarse: false, pages: FACES.map(face => samplePatch(surface, root(face), SIDE)) };
-}
+export interface FirstGround { readonly map?: Charter; readonly coarse: boolean; readonly pages: readonly Patch[] }
 
-export function season({ land, radiusM, form }: FirstAsk & { form: GlobeForm }) {
-  return firstClimate(land.planet!, radiusM, form);
+export function firstGround({ land, radiusM }: FirstAsk): FirstGround {
+  const first = coarseLand(land), surface = world(first ?? land, radiusM);
+  return { coarse: !!first, pages: FACES.map(face => sitePatch(surface, root(face), SIDE)) };
 }

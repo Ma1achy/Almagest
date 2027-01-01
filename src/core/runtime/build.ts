@@ -15,3 +15,16 @@ export function recordBuild(): string {
   const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
   return source?.mode === 'build' && source.dirty === false && source.commit ? source.commit : '';
 }
+
+// source: tools/build/page/laws.ts, the digest of all files that the jobs of a source are made by, '*' for the sources that share one card
+export function lawsOf(source: string): string {
+  const laws = typeof __ALMAGEST_LAWS__ === 'object' ? __ALMAGEST_LAWS__ : {};
+  for (let id = source; id; id = id.slice(0, Math.max(0, id.lastIndexOf('/')))) {
+    const digest = laws[id];
+    if (digest) return digest;
+  }
+  return laws['*'] ?? recordBuild();
+}
+
+// source: tools/build/page/laws.ts; a page that is being worked on has no digest of its own, and takes what stands beside its files
+export const homeLaws = (standing: string): string => typeof __ALMAGEST_HOME_LAWS__ === 'string' ? __ALMAGEST_HOME_LAWS__ : standing;

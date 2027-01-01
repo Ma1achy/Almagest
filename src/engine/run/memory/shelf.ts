@@ -3,7 +3,7 @@ import { attempt, attemptAsync, unhandled } from '../../../core/result';
 import { Memory, MOST_BYTES, pieceBytes, type Residence } from './usage';
 export { MOST_BYTES };
 
-export type Cost = Pick<Residence, 'ms' | 'coarse'>;
+export interface Cost extends Pick<Residence, 'ms' | 'coarse'> { ofView?: boolean }
 export interface Note extends Cost { name: string; bytes: number; used: number }
 export interface Room { get(name: string): Promise<object | undefined>; put(note: Note, made: object): Promise<void>;   touch(name: string, used: number): Promise<void>; drop(names: readonly string[]): Promise<void>; notes(): Promise<Note[]> }
 
@@ -34,6 +34,9 @@ const SHARE = 1 / 4;
 const LARGEST_BYTES = 2 ** 30;
 export const roomBytes = (freeBytes: number | undefined) => freeBytes === undefined ? MOST_BYTES : Math.min(LARGEST_BYTES, Math.floor(freeBytes * SHARE));
 
+// source: ESTIMATE, room for some ten views of a star, which pass with the eye; they push out only each other, and never a land
+const VIEWS_SHARE = 1 / 16;
+
 export class BlockedStore extends Error {}
 
 export class Shelf {
@@ -44,6 +47,8 @@ export class Shelf {
   private used?: number;
   private readonly saving = new Map<string, Promise<void>>();
   constructor(private readonly room: Room, private readonly most = MOST_BYTES, private readonly now?: () => number) {}
+
+  private mostOf({ ofView }: Cost) { return ofView ? this.most * VIEWS_SHARE : this.most; }
 
   private async nextUse() {
     if (this.now) return this.now();
@@ -73,7 +78,7 @@ export class Shelf {
       return;
     }
     const bytes = size.value;
-    if (bytes > this.most / 4) return;
+    if (bytes > this.mostOf(cost ?? {}) / 4) return;
     const copy = attempt(() => structuredClone(made), cause => ({ kind: 'copy', name, cause } as const));
     if (!copy.ok) {
       this.onFault({ kind: 'uncopied', cause: name + ' ' + String(copy.error.cause) });
@@ -109,7 +114,7 @@ export class Shelf {
 
   private async keep(note: Note, made: object): Promise<void> {
     const notes = (await this.room.notes()).filter(item => item.name !== note.name);
-    const gone = Memory.disk([...notes, note], this.most);
+    const gone = Memory.disk([...notes.filter(({ ofView }) => !ofView === !note.ofView), note], this.mostOf(note));
     if (gone.includes(note.name)) return;
     if (gone.length) await this.room.drop(gone);
     const saved = await attemptAsync(() => this.room.put(note, made), cause => ({ kind: 'put', cause } as const));

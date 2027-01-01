@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../engine/render/gpu/processor';
 import { cameraFocalPx } from '../../engine/render/camera/flight/state';
 import { attemptAsync, succeeded } from '../../core/result';
 import { SCREEN } from '../../engine/render/debug-picture/scene';
@@ -15,12 +16,15 @@ import { fragments } from './fragments.gpu';
 type Candidates = ReturnType<typeof pixelCandidates>;
 const camera = { colour: 'Debug RGB8', exposure: 'not in yet', grain: 'not in yet', spectralBands: 'not in yet' };
 
+interface Paced { costs?(): readonly (readonly [string, number, { readonly chip?: { readonly says?: string } }?])[] }
+const piecesOf = (names: RegExp) => (globalThis as { paced?: Paced }).paced?.costs?.().filter(([name]) => names.test(name)).map(([name, ms, how]) => ({ name, ms, chip: how?.chip?.says }));
+
 export async function inspectPixel(session: BareSession, waits: Waits, args: readonly string[], flags: Readonly<Record<string, string>>): Answer {
   const [x = NaN, y = NaN] = args.map(Number), { width, height } = session.camera, flat = session.flat;
   if (args.length !== 2 || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0 || x >= width || y >= height)
     return unusable('Give a pixel from 0 0 to ' + (width - 1) + ' ' + (height - 1));
   if (!flat?.answer) return unusable('Wait for the first picture');
-  const wasHeld = session.held, twin = session.gpu.adapter?.info.vendor === 'twin';
+  const wasHeld = session.held, twin = drawsNothing(session.gpu.adapter?.info);
   const at = [x + .5, y + .5] as const;
   const question = { of: 'pixel', at } as const;
   const why = !!flags?.why;
@@ -63,12 +67,18 @@ export async function inspectPixel(session: BareSession, waits: Waits, args: rea
       return { ...fragment, level, address, buffer, source, ...!screen && { depthM, distanceM: depthM * scale },
         ...why && { why: { law: await lawsOf(level), record, shader: kinds[group]![2] } } };
     }));
-    const result = fragmentSum(parts, screenRgb8);
+    const lit = await flat.host.lightAt(x, y);
+    if (lit && !lit.ok) return unusable('Could not read the light of this pixel. ' + String(lit.error.cause));
+    const water = flags.triangle === undefined ? undefined : await flat.host.probeWater(x, y, Number(flags.triangle)), traced = flags.steps || flags.triangle !== undefined;
+    const steps = traced ? { steps: await flat.host.traceHits(x, y), pieces: piecesOf(/Water|Solid|Things|Nearest|mist/) } : {};
+    const light = lit?.value, result = fragmentSum(parts, screenRgb8);
     const lines = result.parts.map(p => p.buffer + ' ' + p.level + ' ' + (p.address ?? '') + '  ' + (p.distanceM === undefined ? 'overlay' : p.distanceM + ' m') +
       '  RGB sent ' + p.sent.map(v => v.toFixed(2)).join(' ') + '  held back ' + p.heldBack.map(v => v.toFixed(2)).join(' '));
+    if (light) lines.push(light.solid ? 'Light met a solid at ' + light.solid.distanceM + ' m, which sends ' + light.solid.leavingWm2Sr.join(' ') + ' W/m2/sr'
+      : light.laid ? 'Light met no solid here' : 'No solid is laid for the light at all');
     lines.push('Screen RGB ' + screenRgb8.join(' ') + '  difference ' + result.differenceRgb8.join(' '),
       'Debug colour only. Physical bands, exposure and grain not in yet.');
-    return succeeded({ x, y, ...result, camera, lines, summary: { fragments: parts.length, maxDifferenceRgb8: Math.max(...result.differenceRgb8.map(Math.abs)) } });
+    return succeeded({ x, y, ...result, ...light && { light }, ...water && { water }, ...steps, camera, lines, summary: { fragments: parts.length, maxDifferenceRgb8: Math.max(...result.differenceRgb8.map(Math.abs)) } });
   }, why => ({ kind: 'usage', say: 'Could not inspect this frame. ' + String(why) } as const));
   if (!wasHeld) resume(session);
   return read.ok ? read.value : read;

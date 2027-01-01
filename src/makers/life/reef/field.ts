@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 // source: legacy reef-life/field.ts; Gibson 1998 surface nets; Turing reaction-diffusion valley rule
 import { Mesh, Rand, type Vector3, clamp, noise, unit } from '../flora/growth/kit';
 
@@ -419,7 +420,8 @@ export interface IcoGlobe {
   readonly neighbours: Int32Array;
 }
 
-const ICO_CACHE = new Map<number, IcoGlobe>();
+const FINEST_KEPT = 7;
+const ICO_CACHE = new BoundedMap<number, IcoGlobe>(FINEST_KEPT + 1);
 
 export function icoGlobe(subdivision: number): IcoGlobe {
   const cached = ICO_CACHE.get(subdivision);
@@ -429,7 +431,7 @@ export function icoGlobe(subdivision: number): IcoGlobe {
     [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
     [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
     [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1],
-  ] as Vector3[]).map(unit);
+  ] as Vector3[]).map(v => unit(v));
   let faces = [
     0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11,
     1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
@@ -484,7 +486,7 @@ export function icoGlobe(subdivision: number): IcoGlobe {
     if (neighbours[6 * i + 5]! < 0) neighbours[6 * i + 5] = neighbours[6 * i]!;
   }
   const built: IcoGlobe = { directions, faces, neighbours };
-  if (subdivision < 8) ICO_CACHE.set(subdivision, built);
+  if (subdivision <= FINEST_KEPT) ICO_CACHE.set(subdivision, built);
   return built;
 }
 

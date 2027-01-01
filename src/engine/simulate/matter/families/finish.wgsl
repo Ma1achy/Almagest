@@ -140,7 +140,10 @@ fn mat_finish(r: MaterialRow, p: vec3f, n: vec3f, fp: f32) -> Matter {
     }
     // source: integrate the squared smoothstep derivative across a groove, two edges per cell
     variance = 2.0 * width * 1.2 * pow(depthM / r.piece.w, 2.0);
-    let coverage = mix(min(1.0, 2.0 * width), groove, visible);
+    // source: a plate has 1 - (1 - 2 x)^2 of its area within x of its border, in widths of the plate. Weighed by the slope of the smoothstep that draws a groove this gives its share, and a pixel that widens the groove adds none
+    let shares = vec2f(min(width, 0.8), min(width + fp / pitch.x, 0.8));
+    let mean = shares * (2.0 - 1.2 * shares);
+    let coverage = mix(mean.x, groove * mean.x / max(mean.y, 1e-6), visible);
     m.share = mix(slot(r, 0u), slot(r, 1u), coverage);
     let ratio = depthM / r.piece.w;
     m.open = mix(1.0, inverseSqrt(1.0 + ratio * ratio), coverage);

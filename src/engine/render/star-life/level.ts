@@ -7,7 +7,7 @@ import type { TreeCell } from '../../../universe/web/octree';
 import type { BareAnswer, BareRequest } from '../frame/choice';
 import type { FlatScene } from '../debug-picture/scene';
 import { FlatStars, type FlatFirstStars } from '../debug-picture/points/stars';
-import { marksFor, type OpenGalaxy } from '../level/galaxies';
+import { marksFor, type GalaxyDot, type OpenGalaxy } from '../level/galaxies';
 import { treePicture } from '../volume/scene/look';
 import { treeBudget } from '../volume/tree/budget';
 import type { Cell, WorldLevel } from '../level/world';
@@ -15,7 +15,7 @@ import type { Cell, WorldLevel } from '../level/world';
 const MARKS_PER_PX2 = 0.1;
 const MOST_MARKS = 60_000;
 
-export interface StarHome extends Cell { galaxy: OpenGalaxy; radiusM: number; distanceM: number; camera: CameraState; heart?(out: FlatScene): void }
+export interface StarHome extends Cell { galaxy: OpenGalaxy; radiusM: number; distanceM: number; camera: CameraState; dot?: GalaxyDot; heart?(out: FlatScene): void }
 
 interface OneGalaxy { galaxy: OpenGalaxy; stars: FlatStars | FlatFirstStars; home: StarHome; radiusPx: number; eye: Vec3; camera: CameraState; stats?: BareAnswer['stars']; tree?: BareAnswer['tree']; marks: number }
 export class StarSelection {
@@ -70,18 +70,21 @@ export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelec
     },
     children: () => [],
     flat(item, _, out) {
-      const { of } = item, { galaxy, stars, home } = of, first = out.marks.count;
+      const { of } = item, { galaxy, stars, home } = of, shown = galaxy.starsCome?.shown ?? 1, first = out.marks.count;
       if (out.marksLayer('marks') && !selected.marks) out.marks.reserve(first + MOST_MARKS);
-      if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end);
+      if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end, shown);
       else {
         home.heart?.(out);
         const most = Math.floor(marksFor(of.radiusPx, selected.each));
-        stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera);
+        stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera, shown);
         if (lit && stars instanceof FlatStars) stars.drawNear(out, out.space(galaxy.frame));
         if (most > stars.catalogue && stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, most - stars.catalogue);
       }
       of.marks += out.marks.count - first;
       selected.marks += out.marks.count - first;
+      if (shown === 1 || !galaxy.stars) return;
+      galaxy.stars.again();
+      return ['stars that come'];
     },
   };
 }

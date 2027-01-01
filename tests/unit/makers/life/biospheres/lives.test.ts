@@ -8,7 +8,7 @@ import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import * as common from '../../../../../src/universe/common';
 import { NONE, withLife, type Common } from '../../../../../src/universe/common';
 import { GROUPS, LIFE_KEYS, LIFE_WORDS, lifeOn, needs } from '../../../../../src/search/catalogue/lives';
-import { outward } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import type { Body, StarSystem, Vector3 } from '../../../../../src/universe/systems/record';
 import { craftAt } from '../../../../../src/search/catalogue/craft';
@@ -48,6 +48,20 @@ describe('what lives where', () => {
       expect(yes).toBeGreaterThan(10);
     }
   });
+  it('names the imagined plants that cold tectonic land can hold', () => {
+    const system = systems[52123 - 52000]!;
+    const body = system.bodies.find(b => b.id === 'A5')!;
+    const carrying = withLife(system, ALL);
+    const inhabited = carrying.bodies.find(b => b.id === body.id)!;
+    const planet = livingPlanet(carrying, inhabited);
+    expect(planet.tectonics).toBeDefined();
+    expect(plantsOn(planet).green).toBe(false);
+    const ball = sceneAt(carrying, inhabited).spheres.find(sphere => sphere.id === body.id)!;
+    expect(wildOn(ball.land)?.name).toBe('sel');
+    expect(lifeOn(system, body, ALL)).toMatchObject({ imagined: ['plants'], land: 'sel', may: ['imagined'] });
+    expect(lifeOn(system, body, NONE)?.imagined).toBeUndefined();
+  });
+
   it('finds the stations that stand at the requested date', async () => {
     const { system, home, address, early, moment, take, universe } = await datedHome();
     const stations = valueOf(await craftAt(take, { address, moment }));

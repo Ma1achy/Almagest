@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import type { FilterWindow } from '../filters/windows';
 
 export interface Bands {
@@ -9,7 +10,7 @@ export interface Bands {
 
 export const onLine = (b: Bands, c: number, um: number, most: number) => {
   const width = b.widths?.[c];
-  return width != null && width <= most && b.channels[c]!.some(([at]) => Math.abs(Math.log(at / (um * (1 + b.z)))) <= width / 2);
+  return width != null && width <= most && b.channels[c]!.some(([at]) => Math.abs(det.log(at / (um * (1 + b.z)))) <= width / 2);
 };
 
 export const mean3 = (bands: Bands, f: (um: number) => number): [number, number, number] => [0, 1, 2].map(c => {
@@ -24,5 +25,5 @@ export function interpolateAt(um: readonly number[], v: readonly number[], x: nu
   if (x >= um[n]!) return v[n]!;
   let i = 0;
   while (x > um[i + 1]!) i++;
-  return v[i]! + (v[i + 1]! - v[i]!) * Math.log(x / um[i]!) / Math.log(um[i + 1]! / um[i]!);
+  return v[i]! + (v[i + 1]! - v[i]!) * det.log(x / um[i]!) / det.log(um[i + 1]! / um[i]!);
 }

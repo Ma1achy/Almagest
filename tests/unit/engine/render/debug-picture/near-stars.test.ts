@@ -19,4 +19,9 @@ it('scatters the stars near the eye above and below the plane of the disc, and h
   expect(count).toBeGreaterThan(1000);
   expect(within(.1) / count).toBeLessThan(.005);
   expect(within(50) / within(200)).toBeLessThan(.6);
+  const lit = new FlatScene(), { spectra } = lit, weights = (shown: number) => { lit.clear(); lit.litStars = true; stars.drawCatalogue(lit, 0, stars.catalogue, camera, shown); return Array.from({ length: spectra.count }, (_, k) => spectra.floats[k * spectra.stride + 1]!); };
+  const whole = weights(1), half = weights(.5);
+  expect(whole.length).toBeGreaterThan(0);
+  expect(half).toEqual(whole.map(x => x / 2));
+  expect(weights(1)).toEqual(whole);
 }, 120000);

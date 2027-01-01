@@ -22,6 +22,7 @@ type Ground = Faces['ground'] extends Face<infer Reading> ? Reading : never;
 
 export interface Things {
   readonly ground: Ground;
+  readonly missing?: readonly string[];
   near(spot: Spot, radiusM: number, most: number): Answer<readonly ThingHere[]>;
   solids(atM: Vec3, radiusM: number, moment?: Moment): Answer<readonly SolidItemAt[]>;
 }

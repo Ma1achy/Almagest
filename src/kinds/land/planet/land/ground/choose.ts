@@ -1,12 +1,14 @@
 import { childTile } from './footprint';
+import { shownShare } from './aslant';
 import { patchOf, reads, texelKm, type GroundView } from './ask';
+import { readsWater } from './water';
 import type { Page } from '../page/index';
-import { finestLevel } from '../../../../../core/math/geometry/cube';
+import { faceOf, finestLevel } from '../../../../../core/math/geometry/cube';
 import { cross, dot, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { PageName, PageTable } from '../page/table';
 
-export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; waterKm?: number; uneven?: boolean; unmadeKm?: number;
+export interface Heights { riseKm?(place: ReturnType<typeof patchOf>): { readonly low: number; readonly high: number }; low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; waterKm?: number; uneven?: boolean; unmadeKm?: number;
   guessKm?(slot: number, below: PageName): number }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
@@ -18,15 +20,32 @@ export const chosenPages = new WeakMap<PageTable, Map<number, Chosen>>();
 export const UNMADE_KM = -30;
 // source: Pope and Fry 1997, the clearest water takes all but a hundredth of blue light on a way of 200 m down and up; what lies deeper is seen as the water over it
 const SEEN_KM = 0.1;
-// source: OURS, the waves of a page of water are worked out in each pixel and its corners give their mean surface alone
-const WATER_COARSER = 2;
+export function unseenUnderWater({ waterKm, riseKm }: Pick<Heights, 'waterKm' | 'riseKm'>, views: readonly GroundView[], radiusKm: number) {
+  if (waterKm === undefined) return undefined;
+  const overKm = views.reduce((least, { eye }) => Math.min(least, Math.hypot(...eye) - radiusKm - (riseKm?.({ mid: unit([...eye]), reach: 0 }).low ?? 0)), waterKm);
+  return (placeOf: () => ReturnType<typeof patchOf>, highKm: number) => highKm - (riseKm?.(placeOf()).low ?? 0) < overKm - SEEN_KM;
+}
+
+// source: a horizon is that of the lowest ball in sight. The widest pages know the ground by a few places and miss a basin between them, so an eye down in one takes the pages it stands on too
+export function lowestKm(table: PageTable, heights: Pick<Heights, 'low'>, ball: number, eyesKm: readonly Vector3[], unmadeKm: number): number {
+  let lowest = Infinity;
+  for (let face = 0; face < 6; face++) { const slot = table.find({ ball, face, level: 0, i: 0, j: 0 }); lowest = Math.min(lowest, slot < 0 ? unmadeKm : heights.low[slot]!); }
+  for (const eye of eyesKm) {
+    const { face, u, v } = faceOf(eye);
+    for (let level = 1; ; level++) {
+      const wide = 2 ** level, cell = (x: number) => Math.min(wide - 1, Math.floor((x + 1) / 2 * wide)), slot = table.find({ ball, face, level, i: cell(u), j: cell(v) });
+      if (slot < 0) break;
+      lowest = Math.min(lowest, heights.low[slot]!);
+    }
+  }
+  return lowest;
+}
 
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
 export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
+  const sunk = unseenUnderWater(heights, views, radiusKm);
   const out: Read[] = [], width = texelKm(radiusKm);
-  let floor = Infinity;
-  const unmade = heights.unmadeKm ?? (radiusKm > -UNMADE_KM ? UNMADE_KM : -0.95 * radiusKm);
-  for (let face = 0; face < 6; face++) { const s = table.find({ ball, face, level: 0, i: 0, j: 0 }); floor = Math.min(floor, s < 0 ? unmade : heights.low[s]!); }
+  const floor = lowestKm(table, heights, ball, views.map(view => view.eye), heights.unmadeKm ?? (radiusKm > -UNMADE_KM ? UNMADE_KM : -0.95 * radiusKm));
   let row: (Read & { from: number })[] = Array.from({ length: 6 }, (_, face) => { const name = { ball, face, level: 0, i: 0, j: 0 }, slot = table.find(name); return { name, slot, from: slot, when: 0 }; });
   while (row.length && out.length < 4 * table.capacity) {
     const next: typeof row = [];
@@ -42,11 +61,12 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
         unsureKm = (high - low) / 2 ** (level - levelOf(table, from));
         low = high = heights.guessKm(from, name);
       }
-      const water = heights.waterKm, over = water !== undefined && low < water ? { ...place, low: water, high: water } : undefined;
-      const patch = over && high < water! - SEEN_KM ? undefined : { ...place, low, high }, voxel = width(level + 1);
+      const water = heights.waterKm, rise = water !== undefined ? heights.riseKm?.(place) : undefined;
+      const lowSea = water! + (rise?.low ?? 0), highSea = water! + (rise?.high ?? 0), over = water !== undefined && low < highSea ? { ...place, low: lowSea, high: highSea } : undefined;
+      const patch = over && sunk!(() => place, high) ? undefined : { ...place, low, high }, voxel = width(level + 1);
       if (heights.drowned !== undefined && level > 3 && (high < heights.drowned || level > levelOf(table, from) + 1)) continue;
-      const first = views.findIndex((v, n) => n >= when && (patch && reads(v, radiusKm, floor, texelPx, patch, voxel, heights.uneven, unsureKm)
-        || over && reads(v, radiusKm, floor, WATER_COARSER * texelPx, over, voxel, heights.uneven)));
+      const first = views.findIndex((v, n) => n >= when && (patch && reads(v, radiusKm, floor, texelPx, patch, voxel * Math.sqrt(shownShare(v, radiusKm, patch, unsureKm)), heights.uneven, unsureKm)
+        || over && readsWater(v, radiusKm, floor, texelPx, over, width(level), heights.uneven)));
       if (first < 0) continue;
       for (let q = 0; q < 4; q++) { const child = { ball, ...childTile(name, q) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }
     }

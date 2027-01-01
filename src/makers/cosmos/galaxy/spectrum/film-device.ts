@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { relativeFrequencyWeight } from '../../../../core/physics/light/planck';
 import { broken } from '../../../../core/result';
 import { cineSeconds, imaxDocuments, imaxHardware, type ImaxId } from '../../../../../data/devices/imax';
@@ -209,8 +210,8 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
     const j = gridUm.findIndex(v => v >= rest);
     if (j <= 0) continue;
     const t = (rest-gridUm[j-1]!)/(gridUm[j]!-gridUm[j-1]!);
-    const response = ((inside(curve,nm) ? 10**sample(curve, nm) : 0) -
-      (cl && inside(cl.logSensitivity,nm) ? cl.k*10**sample(cl.logSensitivity, nm) : 0)) / nm**2;
+    const response = ((inside(curve,nm) ? det.pow10(sample(curve, nm)) : 0) -
+      (cl && inside(cl.logSensitivity,nm) ? cl.k*det.pow10(sample(cl.logSensitivity, nm)) : 0)) / (nm * nm);
     const w = response * (stock.transmission?.length ? sample(stock.transmission,nm) : 1);
     weights[j-1]! += (1-t)*w;
     weights[j]! += t*w;
@@ -226,7 +227,7 @@ export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: 
 }
 
 export function criticalRadiusUm(base: Medium['base']) {
-  return base ? 2000*base.mm/Math.sqrt(base.index**2-1) : 0;
+  return base ? 2000*base.mm/Math.sqrt(det.whole(base.index, 2)-1) : 0;
 }
 
 export function effectiveSeconds(stock: Medium, seconds: number) {
@@ -235,23 +236,23 @@ export function effectiveSeconds(stock: Medium, seconds: number) {
     let t = .001, h = .001;
     for (const [actual, indicated] of stock.times) {
       if (seconds <= actual!) {
-        const u = Math.log(seconds/t)/Math.log(actual!/t);
-        return h*(indicated!/h)**u;
+        const u = det.log(seconds/t)/det.log(actual!/t);
+        return h*det.pow((indicated!/h), u);
       }
       t = actual!;
       h = indicated!;
     }
-    return h*(seconds/t)**p;
+    return h*det.pow((seconds/t), p);
   }
-  return seconds <= criticalS ? seconds : criticalS * (seconds/criticalS)**p;
+  return seconds <= criticalS ? seconds : criticalS * det.pow((seconds/criticalS), p);
 }
 
 function covariance(d: number) {
   let integral = 0;
   for (let i = 0; i < 128; i++) {
     const x = (i + 0.5)/128;
-    const overlap = 2*(Math.acos(x) - x*Math.sqrt(1-x*x))/Math.PI;
-    integral += x*Math.expm1(Math.LN10*d*overlap);
+    const overlap = 2*(det.acos(x) - x*Math.sqrt(1-x*x))/Math.PI;
+    integral += x*det.expm1(Math.LN10*d*overlap);
   }
   return integral;
 }
@@ -270,7 +271,7 @@ export function grainTexture() {
     return (state+.5)/4294967296;
   };
   for (let x=129;x<129+4096;x+=2) {
-    field[2*x] = Math.sqrt(-2*Math.log(random()))*Math.cos(2*Math.PI*random());
+    field[2*x] = Math.sqrt(-2*det.log(random()))*det.cos(2*Math.PI*random());
     field[2*x+2] = -field[2*x]!;
   }
   return field;
@@ -284,7 +285,7 @@ export function automaticSeconds(id: FilmId) {
 export function trackedSeconds(id: FilmId) {
   if (filmDevice(id).reflection) return 300000;
   const {stock,lens} = filmDevice(id);
-  const target = 190000/stock.params.iso * (lens.fRange![0]!/1.8)**2;
+  const target = 190000/stock.params.iso * det.whole((lens.fRange![0]!/1.8), 2);
   let lo = 1, hi = 360000;
   for (let i=0;i<24;i++) {
     const mid = (lo+hi)/2;
@@ -301,10 +302,10 @@ export function layerFailure(stock:Medium, seconds:number) {
     const pass = code.endsWith('M') ? 'RB' : code.slice(-1);
     const gains = [...'RGB'].map(c=>pass.includes(c) ? 0 : d);
     const mean = gains.reduce((a,b)=>a+b)/3;
-    return [Math.log(Number(t)),...gains.map(x=>x-mean)];
+    return [det.log(Number(t)),...gains.map(x=>x-mean)];
   });
   if (!rows?.length) return [1,1,1];
-  return [1,2,3].map(c=>10**sample(rows,Math.log(seconds),c));
+  return [1,2,3].map(c=>det.pow10(sample(rows,det.log(seconds),c)));
 }
 
 export function reciprocityWarning(stock:Medium, seconds:number) {

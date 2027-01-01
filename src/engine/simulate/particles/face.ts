@@ -15,9 +15,17 @@ import { atPlace } from '../../run/fields/addressed';
 import { cellMiddle, cellsRound, MOST_CELLS } from '../../run/things/place';
 import { coma } from './coma';
 import { fallsAt } from './flight/fall';
+import { burstsAt, shoreTileAt } from './flight/burst';
+import { BoundedMap } from '../../../core/memory/cache';
+import { heard } from '../../../core/workers/spawn';
+import type { Waters } from '../../../makers/land/waters/gives';
+import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
 
 const missing = (what: string): Answer<never> => failed({ kind: 'part-not-in-yet', what });
 const invalid = (says: string): Answer<never> => failed({ kind: 'outside-law', law: 'particle sources', says });
+
+// source: OURS, no shore is asked for the spray of its walls where the sea is deeper than this
+const WALL_DEPTH_M = 25;
 
 type Read = NonNullable<Particles['at']>;
 function sampled(read: Read): Answer<Particles> {
@@ -38,6 +46,7 @@ function sampled(read: Read): Answer<Particles> {
 }
 
 export function particlesFrom(take: Take, seed: number): Faces['particles'] {
+  const shores = new BoundedMap<string, { map?: ShoreMap; asked?: Waters }>(32);
   return { async of(asked): Promise<Answer<Particles>> {
     const parsed = placeParts(asked.address);
     if (!parsed.ok || !parsed.value.body) return failed({ kind: 'nothing-there', address: asked.address, what: 'a body emitting particles' });
@@ -51,6 +60,14 @@ export function particlesFrom(take: Take, seed: number): Faces['particles'] {
         const dir: Vector3 = [...cellMiddle(cell, radiusM).dir];
         return { ground, dir, widthM: 2 * radiusM / 2 ** cell.level };
       });
+    }
+    function shoreOf(waters: Waters, dir: Vector3, radiusM: number): ShoreMap | undefined {
+      const tile = shoreTileAt(dir, radiusM), held = shores.getOrMake(placeKey({ ...place, ground: tile }), () => ({}));
+      if (waters.shoreAt && held.asked !== waters) {
+        held.asked = waters;
+        heard(waters.shoreAt(tile).then(answer => { if (answer.ok) held.map = answer.value; }), 'A shore for its spray');
+      }
+      return held.map;
     }
     const small = await atPlace(take, 'small-bodies', asked);
     if (small.ok && small.value.comets.includes(body)) {
@@ -74,6 +91,7 @@ export function particlesFrom(take: Take, seed: number): Faces['particles'] {
     const weather = await atPlace(take, 'weather', asked);
     if (!weather.ok && !(weather.error.kind === 'nothing-there' && weather.error.what === 'an atmosphere')) return weather;
     const waters = weather.ok ? await atPlace(take, 'waters', asked) : undefined;
+    if (waters?.ok) await waters.value.swellsSoon?.();
     const crust = await atPlace(take, 'crust', asked);
     const recipe = crust.ok ? crust.value.surface : undefined;
     return sampled((spot: ParticleSpot, reachM: number, strike?: Strike): Answer<ParticleReading> => {
@@ -141,7 +159,7 @@ export function particlesFrom(take: Take, seed: number): Faces['particles'] {
         if (crust.ok && !rock.ok) return rock;
         const nearVent = rock.ok && rock.value.nearVent;
         if (nearVent && water.liquid !== 'lava') gaps.push({ kind: 'part-not-in-yet', what: 'dated eruption and melt temperature at a vent' });
-        const anchor = { direction: dir, radiusM: radiusM + surfaceM };
+        const anchor = { direction: dir, radiusM: radiusM + (water.figureRiseM ?? 0) + surfaceM };
         let groundHeightAtOriginM = water.bedHeightM - surfaceM, groundSlopeX = 0, groundSlopeY = 0;
         if (contact?.ok && !wet) {
           const sweep = contact.value.sweep(scale(dir, anchor.radiusM + widthM), scale(dir, -2 * widthM), 0);
@@ -163,6 +181,8 @@ export function particlesFrom(take: Take, seed: number): Faces['particles'] {
         const made = fallsAt(site, air, water, nearVent, heightM, reachM, altitudeM => airAt(dir, widthM, altitudeM), gaps);
         if (!made.ok) return made;
         sources.push(...made.value);
+        const shore = wet && water.depthM < WALL_DEPTH_M ? shoreOf(waters.value, dir, radiusM) : undefined;
+        if (shore) sources.push(...burstsAt(site, shore, water.column.densityKgM3, asked.moment));
         if (groundRateMmH === undefined) {
           groundRateMmH = sky.precipitation.groundRateMmH;
           flashRatePerKm2H = sky.storm.flashRatePerKm2H;

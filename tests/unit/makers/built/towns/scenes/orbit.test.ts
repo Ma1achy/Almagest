@@ -4,7 +4,7 @@ import { onOrbit } from '../../../../../../src/makers/built/made/orbit';
 import { placeAt } from '../../../../../../src/makers/built/ways/way';
 import { madeThing } from '../../../../../../src/kinds/built/models/world';
 import { madeScene } from '../../../../../../src/kinds/built/models/presets';
-import { outward } from '../../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../../src/universe/systems/orbits/outward';
 import { twoSuns } from '../../../../../../src/engine/simulate/worlds/scene';
 import { steps } from '../../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../../src/universe/systems/make';

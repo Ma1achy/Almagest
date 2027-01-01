@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import { interpolate } from '../masses';
 import { alphaFePrior, relativeDustToGas } from '../../abundances';
@@ -8,8 +9,8 @@ export const KAPPA_D = TAU_PER_SIGMA / p.dgSolar;
 
 function fibreMeanRadius() {
   let x = 1;
-  for (let i = 0; i < 8; i++) x -= (1 - (1 + x) * Math.exp(-x) - .342) / (x * Math.exp(-x));
-  return (2 - (2 + 2*x + x*x) * Math.exp(-x)) / (.342 * p.reOverRd);
+  for (let i = 0; i < 8; i++) x -= (1 - (1 + x) * det.exp(-x) - .342) / (x * det.exp(-x));
+  return (2 - (2 + 2*x + x*x) * det.exp(-x)) / (.342 * p.reOverRd);
 }
 const fibreRe = fibreMeanRadius();
 
@@ -19,7 +20,7 @@ export function oh12(g: GasProfiles, r: number) {
   // Ellison 2008 sec. A) replaces the mass-metallicity prior.
   const o = g.masses.metallicity;
   if (o) return o.centre + o.slopePerKpc * Math.min(1.2 * g.r25, r);
-  const logM = Math.log10(g.masses.stars);
+  const logM = det.log10(g.masses.stars);
   // source: Pilyugin & Thuan calibration
   // Kewley & Ellison 2008 Table 2. Avoid extrapolating
   // the SDSS cubic into the dwarf regime.
@@ -33,5 +34,5 @@ export function oh12(g: GasProfiles, r: number) {
 // source: ESTIMATE, alpha/Fe prior
 export function dustToGas(x: number, dust = p.dustRef, elements?: import('../../../../../../universe/elements').Inventory) {
   const scale = Math.min(p.dgLimit, Math.max(0, dust / p.dustRef));
-  return scale * 10 ** -p.logGD * relativeDustToGas(x, alphaFePrior(x), 'warm', .3, elements);
+  return scale * det.pow10(-p.logGD) * relativeDustToGas(x, alphaFePrior(x), 'warm', .3, elements);
 }

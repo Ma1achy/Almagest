@@ -7,7 +7,8 @@ import type { MindsSummary } from '../../../../../src/makers/life/biospheres/min
 import type { PlaceWeb } from '../../../../../src/makers/life/biospheres/web';
 import { slotsInGroup } from '../../../../../src/makers/life/minds/yield';
 import type { FieldSite } from '../../../../../src/search/field/site';
-import type { Spot, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Spot } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { openPlace, plainPlace } from './plain-place';
 
@@ -28,14 +29,16 @@ it('uses every slot from the supplied life census and keeps near and far herds c
       groupSize: 4, massKg: 475, speedMS: 2, homeRangeM2: 1e6, activityNow: 1, foods: [], eatenBy: [], shelterIds: [],
     },
   ] };
-  const take = (async name => name === 'life' ? succeeded({ async of(place: typeof asked) {
-    expect(place).toEqual(asked);
-    return succeeded({ web: () => succeeded(web), numbers: (sample: Spot, areaM2: number) => {
-      expect(sample).toEqual(spot);
-      expect(areaM2).toBe(numbers.areaM2);
-      return succeeded(numbers);
-    } });
-  } }) : failed({ kind: 'not-in-yet', face: name, asker: mindsPlug.id })) as Take;
+  const take = standIns({
+    life: (place: PlaceAsked) => {
+      expect(place).toEqual(asked);
+      return { web: () => succeeded(web), numbers: (sample: Spot, areaM2: number) => {
+        expect(sample).toEqual(spot);
+        expect(areaM2).toBe(numbers.areaM2);
+        return succeeded(numbers);
+      } };
+    },
+  }, face => ({ kind: 'not-in-yet', face, asker: mindsPlug.id }));
   const minds = await mindsPlug.gives.minds.open(take);
   const reading = await minds.of(asked);
   if (!reading.ok) expect.fail(JSON.stringify(reading.error));
@@ -69,16 +72,14 @@ it('uses every slot from the supplied life census and keeps near and far herds c
 it('samples animal density with the cell size and reports an unopened life sample', async () => {
   const [animalDensity] = await mindsPlug.fields.open();
   const radiusM = 6400000, groundLevel = 8, cellM = texelM(radiusM, groundLevel);
-  const take = (async () => succeeded({
-    async of() {
-      return succeeded({ numbers: (sample: Spot, areaM2: number) => {
-        expect(areaM2).toBe(1e6);
-        return sample.direction[0] === 1
-          ? succeeded({ populations: [{ expectedCount: sample.cellM === cellM ? 7.5 : 0 }] })
-          : failed({ kind: 'part-not-in-yet', what: 'life in water' });
-      } });
-    },
-  })) as Take;
+  const take = standIns({
+    life: { numbers: (sample: Spot, areaM2: number) => {
+      expect(areaM2).toBe(1e6);
+      return sample.direction[0] === 1
+        ? succeeded({ populations: [{ expectedCount: sample.cellM === cellM ? 7.5 : 0 }] })
+        : failed({ kind: 'part-not-in-yet', what: 'life in water' });
+    } },
+  });
   const opened = await animalDensity!.from!(asked, take);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
   const site = { body: () => ({ radius: radiusM }), point: { dir: [1, 0, 0], groundLevel } } as FieldSite;

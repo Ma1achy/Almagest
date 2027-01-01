@@ -26,6 +26,12 @@ it('agrees across the binary64 exponents, inverse function intervals, quadrants 
     sample('pow10', det.pow10(300 * x), 10 ** (300 * x));
     sample('cbrt', det.cbrt(angle), Math.cbrt(angle));
     sample('hypot', det.hypot(x, y, angle), Math.hypot(x, y, angle));
+    const coordinates = [x, y, angle, 0.54, -0.19];
+    sample('hypot with five terms', det.hypot(...coordinates), Math.hypot(...coordinates));
+    sample('acosh', det.acosh(2 + x), Math.acosh(2 + x));
+    sample('acosh', det.acosh(1 + positive), Math.acosh(1 + positive));
+    const fraction = x * (1 - Number.EPSILON / 2);
+    sample('atanh', det.atanh(fraction), Math.atanh(fraction));
     const { s, c } = det.turn(x / 8);
     sample('turn sine', s, Math.sin(x * Math.PI / 4));
     sample('turn cosine', c, Math.cos(x * Math.PI / 4));
@@ -52,6 +58,16 @@ it('keeps the endpoints, subnormals, axes and signs of zero', () => {
   expect(det.exp(709.5)).toBe(Math.exp(709.5));
   expect(det.hypot(3e300, 4e300)).toBe(5e300);
   expect(det.hypot(Infinity, NaN)).toBe(Infinity);
+  expect(det.hypot()).toBe(0);
+  expect(det.hypot(-0, 0, 0, -0)).toBe(0);
+  expect(det.hypot(0, 0, 0, Number.MIN_VALUE)).toBe(Number.MIN_VALUE);
+  expect(det.hypot(1, 2, 2, NaN, -Infinity)).toBe(Infinity);
+  expect(det.hypot(1, 2, 2, NaN)).toBeNaN();
+  for (const x of [...ends, -2, 2]) {
+    if (x !== 2) expect(det.acosh(x)).toBe(Math.acosh(x));
+    expect(det.atanh(x)).toBe(Math.atanh(x));
+  }
+  expect(det.atanh(Number.MIN_VALUE)).toBe(Number.MIN_VALUE);
   expect(det.turn(0.25)).toEqual({ s: 1, c: -0 });
   expect(det.turn(-0.25)).toEqual({ s: -1, c: 0 });
   expect(det.turn(Number.MAX_VALUE)).toEqual({ s: 0, c: 1 });
@@ -117,6 +133,13 @@ it('keeps the saved binary64 words on every machine', () => {
   check(det.cos(0.9), '3fe3e43a9692e21d');
   check(det.cos(5484.31), '3fe39ecd99af367d');
   check(det.hypot(0.25, 0.71, 1.13), '3ff5b95dd4ff9983');
+  check(det.hypot(0.25, 0.71, 1.13, -1.67), '400137e9a2d51e20');
+  check(det.acosh(1 + Number.EPSILON), '3e56a09e667f3bcd');
+  check(det.acosh(2.5), '3ff9119c13a31bb0');
+  check(det.acosh(Number.MAX_VALUE), '408633ce8fb9f87d');
+  check(det.atanh(-0.375), 'bfd93b0aee21c2c8');
+  check(det.atanh(0.75), '3fef2272ae325a57');
+  check(det.atanh(1 - Number.EPSILON / 2), '4032b708872320e2');
   check(det.turn(0.0375).s, '3fcde189a594fbcb');
   check(det.turn(0.0375).c, '3fef1da785f71bce');
   check(det.turn(0.309).s, '3fedd386cc31bd45');

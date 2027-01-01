@@ -1,4 +1,4 @@
-import { solarLuminosityW } from '../core/physics/constants';
+import { solarLuminosityW, standardPressurePa } from '../core/physics/constants';
 import { failed, succeeded } from '../core/result';
 import type { Answer } from '../universe/address/faces';
 import { rootOf, systemOf } from '../journey/worlds/bodies';
@@ -6,7 +6,8 @@ import type { System } from '../journey/worlds/system';
 import { add, angle, dot, len, scale, sub, unit, type Vector3 } from '../core/math/vec';
 import type { Moment } from '../universe/time/clock';
 import { AU, bodyOf, luminosity, type StarSystem } from '../universe/systems/record';
-import { airMass, usualSeeing } from './sky/air';
+import { airMass } from '../core/physics/light/gas/air-mass';
+import { usualSeeing } from './sky/air';
 import { seesStar } from './eye';
 import type { Gear } from './gear';
 import { SUNLIGHT, blackBody, clamp, dex, log10, ofMagnitude, surfaceMagnitude, type Spectrum } from './light';
@@ -36,7 +37,7 @@ export interface Spot { world: string; lat: Radians; lon: Radians; heightM: numb
 export class Sky {
   readonly sys: System;
   constructor(private readonly s: StarSystem, now: Moment, readonly spot: Spot, private readonly albedo: (id: string) => number = () => .2, private readonly model?: SkyModel) { this.sys = systemOf(s, now); }
-  private stand(t: number) { const { world, lat, lon, heightM } = this.spot, r = this.sys.spot(world, lat, lon, heightM, t).r, up = unit(r), z = this.sys.ground(world, t).z, flat = add(z, up, -dot(z, up)), north = len(flat) > 1e-9 ? unit(flat) : unit(add([1, 0, 0], up, -up[0])); return { r, up, north, east: [north[1] * up[2] - north[2] * up[1], north[2] * up[0] - north[0] * up[2], north[0] * up[1] - north[1] * up[0]] as Vector3 }; }
+  private stand(t: number) { const { world, lat, lon, heightM } = this.spot, { r, up } = this.sys.spot(world, lat, lon, heightM, t), z = this.sys.ground(world, t).z, flat = add(z, up, -dot(z, up)), north = len(flat) > 1e-9 ? unit(flat) : unit(add([1, 0, 0], up, -up[0])); return { r, up, north, east: [north[1] * up[2] - north[2] * up[1], north[2] * up[0] - north[0] * up[2], north[0] * up[1] - north[1] * up[0]] as Vector3 }; }
   lamps(t: number): Lamp[] {
     const e = this.stand(t), root = rootOf(this.sys), here = this.sys.from(root, this.spot.world, t).r, eye = add(here, e.r), suns = this.s.bodies.filter(b => b.kind === 'star').map(b => ({ at: this.sys.from(root, b.id, t).r, light: luminosity(b) / SUN_W }));
     return this.s.bodies.filter(b => b.id !== this.spot.world).map(b => {
@@ -47,7 +48,7 @@ export class Sky {
       return { id: b.id, name: b.name, altDeg: alt, azDeg: az, v: light > 0 ? SUN_V - 2.5 * log10(light) : 99, wide: 2 * Math.asin(Math.min(1, b.radius / d)) / DEG, sun, phaseDeg: phase / DEG, kelvin: sun ? b.temperature : 5772 };
     });
   }
-  get air(): Share { return clamp((bodyOf(this.s, this.spot.world)?.air ?? 0) / 101325, 0, 1); }
+  get air(): Share { return clamp((bodyOf(this.s, this.spot.world)?.air ?? 0) / standardPressurePa, 0, 1); }
   at(t: number, haze = 1): { night: Answer<Night>; lamps: Lamp[] } {
     const lamps = this.lamps(t), pressurePa = bodyOf(this.s, this.spot.world)?.air ?? 0;
     return { lamps, night: worldNight(lamps, pressurePa, this.spot.heightM, haze, this.model) };

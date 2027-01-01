@@ -29,7 +29,8 @@ it('draws every piece of made-moon and all its rocks in the room that the chip h
     }
   }
   expect(nothing).toEqual([]);
-  expect(pieces.size).toBe(273);
+  // source: 273 before the lander was made to its measurements, which gave it five pieces more
+  expect(pieces.size).toBe(278);
   expect(placed).toBeGreaterThan(2600);
   store.destroy(); jobs.stop();
 }, 120_000);

@@ -1,4 +1,5 @@
-export { fft3 } from '../../../../../core/math/fft';
+export { fft3 } from '../../../../../core/math/fourier/fft';
+import * as det from '../../../../../core/math/det';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import type { DustFieldParams, ShearFn } from './frame';
@@ -12,11 +13,11 @@ const SEED = 0x5d057;
 const draw = (k: number, axis: number) => randF32(SEED + 400, STREAM_PHOTO_DUST, k, axis);
 
 const gain = 1.07;
-const sigma0 = 1.9 * Math.sqrt((gain ** 2 - 1) / (gain ** 24 - 1));
+const sigma0 = 1.9 * Math.sqrt(((gain * gain) - 1) / (det.whole(gain, 24) - 1));
 export const DUST_OCTAVES = [1, 1.5, 2, 2.25, 2.5, 2.75, 3, 3.2, 3.4, 3.6, 3.8, 4].map((vertical, k) => ({
   vertical,
   ratioScale: 0.965 + 0.07 * draw(k, 3),
-  sigma: sigma0 * gain ** k,
+  sigma: sigma0 * det.pow(gain, k),
 }));
 
 
@@ -24,7 +25,7 @@ function standardise(f: Float64Array) {
   let m = 0, v = 0;
   for (const x of f) m += x;
   m /= f.length;
-  for (const x of f) v += (x - m) ** 2;
+  for (const x of f) v += det.whole((x - m), 2);
   const s = Math.sqrt(v / f.length) || 1;
   for (let i = 0; i < f.length; i++) f[i] = (f[i]! - m) / s;
   return f;
@@ -32,17 +33,17 @@ function standardise(f: Float64Array) {
 
 export const TILE_SPAN = 4;
 function gradientBand(n: number, cells: number, salt: number) {
-  const gradients = Array.from({ length: cells ** 3 }, (_, i) => {
+  const gradients = Array.from({ length: det.whole(cells, 3) }, (_, i) => {
     const z = 2 * draw(i, salt) - 1, a = 2 * Math.PI * draw(i, salt + 1);
     const r = Math.sqrt(1 - z * z);
-    return [r * Math.cos(a), r * Math.sin(a), z] as const;
+    return [r * det.cos(a), r * det.sin(a), z] as const;
   });
-  const fade = (t: number) => t ** 3 * (10 + t * (6 * t - 15));
+  const fade = (t: number) => det.whole(t, 3) * (10 + t * (6 * t - 15));
   const axis = Array.from({length: n}, (_, i) => {
     const x = (i + .5) * cells / n, j = Math.floor(x), t = x - j;
     return [{ j, d: t, w: 1 - fade(t) }, { j: (j + 1) % cells, d: t - 1, w: fade(t) }];
   });
-  const field = new Float64Array(n ** 3);
+  const field = new Float64Array(det.whole(n, 3));
   let i = 0;
   for (const az of axis) for (const ay of axis) for (const ax of axis) {
     let f = 0;
@@ -59,39 +60,39 @@ export function dustTileLogFields(n = DUST_TILE) {
   const base = gradientBand(n, 8, 4);
   const detail = gradientBand(n, 11, 6);
   const alpha = columnTargets(8.2 / 12.5)!.alpha;
-  const gain = (11 / 8) ** -1.4;
-  for (let i = 0; i < base.length; i++) detail[i] = (base[i]! + gain * detail[i]!) ** 2;
+  const gain = det.pow((11 / 8), -1.4);
+  for (let i = 0; i < base.length; i++) detail[i] = det.whole((base[i]! + gain * detail[i]!), 2);
   let low = 0, high = 16;
   for (let step = 0; step < 18; step++) {
     const floor2 = (low + high) * .5;
     let sum = 0, squares = 0, count = 0;
     for (let i = 0; i < detail.length; i += 17) {
-      const f = -.5 * alpha * Math.log(floor2 + detail[i]!);
+      const f = -.5 * alpha * det.log(floor2 + detail[i]!);
       sum += f;
       squares += f * f;
       count++;
     }
-    if (squares / count - (sum / count) ** 2 > CHANNEL_SIGMA[3] ** 2) low = floor2;
+    if (squares / count - det.whole((sum / count), 2) > det.whole(CHANNEL_SIGMA[3], 2)) low = floor2;
     else high = floor2;
   }
-  for (let i = 0; i < detail.length; i++) detail[i] = -.5 * Math.log(high + detail[i]!);
+  for (let i = 0; i < detail.length; i++) detail[i] = -.5 * det.log(high + detail[i]!);
   return { base, detail: standardise(detail) };
 }
 
 export function bakeDustTile(n = DUST_TILE) {
   const { base, detail } = dustTileLogFields(n);
-  let level = new Float32Array(4 * n ** 3);
+  let level = new Float32Array(4 * det.whole(n, 3));
   for (let c = 0; c < 4; c++) {
     const band = c === 3 ? detail : base;
     let sum = 0;
-    for (let i = 0; i < n ** 3; i++) sum += level[4 * i + c] = Math.exp(CHANNEL_SIGMA[c]! * band[i]!);
-    for (let i = 0; i < n ** 3; i++) level[4 * i + c]! *= n ** 3 / sum;
+    for (let i = 0; i < det.whole(n, 3); i++) sum += level[4 * i + c] = det.exp(CHANNEL_SIGMA[c]! * band[i]!);
+    for (let i = 0; i < det.whole(n, 3); i++) level[4 * i + c]! *= det.whole(n, 3) / sum;
   }
   const levels: { n: number; data: Float32Array }[] = [];
   for (let m = n; ; m >>= 1) {
     levels.push({ n: m, data: level });
     if (m === 1) return levels;
-    const h = m >> 1, next = new Float32Array(4 * h ** 3);
+    const h = m >> 1, next = new Float32Array(4 * det.whole(h, 3));
     for (let z = 0; z < m; z++) for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
       const src = 4 * (x + m * (y + m * z)), dst = 4 * ((x >> 1) + h * ((y >> 1) + h * (z >> 1)));
       for (let c = 0; c < 4; c++) next[dst + c]! += level[src + c]! / 8;
@@ -108,7 +109,7 @@ export function columnTargets(rOverR25: number) {
 }
 
 export function inverseWeight(stars: number, r25Kpc: number) {
-  const h = Math.log10(stars / (Math.PI * (1000 * r25Kpc) ** 2 * 100));
+  const h = det.log10(stars / (Math.PI * det.whole((1000 * r25Kpc), 2) * 100));
   return h >= -1.040841 && h <= .108085 ? Math.max(0, .059197666 + .059866056 * h) : undefined;
 }
 export const gamerOf = (p: Pick<DustFieldParams, 'lanes'>) => p.lanes ? GAMER_LANES : GAMER_DEFAULTS;
@@ -121,8 +122,8 @@ export function dustFieldUniform(p: DustFieldParams, g: GamerParams = gamerOf(p)
 
 export const OCTAVE_ROTATIONS = DUST_OCTAVES.map((_, k) => {
   const u = draw(k, 0), a = 2 * Math.PI * draw(k, 1), b = 2 * Math.PI * draw(k, 2);
-  const x = Math.sqrt(1 - u) * Math.sin(a), y = Math.sqrt(1 - u) * Math.cos(a);
-  const z = Math.sqrt(u) * Math.sin(b), w = Math.sqrt(u) * Math.cos(b);
+  const x = Math.sqrt(1 - u) * det.sin(a), y = Math.sqrt(1 - u) * det.cos(a);
+  const z = Math.sqrt(u) * det.sin(b), w = Math.sqrt(u) * det.cos(b);
   return [
     1 - 2*(y * y + z * z), 2*(x * y - z * w), 2*(x * z + y * w),
     2*(x * y + z * w), 1 - 2*(x * x + z * z), 2*(y * z - x * w),

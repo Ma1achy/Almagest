@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { smoothstep01 as smooth } from '../../../../../../core/math/smooth';
 import type { Parsecs, HydrogenPc3PerCm3 } from '../../../laws/types';
 // source: Crafted gas folds from stir.ts. [R] read, [M] recalled, [A] assumed.
@@ -26,7 +27,7 @@ const THINNEST = 0.33;
 // source: ESTIMATE
 export const CRAFT_ROUGH = [0.55, 0.5] as const;
 export const CRAFT_FINER = 5.3, CRAFT_FINE_FOLD = 0.3;
-export const craftProfile = (x: number) => x > 2.2 ? 0 : Math.exp(-1.5 * x * x * x);
+export const craftProfile = (x: number) => x > 2.2 ? 0 : det.exp(-1.5 * x * x * x);
 
 export type TileRead = (u: readonly number[]) => ArrayLike<number>;
 
@@ -57,7 +58,7 @@ export function craftDensity(g: CraftedGas, tile: TileRead, p: readonly number[]
       const m = (c.na + (c.nb - c.na) * t) * craftProfile(d / Math.sqrt(r * r + 0.1 * width * width)) * r * r / (r * r + 0.1 * width * width);
       if (m > n) { n = m; rad = r; }
     }
-    n *= Math.exp(lg);
+    n *= det.exp(lg);
     if (n > out.n) { out.n = n; out.radius = rad; }
   }
   return out;
@@ -65,7 +66,7 @@ export function craftDensity(g: CraftedGas, tile: TileRead, p: readonly number[]
 
 export function sweptGas(m: FrontMap) {
   let sum = 0;
-  for (let t = 0; t < m.n * m.n; t++) sum += 4 * Math.PI * m.solid[t]! * m.closed[t]! * m.swept[t]! / PC_CM * m.R[t]! ** 2;
+  for (let t = 0; t < m.n * m.n; t++) sum += 4 * Math.PI * m.solid[t]! * m.closed[t]! * m.swept[t]! / PC_CM * det.whole(m.R[t]!, 2);
   return sum;
 }
 
@@ -77,7 +78,7 @@ export interface CraftSite {
 
 const add = (a: Vector3, b: Vector3, s: number): Vector3 => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
 const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const len = (a: Vector3) => Math.hypot(a[0], a[1], a[2]);
+const len = (a: Vector3) => det.hypot(a[0], a[1], a[2]);
 const unit = (a: Vector3): Vector3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 class Draw {
@@ -85,11 +86,11 @@ class Draw {
   constructor(private seed: number, private key: number) {}
   u() { return random(this.seed, this.key, 5000 + this.lane++); }
   in(a: number, b: number) { return a + (b - a) * this.u(); }
-  n() { return Math.sqrt(-2 * Math.log(Math.max(1e-9, this.u()))) * Math.cos(2 * Math.PI * this.u()); }
-  ln(m: number, s: number) { return m * Math.exp(s * Math.max(-2, Math.min(2, this.n()))); }
-  dir(): Vector3 { const z = this.in(-1, 1), a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
+  n() { return Math.sqrt(-2 * det.log(Math.max(1e-9, this.u()))) * det.cos(2 * Math.PI * this.u()); }
+  ln(m: number, s: number) { return m * det.exp(s * Math.max(-2, Math.min(2, this.n()))); }
+  dir(): Vector3 { const z = this.in(-1, 1), a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * det.cos(a), r * det.sin(a), z]; }
   side(d: Vector3): Vector3 { return unit(cross(d, this.dir())); }
-  count(mean: number) { let k = 0, p = this.u(); const e = Math.exp(-mean); let c = e, s = e; while (p > s && k < 40) { k++; c *= mean / k; s += c; } return k; }
+  count(mean: number) { let k = 0, p = this.u(); const e = det.exp(-mean); let c = e, s = e; while (p > s && k < 40) { k++; c *= mean / k; s += c; } return k; }
 }
 
 export const hasCrafted = (seed: number, key: number, ageMyr: number) => ageMyr > 0.15 && ageMyr < 6 && random(seed, key, 4999) < CRAFT_SHARE;
@@ -102,9 +103,9 @@ function trunk(q: Draw, d: Vector3, R: number, L: number, r0: number, n0: number
   const lean = 0.22 * q.n(), p1 = 2 * Math.PI * q.u(), p2 = 2 * Math.PI * q.u(), w1 = q.in(0.5, 1.1), w2 = q.in(1.2, 2.3);
   const neck = q.in(0.5, 0.85), waist = q.in(0.55, 0.95), head = q.in(0.85, 1.7);
   const at: Vector3[] = [], rad: number[] = [], den: number[] = [];
-  const wander = (s: number) => [sway * (Math.sin(2 * Math.PI * w1 * s + p1) - Math.sin(p1)), 0.6 * sway * (Math.sin(2 * Math.PI * w2 * s + p2) - Math.sin(p2))];
+  const wander = (s: number) => [sway * (det.sin(2 * Math.PI * w1 * s + p1) - det.sin(p1)), 0.6 * sway * (det.sin(2 * Math.PI * w2 * s + p2) - det.sin(p2))];
   for (let i = 0; i <= N; i++) {
-    const s = i / N, [a, b] = wander(s) as [number, number], hook = turn * smooth(0.72, 1, s) ** 1.5;
+    const s = i / N, [a, b] = wander(s) as [number, number], hook = turn * det.pow(smooth(0.72, 1, s), 1.5);
     let p = d.map(x => x * (R + 0.3 * L - 1.3 * L * s * (1 - 0.12 * Math.abs(hook)))) as Vector3;
     p = add(add(p, e, L * (lean * s + a + 0.3 * hook)), f, L * b);
     at.push(p);
@@ -150,13 +151,13 @@ function lane(q: Draw, R: number, front: (d: Vector3) => number): Segment[][] {
   for (let i = 0; i <= N; i++) {
     const a = half * (2 * i / N - 1);
     veer = 0.7 * veer + 0.14 * q.n(); off += veer; up += 0.06 * q.n();
-    spine.push(add(add(add([0, 0, 0], d, r * (Math.cos(a) + up)), e, r * Math.sin(a) * 1.15), f, r * off));
+    spine.push(add(add(add([0, 0, 0], d, r * (det.cos(a) + up)), e, r * det.sin(a) * 1.15), f, r * off));
   }
   for (let k = 2 + Math.floor(2.5 * q.u()); k > 0; k--) {
     const from = Math.floor(q.u() * 4), to = Math.min(N, from + 3 + Math.floor(q.u() * 4)), thick = w * q.ln(0.8, 0.45), at: Vector3[] = [], rad: number[] = [], den: number[] = [];
     let x = 1.6 * q.n(), y = 1.6 * q.n();
     for (let i = from; i <= to; i++) {
-      const end = Math.sin(Math.PI * (i - from + 0.35) / (to - from + 0.7)) ** 0.7;
+      const end = det.pow(det.sin(Math.PI * (i - from + 0.35) / (to - from + 0.7)), 0.7);
       x += 1.1 * q.n(); y += 1.1 * q.n();
       at.push(add(add(spine[i]!, f, w * x), d, w * y)); rad.push(thick * (0.2 + 0.8 * end) * q.ln(1, 0.45)); den.push(n0 * end * q.ln(1, 0.5));
     }
@@ -185,7 +186,7 @@ export function craftGas(s: CraftSite): CraftedGas {
   };
   const wall = () => {
     let best = q.dir(), miss = Infinity;
-    for (let i = 0; i < 5; i++) { const d = q.dir(), m = Math.abs(Math.log(s.front(d) / (0.85 * R))); if (m < miss) { best = d; miss = m; } }
+    for (let i = 0; i < 5; i++) { const d = q.dir(), m = Math.abs(det.log(s.front(d) / (0.85 * R))); if (m < miss) { best = d; miss = m; } }
     return best;
   };
   const homes: Vector3[] = [], families = 1 + q.count(1.5);
@@ -215,9 +216,9 @@ export function craftGas(s: CraftSite): CraftedGas {
     const d = wall(), e = q.side(d), F = s.front(d), w = q.in(0.18, 0.4), h = F * q.in(0.15, 0.4), r = Math.min(F, 14) * q.ln(0.02, 0.3), n = q.ln(24000, 0.4), at: Vector3[] = [];
     for (let i = 0; i <= 7; i++) {
       const a = Math.PI * i / 7;
-      at.push(add(add(add([0, 0, 0], d, F * 1.05 - h * Math.sin(a) * q.in(0.85, 1.15)), e, -w * F * Math.cos(a) * q.in(0.9, 1.1)), cross(d, e), 0.05 * F * q.n()));
+      at.push(add(add(add([0, 0, 0], d, F * 1.05 - h * det.sin(a) * q.in(0.85, 1.15)), e, -w * F * det.cos(a) * q.in(0.9, 1.1)), cross(d, e), 0.05 * F * q.n()));
     }
-    put('arch', chain(at, at.map((_, i) => r * (1 + 1.8 * Math.abs(i / 3.5 - 1) ** 3) * q.in(0.6, 1.4)), at.map(() => n * q.in(0.6, 1.4))));
+    put('arch', chain(at, at.map((_, i) => r * (1 + 1.8 * det.whole(Math.abs(i / 3.5 - 1), 3)) * q.in(0.6, 1.4)), at.map(() => n * q.in(0.6, 1.4))));
   }
   for (let k = q.count(1.1); k > 0; k--) for (const g of lane(q, R, s.front)) put('lane', g);
   for (let k = q.count(1.8); k > 0; k--) {
@@ -255,9 +256,9 @@ export function pieceHydrogen(p: Piece, cells = 6000) {
       hi[a] = Math.max(hi[a]!, e[a]! + 1.6 * w);
   }
   }
-  const vol = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]), h = Math.max(0.6 * r, Math.cbrt(vol / cells));
+  const vol = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]), h = Math.max(0.6 * r, det.cbrt(vol / cells));
   const n = lo.map((l, a) => Math.max(1, Math.ceil((hi[a]! - l) / h))), cell = lo.map((l, a) => (hi[a]! - l) / n[a]!);
-  const undo = Math.exp(0.5 * p.rough ** 2 * (CRAFT_ROUGH[0] ** 2 + CRAFT_ROUGH[1] ** 2));
+  const undo = det.exp(0.5 * det.whole(p.rough, 2) * (det.whole(CRAFT_ROUGH[0], 2) + det.whole(CRAFT_ROUGH[1], 2)));
   let sum = 0;
   for (let k = 0; k < n[2]!; k++) for (let j = 0; j < n[1]!; j++) for (let i = 0; i < n[0]!; i++)
     sum += craftDensity(smoothPiece, flat, [lo[0] + (i + 0.5) * cell[0]!, lo[1] + (j + 0.5) * cell[1]!, lo[2] + (k + 0.5) * cell[2]!], 0, out).n;

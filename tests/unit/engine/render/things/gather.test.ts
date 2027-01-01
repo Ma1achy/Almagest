@@ -12,7 +12,7 @@ import { INSTANCE_BIT, INSTANCE_WORDS } from '../../../../../src/engine/render/c
 import { scenes } from '../../../../../src/kinds/life/tree/scenes';
 import { scenes as animals } from '../../../../../src/kinds/life/animal/scenes';
 import { bed } from '../../../../../src/kinds/life/herb/world';
-import { cornersOf, levelsOf } from '../../../../../src/engine/render/things/levels';
+import { cornersOf, errorsOf, levelAt, levelsOf, outdone } from '../../../../../src/engine/render/things/levels';
 import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 
 it('gives each leaf bunch of an oak its own sphere on the crown', () => {
@@ -90,6 +90,145 @@ it('gives the room for copies to the picture first, and lays nothing again for a
   expect(sender.take()?.items ?? []).toHaveLength(0);
 });
 
+it('leaves out no small plant that shows in the picture, however many there are, and lays fewer beside it', () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), blocks = 25;
+  const beds = Array.from({ length: 80 }, (_, n) => bed(n, 'daisy', { frame: 'site', offset: [n % 8 * 10 - 35, 6 + Math.floor(n / 8) * 10, 0], turn: [0, 0, 0, 1] }, Array.from({ length: blocks }, (_, b) =>
+    Array.from({ length: 100 }, (_, i) => ({ at: [b % 5 * 2 + i % 10 / 5 - 5, Math.floor(b / 5) * 2 + Math.floor(i / 10) / 5 - 5, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], size: 1, form: 0, own: 0.5 }))), 200)!);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, beds);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), sender = new SolidSender(), scene = new SolidScene(), gather = new SolidGather(jobs, sourceOfKind);
+  const eye: [number, number, number] = [0, 0, 1.7], now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+  const show = () => gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 800, height: 500 }, focalPx: 750, bands: visibleBands });
+  show();
+  scene.apply(sender.take()!);
+  const { asked, placed, dropped } = gather.numbers;
+  expect(asked).toBe(80 * blocks * 100);
+  expect(dropped).toBe(0);
+  expect(placed).toBeLessThan(asked);
+  const count = (n: number) => { const item = [...scene.items].find(([key]) => key.endsWith('|' + n)); return item ? item[1].placed.length / INSTANCE_WORDS : 0; };
+  const fullest = (n: number) => {
+    const { placed } = [...scene.items].find(([key]) => key.endsWith('|' + n))![1], blocks = new Map<string, number>();
+    for (let i = 0; i < placed.length; i += INSTANCE_WORDS) { const at = [0, 1].map(k => Math.floor((placed[i + 28 + k]! - k + 1e-3) / 2)).join(); blocks.set(at, (blocks.get(at) ?? 0) + 1); }
+    return Math.max(...blocks.values());
+  };
+  expect(fullest(3), 'a part of the bed at the feet that is in the picture').toBe(100);
+  expect(count(75), 'a far bed in the picture').toBe(blocks * 100);
+  show();
+  expect(sender.take()?.items ?? [], 'a standing eye').toHaveLength(0);
+});
+
+it.each([['above', 1.7], ['among', 0.4]] as const)('keeps every plant of the first picture while its finer forms arrive, and spends its triangles, with the eye %s them', async (_, highM) => {
+  const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), plants = ['poppy', 'daisy', 'meadow'] as const, most = 6.2e6, focalPx = 750, eye: [number, number, number] = [0, highM < 1 ? 5 : 0, highM];
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, plants.flatMap((plant, q) => [0, 1].map(far => bed(2 * q + far, plant, { frame: 'site', offset: [0, far ? 16 : 5, 0], turn: [0, 0, 0, 1] }, Array.from({ length: 16 }, (_, b) =>
+    Array.from({ length: 100 }, (_, i) => ({ at: [b % 4 * 2 + (i % 10 + q / 3) / 5 - 4, Math.floor(b / 4) * 2 + (Math.floor(i / 10) + q / 3) / 5 - 4, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], size: 1, form: i % 3, own: 0.5 }))), 200)!)));
+  const jobs = new Jobs({ size: 1, run: async (_, job, data) => kind.jobs![job]!.run(data as never), stop() {} }), sender = new SolidSender(), scene = new SolidScene(), gather = new SolidGather(jobs, sourceOfKind);
+  const now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+  // source: crowds/visibility/cull.wgsl, a copy is drawn at the coarsest form whose error is allowed, and at the finest if none is
+  const drawn = () => [...scene.items.values()].reduce((sum, { at, placed }) => {
+    const words = new Uint32Array(placed.buffer);
+    for (let i = 0; i < placed.length; i += INSTANCE_WORDS) {
+      const m = [0, 1, 2].map(k => at[k]! + placed[i + 24 + k]! - eye[k]!), depth = m[1]!, reach = placed[i + 3]!;
+      if (depth + reach <= 0 || Math.abs(m[0]!) * focalPx - 400 * depth > reach * Math.hypot(focalPx, 400) || Math.abs(m[2]!) * focalPx - 250 * depth > reach * Math.hypot(focalPx, 250)) continue;
+      const { levels: all, settled } = scene.forms[words[i + 16]!]!, meshes = all.filter(({ needs }) => needs.length), levels = all.filter(one => !outdone(one, meshes, settled)), pxPerM = focalPx * placed[i + 7]! / Math.max(Math.hypot(...m) - reach, 1e-3), right = levels.filter(({ errorM }) => errorM * pxPerM <= scene.view.errorPx);
+      sum += (right.length ? right.at(-1)! : levels[0]!).corners / 3;
+    }
+    return sum;
+  }, 0);
+  const counts = () => new Map([...scene.items].map(([key, { placed }]) => [key, placed.length / INSTANCE_WORDS]));
+  let first: ReturnType<typeof counts> | undefined;
+  for (let round = 0; round < 200; round++) {
+    gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 800, height: 500 }, focalPx, bands: visibleBands });
+    const edit = sender.take();
+    if (edit) scene.apply(edit);
+    first ??= counts();
+    for (const [key, count] of first) expect(counts().get(key) ?? 0, `${key} in round ${round}`).toBeGreaterThanOrEqual(count);
+    expect(gather.numbers.triangles, `reckoned in round ${round}`).toBeLessThanOrEqual(most);
+    expect(drawn(), `drawn in round ${round}`).toBeLessThanOrEqual(1.05 * most);
+    if (!gather.missing && !jobs.active) break;
+    await new Promise(done => setImmediate(done));
+  }
+  expect(gather.missing).toBe(0);
+  expect(drawn() / gather.numbers.triangles, 'what is drawn against what is reckoned').toBeGreaterThan(0.95);
+  expect(drawn() / gather.numbers.triangles, 'what is drawn against what is reckoned').toBeLessThan(1.05);
+  expect(gather.numbers.triangles, 'the triangles that there are').toBeGreaterThan(0.6 * most);
+  expect(Math.max(...scene.forms.flatMap(form => form.levels.map(({ corners }) => corners)))).toBeGreaterThan(300);
+  jobs.stop();
+}, 120_000);
+
+it('gives near plants their full forms where there is room for all', async () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), eye: [number, number, number] = [0, 0, 1];
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [bed(0, 'poppy', { frame: 'site', offset: [0, 2, 0], turn: [0, 0, 0, 1] }, [Array.from({ length: 24 }, (_, i) => ({ at: [i % 6 / 4 - 0.6, Math.floor(i / 6) / 4, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], size: 1, form: i % 3, own: 0.5 }))], 200)!]);
+  const jobs = new Jobs({ size: 1, run: async (_, job, data) => kind.jobs![job]!.run(data as never), stop() {} }), sender = new SolidSender(), scene = new SolidScene(), gather = new SolidGather(jobs, sourceOfKind);
+  const now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+  for (let round = 0; round < 100 && (!round || gather.missing || jobs.active); round++) {
+    gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 800, height: 500 }, focalPx: 750, bands: visibleBands });
+    const edit = sender.take();
+    if (edit) scene.apply(edit);
+    await new Promise(done => setImmediate(done));
+  }
+  expect(gather.missing).toBe(0);
+  expect(gather.numbers.errorPx).toBe(1);
+  jobs.stop();
+}, 60_000);
+
+it('tells no far plant better than by its first form while a near one stands on that', async () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), focalPx = 750, eye: [number, number, number] = [0, 0, 1.7], plants = ['meadow', 'daisy', 'poppy', 'lupin'] as const;
+  const beds = (plant: typeof plants[number], q: number) => [3.5 + q / 4, 24, 36, 48].map((awayM, k) => bed(8 * q + k, plant, { frame: 'site', offset: [0, awayM, 0], turn: [0, 0, 0, 1] }, Array.from({ length: k ? 50 : 1 }, (_, b) =>
+    Array.from({ length: 100 }, (_, i) => ({ at: [(k ? b % 10 * 2 - 10 : -1) + i % 10 / 5, (k ? Math.floor(b / 10) * 2 - 5 : -1) + Math.floor(i / 10) / 5, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], size: 1, form: i % 3, own: 0.5 }))), 200)!);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, plants.flatMap(beds));
+  const jobs = new Jobs({ size: 1, run: async (_, job, data) => kind.jobs![job]!.run(data as never), stop() {} }), sender = new SolidSender(), gather = new SolidGather(jobs, sourceOfKind);
+  const now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+  for (let round = 0; round < 200 && (!round || gather.missing || jobs.active); round++) {
+    gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 800, height: 500 }, focalPx, bands: visibleBands });
+    sender.take();
+    await new Promise(done => setImmediate(done));
+  }
+  const stands = plants.map(plant => {
+    const { item } = [...index.all()].find(e => (e.item.data as { plant: string }).plant === plant)!, form = levelsOf(kind, item), errors = errorsOf(form, gather['facts']), first = errors.findIndex(Number.isFinite);
+    const at = (distM: number) => levelAt(errors, gather['pxOf'](form) * distM / (focalPx * form.scale)) > first;
+    return { plant, near: at(5) || errors[first + 1]! >= 0.9 * errors[first]!, far: at(30) };
+  });
+  expect(gather.missing).toBe(0);
+  if (stands.some(({ far }) => far)) expect(stands.filter(({ near }) => !near)).toEqual([]);
+  expect(stands.some(({ near }) => near)).toBe(true);
+  jobs.stop();
+}, 120_000);
+
+it('keeps a wood of near trees within the triangles, and serves the plants at the feet before a tree far off', () => {
+  const tree = WORLD_KINDS.find(k => k.id === 'tree')!, herb = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), oak = scenes[0]!.items[0]!, focalPx = 750, eye: [number, number, number] = [0, 0, 1.7];
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, tree, Array.from({ length: 120 }, (_, n) => ({ ...oak, n, place: { ...oak.place, offset: [n % 12 * 8 - 44, 8 + Math.floor(n / 12) * 20, 0] as [number, number, number] } })));
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, herb, [bed(0, 'poppy', { frame: 'site', offset: [0, 5, 0], turn: [0, 0, 0, 1] }, [Array.from({ length: 400 }, (_, i) => ({ at: [i % 20 / 5 - 2, Math.floor(i / 20) / 5 - 2, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], size: 1, form: i % 3, own: 0.5 }))], 200)!]);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), gather = new SolidGather(jobs, sourceOfKind);
+  const now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+  gather.show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 800, height: 500 }, focalPx, bands: visibleBands });
+  expect(gather.numbers.triangles).toBeLessThanOrEqual(6.2e6);
+  expect(gather.numbers.dropped).toBe(0);
+  const at = (kind: AnyKind, distM: number) => { const { item } = [...index.all()].find(e => e.kind === kind)!, form = levelsOf(kind, item), errors = errorsOf(form, new Map()); return { level: levelAt(errors, gather['pxOf'](form) * distM / (focalPx * form.scale)), coarsest: errors.findIndex(Number.isFinite) }; };
+  const feet = at(herb, 2), far = at(tree, 180);
+  expect(feet.level, `poppies at 2 m, while oaks at 180 m stand at ${far.level} of ${far.coarsest} and on`).toBeGreaterThan(feet.coarsest);
+});
+
+it('leaves the plants at the feet their forms beside a large oak, and holds its choice while an eye walks slowly', async () => {
+  const tree = WORLD_KINDS.find(k => k.id === 'tree')!, herb = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), oak = scenes[0]!.items[0]!, focalPx = 750, plants = ['meadow', 'daisy', 'poppy', 'knapweed'] as const, eye: [number, number, number] = [0, 0, 1.7];
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, tree, [{ ...oak, n: 0, place: { ...oak.place, offset: [3, 25, 0] as [number, number, number] } }]);
+  index.put({ frame: 'site', level: 1, at: [0, 0, 0] }, herb, plants.flatMap((plant, q) => [4, 14, 26, 40].map((awayM, k) => bed(8 * q + k, plant, { frame: 'site', offset: [q / 20, awayM, 0], turn: [0, 0, 0, 1] }, Array.from({ length: 16 }, (_, b) =>
+    Array.from({ length: 100 }, (_, i) => ({ at: [b % 4 * 2 - 4 + i % 10 / 5, Math.floor(b / 4) * 2 - 4 + Math.floor(i / 10) / 5, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], size: 1, form: i % 3, own: 0.5 }))), 200)!)));
+  const jobs = new Jobs({ size: 1, run: async (source, job, data) => WORLD_KINDS.find(k => k.id === source)!.jobs![job]!.run(data as never), stop() {} }), sender = new SolidSender(), gather = new SolidGather(jobs, sourceOfKind);
+  const show = () => { gather.show(sender, { entries: index.all(), now: { time: 0n, in: () => ({ eye: [...eye], axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] as [number, number, number][], metres: 1 }) }, ahead: [], camera: { width: 800, height: 500 }, focalPx, bands: visibleBands }); sender.take(); };
+  const settle = async () => { for (let round = 0; round < 300; round++) { show(); if (!gather.missing && !jobs.active) break; await new Promise(done => setImmediate(done)); } expect(gather.missing).toBe(0); };
+  await settle();
+  const stands = (kind: AnyKind, plant: string | undefined, distM: number) => { const { item } = [...index.all()].find(e => e.kind === kind && (!plant || (e.item.data as { plant: string }).plant === plant))!, form = levelsOf(kind, item), errors = errorsOf(form, gather['facts']), first = errors.findIndex(Number.isFinite), px = gather['pxOf'](form);
+    return { plant, px, coarsest: levelAt(errors, px * distM / (focalPx * form.scale)) === first && errors[first + 1]! < 0.9 * errors[first]! }; };
+  const feet = plants.map(plant => stands(herb, plant, 3)), large = stands(tree, undefined, 25);
+  console.log(JSON.stringify({ feet, large }));
+  expect(feet.filter(({ coarsest }) => coarsest)).toEqual([]);
+  expect(large.coarsest).toBe(false);
+  const said = new Map<string, number[]>();
+  for (let step = 0; step < 40; step++) { eye[1] += 0.02; await settle(); for (const [form, at] of gather['steps']) said.set(form, [...said.get(form) ?? [], at]); }
+  const flips = [...said].map(([form, all]) => { const moves = all.slice(1).map((at, i) => Math.sign(at - all[i]!)).filter(Boolean); return { form: form.slice(0, 60), all: all.join(), turns: moves.filter((way, i) => i && way !== moves[i - 1]).length }; }).filter(({ turns }) => turns > 0);
+  expect(flips, 'forms that go finer and coarser by turns in 80 cm').toEqual([]);
+  jobs.stop();
+}, 300_000);
+
 it('chooses the leaves of a near tree bunch by bunch and its trunk beside the eye, not from the ball about the whole tree', () => {
   const kind = WORLD_KINDS.find(k => k.id === 'tree')!, index = new ItemIndex(), tree = scenes[0]!.items[0]!, tallM = kind.heightM!(tree.data);
   index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [tree]);
@@ -109,15 +248,41 @@ it('draws of a mesh no more corners than the level asks for', () => {
   expect(cornersOf({ key: 'made', corners: 0 }, facts)).toBe(3612);
 });
 
-it('asks first for what is off by most pixels: the fine form of a flower at the feet before the first form of one far off', () => {
+it('asks first for what is off by most pixels: the fine form of a flower at the feet before that of one farther off', () => {
   const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), asked: { job: string; data: string; px: number }[] = [];
   const at = (n: number, plant: 'heliconia' | 'ginger', awayM: number) => bed(n, plant, { frame: 'site', offset: [0, 0, -awayM], turn: [0, 0, 0, 1] }, [[{ at: [0, 0, 0], turn: [0, 0, 0, 1], size: 1, form: 0, own: 0.5 }], [{ at: [0.4, 0, 0], turn: [0, 0, 0, 1], size: 1, form: 1, own: 0.5 }]], 60)!;
-  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [at(0, 'heliconia', 2.5), at(1, 'ginger', 50)]);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [at(0, 'heliconia', 2.5), at(1, 'ginger', 8)]);
   const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), ask = jobs.ask.bind(jobs);
   jobs.ask = (source, job, data, px, ...rest) => { asked.push({ job, data: JSON.stringify(data), px }); return ask(source, job, data, px, ...rest); };
   const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
   new SolidGather(jobs, sourceOfKind).show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 300 }, focalPx: 370, bands: visibleBands });
   const most = (plant: string, job: RegExp) => Math.max(...asked.filter(a => a.data.includes(plant) && job.test(a.job)).map(a => a.px));
-  expect(most('heliconia', /mesh[34]/)).toBeGreaterThan(most('ginger', /./));
+  expect(most('heliconia', /mesh/)).toBeGreaterThan(most('ginger', /mesh/));
   expect(most('ginger', /./)).toBeGreaterThan(0);
+});
+
+it('gathers nothing anew while the eye and the things stand, and keeps its wishes', () => {
+  const tree = WORLD_KINDS.find(kind => kind.id === 'tree')!, index = new ItemIndex();
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, tree, [scenes[0]!.items[0]!]);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), gather = new SolidGather(jobs, sourceOfKind), sender = new SolidSender();
+  let reads = 0;
+  const show = (eye: [number, number, number], more: object = {}) => {
+    const entries = { *[Symbol.iterator]() { reads++; yield* index.all(); } };
+    const now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, -1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+    gather.show(sender, { entries, version: index.version, now, ahead: [], camera: { width: 480, height: 320 }, focalPx: 440, bands: visibleBands, ...more });
+  };
+  const wishes = () => [...jobs.wishes()].map(({ key }) => key).sort();
+  show([0, -20, 9]);
+  const first = wishes();
+  expect(first.length).toBeGreaterThan(0);
+  show([0, -20, 9]);
+  expect(reads).toBe(1);
+  expect(wishes()).toEqual(first);
+  show([0, -19, 9]);
+  expect(reads).toBe(2);
+  show([0, -19, 9], { focalPx: 500 });
+  expect(reads).toBe(3);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, tree, []);
+  show([0, -19, 9], { focalPx: 500 });
+  expect(reads).toBe(4);
 });

@@ -44,12 +44,23 @@ export function channelsOf(bands: Bands): Answer<Channels> {
 
 export const inWatts = (channels: Channels, nmgy: ArrayLike<number>) => each(c => nmgy[c]! * channels.wm2PerNmgy[c]!);
 
-export function powerW(light: LightOf, channels: Channels): Answer<Vec3> {
+// source: OURS, a light is summed once for the bands it is seen through, for a world asks for its own in every picture
+const sums = new WeakMap<object, Map<string, Answer<Vec3>>>();
+
+export function powerW(light: Pick<LightOf, 'gives'>, channels: Channels, reflected?: Vec3): Answer<Vec3> {
+  if (reflected) return summedW(light, channels, reflected);
+  const key = bandsKey(channels.bands), known = sums.get(light) ?? new Map<string, Answer<Vec3>>(), sum = known.get(key) ?? summedW(light, channels);
+  if (sum.ok) sums.set(light, known.set(key, sum));
+  return sum;
+}
+
+function summedW(light: Pick<LightOf, 'gives'>, channels: Channels, reflected?: Vec3): Answer<Vec3> {
   const watts: Vec3 = [0, 0, 0];
   for (const { channel, band, weight } of channels.windows) {
     const read = light.gives(band);
     if (!read.ok) return read;
     watts[channel]! += weight * read.value.totalWatts;
+    if (reflected) for (const part of read.value.parts) if (part.reflected) reflected[channel]! += weight * part.watts;
   }
   return succeeded(watts);
 }

@@ -26,6 +26,8 @@ mod field;
 mod glow;
 #[path = "light/grid.rs"]
 mod grid;
+#[path = "light/kept.rs"]
+mod kept;
 mod lamp;
 #[path = "light/look.rs"]
 mod look;

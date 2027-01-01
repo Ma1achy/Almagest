@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import type { PlaceAsked, Spot, Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import type { Common } from '../../../../../src/universe/common';
 import { YEAR_S, steps } from '../../../../../src/universe/time/clock';
@@ -312,14 +313,7 @@ describe('reef habitat zonation, settlement, and dynamics', () => {
     if (!resMissing.ok) expect(resMissing.error.kind).toBe('not-in-yet');
 
     const waterReading = makeWaterReading({ depthM: 8, warmthK: 300 });
-    const partialTake = (async (face: string) => {
-      if (face === 'waters') {
-        return succeeded({
-          of: async () => succeeded({ at: () => succeeded(waterReading) }),
-        });
-      }
-      return failed({ kind: 'not-in-yet', face, asker: 'reef' });
-    }) as Take;
+    const partialTake = standIns({ waters: { at: () => succeeded(waterReading) } }, face => ({ kind: 'not-in-yet', face, asker: 'reef' }));
     const resPartial = await readHabitatFromFaces(partialTake, asked, spot, 123, how);
     expect(resPartial.ok).toBe(true);
     if (resPartial.ok) {

@@ -1,3 +1,5 @@
+import * as det from '../../../../../../../core/math/det';
+import { BoundedMap } from '../../../../../../../core/memory/cache';
 import { measuredShare } from '../../../gas/flow/profile.twin';
 import { isAccepted } from '../../../../generator';
 import { cloudsGoBack } from '../../../../generator';
@@ -22,6 +24,7 @@ import { cloudComponents, nearClouds, NEAR_WARM } from '../../../../subsystems/l
 import { namedClouds } from '../../named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../../gas/flow/vertical';
 import { type GalaxyStructureContext } from '../../../../subsystems/galaxy-field';
+import { atOnce } from '../../../../slices';
 import { evalYoungMidplaneZ } from '../../../../subsystems/disc/warp';
 
 export { GAS_TABLE };
@@ -48,24 +51,31 @@ export const CALM_LOSS = 1.4;
 export const DIG_HEIGHT_KPC = p.digHeight;
 // source: ESTIMATE, electron scale height
 export const DIG_REACH_KPC = 1;
-export const digKernel = (d2: number, z: number) => z / (2 * Math.PI * (d2 + z * z) ** 1.5);
+export const digKernel = (d2: number, z: number) => z / (2 * Math.PI * det.pow((d2 + z * z), 1.5));
 
-const H_PER_SIGMA = MSUN / PC ** 2 / M_H;
+const H_PER_SIGMA = MSUN / (PC * PC) / M_H;
 export function hydrogenPerDust(gas: AnalyticDiscGas, rMin: number, lnSpan: number) {
   const t = gas.tables;
   return Float32Array.from({ length: GAS_TABLE }, (_, i) => {
-    const { dg } = radialPair(t, rMin * t.kpcPerUnit * Math.exp(lnSpan * (i + .5) / GAS_TABLE));
+    const { dg } = radialPair(t, rMin * t.kpcPerUnit * det.exp(lnSpan * (i + .5) / GAS_TABLE));
     return dg > 0 ? TAU_V_PER_H * H_PER_SIGMA / (p.helium * KAPPA_D * dg * (1 - t.ep)) : 0;
   });
 }
 
+const digTables = new BoundedMap<string, Float64Array>(4);
+const digTable = (rMinKpc: number, lnSpan: number, m: number): Float64Array => digTables.getOrMake([rMinKpc, lnSpan, m].join(), () => {
+  const r = Float64Array.from({ length: m }, (_, i) => rMinKpc * det.exp(lnSpan * (i + .5) / m)), table = new Float64Array(det.whole(m, 3));
+  for (let a = 0, o = 0; a < m; a++) for (let b = 0; b < m; b++) for (let j = 0; j < m; j++, o++)
+    table[o] = digKernel(det.whole(r[a]!, 2) + det.whole(r[b]!, 2) - 2 * r[a]! * r[b]! * det.cos(2 * Math.PI * j / m), DIG_REACH_KPC);
+  return table;
+});
+
 function digNorms(rMinKpc: number, lnSpan: number, m: number) {
-  const r = Float64Array.from({ length: m }, (_, i) => rMinKpc * Math.exp(lnSpan * (i + .5) / m));
-  const area = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
-  return Array.from(r, (s) => {
+  const table = digTable(rMinKpc, lnSpan, m);
+  const area = (i: number) => Math.PI * (rMinKpc * rMinKpc) * det.exp(2 * lnSpan * i / m) * det.expm1(2 * lnSpan / m) / m;
+  return Array.from({ length: m }, (_, a) => {
     let sum = 0;
-    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++)
-      sum += area(i) * digKernel(s * s + r[i]! ** 2 - 2 * s * r[i]! * Math.cos(2 * Math.PI * j / m), DIG_REACH_KPC);
+    for (let i = 0, o = a * m * m; i < m; i++) for (let j = 0; j < m; j++, o++) sum += area(i) * table[o]!;
     return 1 / sum;
   });
 }
@@ -74,8 +84,8 @@ function leakGrid(ctx: GalaxyStructureContext, layer: number, rMinKpc: number, l
   const grid = new Float32Array(m * m), clusters = ctx.hii?.clusters ?? [], total = clusters.reduce((a, c) => a + leakedPhotons(c), 0);
   const share = layer > 0 ? Math.min(1, total / layer) : 0;
   if (share > 0) for (const c of clusters) {
-    const x = Math.log(Math.max(Math.hypot(c.centre[0], c.centre[1]) * k, rMinKpc) / rMinKpc) / lnSpan * m - .5, i = Math.min(Math.max(Math.floor(x), 0), m - 2);
-    const y = Math.atan2(c.centre[1], c.centre[0]) / (2 * Math.PI) * m - .5, j = Math.floor(y), f = Math.min(Math.max(x - i, 0), 1), g = y - j;
+    const x = det.log(Math.max(det.hypot(c.centre[0], c.centre[1]) * k, rMinKpc) / rMinKpc) / lnSpan * m - .5, i = Math.min(Math.max(Math.floor(x), 0), m - 2);
+    const y = det.atan2(c.centre[1], c.centre[0]) / (2 * Math.PI) * m - .5, j = Math.floor(y), f = Math.min(Math.max(x - i, 0), 1), g = y - j;
     for (const [a, u] of [[i, 1 - f], [i + 1, f]] as const) for (const [b, v] of [[j, 1 - g], [j + 1, g]] as const)
       grid[a * m + ((b % m) + m) % m]! += share * k * k * leakedPhotons(c) / total * u * v * norm[a]!;
   }
@@ -85,19 +95,19 @@ function leakGrid(ctx: GalaxyStructureContext, layer: number, rMinKpc: number, l
 export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, nR: number, nPhi: number, named: boolean, catalogue = isAccepted(ctx.params)) {
   const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
   const rMinKpc = .02, rMaxKpc = t.maxR;
-  const lnSpan = Math.log(rMaxKpc / rMinKpc);
+  const lnSpan = det.log(rMaxKpc / rMinKpc);
   const rowArea = (i: number) => {
-    const lo = rMinKpc * Math.exp(lnSpan * i / nR) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / nR) / k;
+    const lo = rMinKpc * det.exp(lnSpan * i / nR) / k, hi = rMinKpc * det.exp(lnSpan * (i + 1) / nR) / k;
     return Math.PI * (hi * hi - lo * lo);
   };
   const shift = new Float64Array(GAS_TABLE);
   for (let row = 0; row < GAS_TABLE; row++) {
-    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
+    const r = rMinKpc * det.exp(lnSpan * (row + .5) / GAS_TABLE);
     if (catalogue) {
       const sceneR = r / k;
       const angle = ctx.armsEff ? spiralArmAngleAtR(ctx, 0, sceneR, evalSpiralKinematics(ctx, sceneR).dustPhaseRad) : 0;
       shift[row] = row ? angle - 2 * Math.PI * Math.round((angle - shift[row - 1]!) / (2 * Math.PI)) : angle;
-    } else shift[row] = ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * Math.log(r);
+    } else shift[row] = ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * det.log(r);
   }
   const shiftAt = (u: number) => {
     const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);
@@ -109,7 +119,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   const rowMass = new Float64Array(nR), taken = new Float64Array(nR);
   let sfrTotal = 0;
   const rows = Array.from({ length: nR }, (_, i) => {
-    const r = rMinKpc * Math.exp(lnSpan * (i + .5) / nR);
+    const r = rMinKpc * det.exp(lnSpan * (i + .5) / nR);
     const offset = shiftAt((i + .5) / nR);
     const pair = radialPair(t, r);
     const hi = atomicColumn(g, r);
@@ -127,15 +137,15 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   });
   for (const c of clouds) {
     const width = Math.max(.3, 3 * c.sigma[0] * k);
-    const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rows[i]!.r - c.rKpc) / width) ** 2));
+    const w = Array.from(rowMass, (m, i) => m * det.exp(-.5 * det.whole(((rows[i]!.r - c.rKpc) / width), 2)));
     const sum = w.reduce((a, b) => a + b, 0);
     if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += c.mass * w[i]! / sum;
   }
   // source: ESTIMATE, complex gathers gas over ~1 kpc
   for (const c of named ? ctx.hii?.clusters ?? [] : []) if (c.cloudGas) {
-    const at = Math.hypot(c.cloudAt[0], c.cloudAt[1]) * k;
-    const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rows[i]!.r - at) / .6) ** 2));
-    const sum = w.reduce((a, b) => a + b, 0), mass = c.cloudGas * TAU_PER_H * 10 ** c.logZ / (1000 * k) ** 2;
+    const at = det.hypot(c.cloudAt[0], c.cloudAt[1]) * k;
+    const w = Array.from(rowMass, (m, i) => m * det.exp(-.5 * det.whole(((rows[i]!.r - at) / .6), 2)));
+    const sum = w.reduce((a, b) => a + b, 0), mass = c.cloudGas * TAU_PER_H * det.pow10(c.logZ) / det.whole((1000 * k), 2);
     if (sum > 0) for (let i = 0; i < nR; i++) {
       const share = mass * w[i]! / sum;
       taken[i]! += share;
@@ -164,7 +174,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   const components = [...clouds.flatMap(cloudComponents), ...near];
   const bubble = localBubble(ctx, k), profile = new Float32Array(8 * GAS_TABLE);
   for (let row = 0; row < GAS_TABLE; row++) {
-    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
+    const r = rMinKpc * det.exp(lnSpan * (row + .5) / GAS_TABLE);
     const v = verticalAt(t.vertical, r), u25 = r / g.r25;
     const chill = Math.min(1, p.sigmaCold / dispersionHI(u25));
     const o = 8 * row;
@@ -188,27 +198,27 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
 }
 
 // source: cloud/galaxy-real gas-maps.ts spreadDig, the photons that escape the regions ionise gas a kiloparsec round them
-export function spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpan, leaks }: ReturnType<typeof prepareGasMaps>, nPhi: number, kpcPerUnit: number): void {
+export function* spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpan, leaks }: ReturnType<typeof prepareGasMaps>, nPhi: number, kpcPerUnit: number): Generator<void, void> {
   const nR = rows.length, m = Math.min(DIG_GRID, nR, nPhi), block = nR / m, sub = Math.max(1, nPhi / m), turn = 2 * Math.PI, rMinKpc = rMin * kpcPerUnit;
-  const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m), cosine = Float64Array.from({ length: m }, (_, j) => Math.cos(turn * j / m));
+  const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m), table = digTable(rMinKpc, lnSpan, m);
   const born = (i: number, phi: number) => {
     const x = (phi - rows[i]!.offset) / turn * nPhi - .5, j = Math.floor(x), at = (k: number) => aux[4 * (i * nPhi + ((k % nPhi) + nPhi) % nPhi) + 2]!;
     return at(j) + (x - j) * (at(j + 1) - at(j));
   };
-  const radius = (i: number) => rMinKpc * Math.exp(lnSpan * (i + .5) / m), cell = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
+  const cell = (i: number) => Math.PI * (rMinKpc * rMinKpc) * det.exp(2 * lnSpan * i / m) * det.expm1(2 * lnSpan / m) / m;
   for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
     let sum = 0, area = 0;
     for (let i = I * block; i < (I + 1) * block; i++) {
-      const w = Math.exp(2 * lnSpan * (i + .5) / nR);
+      const w = det.exp(2 * lnSpan * (i + .5) / nR);
       for (let q = 0; q < sub; q++) { sum += w * born(i, turn * (J + (q + .5) / sub) / m); area += w; }
     }
     src[I * m + J] = sum / area * cell(I) * norm[I]! * (1 - leaks.share) + (leaks.share > 0 ? leaks.grid[I * m + J]! : 0);
   }
-  for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
+  for (let I = 0; I < m; I++, yield) for (let J = 0; J < m; J++) {
     let sum = 0;
     for (let i = 0; i < m; i++) {
-      const p = radius(I) ** 2 + radius(i) ** 2, q = 2 * radius(I) * radius(i);
-      for (let j = 0; j < m; j++) sum += src[i * m + j]! * digKernel(p - q * cosine[(J - j + m) % m]!, DIG_REACH_KPC);
+      const o = (I * m + i) * m;
+      for (let j = 0; j < m; j++) sum += src[i * m + j]! * table[o + (J - j + m) % m]!;
     }
     out[I * m + J] = sum;
   }
@@ -222,7 +232,7 @@ export function spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpa
 export function solarRows(gas: AnalyticDiscGas) {
   const { rows, ...header } = prepareGasMaps(gas, gas.frame, GAS_MAP_R, GAS_MAP_PHI, false);
   const q = header.params;
-  const u = Math.log(q[GasParams.float('bubble0', 'x')]! / q[GasParams.float('geom', 'rMin')]!) / q[GasParams.float('geom', 'lnSpan')]!;
+  const u = det.log(q[GasParams.float('bubble0', 'x')]! / q[GasParams.float('geom', 'rMin')]!) / q[GasParams.float('geom', 'lnSpan')]!;
   const i = Math.max(0, Math.min(GAS_MAP_R - 2, Math.floor(u * GAS_MAP_R - .5)));
   q[GasParams.float('geom', 'nR')] = 2;
   return { maps: rasterRows(gas, gas.frame, rows.slice(i, i + 2), header, GAS_MAP_PHI),
@@ -233,8 +243,10 @@ function hasClouds(w: ReturnType<typeof catalogueWeights>): w is ReturnType<type
   return 'clumped' in w;
 }
 
-export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
-  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number, catalogue = isAccepted(ctx.params)): GasMaps {
+export const rasterRows = (...from: Parameters<typeof rasterSteps>): GasMaps => atOnce(rasterSteps(...from));
+
+export function* rasterSteps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
+  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number, catalogue = isAccepted(ctx.params)): Generator<void, GasMaps> {
   const weights = catalogue ? catalogueWeights : ringWeights;
   const nR = rows.length;
   const t = gas.tables, g = t.profiles;
@@ -254,7 +266,7 @@ export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
     const clumped = hasClouds(w) ? w.clumped : undefined;
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
-      const phi = 2 * Math.PI * (j + .5) / nPhi + offset, left = !catalogue && solar ? 1 - measuredShare(r * Math.cos(phi), r * Math.sin(phi)) : 1;
+      const phi = 2 * Math.PI * (j + .5) / nPhi + offset, left = !catalogue && solar ? 1 - measuredShare(r * det.cos(phi), r * det.sin(phi)) : 1;
       map[o] = !clumped ? row.diffuse * h2 : left * row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * clumped[j]!) / p.diffuseH2);
       map[o + 1] = left * cold * hi;
       map[o + 2] = (catalogue ? 1 : NEAR_WARM + (1 - NEAR_WARM) * left) * (1 - cold) * p.warmDust * hi;
@@ -264,6 +276,7 @@ export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
       aux[o + 2] = row.young * h2;
       aux[o + 3] = !clumped ? row.clumped * h2 : left * row.clumped * clumped[j]!;
     }
+    yield;
   }
   return { ...header, map, aux };
 }

@@ -1,14 +1,19 @@
+import { altitudeOver, figureRiseM, placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { unit } from '../../../core/math/vec';
 import type { UnitInterval } from '../../../core/units';
 import { each } from '../../../core/math/geometry/components';
 import { profileMs } from '../../../core/tape/profile';
+import { Going } from '../../../core/workers/going';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { direction, faceOf } from '../../../core/math/geometry/cube';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import type { Fields } from '../fields/index';
-import { fieldsWith, groundOfCell } from '../fields/near';
+import { fieldsWith, groundOfCell, whenRead } from '../fields/near';
 import type { FieldId } from '../fields/index';
 import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
+import { sphereInView } from '../level/choose';
+import { SIDES, type Side } from '../level/gives-way';
 import { jobKey, PERHAPS_PX, type JobSource, type Jobs, type Opened } from '../jobs/queue';
 import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type SettingsOf, type Tally } from './kind';
 import type { Item } from '../../../makers/shared/records/things';
@@ -16,7 +21,8 @@ import { atOnce } from '../../../makers/cosmos/galaxy/slices';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellLevel, chanceIn } from './ground/strewn';
 
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; view?: GroundPicture; early?: true }
+export interface GroundPicture { axes: readonly Vector3[]; width: number; height: number }
 
 export { cellLevel };
 export function cellMiddle(c: Cell, radiusM: number): { dir: Vector3; reachM: number } {
@@ -83,7 +89,9 @@ export interface Counted extends Tally { at: Vector3 }
 
 export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource => {
   const told = (a: PlaceAsk) => {
-    const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
+    const kind = kinds.find(k => k.id === a.kind)!, { land, radiusM, body: id, gravity } = a.ground, page = () => groundOfCell(land, radiusM, a.cell);
+    const early = !!land?.planet && kind.place!.layers[a.cell.layer ?? 0]!.early?.({ id, radiusM, gravity, land }, a.cell);
+    const fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), early ? whenRead(page) : page());
     return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, a.ground, fields, a.settings), whole: a.whole } };
   };
   function* count(a: PlaceAsk): Generator<void, { tally: Counted | null }> {
@@ -93,26 +101,27 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
       const step = work.next();
       if (step.done) {
         if (!step.value) return { tally: null };
-        const { dir } = cellMiddle(a.cell, a.ground.radiusM), r = a.ground.radiusM + ctx.fields.at('land.height', { body: a.ground.body, dir, radiusM: a.ground.radiusM });
-        return { tally: { ...step.value, at: [dir[0] * r, dir[1] * r, dir[2] * r] } };
+        const { dir } = cellMiddle(a.cell, a.ground.radiusM), reliefM = ctx.fields.at('land.relief', { body: a.ground.body, dir, radiusM: a.ground.radiusM });
+        return { tally: { ...step.value, at: placedOver(a.ground, [...dir], reliefM) } };
       }
       if (nowMs() - since >= REST_MS) { yield; since = nowMs(); }
     }
   }
   return { id: 'place', jobs: { tally: {
     // source: Node seed 1 A1, 0.17 to 3.51 ms per count over deep water, before worker measurements.
-    estimateMs: 1, keep: 'tally-1', remember: true,
+    estimateMs: 1, keep: 'tally-2', remember: true,
     hungMs: CELL_HUNG_MS,
     run: (a: PlaceAsk) => atOnce(count(a)),
-    steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-2', remember: true, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
+    steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-3', remember: true, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
     run: (a: PlaceAsk): Placed => { const { kind, place, ctx } = told(a); return placed(kind, [...place.items(ctx, a.cell)]); },
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
       let since = nowMs();
       const { kind, place, ctx } = told(a), items: Placed['items'] = [];
-      let sent = 0, share: (() => Placed['items']) | undefined, shares = false;
+      let sent = 0, share: (() => Placed['items']) | undefined, shares = false, waits = false;
       for (const next of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
-        if (next) { if ('share' in next) { share = () => [...next.share()]; shares = true; } else items.push(next); }
-        if (nowMs() - since >= REST_MS) {
+        if (next) { if ('share' in next) { share = () => [...next.share()]; waits = !shares; shares = true; } else items.push(next); }
+        if (waits || nowMs() - since >= REST_MS) {
+          waits = false;
           const early = shares ? share?.() ?? [] : items.slice(sent);
           sent = items.length;
           share = undefined;
@@ -133,10 +142,12 @@ interface Held {
   kind: AnyKind;
   cell: Cell;
   ask: PlaceAsk;
+  key?: string;
   cause: string;
   there: boolean;
   stale?: boolean;
   made?: Item<object, object>[];
+  shows: boolean;
   radiusPx: number;
   offPx: number;
   far: number;
@@ -147,18 +158,40 @@ const NEAR_M = 60;
 // source: ESTIMATE, a layer reaches as far as its things still stand a pixel high, through a lens of 800 pixels to the radian
 const PIXEL_AT_REACH = 1 / 800;
 export const MOST_CELLS = 3000;
+// source: OURS, a cell costs some hundredths of a millisecond, so this many stay well under one
+const CELLS_A_STEP = 16;
 const NOWHERE: readonly NearGround[] = [];
+function levelOver(g: Pick<NearGround, 'radiusM' | 'land' | 'eyeM' | 'highM'>): (dir: readonly [number, number, number]) => number {
+  const { radiusM, land } = g, here = figureRiseM(land?.datum, radiusM, unit([...g.eyeM]));
+  return dir => radiusM + (g.highM ?? here) + figureRiseM(land?.datum, radiusM, [...dir]) - here;
+}
+// source: ESTIMATE, a tree that stands on the edge of a cell reaches this far beyond it and above it
+const TREE_M = 30;
+// source: the same as BESIDE_PX of session/things/wishes.ts, after all that shows
+const BESIDE_PX = 0.9;
+// source: OURS, an eye that turns by a twentieth of a radian has the cells of its picture chosen anew
+const TURNS = 20;
+
+function inPicture(g: NearGround, cell: Cell, focalPx: number): boolean {
+  const { view, eyeM, radiusM } = g;
+  if (!view) return true;
+  const { dir, reachM } = cellMiddle(cell, radiusM), standsM = levelOver(g)(dir), to = dir.map((x, i) => x * standsM - eyeM[i]!);
+  const [right, down, back] = view.axes.map(axis => axis[0] * to[0]! + axis[1] * to[1]! + axis[2] * to[2]!);
+  return sphereInView([right!, down!, back!], reachM + TREE_M, view, focalPx);
+}
 
 function apparentCell(g: NearGround, cell: Cell, focalPx: number, fromM = 0) {
   const { dir, reachM } = cellMiddle(cell, g.radiusM);
-  const distanceM = Math.hypot(...dir.map((x, i) => x * (g.radiusM + (g.highM ?? 0)) - g.eyeM[i]!));
+  const standsM = levelOver(g)(dir), distanceM = Math.hypot(...dir.map((x, i) => x * standsM - g.eyeM[i]!));
   return focalPx * reachM / Math.max(reachM, distanceM, fromM);
 }
 
 export function closestGround(grounds: NearGround[]): NearGround | null {
-  const over = (g: NearGround) => Math.hypot(...g.eyeM) - g.radiusM;
+  const over = (g: NearGround) => altitudeOver(g, [...g.eyeM]);
   return grounds.reduce<NearGround | null>((a, g) => !a || over(g) < over(a) ? g : a, null);
 }
+
+const keyOf = (source: JobSource, h: Held) => h.key ??= jobKey(source, 'cell', h.ask);
 
 export class Placer {
   private held = new Map<string, Held>();
@@ -168,19 +201,58 @@ export class Placer {
   private first = true;
   omitted = 0;
   tallies = false;
+  get wished(): ReadonlySet<AnyKind> { return new Set(Array.from(this.held.values(), ({ kind }) => kind)); }
+  private waits = new Map<string, readonly Side[]>();
+  get awaiting(): ReadonlyMap<string, readonly Side[]> { return this.waits; }
+  private readonly middles = new WeakMap<Cell, ReturnType<typeof cellMiddle>>();
+  private middleOf({ cell, ask }: Held) {
+    let middle = this.middles.get(cell);
+    if (!middle) this.middles.set(cell, middle = cellMiddle(cell, ask.ground.radiusM));
+    return middle;
+  }
+  private overlaps(a: Held, b: Held): boolean {
+    if (a.cell.frame !== b.cell.frame) return false;
+    const one = this.middleOf(a), other = this.middleOf(b), { radiusM } = a.ask.ground;
+    return Math.hypot(...one.dir.map((x, i) => (x - other.dir[i]!) * radiusM)) < one.reachM + other.reachM;
+  }
+  private await(): boolean {
+    const late = [...this.held.values()].filter(h => !h.there && h.far < 1), out = new Map<string, readonly Side[]>();
+    if (late.length) for (const [name, h] of this.held) {
+      const ways = h.kind.place!.layers[h.cell.layer ?? 0]!.givesWay;
+      if (!ways || !h.there && !h.some) continue;
+      const sides = SIDES.filter(side => ways[side]?.some(({ kind, layers }) => late.some(l => l !== h && l.kind.id === kind && (!layers || layers.includes(l.cell.layer ?? 0)) && this.overlaps(h, l))));
+      if (sides.length) out.set(name, sides);
+    }
+    const before = this.waits;
+    if (out.size === before.size && [...out].every(([name, sides]) => before.get(name)?.join() === sides.join())) return false;
+    this.waits = out;
+    this.index.hold(new Set(out.keys()));
+    return true;
+  }
   get holding() { return this.first && !this.idle; }
-  constructor(private readonly index: ItemIndex) {}
+  constructor(private readonly index: ItemIndex, private readonly wake: () => void = () => {}) {}
 
-  update(
+  private readonly going = new Going<boolean>(() => this.wake());
+  update(...asked: Parameters<Placer['steps']>): boolean {
+    const before = this.going.open && this.going.go(Infinity)!.value;
+    return atOnce(this.steps(...asked)) || before;
+  }
+
+  // source: OURS, a choice of cells that takes longer than its share of a picture goes on beside the next ones, and the things already placed stand meanwhile
+  updateWithin(ms: number, ...asked: Parameters<Placer['steps']>): boolean | undefined {
+    if (!this.going.open) this.going.begin(this.steps(...asked));
+    return this.going.go(ms)?.value;
+  }
+
+  private *steps(
     kinds: readonly AnyKind[],
     grounds: readonly NearGround[],
     settings: (k: AnyKind, ground: NearGround) => Readonly<Record<string, unknown>> | undefined,
     jobs: () => Pick<Jobs, 'take' | 'hopeless' | 'begin' | 'retain' | 'ask'>,
     source: JobSource,
-    clock = -Infinity,
     focalPx = 1,
     ahead = NOWHERE
-  ): boolean {
+  ): Generator<void, boolean> {
     const worlds = [...grounds, ...ahead].map(ground => {
       const choices = new Map(kinds.flatMap(kind => {
         const chosen = settings(kind, ground);
@@ -198,23 +270,25 @@ export class Placer {
           g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, [...choices].map(([kind, chosen]) => [kind.id, chosen]),
         ])))].sort()
       ]);
-    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.highM, ...g.eyeM.map(x => Math.round(x / least))])]);
+    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.early, g.highM, ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? []])]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
       const want = new Map<string, Held>();
       for (const kind of placed) {
         const revision = import.meta.env.DEV ? (kind as JobSource).revision : undefined;
-        worlds.forEach(({ ground: g, choices }, nth) => {
+        for (const [nth, { ground: g, choices }] of worlds.entries()) {
         const chosen = choices.get(kind);
-        if (!chosen || chosen.amount === 0) return;
+        if (!chosen || chosen.amount === 0) continue;
         const reads = fieldSources(kind, [...choices.keys()]);
         const cause = JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, chosen, reads, revision]);
-        kind.place!.layers.forEach((l, layer) => {
-        if (l.applies && !l.applies(g.land)) return;
+        for (const [layer, l] of kind.place!.layers.entries()) {
+        if (l.applies && !l.applies(g.land) || g.early && !l.early) continue;
+        const body = { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land };
         const eye = faceOf(g.eyeM), heightM = Math.max(0, Math.hypot(...g.eyeM) - g.radiusM - (g.highM ?? 0));
         for (const { cell: c, far } of byDistance(g, l.cellM, l.reachM)) {
           const cell: Cell = { ...c, layer }, name = `${kind.id}|${cellKey(cell)}`, had = this.held.get(name);
-          if (want.has(name)) continue;
+          if (want.has(name) || g.early && !l.early!(body, cell)) continue;
+          if (want.size % CELLS_A_STEP === 0) yield;
           const n = 2 ** c.level, x = (eye.u + 1) * n / 2, y = (eye.v + 1) * n / 2;
           const under = c.at[0] === eye.face && c.at[1] === Math.floor(x) && c.at[2] === Math.floor(y);
           const distanceM = Math.hypot(Math.max(l.fromM ?? 0, far, 0), heightM);
@@ -222,8 +296,9 @@ export class Placer {
           const sector = under || c.at[0] !== eye.face ? undefined : 0.5 + Math.atan2(c.at[2] + 0.5 - y, c.at[1] + 0.5 - x) / (2 * Math.PI);
           const same = had?.cause === cause, ask: PlaceAsk = same ? had!.ask : {
             kind: kind.id, cell, whole: true, ...import.meta.env.DEV && { revision },
-            ground: { ...g, eyeM: [0, 0, 0], highM: undefined }, settings: chosen, on: reads,
+            ground: { ...g, eyeM: [0, 0, 0], highM: undefined, view: undefined, early: undefined }, settings: chosen, on: reads,
           };
+          const radiusPx = apparentCell(g, cell, focalPx, l.fromM);
           const stood = had?.there || !!had?.some && !same;
           want.set(
             name,
@@ -237,14 +312,16 @@ export class Placer {
               some: same ? had!.some : undefined,
               made: same ? had!.made : undefined,
               tally: same ? had!.tally : undefined,
-              radiusPx: apparentCell(g, cell, focalPx, l.fromM),
-              offPx: Math.min(apparentCell(g, cell, focalPx, l.fromM), focalPx * PIXEL_AT_REACH * (l.goneM ?? l.reachM) / Math.max(distanceM, cellMiddle(cell, g.radiusM).reachM)),
+              shows: inPicture(g, cell, focalPx),
+              radiusPx,
+              offPx: Math.min(radiusPx, focalPx * PIXEL_AT_REACH * (l.goneM ?? l.reachM) / Math.max(distanceM, cellMiddle(cell, g.radiusM).reachM)),
               far: rank + Math.max(0, nth + 1 - grounds.length),
               late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length),
-              ask }
+              ask, key: same ? had!.key : undefined }
           );
         }
-      }); }); }
+      } } }
+      yield;
       this.omitted = Math.max(0, want.size - MOST_CELLS);
       let list = [...want];
       if (this.omitted) {
@@ -252,52 +329,58 @@ export class Placer {
         list = largest(all, MOST_CELLS, new Set(this.held.keys())).map(x => x.entry);
       }
       list.sort((a, b) => a[1].far - b[1].far || (a[0] < b[0] ? -1 : 1));
-      const next = new Map(list);
+      const next = new Map(list), wanted = new Set<string>();
+      for (const [n, [, h]] of list.entries()) {
+        if (n % CELLS_A_STEP === CELLS_A_STEP - 1) yield;
+        wanted.add(keyOf(source, h));
+        if (this.tallies && !h.there) wanted.add(jobKey(source, 'tally', h.ask));
+      }
       if (!list.some(([, h]) => h.there)) this.first = true;
       for (const [name, h] of this.held) if (!next.has(name) && (h.there || h.some)) { this.index.drop(h.cell, h.kind); changed = true; }
-      if (this.waiting || next.size) jobs().retain(source, new Set(list.flatMap(([, h]) => [jobKey(source, 'cell', h.ask), ...this.tallies && !h.there ? [jobKey(source, 'tally', h.ask)] : []])));
+      if (this.waiting || next.size) jobs().retain(source, wanted);
       this.held = next; this.key = key;
     }
     const open = [...this.held.values()].filter(h => (!h.there || h.stale) && !(h.made && h.far >= 1));
-    this.waiting = 0;
-    let coming = 0;
-    if (!open.length) { this.first = false; return changed; }
+    let coming = 0, waiting = 0;
+    if (!open.length) { this.waiting = 0; this.first = false; return this.await() || changed; }
     const queue = jobs(), came = new Map<string, Partial<Placed & { tally: Counted | null }>>(), early = new Map<string, Placed['items']>();
     for (const d of queue.take<Partial<Placed & { tally: Counted | null }>>(source, Infinity)) {
       if (d.part) early.set(d.key, [...early.get(d.key) ?? [], ...d.made.items!]); else came.set(d.key, d.made);
     }
-    for (const h of open) {
-      const name = jobKey(source, 'cell', h.ask), made = h.made ?? came.get(name)?.items;
+    for (const [n, h] of open.entries()) {
+      if (n % CELLS_A_STEP === CELLS_A_STEP - 1) yield;
+      const name = keyOf(source, h), made = h.made ?? came.get(name)?.items;
       if (!made) {
         h.failed ||= queue.hopeless(name);
         const visible = h.far < 1;
-        queue.ask(source, 'cell', h.ask, visible ? h.offPx : 0.8 * PERHAPS_PX / h.far, h.sector, h.late, visible);
-        if (h.far < 1) { this.waiting++; if (!h.failed) coming++; }
+        queue.ask(source, 'cell', h.ask, !visible ? 0.8 * PERHAPS_PX / h.far : h.shows ? h.offPx : BESIDE_PX * h.offPx / (h.offPx + focalPx), h.sector, h.late, visible && h.shows);
+        if (h.far < 1) { waiting++; if (!h.failed) coming++; }
         const some = early.get(name);
         if (some && h.far < 1 && !h.there) {
           h.some ??= new Map();
           for (const item of some) h.some.set(item.n, item);
-          this.index.put(h.cell, h.kind, [...h.some.values()], this.first ? -Infinity : clock, h.ask.ground.seed);
+          this.index.put(h.cell, h.kind, [...h.some.values()], h.ask.ground.seed);
           changed = true;
         }
         if (this.tallies && !h.there && h.far < 1 && h.kind.place!.tally) {
           const tallied = jobKey(source, 'tally', h.ask), got = came.get(tallied)?.tally;
           if (got !== undefined) { h.tally = got; changed = true; }
-          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.offPx, h.sector, false, true);
+          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.shows ? h.offPx : BESIDE_PX * h.offPx / (h.offPx + focalPx), h.sector, false, h.shows);
         }
         continue;
       }
       h.failed = false;
       if (h.far >= 1) { h.made = made; continue; }
       h.made = undefined;
-      this.index.put(h.cell, h.kind, made, this.first || h.stale || h.some ? -Infinity : clock, h.ask.ground.seed);
+      this.index.put(h.cell, h.kind, made, h.ask.ground.seed);
       h.there = changed = true;
       h.stale = false;
       h.some = undefined;
     }
+    this.waiting = waiting;
     queue.begin(source);
     if (!coming) this.first = false;
-    return changed;
+    return this.await() || changed;
   }
   filled(kind: AnyKind, layer: number, frame: string): Cell[] {
     return [...this.held.values()].filter(h => h.there && h.kind === kind && h.cell.layer === layer && h.cell.frame === frame).map(h => h.cell);
@@ -309,7 +392,10 @@ export class Placer {
       return h.tally.count - stand >= 1 ? [{ kind: h.kind, cell: h.cell, tally: { ...h.tally, count: h.tally.count - stand } }] : [];
     });
   }
-  forget(cell: Cell, kind: AnyKind): void { if (this.held.delete(`${kind.id}|${cellKey(cell)}`)) this.key = ''; }
+  forget(cell: Cell, kind: AnyKind): void {
+    if (this.going.open) this.going.go(Infinity);
+    if (this.held.delete(`${kind.id}|${cellKey(cell)}`)) this.key = '';
+  }
   get missing() { return this.waiting; }
   get idle(): boolean { return !this.waiting; }
 }

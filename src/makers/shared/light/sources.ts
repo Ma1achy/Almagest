@@ -1,14 +1,18 @@
 import { STRIPS, lightAt, type CoverSeen } from '../../../core/physics/light/sunlight';
 import { type Moment } from '../../../universe/time/clock';
 import type { Vec3 } from './records';
-import { scale } from '../../../core/math/vec';
+import { add, scale } from '../../../core/math/vec';
 import { subVec, normVec, dotVec } from './sources/vector';
 
 export interface OccluderSphere {
   readonly id: string;
   readonly positionM: Vec3;
   readonly radiusM: number;
+  readonly stretch?: Vec3;
 }
+
+// source: OURS, straight rays stay straight when lengths along a pole are drawn out, and in the space where a flattened body is a ball its shade is a ball's; v goes to v + g (g · v), with |g|² the equator over the pole less one
+export const drawnOut = (v: Vec3, stretch: Vec3 | undefined): Vec3 => stretch ? add(v, stretch, dotVec(stretch, v)) : v;
 
 export interface ContactOcclusionQuery {
   readonly observerPositionM: Vec3;
@@ -56,9 +60,9 @@ export const defaultContactOcclusion: ContactOcclusionFace = {
     for (const occ of query.occluders) {
       if (occ.id === query.sourceId || !(occ.radiusM > 0)) continue;
       const toOcc = subVec(occ.positionM, query.observerPositionM);
-      const along = dotVec(toOcc, dir);
-      if (along <= 0 || along >= distM) continue;
-      const perp = Math.sqrt(Math.max(0, dotVec(toOcc, toOcc) - along * along));
+      if (dotVec(toOcc, dir) <= 0 || dotVec(toOcc, dir) >= distM) continue;
+      const atOcc = drawnOut(toOcc, occ.stretch), along = dotVec(atOcc, normVec(drawnOut(rel, occ.stretch)).dir);
+      const perp = Math.sqrt(Math.max(0, dotVec(atOcc, atOcc) - along * along));
       const distanceM = Math.hypot(along, perp);
       const occAng = Math.asin(Math.min(1, occ.radiusM / distanceM));
       const sepAng = Math.atan2(perp, along);
@@ -66,7 +70,8 @@ export const defaultContactOcclusion: ContactOcclusionFace = {
       if (occAng >= halfWidth + sepAng) return hidden(occ.id);
       // source: Project each silhouette to the distance of closest approach, preserving radius/distance and sky direction.
       const factorKm = along / distanceM / 1e3;
-      covers.push({ at: scale(toOcc, factorKm), radiusKm: occ.radiusM * factorKm });
+      const aside = normVec(subVec(toOcc, scale(dir, dotVec(toOcc, dir)))).dir;
+      covers.push({ at: add(scale(dir, along * factorKm), aside, perp * factorKm), radiusKm: occ.radiusM * factorKm });
       blockers.push(occ.id);
     }
     if (!halfWidth || !up && !covers.length)

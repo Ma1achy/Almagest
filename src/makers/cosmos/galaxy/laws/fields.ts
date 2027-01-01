@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { failed, succeeded, unhandled, type Result } from '../../../../core/result';
 import type { AnswerFault, Take } from '../../../../universe/address/faces';
 import type { Moment } from '../../../../universe/time/clock';
@@ -24,7 +25,7 @@ export const QUANTITIES: Readonly<Record<string, { readonly unit: string; readon
   'births': { unit: 'Msun/yr/kpc^2', of: s => s.births.sfrMsunPerYrKpc2 },
   'turning.speed': { unit: 'km/s', of: s => s.turning.circularSpeedKmS },
   'turning.spread': { unit: 'km/s', of: s => s.turning.gasDispersionKmS },
-  'pull': { unit: 'm/s^2', of: s => Math.hypot(...s.pull.accelerationMPerS2) },
+  'pull': { unit: 'm/s^2', of: s => det.hypot(...s.pull.accelerationMPerS2) },
   'pull.dark': { unit: 'Msun/pc^3', of: s => s.pull.darkDensityMsunPc3 },
   'warmth.gas': { unit: 'K', of: s => s.warmth.massWeightedGasK },
   'warmth.dust': { unit: 'K', of: s => s.warmth.dustK },

@@ -1,3 +1,4 @@
+import { COPY_BYTES, DEFAULT_PAGE_SLOT_BYTES } from './room';
 import { pow2 } from '../../../core/math/det';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { VT_STORED } from '../../../universe/web/lattice';
@@ -18,14 +19,12 @@ import {
 
 // source: src/engine/run/memory/usage.ts COARSE reserve share (0.2) and 4 MiB/frame upload cap (<100 ms guard).
 const DEFAULT_COARSE_SHARE = 0.2;
-const DEFAULT_UPLOAD_BYTES_PER_FRAME = 4 << 20;
 const DEFAULT_EVICTION_HALF_LIFE_FRAMES = 120;
 const DEFAULT_STALE_PIN_FRAMES = 600;
 const DEFAULT_LEAK_WINDOW_FRAMES = 120;
 
 // source: VT_STORED^3 * 2 B brick slot (volume/tree/budget.ts), 4 KiB surface page, 64x64 rgba8 texture tile.
 const DEFAULT_BRICK_SLOT_BYTES = VT_STORED * VT_STORED * VT_STORED * Uint16Array.BYTES_PER_ELEMENT;
-const DEFAULT_PAGE_SLOT_BYTES = 4096;
 const DEFAULT_TEXTURE_SLOT_BYTES = 64 * 64 * 4;
 // source: WebGPU spec requires 4-byte alignment for queue.writeBuffer offsets and u32 index offsets.
 const BUFFER_ALIGN_BYTES = 4;
@@ -44,7 +43,7 @@ export function defaultStoreBudget(limitBytes?: number): StoreBudget {
   return {
     totalBytes,
     coarseReserveShare: DEFAULT_COARSE_SHARE,
-    maxUploadBytesPerFrame: DEFAULT_UPLOAD_BYTES_PER_FRAME,
+    maxUploadBytesPerFrame: COPY_BYTES,
     evictionHalfLifeFrames: DEFAULT_EVICTION_HALF_LIFE_FRAMES,
     stalePinFrames: DEFAULT_STALE_PIN_FRAMES,
     leakWindowFrames: DEFAULT_LEAK_WINDOW_FRAMES,
@@ -172,6 +171,20 @@ export class MemoryLedger {
   subscribeEvict(listener: (handle: AllocationHandle) => void): () => void {
     this.evictListeners.add(listener);
     return () => { this.evictListeners.delete(listener); };
+  }
+
+  end(kind: ResourceKind | 'index'): number {
+    return kind === 'index' ? this.meshIndexRanges.end : this.primaryRanges[kind].end;
+  }
+
+  readyEnd(kind: ResourceKind | 'index'): number {
+    let end = 0;
+    for (const entry of this.entries.values()) {
+      if (!entry.ready) continue;
+      if (kind === entry.kind) end = Math.max(end, entry.offset + entry.units);
+      if (kind === 'index' && entry.secondaryUnits) end = Math.max(end, entry.secondaryOffset + entry.secondaryUnits);
+    }
+    return end;
   }
 
   capacityUnits(kind: ResourceKind): number {

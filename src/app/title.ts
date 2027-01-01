@@ -69,6 +69,7 @@ export function bareTitle(canvas: HTMLCanvasElement, store: Storage | undefined,
     openFile: () => pick.click(),
   });
   world.shelf.hear = fault => { digicam.tell(saysOfSave(fault), 'amber', 8000); };
+  digicam.consoleTyped = text => { session?.expectTyped(text); };
   digicam.menu = new MenuPage(digicam);
   digicam.universe = new UniversePage(digicam);
   if (pictures && pictures.album instanceof PictureAlbum) {

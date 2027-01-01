@@ -8,14 +8,14 @@ import { UniverseChanges } from '../../../src/names/change/updates';
 import { readEntry, readSnapshot, writeEntry, writeSnapshot, type LogEntry } from '../../../src/names/change/log';
 import { applySystem } from '../../../src/names/change/system';
 import {
-  DEFAULT_TILE_SCALE_M, makeGroundTile, packTileData, unpackTileData,
+  compactGroundTile, DEFAULT_TILE_SCALE_M, makeGroundTile, packTileData, unpackTileData,
 } from '../../../src/names/place/ground-tile';
 import { fromLayers, layersOf, readPlace, WORLD, writePlace, type PlaceRecord } from '../../../src/names/place';
 import { buildSave, openSave, packSave, readSaveHash, saveHash, saveToJson, unpackSave } from '../../../src/names/saving/write';
 import type { GalaxyAt } from '../../../src/universe/address/index';
-import type { StarAt } from '../../../src/names/place/where';
+import { starKey, type StarAt } from '../../../src/names/place/where';
 import { HOME } from '../../../src/session/universe';
-import { fromFile, openUniverseFile, toFile } from '../../../src/ui/universe/list';
+import { readFile, saveOfMade } from '../../../src/ui/universe/list';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { applyEdits, edited, isAddedBodyId, seedValue } from '../../../src/universe/systems/edit';
 import { dwarf } from '../../../src/universe/systems/bodies';
@@ -126,7 +126,7 @@ describe('universe save: bit-for-bit round-trip, order independence, set-back, j
     const baseB = makeSystem({ seed: starB.seed, mass: 1, age: starB.age, metals: starB.metals, stars: 1 });
     expect(applySystem(fromPacked.changes, galaxyA, starA, baseA).system).toEqual(applySystem(store, galaxyA, starA, baseA).system);
     expect(applySystem(fromPacked.changes, galaxyB, starB, baseB).system).toEqual(applySystem(store, galaxyB, starB, baseB).system);
-    expect(fromJson.changes.groundTile(galaxyA, starA, 'A1', 0, 0, 0, 0)).toEqual({ ...testTile, since: '0', order: expect.any(Number) });
+    expect(fromJson.changes.groundTile(galaxyA, starA, 'A1', 0, 0, 0, 0)).toEqual({ ...compactGroundTile(testTile), since: '0', order: expect.any(Number) });
 
     const nextId = fromPacked.changes.allocateThingId();
     expect(nextId).not.toBe(addedThing.thing);
@@ -210,12 +210,12 @@ describe('WORLD rise, unplaced changes, ground difference tiles, and PlaceRecord
     const oldSave = buildSave({ changes: store, moment: 0n, world: WORLD - 1 });
 
     const opened = openSave(saveToJson(oldSave), {
-      makeSystem: (_g, s) => s.seed === starA.seed ? base : null,
+      makeSystem: (_g, s) => starKey(s) === starKey(starA) ? base : null,
     })!;
     expect(opened.worldMismatch).toEqual({ saved: WORLD - 1, current: WORLD });
     expect(opened.unplaced.length).toBe(2);
     expect(opened.unplaced.some(u => u.change.address.body === 'A99' && /no longer/i.test(u.why))).toBe(true);
-    expect(opened.unplaced.some(u => u.change.address.star?.seed === starB.seed && /no longer/i.test(u.why))).toBe(true);
+    expect(opened.unplaced.some(u => u.change.address.star && starKey(u.change.address.star) === starKey(starB) && /no longer/i.test(u.why))).toBe(true);
 
     const { system } = applySystem(opened.changes, galaxyA, starA, base);
     expect(bodyOf(system, existing.id)!.name).toBe('Still Here');
@@ -254,10 +254,10 @@ describe('WORLD rise, unplaced changes, ground difference tiles, and PlaceRecord
     expect(readWhole.record.changes).toEqual(folded.changes);
     expect(fromLayers(valueOf(layersOf(rec)))!.missing).toContain('settings');
 
-    const json = toFile({ id: 1, name: 'Two Places', seed: 99, start: 'spiral', world: WORLD, changes: folded.changes });
-    const back = fromFile(json)!;
+    const json = saveToJson(saveOfMade({ id: 1, name: 'Two Places', seed: 99, start: 'spiral', world: WORLD, changes: folded.changes }));
+    const back = valueOf(readFile(json)).made;
     expect(back.changes).toEqual(folded.changes);
-    expect(openUniverseFile(json)!.opened.worldMismatch).toBeNull();
+    expect(openSave(json)!.worldMismatch).toBeNull();
   });
 
   it('10,000 changes across the universe: compact packed size, one index write per change, and O(1) lookup for untouched regions', () => {

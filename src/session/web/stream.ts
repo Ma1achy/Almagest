@@ -13,7 +13,7 @@ import { behindSolid, DARK, pictureErrorPx, shareOfWhite, type PictureNow } from
 import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { TileBounds } from '../../engine/simulate/web/entries';
 import { WebTree } from '../../engine/render/web/tree';
-import { classifyFrustum, webFrustum, type Box } from '../../engine/render/level/web';
+import { classifyFrustum, webFrustum, type Box, type WebView } from '../../engine/render/level/web';
 import { WebSea } from '../../engine/render/web/sea';
 import { webTileJobs, type TileAnswer, type WebTile, type WebTileAsk } from '../../engine/simulate/web/work';
 import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
@@ -183,6 +183,7 @@ export class EndlessWeb {
     if (Math.max(...at.map((x, a) => Math.abs(x - origin[a]!))) > REBASE_MPC) {
       this.tree.rebase(at.map(Math.round) as Vec3);
       this.sea.rebase(this.tree.originCell);
+      this.seenFrom = undefined;
       this.rated = new Map([...this.rated.values()].map(({ tile }) => [tile.name, ratedOf(tile, this.tree.originCell)]));
       this.space.cell = [...this.tree.originCell];
     }
@@ -194,7 +195,9 @@ export class EndlessWeb {
   private rate(looked: readonly Vec3[], seen: Look['seen'], now: PictureNow) {
     const frustum = seen && webFrustum(seen.camera, seen.frames, this.space, this.tree.originCell), focalPx = seen ? cameraFocalPx(seen.camera) : 1;
     const solidAngle = seen ? seen.camera.width * seen.camera.height / focalPx ** 2 : Infinity;
-    const finest = this.finestForSpeed();
+    const finest = this.finestForSpeed(), from = this.ratedFrom(finest, looked, frustum, focalPx, now);
+    if (from === this.seenFrom) return;
+    this.seenFrom = from;
     let turned = false;
     for (const one of this.rated.values()) {
       const { tile, wide, box, late } = one;
@@ -212,6 +215,14 @@ export class EndlessWeb {
       turned ||= one.late !== late && this.asked.has(tile.name);
     }
     if (turned) this.turned();
+  }
+
+  // source: OURS, an eye that stands rates no tile anew: a five hundredth of a radian is two pixels of a picture 1,000 wide, and the nearest galaxy is a megaparsec away
+  private seenFrom?: string;
+  private ratedFrom(finest: number, looked: readonly Vec3[], frustum: WebView | undefined, focalPx: number, now: PictureNow) {
+    const turn = (way: readonly number[]) => way.map(x => Math.round(500 * x)), place = (at: readonly number[]) => at.map(x => Math.round(8 * x / STEP_MPC));
+    return JSON.stringify([finest, looked.map(place), this.places.map(place), frustum && [...[frustum.right, frustum.back].map(turn), turn([frustum.tx, frustum.ty]), place(frustum.eyeMpc)], Math.round(focalPx),
+      now === DARK ? null : Math.round(8 * Math.log2(now.whiteWm2Sr || 1e-99)), now.solids.map(({ way, halfRad }) => turn([...way, halfRad]))]);
   }
 
   private share({ tile, wide, box }: Rated, eye: Vec3, awayMpc: number, focalPx: number, now: PictureNow) {
@@ -246,6 +257,7 @@ export class EndlessWeb {
       this.wanted.push({ level: tile.level, cell: tile.cell, name });
     }
     for (const name of this.refused.keys()) if (!this.names.has(name)) this.refused.delete(name);
+    this.seenFrom = undefined;
     this.rated = new Map(this.wanted.filter(t => this.lacks(t.name) && !this.blocked(t)).map(t => [t.name, this.rated.get(t.name) ?? ratedOf(t, this.tree.originCell)]));
     for (const [name, abort] of this.asked) if (!this.names.has(name)) { abort.abort(workCancelled); this.asked.delete(name); }
     this.came = this.came.filter(c => this.names.has(c.tile.name));
@@ -284,6 +296,7 @@ export class EndlessWeb {
     if (this.sea.holdsUp(tile)) return false;
     this.had.delete(name);
     const wanted = this.names.has(name) && this.wanted.find(t => t.name === name);
+    if (wanted) this.seenFrom = undefined;
     if (wanted) this.rated.set(name, ratedOf(wanted, this.tree.originCell));
     this.tree.dropTile(tile);
     this.sea.drop(tile);

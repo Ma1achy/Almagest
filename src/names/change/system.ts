@@ -1,11 +1,10 @@
 import { applyEdits, hangsOn, isAddedBodyId, seedValue, withAdds, type Edits } from '../../universe/systems/edit';
 import type { StarSystem } from '../../universe/systems/record';
-import { cloneAddress, type ChangeAddress } from './address';
+import { cloneAddress, type ChangeAddress, type ChangeStar } from './address';
 import { cloneChange, type ChangeRecord, type UnplacedChange } from './record';
 import { OLD_ADDED, type UniverseChanges } from './updates';
 import { cleanName } from '../own';
 import type { GalaxyAt } from '../../universe/address/index';
-import type { StarAt } from '../place/where';
 
 type AddKind = 'planet' | 'moon' | 'twin' | 'belt' | 'star';
 const kindOfAdd = (id: string, v: unknown): AddKind => v === 'moon' || v === 'twin' ? v : id.includes('~') ? 'belt' : v === 'star' ? 'star' : 'planet';
@@ -34,7 +33,7 @@ export function renumbered(changes: Record<string, number | string | undefined>,
   }));
 }
 
-export function editSystem(store: UniverseChanges, galaxy: GalaxyAt, star: StarAt, changes: Record<string, number | string | undefined>, made: StarSystem, drag = false): void {
+export function editSystem(store: UniverseChanges, galaxy: GalaxyAt, star: ChangeStar, changes: Record<string, number | string | undefined>, made: StarSystem, drag = false): void {
   const edits = renumbered(changes, (host, kind) => store.allocateBodyId(host, kind));
   const at = (body: string): ChangeAddress => ({ galaxy, star, body });
   store.transaction(() => {
@@ -61,7 +60,7 @@ function drop(store: UniverseChanges, address: ChangeAddress) {
   store.drop(address, body => hangsOn(body, id) || /^B#\d+$/.test(id) && body.includes(id));
 }
 
-export function applySystem(store: UniverseChanges, galaxy: GalaxyAt, star: StarAt, made: StarSystem): { system: StarSystem; unplaced: UnplacedChange[] } {
+export function applySystem(store: UniverseChanges, galaxy: GalaxyAt, star: ChangeStar, made: StarSystem): { system: StarSystem; unplaced: UnplacedChange[] } {
   const edits = store.systemEdits(galaxy, star);
   if (!edits) return { system: made, unplaced: [] };
   const { system, unplaced: raw } = applyEdits(made, edits);
@@ -73,7 +72,7 @@ export function applySystem(store: UniverseChanges, galaxy: GalaxyAt, star: Star
   return { system, unplaced };
 }
 
-export function changesOfEdits(galaxy: GalaxyAt, star: StarAt, edits: Edits): ChangeRecord[] {
+export function changesOfEdits(galaxy: GalaxyAt, star: ChangeStar, edits: Edits): ChangeRecord[] {
   const numbered = renumbered(edits, (host, kind, id) => {
     const tail = /(\d+)$/.exec(id)?.[1] ?? String(Math.max(1, id.charCodeAt(id.length - 1) - 96));
     const n = OLD_ADDED + Number(tail);

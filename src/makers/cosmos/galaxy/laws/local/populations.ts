@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { stellarML } from '../../physics/galaxy-model';
 import { type StarsPlaceState, type StellarAgeBandState } from '../types';
 import { clamp } from '../../../../../core/math/vec';
@@ -19,19 +20,19 @@ export function computeStarsAtPlace(
   const totalStellarMass = laws.record.causes.stellarMassMsun;
   const discMassTotal = totalStellarMass * (1 - bulgeShareTotal);
   const bulgeMassTotal = totalStellarMass * bulgeShareTotal;
-  const sfrNow = laws.record.causes.sfrMsunPerYr * clamp(Math.exp(-deltaGyr / 6), 0.05, 3);
+  const sfrNow = laws.record.causes.sfrMsunPerYr * clamp(det.exp(-deltaGyr / 6), 0.05, 3);
 
-  const barBoost = 1 + 0.55 * laws.record.shape.barStrength * Math.exp(-((rKpc / Math.max(0.3, laws.record.shape.barLengthKpc)) ** 2));
+  const barBoost = 1 + 0.55 * laws.record.shape.barStrength * det.exp(-(det.whole((rKpc / Math.max(0.3, laws.record.shape.barLengthKpc)), 2)));
 
   // source: vertical sech^2 profiles: young stars h_z ~ 45 pc, 10-100 Myr ~ 95 pc, 0.1-1 Gyr ~ 190 pc, >1 Gyr thin+thick disc ~ hzOld
   const sech2Profile = (zKpc: number, hKpc: number) => {
     const u = Math.min(25, Math.abs(zKpc) / hKpc);
-    const ch = 0.5 * (Math.exp(u) + Math.exp(-u));
+    const ch = 0.5 * (det.exp(u) + det.exp(-u));
     return 1 / (2 * hKpc * 1000 * ch * ch);
   };
 
   const radialDiscSurface = (scaleKpc: number, totalMsun: number) =>
-    (totalMsun / (2 * Math.PI * (scaleKpc * 1000) ** 2)) * Math.exp(-rKpc / scaleKpc);
+    (totalMsun / (2 * Math.PI * det.whole((scaleKpc * 1000), 2))) * det.exp(-rKpc / scaleKpc);
 
   const massUnder10Total = sfrNow * 1e7;
   const mass10To100Total = sfrNow * 9e7 * 0.92;
@@ -53,16 +54,16 @@ export function computeStarsAtPlace(
   // source: Hernquist 1990 ApJ 356 359 spheroid density M a / (2 pi r (r + a)^3) with axis flattening q
   const qBulge = Math.max(0.38, laws.record.shape.bulgeAxisRatio);
   const aBulgeKpc = Math.max(0.08, laws.record.shape.bulgeRadiusKpc / 1.8153);
-  const mBulgeR = Math.max(0.03, Math.hypot(rKpc, zKpc / qBulge));
+  const mBulgeR = Math.max(0.03, det.hypot(rKpc, zKpc / qBulge));
   const rhoBulge =
-    ((bulgeMassTotal * aBulgeKpc) / (2 * Math.PI * qBulge * mBulgeR * (mBulgeR + aBulgeKpc) ** 3)) * 1e-9;
+    ((bulgeMassTotal * aBulgeKpc) / (2 * Math.PI * qBulge * mBulgeR * det.whole((mBulgeR + aBulgeKpc), 3))) * 1e-9;
 
   // source: Bland-Hawthorn & Gerhard 2016 ARA&A 54 529 stellar halo ~1-2% of stellar mass with r^-3.2 power-law falloff
   const haloStarMass = 0.015 * totalStellarMass;
   const aHaloStarKpc = 2.8 * rd;
-  const rHaloStar = Math.max(0.2, Math.hypot(rKpc, zKpc / 0.75));
+  const rHaloStar = Math.max(0.2, det.hypot(rKpc, zKpc / 0.75));
   const rhoStellarHalo =
-    ((haloStarMass * aHaloStarKpc) / (2 * Math.PI * 0.75 * rHaloStar * (rHaloStar + aHaloStarKpc) ** 3)) * 1e-9;
+    ((haloStarMass * aHaloStarKpc) / (2 * Math.PI * 0.75 * rHaloStar * det.whole((rHaloStar + aHaloStarKpc), 3))) * 1e-9;
 
   const rho3 = rho3Disc + rhoBulge + rhoStellarHalo;
 
@@ -102,7 +103,7 @@ export function computeStarsAtPlace(
     label: 'over-1-gyr',
     massMsunPc3: rho3,
     lightLsunPc3: rho3 / ml3,
-    logAgeYr: Math.log10(oldAgeGyr * 1e9),
+    logAgeYr: det.log10(oldAgeGyr * 1e9),
     ironDex: oldIron,
     alphaDex: oldAlpha,
   };

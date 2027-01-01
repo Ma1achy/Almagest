@@ -1,4 +1,5 @@
-import { fft3 } from '../../../../../../core/math/fft';
+import * as det from '../../../../../../core/math/det';
+import { fft3 } from '../../../../../../core/math/fourier/fft';
 import { f32ToF16Bits } from '../../../types';
 import { params as p } from '../../data/params';
 import { randF32 } from '../../../../../../core/random/rng';
@@ -9,7 +10,7 @@ import { STREAM_PHOTO_DUST } from '../../../../../../universe/stream/names';
 // 2012 (1209.2856) is left out: The Well MHD_256 at Ms 7 gives sigma_s
 // 1.10 at MA 0.7 and 1.11 at MA 2, where it would predict a factor of 2.
 export function logVariance(mach: number, b = p.drivingB) {
-  return Math.log1p((b * mach) ** 2);
+  return det.log1p(det.whole((b * mach), 2));
 }
 // Burkhart & Lazarian 2012 (1205.3792) measure the projection factor for
 // log column, not volume density. MHD_256 projected through one box (two
@@ -33,16 +34,16 @@ export const fieldStretch = (alfvenMach: number) => 1 + (p.fieldStretch - 1) * r
 // source: Federrath+2010 Fig 14
 export const size = 64;
 export function turbulentCube(slope = 11 / 3) {
-  const n = size, count = n ** 3;
+  const n = size, count = det.whole(n, 3);
   const a = new Float64Array(count), b = new Float64Array(count);
   const freq = (i: number) => Math.min(i % n, n - i % n);
   for (let i = 0; i < count; ++i) {
-    const k2 = freq(i) ** 2 + freq(i >> 6) ** 2 + freq(i >> 12) ** 2;
+    const k2 = det.whole(freq(i), 2) + det.whole(freq(i >> 6), 2) + det.whole(freq(i >> 12), 2);
     if (k2 < 4 || k2 > n * n / 4) continue;
-    const r = Math.sqrt(-2 * Math.log(1 - randF32(0, STREAM_PHOTO_DUST, i, 0))) * k2 ** (-slope / 4);
+    const r = Math.sqrt(-2 * det.log(1 - randF32(0, STREAM_PHOTO_DUST, i, 0))) * det.pow(k2, (-slope / 4));
     const theta = 2 * Math.PI * randF32(0, STREAM_PHOTO_DUST, i, 1);
-    a[i] = r * Math.cos(theta);
-    b[i] = r * Math.sin(theta);
+    a[i] = r * det.cos(theta);
+    b[i] = r * det.sin(theta);
   }
   fft3(a, b, n, true);
   const rms = Math.sqrt(a.reduce((s, x) => s + x*x, 0) / count);
@@ -58,7 +59,7 @@ export function columnMips(field = turbulentCube()) {
     let sum = 0;
     for (let i = 0; i < field.length; i++) {
       const z = (field[i]! / 255 - .5) * 10;
-      sum += level[4*i+c] = Math.exp(sigma * LOG_STD * z);
+      sum += level[4*i+c] = det.exp(sigma * LOG_STD * z);
     }
     for (let i = c; i < level.length; i += 4) level[i]! *= field.length / sum;
   }

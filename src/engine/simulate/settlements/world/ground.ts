@@ -13,12 +13,12 @@ export function growthShare(kelvin: number, rainMYr: number): number {
 
 export function surfaceOfWorld(ground: GroundNow & Required<Pick<GroundNow, 'climate' | 'water'>>, centre: UnitDir3, radiusM: Metres): SurfaceQuery {
   const at = (eastM: Metres, northM: Metres): [number, number, number] => [...localToSphereDir(centre, eastM, northM, radiusM)];
-  const height = (e: Metres, n: Metres) => ground.height(at(e, n)), climate = (e: Metres, n: Metres) => ground.climate(at(e, n));
+  const height = (e: Metres, n: Metres) => ground.relief(at(e, n)), climate = (e: Metres, n: Metres) => ground.climate(at(e, n));
   const rainMYr = (e: Metres, n: Metres) => climate(e, n).rainMm * DAYS / 1000;
   return {
     elevationM: height,
     waterDepthM: (e, n) => Math.max(0, -height(e, n)),
-    hasFreshWater: (e, n) => { const d = at(e, n); return ground.height(d) >= 0 && ground.water(d) !== null; },
+    hasFreshWater: (e, n) => { const d = at(e, n); return ground.relief(d) >= 0 && ground.water(d) !== null; },
     soilFertility: (e, n) => growthShare(climate(e, n).kelvin, rainMYr(e, n)) * (1 - ground.broken(at(e, n))),
     temperatureK: (e, n) => climate(e, n).kelvin,
     rainMYr,

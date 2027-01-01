@@ -3,8 +3,8 @@ import { failed, succeeded } from '../../../../../src/core/result';
 import { BOUGH_TREE_BASE, QUADRUPED_BASE } from '../../../../../src/makers/shared/motion/bases';
 import { compileBody, type EnvironmentSpec } from '../../../../../src/makers/shared/motion/record';
 import { makeWindField } from '../../../../../src/makers/shared/motion/wind';
-import type { Take } from '../../../../../src/universe/address/faces';
 import { NONE } from '../../../../../src/universe/common';
+import { standIns } from '../../../names/stand-in';
 import { SECOND, YEAR_S, steps } from '../../../../../src/universe/time/clock';
 import { evaluateClothAt, type ClothSpec } from '../../../../../src/engine/simulate/motion/cloth';
 import { evaluateCrowdAt, evaluateBellAt, type CrowdSpec } from '../../../../../src/engine/simulate/motion/crowd';
@@ -191,13 +191,13 @@ describe('unified motion proofs (herd, canopy-gale, coupled-rail, rock-fall)', (
     expect(parsedFlags.flags['no-blur']).toBe(true);
 
     const missing = failed({ kind: 'part-not-in-yet', what: 'particles face' });
-    const absentTake = (async () => missing) as unknown as Take;
+    const absentTake = standIns({ particles: { of: async () => missing } });
     const res = await worldParticleSources(absentTake, { address: 'test', moment: steps(1) }, { direction: [1, 0, 0], cellM: 1 }, 5);
     expect(res).toEqual(missing);
   });
 
   it('answers motion verb, why, doctor, ground.motion field, and motion-vector overlay', async () => {
-    const emptyTake = (async () => failed({ kind: 'part-not-in-yet', what: 'none' })) as unknown as Take;
+    const emptyTake = standIns({});
     const askBase = { address: null, flags: { width: '96', height: '64' }, moment: steps(5.2), seed: 42, how: NONE, take: emptyTake };
 
     const whyRes = await motionRenderPlug.verbs![0]!.answer({ ...askBase, args: ['why', 'coupled-rail'] });
@@ -222,12 +222,11 @@ describe('unified motion proofs (herd, canopy-gale, coupled-rail, rock-fall)', (
     const fields = await bodyMotionPlug.fields!.open();
     expect(fields[0]!.id).toBe('ground.motion');
     expect(fields[0]!.unit).toBe('m/s');
-    const worldTake = (async (name: string) => {
-      if (name === 'ground') return succeeded({ of: async () => succeeded({ radiusM: 6.371e6, at: () => succeeded({ heightM: 12 }) }) });
-      if (name === 'weather') return succeeded({ of: async () => succeeded({ at: () => succeeded({ pressurePa: 101325, temperatureK: 288, wind: { velocityMS: [0, 9, 0], roughnessM: 0.08 } }) }) });
-      if (name === 'planet') return succeeded({ of: async () => succeeded({ gravityMS2: 9.81, airShares: { o2: 0.21 } }) });
-      return failed({ kind: 'part-not-in-yet', what: name });
-    }) as unknown as Take;
+    const worldTake = standIns({
+      ground: { radiusM: 6.371e6, at: () => succeeded({ reliefM: 12, figureRiseM: 0 }) },
+      weather: { at: () => succeeded({ pressurePa: 101325, temperatureK: 288, wind: { velocityMS: [0, 9, 0], roughnessM: 0.08 } }) },
+      planet: { gravityMS2: 9.81, airShares: { o2: 0.21 } },
+    });
     const sampler = await fields[0]!.from!({ address: 'world:1', moment: steps(4) }, worldTake);
     expect(sampler.ok).toBe(true);
     if (sampler.ok) {

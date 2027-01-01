@@ -11,6 +11,7 @@ const names = new Map([
   ['cast', 'core'], ['fauna', 'core'], ['flesh', 'core'], ['rosse-motion', 'core'],
   ['small-animals', 'small'], ['sea', 'core'],
 ]);
+const after = new Map([['made', 'tools/build/first-forms.mjs']]);
 
 export function destination(folder, name) {
   const wasm = resolve(folder, '..', (names.get(name) ?? name) + '.wasm');
@@ -34,7 +35,7 @@ export function destination(folder, name) {
 }
 
 export function targetFlags(name) {
-  return ['early', 'cast', 'fauna'].includes(name) ? ['-Ctarget-feature=+simd128'] : [];
+  return ['early', 'cast', 'fauna', 'geology'].includes(name) ? ['-Ctarget-feature=+simd128'] : [];
 }
 
 function build(folder) {
@@ -56,6 +57,7 @@ function build(folder) {
   writeFileSync(out.wasm, bytes);
   out.stamp(version);
   console.log(basename(out.wasm), bytes.length, version);
+  if (after.has(pkg.name)) execFileSync(process.execPath, [join(root, after.get(pkg.name))], { cwd: root, stdio: 'inherit' });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

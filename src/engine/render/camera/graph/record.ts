@@ -4,7 +4,8 @@ import { instrumentFromFilmId } from '../../film/record';
 import { instrumentFromCameraPreset } from '../capture/presets';
 import type { InstrumentRecord } from '../capture/records';
 import { resolveCameraPresetForState } from '../optics';
-import { filmOf, LOOKS, lookFor, type LookId } from './looks';
+import { filmOf } from './look';
+import { LOOKS, lookFor, type LookId } from './looks';
 import { presentationSettings, releaseFor } from './press';
 
 export function instrumentFromLookId(id: LookId): InstrumentRecord {
@@ -19,7 +20,6 @@ export function instrumentFromLookId(id: LookId): InstrumentRecord {
       kind: 'look',
       name: look.name,
       whiteKelvin: typeof look.white === 'number' ? look.white : 5772,
-      glare: look.glare,
       black: look.black,
       margin: look.margin,
       key: look.key,

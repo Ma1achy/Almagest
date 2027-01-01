@@ -1,4 +1,5 @@
 import { builtEffects } from './built-effects.mjs';
+import { diagnosticEffects } from './diagnostic-effects.mjs';
 import { landEffects } from './land-effects.mjs';
 import { skyEffects } from './sky-effects.mjs';
 import { count, finite, positive, ticks } from './effect-numbers.mjs';
@@ -12,9 +13,11 @@ const dated = ({ date }) => Number.isSafeInteger(date) || ticks(date);
 const overlayRows = d => list(d?.overlays) && new Set(d.overlays.map(row => row.name)).size === d.overlays.length &&
   d.overlays.every(row => row.name && row.label && row.shows && finite(row.strength) && row.strength >= 0 && row.strength <= 1 && typeof row.through === 'boolean');
 
+const placed = text => /^-?\d+\/.+>/.test(text ?? '');
 export const effects = {
   ...builtEffects,
   ...landEffects,
+  ...diagnosticEffects,
   ...skyEffects,
   mcp: d => d.serverInfo.name === 'almagest' && ['open','do','look','read','help','job','close'].every(t => d.tools.some(x => x.name === t)) && d.tools.length + ' MCP tools',
   open: (d, c) => d.opened && c.width > 0 && c.width + ' px read from visit',
@@ -28,6 +31,10 @@ export const effects = {
     d.shots.some(shot => dated(shot) && shot.address && Number.isSafeInteger(shot.seed) && positive(shot.lensDeg) &&
       shot.eye?.spotDeg?.length === 2 && shot.eye.spotDeg.every(finite)) && d.shots.length + ' dated picture records',
   state: d => finite(d.seconds) && typeof d.held === 'boolean' && d.seconds + ' s, held ' + d.held,
+  status: d => d?.systems && typeof d.systems === 'object' && count(d.systemCount) && d.light && typeof d.light.active === 'boolean' &&
+    d.jobs && count(d.jobs.waiting) && count(d.jobs.running) && count(d.jobs.failed) &&
+    d.bytes && count(d.bytes.chipBytes) && count(d.bytes.workerBytes) && list(d.faults) &&
+    d.systemCount + ' active systems, ' + d.jobs.waiting + ' queued jobs, ' + d.faults.length + ' faults',
   where: (d, c) => d.address && c.units.seconds === 's' && positive(d.fovYDeg) && d.fovYDeg + ' degrees',
   seed: d => d.universe === 1 && Number.isSafeInteger(d.galaxy) && 'seed 1, galaxy ' + d.galaxy,
   time: (d, c) => d.after - d.before === 1 && c.seconds === d.after && d.before + ' to ' + d.after + ' s',
@@ -43,6 +50,7 @@ export const effects = {
   check: (d, c) => d.pass && positive(d.actual) && d.actual === c.width && d.actual + ' px > 0',
   frame: (d, c) => c.units.frameMs === 'ms' && finite(d.numbers.workerMs) && d.numbers.workerMs + ' worker ms',
   lod: d => count(d.visitedCells) && Object.values(d.levels).some(positive) && d.visitedCells + ' cells visited',
+  without: d => list(d.after) && d.after.length > 0 && !d.before.without.length && d.after.join(' and ') + ' left out',
   views: d => d.some(v => v.id === 'patches') && d.length + ' views including patches',
   view: (d, c) => moved(d) && d.after === 'patches' && c.view === d.after && 'patches read back',
   overlay: (d, c) => overlayRows(d) && same(d.overlays, c.overlays) &&
@@ -71,6 +79,7 @@ export const effects = {
     (d.hitShare === null || finite(d.hitShare) && d.hitShare >= 0 && d.hitShare <= 1) &&
     (d.usedShare === null || finite(d.usedShare) && d.usedShare >= 0 && d.usedShare <= 1) &&
     d.makers.length + ' makers, ' + d.latePxS + ' px·s late',
+  arrival: d => finite(d.sinceMs) && list(d.rows) && d.rows.every(r => r.maker && count(r.asked) && count(r.done) && finite(r.workMs) && finite(r.firstAskedMs)) && d.rows.length + ' kinds of pieces timed',
   pops: d => d?.passed === true && list(d.checks) && d.checks.length > 0 &&
     d.checks.every(r => r.name && r.caught === true && finite(r.size) && r.size >= 0) &&
     d.units?.size === 'px-or-ratio' && d.checks.length + ' planted pop checks caught',
@@ -124,6 +133,7 @@ export const effects = {
   births: d => d.address === 'system:79' && d.reasons.length && d.reasons.length + ' reasons for system 79',
   stuff: d => d.id === 'steel' && positive(d.massShares.Fe) && d.massShares.Fe + ' iron mass fraction',
   universes: d => d.universes.some(u => u.here && u.seed === 1) && 'visiting seed 1',
+  expect: (d, c) => d.expected?.startsWith(c.args[0]) && placed(c.args[0]) && 'heard ' + d.expected,
   go: (d, c) => moved(d) && c.pose.body && d.bodies.includes(c.pose.body) && 'body reached',
   near: d => d.some(b => b.kind === 'star') && d.length + ' bodies',
   happenings: d => d.address && d.kinds.some(Boolean) && d.kinds.length + ' event kinds',
@@ -138,7 +148,6 @@ export const effects = {
   life: d => ['producer','eater','hunter','decomposer'].every(role => finite(d.energyWm2[role]) && d.energyWm2[role] >= 0) && d.kinds.every(k => finite(k.perKm2)) && d.energyWm2.producer + ' W per square metre from producers',
   minerals: d => d.body && Object.values(d.minerals).every(positive) && Math.abs(Object.values(d.minerals).reduce((s,v) => s+v,0)-1) < 1e-6 && Object.keys(d.minerals).length + ' mineral shares sum to one',
   walk: d => d.walking && d.body && 'on foot on a body',
-  goto: (d, c) => moved(d) && c.pose.body === null && !c.pose.star && 'left the star',
   copy: d => positive(d.copied) && d.copied + ' lines copied',
   export: d => positive(d.lines) && d.text.length > 0 && d.lines + ' lines of text',
   clear: d => positive(d.cleared) && d.cleared + ' lines removed',

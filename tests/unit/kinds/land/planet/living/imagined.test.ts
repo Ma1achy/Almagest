@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { withLife } from '../../../../../../src/universe/common';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
 import { livingPlanet } from '../../../../../../src/makers/land/planet-sites/living/of-body';
-import { keyOf } from '../../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../../src/makers/land/planet-sites/living/globe';
 
 it('a planet carries the seed of its imagined life beside its record, and is else the same planet with the same map', () => {
   let seen = 0;

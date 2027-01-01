@@ -51,6 +51,7 @@ const WATCHABLE_KINDS = new Set(['nova', 'supernova', 'kilonova', 'torn-star', '
 const LAW_SOURCES: Readonly<Record<string, string>> = {
   epoch: 'ages face (cosmic epochs)',
   'galaxy-age': 'ages face (galaxy lifecycle)',
+  joining: 'the galaxies of its halo, each at the time it has sunk to the middle',
   nova: 'universe/systems/stars/nova (fed white dwarfs)',
   supernova: 'ages & transients (massive star collapse and Type Ia)',
   kilonova: 'transients (Peters gravitational-wave compact mergers)',

@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import { broken } from '../../../../core/result';
 import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../spectrum/domain';
 
@@ -28,7 +29,7 @@ const GFF = [
   [0.00010125, 0.00010929, 0.00013803, 0.00025183, 0.00069624, 0.0021887, 0.0069065, 0.021693, 0.067151],
 ];
 const LN10 = Math.LN10;
-const LOG_G = GFF.map((r) => r.map(Math.log));
+const LOG_G = GFF.map((r) => r.map(det.log));
 
 const cubic = (p: number[], t: number) => {
   const [a, b, c, d] = p as [number, number, number, number];
@@ -41,34 +42,34 @@ function row(r: number[], x: number) {
 }
 
 export function gauntFF(nu: number, T: number, Z = 1) {
-  const lg = Math.log10(Z * Z * RYDBERG / (KB * T)), lu = Math.log10(H * nu / (KB * T));
+  const lg = det.log10(Z * Z * RYDBERG / (KB * T)), lu = det.log10(H * nu / (KB * T));
   if (lg < -4 || lg > 4) broken(`gauntFF: ${T} K with Z = ${Z} is outside the tabulated 16 K to 1.6e9 K (Z = 1)`, RangeError);
   if (lu > 8) broken('gauntFF: h nu / kT above 1e8', RangeError);
   const at = (u: number) => {
     const y = u + 8, i = Math.min(Math.max(Math.floor(y), 0), GFF.length - 2);
     const v = [i - 1, i, i + 1, i + 2].map((k) => row(LOG_G[Math.min(Math.max(k, 0), GFF.length - 1)]!, lg + 4));
-    return Math.exp(cubic(v, y - i));
+    return det.exp(cubic(v, y - i));
   };
   return lu < -8 ? at(-8) + Math.sqrt(3) / Math.PI * (-8 - lu) * LN10 : at(lu);
 }
 
 /** 2^5 pi e^6 / (3 m c^3) sqrt(2 pi / (3 k m)): 6.84e-38 cgs (Rybicki & Lightman 1979 Eq. 5.14b). */
-export const FF0 = 32 * Math.PI * QE ** 6 / (3 * ME * C ** 3) * Math.sqrt(2 * Math.PI / (3 * KB * ME));
+export const FF0 = 32 * Math.PI * det.whole(QE, 6) / (3 * ME * det.whole(C, 3)) * Math.sqrt(2 * Math.PI / (3 * KB * ME));
 
 export function freeFreeEmissivity(nu: number, T: number, Z = 1) {
   assertInDomain(nu, 'free-free emissivity');
   const x = H * nu / (KB * T);
-  return x > 700 ? 0 : FF0 * Z * Z / Math.sqrt(T) * Math.exp(-x) * gauntFF(nu, T, Z);
+  return x > 700 ? 0 : FF0 * Z * Z / Math.sqrt(T) * det.exp(-x) * gauntFF(nu, T, Z);
 }
 
 export function freeFreeOpacity(nu: number, T: number, Z = 1) {
   assertInDomain(nu, 'free-free opacity');
   const x = H * nu / (KB * T);
-  return x > 1e8 ? 0 : FF0 * Z * Z / Math.sqrt(T) * gauntFF(nu, T, Z) / (4 * Math.PI) * C * C / (2 * H * nu ** 3) * -Math.expm1(-x);
+  return x > 1e8 ? 0 : FF0 * Z * Z / Math.sqrt(T) * gauntFF(nu, T, Z) / (4 * Math.PI) * C * C / (2 * H * det.whole(nu, 3)) * -det.expm1(-x);
 }
 
 export function freeFreeSlab(nu: number, T: number, em: number) {
-  return planck(nu, T) * -Math.expm1(-freeFreeOpacity(nu, T) * em);
+  return planck(nu, T) * -det.expm1(-freeFreeOpacity(nu, T) * em);
 }
 
 // source: Electron plasma frequency, 8.98 kHz at 1 cm⁻³.
@@ -76,7 +77,7 @@ export const plasmaFrequency = (ne: number) => Math.sqrt(ne * QE * QE / (Math.PI
 
 export function plasmaPropagation(nu: number, ne: number) {
   assertInDomain(nu, 'plasma propagation');
-  const r = (plasmaFrequency(ne) / nu) ** 2;
+  const r = det.whole((plasmaFrequency(ne) / nu), 2);
   return r < 1 ? { index: Math.sqrt(1 - r), cutoffPerCm: 0 }
     : { index: 0, cutoffPerCm: 4 * Math.PI * nu / C * Math.sqrt(r - 1) };
 }

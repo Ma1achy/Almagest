@@ -1,7 +1,8 @@
 import { simulateDeadlines } from './turn';
 import { valueOf } from '../../../names/value';
 import { systemJobs, systemOf } from '../../../../../src/engine/run/worlds/work';
-import { READY, handCount, workerCrew, type CrewCall } from '../../../../../src/engine/run/jobs/crew';
+import { handCount } from '../../../../../src/core/workers/cores';
+import { READY, workerCrew, type CrewCall } from '../../../../../src/engine/run/jobs/crew';
 import { arraysOf, Jobs, madeBytes } from '../../../../../src/engine/run/jobs/queue';
 import { Memory, memoryBytes } from '../../../../../src/engine/run/memory/usage';
 import { slices } from '../../../../../src/engine/run/memory/slices';
@@ -10,7 +11,8 @@ import { STEEP } from '../../../../../src/kinds/land/planet/giants/look';
 import { layMap } from '../../../../../src/kinds/land/planet/giants/jobs/work';
 import { globe } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
-import { hold, keyOf } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { hold } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { askLife, climateOf, planetPlan } from '../../../../../src/kinds/land/planet/requests';
 import { lightTable, starLight } from '../../../../../src/kinds/cosmos/star/sun/light';
 import { createHash } from 'node:crypto';
@@ -116,9 +118,10 @@ it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../../../src/kinds/land/planet/giants/maps/saturn.map', import.meta.url))).buffer;
   const saturn = valueOf(await layMap({ file, radiusKm: 60268, steep: STEEP }));
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
-  // source: Saturn's levels before optimisation; the globe under the climate with Cox-Munk seas and heat stored in the ground (1e7548866), the albedo of surface and air (be23ae971) and the signed day (841c85435); in array order
+  // source: Saturn's levels before optimisation; the globe under the climate with Cox-Munk seas and heat stored in the ground (1e7548866), the albedo of surface and air (be23ae971), the signed day (841c85435), no belt without cells (e2390aeed), winds held to the measured (36e18f6fa) and inflow held by its pressure (13fb5682e); in array order
   expect(values).toEqual([
-    'fb44f3e20e344b40b1fc80926460a8f8fc0c7202be3088b2a06792561202ec5e',
+    // source: the globe under winds whose belts are filled and whose inflow is held back, with the heat that a freezing sea stores and the snow of the land booked alone
+    'bdae0af202eb1128e8b60d9d3deb25a34ad7440737d91dff7cdc6b2c3231770f',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
 });
@@ -178,7 +181,9 @@ it('reuses weather after a globe crosses a worker boundary and keys each column 
   for (const x of [1, 0]) await askLife(jobs, { planet, radiusM, pages: {
     cells: [{ page: 0, step: 0 }], at: [[0, 0, 1], [x, 1 - x, 0]], side: 256, finest: 1,
   } }, 'screen');
-  expect(run.mock.calls.map(c => c[1])).toEqual(['globe', 'pages']);
+  const jobsRun = run.mock.calls.map(c => c[1]);
+  expect(jobsRun[0]).toBe('charter');
+  expect(jobsRun.filter(job => job === 'globe' || job === 'pages')).toEqual(['globe', 'pages']);
 });
 
 it('uses a finished system job in the synchronous visit path', async () => {

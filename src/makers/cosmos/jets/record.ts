@@ -115,7 +115,7 @@ export interface JetBaseRecord {
 }
 
 export interface StoredFlowPlacement {
-  readonly piece: 'young-star';
+  readonly piece: 'young-star' | 'young-star-root';
   readonly spectrum: 'shock' | 'radio';
   readonly seed: number;
   readonly centreUnit: Vec3;

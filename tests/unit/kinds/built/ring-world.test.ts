@@ -5,6 +5,7 @@ import { rec709Luma } from '../../../../src/core/physics/light/srgb.twin';
 import latticeWgsl from '../../../../src/core/random/lattice.wgsl?raw';
 import phaseWgsl from '../../../../src/engine/render/shaders/phase.wgsl?raw';
 import noiseWgsl from '../../../../src/kinds/built/noise.wgsl?raw';
+import schlick from '../../../../src/core/physics/light/schlick.wgsl?raw';
 import ringWgsl from '../../../../src/kinds/built/ring-world/ring-world.wgsl?raw';
 import { RING_WORLD_CONSTANTS, ringWorldRows } from '../../../../src/kinds/built/ring-world/rows';
 import views from '../../../../src/makers/built/made/views.json';
@@ -25,6 +26,7 @@ const compose_cfg = Config(1e3);
 @group(0) @binding(2) var<storage, read_write> out: array<vec4f>;
 ${noiseWgsl}
 ${RING_WORLD_CONSTANTS}
+${schlick}
 ${ringWgsl}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   hoop_load(0u);

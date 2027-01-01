@@ -170,3 +170,41 @@ it.each([false, true])('reports the marks drawn by each replay pass (selected sl
   expect(draw.mock.calls.map(([, count]) => count)).toEqual(selected ? [499_999, 1, 1] : [500_000, 1]);
   host.destroy();
 });
+
+it('binds the new view table to unchanged rows when more frames come into view', async () => {
+  const { device, canvas, buffers } = simulated();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
+  const frames = flightFrames(1), camera = defaultCamera();
+  scene.space(frames.scene);
+  scene.line(0, [0, 0, 0], [1, 0, 0], 0xffffffff);
+  const groups = vi.spyOn(device, 'createBindGroup');
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  const first = scene.spaces[0]!;
+  while (scene.spaces.length * 96 <= 4096) scene.spaces.push(first);
+  groups.mockClear();
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  const views = buffers.mock.calls.flatMap(([desc], i) => desc.label === 'Flat view' ? [buffers.mock.results[i]!.value] : []);
+  expect(views).toHaveLength(2);
+  const bound = groups.mock.calls.flatMap(([desc]) => [...desc.entries].map(entry => entry.resource));
+  expect(bound).toContainEqual({ buffer: views[1] });
+  expect(bound).not.toContainEqual({ buffer: views[0] });
+  host.destroy();
+});
+
+it('charges both row buffers to the host while a direct draw waits for the larger table', async () => {
+  const { device, canvas } = simulated();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
+  const frames = flightFrames(1), camera = defaultCamera(), step = 4 << 20;
+  scene.space(frames.scene);
+  const count = 2 * step / (4 * scene.lines.stride);
+  scene.lines.upTo(count);
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  const first = host.bytes;
+  scene.lines.upTo(count + 2);
+  scene.lines.dirty(count * scene.lines.stride, (count + 2) * scene.lines.stride);
+  expect(host.draw(scene, camera, frames)).toBe(false);
+  expect(host.bytes).toBe(first + 3 * step);
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  expect(host.bytes).toBe(first + step);
+  host.destroy();
+});

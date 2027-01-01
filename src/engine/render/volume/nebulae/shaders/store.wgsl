@@ -30,6 +30,7 @@ struct NebPieces { from_m: f32, to_m: f32, count: u32, lit: u32, emission: array
 
 // source: cloud/pillars tools/nebular/craft/march.ts, each ray begins with a step of its own length, so that steps draw no lines
 var<private> neb_draw: f32 = 0.5;
+var<private> neb_gas_share: f32 = 0.1;
 fn neb_row(off: u32, row: u32) -> vec4f { return volume_store[off + row]; }
 fn neb_group(off: u32, group: u32) -> vec3f { return volume_store[off + NEBULA_GROUPS + group].xyz; }
 fn neb_colour(off: u32, light: vec4f) -> vec3f {
@@ -39,6 +40,14 @@ fn neb_texel(at: u32) -> vec4f {
   let pair = bitcast<vec4u>(volume_store[at >> 1u]);
   let words = select(pair.xy, pair.zw, (at & 1u) == 1u);
   return vec4f(unpack2x16float(words.x), unpack2x16float(words.y));
+}
+struct NebPair { a: vec4f, b: vec4f }
+// source: OURS, two texels stand in one row of the store, so that two beside each other are read at once wherever the first is even
+fn neb_pair(at: u32) -> NebPair {
+  let row = bitcast<vec4u>(volume_store[at >> 1u]);
+  let b = vec4f(unpack2x16float(row.z), unpack2x16float(row.w));
+  if ((at & 1u) == 1u) { return NebPair(b, neb_texel(at + 1u)); }
+  return NebPair(vec4f(unpack2x16float(row.x), unpack2x16float(row.y)), b);
 }
 fn neb_oct(d: vec3f) -> vec2f {
   let q = d.xy / max(abs(d.x) + abs(d.y) + abs(d.z), 1e-30);
@@ -51,19 +60,25 @@ fn neb_flat(base: u32, width: u32, x: f32, y: f32) -> vec4f {
   let u = x - floor(x);
   let v = y - floor(y);
   let at = base + j * width + i;
-  return mix(mix(neb_texel(at), neb_texel(at + 1u), u), mix(neb_texel(at + width), neb_texel(at + width + 1u), u), v);
+  let low = neb_pair(at);
+  let high = neb_pair(at + width);
+  return mix(mix(low.a, low.b, u), mix(high.a, high.b, u), v);
 }
 fn neb_stir(base: u32, u: vec3f, layer: u32) -> vec4f {
   let p = fract(u) * f32(NEB_STIR_N);
-  let cell = vec3u(floor(p));
+  let cell = vec3u(floor(p)) & vec3u(NEB_STIR_N - 1u);
   let f = p - floor(p);
   let first = base + layer * NEB_STIR_N * NEB_STIR_N * NEB_STIR_N;
   var sum = vec4f(0.0);
-  for (var q = 0u; q < 8u; q++) {
-    let step = vec3u(q & 1u, (q >> 1u) & 1u, q >> 2u);
-    let at = (cell + step) & vec3u(NEB_STIR_N - 1u);
-    let w = select(1.0 - f, f, step == vec3u(1u));
-    sum += w.x * w.y * w.z * neb_texel(first + at.x + NEB_STIR_N * (at.y + NEB_STIR_N * at.z));
+  let wraps = cell.x == NEB_STIR_N - 1u;
+  for (var q = 0u; q < 4u; q++) {
+    let step = vec2u(q & 1u, q >> 1u);
+    let at = (cell.yz + step) & vec2u(NEB_STIR_N - 1u);
+    let w = select(1.0 - f.yz, f.yz, step == vec2u(1u));
+    let row = first + NEB_STIR_N * (at.x + NEB_STIR_N * at.y);
+    var pair = neb_pair(row + cell.x);
+    if (wraps) { pair.b = neb_texel(row); }
+    sum += w.x * w.y * mix(pair.a, pair.b, f.x);
   }
   return sum;
 }

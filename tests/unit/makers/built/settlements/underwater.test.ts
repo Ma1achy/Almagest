@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { failed, succeeded } from '../../../../../src/core/result';
+import { failed } from '../../../../../src/core/result';
 import {
   ALL_PEOPLE_BASES, buildOrbitalNets, deriveWorldPeople, evaluateCivilisationAt, momentAtElapsedYears,
 } from '../../../../../src/makers/built/settlements';
 import plug from '../../../../../src/makers/built/settlements/plug';
-import type { FaceName, Take } from '../../../../../src/universe/address/faces';
 import { placeKey } from '../../../../../src/universe/address/place-key';
+import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 import { EARTH, EARTH_GIVES } from './civilisation-worlds';
 
@@ -44,10 +44,10 @@ it('tells which underwater readings are missing without awarding cultivation or 
 it('answers for the underwater people while reporting the missing underwater placement', async () => {
   const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1' });
   const people = deriveWorldPeople({ ...world, bodyAddress: address }, config, options)!;
-  const take = (async (name: FaceName) => name === 'native-peoples'
-    ? succeeded({ of: async () => succeeded(people) })
-    : name === 'changes' ? succeeded({ of: async () => succeeded({ version: 0 }) })
-    : failed({ kind: 'not-in-yet', face: name, asker: 'settlements' })) as Take;
+  const take = standIns({
+    'native-peoples': people,
+    changes: { version: 0 },
+  }, face => ({ kind: 'not-in-yet', face, asker: 'settlements' }));
   const face = await plug.gives.peoples.open(take, { seed: world.universeSeed, how: { ...NONE, imagined: 1, peoples: 1 } });
   const response = await face.of({ address, moment: 0n });
   expect(response.ok).toBe(true);

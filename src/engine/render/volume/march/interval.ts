@@ -2,6 +2,7 @@ import air from './air.wgsl?raw';
 import coupled from './coupled.wgsl?raw';
 import scatter from './scatter.wgsl?raw';
 import steamSends from './steam/sends.wgsl?raw';
+import flames from './flames.wgsl?raw';
 import steamLight from './steam/light.wgsl?raw';
 
 const cloudedAir = air
@@ -22,7 +23,7 @@ const cloudedAir = air
     needCoarse = coverage.x < 1.0 || cloudCoverage(region, dist + t + coverage.y, foot).x < 1.0;
     bd.y = min(region.endKm - dist - t, coverage.y);`)
   .replace('// #place cloud_step', `var sample: CloudSample;
-    let cloudFootKm = max(foot, select(0.004, 0.0003, region.stepKm == 0.0));
+    let cloudFootKm = max(foot, select(0.001, 0.0003, region.stepKm == 0.0));
     if (region.present && (coverage.x > 0.0 || cloudCoverage(region, dist + t + ds, foot).x > 0.0)) {
       sample = cloudSample(region.cfg, region.axes * p + region.offsetKm, region.axes * d,
         dist + t, cloudFootKm, t1, hz, swap, ds, detail);
@@ -62,5 +63,5 @@ const cloudedAir = air
       return AirRayResult(lum, vec4f(0.0), 0u, dist, steps, reads.x, reads.y, reads.z);
     }`);
 
-export const cloudInterval = [coupled, steamSends, scatter, cloudedAir];
-export const steamInterval = [coupled, steamSends, steamLight, cloudedAir];
+export const cloudInterval = [coupled, steamSends, flames, scatter, cloudedAir];
+export const steamInterval = [coupled, steamSends, flames, steamLight, cloudedAir];

@@ -1,8 +1,10 @@
 import { substance } from '../../../core/physics/matter/substances/index';
 import feature from './feature.wgsl?raw';
 import unresolved from './unresolved.wgsl?raw';
+import { coursesArea } from '../../simulate/matter/families/grains';
 import { withoutBlocks } from '../gpu/wgsl-modules';
 import { reachableShader } from './surface/reachable';
+import { broken } from '../../../core/result';
 import coat from '../../simulate/matter/families/coat.wgsl?raw';
 import { cracks } from '../../simulate/matter/families/cracks';
 import scratches from '../../simulate/matter/families/scratches.wgsl?raw';
@@ -10,6 +12,7 @@ import inclusions from '../../simulate/matter/families/inclusions.wgsl?raw';
 import terrain from '../../simulate/matter/families/terrain.wgsl?raw';
 import joints from '../../simulate/matter/families/joints.wgsl?raw';
 import section from '../../simulate/matter/families/section.wgsl?raw';
+import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
 import conchoid from '../../simulate/matter/families/conchoid.wgsl?raw';
 import fracture from '../../simulate/matter/families/fracture.wgsl?raw';
 import ripples from '../../simulate/matter/families/ripples.wgsl?raw';
@@ -24,7 +27,7 @@ import matterWgsl from './base.wgsl?raw';
 import leafLightWgsl from './light/leaf.wgsl?raw';
 import lightWgsl from './light/pass.wgsl?raw';
 import airlessWgsl from './airless-law.wgsl?raw';
-import { ageWgslFor } from '../../simulate/matter/age';
+import { ageWgslFor, filmMeanWgsl, filmRoughWgsl } from '../../simulate/matter/age';
 import { lawsWgsl } from '../../simulate/matter/laws';
 import contact from './contact.wgsl?raw';
 import relief from './relief.wgsl?raw';
@@ -41,13 +44,24 @@ export interface MatterCodeOptions {
   readonly read?: boolean;
   readonly columnar?: boolean;
   readonly groundTrace?: boolean;
+  readonly layered?: boolean;
 }
 
 const leanMatterOver = `fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
   if (w <= 0.0) { return under; }
   if (w >= 1.0) { return top; }
-  var o = under;
-  if (w > 0.5) { o = top; }
+  var o = under; var less = top; var part = w;
+  if (w > 0.5) { o = top; less = under; part = 1.0 - w; }
+  // source: matter_over in base.wgsl, the four largest shares stand for all
+  o.share *= 1.0 - part;
+  for (var i = 0u; i < 4u; i++) {
+    let give = part * less.share[i]; let row = less.sub[i]; var at = 0u;
+    for (var k = 1u; k < 4u; k++) { if (o.sub[at] != row && (o.sub[k] == row || o.share[k] < o.share[at])) { at = k; } }
+    if (o.sub[at] == row) { o.share[at] += give; } else if (give > o.share[at]) { o.sub[at] = row; o.share[at] = give; }
+  }
+  o.share /= max(dot(o.share, vec4f(1.0)), 1e-9);
+  o.shade = mix(under.shade, top.shade, w);
+  o.open = mix(under.open, top.open, w);
   o.kelvin = select(o.kelvin, mix(under.kelvin, top.kelvin, w), under.kelvin > 0.0 && top.kelvin > 0.0);
   o.lamp = vec2f(select(under.lamp.x, top.lamp.x, w * top.lamp.y > (1.0 - w) * under.lamp.y), mix(under.lamp.y, top.lamp.y, w));
   return o;
@@ -58,11 +72,12 @@ const baseWgsl = (read: boolean, extras: boolean) => {
   return read ? withoutTissue : withoutTissue.slice(0, withoutTissue.indexOf('fn matter_over')) + leanMatterOver;
 };
 
-function surfaceLightWgsl(hasThin: boolean, far = false): string {
+function surfaceLightWgsl(hasThin: boolean, far = false, hasPieces = true): string {
   let code = lightWgsl;
   const omit = ['maker', 'plain', 'leaf'];
   if (!hasThin) omit.push('slab');
   if (far) omit.push('glints', 'wrap', 'chord', 'glint-normal');
+  else if (!hasPieces) omit.push('chord');
   code = withoutBlocks(code, ...omit);
   code = reachableShader(code.replace(/^ +\/\/ #place .+$/gm, ''), [
     'surface_skin', 'surface_sun', 'matter_sky', 'matter_sky_behind', 'matter_warm', 'matter_lamp',
@@ -71,9 +86,9 @@ function surfaceLightWgsl(hasThin: boolean, far = false): string {
   return `${code}\nfn matter_skin(m: Matter) -> Skin { return surface_skin(m); }\nfn matter_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f { return surface_sun(s, to, width, towardsViewer); }`;
 }
 
-const lightWrapper = (extras: boolean, hasThin = true) => extras
+const lightWrapper = (extras: boolean, hasThin = true, hasPieces = true) => extras
   ? `${airlessWgsl}${leafLightWgsl}${lightWgsl}`
-  : surfaceLightWgsl(hasThin);
+  : surfaceLightWgsl(hasThin, false, hasPieces);
 
 const lawsFarWgsl = () =>
   lawsWgsl.slice(0, lawsWgsl.indexOf('fn ripplePhase')) +
@@ -93,7 +108,7 @@ function lawsNearWgsl(hasGrains: boolean, hasCells3: boolean): string {
 const patternFarWgsl = () =>
   pattern.slice(0, pattern.indexOf('fn pixelSpanM')) +
   pattern.slice(pattern.indexOf('struct RepeatLayer'), pattern.indexOf('fn piecePosition')) +
-  pattern.slice(pattern.indexOf('fn arranged'), pattern.indexOf('struct Fabric'));
+  pattern.slice(pattern.indexOf('fn arranged'), pattern.indexOf('// source: two neighbouring sieve classes'));
 
 const contactFarWgsl = () =>
   contact.slice(0, contact.indexOf('// source: inverse area sampling')) +
@@ -146,7 +161,7 @@ fn recipeSun(recipe: MaterialRow, pointM: vec3f, shape: vec3f, cellM: f32, cause
 }`;
 }
 
-const farMatterBody = /* wgsl */`
+const farMatterBody = /* wgsl */`${filmMeanWgsl}${filmRoughWgsl(true)}
 var<private> surfaceWeather: vec2f;
 var<private> heightM: f32;
 var<private> rippleSorting: f32;
@@ -164,8 +179,8 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
   let years = select(clamp(r.ages.y * sqrt(age), 0.0, 1.0), r.ages.y, observed);
   if (r.film != NO_ROW && r.answers.w + r.answers.y + r.answers.z + r.ages.y > 0.0) {
     let cover = clamp((1.0 - (1.0 - life) * (1.0 - water) * (1.0 - dust) * (1.0 - years)) * (1.0 - touch), 0.0, 1.0);
-    m.film_um = r.film_um * -log(1.0 - 0.9502 * cover) / 3.0;
-    m.rough = mix_rough(m.rough, max(m.rough, 0.75), cover);
+    m.film_um = filmMeanUm(r, cover);
+    m.rough = filmRough(r, m, cover, 0.75);
   }
   let pitted = r.ages.z * age;
   m.shade *= (1.0 + 0.18 * touch) * (1.0 - 0.15 * pitted);
@@ -210,11 +225,22 @@ function sectionWgsl(hasLayered: boolean, hasCrystal: boolean, hasConchoid: bool
   return section.replace('// #place section-rock', rockDispatch).replace('// #place section-rind', rindCall);
 }
 
+// source: inclusions.wgsl, a loose bed by itself holds shells and no other hollows
+const shellsOnly = `fn inclusions(r: MaterialRow, p: vec3f, fp: f32, base: Matter, porous: f32) -> Matter {
+  let fabric = rockFabric(r); let f = shows(fabric.shellM, fp); var m = base;
+  if (f > 0.0) {
+    let cell = cells3(p / fabric.shellM, r.seed + 41u); let offset = upright(cell.to); let distance = length(offset);
+    m = looseShells(r, cell, offset, distance, offset / max(distance, 1e-6), fabric.shellM, fp, porous, f, m);
+  }
+  m.open *= 1.0 - 0.5 * fabric.voidShare * porous;
+  return m;
+}`;
 function inclusionsWgsl(hasCrystal: boolean, hasLayered: boolean, hasGrains: boolean): string {
   const crystalPart = inclusions.slice(inclusions.indexOf('// #place inclusions-crystal'), inclusions.indexOf('// #place inclusions-layered'));
   const layeredPart = inclusions.slice(inclusions.indexOf('// #place inclusions-layered'), inclusions.indexOf('// #place inclusions-grains'));
   const grainsPart = inclusions.slice(inclusions.indexOf('// #place inclusions-grains'), inclusions.indexOf('// #place inclusions-main'));
   const mainPart = inclusions.slice(inclusions.indexOf('// #place inclusions-main'));
+  if (hasGrains && !hasCrystal && !hasLayered) return grainsPart + shellsOnly;
   const callLaths = hasCrystal ? 'if (drawn && !heightOnly) { m = crystalLaths(r, p, fp, m); }' : '';
   const callBedded = hasLayered ? 'if (fabric.grainM > 0.0 && r.family == BEDDED_ROCK) { m = beddedGrains(r, fabric, p, fp, m); }' : '';
   const callShells = hasGrains && hasLayered
@@ -253,14 +279,23 @@ function inclusionsWgsl(hasCrystal: boolean, hasLayered: boolean, hasGrains: boo
   ].filter(Boolean).join('\n');
 }
 
+// source: families/courses-area.wgsl, a bed whose grains lie all inside the pixel is made of what they and the ground between them are, as wet, and lets in as much sky
+const withGrains = unresolved.replace('// #place far-grains', `if (r.family == LOOSE_BED) {
+    let far = coursesFar(r);
+    let pieces = one_of(r.share, select(3u, 4u, r.form == 4u), 0.0, 0.0);
+    m.share = mix(pieces, select(slot(r, 3u), pieces, r.form == 4u), far.x);
+    m.open = far.y;
+    m.wet = surfaceWeather.x;
+  }`);
 function sortingWgsl(hasGrains: boolean, hasCrystal: boolean, hasMetal: boolean, hasSawn: boolean): string {
   const lamina = hasCrystal ? sorting.slice(0, sorting.indexOf('// #place sorting-main')) : '';
   const main = sorting.slice(sorting.indexOf('// #place sorting-main'));
   const looseBlock = hasGrains
     ? `if (r.family == LOOSE_BED && m.wet > 0.0 && m.wet < 1.0 && r.piece.y > 0.0) {
     let riseM = 0.5 * r.piece.y;
-    let inundated = past_line(m.wet * riseM - heightM, max(fp, r.relief));
-    m.wet = mix(m.wet, inundated, shows(r.piece.x, fp) * 4.0 * m.wet * (1.0 - m.wet));
+    // source: OURS, water lies in the gaps and leaves the tops, as much more below the middle height as less above it, so a bed holds what it was given
+    let below = 2.0 * past_line(-heightM, 2.0 * max(riseM, fp)) - 1.0;
+    m.wet += below * shows(r.piece.x, fp) * 4.0 * m.wet * (1.0 - m.wet) * min(m.wet, 1.0 - m.wet);
   }
   if ((r.flags & SORTED) != 0u && r.own[4] > 0.0) {
     let sorted = min(m.share.x, m.share.y) * rippleSorting;
@@ -287,8 +322,9 @@ function sortingWgsl(hasGrains: boolean, hasCrystal: boolean, hasMetal: boolean,
     brushVariance -= bundleSlope.w;
   }`
     : '';
-  const lavaBlock = (hasCrystal || hasGrains)
-    ? `if (!heightOnly && m.kelvin > 650.0) {
+  // source: OURS, loose grains glow by their heat and grow no crust; only rock that was molten does
+  const lavaBlock = hasCrystal
+    ? `if (!heightOnly && m.kelvin > 650.0 && r.family != LOOSE_BED) {
       // source: Stefan-Boltzmann radiative cooling forms dark ropy basaltic crust plates over incandescent magma fissures
       let cf = shows(0.085, fp);
       if (cf > 0.0) {
@@ -318,6 +354,27 @@ function wearInput({ weather }: SurfaceFamily) {
   return weather === 'weather' ? weather : weather + '(source, pointM, fp, weather)';
 }
 
+// source: ground-rows.ts groundRows, every bed of grains on the ground has its layers and a ground between its pieces, so no pixel asks for them
+const GRAINS_ALONE: readonly (readonly [string | RegExp, string])[] = [
+  [/^ *if \(r\.layers == 0u\) \{ return [^}]*\}\n/gm, ''], [/r\.layers > 0u && /g, ''], [/select\((?:0\.0|2\.0 \/ 3\.0), (.*), r\.layers > 0u\)/g, '($1)'],
+  ['select(3u, 4u, r.form == 4u)', '3u'], ['select(slot(r, 3u), pieces, r.form == 4u)', 'slot(r, 3u)'],
+  [/^ *let loose = .*\n/m, ''], [/ && !loose/g, ''], ['select(3u, 4u, loose)', '3u'], ['select(slot(r, 3u), mean, loose)', 'slot(r, 3u)'],
+  [/^ *if \(observed && r\.family != LOOSE_BED\) .*\n/m, ''], [/^ *if \(r\.family != LOOSE_BED \|\| r\.layers == 0u\) .*\n/m, ''], [/^ *if \(r\.family == 0u\) \{ return m; \}\n/m, ''], [/r\.family == LOOSE_BED && /g, ''],
+  [/^ *if \(r\.family == LOOSE_BED\) \{\n( *let far = coursesFar\(r\);\n(?: +.*\n)*?)  \}\n/m, '$1'],
+  [/^ *let ownMean = .*\n/m, ''], ['ownMean || ', ''],
+  [/^ *if \(recipe\.family == LOOSE_BED && recipe\.layers > 0u\) \{\n((?: {4}.*\n)+?) {2}\}\n/m, '$1'],
+  [/^ *m\.share = one_of\(r\.share, 4u - .*\n/m, ''], [/^ *let grains = f32\(r\.family == LOOSE_BED\);\n/m, ''], [/(let widthM = mix\(0\.3, r\.own\[6\], )grains \* /, '$1'], [/^ *if \(recipe\.family == 0u && .*\n/m, ''],
+  [/select\((mix\(0\.06, 0\.35, surfaceOptics\.thinShare\)), 0\.35, r\.family == CRYSTAL_ROCK \|\| r\.family == ICE_BED\)/, '$1'],
+  [/ *switch r\.family \{\n *case \d+u: \{ (return mat_grains\(.*;) \}\n *default: .*\n *\}\n/, '  $1\n'],
+];
+// source: skins.ts, only brushed and sawn metal writes these two, so elsewhere they stay at nothing
+const unbrushed = (code: string) => code
+  .replace(/^ *(?:var<private> (?:brushVariance|bundleSlope): |(?:brushVariance|bundleSlope) = |let \w+ = (?:brushVariance|bundleSlope);).*\n/gm, '').replaceAll(' brushVariance = 0.0; bundleSlope = vec4f(0.0);', '').replaceAll('r * r - brushVariance', 'r * r');
+const layeredGrains = (code: string) => GRAINS_ALONE.reduce((text, [from, to]) => {
+  const next = typeof from === 'string' ? text.replace(from, () => to) : text.replace(from, to);
+  return next === text ? broken(`Say anew what a shader of grains alone leaves out: ${from}`) : next;
+}, code);
+
 export function matterCode(families: readonly SurfaceFamily[] = FAMILIES, only?: ReadonlySet<string>, options: MatterCodeOptions = {}): string {
   const { detail = 'near', extras = true, mixed = true, read = true } = options;
   const header = `${rgbStuffsWgsl()}
@@ -331,6 +388,7 @@ const BEDDED_ROCK = ${family('layered')}u;
 const CRYSTAL_ROCK = ${family('crystal')}u;
 const ICE_BED = ${family('ice')}u;
 const COAT_BED = ${family('coat')}u;
+const LEAF_BED = ${family('leaf')}u;
 const COURSES_BED = ${family('courses')}u;
 ${Object.entries(exposureForms).map(([name, flag]) => 'const ' + name.toUpperCase() + ' = ' + flag + 'u;').join('\n')}`;
 
@@ -345,7 +403,8 @@ ${surroundings}
 ${contactFarWgsl()}
 ${coat}
 ${feature}
-${unresolved}
+${coursesArea}
+${withGrains}
 ${farMatterBody}`;
   }
 
@@ -371,14 +430,14 @@ ${farMatterBody}`;
   const hasBrushed = hasMetal || hasSawn;
   const hasGrainContact = hasGrains || hasCourses || mixed || extras || !!options.groundTrace;
 
-  return `${header}
+  const code = `${header}
 ${baseWgsl(read, extras)}
 ${extras ? latticeWgsl : reachableShader(latticeWgsl, hasRock || hasGrains || options.groundTrace ? ['lattice_material', 'lattice_terrain', ...options.groundTrace ? ['lattice_weather'] : []] : ['lattice_material'])}
 ${lawsNearWgsl(hasGrains, hasCells3)}
 ${pattern}
 ${hasGrains ? ripples : ''}
 ${hasScratches ? scratches : ''}
-${hasConchoid ? conchoid : ''}
+${hasConchoid ? reachableShader(numbersWgsl, ['log_one_plus']) + conchoid : ''}
 ${hasSection ? sectionWgsl(hasLayered, hasCrystal, hasConchoid) : ''}
 ${hasInclusions ? inclusionsWgsl(hasCrystal, hasLayered, hasGrains) : ''}
 ${hasRock || hasGrains ? terrain : ''}
@@ -386,8 +445,8 @@ ${hasRock ? joints.replace('// #place cooling-joints',
   options.columnar === false ? '' : 'if (columnar) { hit = hexColumns(p, jL, 1.0 - abs(n.z), r.seed + 40u, 0.72); } else') : ''}
 ${hasGrains ? fracture : ''}
 ${hasCracks ? cracks : ''}
-${families.filter(takes).map(f => hasRock ? f.wgsl.trim() : f.wgsl.trim().replace('throughRock(section, m, at, n, fp, c)', 'm')).join('\n')}
-${ageWgslFor({ moss: !only || hasGrains, sediment: !only || hasGrains || hasPlain, streaks: !only || hasLayered || hasCrystal || hasCourses || hasCoat || hasMetal, pattern: !only || hasCourses || hasCoat || hasMetal || hasSawn })}
+${families.filter(takes).map(f => { const own = options.layered && f.id === 'grains' ? withoutBlocks(f.wgsl, 'unvaried-if', 'unvaried', 'unspaced') : f.wgsl; return hasRock ? own.trim() : own.trim().replace('throughRock(section, m, at, n, fp, c)', 'm'); }).join('\n')}
+${ageWgslFor({ moss: !only || hasGrains, sediment: !only || hasGrains || hasPlain, streaks: !only || hasLayered || hasCrystal || hasCourses || hasCoat || hasMetal, pattern: !only || hasCourses || hasCoat || hasMetal || hasSawn, metal: hasMetal || hasSawn || hasCoat })}
 ${hasGrains || mixed || extras ? 'var<private> rippleSorting: f32;' : ''}
 fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cause) -> Matter {
   let r = arranged(source, pointM, fp);
@@ -398,7 +457,7 @@ fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cau
   brushVariance = 0.0;
   bundleSlope = vec4f(0.0);
   if (!heightOnly) {
-    surfaceOptics = SurfaceOptics(0.0, 0.0, vec3f(0.0), 0.0, 0.0, 0.0, 0.0, vec3f(0.0), n, 0.0);
+    surfaceOptics = SurfaceOptics(0.0, 0.0, vec3f(0.0), 0.0, 0.0, 0.0, 0.0, vec3f(0.0), n, 0.0, 0.0);
   }
   switch r.family {
 ${families.map((f, i) => i && takes(f, i) ? `    case ${i}u: { return mat_${f.id}(r, p, n, fp, ${wearInput(f)}); }` : '').filter(Boolean).join('\n')}
@@ -410,10 +469,12 @@ fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
   return mat_aged(r, mat_young(r, p, n, fp, cause), p, fp, cause);
 }
 ${contactNearWgsl(mixed, hasGrainContact)}
-${options.unresolved ? feature + '\n' : ''}${options.unresolved ? hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
-${lightWrapper(extras, hasThin)}
+${options.unresolved ? feature + '\n' : ''}${options.unresolved ? hasGrains ? withGrains : hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
+${lightWrapper(extras, hasThin, hasGrains)}
 ${surroundings}
 ${reliefNearWgsl(extras || mixed, hasGrains, hasBrushed)}
 ${coat}
 ${sortingWgsl(hasGrains, hasCrystal, hasMetal, hasSawn)}`;
+  const kept = hasBrushed ? code : unbrushed(code);
+  return options.layered && hasGrains && !hasRock && !hasCourses ? layeredGrains(kept) : kept;
 }

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import type { HiiPopulation } from '../scene/regions/hii-clusters';
 import type { ClusterUnresolvedSource } from './stars/cluster-king';
 import type { RemnantPopulation } from '../physics/remnant/population';
@@ -125,6 +126,8 @@ export interface GalaxyStructureContext {
   params: ProceduralGalaxyParams;
   armsEff: number;
   winding: 1 | -1;
+  // source: OURS, the way round in which chance turns; -1 draws the mirror image of a design whose winding, bar and warp are turned over
+  hand: 1 | -1;
   tanPitch: number;
   barAngleRad: number;
   warpAngleRad: number;
@@ -172,18 +175,18 @@ export function tierBudgets(
 export function evalBarSweptGap(ctx: GalaxyStructureContext, x: number, y: number): number {
   const barStr = Math.min(Math.max(ctx.params.bar, 0.0), 1.0) * ctx.wBar;
   if (barStr <= 1e-3) return 1.0;
-  const r = Math.hypot(x, y);
+  const r = det.hypot(x, y);
   const bLen = Math.max(ctx.params.barLen, 0.25);
   const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
   if (r <= 1.15 * aX2 || r >= 1.15 * bLen) return 1.0;
 
-  const cb = Math.cos(ctx.barAngleRad);
-  const sb = Math.sin(ctx.barAngleRad);
+  const cb = det.cos(ctx.barAngleRad);
+  const sb = det.sin(ctx.barAngleRad);
   const yBar = -x * sb + y * cb;
   const sin2Theta = (yBar * yBar) / Math.max(r * r, 1e-6);
   const wRad =
     smoothstep01(1.18 * aX2, Math.max(0.38 * bLen, 1.18 * aX2 + 0.08 * bLen), r) * (1.0 - smoothstep01(0.82 * bLen, 1.12 * bLen, r));
-  return 1.0 - 0.72 * barStr * wRad * Math.pow(sin2Theta, 0.85);
+  return 1.0 - 0.72 * barStr * wRad * det.pow(sin2Theta, 0.85);
 }
 
 // source: Pour-Imani et al. 2016
@@ -200,16 +203,16 @@ export function evalSpiralPotentialResponse(
   if (innerGate <= 1e-3) return 0;
 
   const m = Math.min(ctx.params.arms, ctx.armsEff);
-  const radialFlare = Math.pow(Math.min(Math.max(r, 0.35), 3.0), 0.38);
+  const radialFlare = det.pow(Math.min(Math.max(r, 0.35), 3.0), 0.38);
   const sigPhiOld = Math.max(((0.30 + 0.46 * ctx.params.armWidth) * radialFlare) / Math.max(m * 0.5, 1), 0.09);
   let best = 0;
   for (let k = 0; k < m; k++) {
     const av = ctx.arms[k]!;
     const dPhi = residuals?.[k] ?? (((phi - spiralArmAngleAtR(ctx, k, r)) %
       (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
-    const outerGate = Math.exp(-Math.max(r - av.rMax, 0) * 1.25);
-    const segMod = 1.0 + 0.24 * Math.sin(2.8 * Math.log(Math.max(r, 0.2)) + av.wigglePhase);
-    const resp = av.amp * segMod * outerGate * Math.exp(-0.5 * (dPhi / sigPhiOld) ** 2);
+    const outerGate = det.exp(-Math.max(r - av.rMax, 0) * 1.25);
+    const segMod = 1.0 + 0.24 * det.sin(2.8 * det.log(Math.max(r, 0.2)) + av.wigglePhase);
+    const resp = av.amp * segMod * outerGate * det.exp(-0.5 * det.whole((dPhi / sigPhiOld), 2));
     if (resp > best) best = resp;
   }
   for (let b = 0; b < ctx.armBranches.length; b++) {
@@ -217,8 +220,8 @@ export function evalSpiralPotentialResponse(
     if (r <= br.rFork || r > br.rMax + 0.45) continue;
     const phiBr = evalArmBranchAngleAtR(ctx, br, r, 0.0);
     const dPhi = ((phi - phiBr) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-    const forkEnv = smoothstep01(br.rFork, br.rFork + 0.25, r) * Math.exp(-Math.max(r - br.rMax, 0) * 1.6);
-    const resp = br.amp * forkEnv * Math.exp(-0.5 * (dPhi / (sigPhiOld * 0.85)) ** 2);
+    const forkEnv = smoothstep01(br.rFork, br.rFork + 0.25, r) * det.exp(-Math.max(r - br.rMax, 0) * 1.6);
+    const resp = br.amp * forkEnv * det.exp(-0.5 * det.whole((dPhi / (sigPhiOld * 0.85)), 2));
     if (resp > best) best = resp;
   }
   return Math.min(best, 1.15) * innerGate * (1.0 - 0.72 * ctx.wFlocc);

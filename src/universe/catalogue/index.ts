@@ -125,6 +125,16 @@ export class Sky implements Catalogue {
     this.tiles.set(k, t); this.hostBytes += hostBytes(t);
     return succeeded(t);
   }
+  hostsOf(at: Address): Result<HostTile, RecordFault> {
+    const host = this.hostAt(at);
+    return host.ok ? succeeded(host.value.t) : host;
+  }
+  holdHosts(t: HostTile) {
+    const k = `${t.level}/${t.cell[0]}/${t.cell[1]}/${t.cell[2]}`;
+    if (this.tiles.has(k)) return;
+    this.tiles.set(k, t);
+    this.hostBytes += hostBytes(t);
+  }
   private trim() {
     if (this.litBytes > this.room / 2) { this.families.clear(); this.litBytes = 0; }
     for (const [k, t] of this.tiles) { if (this.hostBytes + this.litBytes <= this.room) break; this.tiles.delete(k); this.families.delete(t); this.hostBytes -= hostBytes(t); }
@@ -416,15 +426,24 @@ export class Sky implements Catalogue {
     const rows = this.candidates(g, null, {}, least, true, 0, cell);
     if (!cell) return this.finish(rows, g, null);
   }
-  tileRows({ level, cell }: LatticeCell, now: Now = this.epochs.today): FarEntries {
+  tileRows(tile: LatticeCell, now?: Now): FarEntries {
+    for (const steps = this.tileRowsSteps(tile, now);;) {
+      const step = steps.next();
+      if (step.done) return step.value;
+    }
+  }
+  *tileRowsSteps({ level, cell }: LatticeCell, now: Now = this.epochs.today): Generator<void, FarEntries> {
     const clock = { ...NOW, etaNow: now.eta };
     this.trim();
     const x: Vec3 = [0, 0, 0], found: Found[] = [], made = this.web.made;
     const least = webFloor(level), below = level > COARSEST ? webFloor(level - 1) : Infinity;
     for (let from = COARSEST; from <= level; from++) {
-      const down = two(level - from), tile = this.hosts(from, cell.map(c => Math.floor(c / down)) as Vec3);
+      const down = two(level - from), own = cell.map(c => Math.floor(c / down)) as Vec3;
+      if (!this.tiles.has(`${from}/${own.join('/')}`)) yield* this.web.openSteps(Math.min(from, FINEST), own.map(v => Math.floor(v / two(Math.max(0, from - FINEST)))) as Vec3);
+      const tile = this.hosts(from, own);
       if (!tile.ok) { noteFault(tile.error.message, String(tile.error.index)); continue; }
       const t = tile.value;
+      yield;
       for (let i = 0; i < t.count; i++) {
         if (pow10(t.logM[i]!) < least) break;
         if (cell.some((c, a) => Math.floor(t.lattice[3 * i + a]! * down / TILE) !== c)) continue;
@@ -435,6 +454,7 @@ export class Sky implements Catalogue {
           if (l.halo < least || from < level && l.halo >= below) continue;
           found.push({ t, i, l, x: [x[0] + l.at[0], x[1] + l.at[1], x[2] + l.at[2]], eta, z: m.z, a: m.a, rank: 0, order: 0 });
         }
+        yield;
       }
     }
     if (this.web.made > made) release();

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { G } from '../../../../core/physics/dynamics/units';
 import { succeeded, type Result } from '../../../../core/result';
 import { smoothstep01 } from '../../../../core/math/smooth';
@@ -58,7 +59,7 @@ export function galaxyAt(
   const effDepletionGyr = coldTotalMsun > 0 && laws.record.causes.sfrMsunPerYr > 1e-5
     ? Math.max(0.6, coldTotalMsun / (0.59 * laws.record.causes.sfrMsunPerYr * 1e9))
     : 12;
-  const gasTimeScale = clamp(Math.exp(-deltaGyr / effDepletionGyr), 0.05, 3.5);
+  const gasTimeScale = clamp(det.exp(-deltaGyr / effDepletionGyr), 0.05, 3.5);
 
   const discGas = laws.structure.gas;
   let hiMsunPc3 = discGas ? Math.max(0, discGas.rho('HI', sx, sy, sz)) * gasTimeScale : 0;
@@ -68,8 +69,8 @@ export function galaxyAt(
     const grid = meetingGridAt(laws, moment);
     if (grid) {
       const carried = sampleMeetingMatter(grid, pointKpc);
-      const scaleHeightPc = Math.max(90, 120 * carried.stretch ** 0.5);
-      const vertWeight = Math.exp(-0.5 * ((heightAboveWarpKpc * 1000) / scaleHeightPc) ** 2) / (Math.sqrt(2 * Math.PI) * scaleHeightPc);
+      const scaleHeightPc = Math.max(90, 120 * det.pow(carried.stretch, 0.5));
+      const vertWeight = det.exp(-0.5 * det.whole(((heightAboveWarpKpc * 1000) / scaleHeightPc), 2)) / (Math.sqrt(2 * Math.PI) * scaleHeightPc);
       const carriedTotalRho = carried.gasColumnMsunPc2 * vertWeight;
       hiMsunPc3 = carriedTotalRho * (1 - carried.molecularShare);
       h2MsunPc3 = carriedTotalRho * carried.molecularShare;
@@ -80,7 +81,7 @@ export function galaxyAt(
   if (discGas) {
     const vert = verticalAt(discGas.tables.vertical, rKpc);
     // source: 1 Msun/pc^3 * (km/s)^2 = 2.454e3 K/cm^3 in P/k_B units
-    midplanePressure = Math.max(100, vert.pMid * 2454 * Math.exp(-Math.abs(heightAboveWarpKpc) / 0.35));
+    midplanePressure = Math.max(100, vert.pMid * 2454 * det.exp(-Math.abs(heightAboveWarpKpc) / 0.35));
   }
   const cnmNorm = discGas
     ? coldNormalisation(discGas.tables.profiles, rKpc, midplanePressure / 2454, 0.25 * armRidge)
@@ -91,20 +92,20 @@ export function galaxyAt(
 
   // source: Haffner et al. 2009 Rev. Mod. Phys. 81 969 warm ionised Reynolds layer (scale height ~1.0 kpc, ~20% of HI mass) + H II arm component
   const wimScaleKpc = 1.0 + 0.25 * (rdKpc / 2.6);
-  const sfrSurfaceNorm = laws.record.causes.sfrMsunPerYr / Math.max(0.5, Math.PI * (2 * rdKpc) ** 2);
-  const wimMidplaneMsunPc3 = 7.5e-4 * Math.sqrt(Math.max(0, sfrSurfaceNorm / 0.02)) * Math.exp(-rKpc / (1.8 * rdKpc));
+  const sfrSurfaceNorm = laws.record.causes.sfrMsunPerYr / Math.max(0.5, Math.PI * det.whole((2 * rdKpc), 2));
+  const wimMidplaneMsunPc3 = 7.5e-4 * Math.sqrt(Math.max(0, sfrSurfaceNorm / 0.02)) * det.exp(-rKpc / (1.8 * rdKpc));
   const warmIonisedMsunPc3 =
-    (wimMidplaneMsunPc3 * Math.exp(-Math.abs(heightAboveWarpKpc) / wimScaleKpc) +
+    (wimMidplaneMsunPc3 * det.exp(-Math.abs(heightAboveWarpKpc) / wimScaleKpc) +
       0.08 * h2MsunPc3 * (0.4 + 1.2 * armRidge)) *
     gasTimeScale;
 
   // source: Miller & Bregman 2015 ApJ 800 14 hot coronal / circumgalactic beta-model halo
   const haloR200Kpc = laws.contractedHalo.r200;
   const hotCoreKpc = Math.max(2.5, 0.08 * haloR200Kpc);
-  const r3dKpc = Math.hypot(rKpc, zKpc);
+  const r3dKpc = det.hypot(rKpc, zKpc);
   const hotHaloTotalMsun = 0.035 * laws.record.causes.haloMassMsun * 0.157;
-  const hotNormPc3 = 4 * Math.PI * (hotCoreKpc * 1000) ** 3 * 6.2;
-  const hotMsunPc3 = (hotHaloTotalMsun / hotNormPc3) * (1 + (r3dKpc / hotCoreKpc) ** 2) ** -0.95 * Math.exp(-((r3dKpc / (1.2 * haloR200Kpc)) ** 3));
+  const hotNormPc3 = 4 * Math.PI * det.whole((hotCoreKpc * 1000), 3) * 6.2;
+  const hotMsunPc3 = (hotHaloTotalMsun / hotNormPc3) * det.pow((1 + det.whole((r3dKpc / hotCoreKpc), 2)), -0.95) * det.exp(-(det.whole((r3dKpc / (1.2 * haloR200Kpc)), 3)));
 
   const atomicMsunPc3 = coldNeutralMsunPc3 + warmNeutralMsunPc3;
   const ionisedMsunPc3 = warmIonisedMsunPc3 + hotMsunPc3;
@@ -139,9 +140,9 @@ export function galaxyAt(
     gasAtomsPerH[el] = comp.gas[el];
     dustAtomsPerH[el] = comp.solid[el];
   }
-  const gasPhaseOh12 = 12 + Math.log10(Math.max(1e-12, comp.gas.O));
-  const noDex = Math.log10(Math.max(1e-12, comp.total.N / Math.max(1e-12, comp.total.O)));
-  const coDex = Math.log10(Math.max(1e-12, comp.total.C / Math.max(1e-12, comp.total.O)));
+  const gasPhaseOh12 = 12 + det.log10(Math.max(1e-12, comp.gas.O));
+  const noDex = det.log10(Math.max(1e-12, comp.total.N / Math.max(1e-12, comp.total.O)));
+  const coDex = det.log10(Math.max(1e-12, comp.total.C / Math.max(1e-12, comp.total.O)));
   const metalsMassShare = Math.max(0, 1 - chem.inventory.H - chem.inventory.He);
 
   const elementsState: ElementsPlaceState = {
@@ -192,7 +193,7 @@ export function galaxyAt(
   const baseDepletionYr = discGas?.tables.depletion ?? 2e9;
   const depletionGyr = baseDepletionYr / 1e9;
   const effChance = birthChance(laws.structure, gas.molecularMsunPc3 * 120 * 1000, sR);
-  const burstVal = clamp(burst(laws.record.seed, patXKpc, patYKpc, deltaMyr), 0.15, 12);
+  const burstVal = clamp(burst(laws.record.seed, patXKpc, laws.structure.hand * patYKpc, deltaMyr), 0.15, 12);
   const sfrMsunPerYrKpc3 = (gas.molecularMsunPc3 * 1e9) / Math.max(1e8, baseDepletionYr) * (0.25 + 0.75 * effChance) * (0.5 + 0.5 * burstVal);
   const molSigmaMsunPc2 = discGas
     ? Math.max(0, discGas.sigma('H2', rKpc, patternPhi)) * gasTimeScale
@@ -254,7 +255,7 @@ export function galaxyAt(
   const azKpc = -dPhiDz;
 
   // source: contracted two-component dark matter density in Msun/kpc^3 converted to Msun/pc^3 (1e-9) and GeV/cm^3
-  const dmEllipR = Math.hypot(rKpc, zKpc / 0.73);
+  const dmEllipR = det.hypot(rKpc, zKpc / 0.73);
   const darkDensityMsunPc3 = laws.contractedHalo.density(Math.max(0.05, dmEllipR)) * 1e-9;
   const enclosedDarkMassMsun = laws.contractedHalo.enclosedMass(Math.max(0.02, r3dKpc));
 
@@ -273,14 +274,14 @@ export function galaxyAt(
 
   // source: Draine & Li 2007 ApJ 657 810 local starlight intensity U (1 at the Solar circle ~ 0.04 Lsun/pc^3) -> T_dust ~ 18 * U^(1/5.7) K
   const radiationU = clamp((stars.lightLsunPc3 + 2.5 * stars.under10Myr.lightLsunPc3) / 0.042, 0.03, 5000);
-  const molecularK = clamp(13.5 * radiationU ** (1 / 6.5), 10, 55);
-  const coldNeutralK = clamp(80 * (radiationU / Math.max(0.2, midplanePressure / 3000)) ** 0.12, 40, 180);
+  const molecularK = clamp(13.5 * det.pow(radiationU, (1 / 6.5)), 10, 55);
+  const coldNeutralK = clamp(80 * det.pow((radiationU / Math.max(0.2, midplanePressure / 3000)), 0.12), 40, 180);
   const warmNeutralK = 8000;
   const ionisedK = nebularTemperature(chem.oxygenOh12);
   // source: halo virial temperature T_vir = mu m_p G M_200 / (2 k_B R_200) ~ 3.58e5 (V_200 / 100 km/s)^2 K
   const v200KmS = Math.sqrt((G * laws.contractedHalo.m200) / Math.max(1, haloR200Kpc));
-  const hotK = Math.max(3e5, 3.58e5 * (v200KmS / 100) ** 2);
-  const dustK = clamp(18 * radiationU ** (1 / 5.7), 6, 120);
+  const hotK = Math.max(3e5, 3.58e5 * det.whole((v200KmS / 100), 2));
+  const dustK = clamp(18 * det.pow(radiationU, (1 / 5.7)), 6, 120);
 
   const massWeightedGasK = gas.totalMsunPc3 > 1e-16
     ? (gas.molecularMsunPc3 * molecularK +

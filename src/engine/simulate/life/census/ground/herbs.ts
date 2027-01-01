@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { APART, SALT } from '../../../../../makers/life/flora/herbs/wants';
 import { WANTS } from '../../../../../makers/life/flora/places/place';
 import { sat, smooth } from '../../../../../makers/land/terrain/noise';
@@ -26,7 +27,7 @@ export function herbEntries(at: Floor, counted: ReadonlySet<string>): CensusEntr
     // source: neighbours share the ground in proportion to how well each does (a lottery for room, Sale 1977)
     const perM2 = want.n * fit * fit / Math.max(all, fit), habit = annual(name);
     const one = form(name, name, MOSSES.has(name) ? 'moss' : 'herb', { heightM: 0.25 * (want.s ?? 1), widthM: 0.2 * (want.s ?? 1), patchM: want.patch * 4, habit, lifeYr: habit === 'annual' ? 1 : 6 });
-    return { form: one, perM2, cover: sat(perM2 * Math.PI * (one.widthM / 2) ** 2), leaf: seasonOf(habit, face, yearPhase), why: `wet ${face.wetness.toFixed(2)}, light ${under.toFixed(2)}, warmth ${warm.toFixed(0)} C` };
+    return { form: one, perM2, cover: sat(perM2 * Math.PI * det.whole((one.widthM / 2), 2)), leaf: seasonOf(habit, face, yearPhase), why: `wet ${face.wetness.toFixed(2)}, light ${under.toFixed(2)}, warmth ${warm.toFixed(0)} C` };
   });
 }
 

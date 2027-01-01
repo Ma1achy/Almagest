@@ -1,11 +1,12 @@
 import { supplyCatalogue } from '../../universe/catalogue/read';
-import { crewAges } from './ages';
+import { codeAhead } from '../plug/code';
+import { crewReader } from './reader';
 import { webTileJobs, type TileAnswer } from '../../engine/simulate/web/work';
-import { keepFrameOffCatalogue } from '../../universe/catalogue/access';
+import { keepOffCatalogue } from '../../universe/catalogue/access';
 import type { WorkPort } from '../../engine/run/memory/port';
 import { universeFrame } from '../../core/physics/frames/coordinates';
 import { placeOf } from '../../universe/catalogue';
-import { attemptAsync, succeeded } from '../../core/result';
+import { attemptAsync, broken, succeeded } from '../../core/result';
 import { catalogueJobs, type GalaxyAnswer } from './catalogue-plan';
 import { initialGalaxy, rememberedGalaxy } from './start-work';
 import { webPopulation } from './web-population';
@@ -15,15 +16,20 @@ import { webFrustum } from '../../engine/render/level/web';
 import { galaxyWorkKey, sendDraw, type DrawMessage } from '../galaxy/draw';
 import type { LandingWish } from '../things/landing';
 import { cameraPlace } from '../../engine/render/camera/flight/state';
-import { answering, heard } from '../../core/workers/spawn';
-import type { BareMessage, BareRequest } from '../../engine/render/frame/choice';
+import { answering, heard, noteFault } from '../../core/workers/spawn';
+import { sayFault } from '../../universe/address/faces';
+import type { BareMessage, BareRequest, HeldQuestion } from '../../engine/render/frame/choice';
 import { recipeNow } from '../web/recipe';
-import { NONE } from '../../universe/common';
+import { NONE, sameSky } from '../../universe/common';
+import { addressOf } from '../galaxy/scene';
+import { wishName } from '../galaxy/search';
 import { plugs } from '../plug/cards';
 import { openPlugs } from '../plug/worlds';
 import { systemFaces } from '../star-systems/births/reader';
 import { openingAt, type Destination } from './address';
-import { answerFrame } from '../frames';
+import { supplyOffered } from '../../engine/run/memory/offered';
+import { answerFrame, answerHeld } from '../frames';
+import type { AsideRequest } from '../../engine/render/frame/aside';
 import { structurePieces } from '../../engine/render/frame/structure-pieces';
 import { OpenGalaxies } from '../galaxy/galaxies';
 import { galaxyPicture } from '../galaxy/picture-time';
@@ -31,13 +37,21 @@ import { BareSelection } from '../selection';
 import { OpenUniverse } from '../world';
 import { untilLoaded } from '../until-loaded';
 import { EndlessWeb, workedTiles } from '../web/stream';
-import { observerPlace, visitEpoch } from '../web/visit-clock';
+import { observerPlace, visitEpoch, type VisitTime } from '../web/visit-clock';
+import type { Sight } from '../../universe/time/sight';
 
+supplyOffered(async () => (await import('../../generated/offered.gen.json')).default);
 const MAKE_MS = 4;
 const scope = self;
-keepFrameOffCatalogue();
+keepOffCatalogue(() => broken('Ask the shared crew queue for catalogue work in the frame worker'));
 
-scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
+// source: OURS, a question asked aside or a landing may come while the makers still load, and is answered once the world is open
+const early: MessageEvent[] = [];
+scope.onmessage = (first: MessageEvent<Destination>) => {
+  scope.onmessage = event => { early.push(event); };
+  open(first);
+};
+const open = answering(async ({ data }: MessageEvent<Destination>) => {
   const result = openingAt(data);
   if (!result.ok) { scope.postMessage({ refused: result.error.message } satisfies BareMessage); return; }
   const visitStart = result.value, { now, causes, centre, observer } = visitStart;
@@ -45,21 +59,23 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const wake = (news?: unknown, behind?: boolean) => { scope.postMessage({ wake: true, news, behind } satisfies BareMessage); };
   const { pageCrew } = await untilLoaded('The makers of the page', () => import('./crew'));
   const { jobs, ground: makeGround, opened: openedStar } = pageCrew(wake);
-  supplyCatalogue({
-    async record(ask) {
-      const read = await attemptAsync(() => jobs.request<GalaxyAnswer>(catalogueJobs, 'record', ask, 'screen'), cause =>
-        ({ kind: 'record', address: ask.address, why: String(cause), message: 'Could not read the galaxy record. ' + String(cause) } as const));
-      if (!read.ok) return read;
-      return read.value.ok ? succeeded(read.value.value.record) : read.value;
-    },
-    age: crewAges(jobs, name => galaxies.shown(name)?.radiusPx ?? 0),
-  });
+  supplyCatalogue(crewReader(jobs, name => galaxies.shown(name)?.radiusPx ?? 0));
   const galaxies = new OpenGalaxies({ key: galaxyWorkKey(catalogue),
     read: (address, epoch, observer, reason) => jobs.request<GalaxyAnswer>(catalogueJobs, 'record',
       { ...catalogue, address, now: { eta: epoch.eta }, observer }, reason),
-    seek: ({ start, fromMpc }) => rememberedGalaxy(jobs, catalogue, { start, centre: placeOf(fromMpc) }),
+    async seek(wish) {
+      const home = !causes && sameSky(how, NONE) && (await import('../worlds/design/homes')).keptHome(data.seed, wishName(wish));
+      return home ? succeeded(addressOf(home)) : rememberedGalaxy(jobs, catalogue, { start: wish.start, centre: placeOf(wish.fromMpc) });
+    },
   }, root, jobs, () => { wake(); }, undefined, now, how);
+  galaxies.stood = (address, etaMpc) => {
+    heard(import('./stars').then(async ({ rootAhead }) => {
+      const made = await rootAhead(jobs, { seed: data.seed, how, address }, etaMpc);
+      if (!made.ok) noteFault('Could not make the star tree ahead', sayFault(made.error));
+    }), 'The star tree of ' + address);
+  };
   const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
+  let currentSight: VisitTime = { mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
   const worlds = openPlugs(plugs, clock, () => { wake(); });
   let crew: Promise<void> | undefined;
   const startCrew = async () => {
@@ -70,7 +86,9 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     selection.ground = ground;
     universe.nearby = new NearbySystems(systemFaces(clock), how, () => { wake(); });
     worlds.start();
+    wake();
     heard(worlds.ahead('systems'), 'The kinds of bodies of a star system');
+    codeAhead(jobs);
   };
   let standFault: string | undefined;
   let openingTileFault: { address: Parameters<EndlessWeb['prime']>[0]; message: string } | undefined;
@@ -107,8 +125,30 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     heard(prime, 'The opening web tile');
     scope.postMessage({ opened } satisfies BareMessage);
   };
-  scope.onmessage = answering(async ({ data: request }: MessageEvent<(BareRequest & WorkPort) | DrawMessage | { landing: LandingWish }>) => {
+  scope.onmessage = answering(async ({ data: request }: MessageEvent<(BareRequest & WorkPort) | DrawMessage | HeldQuestion | { landing: LandingWish } | { expected: readonly LandingWish[] } | { onlyExpected: string | undefined } | { timeSight: Sight } | AsideRequest>) => {
+    if ('aside' in request) {
+      const { answerAside } = await import('../inquiry/index');
+      scope.postMessage({ aside: request.aside, told: answerAside(selection, request.ask) } satisfies BareMessage);
+      return;
+    }
+    if ('question' in request) {
+      scope.postMessage({ inquiryId: request.inquiryId, told: await answerHeld(selection, request.question) } satisfies BareMessage);
+      return;
+    }
+    if ('onlyExpected' in request) {
+      if (request.onlyExpected === undefined) jobs.pressed(); else jobs.expect(request.onlyExpected);
+      return;
+    }
     if ('draw' in request) return sendDraw(catalogue, jobs, request);
+    if ('timeSight' in request) {
+      currentSight = request.timeSight.mode === 'light-stopped'
+        ? { mode: 'light-stopped', stoppedAt: request.timeSight.stoppedAt }
+        : { mode: request.timeSight.mode, stoppedAt: undefined };
+      clock.mode = currentSight.mode ?? 'everywhere';
+      clock.stoppedAt = currentSight.stoppedAt;
+      wake();
+      return;
+    }
     if ('landing' in request) {
       const { landing } = request;
       if (landing.star) openedStar(landing.star);
@@ -116,7 +156,13 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
       selection.ground?.preload(landing, worlds.groundTake, { seed: data.seed, how });
       return;
     }
-    const visit = visitEpoch(data, request.time);
+    if ('expected' in request) {
+      for (const { star } of request.expected) if (star) openedStar(star);
+      await (crew ??= startCrew());
+      selection.ground?.expect(request.expected, worlds.groundTake, { seed: data.seed, how });
+      return;
+    }
+    const visit = visitEpoch(currentSight, request.time);
     if (!visit.ok) { scope.postMessage({ refused: visit.error.message } satisfies BareMessage); return; }
     const epoch = recipeNow(how, visit.value.moment);
     if (!epoch.ok) {
@@ -126,9 +172,9 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
       scope.postMessage(result, { transfer });
       return;
     }
-    const observer = data.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
+    const observer = currentSight.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
     galaxies.useEpoch(epoch.value, observer);
-    const picture = galaxyPicture(galaxies, request, request.bodies === undefined ? selection.scene : request.bodies);
+    const bodies = request.bodies === undefined ? selection.scene : request.bodies, picture = galaxyPicture(galaxies, request, bodies);
     const { camera, frames } = picture.request;
     const first = firstFrame;
     firstFrame = false;
@@ -140,7 +186,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
     if (picture.ahead) ahead.push(picture.ahead);
-    const shows = pictureNow(picture.request.bodies, camera, frames);
+    const shows = pictureNow(picture.request.bodies ?? bodies, camera, frames);
     galaxies.shows = shows;
     const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames }, now: shows,
       about: frames.scene.kind !== 'universe' && (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };
@@ -160,18 +206,18 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     if (population.fault) result.reading.faults.push(population.fault);
     if (standFault) result.reading.faults.push(standFault);
     if (openingTileFault && !web.hasTile(openingTileFault.address, epoch.value.eta)) result.reading.faults.push(openingTileFault.message);
-    if (finding) {
-      result.reading.late.push('opening galaxy');
-      result.late = result.reading.late.length;
-    }
+    const { late, chosen } = result.reading;
+    for (const [owed, what] of [[finding, 'opening galaxy'], [!selection.ground && !!chosen.systems, 'ground makers']] as const) if (owed && !late.includes(what)) late.push(what);
+    result.late = late.length;
     const { structure, ...rest } = result;
     scope.postMessage(rest, { transfer });
     if (structure) for (const structurePiece of structurePieces(result.reading.eye.address, structure)) scope.postMessage({ structurePiece } satisfies BareMessage);
     if (first && fromWeb) heard(openGalaxy(), 'Could not open the starting galaxy');
     if (first && !fromWeb) lookRound();
     if (!crew) heard(crew = startCrew(), 'Could not open the ground makers');
-    if (galaxies.make(MAKE_MS)) wake();
+    if (galaxies.make(MAKE_MS) || selection.underWay) wake();
   });
+  for (const event of early.splice(0)) scope.onmessage(event);
   if (fromWeb) scope.postMessage({ webOpened: { centre, frames: { scene: root, known: [root] } } } satisfies BareMessage);
   else await openGalaxy();
 });

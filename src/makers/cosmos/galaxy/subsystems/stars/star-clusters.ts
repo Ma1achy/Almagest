@@ -1,9 +1,10 @@
+import * as det from '../../../../../core/math/det';
 import { knotDraws, rimBead, polarKnot, barEllipse } from '../knots';
 import { dustLane } from '../lanes';
 import { galaxyScale } from '../../scene/units';
 import * as clouds from '../../physics/gas/clouds';
 import type { showcaseClusters } from '../../generator/star-clusters';
-import { molecularBirthSite } from '../../physics/gas/structure/births';
+import { birthSite } from '../../physics/gas/structure/births';
 import { birthplace, sceneDust } from '../../physics/gas/birthplace';
 import { carried, placeContext } from '../../physics/gas/flow/place-disc';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../../physics/galaxy-model';
@@ -72,7 +73,7 @@ export function emitStarClustersSubsystem(
     const qRad = p.quenchRadius ?? 0;
     const qAct = smoothstep01(0.0, 0.22, qRad);
     const evalQuench = (rCur: number): number => {
-      const sig = 1.0 / (1.0 + Math.exp(-(rCur - qRad) / 0.16));
+      const sig = 1.0 / (1.0 + det.exp(-(rCur - qRad) / 0.16));
       return 1.0 - qAct * (1.0 - sig);
     };
 
@@ -110,43 +111,43 @@ export function emitStarClustersSubsystem(
       const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       if (ctx.gas && typeof ctx.gas.sigma === 'function') {
         const gas = ctx.gas;
-        const { r, phi } = molecularBirthSite(gas, i, seed);
+        const { r, phi } = birthSite(gas, i, seed);
         const radius = r / gas.kpcPerUnit;
         const kin = evalSpiralKinematics(ctx, radius);
-        const local: readonly [number, number, number] = donorCapture?.unplaced ? [radius * Math.cos(phi), radius * Math.sin(phi), 0] : showcase
+        const local: readonly [number, number, number] = donorCapture?.unplaced ? [radius * det.cos(phi), radius * det.sin(phi), 0] : showcase
           ? showcase.birthplace(placed, placed.gas!, dust!, i, clock.generation, r, phi)
           : birthplace(placed.gas!, dust!, i, clock.generation, r, phi);
         const born = carried(placed, ctx, local);
         // source: Corbelli+2017 (M33)
         const free = showcase ? showcase.freeMyr(clock.ageMyr) : freeMyr(clock.ageMyr);
         const turn = kin.driftPerUnitTime * (free / 20);
-        const ct = Math.cos(turn), st = Math.sin(turn);
+        const ct = det.cos(turn), st = det.sin(turn);
         const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
         x = ct * born[0] - st * born[1] + g1 * dispersion;
-        y = st * born[0] + ct * born[1] + g2 * dispersion;
+        y = st * born[0] + ct * born[1] + ctx.hand * g2 * dispersion;
         z = born[2] + g3 * dispersion * .32;
         moved = [x - born[0], y - born[1], z - born[2]];
         if (showcase) {
           const column = Math.max(0, gas.sigma('H2', r, phi));
           const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
-          const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
+          const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, det.hypot(x, y) / Math.max(.06, p.bulgeSize)));
           w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius);
         } else {
-          w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
+          w = birthFactor(ctx, radius, x, y) / barShear(ctx, det.hypot(x, y));
         }
         logZ = oh12(gas.tables.profiles, r) - 8.69;
-        obTang = phi + turn + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
+        obTang = phi + turn + chi * (Math.PI / 2 - det.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
         const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * ctx.wEllip), 0.08);
-        const r = rEff * (0.36 + 1.18 * Math.pow(u1, 0.78));
+        const r = rEff * (0.36 + 1.18 * det.pow(u1, 0.78));
         const phi = 2.0 * Math.PI * u2;
         const wAmp = 0.18 + 0.42 * (p.warpStrength ?? 0.35);
-        const warpTilt = wAmp * Math.pow(r / rEff, 1.38) * Math.sin(phi - 0.42);
-        const lx = r * Math.cos(phi);
-        const ly = r * Math.sin(phi);
+        const warpTilt = wAmp * det.pow(r / rEff, 1.38) * det.sin(phi - 0.42);
+        const lx = r * det.cos(phi);
+        const ly = r * det.sin(phi);
         const lz = warpTilt * rEff + g2 * 0.022 * rEff;
         ({ x, y, z } = dustLane(p, lx, ly, lz));
-        w = (0.55 + 1.8 * Math.pow(u0, 2.5)) * evalQuench(r);
+        w = (0.55 + 1.8 * det.pow(u0, 2.5)) * evalQuench(r);
         logZ = -0.12;
       } else {
         const collShare = 0.65 * coll;
@@ -163,38 +164,38 @@ export function emitStarClustersSubsystem(
           const rRimBase = 2.34;
           const { qRim, cPa, sPa, beadCenter } = rimBead(i, seed);
           const phi = u0 < 0.72 ? beadCenter + g1 * 0.058 : 2.0 * Math.PI * u1;
-          const drBehind = 0.38 * Math.pow(u2, 1.55);
-          const rLoc = rRimBase - drBehind + g2 * 0.022 + 0.04 * Math.sin(3.0 * phi + 1.1);
-          const lx = rLoc * Math.cos(phi);
-          const ly = rLoc * qRim * Math.sin(phi);
+          const drBehind = 0.38 * det.pow(u2, 1.55);
+          const rLoc = rRimBase - drBehind + g2 * 0.022 + 0.04 * det.sin(3.0 * phi + 1.1);
+          const lx = rLoc * det.cos(phi);
+          const ly = rLoc * qRim * det.sin(phi);
           x = cxRim + cPa * lx - sPa * ly;
           y = cyRim + sPa * lx + cPa * ly;
           z = g3 * 0.018;
-          const crescent = 1.0 + 0.36 * Math.cos(phi - 0.55);
+          const crescent = 1.0 + 0.36 * det.cos(phi - 0.55);
           w = (1.85 - 0.85 * (drBehind / 0.38)) * crescent * evalQuench(rLoc);
           logZ = -0.25;
         } else if (ramShare > 1e-4 && uRole < (cursor += ramShare)) {
-          const cRam = Math.cos(ctx.ramAngleRad);
-          const sRam = Math.sin(ctx.ramAngleRad);
+          const cRam = det.cos(ctx.ramAngleRad);
+          const sRam = det.sin(ctx.ramAngleRad);
           const tentId = i % 6;
           const latBase = ((tentId - 2.5) / 2.5) * 0.92;
-          const dist = 0.55 + 3.75 * Math.pow(u1, 0.9);
+          const dist = 0.55 + 3.75 * det.pow(u1, 0.9);
           const lat =
-            latBase * (1 + 0.14 * dist) + 0.11 * Math.sin(dist * 2.6 + tentId * 1.7) + g1 * 0.048;
+            latBase * (1 + 0.14 * dist) + 0.11 * det.sin(dist * 2.6 + tentId * 1.7) + g1 * 0.048;
           x = cRam * dist - sRam * lat;
           y = sRam * dist + cRam * lat;
           z = -0.14 * dist + g2 * 0.035;
-          w = 1.28 * Math.exp(-0.18 * dist);
+          w = 1.28 * det.exp(-0.18 * dist);
         } else if (sepShare > 1e-4 && uRole < (cursor += sepShare)) {
           const sepSafe = Math.max(sep, 0.35);
           const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
-          const cx = sepSafe * Math.cos(mAng);
-          const cy = sepSafe * Math.sin(mAng);
-          const cz = sepSafe * 0.16 * Math.sin(mAng * 1.5);
+          const cx = sepSafe * det.cos(mAng);
+          const cy = sepSafe * det.sin(mAng);
+          const cz = sepSafe * 0.16 * det.sin(mAng * 1.5);
           const t = u1 < 0.6 ? 0.25 + 0.5 * u2 : 0.85 + 0.3 * u2;
-          const bow = 0.2 * sepSafe * Math.sin(Math.PI * Math.min(t, 1.0));
-          x = t * cx - Math.sin(mAng) * bow + g1 * 0.20;
-          y = t * cy + Math.cos(mAng) * bow + g2 * 0.20;
+          const bow = 0.2 * sepSafe * det.sin(Math.PI * Math.min(t, 1.0));
+          x = t * cx - det.sin(mAng) * bow + g1 * 0.20;
+          y = t * cy + det.cos(mAng) * bow + g2 * 0.20;
           z = t * cz + g3 * 0.07;
           w = 1.95;
         } else if (polarShare > 1e-4 && uRole < (cursor += polarShare)) {
@@ -205,13 +206,13 @@ export function emitStarClustersSubsystem(
           const { bLen, cB, sB, aX2, bX2 } = barEllipse(ctx);
           if (u1 < 0.35) {
             const th = 2.0 * Math.PI * u2;
-            const lx = (bX2 + g1 * 0.030 * bLen) * Math.cos(th);
-            const ly = (aX2 + g2 * 0.030 * bLen) * Math.sin(th);
+            const lx = (bX2 + g1 * 0.030 * bLen) * det.cos(th);
+            const ly = (aX2 + g2 * 0.030 * bLen) * det.sin(th);
             x = cB * lx - sB * ly;
             y = sB * lx + cB * ly;
             z = g3 * 0.016;
-            const ringClump = 0.65 + 0.55 * Math.pow(0.5 + 0.5 * Math.cos(3.0 * th + 1.1), 2);
-            w = 1.15 * ringClump * evalQuench(Math.hypot(x, y));
+            const ringClump = 0.65 + 0.55 * det.whole(0.5 + 0.5 * det.cos(3.0 * th + 1.1), 2);
+            w = 1.15 * ringClump * evalQuench(det.hypot(x, y));
             logZ = 0.12;
           } else if (u1 < 0.60) {
             const sideSign = i % 2 === 0 ? 1 : -1;
@@ -221,7 +222,7 @@ export function emitStarClustersSubsystem(
             x = cB * lx - sB * ly;
             y = sB * lx + cB * ly;
             z = g3 * 0.018;
-            w = 0.68 * evalQuench(Math.hypot(x, y));
+            w = 0.68 * evalQuench(det.hypot(x, y));
           } else {
             const tipSign = i % 2 === 0 ? 1 : -1;
             const uTip = 0.78 + 0.24 * u2;
@@ -230,7 +231,7 @@ export function emitStarClustersSubsystem(
             x = cB * lx - sB * ly;
             y = sB * lx + cB * ly;
             z = g3 * 0.018;
-            w = 1.25 * evalQuench(Math.hypot(x, y));
+            w = 1.25 * evalQuench(det.hypot(x, y));
           }
           w *= barShare / .16;
         } else if (ctx.sfComplexes.length) {
@@ -240,24 +241,24 @@ export function emitStarClustersSubsystem(
           const dt = clock.ageMyr;
           const phi = hub.phiShock + kin.driftPerUnitTime * dt / 20;
           const spread = hub.radius + .0016 * dt;
-          x = r * Math.cos(phi) + g1 * spread;
-          y = r * Math.sin(phi) + g3 * spread;
+          x = r * det.cos(phi) + g1 * spread;
+          y = r * det.sin(phi) + g3 * spread;
           z = evalYoungMidplaneZ(ctx, r, phi) + g2 * (.016 + .0004 * dt);
           w = hub.massWeight * evalQuench(r);
           logZ = Math.max(-1.3, .08 - .11 * r);
         } else {
           const r = 0.15 + 2.4 * Math.sqrt(u1);
           const phi = 2 * Math.PI * u2;
-          x = r * Math.cos(phi) + 0.28 * (p.lopsidedM1 ?? 0);
-          y = r * Math.sin(phi);
+          x = r * det.cos(phi) + 0.28 * (p.lopsidedM1 ?? 0);
+          y = r * det.sin(phi);
           z = evalYoungMidplaneZ(ctx, r, phi) + g2 * 0.035;
-          w = (0.5 + 2.2 * Math.pow(u0, 2.4)) * evalQuench(r);
+          w = (0.5 + 2.2 * det.pow(u0, 2.4)) * evalQuench(r);
           logZ = -0.15 - 0.80 * (1.0 - smoothstep01(0.02, 0.18, p.bulge)) * (ctx.armsEff === 0 ? 1 : 0);
         }
       }
 
-      const age = 6 + Math.log10(1 + clock.ageMyr);
-      const radius = Math.hypot(x, y);
+      const age = 6 + det.log10(1 + clock.ageMyr);
+      const radius = det.hypot(x, y);
       if (showcase) {
         const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
         w *= 1 - .86 * shear * (1 - ctx.wEllip);
@@ -270,16 +271,16 @@ export function emitStarClustersSubsystem(
         ? w * (mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr))))
         : birth * youngPlace(clock.ageMyr).association * lightPerFormed(clock.ageMyr);
       // source: LEGUS compact clusters and expanding associations, radii in pc converted to Gaussian sigma.
-      const re = i % 5 === 0 ? 3 * (mass / 4) ** .22 * Math.exp(.35 * g3)
-        : 8 * 2 ** (3 * u0) + 1.5 * clock.ageMyr;
+      const re = i % 5 === 0 ? 3 * det.pow((mass / 4), .22) * det.exp(.35 * g3)
+        : 8 * det.pow2((3 * u0)) + 1.5 * clock.ageMyr;
       const sz = re / (1.177 * pcPerUnit);
 
       if (i < nObActive) {
         const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
         wMaxSum += entrance * w;
         const o = i * OB_STRIDE;
-        const tang = Number.isFinite(obTang) ? obTang : Math.atan2(y, x) + chi * Math.PI * 0.5;
-        const qOb = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
+        const tang = Number.isFinite(obTang) ? obTang : det.atan2(y, x) + chi * Math.PI * 0.5;
+        const qOb = quatFromTangentAndNormal(det.cos(tang), det.sin(tang), 0);
         const aspectOb = 1.06 + 0.36 * randF32(seed, STREAM_PHOTO_KNOTS, id, 13);
         scratch[o + 0] = x;
         scratch[o + 1] = y;

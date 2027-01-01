@@ -7,6 +7,9 @@ import { Hosts, type FlatFrame, type Host } from './hosts';
 import type { PhotographFrame } from './photograph';
 import { openPictures } from './guests';
 import { showFrame } from './show';
+import { GroundSheets } from '../ground/sheet.gpu';
+import { makesOnChip } from '../gpu/processor';
+import { profileMs } from '../../../core/tape/profile';
 
 interface ChainConsumer {
   setCameraChain?(chain?: unknown): void;
@@ -32,7 +35,7 @@ export class PictureHosts {
     let flat: FlatHost;
     return this.list.open([
       { name: 'flat', load: async () => {
-        const opened = await FlatHost.create(lease.device, canvas);
+        const opened = await FlatHost.create(lease.device, canvas, false, true, true);
         if (!opened.ok || !lease.active) return opened;
         flat = opened.value;
         const joined = await openPictures(flat.picture, lease, this.parts?.pictures);
@@ -45,7 +48,7 @@ export class PictureHosts {
       }, attached: () => {
         if (!lease.active) return;
         const { Renderer = BareRenderer } = this.parts!;
-        this.flat = new Renderer(flat, gpu, this.parts!, this.list);
+        this.flat = new Renderer(flat, gpu, this.parts!, this.list, makesOnChip(lease.device.adapterInfo) ? new GroundSheets(lease.device, profileMs) : undefined);
       } },
       ...load ? [{ name: 'photograph' as const, load: () => attemptAsync(load,
         cause => ({ kind: 'setup', message: 'Could not open the photograph', cause } as const)) }] : [],

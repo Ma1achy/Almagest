@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { BoundedMap } from '../../../../../../core/memory/cache';
 import { relativeStarLuminosity } from '../../../scene/stellar/luminosity';
 import { STREAM_OCTREE_BASE } from '../../volume-grid';
@@ -40,7 +41,7 @@ export function baseDraws(seed: number, count: number) {
     data[j+5] = g2;
     data[j+6] = relativeStarLuminosity(u32ToF01(h2 ^ h6));
     data[j+7] = u32ToF01(h0 ^ h5);
-    data[j+8] = -(Math.log(u1) + Math.log(u2));
+    data[j+8] = -(det.log(u1) + det.log(u2));
   }
   drawCache.set(seed, data);
   return data;

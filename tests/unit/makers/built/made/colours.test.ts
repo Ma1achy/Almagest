@@ -3,7 +3,7 @@ import { radiance } from '../../../../../src/core/physics/light/planck';
 import { rec709Luma } from '../../../../../src/core/physics/light/srgb.twin';
 import { CONE_PARTS, coneSamples } from '../../../../../src/core/physics/light/filters/cones';
 import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
-import { lookMatrix, SUNLIGHT } from '../../../../../src/engine/render/camera/graph/looks';
+import { lookMatrix, SUNLIGHT } from '../../../../../src/engine/render/camera/graph/white';
 import { colour } from '../../../../../src/makers/built/made/things';
 
 const eye: Bands = { channels: [0, 1, 2].map(c => coneSamples(c, CONE_PARTS)) as unknown as Bands['channels'], z: 0 };

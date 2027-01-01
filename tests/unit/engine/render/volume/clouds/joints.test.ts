@@ -21,11 +21,12 @@ const steam = (cellM: number, leastM: Vector3, sizeM: Vector3) =>
 const row = (cells: readonly number[]) => cells.map((cellM, i) =>
   steam(cellM, [(i - boxes / 2) * edgeM, -20, radiusM - 2], [edgeM, 40, 22]));
 
-const probe = `
+// source: tests/unit/helpers/native, a place among the module's variables is counted from the first, so these stand before the laws that read them
+const declared = `
 @group(0) @binding(0) var<storage, read> prim_data: array<vec4f>;
 @group(0) @binding(1) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(2) var<storage, read> rays: array<vec4f>;
-@group(0) @binding(3) var<storage, read_write> found: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> found: array<vec4f>;`, probe = `
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let eye = rays[2u * id.x];
   let d = normalize(rays[2u * id.x + 1u].xyz);
@@ -65,7 +66,7 @@ function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[]
   prims.set([1, 0, 0, 0], 8);
   new Uint32Array(prims.buffer).set([0, 0, 4, 0], 12);
   prims.set([...up, count], 16);
-  return drawNative([phase, ...airLaws, ...modules, probe].join('\n'), [prims, store, Float32Array.from(rays.flat()), new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
+  return drawNative([declared, phase, ...airLaws, ...modules, probe].join('\n'), [prims, store, Float32Array.from(rays.flat()), new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
 }
 
 it('reads a row of ten boxes at two levels without a step at their joints', () => {

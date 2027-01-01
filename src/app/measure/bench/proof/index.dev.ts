@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../../../engine/render/gpu/processor';
 import { profileMs } from '../../../../core/tape/profile';
 import { attempt, attemptAsync, broken, succeeded } from '../../../../core/result';
 import { USUAL_UNIVERSE } from '../../../../core/random/universe';
@@ -41,7 +42,7 @@ export async function proof(ask: MeasureAsk): Answer {
   if (chosen.includes('seam')) await check('seam', async () => seam());
   if (chosen.includes('page')) await check('page', () => opening(ask));
   if (chosen.includes('picture')) {
-    if (ask.session.gpu.adapter?.info.vendor === 'twin') rows.push({ name: 'picture', verdict: 'not in yet', elapsedMs: 0, evidence: { reason: 'The twin draws no pixels' } });
+    if (drawsNothing(ask.session.gpu.adapter?.info)) rows.push({ name: 'picture', verdict: 'not in yet', elapsedMs: 0, evidence: { reason: 'The twin draws no pixels' } });
     else await check('picture', () => picture(ask));
   }
   if (chosen.includes('catalogue')) await check('catalogue', async () => (await import('./tour.dev')).catalogue());

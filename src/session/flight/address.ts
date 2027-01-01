@@ -8,15 +8,16 @@ import { catalogueAddress } from '../../universe/catalogue/address';
 import { bodyOf, stars } from '../../universe/systems/record';
 import { isDrifterCell } from '../../universe/births/drifters';
 import { smallThingAt } from '../deep-field/small/things';
-import { outward } from '../star-systems/placement';
+import { outward } from '../../universe/systems/orbits/outward';
 import { designNamed, type Design } from '../worlds/design';
 import type { SavedSystem } from '../star-systems/system';
 import { spacePlace, type NebulaReader, type SpacePlace } from './space-place';
-import { addressSite, type AddressSite } from './site';
+import { openVisit } from '../../search/distance/galaxy';
+import { addressSite, siteSoon, type AddressSite, type SiteSoon } from './site';
 
 interface SystemTarget {
   readonly body?: string;
-  readonly site?: AddressSite;
+  readonly site?: AddressSite | SiteSoon;
   readonly piece?: { readonly centreM: Vector3; readonly radiusM: number };
 }
 
@@ -90,6 +91,7 @@ export async function flightTarget(take: Take, universe: UniverseAsked, asked: P
     const peoples = await atPlace(take, 'peoples', { ...asked, address: placeKey({ galaxy, star, body }) });
     return peoples.ok ? succeeded(target) : peoples;
   }
-  const site = await addressSite(take, { ...asked, address }, place.value, member.radius, direction);
+  const here = { ...asked, address };
+  const site = await (thing || !openVisit() ? addressSite(take, here, place.value, member.radius, direction) : siteSoon(take, universe, here, place.value, member.radius, direction));
   return site.ok ? succeeded({ ...target, site: site.value }) : site;
 }

@@ -248,10 +248,10 @@ export function buildPeopleWorldMaps(world: WorldCivilisation | null): readonly 
   return [populationMap, landUseMap, routesMap, nightLightsMap, smokeMap, radioMap];
 }
 
-export function makeSettlementHeightChange(world: WorldCivilisation): Change<'land.height'> {
+export function makeSettlementHeightChange(world: WorldCivilisation): Change<'land.relief'> {
   return {
     id: 'settlements',
-    field: 'land.height',
+    field: 'land.relief',
     order: 40,
     value(point: GroundPoint, beforeM: number): number {
       if (point.body !== world.causes.bodyAddress) return beforeM;

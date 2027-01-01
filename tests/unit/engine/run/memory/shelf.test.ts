@@ -23,6 +23,17 @@ it('keeps to its limit: what was wanted longest ago goes', async () => {
   expect([...r.all.keys()].sort()).toEqual(['a', 'c', 'd', 'e', 'f', 'g', 'h', 'i']);
   await s.through('big', async () => made(1, 3)); await s.settled(); expect(r.all.has('big')).toBe(false);
 });
+it('gives what hangs on the view a small share, in which it pushes out only its own kind', async () => {
+  const r = room(); let t = 0; const s = new Shelf(r, 128 * 1024, () => ++t), views = Array.from({ length: 40 }, (_, i) => 'view' + i);
+  for (let i = 0; i < 120; i++) { s.give('land' + i, made(1)); await s.settled(); }
+  for (const name of views) { s.give(name, made(1), { ofView: true }); await s.settled(); }
+  expect([...r.all.keys()].filter(name => name.startsWith('land'))).toHaveLength(120);
+  const left = views.filter(name => r.all.has(name));
+  expect(left.length).toBeLessThanOrEqual(8);
+  expect(left).toEqual(views.slice(-left.length));
+  for (let i = 120; i < 140; i++) { s.give('land' + i, made(1)); await s.settled(); }
+  expect(views.filter(name => r.all.has(name))).toEqual(left);
+});
 it('leaves nothing behind for a thing that another page has dropped', async () => {
   const r = room(), s = new Shelf(r); await s.through('a', async () => made(1)); await s.settled();
   const read = r.get; r.get = async n => { const x = await read(n); r.all.delete(n); return x; };
@@ -76,7 +87,7 @@ it('hands back finished work that cannot be copied', async () => {
 it('is asked by jobs that say so, under the version of their maker', async () => {
   const r = room(), ran: string[] = [], crew: Crew = { size: 2, run: async (_, job) => { ran.push(job); return made(1); }, stop() {} }, source = { id: 'k', jobs: { long: { estimateMs: 90, run: () => made(1), keep: 'v1' }, short: { estimateMs: 1, run: () => made(1), keep: 'v1' } } };
   const visit = async () => { const s = new Shelf(r), j = new Jobs(crew, () => {}, s, undefined, slow()); j.ask(source, 'long', { a: 1 }, 2); j.ask(source, 'short', { a: 1 }, 1); j.begin(source); while (!j.idle(source)) { j.take(source, 1e9); await new Promise(x => setTimeout(x)); } await s.settled(); };
-  await visit(); await visit(); expect(ran.sort()).toEqual(['long', 'short', 'short']); expect([...r.all.keys()]).toEqual(['v1|k|long|{"a":1}']);
+  await visit(); await visit(); expect(ran.sort()).toEqual(['long', 'short', 'short']); expect([...r.all.keys()]).toEqual(['|v1|k|long|{"a":1}']);
 });
 
 it('reads the saved copy when asked again while that name is being written', async () => {
@@ -88,13 +99,14 @@ it('reads the saved copy when asked again while that name is being written', asy
   expect(next).toEqual(made(1));
 });
 
-it('shares a page store with separate frame queues, scoped to the build', async () => {
+it('shares a page store with separate frame queues, kept over builds until the laws of its source change', async () => {
   const { shareShelf, shelfAt } = await import('../../../../../src/engine/run/memory/port');
   const store = new Shelf(room()), run = vi.fn(async () => made(7));
   const source = { id: 'land', jobs: { globe: { estimateMs: 1000, keep: 'map' } } };
-  for (const build of ['first', 'first', 'next']) {
+  for (const land of ['first', 'first', 'next']) {
+    vi.stubGlobal('__ALMAGEST_LAWS__', { land, sea: 'another' });
     const { port1, port2 } = new MessageChannel();
-    shareShelf(port1, store, build);
+    shareShelf(port1, store);
     const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, shelfAt(port2), undefined, slow());
     try {
       const result = await jobs.request<ReturnType<typeof made>>(source, 'globe', { seed: 42 }, 'screen');
@@ -167,10 +179,10 @@ it('reads the store without holding a worker, and drops a read that nobody waits
   const left = new AbortController(), dropped = jobs.request(source, 'tile', 4, 'going', left.signal);
   left.abort();
   await expect(dropped).rejects.toMatchObject({ name: 'AbortError' });
-  answers.get('1|web|tile|4')!(made(4));
-  answers.get('1|web|tile|1')!(made(1));
+  answers.get('|1|web|tile|4')!(made(4));
+  answers.get('|1|web|tile|1')!(made(1));
   expect(await kept[0]).toEqual(made(1));
-  for (const i of [2, 3]) answers.get('1|web|tile|' + i)!();
+  for (const i of [2, 3]) answers.get('|1|web|tile|' + i)!();
   await Promise.all(kept);
   expect(run).toHaveBeenCalledTimes(3);
   expect(store.give).toHaveBeenCalledTimes(2);

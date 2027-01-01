@@ -13,6 +13,22 @@ pub struct Piece {
     pub m: Mesh,
     pub at: T,
     pub wear: Wear,
+    pub same: Vec<Same>,
+    pub sun_weeks: f64,
+    pub worn: f64,
+}
+pub struct Same {
+    pub m: std::rc::Rc<Mesh>,
+    pub at: Vec<T>,
+}
+impl Piece {
+    pub fn solid(&self) -> Mesh {
+        let mut m = Mesh { t: self.m.t.clone() };
+        for one in &self.same {
+            one.at.iter().for_each(|at| m.add(&one.m, at))
+        }
+        m
+    }
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Fire {
@@ -34,16 +50,18 @@ pub struct Craft {
     pub fires: Vec<Fire>,
     pub tall: f64,
     pub wide: f64,
+    pub level: f64,
     pub design: Option<Design>,
     pub facts: Vec<(String, f64)>,
     pub joints: Vec<f64>,
     pub lamps: Vec<(V, f64, f64, f64)>,
     pub native: bool,
     pub style: Option<Style>,
+    pub flight: Option<super::staging::Flight>,
 }
 impl Craft {
     pub fn piece(&mut self, name: &str, m: Mesh, wear: Wear) -> usize {
-        self.pieces.push(Piece { name: name.into(), m, at: T::ONE, wear });
+        self.pieces.push(Piece { name: name.into(), m, at: T::ONE, wear, same: vec![], sun_weeks: 0.0, worn: 0.0 });
         self.pieces.len() - 1
     }
     pub fn fact(&mut self, k: &str, x: f64) {
@@ -53,22 +71,44 @@ impl Craft {
         self.facts.iter().find(|f| f.0 == k).map_or(0.0, |f| f.1)
     }
     pub fn put(&self, s: &mut Scene, t: &T, keep: &dyn Fn(&str) -> bool) {
+        let (lo, hi) = self.bounds();
+        let ext = (hi - lo).len();
+        let mut forms: Vec<(std::rc::Rc<Mesh>, usize)> = vec![];
         for p in &self.pieces {
-            if !keep(&p.name) || p.m.t.is_empty() {
+            if !keep(&p.name) {
+                continue;
+            }
+            for one in &p.same {
+                let known = forms.iter().find(|f| std::rc::Rc::ptr_eq(&f.0, &one.m)).map(|f| f.1);
+                let i = known.unwrap_or_else(|| {
+                    let mut m = Mesh { t: one.m.t.clone() };
+                    weakened(s, &mut m);
+                    let i = s.mesh(m);
+                    forms.push((one.m.clone(), i));
+                    i
+                });
+                for (n, at) in one.at.iter().enumerate() {
+                    s.put(i, t.then(&p.at).then(at), hash2(i as u64, 77 + n as u64))
+                }
+            }
+            if p.m.t.is_empty() {
                 continue;
             }
             let w = &p.wear;
-            let (lo, hi) = self.bounds();
-            let ext = (hi - lo).len();
-            let plain = ext < 250.0 && w.soot <= 0.0 && w.frost <= 0.0 && w.char_ <= 0.0 && w.age <= 0.0 && w.blue <= 0.0;
+            let mixed = p.m.t.iter().any(|t| t.near.over.is_some());
+            let plain = !mixed && ext < 250.0 && w.soot <= 0.0 && w.frost <= 0.0 && w.char_ <= 0.0 && w.age <= 0.0 && w.blue <= 0.0 && p.sun_weeks <= 0.0 && p.worn <= 0.0;
             let mut m = Mesh::new();
             m.t = p.m.t.clone();
             if !plain {
                 let mut seen = std::collections::BTreeMap::new();
                 for t in m.t.iter_mut() {
                     let k = t.mat;
-                    let n = *seen.entry(k).or_insert_with(|| {
-                        let mut q = s.mats[k as usize];
+                    let over = t.near.over.map(|o| (o.0, o.1.to_bits()));
+                    let n = *seen.entry((k, over)).or_insert_with(|| {
+                        let mut q = s.mats[k as usize].in_sun(p.sun_weeks);
+                        if let Some((o, share)) = t.near.over {
+                            q = q.under(&s.mats[o as usize].in_sun(p.sun_weeks), share as f64)
+                        }
                         let cloth = matches!(q.pat, Pat::Glass | Pat::Lamp | Pat::Windows);
                         if !cloth {
                             if ext >= 250.0
@@ -90,7 +130,7 @@ impl Craft {
                                 q.size = q.size.max(ext / 900.0)
                             }
                             q.wear = *w;
-                            q.worn = (q.worn + 0.5 * w.age).min(1.0)
+                            q.worn = (q.worn + 0.5 * w.age + p.worn).min(1.0)
                         }
                         s.mats.push(q);
                         s.mats.len() - 1
@@ -107,25 +147,74 @@ impl Craft {
             }
         }
     }
+    #[cfg(test)]
+    pub fn whole_of(&self, name: &str) -> Vec<Piece> {
+        let copy = |m: &Mesh| Mesh { t: m.t.clone() };
+        self.pieces
+            .iter()
+            .filter(|p| p.name == name)
+            .map(|p| Piece {
+                name: p.name.clone(),
+                m: copy(&p.m),
+                at: p.at,
+                wear: p.wear,
+                sun_weeks: p.sun_weeks,
+                worn: p.worn,
+                same: p.same.iter().map(|s| Same { m: s.m.clone(), at: s.at.clone() }).collect(),
+            })
+            .collect()
+    }
     pub fn whole(&self) -> Mesh {
         let mut m = Mesh::new();
         for p in &self.pieces {
-            m.add(&p.m, &p.at)
+            m.add(&p.solid(), &p.at)
         }
         m
     }
     pub fn bounds(&self) -> (V, V) {
+        self.bounds_of(&|_| true)
+    }
+    pub fn kept<'a>(&'a self, asked: Option<&'a String>) -> impl Fn(&str) -> bool + 'a {
+        let names: Option<Vec<&str>> = asked.map(|a| {
+            a.split('+')
+                .flat_map(|n| match self.flight.iter().flat_map(|f| &f.bodies).find(|b| b.name == n) {
+                    Some(b) => b.pieces.iter().map(String::as_str).collect(),
+                    None => vec![n],
+                })
+                .collect()
+        });
+        move |name| names.as_ref().map_or(true, |n| n.contains(&name))
+    }
+    pub fn bounds_of(&self, keep: &dyn Fn(&str) -> bool) -> (V, V) {
         let (mut lo, mut hi) = (V::all(1e30), V::all(-1e30));
-        for p in &self.pieces {
-            for t in &p.m.t {
+        let mut reach = |m: &Mesh, at: &T| {
+            for t in &m.t {
                 for q in t.p {
-                    let q = p.at.ap(v(q[0] as f64, q[1] as f64, q[2] as f64));
+                    let q = at.ap(v(q[0] as f64, q[1] as f64, q[2] as f64));
                     lo = v(lo.0.min(q.0), lo.1.min(q.1), lo.2.min(q.2));
                     hi = v(hi.0.max(q.0), hi.1.max(q.1), hi.2.max(q.2))
                 }
             }
+        };
+        for p in self.pieces.iter().filter(|p| keep(&p.name)) {
+            reach(&p.m, &p.at);
+            for one in &p.same {
+                one.at.iter().for_each(|at| reach(&one.m, &p.at.then(at)))
+            }
         }
         (lo, hi)
+    }
+}
+fn weakened(s: &mut Scene, m: &mut Mesh) {
+    let mut seen = std::collections::BTreeMap::new();
+    for t in m.t.iter_mut() {
+        if let Some((over, share)) = t.near.over {
+            t.mat = *seen.entry((t.mat, over, share.to_bits())).or_insert_with(|| {
+                let q = s.mats[t.mat as usize].under(&s.mats[over as usize], share as f64);
+                s.mats.push(q);
+                (s.mats.len() - 1) as u16
+            })
+        }
     }
 }
 pub fn by(s: &str) -> K {
@@ -162,6 +251,29 @@ pub fn by(s: &str) -> K {
         "tile" => K::BTILE,
         "quilt" => K::QUILT,
         "dark" => K::DARK,
+        "wtile" => K::WTILE,
+        "rad" => K::RAD,
+        "pane" => K::PANE,
+        "film" => K::FILM,
+        "shield" => K::SHIELD,
+        "fabric" => K::CLOTH,
+        "inox" => K::STEEL,
+        "pipe" => K::PIPE,
+        "niob" => K::NIOB,
+        "rubber" => K::RUBBER,
+        "foamd" => K::FOAMD,
+        "foamm" => K::FOAMM,
+        "silver" => K::SILVER,
+        "foamr" => K::FOAMR,
+        "felt" => K::FELT,
+        "hex" => K::HEXT,
+        "bell" => K::BELLC,
+        "grid" => K::TITAN,
+        "cream" => K::CREAM,
+        "kapton" => K::KAPTON,
+        "lagging" => K::LAGGING,
+        "red" => K::FLAGRED,
+        "navy" => K::FLAGBLUE,
         _ => K::PAINT,
     }
 }
@@ -240,6 +352,9 @@ struct Laid {
 }
 include!("../launch/stage.rs");
 include!("../launch/rocket.rs");
+pub fn soot_after(flights: f64) -> f64 {
+    (0.35 + 0.09 * flights).min(0.95)
+}
 pub fn pow3(x: f64) -> f64 {
     x.max(0.0).powf(1.0 / 3.0)
 }

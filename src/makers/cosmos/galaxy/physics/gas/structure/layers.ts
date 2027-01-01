@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import { MILKY_WAY } from '../../../catalogue/milky-way';
 import { atomicColumn, molecularColumn } from '../profiles';
@@ -43,8 +44,8 @@ function layerDensity(a: Layer, b: Layer, blend: number, height: number, sigma: 
 }
 
 export function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number,
-  phase?: Phase, bubble?: Bubble | null, radius = Math.hypot(x, y)) {
-  const r = radius * t.kpcPerUnit, phi = Math.atan2(y, x);
+  phase?: Phase, bubble?: Bubble | null, radius = det.hypot(x, y)) {
+  const r = radius * t.kpcPerUnit, phi = det.atan2(y, x);
   const height = Math.abs(z - evalYoungMidplaneZ(ctx, radius, phi, x, y)) * t.kpcPerUnit * 1000;
   const v = verticalPair(t.vertical, r), pair = radialPair(t, r);
   const u = (phi / turn + 2) * bins - .5;
@@ -56,7 +57,7 @@ export function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: numbe
   const h2 = phase === 'ep' ? 0 :
     layerDensity(v.a.H2, v.b.H2, v.blend, height, molecularPhase(t, 'H2', pair, molecular));
   if (phase === 'H2') return h2;
-  const ep = molecularPhase(t, 'ep', pair, molecular) * Math.exp(-height / (1000 * t.epHeight)) / (2000 * t.epHeight);
+  const ep = molecularPhase(t, 'ep', pair, molecular) * det.exp(-height / (1000 * t.epHeight)) / (2000 * t.epHeight);
   if (phase === 'ep') return ep;
   const cavity = bubble === undefined ? localBubble(ctx, t.kpcPerUnit) : bubble;
   const disc = hi * blendRings(a.carrying, b.carrying, f, u) + h2;

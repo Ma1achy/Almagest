@@ -10,7 +10,7 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
   let local = skin.local;
   let view = mirrorView(skin.optics, face.normal, eye);
   var sample: SurfaceSample;
-  readSoils(index);
+  // #place land
   var totalSky = vec3f(0.0);
   var totalGround = vec3f(0.0);
   var reflected = vec3f(0.0);
@@ -28,20 +28,26 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
 // #place bumps-end
 // #place air-begin
     if (body.angles > 0u) {
-      throughAir = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, p.toEyeM)));
+      throughAir = pow(shaft.vertical, vec3f(columnsTo(body, aboveM, up, p.toEyeM)));
       fromAir += airLight(shaft, -eye, throughAir);
     }
 // #place air-end
     open = terrain.open;
-    totalSky += terrain.open * shaft.sky + terrain.bounce;
-    totalGround += terrain.reflected;
-    reflected += mix(terrain.reflected, shaft.sky / 3.14159265, skyShare(view, up) * terrain.open);
+    let sky = lightLeft(SKY_PART) * shaft.sky;
+    let back = lightLeft(GROUND_PART);
+    totalSky += terrain.open * sky + back * terrain.bounce;
+    totalGround += back * terrain.reflected;
+    reflected += mix(back * terrain.reflected, sky / 3.14159265, skyShare(view, up) * terrain.open);
+    let flux = lightLeft(SUN_PART) * shaft.flux;
+    let standing = shadeShare(pages[page].frame, -p.toEyeM, face.normal, i, true);
     if (i == 0u) {
-      visible *= shadeShare(pages[page].frame, -p.toEyeM, face.normal);
-      let light = Incident(shaft.sun, shaft.radiusRad, shaft.flux, 1.0 - visible, totalSky, body.exposure);
+      thingsOpen = standing;
+      terrainOpen = visible;
+      cardLight = shaft.flux / 3.14159265;
+      let light = Incident(shaft.sun, shaft.radiusRad, flux, 1.0 - visible * standing, totalSky, body.exposure);
       sample = lightMatter(skin.recipe, skin.matter, skin.optics, face.normal, eye, fp, skin.cause, f32(skin.index), light, skin.lost);
     } else {
-      sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * shaft.flux, channel);
+      sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * standing * flux, channel);
     }
   }
   sample.incident.sky = totalSky;

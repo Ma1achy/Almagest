@@ -13,8 +13,8 @@ import { phase, rate, seconds, type Moment } from '../../../../universe/time/clo
 import type { Vector3 } from '../../../../core/physics/orbits/roche';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
-import { FLOW_TEXELS, makeFlow, SPAN, FLOW, type FlowAsk, type FlowMade } from './flow';
-import { makeStar, type StarAsk, type StarMaps } from './star';
+import { FLOW_TEXELS, flowSteps, makeFlow, SPAN, FLOW, type FlowAsk, type FlowMade } from './flow';
+import { makeStar, starSteps, type StarAsk, type StarMaps } from './star';
 import { HYDROGEN, lineShare } from '../../../../core/physics/light/emission/lines';
 import { glowRows } from '../neutron/index';
 import type { PartLayer, TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
@@ -37,11 +37,12 @@ export function ringTable(p: Pair, seed: number, orbits: number): { head: number
   if (out.length / 4 > 484) broken('The disc has more rings than its table', RangeError);
   return { head, rows: Float32Array.from(out) };
 }
-export const feedingJobs: JobSource & { jobs: { flow: { estimateMs: number; keep: string; run(r: FlowAsk): FlowMade }; star: { estimateMs: number; keep: string; run(r: StarAsk): StarMaps } } } = {
-  id: 'feeding', jobs: { flow: { estimateMs: 25000, keep: 'feeding-flow-1', run: makeFlow }, star: { estimateMs: 12000, keep: 'feeding-star-1', run: makeStar } },
+export const feedingJobs: JobSource & { jobs: { flow: { estimateMs: number; keep: string; sliceMs(): number; run(r: FlowAsk): FlowMade; steps(r: FlowAsk): Generator<void, FlowMade> }; star: { estimateMs: number; keep: string; sliceMs(): number; run(r: StarAsk): StarMaps; steps(r: StarAsk): Generator<void, StarMaps> } } } = {
+  id: 'feeding', jobs: { flow: { estimateMs: 25000, keep: 'feeding-flow-1', sliceMs: () => 8, run: makeFlow, steps: flowSteps }, star: { estimateMs: 12000, keep: 'feeding-star-1', sliceMs: () => 8, run: makeStar, steps: starSteps } },
 };
 const FLOWS = 4;
 export const askFlow = (seed: number): FlowAsk => ({ seed: 1 + seed % FLOWS });
+export const coarser = <T extends FlowAsk | StarAsk>(ask: T): T => ({ ...ask, small: true });
 
 export function feedingRows(p: Pair, look: FeedingLook, rowOf: [number, number], view: (v: readonly number[]) => Vector3, eyeKm: readonly number[], bands: Bands, t: Moment, rays = 2, logShift = 0): Float32Array<ArrayBuffer> {
   const invShift = logShift > 0 ? Math.exp(-logShift) : 1;

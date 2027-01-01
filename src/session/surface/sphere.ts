@@ -56,11 +56,13 @@ export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeo
   const parts = placeParts(asked.address);
   const design = parts.ok && designNamed(parts.value.galaxy);
   if (!parts.ok || !design) return lightAtBody(face.value, asked);
-  const unlanded = design.scene.spheres.find(({ id, land, air, planet }) => id === parts.value.body && (planet?.giant || !land && !air));
+  const unlanded = design.scene.spheres.find(({ id, land, planet }) => id === parts.value.body && (planet?.giant || !land));
   if (unlanded) {
     const air = airOf(WORLDS.wet), { gases } = WORLDS.wet;
     // source: cloud/space-stations great-ring.json, the turn of a ring stands for weight, so that its air thins upward as that of a planet does
-    const above = unlanded.ringWorld && air && gases && airWindow(asked.address, air, gases, 9.81, true);
+    const { air: own, groundDesign, gravity } = unlanded;
+    const above = unlanded.ringWorld ? air && gases && airWindow(asked.address, air, gases, 9.81, true)
+      : own && groundDesign?.gases && gravity !== undefined ? airWindow(asked.address, own, groundDesign.gases, gravity, groundDesign.wetSurface) : undefined;
     return lightAtBody(face.value, asked, { radiusM: unlanded.radiusM, stars: starsOver(design, unlanded, asked.moment), air: above,
       aroundNmgy: unlanded.studio && (bands => studioLight(unlanded.studio!, bands)) });
   }

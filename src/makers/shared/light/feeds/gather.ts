@@ -356,7 +356,7 @@ export async function gatherWorldGlow(
     notes.push(noteFault('ages', agesFace.error));
   }
 
-  let heightM = spot.heightM ?? 0;
+  let heightM = spot.heightM ?? 0, riseM = 0;
   let normal: Vec3 = dir;
   let rockId = '';
   const groundFace = await take('ground');
@@ -366,7 +366,8 @@ export async function gatherWorldGlow(
       radiusM = gOpened.value.radiusM;
       const gAt = gOpened.value.at(spot);
       if (gAt.ok) {
-        heightM = gAt.value.heightM;
+        heightM = gAt.value.reliefM;
+        riseM = gAt.value.figureRiseM;
         normal = [...gAt.value.normal];
         rockId = gAt.value.rockId;
         notes.push({ face: 'ground', state: 'read', says: `Ground rock ${rockId} at ${Math.round(heightM)} m` });
@@ -380,7 +381,7 @@ export async function gatherWorldGlow(
     notes.push(noteFault('ground', groundFace.error));
   }
 
-  const surfacePos = scale(dir, radiusM + heightM);
+  const surfacePos = scale(dir, radiusM + riseM + heightM);
   let weatherSample: WeatherSample | undefined;
   let weatherFault: AnswerFault | undefined;
   let oval: AuroralOval | undefined;
@@ -516,7 +517,7 @@ export async function gatherWorldGlow(
       direction: dir,
       areaM2: cellAreaM2,
       radiusM,
-      heightM: Math.max(0, heightM),
+      heightM: riseM + Math.max(0, heightM),
       sample: weatherSample,
       o2Share,
       co2Share,

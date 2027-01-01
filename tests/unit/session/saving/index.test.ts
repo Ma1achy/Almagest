@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { keepChanges } from '../../../../src/app/storage/changes';
 import type { ChangeDb, Kept } from '../../../../src/names/change/keeper';
 import { ChangeShelf } from '../../../../src/names/change/shelf';
-import { packSave, unpackSave, buildSave } from '../../../../src/names/saving/write';
+import { buildSave, openSave, packSave, saveToJson, unpackSave } from '../../../../src/names/saving/write';
 import { saysOfSave } from '../../../../src/names/saving/fault';
 import { applySystem, editSystem } from '../../../../src/names/change/system';
 import { makeGroundTile } from '../../../../src/names/place/ground-tile';
 import { HOME } from '../../../../src/session/universe';
 import { copySave, deleteSave, fileOfSave, newSave, renameSave, takeSave, type SaveDoors } from '../../../../src/ui/saving/saves';
 import { universesVerb, type SavesFace } from '../../../../src/ui/universe/verb.dev';
-import { fromFile, MOST_SAVES, readFile, toFile, Universes, type Made } from '../../../../src/ui/universe/list';
+import { MOST_SAVES, readFile, saveOfMade, Universes, type Made } from '../../../../src/ui/universe/list';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { StarAt } from '../../../../src/names/place/where';
 
@@ -24,15 +24,18 @@ function storage(kept = new Map<string, string>()) {
   } };
 }
 function database() {
-  const state = { full: false, forms: new Map<string, unknown>(), log: new Map<string, unknown[]>(), lanes: 0 };
+  const state = { full: false, refused: false, forms: new Map<string, unknown>(), log: new Map<string, unknown[]>(), lanes: 0 };
   const kept = (u: string): Kept => structuredClone({ snapshot: state.forms.get(u), entries: state.log.get(u) ?? [] });
-  const room = () => { if (state.full) throw new DOMException('full', 'QuotaExceededError'); };
+  const room = () => {
+    if (state.refused) throw new DOMException('refused', 'SecurityError');
+    if (state.full) throw new DOMException('full', 'QuotaExceededError');
+  };
   const db: ChangeDb = {
     lane: async () => ++state.lanes,
     read: async u => kept(u),
     append: async (u, e) => { room(); state.log.set(u, [...state.log.get(u) ?? [], structuredClone(e)]); },
     compact: async (u, fold) => { const form = fold(kept(u)); if (form === undefined) return; room(); state.forms.set(u, structuredClone(form)); state.log.delete(u); },
-    remove: async u => { state.forms.delete(u); state.log.delete(u); },
+    remove: async u => { if (state.refused) throw new DOMException('refused', 'SecurityError'); state.forms.delete(u); state.log.delete(u); },
   };
   return { db, state };
 }
@@ -103,7 +106,7 @@ it('a save written to a file and read back is the same, field by field, and the 
   const { id: _a, last: was, ...kept } = a, { id: _b, last, ...back } = b;
   void _a; void _b;
   expect(back).toEqual(kept);
-  expect(last).toEqual({ ...was, when: 0, name: '' });
+  expect(last).toEqual({ hash: 'time=5', moment: was!.moment, when: 0, name: '' });
   expect(t.folded()).toEqual(s.folded());
   expect(t.folded().changes.map(c => c.since)).toEqual(['1234', '1234']);
   expect(applySystem(t, HOME, star, seeded).system).toEqual(planet);
@@ -230,7 +233,8 @@ it('the verb does each action and answers once it is written', async () => {
   const listed = await ask() as unknown as { universes: { name: string; changes: number; here: boolean }[] };
   expect(listed.universes.map(u => [u.name, u.changes, u.here])).toEqual([['Other', 1, false], ['My home', 1, true], ['First', 0, false]]);
   const { file } = await ask('file', String(copy.id)) as unknown as { file: string };
-  expect(fromFile(file)).toMatchObject({ name: 'Other', changes: [{ value: 'Kept' }] });
+  expect(value(readFile(file)).made).toMatchObject({ name: 'Other', changes: [{ value: 'Kept' }] });
+  expect(openSave(file)?.save).toMatchObject({ name: 'Other', changes: [{ value: 'Kept' }] });
   const taken = await ask('take', file) as unknown as { id: number };
   await ask('delete', String(copy.id));
   expect(p.again().shelf.list.map(m => m.id)).toEqual([taken.id, id]);
@@ -245,7 +249,7 @@ it('imports and persists all validated ground tiles from a universe file', async
   const tiles = Array.from({ length: 65 }, (_, i) => makeGroundTile({
     ...body, ground: { face: 0, level: 4, i: i % 16, j: Math.floor(i / 16) },
   }, [{ x: 0, y: 0, deltaM: i + 1 }], 2));
-  const read = value(readFile(toFile({ id: 1, name: 'Ground', seed: 7, start: 'spiral', tiles })));
+  const read = value(readFile(saveToJson(saveOfMade({ id: 1, name: 'Ground', seed: 7, start: 'spiral', tiles }))));
   expect(read.refused).toBe(0);
   const imported = value(await takeSave(p.doors, read));
   const kept = (await p.again().store(imported)).folded().tiles;
@@ -258,4 +262,65 @@ it('returns a storage refusal without leaving a save in the shelf', () => {
   disk.state.refused = true;
   expect(shelf.add({ name: 'Denied', seed: 2, start: 'spiral' })).toEqual({ ok: false, error: { kind: 'storage refused' } });
   expect(shelf.list).toEqual([]);
+});
+
+describe('nothing half done across localStorage and IndexedDB', () => {
+  const dbKeys = (p: ReturnType<typeof page>) => new Set([...p.data.state.forms.keys(), ...p.data.state.log.keys()]);
+
+  it('copySave leaves both stores unchanged when IndexedDB or localStorage fails', async () => {
+    const p = page(), a = await make(p, 'a');
+    await p.name(a, 'Kept');
+    const keysBefore = dbKeys(p);
+
+    p.data.state.full = true;
+    expect(await copySave(p.doors, a, 'HalfCopy')).toEqual({ ok: false, error: { kind: 'storage full' } });
+    expect(p.shelf.list.map(m => m.id)).toEqual([a.id]);
+    expect(p.again().shelf.list.map(m => m.id)).toEqual([a.id]);
+    expect(dbKeys(p)).toEqual(keysBefore);
+
+    p.data.state.full = false;
+    p.disk.state.full = true;
+    expect(await copySave(p.doors, a, 'NoShelfCopy')).toEqual({ ok: false, error: { kind: 'storage full' } });
+    expect(p.shelf.list.map(m => m.id)).toEqual([a.id]);
+    expect(dbKeys(p)).toEqual(keysBefore);
+    p.disk.state.full = false;
+    expect(await p.again().named(a)).toBe('Kept');
+  });
+
+  it('takeSave leaves both stores unchanged when IndexedDB or localStorage fails', async () => {
+    const source = page(), orig = await make(source, 'Source');
+    await source.name(orig, 'Brought');
+    const file = value(await fileOfSave(source.doors, orig));
+
+    const p = page();
+    p.data.state.full = true;
+    expect(await takeSave(p.doors, value(readFile(file)))).toEqual({ ok: false, error: { kind: 'storage full' } });
+    expect(p.shelf.list).toEqual([]);
+    expect(p.again().shelf.list).toEqual([]);
+    expect([...dbKeys(p)]).toEqual([]);
+
+    p.data.state.full = false;
+    p.disk.state.full = true;
+    expect(await takeSave(p.doors, value(readFile(file)))).toEqual({ ok: false, error: { kind: 'storage full' } });
+    expect(p.shelf.list).toEqual([]);
+    expect([...dbKeys(p)]).toEqual([]);
+  });
+
+  it('deleteSave leaves both stores unchanged when IndexedDB or localStorage fails', async () => {
+    const p = page(), a = await make(p, 'a');
+    await p.name(a, 'Stays');
+
+    p.data.state.refused = true;
+    expect(await deleteSave(p.doors, a.id)).toEqual({ ok: false, error: { kind: 'storage refused' } });
+    expect(p.shelf.list.map(m => m.id)).toEqual([a.id]);
+    expect(p.again().shelf.list.map(m => m.id)).toEqual([a.id]);
+    p.data.state.refused = false;
+    expect(await p.again().named(a)).toBe('Stays');
+
+    p.disk.state.full = true;
+    expect(await deleteSave(p.doors, a.id)).toEqual({ ok: false, error: { kind: 'storage full' } });
+    expect(p.shelf.list.map(m => m.id)).toEqual([a.id]);
+    p.disk.state.full = false;
+    expect(await p.again().named(a)).toBe('Stays');
+  });
 });

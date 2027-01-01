@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { attemptAsync, failed, succeeded, type Result } from '../../../../core/result';
 import { decodeCatalogueBytes, gunzip, type CatalogueFault, type Catalogue } from './decode';
 import { galaxyAt, type RowFault } from './fields';
@@ -24,7 +25,7 @@ const KEPT_BACK_DEG: readonly (readonly [number, number])[] = [
   [191.54, 30.73], [210.802, 54.349], [148.968, 69.68], [148.888, 69.065],
   [198.955, 42.029], [192.721, 41.12], [204.254, -29.866], [189.998, -11.623],
 ];
-export const keptBack = (ra: number, dec: number) => KEPT_BACK_DEG.some(([a, d]) => Math.hypot(raDiff(a, ra) * Math.cos(d * Math.PI / 180), d - dec) < .25);
+export const keptBack = (ra: number, dec: number) => KEPT_BACK_DEG.some(([a, d]) => det.hypot(raDiff(a, ra) * det.cos(d * Math.PI / 180), d - dec) < .25);
 
 export class VoteService {
   private cat: Promise<Result<Catalogue, CatalogueFault>> | null = null;

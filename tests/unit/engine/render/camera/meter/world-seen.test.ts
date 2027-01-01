@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { lookedAt } from '../../../../../../src/engine/render/camera/developed/numbers';
 import { defaultCamera, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
-import { LOOKS, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
+import { lookFor, LOOKS, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { worldSeen } from '../../../../../../src/engine/render/camera/meter/world-seen';
 import type { BodyScene } from '../../../../../../src/engine/simulate/worlds/scene';
 import { designNamed } from '../../../../../../src/session/worlds/design';
@@ -14,11 +14,12 @@ import { channelBands } from '../../../../../../src/makers/cosmos/galaxy/spectru
 import { valueOf } from '../../../../names/value';
 import { present } from '../../../../names/present';
 
-const spring = present(designNamed('kind-spring-air') ?? null).scene, world = present(spring.spheres.find(({ albedo }) => albedo !== undefined) ?? null);
+const { exposed: _held, ...spring } = present(designNamed('kind-spring-air') ?? null).scene, world = present(spring.spheres.find(({ albedo }) => albedo !== undefined) ?? null);
 const from = (scene: BodyScene | null, radii: number, look: LookId = 'signature', chosen = false, behind = false) => {
   const [x, y, z] = world.position, flyQuat: CameraState['flyQuat'] = behind ? [0, 1, 0, 0] : [0, 0, 0, 1];
   const camera: CameraState = { ...defaultCamera(480, 270), mode: 'fly', place: undefined, flyPos: [x, y, z + radii * world.radiusM], flyQuat };
-  return worldSeen(scene, { ...lookedAt(undefined, look).obs, lookChosen: chosen }, camera, { scene: spring.frame, known: [spring.frame] });
+  const obs = { ...lookedAt(undefined, look).obs, lookChosen: chosen };
+  return worldSeen(scene, obs, camera, { scene: spring.frame, known: [spring.frame] }, lookFor(obs));
 };
 
 it('gives the film of the world more of the picture as the world fills the view', () => {
@@ -39,6 +40,10 @@ it('takes the film and the white of the scene, and the light of its sun', () => 
   expect(beside?.white).toHaveProperty('card');
   expect(meter[0]).toBeGreaterThan(1e7);
   expect([meter[1], meter[2]]).toEqual([.95, .74]);
+  // source: scene-exposure.ts worldMeter, a card held at the place sets the exposure and no picture is read
+  const held = from({ ...spring, exposed: 5 }, 1.001).meter;
+  expect(held[1]).toBeLessThan(.95);
+  expect(held[3] & 4).toBe(4);
 });
 
 it('keeps out of a look the visitor chose, and of space without a system', () => {
@@ -70,4 +75,16 @@ it('films a star that fills the view as a world, by its own light, and leaves a 
   expect(from(star, 3)).toMatchObject({ share: 1, ground: 0, beside: { film: 'planet-surfaces' } });
   expect(from(star, 3).meter[0]).toBeGreaterThan(1e7);
   expect(from(star, 2000)).toMatchObject({ share: 0, beside: undefined, meter: [0, 0, 0, 0] });
+});
+
+it('tells the light of the sun on the lit side, none over the night, and lets an eye open further than a camera', () => {
+  const { sunlitStops, ...plain } = spring, day = present(from(plain, 3).daylight ?? null), designed = present(from(spring, 3).daylight ?? null), eye = present(from(plain, 3, 'eye', true).daylight ?? null), camera = present(from(plain, 3, 'signature', true).daylight ?? null);
+  expect(day[0]).toBeGreaterThan(0);
+  expect(day[1]).toBeCloseTo(day[0] / 1.7, -3);
+  expect(day[2]).toBe(0);
+  expect(sunlitStops).toBe(3);
+  expect(designed[1], 'a design keeps the light of its old picture by the number in its record').toBeCloseTo(day[1] / 8, -3);
+  expect(camera[2] / camera[0]).toBeCloseTo(1, 6);
+  expect(eye[2] / eye[0]).toBeCloseTo(.25, 6);
+  expect(from(null, 3).daylight).toBeUndefined();
 });

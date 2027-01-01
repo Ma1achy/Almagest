@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { isAccepted } from '../../generator';
 import { exponentialSite } from '../../generator/gas/clouds';
 import { randF32 } from '../../../../../core/random/rng';
@@ -18,15 +19,15 @@ export function cloudSigma(pressure: number, e: number) {
 
 export function spectrum(e: number, toomre: number) {
   const gamma = p.gammaIa + e * (p.gammaArm - p.gammaIa);
-  const upper = Math.min(p.massHi, toomre) * p.armRatio ** (e - 1);
-  const log = Math.log(upper / p.massLo);
-  const integral = gamma === -2 ? log : Math.expm1((gamma + 2) * log) / (gamma + 2);
+  const upper = Math.min(p.massHi, toomre) * det.pow(p.armRatio, (e - 1));
+  const log = det.log(upper / p.massLo);
+  const integral = gamma === -2 ? log : det.expm1((gamma + 2) * log) / (gamma + 2);
   const norm = upper > p.massLo ? 1 / (p.massLo * integral * (-1 - gamma)) : 0;
-  return { gamma, upper, norm, end: (upper / p.massLo) ** (gamma + 1) };
+  return { gamma, upper, norm, end: det.pow((upper / p.massLo), (gamma + 1)) };
 }
 
 export function above(s: ReturnType<typeof spectrum>, mass: number) {
-  return mass >= s.upper ? 0 : s.norm * ((mass / p.massLo) ** (s.gamma + 1) - s.end);
+  return mass >= s.upper ? 0 : s.norm * (det.pow((mass / p.massLo), (s.gamma + 1)) - s.end);
 }
 
 export const random = (seed: number, i: number, lane: number) => randF32(seed, STREAM_PHOTO_DUST, i, 20 + lane);
@@ -55,8 +56,8 @@ const gatheredSites = new WeakMap<AnalyticDiscGas, Site[]>();
 const exponentialSites = new WeakMap<AnalyticDiscGas, Site[]>();
 function gatheredSite(field: AnalyticDiscGas, id: number, seed: number) {
   const t = field.tables;
-  const x = -Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
-  const r = t.profiles.molecularRadius((1 + x) * Math.exp(-x), t.profiles.lH2 * x);
+  const x = -det.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
+  const r = t.profiles.molecularRadius((1 + x) * det.exp(-x), t.profiles.lH2 * x);
   const row = radialPair(t, r), captured = random(seed, id, 9) < .32;
   const place = (rank: number) => shockSite(field, r, azimuth(row, false, rank % 1), captured, 0, id % 2);
   const first = random(seed, 0, 1) + id * goldenStep;
@@ -107,12 +108,12 @@ export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: numb
     const mf = confinement === 0 ? interarm : confinement === 1 ? arm : spectrum(confinement, Infinity);
     const sigma = cloudSigma(verticalAt(t.vertical, r).pMid, e);
     const reservoir = t.mH2 * boundFraction(sigma, ridge);
-    const mass = p.massLo * (mf.end + (i + .5) / (mf.norm * reservoir)) ** (1 / (mf.gamma + 1));
+    const mass = p.massLo * det.pow((mf.end + (i + .5) / (mf.norm * reservoir)), (1 / (mf.gamma + 1)));
     const radius = Math.sqrt(mass / (Math.PI * sigma));
     // source: PHANGS-ALMA (Rosolowsky+21)
-    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, i, 5)))) *
-      Math.cos(2 * Math.PI * random(seed, i, 6));
-    const alpha = (p.virIa + e * (p.virArm - p.virIa)) * 2 ** z;
+    const z = Math.sqrt(-2 * det.log(Math.max(1e-9, random(seed, i, 5)))) *
+      det.cos(2 * Math.PI * random(seed, i, 6));
+    const alpha = (p.virIa + e * (p.virArm - p.virIa)) * det.pow2(z);
     const sigmaV = Math.sqrt(alpha * G * 1000 * mass / (5 * radius));
     clouds.push({ mass, radius, sigma, sigmaV, r, phi, ridge, bend, index: ringIndex(t, r), e, upper: mf.upper });
   }

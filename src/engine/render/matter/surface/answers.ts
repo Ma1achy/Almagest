@@ -1,9 +1,12 @@
-import { rockPages } from '../../ground/rocks';
+import { rockPages, type RockCells } from '../../ground/rocks';
 import { placementOf } from './placement';
 import { depositReader } from './deposit-jobs';
-import { depositPages, pageReadings } from './deposits';
+import { Waves } from '../../../run/level/waves';
+import { SECOND } from '../../../../universe/time/clock';
+import { depositPages, pageReadings, type DepositPages } from './deposits';
 import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
 import { cornerShares, type CornerShares } from './corners';
+import { withAirLight } from '../../../simulate/light/air-light';
 import type { WithDaylight } from '../../../../makers/shared/light/sources/daylight';
 import { failed, succeeded } from '../../../../core/result';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
@@ -74,16 +77,17 @@ export async function surfaceFaces(take: Take, universe?: UniverseAsked): Promis
   return succeeded({ picture: picture.value, universe, take, light: light.value, substances: substances.value });
 }
 
-export async function lightAtBody(face: Faces['light'], asked: PlaceAsked, design?: PictureOf['design']): Promise<Answer<Pick<LightOf, 'incident' | 'daylight'>>> {
+export async function lightAtBody(face: Faces['light'], asked: PlaceAsked, design?: PictureOf['design'], bands?: Bands): Promise<Answer<Pick<LightOf, 'incident' | 'daylight'>>> {
   if (design) {
     const sky = await face.of({ ...asked, address: WHOLE_UNIVERSE });
     if (!sky.ok) return sky;
     if (!sky.value.overDesign) return failed({ kind: 'part-not-in-yet', what: 'light over the design' } as const);
-    return succeeded(sky.value.overDesign(asked.moment, design));
+    return withAirLight(sky.value.overDesign(asked.moment, design), bands);
   }
   const parts = placeParts(asked.address);
   const sourceAt = parts.ok && parts.value.ground ? { ...asked, address: placeKey({ ...parts.value, ground: undefined }) } : asked;
-  return face.of(sourceAt);
+  const light = await face.of(sourceAt);
+  return light.ok ? withAirLight(light.value, bands) : light;
 }
 
 export async function catalogueFor(_picture: PictureOf, take: Take, asked: PlaceAsked, mode: 'full' | 'deposits' | 'edits' = 'full'): Promise<Answer<Substances | undefined>> {
@@ -98,10 +102,16 @@ export async function catalogueFor(_picture: PictureOf, take: Take, asked: Place
 }
 
 type Sample = (spot: Spot, bands: Bands, page?: GroundSamples, eyeM?: Vec3) => Answer<SurfacePoint>;
-export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' | 'packed' = 'full'): Promise<Answer<WithDaylight & Pick<PictureOf, 'palette'> & { sample: Sample; rocks?: ReturnType<typeof rockPages>; deposits?: ReturnType<typeof depositPages> }>> {
+// source: ESTIMATE, what the wind, the water and the snow have laid on a ground changes over days
+const DEPOSITS_LAST = 86_400n * SECOND;
+// source: OURS, what the pages of a place were given last, which outlives each reading of the place; `changes` counts what was moved there
+export interface KeptPages { readonly deposits: DepositPages; readonly rocks: RockCells; readonly waves: Waves; changes: number }
+export const keptPages = (waves = new Waves()): KeptPages => ({ deposits: new Map(), rocks: new Map(), waves, changes: 0 });
+
+export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' | 'packed' = 'full', kept = keptPages(), bands?: Bands): Promise<Answer<WithDaylight & { readonly litIn?: Bands } & Pick<PictureOf, 'palette'> & { sample: Sample; rocks?: ReturnType<typeof rockPages>; deposits?: ReturnType<typeof depositPages> }>> {
   const picture = await faces.picture.of(asked);
   if (!picture.ok) return picture;
-  const light = await lightAtBody(faces.light, asked, picture.value.design);
+  const light = await lightAtBody(faces.light, asked, picture.value.design, bands);
   const worker = mode === 'packed' && !picture.value.design && faces.universe;
   const source = picture.value.design || worker ? 'edits' : mode === 'packed' ? 'deposits' : mode;
   const catalogue = await catalogueFor(picture.value, faces.take, asked, source);
@@ -133,7 +143,8 @@ export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'ful
     }
     return succeeded({ recipe, corners, weather: here.weather, waterReturn: here.waterReturn, heightM: here.heightM, nearby: page && here.sky?.returns, placement: here.placement, normal: here.normal, pointM: here.pointM, cause: here.cause, light: beam.value });
   };
-  const deposits = worker ? depositPages(depositReader(worker, asked)) : read ? depositPages(read) : undefined;
-  const rocks = picture.value.rockAt && rockPages(picture.value.rockAt);
-  return succeeded({ sample, palette, rocks, deposits, daylight: light.value.daylight });
+  const moment = asked.moment - asked.moment % DEPOSITS_LAST, stamp = moment + '/' + kept.changes;
+  const deposits = worker ? depositPages(depositReader(worker, { ...asked, moment }), kept.waves, kept.deposits, stamp) : read ? depositPages(read, kept.waves, kept.deposits, stamp) : undefined;
+  const rocks = picture.value.rockAt && rockPages(picture.value.rockAt, kept.waves, kept.rocks, String(kept.changes));
+  return succeeded({ sample, palette, rocks, deposits, daylight: light.value.daylight, litIn: bands });
 }

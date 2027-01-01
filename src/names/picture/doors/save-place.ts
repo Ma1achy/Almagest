@@ -83,6 +83,7 @@ export function cameraToPlace(camera: CameraState, about?: string): PlaceCamera 
     ...(camera.freeZeroGFly ? { level: true } : {}),
     ...(about !== undefined ? { about } : {}),
     ...(orbit ? { pivot: [...camera.panGal] as Vector3 } : {}),
+    ...(camera.instrument ? { instrument: camera.instrument } : {}),
   };
 }
 
@@ -90,6 +91,7 @@ export function placeToCamera(place: PlaceCamera, widthPx = 1280, heightPx = 720
   const cam: CameraState = {
     ...defaultCamera(widthPx, heightPx),
     freeZeroGFly: !!place.level,
+    ...(place.instrument ? { instrument: place.instrument } : {}),
   };
   const focalPx = heightPx / 2 / Math.tan(place.fov * Math.PI / 360);
   const rotation = quatToRowMajorCam(place.turn);

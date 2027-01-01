@@ -1,7 +1,6 @@
 // source: cloud/ground-close (src/makers/land/local-ground/rust)
 import { inFrame, standing } from '../../../../core/physics/frames/stand';
-import { GROUND, type Wide } from '../../local-ground/core';
-import { broadAt, fullAt } from '../../local-ground/makers';
+import { GROUND, dryOrLevel, groundAt, type Wide } from '../../local-ground/core';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { direction, faceOf, texelM } from '../../../../core/math/geometry/cube';
 import { hash4, smooth } from '../../terrain/noise';
@@ -37,12 +36,12 @@ function gathered(radiusM: number, seed: number, n: number, at: (i: number) => V
   return by.values();
 }
 export function strew(s: Strewn, seed: number, radiusM: number, n: number, at: (i: number) => Vector3, h: Float64Array): void {
-  for (const g of gathered(radiusM, seed, n, at)) { const z = broadAt(wideOf(s), g.points); g.which.forEach((i, k) => { h[i] = h[i]! + g.share[k]! * z[k]!; }); }
+  for (const g of gathered(radiusM, seed, n, at)) { const z = dryOrLevel(wideOf(s), g.points); g.which.forEach((i, k) => { h[i] = h[i]! + g.share[k]! * z[k]!; }); }
 }
 export function strewnPaint(s: Strewn, seed: number, radiusM: number, texel: number, n: number, at: (i: number) => Vector3): { more: Float32Array; sent: Float32Array; way: Uint8Array; colour: number } {
   const out = { more: new Float32Array(n), sent: new Float32Array(3 * n), way: new Uint8Array(n), colour: smooth(COLOUR_M[0], COLOUR_M[1], texel) }, best = new Float32Array(n);
   for (const g of gathered(radiusM, seed, n, at)) {
-    const f = fullAt(wideOf(s), g.points, texel), z = broadAt(wideOf(s), g.points);
+    const f = groundAt(wideOf(s), g.points, texel), z = dryOrLevel(wideOf(s), g.points);
     g.which.forEach((i, k) => { const o = GROUND * k, w = g.share[k]!; out.more[i]! += w * (f[o]! - z[k]!); for (let c = 0; c < 3; c++) out.sent[3 * i + c]! += w * f[o + 1 + c]!; if (w > best[i]!) { best[i] = w; out.way[i] = f[o + 5]!; } });
   }
   return out;

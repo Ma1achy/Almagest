@@ -1,3 +1,4 @@
+import { figureRiseM, plumbUp, standingOn } from '../../makers/land/planet-sites/land/ground/datum';
 import { WAIT_HIGH_M } from '../../session/things/landing';
 import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { clearLock } from '../../engine/render/camera/flight/lens/lock';
@@ -22,13 +23,16 @@ import { STEPS, type Said } from '../../ui/controls/hands';
 import { moveOf, type Move } from '../../ui/controls/pilot';
 import { Pace } from '../../ui/flight/pace';
 import { add, dot, facing, len, looked, round, turned, hand, unit, upright, type Pose, type Rows, type Vector3 } from '../../ui/flight/travel';
-import { EYES, walked } from '../../ui/flight/walk';
+import { EYES } from '../../engine/render/camera/flight/over-ground';
+import { walked } from '../../ui/flight/walk';
 import { BareCourse, rowsOf } from './course';
 import { findFlight } from './pick';
 import { contactForFlight } from './ground-face';
 import { nextTurn } from '../../core/workers/turn';
 
 const NEAR_GROUND = .2;
+// source: OURS, the ground under the eye is that of its goal once it is less of its own height away to the side than this, and a step a hundred times less than an eye sees from its own height is none
+const NEAR_GOAL = .05, LEAST_MOVE_M = 1e-4;
 
 const level = (v: Vector3, up: Vector3): Vector3 => add(v, up, -dot(v, up));
 
@@ -38,6 +42,7 @@ function horizon(r: Rows, up: Vector3): Rows {
   return facing(add(unit(ahead), up, -.08), up);
 }
 
+interface Stand { readonly ground: Frame; readonly radiusM: number; readonly clearanceM: number; readonly up: Vector3; heightM: number }
 interface Under { sphere: Sphere; ground: Frame; up: Vector3; heightM: number }
 
 export class BareSteer {
@@ -45,6 +50,7 @@ export class BareSteer {
     about?: string;
     message = '';
   private trip?: BareCourse;
+  private flown = false;
   private push = 0;
   private descending = false;
   private glide = 0;
@@ -54,6 +60,7 @@ export class BareSteer {
   private feet?: Feet;
   private readonly contact;
   readonly pace: Pace;
+  private stand?: Stand;
 
   constructor(private readonly session: BareSession) {
     this.contact = contactForFlight(session);
@@ -62,6 +69,21 @@ export class BareSteer {
       unitM: () => session.sceneUnitPc * 1000 / PC_PER_KM, gravityMs2: () => this.under()?.sphere.gravity ?? 9.81,
       anchors: () => session.structure?.anchors ?? [], changed: () => session.markDirty(),
     });
+    session.readStance = () => ({
+      ...(this.walking ? { walking: true } : {}),
+      ...(this.about !== undefined ? { about: this.about } : {}),
+      ...(this.pace.walkingMs !== undefined ? { walkMs: this.pace.walkingMs } : {}),
+    });
+    session.applyStance = stance => {
+      this.walking = !!stance.walking;
+      this.about = stance.about;
+      this.pace.setWalkingMs(stance.walkMs);
+      this.feet = undefined;
+      this.contact?.clear();
+    };
+    if (session.flightStance.walking || session.flightStance.about !== undefined || session.flightStance.walkMs !== undefined) {
+      session.applyStance(session.flightStance);
+    }
   }
 
   private get travel() { return this.session.travel; }
@@ -86,9 +108,9 @@ export class BareSteer {
       const sphere = travel.sphere(id), ground = sphere?.land && travel.ground(id);
       if (!sphere || !ground) continue;
       const eye = travel.place(ground).at, way = unit(eye);
-      const heightM = len(eye) - sphere.radiusM - (travel.heightM(id, way) ?? 0);
+      const heightM = len(eye) - sphere.radiusM - (travel.heightM(id, way) ?? figureRiseM(sphere.land?.datum, sphere.radiusM, way));
       if (heightM > NEAR_GROUND * sphere.radiusM || best && heightM >= best.heightM) continue;
-      best = { sphere, ground, heightM, up: unit(add(travel.place().at, sphere.position, -1)) };
+      best = { sphere, ground, heightM, up: unit(convertVector(plumbUp(sphere.land?.datum, way), ground, travel.stars.frame!)) };
     }
     return best;
   }
@@ -96,13 +118,16 @@ export class BareSteer {
   take(said: Said, dt: number) {
     if (said.toggleFly) this.toggleFly();
     for (const id of said.struck) heard(this.act(id, said.at), 'That could not be done');
-    this.step(moveOf(said, this.mode === 'orbit'), dt);
+    this.advance(moveOf(said, this.mode === 'orbit'), dt);
   }
 
-  step(v: Move, dt: number) {
+  step(v: Move, dt: number) { this.advance(v, dt); this.shown(); }
+
+  private advance(v: Move, dt: number) {
     const push = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up), held = push > 1e-4;
     const pressed = held && push > this.push;
     this.push = push;
+    if (pressed) this.stand = undefined;
     if (this.trip && pressed) this.halt();
     if (this.trip) {
       const trip = this.trip;
@@ -127,7 +152,7 @@ export class BareSteer {
       dt, this.session.structure?.anchors, this.session.flightFrames(), v.fast && held ? 4 : 1);
     this.yaw = this.pitch = 0;
     if (!moved) return;
-    travel?.stars.update();
+    this.flown = true;
     this.session.markDirty();
   }
 
@@ -156,8 +181,11 @@ export class BareSteer {
   private turnAbout(yaw: number, pitch: number, zoom: number) {
     const ball = this.about ? this.travel!.sphere(this.about) : undefined;
     if (this.about && !ball) return;
-    const centre: Vector3 = ball ? ball.position : [0, 0, 0], radius = ball?.radiusM ?? 0;
-    this.put(round(this.pose(), centre, yaw, pitch, zoom, radius * 1.001, ball ? radius * .002 : 1));
+    const centre: Vector3 = ball ? ball.position : [0, 0, 0], surfaceM = ball && this.travel!.surfaceM(ball.id);
+    const radius = surfaceM?.(unit(add(this.pose().at, centre, -1))) ?? ball?.radiusM ?? 0;
+    const to = round(this.pose(), centre, yaw, pitch, zoom, radius * 1.001, ball ? radius * .002 : 1);
+    const away = add(to.at, centre, -1), leastM = surfaceM ? 1.003 * surfaceM(unit(away)) : 0;
+    this.put(len(away) < leastM ? { ...to, at: add(centre, unit(away), leastM) } : to);
   }
 
   private turnRound(dt: number, v: Move, held: boolean) {
@@ -192,8 +220,8 @@ export class BareSteer {
     if (gravity === undefined) { this.message = 'Walking gravity not in yet'; return; }
     if (!drawn(unit(eye)) && !solid?.height) { this.message = 'Waiting for ground'; return; }
     if (this.feet?.name !== ground.id) this.feet = new Feet(ground.id, {
-      radiusM: sphere.radiusM, gravity, version: () => heldCount,
-      height: way => drawn(way)?.high ?? solid?.height?.(way) ?? 0,
+      radiusM: sphere.radiusM, figure: standingOn(sphere), gravity, version: () => heldCount,
+      height: way => drawn(way)?.high ?? solid?.height?.(way) ?? solid?.levelM?.(way) ?? 0,
       uncertainM: way => land() ? drawn(way)?.slack ?? NOT_MADE : 0,
     }, EYES);
     const to = walked(
@@ -216,26 +244,44 @@ export class BareSteer {
       const frame = at();
       if (!frame) return;
       const offset = scale(result.value.eyeM, 1 / metres);
-      const up = unit(convertVector(offset, frame, travel.stars.frame ?? stage));
+      const up = unit(convertVector(plumbUp(sphere.land?.datum, unit(offset)), frame, travel.stars.frame ?? stage));
       this.message = result.value.floating ? 'Floating' : 'Ground';
       this.put({ at: offset, rows: upright(this.rows(), up, 1) }, frame);
     }), 'Walking contact');
     return true;
   }
 
-  private fly(to: Pose, centre: Vector3, radius: number, end?: () => void) {
-    this.trip = new BareCourse(this.travel!, to, centre, radius, end);
+  private fly(to: Pose, centre: Vector3, radius: number, end?: () => void, over?: string) {
+    this.trip = new BareCourse(this.travel!, to, centre, radius, end, undefined, over === undefined ? undefined : this.travel!.surfaceM(over));
     this.session.markDirty();
   }
 
-  flyAddress(to: Pose, centre: Vector3, radius: number, frame: Frame, lensDeg?: number) {
+  flyAddress(to: Pose, centre: Vector3, radius: number, frame: Frame, lensDeg?: number, over?: string) {
     this.still();
     clearLock(this.camera);
-    this.trip = new BareCourse(this.travel!, to, centre, radius, undefined, frame);
+    this.trip = new BareCourse(this.travel!, to, centre, radius, undefined, frame, over === undefined ? undefined : this.travel!.surfaceM(over));
     if (lensDeg !== undefined) Object.assign(this.camera, flightLens(this.camera, lensDeg));
     this.session.markDirty();
     return this.trip.seconds;
   }
+
+  standOn(ground: Frame, radiusM: number, clearanceM: number, up: Vector3, heightM = 0) { this.stand = { ground, radiusM, clearanceM, up, heightM }; }
+
+  // source: OURS, the eye stands over the ground that is drawn, in the same picture, so it can neither sink in nor float, and goes where that ground goes; until ground is drawn it stands as high as the charter tells
+  follow(guessM?: number) {
+    const { stand, trip, travel } = this;
+    if (!stand || !travel) return;
+    const ground = travel.flightFrames().known.find(({ id }) => id === stand.ground.id) ?? stand.ground;
+    const at = travel.place(ground).at, overM = Math.max(stand.clearanceM, len(at) - stand.radiusM - stand.heightM), { feet } = this.session.flat?.answer?.reading ?? {};
+    const drawn = feet?.find(({ frame, eye }) => frame === ground.id && len(add(unit(eye), stand.up, -1)) * stand.radiusM <= overM * NEAR_GOAL), heightM = drawn?.heightM ?? guessM;
+    if (heightM === undefined || Math.abs(heightM - stand.heightM) < LEAST_MOVE_M) return;
+    const byM = heightM - stand.heightM;
+    stand.heightM = heightM;
+    if (trip) { trip.lift(scale(convertVector(stand.up, ground, travel.stars.frame ?? ground), byM)); return; }
+    this.put({ at: scale(unit(at), stand.radiusM + heightM + stand.clearanceM), rows: this.rows() }, ground);
+  }
+
+  get standsM() { return this.stand?.heightM; }
 
   finishLandingLeg() {
     if (this.descending && !this.trip) this.descend();
@@ -253,8 +299,18 @@ export class BareSteer {
     return trip.seconds;
   }
 
+  // source: OURS, a picture holds up to 30 steps of the hands; the eye is set and its star's scene made once for all of them, for a slow picture would else make the next one slower
+  shown() {
+    this.trip?.show();
+    if (!this.flown) return;
+    this.flown = false;
+    this.travel?.stars.update();
+  }
+
   halt() {
+    this.trip?.show();
     this.trip = undefined;
+    this.stand = undefined;
     this.descending = false;
     this.glide = 0;
     if (this.camera.flyVel) this.camera.flyVel = [0, 0, 0];
@@ -270,7 +326,7 @@ export class BareSteer {
     if (!choice.ok) { this.message = choice.error.message; return false; }
     this.still();
     const berth = place.value, ball = id ? travel.sphere(id)! : undefined;
-    this.fly({ at: berth.at, rows: rowsOf(berth.rows) }, ball?.position ?? [0, 0, 0], ball?.radiusM ?? 0, () => { this.about = id; });
+    this.fly({ at: berth.at, rows: rowsOf(berth.rows) }, ball?.position ?? [0, 0, 0], ball?.radiusM ?? 0, () => { this.about = id; }, id || undefined);
     return true;
   }
 
@@ -293,7 +349,7 @@ export class BareSteer {
   private descend() {
     const travel = this.travel!, id = travel.target, sphere = travel.sphere(id), ground = travel.ground(id);
     if (!sphere?.land || !ground) return;
-    const eye = travel.place(ground).at, highM = travel.heightM(id, unit(eye)), altitudeM = len(eye) - sphere.radiusM;
+    const eye = travel.place(ground).at, way = unit(eye), highM = travel.heightM(id, way), altitudeM = len(eye) - sphere.radiusM, levelM = figureRiseM(sphere.land.datum, sphere.radiusM, way);
     if (highM !== undefined && altitudeM - highM <= 3 * EYES) {
       this.descending = false;
       this.walking = true;
@@ -302,10 +358,10 @@ export class BareSteer {
       this.session.markDirty();
       return;
     }
-    if (highM === undefined && altitudeM <= 1.2 * WAIT_HIGH_M) { this.message = 'Waiting for ground'; this.session.markDirty(); return; }
-    const from = this.pose(), up = unit(add(from.at, sphere.position, -1)), radiusM = sphere.radiusM + (highM ?? 0);
+    if (highM === undefined && altitudeM - levelM <= 1.2 * WAIT_HIGH_M) { this.message = 'Waiting for ground'; this.session.markDirty(); return; }
+    const from = this.pose(), up = unit(add(from.at, sphere.position, -1)), radiusM = sphere.radiusM + (highM ?? levelM), level = unit(convertVector(plumbUp(sphere.land.datum, way), ground, travel.stars.frame!));
     const overM = highM === undefined ? WAIT_HIGH_M : EYES;
-    this.fly({ at: add(sphere.position, up, radiusM + overM), rows: horizon(from.rows, up) }, sphere.position, radiusM);
+    this.fly({ at: add(sphere.position, up, radiusM + overM), rows: horizon(from.rows, level) }, sphere.position, radiusM, undefined, id);
   }
 
   toggleFly() {
@@ -380,7 +436,7 @@ export class BareSteer {
     const travel = this.travel!, eye = travel.place().at;
     let best: string | undefined, bestM = Infinity;
     for (const { id } of travel.grounded) {
-      const ball = travel.sphere(id)!, distanceM = len(add(eye, ball.position, -1)) - ball.radiusM;
+      const ball = travel.sphere(id)!, away = add(eye, ball.position, -1), distanceM = len(away) - (travel.surfaceM(id)?.(unit(away)) ?? ball.radiusM);
       if (distanceM < bestM) { best = id; bestM = distanceM; }
     }
     return best;

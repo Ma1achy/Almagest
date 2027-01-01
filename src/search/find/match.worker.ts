@@ -1,3 +1,4 @@
+import { searchCatalogueHere } from '../../universe/catalogue/here';
 import { serveSearch, type ToSearch } from '../service';
 
 interface SearchScope {
@@ -12,6 +13,7 @@ function isSearchScope(scope: unknown): scope is SearchScope {
 const scope: unknown = typeof self === 'undefined' ? undefined : self;
 if (isSearchScope(scope)) {
   const here = scope;
+  searchCatalogueHere();
   const answer = serveSearch(m => {
     const p = m.page;
     here.postMessage(m, p ? [p.positions.buffer, p.values.buffer, p.rgba.buffer] : []);

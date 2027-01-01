@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../../src/core/result';
 import { RESOURCE_SURVEY_LEVEL, surfaceCellIndex, surfaceCells } from '../../../../src/makers/life/biospheres/fields';
 import type { ChangeRecord } from '../../../../src/names/change/record';
 import { runoffByRegion, waterAfterUse, waterSupply, WATER_WITHDRAWAL } from '../../../../src/session/waters/supply';
-import type { Take } from '../../../../src/universe/address/faces';
+import type { PlaceAsked } from '../../../../src/universe/address/faces';
+import { standIns } from '../../names/stand-in';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { YEAR_S } from '../../../../src/universe/time/clock';
 
@@ -32,9 +32,9 @@ it('assigns each parcel of runoff to its source region before routing', () => {
 });
 
 it('keeps dated water use in its region and sums what remains in the world', async () => {
-  const take = (async () => succeeded({ of: async (place: { address: string }) => succeeded({
-    records: place.address === address + '>ground 0/1/1/1' ? [withdrawal] : [],
-  }) })) as Take;
+  const take = standIns({
+    changes: (place: PlaceAsked) => ({ records: place.address === address + '>ground 0/1/1/1' ? [withdrawal] : [] }),
+  });
   const before = await waterSupply({ address, moment: 9n }, 1e6, routing, take);
   const after = await waterSupply({ address, moment: 10n }, 1e6, routing, take);
   if (!before.ok) expect.fail(before.error.kind);

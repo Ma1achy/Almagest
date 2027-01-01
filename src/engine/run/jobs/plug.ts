@@ -18,7 +18,7 @@ export default {
   },
   world: { under: ['ground', 'galaxies'], open: () => import('../../../session/worlds/readiness').then(m => m.readyWorld()) },
   views: [{
-    id: 'work-queue/ready', label: 'Ready, coarse, missing', sentence: 'Mark each ground page and open galaxy by what of it is made.',
+    id: 'ready', label: 'Ready, coarse, missing', sentence: 'Mark each ground page and open galaxy by what of it is made.',
     scale: ['Green, made', 'Amber, a coarser level stands', 'Red, nothing made yet'], flat: true,
   }],
   verbs: [
@@ -33,9 +33,30 @@ export default {
         if (!result.ok) return result;
         const ahead = result.value?.queue?.ahead;
         const { standing } = result.value ?? {};
-        return ahead ? { ok: true, value: { ...ahead, landings: result.value?.landings, ...standing && { standing } } }
+        return ahead ? { ok: true, value: { ...ahead, landings: result.value?.landings, grounds: result.value?.grounds, ...standing && { standing } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
+    },
+    {
+      name: 'arrival', example: 'arrival start', words: '[start|stands]', inputs: 'action?', actions: { start: [0, 0], stands: [0, 0] },
+      help: 'Read when each kind of piece was first asked, begun, done and drawn since the last start, with counts, worker ms, ms waited, ms whose piece was never drawn, and in `again` what was made more than once with the ms thrown away. Use stands to read only what stands in the picture, which costs the picture little. Use start, then go PLACE --arrive, then arrival. Pieces of ground and of things say when they are drawn, others leave seen at 0.',
+      answer: async ask => {
+        const { liveIn, inquired } = await import('../../../session/agent-tools/answer');
+        const live = liveIn(ask);
+        if (!live.ok) return live;
+        const brief = ask.args[0] === 'stands', result = await inquired<Waiting>(live.value, { of: 'late', ...brief && { brief }, ...ask.args[0] === 'start' && { restart: true } });
+        if (!result.ok || brief) return result;
+        const { arrival, standing, grounds, late, longPieces } = result.value ?? {}, [{ existingWork }, { madeAgain }, { workerFaults }] = await Promise.all([import('./index'), import('../../../core/tape/dear'), import('../../../core/workers/spawn')]);
+        const own = existingWork(), dear = [...arrival?.dear ?? [], ...(own?.arrival().dear ?? []).map(work => ({ ...work, by: 'page, ' + work.by }))];
+        if (ask.args[0] === 'start') own?.restartTimeline();
+        return arrival ? { ok: true, value: { ...arrival, dear, again: madeAgain(dear), standing, grounds, late, longPieces, told: [...workerFaults], units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
+          : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
+      },
+    },
+    {
+      name: 'timeline', example: 'timeline start', words: '[start]', inputs: 'action?', actions: { start: [0, 0] },
+      help: 'What arrived when, by kind, as a table and as bars: dots while it waited, lines while it was made. Who waited beside whose work, and the longest chain of pieces to the last one. Use timeline start, then go PLACE --arrive, then timeline.',
+      answer: async ask => (await import('../../../session/inquiry/survey/timeline')).timelineAsked(ask),
     },
     {
       name: 'pops', calculates: true, liveActions: ['landing'], words: '[way|all|planted|fields|visits|landing]', inputs: 'action?',

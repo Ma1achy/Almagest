@@ -5,7 +5,7 @@ import { linearRgb, shownLightInBands } from '../../../core/physics/light/colour
 import { coneOf } from '../../../core/physics/light/filters/cones';
 import { radiance } from '../../../core/physics/light/planck';
 import { rec709Luma } from '../../../core/physics/light/srgb.twin';
-import { inverse, lookMatrix, SUNLIGHT } from '../../../engine/render/camera/graph/looks';
+import { inverse, lookMatrix, SUNLIGHT } from '../../../engine/render/camera/graph/white';
 import { evenCrossing, SEEN } from '../../../makers/built/made/bright';
 
 const sunOf = ({ channels, z }: Bands) => channels.map(channel => channel.reduce((sum, [um, weight]) => sum + weight * radiance(SUNLIGHT, um, z), 0));

@@ -35,7 +35,7 @@ fn star_film(x: vec3f) -> vec3f {
   let y = max(rec709_luma(x), 1e-9);
   var u = log(y / 0.18);
   let z = (u - 1.1) / 0.35;
-  let soft = max(z, 0.0) + log(1.0 + exp(-abs(z)));
+  let soft = softplus(z);
   u = 1.65 * u - (1.65 - 0.72) * 0.35 * soft;
   let d = 1.0 / (1.0 + (0.82 / 0.18) * exp(-clamp(u, -40.0, 40.0)));
   let r = max(vec3f(1.0) + 1.25 * (max(x, vec3f(0.0)) / y - vec3f(1.0)), vec3f(0.0));

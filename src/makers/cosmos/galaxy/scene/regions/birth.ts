@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { random } from '../../physics/gas/clouds';
 
 // source: ESTIMATE, recalled largest young MW clusters (Msun)
@@ -21,11 +22,11 @@ export const CLOUD_N = 100;
 export const CLOUD_EFFICIENCY = 0.05;
 
 export const normal = (seed: number, i: number, lane: number) =>
-  Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, i, lane)))) * Math.cos(2 * Math.PI * random(seed, i, lane + 1));
+  Math.sqrt(-2 * det.log(Math.max(1e-9, random(seed, i, lane)))) * det.cos(2 * Math.PI * random(seed, i, lane + 1));
 
 export function clusterMass(total: number, k: number) {
   const top = Math.min(CLUSTER_MAX, total);
   if (top <= CLUSTER_MIN) return 0;
-  const A = total / Math.log(top / CLUSTER_MIN);
+  const A = total / det.log(top / CLUSTER_MIN);
   return 1 / ((k + 0.5) / A + 1 / top);
 }

@@ -1,0 +1,23 @@
+name: Homes of the designed places
+description: Makes homes.gen.json where the laws it stands under have changed, once for each set of laws
+runs:
+  using: composite
+  steps:
+    - id: now
+      shell: bash
+      run: |
+        laws=$(node tools/build/tables/design-homes.mjs --laws)
+        echo "laws=$laws" >> "$GITHUB_OUTPUT"
+    - id: kept
+      uses: actions/cache/restore@v4
+      with:
+        path: src/session/worlds/design/homes.gen.json
+        key: design-homes-${{ steps.now.outputs.laws }}
+    - shell: bash
+      run: node tools/build/tables/design-homes.mjs
+    - if: steps.kept.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: src/session/worlds/design/homes.gen.json
+        key: design-homes-${{ steps.now.outputs.laws }}

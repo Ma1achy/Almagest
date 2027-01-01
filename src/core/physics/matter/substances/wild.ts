@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import { slab, type Pigment } from '../../light/colour/pigment';
 
 type Three = readonly [number, number, number];
@@ -39,7 +40,7 @@ export function leafMix(p: Pigment): Mixed {
       d = to.reduce((s, t, w) => {
         const g = ends[0]![w]! * (1 - f) + ends[1]![w]! * f,
           o = other[w]! * (1 - f) + next[w]! * f;
-        return s + ((g * (1 - k) + o * k - t) / (t + 0.02)) ** 2;
+        return s + det.whole(((g * (1 - k) + o * k - t) / (t + 0.02)), 2);
       }, 0);
     if (d < best[0]!) best = [d, f];
   }
@@ -57,7 +58,7 @@ export function paintMix(to: Three, petal = false): Mixed {
   for (let n = 0; n < 400; n++) {
     const now = [0, 1, 2].map(c => ends.reduce((s, e, i) => s + w[i]! * e.refl[c]!, 0) - to[c]!);
     ends.forEach((e, i) => {
-      w[i] = w[i]! * Math.exp(-6 * now.reduce((s, d, c) => s + d * e.refl[c]! / (to[c]! + 0.05), 0));
+      w[i] = w[i]! * det.exp(-6 * now.reduce((s, d, c) => s + d * e.refl[c]! / (to[c]! + 0.05), 0));
     });
     const sum = w.reduce((a, b) => a + b, 0);
     w.forEach((x, i) => { w[i] = x / sum; });

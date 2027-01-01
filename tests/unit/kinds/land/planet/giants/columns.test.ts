@@ -2,7 +2,7 @@ import { valueOf } from '../../../../names/value';
 /** The light of giants is that of the old solved columns: points of any place, star and eye, as scene.py `globe_light` of cloud/ringed-giants gives them (tests/giants/old.json, `seen`). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { columnsSoon, flatOf, kindOf, heatOf } from '../../../../../../src/kinds/land/planet/giants/look';
+import { columnsSoon, kindOf, heatOf } from '../../../../../../src/kinds/land/planet/giants/look';
 import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns } from '../../../../../../src/kinds/land/planet/giants/columns';
 import { KINDS } from '../../../../../../src/kinds/land/planet/giants/kinds';
 import { WORLDS } from '../../../../../../src/makers/land/planet-sites/living/record';
@@ -23,6 +23,6 @@ it('with its last steps of colour has X, Y and Z just as views.py gives them, at
   expect(far).toBeLessThan(1e-4);
 });
 it('goes by the warmth of its tops, and its shape by its turning', () => {
-  const p = { ...WORLDS.giant, like: undefined }; expect([58, 100, 125, 300, 1500].map(warmth => kindOf({ ...p, seed: 1, warmth }))).toEqual(['neptune', 'saturn', 'jupiter', 'veiled', 'hot']); expect(flatOf(p, 6.0268e7)).toBeCloseTo(.098, 1); expect(flatOf(WORLDS.giant, 6e7)).toBe(.098);
+  const p = { ...WORLDS.giant, like: undefined }; expect([58, 100, 125, 300, 1500].map(warmth => kindOf({ ...p, seed: 1, warmth }))).toEqual(['neptune', 'saturn', 'jupiter', 'veiled', 'hot']);
   for (const w of [60, 125, 300, 1500]) { const [a, b] = heatOf({ ...p, warmth: w }); expect(a).toBeLessThan(.7 * w); expect(b).toBeGreaterThan(w + 7); }
 });

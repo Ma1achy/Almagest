@@ -106,6 +106,7 @@ export interface ShapeSpec {
   readonly massKg: number;
   readonly spinPeriodS: number;
   readonly momentOfInertiaFactor: number;
+  readonly evenShare?: number;
   readonly companionMassKg: number;
   readonly companionDistanceM: number;
   readonly secondLobeRadiusM: number;

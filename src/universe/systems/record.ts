@@ -102,6 +102,13 @@ export const shortestDay = (mass: number, radius: number) => kepler3(radius, mas
 export const luminosity = (b: Body) => luminosityW(b.radius, b.temperature);
 export const stars = (s: StarSystem) => s.bodies.filter(b => b.kind === 'star');
 export const gravity = (b: Pick<Body, 'mass' | 'radius'>) => G * b.mass / (b.radius * b.radius);
+// source: Lineweaver & Norman 2010, ice pulls itself round from about 200 km of radius, rock from 250 to 300 km
+const ROCK_LIMIT_M = 2.5e5;
+const ICE_LIMIT_M = 2e5;
+export const isSmallBody = (b: Body): boolean =>
+  (b.kind === 'dwarf' || b.kind === 'comet' || b.kind === 'moon')
+  && (b.make === 'rock' ? b.radius <= ROCK_LIMIT_M : (b.make === 'ice' || b.make === 'soot') && b.radius <= ICE_LIMIT_M)
+  && !(b.air > 50);
 export const starsUnder = (s: StarSystem, id: string): Body[] => { const b = bodyOf(s, id); return b ? b.kind === 'star' ? [b] : [] : pairOf(s, id)?.members.flatMap(m => starsUnder(s, m)) ?? []; };
 // source: OURS, rock and ice in belts and in bodies under 1e22 kg, a tenth of our moon, may be taken apart
 const SMALL_BODY_KG = 1e22;

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { failed, succeeded } from '../../../../../src/core/result';
+import { succeeded } from '../../../../../src/core/result';
+import { standIns } from '../../../names/stand-in';
 import { CELLS, STORE } from '../../../../../src/core/math/geometry/cube';
 import type { Page } from '../../../../../src/makers/land/planet-sites/land/pack';
 import { HEAD_WORDS, buildLocalAtlas, buildLocalQuadtreeAtlas, packSphereAtlas } from './bounds';
@@ -26,7 +27,6 @@ import type { FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import type { Lease } from '../../../../../src/engine/render/gpu/lease.gpu';
 import { findIceChaosPose, openPlanetSurfaceView } from './planet-bridge';
 import { cameraFromPose, valleyWorld, worldRecordFromLand } from './worlds';
-import type { Faces, Take } from '../../../../../src/universe/address/faces';
 
 function makeMockDevice(maxBufferSize = 64 * 1024 * 1024) {
   const destroyed: string[] = [];
@@ -80,16 +80,7 @@ function makeMockDevice(maxBufferSize = 64 * 1024 * 1024) {
   return { device, encoder, renderPass, destroyed, writes, dispatches, draws, pipelines };
 }
 
-function mockFaces(overrides: Partial<Record<keyof Faces, unknown>> = {}): Take {
-  return (async <F extends keyof Faces>(name: F) => {
-    if (name in overrides) {
-      const value = overrides[name];
-      if (!value) return failed({ kind: 'not-in-yet', face: String(name), asker: 'ground-test' } as const);
-      return succeeded(value as Faces[F]);
-    }
-    return failed({ kind: 'not-in-yet', face: String(name), asker: 'ground-test' } as const);
-  }) as Take;
-}
+const groundMissing = (face: string) => ({ kind: 'not-in-yet', face, asker: 'ground-test' } as const);
 
 describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () => {
   it('resolves cone, trace, and blit WGSL modules with no remaining #import markers', () => {
@@ -159,7 +150,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
     const spot = { direction: [0, 0, 1] as [number, number, number], cellM: 1 };
     const inputs = { seed: 42, radiusM: 6371000, gravityMS2: 9.81, globalLowM: -500, globalHighM: 4200, maxSteep: 2.5 };
 
-    const missingMinerals = await groundWorldFromFaces(mockFaces(), asked, spot, inputs);
+    const missingMinerals = await groundWorldFromFaces(standIns({}, groundMissing), asked, spot, inputs);
     expect(missingMinerals.ok).toBe(false);
     if (!missingMinerals.ok) expect(missingMinerals.error).toMatchObject({ kind: 'not-in-yet', face: 'minerals' });
 
@@ -181,7 +172,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
       }),
     };
 
-    const missingLight = await groundWorldFromFaces(mockFaces({ minerals: mineralsFace }), asked, spot, inputs);
+    const missingLight = await groundWorldFromFaces(standIns({ minerals: mineralsFace }, groundMissing), asked, spot, inputs);
     expect(missingLight.ok).toBe(false);
     if (!missingLight.ok) expect(missingLight.error).toMatchObject({ kind: 'not-in-yet', face: 'light' });
 
@@ -199,7 +190,6 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
 
     const climateFace = {
       of: async () => succeeded({
-        forcing: { pressurePa: 101325, seaLevelKelvin: 292, airMolarMassKgMol: 0.02897 },
         at: () => succeeded({
           kelvin: 292,
           seaLevelKelvin: 292,
@@ -227,7 +217,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
     };
 
     const built = await groundWorldFromFaces(
-      mockFaces({ minerals: mineralsFace, light: lightFace, climate: climateFace, waters: watersFace }),
+      standIns({ minerals: mineralsFace, light: lightFace, climate: climateFace, waters: watersFace }, groundMissing),
       asked,
       spot,
       inputs,
@@ -245,10 +235,10 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
     let fired = 0;
     let notify: ((moved: readonly string[]) => void) | undefined;
     const changesFace = {
-      of: async () => succeeded({ version: 1, records: [], value: () => undefined, tile: () => undefined }),
+      of: async () => succeeded({ state: 'as made', version: 1, records: [], value: () => undefined, tile: () => undefined }),
       moved: (hear: (moved: readonly string[]) => void) => { notify = hear; return () => { notify = undefined; }; },
     };
-    const sub = await watchGroundChanges(mockFaces({ changes: changesFace }), asked.address, () => { fired++; });
+    const sub = await watchGroundChanges(standIns({ changes: changesFace }, groundMissing), asked.address, () => { fired++; });
     expect(sub.ok).toBe(true);
     notify?.(['2/0/0/0/0>1/0/0/0/1>B2']);
     expect(fired).toBe(0);
@@ -377,7 +367,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
         of: async () => succeeded({
           radiusM: 6371000,
           land: { seed: 42, gravity: 9.81, oldestGyr: 4 },
-          at: () => succeeded({ heightM: 120, normal: [0, 0, 1], rockId: 'granite', looseM: 0.2 }),
+          at: () => succeeded({ reliefM: 120, figureRiseM: 0, normal: [0, 0, 1], rockId: 'granite', looseM: 0.2 }),
         }),
       };
       const mineralsFace = {
@@ -400,7 +390,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
       };
 
       const lease = { device: mock.device, active: true } as unknown as Lease;
-      const picture = await openGroundPicture(lease, mockFaces({ ground: groundFace, minerals: mineralsFace, light: lightFace }), {
+      const picture = await openGroundPicture(lease, standIns({ ground: groundFace, minerals: mineralsFace, light: lightFace }, groundMissing), {
         canvasFormat: 'bgra8unorm',
         depthFormat: 'depth32float',
       });
@@ -426,7 +416,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
       picture.destroy();
       expect(mock.destroyed.length).toBeGreaterThan(0);
 
-      const brokenPicture = await openGroundPicture(lease, mockFaces({ ground: groundFace }), { canvasFormat: 'bgra8unorm' });
+      const brokenPicture = await openGroundPicture(lease, standIns({ ground: groundFace }, groundMissing), { canvasFormat: 'bgra8unorm' });
       const missingFaults: string[] = [];
       const missingFrame = makeFrame(addr);
       missingFrame.reading!.faults = missingFaults;

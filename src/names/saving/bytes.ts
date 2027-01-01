@@ -1,8 +1,7 @@
 import { crc32Msb } from '../../core/math/crc32';
-import { BORN } from '../../universe/systems/stars/remnant';
-import type { GalaxyAt } from '../../universe/address/index';
-import { soundGalaxy } from '../change/address';
-import { isAddress, type StarAt } from '../place/where';
+import { isPlace, type GalaxyAt } from '../../universe/address/index';
+import { isFullStar, soundGalaxy, type ChangeStar } from '../change/address';
+import { isAddress } from '../place/where';
 
 export const MAGIC = [0x41, 0x4c, 0x4d, 0x53] as const;
 const SAVE_CRC_SEED = 0x53617665;
@@ -126,31 +125,43 @@ export function readGalaxy(r: ByteReader): GalaxyAt | undefined {
   return soundGalaxy(g) ? g : undefined;
 }
 
-export function writeStar(w: ByteWriter, s: StarAt) {
-  const deadIdx = s.dead !== undefined ? BORN.indexOf(s.dead) : -1;
-  const flags = (s.light !== undefined ? 1 : 0) | (s.crowd !== undefined ? 2 : 0) | (deadIdx >= 0 ? 4 : 0) | (s.in ? 8 : 0);
+const STAR_IN_ONLY = 16;
+
+export function writeStar(w: ByteWriter, s: ChangeStar) {
+  if (s.in || !isFullStar(s)) {
+    const place = s.in!;
+    w.u8(STAR_IN_ONLY);
+    w.u8(place[0]);
+    w.svarint(place[1]); w.svarint(place[2]); w.svarint(place[3]);
+    w.varint(place[4]);
+    return;
+  }
+  const hasDead = s.dead !== undefined;
+  const flags = (s.light !== undefined ? 1 : 0) | (s.crowd !== undefined ? 2 : 0) | (hasDead ? 4 : 0);
   w.u8(flags);
   w.f64(s.seed);
   w.f64(s.at[0]); w.f64(s.at[1]); w.f64(s.at[2]);
   w.f64(s.age); w.f64(s.metals);
   if (s.light !== undefined) w.f64(s.light);
   if (s.crowd !== undefined) w.u8(s.crowd);
-  if (deadIdx >= 0) w.u8(deadIdx);
-  if (s.in) {
-    w.u8(s.in[0]);
-    w.svarint(s.in[1]); w.svarint(s.in[2]); w.svarint(s.in[3]);
-    w.varint(s.in[4]);
-  }
+  if (hasDead) w.f64(s.dead!);
 }
 
-export function readStar(r: ByteReader): StarAt {
+export function readStar(r: ByteReader): ChangeStar {
   const flags = r.u8();
+  if (flags === STAR_IN_ONLY) {
+    const starIn = [r.u8(), r.svarint(), r.svarint(), r.svarint(), r.varint()] as const;
+    if (!isPlace(starIn)) r.fail();
+    return { in: starIn };
+  }
+  if (flags & ~15) r.fail();
   const seed = r.f64();
   const at: [number, number, number] = [r.f64(), r.f64(), r.f64()];
   const age = r.f64(), metals = r.f64();
   const light = flags & 1 ? r.f64() : undefined;
   const crowd = flags & 2 ? r.u8() : undefined;
-  const dead = flags & 4 ? BORN[r.u8()] : undefined;
+  const dead = flags & 4 ? r.f64() : undefined;
+  if (dead !== undefined && (!Number.isFinite(dead) || dead <= 0)) r.fail();
   const starIn = flags & 8 ? [r.u8(), r.svarint(), r.svarint(), r.svarint(), r.varint()] as const : undefined;
   return {
     seed, at, age, metals,

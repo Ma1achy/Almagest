@@ -3,7 +3,7 @@ import { atPlace } from '../../engine/run/fields/addressed';
 import type { LifeEvolution } from '../../makers/life/biospheres/gives';
 import { PATCH_M } from '../../makers/life/biospheres';
 import { carbonFuelEnergyJ, fuelCause, matureFuelKgC } from '../../makers/life/biospheres/habitat/fuel-survey';
-import { dirAsked } from '../../search/place-asked';
+import { bodyAsked, dirAsked } from '../../search/place-asked';
 import type { Spot } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { VerbAsk, VerbFault } from '../plug/contract';
@@ -20,13 +20,19 @@ function evolutionReading({ toolUsers, complexLifeSince, ...stage }: LifeEvoluti
   };
 }
 
+function worldOf(ask: VerbAsk, named: string | undefined): string | undefined {
+  if (ask.flags.address || named && ask.system?.bodies.some(body => body.id === named && body.kind !== 'star')) return named;
+  const near = bodyAsked(ask);
+  return near.ok ? near.value.body.id : named;
+}
+
 export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {
   const [action, ...rest] = ask.args, named = action === 'why' || action === 'gone' || action === 'remove';
-  const raw = ask.flags.address ?? ask.address ?? '', parsed = placeParts(raw);
-  if (!parsed.ok || !parsed.value.star || !(ask.flags.kind ?? parsed.value.body)) {
+  const raw = ask.flags.address ?? ask.address ?? '', parsed = placeParts(raw), body = parsed.ok ? ask.flags.kind ?? worldOf(ask, parsed.value.body) : undefined;
+  if (!parsed.ok || !parsed.value.star || !body) {
     return failed({ kind: 'usage', say: 'Give a body address with --address' });
   }
-  const { galaxy, star } = parsed.value, body = (ask.flags.kind ?? parsed.value.body)!, address = placeKey({ galaxy, star, body });
+  const { galaxy, star } = parsed.value, address = placeKey({ galaxy, star, body });
   const on = { address, moment: ask.moment };
   if (action === 'crowds' || action === 'ones' || action === 'take') return crowdsAt(ask, address, action, rest);
   const found = await atPlace(ask.take, 'life', on);

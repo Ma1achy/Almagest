@@ -2,7 +2,11 @@ import { attempt } from '../../../../core/result';
 import { noteFault } from '../../../../core/workers/spawn';
 import { type GpuMemory, textureBytes } from './size';
 
+const tracked = new WeakMap<GPUDevice, GpuMemoryTracker>();
+
 export class GpuMemoryTracker implements GpuMemory {
+  static of(device: GPUDevice) { return tracked.get(device); }
+
   liveBytes = 0;
   peakBytes = 0;
   buffers = 0;
@@ -27,6 +31,7 @@ export class GpuMemoryTracker implements GpuMemory {
     const buffers = wrap('createBuffer', create => desc => this.track(create(desc), desc.size, false));
     const textures = wrap('createTexture', create => desc => this.track(create(desc), textureBytes(desc), true));
     this.tracking = buffers && textures;
+    tracked.set(device, this);
   }
 
   resetPeak() {

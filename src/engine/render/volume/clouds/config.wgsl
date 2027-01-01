@@ -83,6 +83,12 @@ fn cl_cdf(x: f32) -> f32 {
   return 1.0 / (1.0 + exp(-1.5976 * x - 0.07056 * x * x * x));
 }
 
+// source: OURS, whether a place of rank 0 to 1 is among the share that is left. The whole keeps its share, and is even as far as its parts are too fine to see
+fn cl_torn(share: f32, rank: f32, unseen: f32) -> f32 {
+  let edge = clamp(min(share, 1.0 - share), 1e-4, 0.07);
+  return mix(cl_sm(-edge, edge, share - 1.0 + rank), share, unseen);
+}
+
 fn cl_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
   return lattice_weather(u32(x), u32(y), u32(z), s);
 }
@@ -146,7 +152,7 @@ fn cl_billow_at(bOff: u32, side: u32, mask: i32, i: vec3i) -> vec4f {
 fn cl_billow(base: u32, p: vec3f) -> vec4f {
   let bOff = cl_flags(base).w;
   let rawSide = cl_u4(base, 6u).w;
-  let side = select(rawSide, 128u, rawSide == 0u);
+  let side = rawSide + 128u * u32(rawSide == 0u);
   let mask = i32(side - 1u);
   let q = p * (f32(side) / 16.0);
   let f = floor(q);

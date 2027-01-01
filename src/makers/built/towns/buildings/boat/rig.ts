@@ -1,4 +1,5 @@
 // source: cloud/buildings 18d744f11 buildings/boat/rig.ts
+import { pow } from '../../../../../core/math/det';
 import { type Hands, type Vector3, add, cross, lerp, mix, noise, scale, smooth, sub, unit } from '../../architecture/buildings/solid.ts';
 export function rope(H: Hands, a: Vector3, b: Vector3, t = 0.014, slack = 0, name = 'rope'): void {
   const n = slack ? 8 : 1; let p = a;
@@ -32,7 +33,7 @@ export function sail(
   const nx = 18, ny = 22, m = H.mat(o.mat), sd = H.seed & 63, pn = o.panels ?? 6, t = o.t ?? 0, w = Math.hypot(...sub(c[1], c[0]));
   const P = (u: number, v: number): Vector3 => {
     const base = lerp(lerp(c[0], c[1], u), lerp(c[3], c[2], u), v), wv = mix(w, Math.hypot(...sub(c[2], c[3])), v);
-    const full = S.draft * wv * 4 * 0.66 * (u ** 0.72) * (1 - u) * 1.55 * Math.sin(Math.PI * mix(0.06, 0.93, v)) ** 0.4;
+    const full = S.draft * wv * 4 * 0.66 * pow(u, 0.72) * (1 - u) * 1.55 * pow(Math.sin(Math.PI * mix(0.06, 0.93, v)), 0.4);
     const tw = S.twist * wv * v * (1 - v * 0.35) * u * u * 0.5;
     const sh = S.shake * 0.10 * wv * u * Math.sin(9 * u - 11 * t + 3 * v + sd) + (0.012 + 0.05 * S.shake) * wv * u * u * Math.sin(5 * v * 3.1 - 8.3 * t + sd);
     const cr = 0.006 * wv * noise(u * 5, v * 9, 1, sd), rch = (o.roach ?? 0) * u * u * Math.sin(Math.PI * v) * 0;

@@ -27,13 +27,17 @@ test('count only storage buffers used by this entry, including indirect reads', 
   expect(pipelineEntries(code, settings)).toEqual([{ compute: 'readRows', buffers: 9 }]);
 });
 
-test('report a refused pipeline and stop waiting for a stuck browser at ten seconds', async () => {
+test('report a refused pipeline and stop waiting for a stuck browser after five minutes, and not before', async () => {
   const failed = await timedBuild({ evaluate: () => Promise.reject(Error('invalid target')) }, {});
   expect(failed).toMatchObject({ kind: 'refused', message: expect.stringContaining('invalid target') });
   vi.useFakeTimers();
   try {
     const slow = timedBuild({ evaluate: () => new Promise(() => {}) }, {});
-    await vi.advanceTimersByTimeAsync(10000);
+    const told = vi.fn();
+    slow.then(told);
+    await vi.advanceTimersByTimeAsync(299_999);
+    expect(told).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(await slow).toMatchObject({ kind: 'slow' });
   } finally { vi.useRealTimers(); }
 });

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { attemptAsync, failed, succeeded, type Result } from '../../../../core/result';
 // source: Galaxy Zoo 2 catalogue (public/votes/gz2.bin)
 
@@ -71,7 +72,7 @@ export function decodeCatalogueBytes(buf: Uint8Array, hdr: CatalogueHeader): Res
     for (;;) {
       if (j >= buf.length || shift >= 64) return failed({ kind: 'identifier', row: k, offset: j, message: `Invalid galaxy number in row ${k}` });
       const byte = buf[j++]!;
-      if (shift < 28) lo += (byte & 127) * 2 ** shift;
+      if (shift < 28) lo += (byte & 127) * det.pow2(shift);
       else big |= BigInt(byte & 127) << BigInt(shift);
       shift += 7;
       if (!(byte & 128)) break;

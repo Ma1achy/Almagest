@@ -1,3 +1,4 @@
+import * as det from '../../../core/math/det';
 import { packNormal } from '../../../core/math/geometry/normal';
 import type { Made } from '../../shared/records/things';
 import type { Mesh, Vector3 } from './kit';
@@ -10,14 +11,14 @@ const bytes = (a: number, b: number, c: number, d: number) =>
 export function corners(m: Mesh, four: (i: number) => readonly [UnitShare, UnitShare, UnitShare, UnitShare]): Uint32Array<ArrayBuffer> {
   const w = new Uint32Array(m.nv * CORNER), f = new Float32Array(w.buffer);
   for (let i = 0; i < m.nv; i++) {
-    const o = i * CORNER, n = [m.q.a[3 * i]!, m.q.a[3 * i + 1]!, m.q.a[3 * i + 2]!] as Vector3, l = Math.hypot(...n);
+    const o = i * CORNER, n = [m.q.a[3 * i]!, m.q.a[3 * i + 1]!, m.q.a[3 * i + 2]!] as Vector3, l = det.hypot(...n);
     f.set(m.p.a.subarray(3 * i, 3 * i + 3), o); w[o + 3] = packNormal(l > 1e-9 ? n : [0, 0, 1]); w[o + 4] = bytes(...four(i)); w[o + 5] = (snorm(m.t.a[3 * i]!) | snorm(m.t.a[3 * i + 1]!) << 16) >>> 0;
   }
   return w;
 }
 export function triangles(m: Mesh): Uint32Array<ArrayBuffer> {
   const out: number[] = [];
-  for (let i = 0; i < m.nt; i++) { const [a, b, c] = [m.f.a[3 * i]!, m.f.a[3 * i + 1]!, m.f.a[3 * i + 2]!], p = m.at(a), q = m.at(b), r = m.at(c), u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; if (Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) > 1e-12) out.push(a, b, c); }
+  for (let i = 0; i < m.nt; i++) { const [a, b, c] = [m.f.a[3 * i]!, m.f.a[3 * i + 1]!, m.f.a[3 * i + 2]!], p = m.at(a), q = m.at(b), r = m.at(c), u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; if (det.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) > 1e-12) out.push(a, b, c); }
   return Uint32Array.from(out);
 }
 

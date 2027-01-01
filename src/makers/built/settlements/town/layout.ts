@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from '../../../../core/math/det';
 import { draw } from '../../../../core/random/chain';
 import type { CivilisationSnapshot, WorldPeopleRecord } from '../people';
 import type { SettlementSite } from '../siting/sites';
@@ -70,13 +71,13 @@ function walkCurvingRoad(
   for (let walkedM = stepM; walkedM <= targetLengthM; walkedM += stepM) {
     const gx = sampleGridField(grid, grid.gradEast, current[0], current[1]);
     const gy = sampleGridField(grid, grid.gradNorth, current[0], current[1]);
-    const uphill = gx * Math.cos(angle) + gy * Math.sin(angle);
+    const uphill = gx * cos(angle) + gy * sin(angle);
     if (Math.abs(uphill) > 0.08) {
-      const cross = gx * -Math.sin(angle) + gy * Math.cos(angle);
+      const cross = gx * -sin(angle) + gy * cos(angle);
       angle += 0.11 * Math.sign(uphill) * (cross >= 0 ? -1 : 1);
     }
     angle += 0.065 * (draw(seed, 'town.road.wander', streamIndex * 97 + Math.round(walkedM)) - 0.5);
-    const next: LocalPoint2 = [current[0] + stepM * Math.cos(angle), current[1] + stepM * Math.sin(angle)];
+    const next: LocalPoint2 = [current[0] + stepM * cos(angle), current[1] + stepM * sin(angle)];
     const cell = gridCellOf(grid, next[0], next[1]);
     if (grid.isSea[cell] || grid.slopeRatio[cell]! > maxSlope) break;
     if (walkedM > 24 && distanceToPolylineM(waterChannel.points, next[0], next[1]).distanceM < waterChannel.widthM * 0.5 + 4) {
@@ -122,8 +123,8 @@ function buildArterialThroughCentre(
   const backward = walkCurvingRoad(site.centre, angleRad + Math.PI, halfLengthM, grid, maxSlope, seed, branchKey * 2 + 1, waterChannel, [], [], undefined, false, stepM);
   const combined: LocalPoint2[] = [...backward.slice().reverse().slice(0, -1), ...forward];
   if (combined.length >= 3) return combined;
-  const cosA = Math.cos(angleRad);
-  const sinA = Math.sin(angleRad);
+  const cosA = cos(angleRad);
+  const sinA = sin(angleRad);
   return [
     [site.centre[0] - cosA * halfLengthM, site.centre[1] - sinA * halfLengthM],
     site.centre,
@@ -142,12 +143,12 @@ function axisFromRoutesOrTerrain(
       const hit = distanceToPolylineM(line, site.centre[0], site.centre[1]);
       if (hit.distanceM > Math.max(120, grid.stepM * 0.75)) continue;
       const sample = sampleAlongPolyline(line, hit.alongM);
-      return Math.atan2(sample.tangent[1], sample.tangent[0]);
+      return atan2(sample.tangent[1], sample.tangent[0]);
     }
   }
   const gx = grid.gradEast[site.cellIndex]!;
   const gy = grid.gradNorth[site.cellIndex]!;
-  if (Math.hypot(gx, gy) > 0.015) return Math.atan2(gx, -gy);
+  if (hypot(gx, gy) > 0.015) return atan2(gx, -gy);
   return draw(site.siteSeed, 'town.axis.angle') * Math.PI;
 }
 
@@ -160,15 +161,15 @@ function pickSacredHeartSite(
   waterChannel: TownWaterChannel,
 ): LocalPoint2 {
   let bestPoint: LocalPoint2 = [
-    site.centre[0] - Math.cos(axisAngleRad) * 26 - -Math.sin(axisAngleRad) * 24,
-    site.centre[1] - Math.sin(axisAngleRad) * 26 - Math.cos(axisAngleRad) * 24,
+    site.centre[0] - cos(axisAngleRad) * 26 - -sin(axisAngleRad) * 24,
+    site.centre[1] - sin(axisAngleRad) * 26 - cos(axisAngleRad) * 24,
   ];
   let bestScore = -Infinity;
   const centreElev = sampleGridField(grid, grid.elevationM, site.centre[0], site.centre[1]);
   for (let step = 0; step < 72; step++) {
     const angle = axisAngleRad + step * 2.399963229728653;
     const radiusM = 24 + 6.5 * Math.sqrt(step);
-    const candidate: LocalPoint2 = [site.centre[0] + Math.cos(angle) * radiusM, site.centre[1] + Math.sin(angle) * radiusM];
+    const candidate: LocalPoint2 = [site.centre[0] + cos(angle) * radiusM, site.centre[1] + sin(angle) * radiusM];
     const cell = gridCellOf(grid, candidate[0], candidate[1]);
     if (grid.isSea[cell] || grid.slopeRatio[cell]! > 0.18) continue;
     if (distanceToPolylineM(mainRoad, candidate[0], candidate[1]).distanceM < 16) continue;
@@ -212,8 +213,8 @@ export function buildTownLayout(
   const waterChannel = buildWaterChannelThroughTown(grid, site, maxGrowthRadiusM);
 
   const axisAngleRad = axisFromRoutesOrTerrain(site, grid, incomingRoutes);
-  const cosA = Math.cos(axisAngleRad);
-  const sinA = Math.sin(axisAngleRad);
+  const cosA = cos(axisAngleRad);
+  const sinA = sin(axisAngleRad);
   const perpEast = -sinA;
   const perpNorth = cosA;
   const maxSlope = 0.26 + 0.2 * base.food.paddy;
@@ -337,7 +338,7 @@ export function buildTownLayout(
       const distCentre = distance2M(sample.point, site.centre);
       if (distCentre < 24 || distCentre > phaseRadiusM * 0.92) continue;
       const side = draw(seed, 'town.branch.side', p * 31 + attempt) < 0.5 ? 1 : -1;
-      const branchAngle = Math.atan2(sample.tangent[0] * side, -sample.tangent[1] * side) +
+      const branchAngle = atan2(sample.tangent[0] * side, -sample.tangent[1] * side) +
         0.28 * (draw(seed, 'town.branch.ang', p * 31 + attempt) - 0.5);
       const targetLenM = 68 + 145 * draw(seed, 'town.branch.len', p * 31 + attempt);
       const pts = walkCurvingRoad(

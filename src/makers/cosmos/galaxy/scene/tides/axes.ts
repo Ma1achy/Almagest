@@ -1,8 +1,9 @@
+import * as det from '../../../../../core/math/det';
 import type { Mat3 } from './map';
 
 // source: Hamilton quaternion [x, y, z, w] to row-major rotation.
 export function quatToMat3(qx: number, qy: number, qz: number, qw: number, out: Mat3): Mat3 {
-  const l = Math.hypot(qx, qy, qz, qw) || 1;
+  const l = det.hypot(qx, qy, qz, qw) || 1;
   const x = qx / l, y = qy / l, z = qz / l, w = qw / l;
   out[0] = 1 - 2 * (y * y + z * z); out[1] = 2 * (x * y - w * z); out[2] = 2 * (x * z + w * y);
   out[3] = 2 * (x * y + w * z); out[4] = 1 - 2 * (x * x + z * z); out[5] = 2 * (y * z - w * x);
@@ -30,6 +31,6 @@ export function mat3ToQuatXyzw(m: Mat3): [number, number, number, number] {
     const s = Math.sqrt(1.0 + m22 - m00 - m11) * 2;
     w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = 0.25 * s;
   }
-  const l = Math.hypot(x, y, z, w) || 1;
+  const l = det.hypot(x, y, z, w) || 1;
   return [x / l, y / l, z / l, w / l];
 }

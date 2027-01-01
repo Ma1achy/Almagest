@@ -21,7 +21,7 @@ interface Motion<Camera> {
   extrapolateCamera(a: Camera, b: Camera, scale: number): Camera;
 }
 
-type ForecastView<Camera> = { camera: Camera; frames: FlightFrames; inS: number; chosen?: boolean };
+type ForecastView<Camera> = { camera: Camera; frames: FlightFrames; inS: number; chosen?: boolean; coarse?: true };
 
 export interface TravelPlan<Camera> {
   readonly route?: readonly ForecastView<Camera>[];
@@ -105,7 +105,7 @@ export class Forecast<Camera extends MovingEye> {
       if (velocity?.some(Boolean) && coarseS > inS) {
         const coarseCamera = { ...(next || camera), flyPos: camera.flyPos };
         flyBy(coarseCamera, velocity.map(v => v * coarseS) as Vec3, flight);
-        views.push({ inS: coarseS, camera: coarseCamera, frames });
+        views.push({ inS: coarseS, camera: coarseCamera, frames, coarse: true });
       }
     }
     return views;

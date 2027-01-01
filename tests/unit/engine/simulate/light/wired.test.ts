@@ -20,9 +20,9 @@ import {
 import { glowWhyRows } from '../../../../../src/makers/shared/light/feeds';
 import { sourcesForPlace } from '../../../../../src/makers/shared/light/sources/place';
 import { builtLight, workedEmission, type BuiltLight } from '../../../../../src/makers/shared/light/sources/works';
-import type { PlaceAsked } from '../../../../../src/universe/address/faces';
 import { galaxySeed, starSeed } from '../../../../../src/universe/address';
-import type { Answer, FaceName, Faces, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 import { stateAt } from '../../../../../src/universe/ages/face';
 import { NONE } from '../../../../../src/universe/common';
@@ -100,73 +100,58 @@ describe('wired light face, weather cloud lamps, MatterEmission and swarm dimmin
     const storm = makeStormSample(moment);
 
     let weatherLampsCalls = 0;
-    const makeTake = (attachWeatherLamps: boolean): Take => (async <F extends FaceName>(face: F): Promise<Answer<Faces[F]>> => {
-      if (face === 'ages') {
-        return succeeded({
+    const makeTake = (attachWeatherLamps: boolean): Take => {
+      const weatherValue: Weather = {
+        windMS: () => succeeded([14, 0, 0]),
+        at: () => succeeded(storm),
+        ...(attachWeatherLamps && {
+          lamps: (where, context) => {
+            weatherLampsCalls += 1;
+            const placed = placedWeatherEmitters({
+              address: worldAddr,
+              seed: context?.seed ?? 1,
+              direction: where?.direction ?? spot.direction,
+              areaM2: (where?.cellM ?? 500) ** 2,
+              radiusM: planet.radius,
+              heightM: where?.heightM ?? 0,
+              sample: storm,
+              o2Share: context?.o2Share ?? 0.21,
+              co2Share: context?.co2Share ?? 0,
+              oval: context?.oval,
+            });
+            return succeeded(placed.map(p => emitterCandidate(p.record, p.positionAt, undefined, p.radiusM)));
+          },
+        }),
+      };
+      return standIns({
+        ages: {
           of: async (asked: PlaceAsked) => {
             const parts = placeParts(asked.address);
             if (!parts.ok) return failed({ kind: 'nothing-there', address: asked.address, what: 'place' });
             const st = stateAt({ spec: SPEC, body: parts.value.body }, asked.moment);
             return st.ok ? st : failed({ kind: 'nothing-there', address: asked.address, what: st.error.kind });
           },
-        } as unknown as Faces[F]);
-      }
-      if (face === 'ground') {
-        return succeeded({
-          of: async () => succeeded({
-            radiusM: planet.radius,
-            at: () => succeeded({ heightM: 120, normal: [1, 0, 0], rockId: 'oceanic-basalt' }),
+        },
+        ground: {
+          radiusM: planet.radius,
+          at: () => succeeded({ reliefM: 120, figureRiseM: 0, normal: [1, 0, 0], rockId: 'oceanic-basalt' }),
+        },
+        crust: {
+          at: () => succeeded({ nearVent: true, heatWm2: 7.5, edge: 'rift' }),
+        },
+        weather: weatherValue,
+        life: {
+          web: () => succeeded({
+            stage: 'forest',
+            place: { landShare: 1, dry: { oxygenShare: 0.21, wetness: 0.55, gravityMS2: 9.8 } },
+            cover: { share: 0.6, heightM: 18 },
+            energyWm2: { producer: 1.2 },
+            species: [],
           }),
-        } as unknown as Faces[F]);
-      }
-      if (face === 'crust') {
-        return succeeded({
-          of: async () => succeeded({
-            at: () => succeeded({ nearVent: true, heatWm2: 7.5, edge: 'rift' }),
-          }),
-        } as unknown as Faces[F]);
-      }
-      if (face === 'weather') {
-        const weatherValue: Weather = {
-          windMS: () => succeeded([14, 0, 0]),
-          at: () => succeeded(storm),
-          ...(attachWeatherLamps && {
-            lamps: (where, context) => {
-              weatherLampsCalls += 1;
-              const placed = placedWeatherEmitters({
-                address: worldAddr,
-                seed: context?.seed ?? 1,
-                direction: where?.direction ?? spot.direction,
-                areaM2: (where?.cellM ?? 500) ** 2,
-                radiusM: planet.radius,
-                heightM: where?.heightM ?? 0,
-                sample: storm,
-                o2Share: context?.o2Share ?? 0.21,
-                co2Share: context?.co2Share ?? 0,
-                oval: context?.oval,
-              });
-              return succeeded(placed.map(p => emitterCandidate(p.record, p.positionAt, undefined, p.radiusM)));
-            },
-          }),
-        };
-        return succeeded({ of: async () => succeeded(weatherValue) } as unknown as Faces[F]);
-      }
-      if (face === 'life') {
-        return succeeded({
-          of: async () => succeeded({
-            web: () => succeeded({
-              stage: 'forest',
-              place: { landShare: 1, dry: { oxygenShare: 0.21, wetness: 0.55, gravityMS2: 9.8 } },
-              cover: { share: 0.6, heightM: 18 },
-              energyWm2: { producer: 1.2 },
-              species: [],
-            }),
-            fuels: async () => succeeded({ livingKgCM2: 5.5, deadKgCM2: 2.0 }),
-          }),
-        } as unknown as Faces[F]);
-      }
-      return failed({ kind: 'not-in-yet', face, asker: 'light' });
-    }) as Take;
+          fuels: async () => succeeded({ livingKgCM2: 5.5, buriedKgCM2: 2.0 }),
+        },
+      }, face => ({ kind: 'not-in-yet', face, asker: 'light' }));
+    };
 
     const faceFallback = datedLight(makeTake(false), { seed: 42, how: NONE });
     const openedFallback = await faceFallback.of({ address: worldAddr, moment });
@@ -337,49 +322,36 @@ describe('wired light face, weather cloud lamps, MatterEmission and swarm dimmin
     const moment = steps(120);
     const nightStorm = makeStormSample(moment);
 
-    const makePeoplesTake = (available: boolean): Take => (async <F extends FaceName>(face: F): Promise<Answer<Faces[F]>> => {
-      if (face === 'ages') {
-        return succeeded({
-          of: async (asked: PlaceAsked) => {
-            const parts = placeParts(asked.address);
-            if (!parts.ok) return failed({ kind: 'nothing-there', address: asked.address, what: 'place' });
-            const st = stateAt({ spec: SPEC, body: parts.value.body }, asked.moment);
-            return st.ok ? st : failed({ kind: 'nothing-there', address: asked.address, what: st.error.kind });
-          },
-        } as unknown as Faces[F]);
-      }
-      if (face === 'ground') {
-        return succeeded({
-          of: async () => succeeded({
-            radiusM: planet.radius,
-            at: () => succeeded({ heightM: 80, normal: [1, 0, 0], rockId: 'continental-granite' }),
-          }),
-        } as unknown as Faces[F]);
-      }
-      if (face === 'weather') {
-        return succeeded({
-          of: async () => succeeded({
-            windMS: () => succeeded([4, 0, 0]),
-            at: () => succeeded({ ...nightStorm, strokes: [] }),
-          }),
-        } as unknown as Faces[F]);
-      }
-      if (face === 'peoples') {
-        return succeeded({
-          of: async () => available
-            ? succeeded({
-                sites: () => succeeded([{
-                  centre: [0, 0],
-                  elevationM: 80,
-                  urbanRadiusM: 1200,
-                  populationCount: 18000,
-                }]),
-              })
-            : failed({ kind: 'part-not-in-yet', what: 'dated tool-using lineages in the life web' }),
-        } as unknown as Faces[F]);
-      }
-      return failed({ kind: 'not-in-yet', face, asker: 'light' });
-    }) as Take;
+    const makePeoplesTake = (available: boolean): Take => standIns({
+      ages: {
+        of: async (asked: PlaceAsked) => {
+          const parts = placeParts(asked.address);
+          if (!parts.ok) return failed({ kind: 'nothing-there', address: asked.address, what: 'place' });
+          const st = stateAt({ spec: SPEC, body: parts.value.body }, asked.moment);
+          return st.ok ? st : failed({ kind: 'nothing-there', address: asked.address, what: st.error.kind });
+        },
+      },
+      ground: {
+        radiusM: planet.radius,
+        at: () => succeeded({ reliefM: 80, figureRiseM: 0, normal: [1, 0, 0], rockId: 'continental-granite' }),
+      },
+      weather: {
+        windMS: () => succeeded([4, 0, 0]),
+        at: () => succeeded({ ...nightStorm, strokes: [] }),
+      },
+      peoples: {
+        of: async () => available
+          ? succeeded({
+              sites: () => succeeded([{
+                centre: [0, 0],
+                elevationM: 80,
+                urbanRadiusM: 1200,
+                populationCount: 18000,
+              }]),
+            })
+          : failed({ kind: 'part-not-in-yet', what: 'dated tool-using lineages in the life web' }),
+      },
+    }, face => ({ kind: 'not-in-yet', face, asker: 'light' }));
 
     const withTowns = datedLight(makePeoplesTake(true), { seed: 42, how: { ...NONE, peoples: 1 } });
     const opened = await withTowns.of({ address: worldAddr, moment });

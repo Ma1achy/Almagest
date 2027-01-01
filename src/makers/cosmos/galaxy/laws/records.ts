@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import { uniform } from '../../../../universe/census/chance';
 import { ageGyr as ageAt } from '../../../../core/physics/cosmology';
@@ -86,7 +87,7 @@ export function recordFromCensusGalaxy(
             massRatio: galaxy.next.ratio,
             gasShare: galaxy.next.gas,
             radiality: 0.5,
-            tiltDeg: 85 * uniform(galaxy.name, 60) ** 1.5,
+            tiltDeg: 85 * det.pow(uniform(galaxy.name, 60), 1.5),
           },
         }
       : {}),
@@ -112,7 +113,7 @@ export function recordFromProceduralParams(
   referenceMoment: Moment = 0n,
 ): GalaxyLawRecord {
   const params = withGenerator(asked, 'measured'), budget = stellarBudget(params);
-  const stellarMass = Math.max(1e7, budget.stellarMass);
+  const stellarMass = Math.max(1, budget.stellarMass);
   const bulgeShare = Math.max(0, Math.min(0.99, params.bulge));
   const phases = params.gasFraction === 0
     ? { mHI: 0, mH2: 0, depletion: 2e9 }
@@ -135,10 +136,10 @@ export function recordFromProceduralParams(
   // source: Moster, Naab & White 2013 MNRAS 428 3121 stellar-to-halo mass scaling near z = 0
   const haloMass = (params.localBubble ?? 0) > 0
     ? 1.0e12
-    : Math.max(stellarMass * 12, 1e12 * (stellarMass / 3.5e10) ** 1.35);
+    : Math.max(stellarMass * 12, 1e12 * det.pow((stellarMass / 3.5e10), 1.35));
   const oh0 = params.gasOH?.[0] ?? 8.78;
   const ohGrad = params.gasOH?.[1] ?? -0.037;
-  const dustMass = 0.007 * (h2Mass + 0.35 * hiMass) * 10 ** (oh0 - 8.69);
+  const dustMass = 0.007 * (h2Mass + 0.35 * hiMass) * det.pow10((oh0 - 8.69));
 
   const causes: GalaxyCausesRecord = {
     stellarMassMsun: stellarMass,

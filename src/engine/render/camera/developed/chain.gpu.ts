@@ -11,7 +11,7 @@ import { planRowDispatches, WORKGROUP_2D } from '../../picture/work-bounds';
 import { cameraViewKey } from '../flight/state';
 import { WHOLE_GALAXY_LOOK } from '../default-look';
 import { cameraIn } from '../flight/view-axes';
-import type { LookId } from '../graph/looks';
+import { lookFor, type LookId } from '../graph/looks';
 import type { Aim, Arrivals } from '../meter/arrivals';
 import { Follow } from '../meter/follow';
 import { StateWatch } from '../meter/watch.gpu';
@@ -67,7 +67,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
     if (!asked) return;
     const within = frame && cameraIn(camera, frames, frame);
     asked.subject = within && subjectOf(within, [], 1);
-    asked.seen = asked.look === WHOLE_GALAXY_LOOK ? undefined : worldSeen(bodies, chosen ? { ...asked.obs, lookChosen: true } : asked.obs, camera, frames);
+    asked.seen = asked.look === WHOLE_GALAXY_LOOK ? undefined : worldSeen(bodies, chosen ? { ...asked.obs, lookChosen: true } : asked.obs, camera, frames, lookFor(asked.obs));
   }
 
   takes({ channels }: GpuRadianceTarget): boolean {
@@ -157,8 +157,8 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
   get state(): GPUBuffer | undefined { return this.sized?.buffers.state; }
   get bytes(): number {
     if (!this.sized) return 0;
-    const { buffers, pyramid: { blur } } = this.sized;
-    return Object.values(buffers).reduce((sum, { size }) => sum + size, (this.sized.before?.size ?? 0) + (this.watch?.bytes ?? 0)) + 3 * blur.width * blur.height * 8 * 4 / 3;
+    const { buffers, pyramid: { blur, sum: spread } } = this.sized;
+    return Object.values(buffers).reduce((sum, { size }) => sum + size, (this.sized.before?.size ?? 0) + (this.watch?.bytes ?? 0)) + [...blur, ...spread].reduce((sum, { width, height }) => sum + 8 * width * height, 0);
   }
 
   private byRows(encoder: GPUCommandEncoder, label: string, pipe: GPUComputePipeline, groups: readonly GPUBindGroup[], rows: Rows, width: number): void {
@@ -179,14 +179,14 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
       gather: buffer('Gather rows', rows.length * ROW_BYTES, UNIFORM), view: buffer('Look view', rows.length * 2 * ROW_BYTES, UNIFORM),
       meter: buffer('Look meter numbers', meterBytes, UNIFORM), look: buffer('Look numbers', lookBytes, UNIFORM),
       flux: buffer('Look light', pixels * FLUX_BYTES, STORAGE), bins: buffer('Look meter bins', 4 * METER_WORDS, STORAGE),
-      state: buffer('Look meter state', 4 * METER_STATE_WORDS, STORAGE | COPY_SRC), screen: buffer('Look screen', 4 * (1 + pixels), STORAGE),
+      state: buffer('Look meter state', 4 * METER_STATE_WORDS, STORAGE | COPY_SRC), screen: buffer('Look screen', 4 * (1 + pixels), STORAGE | COPY_SRC),
     };
     const viewBytes = viewNumbers(width, height, 1).byteLength;
     const pyramid = new Pyramid(device, pipes, { view: buffers.view, flux: buffers.flux, meter: buffers.state, look: buffers.look }, look, width, height);
     const group = (pipe: GPUComputePipeline, held: Readonly<Record<number, GPUBindingResource>>) =>
       device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: Object.entries(held).map(([binding, resource]) => ({ binding: Number(binding), resource })) });
     const tonedOver = (before: GPUBuffer) => rows.map((_, i) => group(pipes.tone, { 0: { buffer: buffers.view, offset: i * 2 * ROW_BYTES, size: viewBytes }, 1: { buffer: buffers.flux }, 2: { buffer: buffers.state }, 3: { buffer: buffers.look },
-      4: pyramid.sum.createView({ mipLevelCount: 1 }), 5: pyramid.blur.createView({ mipLevelCount: 1 }), 6: pyramid.sampler, 7: { buffer: buffers.screen }, 8: { buffer: before }, 9: pyramid.spread.createView({ mipLevelCount: 1 }) }));
+      4: pyramid.sum[0]!.createView(), 5: pyramid.blur[0]!.createView(), 6: pyramid.sampler, 7: { buffer: buffers.screen }, 8: { buffer: before } }));
     return {
       key, rows, buffers, pyramid, tonedOver, toned: tonedOver(buffers.state),
       metered: {

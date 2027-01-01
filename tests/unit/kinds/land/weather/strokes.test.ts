@@ -1,7 +1,7 @@
 import { dirAsked } from '../../../../../src/core/math/geometry/direction';
 import { columnAsked } from '../../../../../src/kinds/land/weather/verb';
-import type { Take } from '../../../../../src/universe/address/faces';
 import { openWeather } from '../../../../../src/session/world-fields/weather/face';
+import { standIns } from '../../../names/stand-in';
 import * as clouds from '../../../../../src/makers/land/weather/sky/clouds';
 import * as lightning from '../../../../../src/makers/land/weather/sky/storms/strokes';
 import { expect, it, vi } from 'vitest';
@@ -35,7 +35,7 @@ it('only resolves individual flashes for a requested lightning sample', async ()
   const diagnose = clouds.diagnoseSky;
   const storm = vi.spyOn(clouds, 'diagnoseSky').mockImplementation((...args) => {
     const sky = diagnose(...args);
-    return { ...sky, storm: { ...sky.storm, flashRatePerKm2H: 8 } };
+    return { ...sky, storm: { ...sky.storm, intensity: 0.75, baseM: 1400, topM: 13000, coreHalfWidthM: 4000, flashRatePerKm2H: 8 } };
   });
   const flashes = vi.spyOn(lightning, 'activeStrokes');
   try {
@@ -51,8 +51,7 @@ it('only resolves individual flashes for a requested lightning sample', async ()
     expect(strokes).toBeDefined();
     expect(lit).toStrictEqual(ordinary);
     const address = '10/35/-9/-16/0>9/0/1/1/69>A1';
-    const take = (async (face: string) => face === 'weather' ? succeeded({ of: async () => succeeded(weather) })
-      : failed({ kind: 'not-in-yet', face, asker: 'weather' })) as Take;
+    const take = standIns({ weather }, face => ({ kind: 'not-in-yet', face, asker: 'weather' }));
     const result = valueOf(await columnAsked({ address, args: [address, ...coords], flags: { distance: '32', height: '10' }, moment, take }));
     expect(flashes).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({ windMS: sustained.wind.velocityMS, lightning: { active: expect.any(Array) } });

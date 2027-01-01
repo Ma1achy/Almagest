@@ -1,4 +1,5 @@
 import { steps, window, type Moment } from '../../../../universe/time/clock';
+import { atOnce } from '../../../cosmos/galaxy/slices';
 import { PHYSICS } from '../constants';
 import { SOL } from '../spread/infection';
 import { course, phase } from '../rules';
@@ -235,14 +236,29 @@ export function evenly(count: number): Vec3[] {
 
 export const PLACES_TRIED = 40000;
 
+export function* matSampleSteps(
+  star: MatStar,
+  form: MatForm,
+  fromIndex = 0,
+  toIndex = PLACES_TRIED,
+  totalPlaces = PLACES_TRIED,
+): Generator<void, Float32Array<ArrayBuffer>> {
+  const points = evenly(totalPlaces).slice(fromIndex, toIndex);
+  const out = new Float32Array(points.length);
+  for (let i = 0; i < points.length; i++) {
+    out[i] = matField(star, form, points[i]!, 0.02);
+    yield;
+  }
+  return out;
+}
+
 export const matSample = (
   star: MatStar,
   form: MatForm,
   fromIndex = 0,
   toIndex = PLACES_TRIED,
   totalPlaces = PLACES_TRIED,
-): Float32Array<ArrayBuffer> =>
-  Float32Array.from(evenly(totalPlaces).slice(fromIndex, toIndex), pt => matField(star, form, pt, 0.02));
+): Float32Array<ArrayBuffer> => atOnce(matSampleSteps(star, form, fromIndex, toIndex, totalPlaces));
 
 export function cutOf(histogramCounts: ArrayLike<number>, targetCover: number, softness: number): number {
   if (targetCover <= 0) return 9e9;

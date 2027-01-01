@@ -4,17 +4,18 @@ import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
-import { AU, massOf, SUN_KG, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
+import { isSmallBody, AU, massOf, SUN_KG, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../../../src/core/physics/orbits/period';
 import { boltzmannJK } from '../../../../../src/core/physics/constants';
 import { carbonMonoxideIce, sublimation } from '../../../../../src/core/physics/matter/sublimation';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
-import { outward, placed, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { placed, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WIDE, type CometState } from '../../../../../src/makers/cosmos/small-bodies/comet';
 import { cometNow, cometStateOf } from '../../../../../src/makers/cosmos/small-bodies/comet-now';
 import { formOf, waysRound } from '../../../../../src/makers/cosmos/small-bodies/form';
 import { movingBody, roundHost } from '../../../../../src/makers/cosmos/small-bodies/moving';
-import { beltMember, beltNear, beltSummary, isSmallBody, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../../../src/makers/cosmos/small-bodies/population';
+import { beltMember, beltNear, beltSummary, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../../../src/makers/cosmos/small-bodies/population';
 import { STUFF } from '../../../../../src/makers/cosmos/small-bodies/substance';
 import { fieldAnswer } from '../../../../../src/search/fields';
 import { FieldSource } from '../../../../../src/search/field/site';
@@ -175,6 +176,22 @@ describe('belts and rings', () => {
       expect(nearBelt.lookedAt).toBeLessThan(summary.count / 100);
       expect(nearRing.lookedAt).toBeLessThan(nearRing.count / 100);
     }
+  });
+
+  it('passes over what spans too little, and gives the largest first while rails are still to be drawn', () => {
+    const eye = value(beltMember(withBelt, belt, 300)), at = roundHost(withBelt, belt.about, 0n)(eye.orbit, 0).posM, all = beltNear(withBelt, belt, at, 0n, 40), leastRad = all.members[20]!.angularRad;
+    expect(beltNear(withBelt, belt, at, 0n, { most: 40, leastRad }).members).toEqual(all.members.filter(({ angularRad }) => angularRad >= leastRad));
+    // source: OURS, a frame near a belt may look closely at a few hundred orbits; the rest are passed over by two numbers each
+    for (const turn of [0, .1, .37, .71]) {
+      const inBelt: Vector3 = [Math.cos(6.28 * turn), Math.sin(6.28 * turn), 0].map(x => x * (belt.inner + belt.outer) / 2) as Vector3, near = beltNear(withBelt, belt, inBelt, 0n, { most: 16, leastRad: .3 / 900 });
+      expect(near.railsTried + near.lookedAt).toBeLessThan(300);
+    }
+    const thinner = { ...belt, thick: belt.thick * 1.01 }, search = { most: 40, leastRad, newRails: 1000 };
+    let found = beltNear(withBelt, thinner, at, 0n, search), calls = 1;
+    expect(found.partial).toBe(true);
+    for (; found.partial && calls < 1000; calls++) found = beltNear(withBelt, thinner, at, 0n, search);
+    expect(found.partial).toBeUndefined();
+    expect(found).toEqual(beltNear(withBelt, thinner, at, 0n, { most: 40, leastRad }));
   });
 
   it('agrees with an exhaustive ring search across a partially filled size band', () => {

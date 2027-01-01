@@ -38,7 +38,7 @@ export function sunRows(s: Sphere, now: SunNow, t: Moment, row: number, view: (v
     size: { mm: w.mm, gran: w.gran, rms: w.granRms, life: w.granLife }, heat: { super: w.super, t0: now.t0, tu: w.tu, tp: w.tp }, peak: { b: w.bpeak, net: w.qnet, t: hours(t, w.granLife), seed: (s.star!.seed >>> 0) % 4096 },
     count: { poles: now.poles.length, layer: lowAirRadii(s), pad1: 0, pad2: 0 }, relief: { high: RELIEF_MM / w.mm, r: red[0] / most, g: red[1] / most, b: red[2] / most }, light }, out);
   now.poles.forEach((p, i) => out.set([...p.at, p.q], SunRows.float('pole') + 4 * i));
-  const flares = sunFlares(s, t), sent = (K: number, c: number) => bands.channels[c]!.reduce((n, [um, k]) => n + k * leaves(K, um, bands.z), 0), warm = each(c => sent(9500, c) / Math.max(sent(s.temperatureK, c), 1e-300));
+  const flares = sunFlares(s, now, t), sent = (K: number, c: number) => bands.channels[c]!.reduce((n, [um, k]) => n + k * leaves(K, um, bands.z), 0), warm = each(c => sent(9500, c) / Math.max(sent(s.temperatureK, c), 1e-300));
   flares.forEach((f, i) => FlareRows.writeSome({ at: { ...xyz(f.at), size: f.size }, along: { ...xyz(f.along), share: f.share } }, out, SunRows.at.flare + FlareRows.rows * i)); SunRows.writeSome({ hot: { r: warm[0], g: warm[1], b: warm[2], flares: flares.length } }, out);
   const share = each(c => lineShare(bands, c)), any = Math.max(...share);
   if (any > 0) {

@@ -92,6 +92,14 @@ describe('each rule catches what is planted against it', () => {
     ['exact', 'src/makers/land/planet-sites/living/a.ts', 'const a = (x: number) => Math.tanh(x);'],
     ['exact', 'src/makers/land/terrain/craters-law.ts', 'const a = (x: number) => Math.log10(x);'],
     ['exact', 'src/makers/cosmos/small-bodies/a.ts', 'const a = (x: number) => Math.cbrt(x);'],
+    ['exact', 'src/makers/cosmos/galaxy/sim/merger/a.ts', 'const a = (x: number) => Math.acosh(x);'],
+    ['exact', 'src/makers/cosmos/galaxy/sim/group.ts', "const a = Math['atanh'];"],
+    ['exact', 'src/makers/cosmos/galaxy/physics/a.ts', 'const { pow: a } = Math;'],
+    ['exact', 'src/core/physics/light/dust/grain.ts', 'const a = (x: number) => Math.log(x);'],
+    ['exact', 'src/core/physics/light/gas/recombination.ts', 'const a = (x: number) => 10 ** x;'],
+    ['exact', 'src/makers/life/flora/growth/a.ts', 'const a = (x: number) => Math.sin(x);'],
+    ['exact', 'src/makers/life/flora/herbs/a.ts', 'const a = (x: number) => x ** 0.5;'],
+    ['exact', 'src/engine/simulate/life/tree/a.ts', 'const a = (x: number) => Math.exp(x);'],
     ['exact', 'src/kinds/land/planet/land/page/a.ts', 'const a = (x: number, y: number) => Math.hypot(x, y);'],
     ['clock', 'src/engine/c.ts', 'const now = Date.now();'],
     ['clock', 'src/engine/d.ts', 'const now = new Date();'],
@@ -121,7 +129,14 @@ describe('each rule catches what is planted against it', () => {
     ['dev', 'src/engine/r.ts', "export * from './q.dev';"],
     ['frame', 'src/universe/a.ts', "const f = childFrame(root, { id: 'scene', kind: 'galaxy', unitPc: 1 });"],
     ['stage', 'src/session/bare/a.ts', "import type { Stage } from '../universe';"],
+    ['thread-count', 'src/engine/threads-read.ts', 'const cores = navigator.hardwareConcurrency;'],
   ])('%s in %s', (rule, file, text) => { expect(rules({ ...there, 'src/engine/q.dev.ts': 'export const dev = 1;', [file]: text })).toEqual([rule]); });
+
+  it('finds two volumes on one hook number, and lets each have its own', () => {
+    const jet = "export const jet = { id: 'jet', hookId: 6 };", ring = (n: number) => `export const RING_HOOK = ${n}; export const ring = { hookId: RING_HOOK };`;
+    expect(rules({ 'src/kinds/cosmos/jet/part.ts': jet, 'src/kinds/built/ring/part.ts': ring(6) })).toEqual(['hook-twice']);
+    expect(rules({ 'src/kinds/cosmos/jet/part.ts': jet, 'src/kinds/built/ring/part.ts': ring(9) })).toEqual([]);
+  });
 
   it('allows named lens stamps and the word plate', () => {
     expect(rules({

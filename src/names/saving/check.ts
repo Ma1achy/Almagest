@@ -4,9 +4,21 @@ import { ensureParamDefaults } from '../../engine/render/camera/defaults';
 import { fieldRefusal, isAddedBodyId } from '../../universe/systems/edit';
 import { isAddedId } from '../change/address';
 import { registeredField, soundChange, type ChangeRecord } from '../change/record';
+import type { SaveView } from './write';
 
 export const MOST_JSON = 16e6, MOST_CHANGES = 200_000, MOST_TILES = 4096, MOST_POINTS = 2e6;
 export interface Refused { what: string; why: string }
+
+const triple = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+export function soundView(v: unknown): v is SaveView {
+  const x = v as Partial<SaveView> | null, c = x?.camera;
+  return !!x && typeof x === 'object' && !!x.scene && typeof x.scene === 'object' && !!c && triple(c.offset) && Array.isArray(c.turn) && c.turn.length === 4 && c.turn.every(Number.isFinite)
+    && Number.isFinite(c.fov) && c.fov > 0 && c.fov < 180 && (c.mode === 'orbit' || c.mode === 'fly')
+    && (c.walking === undefined || typeof c.walking === 'boolean')
+    && (c.about === undefined || typeof c.about === 'string' && c.about.length <= 32)
+    && (c.walkMs === undefined || typeof c.walkMs === 'number' && Number.isFinite(c.walkMs) && c.walkMs > 0 && c.walkMs <= 1000)
+    && (c.instrument === undefined || typeof c.instrument === 'string' && c.instrument.length > 0 && c.instrument.length < 64);
+}
 
 let galaxyFields: Map<string, string> | undefined;
 function fields() {

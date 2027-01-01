@@ -46,8 +46,9 @@ it('captures a release page without loading an agent entry point', async () => {
   await run({ name: 'view', args: ['light-picture/exact'], flags: {} });
   expect((await run({ name: 'look', args: [], flags: {} })).value.view).toBe('light-picture/exact');
   await run({ name: 'go', args: ['storm-day'], flags: { within: '25' } });
-  expect(route).toEqual({ address: '10/273/448/247/0>11/0/1/0/43>A2', withinS: 25, arrive: false,
-    flags: { at: '43200', lens: '42.68', height: '400', aim: '190,16', spot: '-2.9463,27.6171' } });
+  expect(route).toEqual({ address: '10/273/448/247/0>11/-1/11/-3/4>A1', withinS: 25, arrive: false,
+    flags: { at: '43200', lens: '42.68', height: '400', aim: '58,16', spot: '-36.2229,-109.2451' },
+    shot: { name: 'storm-day', seed: 1, settings: {} } });
   expect(view).toBe('light-picture/exact');
   expect((await run({ name: 'look', args: ['ridge-fog'], flags: { within: '30', view: 'light-picture/plain' } })).value.view)
     .toBe('light-picture/plain');

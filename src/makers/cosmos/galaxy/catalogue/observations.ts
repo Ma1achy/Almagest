@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { broken } from '../../../../core/result';
 import { lightFor } from '../physics/galaxy-model';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
@@ -63,9 +64,9 @@ export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: numb
 
 export function skyOffsetArcsec(g: MeasuredGalaxy, raDeg: number, decDeg: number): [number, number] {
   const d0 = g.decDeg * DEG, d = decDeg * DEG, da = (raDeg - g.raDeg) * DEG;
-  const cosc = Math.sin(d0) * Math.sin(d) + Math.cos(d0) * Math.cos(d) * Math.cos(da);
-  const east = Math.cos(d) * Math.sin(da) / cosc;
-  const north = (Math.cos(d0) * Math.sin(d) - Math.sin(d0) * Math.cos(d) * Math.cos(da)) / cosc;
+  const cosc = det.sin(d0) * det.sin(d) + det.cos(d0) * det.cos(d) * det.cos(da);
+  const east = det.cos(d) * det.sin(da) / cosc;
+  const north = (det.cos(d0) * det.sin(d) - det.sin(d0) * det.cos(d) * det.cos(da)) / cosc;
   return [east / ARCSEC, north / ARCSEC];
 }
 
@@ -83,11 +84,11 @@ export function barInPlaneDeg(g: MeasuredGalaxy): number {
   const { winding } = discOrientation(g);
   const xPa = winding > 0 ? g.recedingPaDeg : g.recedingPaDeg + 180;
   const yPa = g.nearSidePaDeg;
-  const e = (pa: number, s: number) => [Math.sin(pa * DEG) * s, Math.cos(pa * DEG) * s];
-  const ex = e(xPa, 1), ey = e(yPa, Math.cos(g.inclinationDeg * DEG));
-  const target = [Math.sin(g.bar.skyPaDeg * DEG), Math.cos(g.bar.skyPaDeg * DEG)];
+  const e = (pa: number, s: number) => [det.sin(pa * DEG) * s, det.cos(pa * DEG) * s];
+  const ex = e(xPa, 1), ey = e(yPa, det.cos(g.inclinationDeg * DEG));
+  const target = [det.sin(g.bar.skyPaDeg * DEG), det.cos(g.bar.skyPaDeg * DEG)];
   const cross = (a: number[], b: number[]) => a[0]! * b[1]! - a[1]! * b[0]!;
-  const t = Math.atan2(-cross(ex, target), cross(ey, target));
+  const t = det.atan2(-cross(ex, target), cross(ey, target));
   const deg = t / DEG;
   return ((deg + 90) % 180 + 180) % 180 - 90;
 }

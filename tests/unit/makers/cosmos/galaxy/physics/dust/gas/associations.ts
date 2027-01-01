@@ -6,7 +6,7 @@ import { featherPaths } from '../../../../../../../../src/makers/cosmos/galaxy/p
 import { randF32 } from '../../../../../../../../src/core/random/rng';
 import { birthplace, sceneDust } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import { emitStarClustersSubsystem, type ObRootDonor } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/star-clusters';
-import { molecularBirthSite } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/structure/births';
+import { birthSite } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/structure/births';
 import { molecularSite } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { columnArea } from '../../../../../../../../src/makers/cosmos/galaxy/physics/dust-budget';
 import {
@@ -45,7 +45,7 @@ export function checkAssociations() {
       column[cell(rKpc, phi)]! += rKpc * gas.sigma('H2', rKpc, phi);
     }
     for (let i = 0; i < draws; i++) {
-      const { r, phi } = molecularBirthSite(gas, i, params.seed);
+      const { r, phi } = birthSite(gas, i, params.seed);
       births[cell(r, phi)]!++;
     }
     const total = column.reduce((sum, value) => sum + value, 0);
@@ -71,7 +71,7 @@ export function checkAssociations() {
     for (const donor of records) {
       if (!anchors.some(anchor => anchor.x === donor.positionHr[0] && anchor.y === donor.positionHr[1])) continue;
       const { candidateIndex, generation = 0 } = donor.id;
-      const { r, phi } = molecularBirthSite(gas, candidateIndex, params.seed);
+      const { r, phi } = birthSite(gas, candidateIndex, params.seed);
       const born = birthplace(gas, dust, candidateIndex, generation, r, phi);
       for (const [axis, position] of donor.positionHr.entries()) {
         expect(position - donor.movedHr[axis]!).toBeCloseTo(born[axis]!, 6);

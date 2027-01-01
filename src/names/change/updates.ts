@@ -1,16 +1,17 @@
 import { commonIn, setCommon, type Common, type Settings } from '../../universe/common';
 import {
-  addedId, addressKey, addressScope, bodyAddrKey, cloneAddress, groundTileKey, type ChangeAddress, type ChangeScope, type GroundTileId,
+  addedId, addressKey, addressScope, bodyAddrKey, cloneAddress, groundTileKey,
+  type ChangeAddress, type ChangeScope, type ChangeStar, type GroundTileId,
 } from './address';
-import { changeTargetKey, cloneChange, isTile, registeredField, sameValue, type ChangeItem, type ChangeRecord, type ChangeValue, type UnplacedChange } from './record';
-import { ChangeIndex, cloneItem, slotOf, tileSlot, type StarKeyed } from './index';
+import { changeTargetKey, cloneChange, compactChange, isTile, registeredField, sameValue, type ChangeItem, type ChangeRecord, type ChangeValue, type UnplacedChange } from './record';
+import { ChangeIndex, cloneItem, compactItem, slotOf, tileSlot, type StarKeyed } from './index';
 import { ChangeNotices } from './notice';
 import type { ChangeLog, LogEntry, KeyedChange, Snapshot, Step } from './log';
-import { cloneGroundTile, isZeroTile, type GroundTileDiff } from '../place/ground-tile';
+import { cloneGroundTile, compactGroundTile, isZeroTile, type GroundTileDiff } from '../place/ground-tile';
+import { mix } from '../../core/random/mix';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { WORLD } from '../place/description/text';
 import type { GalaxyAt } from '../../universe/address/index';
-import type { StarAt } from '../place/where';
 import { holds, placeKey, placeParts } from '../../universe/address/place-key';
 
 export { cloneChange, soundChange } from './record';
@@ -70,6 +71,14 @@ export class UniverseChanges {
   setRecipe(recipe: Settings): void { setCommon(this.recipeSettings, commonIn(recipe)); }
   get universe(): string { return universeKey(this.seed, this.recipeSettings); }
   get version(): number { return this.revision; }
+  private named?: { readonly version: number; readonly state: string };
+  get state(): string {
+    if (this.named?.version === this.revision) return this.named.state;
+    const text = JSON.stringify([this.own, this.over].map(index => [...index.all].sort(([a], [b]) => a < b ? -1 : 1)));
+    const letters = Array.from(text, letter => letter.codePointAt(0)!), state = this.own.size + this.over.size ? [1, 2].map(from => letters.reduce((h, letter) => mix(h, letter), from)).join('/') : 'as made';
+    this.named = { version: this.revision, state };
+    return state;
+  }
   get canUndo(): boolean { return this.undoSteps.length > 0; }
   get canRedo(): boolean { return this.redoSteps.length > 0; }
   get undoId(): string | undefined { return this.undoSteps.at(-1)?.id; }
@@ -169,7 +178,7 @@ export class UniverseChanges {
     for (const k of this.over.cell(galaxy, star, body, ground) ?? []) keys.add(k);
     return keys.size ? [...keys].map(k => this.item(k) as ChangeRecord) : undefined;
   }
-  changedStars(galaxy: GalaxyAt): StarAt[] { return [...this.over.starsIn(galaxy, this.own.starsIn(galaxy)).values()]; }
+  changedStars(galaxy: GalaxyAt): ChangeStar[] { return [...this.over.starsIn(galaxy, this.own.starsIn(galaxy)).values()]; }
   changedBodies(galaxy: GalaxyAt, star: StarKeyed): string[] {
     return [...new Set(this.starItems(galaxy, star).flatMap(x => x.address.body && !(!isTile(x) && x.address.thing) ? [x.address.body] : []))];
   }
@@ -331,7 +340,7 @@ export class UniverseChanges {
 
   private fold(items: ReadonlyMap<string, ChangeItem>): { changes: ChangeRecord[]; tiles: GroundTileDiff[] } {
     const changes: ChangeRecord[] = [], tiles: GroundTileDiff[] = [];
-    for (const [, x] of [...items].sort(([a], [b]) => a < b ? -1 : 1)) if (isTile(x)) tiles.push(cloneGroundTile(x)); else changes.push(cloneChange(x));
+    for (const [, x] of [...items].sort(([a], [b]) => a < b ? -1 : 1)) if (isTile(x)) tiles.push(compactGroundTile(x)); else changes.push(compactChange(x));
     return { changes, tiles };
   }
   entries(): { key: string; scope: ChangeScope; record?: ChangeRecord; tile?: GroundTileDiff }[] {
@@ -342,7 +351,19 @@ export class UniverseChanges {
   load(changes: readonly ChangeRecord[], tiles: readonly GroundTileDiff[] = []): void {
     this.hydrate({ v: 1, world: this.world, items: [...changes, ...tiles.filter(t => !isZeroTile(t.deltas))], undo: [], redo: [] }, []);
   }
-  snapshot(): Snapshot { return { v: 1, world: this.world, items: [...this.own.all.values()], undo: this.undoSteps.slice(), redo: this.redoSteps.slice() }; }
+  snapshot(): Snapshot {
+    const compactStep = (s: Step): Step => ({
+      id: s.id,
+      ops: s.ops.map(o => ({ key: o.key, ...(o.before ? { before: compactItem(o.before) } : {}), ...(o.after ? { after: compactItem(o.after) } : {}) })),
+    });
+    return {
+      v: 1,
+      world: this.world,
+      items: [...this.own.all.values()].map(compactItem),
+      undo: this.undoSteps.map(compactStep),
+      redo: this.redoSteps.map(compactStep),
+    };
+  }
   hydrate(snapshot: Snapshot | undefined, entries: readonly LogEntry[]): void {
     this.notices.batch(() => {
       this.own.clear(); this.unplacedMap.clear(); this.undoSteps = []; this.redoSteps = []; this.dragged = null;

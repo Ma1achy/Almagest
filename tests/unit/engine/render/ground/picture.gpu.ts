@@ -252,7 +252,7 @@ export class GroundPictureHost implements Host<FlatFrame> {
       const sampleSphere = (dir: readonly [number, number, number], texelWidthM: number): LocalSample => {
         const ans = ground.value.at({ direction: [dir[0], dir[1], dir[2]], cellM: Math.max(texelWidthM, 1) });
         if (!ans.ok) return { heightM: 0 };
-        return { heightM: ans.value.heightM };
+        return { heightM: ans.value.reliefM };
       };
       const atlas = buildProceduralSphereAtlas(radiusM, sampleSphere, 0);
       const spot = { direction: [0, 0, 1] as Vec3, cellM: Math.max(radiusM / 256, 1) };

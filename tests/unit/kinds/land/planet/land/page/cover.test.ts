@@ -1,25 +1,43 @@
 import { expect, it } from 'vitest';
+import { CELLS } from '../../../../../../../src/core/math/geometry/cube';
+import { sheetAtM } from '../../../../../../../src/engine/render/ground/relief';
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
 import { samplePatch } from '../../../../../../../src/kinds/land/planet/land/ground/patch';
 import { world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
 import { FlatGround, SIDE, type Patch } from '../../../../../../../src/session/things/ground';
-import { bounds, reach, rough, key, picture, parentOf, through, over, settled, some, breathe, whollyCovered, PLACES } from '../ground/under';
+import { bounds, reach, rough, key, picture, parentOf, twiceAndNever, over, settled, some, breathe, whollyCovered, PLACES, type Drawn } from '../ground/under';
 
-it('keeps every coarser patch under the finer ones, on rough land, all six faces, with patches missing', async () => {
+// source: session/things/ground.ts FlatGround.drawnUnder; commit 8cfac6e3f agrees every non-giant page into a relief sheet
+const sheetHeight = (R: number, { name: { level, i, j }, points }: Drawn, relief: Float32Array, u: number, v: number) => {
+  const n = 2 ** level, sheet = { relief, middleM: 0 };
+  return Math.hypot(...points[0]!) - R - sheetAtM(sheet, 0, 0) + sheetAtM(sheet, ((u + 1) / 2 * n - i) * CELLS, ((v + 1) / 2 * n - j) * CELLS);
+};
+
+it('draws every place once, by the finest patch that stands there, on rough land, all six faces, with patches missing', async () => {
   const R = 1e5;
   const faces = new Set<number>();
   let apart = 0, joints = 0, partly = 0;
   for (const [n, place] of PLACES.entries()) for (const share of [0, .15, .5]) {
     const { ground, drawn } = settled(rough(R), R, over(place, 300, R), some(share));
-    const seen = through(drawn);
-    expect(seen.most, `place ${n}, ${share} missing`).toBeLessThan(1e-6);
+    const seen = twiceAndNever(drawn);
+    expect([seen.twice, seen.never], `place ${n}, ${share} missing`).toEqual([[], []]);
     apart = Math.max(apart, seen.apart);
     for (const page of drawn.values()) {
       const { name } = page, { face, level, i, j } = name, [u, v] = bounds(name);
       if (whollyCovered(drawn, name) || ![0, 1, 2, 3].some(q => drawn.has(key({ ...name, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) })))) continue;
       partly++;
-      expect(reach(page, u, v) - R, 'a page that still shows stands where its ground is').toBeCloseTo(rough(R)(face, level, u, v), 5);
+      // source: heights of agreed pages are kept in single precision, 0.06 mm apart at 1 km
+      const half = 1 / 2 ** level;
+      expect(reach(page, u + half, v + half) - R, 'the middle of a page that still shows stands on its own ground').toBeCloseTo(rough(R)(face, level, u + half, v + half), 3);
+      const corner = Array.from({ length: level + 1 }, (_, l) => rough(R)(face, l, u, v)), at = reach(page, u, v) - R;
+      const byLaw = at > Math.min(...corner) - 1e-3 && at < Math.max(...corner) + 1e-3;
+      const onWider = [...drawn.values()].some(wide => {
+        const [a, b] = bounds(wide.name), side = 2 / 2 ** wide.name.level;
+        return !!wide.relief && wide.name.face === face && wide.name.level < level && !whollyCovered(drawn, wide.name)
+          && u >= a && u <= a + side && v >= b && v <= b + side && Math.abs(sheetHeight(R, wide, wide.relief, u, v) - at) < 1e-3;
+      });
+      expect(byLaw || onWider, `the corner of ${key(name)}, ${at} m, stands on ground of its own or on that of a wider page that still shows there`).toBe(true);
     }
     for (const { name } of drawn.values()) {
       faces.add(name.face);
@@ -38,7 +56,7 @@ it('keeps every coarser patch under the finer ones, on rough land, all six faces
   expect(partly).toBeGreaterThan(20);
 });
 
-it('keeps the coarser under the finer on the land of a world', async () => {
+it('draws every place of a world once, by the finest patch there', async () => {
   const R = 1.7e6;
   for (const [seed, place] of [[3, PLACES[0]!], [11, PLACES[3]!]] as const) {
     const w = world({ seed, gravity: 1.6, oldestGyr: 4 }, R), made = new Map<string, Patch>();
@@ -49,9 +67,9 @@ it('keeps the coarser under the finer on the land of a world', async () => {
     const view = over(place, 2000, R);
     let drawn = picture(ground, view);
     for (let i = 0, before = -1; i < 40 && drawn.size !== before; i++) { before = drawn.size; picture(ground, view); drawn = picture(ground, view); await breathe(); }
-    const seen = through(drawn);
+    const seen = twiceAndNever(drawn);
     expect(seen.apart).toBeGreaterThan(4);
-    expect(seen.most).toBeLessThan(1e-6);
+    expect([seen.twice, seen.never]).toEqual([[], []]);
     ground.close();
   }
 });

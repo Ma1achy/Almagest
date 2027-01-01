@@ -17,9 +17,9 @@ vi.mock('../../../../src/session/web/reach', async original => ({ ...await origi
 vi.mock('../../../../src/kinds/shared/registry/world', async original => {
   const { cellMiddle } = await import('../../../../src/engine/run/things/place');
   const { template, greyBall } = await import('../../../../src/kinds/shared/template/world');
-  const post = { ...template, id: 'post', wanted: () => ({}), fields: { reads: ['land.height'] }, place: { layers: [{ cellM: 100, reachM: 250 }],
+  const post = { ...template, id: 'post', wanted: () => ({}), fields: { reads: ['land.relief'] }, place: { layers: [{ cellM: 100, reachM: 250 }],
     *items(ctx: PlaceContext, cell: Cell) {
-      const { id, radiusM } = ctx.body!, dir = cellMiddle(cell, radiusM).dir, r = radiusM + ctx.fields.at('land.height', { body: id, dir, radiusM });
+      const { id, radiusM } = ctx.body!, dir = cellMiddle(cell, radiusM).dir, r = radiusM + ctx.fields.at('land.relief', { body: id, dir, radiusM });
       yield { n: 0, place: { frame: cell.frame, offset: dir.map(x => x * r), turn: [0, 0, 0, 1] }, data: greyBall(1.5) };
     } } };
   return { ...await original<typeof import('../../../../src/kinds/shared/registry/world')>(), WORLD_KINDS: [post] };
@@ -44,6 +44,8 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   selectView(session, 'bare');
   const { BareSteer } = await import('../../../../src/app/flight/steer');
   const steer = new BareSteer(session);
+  // source: on a busy Mac the code of a visit took 64 and 90 s to come through the test's own compiler, longer than a click may wait
+  await import('../../../../src/session/flight/travel');
   const DT = 1 / 120;
   const hands = (move: Partial<Move>, seconds: number) => { for (let i = 0; i < seconds / DT; i++) steer.step({ ...STILL, ...move }, DT); session.markDirty(); };
   async function whileTurning<T>(work: Promise<T>): Promise<T> {
@@ -57,7 +59,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   const touched = new Hands(Profile.read(null).profile, () => steer.mode);
   let nowMs = 1000;
   const report = (...events: (Omit<Event, 'at'> & Record<string, unknown>)[]) => { for (const event of events) touched.say({ ...event, at: nowMs } as Event); };
-  const play = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) touched.frame(nowMs += 1000 / 60, said => steer.take(said, DT)); };
+  const play = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { touched.frame(nowMs += 1000 / 60, said => steer.take(said, DT)); steer.shown(); } };
   play(.1);
 
   expect(page.tiles).toBeGreaterThan(20);
@@ -99,11 +101,15 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   expect(steer.flying).toBe(true);
   hands({}, 17);
   expect(steer.flying).toBe(false);
+  for (const until = performance.now() + 120000; !trip.land && performance.now() < until;) await page.turn();
   expect(steer.land()).toBe(true);
   hands({}, 17);
   const solid = () => trip.flightFrames().solid!.find(s => s.frame.id.endsWith('/' + trip.target))!;
   const eye = () => trip.place(solid().ground).at;
   const up = () => { const at = eye(), length = Math.hypot(...at); return at.map(x => x / length) as Vec3; };
+  // source: since 991b9c697 the land of a body is made on a hand when it is asked for, and the body stands without it until then
+  for (const until = performance.now() + 60000; !trip.land && performance.now() < until;) await page.turn();
+  expect(trip.land, 'the land of the world landed on').toBeDefined();
   for (const face of new Set([faceOf(up()).face, 0, 1, 2, 3, 4, 5])) {
     const land = trip.land!, radiusM = solid().radius;
     trip.learn({ pages: [{ land, radiusM, name: { face, level: 0, i: 0, j: 0, ball: 0 }, page: makePage(landWorld(land, radiusM), face, 0, 0, 0) }] });

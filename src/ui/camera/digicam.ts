@@ -39,6 +39,7 @@ export class Digicam {
   readonly layout = new Layout(typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform));
   family: Family = 'plain';
   readonly console: Console;
+  consoleTyped?: (text: string) => void;
   hold: Hold = BARE;
   sure = '';
   menu: MenuPage | null = null;
@@ -170,7 +171,7 @@ export class Digicam {
     this.touch();
   }
   typed(text: string) {
-    if (this.console.open) { this.console.input = text.slice(0, 240); this.touch(); return; }
+    if (this.console.open) { this.console.input = text.slice(0, 240); this.consoleTyped?.(this.console.input); this.touch(); return; }
     if (this.typing) { this.typing.text = text.slice(0, 40); this.touch(); }
   }
   enter() {

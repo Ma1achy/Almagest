@@ -1,3 +1,4 @@
+import * as det from '../../../../../../../core/math/det';
 import { magnitude, scale, sub } from '../../../../../../../core/math/vec';
 import type { Vec3 } from '../../../../../../../core/physics/frames/coordinates';
 import { broken, failed, succeeded, unhandled } from '../../../../../../../core/result';
@@ -93,7 +94,7 @@ export function neighbours(cells: readonly StarCell[], clusters: readonly StarCl
   }
   function descend(layer: readonly StarCell[]) {
     const order = layer.map(cell => {
-      const distance = Math.hypot(...sub(cell.atPc, middlePc).map(x => Math.max(0, Math.abs(x) - cell.edgePc / 2)));
+      const distance = det.hypot(...sub(cell.atPc, middlePc).map(x => Math.max(0, Math.abs(x) - cell.edgePc / 2)));
       return { cell, distance };
     }).sort((a, b) => a.distance - b.distance);
     for (const { cell, distance } of order) {

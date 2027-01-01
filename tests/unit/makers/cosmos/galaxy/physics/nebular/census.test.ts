@@ -1,4 +1,5 @@
 // source: cloud/nebula-census-2, census law and reference counts.
+import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { absorbedRate } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { drawCensus, eachHeavyStar, galaxyCensus, Q_LIMIT, type Census } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/census';
@@ -67,7 +68,8 @@ describe('the census of a small spiral', () => {
   beforeAll(() => { c = drawCensus(ctx, gas, activity); });
   it('is the same every time, and another seed gives another galaxy', () => {
     const again = drawCensus(ctx, gas, activity);
-    expect(again).toEqual(c);
+    const digest = (census: Census) => createHash('sha256').update(JSON.stringify(census)).digest('hex');
+    expect(digest(again)).toBe(digest(c));
   });
   it('forms exactly the galaxy\'s stars and keeps its light', () => {
     expect(c.complexes.reduce((a, x) => a + x.msun, 0) / (c.sfr * 1e6 * L.CYCLE)).toBeCloseTo(1, 1);

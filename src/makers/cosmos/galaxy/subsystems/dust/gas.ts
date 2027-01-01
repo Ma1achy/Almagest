@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { params as p } from '../../physics/data/params';
 import { columnArea, cloudOpticalDepth } from '../../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../../physics/gas/clouds';
@@ -42,12 +43,12 @@ function sweep(shells: Shells, ctx: GalaxyStructureContext, x: number, y: number
   if (gate && i % 10 < p.sweptPerTen) for (const b of shells) {
     const dx = x - b.x, dy = y - b.y, bound = b.radius * b.aspect * p.rimBound;
     if (Math.abs(dx) > bound || Math.abs(dy) > bound) continue;
-    const c = Math.cos(b.angleRad), s = Math.sin(b.angleRad);
+    const c = det.cos(b.angleRad), s = det.sin(b.angleRad);
     const a = (dx * c + dy * s) / b.aspect, v = dy * c - dx * s;
-    const theta = Math.atan2(v, a);
-    const radius = b.radius * (1 + b.harmA2 * Math.cos(2 * theta + b.harmP2) +
-      b.harmA3 * Math.cos(3 * theta + b.harmP3));
-    const q = Math.hypot(a, v) / radius;
+    const theta = det.atan2(v, a);
+    const radius = b.radius * (1 + b.harmA2 * det.cos(2 * theta + b.harmP2) +
+      b.harmA3 * det.cos(3 * theta + b.harmP3));
+    const q = det.hypot(a, v) / radius;
     if (q < 1) {
       const scale = 1 + gate * (1 - smoothstep01(.75, 1, q)) *
         ((p.rimStart + p.rimWidth * u) / Math.max(p.rimFloor, q) - 1);
@@ -59,11 +60,11 @@ function sweep(shells: Shells, ctx: GalaxyStructureContext, x: number, y: number
 }
 
 export function shearShape(a0: number, angle: number, gamma: number) {
-  const c = Math.cos(angle), s = Math.sin(angle);
+  const c = det.cos(angle), s = det.sin(angle);
   const xx0 = a0 * a0 * c * c + s * s, yy = a0 * a0 * s * s + c * c, xy0 = (a0 * a0 - 1) * c * s;
   const xx = xx0 + 2 * gamma * xy0 + gamma * gamma * yy, xy = xy0 + gamma * yy;
-  const mean = (xx + yy) / 2, root = Math.hypot((xx - yy) / 2, xy);
-  return { aspect: Math.sqrt((mean + root) / Math.max(mean - root, 1e-12)), angle: .5 * Math.atan2(2 * xy, xx - yy) };
+  const mean = (xx + yy) / 2, root = det.hypot((xx - yy) / 2, xy);
+  return { aspect: Math.sqrt((mean + root) / Math.max(mean - root, 1e-12)), angle: .5 * det.atan2(2 * xy, xx - yy) };
 }
 
 function eigen(a: number[][]) {
@@ -98,19 +99,19 @@ function eigen(a: number[][]) {
 function carve(b: Bubble, centre: [number, number, number], axes: [number, number, number],
   q: [number, number, number, number]) {
   const d = [centre[0] - b.centre[0], centre[1] - b.centre[1], centre[2] - b.centre[2]];
-  let distance = Math.hypot(d[0]!, d[1]!, d[2]!);
+  let distance = det.hypot(d[0]!, d[1]!, d[2]!);
   if (distance < 1e-9) { d[0] = 1; distance = 1e-9; }
   const u = d.map(x => x / distance);
   const height = u[2]! > 0 ? b.north : b.south;
-  const wall = 1 / Math.hypot(Math.hypot(u[0]!, u[1]!) / b.radius, u[2]! / height);
+  const wall = 1 / det.hypot(det.hypot(u[0]!, u[1]!) / b.radius, u[2]! / height);
   const reach = Math.max(...axes) * 2;
   if (distance > wall + reach) return { centre, axes, orientation: q };
   const [x, y, z, w] = q;
   const m = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]];
-  const cov = [0, 1, 2].map(i => [0, 1, 2].map(j => m[i]![0]! * m[j]![0]! * axes[0] ** 2 +
-    m[i]![1]! * m[j]![1]! * axes[1] ** 2 + m[i]![2]! * m[j]![2]! * axes[2] ** 2));
+  const cov = [0, 1, 2].map(i => [0, 1, 2].map(j => m[i]![0]! * m[j]![0]! * det.whole(axes[0], 2) +
+    m[i]![1]! * m[j]![1]! * det.whole(axes[1], 2) + m[i]![2]! * m[j]![2]! * det.whole(axes[2], 2)));
   const cu = cov.map(row => row[0]! * u[0]! + row[1]! * u[1]! + row[2]! * u[2]!);
   const along = cu[0]! * u[0]! + cu[1]! * u[1]! + cu[2]! * u[2]!;
   const thin = Math.max(Math.sqrt(along) * Math.min(1, Math.max(0, distance - wall) / (2 * Math.sqrt(along))),
@@ -152,7 +153,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const next = quantile(v.next, q);
     const rank = j - 1 + fraction;
     const chill = cold ? Math.min(1, p.sigmaCold / dispersionHI(r / t.profiles.r25)) : 1;
-    const height = phase === 'ep' ? -1000 * t.epHeight * Math.log(Math.max(1e-12, 1 - q))
+    const height = phase === 'ep' ? -1000 * t.epHeight * det.log(Math.max(1e-12, 1 - q))
       : (rank + v.blend * (next.index - 1 + next.fraction - rank)) * v.step * chill;
     const rms = phase === 'ep' ? Math.SQRT2 * 1000 * t.epHeight : chill * v.rms;
     const inner = 1 - smoothstep01(.7, 3, r);
@@ -167,7 +168,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     let sz = Math.max(MIN_VOLUME_SIGMA, vertical / pc);
     if (sheet) {
       const mixingPc = (58 + 45 * inner) * (1 - .48 * aligned);
-      width = Math.hypot(width, mixingPc, inner * Math.sqrt(dust / 4));
+      width = det.hypot(width, mixingPc, inner * Math.sqrt(dust / 4));
     }
     const loose = 1.28 + 1.18 * random(seed, i, 12);
     const sheared = shearShape(loose, Math.PI * (random(seed, i, 9) - .5),
@@ -182,15 +183,15 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     let sy = Math.max(MIN_VOLUME_SIGMA, sz / p.aspect, Math.min(width / stretch / pc, p.aspect * sz));
     const major = sheet ? aspect * sy : Math.max(sy, width * stretch / pc);
     let sx = Math.min(major, p.aspect * Math.min(sy, sz));
-    let x = r * Math.cos(phi) / field.kpcPerUnit, y = r * Math.sin(phi) / field.kpcPerUnit;
+    let x = r * det.cos(phi) / field.kpcPerUnit, y = r * det.sin(phi) / field.kpcPerUnit;
     if (phase === 'HI' || phase === 'H2') [x, y] = sweep(nearby(x, y), ctx, x, y, i, random(seed, i, 3));
     const wave = sheet ? .77 * (1 - .78 * inner) : lifted ? 0 : .34;
-    const displacement = wave ? Math.sin((3.2 * x + 2.4 * y) * t.kpcPerUnit + seed)
-      + Math.sin((1.4 * x - 5.1 * y) * t.kpcPerUnit - seed) : 0;
+    const displacement = wave ? det.sin((3.2 * x + 2.4 * y) * t.kpcPerUnit + seed)
+      + det.sin((1.4 * x - 5.1 * y) * t.kpcPerUnit - seed) : 0;
     const offset = sign * height * Math.sqrt(1 - wave * wave) + wave * rms * displacement;
-    let z = evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x)) +
-      offset * Math.sqrt(Math.max(0, 1 - (sz * pc / rms) ** 2)) / pc;
-    const arm = -ctx.winding * Math.atan(ctx.tanPitch);
+    let z = evalYoungMidplaneZ(ctx, det.hypot(x, y), det.atan2(y, x)) +
+      offset * Math.sqrt(Math.max(0, 1 - det.whole((sz * pc / rms), 2))) / pc;
+    const arm = -ctx.winding * det.atan(ctx.tanPitch);
     let tangent = phi + (lifted ? arm : arm + (1 - aligned) * (-sheared.angle - arm));
     let slope = 0;
     if (sheet) {
@@ -207,13 +208,13 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     const front = phase === 'cloud' ? shells.get(i) : undefined;
     if (front && front.z !== undefined) {
       const dx = x - front.x, dy = y - front.y;
-      const distance = Math.hypot(dx, dy, 6 / pc);
-      const push = Math.hypot(1, front.radius / distance) - 1;
+      const distance = det.hypot(dx, dy, 6 / pc);
+      const push = det.hypot(1, front.radius / distance) - 1;
       x += dx * push;
       y += dy * push;
       const swept = smoothstep01(0, 1, front.radius / distance);
       if (swept > 0) {
-        const turnTo = Math.atan2(dy, dx) - tangent;
+        const turnTo = det.atan2(dy, dx) - tangent;
         tangent += swept * (turnTo - Math.PI * Math.round(turnTo / Math.PI));
         slope *= 1 - swept;
         const thin = Math.min(sy, sz);
@@ -221,7 +222,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
         sz = Math.min(sz, Math.max(sy, sz * (1 - swept)));
       }
     }
-    let orientation = quatFromTangentAndNormal(-Math.sin(tangent), Math.cos(tangent), slope);
+    let orientation = quatFromTangentAndNormal(-det.sin(tangent), det.cos(tangent), slope);
     // source: Zucker+2022 (Local Bubble)
     if (bubble && phase !== 'ep') {
       const carved = carve(bubble, [x, y, z], [sx, sy, sz], orientation);
@@ -248,13 +249,13 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   for (const [i, c] of clouds.entries()) {
     c.mass *= scale;
     c.radius *= Math.sqrt(scale);
-    c.sigmaV *= scale ** .25;
+    c.sigmaV *= det.pow(scale, .25);
     const dg = radialPair(t, c.r).dg;
     const shell = (shells.get(i)?.radius ?? 0) * pc;
     const drift = 1000 * dispersionH2(c.r / t.profiles.r25, t.profiles) * p.lifetime / MYR_PER_KPC_PER_KMS;
-    const size = p.cloudWidth * c.radius * 2 ** (2 * random(seed, i, 13) - 1);
-    const dispersed = (1 - c.ridge) * drift * (.12 + .78 * random(seed, i, 14) ** .4);
-    const width = Math.hypot(size, shell / Math.sqrt(6), dispersed);
+    const size = p.cloudWidth * c.radius * det.pow2((2 * random(seed, i, 13) - 1));
+    const dispersed = (1 - c.ridge) * drift * (.12 + .78 * det.pow(random(seed, i, 14), .4));
+    const width = det.hypot(size, shell / Math.sqrt(6), dispersed);
     add(i, 'cloud', c.index, c.r, c.phi, c.mass, c.mass * dg * (1 - t.ep), width, c.ridge, c.bend);
   }
   const cloudDust = mDust;
@@ -282,8 +283,8 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     for (let j = 0; j < n; j++) {
       const i = start + j;
       const { index, fraction } = quantile(cdf, (j + random(seed, i, 0)) * total / n);
-      const a = t.rings[index]!, area = Math.PI * (a.hi ** 2 - a.lo ** 2) * 1e6;
-      const r = Math.sqrt(a.lo ** 2 + fraction * area / (Math.PI * 1e6));
+      const a = t.rings[index]!, area = Math.PI * (det.whole(a.hi, 2) - det.whole(a.lo, 2)) * 1e6;
+      const r = Math.sqrt(det.whole(a.lo, 2) + fraction * area / (Math.PI * 1e6));
       const row = radialPair(t, r);
       const angle = azimuth(row, phase === 'HI', (shift + j * goldenStep) % 1);
       const cold = phase === 'HI' && i % 2 === 0;

@@ -4,7 +4,7 @@ import type { Made } from '../../../../makers/shared/records/things';
 import { CORNER } from '../../../../makers/life/fauna/plans/words';
 import { facesOf } from '../../solid/geometry/bodies';
 import { reduceDense } from '../../surface/level/dense';
-import { appearance, bounds, identical, measure } from '../../surface/measure';
+import { appearanceAcross, bounds, identical, measure } from '../../surface/measure';
 import { triangleTarget } from '../../surface/reduce';
 
 // source: skinWords packs the material in the high byte of the first corner of each triangle.
@@ -30,7 +30,7 @@ export function skinLevel(full: Made, pieces: number, radiusPx: number): Made {
   if (!faces.length) return { ...full, error: identical };
   const other = conserveCover(near, reduced, CORNER, cellM, SIDE);
   conserveTone(mesh, near, reduced, other, CORNER, CORNER - 1, SIDE);
-  const error = measure(near, other, undefined, appearance(near, other, SIDE));
+  const error = measure(near, other, undefined, appearanceAcross(near, other, SIDE));
   const start = full.words[2]!, triangles = start + reduced.words.length, materials = triangles + reduced.index.length;
   const palette = full.words.subarray(full.words[4]!);
   const words = new Uint32Array(materials + palette.length);

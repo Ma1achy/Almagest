@@ -1,3 +1,4 @@
+import * as det from '../../core/math/det';
 import { regionMembers } from '../../makers/cosmos/galaxy/scene/regions/region-members';
 import { inSpace } from '../../core/random/chain';
 import { clusterGas } from '../../makers/cosmos/galaxy/physics/cluster-gas';
@@ -17,5 +18,5 @@ export function starElements(galaxy: number, ctx: GalaxyStructureContext | null,
   }
   // source: camera-starfield, three cluster hubs in a cell, trial % hubCount, companions share the primary's trial
   const cluster = inSpace(galaxy, 'place', level, x, y, z, level ? rank % companionRank % 3 : rank);
-  return clusterGas(ctx.gas.tables.profiles, Math.hypot(at[0], at[1]) * ctx.units.kpcPerUnit, ageGyr, cluster)?.elements;
+  return clusterGas(ctx.gas.tables.profiles, det.hypot(at[0], at[1]) * ctx.units.kpcPerUnit, ageGyr, cluster)?.elements;
 }

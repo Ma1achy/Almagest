@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { rigidPlace } from './placement';
 import { unpackHalf2 } from '../../../../core/memory/f16';
 import { Word, metaComponent } from '../../../../generated/abi.gen';
@@ -96,7 +97,7 @@ export class TidalMap extends TidalSheet implements DeformationMap {
     }
     out.relax = rho;
     out.stretch = stretch;
-    const dr = Math.hypot(P[0] - c[0], P[1] - c[1], P[2] - c[2]);
+    const dr = det.hypot(P[0] - c[0], P[1] - c[1], P[2] - c[2]);
     const tidal = smooth01(UNBOUND_STRETCH[0], UNBOUND_STRETCH[1], stretch) *
       smooth01(0.8 * this.m.jacobiR, 1.2 * this.m.jacobiR, dr);
     out.tidal = tidal * (1 - rho);

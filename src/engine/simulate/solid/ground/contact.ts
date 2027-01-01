@@ -10,8 +10,9 @@ const inGround = (metres: number, s: Solid) => metres * (PC_PER_KM / 1000) / s.g
 function height(s: Solid, offset: Vec3): number {
   const distance = Math.hypot(...offset), high = distance - s.radius;
   const range = s.top !== undefined ? Math.max(s.top, RELIEF_RANGE * s.radius) : RELIEF_RANGE * s.radius;
-  return s.height && high < range && distance > 0
-    ? high - s.height(offset.map(x => x / distance) as Vec3) : high;
+  if (!(distance > 0) || !s.height && !s.levelM) return high;
+  const way = offset.map(x => x / distance) as Vec3;
+  return high - (s.height && high < range ? s.height(way) : s.levelM?.(way) ?? 0);
 }
 
 export const above = (s: Solid, p: FramePosition) => height(s, convert(p, s.ground).offset);
@@ -62,7 +63,7 @@ function unevenCrossing(s: Solid, start: Vec3, step: Vec3, least: number) {
 
 function crossing(s: Solid, start: Vec3, step: Vec3, least: number) {
   if (height(s, start) <= least) return { offset: start, fraction: 0 };
-  if (s.top !== undefined && s.height) return unevenCrossing(s, start, step, least);
+  if (s.top !== undefined && (s.height || s.levelM)) return unevenCrossing(s, start, step, least);
   const path = chord(start, step);
   if (!path || path.along > path.length || height(s, path.closest) >= least) return;
   let inside = 0, outside = path.along;

@@ -1,8 +1,7 @@
 import type { Tally } from '../../../engine/run/things/kind';
 import { PLANT } from '../../../makers/life/flora/herbs/records';
-import { WANTS } from '../../../makers/life/flora/places/place';
 import { canopyOf } from '../../../makers/life/flora/sites/wood/canopy';
-import { type Ground, stands, thrown } from '../../../makers/life/flora/sites/grown';
+import { type Ground, WANTS, stands, thrown } from '../../../makers/life/flora/sites/grown';
 
 const LOOKS = 4;
 export function* herbTally(ground: Ground, [x0, y0, x1, y1]: readonly [number, number, number, number], band: number, amount: number): Generator<undefined, Tally | null> {

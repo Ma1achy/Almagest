@@ -1,12 +1,13 @@
+import * as det from '../../../../../core/math/det';
 import type { SpurVariation, GalaxyStructureContext } from '../disc-pattern';
 import { evalSpiralKinematics } from './kinematics';
 import { armEnvelope, spiralArmAngleAtR } from './arms';
 
 export function spurCurve(ctx: GalaxyStructureContext, sp: SpurVariation) {
   const kin0 = sp.kinematics ?? evalSpiralKinematics(ctx, sp.r0);
-  const dirSgn = Math.tanh(8 * kin0.deltaOmega / kin0.omega);
+  const dirSgn = det.tanh(8 * kin0.deltaOmega / kin0.omega);
   const qShear = ctx.potential
-    ? 2 - 0.5 * (kin0.kappa / kin0.omega) ** 2
+    ? 2 - 0.5 * det.whole((kin0.kappa / kin0.omega), 2)
     : (sp.r0 * sp.r0) / (sp.r0 * sp.r0 + ctx.rCoreRot * ctx.rCoreRot);
   const scaleL = sp.length / Math.max(sp.r0, 0.18);
   const invTanArm = 1.0 / Math.max(ctx.tanPitch, 0.12);
@@ -20,7 +21,7 @@ function spurPolar(ctx: GalaxyStructureContext, sp: SpurVariation, curve: Return
   const r = Math.max(0.12, sp.r0 + dirSgn * s * sp.length);
   const phiBase = (sp.launch ?? spiralArmAngleAtR(ctx, sp.armIdx, sp.r0)) + curve.dust + extraPhaseRad;
 
-  const meander = (0.022 * Math.sin(4.4 * s + sp.meanderPhase) * s) / Math.max(r, 0.25);
+  const meander = ctx.hand * (0.022 * det.sin(4.4 * s + sp.meanderPhase) * s) / Math.max(r, 0.25);
   const phi =
     phiBase +
     ctx.winding * dirSgn * scaleL * (s * invTanLaunch + 0.26 * sp.shearFactor * qShear * s * s * invTanArm) +
@@ -44,17 +45,17 @@ export function evalSpurPoint(
   const drDs = dirSgn * sp.length;
   const dphiDs =
     ctx.winding * dirSgn * scaleL * (invTanLaunch + 0.52 * sp.shearFactor * qShear * s * invTanArm) +
-    (0.022 * (4.4 * Math.cos(4.4 * s + sp.meanderPhase) * s + Math.sin(4.4 * s + sp.meanderPhase))) /
+    ctx.hand * (0.022 * (4.4 * det.cos(4.4 * s + sp.meanderPhase) * s + det.sin(4.4 * s + sp.meanderPhase))) /
       Math.max(r, 0.25);
-  const tx = drDs * Math.cos(phi) - r * dphiDs * Math.sin(phi);
-  const ty = drDs * Math.sin(phi) + r * dphiDs * Math.cos(phi);
-  const tangentAngle = Math.atan2(ty, tx);
-  return { r, phi, x: r * Math.cos(phi), y: r * Math.sin(phi), tangentAngle };
+  const tx = drDs * det.cos(phi) - r * dphiDs * det.sin(phi);
+  const ty = drDs * det.sin(phi) + r * dphiDs * det.cos(phi);
+  const tangentAngle = det.atan2(ty, tx);
+  return { r, phi, x: r * det.cos(phi), y: r * det.sin(phi), tangentAngle };
 }
 
 function spurWeight(delta: number, width: number, amplitude: number) {
   const d = (delta % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-  return amplitude * Math.exp(-.5 * (d / (width * .52)) ** 2);
+  return amplitude * det.exp(-.5 * det.whole((d / (width * .52)), 2));
 }
 
 export function spurResponse(ctx: GalaxyStructureContext, r: number, phi: number, phaseOffsetRad: number,
@@ -66,7 +67,7 @@ export function spurResponse(ctx: GalaxyStructureContext, r: number, phi: number
     if (r <= sp.r0 || dr >= sp.length) continue;
     const u = Math.min(Math.max((r - sp.r0) / Math.max(sp.length, 0.1), 0.0), 1.0);
     const pt = spurPolar(ctx, sp, sp.curve ?? spurCurve(ctx, sp), u, phaseOffsetRad);
-    const env = sp.amp * Math.sin(u * Math.PI);
+    const env = sp.amp * det.sin(u * Math.PI);
     if (cache) {
       cache.push({ phi: pt.phi, env });
       continue;

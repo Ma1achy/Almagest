@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { ledger } from '../../../../core/memory/ledger';
 import { byName, childOf } from '../../../../core/random/chain';
@@ -5,7 +6,8 @@ import { failed, succeeded, type Result } from '../../../../core/result';
 import { HA_PER_PHOTON, blastRadius } from '../../../../core/physics/dynamics/blast';
 import { YEAR_S, seconds, steps, type Moment } from '../../../../universe/time/clock';
 import { nebularTemperature } from '../physics/gas/light/nebula';
-import { censusSteps, drawCensus, type Census, type Complex } from '../physics/nebular/census';
+import { absorbedRate } from '../physics/gas/light/ionisation';
+import { censusSteps, drawCensus, type Census, type Complex, type Region, type Share } from '../physics/nebular/census';
 import { CLOUD_ALL, CLOUD_WAIT, CYCLE, cloudDensity, windBubble } from '../physics/nebular/chain';
 import { PN_FLOATS, planetaryNebulae } from '../physics/planetary/population';
 import { atOnce } from '../slices';
@@ -35,6 +37,26 @@ function slotsOf(laws: GalaxyLaws) {
   return slots;
 }
 export function keepRegions(laws: GalaxyLaws, moment: Moment, regions: Regions): void { slotsOf(laws).set(moment + '/regions', regions); }
+export interface RegionShare extends Pick<Regions, 'complexes' | 'regions'> { readonly photons: readonly (readonly [slot: number, perS: number])[]; readonly ratePerS: number }
+export function* regionShareSteps({ structure, record, meeting }: GalaxyLaws, moment: Moment, share: Share): Generator<void, Result<RegionShare | null, GalaxyLawsError>> {
+  if (meeting) return failed(MEETING);
+  const { gas } = structure;
+  if (!gas) return succeeded(null);
+  const drawn = yield* censusSteps(grown({ structure, record }, moment), gas, ACTIVITY, share), { complexes, regions } = regionsAlone(drawn);
+  return succeeded({ complexes, regions, ratePerS: absorbedRate(gas, ACTIVITY),
+    photons: drawn.complexes.flatMap(({ slot }, i): [number, number][] => drawn.qOf[i] ? [[slot, drawn.qOf[i]!]] : []) });
+}
+export function joinRegions(shares: readonly RegionShare[]): Regions {
+  const complexes = shares.flatMap(share => share.complexes), regions: Region[] = [];
+  let before = 0;
+  for (const share of shares) {
+    for (const region of share.regions) regions.push({ ...region, complex: region.complex + before });
+    before += share.complexes.length;
+  }
+  regions.sort((a, b) => b.held - a.held || complexes[a.complex]!.slot - complexes[b.complex]!.slot);
+  const perS = shares.flatMap(share => share.photons).sort(([a], [b]) => a - b).reduce((sum, [, q]) => sum + q, 0);
+  return regionsAlone({ complexes, regions, scale: perS > 0 ? shares[0]!.ratePerS / perS : 0 });
+}
 export function regionsAlone({ complexes, regions, scale }: Regions): Regions {
   const at = new Map<number, number>(), used: Complex[] = [];
   const place = (complex: number) => { let to = at.get(complex); if (to === undefined) { at.set(complex, to = used.length); used.push(complexes[complex]!); } return to; };
@@ -42,7 +64,7 @@ export function regionsAlone({ complexes, regions, scale }: Regions): Regions {
 }
 
 const MEETING = { kind: 'not-in-yet', what: 'nebulae of galaxies that are meeting' } as const;
-function grown({ structure, record }: GalaxyLaws, moment: Moment) {
+function grown({ structure, record }: Pick<GalaxyLaws, 'structure' | 'record'>, moment: Moment) {
   const stellarTimeMyr = (structure.params.stellarTimeMyr ?? 0) + seconds(moment - record.referenceMoment) / MYR_S;
   return { ...structure, params: { ...structure.params, stellarTimeMyr } };
 }
@@ -55,10 +77,23 @@ export function* censusAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void
   return succeeded(censuses.set(name, made));
 }
 
+export function* regionsAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void, Result<Regions | null, GalaxyLawsError>> {
+  if (laws.meeting) return failed(MEETING);
+  const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure, name = moment + '/regions';
+  if (had !== undefined) return succeeded(had);
+  if (!gas) return succeeded(null);
+  const kept = slotsOf(laws).get(name);
+  if (kept) return succeeded(kept);
+  const made = yield* censusSteps(grown(laws, moment), gas, ACTIVITY, 'regions');
+  slotsOf(laws).set(name, made);
+  return succeeded(made);
+}
+
 export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null, GalaxyLawsError>;
 export function censusAt(laws: GalaxyLaws, moment: Moment, slot: number | 'regions' | undefined): Result<Regions | null, GalaxyLawsError>;
 export function censusAt(laws: GalaxyLaws, moment: Moment, slot?: number | 'regions'): Result<Regions | null, GalaxyLawsError> {
   if (slot === undefined) return atOnce(censusAtSteps(laws, moment));
+  if (slot === 'regions') return atOnce(regionsAtSteps(laws, moment));
   if (laws.meeting) return failed(MEETING);
   const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure;
   if (had !== undefined) return succeeded(had);
@@ -70,7 +105,7 @@ export function censusAt(laws: GalaxyLaws, moment: Moment, slot?: number | 'regi
 export function placeOfCensus(laws: GalaxyLaws, at: readonly [number, number, number], moment: Moment): Vec3Kpc {
   const k = laws.structure.units.kpcPerUnit;
   const { turnRad } = patternAt(laws, seconds(moment - laws.record.referenceMoment) / MYR_S);
-  const c = Math.cos(-turnRad), s = Math.sin(-turnRad);
+  const c = det.cos(-turnRad), s = det.sin(-turnRad);
   return [(at[0] * c - at[1] * s) * k, (at[0] * s + at[1] * c) * k, at[2] * k];
 }
 

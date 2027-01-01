@@ -21,13 +21,16 @@ import { succeeded } from '../../../../src/core/result';
 import type { Face, PlaceAsked, Take } from '../../../../src/universe/address/faces';
 import { withPlugged } from '../../../../src/session/plug/fields';
 import { pluggedJobs, pluggedNews } from '../../../../src/session/plug/jobs';
-import { causesIn, isOn, listPlugs, plugFaults, valueOf } from '../../../../src/session/plug/register';
+import { causesIn, isOn, listPlugs, plugFaults, valueOf, viewNamed } from '../../../../src/session/plug/register';
+import { CENSUS_VIEW, censusWorld } from '../../../../src/session/things/census-world';
+import { READY_VIEW, readyWorld } from '../../../../src/session/worlds/readiness';
 import { openPlugs } from '../../../../src/session/plug/worlds';
 import { notOnBare, parse, verbs } from '../../../../src/ui/verbs.mjs';
 import { commonIn, cosmologyIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
 import primordial from '../../../../src/kinds/cosmos/primordial/plug';
 import { positionAt, UNIVERSE_CELL_PC, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { cosmicGyrAt, momentFromDeltaGyr } from '../../../../src/universe/time/now';
+import { standIns } from '../../names/stand-in';
 
 declare module '../../../../src/universe/address/faces' {
   interface Faces { testWarmth: Face<number>; testWind: Face<number>; testWoods: Face<number> }
@@ -42,6 +45,21 @@ const level = (children: readonly string[] = [], address = 'x'): WorldLevel<Cell
 const world = (id: string, more: Partial<OpenWorld> = {}): OpenWorld => ({ roots: [id], levels: () => ({ [id]: level() }), ...more });
 const request = { debug: {} } as BareRequest, asked = { request } as WorldAsk, eye = {} as Eye;
 const settle = () => new Promise(done => setTimeout(done, 5));
+
+it.each([
+  [CENSUS_VIEW, () => censusWorld({ take: standIns({}), wake() {} })],
+  [READY_VIEW, readyWorld],
+] as const)('opens the view %s by the id that the list of views gives it', (name, open) => {
+  const view = viewNamed(name);
+  expect(view?.id).toBe(name);
+  expect(Object.keys(open().levels({ request: { debug: { system: view!.id } } } as WorldAsk))).toEqual([name]);
+});
+
+it('finds a view that says its own plug twice', () => {
+  const view = { id: 'woods/trees', label: 'Trees', sentence: 'Mark trees.' };
+  expect(plugFaults([base('woods', { views: [view] })])).toEqual(['woods: its view woods/trees begins with its own id, which is put before it anyway']);
+  expect(plugFaults([base('woods', { views: [{ ...view, id: 'trees' }] })])).toEqual([]);
+});
 
 it('holds sound plugs, each verb and field once', () => {
   expect(plugFaults(plugs)).toEqual([]);

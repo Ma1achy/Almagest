@@ -10,6 +10,7 @@ import { answerFor, engineFailure, localBuild } from './answer.mjs';
 import { encode, save } from './artifacts.mjs';
 import { readPart, maxPartBytes } from './part.mjs';
 import { start } from './session/driver.mjs';
+import { startVisit } from './session/apart.mjs';
 
 const string={type:'string'}, args={type:'array',items:string};
 /** Verbs that `do` does not take, each with why. A verb is in this list or offered (tests/unit/ui/agent/mcp.test.mjs). */
@@ -51,7 +52,7 @@ function content(answer,png) {
   return {content,structuredContent:body,isError:!body.ok};
 }
 
-export function mcp({flags={},pair,launch=start,spawnJob}={}) {
+export function mcp({flags={},pair,launch=startVisit,spawnJob}={}) {
   const files=new Map(), long=jobs(spawnJob);
   const register=(file,raw)=>files.set(file,raw);
   let engine,phase='new';
@@ -137,7 +138,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (ask.flags.schema) return content(await answerFor(ask,words));
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
-      if (!engine && (ask.name === 'shots' || ask.name === 'look' && ask.flags.shot)) {
+      if (ask.name === 'first-bad' || !engine && (ask.name === 'shots' || ask.name === 'join-check' || ask.name === 'look' && ask.flags.shot)) {
         const standalone = await launch(ask);
         try {
           const answer = await answerFor(ask, words, standalone, register);
@@ -192,6 +193,11 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         value.artifact=save(bytes,'png',undefined,[value.height,value.width],register);
         value.out=value.artifact.file;
         for (const picture of value.pictures ?? []) picture.file??=value.out;
+      }
+      if (value?.f32) {
+        value.artifact=save(Buffer.from(value.f32,'base64'),'f32',undefined,[value.height,value.width,value.channels ?? 1],register);
+        delete value.f32;
+        value.out=value.artifact.file;
       }
       if (value?.wav) {
         value.artifact=save(Buffer.from(value.wav,'base64'),'wav',undefined,[value.sampleRateHz],register);

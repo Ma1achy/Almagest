@@ -6,7 +6,7 @@ import { LEAF_M, back, through } from '../../../../../src/core/physics/matter/su
 import { SUBSTANCES, substance } from '../../../../../src/core/physics/matter/substances/index';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
-import { lookMatrix } from '../../../../../src/engine/render/camera/graph/looks';
+import { lookMatrix } from '../../../../../src/engine/render/camera/graph/white';
 import { observedBands } from '../../../../../src/engine/render/debug-picture/light/bands';
 import { substanceFloats } from '../../../../../src/engine/render/matter/table';
 

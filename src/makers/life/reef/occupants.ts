@@ -7,7 +7,7 @@ import { reefSchool } from './schools';
 import type { ReefForm } from './standing';
 
 export function* occupants(habitat: SeaHabitat, want: PlacementWant, schoolSite: boolean) {
-  if (!habitat.submerged || !habitat.habitable || !habitat.lifeStage || habitat.lifeStage === 'none' || habitat.lifeStage === 'slime') return;
+  if (!habitat.submerged || !habitat.habitable || !habitat.lifeStage || habitat.lifeStage === 'lifeless' || habitat.lifeStage === 'slime') return;
   const organisms = habitatOrganisms(habitat);
   const cover = coverAtSpot(habitat, organisms);
   const pixelRad = 2 * Math.tan(want.fovDeg * Math.PI / 360) / want.widthPx;

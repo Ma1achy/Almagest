@@ -1,16 +1,9 @@
 import { attemptAsync, type Result } from '../../core/result';
 import type { Address, PickFault, Wish } from '../../universe/interface';
+import { STARTS, type Start } from '../../universe/starts';
 import { TODAY, type Now } from '../../universe/time/now';
 
-export const STARTS = {
-  spiral: { kinds: ['spiral', 'barred spiral'], logStars: [10.3, 11.2], satellite: false },
-  barred: { kinds: ['barred spiral'], logStars: [10.2, 11.3] },
-  elliptical: { kinds: ['elliptical'], logStars: [10.8, 12.2] },
-  cluster: { kinds: ['elliptical'], logHost: [14.3, 15.6], logStars: [11, 12.6], satellite: false },
-  void: { density: [0, .3], logStars: [9.5, 11], satellite: false },
-} as const satisfies Record<string, { readonly [K in keyof Wish]: Wish[K] extends (infer T)[] | undefined ? readonly T[] : Wish[K] }>;
-export type Start = keyof typeof STARTS;
-export const startOf = (value: string | null): Start => value && Object.hasOwn(STARTS, value) ? value as Start : 'spiral';
+export { checkStartIds, isStart, startById, startOf, STARTS, type Start } from '../../universe/starts';
 export type StartFault = PickFault | { kind: 'catalogue'; message: string; cause: unknown };
 export async function firstGalaxy(start: Start, now: Now, ask: (wish: Wish) => Promise<Result<Address, StartFault>>,
   stopped: () => boolean): Promise<Result<Address, StartFault>> {

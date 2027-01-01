@@ -48,7 +48,7 @@ describe('happenings face on a seeded universe (#7)', () => {
     const gal = await face.value.of({ address: galaxy, moment: 0n });
     expect(gal.ok).toBe(true);
     if (gal.ok) {
-      expect(gal.value.kinds).toEqual(expect.arrayContaining(['supernova', 'kilonova']));
+      expect(gal.value.kinds).toEqual(expect.arrayContaining(['supernova', 'kilonova', 'joining']));
       const nextSn = gal.value.next(0n, { kind: 'supernova' });
       expect(nextSn.ok).toBe(true);
     }

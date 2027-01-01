@@ -76,7 +76,7 @@ it('gets the field, view and diagnosis from the same planted plug', async () => 
   const session = {
     faces: async () => open({ seed: 23, how: NONE }, store),
     camera: { mode: 'orbit', width: 24, height: 24 }, gpu: { phase: 'ready', faults: {} },
-    flat: { numbers: {}, startup: {}, answer: { reading: { eye: { address: address }, late: [] } }, host: { stats: {} } },
+    flat: { numbers: {}, startup: {}, answer: { reading: { eye: { address: address }, late: [] } }, host: { stats: {}, picture: { states: () => ({}) }, scanLight() {} }, askAside: async () => ({ ok: true, value: { late: [], coarse: [], caps: [], stages: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, chosen: {} } }) },
     clock: { now: 17n }, obs: { universeSeed: 23 }, debug: { system: 'bare' },
   };
   expect((await doctor(session)).checks).toContainEqual({ of: 'planted', state: 'healthy', says: [23, address, 17, 'Found'].join(' ') });
@@ -116,7 +116,7 @@ it('answers the agent cards through the visit operations they need', async () =>
   const state = { camera: { widthPx: 24 } }, history = { lines: 1, text: 'where' };
   const copied = vi.fn(async () => ({ copied: true }));
   const agent = {
-    state: () => state, page: () => controls, history: () => history, copyHistory: copied,
+    state: () => state, status: () => ({ systemCount: 1 }), page: () => controls, history: () => history, copyHistory: copied,
     clearHistory: () => ({ cleared: 1 }), read: path => path, check: condition => ({ condition }),
     set: (path, value) => ({ path, value }),
   };

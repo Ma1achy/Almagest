@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { RECIPE_VERSION, type Loan, type Recipe, type Tint } from '../../makers/shared/records/form';
-import { addressKey, cloneAddress, soundAddress, type ChangeAddress } from '../../names/change/address';
+import { addressKey, compactAddress, soundAddress, type ChangeAddress } from '../../names/change/address';
 import { LONGEST_WORDS, type ChangeRecord, type ChangeValue } from '../../names/change/record';
 import type { UniverseChanges } from '../../names/change/updates';
 import type { Answer, AnswerFault, Take } from '../../universe/address/faces';
@@ -68,7 +68,7 @@ export function saveDesign(store: UniverseChanges, input: NewSavedDesign): Resul
   const design: SavedDesign = {
     id,
     name: input.name.trim().slice(0, MAX_SAVED_NAME),
-    address: cloneAddress(input.address),
+    address: compactAddress(input.address),
     recipe: structuredClone(input.recipe),
   };
   const encoded = encodeDesign(design);
@@ -119,7 +119,7 @@ export function designsFromRecords(records: readonly ChangeRecord[], moment?: Mo
     const since = BigInt(record.since);
     let group = grouped.get(slot);
     if (!group) {
-      group = { id: parsed.id, address: cloneAddress(record.address), parts: {}, loans: new Map(), numbers: new Map(), choices: new Map(), maxSince: since };
+      group = { id: parsed.id, address: compactAddress(record.address), parts: {}, loans: new Map(), numbers: new Map(), choices: new Map(), maxSince: since };
       grouped.set(slot, group);
     }
     if (since > group.maxSince) group.maxSince = since;

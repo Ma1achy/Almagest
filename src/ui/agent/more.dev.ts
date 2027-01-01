@@ -1,12 +1,13 @@
 import { enterFlyFromOrbit } from '../../engine/render/camera/flight/state';
 import type { BareSteer } from '../../app/flight/steer';
 import type { BareSession } from '../../session/index';
-import { USUAL_UNIVERSE } from '../../core/random/universe';
+import { seedOf, USUAL_UNIVERSE } from '../../core/random/universe';
 import { selectView, selectedView } from '../../engine/render/views/view-choice.dev';
-import { commonIn } from '../../universe/common';
+import { commonIn, KINDS, LAW_KEYS } from '../../universe/common';
 import { field, testCondition } from '../universe/conditions.dev';
 import { goToPlace, poseOf, until } from '../flight/moves.dev';
 import type { Waits } from './settled';
+import { lateKinds } from '../../session/inquiry/survey/kinds';
 import { nearest, usage } from '../verbs.mjs';
 
 export function lod(s: BareSession, level: string | undefined) {
@@ -14,7 +15,21 @@ export function lod(s: BareSession, level: string | undefined) {
   if (level !== undefined && !(level in chosen)) usage(`Nothing of ${level} is chosen here. There are ${Object.keys(chosen).join(', ')}`);
   const names = level === undefined ? Object.keys(chosen) : [level];
   return { groundLevels: s.flat?.answer?.groundLevels, levels: Object.fromEntries(names.map(n => [n, chosen[n]])), visitedCells: s.flat?.numbers.visited ?? 0, patches: s.flat?.numbers.patches ?? 0, things: s.flat?.numbers.things ?? 0,
-    over: reading?.over ?? 0, leftOut: reading?.leftOut ?? 0, late: late.length, lateNames: late.slice(0, 16) };
+    over: reading?.over ?? 0, leftOut: reading?.leftOut ?? 0, late: late.length, lateKinds: lateKinds(late), lateNames: late };
+}
+
+export function without(s: BareSession, names: readonly string[]) {
+  const now = () => ({ without: s.debug.without ?? [], chosen: { ...s.flat?.answer?.reading.chosen } });
+  if (!names.length) return now();
+  const before = now(), left = names[0] === 'none' ? [] : [...new Set(names)];
+  if (names.length > 1 && names.includes('none')) usage('Use without none alone');
+  const carries = left.filter(name => name === 'stars' || name === 'systems');
+  if (carries.length) usage(`Every world hangs on ${carries.join(' and ')}, and so does the place where the eye stands. Leave out what stands on it instead`);
+  if (left.length) s.debug.without = left;
+  else delete s.debug.without;
+  s.markDirty();
+  const nothingOf = left.filter(name => name !== 'none' && !(name in before.chosen) && !before.without.includes(name));
+  return { before, after: s.debug.without ?? [], ...nothingOf.length && { nothingOf } };
 }
 
 export function teleport(s: BareSession, steer: BareSteer, [x = NaN, y = 0, z = 0]: readonly number[]) {
@@ -41,7 +56,8 @@ export function speed(steer: BareSteer, text: string | undefined) {
   return { beforeMs: before, afterMs: after, times: after / before };
 }
 
-const reopen = (what: string) => usage(`${what} makes another universe, and this page has one for as long as it is open. Open a visit with it: open --seed 17 --change imagined=1,peoples=1`);
+const reopen = (what: string, opening = '--seed 17 --change imagined=1,peoples=1') => usage(`${what} makes another universe, and this page has one for as long as it is open. Open a visit with it: open ${opening}`);
+const OPENING: ReadonlySet<string> = new Set([...KINDS, ...LAW_KEYS]);
 export function seed(s: BareSession, value: string | undefined) {
   if (value !== undefined) reopen('Another seed');
   const { system, star } = s.travel?.stars ?? {};
@@ -94,7 +110,8 @@ const SETTINGS: Readonly<Record<string, Setting>> = {
 const settingsNow = (s: BareSession) => Object.fromEntries(Object.entries(SETTINGS).map(([id, { unit, range, read }]) => [id, { value: read(s), unit, ...range && { range } }]));
 
 export function set(s: BareSession, steer: BareSteer, path: string, text: string) {
-  if (/seed$|^causes\.|^(imagined|peoples)$/.test(path)) reopen(path);
+  if (/seed$|^causes\./.test(path)) reopen(path);
+  if (OPENING.has(path) || /^(cosmos|galaxy-design)\./.test(path)) reopen(path, `--seed ${seedOf(s.obs)} --change ${path}=${text || 'VALUE'}`);
   const setting = SETTINGS[path] ?? usage(`Unknown setting ${path}. Try ${nearest(path, Object.keys(SETTINGS))}: there are ${Object.keys(SETTINGS).join(', ')}. The clock is set with time, the view with view`);
   const before = setting.read(s), value = typeof before === 'boolean' ? text === 'true' ? true : text === 'false' ? false : usage('Give true or false') : text.trim() && Number.isFinite(Number(text)) ? Number(text) : usage(`Give a number of ${setting.unit}`);
   if (setting.range && (Number(value) < setting.range[0] || Number(value) > setting.range[1])) usage(`Use ${setting.range.join(' to ')} ${setting.unit}`);

@@ -1,35 +1,29 @@
+import { isSmallBody } from '../../universe/systems/record';
 import { eastNorth } from '../../core/physics/frames/stand';
 import { add, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
 import type { WorldState } from '../../makers/cosmos/interiors/past/record';
-import { isSmallBody } from '../../makers/cosmos/small-bodies/population';
-import { crustOf, plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
+import { plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
 import type { Crust, CrustPlace, PlateEdge } from '../../makers/land/planet-sites/living/gives';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
-import { held } from '../../makers/land/planet-sites/living/ground/relief';
-import { geologySoon } from '../../makers/land/terrain/geology';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Take } from '../../universe/address/faces';
 import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { YEAR_S } from '../../universe/time/clock';
 import { bodyAsked } from './body';
 import { atPlace } from '../../engine/run/fields/addressed';
-import { globeSoon } from './globe';
+import { crustSoon, globeSoon } from './globe';
 
-export async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
+async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
   if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
     return failed({ kind: 'nothing-there', address, what: 'solid crust' });
   }
   if (isSmallBody(body)) return failed({ kind: 'nothing-there', address, what: 'a planetary crust on this small body' });
   const planet = livingPlanet(system, body, inside, dated);
   if (!planet.tectonics) return failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
-  const crust = held(planet, inside.shape.meanRadiusM)?.crust;
-  if (crust) return succeeded(crust);
-  const ready = await geologySoon();
-  if (!ready.ok) return failed({ kind: 'not-loaded', face: 'crust', why: ready.error.message });
-  return succeeded(crustOf(planet, inside.shape.meanRadiusM));
+  return crustSoon(planet, inside.shape.meanRadiusM, address);
 }
 
 const edges: readonly PlateEdge[] = ['none', 'spreading', 'meeting', 'sliding'];
@@ -77,8 +71,8 @@ export function crustFrom(take: Take): Faces['crust'] {
     if (!parts.ok || !parts.value.star || !parts.value.body) {
       return Promise.resolve(failed({ kind: 'nothing-there', address: asked.address, what: 'body with a crust' }));
     }
-    const { galaxy, star, body } = parts.value;
-    const address = placeKey({ galaxy, star, body });
+    const { galaxy, star, body, thing } = parts.value;
+    const address = placeKey({ galaxy, star, body, thing });
     const key = `${address}@${asked.moment}`;
     const pending = kept.getOrMake(key, () => open({ ...asked, address }).then(answer => {
       if (!answer.ok && kept.peek(key) === pending) kept.delete(key);
@@ -103,7 +97,7 @@ export function crustFrom(take: Take): Faces['crust'] {
       return succeeded({ surface, at: () => absent });
     }
     if (surface?.land.planet && planet?.tectonics) {
-      const globe = await globeSoon(planet, surface.radiusM);
+      const globe = await globeSoon(planet, surface.radiusM, asked.address);
       if (!globe.ok) return globe;
       const grid = globe.value.crust;
       if (!grid) return failed({ kind: 'part-not-in-yet', what: 'a plate grid for this surface' });

@@ -1,3 +1,4 @@
+import { figureRiseM, standingOn } from '../../makers/land/planet-sites/land/ground/datum';
 import { SEARCH_DWELL_MS } from '../../engine/run/level/forecast';
 import { referenceAt, starNote } from '../../search/distance/notes';
 import type { LandingWish } from '../things/landing';
@@ -30,7 +31,7 @@ import { designSystem, seatOf, type Design } from '../worlds/design';
 import { placeKey } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
 import { systemFaces } from '../star-systems/births/reader';
-import { systemDate } from '../star-systems/births/dated';
+import { systemDateWithPieces } from '../star-systems/births/dated';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { magnetismAt } from '../star-systems/ovals';
 import type { BareSession } from '../index';
@@ -89,7 +90,7 @@ export class BareTravel {
     if (this.reader?.key !== key) this.reader = { key, take: systemFaces({ seed: this.seed, how }) };
     return this.reader.take;
   }
-  readDate(asked: PlaceAsked) { return systemDate(this.faces(), asked); }
+  readDate(asked: PlaceAsked) { return systemDateWithPieces(this.faces(), asked); }
   readMagnetism(asked: PlaceAsked) { return magnetismAt(this.faces(), asked); }
   readLand(asked: PlaceAsked) { return atPlace(this.faces(), 'world-land', asked); }
   dateFault(fault: AnswerFault) { this.session.notice(sayFault(fault)); }
@@ -116,7 +117,7 @@ export class BareTravel {
   private checkedTime?: BodyScene['time'];
   syncClock() {
     const time = this.clock.now;
-    if (this.checkedTime === time) return;
+    if (this.checkedTime === time && !this.stars.piecesOwed) return;
     this.checkedTime = time;
     this.advancing = true;
     this.stars.advance();
@@ -219,6 +220,11 @@ export class BareTravel {
     return sphere?.land ? drawnOf(sphere.land, sphere.radiusM, way)?.high : undefined;
   }
 
+  surfaceM(id: string) {
+    const sphere = this.sphere(id), stage = this.stars.frame, ground = this.ground(id), datum = sphere?.land?.datum;
+    return sphere && stage && ground && datum ? (way: Vec3) => sphere.radiusM + figureRiseM(datum, sphere.radiusM, unit(convertVector(way, stage, ground))) : undefined;
+  }
+
   put({ at, rows }: Place, frame: Frame = this.stars.frame ?? this.frames.scene) {
     const { camera } = this, place = settle({ frame, cell: [0, 0, 0], offset: [...at] }, this.frames.known);
     const flyPos = [...convert(place, this.frames.scene).offset] as Vec3;
@@ -230,7 +236,7 @@ export class BareTravel {
   berth(id: string, from?: readonly number[], distanceFromCentreM?: number, lensDeg?: number): Result<Place, BodyFault> {
     const sphere = id ? this.stars.ball(id) : undefined;
     if (id && !sphere) return missingBody(id);
-    const reachM = sphere ? sphere.radiusM : this.stars.system?.bodies.length ? systemReachM(this.stars.system) : this.stars.frame!.radius;
+    const reachM = sphere ? sphere.radiusM + (standingOn(sphere)?.mostM ?? 0) : this.stars.system?.bodies.length ? systemReachM(this.stars.system) : this.stars.frame!.radius;
     const { camera } = this, rotation = orbitRotationMatrix(camera);
     // source: tangent cone of a sphere fitted to the short side of the canvas
     const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx(flightLens(camera, lensDeg))));
@@ -267,7 +273,7 @@ export class BareTravel {
     const id = this.target, scene = this.stars.scene, galaxy = scene?.frame.parent?.id;
     if (!id || !scene?.of || !galaxy || address !== placeKey({ galaxy, star: scene.of, body: id })) return;
     const sphere = this.sphere(id);
-    if (!sphere?.land?.planet || sphere.land.planet.giant || sphere.land.small || sphere.groundDesign) return;
+    if (!sphere || sphere.planet?.giant || sphere.land?.small || sphere.groundDesign) return;
     const star = starNote({ seed: this.seed, how: commonIn(this.obs), address: placeKey({ galaxy, star: scene.of }), moment: referenceAt(scene.of, this.clock.now) });
     return { frame: groundOf(scene, id), land: sphere.land, radiusM: sphere.radiusM, asked: { address, moment: this.clock.now }, star };
   }
@@ -275,7 +281,10 @@ export class BareTravel {
   private foresee(id: string) {
     const scene = this.stars.scene, galaxy = scene?.frame.parent?.id;
     if (this.stars.focus.design) return;
-    this.session.anticipate(id && scene?.of && galaxy ? { search: { address: placeKey({ galaxy, star: scene.of, body: id }), dwellMs: SEARCH_DWELL_MS } } : undefined);
+    if (scene?.of && galaxy) this.session.expect('view', this.grounded.map(body => ({ address: placeKey({ galaxy, star: scene.of!, body: body.id }) })));
+    const chosen = id && scene?.of && galaxy ? placeKey({ galaxy, star: scene.of, body: id }) : undefined;
+    this.session.expect('chosen', chosen ? [{ address: chosen }] : []);
+    this.session.anticipate(chosen ? { search: { address: chosen, dwellMs: SEARCH_DWELL_MS } } : undefined);
   }
 
   go(id: string) {

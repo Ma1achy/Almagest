@@ -1,5 +1,6 @@
 import type { SolidStage } from '../../ground/stages';
 import { NONE, type MaterialRow } from '../../../../core/physics/matter/types';
+import type { Swell } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { Daylight } from '../../../../makers/shared/light/sources/daylight';
 import type { SoilBatch } from '../../frame/soil';
 import type { FlatFrame } from '../../frame/hosts';
@@ -11,21 +12,29 @@ export interface LitGround {
   index: number;
   rows: readonly (MaterialRow | null)[];
   age: number;
-  sky: Daylight;
+  sky: Daylight & { readonly swell?: Swell };
 }
 
-// source: five vec4s per body, two per stellar disc, two per air sample, one for total vertical scattering and one per occulting sphere in sunlight.wgsl
+// source: soils.ts, what grows or lies on a ground, and the soil that holds it
+const COVERS = ['leaves', 'snow'], HOLDS = 'stained soil';
+function coverOnGround({ names, bare = 0 }: SoilBatch) {
+  const under = names.indexOf(HOLDS), mask = COVERS.reduce((sum, name) => sum | (names.includes(name) ? 1 << names.indexOf(name) : 0), 0);
+  return under < 0 ? 0 : (under | mask << 8 | Math.round(255 * bare) << 16) >>> 0;
+}
+
+export const BODY_WORDS = 28;
+// source: seven vec4s per body, two per stellar disc, two per air sample, one for total vertical scattering and two per occulting body in sunlight.wgsl
 export function packSunlight(groups: LitGround[], batches: number, surface: Pick<SurfacePass, 'exposure' | 'meter'>, material: NonNullable<FlatFrame['material']>) {
-  let size = 20 * batches, brightest = 0;
+  let size = BODY_WORDS * batches, brightest = 0;
   for (const { sky } of groups) {
-    size += sky.lamps.reduce((sum, lamp) => sum + 8 + lamp.air.length, 0) + 4 * sky.occluders.length;
+    size += sky.lamps.reduce((sum, lamp) => sum + 8 + lamp.air.length, 0) + 8 * sky.occluders.length;
     for (let c = 0; c < 3; c++) brightest = Math.max(brightest, sky.lamps.reduce((sum, l) => sum + l.fluxNmgy[c]!, 0));
   }
   surface.meter?.(brightest);
   const data = new Float32Array(size), words = new Uint32Array(data.buffer);
-  let next = 20 * batches;
+  let next = BODY_WORDS * batches;
   for (const { batch, index, rows, age, sky } of groups) {
-    const at = index * 20;
+    const at = index * BODY_WORDS;
     data.set([sky.radiusM, sky.scaleM, age, surface.exposure], at);
     words.set([next / 4, sky.occluders.length, sky.lamps.length, sky.angles], at + 4);
     words.fill(NONE, at + 8, at + 18);
@@ -33,10 +42,12 @@ export function packSunlight(groups: LitGround[], batches: number, surface: Pick
       if (recipe) words[at + 8 + (i < batch.names.length ? i : 8 + i - batch.names.length)] = material(recipe);
     });
     words[at + 18] = batch.frame;
-    words[at + 19] = batch.names.length;
+    words[at + 19] = coverOnGround(batch);
+    const [x, y, z, ...shear] = sky.swell ?? [0, 0, 0, 0, 0, 0];
+    data.set([x, y, z, 0, ...shear], at + 20);
     for (const sphere of sky.occluders) {
-      data.set([...sphere.positionM, sphere.radiusM], next);
-      next += 4;
+      data.set([...sphere.positionM, sphere.radiusM, ...sphere.stretch ?? [0, 0, 0]], next);
+      next += 8;
     }
     for (const { disc, fluxNmgy, air } of sky.lamps) {
       data.set([...disc.positionM, disc.radiusM, ...fluxNmgy], next);

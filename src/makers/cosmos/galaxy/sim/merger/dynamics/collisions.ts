@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { HASH_GRID_N, HASH_GRID_SPAN, MERGER_SFR_ENHANCEMENT_CAP, GAS_DEPLETION_TIME_MYR, SHOCK_RATE_SCALE } from '../settings';
 import type { MergerRun } from '../records';
 
@@ -5,7 +6,7 @@ import type { MergerRun } from '../records';
 export const MERGER_TIME_UNIT_MYR = 330 / 3.84;
 
 export function sfrEnhancementFromShock(rate: number): number {
-  return 1.0 + (MERGER_SFR_ENHANCEMENT_CAP - 1.0) * Math.tanh(Math.max(rate, 0.0) / SHOCK_RATE_SCALE);
+  return 1.0 + (MERGER_SFR_ENHANCEMENT_CAP - 1.0) * det.tanh(Math.max(rate, 0.0) / SHOCK_RATE_SCALE);
 }
 
 export function gasCollisions({ inputs, orbit, cores, tracers }: MergerRun) {
@@ -31,7 +32,7 @@ export function gasCollisions({ inputs, orbit, cores, tracers }: MergerRun) {
     const co = stepK * 6;
     const c0x = coreTrackPos[co + 0]!, c0y = coreTrackPos[co + 1]!, c0z = coreTrackPos[co + 2]!;
     const c1x = coreTrackPos[co + 3]!, c1y = coreTrackPos[co + 4]!, c1z = coreTrackPos[co + 5]!;
-    const pairSep = Math.hypot(c1x - c0x, c1y - c0y, c1z - c0z);
+    const pairSep = det.hypot(c1x - c0x, c1y - c0y, c1z - c0z);
     const tidalActive =
       !isolate && (stepK >= firstPeriStep || pairSep < 1.85 * (gals[0].rd + gals[1].rd) * 1.35);
     const midBx = 0.5 * (c0x + c1x);
@@ -52,7 +53,7 @@ export function gasCollisions({ inputs, orbit, cores, tracers }: MergerRun) {
     const hColl = 0.22;
     const hColl2 = hColl * hColl;
 
-    const decay = Math.exp(-dtColl / 0.88);
+    const decay = det.exp(-dtColl / 0.88);
     for (let g = 0; g < nGasTotal; g++) {
       gasShock[g] = gasShock[g]! * decay;
       gasDens[g] = 1.0;
@@ -89,8 +90,8 @@ export function gasCollisions({ inputs, orbit, cores, tracers }: MergerRun) {
 
       const dCoreI =
         galI === 0
-          ? Math.hypot(xi - c0x, yi - c0y, zi - c0z)
-          : Math.hypot(xi - c1x, yi - c1y, zi - c1z);
+          ? det.hypot(xi - c0x, yi - c0y, zi - c0z)
+          : det.hypot(xi - c1x, yi - c1y, zi - c1z);
       if (dCoreI < 0.24 * gals[galI]!.rd) {
         nuclearGasCount++;
       }

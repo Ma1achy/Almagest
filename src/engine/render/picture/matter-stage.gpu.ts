@@ -1,19 +1,19 @@
-import { mark } from '../../../core/tape/start';
+import { broken } from '../../../core/result';
+import { retire } from '../gpu/memory/retired.gpu';
+import { roomyBuffer, wholeBytes } from '../memory/grown.gpu';
+import { COPY_BYTES, CopyBudget, StoreRoom, TABLE_STEP_BYTES, tableStepBytes } from '../memory/room';
+import { bufferTransfer, type Transfer } from '../memory/transfer.gpu';
 import type { PlaceCopy, PointPlaces } from './point-places';
 import type { VolumeStore } from './volume-store';
 
 // source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
 export const STAGE_BYTES = 3 << 20;
-const HEAD_ROOM = 1.25;
-// source: OURS, said by the page on a loaded M3: 92 MB of new buffer held the chip 296 ms at its first use, whatever was copied into it. A galaxy of 73 MB fits the first room, which is a quarter of what the device binds at once and so a phone's is smaller; each later one doubles
-const VOLUMES_FIRST_BYTES = 128 << 20, VOLUMES_GROW = 2;
-// source: OURS, the next store is made and touched when this share of the one in use is full, not when a thing arrives that needs it
-const NEARLY_FULL = .75;
-const ASIDE_KEPT_BYTES = 16 << 20;
-// source: ESTIMATE, so much of a copy is one submission, a millisecond or less of an M3
-const COPY_VEC4S = (8 << 20) / 16;
-
-type Rows = Float32Array<ArrayBuffer>;
+// source: MEASURED above a sea world on 31 December 2026, 220 MiB of volumes in use. Steps of one eighth of the binding limit keep that table within 256 MiB on the desktop.
+const VOLUME_STEP_BYTES = 64 << 20;
+// source: picture packing, the prefix reserved by PointPlaces for primitives outside point lists
+export const PRIMITIVE_ROWS = TABLE_STEP_BYTES / 16;
+const movesOf = (copies: readonly PlaceCopy[]) => copies.map(({ from, to, vec4s }) =>
+  ({ from: 16 * from, to: 16 * to, bytes: 16 * vec4s }));
 
 export class MatterBuffers {
   prims?: GPUBuffer;
@@ -23,65 +23,87 @@ export class MatterBuffers {
   private nextVolumes?: GPUBuffer;
   private nextIndex?: GPUBuffer;
   private aside?: GPUBuffer;
-  private spare?: GPUBuffer;
-  private limit = 0;
   private indexSent = 0;
+  private indexBytes = 0;
+  private readonly transfers: Transfer[] = [];
+  private readonly primitiveRoom = new StoreRoom(wholeBytes(0));
+  private readonly volumeRoom = new StoreRoom(wholeBytes(0));
+  private readonly indexRoom = new StoreRoom(wholeBytes(0));
+  private budget?: CopyBudget;
+  private volumeStepBytes = COPY_BYTES;
+  private limitBytes = 0;
+  private complete = false;
   volumesAnew = false;
 
   constructor(private readonly device: GPUDevice) {}
 
-  private make(label: string, bytes: number, limit: number, headRoom = HEAD_ROOM, least = 0): GPUBuffer {
-    const { STORAGE, COPY_DST, COPY_SRC } = GPUBufferUsage, size = 16 * Math.ceil(Math.max(16, bytes) / 16);
-    return this.device.createBuffer({ label, size: Math.max(size, Math.min(16 * Math.floor(limit / 16), 16 * Math.ceil(Math.max(least, headRoom * size) / 16))), usage: STORAGE | COPY_DST | COPY_SRC });
+  get bytes(): number {
+    let bytes = 0;
+    for (const buffer of this.held()) bytes += buffer?.size ?? 0;
+    return bytes;
   }
 
-  private copy(label: string, from: GPUBuffer, to: GPUBuffer, copies: readonly PlaceCopy[]): void {
-    const { device } = this;
-    let encoder = device.createCommandEncoder({ label }), left = COPY_VEC4S;
-    for (const { from: a, to: b, vec4s } of copies) for (let at = 0; at < vec4s;) {
-      const n = Math.min(left, vec4s - at);
-      encoder.copyBufferToBuffer(from, 16 * (a + at), to, 16 * (b + at), 16 * n);
-      at += n;
-      if (left -= n) continue;
-      device.queue.submit([encoder.finish()]);
-      encoder = device.createCommandEncoder({ label });
-      left = COPY_VEC4S;
+  private held() { return new Set([this.prims, this.volumes, this.index, this.nextPrims, this.nextVolumes, this.nextIndex, this.aside]); }
+
+  due(nowS: number): boolean {
+    return this.primitiveRoom.due(nowS) || this.volumeRoom.due(nowS) || this.indexRoom.due(nowS);
+  }
+
+  private make(label: string, bytes: number) { return roomyBuffer(this.device, label, bytes, this.limitBytes, bytes); }
+
+  private following(label: string, now: GPUBuffer | undefined, bytes: number, moved?: readonly PlaceCopy[], separate = false): GPUBuffer {
+    if (now && !moved && !separate && now.size === bytes) return now;
+    const next = this.make(label, bytes);
+    if (now) {
+      const moves = moved ? movesOf(moved) : [{ from: 0, to: 0, bytes: Math.min(now.size, next.size) }];
+      if (moves.length) this.transfers.push(bufferTransfer(this.device, label + ' move', now, next, moves));
     }
-    device.queue.submit([encoder.finish()]);
-  }
-
-  private following(label: string, now: GPUBuffer | undefined, vec4s: number, limit: number, moved?: readonly PlaceCopy[], headRoom?: number, least?: number): GPUBuffer {
-    if (now && !moved && now.size >= 16 * vec4s) return now;
-    const spare = now && now === this.volumes && this.spare && this.spare.size >= 16 * vec4s ? this.spare : undefined;
-    if (spare) this.spare = undefined;
-    const next = spare ?? this.make(label, 16 * vec4s, limit, headRoom, least), copies = moved ?? (now ? [{ from: 0, to: 0, vec4s: now.size / 16 }] : []);
-    if (now && copies.length) this.copy(label + ' move', now, next, copies);
     return next;
   }
 
-  begin(points: PointPlaces, volumes: VolumeStore, index: Uint32Array, limit: number): void {
-    this.limit = limit;
-    this.nextPrims = this.following('Picture primitives', this.prims, points.vec4s, limit, points.takeMoved());
-    this.volumesAnew = volumes.takeAnew();
-    this.nextVolumes = this.following('Volumes', this.volumes, volumes.vec4s, limit, this.volumesAnew ? [] : undefined, VOLUMES_GROW, Math.min(VOLUMES_FIRST_BYTES, limit / 4));
-    if ((this.nextIndex?.size ?? 0) < index.byteLength) {
-      this.nextIndex?.destroy();
-      this.nextIndex = this.make('Picture primitive index', index.byteLength, limit);
-    }
-    const aside = 16 * points.asideNeeds;
-    if ((this.aside?.size ?? 0) < aside) {
-      this.aside?.destroy();
-      this.aside = this.make('Picture primitives aside', aside, limit);
-    }
-    this.indexSent = 0;
+  private sizes(points: PointPlaces, volumes: VolumeStore, indexBytes: number, nowS?: number) {
+    const limit = this.limitBytes, volumeBytes = 16 * volumes.vec4s;
+    const step = volumeBytes < this.volumeStepBytes ? tableStepBytes(volumeBytes) : this.volumeStepBytes;
+    return {
+      prims: this.primitiveRoom.target(this.prims?.size ?? 0, 16 * points.vec4s, limit, nowS, tableStepBytes(16 * points.vec4s)),
+      volumes: this.volumeRoom.target(this.volumesAnew ? 0 : this.volumes?.size ?? 0, volumeBytes, limit, nowS, step),
+      index: this.indexRoom.target(Math.max(this.index?.size ?? 0, this.nextIndex?.size ?? 0), indexBytes, limit, nowS, tableStepBytes(indexBytes)),
+    };
   }
 
-  send(points: PointPlaces, volumes: VolumeStore, index: Uint32Array<ArrayBuffer>, mostBytes: number): boolean {
-    const { queue } = this.device, pieces = points.waits ? points.stage(mostBytes) : [];
+  begin(points: PointPlaces, volumes: VolumeStore, index: Uint32Array, limit: number, nowS?: number): void {
+    this.complete = false;
+    this.limitBytes = limit;
+    this.volumeStepBytes = Math.min(VOLUME_STEP_BYTES, wholeBytes(limit / 8));
+    this.volumesAnew = volumes.takeAnew();
+    const sizes = this.sizes(points, volumes, index.byteLength, nowS);
+    const aside = 16 * points.asideNeeds;
+    this.nextPrims = this.following('Picture primitives', this.prims, sizes.prims, points.takeMoved(), aside > COPY_BYTES);
+    this.nextVolumes = this.following('Volumes', this.volumes, sizes.volumes, this.volumesAnew ? [] : undefined);
+    if (!this.nextIndex || this.nextIndex.size < index.byteLength || this.nextIndex.size > sizes.index) {
+      const next = this.make('Picture primitive index', sizes.index);
+      retire(this.device, this.nextIndex);
+      this.nextIndex = next;
+    }
+    if (this.nextPrims === this.prims && (this.aside?.size ?? 0) < aside) {
+      const next = this.make('Picture primitives aside', aside);
+      retire(this.device, this.aside);
+      this.aside = next;
+    }
+    this.indexSent = 0;
+    this.indexBytes = sizes.index;
+  }
+
+  send(points: PointPlaces, volumes: VolumeStore, index: Uint32Array<ArrayBuffer>, mostBytes: number, budget = new CopyBudget()): boolean {
+    while (this.transfers.length) {
+      if (!this.transfers[0]!.send(budget)) return false;
+      this.transfers.shift();
+    }
+    const { queue } = this.device, pieces = points.waits ? points.stage(mostBytes, this.nextPrims !== this.prims) : [];
     let left = mostBytes;
     const aside = pieces.filter(piece => piece.aside);
     for (const { vec4, data, aside: waits } of pieces) {
-      if (!waits) queue.writeBuffer(this.nextPrims!, 16 * vec4, data as Rows);
+      if (!waits) queue.writeBuffer(this.nextPrims!, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
       left -= data.byteLength;
     }
     if (aside.length) {
@@ -90,40 +112,40 @@ export class MatterBuffers {
       queue.writeBuffer(this.aside!, 16 * from, joined);
     }
     if (volumes.waits && left > 0) for (const { vec4, data } of volumes.stage(left)) {
-      queue.writeBuffer(this.nextVolumes!, 16 * vec4, data as Rows);
+      queue.writeBuffer(this.nextVolumes!, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
       left -= data.byteLength;
     }
     const piece = index.subarray(this.indexSent, this.indexSent + Math.max(0, Math.floor(left / 4)));
     if (piece.length) queue.writeBuffer(this.nextIndex!, 4 * this.indexSent, piece);
     this.indexSent += piece.length;
-    return !points.waits && !volumes.waits && this.indexSent === index.length;
+    this.budget = budget;
+    this.complete = !points.waits && !volumes.waits && this.indexSent === index.length && 16 * points.asideNeeds <= budget.leftBytes;
+    return this.complete;
   }
 
-  settle(points: PointPlaces, volumes: VolumeStore): void {
+  settle(points: PointPlaces, volumes: VolumeStore, nowS?: number): void {
+    if (!this.complete) broken('Finish copying and sending the new tables before binding them');
     const copies = points.settle();
     volumes.settle();
-    if (copies.length) this.copy('Picture primitives settle', this.aside!, this.nextPrims!, copies);
-    if (this.prims !== this.nextPrims) this.prims?.destroy();
-    if (this.volumes !== this.nextVolumes) this.volumes?.destroy();
+    if (copies.length) {
+      const transfer = bufferTransfer(this.device, 'Picture primitives settle', this.aside!, this.nextPrims!, movesOf(copies));
+      if (!transfer.send(this.budget!)) broken('Reserve the complete edits before replacing visible points');
+    }
+    if (this.prims !== this.nextPrims) retire(this.device, this.prims);
+    if (this.volumes !== this.nextVolumes) retire(this.device, this.volumes);
     this.prims = this.nextPrims;
     this.volumes = this.nextVolumes;
     [this.index, this.nextIndex] = [this.nextIndex, this.index];
-    this.ahead(volumes);
-    if ((this.aside?.size ?? 0) > ASIDE_KEPT_BYTES) {
-      this.aside!.destroy();
-      this.aside = undefined;
+    if (this.nextIndex && this.nextIndex.size > this.indexBytes) {
+      retire(this.device, this.nextIndex);
+      this.nextIndex = undefined;
     }
-  }
-
-  private ahead(volumes: VolumeStore): void {
-    const size = this.volumes?.size ?? 0;
-    if (this.spare || !size || size >= 16 * Math.floor(this.limit / 16) || 16 * volumes.vec4s < NEARLY_FULL * size) return;
-    this.spare = this.make('Volumes', size, this.limit, VOLUMES_GROW);
-    this.device.queue.writeBuffer(this.spare, 0, new Float32Array(4));
-    mark(`the store of volumes is ${Math.round(16 * volumes.vec4s / 2 ** 20)} MB of ${size / 2 ** 20} full; the next, of ${Math.round(this.spare.size / 2 ** 20)} MB, is made`);
+    this.complete = false;
+    this.sizes(points, volumes, 4 * this.indexSent, nowS);
   }
 
   destroy(): void {
-    for (const buffer of new Set([this.prims, this.volumes, this.index, this.nextPrims, this.nextVolumes, this.nextIndex, this.aside, this.spare])) buffer?.destroy();
+    for (const buffer of this.held()) buffer?.destroy();
+    this.transfers.length = 0;
   }
 }

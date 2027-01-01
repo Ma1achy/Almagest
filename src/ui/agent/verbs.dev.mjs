@@ -23,10 +23,12 @@ export function pageRequest(words) {
 }
 export function pageWords({name,args,flags}) {
   const words=[name,...args];
+  const format = flags.format ?? (name === 'texture' && args[0] === 'read' && flags.out?.endsWith('.f32') ? 'f32' : undefined);
   for (const [k,v] of Object.entries(flags)) {
-    if (['json','soft','on','page','session','scene','out','size','previous','march'].includes(k)) continue;
+    if (['json','soft','on','page','session','scene','out','size','previous','march','format'].includes(k)) continue;
     words.push('--'+k+(v===true?'':'='+v));
   }
+  if (format !== undefined) words.push('--format=' + format);
   pageRequest(words);
   return words;
 }

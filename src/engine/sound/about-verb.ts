@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { cross, scale, unit, type Vector3 } from '../../core/math/vec';
+import { cross, unit, type Vector3 } from '../../core/math/vec';
 import type { AnswerFault, Take } from '../../universe/address/faces';
 import type { Moment } from '../../universe/time/clock';
 import { atPlace } from '../run/fields/addressed';
-import type { Around } from './around/here';
+import { placedM, type Around } from './around/here';
 import { Listener } from './around/scene';
 import { heardNow } from './heard-now';
 
@@ -30,7 +30,7 @@ export async function atWalker({ args, address, take, moment }: AboutRequest): P
   if (!probe.ok) return probe;
   const groundM = probe.value.groundM(up);
   if (!groundM.ok) return groundM;
-  const atM = scale(up, probe.value.radiusM + groundM.value + EARS_M);
+  const atM = placedM(probe.value, up, groundM.value + EARS_M);
   const here = await sound.value.around({ atM, forward: north, up, speedMps });
   if (!here.ok) return here;
   return succeeded({ here: here.value, latitudeDeg: latitudeDeg!, longitudeDeg: longitudeDeg!, heightM: groundM.value + EARS_M });

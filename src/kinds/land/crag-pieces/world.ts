@@ -68,6 +68,8 @@ const material = (lot: Lot) => lot.leaf ? KINDS.leaf() : KINDS.limestone();
 const laidAt = (site: string | undefined): CragPlace | null => site === 'crag-lake' || site === 'crag-valley' ? site.slice(5) as CragPlace : null;
 export const laidThings = worldKind({
   id: 'laid-things',
+  // source: 0.7 GB and a minute and a half to lay the valley, measured on Node: one worker does it for all its cells
+  alone: true,
   under: ['body'],
   wanted: s => s.spheres.some(x => { const m = x.land?.made && siteOf(x.land.made); return !!m && !!laidAt(m.site); }) ? {} : null,
   place: {

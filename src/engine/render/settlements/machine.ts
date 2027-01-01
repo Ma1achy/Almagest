@@ -54,20 +54,20 @@ export async function openInstalledMachines(host: WorldHost): Promise<OpenWorld>
       }
     },
     size({ placement, bodyFrame }, eye) {
-      const { centreDir, radiusM, frame: { originM: [eastM, northM, heightM] }, spanM } = placement;
-      const tangent = makeBodyTangentFrame(0, centreDir, radiusM);
+      const { centreDir, frame: { originM: [eastM, northM, heightM] }, spanM } = placement;
+      const tangent = makeBodyTangentFrame(0, centreDir, placement);
       const position = localPointToBody3(tangent, [eastM, northM], heightM);
       return { distanceM: distanceToPointM(eyeInBodyFrame(eye, bodyFrame), position), radiusM: spanM / 2, errorM: 0 };
     },
     children: () => [],
     flat({ address, placement, machine, bodyFrame }, _, scene, radiusPx) {
-      const { centreDir, radiusM, spanM, frame } = placement;
+      const { centreDir, spanM, frame } = placement;
       const mesh = machine.at({ direction: centreDir, cellM: spanM / (2 * radiusPx) });
       if (!mesh.ok) {
         faults.push(address + ' ' + answerWords(mesh.error));
         return;
       }
-      drawLaid(scene, makeBodyTangentFrame(scene.space(bodyFrame), centreDir, radiusM), frame, mesh.value);
+      drawLaid(scene, makeBodyTangentFrame(scene.space(bodyFrame), centreDir, placement), frame, mesh.value);
     },
   };
   return {

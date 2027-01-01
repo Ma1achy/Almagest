@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { each } from '../../../../core/math/geometry/components';
 import { placedAnimal } from './placement';
 import { onSite, type KindScene } from '../../../run/things/scene';
@@ -26,8 +27,8 @@ function seen(called: string, name: string, like: string, who: () => (InAir & { 
   const p = PICTURES[name]!, [, , , az, el, fov] = p.cam, [sunEl, sunAz] = SKY_SUN[p.sky]!, a = az * rad, e = el * rad;
   let made: KindScene<Animal, Part>['items'] | undefined;
   return {
-    name: called, heavy: true, like: [like], eye: [0, 0, 0], to: [100 * Math.sin(a) * Math.cos(e), 100 * Math.cos(a) * Math.cos(e), 100 * Math.sin(e)],
-      fovDeg: 2 / rad * Math.atan(Math.tan(fov * rad / 2) * 9 / 16), sun: { heightDeg: sunEl, azimuthDeg: sunAz }, ...pan && { pan: { rightDeg: pan[0], upM: pan[1], upDeg: pan[2] } },
+    name: called, heavy: true, like: [like], eye: [0, 0, 0], to: [100 * det.sin(a) * det.cos(e), 100 * det.cos(a) * det.cos(e), 100 * det.sin(e)],
+      fovDeg: 2 / rad * det.atan(det.tan(fov * rad / 2) * 9 / 16), sun: { heightDeg: sunEl, azimuthDeg: sunAz }, ...pan && { pan: { rightDeg: pan[0], upM: pan[1], upDeg: pan[2] } },
     get items() {
       return made ??= who().flatMap((x, n) => {
         const [f, l, u] = x.axes, { turn } = sizeTurn([f[0], l[0], u[0], 0, f[1], l[1], u[1], 0, f[2], l[2], u[2], 0]);

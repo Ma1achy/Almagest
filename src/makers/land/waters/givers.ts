@@ -3,16 +3,6 @@ import type { LiquidRecord } from './liquids';
 import type { WaveReading } from './sea/waves';
 import type { TideSchedule } from './sea/tides';
 
-export interface WaysWaterReading {
-  readonly walkableOnFoot: boolean;
-  readonly fordable: boolean;
-  readonly walkableOnIce: boolean;
-  readonly navigableByBoat: boolean;
-  readonly footSpeedFactor: number;
-  readonly assistEastMS: number;
-  readonly assistNorthMS: number;
-}
-
 export interface ParticlesWaterReading {
   readonly sprayMassFluxKgM2S: number;
   readonly dropletMedianRadiusUm: number;
@@ -45,60 +35,6 @@ export interface WaterHappeningReading {
   readonly severityShare: number;
   readonly excessLevelM: number;
   readonly tideSchedule: TideSchedule;
-}
-
-export function waysWaterAt(
-  present: boolean,
-  bodyKind: 'none' | 'sea' | 'lake' | 'river' | 'pool' | 'ground-water',
-  liquid: LiquidRecord,
-  depthM: number,
-  iceThicknessM: number,
-  iceCoverShare: number,
-  flowEastMS: number,
-  flowNorthMS: number,
-  minBoatDraughtM = 1.2,
-): WaysWaterReading {
-  if (!present || bodyKind === 'none' || bodyKind === 'ground-water' || depthM <= 0.01) {
-    return {
-      walkableOnFoot: true,
-      fordable: false,
-      walkableOnIce: false,
-      navigableByBoat: false,
-      footSpeedFactor: 1,
-      assistEastMS: 0,
-      assistNorthMS: 0,
-    };
-  }
-  if (liquid.kind === 'lava') {
-    return {
-      walkableOnFoot: false,
-      fordable: false,
-      walkableOnIce: false,
-      navigableByBoat: false,
-      footSpeedFactor: 0,
-      assistEastMS: 0,
-      assistNorthMS: 0,
-    };
-  }
-  const flowSpeed = Math.hypot(flowEastMS, flowNorthMS);
-  const walkableOnIce = iceThicknessM >= 0.22 && iceCoverShare >= 0.88;
-  const fordable = !walkableOnIce && depthM <= 0.65 && flowSpeed <= 1.35 && depthM * flowSpeed <= 0.55;
-  const navigableByBoat = depthM >= minBoatDraughtM && iceCoverShare < 0.65;
-  const footSpeedFactor = walkableOnIce
-    ? 0.82
-    : fordable
-      ? clamp(1 - 0.75 * (depthM / 0.7) - 0.2 * flowSpeed, 0.2, 0.95)
-      : 0;
-
-  return {
-    walkableOnFoot: walkableOnIce || fordable,
-    fordable,
-    walkableOnIce,
-    navigableByBoat,
-    footSpeedFactor,
-    assistEastMS: navigableByBoat ? flowEastMS : 0,
-    assistNorthMS: navigableByBoat ? flowNorthMS : 0,
-  };
 }
 
 // source: Andreas 1998 sea-spray generation function (spume + bubble-burst droplets) and Minnaert 1933 bubble resonance, porter/law.rs note

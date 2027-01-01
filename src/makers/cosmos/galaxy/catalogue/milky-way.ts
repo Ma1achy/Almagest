@@ -1,6 +1,7 @@
 // Primary review: Bland-Hawthorn & Gerhard 2016, ARA&A 54, 529,
 // arXiv:1602.07702 (BHG16 below).
 // source: canonicalToDiscBasis in scene/deformation.ts, winding +1 for rotation toward Galactic longitude 90 degrees at the Sun.
+import * as det from '../../../../core/math/det';
 import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import type { ProceduralGalaxyParams } from '../types';
@@ -86,8 +87,11 @@ export const SUN_POSITION: [number, number, number] = [unit(MILKY_WAY.r0Kpc), 0,
 
 export function galacticDirection(lDeg: number, bDeg: number): [number, number, number] {
   const l = lDeg * Math.PI / 180, b = bDeg * Math.PI / 180;
-  return [-Math.cos(b) * Math.cos(l), -Math.cos(b) * Math.sin(l), Math.sin(b)];
+  return [-det.cos(b) * det.cos(l), -det.cos(b) * det.sin(l), det.sin(b)];
 }
+
+// source: the tables of tools/build/tables/hipparcos.py and tools/studies/milky-way/complexes.py --plane stand on other axes: from the Galactic Centre, toward longitude 90 degrees, and north
+export const fromTable = (away: number, east: number, north: number): [number, number, number] => [away, -east, north];
 
 export function galacticQuat(lDeg: number, bDeg: number): [number, number, number, number] {
   const f = galacticDirection(lDeg, bDeg);
@@ -95,7 +99,7 @@ export function galacticQuat(lDeg: number, bDeg: number): [number, number, numbe
   const z: [number, number, number] = pole ? galacticDirection(0, 0) : [0, 0, 1];
   const along = z[0] * f[0] + z[1] * f[1] + z[2] * f[2];
   const upRaw = z.map((x, i) => x - along * f[i]!);
-  const n = Math.hypot(...upRaw);
+  const n = det.hypot(...upRaw);
   const up = upRaw.map(x => x / n);
   const right = [up[1]! * f[2] - up[2]! * f[1], up[2]! * f[0] - up[0]! * f[2], up[0]! * f[1] - up[1]! * f[0]];
   return mat3ToQuat(new Float32Array([...right, ...up.map(x => -x), ...f.map(x => -x)]));
@@ -145,11 +149,13 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   barAngleDeg: -MILKY_WAY.barAngleDeg,
   ring: 0,
   winding: 1,
+  // source: the seed below was chosen for arms and regions drawn the other way round
+  hand: -1,
   gasFraction: gasMsun / (gasMsun + MILKY_WAY.stellarMassMsun),
   companions: 0,
   solarNeighbourhood: true,
   warpStrength: MILKY_WAY.warp.curvaturePerKpc / unit(1),
-  warpAngleDeg: -MILKY_WAY.warp.nodeDeg,
+  warpAngleDeg: 180 - MILKY_WAY.warp.nodeDeg,
   lopsidedM1: 0,
   // source: makers/cosmos/galaxy/physics/data/gas/local-ism.json
   localIsm: 1,

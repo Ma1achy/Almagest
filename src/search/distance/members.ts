@@ -1,7 +1,7 @@
 import { PC_PER_KPC } from '../../core/physics/frames/coordinates';
 import { countedBlock } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/blocks';
 import { visitWeights } from './weights';
-import { brightSummary } from './bright';
+import { brightSteps, brightSummary } from './bright';
 import type { StellarDraw, PreparedStars } from './stellar-index';
 import { BoundedMap } from '../../core/memory/cache';
 import type { StarAt } from '../../names/place/where';
@@ -9,6 +9,8 @@ import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { catalogueStar, locatedStar } from './reading';
 import { broken, succeeded } from '../../core/result';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
+import { keepRegions, regionsAtSteps, type Regions } from '../../makers/cosmos/galaxy/laws/nebulae';
+import { reading } from '../../makers/cosmos/galaxy/physics/reading';
 import { CLUSTER_RANK, families } from '../../makers/cosmos/galaxy/physics/nebular/families';
 import { groupsOf, inGroup } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/groups';
 import { census, type StellarRoot, type StellarPath } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
@@ -38,6 +40,7 @@ export class CatalogueField extends StarField {
   private structure?: GalaxyLaws;
   private parts?: ReturnType<typeof families>;
   private held?: Answer<StellarBranches>;
+  private summary?: ReturnType<typeof brightSummary>;
   private readonly selected = new WeakMap<readonly LocatedStar[], readonly LocatedStar[]>();
   private readonly blocks;
 
@@ -112,15 +115,42 @@ export class CatalogueField extends StarField {
     return this.parts ??= families(this.structure ??= this.source.laws(this.indexed?.ctx), this.source.moment);
   }
 
-  root(): Answer<StellarRoot> {
+  // source: OURS, the young stars of a galaxy are drawn before its tree is asked for, for that draws what is not there in one piece
+  *branchSteps(young?: readonly (Regions | null)[]): Generator<void, Answer<StellarBranches>> {
+    const regions = yield* this.regionSteps(young);
+    if (!regions.ok) return regions;
+    yield;
+    return this.branches();
+  }
+
+  private *regionSteps(young?: readonly (Regions | null)[]): Generator<void, Answer<void>> {
+    this.pointLaws();
+    if (young) this.families().forEach((part, i) => { if (young[i]) keepRegions(part.laws, part.moment, young[i]); });
+    yield;
+    for (const { laws, moment } of this.families()) {
+      const regions = reading(yield* regionsAtSteps(laws, moment));
+      if (!regions.ok) return regions;
+    }
+    return succeeded(undefined);
+  }
+
+  *rootSteps(young?: readonly (Regions | null)[]): Generator<void, Answer<StellarRoot>> {
+    const regions = yield* this.regionSteps(young);
+    if (!regions.ok) return regions;
+    this.summary ??= yield* brightSteps(...this.brightOf());
     const found = this.fieldPath();
     return found.ok ? succeeded(found.value.root) : found;
+  }
+
+  private brightOf(): Parameters<typeof brightSummary> {
+    return [this.galaxy, this.ctx, this.oldest, this.unitPc, this.bright];
   }
 
   private fieldPath(cache?: PointCache) {
     if (!this.path) {
       const { galaxy, seed, moment } = this.source;
-      const point = { root: cache?.root, parts: () => this.families(), bright: () => brightSummary(this.galaxy, this.ctx, this.oldest, this.unitPc, this.bright) };
+      const point = { root: cache?.root, parts: () => this.families(), bright: () => this.summary ?? brightSummary(...this.brightOf()),
+        anchors: () => Float64Array.from(this.ctx.anchors.flatMap(({ x, y, z, radius }) => [x, y, z, radius])) };
       const block = countedBlock((level, x, y, z) => {
         const rows: TreeStar[] = [];
         const raw = this.refiner.candidates(level, x, y, z);

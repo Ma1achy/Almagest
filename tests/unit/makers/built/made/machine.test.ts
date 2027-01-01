@@ -8,8 +8,8 @@ import { openInstalledMachines } from '../../../../../src/engine/render/settleme
 import { PC_PER_KM, childFrame, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { makeTestEye, sampleLevels } from '../../../engine/render/level/sample';
 import { wave } from '../../../../../src/makers/life/alien/machines/clock';
-import type { FaceName, Take } from '../../../../../src/universe/address/faces';
 import { placeKey } from '../../../../../src/universe/address/place-key';
+import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 import { SECOND, YEAR_STEPS } from '../../../../../src/universe/time/clock';
 
@@ -68,10 +68,9 @@ it('puts a broken drill at rest and refuses work in excess of input', () => {
 });
 
 it('reads the commissioned machine through its bare verb and passes a missing provider on', async () => {
-  const take = (async (name: FaceName) => name === 'substances' ? succeeded({ of: async () => succeeded(substances) })
-    : failed({ kind: 'not-in-yet', face: name, asker: 'fixture' })) as Take;
+  const take = standIns({ substances }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' }));
   const face = await machines.gives.machines.open(take, universe);
-  const withMachines = (async (name: FaceName) => name === 'machines' ? succeeded(face) : take(name)) as Take;
+  const withMachines = standIns({ machines: face }, undefined, take);
   const ask = { ...universe, address, moment: birth + SECOND, args: [], take: withMachines,
     flags: { brief: JSON.stringify({ ...job, built: String(job.built) }) } };
   expect(await machines.verbs[0]!.answer(ask)).toMatchObject({ ok: true, value: { design: 'five-foot-drill', heatW: 80 } });
@@ -83,21 +82,17 @@ it('builds the jobs the site provider samples and leaves missing placement visib
   const placement: MachinePlacement = { centreDir: [0, 0, 1], radiusM: 6_371_000,
     frame: { originM: [0, 0, 0], along: [1, 0] }, spanM: 2.2 };
   const site = { address, job, placement };
-  const take = (async (name: FaceName) => {
-    if (name === 'substances') return succeeded({ of: async () => succeeded(substances) });
-    if (name === 'machine-sites') return succeeded({ of: async () => succeeded({
-      one: () => succeeded(site), near: () => succeeded([site]),
-    }) });
-    return failed({ kind: 'not-in-yet', face: name, asker: 'fixture' });
-  }) as Take;
+  const take = standIns({
+    substances,
+    'machine-sites': { one: () => succeeded(site), near: () => succeeded([site]) },
+  }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' }));
   const reader = await machines.gives.machines.open(take, universe);
   const opened = await reader.of({ address, moment: birth + SECOND });
   expect(opened.ok).toBe(true);
   if (!opened.ok) return;
   expect(opened.value.near({ direction: [0, 0, 1], cellM: 1 }, 10, 1))
     .toMatchObject({ ok: true, value: [{ address, machine: { design: job.design, workW: job.usefulW, placement } }] });
-  const missing = await machines.gives.machines.open((async (name: FaceName) => name === 'machine-sites'
-    ? failed({ kind: 'not-in-yet', face: name, asker: 'fixture' }) : take(name)) as Take, universe);
+  const missing = await machines.gives.machines.open(standIns({ 'machine-sites': undefined }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' }), take), universe);
   const unplaced = await missing.of({ address, moment: birth + SECOND });
   expect(unplaced.ok && unplaced.value.one(address)).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'machine-sites' } });
 });
@@ -109,10 +104,12 @@ it('hangs a fitted machine beneath the building that holds it', async () => {
   const radiusM = 6_371_000;
   const placement: MachinePlacement = { centreDir: [0, 0, 1], radiusM,
     frame: { originM: [0, 0, 0], along: [1, 0] }, spanM: 2.2 };
-  const take = (async () => succeeded({ of: async () => succeeded({
-    one: (key: string) => key === machineAddress ? succeeded({ ...made.value, placement }) :
-      failed({ kind: 'nothing-there', address: key, what: 'machine' }),
-  }) })) as Take;
+  const take = standIns({
+    machines: {
+      one: (key: string) => key === machineAddress ? succeeded({ ...made.value, placement }) :
+        failed({ kind: 'nothing-there', address: key, what: 'machine' }),
+    },
+  });
   let wake!: () => void;
   const ready = new Promise<void>(resolve => { wake = resolve; });
   const opened = await openInstalledMachines({ ...universe, take, wake, cause: () => 0 });

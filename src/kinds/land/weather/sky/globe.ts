@@ -92,13 +92,13 @@ function toFaces(fields: Float32Array, field: number, along: number, up: number)
   }
 }
 
-export function weatherGlobe(weather: Weather, waters: Waters): Answer<WeatherGlobe> {
+export function weatherGlobe(weather: Weather, waters: Waters, truly: (direction: Vector3) => Vector3 = direction => direction): Answer<WeatherGlobe> {
   const surface = new Float32Array(1 + SURFACE_FIELDS * PLACES), fields = new Float32Array(FIELDS * LAYERS.length * PLACES);
   const land = new Float32Array(LAND_FIELDS * PLACES);
   let radiusM = 0, meanPa = 0;
   surface[0] = GLOBE_WIDE;
   for (let j = 0; j < HIGH; j++) for (let i = 0; i < GLOBE_WIDE; i++) {
-    const direction = directionOn(j, i), place = j * GLOBE_WIDE + i;
+    const direction = truly(directionOn(j, i)), place = j * GLOBE_WIDE + i;
     const spot = { direction, cellM: radiusM ? Math.PI * radiusM / HIGH : 2e5 };
     const air = weather.at({ ...spot, heightM: 0 }, 'sustained');
     if (!air.ok) return air;

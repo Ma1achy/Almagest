@@ -1,7 +1,10 @@
 import { boltzmannJK } from '../../../../core/physics/constants';
 import { gasScaleM } from '../../../../core/physics/matter/gas-scale';
-import { channelsOf, dustAt, type Air } from '../../../../makers/land/planet-sites/air';
+import type { UnitInterval } from '../../../../core/units';
+import { channelSteps, dustAt, type Air, type Channel } from '../../../../makers/land/planet-sites/air';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { takenAt } from '../../../../makers/land/planet-sites/living/gas';
+import { hazeOver } from '../../../../makers/land/planet-sites/living/haze';
 import { airOf, HAZE, type Planet } from '../../../../makers/land/planet-sites/living/record';
 import { phaseAnglesRad, skyBandsUm, skyRgb } from '../../light/sky/bands';
 
@@ -11,6 +14,7 @@ export interface Boundary {
   fluxWm2Um: readonly number[];
   albedo: readonly number[];
   oxygenCdM2: number;
+  inland?: UnitInterval;
   dust?: { opticalDepth: number; mixedDepthM: number };
 }
 
@@ -70,7 +74,7 @@ function normalizedAerosol(zM: readonly number[], scaleM: number, raw: readonly 
   return raw.map(v => v * scale);
 }
 
-function appendScatterer(words: number[], profile: readonly number[], channels: readonly { scatter: number; dust: number; phase: Float64Array }[]) {
+function appendScatterer(words: number[], profile: readonly number[], channels: readonly Pick<Channel, 'scatter' | 'dust' | 'phase'>[]) {
   words.push(...profile, ...channels.map(c => c.scatter), ...channels.map(c => c.dust - c.scatter));
   for (let i = 0; i < phaseAnglesRad.length; i++) for (const { phase } of channels) {
     const at = i * (phase.length - 1) / (phaseAnglesRad.length - 1);
@@ -82,7 +86,18 @@ function appendScatterer(words: number[], profile: readonly number[], channels: 
 // source: planet-sites/air.ts integrates to twelve scale heights.
 export const airTopM = (scaleM: number, radiusM: number): number => Math.min(12 * scaleM, 2 * radiusM);
 
-export function skyProfile(world: Planet, air: Air, light: Boundary): Float32Array {
+type Scatterer = Pick<Channel, 'scatter' | 'dust' | 'phase'>;
+// source: grains of many kinds in one air add up, and each throws light about by its own share of it
+function together(kinds: readonly (readonly Channel[])[]): Scatterer[] {
+  return kinds[0]!.map((first, band) => {
+    const all = kinds.map(channels => channels[band]!), scatter = all.reduce((sum, one) => sum + one.scatter, 0);
+    return { scatter, dust: all.reduce((sum, one) => sum + one.dust, 0), phase: first.phase.map((_, angle) => all.reduce((sum, one) => sum + one.scatter * one.phase[angle]!, 0) / Math.max(scatter, 1e-30)) };
+  });
+}
+
+export const skyProfile = (world: Planet, air: Air, light: Boundary): Float32Array => atOnce(skyProfileSteps(world, air, light));
+
+export function* skyProfileSteps(world: Planet, air: Air, light: Boundary): Generator<void, Float32Array> {
   const scaleM = gasScaleM(air, world.gravity);
   // source: planet-air/air.py uses 512 samples and 44 (or 80 for deep) levels.
   const topM = airTopM(scaleM, light.radiusM);
@@ -94,7 +109,7 @@ export function skyProfile(world: Planet, air: Air, light: Boundary): Float32Arr
   const zM = heights(512), levelsM = heights(levelCount);
   const density = zM.map(h => Math.exp(-h / scaleM));
   const bandList = skyBandsUm.map(um => [[um, 1]] as [number, number][]);
-  const channels = channelsOf(air, world.gravity, { channels: bandList, z: 0 });
+  const channels = yield* channelSteps(air, world.gravity, { channels: bandList, z: 0 });
   const gas = channels.map(c => c.gas);
   const king = kingFactor(world.gases);
   const refr = skyBandsUm.map((um, i) => refractivity(gas[i]!, air, um, king));
@@ -110,11 +125,18 @@ export function skyProfile(world: Planet, air: Air, light: Boundary): Float32Arr
   }
   const dust = air.dust.depth > 0;
   const junge = dust && world.water > 0 && (world.gases.o2 ?? 0) > 0 && world.warmth >= 200 && world.pressure < 3e5 && world.hazeKind !== 'sulphur';
-  if (dust) appendScatterer(words, hazeProfile(world, scaleM, zM), channels);
+  // source: OURS, a living world has the haze of its land and of its sea; what lies under another haze keeps that one everywhere
+  let placed: readonly Scatterer[] = channels;
+  if (dust && world.hazeKind === 'salt' && light.inland !== undefined) {
+    const kinds: Channel[][] = [];
+    for (const grains of hazeOver(air.dust.depth, light.inland)) kinds.push(yield* channelSteps({ ...air, dust: grains }, world.gravity, { channels: bandList, z: 0 }));
+    placed = together(kinds);
+  }
+  if (dust) appendScatterer(words, hazeProfile(world, scaleM, zM), placed);
   if (junge) {
     // source: planet-air/air.py, stratospheric acid (Junge) layer at ~20 km (tau 0.005, r_eff 0.22 um, v_eff 0.25, n 1.43).
     const acidAir: Air = { ...air, dust: { depth: 0.005, radiusUm: 0.22, variance: 0.25, index: 1.43, absorbs: [[0.3, 0], [3, 0]] } };
-    const acidChannels = channelsOf(acidAir, world.gravity, { channels: bandList, z: 0 });
+    const acidChannels = yield* channelSteps(acidAir, world.gravity, { channels: bandList, z: 0 });
     const peakM = 2.4 * scaleM, widthM = 0.38 * scaleM;
     const raw = zM.map(h => Math.exp(-0.5 * ((h - peakM) / widthM) ** 2));
     appendScatterer(words, normalizedAerosol(zM, scaleM, raw), acidChannels);
@@ -124,7 +146,7 @@ export function skyProfile(world: Planet, air: Air, light: Boundary): Float32Arr
   if (airborne) {
     // source: weather/columns/condensate.ts, airborne dust mixed uniformly to the boundary layer top.
     const grains = { ...HAZE.dust, depth: storm.opticalDepth };
-    const mineral = channelsOf({ ...air, dust: grains }, world.gravity, { channels: bandList, z: 0 });
+    const mineral = yield* channelSteps({ ...air, dust: grains }, world.gravity, { channels: bandList, z: 0 });
     const mixed = zM.map(h => Number(h < storm.mixedDepthM));
     appendScatterer(words, normalizedAerosol(zM, scaleM, mixed), mineral);
   }

@@ -1,5 +1,4 @@
 import { luminositySunsFromRT, radiusSunsFromLT } from '../../core/physics/light/stellar';
-import { gasSoundMS, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
 import { stellarDates } from '../ages/stellar-track';
 import { parsecM, solarLuminosityW } from '../../core/physics/constants';
 import { byName, draw } from '../../core/random/chain';
@@ -11,8 +10,7 @@ import { dwarf } from '../systems/bodies';
 import { clamp, smooth, ten } from '../systems/chance';
 import type { FieldDisc } from '../systems/discs/field';
 import { AU, SUN_KG, SUN_M, type Spec, type Vector3 } from '../systems/record';
-import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
-import { grainProfileAt, iceLinesAt, midplaneTemperatureK } from './grains';
+import { ALPHA_TURB, grainProfileAt, heightAt, iceLinesAt, laidByLaw, midplaneTemperatureK, rimAu } from './grains';
 import { infallStateAt, jetStateAt, ysoClassAt } from './infall';
 import type {
   BirthEnvironment,
@@ -26,8 +24,6 @@ import type {
 
 const SUN_W = solarLuminosityW;
 const ALPHA_GAP = 1e-3;
-// source: kinds/cosmos/birth-disc/belts/boiled.ts, H-alpha recombination brightness calibration 1.66e15 nMgy/sr
-const RIM_NMGY = 1.66e15;
 
 export function clusterFuvFluxG0(spec: Spec, env?: BirthEnvironment): {
   readonly fuvFluxG0: number;
@@ -139,16 +135,15 @@ export function planetGapsAt(
     const q = w.currentMassKg / Math.max(hostMassKg, 0.08 * SUN_KG);
     if (q < 3e-6) continue;
     const tempK = midplaneTemperatureK(waterLineAu, Math.max(w.currentAu, 0.02));
-    const cs = gasSoundMS(1, pressurePerDensityM2S2(tempK, 0.00234));
-    const omega = Math.sqrt(G * hostMassKg / det.whole(w.currentAu * AU, 3));
-    const aspectHOverR = clamp((cs / omega) / (w.currentAu * AU), 0.02, 0.18);
+    const aspectHOverR = clamp(heightAt(hostMassKg, tempK, w.currentAu * AU).aspect, 0.02, 0.18);
     // source: Kanagawa et al. 2015, MNRAS 448, 994 & 2016, PASJ 68, 43: K = q^2 (H/r)^-5 alpha^-1, Sigma_min/Sigma_0 = 1 / (1 + 0.04 K)
     const kParam = (q * q) * det.whole(aspectHOverR, -5) / ALPHA_GAP;
     const depthShare = 1 - 1 / (1 + 0.04 * kParam);
     if (depthShare < 0.03) continue;
+    // source: arXiv:1603.03853 eq. 4 (Kanagawa et al. 2016)
     const widthAu = Math.max(
       aspectHOverR * w.currentAu,
-      0.41 * det.pow(q, 0.22) * det.pow(aspectHOverR, -0.78) * det.pow(ALPHA_GAP, -0.21) * w.currentAu,
+      0.41 * Math.sqrt(q) * det.pow(aspectHOverR, -0.75) * det.pow(ALPHA_GAP, -0.25) * w.currentAu,
     );
     const pebbleExtraDepthShare = clamp(depthShare * 1.25, depthShare, 0.995) - depthShare;
     const pebbleTrapBoost = 1 + 1.8 * depthShare;
@@ -171,7 +166,6 @@ function boiledStateAt(
   gasOuterAu: number,
   fuvFluxG0: number,
   hotStar: NearbyHotStar | null,
-  starLumSuns: number,
 ): BoiledDiscState | null {
   if (!alive || !hotStar || (fuvFluxG0 < 600 && hotStar.distancePc > 0.45)) return null;
   // source: Winter & Haworth 2022 (arXiv:2206.11910) & Henney & O'Dell 1999 (ApJ 527, 711): R_IF = 1200 AU (Mdot/1e-8)^(2/3) (d/pc)^(2/3) (Phi/1e45)^(-1/3)
@@ -184,16 +178,6 @@ function boiledStateAt(
   const discCutRadiusAu = Math.min(gasOuterAu, 0.42 * frontRadiusAu);
   const tailLengthAu = frontRadiusAu * (5.5 + 2.5 * draw(hostSeed, 'boil.tail'));
   const awayFromHotStar: Vector3 = [-hotStar.direction[0], -hotStar.direction[1], -hotStar.direction[2]];
-  const rimScale = clamp((hotStar.ionizingPhotonsPerS / 1e49) * det.whole(0.047 / Math.max(hotStar.distancePc, 0.02), 2), 0.15, 6);
-  const rimBrightnessNmgySr = rimScale * RIM_NMGY;
-  // source: kinds/cosmos/birth-disc/belts/boiled.ts 16-element BOILED row layout
-  const boiledRow: readonly number[] = [
-    0, 0, 0,
-    frontRadiusAu, tailLengthAu, discCutRadiusAu,
-    0, 0, 1,
-    hotStar.direction[0], hotStar.direction[1], hotStar.direction[2],
-    rimScale, starLumSuns * 1200, 0.65, 5 + (hostSeed % 24),
-  ];
   return {
     frontRadiusAu,
     tailLengthAu,
@@ -202,13 +186,16 @@ function boiledStateAt(
     fuvFluxG0,
     ionizingPhotonsPerS: hotStar.ionizingPhotonsPerS,
     awayFromHotStar,
-    rimBrightnessNmgySr,
-    boiledRow,
+    ionizingFluxM2S: hotStar.ionizingPhotonsPerS / (4 * Math.PI * det.whole(hotStar.distancePc * parsecM, 2)),
+    seed: 5 + (hostSeed % 24),
   };
 }
 
 function buildFieldAndYoungParams(
   hostSeed: number,
+  ageMyr: number,
+  hostKg: number,
+  fuvFluxG0: number,
   lumSuns: number,
   teffK: number,
   scaleAu: number,
@@ -217,6 +204,8 @@ function buildFieldAndYoungParams(
   innerEdgeAu: number,
   smallGrainKg: number,
   largeGrainKg: number,
+  mostGrainMm: number,
+  gasKg: number,
   iceLines: Readonly<Record<string, number>>,
   companionCutAu: number | null,
   infall: ReturnType<typeof infallStateAt>,
@@ -225,16 +214,16 @@ function buildFieldAndYoungParams(
   const areaCm2 = 2 * Math.PI * det.whole(scaleAu * 1.495978707e13, 2);
   const sigS = smallGrainKg * 1000 / Math.max(areaCm2, 1);
   const sigL = largeGrainKg * 1000 / Math.max(areaCm2 * 0.4, 1);
-  const h100 = clamp(7.5 * det.pow(Math.max(lumSuns, 0.05), 0.125), 3.2, 16);
+  const laid = laidByLaw({ hostKg, kelvinAt: au => midplaneTemperatureK(iceLines.water ?? 2.7, au, fuvFluxG0), dustKg: smallGrainKg + largeGrainKg, gasKg, mostGrainMm, scaleAu, bendAu: scaleAu, taper: 1, alpha: ALPHA_TURB, years: 1e6 * Math.max(ageMyr, 0) }), { h100, flare } = laid;
   const cavRadius = innerEdgeAu > 0.8 ? innerEdgeAu : 0;
   const rhoEnv = infall.active
     ? infall.envelopeMassKg * 1000 / ((4 / 3) * Math.PI * det.whole(Math.max(infall.envelopeRadiusAu, 100) * 1.495978707e13, 3))
     : 0;
   const reachAu = infall.active ? Math.max(infall.envelopeRadiusAu * 2.2, 2500) : Math.max(gasOuterAu * 3, 600);
-  // source: src/kinds/cosmos/birth-disc/belts/field.gpu.ts 24-slot FieldDisc.p order
+  // source: src/kinds/cosmos/birth-disc/rust/src/field.rs, where its numbers stand
   const p: readonly number[] = [
     sigS, sigL, scaleAu, 1.0, Math.max(0.05, Math.min(innerEdgeAu, 0.5)),
-    cavRadius, 0.002, h100, 1.18, 0.08,
+    cavRadius, 0.002, h100, 1 + flare, 0.08,
     mmRadiusAu, 0, 0, 0, 0.15,
     infall.envelopeRadiusAu, rhoEnv, infall.centrifugalRadiusAu, det.sin(infall.cavityHalfAngleRad) * 0.08, 0.25,
     reachAu, hostSeed % 65535, 0, 9.0,
@@ -244,19 +233,19 @@ function buildFieldAndYoungParams(
   ] as const);
   // source: src/makers/cosmos/discs/planet-forming-disc.ts NAMES parameter keys
   const youngDiscParams: Record<string, number> = {
-    sig_s: clamp(sigS, 1e-6, 0.05),
-    sig_m: clamp(sigL, 1e-6, 0.12),
+    ...laid,
+    sandr: mmRadiusAu / scaleAu,
     rs: scaleAu,
     gam: 1.0,
-    rd: gasOuterAu,
+    // source: Lynden-Bell & Pringle 1974, the same exp(-r / scale) that ./grains.ts and ./levels.ts lay the disc by; its thin end is the air round it
+    rd: scaleAu,
+    taper: 1,
+    halo: 0,
     rin: innerEdgeAu,
-    h100: h100 * 0.75,
-    flare: 0.20,
     rmap: scaleAu,
-    snow1: iceLines.water ?? 2.7,
-    snow2: iceLines.co2 ?? 16,
-    snow3: iceLines.co ?? 48,
-    snowd: gaps.length === 0 ? 0.96 : 0.85,
+    // source: arXiv:1812.04041 (Huang et al. 2018), the rings of eighteen discs do not stand at their snow lines; the deepest gaps of its planets stand here, whose dust goes as the square of this dip
+    ...Object.assign({ snowd: Number(gaps.length > 0), snow1: 0, snow2: 0, snow3: 0 }, ...[...gaps].sort((a, b) => b.depthShare - a.depthShare).slice(0, 3).map((gap, i) =>
+      ({ [`snow${i + 1}`]: gap.radiusAu, [`gapw${i + 1}`]: 0.5 * gap.widthAu / gap.radiusAu, [`gapd${i + 1}`]: 1 - Math.sqrt(1 - gap.depthShare) }))),
     env: infall.active ? clamp(rhoEnv * 1e9, 1e-11, 5e-8) : 0,
     cavw: clamp(infall.cavityHalfAngleRad / 0.8, 0.5, 1.4),
     fallr: infall.centrifugalRadiusAu,
@@ -358,7 +347,6 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
     life.companionCutAu !== null ? Math.min(gasOuterBase, life.companionCutAu) : gasOuterBase,
     input.fuvFluxG0,
     input.hotStar,
-    Math.max(totalLumSuns, 0.05),
   );
   const outerLimitAu = boiled
     ? boiled.discCutRadiusAu
@@ -368,12 +356,11 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
   const gasOuterAu = Math.max(1.5, outerLimitAu);
   const mmRadiusAu = Math.min(baseMmAu, 0.48 * gasOuterAu);
 
-  // source: dust sublimation inner rim at ~1400 K, plus Owen et al. 2013 photoevaporative hole up to ~25 AU in transition discs
-  const sublimationAu = Math.max(0.03, det.whole(150 / 1400, 2) * Math.sqrt(Math.max(totalLumSuns, 1e-3)));
+  // source: Owen et al. 2013 photoevaporative hole up to ~25 AU in transition discs; else the disc begins at its hot rim
   const transitionHoleAu = ysoClass === 'transition' && life.lifetimeMyr > 0
     ? 28 * smooth(0.90, 0.995, input.ageMyr / life.lifetimeMyr) * Math.sqrt(Math.max(targetMassSuns, 0.2))
     : 0;
-  const innerEdgeAu = Math.min(0.6 * gasOuterAu, Math.max(sublimationAu, transitionHoleAu));
+  const innerEdgeAu = Math.min(0.6 * gasOuterAu, Math.max(rimAu(Math.max(totalLumSuns, 1e-3)), transitionHoleAu));
 
   // source: a warmed disc goes as the fourth root of the light, so a burst of infall moves every line out as its square root.
   const burst = Math.sqrt(totalLuminosityWatts / Math.max(totalLuminosityWatts - infall.accretionLuminosityWatts, 1));
@@ -421,11 +408,15 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
     gasMassKg,
     Math.max(life.lifetimeMyr, 0.1),
     ysoClass,
+    input.ageMyr,
     input.moment,
   );
 
   const { fieldDisc, youngDiscParams } = buildFieldAndYoungParams(
     input.hostSeed,
+    input.ageMyr,
+    currentHostKg,
+    input.fuvFluxG0,
     Math.max(totalLumSuns, 0.01),
     Math.max(track.temperatureK, 2500),
     scaleAu,
@@ -434,6 +425,8 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
     innerEdgeAu,
     smallGrainMassKg,
     largeGrainMassKg,
+    grainsAtSnowLine.maxGrainRadiusMm,
+    gasMassKg,
     iceLinesAu,
     boiled ? boiled.discCutRadiusAu : life.companionCutAu,
     infall,

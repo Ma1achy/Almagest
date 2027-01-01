@@ -1510,33 +1510,10 @@
   {
     "reason": "src/kinds/cosmos/planet-forming-disc. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "binding src/kinds/cosmos/birth-disc/look.wgsl#birth_seen",
       "export src/kinds/cosmos/birth-disc/bands.ts#LINES",
       "export src/kinds/cosmos/birth-disc/bands.ts#SAND_UM",
       "export src/kinds/cosmos/birth-disc/bands.ts#WIND",
-      "export src/kinds/cosmos/birth-disc/bands.ts#bandOf",
-      "export src/kinds/cosmos/birth-disc/belts/index.ts#beltNumbers",
-      "export src/kinds/cosmos/birth-disc/belts/boiled.ts#BOILED_REACH",
-      "export src/kinds/cosmos/birth-disc/belts/boiled.ts#RIM_NMGY",
-      "export src/kinds/cosmos/birth-disc/belts/boiled.ts#boiledNumbers",
-      "export src/kinds/cosmos/birth-disc/belts/boiled.ts#boiledPoints",
-      "export src/kinds/cosmos/birth-disc/belts/rows.ts#fieldReach",
-      "export src/kinds/cosmos/birth-disc/made.gpu.ts#BirthTables",
-      "export src/kinds/cosmos/birth-disc/optics.ts#otherStar",
-      "export src/kinds/cosmos/birth-disc/belts/outflow.ts#JET_2",
-      "export src/kinds/cosmos/birth-disc/belts/outflow.ts#WIND_2",
-      "export src/kinds/cosmos/birth-disc/belts/outflow.ts#lineAt",
-      "export src/kinds/cosmos/birth-disc/points.ts#pointsOf",
-      "export src/kinds/cosmos/birth-disc/points.ts#shownOf",
-      "file src/kinds/cosmos/birth-disc/belts/outflow.ts",
-      "file src/kinds/cosmos/birth-disc/points.ts",
-      "function src/kinds/cosmos/birth-disc/look.wgsl#birth_clear",
-      "function src/kinds/cosmos/birth-disc/look.wgsl#birth_look",
-      "function src/kinds/cosmos/birth-disc/look.wgsl#birth_points",
-      "function src/kinds/cosmos/birth-disc/look.wgsl#birth_row",
-      "function src/kinds/cosmos/birth-disc/noise.wgsl#gnoise",
-      "function src/kinds/cosmos/birth-disc/noise.wgsl#gnoise_round",
-      "shader src/kinds/cosmos/birth-disc/look.wgsl"
+      "export src/kinds/cosmos/birth-disc/bands.ts#bandOf"
     ]
   },
   {
@@ -1682,7 +1659,7 @@
   {
     "reason": "src/makers/land/terrain. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
-      "export src/makers/land/climate/math.ts#EARTH_RGAS_JKGK",
+      "export src/universe/systems/air/climate/math.ts#EARTH_RGAS_JKGK",
       "export src/makers/land/climate/solve.ts#solveClimate",
       "export src/makers/land/minerals/catalogue.ts#MINERAL_ATOMIC_NUMBER",
       "export src/makers/land/terrain/planet-lava/fast.ts#NOISE_ORDER"

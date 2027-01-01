@@ -1,20 +1,42 @@
+import * as det from '../../../../core/math/det';
 import { Mesh, Rand } from '../kit';
+import { BoundedMap } from '../../../../core/memory/cache';
 import { holdingCover } from '../growth/cover';
+import { simpler } from '../growth/simpler';
 import { Palette, type Look, type Paint } from './palette';
 import { PLANTS, mats } from './plants';
 import './index';
 import './litter';
 import './hang';
 import './hill';
+import './tropics';
 
-export const FORMS = 3, FAR = [8, 4, 2, 1] as const;
-export function made(name: string, form: number, far: number, look: Look = {}): { mesh: Mesh; paints: Palette } {
-  const paints = new Palette(), grown = (thin: number) => {
-    const mesh = new Mesh();
-    PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints, look), thin);
-    return mesh;
-  };
-  return { mesh: far > 1 ? holdingCover(grown(far), grown(1)) : grown(1), paints };
+// source: OURS, how far the outline of a leaf may be off at each level, each some two fifths of the one before
+export const FORMS = 3, THIN = 8, OFF_M = [0.005, 0.002, 0] as const;
+interface Grown { readonly mesh: Mesh; readonly paints: Palette }
+const PLAIN: Look = {};
+// source: OURS, the forms of one plant after another, each held against its full growth
+const whole = new BoundedMap<string, Grown>(2 * FORMS);
+function grow(name: string, form: number, thin: number, look: Look, paints = new Palette()): Grown {
+  const mesh = new Mesh();
+  PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints, look), thin);
+  return { mesh, paints };
+}
+function full(name: string, form: number, look: Look): Grown {
+  if (look !== PLAIN) return grow(name, form, 1, look);
+  const key = name + '/' + form;
+  let grown = whole.get(key);
+  if (!grown) whole.set(key, grown = grow(name, form, 1, look));
+  return grown;
+}
+export function made(name: string, form: number, far: number, look: Look = PLAIN): Grown {
+  if (far <= 1) return full(name, form, look);
+  const near = full(name, form, look), { mesh, paints } = grow(name, form, far, look, near.paints.copy());
+  return { mesh: holdingCover(mesh, near.mesh), paints };
+}
+export function simplified(name: string, form: number, offM: number): Grown {
+  const { mesh, paints } = full(name, form, PLAIN);
+  return { mesh: simpler(mesh, offM), paints };
 }
 export interface Slot { name: string; paint: Paint; tint: readonly [number, number, number] | null; area: number; high: number }
 export const evenly = (c: readonly number[]) => { const y = (c[0]! + c[1]! + c[2]!) / 3 || 1; return c.map(x => x / y) as [number, number, number]; };
@@ -31,7 +53,7 @@ export function slotsOf(name: string): Slot[] {
       const c = M.at(M.f.a[3 * i + 2]!);
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      const A = Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+      const A = det.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
       s.high = (s.high * s.area + A * a[2]) / (s.area + A || 1);
       s.area += A;
       for (let k = 0; k < 3; k++) {

@@ -1,6 +1,7 @@
 import * as det from '../../../core/math/det';
 import { add, clamp, dot, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { surfaceRadiusAlong } from './radius';
+import { equatorRadiusM, evenShareOf, spunFlattening } from '../../../core/physics/dynamics/figure';
 import { gravityM3KgS2 } from '../../../core/physics/constants';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import { lobe } from '../../../core/physics/orbits/roche';
@@ -20,8 +21,7 @@ const DEG_TO_RAD = Math.PI / 180;
 
 // source: Murray & Dermott 1999 Solar System Dynamics eq. 4.101, Darwin-Radau Love number h = 5 / (1 + lambda^2)
 export function darwinRadauLoveH(momentOfInertiaFactor: number): number {
-  const lambda = 2.5 * (1 - 1.5 * clamp(momentOfInertiaFactor, 0.05, 0.42));
-  return 5 / (1 + lambda * lambda);
+  return 2.5 * evenShareOf(clamp(momentOfInertiaFactor, 0.05, 0.42));
 }
 
 // source: Lineweaver & Norman 2010 potato-radius fluidity factor from central pressure vs yield strength
@@ -32,7 +32,7 @@ function fluidityShare(spec: ShapeSpec): number {
   return 1 / (1 + det.whole(spec.yieldStrengthPa / Math.max(1, centralPressurePa), 2));
 }
 
-// source: Murray & Dermott 1999 secs. 4.6 & 4.11: synchronous triaxial figure a = R(1 + 7 q_t h / 6), b = R(1 - q_t h / 3), c = R(1 - 5 q_t h / 6); oblate Darwin-Radau f = 5 q_r / (2 (1 + lambda^2))
+// source: Murray & Dermott 1999 secs. 4.6 & 4.11: synchronous triaxial figure a = R(1 + 7 q_t h / 6), b = R(1 - q_t h / 3), c = R(1 - 5 q_t h / 6)
 export function solveFigure(spec: ShapeSpec): FigureSolution {
   const meanRadiusM = spec.meanRadiusM;
   const loveNumberH = darwinRadauLoveH(spec.momentOfInertiaFactor);
@@ -62,15 +62,8 @@ export function solveFigure(spec: ShapeSpec): FigureSolution {
         sharesEnvelope: false,
       };
     case 'oblate': {
-      let flattening = 0;
-      let rotQ = rotationalQ;
-      const denom = 2 * (1 + det.whole(2.5 * (1 - 1.5 * clamp(spec.momentOfInertiaFactor, 0.05, 0.42)), 2));
-      for (let i = 0; i < 6; i++) {
-        const eqR = meanRadiusM / det.cbrt(Math.max(0.2, 1 - flattening));
-        rotQ = (omega * omega * det.whole(eqR, 3)) / (gravityM3KgS2 * spec.massKg);
-        flattening = clamp((5 * rotQ / denom) * fluid, 0, 0.46);
-      }
-      const axisXM = meanRadiusM / det.cbrt(Math.max(0.2, 1 - flattening));
+      const flattening = spunFlattening(rotationalQ, (spec.evenShare ?? evenShareOf(spec.momentOfInertiaFactor)) * fluid);
+      const axisXM = equatorRadiusM(meanRadiusM, flattening);
       const axisZM = axisXM * (1 - flattening);
       return {
         kind: 'oblate',
@@ -80,7 +73,7 @@ export function solveFigure(spec: ShapeSpec): FigureSolution {
         axisZM,
         flattening,
         loveNumberH,
-        rotationalQ: rotQ,
+        rotationalQ,
         tidalQ,
         lobeSeparationM: 0,
         secondLobeRadiusM: 0,
@@ -160,7 +153,27 @@ function contactLobes(spec: ShapeSpec, figure: FigureSolution): {
   return { r1, r2, sep, m2, x1: -sep * (m2 / total), x2: sep * (spec.massKg / total) };
 }
 
-// source: Murray & Dermott 1999 eqs. 4.101-4.102: fluid + solid potential with rotational J2 = k2*q_r/3 and tidal Love k2 = h2 - 1
+const pullsOf = new WeakMap<FigureSolution, readonly [j2: number, j4: number]>();
+const secondZonal = (sine2: number) => 1.5 * sine2 - 0.5;
+const fourthZonal = (sine2: number) => (35 * sine2 * sine2 - 30 * sine2 + 3) / 8;
+
+// source: a fluid body's surface is level (Murray & Dermott 1999 sec. 4.6); OURS, its J2 and J4 are those that give pole, equator and the place between them one potential, where the first order k2 q / 3 left the plumb line of a fast world up to 9 degrees off its own horizon
+function figurePulls(spec: ShapeSpec, figure: FigureSolution, omega: number): readonly [j2: number, j4: number] {
+  const held = pullsOf.get(figure);
+  if (held) return held;
+  const { axisXM: a, axisZM: c, meanRadiusM: R } = figure, gm = gravityM3KgS2 * spec.massKg, between = Math.SQRT2 / det.hypot(1 / a, 1 / c);
+  const at = ([r, sine2]: readonly [number, number]) => {
+    const near = R / r;
+    return { plain: gm / r + 0.5 * omega * omega * r * r * (1 - sine2), two: gm / r * near * near * secondZonal(sine2), four: gm / r * near * near * near * near * fourthZonal(sine2) };
+  };
+  const pole = at([c, 1]), [equator, middle] = [at([a, 0]), at([between, 0.5])];
+  const [p, q, u] = [equator.two - pole.two, equator.four - pole.four, equator.plain - pole.plain], [s, t, v] = [middle.two - pole.two, middle.four - pole.four, middle.plain - pole.plain];
+  const whole = p * t - q * s, made = [(u * t - q * v) / whole, (p * v - u * s) / whole] as const;
+  pullsOf.set(figure, made);
+  return made;
+}
+
+// source: Murray & Dermott 1999 eqs. 4.101-4.102: fluid + solid potential, for a body in a tide with rotational J2 = k2*q_r/3 and tidal Love k2 = h2 - 1
 export function effectivePotentialM2S2(
   spec: ShapeSpec,
   figure: FigureSolution,
@@ -171,7 +184,7 @@ export function effectivePotentialM2S2(
   const omega = absSpinS > 0 && Number.isFinite(absSpinS) ? (2 * Math.PI) / absSpinS : 0;
   const k2 = Math.max(0, figure.loveNumberH - 1);
   const qMean = (omega * omega * det.whole(figure.meanRadiusM, 3)) / (gravityM3KgS2 * spec.massKg);
-  const j2 = Math.min(0.08, (k2 * qMean) / 3);
+  const [j2, j4] = figure.kind === 'oblate' ? figurePulls(spec, figure, omega) : [Math.min(0.08, (k2 * qMean) / 3), 0];
   const xRatio = pointM[0] / r;
   const zRatio = pointM[2] / r;
   let phi = -(gravityM3KgS2 * spec.massKg) / r;
@@ -181,8 +194,8 @@ export function effectivePotentialM2S2(
     const d2 = Math.max(lobes.r2 * 0.2, det.hypot(pointM[0] - lobes.x2, pointM[1], pointM[2]));
     phi = -(gravityM3KgS2 * spec.massKg) / d1 - (gravityM3KgS2 * lobes.m2) / d2;
   } else {
-    phi += (gravityM3KgS2 * spec.massKg * j2 * figure.meanRadiusM * figure.meanRadiusM * (1.5 * zRatio * zRatio - 0.5)) /
-      det.whole(r, 3);
+    phi += (gravityM3KgS2 * spec.massKg * j2 * figure.meanRadiusM * figure.meanRadiusM * secondZonal(zRatio * zRatio)) /
+      det.whole(r, 3) + gravityM3KgS2 * spec.massKg * j4 * det.whole(figure.meanRadiusM, 4) * fourthZonal(zRatio * zRatio) / det.whole(r, 5);
     if (spec.companionMassKg > 0 && spec.companionDistanceM > r) {
       const p2Tide = 1.5 * xRatio * xRatio - 0.5;
       const directTide = -(gravityM3KgS2 * spec.companionMassKg * r * r * p2Tide) / det.whole(spec.companionDistanceM, 3);

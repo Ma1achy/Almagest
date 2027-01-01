@@ -1,4 +1,5 @@
 // source: ESTIMATE, Larson's law recalled (1 km/s at 1 pc); turbulence.ts
+import * as det from '../../../../../../core/math/det';
 import { fft3 } from '../../dust/field';
 import { randF32 } from '../../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../../universe/stream/names';
@@ -13,9 +14,9 @@ const LARSON = LARSON_KMS * 1e5;
 // source: ESTIMATE, largest eddies fraction of cavity
 export const STIR_SCALE = 0.4;
 export const stirLength = (meanRPc: number) => STIR_SCALE * meanRPc;
-export const stirPush = (L: number) => Math.min(LARSON / C_II * L ** 1.5, STIR_MAX * L);
+export const stirPush = (L: number) => Math.min(LARSON / C_II * det.pow(L, 1.5), STIR_MAX * L);
 export const STIR_MAX = 0.08;
-export const stirFine = (L: number) => Math.min(8 ** -1.5 * LARSON / C_II * L ** 1.5, STIR_MAX * L / 8);
+export const stirFine = (L: number) => Math.min(det.pow(8, -1.5) * LARSON / C_II * det.pow(L, 1.5), STIR_MAX * L / 8);
 /**
  * Eddies from their causes, in place of a push that is the same share of every region. An eddy of size L turns at s(L) =
  * eddy L^0.5: the speed that holds a cloud together at the column its outside pressure makes (gather.ts; Larson's 1 km/s
@@ -36,7 +37,7 @@ export const KMS_MYR = 1.0227;
 export const boundEddy = (column: number) => Math.sqrt(3 * 2 * Math.PI * G * 1000 * column / 5);
 export const stirFlow = (tile: Float32Array, n = STIR_N): Float32Array => atOnce(stirFlowSteps(tile, n));
 export function* stirFlowSteps(tile: Float32Array, n = STIR_N): Generator<void, Float32Array> {
-  const N = n ** 3, m = n - 1, at = new Float64Array(3 * N), v = new Float64Array(3), step = 0.03125, cells = n / STIR_CYCLES;
+  const N = det.whole(n, 3), m = n - 1, at = new Float64Array(3 * N), v = new Float64Array(3), step = 0.03125, cells = n / STIR_CYCLES;
   const read = (x: number, y: number, z: number) => {
     const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k;
     v[0] = v[1] = v[2] = 0;
@@ -55,18 +56,18 @@ export function* stirFlowSteps(tile: Float32Array, n = STIR_N): Generator<void, 
     }
   return Float32Array.from(at, x => x / cells);
 }
-export const clumpSigma = (L: number, b = 0.4) => Math.sqrt(Math.log1p((b * LARSON / C_II * Math.sqrt(L)) ** 2));
+export const clumpSigma = (L: number, b = 0.4) => Math.sqrt(det.log1p(det.whole((b * LARSON / C_II * Math.sqrt(L)), 2)));
 
 export const stirTile = (stretch: number, n = STIR_N): Float32Array => atOnce(stirTileSteps(stretch, n));
 export function* stirTileSteps(stretch: number, n = STIR_N): Generator<void, Float32Array> {
-  const N = n ** 3, out = new Float32Array(4 * N);
+  const N = det.whole(n, 3), out = new Float32Array(4 * N);
   const wave = (i: number) => i <= n / 2 ? i : i - n;
   const noise: { re: Float64Array; im: Float64Array }[] = [];
   for (let c = 0; c < 4; c++) {
     const re = new Float64Array(N), im = new Float64Array(N);
     for (let i = 0; i < N; i++) {
       if (!(i & 16383)) yield;
-      re[i] = Math.sqrt(-2 * Math.log(1 - randF32(0x57112, STREAM_PHOTO_DUST, i, 2 * c))) * Math.cos(2 * Math.PI * randF32(0x57112, STREAM_PHOTO_DUST, i, 2 * c + 1));
+      re[i] = Math.sqrt(-2 * det.log(1 - randF32(0x57112, STREAM_PHOTO_DUST, i, 2 * c))) * det.cos(2 * Math.PI * randF32(0x57112, STREAM_PHOTO_DUST, i, 2 * c + 1));
     }
     fft3(re, im, n, false);
     yield;
@@ -76,10 +77,10 @@ export function* stirTileSteps(stretch: number, n = STIR_N): Generator<void, Flo
   for (let i = 0; i < N; i++) {
     if (!(i & 16383)) yield;
     const k = [wave(i % n), wave(Math.floor(i / n) % n), wave(Math.floor(i / n / n))];
-    const k2 = k[0]! ** 2 + k[1]! ** 2 + k[2]! ** 2;
-    if (k2 < STIR_CYCLES ** 2 || k2 > (n / 4) ** 2) continue;
-    const e2 = k2 + (stretch * stretch - 1) * k[0]! ** 2;
-    const a = e2 ** (-6 / 4) / Math.sqrt(k2), b = e2 ** (-11 / 12);
+    const k2 = det.whole(k[0]!, 2) + det.whole(k[1]!, 2) + det.whole(k[2]!, 2);
+    if (k2 < (STIR_CYCLES * STIR_CYCLES) || k2 > det.whole((n / 4), 2)) continue;
+    const e2 = k2 + (stretch * stretch - 1) * det.whole(k[0]!, 2);
+    const a = det.pow(e2, (-6 / 4)) / Math.sqrt(k2), b = det.pow(e2, (-11 / 12));
     for (let c = 0; c < 3; c++) {
       const p = (c + 1) % 3, q = (c + 2) % 3;
       spec[c]!.re[i] = -a * (k[p]! * noise[q]!.im[i]! - k[q]! * noise[p]!.im[i]!);
@@ -92,7 +93,7 @@ export function* stirTileSteps(stretch: number, n = STIR_N): Generator<void, Flo
     fft3(s.re, s.im, n, true);
     yield;
     let v = 0;
-    for (let i = 0; i < N; i++) v += s.re[i]! ** 2 / N;
+    for (let i = 0; i < N; i++) v += det.whole(s.re[i]!, 2) / N;
     if (c < 3) push += v; else for (let i = 0; i < N; i++) out[4 * i + 3] = s.re[i]! / Math.sqrt(v);
   }
   for (let c = 0; c < 3; c++) for (let i = 0; i < N; i++) out[4 * i + c] = spec[c]!.re[i]! / Math.sqrt(push);

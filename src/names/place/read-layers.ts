@@ -1,16 +1,14 @@
-import { bad, need, getBig, getText, getF32 } from './fields';
+import { bad, need, getBig, getText, getF32, getLawValue, getPositiveLawValue } from './fields';
 import { getSystem } from './system';
 import { finite3 } from '../../core/math/geometry/finite3';
 import { WORLD } from './description/text';
 import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
-import { fromStep, lawValues } from '../law-steps';
-import { commonIn, LAW_KEYS, NONE, setCommon, type Settings } from '../../universe/common';
-import { BORN } from '../../universe/systems/stars/remnant';
+import { commonIn, cosmicKeyById, cosmicSystemKey, isLawInRange, lawKeyById, NONE, setCommon, type Settings } from '../../universe/common';
 import { readBits, type Reading, BitReader } from '../picture/bits';
 import type { Layers } from '../picture/words';
 import { packGalaxy, unpackGalaxy } from '../saving/pack';
 import { type Vector3 } from './where';
-import { FORMAT, PLACE, NAMED, sceneKeys, wide } from './description/format';
+import { FORMAT, PLACE, NAMED, sceneKeys } from './description/format';
 import type { PlaceCamera, PlaceRecord, ReadPlace, Missing } from './index';
 
 function* getOffset(r: BitReader): Reading<Vector3> {
@@ -66,8 +64,12 @@ function* readFirst(b: Uint8Array): Reading<PlaceRecord> {
   if (r.left && (yield* r.flag())) {
     if (!system || typeof system === 'string') return yield* bad('No star');
     const crowd = yield* r.get(5), gone = yield* r.flag();
-    const dead = gone ? BORN[yield* r.get(8)] : undefined;
-    yield* need(!gone || dead !== undefined, 'Not a remnant');
+    let dead: number | undefined;
+    if (gone && (yield* r.flag())) {
+      const mass = yield* getPositiveLawValue(r);
+      yield* need(mass > 0, 'Not a remnant');
+      dead = mass;
+    }
     system = { ...system, crowd, ...dead ? { dead } : {} };
   }
   yield* end(r);
@@ -85,12 +87,59 @@ function* readSecond(b: Uint8Array, into: PlaceRecord): Reading<boolean> {
 }
 function* readThird(b: Uint8Array, into: PlaceRecord): Reading<void> {
   const r = new BitReader(b), how: Settings = { ...commonIn(into) };
-  for (const k of LAW_KEYS) {
-    const n = (yield* r.get(wide(k)));
-    yield* need(n < lawValues(k), 'Out of its range');
-    if (n) how[k] = fromStep(k, n);
+  const systems: Record<string, number> = { ...how.systems };
+  const count = yield* r.get(5);
+  let prevId = 0;
+  for (let i = 0; i < count; i++) {
+    const id = yield* r.get(8);
+    yield* need(id > prevId, 'Laws are out of order');
+    prevId = id;
+    const key = lawKeyById(id), cosmic = cosmicKeyById(id);
+    yield* need(!!key || !!cosmic, 'Unknown law');
+    const value = yield* getLawValue(r);
+    if (key) {
+      yield* need(isLawInRange(key, value), 'Out of its range');
+      how[key] = value;
+    } else {
+      const systemKey = cosmicSystemKey(cosmic!);
+      yield* need(isLawInRange(systemKey, value), 'Out of its range');
+      systems[systemKey] = value;
+    }
   }
-  yield* end(r); setCommon(into, how);
+  if (r.left && (yield* r.flag())) {
+    const sys = into.system;
+    if (!sys || typeof sys === 'string') {
+      yield* need(false, 'No star');
+      return;
+    }
+    const mass = yield* getPositiveLawValue(r);
+    yield* need(mass > 0, 'Not a remnant');
+    into.system = { ...sys, dead: mass };
+  }
+  if (r.left && (yield* r.flag())) {
+    const extraCount = yield* r.get(4);
+    yield* need(extraCount > 0, 'No system settings');
+    for (let i = 0; i < extraCount; i++) {
+      const key = yield* getText(r);
+      yield* need(key.includes('.'), 'Not a system setting');
+      const value = yield* getLawValue(r);
+      yield* need(isLawInRange(key, value), 'Out of its range');
+      systems[key] = value;
+    }
+  }
+  if (r.left && (yield* r.flag())) {
+    const instrument = yield* getText(r);
+    yield* need(instrument.length > 0, 'Not an instrument');
+    into.camera.instrument = instrument;
+  }
+  if (r.left && (yield* r.flag())) {
+    const walkMs = yield* getPositiveLawValue(r);
+    yield* need(walkMs > 0 && walkMs <= 1000, 'Walking pace out of range');
+    into.camera.walkMs = walkMs;
+  }
+  yield* end(r);
+  if (Object.keys(systems).length) how.systems = systems;
+  setCommon(into, how);
 }
 export function fromLayers(l: Layers): ReadPlace | null {
   const core = readBits(readFirst(l.core));

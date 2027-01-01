@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { boltzmannJK, solarMassKg } from '../../../../../core/physics/constants';
 import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
@@ -5,7 +6,7 @@ import { G, KPC_METRES } from '../../../../../core/physics/dynamics/units';
 import type { GasProfiles } from './profiles';
 
 // source: IAU nominal Msun and exact SI k_B (P/k K cm^-3)
-const conversion = solarMassKg / (KPC_METRES / 1000) ** 3 / boltzmannJK;
+const conversion = solarMassKg / det.whole((KPC_METRES / 1000), 3) / boltzmannJK;
 
 export function leroyPressure(gas: number, stars: number, rd: number) {
   const g = G * 1000;
@@ -13,7 +14,7 @@ export function leroyPressure(gas: number, stars: number, rd: number) {
   return conversion * Math.PI / 2 * g * gas * (gas + term);
 }
 
-export const rmolFromPressure = (pressure: number) => (pressure / 10 ** p.logP0) ** p.pressureIndex;
+export const rmolFromPressure = (pressure: number) => det.pow((pressure / det.pow10(p.logP0)), p.pressureIndex);
 
 export function line(points: number[][]) {
   let x = 0, y = 0, xy = 0, xx = 0;
@@ -33,7 +34,7 @@ export function fitRmol(m: GalaxyPotential, g: GasProfiles) {
   const points = Array.from({ length: 81 }, (_, i) => {
     const r = (.2 + i / 100) * g.r25;
     const hi = g.sigmaHI(r), h2 = g.sigmaH2(r);
-    return [Math.log10(leroyPressure(hi + h2, m.stars.surfaceDensity(r) / 1e6, m.rd)), Math.log10(h2 / hi)];
+    return [det.log10(leroyPressure(hi + h2, m.stars.surfaceDensity(r) / 1e6, m.rd)), det.log10(h2 / hi)];
   });
   const { slope, intercept } = line(points);
   return { alpha: slope, logP0: -intercept / slope, points };

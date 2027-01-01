@@ -1,6 +1,7 @@
 import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
 // source: discs-systems/dust.py, planet-discs-3/light.py (Draine R_V 5.5, Mie)
 import table from '../../../core/physics/light/dust/grain-optics.json';
+import { RIM_K, type Rim } from '../../../universe/births/grains';
 import { radiance } from '../../../core/physics/light/planck';
 
 const ROW = 2, LAM = table.lambdaUm as number[];
@@ -55,10 +56,19 @@ export function optics(um: number): readonly [Grains, Grains] {
   if (!o) { if (kept.size > 64) kept.clear(); kept.set(um, o = [small(um), sizes(um, 6, .4)]); }
   return o;
 }
-const RSUN_AU = solarRadiusM / astronomicalUnitM, over = (T: number, um: number) => radiance(T, um) / radiance(5772, um);
-export function starSpec(b: { lum: number; teff: number; rim: number }, um: readonly number[]): number[] {
-  const radius = Math.sqrt(b.lum) * (5772 / b.teff) ** 2, o = Math.PI * (radius * RSUN_AU) ** 2 / (4 * Math.PI);
-  return um.map(u => (over(b.teff, u) + [[1400, .6], [700, .25], [350, .15]].reduce((a, [T, s]) => a + over(T!, u) * b.rim * s! * (b.teff / T!) ** 4, 0)) * o);
+// source: photoreal/tools/objects/planet-discs-2/sand.py (view), grains from six microns up: what they take of a ray, and how much less than a black body they shine, as they scatter too (Miyake & Nakagawa 1993)
+const sands = new Map<string, readonly [takes: number, shines: number]>();
+export function sand(um: number, mostMm: number): readonly [takes: number, shines: number] {
+  const key = um + '/' + mostMm;
+  let o = sands.get(key);
+  if (!o) { if (sands.size > 64) sands.clear(); const [a, s, g] = sizes(um, Math.max(mostMm * 1000, 7), 6), root = Math.sqrt(a / (a + s * (1 - g))); sands.set(key, o = [a, 2 * root / (1 + root)]); }
+  return o;
 }
-export const otherStar = (lum: number, teff: number, um: readonly number[]): number[] => { const a = Math.PI * (Math.sqrt(lum) * (5772 / teff) ** 2 * RSUN_AU) ** 2; return um.map(u => over(teff, u) * a); };
-export const planetLight = (um: readonly number[], second = false): number[] => { const a = Math.PI * (1.6 * 7.1492e7 / astronomicalUnitM) ** 2; return um.map(u => (over(second ? 1400 : 1500, u) + (second ? .002 : .0001) * over(9000, u) + 60 * over(600, u) + (u > .6 && u < .68 ? second ? .006 : .0003 : 0)) * a); };
+const RSUN_AU = solarRadiusM / astronomicalUnitM, over = (T: number, um: number) => radiance(T, um) / radiance(5772, um);
+const shone = (kelvin: number, lum: number, um: number) => over(kelvin, um) * lum * (5772 / kelvin) ** 4 * (RSUN_AU / 2) ** 2;
+/** The light of a star as its disc gets it, with what the hot rim sends on. */
+export function starSpec({ lum, teff, rim }: { lum: number; teff: number; rim?: Pick<Rim, 'share'> }, um: readonly number[]): number[] {
+  const again = rimSpec(lum, rim?.share ?? 0, um);
+  return um.map((u, i) => shone(teff, lum, u) + again[i]!);
+}
+export const rimSpec = (lum: number, share: number, um: readonly number[]): number[] => um.map(u => shone(RIM_K, share * lum, u));

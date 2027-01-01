@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { add, dot, scale, unit } from '../../../../makers/land/terrain/noise';
-import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt } from '../../../../makers/land/planet-sites/living/globe';
-import { wet } from '../../../../makers/land/planet-sites/living/record';
+import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt, rainAt } from '../../../../makers/land/planet-sites/living/globe';
+import { holdsSea } from '../../../../makers/land/planet-sites/wet';
 import { atAge } from '../../../../makers/land/planet-sites/living/crust';
 import { crustAgesMyr } from './below';
 import { derived } from './derived';
@@ -18,7 +18,7 @@ const OVER = new Set(['leaves', 'snow', 'shade']);
 const BESIDE_RAD = .012;
 
 export function worldMaps(w: Known): WorldMap[] {
-  const { planet: p, globe: g, ground } = w, out: WorldMap[] = [], sea = !!p && !!g && wet(p);
+  const { planet: p, globe: g, ground } = w, out: WorldMap[] = [], sea = !!p && !!g && holdsSea(p);
   if (!ground) return out;
   const high = (d: Vector3) => readAt(ground.heights, FINE, d), air = (t: Float32Array) => (d: Vector3) => readAt(t, CLIMATE_SIDE, d), dry = (f: (d: Vector3) => number) => (d: Vector3) => sea && high(d) < 0 ? NaN : f(d);
   const [low, top] = ends(ground.heights), least = Math.max((top - low) / 20, 1e-3), p10 = 10 ** Math.floor(Math.log10(least)), steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(s => s * p10), step = steps.find(s => Math.floor(low / s) * s + 20 * s >= top) ?? 20 * p10, foot = Math.floor(low / step) * step;
@@ -32,7 +32,7 @@ export function worldMaps(w: Known): WorldMap[] {
     out.push({ id: 'temperature', group: 'Climate', name: 'Temperature', unit: 'K', read: warm, scale: { of: 'amount', low: 10 * Math.floor(a / 10), high: 10 * Math.ceil(b / 10) } });
     const speeds = g.east.map((e, i) => Math.hypot(e, g.north[i]!)), way = (d: Vector3): [number, number] => [air(g.east)(d), air(g.north)(d)];
     if (sea) {
-      out.push({ id: 'rain', group: 'Climate', name: 'Rain', unit: 'mm a year', read: d => 1000 * air(g.rain)(d), scale: { of: 'amount', low: 0, high: round(1000 * ends(g.rain, .02)[1]), ramp: 'sea' } });
+      out.push({ id: 'rain', group: 'Climate', name: 'Rain', unit: 'mm a year', read: d => 1000 * rainAt(g, d), scale: { of: 'amount', low: 0, high: round(1000 * ends(g.rain, .02)[1]), ramp: 'sea' } });
       out.push({ id: 'moisture', group: 'Air', name: 'Moisture of the air', unit: '%', read: d => 100 * air(g.moist)(d), scale: { of: 'amount', low: 0, high: 100, ramp: 'sea' } });
     }
     if (p.pressure > 0) out.push({ id: 'wind', group: 'Air', name: 'Wind', unit: 'm/s', read: d => Math.hypot(...way(d)), way, scale: { of: 'amount', low: 0, high: round(ends(speeds, .002)[1]), ramp: 'violet' } });

@@ -3,11 +3,9 @@ import { spotOf, type Spot } from '../../journey/trip/order';
 import { RECIPE_VERSION, type Loan, type Recipe, type Tint } from '../../makers/shared/records/form';
 import { addressKey, galaxyAddrKey, type ChangeAddress } from '../../names/change/address';
 import { registeredField, type ChangeValue } from '../../names/change/record';
-import type { UniverseChanges } from '../../names/change/updates';
 import { HOME } from '../../universe/address/home';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import { catalogueAddress } from '../../universe/catalogue/address';
-import type { StarSystem } from '../../universe/systems/record';
 import { read as readMoment, written as writtenMoment } from '../../universe/time/clock';
 import { readSight, writtenSight, type Sight } from '../../universe/time/sight';
 import type { VerbFault } from '../plug/contract';
@@ -47,29 +45,15 @@ function galaxyKeyOf(explicit: string | undefined, current: string | null): Resu
     : succeeded(placeKey({ galaxy: galaxyAddrKey(HOME) }));
 }
 
-function resolveChangeAddress(raw: string, store?: UniverseChanges, system?: StarSystem): Result<ChangeAddress, VerbFault> {
+function resolveChangeAddress(raw: string): Result<ChangeAddress, VerbFault> {
   const parts = placeParts(raw);
   if (!parts.ok) return use('Give a valid place key');
   const galaxy = catalogueAddress(parts.value.galaxy);
   if (!galaxy.ok) return use('Choose a catalogue galaxy address');
   if (!parts.value.star) return succeeded({ galaxy: galaxy.value });
-  const existing = store?.entries().find(entry => {
-    const s = (entry.tile ?? entry.record)?.address.star;
-    return s?.in && parts.value.star!.every((v, idx) => v === s.in![idx]);
-  });
-  const star = existing
-    ? (existing.tile ?? existing.record)!.address.star!
-    : {
-      seed: system?.spec.seed ?? 0,
-      at: [0, 0, 0] as [number, number, number],
-      light: 1,
-      age: system?.spec.age ?? 4.6,
-      metals: system?.spec.metals ?? 0,
-      in: parts.value.star,
-    };
   return succeeded({
     galaxy: galaxy.value,
-    star,
+    star: { in: parts.value.star },
     ...(parts.value.body !== undefined ? { body: parts.value.body } : {}),
     ...(parts.value.ground ? { ground: parts.value.ground } : {}),
     ...(parts.value.thing !== undefined ? { thing: parts.value.thing } : {}),
@@ -179,7 +163,7 @@ async function applyRouteCommand(ask: SavingRequest): Promise<Result<unknown, Ve
   const eyeHeightM = ask.flags['eye-height'] === undefined ? undefined : Number(ask.flags['eye-height']);
   const land = ask.flags.land !== undefined ? true : undefined;
   const fromKey = ask.flags.address ?? ask.address ?? placeKey({ galaxy: galaxyAddrKey(HOME) });
-  const from = resolveChangeAddress(fromKey, ask.saving?.changes, ask.system);
+  const from = resolveChangeAddress(fromKey);
   if (!from.ok) return from;
   const routeInput = {
     id,
@@ -224,7 +208,7 @@ async function applyDesignCommand(ask: SavingRequest): Promise<Result<unknown, V
     : succeeded<Recipe>({ v: RECIPE_VERSION, base, lent: [], numbers: {}, choices: {} });
   if (!recipeResult.ok) return recipeResult;
   const where = ask.flags.address ?? ask.address ?? placeKey({ galaxy: galaxyAddrKey(HOME) });
-  const address = resolveChangeAddress(where, ask.saving?.changes, ask.system);
+  const address = resolveChangeAddress(where);
   if (!address.ok) return address;
   const designInput = { id, name, address: address.value, recipe: recipeResult.value };
   const encoded = encodeDesign(designInput);
@@ -253,7 +237,7 @@ function hillAt(ask: SavingRequest): Result<unknown, VerbFault> {
     return use('Use change ground at LAT LON HEIGHT_M [--level N --radius SAMPLES]');
   }
   if (!ask.saving) return failed({ kind: 'part-not-in-yet', what: 'ground tile editing on this visit' });
-  const resolved = resolveChangeAddress(ask.flags.address ?? ask.address ?? '', ask.saving.changes, ask.system);
+  const resolved = resolveChangeAddress(ask.flags.address ?? ask.address ?? '');
   const star = resolved.ok ? resolved.value.star : undefined, body = resolved.ok ? resolved.value.body : undefined;
   if (!resolved.ok || !star || !body) return use('Give a body address with --address or visit a body first');
   const level = Number(ask.flags.level ?? 8), radius = Number(ask.flags.radius ?? HILL_SAMPLES);
@@ -284,7 +268,7 @@ async function applyGroundCommand(ask: SavingRequest): Promise<Result<unknown, V
   if (!ask.saving) return failed({ kind: 'part-not-in-yet', what: 'ground tile editing on this visit' });
   const [face, level, i, j, x, y, deltaM] = nums as [number, number, number, number, number, number, number];
   const target = ask.flags.address ?? ask.address ?? '';
-  const resolved = resolveChangeAddress(target, ask.saving.changes, ask.system);
+  const resolved = resolveChangeAddress(target);
   if (!resolved.ok || !resolved.value.star || !resolved.value.body) {
     return use('Give a body address with --address or visit a body first');
   }
@@ -323,11 +307,11 @@ export async function changeHere(ask: SavingRequest): Promise<Result<unknown, Ve
       return changed.ok ? succeeded({ address: target, field, value: value.value }) : changed;
     }
     if (ask.saving && field.startsWith('@saving.')) {
-      const resolved = resolveChangeAddress(target, ask.saving.changes, ask.system);
+      const resolved = resolveChangeAddress(target);
       if (!resolved.ok) return resolved;
       const valid = validateSavingField({ op: 'set', address: resolved.value, field, value: value.value, since: String(ask.moment), order: 0 });
       if (!valid.ok) return valid;
-      ask.saving.changes.set(resolved.value, field, value.value);
+      ask.saving.changes.set(resolved.value, field, value.value, field === SIGHT_FIELD ? 'everywhere' : undefined);
       ask.saving.moved();
       return succeeded({ address: target, field, value: value.value });
     }

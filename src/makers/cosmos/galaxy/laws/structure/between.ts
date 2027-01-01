@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import { defaultCosmology } from '../../../../../core/physics/cosmology';
 import { PC_PER_KPC } from '../../../../../core/physics/frames/coordinates';
@@ -113,9 +114,9 @@ function buildWebInventory(metallicitySolar: number, iaOverCc: number): { invent
 export function extragalacticUvIonisingRatePerS(redshiftZ: number): number {
   const z = Math.max(0, redshiftZ);
   if (z > 12) return 1e-18;
-  const rise = (1 + z) ** 3.4;
-  const cut = 1 + (Math.max(0, 1 + z) / 2.9) ** 5.2;
-  const reionTail = z > 5.5 ? Math.exp(-1.6 * (z - 5.5)) : 1;
+  const rise = det.pow((1 + z), 3.4);
+  const cut = 1 + det.pow((Math.max(0, 1 + z) / 2.9), 5.2);
+  const reionTail = z > 5.5 ? det.exp(-1.6 * (z - 5.5)) : 1;
   return 2.3e-14 * (rise / cut) * 1.42 * reionTail;
 }
 
@@ -138,7 +139,7 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
   const { baryonShare, hubbleKmSPerMpc, numbers: { matterShare } } = cosmos;
 
   // source: comoving matter density times (1 + z)^3 gives proper density.
-  const meanMatterProperMsunMpc3 = cosmos.meanSolarPerMpc3 * aInv ** 3;
+  const meanMatterProperMsunMpc3 = cosmos.meanSolarPerMpc3 * det.whole(aInv, 3);
   let totalMatterMsunMpc3 = meanMatterProperMsunMpc3 * overdensity;
   let icmBaryonAddMsunMpc3 = 0;
   let icmTempK = 0;
@@ -151,12 +152,12 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
     const x = input.nearestCluster.distanceMpc / Math.max(1e-4, rCoreMpc);
     if (input.nearestCluster.distanceMpc < 2.2 * r200Mpc) {
       // source: Pratt et al. 2009 A&A 498 361 beta = 2/3 intracluster gas profile with f_gas ~ 0.125
-      const fGasIcm = 0.125 * Math.min(1, (m200 / 1e14) ** 0.12);
-      const norm = 4 * Math.PI * rCoreMpc ** 3 * 3.85;
-      icmBaryonAddMsunMpc3 = ((fGasIcm * m200) / norm) * (1 + x * x) ** -1 * Math.exp(-((input.nearestCluster.distanceMpc / (1.5 * r200Mpc)) ** 3));
+      const fGasIcm = 0.125 * Math.min(1, det.pow((m200 / 1e14), 0.12));
+      const norm = 4 * Math.PI * det.whole(rCoreMpc, 3) * 3.85;
+      icmBaryonAddMsunMpc3 = ((fGasIcm * m200) / norm) * det.whole((1 + x * x), -1) * det.exp(-(det.whole((input.nearestCluster.distanceMpc / (1.5 * r200Mpc)), 3)));
       totalMatterMsunMpc3 += icmBaryonAddMsunMpc3 / baryonShare;
       // source: Arnaud, Pointecouteau & Pratt 2005 A&A 441 893 M-T relation kT ~ 4.2 keV (M / 3e14)^(2/3) E(z)^(2/3)
-      icmTempK = 4.87e7 * ((m200 * hz) / 3e14) ** (2 / 3) * (1 + (input.nearestCluster.distanceMpc / r200Mpc) ** 2) ** -0.32;
+      icmTempK = 4.87e7 * det.pow(((m200 * hz) / 3e14), (2 / 3)) * det.pow((1 + det.whole((input.nearestCluster.distanceMpc / r200Mpc), 2)), -0.32);
     }
   }
 
@@ -168,21 +169,21 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
   const hydrogenCm3 = Math.max(1e-10, totalGasMsunPc3 * 30.38);
 
   // source: Hui & Gnedin 1997 MNRAS 292 27 photoionised IGM temperature-density relation T = T0 (1+delta)^(gamma-1), plus Martizzi et al. 2019 WHIM/ICM shock heating
-  const t0IgmK = 5200 * (1 + 0.9 * Math.exp(-(((z - 2.2) / 1.4) ** 2)));
-  const photoIgmK = t0IgmK * Math.min(overdensity, 20) ** 0.55;
-  const whimWeight = overdensity > 3 ? 1 - Math.exp(-(((overdensity - 3) / 14) ** 1.2)) : 0;
-  const whimShockK = 4.5e4 * overdensity ** 0.68;
+  const t0IgmK = 5200 * (1 + 0.9 * det.exp(-(det.whole(((z - 2.2) / 1.4), 2))));
+  const photoIgmK = t0IgmK * det.pow(Math.min(overdensity, 20), 0.55);
+  const whimWeight = overdensity > 3 ? 1 - det.exp(-(det.pow(((overdensity - 3) / 14), 1.2))) : 0;
+  const whimShockK = 4.5e4 * det.pow(overdensity, 0.68);
   const webShockedK = photoIgmK * (1 - whimWeight) + Math.max(photoIgmK, whimShockK) * whimWeight;
   const warmthK = Math.max(webShockedK, icmTempK);
 
   // source: case-A hydrogen recombination alpha_A(T) ~ 4.2e-13 (T / 1e4)^-0.72 cm^3/s vs Haardt & Madau 2012 UVB + collisional ionisation
   const gammaUv = extragalacticUvIonisingRatePerS(z);
-  const alphaRecomb = 4.2e-13 * (Math.max(100, warmthK) / 1e4) ** -0.72;
-  const collisionalRate = warmthK > 1.5e4 ? 5.85e-11 * Math.sqrt(warmthK) * Math.exp(-157809 / warmthK) * hydrogenCm3 : 0;
-  const selfShield = hydrogenCm3 > 3e-3 ? Math.exp(-((hydrogenCm3 / 1e-2) ** 0.6)) : 1;
+  const alphaRecomb = 4.2e-13 * det.pow((Math.max(100, warmthK) / 1e4), -0.72);
+  const collisionalRate = warmthK > 1.5e4 ? 5.85e-11 * Math.sqrt(warmthK) * det.exp(-157809 / warmthK) * hydrogenCm3 : 0;
+  const selfShield = hydrogenCm3 > 3e-3 ? det.exp(-(det.pow((hydrogenCm3 / 1e-2), 0.6))) : 1;
   const neutralRatio = (alphaRecomb * hydrogenCm3) / Math.max(1e-22, gammaUv * selfShield + collisionalRate + alphaRecomb * hydrogenCm3);
   const neutralFraction = Math.min(0.95, Math.max(1e-9, neutralRatio));
-  const molecularFraction = hydrogenCm3 > 0.1 && warmthK < 300 ? Math.min(0.2, (hydrogenCm3 / 10) ** 1.5) : 0;
+  const molecularFraction = hydrogenCm3 > 0.1 && warmthK < 300 ? Math.min(0.2, det.pow((hydrogenCm3 / 10), 1.5)) : 0;
   const atomicFraction = Math.max(0, neutralFraction * (1 - molecularFraction));
   const ionisedFraction = Math.max(0, 1 - atomicFraction - molecularFraction);
 
@@ -197,14 +198,14 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
   };
 
   // source: Simcoe et al. 2004 ApJ 606 92 IGM metallicity vs overdensity & Urban et al. 2017 MNRAS 470 4583 uniform ~0.3 Z_sun ICM floor
-  const webMetallicitySolar = Math.min(0.32, 3.2e-4 * overdensity ** 0.78);
+  const webMetallicitySolar = Math.min(0.32, 3.2e-4 * det.pow(overdensity, 0.78));
   const icmShare = icmBaryonAddMsunMpc3 / Math.max(1e-12, totalGasMsunMpc3);
   const metallicitySolarRatio = Math.max(1e-4, webMetallicitySolar * (1 - icmShare) + 0.3 * icmShare);
   const iaRatio = 0.35 + 0.55 * icmShare;
   const { inventory: elemInventory, metalsShare } = buildWebInventory(metallicitySolarRatio, iaRatio);
 
   // source: Menard et al. 2010 MNRAS 405 1025 intergalactic dust Omega_dust ~ 1e-6, thermally sputtered above 1e6 K (Draine & Salpeter 1979)
-  const sputteringSurvival = Math.exp(-((warmthK / 9e5) ** 2));
+  const sputteringSurvival = det.exp(-(det.whole((warmthK / 9e5), 2)));
   const dustMsunMpc3 = totalGasMsunMpc3 * metalsShare * 0.28 * sputteringSurvival;
 
   // source: fully ionised primordial+metal plasma mean molecular weight mu ~ 0.59 -> n_tot ~ 2.27 * n_H
@@ -215,11 +216,11 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
 
   // source: Vernstrom et al. 2021 MNRAS 505 4178 filament fields ~0.03 uG and Bonafede et al. 2010 A&A 513 A30 Coma ICM B ~ B0 (n_e / 3e-3)^(2/3)
   const electronCm3 = hydrogenCm3 * ionisedFraction * 1.16;
-  const magneticFieldMicroG = 4.7 * (Math.max(1e-9, electronCm3) / 3e-3) ** (2 / 3);
+  const magneticFieldMicroG = 4.7 * det.pow((Math.max(1e-9, electronCm3) / 3e-3), (2 / 3));
 
   // source: accretion shock & cluster cosmic-ray energy density ~1.5% of WHIM/ICM thermal energy density (Brunetti & Jones 2014 IJMPD 23 1430007)
   const thermalEvCm3 = 1.5 * pressureKPerCm3 * 8.617333e-5;
-  const shockEfficiency = overdensity > 2 ? 0.015 * Math.min(1, (overdensity / 25) ** 0.4) : 4e-4;
+  const shockEfficiency = overdensity > 2 ? 0.015 * Math.min(1, det.pow((overdensity / 25), 0.4)) : 4e-4;
   const cosmicRayEvCm3 = Math.max(1e-7, thermalEvCm3 * shockEfficiency);
 
   // source: Peebles 1980 §14 linear cosmological Poisson-Zel'dovich relation g_pec = (3/2) Omega_m0 H0^2 (1+z)^2 D(z) Psi^(1)
@@ -228,13 +229,13 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
   const gx = accelFactorMPerS2PerMpc * input.firstOrderPullMpc[0];
   const gy = accelFactorMPerS2PerMpc * input.firstOrderPullMpc[1];
   const gz = accelFactorMPerS2PerMpc * input.firstOrderPullMpc[2];
-  const gMag = Math.hypot(gx, gy, gz);
-  const dispMagMpc = Math.hypot(...input.firstOrderPullMpc);
+  const gMag = det.hypot(gx, gy, gz);
+  const dispMagMpc = det.hypot(...input.firstOrderPullMpc);
   const peculiarPotentialKm2S2 = -1.5 * matterShare * hubbleKmSPerMpc * hubbleKmSPerMpc * aInv * input.linearGrowth * dispMagMpc * Math.max(0.5, dispMagMpc);
 
   // source: Sutherland & Dopita 1993 ApJS 88 253 thermal bremsstrahlung + Fe/O X-ray line cooling above 3e5 K
   const xrayCoolingCoeff = warmthK > 2e5
-    ? (1.42e-27 * Math.sqrt(warmthK) + 1.8e-23 * metallicitySolarRatio * (warmthK / 1e6) ** -0.65) * Math.exp(-2e5 / warmthK)
+    ? (1.42e-27 * Math.sqrt(warmthK) + 1.8e-23 * metallicitySolarRatio * det.pow((warmthK / 1e6), -0.65)) * det.exp(-2e5 / warmthK)
     : 0;
   const xrayCoolingErgSCm3 = electronCm3 * hydrogenCm3 * xrayCoolingCoeff;
   const lymanAlphaErgSCm3 = electronCm3 * hydrogenCm3 * ionisedFraction * alphaRecomb * 1.63e-11 * 0.68;

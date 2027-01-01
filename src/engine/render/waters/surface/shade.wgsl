@@ -1,3 +1,4 @@
+// #import ../../../../core/math/numbers.wgsl
 // #import ../../clear/glitter.wgsl
 // #import ../../clear/attenuation.wgsl
 // source: ours, the losses of one cone's wavelengths as a gamma distribution above the least of them; `returned` is the same weighed by the light sent back
@@ -21,7 +22,8 @@ struct WaterAt {
   beam: vec3f, foam: f32,
   sky: vec3f, fresh: f32,
   loss: WaterLoss, ice: f32,
-  deep: vec3f,
+  deep: vec3f, coast: f32,
+  wet: f32, mirrors: f32,
 }
 struct WaterSeen { light: vec3f, lets: vec3f }
 // source: IAU 2015 nominal solar radius over one astronomical unit
@@ -61,7 +63,7 @@ fn water_below_cos(c: f32, ior: f32) -> f32 { return sqrt(max(1.0 - (1.0 - c * c
 fn water_depth(least: vec3f, mean: vec3f, variance: vec3f, distanceM: f32) -> vec3f {
   let over = max(mean - least, vec3f(0.0));
   let grown = variance / max(over, vec3f(1e-12)) * distanceM;
-  let slowed = select(log(1.0 + grown) / max(grown, vec3f(1e-3)), 1.0 - 0.5 * grown, grown < vec3f(1e-3));
+  let slowed = select(log_one_plus3(grown) / max(grown, vec3f(1e-3)), 1.0 - 0.5 * grown, grown < vec3f(1e-3));
   return (least + over * slowed) * distanceM;
 }
 
@@ -96,14 +98,12 @@ fn water_mirror_of(w: WaterAt, eye: vec3f) -> WaterMirror {
     let facet = normalize(w.normal - 1.732 * f32(q) * rms * away);
     let facing = dot(eye, facet);
     if (facing <= 0.001) { continue; }
-    let share = select(1.0 / 6.0, 2.0 / 3.0, q == 0) * facing / max(dot(facet, w.up), 0.05);
+    let share = (1.0 + 3.0 * f32(q == 0)) / 6.0 * facing / max(dot(facet, w.up), 0.05);
     let sent = share * fresnel(facing, w.ior);
     let straight = 2.0 * facing * facet - eye;
     let high = dot(straight, w.up);
-    let sinks = high < 0.03;
-    let lifted = select(straight, normalize(straight + w.up * (abs(high - 0.03) * 1.3 + 0.03 - high)), sinks);
-    ray += sent * lifted;
-    left += sent * select(1.0, 1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)), sinks);
+    ray += sent * normalize(straight + w.up * (2.3 * max(0.03 - high, 0.0)));
+    left += sent * (1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)));
     back += sent;
     seen += share;
   }
@@ -122,9 +122,10 @@ fn water_sky_ray(w: WaterAt, eye: vec3f, below: bool) -> vec3f {
 
 fn water_glitter(w: WaterAt, eye: vec3f, radiusRad: f32, below: bool) -> vec3f {
   if (dot(w.sun, w.up) <= 0.0 || all(w.beam == vec3f(0.0))) { return vec3f(0.0); }
-  let n = w.normal * select(1.0, -1.0, below);
-  let incident = select(1.0, w.ior, below);
-  let other = select(w.ior, 1.0, below);
+  let wet = f32(below);
+  let n = w.normal * (1.0 - 2.0 * wet);
+  let incident = mix(1.0, w.ior, wet);
+  let other = mix(w.ior, 1.0, wet);
   if (w.spread > 0.0) {
     return w.beam * clr_disc_response(eye, w.sun, n, w.spread, radiusRad, incident, other, below, 16u);
   }
@@ -135,15 +136,39 @@ fn water_glitter(w: WaterAt, eye: vec3f, radiusRad: f32, below: bool) -> vec3f {
   return w.beam * share / (CLR_PI * sin(radiusRad) * sin(radiusRad));
 }
 
+// source: OURS, ESTIMATE, foam under a lip is lit by the water it hangs over, which sends up its own light and in the surf a third of what falls on it, green after a metre and a half of way
+fn water_from_below(w: WaterAt) -> vec3f {
+  return (w.beam * max(dot(w.up, w.sun), 0.0) + w.sky) * (w.deep + 0.35 * w.coast * exp(-water_loss_depth(w.loss, 1.5)));
+}
 fn water_entry(w: WaterAt, eye: vec3f, reflectedSky: vec3f, radiusRad: f32, lace: vec2f) -> WaterSeen {
   let mirrored = water_mirror_of(w, eye);
   let back = mirrored.back;
   let cover = clamp(lace.x, 0.0, 1.0);
   let ice = clamp(w.ice, 0.0, 1.0);
-  let mirror = back * mirrored.left * reflectedSky + water_glitter(w, eye, radiusRad, false);
-  let foam = Froth(w.foam, w.fresh, 0.0, 0.0);
-  let light = mix(mix(mirror, froth_light(foam, lace.y, dot(w.normal, w.sun), dot(w.up, w.sun), w.beam, w.sky), cover), water_floe(w), ice);
-  return WaterSeen(light, vec3f((1.0 - back) * (1.0 - cover) * (1.0 - ice)));
+  let mirror = w.mirrors * (back * mirrored.left * reflectedSky + water_glitter(w, eye, radiusRad, false));
+  // source: a face that leans by an angle sees (1 + cos) / 2 of the sky
+  let foam = Froth(w.foam, w.fresh, 0.0, w.coast);
+  let light = mix(mix(mirror, froth_light(foam, lace.y, dot(w.normal, w.sun), dot(w.up, w.sun), w.beam, w.sky * (0.5 + 0.5 * dot(w.normal, w.up)) + water_from_below(w) * (0.5 - 0.5 * dot(w.normal, w.up))), cover), water_floe(w), ice);
+  return WaterSeen(light, vec3f((1.0 - w.mirrors * back) * (1.0 - cover) * (1.0 - ice)));
+}
+
+// source: Lekner and Dorf 1988, why some things are darker when wet: light that a wet ground sends up is spread by the ratio of the indices squared, and what the surface turns back, 0.47 of it for water, comes to the ground again
+fn water_wet_ground(w: WaterAt, sent: vec3f) -> vec3f {
+  let given = w.beam * max(dot(w.up, w.sun), 0.0) + w.sky;
+  let albedo = clamp(CLR_PI * sent / max(given, vec3f(1e-30)), vec3f(0.0), vec3f(1.0));
+  return mix(vec3f(1.0), 1.0 / (w.ior * w.ior * (1.0 - 0.47 * albedo)), w.wet);
+}
+
+// source: coast/draw.rs standing, a lip or a crest of water between the eye and the light: the sky and the star behind it through its thickness, and what its own water and bubbles send on
+fn water_lip(w: WaterAt, eye: vec3f, thickM: f32, waveM: f32, plume: f32) -> vec3f {
+  let ray = refract(-eye, w.normal, 1.0 / w.ior);
+  let aside = 1.0 - dot(ray, w.sun);
+  let lets = exp(-water_loss_depth(w.loss, 1.15 * thickM));
+  let behind = 0.35 * w.sky / CLR_PI + w.beam * 0.5 * exp(-aside / 0.10) / (2.0 * CLR_PI * 0.10);
+  // source: OURS, light that shines out of a sheet has come a long way inside it, about as far as its wave is high, so the sheet has the colour of its water however thin it is
+  let along = exp(-water_loss_depth(w.loss, 1.15 * thickM + 1.2 * waveM));
+  let own = (w.beam * (0.05 + 0.32 * exp(-aside / 0.35)) + 0.12 * w.sky) * (w.deep + 0.10 + 0.5 * plume) * along;
+  return behind * exp(-1.5 * plume * thickM) * lets + own;
 }
 
 // source: the part of the sky over the water that water_window lets down

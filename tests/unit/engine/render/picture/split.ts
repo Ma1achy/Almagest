@@ -1,13 +1,14 @@
 import type { FlatView } from '../../../../../src/engine/render/debug-picture/view';
-import { SURFACE_HIT_FLOATS, type LightScene, type VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
+import { SURFACE_HIT_FLOATS, type LightScene, type BodyShaderPart, type VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
 import { composeUniformWords, HISTORY_PIXEL_BYTES, resolveUniformWords, packLightScene, RADIANCE_PIXEL_BYTES } from '../../../../../src/engine/render/picture/pack';
 import { composeCode, resolveCode } from '../../../../../src/engine/render/picture/shader-code';
+import { bodiesHeld } from '../../../../../src/engine/render/picture/bodies';
 import { SPACE_PIXEL_BYTES } from '../../../../../src/engine/render/picture/work-bounds';
 import { drawNative } from '../../../helpers/native';
 import { valueOf } from '../../../names/value';
 
 const TILE = 64;
-export interface SplitFrame { readonly deep: readonly VolumeShaderPart[]; readonly body: readonly VolumeShaderPart[]; readonly runs: number; readonly edit?: (code: string) => string }
+export interface SplitFrame { readonly deep: readonly VolumeShaderPart[]; readonly body: readonly BodyShaderPart[]; readonly own?: boolean; readonly runs: number; readonly edit?: (code: string) => string }
 
 interface Sweep extends SplitFrame {
   readonly stride?: number;
@@ -16,23 +17,25 @@ interface Sweep extends SplitFrame {
   readonly sparse?: Float32Array;
   readonly lose?: number;
   readonly reading?: number;
+  readonly clockRound?: number;
   readonly batches?: readonly { readonly first: number; readonly count: number }[];
 }
 
-export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse, lose, batches, reading = 0 }: Sweep): Float32Array {
+export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, own, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse, lose, batches, reading = 0, clockRound = 0 }: Sweep): Float32Array {
   const packed = valueOf(packLightScene(scene, view, 512 << 20, TILE)), { width, height, tileCount } = packed;
   const crowded = packed.tileData.slice();
   if (lose !== undefined) for (let t = 0; t < tileCount; t++) {
     const first = crowded[4 * t + 1]!, end = first + crowded[4 * t + 2]! + crowded[4 * t + 3]!;
     for (let i = first; i < end; i++) if (crowded[i]! >>> 28 === lose) crowded[i] = 0xf0000000;
   }
+  const hooks = new Set(body.map(({ hookId }) => hookId)), frames = [...new Set(scene.customVolumes.filter(({ hookId }) => hooks.has(hookId)).map(({ frame }) => frame))];
   const blocks = TILE / stride, sent = batches ?? [{ first: 0, count: tileCount }], most = Math.max(...sent.map(({ count }) => count));
   let walked = sparse ?? new Float32Array(width * height * RADIANCE_PIXEL_BYTES / 4), spaces: Float32Array = new Float32Array(Math.max(1, most * blocks * blocks * runs) * SPACE_PIXEL_BYTES / 4);
   for (const { first, count } of sent) {
     const across = [count * blocks, blocks] as const;
-    const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, reading, { run, runs }), packed.views, tiles, packed.primitives,
+    const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, reading, { run, runs, frame: frames[run] }, 1, undefined, undefined, clockRound), packed.views, tiles, packed.primitives,
       spaces, packed.surfaceHits, walked, packed.volumeStore];
-    for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(body, 'body')), buffers(run, crowded), across, 2, 4);
+    for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(own ? bodiesHeld(body, scene.customVolumes)[run]!.parts : body, 'body')), buffers(run, crowded), across, 2, 4);
     walked = drawNative(edit(composeCode(deep, 'deep')), buffers(runs), across, 2, 6);
   }
   return walked;

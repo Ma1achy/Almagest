@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { holds, placeKey, placeParts, touches, type PlaceParts } from '../../../../src/universe/address/place-key';
+import { bodyKeyOf, holds, placeKey, placeParts, touches, type PlaceParts } from '../../../../src/universe/address/place-key';
 
 const galaxy = '10/273/448/247/0', star = [8, 12, 3, 0, 17] as const;
 it('reads back each place that it writes, from a galaxy to a thing on the ground', () => {
@@ -17,4 +17,9 @@ it('knows that a change of a star touches its worlds, and a change of a world it
   const sun = placeKey({ galaxy, star }), world = placeKey({ galaxy, star, body: 'A1' });
   expect([holds(sun, world), holds(world, sun), holds(world, placeKey({ galaxy, star, body: 'A10' }))]).toEqual([true, false, false]);
   expect([touches([sun], world), touches([world], sun), touches([world], placeKey({ galaxy, star, body: 'A2' }))]).toEqual([true, true, false]);
+});
+it('names the world of a page or a thing, whichever world was asked for last', () => {
+  const ground = { face: 3, level: 9, i: 14, j: 501 }, a = placeKey({ galaxy, star, body: 'A1' }), b = placeKey({ galaxy, star, body: 'A10' });
+  for (const body of ['A1', 'A10', 'A1']) for (const more of [{}, { ground }, { ground, thing: 'tree-5' }]) expect(bodyKeyOf(placeKey({ galaxy, star, body, ...more }))).toBe(body === 'A1' ? a : b);
+  for (const key of ['', galaxy, placeKey({ galaxy, star })]) expect(bodyKeyOf(key)).toBe(undefined);
 });

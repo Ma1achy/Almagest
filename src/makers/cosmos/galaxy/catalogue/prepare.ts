@@ -1,3 +1,4 @@
+import { cores } from '../../../../core/workers/cores';
 import { profileMs } from '../../../../core/tape/profile';
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
 import { nextTurn } from '../../../../core/workers/turn';
@@ -179,7 +180,7 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
     const times: Record<string, number> | undefined = event.data.trace ? { request: profileMs() } : undefined;
     const run = async () => {
       if (times) times.start = profileMs();
-      if (!companion && navigator.hardwareConcurrency >= 4 && self.name !== 'sketch') {
+      if (!companion && cores() >= 4 && self.name !== 'sketch') {
         const started = attempt(
           () => spawn('galaxy companion', () => new Worker(self.location.href, { type: 'module', name: childName }), () => {
             companion?.terminate();

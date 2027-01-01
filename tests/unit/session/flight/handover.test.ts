@@ -8,7 +8,6 @@ import type { GpuContext } from '../../../../src/engine/render/gpu/context.gpu';
 import { Hosts, type FlatFrame } from '../../../../src/engine/render/frame/hosts';
 import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import { openWeb } from '../../engine/render/web/open';
-import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../device';
 
@@ -20,7 +19,7 @@ async function flight() {
   const hosts = new Hosts<FlatFrame>();
   hosts.add(host);
   const gpu = { submitted: vi.fn(), lease: { device: sim.device } } as unknown as GpuContext;
-  const flat = new BareRenderer(host, gpu, { font: GLYPHS, worker: () => new Worker('test'), learn() {} }, hosts);
+  const flat = new BareRenderer(host, gpu, { worker: () => new Worker('test'), learn() {} }, hosts);
   const world = new BareSelection(undefined, undefined, undefined, openWeb());
   const visit = { address: 'a', camera: defaultCamera(1512, 945),
     clock: { now: 0n }, debug: { ...DEBUG }, flightFrames: () => flightFrames(1) };
@@ -101,14 +100,14 @@ it('sends the latest moving eye when a reply lands, without waiting for another 
   expect(sent).toHaveLength(3);
 });
 
-it('asks a standing eye for the next answer only when the matter of the last one stands on the chip, and a moved eye at once', async () => {
+it.each(['lightGathers', 'lightTableComes'] as const)('asks a standing eye for the next answer only when the last one stands whole and on the chip, and a moved eye at once: %s', async held => {
   const { visit, render, reply, sent, flat, deliver } = await flight();
   for (let known = -1; known !== sent.length;) {
     known = sent.length;
     render();
     if (sent.length > known) reply(known);
   }
-  const comes = vi.spyOn(flat.host, 'lightTableComes', 'get').mockReturnValue(true);
+  const comes = vi.spyOn(flat.host, held, 'get').mockReturnValue(true);
   render();
   const asked = sent.length;
   deliver({ wake: true } as never);

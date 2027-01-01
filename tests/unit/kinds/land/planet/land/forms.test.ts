@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../../src/core/result';
 import { WORLDS } from '../../../../../../src/makers/land/terrain/history/world';
 import { formsHere, type Causes } from '../../../../../../src/makers/land/terrain/landforms/causes';
-import type { Take } from '../../../../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../../../../src/universe/address/faces';
+import { standIns } from '../../../../names/stand-in';
 import { NONE } from '../../../../../../src/universe/common';
 import plug from '../../../../../../src/kinds/land/planet/plug';
 
@@ -40,17 +41,18 @@ it('requires impact relief to report craters on an old airless ice shell', () =>
 
 it('reads the same causes through the plug and verb, and passes on missing climate', async () => {
   const incised = { ...causes, incisionM: 9 };
-  const inputs: Record<string, object> = {
-    ground: { normal: [1, 0, 0], looseM: 1, heightM: 10, incisionM: 9 }, minerals: causes.material,
-    climate: causes.climate, waters: causes.water, crust: causes.crust,
-  };
-  const passage = { kind: 'arch', seed: 82, a: [1010, 24, 0], b: [1010, -24, 0], radiusM: 2 };
-  const take = (async (name: string) => {
-    if (name === 'landforms') return succeeded(await plug.gives.landforms.open(take));
-    if (!inputs[name]) return failed({ kind: 'not-in-yet', face: name, asker: 'planet' });
-    return succeeded({ of: async () => succeeded({ surface: { ...causes.surface, radiusM: 1000 },
-      passagesNear: () => succeeded([passage]), at: () => succeeded(inputs[name]) }) });
-  }) as Take;
+  let incisionM = 9, hasClimate = true;
+  const passage = { kind: 'arch' as const, seed: 82, a: [1010, 24, 0] as const, b: [1010, -24, 0] as const, radiusM: 2 };
+  const base: Take = standIns({
+    landforms: { of: async (asked: PlaceAsked) => (await plug.gives.landforms.open(take)).of(asked) },
+    ground: () => ({ passagesNear: () => succeeded([passage]), at: () => succeeded({ normal: [1, 0, 0], looseM: 1, reliefM: 10, figureRiseM: 0, incisionM }) }),
+    minerals: { at: () => succeeded(causes.material) },
+    climate: { at: () => succeeded(causes.climate) },
+    waters: { at: () => succeeded(causes.water) },
+    crust: { surface: { ...causes.surface, radiusM: 1000 }, at: () => succeeded(causes.crust) },
+  }, face => ({ kind: 'not-in-yet', face, asker: 'planet' }));
+  const take: Take = async name => !hasClimate && name === 'climate'
+    ? failed({ kind: 'not-in-yet', face: name, asker: 'planet' }) : base(name);
   const ask = { seed: 12, moment: 0n, address, take, how: NONE, args: [address, '1', '0', '0', '8'], flags: {} };
   const verb = plug.verbs[0]!;
   expect(await verb.answer(ask)).toEqual(succeeded(formsHere(incised)));
@@ -58,9 +60,9 @@ it('reads the same causes through the plug and verb, and passes on missing clima
   const fine = (z: string) => verb.answer({ ...ask, args: [address, '1', '0', z, '0.5'] });
   expect(await fine('0')).toMatchObject({ ok: true, value: [{ id: 'arch', seed: 82, passage }, ...formsHere(incised)] });
   expect(await fine('0.01')).toEqual(succeeded(formsHere(incised)));
-  inputs.ground = { ...inputs.ground, incisionM: 0 };
+  incisionM = 0;
   expect(await verb.answer(ask)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet', what: 'landforms on sandstone' } });
-  delete inputs.climate;
+  hasClimate = false;
   expect(await verb.answer(ask)).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'climate' } });
 });
 
@@ -77,8 +79,10 @@ it('checks the relief dimensions and reports the signed sum through both the com
   const part = { name: 'extension', heightChangeM: -30, widthM: 80, ageGyr: 0.5 };
   const forms = [{ id: 'rift valley', seed: 2, share: 1, why: 'The crust extended', parts: [part] },
     { id: 'talus', seed: 3, share: 1, why: 'Rock fell', parts: [{ ...part, name: 'debris', heightChangeM: 8 }] }];
-  const take = (async (name: string) => succeeded({ of: async () => succeeded({ radiusM: 1e6,
-    at: () => succeeded(name === 'ground' ? { heightM: 98, normal: [1, 0, 0], forms } : forms) }) })) as Take;
+  const take = standIns({
+    ground: { radiusM: 1e6, at: () => succeeded({ reliefM: 98, figureRiseM: 0, normal: [1, 0, 0], forms }) },
+    landforms: { at: () => succeeded(forms) },
+  });
   const ask = { seed: 2, moment: 0n, address, take, how: NONE, args: [address, '1', '0', '0', '2'], flags: { relief: '' } };
   const read = await plug.verbs[0]!.answer(ask);
   expect(read).toMatchObject({ ok: true, value: { heightChangeM: -22, why: ['rift valley -30 m. The crust extended', 'talus 8 m. Rock fell'] } });

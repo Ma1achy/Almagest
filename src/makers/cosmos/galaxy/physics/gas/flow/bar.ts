@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import type { Kiloparsecs, Radians, KmPerSecondPerKpc } from '../../../laws/types';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
@@ -21,8 +22,8 @@ export interface BarFlow {
   orbits: { r0: number; a: number; b: number; c: number; d: number }[];
 }
 
-const quad = (s: number) => s * s * (1 + s * s) ** -2.5;
-const quadSlope = (s: number) => (2 * s - 3 * s ** 3) * (1 + s * s) ** -3.5;
+const quad = (s: number) => s * s * det.pow((1 + s * s), -2.5);
+const quadSlope = (s: number) => (2 * s - 3 * det.whole(s, 3)) * det.pow((1 + s * s), -3.5);
 
 export function barFlow(model: GalaxyPotential, g: GasProfiles | null, barLenKpc: number, strength: number,
   opt: { q?: number; damping?: number; cap?: number } = {}): BarFlow | null {
@@ -51,9 +52,9 @@ export function barFlow(model: GalaxyPotential, g: GasProfiles | null, barLenKpc
     // Binney & Tremaine (2008) eq. 3.148 with the damped denominator.
     const force = -(dphi(r0) + 2 * omega * phi(r0) * inv / r0);
     let ra = force * delta / den, rb = 2 * lambda * w * force / den;
-    const amp = Math.hypot(ra, rb), cap = (opt.cap ?? p.barOrbitCap) * r0;
+    const amp = det.hypot(ra, rb), cap = (opt.cap ?? p.barOrbitCap) * r0;
     if (amp > 0) {
-      const k = 1 / Math.sqrt(1 + (amp / cap) ** 2);
+      const k = 1 / Math.sqrt(1 + det.whole((amp / cap), 2));
       ra *= k;
       rb *= k;
     }
@@ -69,7 +70,7 @@ export function barFlow(model: GalaxyPotential, g: GasProfiles | null, barLenKpc
     const w = sigma * o.r0 * (outer - inner) / n0 / steps;
     for (let j = 0; j < steps; j++) {
       const t = Math.PI * j / steps;
-      const c2 = Math.cos(2 * t), s2 = Math.sin(2 * t);
+      const c2 = det.cos(2 * t), s2 = det.sin(2 * t);
       const r = o.r0 + o.a * c2 + o.b * s2;
       const th = t + o.c * s2 + o.d * c2;
       const u = r / dr - .5, v = ((th / Math.PI) % 1 + 1) % 1 * nt;
@@ -88,7 +89,7 @@ export function barFlow(model: GalaxyPotential, g: GasProfiles | null, barLenKpc
     radii.push(r);
     const scale = Math.max(dr, p.cEff / model.sample('kappa', Math.max(r, inner)));
     const st = scale / r / (Math.PI / nt), reach = Math.min(nt / 2, Math.ceil(3 * st));
-    const kernel = Array.from({ length: 2 * reach + 1 }, (_, k) => Math.exp(-.5 * ((k - reach) / st) ** 2));
+    const kernel = Array.from({ length: 2 * reach + 1 }, (_, k) => det.exp(-.5 * det.whole(((k - reach) / st), 2)));
     const norm = kernel.reduce((x, y) => x + y);
     for (let j = 0; j < nt; j++) {
       let acc = 0;
@@ -104,7 +105,7 @@ export function barFlow(model: GalaxyPotential, g: GasProfiles | null, barLenKpc
     for (let j = 0; j < nt; j++) {
       let acc = 0, norm = 0;
       for (let ii = Math.max(0, i - reach); ii <= Math.min(nr - 1, i + reach); ii++) {
-        const w = Math.exp(-.5 * ((ii - i) / sr) ** 2);
+        const w = det.exp(-.5 * det.whole(((ii - i) / sr), 2));
         acc += w * column[ii * nt + j]!;
         norm += w;
       }
@@ -146,6 +147,6 @@ function traceRidge(density: number[], radii: number[], nt: number, L: number, d
 }
 
 export function orbitPoint(o: BarFlow['orbits'][number], t: number) {
-  const c2 = Math.cos(2 * t), s2 = Math.sin(2 * t);
+  const c2 = det.cos(2 * t), s2 = det.sin(2 * t);
   return { r: o.r0 + o.a * c2 + o.b * s2, theta: t + o.c * s2 + o.d * c2 };
 }

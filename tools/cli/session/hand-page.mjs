@@ -6,6 +6,7 @@ import { chipBrowser, screenBrowser, softBrowser } from '../browser/soft-browser
 import { buildId, guardPage, softCanvas, judge } from '../gpu-safe/guard.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
+import { writeOutputFile } from '../remote.mjs';
 import { bareQuery } from '../twin/query.mjs';
 import { serveBuilt, wantsBuilt } from './built.mjs';
 import { picture, readThings } from './see.mjs';
@@ -85,7 +86,9 @@ export async function startHand(flags, settings, on = 'soft') {
       if (release && ['go', 'view', 'where'].includes(request.name)) return (await release(request)).value;
       if (!await page.evaluate(() => !!window.almagest?.ask)) usage(request.name + ' is not in yet on this page. Use see and hand');
       const reply = await page.evaluate(words => window.almagest.ask(words), pageWords(request));
-      return reply.value;
+      const value = reply.value;
+      writeOutputFile(request, value);
+      return value;
     };
     const run = async ({ name, args, flags }) => {
       if (name === 'see') {

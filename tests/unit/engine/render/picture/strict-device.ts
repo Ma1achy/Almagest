@@ -505,6 +505,7 @@ export function strictGpuDevice(options: StrictDeviceOptions = {}) {
     return { label, layout, entries };
   });
 
+  const recorded = new Set<StrictBuffer>();
   function validatePassBindings(pipeline: StrictPipeline | undefined, groups: (StrictBindGroup | undefined)[], action: string): void {
     if (!pipeline) throw new Error(`${action}: no pipeline set`);
     for (let g = 0; g < pipeline.groupLayouts.length; g++) {
@@ -519,6 +520,7 @@ export function strictGpuDevice(options: StrictDeviceOptions = {}) {
         if (entry.buffer?.destroyed) {
           throw new Error(`${pipeline.label}: bound buffer '${entry.buffer.label}' was destroyed before ${action}`);
         }
+        if (entry.buffer) recorded.add(entry.buffer);
       }
     }
     for (const res of pipeline.bindings) {
@@ -604,11 +606,17 @@ export function strictGpuDevice(options: StrictDeviceOptions = {}) {
   const encoder = {
     beginComputePass,
     beginRenderPass,
+    clearBuffer: vi.fn((buffer: StrictBuffer) => {
+      if (buffer.destroyed) throw new Error(`clearBuffer: buffer '${buffer.label}' is destroyed`);
+      if (!(buffer.usage & STRICT_BUFFER_USAGE.COPY_DST)) throw new Error(`clearBuffer: buffer '${buffer.label}' lacks COPY_DST`);
+      new Uint8Array(buffer.data).fill(0);
+    }),
     copyBufferToBuffer: vi.fn((src: StrictBuffer, srcOffset: number, dst: StrictBuffer, dstOffset: number, size: number) => {
       if (src.destroyed) throw new Error(`copyBufferToBuffer: source '${src.label}' is destroyed`);
       if (dst.destroyed) throw new Error(`copyBufferToBuffer: destination '${dst.label}' is destroyed`);
       if (!(src.usage & STRICT_BUFFER_USAGE.COPY_SRC)) throw new Error(`copyBufferToBuffer: source '${src.label}' lacks COPY_SRC`);
       if (!(dst.usage & STRICT_BUFFER_USAGE.COPY_DST)) throw new Error(`copyBufferToBuffer: destination '${dst.label}' lacks COPY_DST`);
+      recorded.add(src).add(dst);
       if (srcOffset % 4 !== 0 || dstOffset % 4 !== 0 || size % 4 !== 0) {
         throw new Error(`copyBufferToBuffer: offsets and size must be 4-byte aligned (${srcOffset}, ${dstOffset}, ${size})`);
       }
@@ -642,7 +650,11 @@ export function strictGpuDevice(options: StrictDeviceOptions = {}) {
     writtenBytesByLabel.set(buffer.label, (writtenBytesByLabel.get(buffer.label) ?? 0) + byteLength);
   });
 
-  const submit = vi.fn();
+  const submit = vi.fn(() => {
+    const gone = [...recorded].find(buffer => buffer.destroyed);
+    recorded.clear();
+    if (gone) throw new Error(`[Buffer "${gone.label}"] used in submit while destroyed`);
+  });
   const texture = { createView: () => ({}), destroy: vi.fn() };
   const context = { configure: vi.fn(), unconfigure: vi.fn(), getCurrentTexture: () => texture };
   const canvas = { width: 0, height: 0, getContext: (kind: string) => kind === 'webgpu' ? context : null } as unknown as HTMLCanvasElement;

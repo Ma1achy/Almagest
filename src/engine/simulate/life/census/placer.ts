@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { direction } from '../../../../core/math/geometry/cube';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { byName, draw, inCell } from '../../../../core/random/chain';
@@ -22,10 +23,10 @@ export interface CellCrowd { readonly cell: SphereCell; readonly areaM2: number;
 export const BASE_CELL_M = 2000;
 export const COARSEST_STEPS = 4;
 export const baseLevel = (radiusM: number): number => cellLevel(radiusM, BASE_CELL_M);
-export const cellSideM = (radiusM: number, level: number): number => 2 * radiusM / 2 ** level;
+export const cellSideM = (radiusM: number, level: number): number => 2 * radiusM / det.pow2(level);
 
 export const uvIn = (cell: SphereCell, u: number, v: number): [number, number] => {
-  const n = 2 ** cell.level;
+  const n = det.pow2(cell.level);
   return [2 * (cell.i + u) / n - 1, 2 * (cell.j + v) / n - 1];
 };
 export const dirIn = (cell: SphereCell, u: number, v: number): Vec3 => direction(cell.face, ...uvIn(cell, u, v)) as Vec3;
@@ -42,17 +43,17 @@ export function apportion(total: number, weights: readonly number[]): number[] {
 export function driftOf(grounds: Grounds, form: CrowdForm, dir: Vec3, sideM: number): number {
   const s = byName(grounds.seed, 'stand', form.id) | 0, at = (m: number, n: number) => noise(dir[0] * grounds.radiusM / m, dir[1] * grounds.radiusM / m, dir[2] * grounds.radiusM / m, s + n);
   const seen = Math.min(1, form.patchM * 2 / sideM);
-  return Math.exp(seen * (2.4 * at(form.patchM, 1) + 1.2 * at(form.patchM / 3, 2)));
+  return det.exp(seen * (2.4 * at(form.patchM, 1) + 1.2 * at(form.patchM / 3, 2)));
 }
 
 export function placer(grounds: Grounds) {
   const kept = new BoundedMap<string, Answer<CensusAt>>(4096), crowds = new BoundedMap<string, Answer<CellCrowd>>(8192);
-  const base = baseLevel(grounds.radiusM), side = 2 ** base;
+  const base = baseLevel(grounds.radiusM), side = det.pow2(base);
 
   const at = (face: number, i: number, j: number, date: Moment) => kept.getOrMake(`${face}/${i}/${j}@${date}`, () => grounds.census(dirIn({ face, level: base, i, j }, 0.5, 0.5), date));
 
   const blended = (cell: SphereCell, date: Moment): Answer<Map<string, { entry: CensusEntry; perM2: number; cover: number }>> => {
-    const step = 2 ** (cell.level - base), x = (cell.i + 0.5) / step - 0.5, y = (cell.j + 0.5) / step - 0.5, i0 = Math.floor(x), j0 = Math.floor(y), p = x - i0, q = y - j0;
+    const step = det.pow2((cell.level - base)), x = (cell.i + 0.5) / step - 0.5, y = (cell.j + 0.5) / step - 0.5, i0 = Math.floor(x), j0 = Math.floor(y), p = x - i0, q = y - j0;
     const out = new Map<string, { entry: CensusEntry; perM2: number; cover: number }>();
     for (const [di, dj, weight] of [[0, 0, (1 - p) * (1 - q)], [1, 0, p * (1 - q)], [0, 1, (1 - p) * q], [1, 1, p * q]] as const) {
       const here = at(cell.face, i0 + di, j0 + dj, date);
@@ -114,7 +115,7 @@ export function placer(grounds: Grounds) {
   const crowd = (cell: SphereCell, date: Moment): Answer<CellCrowd> => crowds.getOrMake(`${cell.face}/${cell.level}/${cell.i}/${cell.j}@${date}`, (): Answer<CellCrowd> => {
     if (cell.level === base) return baseCrowd(cell, date);
     if (cell.level < base) {
-      if (base - cell.level > COARSEST_STEPS) return { ok: false, error: { kind: 'outside-law', law: 'crowds', says: `Cells wider than ${2 ** COARSEST_STEPS} base cells are summed by the life web, not counted here` } };
+      if (base - cell.level > COARSEST_STEPS) return { ok: false, error: { kind: 'outside-law', law: 'crowds', says: `Cells wider than ${det.pow2(COARSEST_STEPS)} base cells are summed by the life web, not counted here` } };
       const parts: CellCrowd[] = [];
       for (const child of childrenOf(cell)) {
         const part = crowd(child, date);

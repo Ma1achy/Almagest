@@ -1,4 +1,5 @@
-import { fft } from '../../../../../../core/math/fft';
+import * as det from '../../../../../../core/math/det';
+import { fft } from '../../../../../../core/math/fourier/fft';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../../core/physics/dynamics/units';
@@ -32,12 +33,12 @@ export function circularConvolve(a: Float64Array, kernel: Float64Array) {
 export function coldNormalisation(g: GasProfiles, r: number, meanPressure: number, capture: number) {
   if (!g.ring || r <= MILKY_WAY.r0Kpc || !(meanPressure > 0)) return p.cnmSolar;
   const ambient = (.175 - capture) / (1 - capture);
-  const outer = ambient * (p.cnmPressure / meanPressure) ** p.cnmIndex;
+  const outer = ambient * det.pow((p.cnmPressure / meanPressure), p.cnmIndex);
   return p.cnmSolar + (outer - p.cnmSolar) * smoothstep01(0, 1, r - MILKY_WAY.r0Kpc);
 }
 
 export const coldFraction = (pressure: number, normalisation = p.cnmSolar) =>
-  Math.min(p.cnmMax, normalisation * (Math.max(0, pressure) / p.cnmPressure) ** p.cnmIndex);
+  Math.min(p.cnmMax, normalisation * det.pow((Math.max(0, pressure) / p.cnmPressure), p.cnmIndex));
 export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
 
 export function distributeGas(
@@ -55,7 +56,7 @@ export function distributeGas(
     const w = W[i]!;
     const pressure = leroyPressure((hi + h2) * w, stars, g.rd);
     cold[i] = coldFraction(pressure, cnm);
-    const q = (pressure / meanP) ** p.pressureIndex;
+    const q = det.pow((pressure / meanP), p.pressureIndex);
     const total = hi + h2 * q;
     H2[i] = total ? w * h2 * q / total : w;
     HI[i] = total ? w * hi / total : w;

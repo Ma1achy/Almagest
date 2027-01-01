@@ -1,3 +1,4 @@
+import * as det from '../../../../../../../core/math/det';
 import { MIN_STAR_MASS_SUNS } from '../../../../../../../universe/ages/stellar-track';
 import { stellarMasses } from '../../../../physics/stars/masses';
 import { PC_PER_KPC } from '../../../../../../../core/physics/frames/coordinates';
@@ -14,8 +15,8 @@ import { brightestIn } from '../../../../physics/nebular/sources';
 import { reading } from '../../../../physics/reading';
 import type { StarCluster, StellarSum, TreeStar } from '../../gives';
 
-const ORDINARY = 2 ** 30;
-const BLOCK = VT_INTERIOR ** 2;
+const ORDINARY = det.whole(2, 30);
+const BLOCK = (VT_INTERIOR * VT_INTERIOR);
 
 function groupBudget(child: GalaxyStructureChild, primary?: ReturnType<typeof brightestIn>) {
   const massSun = primary && child.stellarMassMsun - primary.massSun < MIN_STAR_MASS_SUNS ? primary.massSun : child.stellarMassMsun;

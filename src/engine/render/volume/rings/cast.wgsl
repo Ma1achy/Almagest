@@ -13,6 +13,8 @@ const RING_SHINE_ACROSS: u32 = 8u;
 const RING_SHINE_DOWN: u32 = 15u;
 
 fn ring_texel(i: u32) -> vec4f { return volume_store[i]; }
+// source: kinds/cosmos/ring/sheets/rows.ts, how much of the sheet has come, 0 to 1
+fn ring_come(row: u32) -> f32 { return ring_texel(row + 5u).w; }
 fn ring_load(row: u32) -> Ring {
   let size = ring_texel(row);
   let dust = ring_texel(row + 3u);
@@ -165,7 +167,7 @@ fn ring_passed(R: Ring, sun: u32, at: vec3f, s: vec3f, foot: f32, starWide: f32)
   let means = ring_mean(R.means, R.across, span);
   var g = turned.y;
   if (R.kind == 4u) { g *= exp(1.25 * ring_clumps(r, phi, w, R.age) - 1.0); }
-  return pow(max(means.b[sun] + 1.0 - span.share, 1e-9), g);
+  return mix(1.0, pow(max(means.b[sun] + 1.0 - span.share, 1e-9), g), ring_come(R.row));
 }
 fn ring_back(R: Ring, n: vec3f, s: vec3f) -> vec3f {
   if (R.back == 0u) { return vec3f(0.0); }
@@ -175,5 +177,5 @@ fn ring_back(R: Ring, n: vec3f, s: vec3f) -> vec3f {
   // source: OURS, level at each hour, so that both halves of the night meet without a crease
   let f = vec2f(smoothstep(0.0, 1.0, fract(q.x)), fract(q.y));
   let at = R.back + RING_SHINE_ACROSS * i.y + i.x;
-  return mix(mix(ring_texel(at).rgb, ring_texel(at + 1u).rgb, f.x), mix(ring_texel(at + RING_SHINE_ACROSS).rgb, ring_texel(at + RING_SHINE_ACROSS + 1u).rgb, f.x), f.y);
+  return ring_come(R.row) * mix(mix(ring_texel(at).rgb, ring_texel(at + 1u).rgb, f.x), mix(ring_texel(at + RING_SHINE_ACROSS).rgb, ring_texel(at + RING_SHINE_ACROSS + 1u).rgb, f.x), f.y);
 }

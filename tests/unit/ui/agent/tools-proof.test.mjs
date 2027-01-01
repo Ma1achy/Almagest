@@ -38,14 +38,20 @@ it('finds a world, asks about its sea, compares a season, edits and undoes a hil
       expect(changed.here, face).toBeInstanceOf(Array);
     }
 
-    const height = async () => (await ask('face', 'read', 'ground', '10', '20')).here.find(leaf => leaf.path === 'heightM').value;
-    const before = await height();
+    const relief = async () => {
+      const { here } = await ask('face', 'read', 'ground', '10', '20');
+      const leaf = here.find(leaf => leaf.path === 'reliefM');
+      expect(leaf, 'ground relief above the figure at 10 20').toBeDefined();
+      expect(Number.isFinite(leaf.value)).toBe(true);
+      return leaf.value;
+    };
+    const before = await relief();
     await ask('change', 'ground', 'at', '10', '20', '2000');
     expect((await ask('changes')).changes[0]).toMatchObject({ kind: 'tile', maxDeltaM: 2000 });
-    const raised = await height();
+    const raised = await relief();
     await ask('undo');
     expect((await ask('changes')).changes).toEqual([]);
-    expect(await height()).toBe(before);
+    expect(await relief()).toBe(before);
     console.log(`ground at 10 20: ${before} m, with the hill ${raised} m, after undo ${before} m`);
 
     // A recording and its replay each start in a visit just opened: a system keeps the last bits of the dates it has been through.

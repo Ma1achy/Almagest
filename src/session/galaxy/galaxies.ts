@@ -54,6 +54,7 @@ export class OpenGalaxies implements Galaxies {
   private readonly wanted = new Map<string, { address: Address; radiusPx: number }>();
   private picture = 0;
   shows: PictureNow = DARK;
+  stood?: (address: string, etaMpc: number) => void;
   private own?: string;
   private readonly missing = new Map<string, RecordFault>();
   private readonly found = new Map<string, Result<Address, StartFault>>();
@@ -305,6 +306,7 @@ export class OpenGalaxies implements Galaxies {
         g.stars = new FlatStars(g.frame, g.made ?? madeGalaxy(g.params), this.wake);
         this.jobs?.memory?.pin(keyIn('made', this.askOf(g)), true);
         g.pinned = true;
+        if (g.address === this.own) this.stood?.(g.address, g.epoch);
       }
       const taken = g.came ?? g.made;
       if (taken) this.jobs?.measures.used(taken);

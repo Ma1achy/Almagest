@@ -2,6 +2,7 @@ import type { VerbAsk } from '../plug/contract';
 
 export interface AgentVisit {
   state(): object;
+  status(): object;
   page(): object;
   history(): { lines: number; text: string };
   copyHistory(): Promise<{ copied: number }>;

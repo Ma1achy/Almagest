@@ -1,7 +1,7 @@
 import rayStep from '../../../../core/math/integration/ray-step.wgsl?raw';
 import type { Vector3 } from '../../../../core/math/vec';
 import { parsecM } from '../../../../core/physics/constants';
-import { failed, succeeded } from '../../../../core/result';
+import { succeeded } from '../../../../core/result';
 import type { FlatSpace } from '../../../../engine/render/debug-picture/scene';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
 import type { Channels } from '../../../../engine/render/picture/bands';
@@ -19,14 +19,14 @@ export interface FlowSpace extends FlatSpace {
 }
 
 export const outflowPart: BodyShaderPart = {
-  id: 'outflows', space: 'body', hookId: 6, modules: [rayStep, stored, BRICK_CONSTANTS, OUTFLOW_CONSTANTS, outflow],
+  id: 'outflows', space: 'body', hookId: 9, modules: [rayStep, stored, BRICK_CONSTANTS, OUTFLOW_CONSTANTS, outflow],
   spanFn: 'outflow_span', goFn: 'outflow_go', beginFn: 'outflow_begin', readingFn: 'outflow_reading',
 };
 
 function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Channels): Answer<void> {
   for (const [frame, space] of scene.spaces.entries()) for (const { address, centre, halfUnits, rows } of (space as FlowSpace).outflows ?? []) {
     const kept = keptOf(rows, scene.volumes);
-    if (!kept) return failed({ kind: 'part-not-in-yet', what: 'the light of ' + address });
+    if (!kept) { picture.comesLate(outflowPart.hookId, { address, what: 'its light', waitsFor: rows.points.map(({ key }) => key) }); continue; }
     picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: outflowPart.hookId, unitM: space.frame.unitPc * parsecM,
       least: centre.map(x => x - halfUnits) as Vector3, edge: 2 * halfUnits, params: [0, 0, 0, 0],
       blocks: [contentMark(rows.points.map(({ key }) => key))], kept, rows: first => placedRows(rows, wm2PerNmgy as Vector3, first) });

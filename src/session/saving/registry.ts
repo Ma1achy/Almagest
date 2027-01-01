@@ -68,9 +68,10 @@ export function savingFor(store: UniverseChanges, plugs: readonly Plug[]) {
   const face = validatedChangesFace(store, fields);
   const plug: Plug = { ...saving, gives: { changes: { open: async () => face } } };
   async function change(address: ChangeAddress, key: string, value: ChangeValue): Promise<Result<void, AnswerFault>> {
-    const sound = allowed(await fields(), { address, field: key, op: 'set', value, since: String(store.clock()), order: 0 });
+    const declared = await fields();
+    const sound = allowed(declared, { address, field: key, op: 'set', value, since: String(store.clock()), order: 0 });
     if (!sound.ok) return sound;
-    store.set(address, key, value);
+    store.set(address, key, value, declared.get(key)?.usual);
     return succeeded(undefined);
   }
   return { plug, fields, change };

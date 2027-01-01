@@ -19,6 +19,7 @@ export class NebulaMaps {
   private readonly filled: FilledMaker;
   private readonly making: Promise<void>[] = Array.from({ length: BUILDS_AT_ONCE }, () => Promise.resolve());
   private begun = 0;
+  private coming: ReadonlySet<string> = new Set();
   private gone = false;
   omitted = 0;
   revision = 0;
@@ -37,6 +38,8 @@ export class NebulaMaps {
     }));
     this.omitted = omitted;
     for (const one of seen) if (one.nebula.filled) want.set(one, one.nebula.filled.n);
+    // source: OURS, a nebula as wide as the smallest map shows its shape: until its map is there it gives nothing, since an even ball in its place is a light that is nowhere in the sky
+    this.coming = new Set(seen.filter(one => one.nebula.filled || one.nebula.sheet && one.radiusPx >= SHEET_SIZES[SHEET_SIZES.length - 1]!.px && (!one.nebula.sheet.gas || want.has(one))).map(({ nebula }) => nebula.address));
     const wanted = new Set([...want.keys()].map(({ nebula }) => nebula.address));
     for (const address of this.held.keys()) if (!wanted.has(address)) this.held.delete(address);
     for (const [{ nebula }, n] of want) {
@@ -62,6 +65,7 @@ export class NebulaMaps {
     }
   }
 
+  comes(address: string): boolean { const built = this.held.get(address); return this.coming.has(address) && !built?.made && !built?.refused; }
   of(address: string): MadeMap | undefined { return this.held.get(address)?.made; }
   get waiting() { return [...this.held.values()].filter(built => !built.refused && built.made?.shape.n !== built.n).length; }
   destroy() { this.gone = true; this.held.clear(); }

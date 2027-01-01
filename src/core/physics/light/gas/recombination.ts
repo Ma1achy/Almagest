@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import { lightSpeedKmS, lightSpeedUmS, planckErgS } from '../../constants';
 import { broken } from '../../../result';
 import caseB from './case-b.json';
@@ -23,10 +24,10 @@ function bilinearLog(table: number[][], te: number, ne: number) {
     while (hi < grid.length - 1 && grid[hi]! < v) hi++;
     return [hi - 1, hi, (v - grid[hi - 1]!) / (grid[hi]! - grid[hi - 1]!)] as const;
   };
-  const [i0, i1, ft] = at(caseB.log10TeK, Math.log10(te));
-  const [j0, j1, fn] = at(caseB.log10NeCm3, Math.log10(ne));
+  const [i0, i1, ft] = at(caseB.log10TeK, det.log10(te));
+  const [j0, j1, fn] = at(caseB.log10NeCm3, det.log10(ne));
   const r0 = table[i0]!, r1 = table[i1]!;
-  return 10 ** ((1 - ft) * ((1 - fn) * r0[j0]! + fn * r0[j1]!) + ft * ((1 - fn) * r1[j0]! + fn * r1[j1]!));
+  return det.pow10(((1 - ft) * ((1 - fn) * r0[j0]! + fn * r0[j1]!) + ft * ((1 - fn) * r1[j0]! + fn * r1[j1]!)));
 }
 
 // source: SH95 Case B emissivity 4πj/(nₑ nₚ), log interpolation.

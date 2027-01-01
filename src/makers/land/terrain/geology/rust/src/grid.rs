@@ -73,7 +73,7 @@ pub fn chart(f: usize, x: f64, y: f64, n: usize) -> V {
 }
 
 #[inline(always)]
-pub fn place(d: V) -> (usize, f32, f32) {
+fn side(d: V) -> (usize, f32, f32) {
     let a = [d[0].abs(), d[1].abs(), d[2].abs()];
     let k = if a[0] >= a[1] && a[0] >= a[2] {
         0
@@ -84,9 +84,16 @@ pub fn place(d: V) -> (usize, f32, f32) {
     };
     let w = a[k];
     let f = 2 * k + (d[k] < 0.0) as usize;
-    let (u, v) = (d[(k + 1) % 3] / w, d[(k + 2) % 3] / w);
-    let t = |x: f32| (atan(x) * (4.0 / std::f32::consts::PI) + 1.0) * 0.5;
-    (f, t(u), t(v))
+    (f, d[(k + 1) % 3] / w, d[(k + 2) % 3] / w)
+}
+#[inline(always)]
+fn turn(x: f32) -> f32 {
+    (atan(x) * (4.0 / std::f32::consts::PI) + 1.0) * 0.5
+}
+#[inline(always)]
+pub fn place(d: V) -> (usize, f32, f32) {
+    let (f, u, v) = side(d);
+    (f, turn(u), turn(v))
 }
 pub struct Grid {
     pub n: usize,
@@ -98,6 +105,28 @@ pub struct Grid {
     pub geo: Vec<[f32; 4]>,
     pub nrm: Vec<[V; 4]>,
     pub lat: Vec<f32>,
+    rows: Vec<f32>,
+}
+fn rows(n: usize) -> Vec<f32> {
+    let row = |x: f32| ((turn(x) * n as f32) as usize).min(n - 1);
+    let mut o = vec![f32::NEG_INFINITY];
+    for k in 1..n {
+        let (mut low, mut high) = (-1.0f32, 1.0f32);
+        loop {
+            let mid = low + (high - low) * 0.5;
+            if mid <= low || mid >= high {
+                break;
+            }
+            if row(mid) >= k {
+                high = mid
+            } else {
+                low = mid
+            }
+        }
+        o.push(high)
+    }
+    o.push(f32::INFINITY);
+    o
 }
 impl Grid {
     pub fn new(n: usize) -> Grid {
@@ -112,6 +141,7 @@ impl Grid {
             geo: vec![[0.0; 4]; c],
             nrm: vec![[[0.0; 3]; 4]; c],
             lat: vec![0.0; c],
+            rows: rows(n),
         };
         for f in 0..6 {
             for y in 0..n {
@@ -178,9 +208,20 @@ impl Grid {
     }
     #[inline(always)]
     pub fn cell(&self, d: V) -> usize {
-        let (f, u, v) = place(d);
+        let (f, u, v) = side(d);
         let n = self.n;
-        let q = |t: f32| ((t * n as f32) as usize).min(n - 1);
+        // source: OURS, x (1.273 - 0.273 |x|) stands within 0.005 of 4/pi atan x, a third of a row of 64; the table then settles which side of the line
+        let q = |x: f32| {
+            let near = (x * (1.273 - 0.273 * x.abs()) + 1.0) * 0.5 * n as f32;
+            let mut k = (near.max(0.0) as usize).min(n - 1);
+            while x < self.rows[k] {
+                k -= 1
+            }
+            while x >= self.rows[k + 1] {
+                k += 1
+            }
+            k
+        };
         f * n * n + q(v) * n + q(u)
     }
     pub fn four(&self, d: V) -> ([usize; 4], [f32; 4]) {
@@ -215,28 +256,29 @@ impl Grid {
         }
     }
     pub fn blur(&self, a: &[f32], k: usize) -> Vec<f32> {
-        let mut s = a.to_vec();
+        let [out] = self.blurs([(a, k)]);
+        out
+    }
+    /// source: OURS, fields spread over the same neighbours in one walk, each taken out after its own number of steps
+    pub fn blurs<const N: usize>(&self, fields: [(&[f32], usize); N]) -> [Vec<f32>; N] {
+        let mut s: Vec<[f32; N]> = (0..self.c).map(|i| fields.map(|(a, _)| a[i])).collect();
         let mut t = s.clone();
-        for _ in 0..k {
-            let p = P(t.as_mut_ptr());
-            let sr = &s;
-            self.each(
-                |i, o| {
-                    o[0] = {
-                        let b = &self.nb[i];
-                        0.4 * sr[i]
-                            + 0.15
-                                * (sr[b[0] as usize]
-                                    + sr[b[1] as usize]
-                                    + sr[b[2] as usize]
-                                    + sr[b[3] as usize])
-                    }
-                },
-                p,
-            );
+        let mut out = fields.map(|(a, k)| if k == 0 { a.to_vec() } else { vec![] });
+        for step in 1..=fields.iter().map(|f| f.1).max().unwrap_or(0) {
+            for (o, (own, b)) in t.iter_mut().zip(s.iter().zip(&self.nb)) {
+                let [b0, b1, b2, b3] = b.map(|j| &s[j as usize]);
+                for z in 0..N {
+                    o[z] = 0.4 * own[z] + 0.15 * (b0[z] + b1[z] + b2[z] + b3[z])
+                }
+            }
             std::mem::swap(&mut s, &mut t);
+            for (z, field) in out.iter_mut().enumerate() {
+                if fields[z].1 == step {
+                    *field = s.iter().map(|x| x[z]).collect()
+                }
+            }
         }
-        s
+        out
     }
     pub fn each<F: Fn(usize, &mut [f32]) + Sync>(&self, f: F, out: P) {
         let b = self.n * self.n / 4;

@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import type { catalogueStars } from '../../../generator/diffuse-stellar';
 import { barShare } from '../../../physics/stellar/bar';
 import { historyOf, stellarML as measuredML, discAge as measuredAge, youngParts } from '../../../physics/galaxy-model';
@@ -52,7 +53,7 @@ export function stellarPlan(
   const trapping = smoothstep01(.1, .9, barVal);
   const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));
   const mix = (cold: number, mixed: number) => (1 - mixing) * cold + mixing * mixed;
-  const bend = mixing * .20 * (1 - smoothstep01(.75, .94, barVal)) * ctx.wBar * Math.cos(ctx.arms[0]!.beat)
+  const bend = mixing * .20 * (1 - smoothstep01(.75, .94, barVal)) * ctx.wBar * det.cos(ctx.arms[0]!.beat)
     * smoothstep01(0, .34, p.vary ?? .42);
   const innerRing = Math.min(Math.max(p.ring, 0), 1);
   const outerRing = p.outerRing ?? innerRing * smoothstep01(1, 2, p.nRings);

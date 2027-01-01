@@ -33,7 +33,7 @@ it('finds signed relief in thirty districts of a generated world through the dat
       const aged = stateAt({ spec, body: parts.value.body }, asked.moment);
       return aged.ok ? aged : failed({ kind: 'outside-law', law: 'test ages', says: aged.error.kind });
     } }) },
-    changes: { open: async () => ({ of: async () => succeeded({ version: 0, records: [], value: () => undefined, tile: () => undefined }) }) },
+    changes: { open: async () => ({ of: async () => succeeded({ state: 'as made', version: 0, records: [], value: () => undefined, tile: () => undefined }) }) },
   } };
   const take = facesFor([catalogue, births, deep, interiors, climate, weather, minerals, waters, planet], { seed, how: NONE })(planet);
   const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, seed], body: body.id });

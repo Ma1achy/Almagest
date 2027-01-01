@@ -2,9 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { WebOpening } from '../../../../src/engine/render/frame/choice';
 import { WORLDS } from '../../../../src/makers/land/planet-sites/living/record';
 import { questionKey, type StarNote } from '../../../../src/search/distance/notes';
-import { HOME } from '../../../../src/universe/address/home';
 import { NONE } from '../../../../src/universe/common';
-import { valueOf } from '../../names/value';
 import { frameWorker } from './worker';
 
 afterEach(async () => {
@@ -37,20 +35,14 @@ it('keeps the landing note while the ground makers load and replays it before th
   worker.postMessage({ landing: { star, land, frame: asked.address, radiusM: 6000000, asked } });
   expect(starNote(ask)).toStrictEqual(star);
   await vi.dynamicImportSettled();
-  expect(jobs.map(job => job.name)).toContain('form');
+  expect(jobs.map(job => job.name)).toContain('charter');
   for (const job of jobs) expect(job.note).toStrictEqual(star);
 });
 
 it('requests a missing star once before handing a district to the frame crew', { timeout: 60000 }, async () => {
   const universe = { seed: 1, how: NONE };
-  vi.resetModules();
-  const { FarStars } = await import('../../../../src/search/distance/far');
-  const { keyOf, openCatalogue } = await import('../../../../src/universe/catalogue/index');
-  const { nowIn } = await import('../../../../src/universe/time/now');
-  const galaxy = keyOf(HOME), moment = 0n;
-  const field = valueOf(new FarStars(openCatalogue({ seed: universe.seed }), universe.seed, NONE, nowIn(NONE, moment), moment).open(HOME));
-  const star = valueOf(valueOf(field.branches()).clusters.find(cluster => cluster.kind === 'young-cluster')!.member(0)).place;
-  const address = galaxy + '>' + star.join('/');
+  // source: tests/unit/session/galaxy/region.test.ts reads this member of a young cluster at tick zero
+  const star = [1, 9, 0, 0, 2147483650], address = '10/273/448/247/0>' + star.join('/');
   const asked = { address: address + '>A1', moment: 8n };
   const district = { address: asked.address, universe, ticks: String(asked.moment) };
   const planet = WORLDS.wet, land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };

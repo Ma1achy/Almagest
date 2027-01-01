@@ -138,8 +138,9 @@ export interface BoiledDiscState {
   readonly fuvFluxG0: number;
   readonly ionizingPhotonsPerS: number;
   readonly awayFromHotStar: Vector3;
-  readonly rimBrightnessNmgySr: number;
-  readonly boiledRow: readonly number[];
+  /** Photons that can ionise, where the disc is. */
+  readonly ionizingFluxM2S: number;
+  readonly seed: number;
 }
 
 export interface HostDiscState {

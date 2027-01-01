@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { failed, succeeded } from '../../../../../src/core/result';
+import { succeeded } from '../../../../../src/core/result';
 import { CLOSED_LINK } from '../../../../../src/engine/simulate/networks/changes';
 import networkPlug from '../../../../../src/makers/built/networks/plug';
 import { buildCivilisationFromRecord, deriveWorldPeople, momentAtElapsedYears } from '../../../../../src/makers/built/settlements';
-import type { FaceName, PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { NONE } from '../../../../../src/universe/common';
 import { sampleCauses } from '../settlements/causes';
@@ -20,13 +21,12 @@ it('makes a saved closure take effect at its date and leaves past network readin
     world: async () => succeeded(buildCivilisationFromRecord(record, moment, undefined, { ...LAND, regionCount: 1, gridSize: 64 })),
   }) };
   const records: { field: string; op: 'set'; value: string; since: string }[] = [];
-  let networks: Awaited<ReturnType<typeof networkPlug.gives.networks.open>>;
-  const take = (async (face: FaceName) => {
-    if (face === 'peoples') return succeeded(people);
-    if (face === 'networks') return succeeded(networks);
-    if (face === 'changes') return succeeded({ of: async () => succeeded({ records }) });
-    return failed({ kind: 'not-in-yet', face, asker: 'fixture' });
-  }) as Take;
+  let networks!: Awaited<ReturnType<typeof networkPlug.gives.networks.open>>;
+  const take: Take = standIns({
+    peoples: people,
+    networks: { of: (asked: PlaceAsked) => networks.of(asked) },
+    changes: () => ({ records }),
+  }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' }));
   const universe = { seed: 101, how };
   networks = await networkPlug.gives.networks.open(take, universe);
   const first = await networks.of({ address, moment: at - 1n });

@@ -15,7 +15,10 @@ it('says what it lacks', async () => {
   expect(await climateAsked(ask('91', '0'))).toEqual({ ok: false, error: { kind: 'usage', say: 'Give latitude and longitude in degrees' } });
   expect((await climateAsked({ ...ask('1', '0'), flags: { kind: 'Z9' } })).ok).toBe(false);
   expect(await climateAsked(ask('1', '0'))).toMatchObject({ ok: false, error: { kind: 'not-in-yet' } });
-  expect(await lifeAtAddress(ask('web', '1', '2'))).toMatchObject({ ok: false, error: { kind: 'usage' } });
+  // source: 67e1a7426, at the star itself the nearest world is asked; only a given address must name its world
+  expect(await lifeAtAddress(ask('web', '1', '2'))).toMatchObject({ ok: false, error: { kind: 'not-in-yet' } });
+  const web = ask('web', '1', '2');
+  expect(await lifeAtAddress({ ...web, flags: { address: web.address! } })).toMatchObject({ ok: false, error: { kind: 'usage' } });
   expect(beltsAsked(ask()).ok).toBe(true);
   expect(beltsAsked(ask('nothing')).ok).toBe(false);
 });

@@ -1,4 +1,4 @@
-import type { Metres, Pixels, Seconds } from '../../../core/units';
+import type { Metres, Pixels, Seconds, UnitInterval } from '../../../core/units';
 import type { Quat, Vector3 } from '../../../core/math/vec';
 
 export const PASS_BIT = {
@@ -9,6 +9,7 @@ export const PASS_BIT = {
   lod: 16,
   sort: 32,
   growth: 64,
+  passing: 128,
 } as const;
 
 export const CELL_BIT = {
@@ -28,7 +29,7 @@ export const INSTANCE_BIT = {
 
 // source: 64k instances per compute slice keeps dispatch well under the 100 ms GPU guard.
 export const MAX_INSTANCES_PER_SLICE = 65_536;
-export const MAX_LOD_LEVELS = 8;
+export const MAX_LOD_LEVELS = 16;
 export const DEFAULT_SORT_BINS = 16;
 export const CELL_WORDS = 16;
 export const INSTANCE_WORDS = 32;
@@ -51,6 +52,7 @@ export interface CrowdSwitches {
   readonly lodSelect: boolean;
   readonly depthSort: boolean;
   readonly parentGrowth: boolean;
+  readonly levelsPass?: boolean;
   readonly useReference: boolean;
 }
 
@@ -71,6 +73,7 @@ export interface CrowdLodSpec {
   readonly firstIndex: number;
   readonly baseVertex: number;
   readonly resident: boolean;
+  readonly ripe?: number;
   readonly errorM: Metres;
   readonly lowerM: Metres;
   readonly vertexBytes?: number;
@@ -95,6 +98,8 @@ export interface CrowdCellSpec {
   readonly ready: boolean;
   readonly replaced: boolean;
   readonly keepPoint?: boolean;
+  readonly shows?: readonly [begins: UnitInterval, ends: UnitInterval];
+  readonly gives?: readonly [near: UnitInterval, far: UnitInterval];
   readonly bornS: Seconds;
   readonly growS: Seconds;
   readonly coarseLowerM: Metres;
@@ -133,10 +138,11 @@ export interface CrowdViewport {
   readonly nearM: Metres;
   readonly targetErrorPx: Pixels;
   readonly minSizePx: Pixels;
+  readonly innerM?: Metres;
   readonly logDepthSpan?: number;
 }
 
-export interface LevelEye { readonly rows: Float32Array; readonly nearM: Metres; readonly targetErrorPx: Pixels }
+export interface LevelEye { readonly rows: Float32Array; readonly nearM: Metres; readonly targetErrorPx: Pixels; readonly errorM?: Metres }
 export interface CrowdPlan extends CrowdViewport {
   readonly levelsBy?: LevelEye;
   readonly switches: CrowdSwitches;
@@ -183,6 +189,7 @@ export interface SurvivingInstance {
   readonly lodIndex: number;
   readonly depthM: Metres;
   readonly growShare: number;
+  readonly passing?: { readonly begins: number; readonly ends: number };
 }
 
 export interface CrowdSlice {
@@ -205,5 +212,6 @@ export function switchesToMask(switches: CrowdSwitches): number {
   if (switches.lodSelect) mask |= PASS_BIT.lod;
   if (switches.depthSort) mask |= PASS_BIT.sort;
   if (switches.parentGrowth) mask |= PASS_BIT.growth;
+  if (switches.levelsPass) mask |= PASS_BIT.passing;
   return mask >>> 0;
 }

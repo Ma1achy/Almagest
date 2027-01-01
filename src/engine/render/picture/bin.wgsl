@@ -29,7 +29,6 @@ const BIN_VOL_BOX: u32 = 1u;
 const BIN_VOL_SPHERE: u32 = 2u;
 const BIN_VOL_SLAB: u32 = 3u;
 const BIN_POINT: u32 = 4u;
-const BIN_ATMOSPHERE: u32 = 6u;
 const BIN_SURFACE_SPHERE: u32 = 7u;
 const BIN_SURFACE_TRIANGLE: u32 = 8u;
 const BIN_FRAME_POINT: u32 = 9u;
@@ -355,13 +354,6 @@ fn binProject(@builtin(global_invocation_id) gid: vec3u) {
     if (rect.visible != 0u) {
       bin_emit_general(primIdx, entry, rect, select(0u, 1u, all(v3.xyz <= vec3f(0.0))));
     }
-    return;
-  }
-  if (kind == BIN_ATMOSPHERE) {
-    let v0 = bin_prims[off];
-    let topM = bin_prims[off + 1u].y;
-    let rect = bin_project_cam_sphere(v0.xyz, topM);
-    if (rect.visible != 0u) { bin_emit_general(primIdx, entry, rect, 0u); }
     return;
   }
   if (kind == BIN_SURFACE_TRIANGLE) {

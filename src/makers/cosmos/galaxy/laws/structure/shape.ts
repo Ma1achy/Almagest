@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { bellDraw, draw } from '../../../../../core/random/chain';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { risingRamp, smoothstep01 } from '../../../../../core/math/smooth';
@@ -26,8 +27,8 @@ export function meetingDisturbance(causes: GalaxyCausesRecord): number {
   const scaleFactor = 1 / (1 + Math.max(0, causes.redshiftZ));
   const shaken = (timeOffsetGyr: number, massRatio: number, spanGyr: number) => {
     if (massRatio <= 0.03) return 0;
-    const scaled = (Math.abs(timeOffsetGyr) / Math.max(0.15, scaleFactor ** 0.9)) / spanGyr;
-    return Math.min(1, 2.2 * massRatio ** 0.6) * Math.exp(-(scaled * scaled));
+    const scaled = (Math.abs(timeOffsetGyr) / Math.max(0.15, det.pow(scaleFactor, 0.9))) / spanGyr;
+    return Math.min(1, 2.2 * det.pow(massRatio, 0.6)) * det.exp(-(scaled * scaled));
   };
   const last = causes.lastMeeting
     ? shaken(causes.lastMeeting.timeOffsetGyr, causes.lastMeeting.massRatio, 0.65)
@@ -51,7 +52,7 @@ export function shapeFromCauses(
   options: { readonly unevenOverride?: number } = {},
 ): GalaxyShapeRecord {
   const stellarMass = Math.max(1e6, causes.stellarMassMsun);
-  const logStars = Math.log10(stellarMass);
+  const logStars = det.log10(stellarMass);
   const haloMass = Math.max(stellarMass * 2, causes.haloMassMsun);
   const gasMass = Math.max(0, causes.hiMassMsun + causes.h2MassMsun);
   const gasFraction = gasMass / (gasMass + stellarMass);
@@ -61,9 +62,9 @@ export function shapeFromCauses(
   const spinLambda = clamp(causes.spinLambda, 0.005, 0.2);
 
   // source: Kravtsov 2013 ApJL 764 L31 & Mo, Mao & White 1998 MNRAS 295 319 — R_d ~ (lambda / 0.035) * 0.015 * R_200
-  const r200Kpc = 206 * Math.cbrt(haloMass / 1e12) / (1 + 0.65 * Math.max(0, causes.redshiftZ));
+  const r200Kpc = 206 * det.cbrt(haloMass / 1e12) / (1 + 0.65 * Math.max(0, causes.redshiftZ));
   const discScaleKpc = clamp(
-    0.0135 * r200Kpc * (spinLambda / 0.035) ** 0.85 * (1 - 0.18 * risingRamp(9.4, 8.0, logStars)),
+    0.0135 * r200Kpc * det.pow((spinLambda / 0.035), 0.85) * (1 - 0.18 * risingRamp(9.4, 8.0, logStars)),
     0.25,
     18,
   );
@@ -73,14 +74,14 @@ export function shapeFromCauses(
   // source: Yu et al. 2026 edge-on disc thickness h_z / R_d vs V/sigma order and minor-merger heating
   const heightOverScale = clamp(
     (0.11 + 0.26 * (1 - settled) + 0.08 * risingRamp(10, 8.4, logStars) + 0.12 * disturbed) *
-      10 ** (0.06 * clamp(bellDraw(seed, 'shape.thick'), -2.5, 2.5)),
+      det.pow10((0.06 * clamp(bellDraw(seed, 'shape.thick'), -2.5, 2.5))),
     0.08,
     0.58,
   );
   const discHeightKpc = discScaleKpc * heightOverScale;
 
   const bulgeRadiusKpc = clamp(
-    discScaleKpc * (0.18 + 1.45 * bulgeShare ** 1.35) * 10 ** (0.05 * clamp(bellDraw(seed, 'shape.bulge-r'), -2, 2)),
+    discScaleKpc * (0.18 + 1.45 * det.pow(bulgeShare, 1.35)) * det.pow10((0.05 * clamp(bellDraw(seed, 'shape.bulge-r'), -2, 2))),
     0.08,
     0.06 * r200Kpc,
   );
@@ -94,20 +95,19 @@ export function shapeFromCauses(
 
   const winding: 1 | -1 = draw(seed, 'shape.winding') < 0.5 ? -1 : 1;
 
-  const mainSeqSfr = 10 **
-    ((4.722 - 0.034 * causes.cosmicTimeGyr) * clamp(logStars, 8.5, 11.5) -
-      0.1925 * clamp(logStars, 8.5, 11.5) ** 2 -
+  const mainSeqSfr = det.pow10(((4.722 - 0.034 * causes.cosmicTimeGyr) * clamp(logStars, 8.5, 11.5) -
+      0.1925 * det.whole(clamp(logStars, 8.5, 11.5), 2) -
       26.134 +
       0.2 * causes.cosmicTimeGyr +
-      (logStars < 8.5 ? logStars - 8.5 : 0));
-  const msOffsetDex = Math.log10(Math.max(1e-6, causes.sfrMsunPerYr)) - Math.log10(Math.max(1e-6, mainSeqSfr));
+      (logStars < 8.5 ? logStars - 8.5 : 0)));
+  const msOffsetDex = det.log10(Math.max(1e-6, causes.sfrMsunPerYr)) - det.log10(Math.max(1e-6, mainSeqSfr));
   const quenched = risingRamp(-0.7, -1.4, msOffsetDex);
   const clumpy = (1 - quenched) * (1 - 0.5 * settled) * Math.min(1, 1.5 * h2ShareOfBaryons);
 
   // source: Erwin 2018 MNRAS 474 5372 & Lokas et al. 2016 — bar fraction peaks in massive settled discs and moderate prograde tides, destroyed by violent mergers
   const tidalBarTrigger = tidalIndex > 0.002 && tidalIndex < 0.12 ? 0.18 * smoothstep01(0.002, 0.03, tidalIndex) : 0;
   const barChance = clamp(
-    (0.62 * settled * smoothstep01(8.6, 10.5, logStars) ** 0.7 * (1 - 0.55 * h2ShareOfBaryons) * (1 - 0.6 * bulgeShare) + tidalBarTrigger) *
+    (0.62 * settled * det.pow(smoothstep01(8.6, 10.5, logStars), 0.7) * (1 - 0.55 * h2ShareOfBaryons) * (1 - 0.6 * bulgeShare) + tidalBarTrigger) *
       (1 - 0.8 * smoothstep01(0.35, 0.85, disturbed)),
     0,
     0.92,
@@ -137,18 +137,18 @@ export function shapeFromCauses(
   const flocculence = clamp((0.12 + 0.58 * gasFraction + 0.28 * draw(seed, 'shape.flocc')) * (1 - 0.55 * grandTide), 0.06, 0.94);
 
   // source: Rix & Zaritsky 1995 ApJ 447 82; Zaritsky et al. 2013 ApJ 772 135 — m=1 lopsidedness from asymmetric infall and tidal encounters
-  const baseLopsided = 0.055 * Math.exp(0.65 * clamp(bellDraw(seed, 'shape.m1'), -2.2, 2.2));
+  const baseLopsided = 0.055 * det.exp(0.65 * clamp(bellDraw(seed, 'shape.m1'), -2.2, 2.2));
   const lopsidedM1 = isSpheroid
     ? 0
     : clamp(baseLopsided + 0.26 * (1 - settled) * draw(seed, 'shape.m1-unsettled') + 0.36 * disturbed + 0.45 * Math.min(0.4, tidalIndex), 0, 0.6);
   const lopsidedPhaseRad = causes.neighbours.length > 0
-    ? Math.atan2(causes.neighbours[0]!.direction[1], causes.neighbours[0]!.direction[0])
+    ? det.atan2(causes.neighbours[0]!.direction[1], causes.neighbours[0]!.direction[0])
     : 2 * Math.PI * draw(seed, 'shape.m1-phase');
 
   // source: Kruk et al. 2017 MNRAS 469 3363 — off-centre bars in lower-mass lopsided late-type discs
   const lightLateDisc = 1 - smoothstep01(9.6, 10.5, logStars);
   const barOffsetKpc = barStrength > 0
-    ? clamp((0.22 * Math.exp(0.45 * clamp(bellDraw(seed, 'shape.bar-off'), -2, 2)) * lightLateDisc + 0.35 * lopsidedM1) * discScaleKpc * 0.4, 0, 1.5)
+    ? clamp((0.22 * det.exp(0.45 * clamp(bellDraw(seed, 'shape.bar-off'), -2, 2)) * lightLateDisc + 0.35 * lopsidedM1) * discScaleKpc * 0.4, 0, 1.5)
     : 0;
 
   // source: Garcia-Ruiz, Sancisi & Kuijken 2002 A&A 394 769 — >50% of HI discs warp, amplified by companion torques
@@ -157,9 +157,9 @@ export function shapeFromCauses(
   const warpAngleDeg = hasWarp
     ? clamp(1.2 + 4.8 * draw(seed, 'shape.warp-deg') + 9.5 * smoothstep01(0.005, 0.12, tidalIndex) + 5.0 * disturbed, 0, 22)
     : 0;
-  const warpStrength = warpAngleDeg > 0 ? Math.tan((warpAngleDeg * Math.PI) / 180) / (2 * SCENE_RD) : 0;
+  const warpStrength = warpAngleDeg > 0 ? det.tan((warpAngleDeg * Math.PI) / 180) / (2 * SCENE_RD) : 0;
   const warpLineOfNodesDeg = causes.neighbours.length > 0
-    ? ((Math.atan2(causes.neighbours[0]!.direction[1], causes.neighbours[0]!.direction[0]) * 180) / Math.PI + 90 + 360) % 360
+    ? ((det.atan2(causes.neighbours[0]!.direction[1], causes.neighbours[0]!.direction[0]) * 180) / Math.PI + 90 + 360) % 360
     : 360 * draw(seed, 'shape.warp-node');
   const warpOnsetKpc = discScaleKpc * (3.1 - 0.5 * smoothstep01(0.01, 0.1, tidalIndex));
 

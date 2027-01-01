@@ -1,4 +1,5 @@
 // source: cloud/buildings 18d744f11 buildings/boat/boats.ts
+import { cos, sin } from '../../../../../core/math/det';
 import { aboard, massOf, skinLoad, type Load } from './loads';
 import { type Hands, type Vector3, Rand, TAU, add, cross, lerp, mix, noise, scale, unit, wall } from '../../architecture/buildings/solid.ts';
 import { painted } from '../../architecture/buildings/matter.ts';
@@ -85,10 +86,10 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
         x: t * L,
         p: logs.flatMap((q, k) => {
           const o: [number, number][] = [];
-          for (let i = 0; i <= 8; i++) { const a = Math.PI + Math.PI * i / 8; o.push([q.y + q.d / 2 * Math.cos(a), q.d / 2 + q.d / 2 * Math.sin(a)]); }
+          for (let i = 0; i <= 8; i++) { const a = Math.PI + Math.PI * i / 8; o.push([q.y + q.d / 2 * cos(a), q.d / 2 + q.d / 2 * sin(a)]); }
           void k; return o;
         }).concat(logs.slice().reverse().flatMap(q => Array.from({ length: 9 }, (_, i) => {
-          const a = Math.PI * i / 8; return [q.y + q.d / 2 * Math.cos(a), q.d / 2 + q.d / 2 * Math.sin(a)] as [number, number];
+          const a = Math.PI * i / 8; return [q.y + q.d / 2 * cos(a), q.d / 2 + q.d / 2 * sin(a)] as [number, number];
         }))),
       })),
     };

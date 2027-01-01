@@ -1,5 +1,9 @@
 import { WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
 
+export const OPERATOR_SAYS = {
+  'mixed-operators': 'Chrome refuses these two operators side by side, and naga lets them pass, so the page stays black. Put one of them in brackets.',
+};
+
 const SHIFTS = new Set(['<<', '>>']), BITS = new Set(['&', '|', '^']), LOGIC = new Set(['&&', '||']), SUMS = new Set(['+', '-', '*', '/', '%']);
 const COMPARES = new Set(['==', '!=', '<', '>', '<=', '>=']);
 const ENDS = new Set([',', ';', '=', '{', '}', ':', 'return', '+=', '-=', '*=', '/=', '|=', '&=', '^=', '<<=', '>>=', 'if', 'while', 'for', 'let', 'var', 'const']);
@@ -28,4 +32,11 @@ export function mixedOperators(source) {
     seen.add(lexeme);
   });
   return found;
+}
+
+export function operatorPlaces(files) {
+  return [...files].filter(([file]) => file.startsWith('src/') && file.endsWith('.wgsl')).flatMap(([file, text]) => {
+    const lines = new Map(mixedOperators(text).map(({ line, pair }) => [line, pair]));
+    return [...lines].map(([line, pair]) => ({ rule: 'mixed-operators', file, line, key: `${file}: ${text.split('\n')[line - 1].trim().slice(0, 80)}`, what: `mixes ${pair[0]} and ${pair[1]}` }));
+  });
 }

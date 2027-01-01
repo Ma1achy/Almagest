@@ -1,5 +1,6 @@
 import { DEG, SUNLIGHT, blackBody, clamp, dex, kelvinOf, ofMagnitude, type Spectrum } from './light';
-import { airMass, transmission, usualSeeing } from './sky/air';
+import { airMass } from '../core/physics/light/gas/air-mass';
+import { transmission, usualSeeing } from './sky/air';
 import { answer, darkRate, pixelArcsec, type Gear } from './gear';
 import { electrons, fullScaleE, gainOf, pixelSr, readVarianceE2, type Exposure } from './measure';
 import { FINE, spreadOf, type Spread } from './spread';

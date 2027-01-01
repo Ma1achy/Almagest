@@ -1,5 +1,8 @@
+import { profileMs } from '../../../core/tape/profile';
 import type { FlatScene } from '../debug-picture/scene';
 import type { Cell, Eye, FrameReading, Limits, World } from './world';
+import type { LevelPassing, Passed } from './passing';
+import type { Shows } from '../../run/level/comings';
 
 interface SlottedCell extends Cell {
   readonly slot?: number;
@@ -21,6 +24,7 @@ class ChoicePool {
   chosenBuf = new Int32Array(16384);
   openedSlots = new Int32Array(65536);
   private slotStampBase = 0;
+  spentMs = new Float64Array(32);
   rankByLevel = new Map<string, number>();
   steadyByRank: Uint8Array = new Uint8Array(16);
   levelCount = 0;
@@ -39,6 +43,8 @@ class ChoicePool {
       this.rankByLevel.set(name, i);
       this.steadyByRank[i] = world.levels[name]!.steady ? 1 : 0;
     }
+    if (this.spentMs.length < 2 * names.length) this.spentMs = new Float64Array(2 * names.length);
+    else this.spentMs.fill(0);
     if (this.slotStampBase > 0x7000000) {
       this.openedSlots.fill(0);
       this.slotStampBase = 0;
@@ -164,6 +170,13 @@ function fault(reading: FrameReading, level: string, item: Cell, error: unknown)
   reading.faults.push(level + ' ' + item.address + ' — ' + (error instanceof Error ? error.message : String(error)));
 }
 
+// source: OURS, half of a picture at 60 a second; a piece of the worker of the pictures that takes longer holds them up
+export const PIECE_MS = 8;
+export function pieceTold(reading: FrameReading, what: string, fromMs: number) {
+  const ms = profileMs() - fromMs;
+  if (ms > PIECE_MS) (reading.long ??= []).push({ what, ms });
+}
+
 function pixels(lengthM: number, distanceM: number, eye: Eye) {
   return lengthM === 0 ? 0 : lengthM * eye.focalPx / distanceM;
 }
@@ -172,12 +185,14 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
   const { eye } = reading;
   for (let n = 0; n < names.length; n++) {
     const level = names[n]!;
+    if (world.without?.includes(level)) continue;
     try {
       const source = world.levels[level];
       if (!source) { fault(reading, level, cell, 'Register this level'); continue; }
       const rank = pool.rankByLevel.get(level) ?? 0;
       const steady = pool.steadyByRank[rank]!;
-      const items = source.here(cell, eye);
+      // source: OURS, the clock is read for what stands once in a picture, as a world or its ground does, and not for each of thousands of cells
+      const fromMs = steady ? profileMs() : 0, items = source.here(cell, eye);
       for (const item of items) {
         reading.asked++;
         try {
@@ -189,6 +204,7 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
           pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
         } catch (error) { fault(reading, level, item, error); }
       }
+      if (steady) pool.spentMs[2 * rank]! += profileMs() - fromMs;
     } catch (error) { fault(reading, level, cell, error); }
   }
 }
@@ -200,17 +216,27 @@ export function ask(world: World, reading: FrameReading, cell: Cell, names: read
   return { pool, start: 0, end: pool.count };
 }
 
+export function levelReached(reading: Pick<FrameReading, 'chosen' | 'reached'> | undefined, level: string): boolean {
+  if (!reading) return false;
+  return ((reading.reached ?? reading.chosen)[level] ?? 0) > 0;
+}
+
 export function choose(world: World, reading: FrameReading, roots: PoolSlice, limits: Limits): PoolSlice {
-  const { pool } = roots;
-  let pendingLen = roots.end - roots.start;
-  for (let i = 0; i < pendingLen; i++) pool.pendingBuf[i] = roots.start + i;
+  const { pool } = roots, errorLimit = limits.errorPx, rootCount = roots.end - roots.start;
+  const mayOpen = (id: number) => pool.errorPx[id]! > errorLimit ||
+    !!world.levels[pool.levels[id]!]!.attached && !pool.items[id]!.standIn && pool.radiusPx[id]! > errorLimit;
+  const reached = reading.reached ?? (reading.reached = {});
+  let chosenLen = 0, pendingLen = 0;
+  const choosing = (id: number) => { pool.chosenMask[id] = 1; pool.chosenBuf[chosenLen++] = id; };
+  reading.over = Math.max(0, rootCount - limits.budget);
+  for (let id = roots.start; id < roots.end; id++) {
+    if (reading.over || mayOpen(id)) pool.pendingBuf[pendingLen++] = id;
+    else choosing(id);
+  }
   if (pendingLen > 1) sortIds(pool.pendingBuf, 0, pendingLen - 1, (a, b) => importantId(pool, a, b));
-  reading.over = Math.max(0, pendingLen - limits.budget);
   pendingLen -= reading.over;
 
-  let chosenLen = 0;
   let openedStrings: Map<string, Set<string>> | undefined;
-  const errorLimit = limits.errorPx;
 
   while (pendingLen > 0) {
     let nextLen = 0;
@@ -258,19 +284,17 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
               } else reading.over += count;
             }
             for (let id = childStart; id < childEnd; id++) {
-              if (pool.errorPx[id]! > errorLimit || world.levels[pool.levels[id]!]!.attached && !pool.items[id]!.standIn && pool.radiusPx[id]! > errorLimit) {
-                pool.nextBuf[nextLen++] = id;
-              } else {
-                pool.chosenMask[id] = 1;
-                pool.chosenBuf[chosenLen++] = id;
-              }
+              if (mayOpen(id)) pool.nextBuf[nextLen++] = id;
+              else choosing(id);
             }
-            if (replace) continue;
+            if (replace) {
+              reached[level] = (reached[level] ?? 0) + 1;
+              continue;
+            }
           }
         } catch (error) { fault(reading, level, item, error); }
       }
-      pool.chosenMask[parentId] = 1;
-      pool.chosenBuf[chosenLen++] = parentId;
+      choosing(parentId);
     }
     if (nextLen > 1) sortIds(pool.nextBuf, 0, nextLen - 1, (a, b) => importantId(pool, a, b));
     const swap = pool.pendingBuf;
@@ -281,34 +305,19 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
 
   const chosenIds = pool.chosenBuf;
   if (chosenLen > 0) {
-    let singleRank = pool.levelRank[chosenIds[0]!]!;
-    for (let i = 1; i < chosenLen; i++) {
-      if (pool.levelRank[chosenIds[i]!] !== singleRank) { singleRank = -1; break; }
-    }
-    if (singleRank >= 0) {
-      const levelName = pool.levels[chosenIds[0]!]!;
-      if (pool.steadyByRank[singleRank]) {
-        if (chosenLen > 1) {
-          let w = 0;
-          const total = pool.count, mask = pool.chosenMask;
-          for (let id = 0; id < total; id++) {
-            if (mask[id]) chosenIds[w++] = id;
-          }
-        }
-      } else if (chosenLen > 1) {
-        sortIds(chosenIds, 0, chosenLen - 1, (a, b) => nearId(pool, a, b));
-      }
-      reading.chosen[levelName] = chosenLen;
-    } else {
-      sortIds(chosenIds, 0, chosenLen - 1, (a, b) => {
-        const dr = pool.levelRank[a]! - pool.levelRank[b]!;
-        if (dr !== 0) return dr;
-        return pool.levelSteady[a] ? a - b : nearId(pool, a, b);
-      });
-      for (let i = 0; i < chosenLen; i++) {
-        const lev = pool.levels[chosenIds[i]!]!;
-        reading.chosen[lev] = (reading.chosen[lev] ?? 0) + 1;
-      }
+    const starts = new Int32Array(pool.levelCount + 1);
+    for (let i = 0; i < chosenLen; i++) starts[pool.levelRank[chosenIds[i]!]! + 1]!++;
+    for (let rank = 0; rank < pool.levelCount; rank++) starts[rank + 1]! += starts[rank]!;
+    const next = starts.slice();
+    for (let id = 0; id < pool.count; id++) if (pool.chosenMask[id]) chosenIds[next[pool.levelRank[id]!]!++] = id;
+    for (let rank = 0; rank < pool.levelCount; rank++) {
+      const from = starts[rank]!, to = starts[rank + 1]!;
+      if (to === from) continue;
+      const name = pool.levels[chosenIds[from]!]!, source = world.levels[name]!;
+      reading.chosen[name] = to - from;
+      reached[name] = (reached[name] ?? 0) + to - from;
+      if (!pool.steadyByRank[rank]) sortIds(chosenIds, from, to - 1, (a, b) => nearId(pool, a, b));
+      if (source.keep && !reading.over) source.keep(Array.from(chosenIds.subarray(from, to), id => pool.items[id]!), reading.eye);
     }
     const { choices } = reading;
     for (let i = 0; i < chosenLen; i++) {
@@ -333,16 +342,14 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
     const groups = out.groups, marks = out.markCollection;
     const before = new Int32Array(groups.length);
     const chosenIds = pool.chosenBuf;
-    for (let c = 0; c < end; c++) {
-      const id = chosenIds[c]!;
-      const item = pool.items[id]!;
-      const level = pool.levels[id]!;
+    const draw = ({ level, item, radiusPx, errorPx }: Passed, shows?: Shows) => {
       const spaces = out.spaces.length, spectra = out.spectra.count;
       for (let i = 0; i < groups.length; i++) before[i] = groups[i]!.count;
       if (marks) out.markLayers = marks.layersAt(level);
       try {
-        const late = world.levels[level]!.flat(item, reading.eye, out, pool.radiusPx[id]!, pool.errorPx[id]!);
+        const late = world.levels[level]!.flat(item, reading.eye, out, radiusPx, errorPx);
         if (late) for (const name of late) reading.late.push(level + ' ' + name);
+        if (shows) out.pass(before, shows);
       } catch (error) {
         out.spaces.length = spaces;
         out.spectra.discardAfter(spectra);
@@ -353,8 +360,25 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
       if (reading.made) {
         const page = item.picturePage?.();
         reading.made.push({ level, address: item.pictureKey ?? item.address, ends: groups.map(rows => rows.count),
-          ...item.picturePage && (page ? { page } : { pendingGround: true }) });
+          ...item.picturePage && (page ? { page } : { pendingGround: true }), ...item.bare && { bare: item.bare } });
       }
+    };
+    const passing = new Map<LevelPassing, Map<string, Passed>>();
+    const { eye } = reading, clock = eye.passing;
+    if (clock) for (const { passes } of Object.values(world.levels)) if (passes) passing.set(passes, new Map());
+    for (let c = 0; c < end; c++) {
+      const id = chosenIds[c]!, level = pool.levels[id]!, item = pool.items[id]!, one: Passed = { level, item, radiusPx: pool.radiusPx[id]!, errorPx: pool.errorPx[id]! };
+      const { passes } = world.levels[level]!, held = passes && passing.get(passes);
+      if (held) held.set(level + ' ' + (item.passKey ?? item.address), one);
+      else draw(one);
+    }
+    if (clock) for (const [passes, chosenNow] of passing) {
+      for (const [one, shows] of passes.pass(chosenNow, { ...eye, passing: clock })) if (world.levels[one.level]) draw(one, shows);
+      if (passes.moving) reading.late.push('levels that pass');
+    }
+    for (const [level, rank] of pool.rankByLevel) for (const [k, does] of (['asks', 'draws'] as const).entries()) {
+      const ms = pool.spentMs[2 * rank + k]!;
+      if (ms > PIECE_MS) (reading.long ??= []).push({ what: level + ' ' + does, ms });
     }
   } finally {
     pool.release();

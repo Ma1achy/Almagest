@@ -5,17 +5,24 @@ import { shotFlags } from '../../../../src/session/flight/shot-flags.dev.mjs';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { visitTools } from '../../../../src/ui/agent/visit-tools.dev';
 import { goAddress } from '../../../../src/ui/flight/address';
+import { howOf } from '../../../../src/app/settings';
 
 vi.mock('../../../../src/ui/flight/address', () => ({ goAddress: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
 
 const addressed = shotList().filter(shot => shot.address);
+function universeOf({ name, seed, settings }) {
+  const how = howOf(Object.entries(settings).map(([key, value]) => key + '=' + value).join(','));
+  expect(how.ok, name).toBe(true);
+  return { ...seed !== null && { universeSeed: seed }, ...how.value };
+}
 
 it('routes every addressed shot through the development page without asking for a view', async () => {
   const session = { camera: defaultCamera(), debug: {} }, steer = {};
   const show = vi.fn();
   const visit = visitTools(session, {}, async () => steer, show);
   for (const shot of addressed) {
+    session.obs = universeOf(shot);
     goAddress.mockResolvedValueOnce({ ok: true, value: { address: shot.address } });
     expect(await visit.travel([shot.name], 30, false), shot.name).toMatchObject({
       ok: true, value: { address: shot.address },
@@ -35,7 +42,8 @@ it('routes every addressed shot through the release page without asking for a vi
   for (const shot of addressed) {
     expect(await visit({ name: 'go', args: [shot.name], flags: { arrive: true } }), shot.name)
       .toMatchObject({ value: { address: shot.address }, at: { settings: { view: 'none' } } });
-    expect(go, shot.name).toHaveBeenLastCalledWith({ address: shot.address, flags: shotFlags(shot), withinS: 30, arrive: true });
+    expect(go, shot.name).toHaveBeenLastCalledWith({ address: shot.address, flags: shotFlags(shot), withinS: 30, arrive: true,
+      shot: { name: shot.name, seed: shot.seed, settings: shot.settings } });
   }
   expect(show).not.toHaveBeenCalled();
 });

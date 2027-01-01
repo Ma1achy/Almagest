@@ -1,4 +1,5 @@
 import { visitBar } from './flight/bar';
+import { loadInQuiet } from './quiet';
 import { heard } from '../core/workers/spawn';
 import type { BareSession } from '../session/index';
 import type { BareHands } from './flight/hands';
@@ -42,6 +43,7 @@ export function visitControls(session: BareSession, canvas: HTMLCanvasElement, q
     const bar = flight;
     fetching = import('./flight/hands').then(({ bareHands }) => { hands = bareHands(session, canvas, bar, outside); });
     heard(fetching, 'The controls could not be loaded');
+    loadInQuiet(session);
     if (import.meta.env.DEV && controls) {
       const views = controls;
       heard(import('./views/legend.dev').then(({ viewLegend }) => { legend = viewLegend(session, views); session.markDirty(); }), 'The key could not be shown');

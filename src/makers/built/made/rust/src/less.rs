@@ -69,6 +69,49 @@ fn open_corners(all: &[Tri]) -> HashSet<[u32; 3]> {
     }
     edges.into_iter().filter(|(_, n)| *n != 0).flat_map(|(e, _)| e).collect()
 }
+// source: OURS, a stuff that fills less than this share of a cell gives way to the one that fills most of it
+const LEAST_SHARE: f32 = 0.4;
+struct Stuffs {
+    cell: f32,
+    skin: HashMap<([i32; 3], u8), Vec<(u16, f32)>>,
+}
+impl Stuffs {
+    fn key(&self, p: [f32; 3], n: [f32; 3]) -> ([i32; 3], u8) {
+        let k = (0..3).fold(0, |a, b| if n[b].abs() > n[a].abs() { b } else { a });
+        (p.map(|x| (x / self.cell).floor() as i32), 2 * k as u8 + u8::from(n[k] < 0.0))
+    }
+    fn of(all: &[Tri], cell: f32) -> Stuffs {
+        let mut out = Stuffs { cell, skin: HashMap::new() };
+        for t in all {
+            let long = [[0, 1], [1, 2], [2, 0]].map(|[a, b]| dot(sub(t.0[a], t.0[b]), sub(t.0[a], t.0[b]))).into_iter().fold(0.0, f32::max).sqrt();
+            // source: OURS, a piece of the triangle is at most half a cell long; 64 to a side is as fine as the coarsest cut needs
+            let n = (2.0 * long / cell).ceil().clamp(1.0, 64.0) as usize;
+            let (part, way) = (area(&t.0) / (n * n) as f32, facing(t));
+            for i in 0..n {
+                for j in 0..2 * (n - i) - 1 {
+                    let third = if j % 2 == 0 { 1.0 / 3.0 } else { 2.0 / 3.0 };
+                    let (a, b) = ((i as f32 + third) / n as f32, ((j / 2) as f32 + third) / n as f32);
+                    let p = [0, 1, 2].map(|k| t.0[0][k] + a * (t.0[1][k] - t.0[0][k]) + b * (t.0[2][k] - t.0[0][k]));
+                    let held = out.skin.entry(out.key(p, way)).or_default();
+                    match held.iter_mut().find(|(stuff, _)| *stuff == t.3) {
+                        Some(one) => one.1 += part,
+                        None => held.push((t.3, part)),
+                    }
+                }
+            }
+        }
+        out
+    }
+    fn shown(&self, p: &[[f32; 3]; 3], n: [f32; 3], own: u16) -> u16 {
+        let middle = [0, 1, 2].map(|k| (p[0][k] + p[1][k] + p[2][k]) / 3.0);
+        let Some(held) = self.skin.get(&self.key(middle, n)) else { return own };
+        let (all, mine) = held.iter().fold((0.0, 0.0), |(all, mine), (stuff, skin)| (all + skin, if *stuff == own { mine + skin } else { mine }));
+        if mine >= LEAST_SHARE * all {
+            return own;
+        }
+        held.iter().fold((own, mine), |best, one| if one.1 > best.1 { *one } else { best }).0
+    }
+}
 pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
     // source: OURS, runs cut from one surface at nearly one size share the grid, so that they meet
     let cell = asked.log2().floor().exp2();
@@ -102,7 +145,7 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
             }
         }
     }
-    let body = bodies(&all);
+    let (body, stuffs) = (bodies(&all), Stuffs::of(&all, cell));
     let flat = |c: &[[i32; 3]; 3]| c[0] == c[1] || c[1] == c[2] || c[0] == c[2];
     let mut size: HashMap<u32, ([f32; 3], [f32; 3], f32, f32)> = HashMap::new();
     for (t, b) in all.iter().zip(&body) {
@@ -163,7 +206,8 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
         }
         let twin = key.iter().any(|c| faces[c].iter().any(|f| dot(f.way, n) < -0.5));
         let out_by = dot(n, [0, 1, 2].map(|k| (t.0[0][k] + t.0[1][k] + t.0[2][k]) / 3.0));
-        let made = (p, t.1, t.2, if twin { t.3 | HAS_BACK_SKIN } else { t.3 });
+        let stuff = stuffs.shown(&p, n, t.3);
+        let made = (p, t.1, t.2, if twin { stuff | HAS_BACK_SKIN } else { stuff });
         key.sort();
         let held = seen.entry(key).or_default();
         match held.iter_mut().find(|old| dot(old.1, n) > 0.0) {
@@ -266,6 +310,22 @@ mod tests {
         let bare = less(hull.clone(), 0.13).iter().filter(|t| t.3 & !HAS_BACK_SKIN == 0).count();
         hull.extend(skins(0.01, 1.0, 1).into_iter().map(|t| (t.0.map(|p| [p[0] + 0.48, p[1], p[2] * 0.01 + 0.5]), t.1, t.2, t.3)));
         assert_eq!(less(hull, 0.13).iter().filter(|t| t.3 & !HAS_BACK_SKIN == 0).count(), bare)
+    }
+
+    #[test]
+    fn a_thin_ring_of_paint_does_not_grow_into_a_band() {
+        let ring = |t: Tri| {
+            let z = t.0.map(|p| p[2]);
+            (t.0, t.0.map(|p| [p[0] / 0.5, p[1] / 0.5, 0.0]), t.2, u16::from(z.iter().all(|z| (0.49..0.511).contains(z))))
+        };
+        let hull: Vec<Tri> = tube(96, 100, 0.5, 1.0).into_iter().map(ring).collect();
+        let dark = |all: &[Tri]| all.iter().filter(|t| t.3 & !HAS_BACK_SKIN == 1).map(|t| area(&t.0)).sum::<f32>();
+        let real = dark(&hull);
+        assert!(real > 0.0);
+        for cell in [0.05, 0.11, 0.26] {
+            let few = dark(&less(hull.clone(), cell));
+            assert!(few <= 2.5 * real, "{cell}: {few} of {real}")
+        }
     }
 
     #[test]

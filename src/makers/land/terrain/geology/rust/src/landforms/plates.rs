@@ -89,6 +89,16 @@ pub struct Plate {
     pub w: D3,
     pub r: Mat,
     pub c: Vec<Cell>,
+    on: Vec<u32>,
+    top: Vec<f32>,
+}
+const NONE: f32 = -1.0;
+impl Plate {
+    fn new(w: D3, r: Mat, c: Vec<Cell>) -> Plate {
+        let on = (0..c.len() as u32).filter(|&k| c[k as usize].on).collect();
+        let top = c.iter().map(|c| if c.on { c.thick } else { NONE }).collect();
+        Plate { w, r, c, on, top }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -199,10 +209,10 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
         [a[0] * v, a[1] * v, a[2] * v]
     };
     let mut plates: Vec<Plate> = (0..np)
-        .map(|p| Plate {
-            w: if np > 1 { speed(&mut q) } else { [0.0; 3] },
-            r: spin([0.0; 3]),
-            c: (0..cells)
+        .map(|p| Plate::new(
+            if np > 1 { speed(&mut q) } else { [0.0; 3] },
+            spin([0.0; 3]),
+            (0..cells)
                 .map(|i| {
                     if owner0[i] as usize == p {
                         let f = field[i] - cut;
@@ -226,12 +236,13 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
                     }
                 })
                 .collect(),
-        })
+        ))
         .collect();
     let dt = 4.0f32;
     let steps = if np > 1 { 110 } else { 1 };
     let end = steps as f32 * dt;
     let size = (4.0 * std::f64::consts::PI / cells as f64).sqrt() * km;
+    let smallest = g.area.iter().fold(f32::MAX, |a, &b| a.min(b)).sqrt() as f64;
     let mut owner = owner0.clone();
     let mut close = vec![0f32; cells];
     let mut now = 0.0;
@@ -295,7 +306,12 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
                     }
                     o
                 };
-                plates[k] = Plate { w: on(1.0), r, c: half };
+                plates[k] = Plate::new(on(1.0), r, half);
+                let Plate { c, on: left, top, .. } = &mut plates[p];
+                left.retain(|&z| c[z as usize].on || {
+                    top[z as usize] = NONE;
+                    false
+                });
                 plates[p].w = on(-1.0)
             }
         }
@@ -321,25 +337,41 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
             let cp = P(claim.as_mut_ptr() as *mut f32);
             let (pl, gr) = (&plates, &g);
             let old = &old;
+            // source: OURS, a cell that a plate holds lay in a cell it owned when the last step ended; it has turned since, and what looks it up now
+            // stands no farther from there than that turn and a cell's own width, 1.5 steps from side to side for each cell along a slant
+            let turned = pl.iter().map(|a| ddot(a.w, a.w).sqrt()).fold(0.0, f64::max) * dt as f64;
+            let mut near: Vec<u64> = old.iter().map(|&p| 1 << p).collect();
+            let mut next = near.clone();
+            for _ in 0..(1.5 * (turned / smallest + 2.0)).ceil() as usize {
+                for (o, (own, b)) in next.iter_mut().zip(near.iter().zip(&gr.nb)) {
+                    *o = b.iter().fold(*own, |a, &j| a | near[j as usize])
+                }
+                std::mem::swap(&mut near, &mut next)
+            }
+            let near = &near;
             par(24, |t| {
                 for i in t * cells / 24..(t + 1) * cells / 24 {
                     let d = d3(gr.dir[i]);
                     let mut b: Option<(usize, f32, u32)> = None;
                     let mut c2 = u32::MAX;
-                    for (p, a) in pl.iter().enumerate() {
+                    let mut left = near[i];
+                    while left != 0 {
+                        let p = left.trailing_zeros() as usize;
+                        left &= left - 1;
+                        let a = &pl[p];
                         let k = gr.cell(f3(back(&a.r, d)));
-                        let c = &a.c[k];
-                        if !c.on {
+                        let thick = a.top[k];
+                        if thick < 0.0 {
                             continue;
                         }
                         let stay = if old[i] as usize == p { 1.0 } else { 0.0 };
-                        let rank = if c.thick > 12.0 {
-                            1000.0 + stay * 200.0 + c.thick
+                        let rank = if thick > 12.0 {
+                            1000.0 + stay * 200.0 + thick
                         } else {
                             300.0
                                 + 4.0 * ((p * 7 + 3) % pl.len()) as f32
                                 + stay * 0.5
-                                + if c.thick > 6.0 { 3.0 } else { 0.0 }
+                                + if thick > 6.0 { 3.0 } else { 0.0 }
                         };
                         match b {
                             Some((_, r, k0)) if r >= rank => {
@@ -412,7 +444,11 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
                     like
                 };
                 let at = g.cell(f3(back(&plates[p].r, d)));
+                if !plates[p].c[at].on {
+                    plates[p].on.push(at as u32)
+                }
                 plates[p].c[at] = c;
+                plates[p].top[at] = c.thick;
                 claim[i][0] = (p as u32) << 24 | at as u32;
             }
             if !any {
@@ -523,14 +559,11 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
         }
         let r = (260.0 / size) as f32;
         let wide = ((r * r * 1.6) as usize).max(2);
-        let add = g.blur(&add, wide);
-        let close2 = g.blur(&close, wide);
-        let thin = g.blur(&open, (wide / 3).max(1));
+        let arc = ((130.0 / size) * (130.0 / size) * 1.6) as usize + 1;
+        let [add, close2, thin, near] =
+            g.blurs([(&add, wide), (&close, wide), (&open, (wide / 3).max(1)), (&close, arc)]);
         // source: Syracuse & Abers 2006 (search: 105 km depth, 240 km arc)
-        let ring: Vec<f32> = {
-            let near = g.blur(&close, ((130.0 / size) * (130.0 / size) * 1.6) as usize + 1);
-            (0..cells).map(|i| (close2[i] * 1.35 - near[i]).max(0.0)).collect()
-        };
+        let ring: Vec<f32> = (0..cells).map(|i| (close2[i] * 1.35 - near[i]).max(0.0)).collect();
         let ow = &owner;
         let (gr, ad, cl2, th, rg) = (&g, &add, &close2, &thin, &ring);
         let fin = now;
@@ -538,10 +571,8 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
         par(np, |p| {
             let pl = unsafe { &mut *(ps[p] as *mut Plate) };
             let r = pl.r;
-            for k in 0..cells {
-                if !pl.c[k].on {
-                    continue;
-                }
+            for &k in &pl.on {
+                let k = k as usize;
                 let i = gr.cell(f3(turn(&r, d3(gr.dir[k]))));
                 let c = &mut pl.c[k];
                 if ow[i] as usize != p {
@@ -568,6 +599,12 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
                     c.arc += rg[i] * dt * 0.012;
                 }
             }
+            let Plate { c, on, top, .. } = pl;
+            on.retain(|&k| {
+                let c = &c[k as usize];
+                top[k as usize] = if c.on { c.thick } else { NONE };
+                c.on
+            });
         });
         for (h, (d, v)) in spots.iter().enumerate() {
             let mut t = 0.0;

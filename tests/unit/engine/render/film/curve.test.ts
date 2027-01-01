@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { spread } from '../camera/meter/counted';
+import bins_ from '../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import meterWgsl from '../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/optics';
 import { FILM, GREY, filmTone, filmUse, type LitBall } from '../../../../../src/engine/render/camera/graph/film-curve';
@@ -22,14 +24,21 @@ describe('the film a lit thing is developed on', () => {
     const more = [...lit, ...Array.from({ length: 4000 }, () => 2 ** -8)];
     for (const width of [.5, 1]) {
       const bins = (v: number[]) => {
-        const c = new Uint32Array(192);
-        for (const x of v) c[64 + (x > 2 ** AUTO_EXPOSURE_MIN_LOG2 ? Math.min(63, 1 + Math.floor((Math.log2(x) - AUTO_EXPOSURE_MIN_LOG2) / width)) : 0)]! += 4;
+        const c = new Uint32Array(640);
+        for (const x of v) {
+          const at = (Math.log2(x) - AUTO_EXPOSURE_MIN_LOG2) / width, i = at > 0 ? Math.min(63, 1 + Math.floor(at)) : 0, step = i && Math.round(63 * (at - i + 1));
+          [[64, 1], [256, step], [320, step * step]].forEach(([from, k]) => { c[from! + i]! += 4 * k!; });
+        }
         return c;
       };
       const run = (v: number[]) => { const out = new Float32Array(1);
       new WgslExec(new WgslParser().parse(
         `const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; @group(0) @binding(0) var<storage, read> sh_counts: array<u32>; @group(0) @binding(1) var<storage, read_write> o: array<f32>;
-        fn level_width() -> f32 { return ${width.toFixed(1)}; }
+        struct Ae { tone: vec4f, cfg3: vec4f } var<private> u_ae: Ae;
+        fn wide_meter() -> bool { return ${width === 1}; }
+        ${spread}
+        ${part(bins_, 'fn level_width', 'fn level_bin')}
+        ${part(meterWgsl, 'fn place_in', 'fn metric_place')}
         ${part(meterWgsl, 'const LIT_STOPS', '// The asinh stretch')}
         @compute @workgroup_size(1) fn main() { o[0] = lit_key(); }`)).dispatchWorkgroups('main', 1, { 0: [bins(v), out] }); return out[0]!; };
       const key = run(lit);

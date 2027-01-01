@@ -1,4 +1,4 @@
-import { expm1, log, log1p } from '../../math/det.ts';
+import { expm1, log, log1p, whole } from '../../math/det.ts';
 import { boltzmannJK, lightSpeedMS, lightSpeedUmS, planckJs } from '../constants.ts';
 
 // source: AB magnitude zero is 3631 Jy, one nanomaggy is 1e-9 of that flux density.
@@ -6,7 +6,7 @@ export const W_M2_HZ_PER_NMGY = 3.631e-32;
 export const planckKelvinS = planckJs / boltzmannJK;
 export const radiationUmK = planckKelvinS * lightSpeedUmS;
 export const perHz = 2 * planckJs / (lightSpeedMS * lightSpeedMS);
-export const perUm = perHz * lightSpeedUmS ** 4;
+export const perUm = perHz * whole(lightSpeedUmS, 4);
 
 type NanomaggiesPerSteradian = number;
 type NanomaggiesPerWattPerMicron = number;
@@ -43,7 +43,7 @@ export const planckPerM = (wavelengthM: number, temperatureK: number) => perMetr
 export const frequencyWeight = (um: number, temperatureK: number) => planckWeight(um, temperatureK) * um * um;
 
 export function brightnessTemperatureK(um: number, wattsPerM2SrUm: number): number {
-  return radiationUmK / um / log1p(perUm / um ** 5 / wattsPerM2SrUm);
+  return radiationUmK / um / log1p(perUm / whole(um, 5) / wattsPerM2SrUm);
 }
 
 // source: Logarithmic form of B_nu. Above x=40 the omitted exp(-x) correction is below double precision.

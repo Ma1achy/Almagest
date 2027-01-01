@@ -21,7 +21,7 @@ export function pathsTo(candidates: readonly CandidateLightSource[], positionM: 
     if (!leg.ok) return leg;
     legs.set(source.id, leg.value);
     if (source.id !== receiverId && source.radiusM && source.radiusM > 0) {
-      occluders.push({ id: source.id, positionM: leg.value.sourcePosM, radiusM: source.radiusM });
+      occluders.push({ id: source.id, positionM: leg.value.sourcePosM, radiusM: source.radiusM, ...source.covers });
     }
   }
   return succeeded({ legs, occluders });

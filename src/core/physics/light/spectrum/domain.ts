@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import { planckCgs as planck } from '../planck';
 import { boltzmannErgK, lightSpeedCmS, parsecCm, planckErgS, protonG, solarMassG } from '../../constants';
 import { firstLightKelvin } from '../../cosmology/numbers';
@@ -58,10 +59,10 @@ export const brightnessK = (nu: number, iNu: number) => iNu * C * C / (2 * KB * 
 
 export function integrateLog(f: (x: number) => number, a: number, b: number, n = 200) {
   if (!(b > a)) return 0;
-  const h = Math.log(b / a) / n;
+  const h = det.log(b / a) / n;
   let s = 0;
   for (let i = 0; i <= n; i++) {
-    const x = a * Math.exp(i * h);
+    const x = a * det.exp(i * h);
     s += (i === 0 || i === n ? 0.5 : 1) * f(x) * x;
   }
   return s * h;

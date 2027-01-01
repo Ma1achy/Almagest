@@ -62,7 +62,7 @@ async function airAt(take: Take, place: PlaceAsked, commission: VehicleCommissio
   if (!weather.ok) return weather;
   const air = weather.value.at(commission.spot, 'sustained');
   if (!air.ok) return air;
-  if (!('densityKgM3' in air.value) || typeof air.value.densityKgM3 !== 'number')
+  if (air.value.densityKgM3 === undefined)
     return failed({ kind: 'part-not-in-yet', what: 'air density at the working height' });
   return succeeded({ densityKgM3: air.value.densityKgM3, pressurePa: air.value.pressurePa, temperatureK: air.value.temperatureK,
     windAlongMps: dot(air.value.wind.velocityMS, onward), breathable: commission.conditions.airBreathable });

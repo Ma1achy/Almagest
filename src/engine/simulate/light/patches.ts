@@ -6,8 +6,8 @@ import { tileLineage, validLampTile } from '../../../makers/shared/light/tree';
 import type { CandidateLightSource, EchoReflector } from '../../../makers/shared/light/sources/records';
 import { surfaceLight, type LightPatch } from './surface';
 
-export function patchLamp({ spot, radiusM, normal, record }: LightPatch) {
-  const positionAt = scale(unit(spot.direction), radiusM + spot.heightM!);
+export function patchLamp({ spot, figureRadiusM, normal, record }: LightPatch) {
+  const positionAt = scale(unit(spot.direction), figureRadiusM + spot.heightM!);
   const emitter = { id: record.address, address: record, positionAt, emittingRadiusM: Math.sqrt(record.areaM2 / Math.PI), surfaceNormal: normal };
   return { emitter, reflector: { ...emitter, crossSectionAreaM2: record.areaM2 } };
 }

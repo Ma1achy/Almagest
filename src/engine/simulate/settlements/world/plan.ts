@@ -51,9 +51,9 @@ async function worldPlan(take: Take, grids: Map<string, RegionGrid>, groundAt: P
       const grid = yield* readRegionGrid<AnswerFault>((eastM, northM, cellM) => {
         const direction = localToSphereDir(centre, eastM, northM, radiusM);
         const spot: Spot = { direction: [...direction], cellM };
-        const height = ground.value.heightAt ? ground.value.heightAt(spot) : ground.value.at(spot);
+        const height = ground.value.reliefAt ? ground.value.reliefAt(spot) : ground.value.at(spot);
         if (!height.ok) return height;
-        const elevationM = typeof height.value === 'number' ? height.value : height.value.heightM;
+        const elevationM = typeof height.value === 'number' ? height.value : height.value.reliefM;
         const wet = water.value.accessAt ? water.value.accessAt(spot) : water.value.at(spot);
         if (!wet.ok) return wet;
         const sample = wet.value;

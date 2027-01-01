@@ -29,6 +29,11 @@ it('fills a table one step a frame, again from its bands for other bands, and wh
   expect(await fill(1, first)).toEqual(['bands', 'known']);
   expect(await fill(1, {} as GPUBuffer)).toEqual(['bands', 'known']);
   expect(fills.finished).toBe(3);
+  fills.moved(first);
+  expect(await fill(1, first)).toEqual([]);
+  fills.moved(undefined);
+  expect(fills.done('colour')).toBe(false);
+  expect(await fill(1, first)).toEqual(['bands', 'known']);
   volumes.begin(); volumes.end();
   expect(fills.waiting(matter, volumes, first)).toBe(false);
 });

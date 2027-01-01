@@ -6,7 +6,8 @@ import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gi
 import type { Life } from '../../../../../src/makers/life/biospheres/gives';
 import type { AnimalPopulation } from '../../../../../src/makers/life/minds/inventory';
 import type { VerbAsk } from '../../../../../src/session/plug/contract';
-import type { Face, FaceName, Spot, Take } from '../../../../../src/universe/address/faces';
+import type { Face, PlaceAsked, Spot, Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeParts } from '../../../../../src/universe/address/place-key';
 import { YEAR_STEPS } from '../../../../../src/universe/time/clock';
 
@@ -33,12 +34,14 @@ function faces(rows = [population]) {
       },
     }),
   };
-  const take = (async (name: FaceName) => {
-    if (name === 'ground') return succeeded(groundFace);
-    if (name === 'life') return succeeded(lifeFace);
-    expect(name).toBe('minds');
-    return succeeded(openMinds(take));
-  }) as Take;
+  const take: Take = standIns({
+    ground: groundFace,
+    life: lifeFace,
+    minds: { of: (asked: PlaceAsked) => openMinds(take).of(asked) },
+  }, face => {
+    expect(face).toBe('minds');
+    return { kind: 'not-in-yet', face, asker: 'test' };
+  });
   return { take, takes };
 }
 

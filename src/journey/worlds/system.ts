@@ -1,9 +1,10 @@
 import { broken } from '../../core/result';
+import { datumBoundsM, figureRiseM, plumbUp, type Datum } from '../../makers/land/planet-sites/land/ground/datum';
 import { cos, sin } from '../../core/math/det';
 import { rate, phase, type Moment, type Rate } from '../../universe/time/clock';
 import { stateAtTurn } from '../../core/physics/orbits/ellipse';
 import { axes, type State } from '../../core/physics/orbits/conic';
-import { add, across, cross, scale, TAU, unit, type Vector3 } from '../../core/math/vec';
+import { add, across, cross, dot, scale, sub, TAU, unit, type Vector3 } from '../../core/math/vec';
 
 type Metres = number;
 type Seconds = number;
@@ -29,10 +30,14 @@ export interface World {
   air?: Air;
   rings?: Ring[];
   relief?: Metres;
+  datum?: Datum;
+  middle?: Vector3;
   light?: number;
   aurora?: boolean;
   storm?: { lat: Radians; lon: Radians; size: number; name: string };
 }
+/** A place over the figure of a world, from the middle of its mass; `up` is the way a plumb line there points, turned about. */
+export interface Stand extends State { readonly up: Vector3 }
 export class System {
   readonly worlds: Map<string, World>;
   private readonly rail = new Map<string, { ax: [Vector3, Vector3, Vector3]; at0: number; rate: Rate }>();
@@ -69,10 +74,28 @@ export class System {
     const x = add(scale(x0, c), y0, s);
     return { x, y: cross(z, x), z, w: scale(z, TAU / day) };
   }
-  spot(id: string, latRad: Radians, lonRad: Radians, heightM: Metres, tS: Seconds): State {
-    const g = this.ground(id, tS), R = this.get(id).radius + heightM, c = cos(latRad);
-    const r = add(add(scale(g.x, R * c * cos(lonRad)), g.y, R * c * sin(lonRad)), g.z, R * sin(latRad));
-    return { r, v: cross(g.w, r) };
+  spot(id: string, latRad: Radians, lonRad: Radians, heightM: Metres, tS: Seconds): Stand {
+    const c = cos(latRad);
+    return this.standAt(id, [c * cos(lonRad), c * sin(lonRad), sin(latRad)], heightM, this.ground(id, tS));
   }
-  clear(id: string, air = true) { const w = this.get(id); return w.radius + Math.max(w.relief ?? 0, air ? w.air?.top ?? 0 : 0); }
+  /** `toward` is a way among the stars, and not on the turning ground. */
+  spotToward(id: string, toward: Vector3, heightM: Metres, tS: Seconds): Stand {
+    const g = this.ground(id, tS);
+    return this.standAt(id, [dot(toward, g.x), dot(toward, g.y), dot(toward, g.z)], heightM, g);
+  }
+  private standAt(id: string, way: Vector3, heightM: Metres, g: ReturnType<System['ground']>): Stand {
+    const world = this.get(id), out = (v: Vector3) => add(add(scale(g.x, v[0]), g.y, v[1]), g.z, v[2]);
+    const r = out(scale(way, world.radius + this.riseM(id, way) + heightM)), from = this.middle(id, g), at = from ? add(r, from) : r;
+    return { r: at, v: cross(g.w, at), up: out(plumbUp(world.datum, way)) };
+  }
+  /** The sine of how high another body stands over the horizon of a place. */
+  highOver(id: string, { r, up }: Pick<Stand, 'r' | 'up'>, other: string, tS: Seconds): number { return dot(up, unit(sub(this.from(id, other, tS).r, r))); }
+  // source: OURS, where the shape of a world has its middle, seen from the middle of its mass
+  middle(id: string, g: Pick<ReturnType<System['ground']>, 'x' | 'y' | 'z'>): Vector3 | undefined {
+    const { middle } = this.get(id);
+    return middle && add(add(scale(g.x, middle[0]), g.y, middle[1]), g.z, middle[2]);
+  }
+  riseM(id: string, direction: Vector3): Metres { const w = this.get(id); return figureRiseM(w.datum, w.radius, direction); }
+  farthestM(id: string): Metres { const w = this.get(id); return w.datum ? datumBoundsM(w.datum).high : w.radius; }
+  clear(id: string, air = true) { const w = this.get(id); return this.farthestM(id) + Math.max(w.relief ?? 0, air ? w.air?.top ?? 0 : 0); }
 }

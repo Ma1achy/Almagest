@@ -398,57 +398,56 @@ function inferInitialMassSuns(bodyToday: Body, ageTodayGyr: number, metalsDex: n
   return { initialMassSuns: massTodaySuns, remnantChance: chanceLeft(bodyToday), deathOverrideGyr };
 }
 
-export function starBodyAtAge(
-  bodyToday: Body,
-  ageTodayGyr: number,
-  metalsDex: number,
-  askedAgeGyr: number,
-): StellarPoint {
-  const { initialMassSuns, remnantChance, deathOverrideGyr } = inferInitialMassSuns(bodyToday, ageTodayGyr, metalsDex);
-  const point = stellarTrack(initialMassSuns, metalsDex, askedAgeGyr, remnantChance, deathOverrideGyr);
-  const todayPoint = stellarTrack(initialMassSuns, metalsDex, ageTodayGyr, remnantChance, deathOverrideGyr);
+export const starBodyAtAge = (bodyToday: Body, ageTodayGyr: number, metalsDex: number, askedAgeGyr: number): StellarPoint =>
+  lifeOfStar(bodyToday, ageTodayGyr, metalsDex)(askedAgeGyr);
 
+// source: OURS, what a star is today and how it began are worked out once, whatever ages are asked for
+export function lifeOfStar(bodyToday: Body, ageTodayGyr: number, metalsDex: number): (askedAgeGyr: number) => StellarPoint {
+  const { initialMassSuns, remnantChance, deathOverrideGyr } = inferInitialMassSuns(bodyToday, ageTodayGyr, metalsDex);
+  const todayPoint = stellarTrack(initialMassSuns, metalsDex, ageTodayGyr, remnantChance, deathOverrideGyr);
   const todayMassSuns = bodyToday.mass / SUN_KG;
   const todayRadiusSuns = bodyToday.radius / SUN_M;
   const todayLuminositySuns = luminosity(bodyToday) / SUN_WATTS;
+  return askedAgeGyr => {
+    const point = askedAgeGyr === ageTodayGyr ? todayPoint : stellarTrack(initialMassSuns, metalsDex, askedAgeGyr, remnantChance, deathOverrideGyr);
+    if (askedAgeGyr === ageTodayGyr) {
+      return {
+        ...point,
+        massSuns: todayMassSuns,
+        cumulativeLossSuns: Math.max(0, initialMassSuns - todayMassSuns),
+        radiusSuns: todayRadiusSuns,
+        temperatureK: bodyToday.temperature,
+        luminositySuns: todayLuminositySuns,
+        redLightSuns: bodyToday.temperature > 0 ? redLight(todayRadiusSuns, bodyToday.temperature) : 0,
+      };
+    }
 
-  if (askedAgeGyr === ageTodayGyr) {
+    if (point.kind === 'not-yet' || todayPoint.radiusSuns <= 0 || point.kind === 'what-is-left' !== (todayPoint.kind === 'what-is-left')) return point;
+
+    const massScale = todayPoint.massSuns > 0 ? todayMassSuns / todayPoint.massSuns : 1;
+    const radiusScale = todayRadiusSuns / todayPoint.radiusSuns;
+    const tempScale = todayPoint.temperatureK > 0 && bodyToday.temperature > 0 ? bodyToday.temperature / todayPoint.temperatureK : 1;
+    const { turnoffGyr, deathGyr } = point.dates;
+    const fromGyr = Math.max(turnoffGyr, ageTodayGyr);
+    const lateGyr = todayPoint.kind === 'dying' ? Math.abs(askedAgeGyr - ageTodayGyr) : askedAgeGyr - fromGyr;
+    const fade = point.kind === 'what-is-left' ? 1 : 1 - smooth(0, 0.35 * Math.max(1e-6, deathGyr - turnoffGyr), lateGyr);
+    const kM = 1 + (massScale - 1) * fade;
+    const kR = 1 + (radiusScale - 1) * fade;
+    const kT = 1 + (tempScale - 1) * fade;
+
+    const massSuns = Math.min(initialMassSuns, point.massSuns * kM);
+    const radiusSuns = point.radiusSuns * kR;
+    const temperatureK = point.temperatureK * kT;
+    const luminositySuns = temperatureK > 0 ? luminositySunsFromRT(radiusSuns, temperatureK) : 0;
+
     return {
       ...point,
-      massSuns: todayMassSuns,
-      cumulativeLossSuns: Math.max(0, initialMassSuns - todayMassSuns),
-      radiusSuns: todayRadiusSuns,
-      temperatureK: bodyToday.temperature,
-      luminositySuns: todayLuminositySuns,
-      redLightSuns: bodyToday.temperature > 0 ? redLight(todayRadiusSuns, bodyToday.temperature) : 0,
+      massSuns,
+      cumulativeLossSuns: Math.max(0, initialMassSuns - massSuns),
+      radiusSuns,
+      temperatureK,
+      luminositySuns,
+      redLightSuns: temperatureK > 0 ? redLight(radiusSuns, temperatureK) : 0,
     };
-  }
-
-  if (point.kind === 'not-yet' || todayPoint.radiusSuns <= 0 || point.kind === 'what-is-left' !== (todayPoint.kind === 'what-is-left')) return point;
-
-  const massScale = todayPoint.massSuns > 0 ? todayMassSuns / todayPoint.massSuns : 1;
-  const radiusScale = todayRadiusSuns / todayPoint.radiusSuns;
-  const tempScale = todayPoint.temperatureK > 0 && bodyToday.temperature > 0 ? bodyToday.temperature / todayPoint.temperatureK : 1;
-  const { turnoffGyr, deathGyr } = point.dates;
-  const fromGyr = Math.max(turnoffGyr, ageTodayGyr);
-  const lateGyr = todayPoint.kind === 'dying' ? Math.abs(askedAgeGyr - ageTodayGyr) : askedAgeGyr - fromGyr;
-  const fade = point.kind === 'what-is-left' ? 1 : 1 - smooth(0, 0.35 * Math.max(1e-6, deathGyr - turnoffGyr), lateGyr);
-  const kM = 1 + (massScale - 1) * fade;
-  const kR = 1 + (radiusScale - 1) * fade;
-  const kT = 1 + (tempScale - 1) * fade;
-
-  const massSuns = Math.min(initialMassSuns, point.massSuns * kM);
-  const radiusSuns = point.radiusSuns * kR;
-  const temperatureK = point.temperatureK * kT;
-  const luminositySuns = temperatureK > 0 ? luminositySunsFromRT(radiusSuns, temperatureK) : 0;
-
-  return {
-    ...point,
-    massSuns,
-    cumulativeLossSuns: Math.max(0, initialMassSuns - massSuns),
-    radiusSuns,
-    temperatureK,
-    luminositySuns,
-    redLightSuns: temperatureK > 0 ? redLight(radiusSuns, temperatureK) : 0,
   };
 }

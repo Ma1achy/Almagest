@@ -1,7 +1,7 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
 import type { AddressedJourney, JourneyOrder } from '../../journey/ship/gives';
 import { shipPushMps2, spotOf, spotText, type Spot, type TripOrder } from '../../journey/trip/order';
-import { addressKey, cloneAddress, soundAddress, type ChangeAddress } from '../../names/change/address';
+import { addressKey, compactAddress, soundAddress, type ChangeAddress } from '../../names/change/address';
 import type { ChangeRecord, ChangeValue } from '../../names/change/record';
 import type { UniverseChanges } from '../../names/change/updates';
 import type { Answer, AnswerFault, Take } from '../../universe/address/faces';
@@ -66,7 +66,7 @@ export function saveRoute(store: UniverseChanges, input: NewSavedRoute): Result<
   const route: SavedRoute = {
     ...input,
     id,
-    from: cloneAddress(input.from),
+    from: compactAddress(input.from),
     ...(input.name !== undefined ? { name: input.name.trim().slice(0, MAX_SAVED_NAME) } : {}),
   };
   const encoded = encodeRoute(route);
@@ -113,7 +113,7 @@ export function routesFromRecords(records: readonly ChangeRecord[], moment?: Mom
     const slot = `${addressKey(record.address)}\x1f${parsed.id}`;
     const since = BigInt(record.since);
     let group = grouped.get(slot);
-    if (!group) grouped.set(slot, group = { id: parsed.id, from: cloneAddress(record.address), parts: {}, maxSince: since });
+    if (!group) grouped.set(slot, group = { id: parsed.id, from: compactAddress(record.address), parts: {}, maxSince: since });
     if (since > group.maxSince) group.maxSince = since;
     group.parts[parsed.part] = record.value!;
   }

@@ -1,6 +1,7 @@
 // source: cloud/compact-look-4 compact-look/web.py (cells, ropes, nova_points)
 import type { JobSource } from '../../../../engine/run/jobs/queue';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { starNoise } from '../noise';
 import { dice, wave } from './threads/lines';
 
@@ -13,9 +14,10 @@ const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), 
 // source: cloud/stars-look-3 base.h (fbm)
 export function noise(p: Vector3, f: number, seed: number, oct = 3, gain = .55): number { let x = p[0] * f, y = p[1] * f, z = p[2] * f, a = 1, t = 0, n = 0; for (let o = 0; o < oct; o++) { t += a * starNoise(x, y, z, seed + 101 * o); n += a * a; x = x * 2.03 + 17.1; y = y * 2.03 + 5.3; z = z * 2.03 + 9.7; a *= gain; } return t / Math.sqrt(n); }
 const three = (p: Vector3, f: number, seed: number, oct = 3): Vector3 => [0, 13.7, 41.3].map((s, i) => noise([p[0] + s, p[1] + s, p[2] + s], f, seed + 40 * i, oct)) as Vector3;
-export function walls(n: number, d: Dice): { a: Vector3; b: Vector3; key: number }[] {
+export function* walls(n: number, d: Dice): Generator<void, { a: Vector3; b: Vector3; key: number }[]> {
   const p = Array.from({ length: n }, () => ball(d)), out: { a: Vector3; b: Vector3; key: number }[] = [], cell = Math.sqrt(4 * Math.PI / n), size = Math.max(.12, cell), bins = new Map<string, number[]>(), bin = (v: Vector3) => v.map(x => Math.floor(x / size)) as Vector3; p.forEach((v, i) => { const k = bin(v).join(); (bins.get(k) ?? bins.set(k, []).get(k)!).push(i); });
   for (let i = 0; i < n; i++) {
+    yield;
     const c = p[i]!, e = unit(cross(Math.abs(c[2]) < .9 ? [0, 0, 1] : [1, 0, 0], c)), f = cross(c, e); let near: number[] = [];
     for (let r = 1; near.length < 24 && r < 20; r++) { near = []; const [x, y, z] = bin(c); for (let u = -r; u <= r; u++) for (let v = -r; v <= r; v++) for (let w = -r; w <= r; w++) for (const j of bins.get(`${x + u},${y + v},${z + w}`) ?? []) if (j !== i) near.push(j); }
     near = near.map(j => [j, dot(c, p[j]!)] as const).sort((a, b) => b[1] - a[1]).slice(0, 40).map(x => x[0]);
@@ -28,7 +30,8 @@ export function walls(n: number, d: Dice): { a: Vector3; b: Vector3; key: number
 class Room { data: Float32Array<ArrayBuffer>; n = 0; constructor(start: number) { this.data = new Float32Array(start); }
   add(p: Vector3, w: number, red: number, green: number) { if (this.n + SIX > this.data.length) { const d = new Float32Array(2 * this.data.length); d.set(this.data); this.data = d; } this.data.set([p[0], p[1], p[2], w, red, green, 0, 0], this.n); this.n += SIX; } }
 const AXIS = unit([.52, .3, .8]), LINK = [150, 1100, 6500] as const;
-export function makeShell(a: ShellAsk): ShellMade {
+export const makeShell = (a: ShellAsk): ShellMade => atOnce(shellSteps(a));
+export function* shellSteps(a: ShellAsk): Generator<void, ShellMade> {
   const d = dice(a.seed ^ 0x6e6f7661), S = a.seed % 4096, threads = new Room(1 << 20), dots = new Room(1 << 20); let sum = 0;
   const radius = (q: Vector3) => { const m = dot(q, AXIS); return 1 / Math.sqrt((1 - m * m) / .64 + m * m) * (1 - .05 * Math.exp(-((m / .16) ** 2))) * (1 + .02 * noise(q, 1.7, 1005, 2) + .014 * noise(q, 4.3, 1011, 3)); };
   const mask = (q: Vector3): [number, number, number] => {
@@ -39,11 +42,12 @@ export function makeShell(a: ShellAsk): ShellMade {
   const line = (pts: { x: Vector3; w: number; light: number; h: number }[], length: number) => { let own = 0; for (const p of pts) { const w = p.w * Math.SQRT2, em = p.light / (Math.PI * w * w); threads.add(p.x, w, em * (1 - p.h), em * p.h); own += p.light; } sum += own / pts.length * length; };
   const speck = (x: Vector3, w0: number, light: number, h: number) => { const w = w0 * Math.SQRT2, l = .5 * w, em = light / (3.165 * w * w * l); dots.add(x, w, em * (1 - h), em * h); dots.add(go(x, l, unit(x)), w, em * (1 - h), em * h); sum += light; };
   const seeds: { e: Vector3; r: number; l: number }[] = [], heights = new Map<string, number>(), high = (v: Vector3) => { const k = v.map(x => Math.round(x * 1e5)).join(); return heights.get(k) ?? heights.set(k, 1 + .012 * d.n()).get(k)!; };
-  LINK.forEach((n, i) => {
+  for (const [i, n] of LINK.entries()) {
     const wide = [.03, .013, .005][i]!, strands = [6, 3, 1][i]!, width = [.0017, .0013, .001][i]!, keep = [.75, .6, .45][i]!, bright = [1, .42, .17][i]!, step = [.002, .0018, .0016][i]!, pieces = [4, 2, 1][i]!;
-    for (const { a: A, b: B } of walls(n, d)) {
+    for (const { a: A, b: B } of yield* walls(n, d)) {
       if (d.u() >= keep * Math.min(1, a.density)) continue; const angle = Math.acos(clamp(dot(A, B), -1, 1)); if (angle < 1e-3) continue; const side = unit(cross(A, B)), own = wide * Math.exp(.5 * d.n()), eb = bright * Math.exp(.8 * d.n()), dA = high(A), dB = high(B), bow = .35 * angle * d.n(), key = 7.13 * d.u() * 40;
       for (let k = 0; k < strands; k++) {
+        yield;
         const M = pieces * (ALONG - 1) + 1, all: { x: Vector3; w: number; light: number; h: number }[] = []; let length = 0;
         for (let j = 0; j < M; j++) {
           const s = clamp(j / (M - 1), 1e-3, 1 - 1e-3), sa = Math.sin((1 - s) * angle) / Math.sin(angle), sb = Math.sin(s * angle) / Math.sin(angle), q0: Vector3 = [sa * A[0] + sb * B[0], sa * A[1] + sb * B[1], sa * A[2] + sb * B[2]], hump = Math.sin(Math.PI * s), w = own * Math.sqrt(hump), at: Vector3 = [q0[0] + key + 5.31 * k, q0[1] + .52 * key + 5.31 * k, q0[2] + .27 * key + 5.31 * k], o1 = noise(at, 4.5, 1040 + 30 * i + k, 3, .6) * w, o2 = noise([at[0] + 9.1, at[1] + 9.1, at[2] + 9.1], 4.5, 1100 + 30 * i + k, 3, .6) * w;
@@ -53,15 +57,33 @@ export function makeShell(a: ShellAsk): ShellMade {
         const thin = angle / Math.max(length, 1e-6); for (const p of all) p.light *= thin; for (let c = 0; c < pieces; c++) line(all.slice(c * (ALONG - 1), c * (ALONG - 1) + ALONG), length / pieces);
       }
     }
-  });
+  }
   const inThreads = sum, sheet: { x: Vector3; w: number; l: number; h: number }[] = []; let all = 0;
   for (let k = 0; k < 175000 * a.density; k++) {
+    yield;
     const q = ball(d), t = three(q, 3.1, 1081, 2), e = unit([q[0] + .03 * t[0], q[1] + .03 * t[1], q[2] + .03 * t[2]]), [m, belt, cap] = mask(e), f = three(e, 2.6, 1083), fold = Math.exp(-Math.abs(noise([e[0] + .12 * f[0], e[1] + .12 * f[1], e[2] + .12 * f[2]], 5.2, 1085, 5, .62)) / .16), l = m * (.1 + fold) * Math.exp(.7 * noise(e, 17, 1087, 4) - .3), r = radius(e) * (1 + .01 * noise(e, 9, 1089) + .0035 * d.n());
     sheet.push({ x: [e[0] * r, e[1] * r, e[2] * r], w: .006 + .007 * d.u(), l, h: clamp(hue(e, belt, cap) * .8 + .15, 0, 1) }); all += l;
   }
-  for (const s of sheet) speck(s.x, s.w, .55 * inThreads * s.l / all / 1.25, s.h);
-  const reach: number[] = []; let run = 0; for (const s of seeds) reach.push(run += s.l); const many = Math.round(5200 * Math.sqrt(a.density)), knots = Array.from({ length: many }, () => { const x = run * d.u(); let lo = 0, hi = reach.length - 1; while (lo < hi) { const m = lo + hi >> 1; if (reach[m]! < x) lo = m + 1; else hi = m; } const s = seeds[lo]!, b = Math.min(1 / Math.max(1 - d.u(), 1e-9), 500); return { e: s.e, r: s.r * (1 + .01 * d.n()), b, size: .0008 * b ** .3 * Math.exp(.35 * d.n()) }; }), K = 1.05 * inThreads / 1.25 / knots.reduce((s, k) => s + k.b, 0);
+  for (let k = 0; k < sheet.length; k++) {
+    if ((k & 2047) === 0) yield;
+    const s = sheet[k]!;
+    speck(s.x, s.w, .55 * inThreads * s.l / all / 1.25, s.h);
+  }
+  const reach: number[] = []; let run = 0;
+  for (let k = 0; k < seeds.length; k++) {
+    if ((k & 8191) === 0) yield;
+    reach.push(run += seeds[k]!.l);
+  }
+  const many = Math.round(5200 * Math.sqrt(a.density)), knots: { e: Vector3; r: number; b: number; size: number }[] = [];
+  for (let k = 0; k < many; k++) {
+    if ((k & 511) === 0) yield;
+    const x = run * d.u(); let lo = 0, hi = reach.length - 1; while (lo < hi) { const m = lo + hi >> 1; if (reach[m]! < x) lo = m + 1; else hi = m; }
+    const s = seeds[lo]!, b = Math.min(1 / Math.max(1 - d.u(), 1e-9), 500);
+    knots.push({ e: s.e, r: s.r * (1 + .01 * d.n()), b, size: .0008 * b ** .3 * Math.exp(.35 * d.n()) });
+  }
+  const K = 1.05 * inThreads / 1.25 / knots.reduce((s, k) => s + k.b, 0);
   for (const k of knots) {
+    yield;
     const [, belt, cap] = mask(k.e), h = clamp(hue(k.e, belt, cap) + .1 * d.n(), .03, .85), side = unit(cross(k.e, [d.n(), d.n(), d.n()])), s2 = cross(k.e, side), lumps = Math.trunc(clamp(9 * k.b ** .42, 9, 130)), sa = Math.exp(.45 * d.n()), sb = Math.exp(.45 * d.n());
     for (let i = 0; i < lumps; i++) { const f = Math.exp(.35 * d.n()), z = [0, 1, 2].map(() => clamp(d.n() * f, -2.6, 2.6)) as Vector3, ha = z[0] * sa, hb = z[1] * sb, k2 = Math.min(ha * ha + hb * hb, 5); let x = go(go(go([k.e[0] * k.r, k.e[1] * k.r, k.e[2] * k.r], ha * k.size, side), hb * k.size, s2), (.55 * z[2] + .35 * k2) * k.size, k.e); const t = three(x, 160, 1091, 2); x = [x[0] + .7 * k.size * t[0], x[1] + .7 * k.size * t[1], x[2] + .7 * k.size * t[2]]; speck(x, k.size * d.even(.22, .6), K * k.b / lumps * Math.exp(.7 * d.n()), h); }
     const tail = d.u() < .38 ? 0 : clamp(k.size * 14 * Math.exp(.75 * d.n()), 0, .16); if (tail < .004) continue;
@@ -69,7 +91,15 @@ export function makeShell(a: ShellAsk): ShellMade {
       const an = 2.1 * j + 6.28 * d.u(), wx = wave(d, 3), wy = wave(d, 3), pts = Array.from({ length: ALONG }, (_, i) => { const u = i / (ALONG - 1), sp = k.size * .6 * (1 - .5 * u), bend = tail * .16 * u; return { x: go(go(go([0, 0, 0], k.r + u * tail, k.e), Math.cos(an) * sp + bend * wx(u), side), Math.sin(an) * sp + bend * wy(u), s2), w: k.size * (.35 + .35 * u), light: K * k.b ** .85 / tail * Math.exp(-2.4 * u), h: clamp(h + .22 * u, 0, .9) }; }); line(pts, tail);
     }
   }
-  const done = (r: Room) => { const o = r.data.slice(0, r.n); for (let i = 0; i < o.length; i += SIX) { o[i + 4]! /= sum; o[i + 5]! /= sum; } return o; };
-  return { threads: done(threads), dots: done(dots) };
+  function* done(r: Room): Generator<void, Float32Array<ArrayBuffer>> {
+    yield;
+    const o = r.data.slice(0, r.n);
+    for (let i = 0; i < o.length; i += SIX) {
+      if ((i & 0x3ffff) === 0) yield;
+      o[i + 4]! /= sum; o[i + 5]! /= sum;
+    }
+    return o;
+  }
+  return { threads: yield* done(threads), dots: yield* done(dots) };
 }
-export const shellJobs: JobSource & { jobs: { points: { estimateMs: number; run(r: ShellAsk): ShellMade } } } = { id: 'nova-shell', jobs: { points: { estimateMs: 15000, run: makeShell } } };
+export const shellJobs: JobSource & { jobs: { points: { estimateMs: number; keep: string; sliceMs(): number; run(r: ShellAsk): ShellMade; steps(r: ShellAsk): Generator<void, ShellMade> } } } = { id: 'nova-shell', jobs: { points: { estimateMs: 15000, keep: 'stellar-points-1', sliceMs: () => 8, run: makeShell, steps: shellSteps } } };

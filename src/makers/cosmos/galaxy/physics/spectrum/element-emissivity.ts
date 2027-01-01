@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { broken } from '../../../../../core/result';
 import { atomsPerH, atomicMassU, type Atom, type Inventory } from '../../../../../universe/elements';
 import { SOLAR } from '../../../../../universe/time/solar';
@@ -11,10 +12,10 @@ import { hotGasContinuum } from './sources';
 // source: AtomDB 3.1.3 via tools/build/spectrum/bake_emissivity.py
 
 export function elementWeights(c: Composition, phase: 'total' | 'gas' = 'total', inherited?: Inventory) {
-  const fe = c[phase].Fe / 10 ** (SOLAR[25] - 12);
+  const fe = c[phase].Fe / det.pow10((SOLAR[25] - 12));
   return meta.elements.map((el, i) => el === 'H' ? 1
     : (ELEMENTS as readonly string[]).includes(el) ? c[phase][el as typeof ELEMENTS[number]]
-    : inherited && el in atomicMassU ? atomsPerH(inherited, el as Atom) : fe * 10 ** (SOLAR[i]! - 12));
+    : inherited && el in atomicMassU ? atomsPerH(inherited, el as Atom) : fe * det.pow10((SOLAR[i]! - 12)));
 }
 
 export class ElementEmissivity {
@@ -27,28 +28,28 @@ export class ElementEmissivity {
     const k = (logHi - logLo) / 65534 * Math.LN10;
     weights.forEach((w, z) => {
       if (!(w > 0)) return;
-      const at = z * nT * nE, w0 = w * 10 ** logLo;
-      for (let i = 0; i < nT * nE; i++) { const v = raw[at + i]!; if (v) this.bins[i]! += w0 * Math.exp((v - 1) * k); }
+      const at = z * nT * nE, w0 = w * det.pow10(logLo);
+      for (let i = 0; i < nT * nE; i++) { const v = raw[at + i]!; if (v) this.bins[i]! += w0 * det.exp((v - 1) * k); }
     });
   }
   private static interp(f: (j: number) => number, T: number) {
-    const x = (Math.log10(T) - meta.logT0) / meta.dLogT;
+    const x = (det.log10(T) - meta.logT0) / meta.dLogT;
     if (!(x >= 0 && x <= meta.nT - 1)) broken(`hot gas at ${T} K is outside the table (1e4 to 1e9 K)`, RangeError);
     const i = Math.min(Math.floor(x), meta.nT - 2), a = f(i), b = f(i + 1);
-    return a > 0 && b > 0 ? Math.exp(Math.log(a) * (1 - x + i) + Math.log(b) * (x - i)) : a * (1 - x + i) + b * (x - i);
+    return a > 0 && b > 0 ? det.exp(det.log(a) * (1 - x + i) + det.log(b) * (x - i)) : a * (1 - x + i) + b * (x - i);
   }
   power(loEv: number, hiEv: number, T: number) {
     return ElementEmissivity.interp((j) => {
       let s = 0;
       for (let k = 0; k < meta.nE; k++) {
-        const a = Math.log(loEv / meta.eLoEv) / meta.dLnE - k, b = Math.log(hiEv / meta.eLoEv) / meta.dLnE - k;
+        const a = det.log(loEv / meta.eLoEv) / meta.dLnE - k, b = det.log(hiEv / meta.eLoEv) / meta.dLnE - k;
         s += Math.max(0, Math.min(1, b) - Math.max(0, a)) * this.bins[j * meta.nE + k]!;
       }
       return s;
     }, T);
   }
   channel(b: Passband): Float64Array {
-    const n = b.nu.length, x = b.nu.map((v) => Math.log(evOfNu(v) / meta.eLoEv) / meta.dLnE);
+    const n = b.nu.length, x = b.nu.map((v) => det.log(evOfNu(v) / meta.eLoEv) / meta.dLnE);
     const up = x[n - 1]! >= x[0]!, xs = up ? x : [...x].reverse(), ws = up ? b.weight : [...b.weight].reverse();
     const edge = (i: number) => n < 2 ? xs[0]! + (i ? 0.5 : -0.5) * 1e-6
       : i === 0 ? xs[0]! - (xs[1]! - xs[0]!) / 2 : i === n ? xs[n - 1]! + (xs[n - 1]! - xs[n - 2]!) / 2 : (xs[i - 1]! + xs[i]!) / 2;
@@ -58,11 +59,11 @@ export class ElementEmissivity {
       const lo = edge(i), hi = edge(i + 1), w = ws[i]! / (hi - lo);
       norm += ws[i]!;
       for (let k = Math.floor(lo); k < hi; k++) {
-        const part = w * (Math.min(hi, k + 1) - Math.max(lo, k)), e = meta.eLoEv * Math.exp((k + 0.5) * meta.dLnE);
-        const dNu = 2 * Math.sinh(meta.dLnE / 2) * e * EV / H;
+        const part = w * (Math.min(hi, k + 1) - Math.max(lo, k)), e = meta.eLoEv * det.exp((k + 0.5) * meta.dLnE);
+        const dNu = 2 * det.sinh(meta.dLnE / 2) * e * EV / H;
         for (let j = 0; j < meta.nT; j++) {
           out[j]! += part * (k >= 0 && k < meta.nE ? this.bins[j * meta.nE + k]! / dNu
-            : hotGasContinuum(e * EV / H, 10 ** (meta.logT0 + j * meta.dLogT)));
+            : hotGasContinuum(e * EV / H, det.pow10((meta.logT0 + j * meta.dLogT))));
         }
       }
     }

@@ -2,7 +2,7 @@ import { isUniverse } from '../../core/random/universe';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { storageFault, type SaveFault } from '../../names/saving/fault';
 import { SAVE_FORMAT } from '../../names/saving/format';
-import { startOf, type Start } from '../../session/galaxy/start';
+import { startOf, type Start } from '../../universe/starts';
 import type { SavedWorldView } from '../../session/world-face';
 import { commonIn, setCommon, type Settings } from '../../universe/common';
 import { readView } from '../saving/left';

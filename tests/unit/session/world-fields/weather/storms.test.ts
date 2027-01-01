@@ -235,3 +235,13 @@ describe('world weather: one unified wind, terrain, clouds, lightning, dust, and
     }
   });
 });
+
+it('asks the climate at the birth of a storm once, however many moments of its life are read, and tells the same storms', () => {
+  let asked = 0;
+  const counted = (): ClimateMean => ({ sampleAt: (dir, moment) => { asked++; return earthClimate.sampleAt(dir, moment); } });
+  const climate = counted(), moments = Array.from({ length: 9 }, (_, n) => steps((140 + n / 8) * 86400));
+  const kept = moments.map(moment => activeStormsAt(EARTH, climate, moment)), atOnce = asked;
+  asked = 0;
+  expect(kept).toEqual(moments.map(moment => activeStormsAt(EARTH, counted(), moment)));
+  expect(atOnce).toBeLessThan(asked / 4);
+});

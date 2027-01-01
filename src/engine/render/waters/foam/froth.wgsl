@@ -1,8 +1,13 @@
 // source: sea-maker/core render.rs froth.
 struct Froth { life: f32, fresh: f32, plume: f32, drawn: f32 }
 fn froth_light(fr: Froth, lump: f32, facing: f32, star_up: f32, sun: vec3f, sky: vec3f) -> vec3f {
-  let mu = max(facing, 0.0) * 0.7 + 0.3 * max(star_up, 0.0); let al = (0.32 + 0.26 * fr.fresh + 0.10 * fr.life) * (1.0 + 0.55 * lump);
-  return (sun * mu * max(1.0 + 0.8 * lump, 0.15) + sky * (1.0 + 0.40 * lump)) * clamp(al, 0.08, 0.85) / 3.14159265;
+  // source: coast render.rs froth, bubbles of the surf stand up, so that a low star finds their sides, and are thicker than those of the open sea; `drawn` is the share of surf here
+  let low = 1.0 - max(star_up, 0.0);
+  let mu = max(facing, 0.0) * 0.7 + 0.3 * max(star_up, 0.0) + 0.30 * fr.drawn * low * low; let al = (0.32 + 0.28 * fr.drawn + 0.26 * fr.fresh + 0.10 * fr.life) * (1.0 + 0.55 * lump);
+  let skin = (sun * mu * max(1.0 + 0.8 * lump, 0.15) + sky * (1.0 + 0.40 * lump)) * clamp(al, 0.08, 0.85);
+  // source: OURS, broken water is a cloud of drops and bubbles that takes nearly nothing from the light: it soaks round every lump, so that a side turned from the star is still bright, and only a deep gap sees less; ESTIMATE, the shares
+  let soaked = (sun * (0.16 + 0.84 * smoothstep(-1.0, 0.9, facing)) + sky) * 0.86 * max(1.0 + 0.7 * lump, 0.3);
+  return mix(skin, soaked, fr.drawn * fr.fresh) / 3.14159265;
 }
 
 // source: sea-maker/core foam.rs rank, how many rms the folding must pass for the foam to cover this share; ours, a fit to 6000 places of the seas under winds of 6 to 30 m/s, tests/unit/engine/render/waters/froth.test.ts

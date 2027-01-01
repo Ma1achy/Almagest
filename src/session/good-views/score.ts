@@ -1,3 +1,4 @@
+import { MOST_FLASHES_PER_KM2_H } from '../../core/physics/matter/weather/fire-weather';
 import { smoothstep01 } from '../../core/math/smooth';
 import { clamp, dot, PI } from '../../core/math/vec';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
@@ -271,7 +272,7 @@ function detectEvents(obs: ViewObservation): readonly RareEvent[] {
 
   if (weather) {
     if (weather.flashRatePerKm2H > 0) {
-      push('lightning', smoothstep01(0, 6, weather.flashRatePerKm2H), `${weather.flashRatePerKm2H.toFixed(1)} flashes/km2/h`);
+      push('lightning', smoothstep01(0, MOST_FLASHES_PER_KM2_H, weather.flashRatePerKm2H), `${weather.flashRatePerKm2H.toFixed(2)} flashes/km2/h`);
     }
     if (weather.stormIntensity >= 0.22 || weather.frontalLift >= 0.35) {
       push('storm-front', Math.max(weather.stormIntensity, weather.frontalLift), weather.dominantCloudKind);

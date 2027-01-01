@@ -2,7 +2,7 @@ import type { MarkView, OctreeChannel, ShaderDebugMode, ViewCard } from '../../.
 import { marksOf } from './mark-card.dev';
 import { isLayer, type LayerChoice } from '../../debug-picture/draws';
 import { plugCards } from '../../../../core/plugs/cards';
-import { formOf, levelForm, type OnBare } from '../view-forms.dev';
+import { formOf, levelForm, plugViewForm, type OnBare } from '../view-forms.dev';
 
 const hosts = ['universe', 'galaxies', 'ground', 'sea', 'clouds', 'air', 'volume', 'march',
   'stars', 'planets', 'moons', 'rings', 'water', 'particles'] as const;
@@ -50,6 +50,11 @@ export const views: readonly View[] = [
 ];
 export const REASONS = views.find(v => v.id === 'reason')!.categories!;
 export const isSnapshot = (v: View) => v.mode === undefined && !v.channel && !v.live && !v.bare;
+export function plugView(owner: string, card: ViewCard): View | undefined {
+  const onBare = plugViewForm(owner, card);
+  return onBare ? view(card.id, card.label, card.sentence, card.scale, { onBare }) : undefined;
+}
+
 export function viewByName(name: string) {
   name = name.toLowerCase();
   const [base, ...layers] = name.split('+');

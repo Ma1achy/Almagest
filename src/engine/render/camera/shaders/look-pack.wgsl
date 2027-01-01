@@ -89,7 +89,7 @@ fn pack_screen(@builtin(global_invocation_id) gid: vec3u) {
     var tb_k = 0.0;
     if (watts_per_um > 0.0) {
       let x_ratio = planck_b / watts_per_um;
-      tb_k = select(planck_a / log(1.0 + x_ratio), watts_per_um * (planck_a / max(planck_b, 1e-37)), x_ratio < 1e-3);
+      tb_k = select(planck_a / log_one_plus(x_ratio), watts_per_um * (planck_a / max(planck_b, 1e-37)), x_ratio < 1e-3);
     }
     let val = select(tb_k, log2(max(1e-6, tb_k)) * 0.3010299957, bridge.eye.w > 0.5);
     let t = clamp((val - bridge.vignette.z) / max(1e-9, bridge.vignette.y), 0.0, 1.0);

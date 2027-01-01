@@ -6,6 +6,7 @@ import { work } from '../../../../engine/run/jobs/index';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
+import { equatorM, equatorOverPole } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { Planet } from '../../../../makers/land/planet-sites/living/record';
 import { giantDriftedAt } from '../../../../makers/land/weather/giant/index';
 import type { GiantRecord, WeatherWorld } from '../../../../makers/land/weather/records';
@@ -17,7 +18,6 @@ import { KINDS, type KindName } from './kinds';
 import { MEANS, layMap, mapLaid, pieceLaid, type MapWork, type PieceWork } from './jobs/work';
 
 export function kindOf(p: Planet): KindName { return p.like ?? (p.warmth < 95 ? p.seed % 2 ? 'neptune' : 'uranus' : p.warmth < 115 ? 'saturn' : p.warmth < 200 ? 'jupiter' : p.warmth < 380 ? 'veiled' : 'hot'); }
-export const flatOf = (p: Planet, radiusM: number) => p.like ? KINDS[p.like].flat : Math.min(.68 * (2 * Math.PI / p.day) ** 2 * radiusM / p.gravity, .3);
 
 const file = async (url: URL) => {
   const name = url.pathname.split('/').pop()!;
@@ -94,9 +94,9 @@ export interface GiantLook {   inv: number;   haze: number; sends(bands: Bands, 
 const even = (albedo: number): Sends => star => { const x = albedo * Math.max(star, 0); return [x, x, x]; };
 const looks = new WeakMap<Sphere, { known: string; look: GiantLook }>();
 export function giantLook(s: Sphere): GiantLook {
-  const p = s.planet, kind = p?.giant ? kindOf(p) : null, map = kind ? mapHere(kind, s.radiusM) : undefined, known = kind && (KINDS[kind].far || columns && map) ? kind : '', had = looks.get(s);
+  const p = s.planet, wideM = equatorM(s), kind = p?.giant ? kindOf(p) : null, map = kind ? mapHere(kind, wideM) : undefined, known = kind && (KINDS[kind].far || columns && map) ? kind : '', had = looks.get(s);
   if (had?.known === known) return had.look;
-  const look: GiantLook = !p?.giant ? { inv: 1, haze: 5e-4, known, sends: () => even(s.albedo ?? .3) } : { inv: 1 / (1 - flatOf(p, s.radiusM)), haze: kind ? KINDS[kind].airM / s.radiusM : 5e-3, known,
+  const look: GiantLook = !p?.giant ? { inv: 1, haze: 5e-4, known, sends: () => even(s.albedo ?? .3) } : { inv: equatorOverPole(s), haze: kind ? KINDS[kind].airM / wideM : 5e-3, known,
     sends: (bands, kelvin) => {
       if (!kind || KINDS[kind].far || !columns || !map) return even(s.albedo ?? .5);
       const K = KINDS[kind], c = columns[kind]!, W = channelsOf(p, bands, kelvin), kept = new Map<number, Float32Array>(), tiles = (a: number, i: number) => { let t = kept.get(100 * a + i); if (!t) kept.set(100 * a + i, t = tile(c, W, a, i, K.gain)); return t; };

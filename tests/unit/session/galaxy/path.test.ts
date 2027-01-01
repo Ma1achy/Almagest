@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { nextTurn } from '../../../../src/core/workers/turn';
-import { starAtAddress, skyAt } from '../../../../src/search/distance/addressed';
+import { starAtAddress, starOfCellAt, skyAt } from '../../../../src/search/distance/addressed';
 import { CatalogueField, type PointCache } from '../../../../src/search/distance/members';
 import { FAINT_RANK } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/individuals';
 import { totalOf } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/blocks';
@@ -50,6 +50,12 @@ it('shares one landing between the picture and addressed stars and agrees with t
     expect(cache.root).toBeDefined();
     expect(branches).not.toHaveBeenCalled();
     expect(candidates.mock.calls.some(([level]) => level === 0)).toBe(false);
+    const ofCell = (star: string) => starOfCellAt({ address: `${galaxy}>9/0/1/1/${star}`, how: NONE, seed, moment: 0n }, draw.record);
+    for (const rank of [2, 3, 4, 69]) {
+      expect(valueOf(ofCell(String(rank)))).toStrictEqual({ ...valueOf(askStar(`${galaxy}>9/0/1/1/${rank}`)), unproven: true });
+    }
+    expect(ofCell('4000')).toMatchObject({ ok: false, error: { kind: 'nothing-there' } });
+    expect(made).toHaveBeenCalledTimes(1);
     branches.mockRestore();
     candidates.mockRestore();
     await nextTurn();

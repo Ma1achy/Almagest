@@ -28,6 +28,19 @@ describe('short jobs behind long ones', () => {
     expect(sent.flat().map(c => c.data)).not.toContain(2 * each - 1); expect(sent.flat().map(c => c.data)).toContain(2 * each);
     jobs.stop();
   });
+  it('leaves long work one hand while short pieces wait that the picture lacks more, and half of them otherwise', () => {
+    const longHands = (longPx: number) => {
+      const { jobs, of } = crewed(6);
+      for (let i = 0; i < 40 * each; i++) jobs.ask(short, 'patch', i, 90);
+      for (let i = 0; i < 12; i++) jobs.ask(long, 'cell', i, longPx);
+      jobs.begin(short, long);
+      const hands = of('long').filter(Boolean).length;
+      jobs.stop();
+      return hands;
+    };
+    expect(longHands(9)).toBe(1);
+    expect(longHands(9e9)).toBe(3);
+  });
   it('asks a full crew for room once for each kind of job, however many wait', () => {
     let asked = 0, sent = 0;
     const jobs = new Jobs({ size: 4, stop() {}, ahead: () => { asked++; return sent < 3; }, run: () => { sent++; return new Promise(() => {}); } });
@@ -43,6 +56,26 @@ describe('short jobs behind long ones', () => {
     jobs.begin(short);
     for (let round = 0; round < all; round++) for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 40 * AHEAD_MS); await later(); }
     expect(of('short')).toEqual([all]);
+    jobs.stop();
+  });
+  it('gives a hand as much work behind its own as whoever holds the queue was away for', async () => {
+    const sheet = { id: 'sheet', jobs: { sheet: { estimateMs: 40, run: () => ({}) } } }, sent: CrewCall[] = [];
+    let answer = (_: number, __: number) => {};
+    const jobs = new Jobs(workerCrew(() => {
+      const w = { onmessage: (_: unknown) => {}, terminate() {}, postMessage(m: CrewCall) { sent.push(m); } };
+      answer = (id, awayMs) => w.onmessage({ data: { id, made: {}, ms: 40, atMs: performance.timeOrigin + performance.now() - 40 - awayMs } });
+      return w;
+    }, 1));
+    for (let i = 0; i < 40; i++) jobs.ask(sheet, 'sheet', i, 9);
+    jobs.begin(sheet);
+    expect(sent.length).toBe(1);
+    answer(sent[0]!.id, 0);
+    await later();
+    expect(sent.length, 'one that is heard at once has one at a time').toBe(2);
+    answer(sent[1]!.id, 200);
+    await later();
+    expect(sent.length - 2, 'five of 40 ms lie before 200 ms are over, and one more after').toBeGreaterThanOrEqual(5);
+    expect(sent.length - 2).toBeLessThanOrEqual(7);
     jobs.stop();
   });
   it('hands a worker that alone keeps a place its next short pieces, and one long piece at a time', async () => {
@@ -101,7 +134,7 @@ describe('short jobs behind long ones', () => {
     expect(of('long')).toEqual([1]);
     jobs.stop();
   });
-  it('leaves makers empty for the long jobs that are due, however much ground waits', async () => {
+  it('leaves one maker to the long jobs that are due, however much ground waits that is wanted more', async () => {
     const { jobs, of, sent, reply } = crewed(4);
     for (let i = 0; i < 40 * each; i++) jobs.ask(short, 'patch', i, 9);
     jobs.begin(short);
@@ -113,8 +146,8 @@ describe('short jobs behind long ones', () => {
       sent.forEach((calls, hand) => { const next = calls.find(c => c.source === 'short' && !told.has(c)); if (next) { told.add(next); reply[hand]!(next.id, 2); } });
       await later();
     }
-    expect(of('long').sort()).toEqual([0, 0, 1, 1]);
-    expect(of('short').filter(n => n > 3 * each)).toHaveLength(2);
+    expect(of('long').sort()).toEqual([0, 0, 0, 1]);
+    expect(of('short').filter(n => n > 3 * each)).toHaveLength(3);
     jobs.stop();
   });
   it('keeps one worker free of long jobs, and puts no short one behind them', () => {

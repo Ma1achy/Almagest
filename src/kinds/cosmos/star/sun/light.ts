@@ -8,7 +8,7 @@ export interface SurfaceAsk { teff: number; logg: number; feh: number; elements?
 export interface SurfaceLight { light: Float32Array }
 export const starLight = {
   id: 'star-light', jobs: { surface: {
-    estimateMs: 800, remember: true, keep: 'star-light-1',
+    estimateMs: 800, sliceMs: () => 8, remember: true, keep: 'star-light-1',
     run: (r: SurfaceAsk): SurfaceLight => ({ light: Float32Array.from(atmosphere(r.teff, r.logg, r.elements ?? r.feh).light) }),
     *steps(r: SurfaceAsk): Generator<void, SurfaceLight> {
       const made = yield* atmosphereSteps(r.teff, r.logg, r.elements ?? r.feh);
@@ -63,8 +63,10 @@ export function atAngle(table: ArrayLike<number>, asks: readonly SurfaceAsk[], k
   return table[4 * (i * ANGLES + angleIndex) + channel]! * (1 - fu) + table[4 * ((i + 1) * ANGLES + angleIndex) + channel]! * fu;
 }
 
-export function overDisc(all: readonly SurfaceLight[], asks: readonly SurfaceAsk[], kelvin: number, bands: Bands): Float32Array {
-  const t = lightTable(all, bands), n = 400;
+export const overDisc = (all: readonly SurfaceLight[], asks: readonly SurfaceAsk[], kelvin: number, bands: Bands): Float32Array => overMeanDisc(lightTable(all, bands), asks, kelvin);
+
+export function overMeanDisc(table: Float32Array, asks: readonly SurfaceAsk[], kelvin: number): Float32Array {
+  const t = table.slice(), n = 400;
   for (let c = 0; c < 3; c++) {
     const col = ANGLE_COSINES.map((_, j) => atAngle(t, asks, kelvin, j, c));
     let mean = 0;

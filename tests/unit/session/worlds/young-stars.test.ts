@@ -9,6 +9,7 @@ it('draws no complex of a galaxy in the worker of the frame, and has the same cl
   const slicesOf = (await import('../../../../src/engine/run/memory/slices')).slices;
   const crewClouds = await import('../../../../src/makers/cosmos/galaxy/physics/gas/clouds');
   const answer = slicesOf([(await import('../../../../src/engine/render/web/galaxy-work')).galaxyJobs, (await import('../../../../src/session/workers/catalogue-work')).catalogueWork, (await import('../../../../src/engine/render/volume/scene/jobs')).interstellarJobs]);
+  (await import('../../../../src/universe/catalogue/here')).searchCatalogueHere();
   const inCrew = vi.spyOn(crewClouds, 'molecularSite');
   vi.resetModules();
   const asks: string[] = [];
@@ -25,6 +26,7 @@ it('draws no complex of a galaxy in the worker of the frame, and has the same cl
   vi.stubGlobal('Worker', class {});
   const jobs = await import('../../../../src/engine/run/jobs');
   jobs.supplyWorkers(() => new Port());
+  (await import('../../../../src/universe/catalogue/read')).supplyCatalogue((await import('../../../../src/session/workers/reader')).pageReader());
   const inFrame = vi.spyOn(await import('../../../../src/makers/cosmos/galaxy/physics/gas/clouds'), 'molecularSite');
   const { facesFor } = await import('../../../../src/session/plug/faces');
   const galaxy = (await import('../../../../src/makers/cosmos/galaxy/laws/plug')).default, stars = (await import('../../../../src/makers/cosmos/galaxy/subsystems/stars/plug')).default;
@@ -32,7 +34,7 @@ it('draws no complex of a galaxy in the worker of the frame, and has the same cl
   expect(read.ok ? undefined : read.error).toBeUndefined();
   const { clusters, regions } = valueOf(read).branches!, fronts = valueOf(regions());
   jobs.stopWork();
-  expect(asks).toContain('young-stars');
+  expect(asks).toContain('region-share');
   expect(inCrew.mock.calls.length).toBeGreaterThan(4096);
   expect(inFrame.mock.calls.length).toBe(0);
   const { catalogueGalaxyLaws } = await import('../../../../src/makers/cosmos/galaxy/laws/catalogue'), { families } = await import('../../../../src/makers/cosmos/galaxy/physics/nebular/families');

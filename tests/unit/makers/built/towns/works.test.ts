@@ -5,7 +5,8 @@ import { failed, succeeded } from '../../../../../src/core/result';
 import { buildRegionGrid, finishSurvey, gridCellOf } from '../../../../../src/makers/built/settlements/siting/terrain';
 import { surveyQuay } from '../../../../../src/makers/built/settlements/town/quay';
 import buildings from '../../../../../src/makers/built/towns/buildings/plug';
-import type { FaceName, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 import { YEAR_STEPS } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
@@ -30,22 +31,21 @@ const surveyed = (moment: bigint) => ({
 });
 const universe = { seed: 101, how: { ...NONE, peoples: 1 } };
 const missing = failed({ kind: 'part-not-in-yet', what: 'a sea reading' } as const);
-const take = (async (face: FaceName) => face === 'town-works'
-  ? succeeded(await buildings.gives['town-works'].open(take, universe)) : succeeded({
-  of: async ({ moment }: { moment: bigint }) => {
+const take: Take = standIns({
+  'town-works': { of: async (asked: PlaceAsked) => (await buildings.gives['town-works'].open(take, universe)).of(asked) },
+  peoples: ({ moment }: PlaceAsked) => ({
+    town: async (address: string) => townSurvey(surveyed(moment) as unknown as WorldCivilisation, address),
+    people: { fall: { years: 85 }, originMoment: 0n, baseRecord: { body: { stepRiseM: 0.17 } },
+      causes: { gravityMs2: 9.81, radiusM: 6371000 } },
+  }),
+  climate: { at: () => succeeded({ windEastMS: 2, windNorthMS: 1, windSpeedMS: Math.sqrt(5) }) },
+  waters: ({ moment }: PlaceAsked) => {
     const level = Number(moment / YEAR_STEPS) - 81;
-    const readers = {
-      peoples: { town: async (address: string) => townSurvey(surveyed(moment) as unknown as WorldCivilisation, address),
-        people: { fall: { years: 85 }, originMoment: 0n, baseRecord: { body: { stepRiseM: 0.17 } },
-        causes: { gravityMs2: 9.81, radiusM: 6371000 } } },
-      climate: { at: () => succeeded({ windEastMS: 2, windNorthMS: 1, windSpeedMS: Math.sqrt(5) }) },
-      waters: { at: () => level === 3 ? missing : succeeded({ depthM: 4 + level, surfaceLevelM: level, bedHeightM: -4,
-        surfacePresent: true, liquid: 'water', column: { densityKgM3: 1025 }, iceCoverShare: level === 2 ? 1 : 0 }) },
-      ground: { at: () => succeeded({ heightM: 29 }) },
-    };
-    return succeeded(readers[face as keyof typeof readers]);
+    return { at: () => level === 3 ? missing : succeeded({ depthM: 4 + level, surfaceLevelM: level, bedHeightM: -4,
+      surfacePresent: true, liquid: 'water', column: { densityKgM3: 1025 }, iceCoverShare: level === 2 ? 1 : 0 }) };
   },
-})) as Take;
+  ground: { at: () => succeeded({ reliefM: 29, figureRiseM: 0 }) },
+});
 const read = async (year: number, id = quay.id) =>
   (await buildings.gives['town-works'].open(take, universe)).of({ address: id, moment: BigInt(year) * YEAR_STEPS });
 const spot = { direction: [1, 0, 0] as [number, number, number], cellM: 0.12 };

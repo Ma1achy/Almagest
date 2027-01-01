@@ -9,6 +9,11 @@ import type { BareSelection } from './selection';
 const APART: ReadonlySet<Inquiry['of']> = new Set(['galaxy-address', 'galaxy-near', 'nebula', 'galaxy', 'asks']);
 let told = 0;
 
+export async function answerHeld(selection: BareSelection, question: Inquiry): Promise<unknown> {
+  const { previous } = selection, { askedAlone } = await import('./inquiry');
+  return previous ? await askedAlone(selection, question)?.(previous) ?? null : null;
+}
+
 export async function answerFrame(selection: BareSelection, request: BareRequest, wake: () => void, timeFault?: DarkTime, galaxyTime?: GalaxyTime, tell?: (id: number, value: unknown) => void) {
   if (request.profile && !jobTimes.log) await import('../engine/run/profile/span-log.dev');
   if (!timeFault && !selection.overlay && (anyVectorOverlayActive(request.debug) || request.debug.markView?.axes || request.debug.overlays?.some(({ marks }) => marks.axes || marks.channel))) {
@@ -33,8 +38,12 @@ export async function answerFrame(selection: BareSelection, request: BareRequest
     result.told = inquiry ? await inquiry(result) : null;
   }
   result.groundLevels = selection.ground?.levels;
-  if (request.look) result.queue = existingWork()?.status();
-  if (request.debug.items) result.asked = existingWork()?.list();
+  const work = existingWork();
+  if (work) {
+    result.jobs = { ...work.counts(), memoryBytes: work.memory?.bytes };
+    if (request.look) result.queue = work.status();
+  }
+  if (request.debug.items) result.asked = work?.list();
   if (request.measure) {
     const { workerBytes } = await import('./workers/bytes.dev');
     result.memory = { ...selection.memory(existingWork()), ...await workerBytes(existingWork()) };

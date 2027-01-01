@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { isTall } from '../../../../makers/life/biospheres';
 import { isAnimal } from '../../../../makers/life/biospheres/fields';
 import type { PlaceSpecies, PlaceWeb } from '../../../../makers/life/biospheres';
@@ -63,7 +64,7 @@ export function webEntries(web: PlaceWeb, yearPhase: number): CensusEntry[] {
     const awake = form.habit === 'dormant' && face ? smooth(-2, 10, face.meanWarmthC) * leaf.growth : 1;
     return {
       form, leaf, perM2: species.densityPerM2,
-      cover: form.motion === 'rooted' && !isAnimal(record) ? Math.min(1, species.densityPerM2 * Math.PI * (form.widthM / 2) ** 2) : 0,
+      cover: form.motion === 'rooted' && !isAnimal(record) ? Math.min(1, species.densityPerM2 * Math.PI * det.whole((form.widthM / 2), 2)) : 0,
       why: `fit ${needs.fit.toFixed(2)}, least by ${needs.limiting}${awake < 0.5 ? ', asleep for the cold' : ''}`,
     };
   });

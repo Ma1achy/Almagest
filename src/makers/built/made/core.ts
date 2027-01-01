@@ -3,8 +3,10 @@ import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { madeRecord, makerRequest } from '../../../core/loading/maker-request';
 import { wasmCore } from '../../../core/loading/wasm';
 import type { Vector3 } from '../../../core/physics/matter/types';
+import { keptAnswer, keptForm, keptLine, type Answer } from './kept/file';
+import { TRIANGLE } from './kept/pack';
 
-export const TRIANGLE = 19;
+export { TRIANGLE };
 export type Line = string;
 export interface Murk {
   scatter: Vector3; loss: Vector3; g: number; day: Vector3; fade: Vector3; up: Vector3;
@@ -40,13 +42,13 @@ export interface RingWorld {
 }
 
 interface Core {
-  memory: WebAssembly.Memory; room(n: number): number; waves(): number; at(): number; size(): number; grown(): number; grows(points: number): number;
+  memory: WebAssembly.Memory; room(n: number): number; waves(): number; legs(until: number): number; burners(): number; puffs(): number; births(t: number, from: number, to: number): number; at(): number; size(): number; grown(): number; grows(points: number): number;
   about(): number; shapes(): number; places(): number; stuff(): number; turns(): number;
   suns(): number; lamps(): number; points(): number; worlds(): number; fumes(): number; rings(): number;
   runs(each: number): number; run(i: number, from: number, to: number, cell: number): number;
   skin(i: number, from: number, nth: number, u: number, w: number, foot: number, low: number, high: number): number;
 }
-const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '4419eaa219e7');
+const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '18f305af0548');
 export const MADE_MAKER = core.version;
 export const madeHere = (onHere?: () => void): boolean => core.here(onHere);
 export const madeSoon = () => core.soon();
@@ -73,11 +75,17 @@ const asked = (line: Line, f: (c: Core) => number): ArrayBuffer => core.ask(c =>
   madeRecord(grow(c, line), line);
   return output(c, line, f);
 });
+const kept = (line: Line, answer: Answer, f: (c: Core) => number): ArrayBuffer => keptAnswer(MADE_MAKER, line, answer) ?? asked(line, f);
+export const standsKept = (line: Line): boolean => !!keptLine(MADE_MAKER, line);
+export const burns = (line: Line): boolean => keptLine(MADE_MAKER, line)?.fires ?? true;
+export const firstForm = (line: Line, run: { shape: number; from: number }) => keptForm(MADE_MAKER, line, run);
 const wide = (line: Line, f: (c: Core) => number) => new Float64Array(asked(line, f));
 function reader(v: Float64Array, from = 0) { let o = from; const n = () => v[o++]!; return { n, v3: (): Vector3 => [n(), n(), n()], some: (k: number) => Array.from({ length: k }, n) }; }
 const list = <T>(v: Float64Array, words: number, one: (r: ReturnType<typeof reader>) => T): T[] => Array.from({ length: v.length / words }, (_, i) => one(reader(v, i * words)));
 
 export function openScene(line: Line): Result<About, SceneFault> {
+  const first = keptAnswer(MADE_MAKER, line, 'about');
+  if (first) return succeeded(about(new Float64Array(first)));
   const opened = readScene(line, () => core.ask((c): Result<About, SceneFault> => {
     const request = makerRequest(grow(c, line), line);
     if (!request.ok) return failed({ kind: 'scene', line, cause: request.error.kind });
@@ -85,7 +93,7 @@ export function openScene(line: Line): Result<About, SceneFault> {
   }));
   return opened.ok ? opened.value : opened;
 }
-export const aboutScene = (line: Line): About => about(wide(line, c => c.about()));
+export const aboutScene = (line: Line): About => about(new Float64Array(kept(line, 'about', c => c.about())));
 function about(words: Float64Array): About {
   const r = reader(words);
   const o = {
@@ -106,7 +114,7 @@ function about(words: Float64Array): About {
 export const shapesOf = (line: Line): Shape[] =>
   list(wide(line, c => c.shapes()), 8, r => ({ low: r.v3(), high: r.v3(), triangles: r.n(), most: r.n() }));
 export function placesOf(line: Line): Placed[] {
-  const b = asked(line, c => c.places()), v = new Float64Array(b), w = new Uint32Array(b);
+  const b = kept(line, 'places', c => c.places()), v = new Float64Array(b), w = new Uint32Array(b);
   return Array.from({ length: v.length / 14 }, (_, i) => {
     const r = reader(v, 14 * i), o = 28 * i + 24;
     return {
@@ -117,9 +125,9 @@ export function placesOf(line: Line): Placed[] {
 }
 export interface Turning { place: number; at: Vector3; axis: Vector3; rest: Vector3; perS: number }
 export const turnsOf = (line: Line): Turning[] =>
-  list(wide(line, c => c.turns()), 11, r => ({ place: r.n(), at: r.v3(), axis: r.v3(), rest: r.v3(), perS: r.n() }));
+  list(new Float64Array(kept(line, 'turns', c => c.turns())), 11, r => ({ place: r.n(), at: r.v3(), axis: r.v3(), rest: r.v3(), perS: r.n() }));
 export const stuffOf = (line: Line): Stuff[] =>
-  list(wide(line, c => c.stuff()), 34, r => ({
+  list(new Float64Array(kept(line, 'stuff', c => c.stuff())), 34, r => ({
     sent: r.some(8), front: r.n(), rough: r.n(), sizeM: r.n(), kelvin: r.n(),
     glow: r.n(), glowKelvin: r.n(), worn: r.n(), pattern: r.n(),
     metal: r.n() > 0, listed: r.n() > 0, sided: r.n() > 0, craft: r.n() > 0, wear: r.some(13),
@@ -134,7 +142,7 @@ export const sunsOf = (line: Line): Sun[] =>
     return { ...o, mirrors: by ? m : null };
   });
 export const lampsOf = (line: Line): Lamp[] =>
-  list(wide(line, c => c.lamps()), 10, r => ({
+  list(new Float64Array(kept(line, 'lamps', c => c.lamps())), 10, r => ({
     at: r.v3(), radiusM: r.n(), klm: r.n(), kelvin: r.n(), to: r.v3(), cone: r.n(),
   }));
 export const pointsOf = (line: Line): { at: Vector3; sent: Vector3 }[] =>
@@ -150,18 +158,22 @@ export const ringsOf = (line: Line): RingWorld[] =>
     seed: r.n(), air: r.n(), cloud: r.n(), sea: r.n(), towns: r.n(),
   }));
 export function fumesOf(line: Line): Uint32Array<ArrayBuffer>[] {
+  if (!burns(line)) return [];
   const w = new Uint32Array(asked(line, c => c.fumes())), out: Uint32Array<ArrayBuffer>[] = [];
   for (let o = 0; o < w.length; o += 1 + w[o]!) out.push(w.slice(o + 1, o + 1 + w[o]!));
   return out;
 }
-export interface Run { shape: number; from: number; to: number; low: Vector3; high: Vector3; most: number; stuffs: readonly number[] }
+export const EACH = 12000;
+export interface Run { shape: number; from: number; to: number; low: Vector3; high: Vector3; most: number; stuffs: readonly number[]; foldM: number }
 export const runsOf = (line: Line, each: number): Run[] =>
-  list(wide(line, c => c.runs(each)), 36, r => {
+  list(each === EACH ? new Float64Array(kept(line, 'runs', c => c.runs(each))) : wide(line, c => c.runs(each)), 36, r => {
     const o = { shape: r.n(), from: r.n(), to: r.n(), low: r.v3(), high: r.v3(), most: r.n() }, n = r.n();
-    return { ...o, stuffs: r.some(24).slice(0, n) };
+    return { ...o, stuffs: r.some(24).slice(0, n), foldM: r.n() };
   });
 export const trianglesOf = (line: Line, r: { shape: number; from: number; to: number }, cellM: number): Uint32Array<ArrayBuffer> =>
   new Uint32Array(asked(line, c => c.run(r.shape, r.from, r.to, cellM)));
+// source: OURS, a run of nothing but parts too small for this cell is one empty triangle, not its finest cut
+export const foldedAway = (line: Line, r: { shape: number; from: number; to: number }, cellM: number) => !trianglesOf(line, r, -cellM).length;
 export function skinOf(line: Line, run: Run, nth: number, u: number, w: number, foot: number, seed: bigint) {
   const r = reader(wide(line, c => c.skin(run.shape, run.from, nth, u, w, foot, Number(seed & 0xffffffffn), Number(seed >> 32n))));
   return {
@@ -169,9 +181,28 @@ export function skinOf(line: Line, run: Run, nth: number, u: number, w: number, 
     glow: r.v3(), kelvin: r.n(), through: r.n(), dust: r.n(), clear: r.n(),
   };
 }
+export interface Knot { t: number; at: Vector3; go: Vector3; turned: readonly [number, number, number, number] }
+export interface Leg { bodies: number; down: boolean; knots: Knot[] }
+export interface Legs { radiusM: number; gravityM3S2: number; turnMS: number; legs: Leg[] }
+export const legsOf = (id: string, untilS: number): Legs => core.ask(c => {
+  const v = new Float64Array(output(name(c, id), id, c => c.legs(untilS))), r = reader(v), head = { radiusM: r.n(), gravityM3S2: r.n(), turnMS: r.n() }, legs: Leg[] = [];
+  for (let o = 3; o < v.length;) {
+    const bodies = r.n(), down = r.n() > 0, count = r.n();
+    legs.push({ bodies, down, knots: Array.from({ length: count }, () => ({ t: r.n(), at: r.v3(), go: r.v3(), turned: [r.n(), r.n(), r.n(), r.n()] })) });
+    o += 3 + 11 * count;
+  }
+  return { ...head, legs };
+});
+export const puffsOf = (line: Line): Float64Array => wide(line, c => c.puffs());
+export const birthsOf = (id: string, timeS: number, fromS: number, toS: number): Float64Array => core.ask(c => new Float64Array(output(name(c, id), id, c => c.births(timeS, fromS, toS))));
+export const burnersOf = (id: string): Float64Array => core.ask(c => new Float64Array(output(name(c, id), id, c => c.burners())));
 // source: src/makers/built/made/rust/src/sea
 export const wavesOf = (numbers: readonly number[]): string => core.ask(c => {
   madeRecord(name(c, numbers.join(' ')).waves(), 'sea waves');
   const from = c.at() >>> 0;
   return Array.from(new Uint32Array(c.memory.buffer.slice(from, from + 4 * c.size())), x => String.fromCharCode(x)).join('');
 });
+export function answersOf(line: Line): { answers: Record<Answer, ArrayBuffer>; fires: boolean } {
+  const say = (f: (c: Core) => number) => asked(line, f);
+  return { fires: say(c => c.fumes()).byteLength > 0, answers: { about: say(c => c.about()), places: say(c => c.places()), turns: say(c => c.turns()), stuff: say(c => c.stuff()), runs: say(c => c.runs(EACH)), lamps: say(c => c.lamps()) } };
+}

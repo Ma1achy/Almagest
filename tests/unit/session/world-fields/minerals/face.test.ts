@@ -19,9 +19,9 @@ import { NONE } from '../../../../../src/universe/common';
 import { totalMass } from '../../../../../src/universe/elements';
 import type { Climate } from '../../../../../src/makers/land/climate/gives';
 import { YEAR_STEPS } from '../../../../../src/universe/time/clock';
-import type { Take } from '../../../../../src/universe/address/faces';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { openMinerals } from '../../../../../src/session/world-fields/minerals/face';
+import { standIns } from '../../../names/stand-in';
 
 it('includes shielding by a measured local field even when the world has no equatorial dipole', async () => {
   const system = makeSystem({ seed: 1, mass: 1, age: 4.6, metals: 0, stars: 1 });
@@ -34,11 +34,11 @@ it('includes shielding by a measured local field even when the world has no equa
     const magnetism = { ...environment.value, field: { ...field, regime: 'crustal-patches',
       surfaceEquatorialDipoleT: 0, gaussG: [0, 0, axialQuadrupoleNT, 0, 0], gaussH: [0, 0, 0, 0, 0],
     } };
-    const take = (async (face: string) => succeeded({ of: async () => {
-      if (face === 'ages') return succeeded({ body, system: { system }, phase: 'living' });
-      if (face === 'magnetism') return succeeded(magnetism);
-      return failed({ kind: 'nothing-there', address, what: 'a planetary crust' });
-    } })) as Take;
+    const take = standIns({
+      ages: { body, system: { system }, phase: 'living' },
+      magnetism,
+      crust: { of: async () => failed({ kind: 'nothing-there', address, what: 'a planetary crust' }) },
+    });
     const opened = await openMinerals(take, { seed: 1, how: NONE }).of({ address, moment: 0n });
     if (!opened.ok) expect.fail(opened.error.kind);
     const read = opened.value.at({ direction: [1, 0, 0], cellM: 40 });

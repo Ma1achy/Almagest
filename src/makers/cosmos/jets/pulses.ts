@@ -1,5 +1,5 @@
 import { astronomicalUnitM, solarLuminosityW } from '../../../core/physics/constants';
-import { across, cross, scale, unit } from '../../../core/math/vec';
+import { across, cross, unit } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { bellDraw, childOf, draw } from '../../../core/random/chain';
 import { seconds, YEAR_S, type Moment } from '../../../universe/time/clock';
@@ -9,7 +9,7 @@ import {
   lookupSphericalOpticalTable,
   type SphericalOpticalTable,
 } from './optical-depth';
-import type { FlowShock, JetPointPacket, JetSystemRecord, OutflowCavityRecord } from './record';
+import type { FlowShock, JetPointPacket, JetSystemRecord, OutflowCavityRecord, StoredFlowPlacement } from './record';
 import { buildFlowTube } from './tube';
 
 // source: 1 au / yr = 4.74047 km/s.
@@ -177,6 +177,24 @@ export function lookupCavityOpticalDepth(table: CavityOpticalTable, xAu: number,
   return lookupSphericalOpticalTable(table, xAu, yAu, zAu);
 }
 
+export function youngStarFlow({ seed, axis, lengthAu, lineLuminositySuns, starLuminosityW, starTemperatureK, envelopeActive }: Pick<YoungStarJetInput, 'seed' | 'lengthAu' | 'lineLuminositySuns' | 'starLuminosityW' | 'starTemperatureK' | 'envelopeActive'> & { readonly axis: Vec3 }): StoredFlowPlacement {
+  return {
+    piece: 'young-star', spectrum: 'shock', seed, centreUnit: [0, 0, 0], axis, lengthUnit: 2 * Math.max(600, lengthAu), lineLuminosityW: Math.max(lineLuminositySuns, 1e-6) * solarLuminosityW,
+    dustScale: envelopeActive ? 1 : 0.4, starLuminosityW, starTemperatureK,
+  };
+}
+
+// source: tools/studies/birth/pack-root.py, the half-length of the solved jet and the share of its light that comes from within 300 au of the star
+const ROOT = { halfAu: 600, within300Au: .822 } as const;
+// source: ESTIMATE, a quarter of the light in the lines of a flow comes from within 300 au of its star. Were it less, the flow of the record `young` would tell of more gas falling in than that star has light for
+export const WITHIN_300_AU = .25;
+export function rooted<F extends Pick<StoredFlowPlacement, 'lineLuminosityW'> & { readonly unitM: number }>(flow: F, halfAu: number = ROOT.halfAu): F & { readonly root: Pick<StoredFlowPlacement, 'piece' | 'lengthUnit' | 'lineLuminosityW'> } {
+  const share = WITHIN_300_AU / ROOT.within300Au;
+  return { ...flow, lineLuminosityW: (1 - share) * flow.lineLuminosityW, root: { piece: 'young-star-root', lengthUnit: 2 * halfAu * astronomicalUnitM / flow.unitM, lineLuminosityW: share * flow.lineLuminosityW } };
+}
+
+export const envelopeTauV = (isActive: boolean) => isActive ? 3.8 : 0.9;
+
 export function buildYoungStarJet(input: YoungStarJetInput): JetSystemRecord {
   const axis = unit(input.axis ?? [0, 0, 1]);
   const basisU = across(axis);
@@ -320,7 +338,7 @@ export function buildYoungStarJet(input: YoungStarJetInput): JetSystemRecord {
     widthUnit: Math.max(1200, lengthAu * Math.tan(Math.min(input.cavityHalfAngleRad, 1.1)) * 0.35),
     discScaleUnit: Math.max(40, input.discScaleAu),
     discOpticalDepthV: input.envelopeActive ? 72 : 24,
-    envelopeOpticalDepthV: input.envelopeActive ? 3.8 : 0.9,
+    envelopeOpticalDepthV: envelopeTauV(input.envelopeActive),
     coreRadiusUnit: Math.max(2200, lengthAu * 0.24),
     starLuminosityW: input.starLuminosityW,
     starTemperatureK: input.starTemperatureK,
@@ -340,18 +358,7 @@ export function buildYoungStarJet(input: YoungStarJetInput): JetSystemRecord {
     reachUnit: lengthAu * 1.15,
     totalPowerW: lineWatts,
     tubes,
-    storedFlow: {
-      piece: 'young-star',
-      spectrum: 'shock',
-      seed: input.seed,
-      centreUnit: scale(axis, 0),
-      axis,
-      lengthUnit: 2 * lengthAu,
-      lineLuminosityW: lineWatts,
-      dustScale: input.envelopeActive ? 1 : 0.4,
-      starLuminosityW: input.starLuminosityW,
-      starTemperatureK: input.starTemperatureK,
-    },
+    storedFlow: youngStarFlow({ ...input, axis }),
     cavity,
     points,
     causes: {

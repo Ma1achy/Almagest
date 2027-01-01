@@ -9,7 +9,7 @@ import type { LivingSheet } from '../../living/ground/relief';
 import type { Sheet, World } from './relief';
 import { passageFloor, passageRange } from './bore';
 import { weatherSurface } from './skin';
-import { datumRadiusM } from './datum';
+import { figureRiseM } from './datum';
 import { editM } from './edits';
 
 export function compose(w: World, face: number, level: number, s: Sheet, heightOnly = false): Sheet {
@@ -81,7 +81,7 @@ export function compose(w: World, face: number, level: number, s: Sheet, heightO
     s.reliefM = s.h;
     s.h = new Float64Array(nx * ny);
     for (let i = 0; i < nx * ny; i++) {
-      s.h[i] = s.reliefM[i]! + (datumRadiusM(w.datum, at(i)) - w.radiusM);
+      s.h[i] = s.reliefM[i]! + figureRiseM(w.datum, w.radiusM, at(i));
     }
   }
   return s;

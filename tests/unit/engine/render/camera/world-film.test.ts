@@ -3,7 +3,7 @@ import { lookedAt, lookNumbers, meterNumbers } from '../../../../../src/engine/r
 import { Follow } from '../../../../../src/engine/render/camera/meter/follow';
 import { fresh, H, histogram, step, W } from './meter/planet';
 import { newTone, screenOf } from './world-film';
-import { nightOver, REFLECTS, seenAt, stonesIn, worldCases } from './world-cases';
+import { nightOver, seenAt, STONES, stonesIn, worldCases } from './world-cases';
 // source: e0d9805e3, its look_output and its meter run over the same light
 import before from '../../../../fixtures/looks/world-tones.json';
 
@@ -25,17 +25,44 @@ describe('the film of worlds', () => {
     });
   });
 
-  it('gives every card the colour the old shader gave it, in sunlight, at dusk, at night and with half a world in the view', () => {
-    cases.forEach(({ name }, i) => { shown[i]!.forEach((row, k) => { row.forEach((x, c) => { expect(Math.abs(x - before[i]!.screen[k]![c]!), `${name} ${k}`).toBeLessThan(1e-4); }); }); });
+  it('gives the strongest colour of every card the light the old shader gave it, in sunlight, at dusk, at night and with half a world in the view', () => {
+    cases.forEach(({ name }, i) => { shown[i]!.forEach((row, k) => {
+      const old = before[i]!.screen[k]!, top = Math.max(...old);
+      row.forEach((x, c) => { if (old[c] === top && (name !== 'half a world' || top < .5)) expect(Math.abs(x - old[c]!), `${name} ${k}`).toBeLessThan(1e-4); });
+    }); });
+  });
+
+  // source: MEASURED on photographs with the sun 5.3, 4 and 9.4 degrees up, the sky beside it at .75 to .97 of white stays gold; three curves side by side turned a light of hue 74 to 97 and took two thirds of its colour
+  it('leaves the gold round a low sun its colour, and lets what is far over white burn to white', () => {
+    const { look, state, pixels } = cases[0]!, white = pixels[0]!.light, linear = (x: number) => ((x + .055) / 1.055) ** 2.4;
+    // source: light of linear sRGB 1, .62, .47, the white of the scene and the ochre of world-cases.ts STONES together
+    const gold = (over: number) => screenOf(tone, 'look_encoded', look, state, [{ light: white.map((v, c) => v * (.45 + .91 * STONES.ochre[c]!) * over), at: [240, 135] }])[0]!.map(linear) as [number, number, number];
+    for (const over of [.5, .8, 1.2, 1.7]) {
+      const [r, g, b] = gold(over);
+      expect(Math.abs(g / r - .62), `green at ${over}`).toBeLessThan(.08);
+      expect(Math.abs(b / r - .47), `blue at ${over}`).toBeLessThan(.12);
+    }
+    const [r, , b] = gold(300);
+    expect(b / r).toBeGreaterThan(.93);
+  });
+
+  it('keeps a weak colour weak in the dark', () => {
+    const { look, state, pixels } = cases[0]!, white = pixels[0]!.light, linear = (x: number) => x > .04045 ? ((x + .055) / 1.055) ** 2.4 : x / 12.92;
+    // source: the same light of linear sRGB 1, .62, .47 as round the low sun
+    for (const over of [.01, .03, .08, .15, .3]) {
+      const [r, g, b] = screenOf(tone, 'look_encoded', look, state, [{ light: white.map((v, c) => v * (.45 + .91 * STONES.ochre[c]!) * over), at: [240, 135] }])[0]!.map(linear) as [number, number, number];
+      expect(Math.abs(g / r - .62), `green at ${over}`).toBeLessThan(.03);
+      expect(Math.abs(b / r - .47), `blue at ${over}`).toBeLessThan(.03);
+    }
   });
 
   it('keeps a white card white, and ochre ochre', () => {
-    const row = (name: keyof typeof REFLECTS) => shown[0]![2 * Object.keys(REFLECTS).indexOf(name)]!;
-    const white = row('white');
+    const { look, state, pixels } = cases[0]!, linear = (x: number) => ((x + .055) / 1.055) ** 2.4;
+    const white = shown[0]![0]!, [r, g, b] = screenOf(tone, 'look_encoded', look, state, stonesIn(pixels[0]!.light))[1]!.map(linear) as [number, number, number];
     expect(Math.max(...white) - Math.min(...white)).toBeLessThan(.004);
-    const [r, g, b] = row('ochre') as [number, number, number];
-    expect(r > g && g > b).toBe(true);
-    expect(g / r).toBeGreaterThan(.6);
+    // source: the stone itself has .305 of its red in green and .026 in blue
+    expect(Math.abs(g / r - .305)).toBeLessThan(.04);
+    expect(b / r).toBeLessThan(.08);
   });
 
   it('goes from the look of a galaxy to the film of a world without a step', () => {

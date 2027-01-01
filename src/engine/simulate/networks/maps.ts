@@ -209,10 +209,10 @@ export function buildInfrastructureWorldMaps(world: WorldInfrastructure | null):
   return [waterNetMap, powerNetMap, messagesMap, healthSafetyMap, yearsMap];
 }
 
-export function makeInfrastructureDamHeightChange(world: WorldInfrastructure): Change<'land.height'> {
+export function makeInfrastructureDamHeightChange(world: WorldInfrastructure): Change<'land.relief'> {
   return {
     id: 'infrastructure-earthworks',
-    field: 'land.height',
+    field: 'land.relief',
     order: 45,
     value(point: GroundPoint, beforeM: number): number {
       if (point.body !== world.bodyAddress) return beforeM;
