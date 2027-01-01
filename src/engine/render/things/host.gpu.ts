@@ -22,7 +22,7 @@ import type { StoreFault } from '../memory/types';
 import { easedErrorPx } from './arrivals';
 import { Comings } from '../../run/level/comings';
 import { PASSING, ProgramPipes, SAMPLES, type DrawnCode, type Seeing } from './pipes.gpu';
-import { copiesOf, drawParts, formsThatPass, hasForm } from './parts';
+import { copiesOf, drawParts, formsThatPass, stepThings } from './parts';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, innerM, texelM, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
@@ -199,9 +199,7 @@ class ThingHost implements Host<FlatFrame> {
     const ready = readyFrames(crowd.items, spaces, sky);
     this.shadersWanted = passes.filter((pass, n) => pass === 'coming' && forms.buckets.some(({ form, corners }) => form.program === n && corners)).length;
     const levelsPass = passes.every((pass, n) => pass || !forms.buckets.some(({ form, corners }) => form.program === n && corners));
-    const standing = formsThatPass(solids.forms, forms.archetypes, passes);
-    const stand = new Set(Array.from(this.comings.standing(), item => item.frame));
-    this.comings.step(crowd.items.flatMap(item => ready.has(item.frame) && hasForm(item, standing) ? [[item.key, item] as const] : []), item => !stand.has(item.frame), levelsPass, nowS);
+    stepThings(this.comings, crowd.items.filter(item => ready.has(item.frame)), formsThatPass(solids.forms, forms.archetypes, passes), levelsPass, nowS);
     const cells = crowd.items.map(({ key, frame: id, at, radiusM }) => {
       const frameIndex = spaces.get(id) ?? 0;
       return { key, owner: 'things', frameIndex, center: [at[0], at[1], at[2]] as Vector3, radiusM, parentIndex: NO_PARENT_CELL, ready: ready.has(id), replaced: false, keepPoint: true, shows: this.comings.shows(key), bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 };

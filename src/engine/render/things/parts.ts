@@ -2,6 +2,8 @@ import type { DrawnCopies } from '../crowds/drawn-copies';
 import { INSTANCE_WORDS, type PackedInstances } from '../crowds/types';
 import type { SolidForm, SolidItem } from './scene';
 import type { LaidForms } from './store.gpu';
+import type { Comings } from '../../run/level/comings';
+import type { Seconds } from '../../../core/units';
 
 const FORM_WORD = 16;
 // source: ESTIMATE, all shade of the meadow in one pass, some 40 million triangles by the count of the twin, held an M3 for more than 100 ms
@@ -23,6 +25,11 @@ export function hasForm({ placed }: Pick<SolidItem, 'placed'>, standing: readonl
   const words = new Uint32Array(placed.buffer, placed.byteOffset, placed.length);
   for (let i = FORM_WORD; i < words.length; i += INSTANCE_WORDS) if (standing[words[i]!]) return true;
   return false;
+}
+
+export function stepThings(comings: Comings<SolidItem>, here: readonly SolidItem[], standing: readonly boolean[], passes: boolean, nowS: Seconds): void {
+  const stand = new Set(Array.from(comings.standing(), item => item.frame));
+  comings.step(here.flatMap(item => hasForm(item, standing) ? [[item.key, item] as const] : []), item => !stand.has(item.frame), passes, nowS);
 }
 
 export function drawParts(buckets: LaidForms['buckets'], copies: readonly number[], drawn?: Pick<DrawnCopies, 'of'>, mostTriangles = MOST_TRIANGLES_PER_PASS): readonly (readonly number[])[] {
