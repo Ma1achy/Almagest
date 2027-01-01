@@ -1,7 +1,7 @@
 import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { StarHome } from '../../../engine/render/star-life/level';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';
-import { CloudSlots } from '../../../engine/render/volume/clouds/store';
+import { CloudTrees } from '../../../engine/render/volume/clouds/store';
 import type { Result } from '../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../engine/render/level/system';
@@ -30,7 +30,7 @@ interface DatedBody extends Cell {
 
 export function cloudWorld(host: WorldHost): OpenWorld {
   const drawn = new Map<string, object>();
-  const slots = new CloudSlots();
+  const slots = new CloudTrees();
   const faults = new Set<string>(), waiting = new Set<string>();
   const tell = (message: string) => { faults.add(message); };
   let changed = false;

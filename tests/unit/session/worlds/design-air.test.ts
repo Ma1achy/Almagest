@@ -3,6 +3,7 @@ import { sub, unit } from '../../../../src/core/math/vec';
 import { failed, succeeded } from '../../../../src/core/result';
 import { overDesign } from '../../../../src/makers/shared/light/sources/design';
 import { designNamed } from '../../../../src/session/worlds/design';
+import { builtDesignNames } from '../../../../src/session/worlds/design/built';
 import { designAir } from '../../../../src/session/worlds/design/air';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { steps } from '../../../../src/universe/time/clock';
@@ -35,4 +36,18 @@ it('gives the giant behind Europa an air, and the airless moon none', async () =
   expect(column.radiusM).toBe(giant.radiusM);
   expect(column.topM).toBeGreaterThan(1e5);
   expect(await airOf('kind-w-europa-ridges', 'world')).toMatchObject({ ok: false, error: { kind: 'nothing-there', what: 'a world for air' } });
+}, 60_000);
+
+it('puts an air round every design whose steam or smoke is marched with it', () => {
+  const smoking = builtDesignNames.map(name => ({ name, design: designNamed(name)! })).filter(({ design }) => design.scene.spheres.some(({ smoke }) => smoke));
+  expect(smoking.map(({ name }) => name)).toContain('made-launch-dawn');
+  for (const { name, design } of smoking) for (const sphere of design.scene.spheres.filter(({ smoke }) => smoke)) expect(sphere.air, name).toBeDefined();
+}, 120_000);
+
+it('gives the launch at dawn blue sky over its pad', async () => {
+  const design = designNamed('made-launch-dawn')!, world = design.scene.spheres.find(({ id }) => id === design.body)!;
+  const column = valueOf(valueOf(await airOf('made-launch-dawn', design.body)).at({ direction: unit(sub(design.scene.look!.eye, world.position)), cellM: 250 })), { surface: { skyWm2Um }, lamps } = valueOf(column.open());
+  expect(column.pressurePa).toBe(world.air!.pressurePa);
+  expect(lamps[0]!.eastNorthUp[2]).toBeGreaterThan(0);
+  expect(Math.min(...skyWm2Um)).toBeGreaterThan(0);
 }, 60_000);

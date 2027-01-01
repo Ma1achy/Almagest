@@ -3,6 +3,7 @@ import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw
 import srgbWgsl from '../../../../../../src/engine/render/shaders/srgb.wgsl?raw';
 import hist from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import { spread } from './counted';
+import numbers from '../../../../../../src/core/math/numbers.wgsl?raw';
 import reading from '../../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
 import constants from '../../../../../../src/generated/shaders/constants.gen.wgsl?raw';
 import { installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
@@ -79,6 +80,7 @@ ${part(bins, 'fn metering_weight', 'fn publish_bins').replace(/atomicAdd\(&sh_bi
   }
 }`;
 export const adaptRun = `${meter}
+${numbers}
 @group(0) @binding(1) var<storage, read> sh_counts: array<u32>;
 @group(0) @binding(2) var<storage, read_write> auto_exp_state: array<f32>;
 ${part(hist, 'var<private> aim:', 'fn optical_pixel')}

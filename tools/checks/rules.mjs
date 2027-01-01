@@ -26,6 +26,7 @@ import { treeOf } from './parsed.mjs';
 import { ASKED_NAME_SAYS, askedNames } from './code/asked-names.mjs';
 import { CAST_TAKE_SAYS, castTakes } from './code/cast-takes.mjs';
 import { HOARD_SAYS, hoardPlaces } from './code/hoards.mjs';
+import { BARE_CALL_SAYS, bareCallPlaces } from './code/bare-calls.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
 import { WORLD_RECIPE_SAYS, worldRecipePlaces } from './architecture/world-recipe.mjs';
@@ -70,7 +71,7 @@ const part = (file, n = 1) => file.split('/')[n];
 
 /** What each rule says to whoever breaks it. */
 export const SAYS = {
-  ...STRUCTURE_SAYS,
+  ...STRUCTURE_SAYS, ...BARE_CALL_SAYS,
   'rust-mod-name': 'A Rust module uses the name of its file. Use the filename in mod and in every reference to it.',
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
@@ -271,7 +272,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(hoardPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), bareCallPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */

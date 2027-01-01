@@ -9,7 +9,7 @@ import { VT_BUDGET } from '../../../../src/engine/render/volume/scene/index';
 import { VtTree } from '../../../../src/engine/render/volume/tree';
 import { VtResidency } from '../../../../src/engine/render/volume/tree/residency';
 import { VtSlots } from '../../../../src/engine/render/volume/tree/slots';
-import { CloudSlots } from '../../../../src/engine/render/volume/clouds/store';
+import { CloudTrees } from '../../../../src/engine/render/volume/clouds/store';
 import { cloudLevels } from '../../../../src/kinds/land/weather/columns/levels';
 import { placeParts } from '../../../../src/universe/address/place-key';
 import { there } from '../../../../src/makers/land/planet-sites/site-place';
@@ -73,7 +73,7 @@ it('divides the air of a design in the tree of the galaxy it stands in, down to 
   const place = placeParts(design.address);
   if (!place.ok) throw new Error('address');
   const tree = new VtTree(), galaxy = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
-  const slots = new CloudSlots(), said: string[] = [], drawn = new Map<string, object>(), own = childFrame(scene.frame, { id: 'steam ground', kind: 'body', unitPc: PC_PER_KM / 1000 });
+  const slots = new CloudTrees(), said: string[] = [], drawn = new Map<string, object>(), own = childFrame(scene.frame, { id: 'steam ground', kind: 'body', unitPc: PC_PER_KM / 1000 });
   const levels = cloudLevels(drawn, text => said.push(text), slots, false, undefined, visibleBands), eyeM = there({ R: radiusM, from: [0, 0] }, 0, -62, 122);
   const eye = { at: { frame: own, offset: eyeM }, time: steps(0) } as never, out = new FlatScene();
   let seen = 0;
@@ -115,7 +115,7 @@ it('divides the air of a design in the tree of the galaxy it stands in, down to 
 }, 60000);
 
 it('gives a body the tree of its galaxy when the body is asked first', () => {
-  const slots = new CloudSlots(), tree = new VtTree(), store = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
+  const slots = new CloudTrees(), tree = new VtTree(), store = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
   const galaxy = childFrame(universeFrame(), { id: '10/1/2/3/0', kind: 'galaxy', unitPc: 1000 }), system = childFrame(galaxy, { id: 'a system', kind: 'system', unitPc: 1 });
   expect(slots.over(system)).toBeUndefined();
   expect(slots.join(galaxy.id, store)).toBe(true);

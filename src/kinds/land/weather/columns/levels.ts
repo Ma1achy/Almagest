@@ -5,10 +5,10 @@ import { convert, PC_PER_KPC, universeFrame, type Frame } from '../../../../core
 import { flatBox, groundColour } from '../../../../engine/render/debug-picture/cells';
 import type { Cell, Eye, WorldLevel } from '../../../../engine/render/level/world';
 import type { Clouds } from '../../../../engine/render/volume/clouds/gives';
-import { broken, succeeded } from '../../../../core/result';
+import { broken } from '../../../../core/result';
 import type { bricksAhead } from './ahead';
 import { fillVolume, type Fill } from './fill';
-import type { CloudSlots, VolumeStore } from '../../../../engine/render/volume/clouds/store';
+import type { CloudTrees, VolumeStore } from '../../../../engine/render/volume/clouds/store';
 import type { VolumeSpace } from '../../../../engine/render/volume/march/layout';
 import type { VtTree } from '../../../../engine/render/volume/tree';
 import { placeKey, type PlaceParts } from '../../../../universe/address/place-key';
@@ -34,7 +34,7 @@ export interface Volume extends Atmosphere {
   tree: VtTree;
 }
 
-export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudSlots, outlines = false, ahead?: ReturnType<typeof bricksAhead>, bands?: Bands): WorldLevel<Volume, Atmosphere | Volume> {
+export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudTrees, outlines = false, ahead?: ReturnType<typeof bricksAhead>, bands?: Bands): WorldLevel<Volume, Atmosphere | Volume> {
   function drawnBox({ own, leastM, mostM, centreM, radiusM, giant, edgeM }: Volume, eye: Eye): Fill {
     const eyeM = convert(eye.at, own).offset, awayM = len(sub(centreM, eyeM)), widePx = Math.sqrt(3) * edgeM * eye.focalPx / Math.max(awayM, edgeM);
     // source: OURS, a box stays the same for an eye that moves less than an eighth of its way to it, and is made at a power of two of cells
@@ -104,7 +104,7 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       return outlines || !ahead || finerStand(item, eye) ? ['cloud-volumes/cells'] : [];
     },
     flat(item, eye, out, radiusPx, errorPx) {
-      const { own, node, rootLevel, address, leastM, mostM, edgeM, clouds, tree, store, centreM, radiusM, giant } = item;
+      const { own, node, rootLevel, address, leastM, mostM, edgeM, clouds, tree, centreM, radiusM, giant } = item;
       const level = tree.level(node);
       const read = (side: number, eyeM?: Vector3) => {
         const box = { leastM, mostM, centreM, radiusM, giant, edgeM, side, eyeM, ...eyeM && { bands } };
@@ -125,28 +125,16 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
         drawn.set(address, { level, leastM, mostM, edgeM, waterKgM3, iceShare, fillMs });
         return;
       }
-      let fillMs: number | undefined;
-      const packed = slots.pack(store, node, slot => {
-        const side = slot === undefined ? 1 : Math.max(1, Math.min(VT_INTERIOR, Math.ceil(2 * radiusPx)));
-        const made = read(side, convert(eye.at, own).offset);
-        if (!made) return succeeded(undefined);
-        fillMs = made.fillMs;
-        const { result } = made;
-        if (!result.ok) return result;
-        const filled = result.value;
-        if (!filled) return succeeded(undefined);
-        if (!('maxExtinctionPerM' in filled)) return broken('A lit cloud volume needs its extinction bound');
-        const active = filled.maxExtinctionPerM > 0 || filled.maxEmissionPerM > 0;
-        return succeeded({ ...filled, slot: active ? slot : undefined });
-      });
-      if (!packed.ok) return tell(JSON.stringify(packed.error));
-      const volume = packed.value;
+      const made = read(Math.max(1, Math.min(VT_INTERIOR, Math.ceil(2 * radiusPx))), convert(eye.at, own).offset);
+      if (!made) return;
+      const { result, fillMs } = made;
+      if (!result.ok) return tell(JSON.stringify(result.error));
+      const volume = result.value;
       if (!volume) return;
-      const { slot } = volume;
+      if (!('maxExtinctionPerM' in volume)) return broken('A lit cloud volume needs its extinction bound');
       const active = volume.maxExtinctionPerM > 0 || volume.maxEmissionPerM > 0;
-      if (slot === undefined && active) tell('Cloud volume store full. Keeping coarse bounds until slots are free.');
       drawn.set(address, {
-        level, leastM, mostM, edgeM, slot,
+        level, leastM, mostM, edgeM,
         lamps: volume.lamps.length,
         puffs: volume.extras?.[2] ? volume.extras[2].length / 8 : 0,
         fillMs,

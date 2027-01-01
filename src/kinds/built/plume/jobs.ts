@@ -10,7 +10,7 @@ export const AHEAD_S = 4;
 const SEEN_S = TRAIL_LASTS_S + 2;
 interface TrailAsk { readonly craft: string; readonly timeS: number }
 // source: MEASURED with node on an M3 under load (1 January 2027): 225 to 630 ms of a processor for the whole climb the first time, then 1 to 5
-const plan = { id: 'plume', jobs: { trail: { estimateMs: 250 } } } satisfies Plan;
+const plan = { id: 'plume', jobs: { trail: { estimateMs: 250, keep: 'plume-trail-1' } } } satisfies Plan;
 async function trail({ craft, timeS }: TrailAsk): Promise<Float64Array> {
   await madeSoon();
   return birthsOf(craft, timeS, timeS - SEEN_S, timeS + AHEAD_S);

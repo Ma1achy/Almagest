@@ -26,7 +26,9 @@ const code = matterCode() + groundPhaseWgsl + `
     let p = select(vec3f(q, 0.0), vec3f(q.x, 0.0, q.y), wall);
     let base = mat_at(row, p, n, fp, Cause(0.0, 0.5, n.z, g.y));
     let skin = matter_skin(surfaceMaterial(recipe, p, n, fp, base));
-    let light = matter_sky(skin, vec3f(3.14159265), n) + matter_sky_behind(skin, vec3f(3.14159265), n);
+    // source: da19a2ffa, what passes through a grain of a bed comes back from the bed behind it and is already in what the grain sends; no light comes from behind a bed
+    let behind = f32(recipe.family != LOOSE_BED);
+    let light = matter_sky(skin, vec3f(3.14159265), n) + behind * matter_sky_behind(skin, vec3f(3.14159265), n);
     sum += vec4f(light, skin.open);
   }
   means[id.x] = sum / 1024.0;

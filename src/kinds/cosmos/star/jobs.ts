@@ -16,16 +16,16 @@ const MAT_CUT_SAMPLES = 4000;
 export const matCutOf = ({ star, form, coverMean, soft }: MatCutAsk) => ({ cut: cutFor(matSample(star, form, 0, MAT_CUT_SAMPLES, MAT_CUT_SAMPLES), coverMean, soft) });
 
 // source: ESTIMATE, the queue measures each of these after its first run
-const curves: Job<CurveAsk, Curves> = { estimateMs: 600, run: curvesOf };
-const threads: Job<ThreadAsk, ThreadsMade> = { estimateMs: 900, sliceMs: () => 8, run: makeThreads, steps: threadSteps };
-const web: Job<PulsarWebThreadAsk, PulsarWebThreadsMade> = { estimateMs: 2000, sliceMs: () => 8, run: makePulsarWebThreads, steps: pulsarWebSteps };
-const rope: Job<RopeAsk, { readonly points: Float32Array<ArrayBuffer> }> = { estimateMs: 900, sliceMs: () => 8, run: ({ eruption, eye }) => ({ points: ropeThreads(eruption, eye) }),
+const curves: Job<CurveAsk, Curves> = { estimateMs: 600, keep: 'star-curves-1', run: curvesOf };
+const threads: Job<ThreadAsk, ThreadsMade> = { estimateMs: 900, keep: 'star-threads-1', sliceMs: () => 8, run: makeThreads, steps: threadSteps };
+const web: Job<PulsarWebThreadAsk, PulsarWebThreadsMade> = { estimateMs: 2000, keep: 'star-web-1', sliceMs: () => 8, run: makePulsarWebThreads, steps: pulsarWebSteps };
+const rope: Job<RopeAsk, { readonly points: Float32Array<ArrayBuffer> }> = { estimateMs: 900, keep: 'star-rope-1', sliceMs: () => 8, run: ({ eruption, eye }) => ({ points: ropeThreads(eruption, eye) }),
   *steps({ eruption, eye }) { return { points: yield* ropeSteps(eruption, eye) }; } };
-const matCut: Job<MatCutAsk, { readonly cut: number }> = { estimateMs: 300, run: matCutOf };
-const arc: Job<ArcAsk, ArcMade> = { estimateMs: 2000, run: makeArc };
+const matCut: Job<MatCutAsk, { readonly cut: number }> = { estimateMs: 300, keep: 'star-mat-cut-1', run: matCutOf };
+const arc: Job<ArcAsk, ArcMade> = { estimateMs: 2000, keep: 'star-arc-1', run: makeArc };
 
 export const stellarJobs = { id: 'stellar', jobs: {
-  surface: starLight.jobs.surface, follow: lineJobs.jobs.follow, points: shellJobs.jobs.points, heat: crustJobs.jobs.heat,
+  surface: starLight.jobs.surface, follow: { ...lineJobs.jobs.follow, keep: 'star-follow-1' }, points: { ...shellJobs.jobs.points, keep: 'star-points-1' }, heat: crustJobs.jobs.heat,
   'feeding-star': feedingJobs.jobs.star, 'feeding-flow': feedingJobs.jobs.flow,
   curves, threads, rope, web, 'mat-cut': matCut, arc,
 } } satisfies JobSource;

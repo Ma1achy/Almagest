@@ -120,7 +120,6 @@ export interface CloudVolumeSceneOptions {
   readonly seaSurface?: boolean;
   readonly sunDisc?: boolean;
   readonly sphereGround?: boolean;
-  readonly slot?: number;
 }
 
 export interface CloudSkyBoundInput extends CloudVolumeSceneOptions {
@@ -542,7 +541,6 @@ export function packSkyVolumeBound(input: CloudSkyBoundInput): VolumeBoundRecord
     airData: input.airData,
     flags,
     maxSteps: input.maxSteps ?? 4000,
-    slot: input.slot,
     extras: [packed.config, packed.pages, packed.billows, packed.voxWords, packed.fields],
     offsets: packed.offsets,
   };
