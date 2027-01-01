@@ -1,6 +1,7 @@
 // #import ./bins.wgsl
 // #import ../../volume/light/packed.wgsl
 // #import ./light-reading.wgsl
+// #import ../../../../core/math/numbers.wgsl
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> u_ae: AutoExposureUniform;
@@ -142,11 +143,11 @@ fn display_levels() {
 }
 
 // source: picture/expose.wgsl meterSolve, what stands at middle grey where no look is asked for
-const MIDDLE = .5;
+const HALF_LIT = .5;
 const TOP = .995;
 fn middle_light(total: f32) -> f32 {
   let dark = f32(sh_counts[64u]);
-  let of_lit = vec2f(dark)+vec2f(MIDDLE,TOP)*(total-dark);
+  let of_lit = vec2f(dark)+vec2f(HALF_LIT,TOP)*(total-dark);
   return exp2(max(level_percentile(of_lit.x/total,total),level_percentile(of_lit.y/total,total)-u_ae.cfg1.y));
 }
 
@@ -182,6 +183,8 @@ const SHINES_SPAN = .6;
 // source: OURS, what is brighter than a white thing counts as no brighter than 1.2 of it while it is small
 const WHITE_THING = .25;
 const WHITE_SPAN = .15;
+// source: the natural logarithm of two
+const LN_TWO = .6931472;
 fn white_there() -> f32 { return select(.5*(LAMP_FROM+LAMP_WHOLE)-log2(CD_PER_NMGY),log2(max(u_ae.turned.x,1e-30)),u_ae.turned.x > 0.); }
 fn shining(light: f32) -> f32 {
   let over = clamp((light-white_there()-SHINES)/SHINES_SPAN,-1.,1.);
@@ -189,7 +192,7 @@ fn shining(light: f32) -> f32 {
 }
 fn as_surface(light: f32) -> f32 {
   let over = clamp((light-white_there()-WHITE_THING)/WHITE_SPAN,-30.,60.);
-  return light-WHITE_SPAN*log2(1.+exp2(over));
+  return light-WHITE_SPAN*softplus(over*LN_TWO)/LN_TWO;
 }
 // source: Bonato & Gilchrist (1999), Percept. Psychophys. 61, 786, the light at which a patch seems to shine rises with its size. ESTIMATE, half of what is lit in the view leads the exposure whole, and a flame, a lamp or the sun hardly at all
 const LEADS = .5;
@@ -201,7 +204,7 @@ fn shining_cells(base: u32) -> vec2f {
     let c = f32(sh_counts[base+i]);
     if (!(c > 0.)) { continue; }
     for (var k=0u; k<READINGS; k++) {
-      let light = light_at(base,i,k);
+      let light = stops_at(base,i,k);
       lit += c*smoothstep(-1.,0.,clamp(light-least,-1.,0.))/f32(READINGS);
       shines += c*shining(light)/f32(READINGS);
     }
@@ -266,7 +269,7 @@ fn careful_of(base: u32, top: f32, all: f32, surfaces: bool) -> vec2f {
     let c = f32(sh_counts[base+i])/f32(READINGS);
     if (!(c > 0.)) { continue; }
     for (var k=0u; k<READINGS; k++) {
-      let light = light_at(base,i,k);
+      let light = stops_at(base,i,k);
       let l = select(light,as_surface(light),surfaces);
       let part = of_body(l,top)*c;
       logs += part*l;
@@ -291,7 +294,7 @@ fn careful_of(base: u32, top: f32, all: f32, surfaces: bool) -> vec2f {
     let c = f32(sh_counts[base+i])/f32(READINGS);
     if (!(c > 0.)) { continue; }
     for (var k=0u; k<READINGS; k++) {
-      let l = light_at(base,i,k);
+      let l = stops_at(base,i,k);
       if (l <= top-DIM_STOPS) { continue; }
       let part = (1.-of_body(l,top))*c;
       dim += part*l;
@@ -305,7 +308,7 @@ fn careful_of(base: u32, top: f32, all: f32, surfaces: bool) -> vec2f {
 
 // source: OURS, what a bin holds is read at eight places of its spread, so that no law of the light depends on which lights fell into one bin
 const READINGS = 8u;
-fn light_at(base: u32, i: u32, k: u32) -> f32 {
+fn stops_at(base: u32, i: u32, k: u32) -> f32 {
   let rank = (f32(k)+.5)/f32(READINGS);
   let count = f32(sh_counts[base+i]);
   if (base == 64u) { return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+place_in(LEVEL_SUMS+i,LEVEL_SQUARES+i,count,rank))*level_width(); }

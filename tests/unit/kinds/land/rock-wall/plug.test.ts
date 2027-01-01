@@ -12,7 +12,8 @@ function makeTake(missingFace?: string): Take {
       return wrap({
         radiusM: 6_371_000,
         at: () => succeeded({
-          heightM: 42,
+          reliefM: 42,
+          figureRiseM: 0,
           normal: [0.7, 0.1, 0.707] as [number, number, number],
           rockId: 'basalt',
           looseM: 0.3,

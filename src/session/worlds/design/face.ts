@@ -33,7 +33,8 @@ export function designedFace(face: FaceName, base: Face<unknown>, take: Take): F
         return (await import('../../deep-field/faces')).bodyEnvironment(design.system, body!, asked.moment);
       }
       if (face === 'waters') return (await import('./waters')).designWaters(asked, design, body);
-      return failed({ kind: 'part-not-in-yet', what: 'dated formation and orbital records for ' + design.name });
+      // source: OURS, a design is made for one day and tells no age; that is nothing owed, so whoever asks goes on without
+      return failed({ kind: 'nothing-there', address: asked.address, what: 'age told of ' + design.name });
     },
   };
 }

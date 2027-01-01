@@ -1,10 +1,10 @@
+import { isSmallBody } from '../../universe/systems/record';
 import { eastNorth } from '../../core/physics/frames/stand';
 import { add, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
 import type { WorldState } from '../../makers/cosmos/interiors/past/record';
-import { isSmallBody } from '../../makers/cosmos/small-bodies/population';
 import { crustOf, plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
 import type { Crust, CrustPlace, PlateEdge } from '../../makers/land/planet-sites/living/gives';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';

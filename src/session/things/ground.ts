@@ -756,11 +756,12 @@ export class FlatGround {
       asked.drop?.();
     }
   }
-  rest() {
+  letGo() { this.places.clear(); }
+  rest(stays = false) {
     for (const [slot, fine] of this.blending) this.mesh(slot, fine);
     this.blending.clear();
     this.shares.fill(1);
-    this.places.clear();
+    if (!stays) this.letGo();
     this.waits.clear();
     this.before = undefined;
     for (const { drop } of this.pending.values()) drop?.();

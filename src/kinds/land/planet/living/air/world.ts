@@ -70,10 +70,15 @@ export function airWorld(host: WorldHost): OpenWorld {
       });
       watched = true;
       if (!hasWorkers()) return makeAir(request, host.take);
+      const store = await host.take('changes');
+      if (!store.ok) return store;
+      const made = await store.value.of({ address, moment: 0n });
+      if (!made.ok) return made;
+      const named = { ...request, changes: made.value.state };
       const ask = <T>(job: keyof typeof airJobs.jobs, data: object) => work().request<Answer<T>>(airJobs, job, data, 'screen', abort.signal, () => radiusPx);
-      const optics = await ask<AirOptics | undefined>('optics', request);
+      const optics = await ask<AirOptics | undefined>('optics', named);
       if (!optics.ok) return optics;
-      if (!optics.value) return ask<SolvedAir | undefined>('solve', request);
+      if (!optics.value) return ask<SolvedAir | undefined>('solve', named);
       const { solves, drop, rain } = optics.value;
       const [dropLight, rainLight, ...solved] = await Promise.all([ask<Float32Array>('phase', drop), rain && ask<Float32Array>('phase', rain),
         ...solves.map(({ ask: { profile, radiusRad } }) => ask<Float32Array>('keep', { profile, radiusRad }))]);
@@ -84,7 +89,7 @@ export function airWorld(host: WorldHost): OpenWorld {
         if (!one.ok) return one;
         words.push({ words: one.value, share: solves[i]!.share });
       }
-      return ask<SolvedAir | undefined>('solve', { ...request, kept: { solved: words, drop: dropLight.value, ...rainLight && { rain: rainLight.value } } satisfies AirKept });
+      return ask<SolvedAir | undefined>('solve', { ...named, kept: { solved: words, drop: dropLight.value, ...rainLight && { rain: rainLight.value } } satisfies AirKept });
     }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'air', why: address + ' ' + String(why) }));
     const solved = made.ok ? made.value : made;
     return solved.ok ? succeeded({ solved: solved.value, up: request.spot.direction }) : solved;

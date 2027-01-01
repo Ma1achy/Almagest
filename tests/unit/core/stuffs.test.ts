@@ -1,3 +1,4 @@
+import { GROWN_SINCE } from './grown-since';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { broken } from '../../../src/core/result';
@@ -15,8 +16,6 @@ import { STONES } from '../../../src/makers/land/terrain/history/stone';
 
 const stuff = (id: string): Stuff => { const s = stuffById(id); if (!s.ok) throw new Error(s.error.id); return s.value; };
 const LIGHT_ROWS_BEFORE = 2341;
-// source: 9775ead23, the six tall grasses of the meadows have paints of their own in the middle of the table
-const GROWN_SINCE = /oat-grass|cocksfoot|yorkshire-fog|meadow-foxtail|red-fescue/;
 
 describe('the one table of stuffs', () => {
   // source: the list as it stood at ed266daa0; 598977234 and 0b336ac74 then set edges between the colours that are given as three numbers

@@ -7,6 +7,7 @@ import { ChangeIndex, cloneItem, slotOf, tileSlot, type StarKeyed } from './inde
 import { ChangeNotices } from './notice';
 import type { ChangeLog, LogEntry, KeyedChange, Snapshot, Step } from './log';
 import { cloneGroundTile, isZeroTile, type GroundTileDiff } from '../place/ground-tile';
+import { mix } from '../../core/random/mix';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { WORLD } from '../place/description/text';
 import type { GalaxyAt } from '../../universe/address/index';
@@ -70,6 +71,14 @@ export class UniverseChanges {
   setRecipe(recipe: Settings): void { setCommon(this.recipeSettings, commonIn(recipe)); }
   get universe(): string { return universeKey(this.seed, this.recipeSettings); }
   get version(): number { return this.revision; }
+  private named?: { readonly version: number; readonly state: string };
+  get state(): string {
+    if (this.named?.version === this.revision) return this.named.state;
+    const text = JSON.stringify([this.own, this.over].map(index => [...index.all].sort(([a], [b]) => a < b ? -1 : 1)));
+    const letters = Array.from(text, letter => letter.codePointAt(0)!), state = this.own.size + this.over.size ? [1, 2].map(from => letters.reduce((h, letter) => mix(h, letter), from)).join('/') : 'as made';
+    this.named = { version: this.revision, state };
+    return state;
+  }
   get canUndo(): boolean { return this.undoSteps.length > 0; }
   get canRedo(): boolean { return this.redoSteps.length > 0; }
   get undoId(): string | undefined { return this.undoSteps.at(-1)?.id; }

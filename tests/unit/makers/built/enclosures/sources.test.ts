@@ -36,7 +36,7 @@ it('opens seeded works without a supplied habitat plan and reads commissioning c
         : failed({ kind: 'nothing-there', address: asked.address, what: 'people' });
     } },
   }), universe);
-  const changes: Faces['changes'] = { async of() { return succeeded({ records: [], version: 0, value: () => undefined, tile: () => undefined }); } };
+  const changes: Faces['changes'] = { async of() { return succeeded({ records: [], state: 'as made', version: 0, value: () => undefined, tile: () => undefined }); } };
   const when: bigint[] = [];
   const climate: Faces['climate'] = { async of(asked) {
     expect(asked.address).toBe(parent);
@@ -102,7 +102,7 @@ it('opens seeded works without a supplied habitat plan and reads commissioning c
   if (!sheet.ok) throw Error(JSON.stringify(sheet.error));
   const rows = (sheet.value as { rows: { people?: number; name: string; powerW: number; spanM: number; gravityMS2: number }[] }).rows;
   expect(rows.filter(row => row.people)).toHaveLength(20);
-  const without = await plug.gives.enclosures.open(takeFrom({ works, changes, climate }));
+  const without = await plug.gives.enclosures.open(takeFrom({ works, changes, climate, crust }));
   expect(await without.of({ address: cloud.address, moment })).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'weather' } });
 });
 

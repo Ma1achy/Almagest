@@ -84,7 +84,7 @@ it('reads designed ground height from the same made surface and identifies missi
   const direction = unit(sub(design.scene.look!.eye, world.position));
   expect(ground.reliefAt!({ direction, cellM: 1 })).toMatchObject({ ok: true, value: expect.any(Number) });
   expect(ground.at({ direction, cellM: 1 })).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
-  await expect(designedFace('ages', absent, take).of(asked)).resolves.toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
+  await expect(designedFace('ages', absent, take).of(asked)).resolves.toMatchObject({ ok: false, error: { kind: 'nothing-there', what: 'age told of ' + design.name } });
 });
 
 it('opens a visited design under the galaxy level, and makes none of the others for it', async () => {

@@ -1,3 +1,4 @@
+import { heard } from '../../../../core/workers/spawn';
 import { attempt, attemptAsync, failed, succeeded, type Result } from '../../../../core/result';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { AnswerFault } from '../../../../universe/address/faces';
@@ -99,7 +100,7 @@ export class GroundReadings {
     const { sent } = this;
     if (!sent || this.mapping) return;
     this.mapping = true;
-    void attemptAsync(async () => {
+    heard(attemptAsync(async () => {
       await sent.to.mapAsync(GPUMapMode.READ);
       return { readings: new Uint32Array(sent.to.getMappedRange(0, sent.bytes)).slice(), shades: new Uint32Array(sent.to.getMappedRange(sent.bytes)).slice(), widthPx: sent.widthPx, heightPx: sent.heightPx, stand: sent.stand };
     }, chipFault).then(read => {
@@ -107,7 +108,7 @@ export class GroundReadings {
       this.mapping = false;
       sent.all.forEach(buffer => { buffer.destroy(); });
       this.tell(read.ok ? read : trouble(read.error));
-    });
+    }), 'Reading the ground under the picture');
   }
 
   setAside() {

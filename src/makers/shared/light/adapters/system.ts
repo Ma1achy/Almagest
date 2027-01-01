@@ -1,8 +1,7 @@
-import { isSmallBody } from '../../../cosmos/small-bodies/population';
 import { magnitude, sub } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault } from '../../../../universe/address/faces';
-import { gravity, ownSeed, stars, type Body, type StarSystem } from '../../../../universe/systems/record';
+import { isSmallBody, gravity, ownSeed, stars, type Body, type StarSystem } from '../../../../universe/systems/record';
 import type { Gases } from '../../../../universe/systems/air/sea';
 import type { GroundMean } from '../../../land/planet-sites/living/gives';
 import type { Hole } from '../../../cosmos/discs/gives';

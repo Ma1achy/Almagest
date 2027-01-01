@@ -11,7 +11,7 @@ const run = async words => {
   return answer.data;
 };
 
-const own = new Set(['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'look', 'film', 'see', 'hand', 'faults', 'stamp', 'copy', 'beside', 'join-check']);
+const own = new Set(['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'look', 'film', 'see', 'hand', 'faults', 'stamp', 'copy', 'beside', 'join-check', 'first-bad', 'replay']);
 const last = ['near', 'walk', 'goto'];
 const examples = Object.entries(onBare)
   .filter(([name]) => !own.has(name) && verbs.find(v => v.name === name).on.includes('twin'))

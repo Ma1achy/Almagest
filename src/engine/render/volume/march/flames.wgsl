@@ -23,9 +23,9 @@ fn flameLight(region: CloudRegion, x: vec3f, d: vec3f, foot: f32, jitter: f32, a
     // source: OURS, one call for the way to the flame and the way out behind, so that a chip lays the walk out once
     var depths = vec2f(0.0);
     for (var side = 0u; side < 2u; side++) {
-      let out = side == 1u;
-      cloudWithin = select(max(far - start.w, 0.0), 1e9, out);
-      depths[side] = giverWalk(region.cfg, CloudWalk(x, select(toward, -toward, out), foot, looks, 0.15 * far, jitter, 4u, WALK_ALONG));
+      let onward = side == 1u;
+      cloudWithin = select(max(far - start.w, 0.0), 1e9, onward);
+      depths[side] = giverWalk(region.cfg, CloudWalk(x, select(toward, -toward, onward), foot, looks, 0.15 * far, jitter, 4u, WALK_ALONG));
     }
     let before = depths.x;
     let face = depths.y * CLOUD_FIT_Q2 + 2.0 / 3.0;

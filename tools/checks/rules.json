@@ -34,7 +34,6 @@
  {"rule":"asked-name","key":"star/levels.ts: asks for 'materialize' in parent"},
  {"rule":"asked-name","key":"things/census-world.ts: asks for 'frame' in cell"},
  {"rule":"asked-name","key":"things/census-world.ts: asks for 'ground' in cell"},
- {"rule":"asked-name","key":"things/ground.ts: asks for 'warmth' in this.terms.preview"},
  {"rule":"asked-name","key":"universe/making.dev.ts: asks for 'water' in s"},
  {"rule":"asked-name","key":"ways/level.ts: asks for 'entry' in parent"},
  {"rule":"asked-name","key":"worlds/branches.ts: asks for 'galaxy' in parent"},

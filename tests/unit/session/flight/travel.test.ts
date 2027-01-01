@@ -79,7 +79,8 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   trip.stars.open({ ...star, star: true, mass: 1 });
   await trip.stars.ready;
   trip.go(valueOf(findPlace('ground')).where.body!);
-  expect(trip.land).toBeDefined();
+  // source: session/star-systems/lands.ts, a body stands without its land until the dated land that it asked for is made
+  await vi.waitFor(() => { expect(trip.land).toBeDefined(); }, 60_000);
   const steer = new BareSteer(session as unknown as BareSession);
   const wait = (seconds: number) => { for (let i = 0; i < seconds * 120; i++) steer.step(STILL, 1 / 120); };
   expect(steer.land()).toBe(true);

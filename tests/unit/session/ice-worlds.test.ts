@@ -1,8 +1,8 @@
+import { isSmallBody } from '../../../src/universe/systems/record';
 import { expect, it } from 'vitest';
 import { listOf, world } from '../../../src/makers/land/planet-sites/land/ground/relief';
 import { samplePatch } from '../../../src/kinds/land/planet/land/ground/patch';
 import { holdsSea, wet } from '../../../src/makers/land/planet-sites/wet';
-import { isSmallBody } from '../../../src/makers/cosmos/small-bodies/population';
 import { datedSurface, surfaceOf } from '../../../src/session/deep-field/dated-surface';
 import { makeSystem } from '../../../src/universe/systems/make';
 

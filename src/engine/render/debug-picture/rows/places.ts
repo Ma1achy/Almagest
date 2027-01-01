@@ -17,8 +17,8 @@ export function keptPlaces<T>(items: readonly T[], before: (item: T) => number |
 // source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
 export const ROWS_A_FRAME_BYTES = 3 << 20;
 
-// source: OURS, measured on jumps between made-up worlds of 330 to 2,500 pages: the pages beside a new one change with it, by up to a third of the bytes
-const PAGES_SHARE = .64;
+// source: OURS, measured on jumps between made-up worlds of 330 to 2,500 pages and on an eye that turns about: the pages beside a new one change with it, by up to two fifths of the bytes
+export const PAGES_SHARE = .6;
 
 // source: OURS, 36 ms of an M3 at the same rate, a start for what a quick machine is seen to do
 const MOST_ROWS_BYTES = 12 << 20;

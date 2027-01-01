@@ -62,18 +62,7 @@ jobs:
         with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
       - run: cargo install naga-cli --version 30.0.0 --locked
         if: steps.naga.outputs.cache-hit != 'true'
-      - shell: bash
-        run: |
-          set +e
-          npx vitest run tests/unit tools/ --exclude 'tools/studies/objects/**' --config tools/measure/suite/config.mjs --shard=${{ matrix.part }}/16 --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000 --reporter=default --reporter=json --outputFile.json=result.json 2>&1 | tee out.txt
-          code=${PIPESTATUS[0]}
-          [ "$code" = 0 ] && exit 0
-          sed 's/\x1b\[[0-9;]*m//g' out.txt > plain.txt
-          node -e "
-            const r = JSON.parse(require('fs').readFileSync('result.json', 'utf8')), t = require('fs').readFileSync('plain.txt', 'utf8');
-            const caught = +(/Vitest caught (\\d+) unhandled error/.exec(t) ?? [0, 0])[1], lost = (t.match(/Timeout calling .onTaskUpdate/g) ?? []).length;
-            const good = r.numTotalTests > 0 && r.numFailedTests === 0 && r.numFailedTestSuites === 0 && r.testResults.every(f => f.status === 'passed') && caught > 0 && caught === lost;
-            console.log(good ? 'Every test passed; the runner only lost touch with a busy worker, ' + lost + ' times.' : 'Red stands.'); process.exit(good ? 0 : 1);"
+      - run: node tools/measure/suite/deaths/run.mjs tests/unit tools/ --exclude 'tools/studies/objects/**' --config tools/measure/suite/config.mjs --shard=${{ matrix.part }}/16 --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000
         env: { NODE_OPTIONS: '--max-old-space-size=6000', MADE_ALL: '1', BUILT: 'all', STREETS: 'all', PEOPLES: 'all', OLD_CAMERAS: '1', ALIEN_SITES_ALL: '1' }
       - uses: actions/upload-artifact@v4
         with:

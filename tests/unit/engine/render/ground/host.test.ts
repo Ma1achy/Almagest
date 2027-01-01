@@ -245,7 +245,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
     let fired = 0;
     let notify: ((moved: readonly string[]) => void) | undefined;
     const changesFace = {
-      of: async () => succeeded({ version: 1, records: [], value: () => undefined, tile: () => undefined }),
+      of: async () => succeeded({ state: 'as made', version: 1, records: [], value: () => undefined, tile: () => undefined }),
       moved: (hear: (moved: readonly string[]) => void) => { notify = hear; return () => { notify = undefined; }; },
     };
     const sub = await watchGroundChanges(mockFaces({ changes: changesFace }), asked.address, () => { fired++; });
