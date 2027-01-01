@@ -25,13 +25,13 @@ export class Comings<T> {
 
   *standing(): Generator<T> { for (const { item, share } of this.known.values()) if (share > 0) yield item; }
 
-  step(here: Iterable<readonly [key: string, item: T]>, isWhole: (item: T) => boolean, passes: boolean, nowS: Seconds): void {
+  step(here: Iterable<readonly [key: string, item: T]>, isWhole: (item: T) => boolean, passes: boolean, nowS: Seconds, mayGo: (item: T) => boolean = () => true): void {
     const step = arrivalStep(nowS, this.atS ?? nowS);
     this.atS = nowS;
     this.moving = false;
     for (const [key, item] of here) if (!this.known.has(key)) this.known.set(key, { item, share: isWhole(item) ? 1 : 0, goes: false });
     for (const one of this.known.values()) {
-      one.share = passes ? Math.min(1, Math.max(0, one.share + (one.goes ? -step : step))) : Number(!one.goes);
+      one.share = passes ? Math.min(1, Math.max(0, one.share + (one.goes && mayGo(one.item) ? -step : step))) : Number(!one.goes || !mayGo(one.item));
       this.moving ||= one.goes || one.share < 1;
     }
   }

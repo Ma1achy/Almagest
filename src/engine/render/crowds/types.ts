@@ -99,6 +99,7 @@ export interface CrowdCellSpec {
   readonly replaced: boolean;
   readonly keepPoint?: boolean;
   readonly shows?: readonly [begins: UnitInterval, ends: UnitInterval];
+  readonly gives?: readonly [near: UnitInterval, far: UnitInterval];
   readonly bornS: Seconds;
   readonly growS: Seconds;
   readonly coarseLowerM: Metres;

@@ -13,7 +13,7 @@ export interface ItemFrames {
   in(id: string): { eye: Vec3; axes: Vector3[]; metres: number } | null;
 }
 
-export interface Entry { groundSeed?: number; kind: AnyKind; cell: Cell; item: Item<any, any>;   key: string; reachM: number }
+export interface Entry { groundSeed?: number; kind: AnyKind; cell: Cell; item: Item<any, any>;   key: string; reachM: number; holds?: boolean }
 
 export class ItemIndex {
   private readonly cells = new Map<string, { cell: Cell; kinds: Map<string, Entry[]> }>();
@@ -39,6 +39,13 @@ export class ItemIndex {
     if (!at) return;
     if (kind) at.kinds.delete(kind.id); else at.kinds.clear();
     if (!at.kinds.size) this.cells.delete(key);
+    this.version++;
+  }
+  hold(cells: ReadonlySet<string>): void {
+    for (const [at, { kinds }] of this.cells) for (const [kind, entries] of kinds) {
+      const holds = cells.has(`${kind}|${at}`);
+      for (const entry of entries) entry.holds = holds;
+    }
     this.version++;
   }
   has(cell: Cell, kind: AnyKind): boolean { return !!this.cells.get(cellKey(cell))?.kinds.has(kind.id); }

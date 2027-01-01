@@ -10,6 +10,7 @@ import type { FieldId } from '../fields/index';
 import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
 import { sphereInView } from '../level/choose';
+import { SIDES, type Side } from '../level/gives-way';
 import { jobKey, PERHAPS_PX, type JobSource, type Jobs, type Opened } from '../jobs/queue';
 import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type SettingsOf, type Tally } from './kind';
 import type { Item } from '../../../makers/shared/records/things';
@@ -185,6 +186,33 @@ export class Placer {
   omitted = 0;
   tallies = false;
   get wished(): ReadonlySet<AnyKind> { return new Set(Array.from(this.held.values(), ({ kind }) => kind)); }
+  private waits = new Map<string, readonly Side[]>();
+  get awaiting(): ReadonlyMap<string, readonly Side[]> { return this.waits; }
+  private readonly middles = new WeakMap<Cell, ReturnType<typeof cellMiddle>>();
+  private middleOf({ cell, ask }: Held) {
+    let middle = this.middles.get(cell);
+    if (!middle) this.middles.set(cell, middle = cellMiddle(cell, ask.ground.radiusM));
+    return middle;
+  }
+  private overlaps(a: Held, b: Held): boolean {
+    if (a.cell.frame !== b.cell.frame) return false;
+    const one = this.middleOf(a), other = this.middleOf(b), { radiusM } = a.ask.ground;
+    return Math.hypot(...one.dir.map((x, i) => (x - other.dir[i]!) * radiusM)) < one.reachM + other.reachM;
+  }
+  private await(): boolean {
+    const late = [...this.held.values()].filter(h => !h.there && h.far < 1), out = new Map<string, readonly Side[]>();
+    if (late.length) for (const [name, h] of this.held) {
+      const ways = h.kind.place!.layers[h.cell.layer ?? 0]!.givesWay;
+      if (!ways || !h.there && !h.some) continue;
+      const sides = SIDES.filter(side => ways[side]?.some(({ kind, layers }) => late.some(l => l !== h && l.kind.id === kind && (!layers || layers.includes(l.cell.layer ?? 0)) && this.overlaps(h, l))));
+      if (sides.length) out.set(name, sides);
+    }
+    const before = this.waits;
+    if (out.size === before.size && [...out].every(([name, sides]) => before.get(name)?.join() === sides.join())) return false;
+    this.waits = out;
+    this.index.hold(new Set(out.keys()));
+    return true;
+  }
   get holding() { return this.first && !this.idle; }
   constructor(private readonly index: ItemIndex) {}
 
@@ -278,7 +306,7 @@ export class Placer {
     const open = [...this.held.values()].filter(h => (!h.there || h.stale) && !(h.made && h.far >= 1));
     this.waiting = 0;
     let coming = 0;
-    if (!open.length) { this.first = false; return changed; }
+    if (!open.length) { this.first = false; return this.await() || changed; }
     const queue = jobs(), came = new Map<string, Partial<Placed & { tally: Counted | null }>>(), early = new Map<string, Placed['items']>();
     for (const d of queue.take<Partial<Placed & { tally: Counted | null }>>(source, Infinity)) {
       if (d.part) early.set(d.key, [...early.get(d.key) ?? [], ...d.made.items!]); else came.set(d.key, d.made);
@@ -314,7 +342,7 @@ export class Placer {
     }
     queue.begin(source);
     if (!coming) this.first = false;
-    return changed;
+    return this.await() || changed;
   }
   filled(kind: AnyKind, layer: number, frame: string): Cell[] {
     return [...this.held.values()].filter(h => h.there && h.kind === kind && h.cell.layer === layer && h.cell.frame === frame).map(h => h.cell);

@@ -228,7 +228,7 @@ export class Collector {
     for (let i = 0; i < spaces.length; i++) {
       const s = spaces[i]!;
       if (s.light) {
-        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.nebulae ? this.sheets?.revision : ''}`;
+        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.shown ?? 1}:${s.light.nebulae ? this.sheets?.revision : ''}`;
         for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}:${part.near?.revision ?? 0}:${part.knots ? 1 : 0}`;
       }
       if (s.emitters?.length) {

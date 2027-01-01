@@ -12,8 +12,9 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let meet = max(FAR_WOOD_OWN.x, FAR_WOOD_OWN.y * one.tall);
   let into = smoothstep(0.75 * meet, meet, far);
   let near = FAR_WOOD_OWN.z * one.tall;
-  var share = select(smoothstep(0.75 * near, near, far), into, row.gather == 2u);
-  if (row.gather == 1u) { share *= 1.0 - into; }
+  // source: run/level/gives-way.ts, how far the nearer and the farther wood have come that take over from this one
+  var share = mix(1.0, select(smoothstep(0.75 * near, near, far), into, row.gather == 2u), it.gives.x);
+  if (row.gather == 1u) { share *= mix(1.0, 1.0 - into, it.gives.y); }
   if (row.seen > 0.0) { share *= clamp((row.seen * (0.75 + 0.25 * own) - far) / (0.15 * row.seen), 0.0, 1.0); }
   let none = Vertex(one.at, vec3f(0.0, 0.0, 1.0), vec2f(0.5), 0u, 0.0, 0.5);
   if (share <= 0.0) { return none; }

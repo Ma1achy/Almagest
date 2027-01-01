@@ -1,6 +1,7 @@
 import type { DrawnCopies } from '../crowds/drawn-copies';
 import { INSTANCE_WORDS, type PackedInstances } from '../crowds/types';
-import type { SolidForm, SolidItem } from './scene';
+import type { Side } from '../../run/level/gives-way';
+import type { Awaiting, SolidForm, SolidItem, SolidProgram } from './scene';
 import type { LaidForms } from './store.gpu';
 import type { Comings } from '../../run/level/comings';
 import type { Seconds } from '../../../core/units';
@@ -27,9 +28,20 @@ export function hasForm({ placed }: Pick<SolidItem, 'placed'>, standing: readonl
   return false;
 }
 
-export function stepThings(comings: Comings<SolidItem>, here: readonly SolidItem[], standing: readonly boolean[], passes: boolean, nowS: Seconds): void {
+export type Takes = (item: Pick<SolidItem, 'key'>, side: Side) => boolean;
+// source: run/things/items.ts, the key of a thing is its cell, its kind and its number
+export function takersReady(programs: readonly SolidProgram[], passes: readonly ('coming' | boolean)[], awaiting: Awaiting): Takes {
+  const at = new Map(programs.map(({ id }, n) => [id, n] as const));
+  return ({ key }, side) => {
+    const parts = key.split('|'), kind = parts.at(-2)!, takers = programs[at.get(kind) ?? -1]?.givesWay?.[side];
+    if (!takers?.length) return true;
+    return !awaiting.get(`${kind}|${parts.slice(0, -2).join('|')}`)?.includes(side) && takers.every(taker => { const n = at.get(taker.kind); return n === undefined || passes[n] !== 'coming'; });
+  };
+}
+
+export function stepThings(comings: Comings<SolidItem>, here: readonly SolidItem[], standing: readonly boolean[], passes: boolean, nowS: Seconds, mayGo?: (item: SolidItem) => boolean): void {
   const stand = new Set(Array.from(comings.standing(), item => item.frame));
-  comings.step(here.flatMap(item => hasForm(item, standing) ? [[item.key, item] as const] : []), item => !stand.has(item.frame), passes, nowS);
+  comings.step(here.flatMap(item => hasForm(item, standing) ? [[item.key, item] as const] : []), item => !stand.has(item.frame), passes, nowS, mayGo);
 }
 
 export function drawParts(buckets: LaidForms['buckets'], copies: readonly number[], drawn?: Pick<DrawnCopies, 'of'>, mostTriangles = MOST_TRIANGLES_PER_PASS): readonly (readonly number[])[] {

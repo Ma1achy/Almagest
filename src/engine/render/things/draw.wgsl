@@ -17,7 +17,7 @@ struct PlacedCell {
   posHi: vec3f, radiusM: f32,
   posLo: vec3f, frameIndex: u32,
   parentIndex: u32, cellFlags: u32, firstInstance: u32, instanceCount: u32,
-  bornS: f32, growS: f32, coarseLowerM: f32, minPixelSize: f32,
+  bornS: f32, growS: f32, gives: u32, minPixelSize: f32,
 }
 struct PlacedItem {
   posHi: vec3f, radiusM: f32,
@@ -82,6 +82,7 @@ fn standing(item: PlacedItem) -> Standing {
   it.up = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   it.sun = vec3f(dot(ax, sun), dot(ay, sun), dot(az, sun));
   it.rise_km = (length(item.posHi) * v.metres - body.radiusM) * 1e-3;
+  it.gives = unpack2x16unorm(placedCells[item.cellIndex].gives);
   it.shown = 1.0;
   it.joints = item.joints;
   it.pieces = item.pieces;

@@ -21,8 +21,10 @@ import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
 import { easedErrorPx } from './arrivals';
 import { Comings } from '../../run/level/comings';
+import { GivingWay } from '../../run/level/gives-way';
+import { arrivalStep } from '../../run/level/passing';
 import { PASSING, ProgramPipes, SAMPLES, type DrawnCode, type Seeing } from './pipes.gpu';
-import { copiesOf, drawParts, formsThatPass, stepThings } from './parts';
+import { copiesOf, drawParts, formsThatPass, stepThings, takersReady } from './parts';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, innerM, texelM, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
@@ -118,6 +120,8 @@ class ThingHost implements Host<FlatFrame> {
   private easing = false;
   private shadersWanted = 0;
   private readonly comings = new Comings<SolidItem>();
+  private readonly givingWay = new GivingWay();
+  private steppedS?: number;
   private lit = false;
 
   constructor(private readonly device: GPUDevice, daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly mist: MistPass, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
@@ -199,12 +203,15 @@ class ThingHost implements Host<FlatFrame> {
     const ready = readyFrames(crowd.items, spaces, sky);
     this.shadersWanted = passes.filter((pass, n) => pass === 'coming' && forms.buckets.some(({ form, corners }) => form.program === n && corners)).length;
     const levelsPass = passes.every((pass, n) => pass || !forms.buckets.some(({ form, corners }) => form.program === n && corners));
-    stepThings(this.comings, crowd.items.filter(item => ready.has(item.frame)), formsThatPass(solids.forms, forms.archetypes, passes), levelsPass, nowS);
+    const takes = takersReady(solids.programs, passes, solids.awaiting);
+    stepThings(this.comings, crowd.items.filter(item => ready.has(item.frame)), formsThatPass(solids.forms, forms.archetypes, passes), levelsPass, nowS, item => takes(item, 'near') && takes(item, 'far'));
+    this.givingWay.step(crowd.items, takes, arrivalStep(nowS, this.steppedS), ({ key }) => scene.solids.items.has(key));
+    this.steppedS = nowS;
     const cells = crowd.items.map(({ key, frame: id, at, radiusM }) => {
       const frameIndex = spaces.get(id) ?? 0;
-      return { key, owner: 'things', frameIndex, center: [at[0], at[1], at[2]] as Vector3, radiusM, parentIndex: NO_PARENT_CELL, ready: ready.has(id), replaced: false, keepPoint: true, shows: this.comings.shows(key), bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 };
+      return { key, owner: 'things', frameIndex, center: [at[0], at[1], at[2]] as Vector3, radiusM, parentIndex: NO_PARENT_CELL, ready: ready.has(id), replaced: false, keepPoint: true, shows: this.comings.shows(key), gives: this.givingWay.of(key), bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 };
     });
-    this.easing = store.arrivals.moving || this.comings.moving || errorPx !== askedPx;
+    this.easing = store.arrivals.moving || this.comings.moving || this.givingWay.moving || errorPx !== askedPx;
     const switches = { ...SWITCHES, levelsPass };
     const limit = Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize);
     const seen: CrowdPlan = { width: camera.width, height: camera.height, nearM: NEAR_M, targetErrorPx: errorPx, minSizePx: solids.view.leastPx, logDepthSpan: 32, switches, archetypes: forms.archetypes, cells };
@@ -229,7 +236,7 @@ class ThingHost implements Host<FlatFrame> {
     const copies = copiesOf(crowd);
     this.prepared = { forms, crowds, parts: crowds.map((_, eye) => drawParts(forms.buckets, copies, this.eyes[eye]!.drawnCopies)), shade: !!sun, bands: points.light.bands, groups: laid.value, mist: sun && this.mistOf(frame, crowd.items, sun) };
     const resident = forms.archetypes.flatMap(form => form.lods.map(level => level.ripe)).join();
-    this.surfaceRevision = [solids.version, errorPx, switches.levelsPass, reading.eye.time, crowd.count, resident, ...this.comings.moving ? cells.map(cell => cell.shows.join('-')) : [], this.shadersWanted, ...ready].join('/');
+    this.surfaceRevision = [solids.version, errorPx, switches.levelsPass, reading.eye.time, crowd.count, resident, ...this.comings.moving || this.givingWay.moving ? cells.map(cell => [...cell.shows, ...cell.gives].join('-')) : [], this.shadersWanted, ...ready].join('/');
     this.drawnRows = crowd.count;
     if (sun) frame.standing = this.standing;
     return true;

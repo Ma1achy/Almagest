@@ -18,6 +18,7 @@ import type { BareRequest, EyeThen, FlatItems } from '../../engine/render/frame/
 import { profileMs } from '../../core/tape/profile';
 import type { ByKind, OpenWorld, RoomMove, WorldAsk } from '../../engine/render/level/open-world';
 import { groundsInView, type SeenGrounds } from './placement-view';
+import type { Side } from '../../engine/run/level/gives-way';
 import { SolidGather } from '../../engine/render/things/gather';
 import { ROOM_BYTES } from '../../engine/render/things/scene';
 import { visibleBands } from '../../engine/render/matter/surface/answers';
@@ -133,8 +134,14 @@ export class FlatThings implements OpenWorld {
 
   private solid(out: FlatScene, camera: CameraState, now: FramesNow, ahead: readonly EyeThen[] = [], bands = visibleBands) {
     const later = ahead.flatMap(({ bodies, camera, frames }) => bodies ? [new FramesNow(camera, frames, bodies.time)] : []);
+    const { wished, awaiting } = this.things.placer;
+    for (const kind of wished) {
+      const source = sourceOfKind(kind.id), { layers } = kind.place!;
+      const takers = (side: Side) => layers.flatMap(({ givesWay }) => givesWay?.[side] ?? []), near = takers('near'), far = takers('far');
+      if (source) out.solidsOut.program(kind.id, () => source, near.length || far.length ? { near, far } : undefined);
+    }
+    out.solidsOut.await(awaiting);
     this.solids.show(out.solidsOut, { entries: out.standing.length ? [...this.things.index.all(), ...out.standing] : this.things.index.all(), ...!out.standing.length && { version: this.things.index.version }, now, ahead: later, camera, focalPx: cameraFocalPx(camera), bands });
-    for (const { id } of this.things.placer.wished) { const source = sourceOfKind(id); if (source) out.solidsOut.program(id, () => source); }
     this.movesKept();
     for (const id of out.solidsOut.frames()) { const frame = now.frame(id); if (frame) out.space(frame); }
   }

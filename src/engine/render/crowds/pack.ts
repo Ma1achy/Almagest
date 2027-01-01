@@ -222,6 +222,7 @@ export function packCrowdScene(input: CrowdSceneInput, view: Rows | undefined, f
 }
 
 type Rows = Pick<FlatView, 'rows'>;
+const pack2x16unorm = (a: number, b: number) => (Math.round(65535 * a) | Math.round(65535 * b) << 16) >>> 0;
 export function packPlaced(
   input: CrowdPlan,
   placed: PackedInstances,
@@ -305,7 +306,8 @@ export function packPlaced(
     cellWords[base + 11] = cellCounts[c]!;
     cellBuf[base + 12] = cell.bornS;
     cellBuf[base + 13] = cell.growS;
-    cellBuf[base + 14] = cell.coarseLowerM;
+    // source: ../things/draw.wgsl PlacedCell, a thing that stands for another keeps there how far that other has come, for it is lowered by nothing
+    if (cell.gives) cellWords[base + 14] = pack2x16unorm(...cell.gives); else cellBuf[base + 14] = cell.coarseLowerM;
     cellBuf[base + 15] = cell.minPixelSize;
   }
 
