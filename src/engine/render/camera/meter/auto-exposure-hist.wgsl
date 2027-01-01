@@ -8,7 +8,7 @@
 @group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
-var<workgroup> sh_counts: array<u32, 512>;
+var<workgroup> sh_counts: array<u32, 640>;
 var<private> aim: array<f32, 8>;
 var<private> aim_starlit: f32;
 var<private> aim_world: vec2f;
@@ -68,6 +68,10 @@ fn meter_ev(i: f32) -> f32 {
 
 fn place_in(sums: u32, squares: u32, count: f32, rank: f32) -> f32 {
   return spread_place(f32(sh_counts[sums])/count,f32(sh_counts[squares])*exp2(f32(meter_halvings()))/count,rank,METER_STEPS);
+}
+fn metric_place(i: u32, rank: f32) -> f32 {
+  let all = metric_scale()*max(1.,f32(sh_counts[i]));
+  return spread_place(f32(sh_counts[METRIC_SUMS+i])/all,f32(sh_counts[METRIC_SQUARES+i])/all,rank,1.);
 }
 fn level_percentile(q: f32, total: f32) -> f32 {
   var cum = f32(sh_counts[64u]);
@@ -316,7 +320,7 @@ fn lit_key() -> f32 {
   var part = 1.;
   for (var i=63u; i>0u; i--) {
     let c = f32(sh_counts[64u+i]);
-    if (c >= left && c > 0.) { top = i; part = 1.-left/c; break; }
+    if (c >= left && c > 0.) { top = i; part = place_in(LEVEL_SUMS+i,LEVEL_SQUARES+i,c,1.-left/c); break; }
     left -= c;
   }
   let bright = f32(top)-1.+part;
@@ -324,11 +328,16 @@ fn lit_key() -> f32 {
   var logs = 0.;
   var kept = 0.;
   for (var i=1u; i<=top; i++) {
-    let lo = max(f32(i)-1.,deep);
-    let hi = min(f32(i),bright);
-    if (hi <= lo) { continue; }
-    let c = f32(sh_counts[64u+i])*(hi-lo);
-    logs += c*.5*(lo+hi);
+    let all = f32(sh_counts[64u+i]);
+    if (all <= 0.) { continue; }
+    let from_ = f32(i)-1.+place_in(LEVEL_SUMS+i,LEVEL_SQUARES+i,all,0.);
+    let to = f32(i)-1.+place_in(LEVEL_SUMS+i,LEVEL_SQUARES+i,all,1.);
+    // source: OURS, light of one brightness has no width, and goes over the edge of what counts within one step of the meter
+    let lo = max(from_,deep);
+    let hi = min(to,bright);
+    let c = all*clamp((hi-lo+1./METER_STEPS)/(to-from_+1./METER_STEPS),0.,1.);
+    if (c <= 0.) { continue; }
+    logs += c*clamp(.5*(lo+hi),from_,to);
     kept += c;
   }
   return select(0.,exp2(AUTO_EXPOSURE_MIN_LOG2+logs/max(kept,1e-9)*level_width()),kept>0.);
@@ -472,7 +481,7 @@ fn follow_light(share: f32) {
 }
 
 fn bin_light(i: u32) -> f32 {
-  if (i < 64u) { return meter_ev(f32(i)-.5); }
+  if (i < 64u) { return meter_ev(f32(i)-1.+metric_place(i,.5)); }
   let offset = f32(sh_counts[i+64u])/(255.*max(1.,f32(sh_counts[i])));
   return log2(level_start(i-64u)*(1.+level_span()*offset));
 }
@@ -503,7 +512,8 @@ fn read_light() {
     for (var i=1u; i<64u; i++) {
       cumulative += sh_counts[i];
       if (f32(cumulative)>=.998*f32(active_w)) {
-        peak = exp2(meter_ev(f32(i)));
+        let over = (f32(cumulative)-.998*f32(active_w))/max(1.,f32(sh_counts[i]));
+        peak = exp2(meter_ev(f32(i)-1.+metric_place(i,clamp(1.-over,0.,1.))));
         break;
       }
     }
@@ -589,7 +599,6 @@ fn read_light() {
     let w_f = f32(active_w);
     let lo_t = w_f * clamp(u_ae.cfg0.z, 0.05, 0.90);
     let hi_t = w_f * clamp(u_ae.cfg0.w, clamp(u_ae.cfg0.z, 0.05, 0.90) + 0.05, 0.999);
-    let span_log2 = meter_ev(63.) - AUTO_EXPOSURE_MIN_LOG2;
 
     var cum = 0.0;
     var sum_log2 = 0.0;
@@ -603,16 +612,15 @@ fn read_light() {
       }
       let prev = cum;
       cum = cum + c;
-      let t_bin = (f32(b) - 0.5) / f32(AUTO_EXPOSURE_HIST_BINS - 1u);
-      let b_log2 = AUTO_EXPOSURE_MIN_LOG2 + t_bin * span_log2;
       if (prev < hi_t && cum >= hi_t) {
-        p_hi_log2 = b_log2;
+        p_hi_log2 = meter_ev(f32(b) - 1.0 + metric_place(b, clamp((hi_t - prev) / c, 0.0, 1.0)));
       }
       let seg_lo = max(prev, lo_t);
       let seg_hi = min(cum, hi_t);
       if (seg_hi > seg_lo) {
         let dw = seg_hi - seg_lo;
-        sum_log2 = sum_log2 + dw * b_log2;
+        let middle = clamp((0.5 * (seg_lo + seg_hi) - prev) / c, 0.0, 1.0);
+        sum_log2 = sum_log2 + dw * meter_ev(f32(b) - 1.0 + metric_place(b, middle));
         sum_w = sum_w + dw;
       }
     }

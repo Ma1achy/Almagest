@@ -15,18 +15,18 @@ ${upTo(bins, '// Bins 0-63 hold').replace('// #import ./point-types.wgsl', '').r
 @group(0) @binding(2) var<storage, read_write> auto_exp_state: array<f32>;
 const AUTO_EXPOSURE_MIN_LOG2 = -14.; const AUTO_EXPOSURE_MAX_LOG2 = 8.; const AUTO_EXPOSURE_HIST_BINS = 64u;
 ${bins.slice(bins.indexOf('fn level_width()'), bins.indexOf('fn level_bin('))}${bins.slice(bins.indexOf('const LEVEL_SPAN'), bins.indexOf('fn level_offset'))}
-var<private> sh_counts: array<u32, 512>; var<private> aim: array<f32, 8>; var<private> aim_starlit: f32; var<private> aim_world: vec2f; var<private> aim_shade: f32; var<private> aim_held: f32;
+var<private> sh_counts: array<u32, 640>; var<private> aim: array<f32, 8>; var<private> aim_starlit: f32; var<private> aim_world: vec2f; var<private> aim_shade: f32; var<private> aim_held: f32;
 ${meter.slice(meter.indexOf('// A dark lane'), meter.indexOf('@compute @workgroup_size(64)'))}
 ${reading}
 ${after}
-@compute @workgroup_size(1) fn main() { for (var i = 0u; i < 512u; i++) { sh_counts[i] = given[i]; }
+@compute @workgroup_size(1) fn main() { for (var i = 0u; i < 640u; i++) { sh_counts[i] = given[i]; }
 ${adapt}
 }`;
 const made = new WgslParser().parse(code);
 // source: bench reading for a bright day, white 2.5e8 nMgy
 const lit = (stop: number) => { const n = new Uint32Array(256); for (let k = -3; k <= 3; k++) { n[stop + 14 + k] = 4000; n[64 + stop + 14 + k] = 16000; } return evenly(n); },
   DARK = (() => { const n = new Uint32Array(256); n[0] = 28000; n[64] = 112000; return evenly(n); })(),
-  NOTHING = new Uint32Array(512);
+  NOTHING = new Uint32Array(640);
 function run(state: Float32Array, picture: Uint32Array, share: number, film = false) {
   const u = new Float32Array(76);
   if (film) { u.set([1e8, .5, .18, 0], 52); u[56] = 1; u[68] = 1; }

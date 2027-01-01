@@ -31,7 +31,7 @@ fn wide_meter() -> bool { return u_ae.surface.w > .5; }
 // Bins 0-63 hold the exposure metric, 64-127 the displayed surface
 // brightness (sky excluded) that sets the black and white levels. Wide and
 // Centre Auto sum linear flux within those bins in 128-191. 192-255 hold the light of a world against a white card in its sun.
-var<workgroup> sh_bins: array<atomic<u32>, 512>;
+var<workgroup> sh_bins: array<atomic<u32>, 640>;
 
 // source: Nikon/Canon metering manuals
 fn metering_weight(pattern: u32, r2: f32) -> f32 {
@@ -90,7 +90,12 @@ fn meter_block(light: vec3f, cell: vec2u) {
   }
   let meter_w = u32(round(1024.0*w_f));
   if (meter_w > 0u) {
-    atomicAdd(&sh_bins[lum_bin(lum)], meter_w);
+    let at = lum_bin(lum);
+    let place = lum_place(lum,at);
+    let weight = metric_scale()*f32(meter_w);
+    atomicAdd(&sh_bins[at], meter_w);
+    atomicAdd(&sh_bins[METRIC_SUMS+at], u32(round(weight*place)));
+    atomicAdd(&sh_bins[METRIC_SQUARES+at], u32(round(weight*place*place)));
   }
 }
 
@@ -117,9 +122,15 @@ fn world_place(light: f32, i: u32) -> u32 {
 
 fn lum_bin(lum: f32) -> u32 {
   if (lum <= exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
+  return 1u + u32(floor(lum_way(lum) * f32(AUTO_EXPOSURE_HIST_BINS - 1u)));
+}
+fn lum_way(lum: f32) -> f32 {
   let ev = log2(lum) - AUTO_EXPOSURE_MIN_LOG2;
-  let t = clamp(select(ev / (AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2), ev / (AUTO_EXPOSURE_SUN_LOG2 - AUTO_EXPOSURE_MIN_LOG2), wide_meter()), 0.0, 0.9999);
-  return 1u + u32(floor(t * f32(AUTO_EXPOSURE_HIST_BINS - 1u)));
+  return clamp(select(ev / (AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2), ev / (AUTO_EXPOSURE_SUN_LOG2 - AUTO_EXPOSURE_MIN_LOG2), wide_meter()), 0.0, 0.9999);
+}
+fn lum_place(lum: f32, i: u32) -> f32 {
+  if (i == 0u) { return 0.; }
+  return clamp(lum_way(lum) * f32(AUTO_EXPOSURE_HIST_BINS - 1u) - f32(i) + 1., 0., 1.);
 }
 
 fn level_width() -> f32 { return select(.5, 1., wide_meter()); }
@@ -129,8 +140,12 @@ const LEVEL_SUMS = 256u;
 const LEVEL_SQUARES = 320u;
 const WORLD_SUMS = 384u;
 const WORLD_SQUARES = 448u;
-const METER_ALL = 512u;
+// source: OURS, the weights of the exposure are large, so their places are summed in shares of the weight itself
+const METRIC_SUMS = 512u;
+const METRIC_SQUARES = 576u;
+const METER_ALL = 640u;
 // source: camera/developed/numbers.ts, tone.w is the weight of all cells
+fn metric_scale() -> f32 { return clamp(floor(4294967295./(1.01*256.*max(u_ae.tone.w,4.)*max(u_ae.cfg3.w,1.))),1.,63.); }
 fn meter_halvings() -> u32 { return spread_halvings(u_ae.tone.w*max(u_ae.cfg3.w,1.),METER_STEPS); }
 fn level_bin(surface: f32) -> u32 {
   if (surface<=exp2(AUTO_EXPOSURE_MIN_LOG2)) { return select(0u,1u,wide_meter() && surface>0.); }

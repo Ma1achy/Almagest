@@ -28,7 +28,7 @@ const worldSystems = [{ id: 'two-suns', make: twoSuns }, ...WORLD_NAMES.map(w =>
 const worldOf = (id: string) => worldSystems.find(s => s.id === id)?.make() ?? landScene(LAND_VIEWS.find(v => v.id === id)!);
 function read(light: number[], world: readonly number[], share = 1) {
   const out = new Float32Array(2),
-    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f, tone: vec4f, cfg3: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 512>;
+    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f, tone: vec4f, cfg3: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 640>;
 ${spread}
 fn wide_meter() -> bool { return true; }
 ${['level_bin', 'level_place', 'world_bin', 'world_start', 'world_wide', 'world_place'].map(f => take(bins, f)).join('\n')}

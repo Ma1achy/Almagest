@@ -1,8 +1,8 @@
 // source: OURS, how light lies within one bin of a meter: a count, the mean of its places and the mean of their squares, in steps from 0 to `steps`
 // source: an even spread reaches the root of three standard deviations to either side of its mean
+fn spread_reach(mean: f32, square: f32) -> f32 { return sqrt(3.0 * max(square - mean * mean, 0.0)); }
 fn spread_place(mean: f32, square: f32, rank: f32, steps: f32) -> f32 {
-  let reach = sqrt(3.0 * max(square - mean * mean, 0.0));
-  return clamp((mean + (2.0 * rank - 1.0) * reach) / steps, 0.0, 1.0);
+  return clamp((mean + (2.0 * rank - 1.0) * spread_reach(mean, square)) / steps, 0.0, 1.0);
 }
 // source: OURS, the squares of all that is counted in one bin fill a word and no more
 fn spread_halvings(most: f32, steps: f32) -> u32 {

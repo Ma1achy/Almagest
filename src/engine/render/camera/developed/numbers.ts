@@ -8,7 +8,7 @@ import type { WorldSeen } from '../meter/world-seen';
 import { displayLevels, lookLevel, meterWeights } from '../observe/tone';
 
 // source: ../meter/bins.wgsl METER_ALL
-export const METER_WORDS = 512;
+export const METER_WORDS = 640;
 export const METER_STATE_WORDS = 156;
 const METER_BLOCK_PX = 4;
 const METER_FLOATS = 76;
