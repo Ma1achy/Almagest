@@ -113,7 +113,6 @@ function seen(squares: Float64Array, covered: number) {
   return squares;
 }
 
-const LEFT_S = 2;
 export class FlatGround {
   private readonly table = new PageTable(KEPT);
   private readonly uneven: boolean;
@@ -521,8 +520,7 @@ export class FlatGround {
   // source: OURS, a ground passes softly only from one that has been on the screen, so after a jump what comes takes its true heights at once: the eye as it stood one passing ago, and none before that
   private lookedFrom(view: GroundView, nowS: number) {
     const { looks } = this;
-    // source: OURS, a world that no picture has shown for two seconds was left and is come back to
-    if (looks.length && !(nowS - looks.at(-1)!.nowS < LEFT_S && nowS >= looks.at(-1)!.nowS)) looks.length = 0;
+    if (looks.length && nowS < looks.at(-1)!.nowS) looks.length = 0;
     looks.push({ view, nowS });
     while (looks.length > 1 && looks[1]!.nowS <= nowS - FADE) looks.shift();
     return looks[0]!.nowS <= nowS - FADE ? looks[0]!.view : undefined;

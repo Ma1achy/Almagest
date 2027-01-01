@@ -12,8 +12,8 @@ import { FlatGround } from '../../../../src/session/things/ground';
 // source: the chalk coast of 1 January 2027, ground at 58 m whose wide pages stood at 116 m, and an eye 11 m over it
 const R = 6.371e6, TRUE_M = 58, WIDE_M = 116, EYE_M = 69, FINE = 13, FPS = 60;
 const nodes = (SIDE + 1) ** 2;
-const page = ({ level, relief }: PageJob) => {
-  const heightM = new Float64Array(nodes).fill(level < FINE ? WIDE_M : TRUE_M);
+const page = ({ level, relief }: PageJob, wideM = WIDE_M) => {
+  const heightM = new Float64Array(nodes).fill(level < FINE ? wideM : TRUE_M);
   return { heightM, lowM: heightM[0]!, highM: heightM[0]!, names: ['dust'], shares: new Float32Array(nodes).fill(1), waters: new Float32Array(nodes), ...relief && { relief: pageRelief({ height: new Float32Array(2 * STORE * STORE) }, SIDE, texelM(R, level)) } };
 };
 const at = (way: Vec3): GroundView => {
@@ -58,5 +58,28 @@ it.each([['after a jump', 0], ['though the wide ground was on the screen a while
     expect(here.m, `picture ${came}, under the eye`).toBeCloseTo(TRUE_M, 1);
   }
   expect(came).toBeGreaterThan(10);
+  ground.close();
+});
+
+it('passes finer ground in softly where the wide one has been on the screen, though no picture was drawn for ten seconds', () => {
+  const waiting: { job: PageJob; done: () => void }[] = [], wideM = TRUE_M - 2;
+  const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => { waiting.push({ job, done: () => { done(page(job, wideM) as never, 0); } }); } });
+  // 60 m before the eye, where the ground is in the picture
+  const view = at([-.7, .4, .2]), ahead = unit(unit(view.eye).map((c, k) => c - 60 * view.axes[2][k]! / R) as Vec3);
+  let nowS = 0;
+  const frame = (most: number) => {
+    for (const one of waiting.filter(({ job }) => job.level < most)) { waiting.splice(waiting.indexOf(one), 1); one.done(); }
+    ground.askRoots(1);
+    const patches = ground.select(view, false, nowS += 1 / FPS);
+    ground.end();
+    return drawnM(ground, patches, ahead)?.m ?? NaN;
+  };
+  for (let n = 0; n < 3 * FPS; n++) frame(FINE);
+  expect(frame(FINE)).toBeCloseTo(wideM, 1);
+  nowS += 10;
+  const heights = Array.from({ length: FPS }, () => frame(Infinity));
+  expect(heights[0]).toBeLessThan(TRUE_M - 1);
+  expect(new Set(heights.map(m => m.toFixed(2))).size, 'steps on the way').toBeGreaterThan(3);
+  expect(heights.at(-1)).toBeCloseTo(TRUE_M, 1);
   ground.close();
 });
