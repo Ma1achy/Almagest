@@ -1,9 +1,6 @@
 import { assert, expect, it } from 'vitest';
 import { mcp } from '../../../tools/cli/mcp.mjs';
-import { findPlace } from '../../../src/app/measure/routes/places.dev';
-import { keyOf } from '../../../src/universe/catalogue';
 import { NONE } from '../../../src/universe/common';
-import { placeKey } from '../../../src/universe/address/place-key';
 import { TWELVE_BANDS } from '../../../src/core/physics/light/spectrum/bands';
 import { plugs } from '../../../src/session/plug/cards';
 import { facesFor } from '../../../src/session/plug/faces';
@@ -11,14 +8,14 @@ import { verbNamed } from '../../../src/session/plug/register';
 import { asText } from '../../../src/ui/verbs.mjs';
 
 it('reads the same seeded stellar sightline through three telescope records over MCP', async () => {
-  const site = findPlace('ground');
-  assert.isTrue(site.ok);
-  const { seed, where, moment } = site.value;
+  const seed = 11, moment = 0n;
   const universe = { seed, how: NONE };
-  const observer = placeKey({ galaxy: keyOf(where.galaxy), star: where.star.in, body: where.body });
+  // source: tools/cli/chain.test.mjs seeded level-0 star system in seed 11
+  const observer = '10/263/248/270/0>0/0/0/0/24222>C5';
   const address = observer;
+  const takeFor = facesFor(plugs, universe, true);
   const instruments = verbNamed('observe', plugs).plug;
-  const light = await facesFor(plugs, universe)(instruments)('light');
+  const light = await takeFor(instruments)('light');
   assert.isTrue(light.ok);
   const at = await light.value.of({ address, moment });
   assert.isTrue(at.ok);
@@ -36,7 +33,7 @@ it('reads the same seeded stellar sightline through three telescope records over
 
   const server = mcp({ launch: async () => ({ on: 'twin', close() {}, async run({ name, args, flags }) {
     const { plug, card } = verbNamed(name, plugs);
-    const take = facesFor(plugs, universe)(plug);
+    const take = takeFor(plug);
     const result = await card.answer({ ...universe, address, moment, args, flags, take });
     assert.isTrue(result.ok, asText(result));
     return JSON.parse(asText(result.value));

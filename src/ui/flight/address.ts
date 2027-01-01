@@ -12,6 +12,7 @@ import { flightTarget } from '../../session/flight/address';
 import { flightOptions, type FlightOptions } from '../../session/flight/options';
 import { galaxyDistance } from '../../session/flight/galaxy-eye';
 import type { BareSession } from '../../session/index';
+import type { NebulaAsk } from '../../session/inquiry/nebula';
 import type { Plug, VerbFault } from '../../session/plug/contract';
 import { addressSite } from '../../session/flight/site';
 import { placeParts } from '../../universe/address/place-key';
@@ -44,12 +45,23 @@ function stood(at: Vector3, { aimDeg }: FlightOptions): Pose {
   return { at, rows: aimDeg ? oneWay([0, 0, 1], aimDeg) : facing(scale(side, -1), [0, 0, 1]) };
 }
 
+async function whileTurning<T>(waits: Waits, deadline: number, work: Promise<T>): Promise<T | undefined> {
+  let done = false;
+  let answer: T | undefined;
+  let rejection: unknown;
+  let rejected = false;
+  void work.then(
+    value => { answer = value; done = true; },
+    cause => { rejection = cause; rejected = true; done = true; },
+  );
+  do { await turnOf(waits); } while (!done && performance.now() < deadline);
+  if (rejected) throw rejection;
+  return done ? answer : undefined;
+}
+
 async function axesFor(session: BareSession, waits: Waits, galaxy: string, deadline: number) {
   if (galaxy === session.address) return session.axesAt(galaxy);
-  let axes: Awaited<ReturnType<BareSession['axesAt']>> | undefined;
-  void session.axesAt(galaxy).then(answer => { axes = answer; }, cause => { axes = failed({ kind: 'galaxy visit', message: String(cause) }); });
-  do { await turnOf(waits); } while (!axes && performance.now() < deadline);
-  return axes;
+  return whileTurning(waits, deadline, session.axesAt(galaxy).catch(cause => failed({ kind: 'galaxy visit' as const, message: String(cause) })));
 }
 
 export async function goAddress(session: BareSession, steer: BareSteer, waits: Waits, address: string, flags: Readonly<Record<string, string>>, withinS: number, settles = true): Promise<Result<{
@@ -60,7 +72,9 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   const eye = options.value, startMs = performance.now(), deadline = startMs + withinS * 1000;
   const moment = eye.moment ?? session.clock.now;
   const { take } = await session.faces();
-  const found = await flightTarget(take(flight), { seed: seedOf(session.obs), how: commonIn(session.obs) }, { address, moment }, eye.spot, session.nebulaAt);
+  const nebulaAt = (asked: NebulaAsk) => whileTurning(waits, deadline, session.nebulaAt(asked).catch(cause => failed({ kind: 'part-not-in-yet' as const, what: String(cause) })))
+    .then(answer => answer ?? failed({ kind: 'not-loaded' as const, face: 'nebulae', why: 'Still reading ' + asked.address + '. Give a longer --within' }));
+  const found = await flightTarget(take(flight), { seed: seedOf(session.obs), how: commonIn(session.obs) }, { address, moment }, eye.spot, nebulaAt);
   if (!found.ok) return found;
   const target = found.value;
   if (eye.heightM !== undefined && (target.kind !== 'system' || !target.site)) return use('Use --height with a ground, region or placed thing address');
