@@ -5,10 +5,7 @@ export default {
   name: 'Surface',
   ticket: '112, 258',
   reads: ['picture', 'substances', 'light', 'ages', 'ground', 'crust', 'climate', 'weather'],
-  jobs: async takeFor => {
-    const [{ depositJobs }, { skyJobs }] = await Promise.all([import('../../engine/render/matter/surface/deposit-jobs'), import('../../engine/render/matter/surface/sky-jobs')]);
-    return [...depositJobs(takeFor), ...skyJobs];
-  },
+  jobs: async takeFor => (await import('../../engine/render/matter/surface/deposit-jobs')).depositJobs(takeFor),
   gives: {
     picture: { from: ['ages', 'ground', 'crust', 'substances', 'climate', 'weather'], open: async take => (await import('./picture')).groundPicture(take) },
   },

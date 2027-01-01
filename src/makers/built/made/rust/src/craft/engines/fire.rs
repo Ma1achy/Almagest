@@ -68,6 +68,8 @@ pub struct Puff {
 pub struct Smoke {
     pub lo: V,
     pub hi: V,
+    puffs: Vec<Puff>,
+    ground: f64,
     n: [usize; 3],
     cell: f64,
     dens: Vec<f32>,

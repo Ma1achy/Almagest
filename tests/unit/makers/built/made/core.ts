@@ -5,6 +5,7 @@ import { PICTURES } from '../../../../../src/kinds/built/models/presets';
 import OLD from './records/made.json';
 
 // source: native makers, 25 December 2026. Sines differ by up to twelve triangles in eleven million in the drums.
+// source: counted again on 1 January 2027 for the eleven pictures with the Shuttle, Saturn V or the lander, whose bodies were drawn anew after the real craft
 const quick = ['coast', 'beyond-1', 'entry', 'dock', 'sail', 'station', 'wing', 'water'];
 const pictures = OLD as Record<string, number[]>;
 

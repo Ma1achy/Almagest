@@ -10,12 +10,6 @@ export const pick = (t: [number, number][], x: number) => { if (x <= t[0]![0]) r
 
 const NR = 28, NM = 96, MR = 12, MM = 32, DS = 26, DE = 26, DA = 13;
 
-const dsX = (mu: number) => clamp((Math.sign(mu) * (Math.abs(mu) / 0.483) ** (1 / 1.6) + 0.55) / 2 * (DS - 1), 0, DS - 1.001);
-export function skyFlux(E: Float64Array, ms: number, out: Float64Array, n = out.length): void {
-  const x = dsX(ms), i = x | 0, a = x - i;
-  for (let l = 0; l < n; l++) out[l] = E[i * n + l]! * (1 - a) + E[i * n + n + l]! * a;
-}
-
 export class Air {
   k: AirKind; R: number; n: number; um: number[]; br: Float64Array; bm: Float64Array; am: Float64Array; bo: Float64Array;
   T: Float64Array; M: Float64Array; dome: Float64Array; E: Float64Array;
@@ -86,10 +80,11 @@ export class Air {
     }
   }
   private dsMu(i: number) { const x = i / (DS - 1) * 2 - 0.55; return clamp(Math.sign(x) * Math.abs(x) ** 1.6 * 0.483, -0.35, 1); }
+  private dsX(mu: number) { return clamp((Math.sign(mu) * (Math.abs(mu) / 0.483) ** (1 / 1.6) + 0.55) / 2 * (DS - 1), 0, DS - 1.001); }
   sky(ms: number, mv: number, ca: number, out: Float64Array): void {
-    const n = this.n, x = dsX(ms), y = Math.sqrt(sat(mv)) * (DE - 1), z = (Math.acos(clamp(ca, -1, 1)) / Math.PI) ** (1 / 1.5) * (DA - 1), i = x | 0, j = Math.min(y | 0, DE - 2), k = Math.min(z | 0, DA - 2), a = x - i, b = y - j, c = z - k, D = this.dome;
+    const n = this.n, x = this.dsX(ms), y = Math.sqrt(sat(mv)) * (DE - 1), z = (Math.acos(clamp(ca, -1, 1)) / Math.PI) ** (1 / 1.5) * (DA - 1), i = x | 0, j = Math.min(y | 0, DE - 2), k = Math.min(z | 0, DA - 2), a = x - i, b = y - j, c = z - k, D = this.dome;
     for (let l = 0; l < n; l++) { let s = 0; for (let q = 0; q < 8; q++) s += (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c) * D[(((i + (q & 1)) * DE + j + ((q >> 1) & 1)) * DA + k + (q >> 2)) * n + l]!; out[l] = s; }
   }
-  skyE(ms: number, out: Float64Array): void { skyFlux(this.E, ms, out, this.n); }
+  skyE(ms: number, out: Float64Array): void { const n = this.n, x = this.dsX(ms), i = x | 0, a = x - i; for (let l = 0; l < n; l++) out[l] = this.E[i * n + l]! * (1 - a) + this.E[i * n + n + l]! * a; }
 }
 const A = new Float64Array(32), B = new Float64Array(32);

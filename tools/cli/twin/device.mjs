@@ -39,7 +39,7 @@ export function keepingDevice(vendor = 'twin') {
     createBuffer: buffer, createBindGroup: d => d, createTexture: d => texture(d.size, d.label), createCommandEncoder: encoder,
     createSampler: () => ({}), createQuerySet: () => ({ destroy() {} }),
     queue: {
-      submit(commands) { for (const list of commands) draws.push(...list ?? []); if (draws.length > 256) draws.splice(0, draws.length - 256); },
+      submit(commands) { for (const list of commands) draws.push(...(list ?? []).slice(-256)); if (draws.length > 256) draws.splice(0, draws.length - 256); },
       writeBuffer(to, at, from, fromAt = 0, size) {
         const array = ArrayBuffer.isView(from), unit = array ? from.BYTES_PER_ELEMENT ?? 1 : 1;
         const bytes = size === undefined ? from.byteLength - fromAt * unit : size * unit;

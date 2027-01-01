@@ -2,6 +2,7 @@ import air from './air.wgsl?raw';
 import coupled from './coupled.wgsl?raw';
 import scatter from './scatter.wgsl?raw';
 import steamSends from './steam/sends.wgsl?raw';
+import steamFlames from './steam/flames.wgsl?raw';
 import steamLight from './steam/light.wgsl?raw';
 
 const cloudedAir = air
@@ -63,4 +64,4 @@ const cloudedAir = air
     }`);
 
 export const cloudInterval = [coupled, steamSends, scatter, cloudedAir];
-export const steamInterval = [coupled, steamSends, steamLight, cloudedAir];
+export const steamInterval = [coupled, steamSends, steamFlames, steamLight, cloudedAir];

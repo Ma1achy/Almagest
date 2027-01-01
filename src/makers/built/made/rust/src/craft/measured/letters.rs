@@ -49,16 +49,24 @@ fn font() -> J {
 pub fn lettering(p: &J, plane: &Plane) -> Lettering {
     let (font, text, high) = (font(), p.s("text", ""), p.n("high", 1.0));
     let unit = high / font.n("high", 1.0);
-    let (stroke, gap, space, tall) = (font.n("stroke", 1.0), font.n("gap", 1.0), font.n("space", 2.0), font.n("high", 1.0));
+    let (stroke, gap, space, tall) = {
+        let own = |k: &str| p.n(k, font.n(k, 1.0));
+        (own("stroke"), own("gap"), own("space"), font.n("high", 1.0))
+    };
     let down = p.n("down", 0.0) > 0.0;
     let (mut letters, mut inked, mut pen) = (vec![], 0.0, (0.0, 0.0));
     let (facing, corner) = (Some(plane.eye()), |x: f64, y: f64| (unit * x, unit * y));
-    let mut ends = (0.0f64, 0.0f64);
+    let (mut ends, mut low) = ((0.0f64, 0.0f64), 0.0f64);
     for letter in text.chars() {
+        if letter == '|' {
+            pen = (0.0, pen.1 - p.n("row", 1.5 * tall));
+            ends.1 = pen.1;
+            continue;
+        }
         let glyph = font.get("glyphs").and_then(|g| if let J::O(all) = g { all.get(&letter.to_string()) } else { None });
         let wide = glyph.map_or(space, |g| g.n("w", space));
         let from = if down { (-0.5 * wide, pen.1) } else { pen };
-        let mut cells = vec![];
+        let (mut cells, mut reach) = (vec![], [f64::MAX, f64::MIN, f64::MAX, f64::MIN]);
         for line in glyph.map_or(vec![], |g| list(g, "lines")) {
             let J::L(points) = &line else { continue };
             let points: Vec<Vec<f64>> = points.iter().map(numbers).collect();
@@ -73,12 +81,17 @@ pub fn lettering(p: &J, plane: &Plane) -> Lettering {
                 let lap = |inner: bool| if inner { 0.25 * stroke } else { 0.0 };
                 let (s, e) = (lap(i > 0), lap(i + 2 < points.len()));
                 let (a, b) = ((a.0 - u.0 * s, a.1 - u.1 * s), (b.0 + u.0 * e, b.1 + u.1 * e));
+                for (x, y) in [a, b] {
+                    let wide = 0.55 * stroke;
+                    reach = [reach[0].min(x - wide), reach[1].max(x + wide), reach[2].min(y - wide), reach[3].max(y + wide)]
+                }
                 let side = |p: (f64, f64), k: f64| corner(p.0 + k * n.0, p.1 + k * n.1);
                 cells.push(plane.cell(&[side(a, 1.0), side(b, 1.0), side(b, -1.0), side(a, -1.0)]));
                 inked += l * stroke
             }
         }
-        let (x0, x1, y0, y1) = (from.0 - 0.5 * gap, from.0 + wide + 0.5 * gap, from.1 - if down { 0.5 } else { 2.0 } * gap, from.1 + tall + 0.5 * gap);
+        let [x0, x1, y0, y1] = reach;
+        low = low.min(y0);
         if !cells.is_empty() {
             let room = plane.cell(&[corner(x0, y0), corner(x1, y0), corner(x1, y1), corner(x0, y1)]);
             letters.push((Region { cells: vec![room], facing }, Region { cells, facing }))
@@ -88,10 +101,10 @@ pub fn lettering(p: &J, plane: &Plane) -> Lettering {
             pen.1 -= tall + 1.6 * gap
         } else {
             pen.0 += wide + gap;
-            ends.0 = pen.0 - gap
+            ends.0 = ends.0.max(pen.0 - gap)
         }
     }
-    let ((x0, x1), (y0, y1)) = (if down { (-ends.0, ends.0) } else { (0.0, ends.0) }, (ends.1, tall));
+    let ((x0, x1), (y0, y1)) = (if down { (-ends.0, ends.0) } else { (0.0, ends.0) }, (ends.1.min(low), tall));
     let line = plane.cell(&[corner(x0, y0), corner(x1, y0), corner(x1, y1), corner(x0, y1)]);
     Lettering {
         letters,

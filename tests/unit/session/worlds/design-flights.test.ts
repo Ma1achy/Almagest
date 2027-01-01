@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
 import { convert, positionAt, settle } from '../../../../src/core/physics/frames/coordinates';
-import { systemFrames } from '../../../../src/engine/simulate/worlds/scene';
+import { succeeded } from '../../../../src/core/result';
+import { systemFrames, turnedFrame } from '../../../../src/engine/simulate/worlds/scene';
 import { madeThing } from '../../../../src/kinds/built/models/world';
 import { designNamed, sceneOfDesign } from '../../../../src/session/worlds/design';
+import { designClouds } from '../../../../src/session/worlds/design/clouds';
 import { SECOND } from '../../../../src/universe/time/clock';
 
 const at = (name: string, t: number) => { const scene = sceneOfDesign(designNamed(name)!, BigInt(Math.round(t * 1000)) * SECOND / 1000n), frames = systemFrames(scene).known; return { scene, frames }; };
@@ -24,4 +26,18 @@ it('gives each body of the craft a frame of its own, in which its pieces stand s
   const items = [...madeThing.place!.items({ settings: { laid: JSON.stringify(laid) }, body: { id: 'world', radiusM: 6.371e6, gravity: 9.8 } } as never, { frame: `${scene.frame.id}/world/ground`, level: 0, at: [0, 0, 0], layer: 0 })];
   expect(items.length).toBeGreaterThan(0);
   for (const { place } of items) { expect(frames.map(f => f.id)).toContain(place.frame); expect(place.way).toBeUndefined(); }
+});
+
+it('leaves a trail of smoke behind the boosters while they burn, in the air where they flew, and none later', async () => {
+  const design = designNamed('flight-shuttle-fire')!, light = { of: async () => succeeded({ overDesign: () => ({ incident: () => succeeded({}) }) }) }, take = (async () => succeeded(light)) as never;
+  const asked = async (t: bigint) => designClouds({ address: design.address, moment: t * SECOND }, design, 'world', take), clouds = await asked(40n);
+  if (!clouds.ok) throw new Error(JSON.stringify(clouds.error));
+  const { scene } = at('flight-shuttle-fire', 40), sphere = scene.spheres.find(({ id }) => id === 'world')!, ground = turnedFrame(scene, sphere), tail = systemFrames(scene).known.find(f => f.id.endsWith('booster-left/turned'))!;
+  const thick = (alongM: number) => {
+    const p = convert(positionAt(tail, [0, 0, -alongM]), ground).offset as [number, number, number], high = Math.hypot(...p) - sphere.radiusM, direction = p.map(x => x / Math.hypot(...p)) as [number, number, number], column = clouds.value.column({ direction, cellM: 10 });
+    return column.ok ? column.value.sample(high - 10, high + 10, direction, 20).extinctionPerKm : NaN;
+  };
+  expect(thick(-60)).toBe(0);
+  expect(Math.max(thick(250), thick(350), thick(450))).toBeGreaterThan(5);
+  expect((await asked(300n)).ok).toBe(false);
 });

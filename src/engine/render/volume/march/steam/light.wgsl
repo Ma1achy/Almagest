@@ -2,6 +2,7 @@
 // #import ../closure.wgsl
 // #import ../air.wgsl
 // #import ./sends.wgsl
+// #import ./flames.wgsl
 // source: ../scatter.wgsl cloudLight, where a block of densities is all the cloud there is: drops alone, no layers above or below, no fog
 fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: vec3f,
     foot: f32, swap: f32, hz: f32, tc: f32, gone: vec3f, wAir: vec4f) -> CloudLight {
@@ -67,6 +68,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     }
     sent += airLit(base, max(zx, 0.0) * 1e3, ms) * sunE * fStep4 * steamSends(dot(d, sunDir), ts);
   }
+  sent += fStep4 * flameLight(cfg, x, region.axes * d, foot, hz, albedo);
   if (!anySunLit) { above = 0.0; below = 0.0; }
   let mSky = select(1.0, max(highest, 0.15), anySunLit);
   let dSky = above * mSky * CLOUD_FIT_Q2;

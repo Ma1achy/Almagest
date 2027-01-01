@@ -123,7 +123,11 @@ export class FlatThings implements OpenWorld {
   private solid(out: FlatScene, camera: CameraState, now: FramesNow, ahead: readonly EyeThen[] = [], bands = visibleBands) {
     const later = ahead.flatMap(({ bodies, camera, frames }) => bodies ? [new FramesNow(camera, frames, bodies.time)] : []);
     this.solids.show(out.solidsOut, { entries: out.standing.length ? [...this.things.index.all(), ...out.standing] : this.things.index.all(), now, ahead: later, camera, focalPx: cameraFocalPx(camera), bands });
-    for (const id of out.solidsOut.frames()) { const frame = now.frame(id); if (frame) out.space(frame); }
+    for (const id of out.solidsOut.frames()) {
+      const frame = now.frame(id);
+      if (frame) out.space(frame);
+      for (let body = frame?.parent; body; body = body.parent) { const ground = now.frame(body.id + '/ground'); if (ground && ground !== frame) out.space(ground); }
+    }
   }
 
   private draw(out: FlatScene, camera: CameraState, now: FramesNow, byKind: ByKind) {

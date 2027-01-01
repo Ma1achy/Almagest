@@ -18,7 +18,6 @@ import { pathsTo } from './paths';
 import { sourcesForPlace } from './place';
 
 import { lampChannels } from './channels';
-import type { SkySoon } from '../../../../core/physics/light/sky-table';
 import { skyShares } from './sky-share';
 import { daylightAt, type Lamp, type Illumination, type Daylight } from './daylight';
 
@@ -67,22 +66,19 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
   }
 
   const tables = new WeakMap<Bands, Answer<Daylight>>();
-  function daylight(bands: Bands): Answer<Daylight>;
-  function daylight(bands: Bands, soon?: SkySoon): Answer<Daylight> | 'coming';
-  function daylight(bands: Bands, soon?: SkySoon): Answer<Daylight> | 'coming' {
+  function daylight(bands: Bands): Answer<Daylight> {
     const table = tables.get(bands);
     if (table) return table;
     const sky = field(bands);
     if (!sky.ok) return sky;
-    const made = daylightAt(radius, air, sky.value, soon);
-    if (made !== 'coming') tables.set(bands, made);
+    const made = daylightAt(radius, air, sky.value);
+    tables.set(bands, made);
     return made;
   }
 
-  type Dusk = Answer<(zenithCosine: number) => Float64Array>;
-  const dusks = new WeakMap<Bands, Map<string, Dusk>>();
+  const dusks = new WeakMap<Bands, Map<string, ReturnType<typeof skyShares>>>();
   function duskOf(bands: Bands, lamp: Lamp, column: AirWindowsRecord) {
-    const held = dusks.get(bands) ?? new Map<string, Dusk>();
+    const held = dusks.get(bands) ?? new Map<string, ReturnType<typeof skyShares>>();
     dusks.set(bands, held);
     const made = held.get(lamp.id) ?? skyShares(radius, column, lamp.channels.map(({ band }) => band));
     held.set(lamp.id, made);

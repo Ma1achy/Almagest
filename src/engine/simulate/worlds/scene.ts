@@ -18,6 +18,8 @@ import { sceneFrame } from '../../../universe/time/scene-frames';
 import { thinAir, type Air } from '../../../makers/land/planet-sites/air';
 import { radiance } from '../../../core/physics/light/planck';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
+import { rotate } from '../../../core/math/vec';
+import type { Quat } from '../../../core/physics/matter/types';
 import type { Lamp } from './light/lamp';
 import type { StarLook } from '../../../makers/cosmos/magnetism/star/look';
 import type { CompactLook } from '../../../universe/systems/stars/compact';
@@ -34,6 +36,7 @@ import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../../maker
 import type { SystemDust } from './system/dust';
 import type { Bent } from '../light/lens/scene';
 import type { RingWorld } from '../../../makers/built/made/core';
+import type { Plume } from '../../../makers/built/made/plumes/plume';
 import type { Ring, Tilted } from '../../../universe/systems/record';
 import { finestLevel } from '../../../core/math/geometry/cube';
 import { waitsForPlace } from '../../../makers/land/planet-sites/made/placed';
@@ -46,6 +49,7 @@ import { waitsForMap } from '../../../makers/land/planet-sites/living/ground/rel
 export interface StarLived { readonly arrival: SpreadArrival; readonly host: StarHost; readonly epoch: Moment; readonly orbitAngleAtEpochRad: number }
 export type Outflow = Omit<StoredFlowPlacement, 'centreUnit'> & { readonly unitM: number; readonly veiledTauV: number };
 export interface Sphere {
+  smoke?: { readonly line: string; readonly x: Vector3; readonly y: Vector3; readonly up: Vector3 } | { readonly flight: string };
   moon?: boolean;
   id: string;
   position: Vector3;
@@ -79,8 +83,10 @@ export interface Sphere {
   spin?: { pole: Vector3; periodS: number; axes?: number[];   way?: 1 | -1 };
 }
 export interface Ride { id: string; on: string; offset: Vector3; rotation: number[] }
+export interface Fire { readonly id: string; readonly on: string; readonly rides?: string; readonly offset: Vector3; readonly turn: Quat; readonly plumes: readonly Plume[] }
 export interface BodyScene {
   rides?: readonly Ride[];
+  fires?: readonly Fire[];
   of?: StarPlace;
   omittedBalls?: number;
   omittedGrounds?: number;
@@ -222,6 +228,14 @@ function rideFrames(scene: BodyScene, frameOf: (body: string) => Frame | undefin
     const own = childFrame(parent, { id: `${parent.id}/${id}`, kind: 'body', unitPc: parent.unitPc, offset: [...offset], radius: RIDE_M });
     return [own, childFrame(own, { id: `${own.id}/turned`, kind: 'body', unitPc: own.unitPc, rotation })];
   });
+}
+
+const AXES: readonly Vector3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+export function fireFrame(scene: BodyScene, { id, on, rides, offset, turn }: Fire): Frame | undefined {
+  const sphere = scene.spheres.find(s => s.id === on);
+  if (!sphere) return;
+  const parent = rides === undefined ? turnedFrame(scene, sphere) : rideFrames(scene, () => sphereFrame(scene, sphere)).find(frame => frame.id.endsWith(`/${rides}/turned`));
+  return parent && childFrame(parent, { id: `${parent.id}/fire/${id}`, kind: 'body', unitPc: parent.unitPc, offset: [...offset], rotation: AXES.flatMap(axis => rotate(turn, axis)) });
 }
 
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> & Pick<FlightFrames, 'near'> {

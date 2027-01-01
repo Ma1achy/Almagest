@@ -1,4 +1,11 @@
-use super::super::{math::*, scenes::load};
+use super::super::{
+    fire::Puff,
+    grow::Fire,
+    math::*,
+    pad,
+    scenes::{load, parted},
+    size::Burn,
+};
 use super::flight::*;
 
 #[derive(Clone, Copy)]
@@ -111,6 +118,44 @@ impl Flight {
         }
         legs
     }
+}
+// source: pad.rs `trail`, smoke of the last 25 s; the sea is at the radius of the world
+pub fn trail_of(id: &str, t: f64) -> Option<Vec<Puff>> {
+    let (j, _) = load(id, &[]);
+    let f = Flight::read(&j, World::of(&j))?;
+    let c = parted(id, &[]).ok()?;
+    let mut puffs = vec![];
+    for (n, e) in f.engines.iter().enumerate() {
+        let pieces = &f.bodies[e.on].pieces;
+        let fires: Vec<Fire> = c.fires.iter().filter(|x| x.stage == e.stage && !x.small && pieces.contains(&c.pieces[x.piece].name)).copied().collect();
+        let (Some(first), Some(from), Some(to)) = (fires.first(), e.share.first(), e.share.last()) else { continue };
+        // source: OURS, only solid fuel and kerosene leave a trail that one sees
+        if !matches!(first.burn, Burn::Solid | Burn::Kero) || t <= from.0 {
+            continue;
+        }
+        let mouths: Vec<V> = fires.iter().map(|x| c.pieces[x.piece].at.ap(x.p)).collect();
+        let centre = mouths.iter().fold(V::default(), |a, p| a + *p) / mouths.len() as f64;
+        let wide = mouths.iter().map(|p| (*p - centre).len()).fold(0.0, f64::max) + first.re;
+        let dir = c.pieces[first.piece].at.m.ap(first.dir).norm();
+        let end = t.min(to.0);
+        let mut rows = vec![f.start()];
+        while rows[rows.len() - 1].t < end {
+            let last = rows[rows.len() - 1].clone();
+            let next = f.all((last.t + 0.25).min(end)).into_iter().find(|g| g.bodies.contains(&e.on))?;
+            rows.push(next)
+        }
+        let flown = Path { f: &f, rows };
+        let turn = |tb: f64| M::rot(v(0.0, 1.0, 0.0), f.air.turn / f.air.r * (t - tb));
+        let path = |tb: f64| {
+            if tb > end {
+                return (V(0.0, 0.0, -f.air.r), v(0.0, 0.0, -1.0));
+            }
+            let at = f.place(&flown.group(tb));
+            (turn(tb).ap(at.ap(centre)), turn(tb).ap(at.m.ap(dir)))
+        };
+        puffs.extend(pad::trail(t, first.burn, &path, wide, 7 + n as u64, V::default(), from.0).into_iter().filter(|p| p.p.len() > f.air.r))
+    }
+    Some(puffs)
 }
 pub fn legs_of(id: &str, until: f64) -> Option<(Flight, Vec<Leg>)> {
     let (j, _) = load(id, &[]);

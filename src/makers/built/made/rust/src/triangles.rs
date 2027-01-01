@@ -113,6 +113,37 @@ pub extern "C" fn waves() -> i32 {
     })
 }
 #[no_mangle]
+pub extern "C" fn trail(t: f64) -> i32 {
+    status(|| {
+        if !(t >= 0.0 && t < 1e5) {
+            return Err(Fault::InvalidRecord);
+        }
+        let id = String::from_utf8(unsafe { GIVEN.clone() }).map_err(|_| Fault::InvalidRecord)?;
+        crate::request::record("craft", &id)?;
+        let puffs = crate::craft::staging::trail_of(&id, t).ok_or(Fault::InvalidRecord)?;
+        let o = out();
+        for p in puffs {
+            for x in [p.p.0, p.p.1, p.p.2, p.r, p.k] {
+                o.wide(x)
+            }
+        }
+        Ok(())
+    })
+}
+#[no_mangle]
+pub extern "C" fn burners() -> i32 {
+    status(|| {
+        let id = String::from_utf8(unsafe { GIVEN.clone() }).map_err(|_| Fault::InvalidRecord)?;
+        crate::request::record("craft", &id)?;
+        let all = crate::craft::staging::burners_of(&id).ok_or(Fault::InvalidRecord)?;
+        let o = out();
+        for x in all.iter().flat_map(crate::fume::burner) {
+            o.wide(x)
+        }
+        Ok(())
+    })
+}
+#[no_mangle]
 pub extern "C" fn legs(until: f64) -> i32 {
     status(|| {
         if !(until > 0.0 && until < 1e5) {

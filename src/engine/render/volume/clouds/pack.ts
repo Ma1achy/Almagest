@@ -1,7 +1,7 @@
 import { eastNorth as frameAt } from '../../../../core/physics/frames/stand';
 // source: cloud/planet-clouds-4 views.rs, render.rs, clouds.rs, grow.rs, fog.rs, relief.rs, sunvol.rs; km
 import { smoothstep01 } from '../../../../core/math/smooth';
-import { add, dot, len, scale, unit, type Vector3 } from '../../../../core/math/vec';
+import { add, dot, len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import { broken } from '../../../../core/result';
 import type { VolumeOffset } from '../march/layout';
 import { packHalf2 } from '../march/half';
@@ -84,6 +84,10 @@ export interface CloudSurfInput {
   readonly data: Float32Array;
 }
 
+// source: OURS, a fire in the cloud: a rod that shines evenly, in the frame of the body, W per steradian and micrometre in the bands of the air
+export interface Flame { readonly fromM: Vector3; readonly toM: Vector3; readonly radiusM: number; readonly wSrUm: readonly number[] }
+const FLAMES_FROM = 124, FLAMES_MAX = 8;
+
 export interface CloudSkyInput {
   readonly radiusKm: number;
   readonly topKm: number;
@@ -104,6 +108,7 @@ export interface CloudSkyInput {
   readonly relief?: CloudReliefInput;
   readonly vols?: readonly CloudVolInput[];
   readonly surf?: CloudSurfInput;
+  readonly flames?: readonly Flame[];
 }
 
 export interface CloudVolumeSceneOptions {
@@ -472,7 +477,14 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   }
 
   const starEye = on(unit(input.starDir));
-  v4(123, starEye[0], starEye[1], starEye[2], 0);
+  const flames = voxList.length > 2 ? [] : (input.flames ?? []).slice(0, FLAMES_MAX);
+  v4(123, starEye[0], starEye[1], starEye[2], flames.length);
+  for (const [i, { fromM, toM, radiusM, wSrUm }] of flames.entries()) {
+    const [from, to] = [fromM, toM].map(atM => on(sub(scale(atM, 1e-3), bodyOrigin))) as [Vector3, Vector3], way = sub(to, from), longKm = len(way), at = FLAMES_FROM + 3 * i;
+    v4(at, ...from, radiusM * 1e-3);
+    v4(at + 1, ...unit(way), longKm);
+    v4(at + 2, ...wSrUm.map(x => x * 1e-6) as [number, number, number, number]);
+  }
 
   return {
     config, offsets,

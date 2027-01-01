@@ -428,6 +428,11 @@ pub fn clouds(
             },
         })
     }
+    o.extend(trail(t, b, path, tail, seed, wind, off));
+    o
+}
+pub fn trail(t: f64, b: Burn, path: &dyn Fn(f64) -> (V, V), tail: f64, seed: u64, wind: V, off: f64) -> Vec<Puff> {
+    let mut o = vec![];
     let (kt, alt, grow) = match b {
         Burn::Solid => (1.0, 0.985, 0.26),
         Burn::Kero => (0.12, 0.93, 0.30),

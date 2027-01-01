@@ -55,17 +55,20 @@ fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f {
   let local = vec3f(v.x, select(v.y, -v.y, (item.instFlags & 32u) != 0u), v.z);
   return turned(local, item.quat);
 }
+// source: host.gpu.ts lay, where the names of the soil stand for a ground
+fn bodyCentre(index: u32) -> vec3f { return bitcast<vec4f>(sunlight[5u * index + 2u]).xyz; }
 fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + body.spheres]).xyz; }
 
 fn standing(item: PlacedItem, there: f32) -> Standing {
   let v = eyes[placedCells[item.cellIndex].frameIndex];
   let rel = apart(item.posHi, item.posLo, v.origin, v.residual, v.spare) - v.shift * v.back;
-  let up = normalize(item.posHi);
+  let fromMiddleM = item.posHi * v.metres - bodyCentre(item.instFlags >> 8u);
+  let up = normalize(fromMiddleM);
   let ax = placedTurn(item, vec3f(1.0, 0.0, 0.0));
   let ay = placedTurn(item, vec3f(0.0, 1.0, 0.0));
   let az = placedTurn(item, vec3f(0.0, 0.0, 1.0));
   let body = atmosphere(item.instFlags >> 8u);
-  let sunM = lampPosition(body) - item.posHi * v.metres;
+  let sunM = lampPosition(body) - fromMiddleM;
   let sun = normalize(sunM);
   var it: Head;
   it.at = inFrame(v, rel) * v.metres;
@@ -79,7 +82,7 @@ fn standing(item: PlacedItem, there: f32) -> Standing {
   it.item = item.emitterId;
   it.up = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   it.sun = vec3f(dot(ax, sun), dot(ay, sun), dot(az, sun));
-  it.rise_km = (length(item.posHi) * v.metres - body.radiusM) * 1e-3;
+  it.rise_km = (length(fromMiddleM) - body.radiusM) * 1e-3;
   it.there = there;
   it.shown = 1.0;
   it.joints = item.joints;
@@ -167,9 +170,10 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   let m = KIND_matter(it, Hit(c.p, n, c.wear.xy, c.item.z, c.wear.z, c.wear.w), fp);
   let skin = matter_skin(m);
   let body = atmosphere(item.instFlags >> 8u);
-  let pointM = item.posHi * metres + placedTurn(item, c.p);
+  let fromMiddleM = item.posHi * metres - bodyCentre(item.instFlags >> 8u);
+  let pointM = fromMiddleM + placedTurn(item, c.p);
   let up = normalize(pointM);
-  let altitudeM = max(0.0, length(item.posHi) * metres - body.radiusM + dot(up, placedTurn(item, c.p)));
+  let altitudeM = max(0.0, length(fromMiddleM) - body.radiusM + dot(up, placedTurn(item, c.p)));
   let upOwn = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   var light = matter_warm(skin, m.kelvin) + matter_lamp(m) + maker_glow;
   var through = vec3f(1.0);

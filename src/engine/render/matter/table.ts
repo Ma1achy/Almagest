@@ -28,6 +28,16 @@ export function substanceFloats(s: Substance, bands: Bands): number[] {
   return [...sent, mirrorFront(s.index), ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), ratio];
 }
 
+const held = new WeakMap<Bands, WeakMap<Substance, readonly number[]>>();
+// source: OURS, a sheet (a leaf, a petal) that no material asks for keeps the mean of its losses; the loss that misses its two lights least is sought when one asks
+function heldFloats(s: Substance, bands: Bands, asked: boolean): readonly number[] {
+  if (!asked && s.sheetM) return substanceFloats({ ...s, sheetM: undefined }, bands);
+  const known = held.get(bands) ?? new WeakMap<Substance, readonly number[]>(), floats = known.get(s) ?? substanceFloats(s, bands);
+  held.set(bands, known);
+  known.set(s, floats);
+  return floats;
+}
+
 export function planckFloats(bands: Bands): Float32Array {
   return planckTable(bands, PLANCK.steps, PLANCK.from, PLANCK.to / PLANCK.from, DARK);
 }
@@ -77,7 +87,8 @@ export class MatterTable {
     const mat = first + (patterns ? rows.length * LAYER_WORDS / 4 : 0);
     const out = new Uint32Array(4 * (mat + 4 * Math.max(rows.length, 1))), f = new Float32Array(out.buffer);
     out.set([sub, mat, planck, PLANCK.steps]);
-    substances.forEach((s, i) => f.set(substanceFloats(s, bands), 4 * sub + SUBSTANCE_FLOATS * i));
+    const asked = new Set(rows.flatMap(row => [...row.sub, row.film, structures[row.design ?? '']?.rind ?? NONE]));
+    substances.forEach((s, i) => f.set(heldFloats(s, bands, compact || asked.has(i)), 4 * sub + SUBSTANCE_FLOATS * i));
     // source: area integral of the opaque mineral spectra in each unresolved parent rock
     for (const [rock, index] of parents) {
       const mean = new Float64Array(SUBSTANCE_FLOATS);

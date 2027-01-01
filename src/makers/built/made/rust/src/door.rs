@@ -281,6 +281,14 @@ pub extern "C" fn fumes() -> i32 {
     })
 }
 #[no_mangle]
+pub extern "C" fn puffs() -> i32 {
+    status(|| {
+        let o = out();
+        both!(&held()?.set, s, _c => for f in &s.far { if let Some(w) = f.puffs() { for x in w { o.wide(x) } } });
+        Ok(())
+    })
+}
+#[no_mangle]
 pub extern "C" fn worlds() -> i32 {
     status(|| {
         let o = out();

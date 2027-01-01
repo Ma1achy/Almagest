@@ -7,9 +7,12 @@ import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 const SUN_K = 5772, SUN_KLM_M2 = 133, SUN_SR = 6.794e-5, SEEN_UM = [0.61, 0.55, 0.465] as const;
 const luma = (kelvin: number) => rec709Luma(SEEN_UM.map(um => radiance(kelvin, um)));
 
-export function glowOf(klmM2Sr: number, kelvin: number, bands: Bands): Vector3 {
+export function glowAt(klmM2Sr: number, kelvin: number): (um: number, z?: number) => number {
   const share = klmM2Sr * SUN_SR * luma(SUN_K) / (SUN_KLM_M2 * luma(kelvin));
-  const of = (c: number) => share * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(kelvin, um, bands.z), 0);
+  return (um, z) => share * radiance(kelvin, um, z);
+}
+export function glowOf(klmM2Sr: number, kelvin: number, bands: Bands): Vector3 {
+  const at = glowAt(klmM2Sr, kelvin), of = (c: number) => bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * at(um, bands.z), 0);
   return [of(0), of(1), of(2)];
 }
 

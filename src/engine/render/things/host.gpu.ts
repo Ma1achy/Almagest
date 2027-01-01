@@ -3,7 +3,8 @@ import { scale, sub, type Vector3 } from '../../../core/math/vec';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
-import { bodyOfFrame, groundPlaces } from './grounds';
+import { daylightIn, withNearLamps, type DaylightIn } from '../light/near-lamps';
+import { groundPlaces, litPlace } from './grounds';
 import { seconds } from '../../../universe/time/clock';
 import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import { cameraFocalPx } from '../camera/flight/state';
@@ -15,7 +16,6 @@ import { NEAR_M } from '../debug-picture/view';
 import type { FlatFrame, Host } from '../frame/hosts';
 import type { Lease } from '../gpu/context.gpu';
 import type { lightAtBody } from '../matter/surface/answers';
-import { skySoon } from '../matter/surface/sky-jobs';
 import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
@@ -192,20 +192,20 @@ class ThingHost implements Host<FlatFrame> {
     return at;
   }
 
-  private skies(frame: FlatFrame): Map<string, Daylight> {
+  private skies(frame: FlatFrame): Map<string, DaylightIn> {
     this.lights.begin();
     const { scene, reading, points } = frame, places = groundPlaces(scene, reading!, why => this.tell(frame, why));
-    const out = new Map<string, Daylight>(), moment = reading!.eye.time;
+    const out = new Map<string, DaylightIn>(), moment = reading!.eye.time, known = new Map(scene.spaces.flatMap(({ frame, cell }) => cell.some(Boolean) ? [] : [[frame.id, frame] as const]));
     for (const id of new Set([...scene.solids.items.values()].map(item => item.frame))) {
-      const address = places.get(id) ?? bodyOfFrame(id);
-      if (!address) { this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight for frame ' + id }); continue; }
+      const place = litPlace(id, known, places);
+      if (!place.ok) { this.tell(frame, place.error.message); continue; }
+      const { own, ground, address } = place.value;
       const lit = this.lights.at({ address, moment });
       if (!lit) { this.lightWaiting = true; continue; }
       if (!lit.ok) { this.tell(frame, lit.error); continue; }
-      const day = lit.value.daylight?.(points!.light.bands, skySoon);
-      if (day === 'coming') { this.lightWaiting = true; continue; }
+      const day = lit.value.daylight?.(points!.light.bands);
       if (!day) this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight at ' + address });
-      else if (day.ok) out.set(id, day.value); else this.tell(frame, day.error);
+      else if (day.ok) out.set(id, withNearLamps(daylightIn(day.value, ground, own), own, scene.spaces)); else this.tell(frame, day.error);
     }
     this.lightWaiting ||= this.lights.late.length > 0;
     return out;
@@ -239,12 +239,13 @@ class ThingHost implements Host<FlatFrame> {
     return this.device.createBuffer({ label, size: Math.ceil(size / 256) * 512, usage: usage | GPUBufferUsage.COPY_DST });
   }
 
-  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, Daylight>, sun: { readonly id: string; readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
+  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, DaylightIn>, sun: { readonly id: string; readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
     const groups = [...sky].map(([id, day]) => ({ batch: { address: id, names: [], ranges: [], firstPage: 0, pages: 0, vertices: 0, frame: 0 }, index: this.lightOf(id), rows: [], age: 0, sky: day }));
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
+    for (const [id, { centreM }] of sky) lit.set(centreM, 20 * this.lightOf(id) + 8);
     this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(80, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
     queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands)) : new Float32Array(SHADE_FLOATS));

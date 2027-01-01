@@ -24,7 +24,7 @@ export interface Design {
   readonly body: string;
   readonly place: DesignPlace;
   readonly home: DesignHome;
-  readonly at?: (time: Moment, frame: Frame) => Pick<BodyScene, 'rides' | 'look'> & Partial<Pick<BodyScene, 'spheres'>>;
+  readonly at?: (time: Moment, frame: Frame) => Pick<BodyScene, 'rides' | 'fires' | 'look'> & Partial<Pick<BodyScene, 'spheres'>>;
 }
 
 interface Shown { readonly name: string; readonly seed: number; readonly body: string; readonly scene: BodyScene; readonly at?: Design['at'] }
@@ -72,8 +72,8 @@ export function designSystem(key: string): Design | undefined {
 }
 
 export function sceneOfDesign(design: Design, time: Moment, frame: Frame = design.scene.frame): BodyScene {
-  const { spheres, rides, look } = design.at?.(time, frame) ?? {};
-  return { ...design.scene, ...spheres && { spheres }, ...rides && { rides }, ...look && { look }, frame, time };
+  const { spheres, rides, fires, look } = design.at?.(time, frame) ?? {};
+  return { ...design.scene, ...spheres && { spheres }, ...rides && { rides }, ...fires && { fires }, ...look && { look }, frame, time };
 }
 
 export function seatOf({ home, scene }: Design, galaxy: Frame): Frame {

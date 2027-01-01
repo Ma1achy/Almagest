@@ -11,6 +11,7 @@ import { WORLDS, airOf } from '../../makers/land/planet-sites/living/record';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/cosmos/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../universe/time/scene-frames';
 import { PICTURES } from '../../makers/built/made/pictures';
+import { plumesOfLine } from '../../makers/built/made/plumes/plume';
 import { RELATED, shipAsk, stationAsk } from './craft-asked';
 import { shipOf } from '../../kinds/built/space-ship/world';
 import { stationOf } from '../../kinds/built/space-station/world';
@@ -58,7 +59,9 @@ export function madeStage(name: string, livingSphere: (id: string, at: Vector3, 
   const fwd: Vector3 = [v.look[0]! - v.eye[0]!, v.look[1]! - v.eye[1]!, v.look[2]! - v.eye[2]!];
   const l = long(fwd);
   const laid: LaidRecord = { kind: 'made-thing', line, body: 'world', offset, turn, ...ROOM_MB[name] ? { poolWords: ROOM_MB[name] * 2 ** 18 } : {} };
-  return succeeded<BodyScene>({ frame, detailed: 1, time: 0n, laid: [laid], look: { eye: add(origin, way(v.eye)), fwd: scale(way(fwd), 1 / l), up: way(v.up), fov: 2 * Math.atan(18 / v.lensMm * 9 / 16) * 180 / Math.PI }, spheres });
+  if (ground && line.startsWith('craft launch ')) world.smoke = { line, x: way([1, 0, 0]), y: way([0, 1, 0]), up: way([0, 0, 1]) };
+  const plumes = plumesOfLine(line);
+  return succeeded<BodyScene>({ frame, detailed: 1, time: 0n, laid: [laid], ...plumes.length && { fires: [{ id: 'line', on: 'world', offset, turn, plumes }] }, look: { eye: add(origin, way(v.eye)), fwd: scale(way(fwd), 1 / l), up: way(v.up), fov: 2 * Math.atan(18 / v.lensMm * 9 / 16) * 180 / Math.PI }, spheres });
 }
 const GROUNDED: ReadonlySet<string> = new Set(['moon', 'others-2', 'pole', 'vault-1-whole', 'vault-2-dock', 'vault-3-day', 'vault-4-night', 'arches', 'far-ice']);
 export const LISTED: readonly (readonly [name: string, title: string])[] = [

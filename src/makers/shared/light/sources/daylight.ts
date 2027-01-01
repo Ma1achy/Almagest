@@ -7,7 +7,6 @@ import type { AirWindowsRecord } from '../records';
 import { airScaleM, airTakes } from '../adapters/air';
 import type { OccluderSphere } from '../sources';
 import { lightAnswer } from './answer';
-import type { SkySoon } from '../../../../core/physics/light/sky-table';
 import { skyShares } from './sky-share';
 
 export interface Channel { index: number; band: SpectralBand; weight: number; fluxNmgy: number }
@@ -21,8 +20,7 @@ export interface Daylight {
   lamps: { disc: OccluderSphere; fluxNmgy: Vector3; air: Float32Array }[];
   occluders: OccluderSphere[];
 }
-export interface DaylightOf { (bands: Bands): Answer<Daylight>; (bands: Bands, soon?: SkySoon): Answer<Daylight> | 'coming' }
-export interface WithDaylight { daylight?: DaylightOf }
+export interface WithDaylight { daylight?(bands: Bands): Answer<Daylight> }
 
 // source: interpolate in the root of the sine of the elevation, with its sign, to resolve the slant path near the horizon.
 // source: 32 intervals from dusk to the zenith put a knot on the horizon and one each 0.0025 beside it.
@@ -43,17 +41,15 @@ function evenly(radiusM: number, lamps: Daylight['lamps'], occluders: OccluderSp
   }) };
 }
 
-export function daylightAt(radiusM: number, column: AirWindowsRecord | undefined, sky: Illumination): Answer<Daylight>;
-export function daylightAt(radiusM: number, column: AirWindowsRecord | undefined, sky: Illumination, soon?: SkySoon): Answer<Daylight> | 'coming';
-export function daylightAt(radiusM: number, column: AirWindowsRecord | undefined, sky: Illumination, soon?: SkySoon): Answer<Daylight> | 'coming' {
+export function daylightAt(radiusM: number, column: AirWindowsRecord | undefined, sky: Illumination): Answer<Daylight> {
   const angles = column ? INTERVALS + 1 : 0;
   const lamps: Daylight['lamps'] = [];
   for (const { channels, ...disc } of sky.lamps) {
     const fluxNmgy: Vector3 = [0, 0, 0];
     for (const channel of channels) fluxNmgy[channel.index]! += channel.fluxNmgy;
     const air = new Float32Array(angles ? angles * 8 + 4 : 0);
-    const dusk = column && skyShares(radiusM, column, channels.map(({ band }) => band), soon);
-    if (dusk === 'coming' || dusk && !dusk.ok) return dusk;
+    const dusk = column && skyShares(radiusM, column, channels.map(({ band }) => band));
+    if (dusk && !dusk.ok) return dusk;
     for (const [at, { fluxNmgy: flux, band, index, weight }] of channels.entries()) {
       if (!column) continue;
       const share = fluxNmgy[index]! > 0 ? flux / fluxNmgy[index]! : weight;
