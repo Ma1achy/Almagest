@@ -10,10 +10,10 @@ import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlig
 import { makeSystem } from '../../../../../../../src/universe/systems/make';
 
 const R = 6.371e6, round = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = i * 2.399963, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
-// source: this planet as the solved climate has it (10465e9c8, with the sea's measured reflectance and the heat its soil stores): its coasts are the old ones to the last bit, and warmth, rain, wind and what flows from them are the climate's.
+// source: this planet as the solved climate has it (3922090e5, with rain that piles into no one cell, and rivers of 5228c7818 that flow by it): its coasts are the old ones to the last bit, and warmth, rain, wind and what flows from them are the climate's.
 it('leaves a planet without a crust as it was, to the last bit', () => {
   const g = globeOf(WORLDS.wet as Planet, R), h = createHash('sha256'); expect(g.crust).toBeUndefined();
-  for (const k of ['warmth', 'rain', 'rivers', 'lakes', 'start', 'list', 'moist', 'flows'] as const) h.update(new Uint8Array(g[k].buffer)); expect(h.digest('hex').slice(0, 16)).toBe('f31785f43eb5f295');
+  for (const k of ['warmth', 'rain', 'rivers', 'lakes', 'start', 'list', 'moist', 'flows'] as const) h.update(new Uint8Array(g[k].buffer)); expect(h.digest('hex').slice(0, 16)).toBe('4b67daf4401ee105');
 });
 it('gives a world heat by its mass and age, and by its seed one great land or many', () => {
   const at = (gravity: number, age: number) => heatOf({ gravity, age }); expect(at(9.81, 4.5)).toBeCloseTo(.092, 3); expect(at(9.81, 1)).toBeGreaterThan(1.6 * at(9.81, 4.5)); expect(at(3.7, 4.5)).toBeLessThan(.04);

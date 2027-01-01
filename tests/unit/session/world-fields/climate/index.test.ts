@@ -230,8 +230,8 @@ describe('seasonal climate solver physics and conservation', () => {
     }
     expect(heights).toBe(gridIn(climate).c);
     expect(yields).toBeGreaterThan(30);
-    // source: solveClimateSteps runs four coarse and two fine years, with seven setup and river yields.
-    expect(yields).toBeLessThanOrEqual(6 * MONTHS + 7);
+    // source: solveClimateSteps runs four coarse and two fine years, and up to three further ones for a world that is not yet in balance, with seven setup and river yields.
+    expect(yields).toBeLessThanOrEqual(9 * MONTHS + 7);
 
     const dirs: Vector3[] = Array.from({ length: 500 }, (_, i) => {
       const z = 1 - (2 * i + 1) / 500, ang = i * 2.399963, r = Math.sqrt(1 - z * z);

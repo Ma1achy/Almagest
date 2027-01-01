@@ -1,5 +1,5 @@
-import { broken } from '../result';
-import { turn } from './det';
+import { broken } from '../../result';
+import { turn } from '../det';
 
 type Samples = Float32Array | Float64Array;
 type Plan = { swaps: number[]; cos: Float64Array; sin: Float64Array };

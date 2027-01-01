@@ -91,7 +91,8 @@ struct Given { tile: vec4f, up: vec4f, way: vec4f }
 @group(0) @binding(1) var<storage, read_write> output: array<vec4f>;
 var<private> pages: array<Page, 1>;
 ${cut('texelsOver')}
-${cut('uvOver')}
+${cut('uvAround')}
+${page.split('\n').find(line => line.startsWith('fn uvOver('))}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let g = given[id.x];
   pages[0].tile = vec4u(g.tile);

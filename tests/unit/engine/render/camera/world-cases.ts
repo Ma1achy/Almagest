@@ -9,7 +9,8 @@ import { H, histogram, step, W, type Patch } from './meter/planet';
 import type { Pixel } from './world-film';
 
 const signature = lookedAt(undefined, 'signature'), chosen = lookedAt(undefined, 'world');
-const scene = present(designNamed('kind-spring-air') ?? null).scene;
+// source: a view of a world whose meter is read, and not one exposed by the card held at its place
+const { exposed: _held, ...scene } = present(designNamed('kind-spring-air') ?? null).scene;
 const bands = { channels: channelBands(signature.obs), z: 0 };
 
 export const REFLECTS = { white: [1, 1, 1], ochre: [.42, .3, .1], cream: [.72, .66, .5], ice: [.78, .84, .9], pool: [.05, .12, .2], shade: [.012, .014, .02], deep: [1e-5, 1e-5, 2e-5] } as const;

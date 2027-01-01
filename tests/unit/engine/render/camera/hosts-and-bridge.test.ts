@@ -230,6 +230,9 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     expect(beginComputePass.mock.calls.map(([pass]) => pass.label)).toEqual(['unpack radiance', 'bokeh levels', 'bokeh', 'motion', 'ray-traced glare', 'sensor', 'pack screen'].map(name => 'camera ' + name));
     expect(computePass.dispatchWorkgroups).toHaveBeenCalledTimes(7);
     expect(sim.device.createComputePipeline).toHaveBeenCalledWith(expect.objectContaining({
+      compute: expect.objectContaining({ entryPoint: 'bokeh_levels' }),
+    }));
+    expect(sim.device.createComputePipeline).toHaveBeenCalledWith(expect.objectContaining({
       compute: expect.objectContaining({ entryPoint: 'bokeh' }),
     }));
 

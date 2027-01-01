@@ -14,7 +14,7 @@ import { channelBands } from '../../../../../../src/makers/cosmos/galaxy/spectru
 import { valueOf } from '../../../../names/value';
 import { present } from '../../../../names/present';
 
-const spring = present(designNamed('kind-spring-air') ?? null).scene, world = present(spring.spheres.find(({ albedo }) => albedo !== undefined) ?? null);
+const { exposed: _held, ...spring } = present(designNamed('kind-spring-air') ?? null).scene, world = present(spring.spheres.find(({ albedo }) => albedo !== undefined) ?? null);
 const from = (scene: BodyScene | null, radii: number, look: LookId = 'signature', chosen = false, behind = false) => {
   const [x, y, z] = world.position, flyQuat: CameraState['flyQuat'] = behind ? [0, 1, 0, 0] : [0, 0, 0, 1];
   const camera: CameraState = { ...defaultCamera(480, 270), mode: 'fly', place: undefined, flyPos: [x, y, z + radii * world.radiusM], flyQuat };
@@ -39,6 +39,10 @@ it('takes the film and the white of the scene, and the light of its sun', () => 
   expect(beside?.white).toHaveProperty('card');
   expect(meter[0]).toBeGreaterThan(1e7);
   expect([meter[1], meter[2]]).toEqual([.95, .74]);
+  // source: scene-exposure.ts worldMeter, a card held at the place sets the exposure and no picture is read
+  const held = from({ ...spring, exposed: 5 }, 1.001).meter;
+  expect(held[1]).toBeLessThan(.95);
+  expect(held[3] & 4).toBe(4);
 });
 
 it('keeps out of a look the visitor chose, and of space without a system', () => {

@@ -12,7 +12,7 @@ export { AHEAD_MS };
 
 export const jobTimes: { log?: SpanLog } = {};
 
-export interface CrewCall { shared?: string; id: number; source: string; job: string; data: unknown; slices?: boolean }
+export interface CrewCall { shared?: string; id: number; source: string; job: string; data: unknown; slices?: boolean; through?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
 export interface Paused { id: number; paused: true; part?: object }
 export interface Fetching { id: number; fetching: boolean }
@@ -20,6 +20,7 @@ export const READY = { id: 0, ready: true } as const;
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
 interface Call {
+  through?: (stop: () => void) => void;
   behind?: boolean;
   shared?: string;
   lost?: number;
@@ -157,9 +158,9 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   let awayMs = 0;
   const heard = (endedMs: number) => { const ms = Math.min(MOST_AWAY_MS, Math.max(0, performance.timeOrigin + profileMs() - endedMs)); awayMs = Math.max(ms, (7 * awayMs + ms) / 8); };
   const costMs = (source: string, job: string, estimateMs: number) => took.get(source + '|' + job) ?? estimateMs;
-  const load = (h: Hand) => { let ms = 0; for (const c of h.calls.values()) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  const load = (h: Hand) => { let ms = 0; for (const c of h.calls.values()) if (!c.through) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
   let shortHands = hands;
-  const isLong = (c: Call) => c.estimateMs > SHORT_MS;
+  const isLong = (c: Call) => c.estimateMs > SHORT_MS && !c.through;
   const forShort = () => {
     const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => h.calls.size);
     return held.length < shortHands ? free : held.slice(0, shortHands);
@@ -185,8 +186,9 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         data = rest;
       }
       const sent = attempt(() => h.worker.postMessage({
-        id, source: c.source, job: c.job, data, ...input && { shared }, ...c.pause && { slices: true },
+        id, source: c.source, job: c.job, data, ...input && { shared }, ...c.through ? { through: true } : c.pause && { slices: true },
       } satisfies CrewCall, c.move ?? []), cause => ({ kind: 'send', cause } as const));
+      c.through?.(() => { if (h.calls.has(id)) h.worker.postMessage({ id, step: 'drop' } satisfies CrewStep); });
       if (sent.ok && input) h.input = input;
       if (!sent.ok) {
         h.calls.delete(id);
@@ -223,7 +225,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind) => new Promise((yes, no) => give({ sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, yes, no })),
+    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through) => new Promise((yes, no) => give({ sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
     stop: () => {
       for (const h of all.splice(0)) {
         h.deadline.cancel();

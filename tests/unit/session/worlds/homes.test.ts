@@ -8,7 +8,7 @@ import { keyOf, openCatalogue, placeOf } from '../../../../src/universe/catalogu
 import { TODAY } from '../../../../src/universe/time/now';
 import { valueOf } from '../../names/value';
 
-const meadow = homedDesigns().find(({ name }) => name === 'place-meadow')!.home.wish;
+const meadow = homedDesigns().find(({ name }) => name === 'place-l-meadow')!.home.wish;
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it('holds the galaxy that the search finds', async () => {

@@ -67,7 +67,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
     const sent = attempt(() => {
       const saved = browserShelf();
       if (this.statePort || !saved && !state) { this.worker.postMessage(request); return; }
-      const states = channel(), work = saved && channel(), chips = channel();
+      const states = channel(), work = saved && channel(), chips = this.chip && channel();
       const link: WorkPort = { ...state && { workState: state }, ...states && { statePort: states.port2 }, ...work && { savedPort: work.port2 }, ...chips && { chipPort: chips.port2 } };
       if (chips) serveChip(chips.port1, () => this.chip);
       if (work) saved!.share(work.port1, shelfLost => { this.tell({ shelfLost }); });

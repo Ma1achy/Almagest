@@ -44,7 +44,6 @@ const RETURN_SUNS = 4u;
 const LEAST_SHARE = 0.0001;
 struct SkySeen { open: f32, returned: vec4f }
 
-// land as wide as asked: a page, the one above it, and how far the width lies between the two
 struct Land { page: u32, uv: vec2f, above: u32, uvAbove: vec2f, part: f32, scale: f32 }
 fn landUp(from_: Land, wideM: f32) -> Land {
   var land = from_;

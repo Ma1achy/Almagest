@@ -116,7 +116,7 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
     const { reaches, lakes, distances: at_ } = courses.inCell(cellOf(d));
     if (reaches.length || lakes.length) {
       let bed = 0, bank = -Infinity;
-      let cap = Infinity, capShown = 1; const nR = reaches.length, nL = lakes.length;
+      let cap = Infinity, capShown = 1, byRiver = true; const nR = reaches.length, nL = lakes.length;
       const b = bentPlaceM(q, texel, R, s);
       for (let k = 0; k < nR; k++) {
         const e = reaches[k]!, t = sat(dot(add(b, scale(e.a, -1)), e.ab) / e.l2);
@@ -134,7 +134,7 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
         const o = 3 * (nR + k);
         at_[o] = far;
         at_[o + 1] = edge;
-        if (far - edge <= e.marginM) { const sideM = e.z + 1.6 + SLOPE * Math.max(far - edge, 0); if (sideM < cap) { cap = sideM; capShown = 1; } }
+        if (far - edge <= e.marginM) { const sideM = e.z + 1.6 + SLOPE * Math.max(far - edge, 0); if (sideM < cap) { cap = sideM; capShown = 1; byRiver = false; } }
       }
       const pour = (code: number, z: number) => { if (z > cap || water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
       for (let k = 0; k < nR; k++) {
@@ -160,7 +160,7 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
         const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
         if (share > 0) { const fe = Math.min(far / edge, 1), deep = e.deep * (1 - fe * fe * Math.sqrt(fe)), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
       }
-      h = Math.max(h, bank); if (h > cap) h = mix(h, cap, capShown);
+      h = Math.max(h, bank); if (h > cap) { const wornM = (h - cap) * capShown; h -= wornM; if (byRiver) cutM += wornM; }
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
     const shut = basins ? basins.at[nodeNear(d)]! : 0, stands = shut ? basins!.level[shut]! : -1;
