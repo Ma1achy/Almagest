@@ -31,7 +31,7 @@ it('plans an addressed course from the map and samples the same flight at touchd
     id: 'test-ground', name: 'Ground for the flight test', ticket: 'test',
     gives: { ground: { open: async () => ({ of: async asked => {
       measurements.push(asked);
-      return succeeded({ radiusM: 1, at: ({ direction }) => succeeded({ heightM: groundHeightM, normal: direction, rockId: 'test', looseM: 0 }) });
+      return succeeded({ radiusM: 1, at: ({ direction }) => succeeded({ reliefM: groundHeightM, figureRiseM: 0, normal: direction, rockId: 'test', looseM: 0 }) });
     } }) } },
   };
   const observer = { id: 'test', name: 'Observer', ticket: 'test', reads: ['map', 'journeys', 'births'] } satisfies Plug;

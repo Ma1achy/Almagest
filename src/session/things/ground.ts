@@ -1,3 +1,4 @@
+import { placedOver, standingOn } from '../../makers/land/planet-sites/land/ground/datum';
 import { cragSite } from '../../kinds/land/planet/land/page/crag';
 import { siteGridOnly } from '../../makers/land/planet-sites/site-place';
 import { FACES, root } from '../../kinds/land/planet/land/page/first';
@@ -145,8 +146,12 @@ export class FlatGround {
     const lowestM = endsOf(land, radiusM).bottom, texelsM = texelKm(radiusM / 1000)(0) * 1000;
     // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
     this.footM = this.uneven ? Math.max(0.01 * radiusM, radiusM + lowestM) : radiusM - 2 * texelsM;
-    const waterM = standingWaterM(land);
-    this.heights = { ...waterM !== undefined && { waterKm: waterM / 1000 }, low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, guessKm: (slot, below) => this.guessKm(slot, below), ...this.uneven && { unmadeKm: lowestM / 1000 } };
+    const waterM = standingWaterM(land), figure = standingOn({ radiusM, land });
+    this.heights = { ...waterM !== undefined && { waterKm: waterM / 1000 }, low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, guessKm: (slot, below) => this.guessKm(slot, below), ...this.uneven && { unmadeKm: lowestM / 1000 }, ...figure && { riseKm: ({ mid, reach }) => {
+      // source: OURS, the level of an ellipsoid of these two axes climbs by no more than their difference in a radian
+      const middleKm = figure.riseM(mid) / 1000, slackKm = reach * (figure.mostM - figure.leastM) / radiusM;
+      return { low: middleKm - slackKm, high: middleKm + slackKm };
+    } } };
     this.bytes = madeBytes([this.table, this.heights, this.under, this.costs, this.sizes, this.shownIn]);
   }
 
@@ -171,7 +176,7 @@ export class FlatGround {
       for (const { name, page } of pages ?? []) this.answers.push({ name, page, ms: 0, ahead: false });
       this.wake(pages);
     }, view ? 'screen' : 'chosen');
-    if (!ready && view) this.landing.follow(this.table, this.radiusM, view, nowS);
+    if (!ready && view) this.landing.follow(this.table, { radiusM: this.radiusM, land: this.land }, view, nowS);
     return ready;
   }
 
@@ -229,7 +234,7 @@ export class FlatGround {
     });
     this.picture++;
     if (this.land.planet && !this.land.planet.giant || siteGridOnly(this.land)) {
-      this.landing.follow(table, radiusM, view, nowS, (name, ahead) => {
+      this.landing.follow(table, { radiusM, land: this.land }, view, nowS, (name, ahead) => {
         if (this.whole && !waiting.some(answer => nameKey(answer.name) === nameKey(name))) this.ask(name, view.focalPx, ahead, true);
       }, slot => this.needsTerms(slot), this.picture, slot => !this.fields[slot]?.stage && !this.terms.changing(slot));
     }
@@ -289,7 +294,7 @@ export class FlatGround {
       const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && 'form';
       return this.relief && stage !== 'form' && !(slot >= 0 && this.bare[slot]) ? 'wanted' as const : undefined;
     };
-    return { lowestKm: lowestKm(this.table, heights, 0, [view.eye], UNMADE_KM), heightKm, highKm, relief: reliefOf };
+    return { lowestKm: lowestKm(this.table, heights, 0, [view.eye], heights.unmadeKm ?? UNMADE_KM), heightKm, highKm, relief: reliefOf };
   }
 
   private wish(pages: readonly Read[], view: GroundView, answered: ReadonlySet<string>) {
@@ -392,7 +397,7 @@ export class FlatGround {
 
   middle({ name: { face, level, i, j } }: GroundPatch): Vec3 {
     const at = (k: number) => nodeAt(level, (k + .5) * CELLS), [x, y, z] = direction(face, at(i), at(j));
-    return [x * this.radiusM, y * this.radiusM, z * this.radiusM];
+    return placedOver(this, [x, y, z], 0);
   }
 
   private readonly drawn = (slot: number) => this.under.mesh(slot, this.parents.at(slot)?.pointsM ?? this.points[slot]!);

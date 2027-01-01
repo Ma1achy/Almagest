@@ -109,10 +109,6 @@ export function stepOnSphere(originDir: Vec3, tangentUnit: Vec3, distanceM: numb
   return unit(add(scale(originDir, Math.cos(theta)), scale(tangentUnit, Math.sin(theta))));
 }
 
-const riseOf = (world: WorldFaces, { surfaceRadiusM }: GroundPlace): number => surfaceRadiusM === undefined ? 0 : surfaceRadiusM - world.radiusM;
-const levelOf = (world: WorldFaces, place: GroundPlace): number => place.heightM - riseOf(world, place);
-const waterLevelOf = ({ surfaceLevelM, figureRiseM = 0 }: WaterReading): number => surfaceLevelM - figureRiseM;
-
 function slopeSinOf(place: GroundPlace, dir: Vec3): number {
   const cosAngle = clamp(dot(place.normal, place.plumbUp ?? dir), -1, 1);
   return Math.sqrt(clamp(1 - cosAngle * cosAngle, 0, 1));
@@ -270,7 +266,7 @@ export function measureSightline(
 
   const standWater = sampleWaterOptional(world.waters, { direction: standDir, cellM });
   const standUnderWater = Boolean(standWater?.surfacePresent && standWater.depthM > 0.15);
-  const baseSurfaceM = standUnderWater && standWater ? waterLevelOf(standWater) : levelOf(world, standGround.value);
+  const baseSurfaceM = standUnderWater && standWater ? standWater.surfaceLevelM : standGround.value.reliefM;
   const eyeAltM = baseSurfaceM + eyeHeightM;
   const standSlopeSin = slopeSinOf(standGround.value, standDir);
 
@@ -281,7 +277,7 @@ export function measureSightline(
   let targetNormal: Vec3 = standGround.value.normal;
   let targetDir: Vec3 = stepOnSphere(standDir, horizDir, distances[3]!, world.radiusM);
   let targetHeightM = baseSurfaceM;
-  let targetRiseM = riseOf(world, standGround.value);
+  let targetRiseM = standGround.value.figureRiseM;
   let maxAngularTop = -PI / 2;
   let minAngularBot = PI / 2;
   let blocked = 0;
@@ -302,13 +298,13 @@ export function measureSightline(
     const sample = world.ground.at({ direction: pointDir, cellM: stepCellM });
     if (!sample.ok) return sample;
 
-    let z = levelOf(world, sample.value);
+    let z = sample.value.reliefM;
     if (world.waters && (idx === 1 || idx === 3 || idx === 5)) {
       waterProbes += 1;
       const w = sampleWaterOptional(world.waters, { direction: pointDir, cellM: stepCellM });
       if (w?.surfacePresent) {
         waterSeenCount += 1;
-        z = Math.max(z, waterLevelOf(w));
+        z = Math.max(z, w.surfaceLevelM);
         if (!bestWater || w.depthM > bestWater.depthM) bestWater = w;
       }
     }
@@ -336,7 +332,7 @@ export function measureSightline(
     let localBestNormal = sample.value.normal;
     let localBestDir = pointDir;
     let localBestZ = z;
-    let localBestRiseM = riseOf(world, sample.value);
+    let localBestRiseM = sample.value.figureRiseM;
 
     if (idx === 2 || idx === 4 || idx === 5) {
       const flankM = d * 0.35;
@@ -345,8 +341,8 @@ export function measureSightline(
       const leftSample = world.ground.at({ direction: leftDir, cellM: stepCellM });
       const rightSample = world.ground.at({ direction: rightFlankDir, cellM: stepCellM });
       if (leftSample.ok && rightSample.ok) {
-        const lZ = levelOf(world, leftSample.value);
-        const rZ = levelOf(world, rightSample.value);
+        const lZ = leftSample.value.reliefM;
+        const rZ = rightSample.value.reliefM;
         maxHeightM = Math.max(maxHeightM, lZ, rZ);
         minHeightM = Math.min(minHeightM, lZ, rZ);
         maxAngularTop = Math.max(
@@ -363,14 +359,14 @@ export function measureSightline(
           localBestNormal = leftSample.value.normal;
           localBestDir = leftDir;
           localBestZ = lZ;
-          localBestRiseM = riseOf(world, leftSample.value);
+          localBestRiseM = leftSample.value.figureRiseM;
         }
         if (rSlope > localBestSlope) {
           localBestSlope = rSlope;
           localBestNormal = rightSample.value.normal;
           localBestDir = rightFlankDir;
           localBestZ = rZ;
-          localBestRiseM = riseOf(world, rightSample.value);
+          localBestRiseM = rightSample.value.figureRiseM;
         }
       }
     }
@@ -387,12 +383,12 @@ export function measureSightline(
   }
 
   if (includeExtras && world.ground.passagesNear) {
-    const standPosM = scale(standDir, world.radiusM + riseOf(world, standGround.value) + baseSurfaceM);
+    const standPosM = scale(standDir, world.radiusM + standGround.value.figureRiseM + baseSurfaceM);
     const passages = world.ground.passagesNear(standPosM, Math.max(600, cellM * 12));
     if (passages.ok) passageCount = Math.max(passageCount, passages.value.length);
   }
 
-  const eyeM = scale(standDir, world.radiusM + riseOf(world, standGround.value) + eyeAltM);
+  const eyeM = scale(standDir, world.radiusM + standGround.value.figureRiseM + eyeAltM);
   const targetM = scale(targetDir, world.radiusM + targetRiseM + targetHeightM);
   const toTarget = sub(targetM, eyeM);
   const actualTargetDistM = Math.max(1, len(toTarget));
@@ -403,7 +399,7 @@ export function measureSightline(
   const verticalSpanRad = Math.max(0.03, maxAngularTop - Math.max(minAngularBot, -0.14));
 
   const sight: SightProfile = {
-    groundHeightM: levelOf(world, standGround.value),
+    groundHeightM: standGround.value.reliefM,
     eyeHeightAboveGroundM: eyeHeightM,
     standSlopeSin,
     minHeightM,
@@ -442,13 +438,13 @@ export function measureSightline(
     : null;
 
   const things = includeExtras
-    ? sampleThingsOptional(world.things, { direction: standDir, cellM, heightM: riseOf(world, standGround.value) + baseSurfaceM }, Math.max(40, cellM * 4), eyeHeightM)
+    ? sampleThingsOptional(world.things, { direction: standDir, cellM, heightM: baseSurfaceM }, Math.max(40, cellM * 4), eyeHeightM)
     : null;
 
   const stand: ViewStand = {
     kind: 'plain',
     eyeM,
-    groundHeightM: Math.round(levelOf(world, standGround.value) * 100) / 100,
+    groundHeightM: Math.round(standGround.value.reliefM * 100) / 100,
     heightAboveGroundM: Math.round(eyeHeightM * 100) / 100,
     forward,
     up: camUp,
@@ -466,7 +462,7 @@ export function measureSightline(
     cellM,
     stand,
     targetDir,
-    targetHeightM: targetRiseM + targetHeightM,
+    targetHeightM,
     sight,
     water,
     things,
@@ -477,7 +473,7 @@ function chooseBestBearing(world: WorldFaces, standDir: Vec3, cellM: number, pre
   const basis = tangentBasisAt(standDir);
   const stand = world.ground.at({ direction: standDir, cellM });
   if (!stand.ok) return 0;
-  const baseH = levelOf(world, stand.value);
+  const baseH = stand.value.reliefM;
   const probeDists = [Math.max(400, cellM * 15), Math.max(2500, cellM * 60)];
   let bestBearing = 0;
   let bestMetric = -Infinity;
@@ -492,7 +488,7 @@ function chooseBestBearing(world: WorldFaces, standDir: Vec3, cellM: number, pre
       const g = world.ground.at({ direction: pDir, cellM: Math.max(cellM, d * 0.04) });
       if (!g.ok) continue;
       const slope = slopeSinOf(g.value, pDir);
-      const levelM = levelOf(world, g.value), diff = Math.abs(levelM - baseH);
+      const levelM = g.value.reliefM, diff = Math.abs(levelM - baseH);
       metric += slope * 300 + Math.min(diff, 2500) * 0.4 + (g.value.incisionM ?? 0) * 1.2;
       if (d === probeDists[0] && levelM > baseH + d * 0.25) metric -= 250;
       const w = sampleWaterOptional(world.waters, { direction: pDir, cellM: Math.max(cellM, d * 0.04) });
@@ -781,7 +777,7 @@ function screenCandidates(
     const slope = slopeSinOf(g.value, dir);
     const score =
       slope * 400 +
-      Math.max(0, levelOf(world, g.value)) * 0.06 +
+      Math.max(0, g.value.reliefM) * 0.06 +
       (g.value.incisionM ?? 0) * 1.4 +
       (g.value.forms?.length ?? 0) * 40 +
       (entry.preferDir ? 120 : 0) +

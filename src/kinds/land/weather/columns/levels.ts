@@ -19,6 +19,7 @@ export interface Atmosphere extends Cell {
   place: PlaceParts;
   galaxy?: string;
   radiusM: number;
+  toBall?: Vector3;
   clouds: Clouds;
   giant?: boolean;
 }

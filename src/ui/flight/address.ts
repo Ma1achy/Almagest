@@ -1,3 +1,4 @@
+import { plumbUp } from '../../makers/land/planet-sites/land/ground/datum';
 import type { BareSteer } from '../../app/flight/steer';
 import type { Metres } from '../../core/units';
 import { add, len, scale, unit, type Vector3 } from '../../core/math/vec';
@@ -80,7 +81,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
 
   let lensDeg = eye.lensDeg;
   let frame: Frame = galaxyFrame, centre: Vector3 = [0, 0, 0], radius = 0, pose: Pose;
-  let clearanceFault: AnswerFault | undefined;
+  let clearanceFault: AnswerFault | undefined, over: string | undefined;
   let checkGround = async () => {};
   let groundCheck: { frame: Frame; radiusM: number; terrainM: number } | undefined;
   if (target.kind !== 'system') {
@@ -112,14 +113,16 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
     if (target.site) {
       const ground = travel.ground(body);
       if (!ground || !sphere) return failed({ kind: 'nothing-there', address: target.address, what: 'solid ground' });
-      const { spot, sizeM, heightM } = target.site;
+      const { spot, sizeM, reliefM, figureRiseM } = target.site;
+      radius += figureRiseM;
       const clearanceM = eye.heightM ?? eye.distanceM ?? Math.max(EYES, sizeM);
-      groundCheck = { frame: ground, radiusM: sphere.radiusM, terrainM: heightM };
+      groundCheck = { frame: ground, radiusM: sphere.radiusM + figureRiseM, terrainM: reliefM };
       const up = unit(convertVector(spot.direction, ground, frame));
-      const look = oneWay(spot.direction, eye.aimDeg ?? [0, -90]);
-      pose = { at: add(centre, up, radius + heightM + clearanceM),
+      over = body;
+      const look = oneWay(plumbUp(sphere.land?.datum, spot.direction), eye.aimDeg ?? [0, -90]);
+      pose = { at: add(centre, up, radius + reliefM + clearanceM),
         rows: [unit(convertVector(look[0], ground, frame)), unit(convertVector(look[1], ground, frame)), unit(convertVector(look[2], ground, frame))] };
-      radius += heightM;
+      radius += reliefM;
     } else if (design?.scene.look && body === design.body && eye.distanceM === undefined && !eye.aimDeg) {
       const look = design.scene.look;
       pose = { at: look.eye, rows: facing(look.fwd, look.up) };
@@ -130,7 +133,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
         const radiusM = radius, asked = addressSite(take(flight), { address: target.address, moment }, parts.value, radiusM, direction);
         checkGround = async () => {
           const sample = await asked;
-          if (sample.ok) groundCheck = { frame: ground, radiusM, terrainM: sample.value.heightM };
+          if (sample.ok) groundCheck = { frame: ground, radiusM: radiusM + sample.value.figureRiseM, terrainM: sample.value.reliefM };
           else clearanceFault = sample.error;
         };
       }
@@ -146,7 +149,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   }
 
   const readyMs = performance.now();
-  const plannedS = steer.flyAddress(pose, centre, radius, frame, lensDeg);
+  const plannedS = steer.flyAddress(pose, centre, radius, frame, lensDeg, over);
   if (!settles) steer.finishCourse();
   while (steer.flying && performance.now() < deadline) await turnOf(waits);
   if (steer.flying) return use('Still on the way. Give a longer --within');

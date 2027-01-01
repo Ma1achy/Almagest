@@ -15,7 +15,7 @@ const asked = { address: world, moment: at + YEAR_STEPS * 40n };
 
 const takeWith = (machineFitting?: MachineFittings['machineFitting'], fall?: bigint) => (async (name: FaceName) => {
   if (name === 'ground') return succeeded({ of: async () => succeeded({
-    radiusM: 6_371_000, at: () => succeeded({ heightM: 27, flowM3S: 2.2 }),
+    radiusM: 6_371_000, at: () => succeeded({ reliefM: 27, figureRiseM: 0, flowM3S: 2.2 }),
   }) });
   if (name === 'networks') return succeeded({ of: async (date: PlaceAsked) => succeeded({
     machineFitting,

@@ -16,7 +16,7 @@ import { written, type Moment } from '../../universe/time/clock';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
 import { keepRegions } from '../../makers/cosmos/galaxy/laws/nebulae';
 import { families } from '../../makers/cosmos/galaxy/physics/nebular/families';
-import { starAtAddress, type StarQuestion, type StarReading } from './addressed';
+import { starHere, type StarQuestion, type StarReading } from './addressed';
 import type { PreparedStars } from './stellar-index';
 
 export interface DrawQuestion {
@@ -98,7 +98,7 @@ export async function readStar(ask: StarQuestion): Promise<Answer<StarReading>> 
   const root = rootKey ? await shelf!.take(rootKey) as StellarRoot | undefined : undefined;
   const local = localCatalogue() && draw ? await draw.read() : undefined;
   if (local && !local.ok) return local;
-  const reply = localCatalogue() ? starAtAddress(ask, local?.value, { root }) : await request(ask, 'ages', draw, rootKey, root);
+  const reply = localCatalogue() ? starHere(ask, local?.value, { root }) : await request(ask, 'ages', draw, rootKey, root);
   if (!reply.ok) return reply;
   if (!('star' in reply.value)) return broken('Return the requested star from its worker.');
   rememberStar({ key: questionKey(ask), reading: reply.value });

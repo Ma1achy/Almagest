@@ -127,7 +127,7 @@ export async function openContact(take: Take, sample?: Underfoot): Promise<Face<
       const waterPlace = water.value?.at({ direction, cellM: 2 * body.r });
       if (waterPlace && !waterPlace.ok) return waterPlace;
       const liquid = sampled ?? waterPlace?.value;
-      const waterHere = liquid && { surfaceM: liquid.surfacePresent ? liquid.surfaceLevelM : undefined, flowMS: liquid.flowVectorBodyMS };
+      const waterHere = liquid && { surfaceM: liquid.surfacePresent ? liquid.surfaceLevelM + (liquid.figureRiseM ?? 0) : undefined, flowMS: liquid.flowVectorBodyMS };
       const flowMS = waterHere ? len(waterHere.flowMS) : 0;
       const region = spaceAt(who.eye, 2 * (body.r + body.tall) + (len(who.v) + flowMS) * STEP_SECONDS, true);
       if (!region.ok) return region;

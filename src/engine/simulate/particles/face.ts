@@ -141,7 +141,7 @@ export function particlesFrom(take: Take, seed: number): Faces['particles'] {
         if (crust.ok && !rock.ok) return rock;
         const nearVent = rock.ok && rock.value.nearVent;
         if (nearVent && water.liquid !== 'lava') gaps.push({ kind: 'part-not-in-yet', what: 'dated eruption and melt temperature at a vent' });
-        const anchor = { direction: dir, radiusM: radiusM + surfaceM };
+        const anchor = { direction: dir, radiusM: radiusM + (water.figureRiseM ?? 0) + surfaceM };
         let groundHeightAtOriginM = water.bedHeightM - surfaceM, groundSlopeX = 0, groundSlopeY = 0;
         if (contact?.ok && !wet) {
           const sweep = contact.value.sweep(scale(dir, anchor.radiusM + widthM), scale(dir, -2 * widthM), 0);

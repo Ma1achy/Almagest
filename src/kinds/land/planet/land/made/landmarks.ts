@@ -1,6 +1,6 @@
 import { CELLS, direction, finestLevel, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { dot, scale, unit } from '../../../../../makers/land/terrain/noise';
-import { sheet, world, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { reliefOf, sheet, world, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { LAKE, REACH } from '../../../../../makers/land/planet-sites/living/globe';
 import { wet } from '../../../../../makers/land/planet-sites/living/record';
 import { directionOfRiver } from '../../../../../makers/land/waters/rivers/inland';
@@ -19,7 +19,7 @@ function spread<T extends { d: Vector3; size: number }>(all: T[], most: number, 
 
 export function landmarks(land: Land, radiusM: number): Landmark[] {
   const w = world(land, radiusM), W = N + 1, n = 6 * N * N, h = new Float32Array(n), at: Vector3[] = new Array(n), km = radiusM / 1e3, out: Landmark[] = [];
-  for (let f = 0; f < 6; f++) { const s = sheet(w, f, LEVEL, 0, 0, W, W).h; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * W + i, k = (f * N + j) * N + i; h[k] = (s[o]! + s[o + 1]! + s[o + W]! + s[o + W + 1]!) / 4; at[k] = direction(f, nodeAt(LEVEL, i + .5), nodeAt(LEVEL, j + .5)); } }
+  for (let f = 0; f < 6; f++) { const s = reliefOf(sheet(w, f, LEVEL, 0, 0, W, W)); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * W + i, k = (f * N + j) * N + i; h[k] = (s[o]! + s[o + 1]! + s[o + W]! + s[o + W + 1]!) / 4; at[k] = direction(f, nodeAt(LEVEL, i + .5), nodeAt(LEVEL, j + .5)); } }
   const index = new Map<string, number>(), key = (d: Vector3) => { const a = d.map(Math.abs), x = a[0]! >= a[1]! && a[0]! >= a[2]! ? 0 : a[1]! >= a[2]! ? 1 : 2, m = a[x]!; return [2 * x + Number(d[x]! < 0), Math.min(N - 1, Math.floor((d[(x + 1) % 3]! / m + 1) * N / 2)), Math.min(N - 1, Math.floor((d[(x + 2) % 3]! / m + 1) * N / 2))].join(); };
   at.forEach((d, k) => index.set(key(d), k));
   const step = 2 / N, beside = (k: number): number[] => {
@@ -44,7 +44,7 @@ export function landmarks(land: Land, radiusM: number): Landmark[] {
   const mean = h.reduce((a, b) => a + b, 0) / n, over = Math.max(water ? 0 : -Infinity, mean), tops: { d: Vector3; size: number; k: number }[] = [];
   for (let k = 0; k < n; k++) if (h[k]! > over && beside(k).every(b => h[b]! <= h[k]!)) tops.push({ d: at[k]!, size: h[k]! / 1e3, k });
   const F = 8, summit = (k: number) => {
-    const f = Math.floor(k / N / N), i = Math.max(0, (k % N - 1) * F), j = Math.max(0, (Math.floor(k / N) % N - 1) * F), m = Math.min(3 * F, N * F - Math.max(i, j)) + 1, s = sheet(w, f, LEVEL + 3, i, j, m, m).h; let best = 0;
+    const f = Math.floor(k / N / N), i = Math.max(0, (k % N - 1) * F), j = Math.max(0, (Math.floor(k / N) % N - 1) * F), m = Math.min(3 * F, N * F - Math.max(i, j)) + 1, s = reliefOf(sheet(w, f, LEVEL + 3, i, j, m, m)); let best = 0;
     for (let q = 1; q < s.length; q++) if (s[q]! > s[best]!) best = q;
     return { d: direction(f, nodeAt(LEVEL + 3, i + best % m), nodeAt(LEVEL + 3, j + Math.floor(best / m))), size: s[best]! / 1e3 };
   };

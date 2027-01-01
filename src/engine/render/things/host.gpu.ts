@@ -246,9 +246,10 @@ class ThingHost implements Host<FlatFrame> {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
-    const groups = [...sky].map(([id, day]) => ({ batch: { address: id, names: [], ranges: [], firstPage: 0, pages: 0, vertices: 0, frame: 0 }, index: this.lightOf(id), rows: [], age: 0, sky: day }));
+    const balls = new Map(frame.reading!.soil?.batches.map(({ address, toBall }) => [address, toBall]));
+    const groups = [...sky].map(([id, day]) => ({ toBall: balls.get(bodyOfFrame(id) ?? id), batch: { address: id, names: [], ranges: [], firstPage: 0, pages: 0, vertices: 0, frame: 0 }, index: this.lightOf(id), rows: [], age: 0, sky: day }));
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
-    this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(80, lit.byteLength), GPUBufferUsage.STORAGE);
+    this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(96, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
     queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands)) : new Float32Array(SHADE_FLOATS));
 

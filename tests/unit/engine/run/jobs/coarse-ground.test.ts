@@ -151,9 +151,9 @@ it('predicts the entire path before adjacent pages and waits for the last height
   expect([...forecastPages(table, radiusM, { ...view, eye: [20000, 0, 0] }, [neighbour])]).toEqual([neighbour]);
   expect([...forecastPages(table, radiusM, view, [neighbour])].map(p => p.name)).toEqual([...path, neighbour.name]);
   const slots = path.map(name => table.take(name, 1));
-  landing.follow(table, radiusM, view, 1, undefined, undefined, 1, slot => slot !== slots.at(-1));
+  landing.follow(table, { radiusM: radiusM }, view, 1, undefined, undefined, 1, slot => slot !== slots.at(-1));
   expect(landing.report()).toMatchObject({ share: 1, settled: undefined });
-  landing.follow(table, radiusM, view, 1.25, undefined, undefined, 2, () => true);
+  landing.follow(table, { radiusM: radiusM }, view, 1.25, undefined, undefined, 2, () => true);
   expect(landing.report().settled).toEqual({ frame: 2, ms: 250 });
 });
 

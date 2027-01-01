@@ -146,7 +146,7 @@ export async function openWays(take: Take): Promise<Face<Ways>> {
           if (!cover.ok) return cover;
           wayTerrain = wayTerrainFromGround(ground.value, wet.value, cover.value.share, cover.value.heightM, direction, cellM);
         }
-        const surfaceAirM = Math.max(0, (wet.value.surfacePresent ? Math.max(ground.value.heightM, wet.value.surfaceLevelM) : ground.value.heightM) - (wet.value.figureRiseM ?? 0));
+        const surfaceAirM = Math.max(0, wet.value.surfacePresent ? Math.max(ground.value.reliefM, wet.value.surfaceLevelM) : ground.value.reliefM);
         const airCellM = Math.max(cellM, weatherCellM);
         const wCell = cellKey(direction, radiusM, airCellM);
         const altitudeBandM = Math.max(0, Math.round(surfaceAirM / 100) * 100);
@@ -175,8 +175,8 @@ export async function openWays(take: Take): Promise<Face<Ways>> {
           return failed({ kind: 'part-not-in-yet', what: 'air density for ways' });
         const { surfacePresent, surfaceLevelM } = wet.value;
         const waterFlowMps: [number, number, number] = surfacePresent && needsWaterFlow ? [...wet.value.flowVectorBodyMS] : [0, 0, 0];
-        const { heightM: groundM } = ground.value;
-        return succeeded({ ...wayTerrain, heightM: groundM,
+        const { reliefM: groundM, figureRiseM } = ground.value;
+        return succeeded({ ...wayTerrain, heightM: groundM, figureRiseM,
           waterSurfaceM: surfacePresent ? surfaceLevelM : null,
           waterDepthM: surfacePresent ? Math.max(0, surfaceLevelM - groundM) : 0,
           waterFlowMps, pressurePa, kelvin, airDensityKgM3, ...(windMS && { windMS }) });

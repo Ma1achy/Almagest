@@ -63,11 +63,11 @@ export function drawGroundCostTile(
   let passableCells = 0;
   let blockedCells = 0;
 
-  const cornerPoint = (gxCorner: number, gyCorner: number, heightM: number): FlatPoint => {
+  const cornerPoint = (gxCorner: number, gyCorner: number, heightM: number, riseM: number): FlatPoint => {
     const u = (2 * gxCorner) / n - 1;
     const v = (2 * gyCorner) / n - 1;
     const d = direction(face, u, v);
-    const r = (radiusM + heightM + offsetFromSurfaceM) * invScale;
+    const r = (radiusM + riseM + heightM + offsetFromSurfaceM) * invScale;
     return [d[0] * r, d[1] * r, d[2] * r];
   };
 
@@ -79,11 +79,11 @@ export function drawGroundCostTile(
       else passableCells++;
       const colour = wayCostColour(summary.relativeCost, summary.blocked);
       const gx = baseGx + cx, gy = baseGy + cy;
-      const h = rec.sample.heightM;
-      const p00 = cornerPoint(gx, gy, h);
-      const p10 = cornerPoint(gx + 1, gy, h);
-      const p11 = cornerPoint(gx + 1, gy + 1, h);
-      const p01 = cornerPoint(gx, gy + 1, h);
+      const h = rec.sample.heightM, riseM = rec.sample.figureRiseM ?? 0;
+      const p00 = cornerPoint(gx, gy, h, riseM);
+      const p10 = cornerPoint(gx + 1, gy, h, riseM);
+      const p11 = cornerPoint(gx + 1, gy + 1, h, riseM);
+      const p01 = cornerPoint(gx, gy + 1, h, riseM);
       scene.triangle(frameIndex, p00, p10, p11, colour);
       scene.triangle(frameIndex, p00, p11, p01, colour);
     }

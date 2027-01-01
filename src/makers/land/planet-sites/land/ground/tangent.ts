@@ -1,15 +1,16 @@
 import { direction, nodeAt } from '../../../../../core/math/geometry/cube';
 import { add, clamp, dot, len, scale, sub, unit, type Vector3 } from '../../../../../core/math/vec';
-import type { Sheet } from './relief';
+import { reliefOf, type Sheet } from './relief';
 
-export function steep(w: { radiusM: number }, face: number, level: number, s: Pick<Sheet, 'h' | 'nx' | 'x0' | 'y0'>, x: number, y: number): Vector3 {
+export function steep(w: { radiusM: number }, face: number, level: number, s: Pick<Sheet, 'h' | 'reliefM' | 'nx' | 'x0' | 'y0'>, x: number, y: number): Vector3 {
   const at = (a: number, b: number) => direction(face, nodeAt(level, s.x0 + a), nodeAt(level, s.y0 + b));
   return tangent(s, at, w.radiusM, x, y);
 }
 
-export function tangent(s: Pick<Sheet, 'nx' | 'h'>, at: (x: number, y: number) => Vector3, radiusM: number, x: number, y: number): Vector3 {
+export function tangent(s: Pick<Sheet, 'nx' | 'h' | 'reliefM'>, at: (x: number, y: number) => Vector3, radiusM: number, x: number, y: number): Vector3 {
   const point = (a: number, b: number) => scale(at(a, b), radiusM);
-  const height = (a: number, b: number) => s.h[b * s.nx + a]!;
+  // source: OURS, a slope is told against the level of the world's own figure
+  const overM = reliefOf(s), height = (a: number, b: number) => overM[b * s.nx + a]!;
   const along = sub(point(x + 1, y), point(x - 1, y));
   const across = sub(point(x, y + 1), point(x, y - 1));
   // source: inverse of the Gram matrix of the two unit chords

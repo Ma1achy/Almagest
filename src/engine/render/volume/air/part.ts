@@ -21,6 +21,7 @@ export interface AirColumnBlock {
   readonly up: Vector3;
   readonly radiusM: number;
   readonly outerKm: number;
+  readonly toBall?: Vector3;
 }
 
 export interface AirSpace extends FlatSpace {
@@ -78,11 +79,12 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
     const columns = (space as Partial<AirSpace>).airColumns;
     if (!columns) continue;
     const unitM = space.frame.unitPc * parsecM;
-    for (const { address, key, east, up, radiusM, outerKm } of columns) {
+    for (const { address, key, east, up, radiusM, outerKm, toBall = [1, 1, 1] } of columns) {
       const block = scene.volumes.get(key);
       if (!block) return failed({ kind: 'part-not-in-yet', what: 'Solved air at ' + address });
-      const radius = (radiusM + outerKm * 1e3) / unitM;
+      const radius = (radiusM + outerKm * 1e3) / Math.min(...toBall) / unitM;
       bands ??= cameraBands(channels);
+      const seenBands: VolumeBlock = { ...bands, key: bands.key + '/' + toBall.join(','), data: Float32Array.of(...bands.data, ...toBall, 0) };
       const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;
@@ -90,7 +92,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
       picture.add({
         kind: 'custom-volume', address, frame, emitterId: 0, hookId: airPart.hookId, unitM,
         least: [-radius, -radius, -radius], edge: 2 * radius,
-        params: [...east, outerKm], more: [...up, detail?.count ?? 0], blocks: detail ? [block, bands, detail.block] : [block, bands],
+        params: [...east, outerKm], more: [...up, detail?.count ?? 0], blocks: detail ? [block, seenBands, detail.block] : [block, seenBands],
       });
     }
   }

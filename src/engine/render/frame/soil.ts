@@ -1,3 +1,5 @@
+import type { Vector3 } from '../../../core/math/vec';
+import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { STORE, faceOf, onFace } from '../../../core/math/geometry/cube';
 import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
@@ -17,6 +19,7 @@ export interface SoilBatch {
   pages: number;
   vertices: number;
   frame: number;
+  toBall?: Vector3;
 }
 interface Block { page: GroundSamples; first: number; count: number }
 type Slots = Map<number, Map<number, number>>;
@@ -125,7 +128,8 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     const key = address + ':' + page.names.join('/') + ':' + (page.law ?? '') + (page.painted ? '*' : '');
     let group = groups.get(key);
     if (!group) {
-      group = { batch: { address, names: page.names, ...(page.law || page.painted) && { law: { id: page.law ?? '', radiusM: page.radiusM, ...page.painted && { painted: true as const } } }, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
+      const ball = page.datum && toBall({ radiusM: page.radiusM, land: { datum: page.datum } });
+      group = { batch: { address, names: page.names, ...ball && { toBall: ball }, ...(page.law || page.painted) && { law: { id: page.law ?? '', radiusM: page.radiusM, ...page.painted && { painted: true as const } } }, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
       groups.set(key, group);
     }
     const { batch, blocks } = group;

@@ -17,9 +17,9 @@ import { failed, succeeded } from '../../core/result';
 import type { Answer } from '../../universe/address/faces';
 import { NONE, cosmologyIn, oldestStar, type Common } from '../../universe/common';
 import { lawsAt, nowIn, timeLimitWords } from '../../universe/time/now';
-import type { Address } from '../../universe/interface';
+import type { Address, GalaxyRecord } from '../../universe/interface';
 
-import { StarField } from './field';
+import { StarField, starOfCell } from './field';
 import { sharedField, CatalogueField, type PointCache } from './members';
 
 export { StarField };
@@ -40,6 +40,16 @@ export class FarStars {
     if (!field.ok) return field;
     const star = field.value.lookup(place, cache);
     return star.ok ? succeeded({ star: star.value, unitPc: field.value.unitPc }) : star;
+  }
+
+  paramsOf(record: GalaxyRecord) {
+    return galaxyScene(record.galaxy, drawnSeed(this.universe, record.address), undefined, this.now.eta, cosmologyIn(this.how));
+  }
+
+  ofCell(record: GalaxyRecord, place: StarPlace) {
+    const law = cosmologyIn(this.how);
+    return starOfCell(this.paramsOf(record), galaxySeed(this.universe, record.address),
+      oldestStar(lawsAt(this.how, this.now, law)), place);
   }
 
   model(g: Address, draw?: GalaxyDraw, supplied = draw?.record): Answer<CatalogueField> {

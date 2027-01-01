@@ -6,7 +6,7 @@ import type { Climate } from '../../../makers/land/climate/gives';
 import { mineralGround, type MineralGround, type MiningCraft } from '../../../makers/land/minerals/availability';
 import type { Minerals, MineralSurvey } from '../../../makers/land/minerals/gives';
 import { coverOf } from '../../../makers/land/planet-sites/land/ground/cover';
-import { sheet, world } from '../../../makers/land/planet-sites/land/ground/relief';
+import { reliefOf, sheet, world } from '../../../makers/land/planet-sites/land/ground/relief';
 import { steep } from '../../../makers/land/planet-sites/land/ground/tangent';
 import type { SurfaceRecipe } from '../../../makers/land/planet-sites/living/gives';
 import { get } from '../../../makers/land/terrain/history/state';
@@ -30,7 +30,7 @@ export function mineralReservesAt(
     const level = levelForCellM(radiusM, spot.cellM);
     const { face, u, v } = faceOf(direction), half = CELLS / 2 * two(level);
     const page = sheet(terrain, face, level, (u + 1) * half - 1, (v + 1) * half - 1, 3, 3);
-    const heightM = page.h[4]!, slope = len(steep(terrain, face, level, page, 1, 1));
+    const heightM = reliefOf(page)[4]!, slope = len(steep(terrain, face, level, page, 1, 1));
     const place: Spot = { ...spot, direction, heightM };
     const rock = minerals.at(place);
     if (!rock.ok) return rock;

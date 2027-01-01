@@ -1,3 +1,5 @@
+import { altitudeOver, figureRiseM } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { unit } from '../../../core/math/vec';
 import type { UnitInterval } from '../../../core/units';
 import { each } from '../../../core/math/geometry/components';
 import { profileMs } from '../../../core/tape/profile';
@@ -153,6 +155,10 @@ const NEAR_M = 60;
 const PIXEL_AT_REACH = 1 / 800;
 export const MOST_CELLS = 3000;
 const NOWHERE: readonly NearGround[] = [];
+function levelOver(g: Pick<NearGround, 'radiusM' | 'land' | 'eyeM' | 'highM'>): (dir: readonly [number, number, number]) => number {
+  const { radiusM, land } = g, here = figureRiseM(land?.datum, radiusM, unit([...g.eyeM]));
+  return dir => radiusM + (g.highM ?? here) + figureRiseM(land?.datum, radiusM, [...dir]) - here;
+}
 // source: ESTIMATE, a tree that stands on the edge of a cell reaches this far beyond it and above it
 const TREE_M = 30;
 // source: the same as BESIDE_PX of session/things/wishes.ts, after all that shows
@@ -160,21 +166,22 @@ const BESIDE_PX = 0.9;
 // source: OURS, an eye that turns by a twentieth of a radian has the cells of its picture chosen anew
 const TURNS = 20;
 
-function inPicture({ view, eyeM, radiusM, highM = 0 }: NearGround, cell: Cell, focalPx: number): boolean {
+function inPicture(g: NearGround, cell: Cell, focalPx: number): boolean {
+  const { view, eyeM, radiusM } = g;
   if (!view) return true;
-  const { dir, reachM } = cellMiddle(cell, radiusM), to = dir.map((x, i) => x * (radiusM + highM) - eyeM[i]!);
+  const { dir, reachM } = cellMiddle(cell, radiusM), standsM = levelOver(g)(dir), to = dir.map((x, i) => x * standsM - eyeM[i]!);
   const [right, down, back] = view.axes.map(axis => axis[0] * to[0]! + axis[1] * to[1]! + axis[2] * to[2]!);
   return sphereInView([right!, down!, back!], reachM + TREE_M, view, focalPx);
 }
 
 function apparentCell(g: NearGround, cell: Cell, focalPx: number, fromM = 0) {
   const { dir, reachM } = cellMiddle(cell, g.radiusM);
-  const distanceM = Math.hypot(...dir.map((x, i) => x * (g.radiusM + (g.highM ?? 0)) - g.eyeM[i]!));
+  const standsM = levelOver(g)(dir), distanceM = Math.hypot(...dir.map((x, i) => x * standsM - g.eyeM[i]!));
   return focalPx * reachM / Math.max(reachM, distanceM, fromM);
 }
 
 export function closestGround(grounds: NearGround[]): NearGround | null {
-  const over = (g: NearGround) => Math.hypot(...g.eyeM) - g.radiusM;
+  const over = (g: NearGround) => altitudeOver(g, [...g.eyeM]);
   return grounds.reduce<NearGround | null>((a, g) => !a || over(g) < over(a) ? g : a, null);
 }
 

@@ -1,3 +1,4 @@
+import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { sampledRelief } from './columns/wave-samples';
 import { BoundedMap } from '../../../core/memory/cache';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';
@@ -36,7 +37,8 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
     };
     const planet = crust.ok ? crust.value.surface?.planet : undefined;
     const sky = grow && planet && waters.ok && light.ok
-      ? skyOf({ weather: weather.value, waters: waters.value, light: light.value, moment: asked.moment, dayS: planet.day, gravityMS2: planet.gravity }) : undefined;
+      ? skyOf({ weather: weather.value, waters: waters.value, light: light.value, moment: asked.moment, dayS: planet.day, gravityMS2: planet.gravity,
+        toBall: crust.ok && crust.value.surface ? toBall(crust.value.surface) : undefined }) : undefined;
     return succeeded({
       column,
       sky,

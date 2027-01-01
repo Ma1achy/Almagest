@@ -6,7 +6,7 @@ import { cross, dot, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { PageName, PageTable } from '../page/table';
 
-export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; waterKm?: number; uneven?: boolean; unmadeKm?: number;
+export interface Heights { riseKm?(place: ReturnType<typeof patchOf>): { readonly low: number; readonly high: number }; low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; waterKm?: number; uneven?: boolean; unmadeKm?: number;
   guessKm?(slot: number, below: PageName): number }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
@@ -55,8 +55,9 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
         unsureKm = (high - low) / 2 ** (level - levelOf(table, from));
         low = high = heights.guessKm(from, name);
       }
-      const water = heights.waterKm, over = water !== undefined && low < water ? { ...place, low: water, high: water } : undefined;
-      const patch = over && high < water! - SEEN_KM ? undefined : { ...place, low, high }, voxel = width(level + 1);
+      const water = heights.waterKm, rise = water !== undefined ? heights.riseKm?.(place) : undefined;
+      const lowSea = water! + (rise?.low ?? 0), highSea = water! + (rise?.high ?? 0), over = water !== undefined && low < highSea ? { ...place, low: lowSea, high: highSea } : undefined;
+      const patch = over && high < lowSea - SEEN_KM ? undefined : { ...place, low, high }, voxel = width(level + 1);
       if (heights.drowned !== undefined && level > 3 && (high < heights.drowned || level > levelOf(table, from) + 1)) continue;
       const first = views.findIndex((v, n) => n >= when && (patch && reads(v, radiusKm, floor, texelPx, patch, voxel, heights.uneven, unsureKm)
         || over && reads(v, radiusKm, floor, WATER_COARSER * texelPx, over, voxel, heights.uneven)));

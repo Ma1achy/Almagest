@@ -1,3 +1,4 @@
+import { placedOver, type Figured } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 import type { LocalPoint2, Metres, UnitDir3 } from '../../../makers/built/settlements/units';
 import { localToSphereDir, tangentBasisAt } from '../../../makers/built/settlements/world';
@@ -30,7 +31,7 @@ export const SETTLEMENT_COLOURS = {
 export interface BodyTangentFrame {
   readonly frameIndex: number;
   readonly centreDir: UnitDir3;
-  readonly radiusM: Metres;
+  readonly world: Figured;
   readonly east: UnitDir3;
   readonly north: UnitDir3;
 }
@@ -38,10 +39,10 @@ export interface BodyTangentFrame {
 export function makeBodyTangentFrame(
   frameIndex: number,
   centreDir: UnitDir3,
-  radiusM: Metres,
+  world: Figured,
 ): BodyTangentFrame {
   const { east, north } = tangentBasisAt(centreDir);
-  return { frameIndex, centreDir, radiusM, east, north };
+  return { frameIndex, centreDir, world, east, north };
 }
 
 export function localPointToBody3(
@@ -50,9 +51,8 @@ export function localPointToBody3(
   elevationM: Metres,
   coarseLowerM = 0,
 ): FlatPoint {
-  const radialM = tangent.radiusM + elevationM - coarseLowerM;
-  const [x, y, z] = localToSphereDir(tangent.centreDir, ...point, tangent.radiusM, tangent);
-  return [x * radialM, y * radialM, z * radialM];
+  const { centreDir, world } = tangent;
+  return placedOver(world, [...localToSphereDir(centreDir, ...point, world.radiusM, tangent)], elevationM - coarseLowerM);
 }
 
 export function drawPolyline3(

@@ -11,7 +11,7 @@ import { atPlace } from '../../run/fields/addressed';
 
 export interface LightPatch {
   readonly spot: Spot;
-  readonly radiusM: number;
+  readonly figureRadiusM: number;
   readonly normal: Vec3;
   readonly record: EmitterRecord;
 }
@@ -36,7 +36,7 @@ export async function surfaceLight(take: Take, world: PlaceAsked, tile: TileAt, 
   const spot: Spot = { direction: [...dir], cellM: Math.sqrt(areaM2) };
   const soil = ground.value.at(spot);
   if (!soil.ok) return soil;
-  const { heightM, rockId, normal } = soil.value;
+  const { reliefM: heightM, figureRiseM, rockId, normal } = soil.value, figureRadiusM = radiusM + figureRiseM;
   if (!canopy) {
     const waters = await atPlace(take, 'waters', world);
     if (!waters.ok) return waters;
@@ -48,7 +48,7 @@ export async function surfaceLight(take: Take, world: PlaceAsked, tile: TileAt, 
         return failed({ kind: 'part-not-in-yet', what: 'surface spectrum for the liquid and ice at ' + address });
       return succeeded({
         spot: { ...spot, heightM: surfaceLevelM },
-        radiusM,
+        figureRadiusM,
         normal: spot.direction,
         record: seaEmitter({
           address,
@@ -76,7 +76,7 @@ export async function surfaceLight(take: Take, world: PlaceAsked, tile: TileAt, 
     if (!(cover.share > 0)) return failed({ kind: 'nothing-there', address, what: 'canopy' });
     return succeeded({
       spot: { ...spot, heightM: heightM + cover.heightM },
-      radiusM,
+      figureRadiusM,
       normal,
       record: livingBodyEmitter({
         organism: 'plant-canopy',
@@ -91,7 +91,7 @@ export async function surfaceLight(take: Take, world: PlaceAsked, tile: TileAt, 
   if (!material) return failed({ kind: 'part-not-in-yet', what: 'reflectance spectrum for ' + rockId });
   return succeeded({
     spot: { ...spot, heightM },
-    radiusM,
+    figureRadiusM,
     normal,
     record: groundEmitter({ address, areaM2, material, temperatureK, normal }),
   });

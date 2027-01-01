@@ -28,7 +28,7 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
 // #place bumps-end
 // #place air-begin
     if (body.angles > 0u) {
-      throughAir = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, p.toEyeM)));
+      throughAir = pow(shaft.vertical, vec3f(columnsTo(body, aboveM, up, p.toEyeM)));
       fromAir += airLight(shaft, -eye, throughAir);
     }
 // #place air-end

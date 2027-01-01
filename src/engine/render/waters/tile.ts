@@ -32,10 +32,10 @@ export function waterTile(page: GroundSamples, waters: Waters, lightAt?: WaterLi
     if (!found.ok) return found;
     const water = found.value;
     const groundRadiusM = len(groundM);
-    const surfaceRadiusM = page.radiusM + water.surfaceLevelM;
+    const figureM = page.radiusM + (water.figureRiseM ?? 0), surfaceRadiusM = figureM + water.surfaceLevelM;
     const clearanceM = water.surfacePresent
       ? surfaceRadiusM - groundRadiusM
-      : Math.min(0, page.radiusM + water.stillLevelM - Math.max(groundRadiusM, page.radiusM + water.bedHeightM));
+      : Math.min(0, figureM + water.stillLevelM - Math.max(groundRadiusM, figureM + water.bedHeightM));
     const light = clearanceM > 0 && lightAt ? lightAt(spot, water) : succeeded(null);
     if (!light.ok) return light;
     corners.push({ reading: water, clearanceM, ...(light.value && { light: light.value }) });

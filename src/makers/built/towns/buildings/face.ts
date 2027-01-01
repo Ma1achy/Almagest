@@ -40,7 +40,7 @@ async function buildAt(take: Take, { seed }: UniverseAsked, asked: PlaceAsked): 
   if (!foundation.ok) return foundation;
   const read = makeHouse({ seed, plot, body: record.baseRecord.body, gravityMS2: record.causes.gravityMs2,
     wet: sample.value.soilWetness, ...service.value, moment: asked.moment, ground: foundation.value,
-    site: { centreDir: [...centreDir], radiusM: ground.value.radiusM } }, stuff.value);
+    site: { centreDir: [...centreDir], radiusM: ground.value.radiusM, land: ground.value.land } }, stuff.value);
   if (!read.ok) return read;
   const { building } = read.value;
   if (building.stage !== 'ruin') return succeeded(building);

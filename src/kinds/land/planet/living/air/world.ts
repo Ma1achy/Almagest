@@ -1,4 +1,5 @@
-import { len } from '../../../../../core/math/vec';
+import { alongAxes, toBall } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
+import { len, unit, type Vector3 } from '../../../../../core/math/vec';
 import { convert } from '../../../../../core/physics/frames/coordinates';
 import { attemptAsync, succeeded } from '../../../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../../../engine/render/level/open-world';
@@ -25,6 +26,7 @@ interface PendingAir {
   used: boolean;
   readonly abort: AbortController;
   readonly reading: DatedReading<AirOverSpot>;
+  readonly toBall?: Vector3;
   spotKey?: string;
   column?: AirColumnBlock;
   block?: VolumeBlock;
@@ -70,9 +72,9 @@ export function airWorld(host: WorldHost): OpenWorld {
   }
 
   function stand(entry: PendingAir, answer: Answer<AirOverSpot>) {
-    const { address } = entry, over = answer.ok ? answer.value : undefined, solved = over?.solved;
+    const { address, toBall } = entry, over = answer.ok ? answer.value : undefined, solved = over?.solved, up = over && unit(alongAxes([...over.up], toBall));
     if (solved) entry.block = { key: 'air/' + address, revision: ++revision, data: solved.data };
-    entry.column = solved && { address, key: entry.block!.key, east: localEastNorth(over!.up).east, up: over!.up, radiusM: solved.radiusM, outerKm: solved.outerKm };
+    entry.column = solved && { address, key: entry.block!.key, toBall, east: localEastNorth(up!).east, up: up!, radiusM: solved.radiusM, outerKm: solved.outerKm };
     changed = true;
     host.wake();
   }
@@ -105,14 +107,15 @@ export function airWorld(host: WorldHost): OpenWorld {
         *here(body, eye) {
           if (!('own' in body) || !body.own || !body.place || body.ring || body.sphere.albedo === undefined) return;
           const address = placeKey(body.place);
-          const eyeM = convert(eye.at, body.own).offset;
+          const ball = toBall(body.sphere), eyeM = alongAxes([...convert(eye.at, body.own).offset], ball);
           const distanceM = len(eyeM);
           if (distanceM === 0) return;
           const radiusM = body.sphere.radiusM;
           if (body.sphere.planet?.giant && !cloudsOfGiantShow(radiusM, distanceM, eye.focalPx)) return;
-          const spot = airSpot(eyeM, radiusM, eye.focalPx);
+          const over = airSpot(eyeM, radiusM, eye.focalPx);
+          const spot = ball ? { ...over, direction: unit(alongAxes(over.direction, [1 / ball[0], 1 / ball[1], 1 / ball[2]])) } : over;
           let entry = pending.get(address);
-          if (!entry) pending.set(address, entry = { address, used: true, abort: new AbortController(), reading: new DatedReading(AIR_LASTS) });
+          if (!entry) pending.set(address, entry = { address, toBall: ball, used: true, abort: new AbortController(), reading: new DatedReading(AIR_LASTS) });
           const spotKey = JSON.stringify(spot), one = entry;
           if (entry.spotKey !== undefined && entry.spotKey !== spotKey) entry.reading.renew();
           entry.spotKey = spotKey;

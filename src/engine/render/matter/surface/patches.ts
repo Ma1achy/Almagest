@@ -128,7 +128,7 @@ export class SurfacePatches {
       if (deposits?.value) this.waiting = true;
       const solids = new Map<number, SolidStage>();
       if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error), solids)) this.waiting = true;
-      this.soil.push({ index, batch, solids, sky: sky.value, ...recipes.value });
+      this.soil.push({ index, batch, solids, sky: sky.value, toBall: batch.toBall, ...recipes.value });
       this.covered.push(...batch.ranges);
     }
     if (reading && (!reading.soil || reading.soil.other)) for (const [i, item] of (reading.made ?? []).entries()) {

@@ -9,13 +9,13 @@ export interface GroundPlace {
   readonly wayTerrain?: WayTerrain;
   readonly roadbed?: { readonly clearanceM: number; readonly bearingPa: number; readonly lanesPerDirection: number };
   readonly plumbUp?: Vec3;
-  readonly surfaceRadiusM?: number;
+  readonly figureRiseM: number;
   readonly forms?: readonly LandformHere[];
-  readonly heightM: number; readonly normal: Vec3; readonly rockId: string; readonly looseM: number; readonly incisionM?: number; readonly flowM3S?: number }
+  readonly reliefM: number; readonly normal: Vec3; readonly rockId: string; readonly looseM: number; readonly incisionM?: number; readonly flowM3S?: number }
 export interface Ground {
   readonly land?: Land;
   readonly radiusM: number;
-  heightAt?(spot: Spot): Answer<number>;
+  reliefAt?(spot: Spot): Answer<number>;
   at(spot: Spot): Answer<GroundPlace>;
   passagesNear?(atM: Vec3, radiusM: number): Answer<readonly PlacedPassage[]>;
 }

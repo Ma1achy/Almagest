@@ -24,7 +24,7 @@ const pad = { latRad: 10.001 * Math.PI / 180, lonRad: 20 * Math.PI / 180 };
 const land: Plug = {
   id: 'test-land', name: 'Flat ground and a straight way', ticket: 'test',
   gives: {
-    ground: { open: async () => ({ of: async () => succeeded({ radiusM: 1, at: ({ direction }: { direction: readonly number[] }) => succeeded({ heightM: 100, normal: [...direction] as Vec3, rockId: 'test', looseM: 0 }) }) }) },
+    ground: { open: async () => ({ of: async () => succeeded({ radiusM: 1, at: ({ direction }: { direction: readonly number[] }) => succeeded({ reliefM: 100, figureRiseM: 0, normal: [...direction] as Vec3, rockId: 'test', looseM: 0 }) }) }) },
     ways: { open: async () => ({ of: async asked => succeeded({ between: async ({ from, to }) => succeeded({
       whoId: 'walker', worldAddress: asked.address, radiusM: radiusM, departMoment: asked.moment, arriveMoment: asked.moment + 80n * SECOND, totalCostS: 80, totalDurationS: 80, totalDistanceM: 111,
       coarseKnots: [], stats: {} as never,

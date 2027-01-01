@@ -155,6 +155,7 @@ export interface Sheet {
   held: Float32Array; wake: Float32Array;
   rubble: Float32Array;
 }
+export const reliefOf = (s: Pick<Sheet, 'h' | 'reliefM'>): Float64Array => s.reliefM ?? s.h;
 export { FIELDS, RELIEF_FIELDS };
 
 function wind(d: Vector3, seed: number): Vector3 {

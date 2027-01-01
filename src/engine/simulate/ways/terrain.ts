@@ -9,14 +9,14 @@ export function slopeFromNormal(normal: Vec3, direction: Vec3): number {
 }
 
 export function wayTerrainFromGround(
-  ground: { readonly heightM: number; readonly normal: Vec3; readonly looseM: number },
+  ground: { readonly reliefM: number; readonly normal: Vec3; readonly looseM: number; readonly plumbUp?: Vec3 },
   wet: { readonly surfacePresent: boolean; readonly iceCoverShare?: number },
   treeCover: number,
   treeHeightM: number,
   direction: Vec3,
   cellM: number,
 ): WayTerrain {
-  const slopeTan = slopeFromNormal(ground.normal, direction);
+  const slopeTan = slopeFromNormal(ground.normal, ground.plumbUp ?? direction);
   const halfDropM = 0.5 * cellM * slopeTan;
   const loose = Math.min(1, Math.max(0, ground.looseM));
   // source: Coulomb traction on dry rock (~0.8), loose soil (~0.55), wet ground (~0.45) and ice (~0.15; Persson 2015).
@@ -25,8 +25,8 @@ export function wayTerrainFromGround(
   const dampGrip = wet.surfacePresent ? Math.max(0.25, dryGrip - 0.2) : dryGrip;
   const grip = dampGrip * (1 - ice) + 0.15 * ice;
   return {
-    minHeightM: ground.heightM - halfDropM,
-    maxHeightM: ground.heightM + halfDropM,
+    minHeightM: ground.reliefM - halfDropM,
+    maxHeightM: ground.reliefM + halfDropM,
     slopeTan,
     stepM: 0,
     grip,

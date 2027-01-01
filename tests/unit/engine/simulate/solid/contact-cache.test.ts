@@ -46,7 +46,7 @@ function footing(dry = false) {
       };
       return succeeded({
         near: () => succeeded([]),
-        ground: { radiusM, at: spot => succeeded({ heightM, normal: spot.direction, rockId: 'rock', looseM: 0 }), contactGround },
+        ground: { radiusM, at: spot => succeeded({ reliefM: heightM, figureRiseM: 0, normal: spot.direction, rockId: 'rock', looseM: 0 }), contactGround },
         solids: (_at, _reach, moment = openedAt) => {
           readDeck.push(moment);
           const poseAt = (at: bigint): Pick<SolidItemAt, 'atM' | 'basis'> => ({

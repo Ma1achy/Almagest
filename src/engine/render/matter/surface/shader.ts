@@ -148,8 +148,8 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const contact = mode === 'resolve' && !law ? stonesOnly : '', spread = mode === 'resolve' && !law ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
   // source: ground/sky.wgsl, where the way to a sun was followed over the ground itself, that and not the horizon of a smooth ball says whether it is up
-  const overlooks = seen ? 'max(altitudeM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(altitudeM, 0.0)';
-  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, altitudeM, ${overlooks});`), 'lying', seen && !law ? 'let lying = cover.weights;' : ''), 'around',
+  const overlooks = seen ? 'max(aboveM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(aboveM, 0.0)';
+  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, aboveM, ${overlooks});`), 'lying', seen && !law ? 'let lying = cover.weights;' : ''), 'around',
     seen ? `let terrain = seenLight(i, aroundSent(page, p.pageUV, length(p.toEyeM), ${law ? 'skin.optics.sent' : 'sentBack(lying)'}), shaft, max(dot(up, shaft.sun), 0.0) * f32((identityAtPixel.w & (1u << i)) == 0u));` : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
     law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');

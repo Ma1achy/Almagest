@@ -41,7 +41,7 @@ const take = (async (face: FaceName) => face === 'town-works'
       climate: { at: () => succeeded({ windEastMS: 2, windNorthMS: 1, windSpeedMS: Math.sqrt(5) }) },
       waters: { at: () => level === 3 ? missing : succeeded({ depthM: 4 + level, surfaceLevelM: level, bedHeightM: -4,
         surfacePresent: true, liquid: 'water', column: { densityKgM3: 1025 }, iceCoverShare: level === 2 ? 1 : 0 }) },
-      ground: { at: () => succeeded({ heightM: 29 }) },
+      ground: { at: () => succeeded({ reliefM: 29, figureRiseM: 0 }) },
     };
     return succeeded(readers[face as keyof typeof readers]);
   },

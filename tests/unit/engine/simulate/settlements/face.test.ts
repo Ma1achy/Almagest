@@ -34,7 +34,7 @@ function fixture(polar = false, toolUsers: LifeEvolution['toolUsers'] = succeede
   const onLand = (spot: Spot) => !polar || spot.direction[2] > 0.9999;
   const oreBank = ({ direction: [x, y, z] }: Spot) => Math.sin(9000 * x + 7000 * y + 4000 * z);
   const counts = new Map<string, { field: string; op: 'set'; value: string; since: string }>();
-  const heightAt = vi.fn((spot: Spot) => succeeded(onLand(spot) ? 25 : -25));
+  const reliefAt = vi.fn((spot: Spot) => succeeded(onLand(spot) ? 25 : -25));
   const readers = {
     changes: (address: string) => ({ version: counts.size, records: counts.has(address) ? [counts.get(address)!] : [] }),
     ages: () => ({ ageGyr: born.spec.age, body, system: { system } }),
@@ -49,7 +49,7 @@ function fixture(polar = false, toolUsers: LifeEvolution['toolUsers'] = succeede
       at: (spot: Spot) => succeeded({ ores: { gradeShare: oreBank(spot) > 0.7 ? 0.9 : 0 }, soil: { fertility: 0.85 } }),
     }),
     interior: () => ({ heat: { surfaceFluxWm2: 0.087 } }),
-    ground: () => ({ radiusM: body.radius, heightAt, at: (spot: Spot) => succeeded({ heightM: onLand(spot) ? 25 : -25 }) }),
+    ground: () => ({ radiusM: body.radius, reliefAt, at: (spot: Spot) => succeeded({ reliefM: onLand(spot) ? 25 : -25, figureRiseM: 0 }) }),
     waters: () => ({ at: (spot: Spot) => succeeded(!onLand(spot) ? { surfacePresent: true, bodyKind: 'sea', liquid: 'water', depthM: 25 }
       : polar || oreBank(spot) > 0.4 ? { surfacePresent: true, bodyKind: 'river', liquid: 'water' }
         : { surfacePresent: false, bodyKind: 'none', liquid: null }) }),
@@ -66,7 +66,7 @@ function fixture(polar = false, toolUsers: LifeEvolution['toolUsers'] = succeede
     } })
       : failed({ kind: 'not-in-yet', face: name, asker: 'fixture' });
   });
-  return { take: take as unknown as Take, way, dates, counts, heightAt };
+  return { take: take as unknown as Take, way, dates, counts, reliefAt };
 }
 
 it('leaves a place empty before complex life and preserves a missing provider reason', async () => {
@@ -139,7 +139,7 @@ it('reads supplies at the earliest known tool-using lineage and keeps a failed o
 });
 
 it('reads the same ore and water settlement as a ruin two thousand years later', async () => {
-  const { take, way, counts, heightAt } = fixture();
+  const { take, way, counts, reliefAt } = fixture();
   const peopleFace = await settlementPlug.gives.peoples.open(take, universe);
   const ask = async (moment: bigint) => {
     const answer = await peopleFace.of({ address, moment });
@@ -154,7 +154,7 @@ it('reads the same ore and water settlement as a ruin two thousand years later',
   const before = momentAtElapsedYears(0n, lastYear);
   const after = momentAtElapsedYears(0n, lastYear + 2000);
   const later = await ask(after);
-  expect(heightAt).toHaveBeenCalled();
+  expect(reliefAt).toHaveBeenCalled();
   const earlier = await ask(before);
   const town = earlier.regions.flatMap(region => region.settlements.sites)
     .find(site => site.isMining && site.suitability.water > 0.5 && site.populationCount > 0);

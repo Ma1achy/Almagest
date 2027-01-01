@@ -168,8 +168,8 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   let skin = matter_skin(m);
   let body = atmosphere(item.instFlags >> 8u);
   let pointM = item.posHi * metres + placedTurn(item, c.p);
-  let up = normalize(pointM);
-  let altitudeM = max(0.0, length(item.posHi) * metres - body.radiusM + dot(up, placedTurn(item, c.p)));
+  let up = levelUp(body, pointM);
+  let altitudeM = max(0.0, length(item.posHi) * metres - body.radiusM - figureRiseM(body, normalize(item.posHi)) + dot(up, placedTurn(item, c.p)));
   let upOwn = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   var light = matter_warm(skin, m.kelvin) + matter_lamp(m) + maker_glow;
   var through = vec3f(1.0);

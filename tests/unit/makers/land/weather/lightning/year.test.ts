@@ -40,4 +40,4 @@ it('gives the sea its year of lightning, and the land far more', () => {
   isNear(found.sea, SEA_A_YEAR);
 });
 
-it.fails('gives the land its year of lightning: 3.5 times too much, since 0.91 of its 1.11 m of rain falls from storms and little as steady rain', () => { isNear(found.land, LAND_A_YEAR); });
+it('gives the land its year of lightning', () => { isNear(found.land, LAND_A_YEAR); });

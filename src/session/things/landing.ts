@@ -1,3 +1,5 @@
+import { scale } from '../../core/math/vec';
+import { altitudeOver, type Figured } from '../../makers/land/planet-sites/land/ground/datum-radius';
 import type { StarNote } from '../../search/distance/notes';
 import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
 import type { PlaceAsked } from '../../universe/address/faces';
@@ -45,10 +47,10 @@ export class Landing {
 
   restart() { this.near = false; }
 
-  follow(table: PageTable, radiusM: number, view: GroundView, nowS: number, ask?: (name: PageName, ahead: boolean) => void, needsTerms?: (slot: number) => boolean, picture?: number, final?: (slot: number) => boolean) {
+  follow(table: PageTable, { radiusM, land }: Figured, view: GroundView, nowS: number, ask?: (name: PageName, ahead: boolean) => void, needsTerms?: (slot: number) => boolean, picture?: number, final?: (slot: number) => boolean) {
     const distanceM = Math.hypot(...view.eye) * 1000;
     if (!approaching(distanceM, radiusM)) { this.near = false; return; }
-    const arrival = distanceM <= radiusM + WAIT_HIGH_M;
+    const arrival = altitudeOver({ radiusM, land }, scale(view.eye, 1000)) <= WAIT_HIGH_M;
     if (!this.near || this.arrived && !arrival) {
       this.near = true;
       this.arrived = false;

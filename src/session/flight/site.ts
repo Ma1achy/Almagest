@@ -1,3 +1,4 @@
+import { figureRiseM } from '../../makers/land/planet-sites/land/ground/datum-radius';
 import { failed, succeeded } from '../../core/result';
 import { unit } from '../../core/math/vec';
 import { atPlace } from '../../engine/run/fields/addressed';
@@ -10,7 +11,8 @@ import { placeKey, type PlaceParts } from '../../universe/address/place-key';
 export interface AddressSite {
   readonly spot: Spot;
   readonly sizeM: number;
-  readonly heightM: number;
+  readonly reliefM: number;
+  readonly figureRiseM: number;
 }
 
 async function spotAt(take: Take, asked: PlaceAsked, parts: PlaceParts, radiusM: number): Promise<Answer<{ spot: Spot; sizeM: number }>> {
@@ -77,11 +79,12 @@ export async function addressSite(take: Take, asked: PlaceAsked, parts: PlacePar
   if (!found.ok) return found;
   const body = await atPlace(take, 'ground', { ...asked, address: placeKey({ ...parts, ground: undefined, thing: undefined }) });
   if (!body.ok) return body;
-  if ('heightAt' in body.value && typeof body.value.heightAt === 'function') {
-    const high = body.value.heightAt(found.value.spot) as Answer<number>;
-    return high.ok ? succeeded({ ...found.value, heightM: high.value }) : high;
+  const { reliefAt, land } = body.value, { spot } = found.value;
+  if (reliefAt) {
+    const high = reliefAt(spot);
+    return high.ok ? succeeded({ ...found.value, reliefM: high.value, figureRiseM: figureRiseM(land?.datum, radiusM, spot.direction) }) : high;
   }
-  const ground = body.value.at(found.value.spot);
+  const ground = body.value.at(spot);
   if (!ground.ok) return ground;
-  return succeeded({ ...found.value, heightM: ground.value.heightM });
+  return succeeded({ ...found.value, reliefM: ground.value.reliefM, figureRiseM: ground.value.figureRiseM });
 }

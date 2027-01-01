@@ -78,7 +78,7 @@ it('checks the relief dimensions and reports the signed sum through both the com
   const forms = [{ id: 'rift valley', seed: 2, share: 1, why: 'The crust extended', parts: [part] },
     { id: 'talus', seed: 3, share: 1, why: 'Rock fell', parts: [{ ...part, name: 'debris', heightChangeM: 8 }] }];
   const take = (async (name: string) => succeeded({ of: async () => succeeded({ radiusM: 1e6,
-    at: () => succeeded(name === 'ground' ? { heightM: 98, normal: [1, 0, 0], forms } : forms) }) })) as Take;
+    at: () => succeeded(name === 'ground' ? { reliefM: 98, figureRiseM: 0, normal: [1, 0, 0], forms } : forms) }) })) as Take;
   const ask = { seed: 2, moment: 0n, address, take, how: NONE, args: [address, '1', '0', '0', '2'], flags: { relief: '' } };
   const read = await plug.verbs[0]!.answer(ask);
   expect(read).toMatchObject({ ok: true, value: { heightChangeM: -22, why: ['rift valley -30 m. The crust extended', 'talus 8 m. Rock fell'] } });

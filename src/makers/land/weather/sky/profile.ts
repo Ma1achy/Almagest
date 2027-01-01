@@ -157,11 +157,12 @@ export function buildVerticalColumn(spec: VerticalColumnSpec): VerticalColumnArr
     if (z <= mixedDepthM) {
       ti = spec.surfaceTemperatureK - dryGamma * z;
     } else {
+      const aboveM = Math.min(dz, z - mixedDepthM);
       const ml = moistLapseRateKM(world, envTemp, pRun);
       const lapseHere = z > tropoM ? -0.0006 : lerpValue(ml, 0.62 * dryGamma, 0.45 + 0.3 * sink);
       const lidStep = inversionJumpK * (smoothRange(inversionLidM - 50, inversionLidM + 220 * depthScale, z)
-        - smoothRange(inversionLidM - 50, inversionLidM + 220 * depthScale, z - dz));
-      envTemp = envTemp - lapseHere * dz + lidStep;
+        - smoothRange(inversionLidM - 50, inversionLidM + 220 * depthScale, z - aboveM));
+      envTemp = envTemp - lapseHere * aboveM + lidStep;
       ti = envTemp;
     }
 

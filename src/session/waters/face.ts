@@ -92,16 +92,13 @@ export function watersFrom(take: Take): Faces['waters'] {
   return { of: async asked => {
     const waters = await watersAtDate(take, asked);
     if (!waters.ok) return waters;
-    const overFigure = ({ direction, cellM, heightM }: Spot, riseM: number): Answer<WaterReading> => {
-      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: heightM === undefined ? 0 : Math.max(0, riseM - heightM) }, asked.moment);
+    const read = ({ direction, cellM, heightM }: Spot): Answer<WaterReading> => {
+      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: heightM === undefined ? 0 : Math.max(0, -heightM) }, asked.moment);
       return sample.ok ? sample : failed(watersFault(sample.error));
     };
-    // source: OURS, the ground and the waters tell their heights from the same round ball of the mean radius; the sea of a world that spins fast lies on the world's own figure
     const at = (spot: Spot): Answer<WaterReading> => {
-      const riseM = waters.value.riseM(spot.direction), sample = overFigure(spot, riseM);
-      if (!sample.ok || riseM === 0) return sample;
-      const { bedHeightM, stillLevelM, surfaceLevelM, waterTableM } = sample.value;
-      return succeeded({ ...sample.value, figureRiseM: riseM, bedHeightM: bedHeightM + riseM, stillLevelM: stillLevelM + riseM, surfaceLevelM: surfaceLevelM + riseM, waterTableM: waterTableM + riseM });
+      const figureRiseM = waters.value.riseM(spot.direction), sample = read(spot);
+      return !sample.ok || figureRiseM === 0 ? sample : succeeded({ ...sample.value, figureRiseM });
     };
     return succeeded({
       at,
@@ -120,7 +117,7 @@ export function watersFrom(take: Take): Faces['waters'] {
         return floating.ok ? floating : failed(watersFault(floating.error));
       },
       channelAt(spot) {
-        const sample = overFigure(spot, waters.value.riseM(spot.direction));
+        const sample = read(spot);
         if (!sample.ok) return sample;
         const { liquidRecord, warmthK, saltGKg, bedHeightM } = sample.value, world = waters.value.world;
         const found = liquidRecord && channelAt(world, {

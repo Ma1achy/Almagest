@@ -31,8 +31,8 @@ export async function groundDoctor({ address, moment }: GroundDoctorAsk, take?: 
   const next = ['landforms', address, ...direction, cellM].join(' ');
   const sample = opened.value.at({ direction, cellM });
   if (!sample.ok) return { of, state: sample.error.kind === 'part-not-in-yet' ? 'late' : 'fails', says: sayFault(sample.error), next };
-  const { heightM, normal, forms } = sample.value;
-  if (!Number.isFinite(heightM) || !Number.isFinite(len(normal)) || !(dot(normal, direction) > 0))
+  const { reliefM, normal, forms } = sample.value;
+  if (!Number.isFinite(reliefM) || !Number.isFinite(len(normal)) || !(dot(normal, direction) > 0))
     return { of, state: 'fails', says: 'Ground is invalid. Supply a finite height and outward normal.', next };
   for (const form of forms ?? []) {
     for (const part of form.parts ?? []) {
@@ -42,6 +42,6 @@ export async function groundDoctor({ address, moment }: GroundDoctorAsk, take?: 
         return { of, state: 'fails', says: form.id + ' has incomplete relief. Supply the signed height and width in metres and age in billion years.', next };
     }
   }
-  return { of, state: 'healthy', says: 'Ground height ' + heightM + ' m at ' + cellM + ' m resolution.', next };
+  return { of, state: 'healthy', says: 'Ground height ' + reliefM + ' m at ' + cellM + ' m resolution.', next };
 }
 

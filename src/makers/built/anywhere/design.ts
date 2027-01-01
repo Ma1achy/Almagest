@@ -1,3 +1,4 @@
+import { type Figured } from '../../land/planet-sites/land/ground/datum-radius';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../universe/time/clock';
 import type { PlaceKey } from '../../../universe/address/place-key';
@@ -52,6 +53,7 @@ export interface Surroundings {
   readonly pressurePa: number;
   readonly temperatureK: number;
   readonly radiusM: number;
+  readonly land?: Figured['land'];
   readonly direction: Vec3;
   readonly velocityMS: Vec3;
   readonly lightWm2: number;

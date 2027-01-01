@@ -26,7 +26,7 @@ export async function habitatAt(take: Take, asked: PlaceAsked, worldFrom: (chemi
   if (!('heatAt' in ground.value) || typeof ground.value.heatAt !== 'function') {
     return failed({ kind: 'part-not-in-yet', what: 'heat from the ground for the life web' });
   }
-  if (!('heightAt' in ground.value) || typeof ground.value.heightAt !== 'function') {
+  if (!('reliefAt' in ground.value) || typeof ground.value.reliefAt !== 'function') {
     return failed({ kind: 'part-not-in-yet', what: 'terrain heights for the life web' });
   }
   const seasons = climate.value as SeasonalClimate, land = ground.value as GroundMeasurements;
@@ -34,7 +34,7 @@ export async function habitatAt(take: Take, asked: PlaceAsked, worldFrom: (chemi
     world: worldFrom(minerals.value.profile.airSea),
     ...minerals.value.burialReach && { burialReach: minerals.value.burialReach },
     yearAt: (dir, heightM, cellM) => seasons.yearAt({ direction: [...dir], heightM, cellM }),
-    heightAt: (dir, cellM) => land.heightAt({ direction: [...dir], cellM }),
+    heightAt: (dir, cellM) => land.reliefAt({ direction: [...dir], cellM }),
     heatAt: (dir, cellM) => land.heatAt({ direction: [...dir], cellM }),
     waterAt: (dir, _date, cellM) => readLifeWater(depthM => water.value.at({ direction: [...dir], cellM, heightM: -depthM })),
     soilFood: (dir, heightM, cellM) => {

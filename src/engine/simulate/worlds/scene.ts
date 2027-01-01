@@ -1,3 +1,4 @@
+import { standingOn } from '../../../makers/land/planet-sites/land/ground/datum';
 import { temperatureKFromPower } from '../../../core/physics/light/stellar';
 import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
 import type { CandelaPerM2, Degrees, Kelvin, Metres, MetresPerSecond2, ThermalInertiaJPerM2KRootS } from '../../../core/units';
@@ -217,11 +218,11 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
     const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land) || inWorker(s.land) && !heldWhole(s.land, s.radiusM));
     const uneven = !!s.land && unevenOf(s.land, s.radiusM);
     const top = uneven ? endsOf(s.land, s.radiusM).top + 0.05 * s.radiusM : undefined;
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...top !== undefined ? { top } : {}, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...top !== undefined ? { top } : {}, levelM: standingOn(s)?.riseM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   const sheets = (scene.small ?? []).flatMap(thing => {
     const s = solid.find(s => s.frame.id === `${scene.frame.id}/${thing.on}`), l = Math.hypot(...thing.up), up = thing.up.map(x => x / l) as Vector3;
-    return s ? [{ thing, frame: smallFrame(s.ground, thing, s.radius + ('height' in s ? s.height?.(up) ?? 0 : 0)) }] : [];
+    return s ? [{ thing, frame: smallFrame(s.ground, thing, s.radius + (('height' in s ? s.height : undefined)?.(up) ?? s.levelM?.(up) ?? 0)) }] : [];
   });
   return {
     known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground]), ...sheets.map(s => s.frame)],

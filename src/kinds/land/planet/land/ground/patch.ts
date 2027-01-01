@@ -194,7 +194,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     }
     const iceHere = iceShareAt(w, soil, ch, chOff) ?? 0;
     if (ice) ice[n] = iceHere;
-    biome[n] = biomeIndexAt(w, h, T, wDepth, iceHere, wood, grass, soil.loose, lavaShare);
+    biome[n] = biomeIndexAt(w, page.reliefM?.[4] ?? h, T, wDepth, iceHere, wood, grass, soil.loose, lavaShare);
     life[n] = lifeIndexAt(planet, up, T, wDepth, R, wood, grass);
     }
   }
