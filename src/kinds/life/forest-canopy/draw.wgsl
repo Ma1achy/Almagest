@@ -15,7 +15,6 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   var share = select(smoothstep(0.75 * near, near, far), into, row.gather == 2u);
   if (row.gather == 1u) { share *= 1.0 - into; }
   if (row.seen > 0.0) { share *= clamp((row.seen * (0.75 + 0.25 * own) - far) / (0.15 * row.seen), 0.0, 1.0); }
-  share *= it.there;
   let none = Vertex(one.at, vec3f(0.0, 0.0, 1.0), vec2f(0.5), 0u, 0.0, 0.5);
   if (share <= 0.0) { return none; }
   let c = cos(one.turn);

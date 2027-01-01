@@ -13,6 +13,7 @@ import store from '../foam/store.wgsl?raw';
 import { foundWords, LACE_KEY, placesKey, seaWords, shoreWords, wavesKey } from '../part';
 import corner from './corner.wgsl?raw';
 import arc from './arc.wgsl?raw';
+import { WATER_FOUND_ROWS } from './found';
 import find from './find.wgsl?raw';
 import found from './found.wgsl?raw';
 import sheets from './tiles/sheets.wgsl?raw';
@@ -55,6 +56,7 @@ export interface FindAsk extends Omit<StandingWaters, 'waters'> { readonly water
 
 export class WaterFinder {
   private uniform?: GPUBuffer;
+  private last?: { readonly volumes: GPUBuffer; readonly places: number; readonly width: number };
   constructor(private readonly device: GPUDevice, private readonly pipeline: Compiled<GPUComputePipeline>, private readonly sheets: WaveSheets) {}
 
   static async open(device: GPUDevice) {
@@ -72,6 +74,7 @@ export class WaterFinder {
     if (!pipeline.ok) return failed(fault(pipeline.error.message));
     if (!sheets.pipeline.ok) return failed(fault(sheets.pipeline.error.message));
     if (!volumes) return failed({ kind: 'part-not-in-yet', what: 'The volumes of the picture' });
+    this.last = waters[0] && { volumes: volumes.buffer, places: volumes.first(placesKey(waters[0].frame)), width };
     const laying = sheets.pipeline.value, finding = pipeline.value, sent = attempt(() => {
       const strips = planRowDispatches(width, height, PIXELS_PER_PASS), stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(strips.length * waters.length * stride / 4);
@@ -100,6 +103,23 @@ export class WaterFinder {
       });
     }, fault);
     return sent.ok ? succeeded(undefined) : sent;
+  }
+
+  // source: OURS, what the search itself wrote for a pixel, read back from the chip
+  async read([x, y]: readonly [number, number]) {
+    const { last, device } = this;
+    if (!last) return undefined;
+    const take = async (row: number, rows: number) => {
+      const back = device.createBuffer({ label: LABEL + ', read', size: 16 * rows, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), encoder = device.createCommandEncoder({ label: LABEL + ', read' });
+      encoder.copyBufferToBuffer(last.volumes, 16 * row, back, 0, 16 * rows);
+      device.queue.submit([encoder.finish()]);
+      await back.mapAsync(GPUMapMode.READ);
+      const floats = [...new Float32Array(back.getMappedRange())];
+      back.destroy();
+      return floats;
+    };
+    const [first] = await take(last.places, 1);
+    return { places: last.places, first, rows: await take(first! + WATER_FOUND_ROWS * (y * last.width + x), WATER_FOUND_ROWS) };
   }
 
   destroy() { this.uniform?.destroy(); this.uniform = undefined; this.sheets.destroy(); }

@@ -1,5 +1,7 @@
 import type { FlatScene } from '../debug-picture/scene';
 import type { Cell, Eye, FrameReading, Limits, World } from './world';
+import type { LevelPassing, Passed } from './passing';
+import type { Shows } from '../../run/level/comings';
 
 interface SlottedCell extends Cell {
   readonly slot?: number;
@@ -334,16 +336,14 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
     const groups = out.groups, marks = out.markCollection;
     const before = new Int32Array(groups.length);
     const chosenIds = pool.chosenBuf;
-    for (let c = 0; c < end; c++) {
-      const id = chosenIds[c]!;
-      const item = pool.items[id]!;
-      const level = pool.levels[id]!;
+    const draw = ({ level, item, radiusPx, errorPx }: Passed, shows?: Shows) => {
       const spaces = out.spaces.length, spectra = out.spectra.count;
       for (let i = 0; i < groups.length; i++) before[i] = groups[i]!.count;
       if (marks) out.markLayers = marks.layersAt(level);
       try {
-        const late = world.levels[level]!.flat(item, reading.eye, out, pool.radiusPx[id]!, pool.errorPx[id]!);
+        const late = world.levels[level]!.flat(item, reading.eye, out, radiusPx, errorPx);
         if (late) for (const name of late) reading.late.push(level + ' ' + name);
+        if (shows) out.pass(before, shows);
       } catch (error) {
         out.spaces.length = spaces;
         out.spectra.discardAfter(spectra);
@@ -356,6 +356,18 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
         reading.made.push({ level, address: item.pictureKey ?? item.address, ends: groups.map(rows => rows.count),
           ...item.picturePage && (page ? { page } : { pendingGround: true }) });
       }
+    };
+    const passing = new Map<LevelPassing, Map<string, Passed>>();
+    if (reading.eye.nowS !== undefined) for (const { passes } of Object.values(world.levels)) if (passes) passing.set(passes, new Map());
+    for (let c = 0; c < end; c++) {
+      const id = chosenIds[c]!, level = pool.levels[id]!, item = pool.items[id]!, one: Passed = { level, item, radiusPx: pool.radiusPx[id]!, errorPx: pool.errorPx[id]! };
+      const { passes } = world.levels[level]!, held = passes && passing.get(passes);
+      if (held) held.set(level + ' ' + (item.passKey ?? item.address), one);
+      else draw(one);
+    }
+    for (const [passes, chosenNow] of passing) {
+      for (const [one, shows] of passes.pass(chosenNow, reading.eye)) if (world.levels[one.level]) draw(one, shows);
+      if (passes.moving) reading.late.push('levels that pass');
     }
   } finally {
     pool.release();

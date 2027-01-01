@@ -173,11 +173,22 @@ fn texelsOver(page: u32, up: vec3f) -> mat2x3f {
   let scale = 0.5 * RELIEF_CELLS * exp2(f32(tile.y)) / abs(up[axis]);
   return mat2x3f(scale * u, scale * v);
 }
-fn uvOver(page: u32, up: vec3f) -> vec2f {
+fn uvAround(page: u32, up: vec3f) -> vec2f {
   let tile = pages[page].tile;
   let axis = tile.x >> 1u;
   let at = vec2f(up[(axis + 1u) % 3u], up[(axis + 2u) % 3u]) / abs(up[axis]);
-  return clamp((0.5 * (at + 1.0) * exp2(f32(tile.y)) - vec2f(tile.zw)) * RELIEF_CELLS, vec2f(0.0), vec2f(RELIEF_CELLS));
+  return (0.5 * (at + 1.0) * exp2(f32(tile.y)) - vec2f(tile.zw)) * RELIEF_CELLS;
+}
+fn uvOver(page: u32, up: vec3f) -> vec2f { return clamp(uvAround(page, up), vec2f(0.0), vec2f(RELIEF_CELLS)); }
+fn wayOver(page: u32, uv: vec2f) -> vec3f {
+  let tile = pages[page].tile;
+  let axis = tile.x >> 1u;
+  let at = 2.0 * (vec2f(tile.zw) + uv / RELIEF_CELLS) * exp2(-f32(tile.y)) - 1.0;
+  var way = vec3f(0.0);
+  way[axis] = 1.0 - 2.0 * f32(tile.x & 1u);
+  way[(axis + 1u) % 3u] = at.x;
+  way[(axis + 2u) % 3u] = at.y;
+  return normalize(way);
 }
 fn standOver(page: u32, up: vec3f, altitudeM: f32) {
   let over = texelsOver(page, up);
@@ -367,7 +378,6 @@ fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
   if (here.x != there.x || next == page) { return PageBeside(NO_ROW, uv, 1.0); }
   return fromBeside(page, next, uv);
 }
-// source: OURS, the page beside this one that is as wide, or the narrowest of the wider ones; over the edge of the face the ground goes on as the page ends
 fn besideLevel(page: u32, uv: vec2f) -> PageBeside {
   let to = select(vec2i(0), vec2i(1), uv > vec2f(RELIEF_CELLS)) - select(vec2i(0), vec2i(1), uv < vec2f(0.0));
   if (all(to == vec2i(0))) { return PageBeside(page, uv, 1.0); }

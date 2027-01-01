@@ -82,13 +82,14 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
   }
 
   async function readLight(entry: Pending, queue?: MatterQueue) {
-    const result = await attemptAsync(async () => {
-      if (queue) await makeSpectrum(entry, queue);
+    const dated = async () => {
       const face = await host.take('light');
       if (!face.ok) return face;
       watch(entry, face.value);
       return face.value.of({ address: entry.address, moment: entry.moment });
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
+    };
+    const result = await attemptAsync(async () => (await Promise.all([dated(), queue && makeSpectrum(entry, queue)]))[0],
+      (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
     entry.light = result.ok ? result.value : result;
   }
 

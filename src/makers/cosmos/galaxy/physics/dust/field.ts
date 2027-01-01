@@ -1,4 +1,4 @@
-export { fft3 } from '../../../../../core/math/fft';
+export { fft3 } from '../../../../../core/math/fourier/fft';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import type { DustFieldParams, ShearFn } from './frame';

@@ -95,6 +95,23 @@ it('shows a thing that comes or leaves in the very next frame, also while the pi
   host.destroy();
 });
 
+it('asks again for the rays that ended on what has left also where solids are laid anew under the same key', async () => {
+  let whole = false;
+  const { host, writer, show, labels } = await open({ prepare: () => true, surfaceRevision: 'one', encodeSurfaceHits: (_, { target }) => { target.markWritten(); return succeeded(whole ? undefined : ['a form that is on its way']); } });
+  for (let i = 0; i < 2000 && (!host.lightStats?.lightSettled || i < 2); i++) show(0);
+  expect(host.lightStats!.lightSettled).toBe(1);
+  writer.surfaceRevision = 'two';
+  show(0);
+  show(0);
+  expect(labels()).toContain('Renew light radiance');
+  whole = true;
+  show(0);
+  expect(labels()).toContain('Renew light radiance');
+  show(0);
+  expect(labels()).not.toContain('Renew light radiance');
+  host.destroy();
+});
+
 it('tells the least step of an eye from an eye that stands', () => {
   expect(keyStep('960/600/1/0.5/lock', '960/600/1/0.5/lock')).toBe(0);
   expect(keyStep('960/600/1/0.5/lock', '960/600/1/0.5000000000001/lock')).toBeCloseTo(2e-13, 14);

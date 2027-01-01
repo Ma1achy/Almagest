@@ -58,6 +58,6 @@ it('dresses a kept air to the last bit as the one that it solves', () => {
     sweeps = steps;
     return index;
   });
-  expect(sweeps).toBe(0);
+  expect(sweeps, 'the light of the ice alone').toBe(1);
   expect(Buffer.compare(again.packed, whole.packed)).toBe(0);
 });

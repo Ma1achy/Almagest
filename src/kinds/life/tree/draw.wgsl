@@ -1,6 +1,6 @@
 fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let tree = tree_read(it.row);
-  let size = tree.size * arrived(it, it.at, 10.0, select(1e9, tree.seen, tree.log > 0.5), tree.own);
+  let size = tree.size * arrived(it.at, select(1e9, tree.seen, tree.log > 0.5), tree.own);
   let gone = select(smoothstep(0.75 * tree.seen, tree.seen, length(it.at)), 0.0, tree.log > 0.5);
   if (it.level == 0u && it.mesh == 0u) {
     let k = v % 6u;

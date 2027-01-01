@@ -366,7 +366,7 @@ const WORLD_CLIMB_TILES = 2;
 const PASS_MS = 28;
 // source: OURS, a processor has no other work to give way to, and each frame costs it more than its rays do
 const PROCESSOR_RAYS = 2 ** 17;
-const BATCH_GROWTH = 4, JUDGED = 16, PASS_RAYS = 2048;
+const BATCH_GROWTH = 4, WALL_GROWTH = 2, JUDGED = 16, PASS_RAYS = 2048;
 // source: OURS, once the chip's clock has told what rays cost: all pixels of a frame of two megapixels; one pass, whose rays each keep 64 bytes a body beside the eye; the times that are kept to have seen each tile
 const TIMED_RAYS = 2 ** 21, TIMED_PASS_RAYS = 2 ** 16, TIMES_KEPT = 512;
 // source: OURS, a tile that got fewer rays than this in one visit has not shown what its dearest cost
@@ -387,6 +387,26 @@ export interface SentTiles extends TileRun { readonly view: number; readonly ray
 // source: MEASURED natively in the disc of a galaxy (31 December 2026), a ray 8 pixels wide reads the gas 1.7 times as often as one of 16, one of a pixel 1.9 times as often as one of 8; the rays of the rounds take steps half as long
 const FINER_COST = 2;
 export const finenessOf = ({ stride, rays }: Pick<RaySweep, 'stride' | 'rays'>, round: number) => round ? 4 : rays === 'next' ? 3 : Math.min(3, 4 - Math.log2(stride));
+
+// source: ESTIMATE, of each turn of the display this share may go to the chip while things move or the eye may turn; before an eye and a scene that both stand nothing else needs it, and 30 ms are given back in the first frame after an input
+const FILLED_SHARE = .72, STILL_FILL_MS = 30, STILL_AFTER_MS = 500, SLOWEST_TURN_MS = 1000 / 60, FASTEST_TURN_MS = 1000 / 144;
+export const MOST_SENDINGS = 5;
+
+export class FrameFill {
+  private readonly gapsMs: number[] = [];
+  private lastMs?: number;
+  private stirredMs = -Infinity;
+
+  frame(nowMs: number, stirred: boolean): void {
+    if (this.lastMs !== undefined && nowMs > this.lastMs) this.gapsMs.push(nowMs - this.lastMs);
+    if (this.gapsMs.length > 60) this.gapsMs.shift();
+    this.lastMs = nowMs;
+    if (stirred) this.stirredMs = nowMs;
+  }
+
+  get turnMs(): number { return Math.min(SLOWEST_TURN_MS, Math.max(FASTEST_TURN_MS, ...this.gapsMs.length ? [Math.min(...this.gapsMs)] : [SLOWEST_TURN_MS])); }
+  roomMs(nowMs: number): number { return nowMs - this.stirredMs >= STILL_AFTER_MS ? STILL_FILL_MS : FILLED_SHARE * this.turnMs; }
+}
 
 export type TileWeight = (place: number) => number;
 const EVEN: TileWeight = () => 1;
@@ -448,7 +468,7 @@ export class TileBatch {
   private seen: BatchTime[] = [];
   private readonly left = new BoundedMap<string, { readonly times: readonly BatchTime[]; readonly seen: BatchTime[] }>(VIEWS_KEPT);
 
-  constructor(private readonly stamped: boolean, private readonly processor = false) {}
+  constructor(private readonly stamped: boolean, private readonly processor = false, private readonly byWall = false) {}
 
   open(key: string, volumes: boolean, worlds = false): void {
     if (this.key === key) return;
@@ -476,7 +496,7 @@ export class TileBatch {
     const chance = dear * (stands ? STANDING_DEVIATIONS : DEVIATIONS) ** 2 / 4, aimMs = (Math.sqrt(chance + Math.max(1, BATCH_REACH_MS - wait * this.priced({ ...recent.at(-1)!, ms: 1 }))) - Math.sqrt(chance)) ** 2;
     const most = BATCH_LATE_MS / Math.max(...latest.map(one => this.priced(one) / one.rays));
     const few = Math.max(...latest.map(one => one.rays)), climbs = visits === 1 && few <= CLIMB * perTile && latest.every(one => one.ms <= WAIT_MS + 5) ? Math.min(CLIMB * few, this.worlds ? WORLD_CLIMB_TILES * perTile : Infinity) : 0;
-    return Math.max(1, Math.min(stands ? TIMED_RAYS : estimate, BATCH_GROWTH * Math.max(...recent.map(one => one.rays)), Math.max(climbs, Math.min(most, aimMs * pace))));
+    return Math.max(1, Math.min(stands ? TIMED_RAYS : estimate, (this.byWall ? WALL_GROWTH : BATCH_GROWTH) * Math.max(...recent.map(one => one.rays)), Math.max(climbs, Math.min(most, aimMs * pace))));
   }
 
   private wait(recent: readonly BatchTime[]): number {
@@ -535,6 +555,11 @@ export class TileBatch {
   }
 
   get timed(): boolean { return this.times.length > 0; }
+
+  expectedMs(sent: readonly SentTiles[]): number {
+    const recent = this.times.slice(-JUDGED), rays = recent.reduce((sum, one) => sum + one.rays, 0), ms = recent.reduce((sum, one) => sum + this.priced(one), 0);
+    return rays > 0 ? sent.reduce((sum, one) => sum + one.rays, 0) * ms / rays : Infinity;
+  }
 
   leaves(perTile: number, estimate: number, sent: readonly SentTiles[]): number {
     return sent.some(({ full }) => full) ? 0 : this.room(perTile, estimate, sent.length + 1) - sent.reduce((sum, { rays }) => sum + rays, 0);

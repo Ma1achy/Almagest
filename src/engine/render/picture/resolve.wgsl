@@ -292,7 +292,7 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
       res_take(u32(ny * w + nx), exp(-f32(dx * dx + dy * dy) / 12.0), true);
     }
     if (found.count == 0u) { whole = res_lattice(px, py, w, h, 8); }
-    if (found.count == 0u) { whole = res_lattice(px, py, w, h, 16); }
+    for (var step = 16; found.count == 0u && step <= 256; step *= 2) { whole = res_lattice(px, py, w, h, step); }
   }
   if (found.w <= 0.0 || found.radW <= 0.0) { return selfPix; }
 

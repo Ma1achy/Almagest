@@ -24,7 +24,8 @@ it('takes what hung on a space off it with the scene, and gives the newest frame
 it('gives the place of a body that is long gone to another, and that of a cell of the web at once', () => {
   const scene = new FlatScene();
   scene.space(frame('gone')); scene.space(frame('A1')); scene.space(frame('web'), [1, 0, 0]);
-  for (let i = 0; i <= PLACE_KEPT; i++) { scene.clear(); scene.space(frame('A1')); expect(scene.space(frame('web'), [2 + i, 0, 0])).toBe(2); }
+  for (let i = 0; i < PLACE_KEPT; i++) { scene.clear(); scene.space(frame('A1')); expect(scene.space(frame('web'), [2 + i, 0, 0])).toBe(2); }
+  scene.clear(); scene.space(frame('A1'));
   expect(scene.space(frame('new'))).toBe(0);
-  expect(scene.spaces).toHaveLength(3);
+  expect(scene.spaces).toHaveLength(2);
 });

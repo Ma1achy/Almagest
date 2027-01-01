@@ -7,7 +7,7 @@ struct Head {
   up: vec3f, body: u32,
   sun: vec3f, mesh: u32,
   wind: vec3f, kelvin: f32,
-  rise_km: f32, sort: u32, there: f32, shown: f32,
+  rise_km: f32, sort: u32, shown: f32,
   joints: u32, pieces: u32, pixel: f32,
   soil: vec4f,
 }

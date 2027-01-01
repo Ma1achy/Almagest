@@ -20,7 +20,7 @@ import { CELLS, STORE, direction, nodeAt, texelM } from '../../core/math/geometr
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { STILL_TEXEL_PX, TEXEL_PX } from '../../engine/run/level/texels';
 import { detailShare, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
-import { UNMADE_KM, boundsKm, choose, unseenUnderWater, waterOverKm, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
+import { UNMADE_KM, boundsKm, choose, lowestKm, unseenUnderWater, waterOverKm, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
 import type { Page } from '../../makers/land/planet-sites/land/pack';
 import { endsOf, unevenOf, type Land } from '../../makers/land/planet-sites/land/ground/relief';
 import { standingWaterM } from '../../makers/land/planet-sites/standing-water';
@@ -258,7 +258,7 @@ export class FlatGround {
     this.wanted = pages.length;
     this.count = this.beneath = this.late = this.sheets = this.asks = 0;
     const { waterKm } = this.heights, overKm = waterKm === undefined ? undefined : waterOverKm([view], radiusM / 1000, waterKm);
-    const here = this.here(), dry = new Set<string>();
+    const here = this.here(view), dry = new Set<string>();
     // source: OURS, a page can only stand under those above it, so one that is guessed to lie deep under water is wanted all the same where a page below it is guessed to show
     const sunk = (read: Read) => overKm !== undefined && read.name.level > 0 && unseenUnderWater(here.highKm(read), overKm);
     if (overKm !== undefined) for (let n = pages.length - 1; n >= 0; n--) {
@@ -321,7 +321,7 @@ export class FlatGround {
     }
   }
 
-  private here(): GroundHere {
+  private here(view: GroundView): GroundHere {
     const { heights, texels, fields } = this, guessed = new Map<PageName, number>();
     const heightKm = ({ slot, name }: Read) => {
       if (slot >= 0) return (heights.low[slot]! + heights.high[slot]!) / 2;
@@ -341,17 +341,16 @@ export class FlatGround {
       return 0;
     };
     const highKm = (read: Read) => read.slot >= 0 ? heights.high[read.slot]! : heightKm(read);
-    const lowestKm = Math.min(...FACES.map(face => heights.low[this.table.find(root(face))]!));
     const reliefOf = ({ slot }: Read) => {
       if (slot >= 0 && texels[slot]) return 'own' as const;
       const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && !('warmth' in this.terms.preview) ? 'form' : undefined;
       return this.relief && stage !== 'form' && !(slot >= 0 && this.bare[slot]) ? 'wanted' as const : undefined;
     };
-    return { lowestKm, heightKm, highKm, relief: reliefOf };
+    return { lowestKm: lowestKm(this.table, heights, 0, [view.eye], UNMADE_KM), heightKm, highKm, relief: reliefOf };
   }
 
   private wish(pages: readonly Read[], view: GroundView, here: GroundHere, answered: ReadonlySet<string>) {
-    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.terms.solving, this.terms.preview && Object.keys(this.terms.preview).length].join();
+    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.terms.solving, this.terms.preview && Object.keys(this.terms.preview).length].join();
     if (seenFrom === this.contentFrom) return;
     const renew = (most: number, bare: boolean) => {
       for (const { slot, name } of pages) if (slot >= 0 && this.asks < most && (this.fields[slot]?.stage === 'form') === bare && this.needsTerms(slot) && !answered.has(nameKey(name))) {
@@ -560,7 +559,7 @@ export class FlatGround {
           else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
         }
         if (pages.some(({ slot }) => slot < 0)) continue;
-        for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
+        for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here(view))) {
           if (asks >= MOST_ASKED) break;
           if (relief && pending.get(nameKey(name))?.picture !== picture) this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen, true);
         }

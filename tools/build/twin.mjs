@@ -53,7 +53,7 @@ export const TWINS = {
     from: 'src/engine/run/level/share.wgsl', functions: ['coarser_share'], emit: scalarLaw,
   },
   'src/engine/render/crowds/passing.twin.ts': {
-    from: 'src/engine/render/crowds/passing.wgsl', functions: ['passing_most', 'passing_step'],
+    from: 'src/engine/render/crowds/passing.wgsl', functions: ['passing_most', 'passing_step', 'passing_within', 'passing_word'],
   },
   'src/engine/render/crowds/thin.twin.ts': {
     from: 'src/engine/render/crowds/thin.wgsl', functions: ['thinned'], emit: scalarLaw,

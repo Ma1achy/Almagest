@@ -1,4 +1,4 @@
-import type { Metres, Pixels, Seconds } from '../../../core/units';
+import type { Metres, Pixels, Seconds, UnitInterval } from '../../../core/units';
 import type { Quat, Vector3 } from '../../../core/math/vec';
 
 export const PASS_BIT = {
@@ -98,6 +98,7 @@ export interface CrowdCellSpec {
   readonly ready: boolean;
   readonly replaced: boolean;
   readonly keepPoint?: boolean;
+  readonly shows?: readonly [begins: UnitInterval, ends: UnitInterval];
   readonly bornS: Seconds;
   readonly growS: Seconds;
   readonly coarseLowerM: Metres;

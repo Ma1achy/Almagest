@@ -1,3 +1,4 @@
+import { HitTrace } from '../things/hits/trace.gpu';
 import { AsideViews } from './aside.gpu';
 import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
 import type { OverlayRows } from './marks';
@@ -9,9 +10,9 @@ import { FrameLight } from './light';
 import { heard, noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
-import type { CameraState } from '../camera/flight/state';
+import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
-import { Hosts, type FlatFrame, type Host } from '../frame/hosts';
+import { Hosts, type FlatFrame, type HitsLack, type Host } from '../frame/hosts';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
@@ -27,6 +28,7 @@ import { uploadRows, type FlatRows } from './rows/upload.gpu';
 import type { FlatScene } from './scene';
 import { surfacePass } from './surface/pass.gpu';
 import { flat as code } from './code';
+import { keepsShown, lostSince, type ShownLaying } from './kept-laying';
 import { BareLayers, type BareLayer, type Draw, kinds } from './draws';
 
 export { FlatScene } from './scene';
@@ -77,6 +79,9 @@ class Storage {
   }
 }
 
+// source: OURS, solids that a laying had to leave out are asked for in the next frames, and then now and then, so that a refusal for good does not lay them without end
+const MOST_MISSES = 8, RETRY_MS = 250;
+
 export class FlatHost implements Host<FlatFrame> {
   readonly name = 'flat';
   readonly picture = new Hosts<FlatFrame>();
@@ -105,7 +110,8 @@ export class FlatHost implements Host<FlatFrame> {
   private frameMarks?: readonly OverlayRows[];
   private marksKey?: string;
   private occluders?: GpuSurfaceHitTarget;
-  private laid?: { readonly by: LightScreen; readonly key: string; readonly target: GpuSurfaceHitTarget };
+  private laid?: { readonly by: LightScreen; readonly key: string; readonly target: GpuSurfaceHitTarget; readonly lack: readonly HitsLack[]; readonly misses: number; readonly atMs: number } & ShownLaying & { readonly tried?: string; readonly keptFromMs?: number };
+  private heldFrame = false;
 
   get catalogueMarks() {
     return this.screenMode ? !!this.markOverlays?.some(({ marks }) => marks.catalogue) : !this.markView || !!this.markView.catalogue;
@@ -153,12 +159,22 @@ export class FlatHost implements Host<FlatFrame> {
   }
   get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
   get undrawn() { return this.screenMode && this.screen?.undrawn || []; }
+  private get laysAgain(): boolean { return this.hitsLack.length > 0 && (this.laid!.misses < MOST_MISSES || profileMs() - this.laid!.atMs >= RETRY_MS); }
+  get hitsLack() { return this.screenMode ? this.laid?.lack ?? [] : []; }
   get lightOlder() { return !!this.screenMode && !!this.screen?.showsOlder; }
-  get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
+  get lightWaiting() { return this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightGathers() { return !!this.screenMode && !!this.screen?.gathers; }
   get lightTableComes() { return !!this.screenMode && !!this.screen?.tableComes; }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
   lightAt(x: number, y: number) { return this.screenMode ? this.screen?.lightAt(x, y) : undefined; }
+  // source: OURS, the first question at a pixel begins its trace, and the next one there reads it
+  async traceHits(x: number, y: number) {
+    const { picture } = this;
+    if (picture.trace?.isAt(x, y)) return picture.trace.read();
+    picture.trace?.destroy();
+    picture.trace = new HitTrace(this.device, [x, y]);
+    return [];
+  }
   probeWater(x: number, y: number, part: number) { return this.camera.buffer && this.picture.probe('water', this.camera.buffer, [x, y], part); }
   capturedLight() { return this.screenMode ? this.screen?.captured() : undefined; }
   watchShown(by?: Pick<ShownWatch, 'encode'>) { if (this.screen) this.screen.watching = by; }
@@ -311,7 +327,7 @@ export class FlatHost implements Host<FlatFrame> {
     const previousReading = this.prepared?.reading;
     const sameSelection = previousReading === frame.reading || (frame.reading?.selectionId !== undefined &&
       this.prepared?.scene === scene && previousReading?.selectionId === frame.reading.selectionId);
-    if (guests && (frame.surface || !sameSelection || !this.picture.reusable || this.revision !== this.light.revision)) changed = true;
+    if (guests && (this.laysAgain || frame.surface || !sameSelection || !this.picture.reusable || this.revision !== this.light.revision)) changed = true;
     const lit = this.screenMode;
     const screenNeedsWork = !!lit && (!this.screen || this.screen.waiting || changed || overlay || this.revision !== this.light.revision);
     if (!guests || !changed) this.tellAgain(frame);
@@ -358,6 +374,11 @@ export class FlatHost implements Host<FlatFrame> {
       this.saidBefore = new Set(frame.reading === previousReading ? this.saidBefore : frame.reading?.faults);
       if (lightOnly) this.picture.prepareForLight(frame);
       else this.picture.prepare(frame);
+      if (lightOnly && this.waitsForSolids(frame)) {
+        this.refresh = true;
+        this.redraw();
+        return false;
+      }
       this.prepared = frame;
     }
     if (lit) {
@@ -394,6 +415,12 @@ export class FlatHost implements Host<FlatFrame> {
     return bytes;
   }
 
+  // source: OURS, an eye that moves cannot keep the solids of its last view; one frame is held where a part that stood in it is not ready, and never two, which would be seen as a halt
+  private waitsForSolids(frame: FlatFrame): boolean {
+    const { laid } = this, unready = laid && laid.by === this.screen && this.lightShown && laid.view !== cameraViewKey(frame.camera) ? lostSince(laid.short, this.picture.hitsUnready(frame)) : [];
+    return this.heldFrame = !this.heldFrame && unready.length > 0;
+  }
+
   draw(frame: FlatFrame): boolean;
   draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force?: boolean): boolean;
   draw(input: FlatScene | FlatFrame, camera?: CameraState, frames?: FlightFrames, force = false) {
@@ -401,25 +428,36 @@ export class FlatHost implements Host<FlatFrame> {
     const scene = 'groups' in input ? input : input.scene;
     const { device, stats, canvas: { width, height } } = this;
     const submit = profileMs();
-    const encoder = device.createCommandEncoder();
+    let encoder = device.createCommandEncoder();
     const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
     const keepsHits = this.screenMode && this.screen?.takesHits === false;
     if (!keepsHits) this.occluders = undefined;
     if (this.screenMode && this.screen) {
-      const key = `${width}/${height}/${this.screen.surfacesKey}`, { laid } = this;
-      if (laid?.by === this.screen && laid.key === key) {
+      const key = `${width}/${height}/${this.screen.surfacesKey}`, laid = this.laid?.by === this.screen ? this.laid : undefined, view = cameraViewKey('groups' in input ? camera! : input.camera);
+      const stands = !!laid && (laid.key === key || laid.tried === key);
+      if (stands && !this.laysAgain) {
         this.occluders = laid.target;
-        if (this.screen.asksLook && this.prepared) this.layLook(encoder, this.screen, width, height, input);
+        if (this.screen.asksLook && this.prepared && !this.layLook(encoder, this.screen, laid, width, height, input)) encoder = device.createCommandEncoder();
       }
       else if (this.picture.hasSurfaceHitEncoders && this.prepared && !keepsHits) {
-        const target = this.screen.beginSurfaceHits(width, height, laid?.by === this.screen);
+        const target = this.screen.beginSurfaceHits(width, height, !!laid);
         if (target.ok) {
           const hitSent = this.aside.through(encoder, this.camera.buffer!, this.view.rows, target.value.turn!,
             () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder, volumes: this.screen!.volumeRows }));
-          if (hitSent.ok) { this.occluders = target.value; this.laid = this.picture.waiting ? undefined : { by: this.screen, key, target: target.value }; }
-          else {
+          const { hitsLack: lack } = this.picture, misses = lack.length ? 1 + (stands ? laid.misses : 0) : 0, keptFromMs = laid?.keptFromMs ?? submit;
+          if (laid && !target.value.hasPriorHits && keepsShown(laid, view, lack, submit - keptFromMs)) {
+            // source: OURS, the commands hold nothing but this laying: thrown away, the solids before it stand as they are. Hits of the processor are in the buffer already, so those are never kept
+            encoder = device.createCommandEncoder();
+            this.picture.layingAside();
+            this.laid = { ...laid, tried: key, lack, misses, atMs: submit, keptFromMs };
+          } else {
+            target.value.take?.();
+            this.laid = { by: this.screen, key, target: target.value, lack, short: lack, view, misses, atMs: submit };
+          }
+          this.occluders = this.laid.target;
+          if (!hitSent.ok) {
             const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
             const msg = JSON.stringify(hitSent.error);
             if (faults && !faults.includes(msg)) faults.push(msg);
@@ -431,7 +469,11 @@ export class FlatHost implements Host<FlatFrame> {
           else if (!faults) noteFault(target.error.message);
         }
       }
-      const ran = this.screen.encodeCompute(encoder);
+      const ran = this.screen.encodeCompute(encoder, () => {
+        device.queue.submit([encoder.finish()]);
+        return encoder = device.createCommandEncoder();
+      });
+      this.picture.trace?.end(encoder, this.screen.hits, width);
       if (!ran.ok) {
         const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
         if (faults && !faults.includes(ran.error.message)) faults.push(ran.error.message);
@@ -462,15 +504,25 @@ export class FlatHost implements Host<FlatFrame> {
   }
 
   private readonly aside: AsideViews;
-  private layLook(encoder: GPUCommandEncoder, screen: LightScreen, width: number, height: number, input: FlatScene | FlatFrame) {
+  private looksAside = 0;
+  // source: OURS, a look that has lost what the shown laying holds does not go to the chip, and is asked for again
+  private layLook(encoder: GPUCommandEncoder, screen: LightScreen, { short }: ShownLaying, width: number, height: number, input: FlatScene | FlatFrame): boolean {
     const target = screen.beginLook(width, height);
     const sent = target.ok ? this.aside.through(encoder, this.camera.buffer!, this.view.rows, screen.nextLook(),
       () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder }, true)) : target;
+    if (target.ok && this.looksAside < MOST_MISSES && lostSince(short, this.picture.lookLack).length) {
+      this.looksAside++;
+      this.picture.layingAside(true);
+      return false;
+    }
+    this.looksAside = 0;
+    if (target.ok) target.value.take?.();
     screen.endLook();
-    if (sent.ok) return;
+    if (sent.ok) return true;
     const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults, message = 'message' in sent.error ? sent.error.message : JSON.stringify(sent.error);
     if (!faults) noteFault(message);
     else if (!faults.includes(message)) faults.push(message);
+    return true;
   }
 
   private framed(): FlatFrame {

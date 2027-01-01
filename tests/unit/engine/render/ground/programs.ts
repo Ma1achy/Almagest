@@ -3,7 +3,7 @@ import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/ma
 import { LIGHT_PARTS, type LightPart } from '../../../../../src/engine/render/matter/surface/light-parts';
 import { groundReadingsCode } from '../../../../../src/engine/render/views/ground/readings.gpu';
 import { shadedByCode } from '../../../../../src/engine/render/views/ground/shade-told';
-import { groundSkyCode, surfaceGeometryCode, surfaceHitCode } from '../../../../../src/engine/render/matter/surface/shader';
+import { groundSkyCode, surfaceGeometryCode, surfaceHitCode, surfacePlainCode } from '../../../../../src/engine/render/matter/surface/shader';
 import { solidStages } from '../../../../../src/engine/render/ground/stages';
 import { FAMILIES } from '../../../../../src/engine/simulate/matter/families';
 
@@ -14,6 +14,7 @@ export function groundPrograms() {
   const ground = materialFrame();
   const stages: Record<string, string> = {};
   for (const target of ['soil', 'triangles'] as const) stages['ground-far-' + target] = surfaceHitCode(ground, undefined, target);
+  stages['ground-plain'] = surfacePlainCode(ground);
   stages['ground-light'] = groundSkyCode();
   stages['ground-readings'] = groundReadingsCode;
   stages['ground-shaded-by'] = shadedByCode();

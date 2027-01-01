@@ -46,7 +46,7 @@ export async function start(ask, connected) {
   const host = await opened().catch(async e => { leave(); await early?.stop(); throw e; });
   async function opened() {
     if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945' }, settings, 'screen');
-    return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ask.args[0] === 'pattern' || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+    return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ['pattern', 'pictures'].includes(ask.args[0]) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     : on === 'screen' ? await startHand({...flags,page:'bare?menu=0'},settings,on)
     : on === 'twin' ? await (await import('../twin/page.mjs')).bareTwin(flags, settings.define, undefined, !!flags.title)
@@ -75,6 +75,7 @@ export async function start(ask, connected) {
     if (name==='read' && flags.file) return (await import('../part.mjs')).readPart(flags);
     if (name==='compare' && flags.a) usage('Comparing builds is not in yet. Choose two saved answers');
     if (name==='film') return (await import('../twin/film.mjs')).bareFilm(run, flags, args);
+    if (name==='inspect' && args[0]==='pictures') { const { judgePictures, pictureFiles } = await import('../inspect/pictures.mjs'); return judgePictures(pictureFiles(args.slice(1)), { before: flags.before }); }
     if (name==='inspect' && args[0]==='pattern') return (await import('../inspect/pattern.mjs')).patternReport(args.slice(1));
     if (name==='sheet') return (await import('../inspect/evidence.mjs')).sheet(args,flags.out);
     if (name==='diff' || name==='stats' && args.length) return (await import('../inspect/metrics.mjs')).readRecordings(args);

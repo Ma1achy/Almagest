@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { ORIGINS, SEEN_WORDS, watchCode } from '../../../../../../src/engine/render/views/light/watch.gpu';
+import { lightAges, lightAt, paintLight } from '../../../../../../src/engine/render/views/light/age.dev';
 import { able, drawNative } from '../../../../helpers/native';
 import { validateWgsl } from '../../../../helpers/native/validate';
 
@@ -22,4 +23,14 @@ it.runIf(able)('keeps the turn in which each ray last went, and tells whose ligh
   expect(of(2)).toEqual({ turn: 0, origin: 'laid between rays' });
   expect(of(3)).toEqual({ turn: 0, origin: 'not reached yet' });
   expect(new Float32Array(told.buffer)[SEEN_WORDS + 3], 'the light that stood before the last ray').toBe(1);
+});
+
+it('tells the age of a ray in seconds, and says older where it went before the watch began', () => {
+  const seen = new Uint32Array(2 * SEEN_WORDS), floats = new Float32Array(seen.buffer);
+  seen.set([9, 0, 1], 0); seen.set([8, 2, 4], SEEN_WORDS); floats.set([.5, 2], SEEN_WORDS + 3);
+  const watched = { widthPx: 2, heightPx: 1, seen, turn: 3, atMs: [1000, 2000, 4500] };
+  expect(lightAt(watched, 0, 0, 5000)).toMatchObject({ origin: 'its own ray', ageS: 4, older: true });
+  expect(lightAt(watched, 1, 0, 5000)).toEqual({ origin: 'carried over', ageS: .5, older: false, before: .5, now: 2 });
+  expect([...paintLight(watched, 'light-age', 5000).pixels].filter((_, k) => k % 4 === 3)).toEqual([4, .5]);
+  expect(lightAges(watched, 5000)).toEqual({ origins: { 'its own ray': 1, 'carried over': 1 }, ages: [{ ageS: .5, older: false, pixels: 1 }, { ageS: 4, older: true, pixels: 1 }] });
 });

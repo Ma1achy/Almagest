@@ -38,7 +38,10 @@ it.each([3, 60, 2000])('leaves no hole along the borders of the pieces of a sea 
     if (deepM <= 0 || Math.abs(atPx[0]!) > WIDTH / 2 || Math.abs(atPx[1]!) > HEIGHT / 2 || -dot(ray, way) < Math.sqrt(2 * highM / RADIUS_M) / 20) continue;
     rays++;
     const metM = pieces.reduce((first, piece) => Math.min(first, meets(ray, piece)), Infinity);
-    expect(Math.abs(metM - len(to)) * -dot(ray, way) / len(to) * FOCAL_PX, `level ${level}, ${len(to).toFixed(0)} m away`).toBeLessThan(0.5);
+    // source: OURS, a ray that passes over the edge of the drawn ball errs by what it lies under the horizon of the true one
+    const underHorizon = Math.asin(-dot(ray, up)) - Math.acos(RADIUS_M / (RADIUS_M + highM));
+    const wrongPx = FOCAL_PX * (metM < Infinity ? Math.abs(metM - len(to)) * -dot(ray, way) / len(to) : underHorizon);
+    expect(wrongPx, `level ${level}, ${len(to).toFixed(0)} m away`).toBeLessThan(0.5);
   }
   expect(rays).toBeGreaterThan(RAYS / 2);
 }, 120000);

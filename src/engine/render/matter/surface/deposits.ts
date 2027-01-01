@@ -1,4 +1,5 @@
 import { heard } from '../../../../core/workers/spawn';
+import { profileMs } from '../../../../core/tape/profile';
 import type { GroundSamples } from '../gives';
 import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { succeeded, unhandled } from '../../../../core/result';
@@ -68,13 +69,16 @@ export interface DepositReader {
   request(tile: GroundSamples['tile'], radiusM: number, stored: Float32Array): Promise<Answer<Float32Array>>;
 }
 
+// source: ESTIMATE, a refused page is asked for again after so long
+const AGAIN_MS = 30_000;
+
 export function depositPages(sample: Sample | DepositReader) {
-  type Entry = { heights: Float32Array; answer?: Answer<Float32Array> };
+  type Entry = { heights: Float32Array; answer?: Answer<Float32Array>; failedMs?: number };
   const cached = new Map<string, Entry>();
   let running = 0;
   return (soil: FlatFrame['scene']['soil'], batch: SoilBatch, radiusM: number, wake?: () => void): Answer<boolean> => {
     const { words, floats } = soil;
-    let waiting = false;
+    let waiting = false, fault: Answer<boolean> | undefined;
     const active = new Set<string>();
     for (let slot = batch.firstPage; slot < batch.firstPage + batch.pages; slot++) {
       const start = slot * SOIL_WORDS;
@@ -84,6 +88,7 @@ export function depositPages(sample: Sample | DepositReader) {
       active.add(key);
       const at = start + SOIL_WORDS - SOIL_NODES * DEPOSIT_WORDS;
       let page = cached.get(key);
+      if (page?.failedMs !== undefined && profileMs() - page.failedMs >= AGAIN_MS) page = undefined;
       if (!page || page.heights.some((value, i) => value !== floats[at + i * DEPOSIT_WORDS + 7])) {
         const tile = { face, level, i: x, j: y };
         if (typeof sample !== 'function' && running) { waiting = true; continue; }
@@ -96,12 +101,14 @@ export function depositPages(sample: Sample | DepositReader) {
           heard(sample.request(tile, radiusM, floats.slice(at, start + SOIL_WORDS)).then(answer => {
             running--;
             entry.answer = answer;
+            if (!answer.ok) entry.failedMs = profileMs();
             wake?.();
           }), 'Reading ground deposits');
         }
       }
       if (!page.answer) { waiting = true; continue; }
-      if (!page.answer.ok) return page.answer;
+      // source: OURS, a page whose deposits are refused lies there with the soil it has, and all others get theirs
+      if (!page.answer.ok) { fault ??= page.answer; continue; }
       const fields = page.answer.value;
       if (fields.some((value, i) => value !== floats[at + i])) {
         floats.set(fields, at);
@@ -109,6 +116,6 @@ export function depositPages(sample: Sample | DepositReader) {
       }
     }
     for (const key of cached.keys()) if (!active.has(key)) cached.delete(key);
-    return succeeded(waiting);
+    return waiting ? succeeded(true) : fault ?? succeeded(false);
   };
 }

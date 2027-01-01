@@ -5,6 +5,8 @@ import { plottedBuildings, PLOT_BUILDING } from './building';
 import { crossings, CROSSINGS } from './routes/crossing';
 import { regionRoutes } from './routes';
 import { succeeded } from '../../../core/result';
+import { LevelPassing, passing } from '../level/passing';
+import type { Cell, WorldLevel } from '../level/world';
 
 export async function openSettlements(host: WorldHost): Promise<OpenWorld> {
   const taken = await host.take('peoples');
@@ -12,7 +14,7 @@ export async function openSettlements(host: WorldHost): Promise<OpenWorld> {
   const buildingsFace = await host.take('buildings');
   const groundFace = await host.take('ground');
   const buildings = buildingsFace.ok ? plottedBuildings(buildingsFace.value, () => host.wake()) : undefined;
-  const crossingFaults: string[] = [];
+  const crossingFaults: string[] = [], passes = new LevelPassing(() => host.wake());
   const bridges = crossings(crossingFaults);
   let land = false;
   const routes = regionRoutes(() => host.wake());
@@ -26,7 +28,7 @@ export async function openSettlements(host: WorldHost): Promise<OpenWorld> {
     ['settlements/world'], contexts => makeSettlementLevels(contexts, buildings !== undefined).levels);
   return {
     roots: mounted.roots,
-    levels: ask => ({ ...mounted.levels(ask), [CROSSINGS]: bridges, ...buildings && { [PLOT_BUILDING]: buildings.level } }),
+    levels: ask => passing({ ...mounted.levels(ask), [CROSSINGS]: bridges, ...buildings && { [PLOT_BUILDING]: buildings.level } } as Readonly<Record<string, WorldLevel<Cell>>>, passes),
     get late() { return [...mounted.late ?? [], ...buildings?.late ?? [], ...routes.late]; },
     get faults() {
       const refused = buildingsFace.ok ? [] : bodyFaceFault(buildingsFace.error).faults ?? [];

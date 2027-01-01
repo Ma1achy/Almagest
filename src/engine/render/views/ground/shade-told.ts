@@ -2,7 +2,7 @@ import { broken } from '../../../../core/result';
 import { reachableShader } from '../../matter/surface/reachable';
 import { groundSkyCode } from '../../matter/surface/shader';
 
-const BLOCKED = '{ return 0.0; }', STORE_LINE = 'textureStore(groundSkyOut, pixel, vec4u(known, 0u, 0u));';
+const BLOCKED = '{ return 0.0; }', STORE_LINE = 'textureStore(groundSkyOut, pixel, known);';
 export function shadeTold(text: string): string {
   if (text.includes('shadedBy')) return text;
   const at = text.indexOf('fn pageShadow('), end = text.indexOf('\n}\n', at), law = text.slice(at, end);

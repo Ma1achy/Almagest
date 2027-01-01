@@ -110,6 +110,14 @@ export class GroundReadings {
     });
   }
 
+  setAside() {
+    const { sent } = this;
+    if (!sent || this.mapping) return;
+    this.sent = undefined;
+    sent.all.forEach(buffer => { buffer.destroy(); });
+    this.tell(failed({ kind: 'part-not-in-yet', what: 'a whole laying of the ground' }));
+  }
+
   tell(told: Told) { for (const hear of this.waiting.splice(0)) hear(told); }
 
   destroy() { this.tell(trouble({ cause: 'The picture was closed.' })); this.sent?.all.forEach(buffer => { buffer.destroy(); }); }

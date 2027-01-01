@@ -34,7 +34,9 @@ export interface Live {
   numbers(): Readonly<Record<string, number>>;
   layings?(host: string): readonly object[];
   failure(): string;
+  lacks?(): readonly { readonly part: string; readonly says: string }[];
   refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
+  refused?(): { readonly count: number; readonly said: readonly string[] };
   ms(): number;
   turn(): Promise<void>;
   inquire(question: Inquiry): Promise<PictureReply>;

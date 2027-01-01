@@ -8,7 +8,7 @@ export default {
     open: async (take, universe) => (await import('./facts')).factsFace(take, universe),
   } },
   verbs: [{
-    order: 35, name: 'pixel', words: 'X Y', inputs: 'x:integer:px y:integer:px', example: 'pixel 30 40 --why', options: ['why', 'triangle'], flags: { triangle: 'number of a triangle of water' } as Readonly<Record<string, string>>,
+    order: 35, name: 'pixel', words: 'X Y', inputs: 'x:integer:px y:integer:px', example: 'pixel 30 40 --why', options: ['why', 'triangle', 'steps'], flags: { triangle: 'number of a triangle of water' } as Readonly<Record<string, string>>,
     help: 'Inspect one pixel from the top left. Show the nearest parts first, their RGB contributions and the difference from the picture. The twin only locates geometry.',
     answer: async ({ visit, args, flags }) => visit?.tools ? visit.tools.pixel(args, flags) : { ok: false, error: { kind: 'usage', say: 'Open a visit first' } },
   }, {

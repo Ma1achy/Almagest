@@ -32,6 +32,8 @@ struct SurfaceOptics {
   glintN: vec3f,
   macroN: vec3f,
   enabled: f32,
+  // the share of the pixel that the thin piece takes
+  thinShare: f32,
 }
 var<private> surfaceOptics: SurfaceOptics;
 
@@ -218,18 +220,16 @@ fn surface_skin(m: Matter) -> Skin {
     if (m.sub[i] == NO_ROW || m.share[i] <= 0.0) { continue; }
     let s = substance_row(m.sub[i]);
     let w = m.share[i];
+    sent += w * s.sent;
+    warm += w * s.warm;
     // #place slab-begin
     if (m.thick_m > 0.0) {
       let l = thin_layer(s, m.thick_m);
-      sent += w * l.back;
+      sent += w * (l.back - s.sent);
       through += w * l.through;
-      warm += w * (s.warm + s.sent - l.back - l.through);
-    } else
-    // #place slab-end
-    {
-      sent += w * s.sent;
-      warm += w * s.warm;
+      warm += w * (s.sent - l.back - l.through);
     }
+    // #place slab-end
     mirror += w * s.mirror;
     metal += w * s.metal;
     front += w * (1.0 - s.metal) * s.front;
@@ -301,10 +301,11 @@ fn surface_skin(m: Matter) -> Skin {
   var transmitted = vec3f(0.0);
   // #place chord-begin
   if (surfaceOptics.thinM > 0.0) {
-    transmitted = select(vec3f(0.0), seen * exp(-surfaceOptics.thinM / max(depthM, vec3f(1e-12))), diffuses);
+    transmitted = surfaceOptics.thinShare * select(vec3f(0.0), seen * exp(-surfaceOptics.thinM / max(depthM, vec3f(1e-12))), diffuses);
   }
   // #place chord-end
-  let clampedSeen = seen - transmitted;
+  // source: OURS, only the pieces of a bed are thin, and behind a piece lies the bed, which sends back what comes through as the piece would were it thick
+  let clampedSeen = seen;
   through += transmitted;
   warm += sent - seen;
   let subsurface = select(vec3f(0.0), clampedSeen, diffuses);
@@ -356,7 +357,6 @@ fn eon_matte(rho: vec3f, r: f32, mi: f32, mo: f32, li: f32) -> vec3f {
   let scale = max(1e-7, 1.0 - eon_e(mo, r)) * max(1e-7, 1.0 - eon_e(mi, r)) / max(1e-7, 1.0 - avg);
   return (rho * (a * (1.0 + r * st)) + again * scale) / 3.14159265;
 }
-// source: OURS, a matte part may be smoother than the gloss over it: s.eon at 1 is as rough as the gloss, at a half plain matte as Lambert has it
 fn eon_matte_all(rho: vec3f, r: f32, mo: f32) -> vec3f {
   let a = 1.0 / (1.0 + EON_C1 * r);
   let avg = a * (1.0 + EON_C2 * r);
@@ -404,7 +404,7 @@ fn skyParts(s: Skin, mu: f32) -> SkyParts {
   if (s.clear > 1e-4) {
     let ge = gloss_e(vec3f(s.front / s.clear), a, mu);
     var sent = s.sent;
-    if (s.eon > 0.5) { sent = s.clear * eon_matte_all(s.sent / s.clear, s.rough * clamp(2.0 * s.eon - 1.0, 0.0, 1.0), mu); }
+    if (s.eon > 0.5) { sent = s.clear * eon_matte_all(s.sent / s.clear, s.rough, mu); }
     parts.diffuse = sent * (vec3f(1.0) - ge);
     parts.reflected = s.clear * ge;
   }
@@ -461,7 +461,7 @@ fn surface_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {
     if (s.clear > 1e-4) {
       let fd = vec3f(s.front / s.clear);
       let rho = (s.sent - sub) / s.clear;
-      body = s.clear * eon_matte(rho, s.rough * clamp(2.0 * s.eon - 1.0, 0.0, 1.0), l, v, li) * gloss_pass(fd, a, l, v) * (coatPass * l) + subScatter;
+      body = s.clear * eon_matte(rho, s.rough, l, v, li) * gloss_pass(fd, a, l, v) * (coatPass * l) + subScatter;
       baseSpec += s.clear * gloss_multi(fd, a, l, v) * (coatPass * (1.0 - s.glint) * l);
     } else {
       body = subScatter;

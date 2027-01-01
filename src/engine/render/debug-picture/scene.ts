@@ -11,6 +11,8 @@ import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/co
 import { withRows } from '../volume/nebulae/sent';
 import { webLightAfter } from '../web/arrived';
 import { FlatRows, type FlatEdits } from './rows';
+import { passingStep, passingWord } from '../crowds/passing.twin';
+import type { Shows } from '../../run/level/comings';
 import { SolidScene, SolidSender, type SolidEdit } from '../things/scene';
 import type { PackedWebLight, WebLightUpdate } from '../picture/contract';
 
@@ -19,6 +21,8 @@ export type MarkShape = typeof Shape[keyof typeof Shape];
 export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
 export const SCREEN = 0xffffffff;
+// source: ./pass.wgsl space_of, the upper half of the word is the share of the pixels
+export const spaceAt = (word: number) => word === SCREEN ? SCREEN : word & 0xffff;
 export const waterRows = new Table('WATER', {
   high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1, foam: 1,
 } as const);
@@ -223,6 +227,18 @@ export class FlatScene {
       changed = true;
     }
     if (changed) r.dirty(i);
+  }
+
+  pass(from: ArrayLike<number>, [begins, ends]: Shows) {
+    const word = passingWord(passingStep(begins), passingStep(ends));
+    if (word) this.groups.forEach((rows, n) => {
+      for (let i = from[n]!; i < rows.count; i++) {
+        const at = i * rows.stride + 7;
+        if (rows.words[at] === SCREEN) continue;
+        rows.words[at] = spaceAt(rows.words[at]!) | word;
+        rows.dirty(at - 7);
+      }
+    });
   }
 
   lettersEnd(from: number) {

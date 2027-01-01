@@ -106,23 +106,27 @@ class WaterHost implements Host<FlatFrame> {
     return waterVolumes(scene, picture, { corners: corners.revision, modes: modes.revision, given: ++this.told.given }, points?.view);
   }
 
+  get hitsStand() { return this.crossing.ok && this.lit.stands; }
+
   lightStands() {
     this.lit.stand();
     this.standing = this.given ?? this.standing;
   }
 
-  encodeSurfaceHits({ views, points, scene }: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<void> {
+  holdsHits({ scene }: FlatFrame): boolean { return scene.water.count > 0; }
+
+  encodeSurfaceHits({ views, points, scene }: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<readonly string[]> {
     if (!this.crossing.ok) return failed({ kind: 'outside-law', law: 'waters', says: this.crossing.error.message });
     if (!views || !points) return failed({ kind: 'part-not-in-yet', what: 'Water camera' });
     const pipeline = this.crossing.value, corners = this.lit.buffer(scene.spaces);
     if (!corners.ok) return corners;
     const looks = step.target.kind === 'look';
     if (!looks) { this.laidRows = 0; this.hitsSay = 'no corners of water stand in the light, or their body is not in the newest scene'; }
-    if (!corners.value) return succeeded(undefined);
+    if (!corners.value) return succeeded(scene.water.count ? [this.hitsSay] : []);
     const { buffer, count } = corners.value;
     // source: OURS, water that is marked and not found would be read from an old picture, so none is marked until its volumes stand
     if (!looks) this.waiting = !step.volumes;
-    if (!looks && !step.volumes) { this.hitsSay = 'the volumes of the light are on their way'; return succeeded(undefined); }
+    if (!looks && !step.volumes) { this.hitsSay = 'the volumes of the light are on their way'; return succeeded([this.hitsSay]); }
     const marked = this.hits.encode(step, preserve, points.light.bands, pass => {
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
@@ -131,11 +135,16 @@ class WaterHost implements Host<FlatFrame> {
       pass.draw(count);
       return count;
     });
-    if (!marked.ok || looks) return marked;
+    if (!marked.ok) return marked;
+    if (looks) return succeeded([]);
     this.laidRows = count / 3;
+    step.note?.('water, joined', this.hits.drawn);
+    const waters = this.standing.waters.flatMap(water => { const view = this.lit.viewOf(water.frame, scene.spaces); return view === undefined ? [] : [{ ...water, view }]; }), gone = this.standing.waters.length - waters.length;
     const first = corners.value.views, seen = this.standing.waters.map(({ frame }) => `${frame} through view ${this.lit.viewOf(frame, scene.spaces) ?? 'none'}`);
     this.hitsSay = `${count / 3} triangles drawn through views ${first}; waves of ${seen.join(', ') || 'no water'}`;
-    return this.finder.encode(step, { views, triangles: count / 3, laced: this.standing.laced, waters: this.standing.waters.flatMap(water => { const view = this.lit.viewOf(water.frame, scene.spaces); return view === undefined ? [] : [{ ...water, view }]; }) });
+    const found = this.finder.encode(step, { views, triangles: count / 3, laced: this.standing.laced, waters });
+    if (!found.ok) return found;
+    return succeeded([...gone ? [`the row of the frame of ${gone} waters`] : [], ...this.standing.waters.length ? [] : ['its waves']]);
   }
 
   laying(ready: boolean): LayingNote { return ready ? { laid: this.laidRows > 0, says: this.hitsSay, draws: this.laidRows } : { laid: false, says: 'the water was not prepared: ' + this.unready }; }
@@ -151,12 +160,13 @@ class WaterHost implements Host<FlatFrame> {
     await back.mapAsync(GPUMapMode.READ);
     const bytes = back.getMappedRange().slice(0), floats = new Float32Array(bytes), words = new Uint32Array(bytes);
     back.destroy();
-    return { mark: [...floats.subarray(0, 4)], widthPx: drawn.width, corners: [0, 1, 2].map(k => ({ at: [...floats.subarray(64 + 8 * k, 71 + 8 * k)], view: words[71 + 8 * k] })), views: Array.from({ length: 5 }, (_, k) => [...floats.subarray(128 + 24 * k, 152 + 24 * k)]) };
+    return { found: await this.finder.read(at), mark: [...floats.subarray(0, 4)], widthPx: drawn.width, corners: [0, 1, 2].map(k => ({ at: [...floats.subarray(64 + 8 * k, 71 + 8 * k)], view: words[71 + 8 * k] })), views: Array.from({ length: 5 }, (_, k) => [...floats.subarray(128 + 24 * k, 152 + 24 * k)]) };
   }
 
   state(): HostState { return { laid: [], coming: [], refused: [], shaders: {}, counts: {} }; }
 
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
+  get drawnMarks() { return this.hits.drawn; }
   get bytes() { return this.hits.bytes + this.lit.bytes + this.finder.bytes + (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.tiles?.buffer.size ?? 0) + (this.exposure?.size ?? 0); }
 
   private tell(frame: FlatFrame, text: string) {

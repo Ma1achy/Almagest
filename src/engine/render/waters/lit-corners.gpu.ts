@@ -20,6 +20,7 @@ export class LitCorners {
   constructor(private readonly device: GPUDevice) {}
 
   get drawn() { return this.held; }
+  get stands() { return !!this.standing?.words.length; }
   get bytes() { return this.held?.size ?? 0; }
 
   give({ words, count, stride }: Pick<FlatRows, 'words' | 'count' | 'stride'>, spaces: readonly FlatSpace[]) {

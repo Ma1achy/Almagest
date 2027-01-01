@@ -1,3 +1,4 @@
+import { whole } from '../../../../core/math/det';
 import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
 import {
   EARTH_PRESSURE_PA,
@@ -17,10 +18,12 @@ import type { SolverState } from './state';
 
 const EARTH_TURN_S = 7.292e-5, EARTH_RADIUS_M = 6.371e6, EARTH_EDGE_RAD = hadleyEdgeRad(EARTH_TURN_S), EARTH_AIR_KG_M3 = 1.2, EARTH_WARMTH_K = 288;
 // source: ESTIMATE, the push for a contrast of 45 K that gives this solver the wind of the Earth's seas, 6.64 m/s at 10 m in the measurements told by Archer and Jacobson 2005
-const EARTH_BELT_PA = 600, EARTH_CONTRAST_K = 45;
+const EARTH_BELT_PA = 850, EARTH_CONTRAST_K = 45;
+// source: ESTIMATE, the time clouds need to carry off what runs together, and the depth of the layer whose warmth drives the wind, in parts of what the ground holds back: 3 km on the Earth
+const CLOUDS_TAKE_S = 1800, LAYERS_HELD = 6, BACK_ROUNDS = 2;
 const KARMAN = 0.4;
 // source: logarithmic wind over even ground, the stress in shares of density and speed squared at 10 m; the roughness of open sea and of open flat ground from the table under Roughness length, Wikipedia
-const stressAt10m = (roughM: number) => (KARMAN / log(10 / roughM)) ** 2;
+const stressAt10m = (roughM: number) => whole(KARMAN / log(10 / roughM), 2);
 const SEA_STRESS = stressAt10m(0.0002), LAND_STRESS = stressAt10m(0.03);
 
 export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Float32Array): void {
@@ -116,21 +119,52 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
 
   const r1 = 1 / r.radiusM;
   const kk = swing ? 0.35 : 1.0;
+  const pushAt = (i: number, out: Float32Array) => {
+    g.gradAt(p, i, out, 0);
+    const scale = -kk * r1 / rho;
+    out[0] = out[0]! * scale; out[1] = out[1]! * scale; out[2] = out[2]! * scale;
+  };
+  // source: OURS, the speed at which the stress of the ground, the turning and the push of the pressure stand in balance
+  const frictionAt = (i: number, [ex, ey, ez]: ArrayLike<number> & Iterable<number>, f: number) => {
+    const holds = mix(LAND_STRESS, SEA_STRESS, st.sea[i]!) / heldM, push = ex! * ex! + ey! * ey! + ez! * ez!, f2 = f * f;
+    return holds * Math.sqrt(2 * push / (f2 + Math.sqrt(f2 * f2 + 4 * holds * holds * push) + 1e-30));
+  };
   const gradP = new Float32Array(3), gradT = new Float32Array(3), gradH = new Float32Array(3);
   const hv = st.sHv;
   const beta = 2 * Math.abs(om) * r1;
   const eastVec = g.eastVec, northVec = g.northVec;
 
+  // source: the back pressure of Lindzen and Nigam 1987, told by Back and Bretherton 2009 as what keeps the inflow from gathering in one place: air that runs together lifts the layer near the ground and weighs against the push; ESTIMATE, for half an hour before the clouds carry it off. Solved as the pressure at which both stand, for a finer grid would else gather all in one cell
+  const { sDif: spreads, sOwn: own, sB: b, sKs: across, sX: held } = st;
+  const reachM2 = r.gravityMS2 * CLOUDS_TAKE_S * kk * LAYERS_HELD * heldM, gives = new Float32Array(c), pushed = p.slice(), still = new Float32Array(4 * c);
+  for (let round = 0; round < BACK_ROUNDS; round++) {
+    for (let i = 0; i < c; i++) {
+      const f = 2 * om * g.dir[3 * i + 2]!;
+      pushAt(i, gradP);
+      const fric = frictionAt(i, gradP, f) + 1e-7;
+      gives[i] = reachM2 * r1 * r1 * fric / (fric * fric + f * f);
+    }
+    for (let i = 0; i < c; i++) {
+      own[i] = g.area[i]!;
+      for (let q = 0; q < 4; q++) spreads[4 * i + q] = 0.5 * (gives[i]! + gives[g.nb[4 * i + q]!]!) * g.geo[4 * i + q]!;
+    }
+    held.set(p);
+    st.tower.prepare(spreads, still, own);
+    for (let step = 0; step < 3; step++) {
+      g.skewInto(held, spreads, across);
+      for (let i = 0; i < c; i++) b[i] = pushed[i]! * g.area[i]! + across[i]!;
+      st.tower.run(b, held, 1);
+    }
+    p.set(held);
+  }
+
   for (let i = 0; i < c; i++) {
     const dx = g.dir[3 * i]!, dy = g.dir[3 * i + 1]!, dz = g.dir[3 * i + 2]!;
     const f = 2 * om * dz;
-    g.gradAt(p, i, gradP, 0);
-    const eScale = -kk * r1 / rho;
-    const ex = gradP[0]! * eScale, ey = gradP[1]! * eScale, ez = gradP[2]! * eScale;
+    pushAt(i, gradP);
+    const ex = gradP[0]!, ey = gradP[1]!, ez = gradP[2]!;
     const cx = dy * ez - dz * ey, cy = dz * ex - dx * ez, cz = dx * ey - dy * ex;
-    // source: OURS, the speed at which the stress of the ground, the turning and the push of the pressure stand in balance
-    const holds = mix(LAND_STRESS, SEA_STRESS, st.sea[i]!) / heldM, push = ex * ex + ey * ey + ez * ez, f2 = f * f;
-    const fric = holds * Math.sqrt(2 * push / (f2 + Math.sqrt(f2 * f2 + 4 * holds * holds * push) + 1e-30));
+    const fric = frictionAt(i, gradP, f);
     const dn = 1 / (fric * fric + f * f + 1e-30);
     let vx = (ex * fric - cx * f) * dn;
     let vy = (ey * fric - cy * f) * dn;

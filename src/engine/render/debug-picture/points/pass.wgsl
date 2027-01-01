@@ -11,7 +11,7 @@ struct Starlight {
   let v = views[star.frame];
   let direction = star.ray;
   let cosine = -dot(v.back, direction);
-  if (cosine <= 0.0) { return Solid(vec4f(0.0, 0.0, 2.0, 1.0), 0u); }
+  if (cosine <= 0.0) { return Solid(vec4f(0.0, 0.0, 2.0, 1.0), 0u, 0u); }
   let depthM = cosine * star.distanceM;
   let xy = vec2f(dot(v.right, direction), dot(v.down, direction));
   let uv = corner(i) - 0.5;
@@ -19,5 +19,5 @@ struct Starlight {
   // source: gnomonic projection, solid angle of one pixel is cos(theta)^3 / focalPx^2.
   let steradians = cosine * cosine * cosine / (v.focalPx * v.focalPx);
   let colour = linear_to_srgb(star.exposedFlux / steradians);
-  return Solid(pos, pack4x8unorm(vec4f(colour, 1.0)));
+  return Solid(pos, pack4x8unorm(vec4f(colour, 1.0)), 0u);
 }

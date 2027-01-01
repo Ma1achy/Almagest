@@ -6,7 +6,7 @@ fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let middle = it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z;
   let far = length(middle);
   let near = select(1.0, smoothstep(0.75, 1.0, far / max(row.begins, 0.01)), row.begins > 0.0);
-  let size = one.size * near * arrived(it, middle, abs(row.high) * one.size, row.seen, own);
+  let size = one.size * near * arrived(middle, row.seen, own);
   if (it.level == 0u) {
     let k = v / 3u;
     let a = 2.399963 * f32(k) + 6.2831853 * own;

@@ -3,7 +3,7 @@ import { byName } from '../../../../core/random/chain';
 import { broken } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { family } from '../../../simulate/matter/families/index';
-import { GRAINS_ON_SURFACE } from '../../../simulate/matter/families/grains';
+import { GRAINS_ON_SURFACE, LOOSE_GRAINS } from '../../../simulate/matter/families/grains';
 import { KINDS, isRecipe, RECIPES } from '../../../simulate/matter/kinds';
 import { isMixture } from '../../../../core/physics/matter/substances/tables/mixtures';
 import { mixtureRecipe } from '../../../simulate/matter/ground-mixtures';
@@ -102,7 +102,9 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     const make = Object.hasOwn(build, name) ? build[name] : isRecipe(name) ? RECIPES[name] : isMixture(name) ? () => mixtureRecipe(name) : undefined;
     if (!make) return null;
     const row = varied(lives(make()), byName(w.seed, 'land', name));
-    return patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
+    const ready = patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
+    if (ready.family === family('grains') && (!ready.layers?.pieces.spacingM || ready.form === LOOSE_GRAINS)) return broken(`The bed '${name}' needs layers and a ground between its pieces`);
+    return ready;
   });
 }
 

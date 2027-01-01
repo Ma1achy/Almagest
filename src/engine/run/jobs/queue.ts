@@ -1,6 +1,6 @@
 import { lawsOf } from '../../../core/runtime/build';
 import { profileMs } from '../../../core/tape/profile';
-import { canStart, chance, compare, lack, needed, order, rank, roomForUnseen, unseen, SHORT_MS, urgency, type Reason } from './priority';
+import { canStart, chance, compare, lack, leads, needed, order, rank, roomForUnseen, unseen, SHORT_MS, urgency, type Reason } from './priority';
 export { PERHAPS_PX, SHORT_MS, type Reason } from './priority';
 import { makerMs, WorkMeasures } from './measure';
 import { noteFault } from '../../../core/workers/spawn';
@@ -24,6 +24,7 @@ export interface JobPlan<R = unknown> {
   estimateMs: number;
   openingMs?(data: R): number | undefined;
   hungMs?: number;
+  opens?: number;
   sliceMs?(data: R): number;
   keep?: string;
   remember?: boolean;
@@ -62,7 +63,8 @@ export interface Crew {
     pause?: (slice: Slice, part?: object) => void,
     hungMs?: number,
     shared?: string,
-    behind?: boolean
+    behind?: boolean,
+    through?: (stop: () => void) => void
   ): Promise<object>;
   stop(): void;
 }
@@ -77,6 +79,7 @@ export interface Wish {
   short: boolean;
   apart?: boolean;
   behind?: boolean;
+  stop?(): void;
   since?: number;
   askedMs?: number;
   begunMs?: number;
@@ -111,6 +114,8 @@ export const DEAR_MS = 20;
 // source: galaxyJobs.made, the longest that a guess may hold a worker that nobody can call back
 const LONGEST_GUESS_MS = 5000;
 
+// source: OURS, the longest way of work leaves a third of the hands to the ground that already shows
+const LEADS_SHARE = 2 / 3;
 // source: OURS, two batches of the chip, one at work and one to follow
 const MOST_APART = 32;
 
@@ -192,7 +197,7 @@ export class Jobs {
       const abort = () => {
         leave();
         this.reorder(w);
-        if (!needed(w)) { this.unpend(w); w.slice?.drop(); }
+        if (!needed(w)) { this.unpend(w); w.slice?.drop(); w.stop?.(); }
         reject(workCancelled);
       };
       const waiter: Waiter = {
@@ -324,14 +329,18 @@ export class Jobs {
     if (this.hidden || this.stopped || this.pending.size === this.waiting) return;
     const list = this.longs ??= this.pendingOf(false);
     while (list.length) {
-      let i = this.busy < this.hands ? this.turn(list) : -1;
-      const behind = i < 0 && !this.waiting && !!this.crew.behind?.();
+      let i = this.busy < this.hands || this.long < this.hands && list.some(leads) && this.turnOfLead(list) ? this.turn(list) : -1;
+      const behind = i < 0 && !this.waiting && !list.some(leads) && !!this.crew.behind?.();
       if (behind) i = list.findIndex(w => this.mayLieBehind(w));
       if (i < 0 || this.hands === 1 && this.outranked(list[i]!)) break;
       list[i]!.behind = behind;
       this.start(list.splice(i, 1)[0]!);
     }
     this.crew.spare?.(this.hands - this.long - this.longNext());
+  }
+  private turnOfLead(list: readonly Wish[]): boolean {
+    const first = list.find(w => !w.slice || w.slice.ready());
+    return !!first && leads(first);
   }
   private mayLieBehind(w: Wish): boolean {
     return canStart(w) && !this.isLate(w) && !w.slice && w.alone === undefined && !('steps' in w.plan) && w.plan.estimateMs <= MOST_BEHIND_MS;
@@ -408,7 +417,8 @@ export class Jobs {
     const run = () => {
       w.startedMs = this.clockMs();
       return needed(w) && !this.stopped
-      ? w.source.run?.(w.job, w.data, lack(w)) ?? this.crew.run(id, w.job, w.data, estimateMs, w.alone, w.sector, move?.(w.data), pause, hungMs, w.plan.shared, w.behind) : Promise.reject(workCancelled);
+      ? w.source.run?.(w.job, w.data, lack(w)) ?? this.crew.run(id, w.job, w.data, estimateMs, w.alone, w.sector, move?.(w.data), pause, hungMs, w.plan.shared, w.behind,
+        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined) : Promise.reject(workCancelled);
     };
     const cached = this.memory?.get(w.key, !guessed);
     (cached ? Promise.resolve(cached) : run()).then(made => {
@@ -501,6 +511,8 @@ export class Jobs {
     for (const w of this.running.values()) held.set(w.source.id, (held.get(w.source.id) ?? 0) + 1);
     const perhaps = this.perhapsLeft(), late = this.hands > 1 ? this.lateLeft() : 1;
     const last = this.hands > 1 && this.busy === this.hands - 1;
+    let heads = Math.max(1, Math.floor(this.hands * LEADS_SHARE));
+    for (const w of this.running.values()) if (w.stop) heads--;
     let spare: boolean | undefined;
     let first = -1, local = -1, steal = -1;
     for (let i = 0; i < list.length; i++) {
@@ -509,7 +521,7 @@ export class Jobs {
       if (w.slice ? !w.slice.ready() : this.crew.available?.(w.alone) === false) continue;
       if (last && rank(w) <= urgency.marked && !(this.short && rank(w) === urgency.perhaps)) continue;
       if (!this.mayStart(w) || perhaps <= 0 && rank(w) === urgency.perhaps) continue;
-      if (late <= 0 && this.isLate(w)) continue;
+      if (late <= 0 && this.isLate(w) || heads <= 0 && leads(w)) continue;
       if (first < 0) first = i;
       if (order(w) < order(list[first]!) && (w.waiters.size || list[first]!.waiters.size)) break;
       const match = w.slice || this.crew.available?.(w.alone, w.sector) !== false;

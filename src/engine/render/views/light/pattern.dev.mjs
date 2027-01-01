@@ -12,10 +12,10 @@ const LEAST_SHARE = .35;
 // source: OURS, a shorter repeat stands for the longer ones that hold it
 const SAME = .85;
 
-// source: Rec. 709 luma of the displayed colour, in levels of 255
+// source: OURS, the mean of the three displayed channels, in levels of 255
 export function displayedLight(data, channels, widthPx, heightPx) {
   const values = new Float32Array(widthPx * heightPx);
-  for (let n = 0, at = 0; n < values.length; n++, at += channels) values[n] = .2126 * data[at] + .7152 * data[at + 1] + .0722 * data[at + 2];
+  for (let n = 0, at = 0; n < values.length; n++, at += channels) values[n] = (data[at] + data[at + 1] + data[at + 2]) / 3;
   return { widthPx, heightPx, values };
 }
 

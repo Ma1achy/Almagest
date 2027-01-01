@@ -1,6 +1,6 @@
 import type { DrawnCopies } from '../crowds/drawn-copies';
 import { INSTANCE_WORDS, type PackedInstances } from '../crowds/types';
-import type { SolidForm } from './scene';
+import type { SolidForm, SolidItem } from './scene';
 import type { LaidForms } from './store.gpu';
 
 const FORM_WORD = 16;
@@ -13,6 +13,12 @@ export function copiesOf({ data, count }: PackedInstances): readonly number[] {
   const words = new Uint32Array(data.buffer, data.byteOffset, count * INSTANCE_WORDS), copies: number[] = [];
   for (let i = FORM_WORD; i < words.length; i += INSTANCE_WORDS) copies[words[i]!] = (copies[words[i]!] ?? 0) + 1;
   return copies;
+}
+
+export function hasForm({ placed }: Pick<SolidItem, 'placed'>, standing: readonly boolean[]): boolean {
+  const words = new Uint32Array(placed.buffer, placed.byteOffset, placed.length);
+  for (let i = FORM_WORD; i < words.length; i += INSTANCE_WORDS) if (standing[words[i]!]) return true;
+  return false;
 }
 
 export function drawParts(buckets: LaidForms['buckets'], copies: readonly number[], drawn?: Pick<DrawnCopies, 'of'>, mostTriangles = MOST_TRIANGLES_PER_PASS): readonly (readonly number[])[] {

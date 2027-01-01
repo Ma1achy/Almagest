@@ -2,7 +2,7 @@ import { positivePower } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
-import { add, dot, fbm, len, lost, mix, ridges, sat, scale, smooth, unit } from '../../../terrain/noise';
+import { add, dot, fbm, len, lost, mix, ridges, sat, shown, scale, smooth, unit } from '../../../terrain/noise';
 import { coursesAt } from './courses';
 import { bankRiseM } from '../../../terrain/relief/bank';
 import type { Sheet } from '../../land/ground/relief';
@@ -33,9 +33,12 @@ export const takeMap = (n: MapNote) => hold(n.map, n.globe);
 export interface IncisedSheet extends LivingSheet { incisionM: Float32Array; flowM3S: Float32Array }
 export interface LivingSheet extends Sheet { water: Float32Array; warm: Float32Array; rain: Float32Array; damp: Float32Array; crest: Float32Array }
 export const DEEP_M = 60;
-const SLOPE = 0.6;
 // source: MEASURED on 20,000 places, the spread of `ridges` 34 km wide and 0.72 high
 const CREST = 0.5;
+const SLOPE = 0.6, RISE_M = 190, RISE_OVER_M = 1500, RISE_POWER = 1.35;
+const plainM = (halfWidthM: number) => 260 + 5 * halfWidthM;
+/** From brim to brim of the valley that a river has cut to this depth. */
+const valleyWidthM = (halfWidthM: number, deepM: number) => 2 * (halfWidthM + plainM(halfWidthM) + RISE_OVER_M * positivePower(Math.max(deepM, 0) / RISE_M, 1 / RISE_POWER));
 
 const F = 5;
 export const COARSE = 8;
@@ -113,33 +116,35 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
     const { reaches, lakes, distances: at_ } = courses.inCell(cellOf(d));
     if (reaches.length || lakes.length) {
       let bed = 0, bank = -Infinity;
-      let cap = Infinity; const nR = reaches.length, nL = lakes.length;
+      let cap = Infinity, capShown = 1, byRiver = true; const nR = reaches.length, nL = lakes.length;
       const b = bentPlaceM(q, texel, R, s);
       for (let k = 0; k < nR; k++) {
         const e = reaches[k]!, t = sat(dot(add(b, scale(e.a, -1)), e.ab) / e.l2);
         const widthM = riverHalfWidthM(e.qa + (e.qb - e.qa) * t);
         const farM = len(add(b, scale(unit(add(e.a, scale(e.ab, t))), -R)));
-        const offM = widthM < 0.03 * texel ? Infinity : farM - widthM;
+        const offM = farM - widthM;
         at_[3 * k] = t;
         at_[3 * k + 1] = offM;
         at_[3 * k + 2] = widthM;
-        if (offM <= VALLEY_M) cap = Math.min(cap, e.za + (e.zb - e.za) * t + 1.6 + SLOPE * Math.max(offM, 0));
+        const lowM = e.za + (e.zb - e.za) * t + 1.6, sideM = lowM + SLOPE * Math.max(offM, 0);
+        if (offM <= VALLEY_M && sideM < cap) { cap = sideM; capShown = shown(valleyWidthM(widthM, h - lowM), texel); }
       }
       for (let k = 0; k < nL; k++) {
         const e = lakes[k]!, far = len(add(b, scale(e.c, -1))), edge = lakeEdgeM(q, e.r, lakeSeed(s, e.index));
         const o = 3 * (nR + k);
         at_[o] = far;
         at_[o + 1] = edge;
-        if (far - edge <= e.marginM) cap = Math.min(cap, e.z + 1.6 + SLOPE * Math.max(far - edge, 0));
+        if (far - edge <= e.marginM) { const sideM = e.z + 1.6 + SLOPE * Math.max(far - edge, 0); if (sideM < cap) { cap = sideM; capShown = 1; byRiver = false; } }
       }
       const pour = (code: number, z: number) => { if (z > cap || water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
       for (let k = 0; k < nR; k++) {
         const e = reaches[k]!, t = at_[3 * k]!, off = at_[3 * k + 1]!, W = at_[3 * k + 2]!, flow = e.qa + (e.qb - e.qa) * t, z = e.za + (e.zb - e.za) * t, far = off + W;
         if (off > VALLEY_M) continue;
-        const plain = 260 + 5 * W, side = Math.max(off - plain, 0) / 1500;
-        const riseM = 190 * positivePower(side, 1.35);
+        const plain = plainM(W), side = Math.max(off - plain, 0) / RISE_OVER_M;
+        const riseM = RISE_M * positivePower(side, RISE_POWER);
         const floor = z + 1.6 + 0.0022 * Math.max(off, 0) + (crust ? bankRiseM(s, riseM, texel) : riseM);
-        h = Math.min(h, floor + 0.12 * Math.max(Math.min(h - floor, 200), 0));
+        h = mix(h, Math.min(h, floor + 0.12 * Math.max(Math.min(h - floor, 200), 0)), shown(valleyWidthM(W, originalM - z - 1.6), texel));
+        if (W < 0.03 * texel) continue;
         if (off <= 0) out.flowM3S[i] = Math.max(out.flowM3S[i]!, flow);
         bank = Math.max(bank, z + 1.2 - 0.004 * Math.max(off, 0) - 0.3 * Math.max(off - 350 - 2 * W, 0));
         damp = Math.max(damp, sat(1 - Math.max(off, 0) / (300 + 6 * W)));
@@ -155,7 +160,7 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
         const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
         if (share > 0) { const fe = Math.min(far / edge, 1), deep = e.deep * (1 - fe * fe * Math.sqrt(fe)), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
       }
-      h = Math.min(Math.max(h, bank), cap);
+      h = Math.max(h, bank); if (h > cap) { const wornM = (h - cap) * capShown; h -= wornM; if (byRiver) cutM += wornM; }
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
     const shut = basins ? basins.at[nodeNear(d)]! : 0, stands = shut ? basins!.level[shut]! : -1;

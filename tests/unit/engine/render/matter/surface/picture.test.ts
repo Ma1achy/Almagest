@@ -331,6 +331,24 @@ it('does one body of work for a moving eye over 92000 triangles and never visits
   host.destroy();
 });
 
+it('draws the ground by its plainest law when the device refuses its far program, and tells of the refusal', async () => {
+  const { frame, host, prepare, pipeline, woke } = await open(true, true);
+  const { FACETS, FACET_WORDS, HEADER } = await import('../../../../../../src/engine/render/matter/surface/soil');
+  Object.assign(frame.surface, { hits: true });
+  const { scene, reading } = frame, made = pipeline.getMockImplementation()!;
+  pipeline.mockImplementation(d => d.label === 'Ground far soil' ? Promise.reject(Error('unresolved call target')) : made(d));
+  const slot = scene.soil.next();
+  scene.soil.floats[slot + HEADER + FACETS * FACET_WORDS] = 1;
+  reading.soil = { other: false, batches: [{ address: address.split('>ground')[0]!, frame: 0, names: ['granite'],
+    firstPage: 0, pages: 1, vertices: 96, ranges: [{ first: 0, count: 96 }] }] };
+  expect(prepare()).toBe(false);
+  await woke;
+  await finishShaders(host, wake => frame.surface.wake.mockImplementation(wake), () => { prepare(); });
+  expect(pipeline.mock.calls.map(([d]) => d.label)).toContain('Ground plain soil');
+  expect(reading.faults.join(' ')).toContain('Ground far soil');
+  host.destroy();
+});
+
 it('draws far hits while compiling only the visible page family, then resolves geometry once', async () => {
   const { frame, host, prepare, matter, pipeline, woke, encoder, draw, device, palette } = await open(true, true);
   Object.assign(device.limits, { minUniformBufferOffsetAlignment: 256 });
@@ -366,7 +384,8 @@ it('draws far hits while compiling only the visible page family, then resolves g
   expect(host.waiting, 'a program on its way is work, no fault').toBe(true);
   expect(reading.faults.join(' ')).not.toContain('compiling');
   encoder.beginRenderPass.mockClear();
-  expect(encode()).toEqual(succeeded(undefined));
+  const first = encode();
+  expect(first.ok && first.value, 'what the ground still lacks, by name').toEqual([expect.stringMatching(/^the light of the sky/), expect.stringMatching(/^program Ground/)]);
   expect(passes()).toEqual(twice);
   expect(draw).toHaveBeenCalledWith(96, 1, 0, 0x80000000);
   expect(target.markWritten).toHaveBeenCalledOnce();
@@ -374,7 +393,7 @@ it('draws far hits while compiling only the visible page family, then resolves g
     expect(prepare()).toBe(true);
     encoder.beginRenderPass.mockClear();
     target.markWritten.mockClear();
-    expect(encode()).toEqual(succeeded(undefined));
+    expect(encode().ok).toBe(true);
   });
   expect(reading.faults).toEqual([]);
   expect(passes()).toEqual(twice);
@@ -391,7 +410,7 @@ it('draws far hits while compiling only the visible page family, then resolves g
   await finishShaders(host, wake => frame.surface.wake.mockImplementation(wake), () => {
     expect(prepare()).toBe(true);
     drawnBy.length = 0;
-    expect(encode()).toEqual(succeeded(undefined));
+    expect(encode().ok).toBe(true);
   });
   expect(reading.faults).toEqual([]);
   expect(drawnBy, 'two programs of relief and two of light, each alone in its pass').toEqual(Array(4 * strips).fill(1));

@@ -27,6 +27,7 @@ export function lateness(session: BareSession, rays = Infinity) {
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
   late.push(...flat.host?.undrawn ?? [], ...session.travel?.stars.late ?? []);
+  late.push(...(flat.host?.hitsLack ?? []).map(({ part, says }) => `the light: the solids shown lack ${part}: ${says}`));
   if (flat.host?.lightOlder) late.push('the light: the picture still shows the ground and matter as they stood before they last changed');
   // source: OURS, light that refines itself keeps the page late and changed to its last round, and a change of the eye starts the rounds again
   if (flat.numbers.lightRounds >= rays) return { busy: flat.choosing || flat.adapting || flat.numbers.lightLooksOwed > 0, late };

@@ -48,5 +48,5 @@ it('asks for the sea as finely as its surface bends to the eye or changes from p
     expect(stepM ** 2 / (8 * 1000 * radiusKm) * 1100 / overM).toBeLessThan(0.51);
   }
   // source: Pope and Fry 1997, light comes back from a bed 50 m deep
-  expect(pages(3.2, 0.05, 0).length).toBeGreaterThan(1000);
+  expect(pages(3.2, 0.05, 0).length).toBeGreaterThan(2 * pages(3.2, 0.2, 0).length);
 });

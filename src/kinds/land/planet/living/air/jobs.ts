@@ -80,9 +80,9 @@ const spotKey = ({ seed, how, address, ticks, revision, spot }: AirRequest) => J
 // source: OURS, weather.wasm in Node on an M3: 6.4 s to solve an air, 4 s for the light of rain, 0.7 s to dress it with its clouds
 export const airJobs = { id: 'planet-air', jobs: {
   optics: { estimateMs: 1500, alone: sameHand, key: spotKey },
-  keep: { estimateMs: 6400, sliceMs: () => SLICE_MS, keep: 'air-keep-1', remember: true, key: solveKey },
+  keep: { estimateMs: 6400, opens: 1500, sliceMs: () => SLICE_MS, keep: 'air-keep-1', remember: true, key: solveKey },
   phase: { estimateMs: 4000, sliceMs: () => SLICE_MS, keep: 'air-phase-1', remember: true },
-  solve: { estimateMs: 1500, sliceMs: () => SLICE_MS, alone: sameHand, key: spotKey },
+  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, key: spotKey },
 } };
 
 export function openAirJobs(takeFor: (universe: UniverseAsked) => Take) {

@@ -85,7 +85,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       const found = workers.find(([end]) => String(url).endsWith(end));
       if (!found) throw Error('This worker is not in the twin: ' + String(url).split('/').at(-1));
       const id = scopes.length, waiting = [], webTiles = new Set();
-      const name = found[1].split('/').at(-1), lane = `${name} #${id + 1}`;
+      const name = found[1].split('/').at(-1), lane = `${name} #${id + 1}`, home = clock?.lane ?? 'page';
       const working = new Set();
       this.pending = workerPending(name, id + 1);
       const scope = scopes[id] = {
@@ -98,7 +98,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
             if (!live.has(this)) return;
             this.pending.received(copy);
             task('answer of ' + name, () => this.onmessage?.({ data: copy }));
-          }, undefined, undefined, 'answer of ' + name);
+          }, home, undefined, 'answer of ' + name);
         },
       };
       live.add(this);

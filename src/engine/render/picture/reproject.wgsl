@@ -205,6 +205,11 @@ fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
     );
     return;
   }
+  // source: OURS, the ray that ended on a thing which has left tells nothing of what lies behind it
+  if (otherLayer) {
+    curr_rad[idx] = SparsePixel(vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, 0u, 0u, 0u, FLAG_FILLED | (REPROJ_MAX_PRIO << 16u));
+    return;
+  }
   if ((layer & LAYER_OPAQUE) != 0u) { shown = pic_even_air(shown, surface_grid[5u * idx].x); }
   curr_rad[idx] = SparsePixel(
     shown.radiance, shown.depthM, shown.transmission, held.samples & ~(ROUNDS_MOST << 16u), held.motionPx, 0u, held.emitterId,

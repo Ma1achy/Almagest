@@ -33,7 +33,7 @@ export default defineConfig(({ command }) => ({
       command === 'build' ? { mode: 'build', ...buildSource() } : { mode: 'development' },
     ),
   },
-  test: { testTimeout: 600000, hookTimeout: 600000, globalSetup: ['./tools/measure/suite/local.mjs'] },
+  test: { testTimeout: 600000, hookTimeout: 600000, globalSetup: ['./tools/measure/suite/local.mjs'], setupFiles: ['./tools/measure/suite/interpreter.mjs'] },
   server: {
     port: 5178,
   },
