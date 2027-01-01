@@ -35,7 +35,7 @@ export class PictureHosts {
     let flat: FlatHost;
     return this.list.open([
       { name: 'flat', load: async () => {
-        const opened = await FlatHost.create(lease.device, canvas);
+        const opened = await FlatHost.create(lease.device, canvas, false, true, true);
         if (!opened.ok || !lease.active) return opened;
         flat = opened.value;
         const joined = await openPictures(flat.picture, lease, this.parts?.pictures);

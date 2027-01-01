@@ -103,19 +103,3 @@ fn shores_crest(fromM: f32, toM: f32, a: f32, b: f32) -> f32 {
   if (whole < min(a, b) || a == b) { return -1e9; }
   return mix(fromM, toM, clamp((first - a) / (b - a), 0.0, 1.0));
 }
-
-// source: OURS, the slope of the surf by three places `stepM` apart, and the foam of the first
-fn shores_slope(alongM: f32, stepM: f32) -> vec3f {
-  let axes = nearShores[0].axes;
-  var middle = 0.0;
-  var slope = vec3f(0.0);
-  for (var k = 0u; k < 3u; k++) {
-    let way = axes[k >> 1u] * f32(k > 0u);
-    shoreAside = way * stepM;
-    let heightM = shores_here(alongM, k == 0u, true).heightM;
-    if (k == 0u) { middle = heightM; }
-    slope += way * (heightM - middle) / stepM;
-  }
-  shoreAside = vec3f(0.0);
-  return slope;
-}

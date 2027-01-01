@@ -37,6 +37,16 @@ fn coveredSkin(a: Skin, b: Skin, part: f32) -> Skin {
     normalize(mix(a.glint_n, b.glint_n, part)), mix_rough(a.glint_rough, b.glint_rough, part), mix(a.eon, b.eon, part));
 }
 
+// source: OURS, the first soil of those that lie thickest
+fn mostSoil(weights: array<f32, 9>) -> u32 {
+  let low = vec4f(weights[0], weights[1], weights[2], weights[3]);
+  let high = vec4f(weights[4], weights[5], weights[6], weights[7]);
+  let two = max(low, high);
+  let most = max(max(max(two.x, two.y), max(two.z, two.w)), weights[8]);
+  let inLow = any(low == vec4f(most));
+  let four = select(high, low, inLow);
+  return select(4u, 0u, inLow) + select(select(select(select(4u, 3u, four.w == most), 2u, four.z == most), 1u, four.y == most), 0u, four.x == most);
+}
 fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, cause: Cause) -> GroundSkin {
   var result: GroundSkin;
   var total = 0.0;

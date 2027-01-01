@@ -27,6 +27,7 @@ import {
 } from './record';
 import { petrovaShaders } from './shaders';
 import type { StarLifeSpace, StarLifeSpaceEntry } from './world';
+import { laterHost } from '../frame/later';
 
 const METRES_PER_PC = 1000 / PC_PER_KM;
 const MAX_CACHED_ARCS = 16;
@@ -181,6 +182,11 @@ export async function openStarLifeHost(lease: Lease): Promise<Host<FlatFrame>> {
   const canvasFormat: GPUTextureFormat = formatAns.ok ? formatAns.value : 'bgra8unorm';
   return new StarLifeBodyHost(lease.device, passResult, canvasFormat);
 }
+
+export const starLifeLater = (lease: Lease): Host<FlatFrame> => laterHost({
+  name: 'body', needs: ['scene', 'camera', 'frames', 'reading', 'pass'],
+  asks: ({ scene }) => scene.spaces.some(space => !!(space as StarLifeSpace).starLife?.length), open: () => openStarLifeHost(lease),
+});
 
 export class StarLifeBodyHost implements Host<FlatFrame> {
   readonly name = 'body' as const;

@@ -426,6 +426,7 @@ export class BareRenderer {
     const drawn = showFrame(this.hosts, { scene, camera, frames, force, bodies: bodiesOnTheWay(this.gpu.bodies, [{ camera, frames }, ...this.coming]), reading: reading ?? this.answer?.reading }, reading);
     if (reading && !this.failed) this.numbers.error = reading.faults.join('\n');
     if (!drawn) return;
+    if (!this.host.lightMode || this.host.lightShown) this.host.picture.firstShown();
     this.rate(start);
     if (this.startup.firstLightMs === undefined && this.host.lightShown && !lightStillComing(scene, frames.scene.kind === 'universe').length) {
       this.startup.firstLightMs = profileMs() - this.started;

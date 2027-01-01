@@ -32,10 +32,10 @@ export default {
   picture: {
     host: 'surface',
     async open(lease, take, universe) {
-      const [{ openSurface }, { materialFrame }] = await Promise.all([
+      const [{ surfaceLater }, { materialFrame }] = await Promise.all([
         import('../../../engine/render/matter/surface/picture.gpu'), import('./land/page/material'),
       ]);
-      return openSurface(lease, take, materialFrame(), universe);
+      return surfaceLater(lease, take, materialFrame(), universe);
     },
   },
   fields: {

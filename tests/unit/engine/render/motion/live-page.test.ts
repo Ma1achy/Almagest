@@ -11,6 +11,7 @@ import type { GpuCameraChain, GpuRadianceTarget, GpuScreenTarget } from '../../.
 import { buildMotionScenario } from '../../../../../src/engine/render/motion/bench';
 import type { MotionSpace } from '../../../../../src/engine/render/motion/contract';
 import { applyLiveDaylight, extractFrameMotionScene } from '../../../../../src/engine/render/motion/live-scene';
+import { wholePart } from '../../../helpers/whole-part';
 import { MotionHost, openMotionHost } from '../../../../../src/engine/render/motion/pass.gpu';
 import motionRenderPlug from '../../../../../src/engine/render/motion/plug';
 import { valueOf } from '../../../names/value';
@@ -66,7 +67,7 @@ describe('MotionHost live-page wiring (plug -> host -> LightScene -> blur)', () 
   it('opens cleanly on a headless twin device without compute pipelines and reports zero faults on bare view', async () => {
     const twin = makeDevice(false);
     const emptyTake = (async () => failed({ kind: 'part-not-in-yet', what: 'light' })) as unknown as Take;
-    const host = await motionRenderPlug.picture!.open({ device: twin.device, active: true } as never, emptyTake);
+    const host = await wholePart(await motionRenderPlug.picture!.open({ device: twin.device, active: true } as never, emptyTake));
     expect(host.name).toBe('body');
     const faults: string[] = [];
     const emptyScene = new FlatScene();

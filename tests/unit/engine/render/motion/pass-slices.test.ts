@@ -11,6 +11,7 @@ import type { FallingPieceSpec } from '../../../../../src/engine/simulate/motion
 import type { WaterSurfaceSpec } from '../../../../../src/engine/simulate/motion/water';
 import { ALL_MOTION_PASSES, type MotionScene } from '../../../../../src/engine/render/motion/contract';
 import { buildBodyMesh } from '../../../../../src/engine/render/motion/mesh/builder';
+import { wholePart } from '../../../helpers/whole-part';
 import { openMotionHost, openMotionPass } from '../../../../../src/engine/render/motion/pass.gpu';
 import motionRenderPlug from '../../../../../src/engine/render/motion/plug';
 import { deformMotionReference, makeLookCamera } from '../../../../../src/engine/render/motion/reference';
@@ -209,7 +210,7 @@ describe('MotionPass multi-slice WebGPU uniform isolation', () => {
     expect(motionRenderPlug.picture?.host).toBe('body');
     const okMock = makeMockGpuDevice(false);
     const emptyTake = (async () => ({ ok: false, error: { kind: 'part-not-in-yet', what: 'light' } })) as never;
-    const hostOk = await motionRenderPlug.picture!.open({ device: okMock.device, active: true } as never, emptyTake);
+    const hostOk = await wholePart(await motionRenderPlug.picture!.open({ device: okMock.device, active: true } as never, emptyTake));
     expect(hostOk.name).toBe('body');
     hostOk.destroy();
 

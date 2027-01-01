@@ -6,6 +6,7 @@ import { binCode, carryCode, meanCode, reprojectCode, composeCode, resolveCode, 
 import { clearHitsCode, clearComposeCode } from '../../../../src/engine/render/clear/shader-code';
 import { galaxyPart } from '../../../../src/engine/render/volume/galaxies/part';
 import { airPart } from '../../../../src/engine/render/volume/air/part';
+import { evenCode, findCode } from '../../../../src/engine/render/waters/surface/find.gpu';
 import { waterPart } from '../../../../src/engine/render/waters/part';
 import { NEAR_M } from '../../../../src/engine/render/debug-picture/view';
 import { SAMPLES } from '../../../../src/engine/render/things/pipes.gpu';
@@ -27,6 +28,7 @@ export function pipelineTexts(catalogue: Record<string, string>): Record<string,
     'light-air': composeCode([galaxyPart, airPart]), 'light-water': composeCode([galaxyPart, waterPart]),
     'light-air-water': composeCode([galaxyPart, airPart, waterPart]),
     'light-water-air': composeCode([galaxyPart, waterPart, airPart]),
+    'sea-find': findCode(), 'sea-even': evenCode(),
     'clear-hits': clearHitsCode(), 'clear-compose': clearComposeCode(),
   };
   for (const target of ['soil', 'triangles'] as const) {

@@ -40,28 +40,31 @@ fn lawSeen(at: vec3f, texelM: f32, fp: f32) -> LawSeen {
   lawTexelM = max(texelM, LAW_FINEST_M);
   lawHollowOf = vec2f(0.0);
   let e = lawTexelM;
-  var sides: vec4f;
-  for (var i = 0u; i < 4u; i++) {
-    let place = at.xy + e * lawWay(i);
-    sides[i] = lawBase(place.x, place.y, e);
-  }
-  let slope = (sides.xz - sides.yw) / (2.0 * e);
   // source: cloud/land-kinds render.ts, the small relief stands on the face and is felt over seven tenths of a pixel; on a wall it is felt in space
   let d = max(0.7 * fp, 2e-5);
-  let k = sqrt(1.0 + dot(slope, slope));
-  let isWall = dot(slope, slope) > 1.0;
-  let follows = select(slope * d, vec2f(0.0), isWall);
+  var sides: vec4f;
+  var slope = vec2f(0.0);
+  var isWall = false;
   var here: LawMatter;
   var heights = vec3f(0.0);
-  for (var i = 0u; i < 4u; i++) {
-    if (i == 3u && !isWall) { break; }
+  for (var i = 0u; i < 8u; i++) {
+    if (i < 4u) {
+      let place = at.xy + e * lawWay(i);
+      sides[i] = lawBase(place.x, place.y, e);
+      continue;
+    }
+    if (i == 4u) {
+      slope = (sides.xz - sides.yw) / (2.0 * e);
+      isWall = dot(slope, slope) > 1.0;
+    }
+    if (i == 7u && !isWall) { break; }
     var away = vec3f(0.0);
-    if (i > 0u) { away[i - 1u] = d; }
-    if (i == 1u) { away.z = follows.x; }
-    if (i == 2u) { away.z = follows.y; }
+    if (i > 4u) { away[i - 5u] = d; }
+    if (i > 4u && !isWall) { away.z = slope[i - 5u] * d; }
     let matter = lawMatter(at + away, slope, fp);
-    if (i == 0u) { here = matter; } else { heights[i - 1u] = matter.heightM; }
+    if (i == 4u) { here = matter; } else { heights[i - 5u] = matter.heightM; }
   }
+  let k = sqrt(1.0 + dot(slope, slope));
   let rise = heights.xy - here.heightM;
   if (!isWall) { return LawSeen(here, normalize(vec3f(-slope - rise * (k / d), 1.0))); }
   let grows = vec3f(rise, heights.z - here.heightM) / d;
@@ -75,8 +78,7 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   let east = normalize(LAW_EAST - up * dot(LAW_EAST, up));
   var n = normalize(seen.normal.z * up + seen.normal.x * east + seen.normal.y * normalize(cross(up, east)));
   n = normalize(n + eye * max(0.02 - dot(n, eye), 0.0));
-  var most = 0u;
-  for (var i = 1u; i < 9u; i++) { if (cover.weights[i] > cover.weights[most]) { most = i; } }
+  let most = mostSoil(cover.weights);
   var skin: GroundSkin;
   skin.index = most;
   skin.recipe = unpack_material(cover.rows[most]);

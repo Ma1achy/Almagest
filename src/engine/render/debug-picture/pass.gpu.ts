@@ -38,7 +38,7 @@ export interface FlatLook {
   submitted(): void;
 }
 
-const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, Promise<Compiled<GPURenderPipeline[]>>>>();
+const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, readonly Promise<Compiled<GPURenderPipeline>>[]>>();
 export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
   let formats = pipelines.get(device);
   if (!formats) pipelines.set(device, formats = new Map());
@@ -49,14 +49,14 @@ export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
     color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
     alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
   };
-  const made = compiled(kinds.map(([name, topology, [vertex, fragment]]) => renderPipeline(device, name, {
+  const made = kinds.map(([name, topology, [vertex, fragment]]) => renderPipeline(device, name, {
     label: name, layout: 'auto', primitive: { topology },
     vertex: { module, entryPoint: vertex, constants: { nearM: NEAR_M } },
     fragment: { module, entryPoint: fragment, targets: [{ format, blend }] },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
-  })));
+  }));
   formats.set(format, made);
-  heard(made.then(result => { if (!result.ok) formats.delete(format); }), 'The marks could not start');
+  for (const one of made) heard(one.then(result => { if (!result.ok) formats.delete(format); }), 'The marks could not start');
   return made;
 }
 
@@ -232,17 +232,19 @@ export class FlatHost implements Host<FlatFrame> {
   private readonly passes: FlatPasses;
   private readonly commands = new Array<GPUCommandBuffer>(1);
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
-    context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
+    context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: (GPURenderPipeline | undefined)[], overlay: boolean, timing: boolean) {
     this.webMarks = new WebMarks(device);
     this.aside = new AsideViews(device);
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
     this.light.onBands = this.wake;
+    this.picture.joined = this.wake;
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
-  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true):
+  // source: OURS, `drawsLater` opens without the draws of the bare view, which a picture in light has none of; a bare picture waits for those that it has rows for
+  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true, drawsLater = false):
     Promise<Result<FlatHost, { kind: 'canvas' | 'setup'; message: string; cause?: unknown }>> {
     const opened = attempt(() => canvas.getContext('webgpu'),
       cause => ({ kind: 'canvas', message: 'WebGPU canvas unavailable', cause } as const));
@@ -252,11 +254,19 @@ export class FlatHost implements Host<FlatFrame> {
     const setup = (cause: unknown) => ({ kind: 'setup', message: 'Could not prepare the picture. ' + String(cause), cause } as const);
     const format = attempt(() => navigator.gpu.getPreferredCanvasFormat(), setup);
     if (!format.ok) return format;
-    const ready = await attemptAsync(() => flatPipelines(device, format.value), setup);
-    if (!ready.ok) return ready;
-    const pipes = ready.value;
-    if (!pipes.ok) return failed({ kind: 'setup', message: pipes.error.message, cause: pipes.error.cause });
-    return attempt(() => new FlatHost(device, canvas, context, format.value, pipes.value, overlay, timing), setup);
+    const asked = attempt(() => flatPipelines(device, format.value), setup);
+    if (!asked.ok) return asked;
+    const all = drawsLater ? undefined : await compiled(asked.value.slice());
+    if (all && !all.ok) return failed({ kind: 'setup', message: all.error.message, cause: all.error.cause });
+    const pipes: (GPURenderPipeline | undefined)[] = all ? all.value : kinds.map(() => undefined);
+    const host = attempt(() => new FlatHost(device, canvas, context, format.value, pipes, overlay, timing), setup);
+    if (host.ok && !all) asked.value.forEach((one, i) => heard(one.then(made => {
+      if (!made.ok) { noteFault(made.error.message); return; }
+      pipes[i] = made.value;
+      if (host.value.destroyed) return;
+      host.value.wake();
+    }), 'The marks could not start'));
+    return host;
   }
 
   private targets?: FlatTargets;
@@ -340,6 +350,7 @@ export class FlatHost implements Host<FlatFrame> {
     const screenNeedsWork = !!lit && (!this.screen || this.screen.waiting || changed || overlay || this.revision !== this.light.revision);
     if (!guests || !changed) this.tellAgain(frame);
     if (!changed && !overlay && !screenNeedsWork) { stats.written = stats.markWrittenBytes = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
+    if (!lit && kinds.some((_, i) => !this.pipes[i] && rowsForPicture(i) && (scene.groups[i]!.count || i === 2 && catalogueCount))) { this.redraw(); return false; }
     const limit = device.limits.maxStorageBufferBindingSize;
     if (views.bytes > limit) { noteFault('Reduce the number of Flat view rows to fit this device'); return false; }
     for (let i = 0; i < kinds.length; i++) if (rowsForPicture(i) && scene.groups[i]!.bytes > limit) {
@@ -363,8 +374,9 @@ export class FlatHost implements Host<FlatFrame> {
       if (!rowsForPicture(i)) { this.writtenBy[i] = this.againBy[i] = 0; continue; }
       stats.bytes += rows.bytes;
       stats.written += this.note(i, group, group.upload(device, rows, kind[0]));
-      if (rows.count && !group.group) group.group = device.createBindGroup({
-        layout: this.pipes[i]!.getBindGroupLayout(0), entries: [
+      const pipe = this.pipes[i];
+      if (pipe && rows.count && !group.group) group.group = device.createBindGroup({
+        layout: pipe.getBindGroupLayout(0), entries: [
           { binding: 0, resource: { buffer: this.camera.buffer! } },
           { binding: kind[3], resource: { buffer: group.buffer! } },
         ],
@@ -382,7 +394,7 @@ export class FlatHost implements Host<FlatFrame> {
       this.saidBefore = new Set(frame.reading === previousReading ? this.saidBefore : frame.reading?.faults);
       if (lightOnly) this.picture.prepareForLight(frame);
       else this.picture.prepare(frame);
-      if (lightOnly && this.waitsForSolids(frame)) {
+      if (this.picture.firstWaits || lightOnly && this.waitsForSolids(frame)) {
         this.refresh = true;
         this.redraw();
         return false;

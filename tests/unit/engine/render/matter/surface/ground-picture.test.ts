@@ -1,6 +1,7 @@
 import { HEADER } from '../../../../../../src/engine/render/matter/surface/soil';
 import { mockGpuDevice } from '../../../../helpers/gpu';
 import { surfaceOf } from '../../../../../../src/session/deep-field/dated-surface';
+import { wholePart } from '../../../../helpers/whole-part';
 import { picturesOf } from '../../../../../../src/session/plug/pictures';
 import { worldFor } from '../../../../../../src/engine/run/fields/near';
 import { answerJobs, type CrewPort } from '../../../../../../src/engine/run/jobs/crew';
@@ -139,7 +140,7 @@ it('lights the selected ground page at low sun and holds its reading across the 
   expect(reading.made![0]!.address).toBe(key);
   expect(reading.made![0]!.page!.shares).toEqual(patch.shares);
   const part = picturesOf(plugs, { seed, how: NONE }).find(p => p.host === 'surface')!;
-  flat.picture.add(await part.open(new Lease(device, 1, vi.fn())));
+  flat.picture.add(await wholePart(await part.open(new Lease(device, 1, vi.fn()))));
   flat.matter = new PictureMatter(device);
   const frame = { reading, camera, frames, scene, force: false };
   const awake = new Promise<void>(resolve => { flat.onPicture = resolve; });

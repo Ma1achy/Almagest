@@ -7,7 +7,7 @@ export default {
   reads: ['light'],
   picture: {
     host: 'body',
-    open: (lease, take) => import('./pass.gpu').then(m => m.openMotionHost(lease, take)),
+    open: (lease, take) => import('./pass.gpu').then(m => m.motionLater(lease, take)),
   },
   verbs: [{
     name: 'motion',

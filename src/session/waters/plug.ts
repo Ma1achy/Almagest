@@ -11,7 +11,7 @@ export default {
   gives: { waters: { from: ['planet', 'crust', 'climate', 'weather', 'changes'], open: async take => (await import('./face')).watersFrom(take) } },
   changes: { withdrawalM3Yr: { of: 'ground', name: 'Annual freshwater use', unit: 'm³/year', range: [0, Number.MAX_VALUE] } },
   world: { under: ['ground'], open: async host => (await import('./world')).waterWorld(host) },
-  picture: { host: 'water', open: async lease => (await import('../../engine/render/waters/pass.gpu')).openWaterPass(lease) },
+  picture: { host: 'water', open: async lease => (await import('../../engine/render/waters/pass.gpu')).waterLater(lease) },
   views: [
     { id: 'surface', label: 'Water surface', sentence: 'Show the liquid surface and its depth zone.', flat: true },
     { id: 'depth', label: 'Water depth', sentence: 'Show the depth from the surface to the bed.', scale: 'Depth in metres by powers of ten', flat: true },

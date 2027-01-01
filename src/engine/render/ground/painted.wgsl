@@ -13,8 +13,7 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   let uv = clamp(p.pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
   let above = paintOver(max(reliefAbove(p.page), 1u) - 1u, uvAbove(p.page, uv));
   let root = mix(above, paintOver(pages[p.page].relief - 1u, uv), ownShare(p.page, length(p.toEyeM)));
-  var most = 0u;
-  for (var i = 1u; i < 9u; i++) { if (cover.weights[i] > cover.weights[most]) { most = i; } }
+  let most = mostSoil(cover.weights);
   var skin: GroundSkin;
   skin.index = most;
   skin.recipe = unpack_material(cover.rows[most]);

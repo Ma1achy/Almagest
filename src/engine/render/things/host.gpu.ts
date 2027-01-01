@@ -35,6 +35,7 @@ import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import type { SolidItem } from './scene';
 import { lackingOf, type Seen } from './state';
 import { ThingStore, type LaidForms } from './store.gpu';
+import { laterHost } from '../frame/later';
 
 type Fault = StoreFault | CrowdFault | AnswerFault;
 const SWITCHES = { ...ALL_CROWD_SWITCHES, occlusionCull: false, parentGrowth: false };
@@ -76,6 +77,10 @@ export async function openThings(lease: Lease, lightAt: LightAt, codeOf: DrawnCo
   const opened = store.ok ? await openCrowdPipeline(device, navigator.gpu.getPreferredCanvasFormat(), { store: store.value.store }) : store;
   return new ThingHost(device, lightAt, codeOf, await ThingHits.open(device), await MistPass.open(device), opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
 }
+
+export const thingsLater = (...given: Parameters<typeof openThings>): Host<FlatFrame> => laterHost({
+  name: 'solid', needs: ['scene', 'reading', 'camera', 'points', 'material', 'views', 'pass'], laysHits: true, asks: ({ scene }) => scene.solids.items.size > 0, open: () => openThings(...given),
+});
 
 const COUNTED_KEPT = 24;
 

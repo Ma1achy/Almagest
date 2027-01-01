@@ -9,6 +9,7 @@ import type { SurfacePass } from '../matter/surface/picture.gpu';
 import type { LightPart } from '../matter/surface/light-parts';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
+import { heard } from '../../../core/workers/spawn';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { BareEnds } from '../debug-picture/draws';
@@ -66,6 +67,8 @@ export interface Host<F> {
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   clouded?(): Clouded;
   expects?(body: Sphere): boolean;
+  // source: later.ts, what opens the part itself, where it is asked for now
+  comes?(frame: F, shown: boolean, lit: boolean): (() => Promise<Host<F>>) | undefined;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
@@ -101,7 +104,7 @@ export interface Guest<F> {
 }
 
 export class Hosts<F> {
-  private readonly active: { host: Host<F>; ready: boolean }[] = [];
+  private readonly active: { host: Host<F>; ready: boolean; opening?: true }[] = [];
   private readonly layings = new Map<HostName, Laying[]>();
   // source: OURS, the one law of the solids in light: a laying that had to leave out what the scene holds is not whole, whichever part it was, and is asked for again
   hitsLack: readonly HitsLack[] = [];
@@ -109,6 +112,8 @@ export class Hosts<F> {
   readonly readings: { name: HostName; drawn: boolean; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
   private generation = 0;
   trace?: HitTrace;
+  private shown = false;
+  joined?: () => void;
 
   add(host: Host<F>) {
     this.active.push({ host, ready: false });
@@ -232,9 +237,26 @@ export class Hosts<F> {
     return undefined;
   }
 
+  // source: OURS, the first picture waits for the parts that it draws and for no other
+  get firstWaits() { return !this.shown && this.active.some(({ host }) => host.comes && host.waiting); }
+  firstShown() { this.shown = true; }
+
+  private call(part: Hosts<F>['active'][number], frame: F, lit: boolean): void {
+    const open = part.host.comes?.(frame, this.shown, lit), { generation } = this;
+    if (!open || part.opening) return;
+    part.opening = true;
+    heard(open().then(host => {
+      if (generation !== this.generation) { host.destroy(); return; }
+      part.host.destroy();
+      part.host = host;
+      this.joined?.();
+    }), `The part ${part.host.name} of the picture could not open`);
+  }
+
   prepare(frame: F) {
     for (let i = 0; i < this.active.length; i++) {
       const part = this.active[i]!, start = profileMs();
+      this.call(part, frame, false);
       part.ready = part.host.prepare(frame);
       this.readings[i]!.prepareMs = profileMs() - start;
     }
@@ -243,6 +265,7 @@ export class Hosts<F> {
   prepareForLight(frame: F) {
     for (let i = 0; i < this.active.length; i++) {
       const part = this.active[i]!;
+      this.call(part, frame, true);
       const participates = !!(part.host.giveLight || part.host.encodeSurfaceHits || part.host.volumeShaderParts);
       if (!participates) {
         part.ready = false;
@@ -290,6 +313,7 @@ export class Hosts<F> {
 
   destroy() {
     this.generation++;
+    this.shown = false;
     this.trace?.destroy();
     this.trace = undefined;
     while (this.active.length) this.active.pop()!.host.destroy();

@@ -1,8 +1,7 @@
 // source: OURS, the plainest law of ground: each soil sends back its mean light, matte and dry, with nothing of its grains
 fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: f32, eye: vec3f, texelM: f32, fp: f32) -> GroundSkin {
   readSoils(pages[pixelOnPage.page].body);
-  var most = 0u;
-  for (var i = 1u; i < 9u; i++) { if (cover.weights[i] > cover.weights[most]) { most = i; } }
+  let most = mostSoil(cover.weights);
   var skin: GroundSkin;
   skin.index = most;
   skin.recipe = unpack_material(cover.rows[most]);

@@ -21,7 +21,7 @@ try {
   for (const [name, code] of Object.entries(pipelineTexts({ ...shaders(), ...await things.shaders() }))) {
     if (UNOPENED.has(name)) continue;
     const text = join(dir, 'one.wgsl'), binary = join(dir, 'one.spv');
-    writeFileSync(text, code.replace(/^override (\w+)(: *\w+)?;/gm, 'const $1$2 = 1.0;'));
+    writeFileSync(text, code.replace(/^override (\w+)(?: *: *(\w+))?(?: *= *([^;]+))?;/gm, (_, name, type, given) => `const ${name} = ${given ?? { u32: '1u', i32: '1i', bool: 'true' }[type] ?? '1.0'};`));
     try { execFileSync(naga, ['-g', text, binary], { stdio: ['ignore', 'ignore', 'pipe'] }); }
     catch (cause) { unread++; console.log(`FAIL ${name}\n${String(cause.stderr).slice(0, 1000)}`); continue; }
     for (const program of laidOut(readFileSync(binary))) {
