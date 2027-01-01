@@ -17,6 +17,7 @@ import type { FrameReading } from '../level/world';
 import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
 import type { GroundWords } from '../views/ground/readings.gpu';
+import type { Unshaded } from '../ground/unshaded/count.gpu';
 import type { Sphere } from '../../simulate/worlds/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
@@ -66,6 +67,7 @@ export interface Host<F> {
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
+  readonly unshaded?: Unshaded & { readonly behind: boolean };
   showPart?(part?: LightPart): void;
   openGround?(): Promise<Answer<void>>;
   readGround?(): Promise<Answer<GroundWords>>;
@@ -238,6 +240,7 @@ export class Hosts<F> {
   beforePass(encoder: PictureEncoder, frame: F) {
     for (const { host, ready } of this.active) if (ready) host.beforePass?.(encoder, frame);
   }
+  get unshaded() { return this.active.map(({ host }) => host.unshaded).find(found => found); }
   submitted() { for (const { host, ready } of this.active) if (ready) host.submitted?.(); }
 
   states(): Record<string, HostState> { return Object.fromEntries(this.active.flatMap(({ host }) => host.state ? [[host.name, { ...host.state(), layings: this.layings.get(host.name) ?? [] }]] : [])); }

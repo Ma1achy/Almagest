@@ -24,12 +24,14 @@ it('bounds each pipeline and compiles only the requested geometry or shading law
     expect(stats.loops, name).toBeLessThanOrEqual(30);
     const geometry = code.includes('fn groundGeometry(');
     expect(code.includes('fn groundContact('), name).toBe(geometry && !['ground-flat', 'ground-distant'].includes(name));
-    expect(code.includes('fn lightMatter('), name).toBe(!geometry && name !== 'ground-light');
+    // views/ground, what the readings of the page tell of its ground, without any light on matter
+    const told = ['ground-readings', 'ground-shaded-by'].includes(name);
+    expect(code.includes('fn lightMatter('), name).toBe(!geometry && !told && name !== 'ground-light');
     expect(code.includes('fn rock_boulders_eval('), name).toBe(name.startsWith('ground-stones-'));
     expect(code.includes('fn rock_columns_field_eval('), name).toBe(name === 'ground-columns');
     expect(code.includes('fn rock_crag_field_eval('), name).toBe(name === 'ground-crags');
     expect(code.includes('fn rock_blocks_field_eval('), name).toBe(name === 'ground-blocks');
-    expect(code.includes('textureLoad(groundIdentity'), name).toBe(/^ground-(soil|law)-/.test(name) || ['ground-far-soil', 'ground-light'].includes(name));
+    expect(code.includes('textureLoad(groundIdentity'), name).toBe(/^ground-(soil|law|part)-/.test(name) || ['ground-far-soil', 'ground-plain', 'ground-light', 'ground-readings', 'ground-shaded-by'].includes(name));
     if (geometry) expect(code).not.toContain('fn matter_sun(');
   }
   console.log('GROUND_STATS', JSON.stringify(report));

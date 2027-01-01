@@ -58,7 +58,7 @@ ${body}`;
 export function readSea(made: ReturnType<typeof seaTables>, spots: readonly (readonly [triangle: number, u: number, v: number, footM: number])[], asks = 'WAVE_SLOPES | WAVE_HEIGHTS | WAVE_FINE') {
   const code = seaCode(`@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.y * 512u + id.x;
-  if (i >= arrayLength(&spots)) { return; }
+  if (i >= ${spots.length}u) { return; }
   let s = spots[i];
   let first = u32(s.x) * 3u * ${made.drives[0]!.rows.length}u;
   sea_place(0u, vec3u(first, first + ${made.drives[0]!.rows.length}u, first + 2u * ${made.drives[0]!.rows.length}u), vec3f(1.0 - s.y - s.z, s.y, s.z), vec2f(0.0));

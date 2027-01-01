@@ -22,6 +22,7 @@ import grey from './grey.wgsl?raw';
 import placed from './placed.wgsl?raw';
 import readings from './readings.wgsl?raw';
 import weights from './weights.wgsl?raw';
+import plainLaw from '../../ground/plain.wgsl?raw';
 import lightParts from './light-parts.wgsl?raw';
 import { LIGHT_PARTS, type LightPart } from './light-parts';
 import facing from './facing.wgsl?raw';
@@ -186,6 +187,8 @@ export function groundHitSampling(ground: string, standing: boolean) {
   return [sample, fragmentPass(ground, 'both', false, undefined, false, standing, 'probe'), footprint].join('\n');
 }
 
+export const surfacePlainCode = (ground: string): string => surfaceHitCode(ground, undefined, 'soil', plainLaw);
+
 export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: string): string {
   if (stage === 'flat') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, identity, laidFlat].join('\n'), ['groundGeometry']);
   if (stage === 'distant') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, reliefCover(), pageEntry(true), inBasisCode, identity, distant].join('\n'), ['groundGeometry']);
@@ -235,7 +238,7 @@ export function surfaceFarCode(ground: string, target: SurfaceTarget): string {
 }
 
 export function surfaceNearCode(ground: string, only: ReadonlySet<string>, target: SurfaceTarget): string {
-  return reachableShader([buildSample(only, { detail: 'near', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, only), footprint, exposure, pass].join('\n'));
+  return withoutUnread(reachableShader([buildSample(only, { detail: 'near', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, only), footprint, exposure, pass].join('\n')));
 }
 
 export function surfaceReadCode(ground: string, only: ReadonlySet<string> | undefined, target: SurfaceTarget): string {

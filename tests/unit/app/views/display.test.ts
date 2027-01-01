@@ -109,7 +109,7 @@ it('reads the probe: the range, the share and what is under the pointer', () => 
 
 it('says for every view how the new engine shows it, or what it waits for', () => {
   for (const { id, onBare, channel, marks } of views) {
-    const ways = [onBare?.look, onBare?.panel, onBare?.field, onBare?.waits, channel, !onBare?.look && !channel && !onBare?.panel && (marks ?? (id === 'patches' || id === 'none'))].filter(Boolean);
+    const ways = [onBare?.look, onBare?.panel, onBare?.field, onBare?.part, onBare?.waits, channel, !onBare?.look && !channel && !onBare?.panel && !onBare?.part && (marks ?? (id === 'patches' || id === 'none'))].filter(Boolean);
     expect(ways.length, id).toBe(1);
   }
   expect(views.filter(v => drawsOnBare(v) && !v.id.startsWith('levels/')).length).toBeGreaterThan(28);

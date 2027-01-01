@@ -67,9 +67,9 @@ export const planetPlan = { id: 'planet', jobs: {
   relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, key: stageKey },
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
   // source: seed 1 A1, twin 3713 ms for the climate and globe.
-  globe: { estimateMs: 3700, key: fixed, keep: 'globe-2', remember: true },
+  globe: { estimateMs: 3700, key: fixed, keep: 'globe-3', remember: true },
   weather: { estimateMs: 80, keep: 'weather-2', key: fixed, remember: true },
-  pages: { estimateMs: 250, keep: 'pages-2', remember: true, key: columnKey },
+  pages: { estimateMs: 250, keep: 'pages-3', remember: true, key: columnKey },
   sea: { estimateMs: 75, keep: 'sea-1', alone: water, remember: true },
   lumps: { estimateMs: 1500, remember: true, keep: 'billows-1' },
   sheet: { estimateMs: 1500, keep: 'sheet-1', alone: water, remember: true },

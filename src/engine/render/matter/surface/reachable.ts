@@ -1,20 +1,23 @@
 import { broken } from '../../../../core/result';
 
+// a function is reached where it is called, and not where a field or a value has its name
+const named = (text: string) => Array.from(text.matchAll(/(\w+)\s*(\()?/g)).flatMap(([, word, calls]) => calls ? [word!, word! + '('] : [word!]);
+
 export function reachableShader(code: string, roots?: readonly string[]): string {
   const declarations = new Map<string, { start: number; end: number; references: string[] }>();
   const source = code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, text => ' '.repeat(text.length));
-  const reachable = new Set(roots);
+  const reachable = new Set(roots?.flatMap(name => [name, name + '(']));
   const definition = roots
-    ? /^(?:@\w+(?:\([^)]*\))?\s+)*(?:fn|struct|const|override|var<[^>]*>)\s+(\w+)\b/gm
-    : /^(?:fn|struct|const|var<private>)\s+(\w+)\b/gm;
+    ? /^(?:@\w+(?:\([^)]*\))?\s+)*(fn|struct|const|override|var<[^>]*>)\s+(\w+)\b/gm
+    : /^(fn|struct|const|var<private>)\s+(\w+)\b/gm;
   let cursor = 0;
   for (const match of source.matchAll(definition)) {
     const start = match.index;
     if (start < cursor) continue;
-    const name = match[1]!;
+    const name = match[2]! + (match[1] === 'fn' ? '(' : '');
     if (declarations.has(name)) broken('Give each surface shader declaration a unique name');
     const outside = source.slice(cursor, start);
-    for (const word of outside.match(/\w+/g) ?? []) reachable.add(word);
+    for (const word of named(outside)) reachable.add(word);
     if (/@(?:fragment|vertex|compute)\b[^;{}]*$/.test(outside)) reachable.add(name);
     let end = start, depth = 0;
     do {
@@ -23,15 +26,15 @@ export function reachableShader(code: string, roots?: readonly string[]): string
       if (token === '}' && --depth === 0) break;
       if (token === ';' && depth === 0) break;
     } while (end < source.length);
-    if (depth) broken('Close the surface shader declaration ' + name);
-    const references = source.slice(start + match[0].length, end).match(/\w+/g) ?? [];
+    if (depth) broken('Close the surface shader declaration ' + match[2]);
+    const references = named(source.slice(start + match[0].length, end));
     const leading = outside.trim() ? start : cursor;
     declarations.set(name, { start: leading, end, references });
     cursor = end;
   }
-  for (const word of source.slice(cursor).match(/\w+/g) ?? []) reachable.add(word);
+  for (const word of named(source.slice(cursor))) reachable.add(word);
   for (const name of roots ?? []) {
-    if (!declarations.has(name)) broken('Export the requested shader declaration ' + name);
+    if (!declarations.has(name) && !declarations.has(name + '(')) broken('Export the requested shader declaration ' + name);
   }
   for (const name of reachable) {
     const declaration = declarations.get(name);

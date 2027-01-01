@@ -4,7 +4,7 @@ import { pressuresAround, solveKey, steppedBoundary, steppedK } from '../../../.
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
 
 const world = WORLDS.wet, air = airMaterial(world)!;
-const boundary: Boundary = { radiusM: 6371000, radiusRad: 0.00465, fluxWm2Um: [1900, 1800, 1600, 1100], albedo: [0.1, 0.12, 0.2, 0.3], oxygenCdM2: 0 };
+const boundary: Boundary = { radiusM: 6371000, radiusRad: 0.0047, fluxWm2Um: [1900, 1800, 1600, 1100], albedo: [0.1, 0.12, 0.2, 0.3], oxygenCdM2: 0 };
 const profile = (pressure: number, warmth: number, b = boundary) => skyProfile({ ...world, pressure, warmth }, { ...air, pressurePa: pressure, temperatureK: warmth }, b);
 const keys = (pressurePa: number, warmth: number, b = boundary) => pressuresAround(pressurePa).map(one =>
   solveKey({ radiusRad: steppedBoundary(b).radiusRad, profile: profile(one.pressurePa, steppedK(warmth), steppedBoundary(b)) }));
@@ -12,7 +12,7 @@ const keys = (pressurePa: number, warmth: number, b = boundary) => pressuresArou
 it('gives places of nearly the same air the same two kept airs, and an air beyond a step only one of them', () => {
   const here = keys(101000, 288.1);
   expect(here).toHaveLength(2);
-  expect(keys(100600, 287.3, { ...boundary, radiusRad: 0.004655, fluxWm2Um: [1, 2, 3, 4], oxygenCdM2: 0.1 })).toEqual(here);
+  expect(keys(100600, 287.3, { ...boundary, radiusRad: 0.004705, fluxWm2Um: [1, 2, 3, 4], oxygenCdM2: 0.1 })).toEqual(here);
   const beyond = keys(111000, 288.1);
   expect(beyond.filter(key => here.includes(key))).toHaveLength(1);
 });

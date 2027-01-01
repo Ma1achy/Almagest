@@ -272,17 +272,22 @@ function nodes(dirs: Float32Array): Nodes & { dir(i: number): Vector3 } {
 
 // source: Barnes et al. 2014 (priority-flood)
 function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array, climate: WorldClimate['solution'], warmth: Float32Array, keepRouting: boolean, basins?: Basins, around = nodes(dirs)): { rivers: Float32Array; lakes: Float32Array; riverRouting?: RiverRouting } {
-  const n = h.length, { same, near, dir } = around, sea = (i: number) => h[i]! <= 0 && !basins?.shut[i], to = new Int32Array(n).fill(-1), fill = new Float32Array(n), seen = new Uint8Array(n), order: number[] = [];
-  const heap: number[] = [], less = (a: number, b: number) => fill[a]! < fill[b]! || fill[a] === fill[b] && a < b;
-  const push = (i: number) => { let k = heap.push(i) - 1; while (k) { const u = k - 1 >> 1; if (!less(i, heap[u]!)) break; heap[k] = heap[u]!; k = u; } heap[k] = i; };
-  const pop = (): number => { const top = heap[0]!, last = heap.pop()!; if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && less(heap[c + 1]!, heap[c]!)) c++; if (!less(heap[c]!, last)) break; heap[k] = heap[c]!; k = c; } heap[k] = last; } return top; };
+  const n = h.length, { same, near, dir } = around, sea = (i: number) => h[i]! <= 0 && !basins?.shut[i], to = new Int32Array(n).fill(-1), order: number[] = [];
+  const flooded = (height: (i: number) => number, rise: (i: number) => number, tell?: { to: Int32Array; order: number[] }) => {
+    const fill = new Float32Array(n), seen = new Uint8Array(n);
+    const heap: number[] = [], less = (a: number, b: number) => fill[a]! < fill[b]! || fill[a] === fill[b] && a < b;
+    const push = (i: number) => { let k = heap.push(i) - 1; while (k) { const u = k - 1 >> 1; if (!less(i, heap[u]!)) break; heap[k] = heap[u]!; k = u; } heap[k] = i; };
+    const pop = (): number => { const top = heap[0]!, last = heap.pop()!; if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && less(heap[c + 1]!, heap[c]!)) c++; if (!less(heap[c]!, last)) break; heap[k] = heap[c]!; k = c; } heap[k] = last; } return top; };
+    for (let i = 0; i < n; i++) if (same[i] === i && sea(i)) { seen[i] = 1; fill[i] = 0; if (near(i).some(j => !sea(j))) push(i); }
+    while (heap.length) {
+      const i = pop(); if (tell && !sea(i)) tell.order.push(i);
+      for (const j of near(i)) if (!seen[j]) { seen[j] = 1; if (tell) tell.to[j] = i; fill[j] = Math.max(height(j), fill[i]! + rise(j)); push(j); }
+    }
+    return fill;
+  };
   const ground = (i: number) => { const d = dir(i); return h[i]! + (h[i]! > 0 ? 160 * noise(d[0] * 40, d[1] * 40, d[2] * 40, p.seed + 500) : 0); };
   const step = basins ? (i: number) => 0.05 * exp(4.6 * hash4(i, 5, 0, p.seed) / TWO32) : () => 0.4;
-  for (let i = 0; i < n; i++) if (same[i] === i && sea(i)) { seen[i] = 1; fill[i] = 0; if (near(i).some(j => !sea(j))) push(i); }
-  while (heap.length) {
-    const i = pop(); if (!sea(i)) order.push(i);
-    for (const j of near(i)) if (!seen[j]) { seen[j] = 1; to[j] = i; fill[j] = Math.max(ground(j), fill[i]! + step(j)); push(j); }
-  }
+  const fill = flooded(ground, step, { to, order });
   const flow = new Float64Array(n), keeps = new Float64Array(n).fill(1), cell = radiusM * Math.PI / 2 / GLOBE_SIDE, out: number[] = [], lakes: number[] = [], jit = (i: number): Vector3 => {
     const d = dir(i), E = eastOf(d), M = cross(d, E), a = 2 * Math.PI * hash4(i, 1, 0, p.seed) / TWO32, r = 0.36 * cell / radiusM * Math.sqrt(hash4(i, 2, 0, p.seed) / TWO32);
     return unit(add(d, add(scale(E, r * cos(a)), scale(M, r * sin(a)))));
@@ -293,7 +298,7 @@ function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array,
     flow[i]! += runs[i]!;
     if (to[i]! >= 0) flow[to[i]!]! += flow[i]!;
   }
-  const LEAST = 60, under = basins && balance(basins, around, { h, ground, fill, to, flow, order, needs: i => lacks[i]!, runs, keeps, sea, step });
+  const LEAST = 60, under = basins && balance(basins, around, { h, ground, fill, spill: flooded(i => h[i]!, () => 0), to, flow, order, needs: i => lacks[i]!, runs, keeps, sea, step });
   for (const i of coastal.values()) flow[i]! += runs[i]!;
   let toSeaM3S = 0, inlandM3S = 0;
   if (keepRouting) {

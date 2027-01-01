@@ -72,11 +72,12 @@ const baseWgsl = (read: boolean, extras: boolean) => {
   return read ? withoutTissue : withoutTissue.slice(0, withoutTissue.indexOf('fn matter_over')) + leanMatterOver;
 };
 
-function surfaceLightWgsl(hasThin: boolean, far = false): string {
+function surfaceLightWgsl(hasThin: boolean, far = false, hasPieces = true): string {
   let code = lightWgsl;
   const omit = ['maker', 'plain', 'leaf'];
   if (!hasThin) omit.push('slab');
   if (far) omit.push('glints', 'wrap', 'chord', 'glint-normal');
+  else if (!hasPieces) omit.push('chord');
   code = withoutBlocks(code, ...omit);
   code = reachableShader(code.replace(/^ +\/\/ #place .+$/gm, ''), [
     'surface_skin', 'surface_sun', 'matter_sky', 'matter_sky_behind', 'matter_warm', 'matter_lamp',
@@ -85,9 +86,9 @@ function surfaceLightWgsl(hasThin: boolean, far = false): string {
   return `${code}\nfn matter_skin(m: Matter) -> Skin { return surface_skin(m); }\nfn matter_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f { return surface_sun(s, to, width, towardsViewer); }`;
 }
 
-const lightWrapper = (extras: boolean, hasThin = true) => extras
+const lightWrapper = (extras: boolean, hasThin = true, hasPieces = true) => extras
   ? `${airlessWgsl}${leafLightWgsl}${lightWgsl}`
-  : surfaceLightWgsl(hasThin);
+  : surfaceLightWgsl(hasThin, false, hasPieces);
 
 const lawsFarWgsl = () =>
   lawsWgsl.slice(0, lawsWgsl.indexOf('fn ripplePhase')) +
@@ -364,10 +365,12 @@ const GRAINS_ALONE: readonly (readonly [string | RegExp, string])[] = [
   [/^ *if \(recipe\.family == LOOSE_BED && recipe\.layers > 0u\) \{\n((?: {4}.*\n)+?) {2}\}\n/m, '$1'],
   [/^ *m\.share = one_of\(r\.share, 4u - .*\n/m, ''], [/^ *let grains = f32\(r\.family == LOOSE_BED\);\n/m, ''], [/(let widthM = mix\(0\.3, r\.own\[6\], )grains \* /, '$1'], [/^ *if \(recipe\.family == 0u && .*\n/m, ''],
   [/select\((mix\(0\.06, 0\.35, surfaceOptics\.thinShare\)), 0\.35, r\.family == CRYSTAL_ROCK \|\| r\.family == ICE_BED\)/, '$1'],
-  [/^(?:var<private> (?:brushVariance|bundleSlope): |  (?:brushVariance|bundleSlope) = |  let \w+ = (?:brushVariance|bundleSlope);).*\n/gm, ''], [' brushVariance = 0.0; bundleSlope = vec4f(0.0);', ''], ['r * r - brushVariance', 'r * r'],
   [/ *switch r\.family \{\n *case \d+u: \{ (return mat_grains\(.*;) \}\n *default: .*\n *\}\n/, '  $1\n'],
 ];
 // each of these stands in the code, or the code has moved on and this list with it
+// source: skins.ts, only brushed and sawn metal writes these two, so elsewhere they stay at nothing
+const unbrushed = (code: string) => code
+  .replace(/^ *(?:var<private> (?:brushVariance|bundleSlope): |(?:brushVariance|bundleSlope) = |let \w+ = (?:brushVariance|bundleSlope);).*\n/gm, '').replaceAll(' brushVariance = 0.0; bundleSlope = vec4f(0.0);', '').replaceAll('r * r - brushVariance', 'r * r');
 const layeredGrains = (code: string) => GRAINS_ALONE.reduce((text, [from, to]) => {
   const next = typeof from === 'string' ? text.replace(from, () => to) : text.replace(from, to);
   return next === text ? broken(`Say anew what a shader of grains alone leaves out: ${from}`) : next;
@@ -468,10 +471,11 @@ fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
 }
 ${contactNearWgsl(mixed, hasGrainContact)}
 ${options.unresolved ? feature + '\n' : ''}${options.unresolved ? hasGrains ? withGrains : hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
-${lightWrapper(extras, hasThin)}
+${lightWrapper(extras, hasThin, hasGrains)}
 ${surroundings}
 ${reliefNearWgsl(extras || mixed, hasGrains, hasBrushed)}
 ${coat}
 ${sortingWgsl(hasGrains, hasCrystal, hasMetal, hasSawn)}`;
-  return options.layered && hasGrains && !hasRock && !hasCourses ? layeredGrains(code) : code;
+  const kept = hasBrushed ? code : unbrushed(code);
+  return options.layered && hasGrains && !hasRock && !hasCourses ? layeredGrains(kept) : kept;
 }

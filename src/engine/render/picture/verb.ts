@@ -60,6 +60,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     longestMs: n.lightLongestMs ?? 0,
     longestCoverMs: n.lightCoverMs ?? 0,
     shownMixed: n.lightShownMixed ?? 0,
+    groundUnshaded: { pixels: n.groundUnshaded ?? 0, last: [n.groundUnshadedX ?? 0, n.groundUnshadedY ?? 0], ofEarlierHits: (n.groundUnshadedBehind ?? 0) !== 0 },
     galaxySteps: {
       openRays: n.lightOpenRays ?? 0, ofOpenRays: n.lightOpenSteps ?? 0, solidRays: n.lightSolidRays ?? 0, ofSolidRays: n.lightSolidSteps ?? 0, behindBodies: n.lightStepsBehind ?? 0,
     },
@@ -88,6 +89,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
       stood: 'ms from when the eye came to stand here to the last frame, ms of the chip for rays in that time, how many frames came, how often the rays of the whole frame began again since then, and the largest change of a number of the view when it last moved, as a share of it',
       raysThrown: 'at most so many rays of a standing eye asked for again since matter came where they were, by the area of the place; those that end on a body before it are kept',
       thrownMs: 'ms of the chip for raysThrown, each at the mean cost of a ray',
+      groundUnshaded: 'pixels whose hits name a page of the ground that gave them no light',
       raysUnsound: 'pixels whose light is infinite or no number',
       rayMs: 'ms of the chip since the page opened',
       longestMs: 'ms of the chip, the longest frame of rays since the page opened',
