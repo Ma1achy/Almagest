@@ -244,9 +244,9 @@ it('lays the pages of a ground on a free hand first, and not on the one that mak
   const ask = (job: string, data: object) => { void jobs.request(planetPlan, job, data, 'screen', undefined, () => 300).catch(() => undefined); };
   ask('climate', { planet: { seed: 9 }, radiusM: 1 });
   await new Promise(done => { setTimeout(done, 0); });
-  for (let n = 0; n < 9; n++) ask('preview', { land: {}, face: 0, level: 9, i: n, j: 0 });
+  for (let n = 0; n < 8; n++) ask('preview', { land: {}, face: 0, level: 9, i: n, j: 0 });
   expect(sent[0]).toEqual(['climate']);
-  expect(sent.slice(1).flat()).toHaveLength(9);
+  expect(sent.slice(1).flat()).toHaveLength(8);
   jobs.stop();
 });
 

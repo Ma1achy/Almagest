@@ -8,8 +8,8 @@ export interface DesignBranch extends Cell {
   readonly distanceM: number;
 }
 
-export function isDesignBranch(cell: Cell): cell is DesignBranch {
-  return 'designedSystem' in cell;
+export function isDesignBranch(cell: Cell & Partial<Pick<DesignBranch, 'designedSystem'>>): cell is DesignBranch {
+  return cell.designedSystem !== undefined;
 }
 
 export function designBranches(galaxies: WorldLevel<Cell>, supplied: ReadonlyMap<string, BodyScene>, alone = false): WorldLevel<Cell> {

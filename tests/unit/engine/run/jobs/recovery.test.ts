@@ -40,10 +40,9 @@ it('carries hidden state on the first message before the worker can dispatch gue
   const [request, transfer] = worker.postMessage.mock.calls[0]!;
   try {
     expect(request.workState).toBe('hidden');
-    expect(transfer).toHaveLength(2);
-    expect(transfer[0]).toBe(request.statePort);
-    expect(transfer[1]).toBe(request.chipPort);
-  } finally { request.statePort.close(); request.chipPort.close(); link.close(); }
+    expect(transfer).toEqual([request.statePort]);
+    expect(request.chipPort).toBeUndefined();
+  } finally { request.statePort.close(); link.close(); }
 });
 
 it('reports a failed request copy and leaves no frame to drain', async () => {

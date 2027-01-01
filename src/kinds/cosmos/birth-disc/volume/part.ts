@@ -13,7 +13,7 @@ import { litBodies } from '../../../../engine/render/picture/lit-bodies';
 import { keptOf, placedRows, type NamedRows } from '../../../../engine/render/picture/named-rows';
 import { contentMark } from '../../../../engine/render/picture/steady-blocks';
 import type { Answer } from '../../../../universe/address/faces';
-import { boiledPart, giveFronts } from '../boiled/part';
+import { boiledPart, fronts, giveFronts } from '../boiled/part';
 import disc from './disc.wgsl?raw';
 import { HOLLOW, NEAR_AU } from './winds';
 
@@ -41,9 +41,9 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
   return succeeded(undefined);
 }
 
-const discs = litBodies<DiscSpace>(birthPart.hookId, ({ birthDiscs }) => birthDiscs), fronts = litBodies<DiscSpace>(boiledPart.hookId, ({ boiledFronts }) => boiledFronts);
+const discs = litBodies<DiscSpace>(birthPart.hookId, ({ birthDiscs }) => birthDiscs);
 
 export function birthHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [birthPart, boiledPart], wouldLight: frame => [...discs(frame), ...fronts(frame)], giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [birthPart, boiledPart], wouldLight: frame => [...discs(frame), ...fronts.wouldLight(frame)], giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

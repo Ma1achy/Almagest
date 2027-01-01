@@ -1,5 +1,6 @@
 import { WITH_ROOM } from '../../memory/room';
-import { reviseAhead, type Ahead } from './ahead';
+import { reviseAhead } from './ahead';
+import type { Ahead } from './ahead.gpu';
 
 export interface FlatEdits {
   count: number;

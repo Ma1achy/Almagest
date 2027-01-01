@@ -11,7 +11,7 @@ import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/co
 import { withRows } from '../volume/nebulae/sent';
 import { webLightAfter } from '../web/arrived';
 import { FlatRows, type FlatEdits } from './rows';
-import type { Ahead } from './rows/ahead';
+import type { Ahead } from './rows/ahead.gpu';
 import { FreePlaces, RunPlaces } from './rows/places';
 import { passingStep, passingWord } from '../crowds/passing.twin';
 import type { Shows } from '../../run/level/comings';

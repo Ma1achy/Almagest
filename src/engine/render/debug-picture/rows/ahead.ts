@@ -1,5 +1,4 @@
-export interface Run { readonly from: number; readonly to: number; readonly at: number; readonly buffer: GPUBuffer }
-export interface Ahead { readonly runs: readonly Run[]; readonly done: () => void }
+import type { Ahead, Run } from './ahead.gpu';
 
 export function reviseAhead(old: Ahead | undefined, next: Ahead | undefined, spans: Uint32Array): Ahead | undefined {
   if (!old) return next && { ...next, runs: [...next.runs].sort((a, b) => a.from - b.from) };

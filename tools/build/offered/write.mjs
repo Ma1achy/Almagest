@@ -7,6 +7,6 @@ export const OUT = fileURLToPath(new URL('../../../src/generated/offered.gen.jso
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { offered, offeredStars } = await bundle(`export * from ${JSON.stringify(fileURLToPath(new URL('./make.ts', import.meta.url)))};`, {});
   const questions = offeredStars(), kept = offered(questions);
-  writeFileSync(OUT, '{\n' + Object.keys(kept).sort().map(name => JSON.stringify(name) + ': ' + JSON.stringify(kept[name])).join(',\n') + '\n}\n');
+  writeFileSync(OUT, '{\n' + Object.keys(kept).sort().map(name => JSON.stringify(name) + ': ' + kept[name]).join(',\n') + '\n}\n');
   process.stdout.write(`${questions.length} stars, ${Object.keys(kept).length} rows\n`, () => process.exit(0));
 }

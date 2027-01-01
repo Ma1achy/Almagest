@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { able, runNative } from '../../../helpers/native';
 import { validateWgsl } from '../../../helpers/native/validate';
 import { clearHitsCode } from '../../../../../src/engine/render/clear/shader-code';
-import { thingHitsCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
+import { thingHitsCode, thingLooksCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
 import { createSurfaceHitGrid, writeSurfaceHit, type SurfaceHitSample } from '../../../../../src/engine/render/picture/contract';
 import { shaders } from './codes';
 
@@ -18,6 +18,12 @@ it('validates each standing form, shadow, light hit and resolve shader', async (
     }
   }
 }, 120000);
+
+// source: 4c2795948 cut the end of merge.wgsl off, and no ground, water or thing was laid for the light on any page
+it.each([['whole', thingHitsCode], ['look', thingLooksCode]])('has the program that lays the solids for the light: %s', (_, code) => {
+  expect(code).toMatch(/@compute @workgroup_size\(8, 8\)\s*fn joinThingHits\(/);
+  expect(code.match(/@group\(0\) @binding\(\d\)/g)).toHaveLength(4);
+});
 
 it.runIf(able)('keeps nearer matter, converts unexposed light to watts and writes the picture grid layout', () => {
   const code = thingHitsCode.slice(0, thingHitsCode.indexOf('@group')) + `

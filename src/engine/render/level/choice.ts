@@ -317,7 +317,9 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
       reading.chosen[name] = to - from;
       reached[name] = (reached[name] ?? 0) + to - from;
       if (!pool.steadyByRank[rank]) sortIds(chosenIds, from, to - 1, (a, b) => nearId(pool, a, b));
-      if (source.keep && !reading.over) source.keep(Array.from(chosenIds.subarray(from, to), id => pool.items[id]!), reading.eye);
+      if (source.keep && !reading.over) {
+        try { source.keep(Array.from(chosenIds.subarray(from, to), id => pool.items[id]!), reading.eye); } catch (error) { fault(reading, name, pool.items[chosenIds[from]!]!, error); }
+      }
     }
     const { choices } = reading;
     for (let i = 0; i < chosenLen; i++) {
@@ -358,7 +360,8 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
       }
       if (marks?.rows.length) marks.keep(level, before, groups.map(rows => rows.count));
       if (reading.made) {
-        const page = item.picturePage?.();
+        let page;
+        try { page = item.picturePage?.(); } catch (error) { fault(reading, level, item, error); }
         reading.made.push({ level, address: item.pictureKey ?? item.address, ends: groups.map(rows => rows.count),
           ...item.picturePage && (page ? { page } : { pendingGround: true }), ...item.bare && { bare: item.bare } });
       }

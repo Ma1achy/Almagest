@@ -276,7 +276,7 @@ export class BareSession {
   get changes(): UniverseChanges { return this.kept!.store; }
   private faceSet?: Promise<ReturnType<typeof visitFaces>>;
   async faces() {
-    const opening = this.faceSet ??= import('./plug/visit-faces').then(module => module.pageFaces());
+    const opening = this.faceSet ??= Promise.all([import('./plug/visit-faces'), import('./galaxy/arms').then(({ armsSoon }) => armsSoon())]).then(([module]) => module.visitFaces());
     const kept = await this.keeping(), store = kept.store;
     await kept.shelf.read(store);
     const obs = this.travel?.obs ?? this.obs;

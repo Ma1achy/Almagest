@@ -16,7 +16,7 @@ import type { BodyScene } from '../../simulate/worlds/scene';
 import { SystemRecords } from '../../run/worlds/records';
 import type { LayerChoice } from '../debug-picture/draws';
 import { FlatScene, WATER_TABLES } from '../debug-picture/scene';
-import type { Ahead } from '../debug-picture/rows/ahead';
+import type { Ahead } from '../debug-picture/rows/ahead.gpu';
 import { RowsAhead } from '../debug-picture/rows/ahead.gpu';
 import { FreeRows } from '../debug-picture/rows/places';
 import { prepareRowTables, rowsNeedRoom } from '../debug-picture/rows/upload.gpu';

@@ -1,3 +1,4 @@
+import { arraysIn } from '../../../core/memory/text-arrays';
 import type { WorkShelf } from './shelf';
 
 type Offered = Readonly<Record<string, object>>;
@@ -11,7 +12,12 @@ export function supplyOffered(from: () => Promise<Offered>): void { load = from;
 
 export function overOffered(shelf: WorkShelf | undefined): WorkShelf | undefined {
   if (!load) return shelf;
-  const take = async (name: string) => await shelf?.take(name) ?? (await (all ??= load!()))[withoutLaws(name)];
+  const take = async (name: string) => {
+    const kept = await shelf?.take(name);
+    if (kept) return kept;
+    const row = (await (all ??= load!()))[withoutLaws(name)];
+    return row && arraysIn(row) as object;
+  };
   const give: WorkShelf['give'] = (name, made, cost) => shelf?.give(name, made, cost);
   return { take, give, async through(name, make, cost) {
     const had = await take(name);

@@ -1,5 +1,6 @@
 import shots from '../../../src/session/flight/shots.json';
 import { jobKey } from '../../../src/engine/run/jobs/queue';
+import { textWithArrays } from '../../../src/core/memory/text-arrays';
 import { offeredName } from '../../../src/engine/run/memory/offered';
 import { starAtAddress, starPath, type StarQuestion } from '../../../src/search/distance/addressed';
 import { catalogueJobs } from '../../../src/session/workers/catalogue-plan';
@@ -20,14 +21,14 @@ export function offeredStars(): StarQuestion[] {
   return [...found.values()];
 }
 
-export function offered(questions: readonly StarQuestion[]): Record<string, object> {
-  const kept: Record<string, object> = {}, { record, star } = catalogueJobs.jobs;
+export function offered(questions: readonly StarQuestion[]): Record<string, string> {
+  const kept: Record<string, string> = {}, { record, star } = catalogueJobs.jobs;
   for (const question of questions) {
     const { seed, how, address } = question, galaxy = catalogueAddress(address.split('>')[0]!), found = starAtAddress(question);
     if (!found.ok || !galaxy.ok) continue;
-    kept[offeredName(star.keep, jobKey(catalogueJobs, 'star', { question }))] = found;
+    kept[offeredName(star.keep, jobKey(catalogueJobs, 'star', { question }))] = textWithArrays(found);
     const ask = { seed, causes: catalogueCauses(how), how, address: galaxy.value, now: { eta: TODAY.eta } }, name = offeredName(record.keep, jobKey(catalogueJobs, 'record', ask));
-    kept[name] ??= catalogueWork.jobs.record.run(ask);
+    kept[name] ??= textWithArrays(catalogueWork.jobs.record.run(ask));
   }
   return kept;
 }

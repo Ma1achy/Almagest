@@ -51,3 +51,22 @@ fn nearerGround(prior: PictureHit, shape: vec4u, light: vec4u, scale: vec3f) -> 
   return next;
 }
 
+struct HitSlice { wm2PerNmgy: vec3f, rowStart: u32, ground: u32 }
+@group(0) @binding(0) var geometry: texture_2d<u32>;
+@group(0) @binding(1) var radiance: texture_2d<u32>;
+@group(0) @binding(2) var<storage, read_write> hits: array<PictureHit>;
+@group(0) @binding(3) var<uniform> slice: HitSlice;
+// #place hits
+
+@compute @workgroup_size(8, 8)
+fn joinThingHits(@builtin(global_invocation_id) index: vec3u) {
+  let id = index + vec3u(0u, slice.rowStart, 0u);
+  let size = textureDimensions(geometry);
+  if (any(id.xy >= size)) { return; }
+  let shape = textureLoad(geometry, id.xy, 0);
+  if (shape.w == 0u) { return; }
+  let pixel = id.y * size.x + id.x;
+  let light = textureLoad(radiance, id.xy, 0);
+  if (slice.ground != 0u) { putHit(pixel, nearerGround(hitAt(pixel), shape, light, slice.wm2PerNmgy)); }
+  else { putHit(pixel, nearerThing(hitAt(pixel), shape, light, slice.wm2PerNmgy)); }
+}

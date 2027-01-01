@@ -324,14 +324,21 @@ export class Jobs {
   }
 
   // source: OURS, the wish stands in the queue with its rank while the hands hear of its world, so that it is counted, can be dropped and can come from the shelf without that world
+  private readonly tellings = new Map<Promise<unknown>, Wish[]>();
   private tell(w: Wish): void {
     const world = w.telling || w.slice ? undefined : w.plan.world?.(w.data), told = world && this.tellWorld?.(world);
     if (!told) return;
     w.telling = true;
+    const others = this.tellings.get(told);
+    if (others) { others.push(w); return; }
+    const all = [w];
+    this.tellings.set(told, all);
     const ready = () => {
-      w.telling = undefined;
-      if (this.stopped || this.pending.get(w.key) !== w) return;
-      this.pend(w);
+      this.tellings.delete(told);
+      for (const one of all) {
+        one.telling = undefined;
+        if (!this.stopped && this.pending.get(one.key) === one) this.pend(one);
+      }
       this.next();
     };
     told.then(ready, (why: unknown) => { this.say('The hands could not be told of a world; each opens it by itself.', why); ready(); });
