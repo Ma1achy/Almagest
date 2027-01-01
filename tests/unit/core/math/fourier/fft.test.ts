@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { fft, fft3 } from '../../../../src/core/math/fft';
-import { Fft } from '../../../../src/core/math/mixed-radix';
-import { fft1 } from '../../../../src/names/picture/fft';
-import { fft1dStrided } from '../../../../src/engine/render/camera/telescope/optics/transform';
-import { fourier } from '../../../../src/makers/shared/sound/wave/fourier';
-import { Fft2 } from '../../../../src/makers/land/terrain/landforms/fft';
+import { fft, fft3 } from '../../../../../src/core/math/fourier/fft';
+import { Fft } from '../../../../../src/core/math/fourier/mixed-radix';
+import { fft1 } from '../../../../../src/names/picture/fft';
+import { fft1dStrided } from '../../../../../src/engine/render/camera/telescope/optics/transform';
+import { fourier } from '../../../../../src/makers/shared/sound/wave/fourier';
+import { Fft2 } from '../../../../../src/makers/land/terrain/landforms/fft';
 
 it('places the delayed impulse on exact quarter turns and respects each inverse convention', () => {
   for (const transform of [fft, fourier]) {

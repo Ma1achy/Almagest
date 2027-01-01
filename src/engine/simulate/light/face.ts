@@ -166,14 +166,14 @@ async function patchLight(take: Take, base: Face<LightOf>, asked: PlaceAsked, pa
   const { emitter, reflector } = patchLamp(patch.value);
   const lamps = { candidates: [emitter], reflectors: [reflector] };
   const matterEmission: NonNullable<LightOf['matterEmission']> = (where, recipe) => matterAt(take, world, universe, where, record, recipe);
-  const sources: LightOf['sources'] = (band, where = spot, extra) => parent.value.sources(band, where, {
+  const sources: LightOf['sources'] = (band, where = spot, extra, filter) => parent.value.sources(band, where, {
     ...extra, candidates: [emitter, ...extra?.candidates ?? []], reflectors: [reflector, ...extra?.reflectors ?? []],
-  });
+  }, filter);
   return succeeded({ ...recordLight(record, asked), sources, lamps, gather, glowAt, matterEmission, incident: parent.value.incident,
     daylight: parent.value.daylight, at: (where): Answer<LightOf> => {
       const column = parent.value.at(where);
       return column.ok ? succeeded({ ...column.value, lamps, gather, glowAt, matterEmission,
-        sources: (band, site, extra) => sources(band, site ?? where, extra) }) : column;
+        sources: (band, site, extra, filter) => sources(band, site ?? where, extra, filter) }) : column;
     } });
 }
 
@@ -209,9 +209,10 @@ export function datedLight(take: Take, universe: UniverseAsked): Face<LightOf> {
       const column = answer.value.at(spot);
       return column.ok ? succeeded({ ...column.value, gather, ...(glowAt && { glowAt }), ...(matterEmission && { matterEmission }) }) : column;
     } });
-    return succeeded({ ...answer.value, gather, sources: (band, spot, lamps) => {
-      if (!lamps?.candidates || !spot) return answer.value.sources(band, spot, lamps);
-      return lightAnswer(sourcesForPlace({ ...lamps, candidates: lamps.candidates, moment: asked.moment, band,
+    return succeeded({ ...answer.value, gather, sources: (band, spot, lamps, filter) => {
+      if (!lamps?.candidates || !spot) return answer.value.sources(band, spot, lamps, filter);
+      return lightAnswer(sourcesForPlace({ ...lamps, onlyAddresses: filter?.onlyAddresses, includeEchoes: filter?.includeEchoes,
+        candidates: lamps.candidates, moment: asked.moment, band,
         observerPositionM: scale(unit(spot.direction), spot.heightM ?? 0) }));
     } });
   } };

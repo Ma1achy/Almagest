@@ -77,13 +77,15 @@ it('shows Sirius, Betelgeuse and Rigel the way round they stand in our sky', () 
   const way = ([ra, dec]: readonly [number, number]) => { const a = ra * Math.PI / 180, d = dec * Math.PI / 180; return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)]; };
   const stars = catalogueStars(kpc).filter(s => apparent(s) < 1.5), from = (s: { x: number; y: number; z: number }) => [s.x - SUN_POSITION[0], s.y - SUN_POSITION[1], s.z - SUN_POSITION[2]];
   const sirius = stars.reduce((a, b) => apparent(b) < apparent(a) ? b : a);
-  const beside = (star: readonly [number, number]) => stars.reduce((a, b) => Math.abs(apart(from(b), from(sirius)) - apart(way(star), way(sky.sirius))) < Math.abs(apart(from(a), from(sirius)) - apart(way(star), way(sky.sirius))) ? b : a);
+  const beside = (star: readonly [number, number]) => {
+    const off = (one: (typeof stars)[number]) => Math.abs(apart(from(one), from(sirius)) - apart(way(star), way(sky.sirius)));
+    return stars.reduce((a, b) => off(b) < off(a) ? b : a);
+  };
   const betelgeuse = beside(sky.betelgeuse), rigel = beside(sky.rigel);
   expect(Math.acos(apart(from(betelgeuse), from(rigel)))).toBeCloseTo(Math.acos(apart(way(sky.betelgeuse), way(sky.rigel))), 3);
   const camera = { ...scenarioState(960, 640).camera, ...sunPose(212, -12), nearClip: 1e-9 } as CameraState;
   const turn = (a: readonly number[], b: readonly number[], c: readonly number[]) => Math.sign((b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!));
   const shown = [sirius, betelgeuse, rigel].map(s => projectPoint3DToScreen(camera, s.x, s.y, s.z)!);
-  // seen from inside with north up, east is to the left; the screen counts downward
   const chart = [sky.sirius, sky.betelgeuse, sky.rigel].map(([ra, dec]) => [-ra, -dec]);
   expect(turn(shown[0]!, shown[1]!, shown[2]!)).toBe(turn(chart[0]!, chart[1]!, chart[2]!));
 });

@@ -4,7 +4,7 @@ import type { Made } from '../../../makers/shared/records/things';
 import { CORNER } from '../../../makers/life/flora/pack';
 import { unfolded } from './ball';
 import { cross, type Vector3 } from '../solid/geometry/vec';
-import { compareViews, measure, projection, worst, type Surface } from './measure';
+import { appearance, compareViews, identical, measure, projection, worst, type Surface } from './measure';
 
 function unfold(word: number): Vector3 {
   return unfolded((word << 16 >> 16) / 32767, (word >> 16) / 32767);
@@ -40,11 +40,11 @@ export function compareShoots(near: Made, other: Made, herb = false) {
   const full = shoots(near, herb), cut = shoots(other, herb);
   if (full.length !== cut.length) broken('Keep a matching set of plant forms at each level');
   return worst(full.map((a, i) => {
-    const e = measure(a, cut[i]!);
     const scale = a.largest;
     if (!scale) return;
-    return { ...e, projectedM: e.projectedM * scale, appearanceM: e.appearanceM * scale,
-      forwardM: e.forwardM * scale, reverseM: e.reverseM * scale, lengthM: e.lengthM * scale, rmsM: e.rmsM * scale };
+    // source: MEASURED on a daisy (31 December 2026), the distance of each point to the nearest leaf took three quarters of the making and measuredM reads none of it for what stands in crowds
+    const seen = appearance(a, cut[i]!), projectedM = seen.projectedM * scale;
+    return { ...identical, ...seen, projectedM, appearanceM: seen.appearanceM * scale, lengthM: projectedM };
   }).filter(e => e !== undefined));
 }
 

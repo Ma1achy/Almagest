@@ -46,6 +46,6 @@ export {
 } from './tiles';
 
 export {
-  explainWeatherAt,
+  explainWeather,
   sampleWeatherTile,
 } from './tile-sample';

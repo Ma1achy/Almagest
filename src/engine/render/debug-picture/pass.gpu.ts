@@ -17,6 +17,7 @@ import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
 import { rayReading, type LightMode } from '../picture/mode';
 import type { GpuCameraChain, LightScreen } from '../picture/screen.gpu';
+import { LOOKS } from '../picture/within-pixel/looks';
 import type { tellLost } from '../picture/work-bounds';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
@@ -433,7 +434,10 @@ export class FlatHost implements Host<FlatFrame> {
     this.look?.encode(encoder, colour, scene, width, height, this.seen!.camera, this.seen!.frames, true);
     this.commands[0] = encoder.finish();
     device.queue.submit(this.commands);
-    if (this.screenMode && this.screen) this.screen.submitted();
+    if (this.screenMode && this.screen) {
+      this.screen.submitted();
+      if (this.screen.waiting && this.screen.stats.lightSettled && this.screen.stats.lightLooks > 0 && this.screen.stats.lightLooks < LOOKS) this.stir();
+    }
     this.picture.submitted();
     this.look?.submitted();
     stats.frame++;

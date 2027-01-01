@@ -275,7 +275,6 @@ fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
   if (here.x != there.x || next == page) { return PageBeside(NO_ROW, uv, 1.0); }
   return fromBeside(page, next, uv);
 }
-// the page beside this one that is as wide, or the narrowest of the wider ones; over the edge of the face the ground goes on as the page ends
 fn besideLevel(page: u32, uv: vec2f) -> PageBeside {
   let to = select(vec2i(0), vec2i(1), uv > vec2f(RELIEF_CELLS)) - select(vec2i(0), vec2i(1), uv < vec2f(0.0));
   if (all(to == vec2i(0))) { return PageBeside(page, uv, 1.0); }

@@ -55,6 +55,7 @@ export function plugFaults(list: readonly Plug[]): string[] {
     if (onlyWith && causes?.[onlyWith]?.usual) says.push(`${onlyWith} is not 0 at first`);
     for (const [key, { usual, least, most, step }] of [...Object.entries(laws ?? {}), ...Object.entries(causes ?? {})])
       if (!(least < most && step > 0 && usual >= least && usual <= most)) says.push(`the range of ${key} does not hold its usual value`);
+    for (const view of plug.views ?? []) if (view.id.startsWith(id + '/')) says.push(`its view ${view.id} begins with its own id, which is put before it anyway`);
     for (const giving of Object.values(givings(plug)))
       for (const face of giving.from ?? []) if (!reads.includes(face)) says.push(`it gives from ${String(face)} and does not say that it reads it`);
     return says.map(say => `${id}: ${say}`);

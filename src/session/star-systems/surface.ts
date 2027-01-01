@@ -71,7 +71,13 @@ export function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; ai
 
 const hasSolidLand = (b: Body) => b.make === 'rock' || b.make === 'ice' || b.make === 'cloud' || b.make === 'sea' || b.make === 'soot' || isSmallBody(b);
 
-export function surfaceOf(s: StarSystem, b: Body, inside?: InsideProfile): Pick<Sphere, 'land' | 'planet' | 'air' | 'radiusM'> {
+export function hasGround(system: StarSystem, body: Body): boolean {
+  if (body.kind === 'star' || body.make === 'giant' || body.make === 'neptune') return false;
+  const { land, planet } = surfaceToday(system, body);
+  return !!land && !planet?.giant;
+}
+
+export function surfaceToday(s: StarSystem, b: Body, inside?: InsideProfile): Pick<Sphere, 'land' | 'planet' | 'air' | 'radiusM'> {
   const life = lives(s, b);
   if (life) return { radiusM: b.radius, planet: life.planet, ...life.land ? { land: terrainOf(s, b, life.land, inside) } : {}, ...life.air ? { air: life.air } : {} };
   const air = airOf(s, b);

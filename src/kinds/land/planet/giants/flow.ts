@@ -1,4 +1,4 @@
-import { fft1 } from '../../../../core/math/fft';
+import { fft1 } from '../../../../core/math/fourier/fft';
 // source: cloud/planet-giants flow.py; m, s, deg
 import { Dice } from '../../../../core/random/dice';
 import { interp } from '../../../../core/math/table';

@@ -1,4 +1,4 @@
-import { fft1 } from '../../core/math/fft';
+import { fft1 } from '../../core/math/fourier/fft';
 export { fft1 };
 
 export function fft2(re: Float32Array, im: Float32Array, n: number, sign: 1 | -1, rows = n, band = n) {

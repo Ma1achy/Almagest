@@ -1,9 +1,10 @@
 import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
-import { fromTable } from '../../catalogue/milky-way';
+import { fromTable, MILKY_WAY } from '../../catalogue/milky-way';
 import localPlane from '../../physics/data/gas/local-plane.json';
 import { params as gasPriors } from '../../physics/data/params';
+import { unevenParams, unevenWarp } from '../../physics/gas/flow/uneven';
 import type { ProceduralGalaxyParams } from '../../types';
 import { type GalaxyStructureContext } from '../disc-pattern';
 
@@ -58,6 +59,21 @@ export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: 
 export type DiscWarp = Pick<GalaxyStructureContext, 'warpStart' | 'warpLimit' | 'warpSide' | 'warpWind' | 'warpAngleRad'> & {
   params: Pick<ProceduralGalaxyParams, 'warpStrength'>;
 };
+
+export function discWarp(
+  given: ProceduralGalaxyParams,
+  profiles: { readonly ring?: unknown; readonly r25: number } | null | undefined,
+  kpcPerUnit: number,
+): DiscWarp & { params: ProceduralGalaxyParams } {
+  const params = unevenParams(given), measured = MILKY_WAY.warp;
+  return {
+    ...(profiles && { warpStart: (profiles.ring ? measured.startKpc : profiles.r25) / kpcPerUnit }),
+    ...(profiles?.ring ? { warpLimit: measured.limit } : {}),
+    ...unevenWarp(params, (params.winding ?? 1) < 0 ? -1 : 1),
+    warpAngleRad: ((params.warpAngleDeg ?? 25) * Math.PI) / 180,
+    params,
+  };
+}
 
 export function evalDiscWarpZ(ctx: DiscWarp, r: number, phi: number): number {
   const wStr = ctx.params.warpStrength ?? 0;

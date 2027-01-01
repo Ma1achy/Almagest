@@ -8,6 +8,7 @@ import { workerPending } from './pending.mjs';
 import { pieceTimer } from './pieces.mjs';
 import { Worker as Thread } from 'node:worker_threads';
 import { bundle, bundled, workerBundle } from './bundle.mjs';
+import { laneClock } from './clock.mjs';
 import { pageHost } from '../remote.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 
@@ -37,6 +38,9 @@ export function twinCores({ hands }) {
   return Number(hands) + (Number(hands) <= 3 ? 1 : 2);
 }
 
+// source: a screen of 60 Hz
+const FRAME_MS = 1000 / 60;
+
 export async function bareTwin(flags, define, graphics = keepingDevice(), showTitle = false, task = (name, run) => run()) {
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
   const page = fakePage(graphics.context, width, height);
@@ -45,7 +49,10 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   let closed = false;
   const threadCode = new Map();
   let flying = 0;
-  const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
+  const clock = flags.clocked ? laneClock() : undefined;
+  const later = (f, lane = 'page', over, what) => {
+    if (clock) { clock.add(lane, f, { over, what }); return; }
+    flying++; setImmediate(() => { flying--; f(); }); };
   const aside = f => setTimeout(f, 20);
   const before = new Map();
   function set(name, value) {
@@ -55,7 +62,9 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   let nextFrame = 0;
   const schedule = call => {
     const key = ++nextFrame;
-    if (!closed) due.set(key, call);
+    if (closed) return key;
+    if (clock) due.set(key, clock.add('page', () => { due.delete(key); task('frame', () => call(clock.now())); }, { what: 'frame', afterMs: FRAME_MS - clock.now() % FRAME_MS }));
+    else due.set(key, call);
     return key;
   };
   class TwinPort {
@@ -66,7 +75,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       if (this.closed || !this.peer || this.peer.closed) return;
       const copy = structuredClone(data);
       const target = this.peer;
-      later(() => { if (!closed && !target.closed) target.onmessage?.({ data: copy }); });
+      later(() => { if (!closed && !target.closed) target.onmessage?.({ data: copy }); }, clock?.lane);
     }
     close() { this.closed = true; }
   }
@@ -76,18 +85,20 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       const found = workers.find(([end]) => String(url).endsWith(end));
       if (!found) throw Error('This worker is not in the twin: ' + String(url).split('/').at(-1));
       const id = scopes.length, waiting = [], webTiles = new Set();
-      const name = found[1].split('/').at(-1);
+      const name = found[1].split('/').at(-1), lane = `${name} #${id + 1}`, home = clock?.lane ?? 'page';
+      const working = new Set();
       this.pending = workerPending(name, id + 1);
       const scope = scopes[id] = {
         onmessage: null,
         postMessage: (data, options) => {
           pieces?.ended(data);
+          if (data?.fetching === undefined) working.delete(data?.id);
           const copy = structuredClone(data, options?.transfer ? { transfer: options.transfer } : undefined);
-          (webTiles.delete(copy?.id) ? aside : later)(() => {
+          (webTiles.delete(copy?.id) && !clock ? aside : later)(() => {
             if (!live.has(this)) return;
             this.pending.received(copy);
             task('answer of ' + name, () => this.onmessage?.({ data: copy }));
-          });
+          }, home, undefined, 'answer of ' + name);
         },
       };
       live.add(this);
@@ -97,13 +108,37 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
         const message = [`${name} #${id + 1}: ${e.message}`, ...description].join(', ');
         faults.push(message);
         live.delete(this);
+        working.clear();
         this.onerror?.({ message, preventDefault() {} });
       };
       const pieces = name === 'crew.worker.ts' ? pieceTimer(flags.pieces) : undefined;
-      this.send = data => (data?.source === 'web tiles' && webTiles.add(data.id) ? aside : later)(() => { if (!live.has(this)) return; pieces?.begun(data); try { scope.onmessage?.({ data }); } catch (e) { failed(e); } });
+      const names = new Map(), nameOf = data => {
+        if (data?.job) names.set(data.id, data.source + ' ' + data.job);
+        return names.get(data?.id) ?? data?.topic ?? Object.keys(data ?? {})[0];
+      };
+      const asked = name === 'crew.worker.ts' ? data => data?.job || data?.step === 'resume' : () => false;
+      this.send = data => (data?.source === 'web tiles' && !clock && webTiles.add(data.id) ? aside : later)(() => {
+        if (!live.has(this)) return;
+        if (asked(data)) working.add(data.id);
+        pieces?.begun(data);
+        try { scope.onmessage?.({ data }); } catch (e) { failed(e); }
+      }, lane, () => !working.has(data?.id), nameOf(data));
       // What a worker throws after a wait ends that worker, not this server.
-      scope.setTimeout = (f, ms, ...a) => setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
+      scope.setTimeout = (f, ms, ...a) => clock ? clock.add(lane, () => { try { f(...a); } catch (e) { failed(e); } }, { afterMs: ms ?? 0 }) : setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
       this.waiting = waiting;
+      if (clock) {
+        let loaded = false;
+        this.waiting = null;
+        clock.add(lane, () => {
+          if (!live.has(this)) { loaded = true; return; }
+          clock.outside(async () => {
+            if (!threadCode.has(name)) threadCode.set(name, bundled(`import './${found[1]}';`, define, '\nconst document = undefined, window = undefined;'));
+            const head = Buffer.from(`const self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew() + '\n');
+            await import('data:text/javascript;base64,' + Buffer.concat([head, await threadCode.get(name)]).toString('base64'));
+          }).then(() => { this.pending.started(); }, failed).finally(() => { loaded = true; });
+        }, { over: () => loaded });
+        return;
+      }
       flying++;
       if (flags.hands && ['crew.worker.ts', 'star.worker.ts'].includes(name)) {
         if (!threadCode.has(name)) threadCode.set(name, bundled(`import './${found[1]}';`, define));
@@ -175,11 +210,12 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   const window = new EventTarget();
   window.setTimeout = (call, ms, ...args) => {
     if (closed) return;
+    if (clock) return clock.add('page', () => { task('timer', () => call(...args)); }, { afterMs: ms ?? 0 });
     const timer = setTimeout(() => { timers.delete(timer); task('timer', () => call(...args)); }, ms);
     timers.add(timer);
     return timer.unref();
   };
-  window.clearTimeout = timer => { timers.delete(timer); clearTimeout(timer); };
+  window.clearTimeout = timer => { if (clock) { clock.drop(timer); return; } timers.delete(timer); clearTimeout(timer); };
   set('localStorage', keptHere());
   set('addEventListener', window.addEventListener.bind(window)); set('removeEventListener', window.removeEventListener.bind(window));
   set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
@@ -192,7 +228,9 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   set('getComputedStyle', node => node.style);
   set('HTMLInputElement', page.HTMLInputElement);
   set('ImageData', class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
-  set('fetch', fetchWithFiles(globalThis.fetch));
+  const readFiles = fetchWithFiles(globalThis.fetch);
+  set('fetch', clock ? (...asked) => clock.outside(() => readFiles(...asked)) : readFiles);
+  if (clock) set('performance', { now: clock.now, timeOrigin: performance.timeOrigin, mark() {}, measure() {}, getEntriesByType: () => [], getEntriesByName: () => [] });
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
   window.MessageChannel = class {
     constructor() {
@@ -203,7 +241,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
     }
   };
   window.requestAnimationFrame = schedule;
-  window.cancelAnimationFrame = key => { due.delete(key); };
+  window.cancelAnimationFrame = key => { if (clock && due.has(key)) clock.drop(due.get(key)); due.delete(key); };
   for (const name of ['MessageChannel', 'requestAnimationFrame', 'cancelAnimationFrame']) set(name, window[name]);
   set('Option', function Option(text, value) { return Object.assign(page.element('option'), { textContent: text, value }); });
   set('GPUBufferUsage', { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, UNIFORM: 64, STORAGE: 128, QUERY_RESOLVE: 512 });
@@ -211,7 +249,13 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   set('GPUShaderStage', { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }); set('GPUMapMode', { READ: 1, WRITE: 2 });
   set('__bareDraws', graphics.draws);
   for (const name of ['almagestPlace', 'almagestVisit', 'almagestWords']) before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+  let stepping;
   async function turn() {
+    if (clock) {
+      stepping ??= (closed ? Promise.resolve(true) : clock.step()).finally(() => { stepping = undefined; });
+      if (!await stepping) await new Promise(r => setTimeout(r, 5));
+      return;
+    }
     await new Promise(r => setImmediate(r));
     if (closed) return;
     const now = [...due.keys()];
@@ -255,6 +299,6 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
     // A step of the mouse wheel on the picture, as the page hears it.
     const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
       clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
-    return { ...host, faults, turn, wheel, directory: resolve('.') };
+    return { ...host, faults, turn, wheel, ...clock && { nowMs: clock.now, work: clock.done }, directory: resolve('.') };
   } catch (error) { close(); throw error; }
 }

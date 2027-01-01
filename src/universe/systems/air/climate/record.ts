@@ -1,6 +1,6 @@
-import { spinWay } from '../../../core/physics/orbits/period';
-import { gasConstantJMolK } from '../../../core/physics/constants';
-import { nitrogen, type Gases } from '../../../universe/systems/air/sea';
+import { spinWay } from '../../../../core/physics/orbits/period';
+import { gasConstantJMolK } from '../../../../core/physics/constants';
+import { nitrogen, type Gases } from '../sea';
 import {
   EARTH_YEAR_S,
   STEFAN_WM2K4,

@@ -57,6 +57,7 @@ export interface Level<R> extends LevelMesh {
   bytes(r: R): number;
   more?: readonly LevelMesh[];
   whole?: true;
+  stands?: true;
 }
 
 export interface GpuPart { wgsl: string; sky?: true; panes?: true; gloss?: true; veil?: string }
@@ -73,7 +74,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   imagined?: true;
 
   place?: {
-    layers: readonly { cellM: number; reachM: number; fromM?: number; goneM?: number; applies?(land?: Land): boolean; carried?: true }[];
+    layers: readonly { cellM: number; reachM: number; fromM?: number; goneM?: number; applies?(land?: Land): boolean; carried?: true; early?(body: NonNullable<PlaceContext['body']>, cell: Cell): boolean }[];
     items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>>;
     steps?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P> | Share<Item<R, P>> | undefined>;
     counts?(item: Item<R, P>): number;

@@ -1,5 +1,4 @@
-import { MILKY_WAY } from '../../catalogue/milky-way';
-import { unevenArms, unevenParams, unevenWarp } from '../../physics/gas/flow/uneven';
+import { unevenArms, unevenParams } from '../../physics/gas/flow/uneven';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../../physics/galaxy-model';
 import { GalaxyPotential } from '../../physics/potential';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
@@ -20,7 +19,7 @@ import {
   spiralArmAngleAtR,
 } from '../disc-pattern';
 import { boxMullerF32 } from './rotation';
-import { corrugation } from './warp';
+import { corrugation, discWarp } from './warp';
 import { spurCurve } from './spurs';
 
 export function discPotential(params: ProceduralGalaxyParams) {
@@ -175,19 +174,15 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     useDustColumn: USE_D1_DUST || !!model.profiles || USE_GALAXY_POTENTIAL,
     gas: null,
     equilibriumGas: !!model.profiles,
-    ...(model.profiles?.ring ? { warpStart: MILKY_WAY.warp.startKpc / scale, warpLimit: MILKY_WAY.warp.limit }
-      : model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
-    ...unevenWarp(params, winding),
+    ...discWarp(params, model.profiles, scale),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
     rings,
-    params,
     armsEff,
     winding,
     hand,
     tanPitch,
     barAngleRad: (params.barAngleDeg * Math.PI) / 180,
-    warpAngleRad: ((params.warpAngleDeg ?? 25) * Math.PI) / 180,
     ramAngleRad: ((params.ramAngleDeg ?? 135) * Math.PI) / 180,
     wBar,
     wEllip,

@@ -1,8 +1,7 @@
-import { run } from './probe';
-import { matterCode } from '../../../../../src/engine/render/matter/compose';
+import { probeCode, run } from './probe';
 import { FAMILIES } from '../../../../../src/engine/simulate/matter/families/index';
 import { KINDS } from '../../../../../src/engine/simulate/matter/kinds';
-import { runNative } from '../../../helpers/native';
+import { runReference } from '../../../helpers/native';
 import { EYE } from '../../../../../src/engine/render/matter/sheet.dev';
 import { MatterTable } from '../../../../../src/engine/render/matter/table';
 import { NONE, materialRow, type Cause, type Matter, type MaterialRow, type Vector3 } from '../../../../../src/core/physics/matter/types';
@@ -45,20 +44,6 @@ export function points(n: number, seed: number) {
 }
 export const LOOKS = 22;
 export const SHADER = `let g = given[3u * i]; let h = given[3u * i + 1u]; let q = given[3u * i + 2u]; let m = mat_at(u32(g.w), g.xyz, h.xyz, h.w, Cause(q.x, q.y, q.z, q.w)); ${LOOK} out[o + 20u] = m.lamp.x; out[o + 21u] = m.lamp.y;`;
-function native(words: Uint32Array, given: Float32Array) {
-  const code = matterCode() + `
-@group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;
-@group(0) @binding(1) var<storage, read> given: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  let o = i * ${LOOKS}u;
-  ${SHADER}
-}`;
-  const count = given.length / 12;
-  return runNative(code, [words, given, new Float32Array(count * LOOKS)], count);
-}
-
 export type Sample = [MaterialRow, Vector3, Vector3, number, Cause];
 
 export function samples(points: Sample[]): Matter[] {
@@ -67,7 +52,7 @@ export function samples(points: Sample[]): Matter[] {
   points.forEach(([r, p, n, fp, c], i) => {
     given.set([...p, table.add(r), ...n, fp, c.edge, c.own, c.up, c.age], 12 * i);
   });
-  const data = native(table.words(EYE), given);
+  const data = run(table.words(EYE), given, points.length, LOOKS, SHADER);
   return points.map((_, i) => {
     const value = (k: number) => data[LOOKS * i + k]!;
     const index = (k: number) => value(k) === -1 ? NONE : value(k);
@@ -84,7 +69,7 @@ export function twins(part: number) {
   const { table, given } = points(1024, part);
   const words = table.words(EYE);
   const out = run(words, given, 1024, LOOKS, SHADER);
-  const reference = native(words, given);
+  const reference = runReference(probeCode(LOOKS, SHADER), [words, Float64Array.from(given), new Float64Array(1024 * LOOKS)], 1024);
   return Array.from({ length: 1024 }, (_, i) => {
     const row = table.materials[given[i * 12 + 3]!]!;
     let far = 0;

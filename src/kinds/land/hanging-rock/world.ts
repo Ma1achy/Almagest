@@ -5,6 +5,7 @@ import { recordedSite, siteMaker, type SiteFault, type Painting, type SiteMaker 
 import { EAST, NORTH, PLACE } from '../../../makers/land/terrain/landforms/scene';
 import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
+import { atOnce } from '../../../makers/cosmos/galaxy/slices';
 import type { Made } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
@@ -30,6 +31,10 @@ export interface Column {
 }
 export const SIDE = 16, WORDS = 5;
 const FINE = [8, 20, 48, 128] as const, BLOCK = 4;
+// source: columns of column-coast in Node, 2 m wide and 10 high, processor time
+const MS = [160, 660, 4600, 30000] as const;
+// source: OURS, a hand that cuts a rock is free for something nearer after so long, and for the corners of one step
+const SLICE_MS = 40, CORNERS = 64;
 const LAYERS = [{ cellM: 160, reachM: 700 }, { cellM: 12, reachM: 45 }, { cellM: 1000, reachM: 9500 }] as const, layerOf = (r: HangingRock) => { const side = r.side ?? SIDE; return side < 8 ? 1 : side > 32 ? 2 : 0; };
 const loose = (side: number) => Math.min(0.5, side / 8);
 type RockFault = SiteFault | { kind: 'overhang'; id: string };
@@ -71,11 +76,12 @@ function column(m: RockMaker, site: string, i: number, j: number): Column | null
 }
 const middle = (c: Column): Vector3 => [(c.i + 0.5) * c.side, (c.j + 0.5) * c.side, (c.low + c.high) / 2];
 
-export function mesh(c: Column, n: number): Made {
+export const mesh = (c: Column, n: number): Made => atOnce(meshSteps(c, n));
+export function* meshSteps(c: Column, n: number): Generator<void, Made> {
   const m = recordedSite(c.site, PAINT_UM), r = m.hangs!, d = c.side / n, mid = middle(c), X0 = c.i * c.side, Y0 = c.j * c.side, z0 = Math.floor(c.low / d) - 1, nz = Math.ceil(c.high / d) + 2 - z0, W = n + 3, at = (x: number, y: number, z: number) => ((z * W + y + 1) * W) + x + 1;
   const value = new Float32Array(W * W * nz).fill(NaN), read = (x: number, y: number, z: number): number => { const o = at(x, y, z); let v = value[o]!; if (v !== v) v = value[o] = r.gap(X0 + x * d, Y0 + y * d, (z0 + z) * d, d); return v; };
   const id = new Int32Array(W * W * nz).fill(-1), pos: number[] = [], reach = (BLOCK * d * 0.87 + loose(c.side)) * r.scale;
-  for (let bz = 0; bz < nz - 1; bz += BLOCK) for (let by = -1; by <= n; by += BLOCK) for (let bx = -1; bx <= n; bx += BLOCK) {
+  for (let bz = 0; bz < nz - 1; bz += BLOCK) for (let by = -1; by <= n; by += BLOCK, yield) for (let bx = -1; bx <= n; bx += BLOCK) {
     if (Math.abs(r.gap(X0 + (bx + BLOCK / 2) * d, Y0 + (by + BLOCK / 2) * d, (z0 + bz + BLOCK / 2) * d, d)) > reach) continue;
     for (let z = bz; z < Math.min(bz + BLOCK, nz - 1); z++) for (let y = by; y < Math.min(by + BLOCK, n + 1); y++) for (let x = bx; x < Math.min(bx + BLOCK, n + 1); x++) {
       const v = [read(x, y, z), read(x + 1, y, z), read(x, y + 1, z), read(x + 1, y + 1, z), read(x, y, z + 1), read(x + 1, y, z + 1), read(x, y + 1, z + 1), read(x + 1, y + 1, z + 1)];
@@ -88,13 +94,14 @@ export function mesh(c: Column, n: number): Made {
   const count = pos.length / 3, words = new Uint32Array(Math.max(count, 1) * WORDS), f = new Float32Array(words.buffer), one: Painting = { sent: new Float64Array(3), rough: 0, soil: false }, e = 0.4 * d, byte = (x: number) => Math.round(255 * Math.sqrt(Math.min(Math.max(x, 0), 1)));
   const wide = c.side / 20, sky = around((x, y, z) => r.gap(x, y, z, wide) / r.scale, wide, 2.5 * c.side);
   for (let k = 0; k < count; k++) {
+    if (k % CORNERS === 0) yield;
     const x = pos[3 * k]!, y = pos[3 * k + 1]!, z = pos[3 * k + 2]!, g = r.gap(x, y, z, 0.5 * d), N: Vector3 = [r.gap(x + e, y, z, 0.5 * d) - g, r.gap(x, y + e, z, 0.5 * d) - g, r.gap(x, y, z + e, 0.5 * d) - g], l = Math.hypot(...N) || 1, up = Math.max(0.02, N[2] / l);
     f.set([x - mid[0], y - mid[1], z - mid[2]], k * WORDS); one.facing = undefined;
     m.paint(x, y, z, Math.sqrt(Math.max(0, 1 - up * up)) / up, d, one, [N[0] / l, N[1] / l, N[2] / l]); words[k * WORDS + 3] = packNormalShare(one.facing ?? [N[0] / l, N[1] / l, N[2] / l], one.matte ?? 1);
     words[k * WORDS + 4] = byte(one.sent[0]!) | byte(one.sent[1]!) << 8 | byte(one.sent[2]!) << 16 | Math.round(255 * sky([x, y, z], [N[0] / l, N[1] / l, N[2] / l])) << 24;
   }
   const index: number[] = [], quad = (a: number, b: number, c_: number, e_: number, turn: boolean) => { if (a < 0 || b < 0 || c_ < 0 || e_ < 0) return; if (turn) index.push(a, b, c_, b, e_, c_); else index.push(a, c_, b, b, c_, e_); };
-  for (let z = 1; z < nz - 1; z++) for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
+  for (let z = 1; z < nz - 1; z++, yield) for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
     const o = at(x, y, z), v = value[o]!; if (v !== v) continue; const i = (a: number, b: number, c_: number) => id[at(x + a, y + b, z + c_)]!;
     const X = value[o + 1]!, Y = value[o + W]!, Z = value[o + W * W]!;
     if (X === X && v < 0 !== X < 0) quad(i(0, -1, -1), i(0, 0, -1), i(0, -1, 0), i(0, 0, 0), v < 0);
@@ -140,5 +147,6 @@ export const hangingRock = worldKind({
   row: { fixed: { low: 'vec3f', high: 'vec3f', sent: 'vec3f' } },
   fixed: (c: Column) => ({ low: c.from, high: c.to, sent: c.sent }),
   solid: { estimateMs: 300, keep: 'hanging-2', faces: (c: Column) => facesOf(mesh(c, FINE[2]), WORDS) },
-  jobs: Object.fromEntries(FINE.map((n, i) => [`cut${i}`, { estimateMs: [10, 60, 300, 2000][i]!, ...i && { keep: 'hanging-2' }, run: (c: Column) => mesh(c, n) }])),
+  jobs: Object.fromEntries(FINE.map((n, i) => [`cut${i}`, { estimateMs: MS[i]!, keep: 'hanging-2', run: (c: Column) => mesh(c, n),
+    steps: (c: Column) => meshSteps(c, n), sliceMs: () => SLICE_MS }])),
 });

@@ -127,7 +127,7 @@ async function main() {
       await serve(engine, Number(flags.idle ?? 120));
       return;
     }
-    const progress = ['find', 'doctor'].includes(name) ? page => process.stderr.write(encode({ [name]: page }) + '\n') : undefined;
+    const progress = ['find', 'doctor', 'proof'].includes(name) ? page => process.stderr.write(encode({ [name]: page }) + '\n') : undefined;
     const result = await answerFor(ask,argv,engine,undefined,undefined,progress);
     await engine.close();
     return result;

@@ -17,9 +17,9 @@ import { placeKey, placeParts } from '../../universe/address/place-key';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
 import { luminosity, stars, type Body, type StarSystem } from '../../universe/systems/record';
 import { bodyAsked } from '../deep-field/body';
+import { planetOf } from '../deep-field/dated-surface';
 import { sceneOrbits } from '../star-systems/placement';
 import { sunParts } from '../star-systems/sun';
-import { surfaceOf } from '../star-systems/surface';
 import { strangeRecordOf } from '../star-systems/terrain';
 import { discMaps, ringMaps } from './annulus';
 
@@ -66,7 +66,7 @@ export async function bodyMaps(take: Take, asked: PlaceAsked, depthBar = DEFAULT
     return succeeded({ body, name: body.name, maps: grouped(maps), missing });
   }
 
-  const surface = surfaceOf(system, body);
+  const giant = body.make === 'giant' || body.make === 'neptune' ? planetOf(system, body, asked.moment) : undefined;
   const suns = lightAt(system, body, asked.moment);
   let rings: readonly WorldMap[] = [];
   if (body.ring) {
@@ -80,8 +80,8 @@ export async function bodyMaps(take: Take, asked: PlaceAsked, depthBar = DEFAULT
       else missing.push({ kind: 'part-not-in-yet', what: 'the dated ring record' });
     }
   }
-  if (surface.planet?.giant) {
-    const planet = surface.planet;
+  if (giant) {
+    const planet = giant;
     const profile = giantRecordOf(planet);
     const sample = (d: Vector3) => gasAt(planet, d, depthBar);
     const bands = (d: Vector3) => sample(d).windEastMS;
@@ -97,8 +97,8 @@ export async function bodyMaps(take: Take, asked: PlaceAsked, depthBar = DEFAULT
   const crustFace = await take('crust');
   const crust = crustFace.ok ? await crustFace.value.of(asked) : crustFace;
   if (!crust.ok) missing.push(crust.error);
-  const land = (crust.ok ? crust.value.surface?.land : undefined) ?? surface.land;
-  const known: Known = { radiusM: body.radius, land, planet: land?.planet ?? surface.planet, suns, crust: crust.ok ? crust.value.grid : undefined };
+  const land = crust.ok ? crust.value.surface?.land : undefined;
+  const known: Known = { radiusM: body.radius, land, planet: land?.planet, suns, crust: crust.ok ? crust.value.grid : undefined };
   if (land?.planet?.tectonics) {
     const ready = await geologySoon();
     if (!ready.ok) return failed({ kind: 'not-loaded', face: 'geology', why: ready.error.message });

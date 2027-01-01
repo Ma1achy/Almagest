@@ -4,8 +4,8 @@ import { globeSteps } from '../../../../../makers/land/planet-sites/living/globe
 import { globeOf } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { weatherMap } from './weather';
 
-function* climate({ planet, radiusM }: LifeAsk) {
-  const globe = yield* globeSteps(planet, radiusM);
+function* climate({ planet, radiusM, told }: LifeAsk) {
+  const globe = yield* globeSteps(planet, radiusM, told);
   yield;
   return { globe, weather: weatherMap(planet, globe) };
 }

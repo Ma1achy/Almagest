@@ -57,3 +57,29 @@ fn flora_crown(number: u32, count: u32, own: f32) -> CrownSpray {
   let along = normalize(cross(tip, 2.0 * lot.zxy - 1.0 + vec3f(0.01, 0.02, 0.03)));
   return CrownSpray(far * way, along, tip, clamp(0.2 + 0.7 * far * far + 0.15 * way.z, 0.0, 1.0), lot.z, floor(3.0 * lot.y));
 }
+
+// source: OURS, a leaf of the area one as two halves folded on its rib, widest at two fifths of its length
+fn flora_leaf(corner: u32, slender: f32) -> vec3f {
+  let long = sqrt(2.0 * slender);
+  let side = select(-1.0, 1.0, corner >= 3u);
+  let at = array<vec3f, 3>(vec3f(0.0), vec3f(0.12, 0.5 * side / slender, 0.4), vec3f(0.0, 0.0, 1.0))[corner % 3u];
+  return long * at;
+}
+// source: OURS, the leaves of a crown gather in the boughs that its coarsest form shows whole, each a flat round spray, thickest in its middle
+const CROWN_BOUGHS = 96u;
+fn flora_clump(number: u32, count: u32, own: f32) -> CrownSpray {
+  if (count <= CROWN_BOUGHS) { return flora_crown(number, count, own); }
+  var one = flora_crown(number % CROWN_BOUGHS, CROWN_BOUGHS, own);
+  let k = f32(number / CROWN_BOUGHS);
+  let lot = fract(vec4f(0.8566749, 0.7338919, 0.6287067, 0.5385973) * f32(number % 4093u + 1u) + own * vec4f(3.17, 5.71, 7.31, 1.93));
+  let turn = 2.39996323 * k + 6.2831853 * lot.w;
+  let wide = 0.42 * sqrt((k + lot.x) / ceil(f32(count) / f32(CROWN_BOUGHS)));
+  let side = cross(one.along, one.up);
+  let away = cos(turn) * one.along + sin(turn) * side;
+  one.at += wide * away + (0.24 * (lot.y - 0.5) - 0.5 * wide * wide) * one.up;
+  one.up = normalize(one.up + 1.3 * (2.0 * lot.xyz - 1.0));
+  one.along = normalize(cross(cross(one.up, away + 0.8 * (2.0 * lot.zwx - 1.0)), one.up) + vec3f(0.001, 0.002, 0.003));
+  one.deep = clamp(one.deep + 0.3 * (dot(one.at, one.at) - 0.7), 0.0, 1.0);
+  one.tone = fract(one.tone + 0.35 * lot.y);
+  return one;
+}

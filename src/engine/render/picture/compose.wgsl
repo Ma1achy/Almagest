@@ -460,6 +460,7 @@ fn pic_bayer_rank(dx: u32, dy: u32, stride: u32, phase: u32) -> u32 {
 
 // source: Shannon (1949), rays that stand n pixels apart carry nothing finer than 2n: each takes the mean of the light over half of n
 var<private> pic_ray_px: f32 = 1.0;
+var<private> pic_turn: u32;
 
 @compute @workgroup_size(8, 8, 1)
 fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
@@ -534,6 +535,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   let solidAngleSr = pic_pixel_sr(w, h, focalPx, f32(px), f32(py));
   var turn = 0u;
   if (compose_cfg.round > 0u) { turn = 1u + pic_round(radiance_buf[py * compose_cfg.width + px].samples); }
+  pic_turn = turn;
   let raySeed = pic_ray_seed(px, py, turn);
   pic_aside = pic_step_aside(turn, raySeed);
   let itemStart = tile_data[hdr + 1u];

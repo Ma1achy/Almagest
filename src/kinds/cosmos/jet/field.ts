@@ -8,7 +8,8 @@ import { sampleFlowTube } from '../../../makers/cosmos/jets/tube';
 import type { Answer, FaceName, PlaceAsked, Take } from '../../../universe/address/faces';
 import { placeParts } from '../../../universe/address/place-key';
 import { NONE } from '../../../universe/common';
-import { createJetHistoryCache, resolveJet } from './resolve';
+import { pasts } from '../../../makers/cosmos/holes/past';
+import { resolveJet } from './resolve';
 
 const RADIO_BANDS = BAND_WAVELENGTHS_UM.radioGHz;
 
@@ -21,7 +22,7 @@ type JetFieldSampler = (site: JetFieldSite) => number | undefined;
 async function resolveGalaxyHeart(asked: PlaceAsked, take: Take): Promise<Answer<JetSystemRecord>> {
   const parts = placeParts(asked.address);
   if (!parts.ok) return failed({ kind: 'nothing-there' as const, address: asked.address, what: 'a galaxy' });
-  return resolveJet(take, { seed: 1, how: NONE }, { ...asked, address: parts.value.galaxy }, createJetHistoryCache());
+  return resolveJet(take, { seed: 1, how: NONE }, { ...asked, address: parts.value.galaxy }, pasts());
 }
 
 export const jetRadioFluxField = {

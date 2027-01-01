@@ -12,6 +12,7 @@ import { heard } from '../../../../core/workers/spawn';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { GasLevels, Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
+import { catalogueAddress } from '../../../../universe/catalogue/address';
 import { touches } from '../../../../universe/address/place-key';
 import { written } from '../../../../universe/time/clock';
 import { existingWork, hasWorkers, work } from '../../../run/jobs/index';
@@ -82,13 +83,14 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
   }
 
   async function readLight(entry: Pending, queue?: MatterQueue) {
-    const result = await attemptAsync(async () => {
-      if (queue) await makeSpectrum(entry, queue);
+    const dated = async () => {
       const face = await host.take('light');
       if (!face.ok) return face;
       watch(entry, face.value);
       return face.value.of({ address: entry.address, moment: entry.moment });
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
+    };
+    const result = await attemptAsync(async () => (await Promise.all([dated(), queue && makeSpectrum(entry, queue)]))[0],
+      (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
     entry.light = result.ok ? result.value : result;
   }
 
@@ -186,6 +188,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const level: WorldLevel<StarHome | Fronts | EmittingHome, StarHome> = {
         *here(home, eye) {
           const { address } = home;
+          if (!catalogueAddress(address).ok) return;
           const radiusPx = home.radiusM * eye.focalPx / Math.max(home.distanceM, home.radiusM);
           const entry = prepare({ address, moment: eye.time }, lit, face, radiusPx);
           entry.used = true;

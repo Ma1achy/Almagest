@@ -64,7 +64,10 @@ interface Group {
   lf: ReturnType<typeof clusterLuminosityFunction>
 }
 
-export interface NearInput { rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; hand?: 1 | -1; kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput;   short?: number }
+export interface NearInput {
+  rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; hand?: 1 | -1;
+  kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput; short?: number;
+}
 
 export interface NearView { eye: number[]; ahead: number[]; half: number; limit: number }
 export const wholeSky = (eye: readonly number[], limit = LIMIT): NearView => ({ eye: [...eye], ahead: [1, 0, 0], half: Math.PI, limit });

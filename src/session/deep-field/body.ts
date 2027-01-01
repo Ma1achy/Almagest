@@ -4,7 +4,7 @@ import { placeKey, placeParts } from '../../universe/address/place-key';
 import { bodyOf, type Body, type StarSystem } from '../../universe/systems/record';
 import { systemWithAge } from '../../universe/systems/dated';
 
-export async function bodyAsked(take: Take, asked: PlaceAsked): Promise<Result<{ body: Body; system: StarSystem }, AnswerFault>> {
+export async function bodyAsked(take: Take, asked: PlaceAsked): Promise<Result<{ body: Body; system: StarSystem; today: StarSystem }, AnswerFault>> {
   const parts = placeParts(asked.address);
   if (!parts.ok || !parts.value.star || !parts.value.body) {
     return failed({ kind: 'nothing-there', address: asked.address, what: 'body' });
@@ -17,5 +17,5 @@ export async function bodyAsked(take: Take, asked: PlaceAsked): Promise<Result<{
   const body = bodyOf(birth.value.system, bodyId);
   if (!body) return failed({ kind: 'nothing-there', address: asked.address, what: 'body' });
   const system = systemWithAge(birth.value.system, birth.value.ageMyr / 1000);
-  return succeeded({ system, body });
+  return succeeded({ system, body, today: birth.value.system });
 }

@@ -17,8 +17,8 @@ import { armPatterns, AnalyticDiscGas } from '../field';
 function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: number) {
   const centre = spiralArmAngleAtR(c, k, r / c.units.kpcPerUnit, phaseShift);
   const s = discStructure(c), width = wanderWidth(r) / leverArm(c, r);
-  const first = centre + width * structureAt(s, r, centre, 0).shift;
-  return centre + width * structureAt(s, r, first, 0).shift;
+  const first = centre + width * structureAt(s, r, centre, 0, true, false).shift;
+  return centre + width * structureAt(s, r, first, 0, true, false).shift;
 }
 
 function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas, catalogue: boolean) {
