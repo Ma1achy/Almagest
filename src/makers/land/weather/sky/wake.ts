@@ -1,4 +1,4 @@
-import { fft1dStrided } from '../../../../core/math/fourier/fft';
+import { fft1dStrided } from '../../../../core/math/fft';
 import { clampValue, lerpValue } from '../math';
 import { growGrain, type GrainField, type GrainSample } from './crest';
 import { propagation } from './scorer';

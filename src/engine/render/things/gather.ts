@@ -189,14 +189,10 @@ export class SolidGather {
   }
 
   private bytesAt(wanted: readonly Wanted[], focalPx: number, errorPx: number, beside: number): number {
-    const forms = new Map<string, { readonly form: FormLevels; readonly levels: Set<number> }>(), counted = new Set<string>();
-    for (const want of wanted) if (want.form.kind.jobs) {
-      const { form } = want, known = forms.get(form.key) ?? { form, levels: new Set<number>() };
-      forms.set(form.key, known);
-      for (const level of this.levelsNow(want, focalPx, want.inPicture ? errorPx : errorPx * beside)) known.levels.add(level);
-    }
+    const counted = new Set<string>();
     let bytes = 0;
-    for (const { form, levels } of forms.values()) for (const level of levels) bytes += addBytes(form.levels[level]!, this.facts, counted);
+    for (const want of wanted) if (want.form.kind.jobs) for (const level of this.levelsNow(want, focalPx, want.inPicture ? errorPx : errorPx * beside))
+      bytes += addBytes(want.form.levels[level]!, this.facts, counted);
     return bytes;
   }
 
@@ -224,9 +220,7 @@ export class SolidGather {
         for (const use of levels[level]!.slots) {
           if (!use.key || !use.job) continue;
           this.sender!.use(use.key);
-          const made = this.sender!.hasMesh(use.key);
-          if (made && inPicture) jobs.drawn(use.key);
-          if (made || jobs.hopeless(use.key)) continue;
+          if (this.sender!.hasMesh(use.key) || jobs.hopeless(use.key)) continue;
           if (shown) awaited.set(use.key, kind.id + ' ' + use.key);
           jobs.ask(kind, use.job, inputOf(kind, use.job, form.data), priority);
         }
@@ -269,15 +263,15 @@ export class SolidGather {
   }
 
   private lay(wanted: readonly Wanted[], ask: GatherAsk): void {
-    const shown = new Map<string, SolidItem>(), forms = new Map<string, readonly number[]>();
+    const shown = new Map<string, SolidItem>(), forms = new Set<string>();
     let placed = 0;
     const asked = wanted.reduce((sum, { s: { entry: { item } } }) => sum + (item.groups?.reduce((n, g) => n + g.count, 0) ?? item.pieces?.length ?? 1), 0);
     for (const want of wanted) {
       const { s: { entry }, form, near, eyeM } = want, { kind, item } = entry;
       const known = this.held.get(entry.key), moving = !!(kind.time || kind.joints || item.place.way);
       const fresh = known?.entry === entry && known.item === item && known.near === near && known.eyeM === eyeM && known.bands === ask.bands && (!moving || known.moment === ask.now.time);
-      const formKey = `${form.key}|${near}`, ids = forms.get(formKey) ?? form.levels[0]!.slots.map((_, slot) => this.formOf(want, slot));
-      forms.set(formKey, ids);
+      const ids = form.levels[0]!.slots.map((_, slot) => this.formOf(want, slot));
+      forms.add(form.key + near);
       const solid = fresh ? known.solid : this.solidOf(want, ids, ask);
       if (!fresh) this.held.set(entry.key, { entry, item, near, eyeM, moment: ask.now.time, bands: ask.bands, solid });
       placed += solid.placed.length / INSTANCE_WORDS;
@@ -292,7 +286,7 @@ export class SolidGather {
   }
 
   private formOf({ form, errors, near }: Wanted, slot: number): number {
-    const sender = this.sender!, program = sender.program(form.kind.id, () => this.sourceOf(form.kind.id) ?? broken(`Give the kind '${form.kind.id}' a folder in the registry`));
+    const sender = this.sender!, program = sender.program(form.kind.id, this.sourceOf(form.kind.id) ?? broken(`Give the kind '${form.kind.id}' a folder in the registry`));
     const levels: SolidLevel[] = [], grown = near && !!form.kind.distributed && this.grown(form, key => sender.hasMesh(key));
     for (let level = (near ? form.levels.length : form.near) - 1; level >= 0; level--) {
       const { slots, needs } = form.levels[level]!, use = slots[slot]!;

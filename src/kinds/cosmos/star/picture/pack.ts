@@ -26,6 +26,7 @@ import { giantRows } from '../giant/index';
 import { crustAsk, neutronRows } from '../neutron/index';
 import { CRUST } from '../neutron/crust';
 import { sunRows } from '../sun';
+import { unspotted } from '../sun/sunspots';
 import type { StarTableCache } from './cache';
 import {
   packCmeThreadPass,
@@ -65,6 +66,12 @@ export interface StarInput {
   readonly sight: Sight;
   readonly emitterId: number;
   readonly occulter?: readonly [number, number];
+  readonly laid: SunNow | undefined;
+}
+
+export function reachPxOf({ record, sight }: Pick<StarInput, 'record' | 'sight'>, focalPx: number): number {
+  const distanceM = len(sub(record.positionM, sight.eye)), reachM = record.radiusM * record.reachRadii;
+  return focalPx * (reachM / Math.max(distanceM - reachM, record.radiusM * 0.1));
 }
 
 export interface PackedStars {
@@ -254,7 +261,7 @@ export function packStars(
     if (-posStarCam[2] + reachM <= 0) continue;
     const ratio = Math.min(0.999999, input.record.radiusM / distM);
     const radiusPx = focalPx * (input.record.radiusM / Math.max(distM, 1)) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
-    const reachPx = focalPx * (reachM / Math.max(distM - reachM, input.record.radiusM * 0.1));
+    const reachPx = reachPxOf(input, focalPx);
     if (reachPx < RESOLVED_DISC_PX) continue;
     candidates.push({ input, posStarCam, distM, radiusPx, reachPx, starCam });
   }
@@ -363,11 +370,13 @@ export function packStars(
     }
 
     if (rec.traits.photosphere && !(flags & (STAR_FLAG_FEEDING | STAR_FLAG_NEUTRON | STAR_FLAG_GAS | STAR_FLAG_GIANT))) {
-      const now = cache.sunNowFor(sphere, rec.moment);
+      const meanSphere = { ...sphere, radiusM: rec.meanRadiusM, temperatureK: rec.meanTemperatureK };
+      const beat = rec.temperatureK / rec.meanTemperatureK, laid = input.laid ?? unspotted(meanSphere);
+      const now = beat === 1 ? laid : { ...laid, t0: laid.t0 * beat };
       sunNowBuilt = now;
-      const table = cache.sunTableFor(sphere, bands, immediate);
+      const table = cache.sunTableFor(meanSphere, rec.temperatureK, bands, immediate);
       let combedHAlpha = false;
-      if (isHAlpha && !threadPass && radiusPx >= 8) {
+      if (input.laid && isHAlpha && !threadPass && radiusPx >= 8) {
         const eyeRadii: Vector3 = [posStarCam[0] / rec.radiusM, posStarCam[1] / rec.radiusM, posStarCam[2] / rec.radiusM];
         const builtPass = packHAlphaThreadPass(
           sphere,
@@ -378,7 +387,7 @@ export function packStars(
           width,
           height,
           focalPx,
-          (key, build) => cache.hAlphaCurvesFor(key, build, immediate),
+          (key, ask) => cache.hAlphaCurvesFor(key, ask, immediate),
         );
         if (builtPass) {
           threadPass = builtPass;
@@ -395,7 +404,7 @@ export function packStars(
         const coRows = packEuvCoronaRows(sphere, now, rec.moment, slot, viewDir, bands);
         coronaOff = arena.append(coRows);
         flags |= STAR_FLAG_CORONA_EUV;
-        if (!threadPass && radiusPx >= 4) {
+        if (input.laid && !threadPass && radiusPx >= 4) {
           const eyeRadii: Vector3 = [posStarCam[0] / rec.radiusM, posStarCam[1] / rec.radiusM, posStarCam[2] / rec.radiusM];
           const builtPass = packEuvThreadPass(
             sphere,
@@ -415,7 +424,7 @@ export function packStars(
           }
         }
       } else if (!isHAlpha && (input.occulter || rec.traits.photosphere.look.mask || rec.traits.photosphere.look.thrown || radiusPx >= 12)) {
-        const lines = cache.whiteCoronaLines(now, immediate);
+        const lines = input.laid && cache.whiteCoronaLines(rec.address, now, immediate);
         if (lines) {
           const eruptions = starEruptions(sphere, now, rec.moment);
           const coRows = packWhiteCoronaRows(
@@ -433,7 +442,8 @@ export function packStars(
           flags |= STAR_FLAG_CORONA_WHITE;
           if (!threadPass && eruptions.length > 0) {
             const eyeRadii: Vector3 = [posStarCam[0] / rec.radiusM, posStarCam[1] / rec.radiusM, posStarCam[2] / rec.radiusM];
-            const builtPass = packCmeThreadPass(sphere, eruptions, eyeRadii, viewDir, width, height, focalPx);
+            const builtPass = packCmeThreadPass(sphere, eruptions, eyeRadii, viewDir, width, height, focalPx,
+              ask => cache.ropeFor(rec.address, ask, immediate));
             if (builtPass) {
               threadPass = builtPass;
               flags |= STAR_FLAG_THREADS;

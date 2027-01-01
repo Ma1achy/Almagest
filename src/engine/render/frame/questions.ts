@@ -11,11 +11,14 @@ export class BareQuestions {
   private closed?: PictureFault;
   constructor(private readonly wake: () => void) {}
 
-  get next() { return this.waiting.find(question => !question.sent); }
+  get next() {
+    const question = this.waiting[0];
+    return question?.sent ? undefined : question;
+  }
   get awaiting() { return !!this.waiting.length; }
   sent(id: number) {
-    const question = this.waiting.find(one => one.id === id);
-    if (question) question.sent = true;
+    const question = this.waiting[0];
+    if (question?.id === id) question.sent = true;
   }
 
   ask(ask: Inquiry): Promise<PictureReply> {
@@ -27,9 +30,8 @@ export class BareQuestions {
   }
 
   answer(id: number, value: unknown) {
-    const at = this.waiting.findIndex(one => one.id === id);
-    if (at < 0) return;
-    this.waiting.splice(at, 1)[0]!.tell(succeeded(value));
+    if (this.waiting[0]?.id !== id) return;
+    this.waiting.shift()?.tell(succeeded(value));
     this.wake();
   }
 

@@ -1,5 +1,5 @@
 import { latticeSum as gamerCellHash, latticeDebris } from '../../../../../../core/random/lattice.twin';
-import { fft } from '../../../../../../core/math/fourier/fft';
+import { fft } from '../../../../../../core/math/fft';
 // GAMER dust structure (Groeneboom & Dahle 2014, ApJ 783, 138, eq. 3).
 
 import { randF32 } from '../../../../../../core/random/rng';

@@ -1,9 +1,6 @@
 import { BoundedMap } from '../../../core/memory/cache';
 import { solarMassKg } from '../../../core/physics/constants';
 import { failed, succeeded } from '../../../core/result';
-import { profileMs } from '../../../core/tape/profile';
-import { nextTurn } from '../../../core/workers/turn';
-import { SLICE_MS } from '../../../makers/cosmos/galaxy/slices';
 import { exposureOf, feedingAt, type Feeding } from '../../../makers/cosmos/holes/feeding';
 import { lobesOf } from '../../../makers/cosmos/holes/lobes';
 import { drawnSeed } from '../../../universe/address';
@@ -62,20 +59,26 @@ export async function heartAt(ages: Face<AgeState>, asked: PlaceAsked, universe:
     return succeeded(undefined);
   }
   const start = Math.max(host.bornGyr, FIRST_STARS_GYR);
-  let until = profileMs() + SLICE_MS;
+  const samples: { cosmicGyr: number; reading?: ReturnType<typeof ages.of> }[] = [];
   for (let i = 0; start + i * intervalGyr < host.cosmicGyr; i++) {
     const cosmicGyr = start + i * intervalGyr, step = steps[i];
-    if (step === null) continue;
-    if (step?.feeding.cosmicGyr === cosmicGyr) {
-      history.push(step.feeding);
-      fluence = step.fluence;
+    if (step === null || step?.feeding.cosmicGyr === cosmicGyr) samples.push({ cosmicGyr });
+    else {
+      const moment = momentAtCosmicGyr(cosmicGyr, universe.how);
+      samples.push({ cosmicGyr, reading: ages.of({ address: asked.address, moment }) });
+    }
+  }
+  const readings = await Promise.all(samples.map(sample => sample.reading));
+  for (const [i, { cosmicGyr }] of samples.entries()) {
+    const past = readings[i];
+    if (!past) {
+      const step = steps[i];
+      if (step) {
+        history.push(step.feeding);
+        fluence = step.fluence;
+      }
       continue;
     }
-    if (profileMs() >= until) {
-      await nextTurn();
-      until = profileMs() + SLICE_MS;
-    }
-    const past = await ages.of({ address: asked.address, moment: momentAtCosmicGyr(cosmicGyr, universe.how) });
     if (!past.ok) return past;
     const record = past.value.galaxy?.record;
     if (record) {

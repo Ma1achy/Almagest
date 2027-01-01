@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { drawNative } from '../../../helpers/native';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { add, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
-import { eastNorth } from '../../../../../src/core/physics/frames/stand';
+import { unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { volumeTiles, type VolumeSpace } from '../../../../../src/engine/render/volume/march';
@@ -18,10 +17,9 @@ import { valueOf } from '../../../names/value';
 
 const frame = childFrame(universeFrame(), { id: 'coupled-test', kind: 'body', unitPc: PC_PER_KM / 1000 });
 const surfaceM = 6_371_000;
+const east: Vector3 = [1, 0, 0];
+const north: Vector3 = [0, 1, 0];
 const up: Vector3 = [0, 0, 1];
-const [east, north] = eastNorth(up);
-const inWorld = ([e, n, u]: Vector3): Vector3 => add(add(scale(east, e), scale(north, n)), scale(up, u));
-const atEnu = (eM: number, nM: number, hM: number): Vector3 => add(add(scale(east, eM), scale(north, nM)), scale(up, surfaceM + hM));
 
 function earthProfile() {
   const raw = readFileSync(new URL('../../../../fixtures/weather/whole-earth-air.bin', import.meta.url));
@@ -130,7 +128,7 @@ it('matches solved four-band clear air from ground and orbit in the coupled WGSL
     leastM: box.leastM, sizeM: box.sizeM,
     freezeM: 4000, glaciationM: 7500, minStepM: 80, maxSteps: 220,
     clusters: [], puffs: [], sheets: [],
-    lamps: [{ direction: inWorld(sunDir), angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
     airData, seaSurface: true, sunDisc: true,
   });
 
@@ -139,7 +137,7 @@ it('matches solved four-band clear air from ground and orbit in the coupled WGSL
   expect(volumeTiles([space], new FlatView(), 32, 32, 1, 32, 32e6)).toMatchObject({
     ok: false, error: { kind: 'volume-room' },
   });
-  const got = runProbes(vol, atEnu(0, 0, 60), rays.map(inWorld));
+  const got = runProbes(vol, [0, 0, surfaceM + 60], rays);
   for (let i = 0; i < 3; i++) {
     for (let b = 0; b < 4; b++) {
       const refVal = ref.radianceWm2SrUm[i * 4 + b]!;
@@ -159,7 +157,7 @@ it('matches solved four-band clear air from ground and orbit in the coupled WGSL
     freezeM: 4000, glaciationM: 7500, clusters: [], puffs: [], sheets: [], lamps: vol.lamps, airData,
     sky: {
       radiusKm: surfaceM / 1000, topKm: 16, hours: 48, eyeDir: up, flowKmH: [0, 0, 0],
-      starDir: inWorld(sunDir), sheets: [], billows: new Float32Array(4),
+      starDir: sunDir, sheets: [], billows: new Float32Array(4),
       relief: withRelief ? { c: up, halfKm: 4, nx: 8, hiKm: 0.05,
         h: new Float32Array(64), mat: new Float32Array(128), top: [] } : undefined,
       surf: heightM === undefined ? undefined : { width: 1, height: 1, data: new Float32Array([heightM, 0, 1, 300, 5, 0]) },
@@ -176,7 +174,7 @@ it('matches solved four-band clear air from ground and orbit in the coupled WGSL
   expect(sea.rgb[2]).toBeGreaterThan(sea.rgb[0]);
   expect(land.rgb[0]).toBeGreaterThan(sea.rgb[0]);
   const orbitRays = [direction(-90, 0), direction(-14, 0), direction(-12.3, 0)];
-  const orbit = runProbes(vol, atEnu(0, 0, 150_000), orbitRays.map(inWorld));
+  const orbit = runProbes(vol, [0, 0, surfaceM + 150_000], orbitRays);
   expect(orbit[0]!.rgb[2]).toBeGreaterThan(orbit[0]!.rgb[0] * 1.4);
   expect(orbit[2]!.rgb[2]).toBeGreaterThan(orbit[0]!.rgb[2] * 1.2);
 }, 120000);
@@ -184,7 +182,7 @@ it('matches solved four-band clear air from ground and orbit in the coupled WGSL
 it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air in front of far clouds', async () => {
   await scheduler.yield();
   const profile = earthProfile();
-  const sunDir = direction(60, 270);
+  const sunDir = direction(60, 0);
   const lamp = { id: 'sun', radiusRad: profile[8]!, eastNorthUp: sunDir, fluxWm2Um: [...profile.slice(26, 30)], reflected: false };
   const airData = valueOf(await packAirTables({ opticalProfile: profile, lamps: [lamp], includeRain: false }));
 
@@ -198,7 +196,7 @@ it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air
     leastM: box.leastM, sizeM: box.sizeM,
     freezeM: 5000, glaciationM: 8000, minStepM: 45, maxSteps: 220,
     clusters: [], puffs: [], sheets: [deckSheet],
-    lamps: [{ direction: inWorld(sunDir), angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
     lightGrid: {
       originM: [0, 0, 0], axisX: east, axisY: north, axisZ: up,
       sizeM: [40000, 40000, 4500], nx: 8, ny: 8, nz: 8,
@@ -218,22 +216,22 @@ it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air
     sizeM: cloudBoxBounds(east, north, up, surfaceM, 0, 0, 60000, 60000, 800, 5000).sizeM,
     freezeM: 5000, glaciationM: 8000, minStepM: 40, maxSteps: 240,
     clusters: [
-      { centerEastM: 4000, centerNorthM: 0, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 0, puffCount: 1, carveScaleM: 42, flags: 0 },
-      { centerEastM: 45000, centerNorthM: 0, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 1, puffCount: 1, carveScaleM: 42, flags: 0 },
+      { centerEastM: 0, centerNorthM: 4000, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 0, puffCount: 1, carveScaleM: 42, flags: 0 },
+      { centerEastM: 0, centerNorthM: 45000, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 1, puffCount: 1, carveScaleM: 42, flags: 0 },
     ],
     puffs: [
-      { eastM: 4000, northM: 0, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
-      { eastM: 45000, northM: 0, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
+      { eastM: 0, northM: 4000, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
+      { eastM: 0, northM: 45000, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
     ],
     sheets: [],
-    lamps: [{ direction: inWorld(sunDir), angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
     airData,
   });
-  const nearRes = runProbes(nearCloud, atEnu(0, 0, 2200), [inWorld(unit([1, 0, 0]))])[0]!;
+  const nearRes = runProbes(nearCloud, [0, 0, surfaceM + 2200], [unit([0, 1, 0])])[0]!;
   // source: spherical curvature lift 44^2/(2*6371) = 152 m so both rays strike the same puff equator height (2200 m).
-  const farRes = runProbes(nearCloud, atEnu(6000, 0, 2050), [inWorld(unit([1, 0, 0]))])[0]!;
+  const farRes = runProbes(nearCloud, [0, 6000, surfaceM + 2050], [unit([0, 1, 0])])[0]!;
   expect(farRes.rgb[2]).toBeGreaterThan(nearRes.rgb[2] * 0.35 + 4500);
-  const lowSun = direction(15, 270);
+  const lowSun = direction(15, 0);
   const lowLamp = { id: 'sun', radiusRad: profile[8]!, eastNorthUp: lowSun, fluxWm2Um: [...profile.slice(26, 30)], reflected: false };
   const lowAir = valueOf(await packAirTables({ opticalProfile: profile, lamps: [lowLamp], includeRain: false }));
   const shadedCloud = packCloudVolume({
@@ -242,19 +240,19 @@ it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air
     sizeM: cloudBoxBounds(east, north, up, surfaceM, 0, 0, 60000, 60000, 800, 5000).sizeM,
     freezeM: 5000, glaciationM: 8000, minStepM: 40, maxSteps: 240,
     clusters: [
-      { centerEastM: 4000, centerNorthM: 0, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 0, puffCount: 1, carveScaleM: 42, flags: 0 },
-      { centerEastM: 45000, centerNorthM: 0, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 1, puffCount: 1, carveScaleM: 42, flags: 0 },
+      { centerEastM: 0, centerNorthM: 4000, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 0, puffCount: 1, carveScaleM: 42, flags: 0 },
+      { centerEastM: 0, centerNorthM: 45000, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 1, puffCount: 1, carveScaleM: 42, flags: 0 },
     ],
     puffs: [
-      { eastM: 4000, northM: 0, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
-      { eastM: 45000, northM: 0, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
+      { eastM: 0, northM: 4000, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
+      { eastM: 0, northM: 45000, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
     ],
     sheets: [],
-    lamps: [{ direction: inWorld(lowSun), angularRadiusRad: lowLamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    lamps: [{ direction: lowSun, angularRadiusRad: lowLamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
     airData: lowAir,
   });
-  const nearLow = runProbes(shadedCloud, atEnu(0, 0, 2200), [inWorld(unit([1, 0, 0]))])[0]!;
-  const farLow = runProbes(shadedCloud, atEnu(6000, 0, 2050), [inWorld(unit([1, 0, 0]))])[0]!;
+  const nearLow = runProbes(shadedCloud, [0, 0, surfaceM + 2200], [unit([0, 1, 0])])[0]!;
+  const farLow = runProbes(shadedCloud, [0, 6000, surfaceM + 2050], [unit([0, 1, 0])])[0]!;
   expect(farLow.rgb[2] / Math.max(farLow.rgb[0], 1)).toBeGreaterThan(nearLow.rgb[2] / Math.max(nearLow.rgb[0], 1));
 
   const sunwardVol = packCloudVolume({
@@ -265,11 +263,11 @@ it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air
     clusters: [{ centerEastM: 0, centerNorthM: 0, centerHeightM: 2200, boundRadiusM: 1600, puffFirst: 0, puffCount: 1, carveScaleM: 42, flags: 0 }],
     puffs: [{ eastM: 0, northM: 0, heightM: 2200, radiusM: 900, squash: 0.9, dry: 0.15, baseM: 1200, extScale: 0.15 }],
     sheets: [],
-    lamps: [{ direction: inWorld(sunDir), angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
     airData,
   });
-  const silverEdge = runProbes(sunwardVol, atEnu(0, 1000, 400), [inWorld(direction(57, 270))])[0]!;
-  const sideView = runProbes(sunwardVol, atEnu(-2000, 0, 2200), [inWorld(direction(0, 0))])[0]!;
+  const silverEdge = runProbes(sunwardVol, [-1000, 0, surfaceM + 400], [direction(57, 0)])[0]!;
+  const sideView = runProbes(sunwardVol, [0, -2000, surfaceM + 2200], [direction(0, 90)])[0]!;
   expect(silverEdge.rgb[0]).toBeGreaterThan(sideView.rgb[0] * 1.5);
 
   const fineSlab = runProbes(vol, [0, 0, surfaceM + 6000], [[0, 0, -1]], 0.0005)[0]!.rgb;
@@ -278,7 +276,7 @@ it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air
 
   const iceSheet: CloudSheetInput = {
     kind: 1, baseM: 8500, topM: 9600, extPerM: 0.0012, cover: 0.95, cellWidthM: 2000,
-    threads: 0.4, fallDepthM: 400, iceShare: 1, dirSin: 0, dirCos: 1, trailEastM: 0, trailNorthM: -200, seed: 3,
+    threads: 0.4, fallDepthM: 400, iceShare: 1, dirSin: 1, dirCos: 0, trailEastM: 200, trailNorthM: 0, seed: 3,
   };
   const iceBox = cloudBoxBounds(east, north, up, surfaceM, 0, 0, 40000, 40000, 7500, 10500);
   const iceVol = packCloudVolume({
@@ -286,11 +284,11 @@ it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air
     leastM: iceBox.leastM, sizeM: iceBox.sizeM,
     freezeM: 4000, glaciationM: 7000, minStepM: 80, maxSteps: 180,
     clusters: [], puffs: [], sheets: [iceSheet],
-    lamps: [{ direction: inWorld(sunDir), angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
     airData,
   });
-  const haloRays = [direction(60 - 17, 270), direction(60 - 22.2, 270), direction(60 - 29, 270)];
-  const haloRes = runProbes(iceVol, atEnu(0, 0, 100), haloRays.map(inWorld));
+  const haloRays = [direction(60 - 17, 0), direction(60 - 22.2, 0), direction(60 - 29, 0)];
+  const haloRes = runProbes(iceVol, [0, 0, surfaceM + 100], haloRays);
   expect(haloRes[1]!.rgb[1]).toBeGreaterThan(haloRes[0]!.rgb[1] * 1.15);
   expect(haloRes[1]!.rgb[1]).toBeGreaterThan(haloRes[2]!.rgb[1] * 1.15);
 }, 120000);

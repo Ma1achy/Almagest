@@ -86,7 +86,7 @@ it.runIf(able)('retains the water column and the light it calculates at the bed 
   flat.waveTable([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0]]);
   flat.volumes.hold({ key: ripplesKey(body), revision: 1, data: rippleTiles(9.81, 0n).rows });
   for (const [x, y] of [[-3, -3], [9, -3], [-3, 9]] as const) flat.waterVertex(body, [x, y, -100], words.subarray(8));
-  valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1 }));
+  valueOf(waterVolumes(flat, scene, 1));
   const grid = scene.surfaceHits!;
   for (let i = 0; i < width * height; i++) {
     grid.data[SURFACE_HIT_FLOATS * i + 11] = 0.25;

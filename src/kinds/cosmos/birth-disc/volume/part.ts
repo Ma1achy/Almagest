@@ -1,0 +1,37 @@
+import rayStep from '../../../../core/math/integration/ray-step.wgsl?raw';
+import type { Vector3 } from '../../../../core/math/vec';
+import { parsecM } from '../../../../core/physics/constants';
+import { failed, succeeded } from '../../../../core/result';
+import type { FlatSpace } from '../../../../engine/render/debug-picture/scene';
+import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
+import type { Channels } from '../../../../engine/render/picture/bands';
+import type { BodyShaderPart, LightScene } from '../../../../engine/render/picture/contract';
+import { keptOf, placedRows, type NamedRows } from '../../../../engine/render/picture/named-rows';
+import { contentMark } from '../../../../engine/render/picture/steady-blocks';
+import type { Answer } from '../../../../universe/address/faces';
+import disc from './disc.wgsl?raw';
+
+export interface DiscSpace extends FlatSpace {
+  birthDiscs?: { readonly address: string; readonly centre: Vector3; readonly halfUnits: number; readonly rows: NamedRows }[];
+}
+
+export const birthPart: BodyShaderPart = {
+  id: 'birth-discs', space: 'body', hookId: 8, modules: [rayStep, disc],
+  spanFn: 'birth_span', goFn: 'birth_go', beginFn: 'birth_begin', readingFn: 'birth_reading',
+};
+
+function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Channels): Answer<void> {
+  for (const [frame, space] of scene.spaces.entries()) for (const { address, centre, halfUnits, rows } of (space as DiscSpace).birthDiscs ?? []) {
+    const kept = keptOf(rows, scene.volumes);
+    if (!kept) return failed({ kind: 'part-not-in-yet', what: 'the dust of ' + address });
+    picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: birthPart.hookId, unitM: space.frame.unitPc * parsecM,
+      least: centre.map(x => x - halfUnits) as Vector3, edge: 2 * halfUnits, params: [0, 0, 0, 0],
+      blocks: [contentMark(rows.points.map(({ key }) => key))], kept, rows: first => placedRows(rows, wm2PerNmgy as Vector3, first) });
+  }
+  return succeeded(undefined);
+}
+
+export function birthHost(): Host<FlatFrame> {
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [birthPart], giveLight,
+    prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
+}

@@ -1,5 +1,5 @@
 // credit: diffraction method modeled after Engiscope (Gray Crawford, 2026)
-import { fftLine } from '../../../../core/math/fourier/fft';
+import { fftLine } from '../../../../core/math/fft';
 import { observer, xyzToRgb } from '../../../../core/physics/light/cie';
 import { planckUm } from '../../../../core/physics/light/planck';
 import type { Millimetres, Radians } from '../../../../core/units';

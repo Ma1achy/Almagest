@@ -416,13 +416,7 @@ export class Sky implements Catalogue {
     const rows = this.candidates(g, null, {}, least, true, 0, cell);
     if (!cell) return this.finish(rows, g, null);
   }
-  tileRows(tile: LatticeCell, now?: Now): FarEntries {
-    for (const steps = this.tileRowsSteps(tile, now);;) {
-      const step = steps.next();
-      if (step.done) return step.value;
-    }
-  }
-  *tileRowsSteps({ level, cell }: LatticeCell, now: Now = this.epochs.today): Generator<void, FarEntries> {
+  tileRows({ level, cell }: LatticeCell, now: Now = this.epochs.today): FarEntries {
     const clock = { ...NOW, etaNow: now.eta };
     this.trim();
     const x: Vec3 = [0, 0, 0], found: Found[] = [], made = this.web.made;
@@ -431,7 +425,6 @@ export class Sky implements Catalogue {
       const down = two(level - from), tile = this.hosts(from, cell.map(c => Math.floor(c / down)) as Vec3);
       if (!tile.ok) { noteFault(tile.error.message, String(tile.error.index)); continue; }
       const t = tile.value;
-      yield;
       for (let i = 0; i < t.count; i++) {
         if (pow10(t.logM[i]!) < least) break;
         if (cell.some((c, a) => Math.floor(t.lattice[3 * i + a]! * down / TILE) !== c)) continue;
@@ -442,7 +435,6 @@ export class Sky implements Catalogue {
           if (l.halo < least || from < level && l.halo >= below) continue;
           found.push({ t, i, l, x: [x[0] + l.at[0], x[1] + l.at[1], x[2] + l.at[2]], eta, z: m.z, a: m.a, rank: 0, order: 0 });
         }
-        yield;
       }
     }
     if (this.web.made > made) release();

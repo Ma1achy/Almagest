@@ -11,15 +11,13 @@ import shaft from '../../matter/surface/shaft.wgsl?raw';
 import sunlight from '../../matter/surface/sunlight.wgsl?raw';
 import surroundings from '../../matter/light/surroundings.wgsl?raw';
 import phase from '../../shaders/phase.wgsl?raw';
-import { hitCode, type HitKind } from '../../picture/within-pixel/hit-code';
+import surfaceHit from '../../shaders/surface-hit.wgsl?raw';
 import type { StandingShade } from '../shade/binding.gpu';
 import shade from '../shade/sample.wgsl?raw';
 import march from './march.wgsl?raw';
 import { MIST_FLOATS } from './rows';
 
-const codeOf = (kind: HitKind) => reachableShader([phase, sunlight, shaft, surroundings, shade, hitCode(march, kind)].join('\n'));
-export const mistCode = codeOf('whole'), mistLookCode = codeOf('look');
-type Pipeline = Compiled<GPUComputePipeline>;
+export const mistCode = reachableShader([phase, sunlight, shaft, surfaceHit, surroundings, shade, march].join('\n'));
 const VIEW_BYTES = 96;
 // source: OURS, 24 looks of five taps in one pixel, a quarter of a ground pixel's work
 const PIXELS_PER_DISPATCH = 131_072;
@@ -39,16 +37,13 @@ export class MistPass {
   private bodies?: GPUBuffer;
   private views?: GPUBuffer;
 
-  constructor(private readonly device: GPUDevice, private readonly whole: Pipeline, private readonly look: Pipeline = whole) {}
+  constructor(private readonly device: GPUDevice, private readonly pipeline: Compiled<GPUComputePipeline>) {}
 
   static async open(device: GPUDevice): Promise<MistPass> {
     const label = 'Standing mist';
-    const open = async (code: string) => {
-      const module = attempt(() => device.createShaderModule({ label, code }),
-        cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the mist shader' } as const));
-      return module.ok ? await computePipeline(device, label, { label, layout: 'auto', compute: { module: module.value, entryPoint: 'marchMist' } }) : module;
-    };
-    return new MistPass(device, ...await Promise.all([open(mistCode), open(mistLookCode)]));
+    const module = attempt(() => device.createShaderModule({ label, code: mistCode }),
+      cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the mist shader' } as const));
+    return new MistPass(device, module.ok ? await computePipeline(device, label, { label, layout: 'auto', compute: { module: module.value, entryPoint: 'marchMist' } }) : module);
   }
 
   get bytes(): number { return (this.bodies?.size ?? 0) + (this.views?.size ?? 0); }
@@ -60,11 +55,10 @@ export class MistPass {
   }
 
   encode({ target, encoder }: SurfaceHitEncodeStep, bands: Bands, { rows, view, frame, body, eyeM, shade, sunlight }: MistSeen): Answer<void> {
-    const made = this[target.kind ?? 'whole'];
-    if (!made.ok) return failed(fault(made.error.message));
+    if (!this.pipeline.ok) return failed(fault(this.pipeline.error.message));
     const channels = channelsOf(bands);
     if (!channels.ok) return channels;
-    const { width, height, buffer } = target, { device } = this, pipeline = made.value;
+    const { width, height, buffer } = target, { device, pipeline: { value: pipeline } } = this;
     const sent = attempt(() => {
       this.bodies = this.buffer(this.bodies, 'Mist bodies', rows.byteLength, GPUBufferUsage.STORAGE);
       device.queue.writeBuffer(this.bodies, 0, rows);

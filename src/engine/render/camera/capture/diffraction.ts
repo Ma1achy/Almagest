@@ -1,4 +1,4 @@
-import { fftLine } from '../../../../core/math/fourier/fft';
+import { fftLine } from '../../../../core/math/fft';
 import type { Pixels } from '../../../../core/units';
 import { prescriptionFromLensDesign } from '../lens/prescription';
 import { buildCameraStarburstKernel } from '../lens/starburst';

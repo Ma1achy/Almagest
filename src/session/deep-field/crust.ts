@@ -21,7 +21,7 @@ import { bodyAsked } from './body';
 import { crustSurface } from './surface';
 import { globeSoon } from './globe';
 
-export async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
+async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
   if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
     return failed({ kind: 'nothing-there', address, what: 'solid crust' });
   }

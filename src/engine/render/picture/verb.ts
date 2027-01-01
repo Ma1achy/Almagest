@@ -25,7 +25,6 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     settled: (n.lightSettled ?? 0) !== 0,
     rounds: n.lightRounds ?? 0,
     restarts: n.lightRestarts ?? 0,
-    looks: n.lightLooks ?? 0,
     sweepsSent: n.lightSweepsSent ?? 0,
     raysSent: n.lightRaysSent ?? 0,
     rayMs: n.lightRayMs ?? 0,
@@ -41,7 +40,6 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     pointsLost: n.lightPointsLost ?? 0,
     raysCut: n.lightRaysCut ?? 0,
     raysFull: n.lightRaysFull ?? 0,
-    raysUnsound: n.lightRaysUnsound ?? 0,
     primitives: n.lightPrimitiveCount ?? 0,
     maxSamplesPerRay: n.maxRaySamples ?? 0,
     referenceWm2Sr: n.referenceWm2Sr ?? 0,
@@ -53,7 +51,6 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     primitiveCount: n.lightPrimitiveCount ?? 0,
     passBounds: PASS_WORK_BOUNDS,
     units: {
-      raysUnsound: 'pixels whose light is infinite or no number',
       rayMs: 'ms of the chip since the page opened',
       longestMs: 'ms of the chip, the longest frame of rays since the page opened',
       everyPixelMs: 'ms from when the eye came to stand here until the last ray of the first visit to each pixel was sent, nothing while pixels wait',

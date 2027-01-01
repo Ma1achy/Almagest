@@ -2,7 +2,6 @@ import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
-import { succeeded } from '../../../../../src/core/result';
 import { MatterBuffers, STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
 import { PointPlaces } from '../../../../../src/engine/render/picture/point-places';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
@@ -158,54 +157,4 @@ it('sends 400,000 new points of light over many frames, a few megabytes in each,
   expect(most).toBeLessThan(STAGE_BYTES + (1 << 18));
   expect(turns).toBeGreaterThan(3);
   expect(turns).toBeLessThan(20);
-}, 60_000);
-
-it('goes on with the hits of the matter that stands while the next is on its way, and asks again for rays of two moments', async () => {
-  const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas));
-  const frames = flightFrames(1), camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = new FlatScene(), space = scene.spaces[scene.space(frames.scene)]!;
-  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
-  let count = 0, hits = 0;
-  const comes = (points: number) => {
-    count = points;
-    const rows = Float32Array.from({ length: 7 * points }, (_, k) => [300 * Math.cos(k), 300 * Math.sin(k), -2000, 0.1, 1e31, 2e30, 2e30][k % 7]!);
-    (space as LuminousSpace).light = { address: 'galaxy-test', watts: [1e36, 1.2e36, 1.1e36], parts: [], regions: { key: `regions-${points}`, count: points, rows, takenW: [1e32, 2e31, 2e31] } };
-  };
-  host.picture.add({ name: 'surface', needs: ['scene'], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {},
-    get surfaceRevision() { return String(count); },
-    encodeSurfaceHits(_, { target }) { hits = count; target.markWritten(); return succeeded(undefined); } });
-  const input = { scene, camera, frames, reading, force: false }, composed: [number, number][] = [];
-  let table = 0;
-  const show = () => {
-    const had = host.lightStats?.lightPrimitiveCount;
-    sim.dispatches.length = 0;
-    if (host.prepare(input)) host.draw(input);
-    const now = host.lightStats?.lightPrimitiveCount;
-    if (now !== had) table = now!;
-    if (sim.dispatches.some(({ label }) => label === 'Compose light tiles')) composed.push([hits, table]);
-  };
-  host.lightMode = 'light';
-  comes(100);
-  show();
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), 60_000);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), 60_000);
-  await new Promise(resolve => setTimeout(resolve, 0));
-  for (let i = 0; i < 4; i++) show();
-  const [, few] = composed.at(-1)!;
-  expect(composed.at(-1)![0]).toBe(100);
-  comes(400_000);
-  const before = composed.length;
-  for (let i = 0; i < 30; i++) show();
-  const later = composed.slice(before), old = later.findIndex(([seen]) => seen === 400_000), many = later.at(-1)![1];
-  expect(old).toBeGreaterThan(2);
-  expect(later.slice(0, old)).toEqual(Array(old).fill([100, few]));
-  expect(later.slice(old)).toEqual(Array(later.length - old).fill([400_000, many]));
-  comes(300_000);
-  show();
-  show();
-  comes(200_000);
-  while (hits !== 200_000) show();
-  const { lightRestarts } = host.lightStats!;
-  for (let i = 0; i < 30; i++) show();
-  expect(host.lightStats!.lightRestarts).toBeGreaterThan(lightRestarts);
-  host.destroy();
 }, 60_000);

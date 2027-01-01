@@ -1,6 +1,6 @@
 const HOME = 'src/core/physics/frames/apart.wgsl';
 export const APART_SAYS = {
-  'split-difference': `A chip's compiler may reorder a sum written out by hand and lose the low parts of two places. Take their difference with apart() of ${HOME}`,
+  'split-difference': `Take the difference of two places held in a high and a low part with apart() of ${HOME}; a chip's compiler may reorder a sum written out by hand and lose the low parts`,
 };
 const NAME = String.raw`[A-Za-z_][\w.]*(?:\[[^\]]*\])?(?:\.\w+)*`, GAP = String.raw`\s*`;
 const HIGH = /(?:high|hi|origin|atM?)$/i, LOW = /(?:low|lo|residual|rest)$/i;

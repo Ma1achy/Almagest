@@ -128,7 +128,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     const observer = data.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
     galaxies.useEpoch(epoch.value, observer);
-    const bodies = request.bodies === undefined ? selection.scene : request.bodies, picture = galaxyPicture(galaxies, request, bodies);
+    const picture = galaxyPicture(galaxies, request, request.bodies === undefined ? selection.scene : request.bodies);
     const { camera, frames } = picture.request;
     const first = firstFrame;
     firstFrame = false;
@@ -140,7 +140,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
     if (picture.ahead) ahead.push(picture.ahead);
-    const shows = pictureNow(picture.request.bodies ?? bodies, camera, frames);
+    const shows = pictureNow(picture.request.bodies, camera, frames);
     galaxies.shows = shows;
     const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames }, now: shows,
       about: frames.scene.kind !== 'universe' && (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };

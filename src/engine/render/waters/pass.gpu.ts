@@ -70,7 +70,7 @@ class WaterHost implements Host<FlatFrame> {
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
   drawnRows = 0;
-  private readonly told = { corners: { of: '', revision: 0 }, modes: { of: '', revision: 0 } };
+  private revision = 0;
   constructor(private readonly device: GPUDevice, private readonly ready: Ready,
     private readonly crossing: Ready, private readonly hits: ThingHits) { this.lit = new LitCorners(device); }
 
@@ -78,14 +78,7 @@ class WaterHost implements Host<FlatFrame> {
 
   giveLight({ scene, points }: FlatFrame, picture: LightScene) {
     this.lit.give(scene.water);
-    const { corners, modes } = this.told;
-    for (const [told, { version, count }] of [[corners, scene.water], [modes, scene.waves]] as const) {
-      const now = version + '/' + count;
-      if (told.of === now) continue;
-      told.of = now;
-      told.revision++;
-    }
-    return waterVolumes(scene, picture, { corners: corners.revision, modes: modes.revision }, points?.view);
+    return waterVolumes(scene, picture, ++this.revision, points?.view);
   }
 
   lightStands() { this.lit.stand(); }

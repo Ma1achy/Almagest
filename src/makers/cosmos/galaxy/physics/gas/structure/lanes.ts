@@ -72,12 +72,8 @@ export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, scen
       (STRUCTURE_RMS * Math.sqrt(1.25));
     const thick = BAR_LANE.width * (.7 + .9 * u) * patchGain(BAR_WIDTH_SIGMA, rough(100), 1);
     const wander = 1.3 * BAR_LANE.width * rough(110) / at;
-    return {
-      centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander - back),
-      width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
-      front: .5 * BAR_LANE.share * ctx.wBar * Math.min(1.8, patchGain(BAR_LANE_SIGMA, rough(120), 1))
-        * smoothstep01(r[0]!, 1.1 * r[0]!, at) * (1 - .5 * smoothstep01(.4, .9, u)) * (1 - smoothstep01(.8, 1.1, u)),
-    };
+    return { centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander - back), width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
+      front: .5 * BAR_LANE.share * ctx.wBar * Math.min(1.8, patchGain(BAR_LANE_SIGMA, rough(120), 1)) * smoothstep01(r[0]!, 1.1 * r[0]!, at) * (1 - .5 * smoothstep01(.4, .9, u)) * (1 - smoothstep01(.8, 1.1, u)) };
   }) as [BarCrossing, BarCrossing];
 }
 

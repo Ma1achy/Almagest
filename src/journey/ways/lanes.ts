@@ -16,7 +16,7 @@ import { add, len, unit, type Vector3 } from '../../core/math/vec';
 import { rootOf, systemOf } from '../worlds/bodies';
 import { planApproachAndDock, type DockingPlan, type DockingTarget } from './docking';
 import { chooseLandingSites, type LandingSite } from './landing-sites';
-import { outward } from '../../session/star-systems/placement';
+import { outward } from '../../universe/systems/orbits/outward';
 
 export interface ShipEndpoint {
   worldId: string;

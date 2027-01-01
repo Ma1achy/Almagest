@@ -22,19 +22,12 @@ const LAND_HEAT_CAPACITY_JM2K = 4e6;
 
 const GREENHOUSE_MOST = 40;
 const GREENHOUSE_HALVINGS = 24;
-// source: ESTIMATE, twice the distance at which seven of eight generated worlds end after two fine years
-const SETTLED_K = 1;
-const MOST_FURTHER_YEARS = 2;
-
-function meanSeaLevelOf(st: SolverState): number {
-  let mean = 0;
-  for (const month of st.slMonth) mean += st.grid.mean(month) / MONTHS;
-  return mean;
-}
 
 function fitGreenhouse(st: SolverState, sl: Float32Array, pScale: number, balanceWm2: number, meanSeaLevelK: number): void {
   const g = st.grid, lift = st.record.lapseKM * 0.4;
-  const warmer = clamp(meanSeaLevelK - meanSeaLevelOf(st), -40, 40);
+  let mean = 0;
+  for (const month of st.slMonth) mean += g.mean(month) / MONTHS;
+  const warmer = clamp(meanSeaLevelK - mean, -40, 40);
   const lost = (greenhouse: number, shiftK: number) => {
     let sum = 0;
     for (let i = 0; i < g.c; i++) {
@@ -151,7 +144,8 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
   const groundHeatWm2 = new Float32Array(c);
   const left = new Float32Array(c), held = new Float32Array(c);
 
-  for (let yr = 0, until = years; yr < until; yr++) {
+  for (let yr = 0; yr < years; yr++) {
+    const last = yr + 1 === years;
     const snow0 = snow.slice(), soil0 = holdSoil.slice(), vap0 = vap.slice(), ground0 = st.ground.slice();
     const bud = emptyBudget();
     let gain = 0;
@@ -281,10 +275,8 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
       st.tower.solve(dif, adv, own, left, up, 5);
       for (let i = 0; i < c; i++) sl[i] = clamp(sl[i]! + clamp(up[i]!, -12, 12) * 0.9, 40, 2000);
     }
-    const off = 'meanSeaLevelK' in r.warmth ? Math.abs(meanSeaLevelOf(st) - r.warmth.meanSeaLevelK) : 0;
-    if (!fresh && yr + 1 === until && until < years + MOST_FURTHER_YEARS && off > SETTLED_K) until++;
-    if (yr + 1 < until) {
-      if ('meanSeaLevelK' in r.warmth) fitGreenhouse(st, sl, pScale, yr + 1 < years ? st.balance : 0, r.warmth.meanSeaLevelK);
+    if (!last) {
+      if ('meanSeaLevelK' in r.warmth) fitGreenhouse(st, sl, pScale, st.balance, r.warmth.meanSeaLevelK);
       updateWarmMax(st);
       solveCurrents(st, adv, cool, deep, sl, hasSea);
     }

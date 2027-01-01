@@ -216,8 +216,9 @@ describe('Debug drawings, verb, world maps, search register, and failure paths',
     const sysBody = sys.bodies.find(b => b.kind === 'planet') ?? sys.bodies[0]!;
     const envRes = solveBodyEnvironment(sys, sysBody.id, 0n);
     expect(envRes.ok).toBe(true);
-    const verbSys = askDeepField(['inside', sysBody.id], {}, { system: sys });
-    expect(verbSys.ok).toBe(true);
+    const verbSys = askDeepField(['inside'], {}, { visited: envRes.ok ? envRes.value : undefined });
+    expect(verbSys).toMatchObject({ ok: true, value: { id: sysBody.id, massKg: sysBody.mass } });
+    expect(askDeepField(['inside'])).toEqual({ ok: false, error: { kind: 'no-target' } });
 
     const starMaps = magneticWorldMaps({
       radiusM: SUN_M,

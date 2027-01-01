@@ -169,7 +169,6 @@ export class ClearPass {
       return failed(gpuFault('Match clear hits to the picture dimensions.'));
     }
     if (!scene.sdfBricks.length) return succeeded(undefined);
-    if (target.kind === 'look') return failed(gpuFault('Further looks at a clear body are not in yet.'));
     const result = this.upload(scene, undefined, { step, preserve });
     return result.ok ? succeeded(undefined) : result;
   }

@@ -4,6 +4,7 @@ export default {
   id: 'hole-picture',
   name: 'Black holes in the light picture',
   ticket: 'black-holes',
-  picture: { host: 'body', open: async lease => (await import('./host.gpu')).openHoles(lease) },
+  reads: ['lens'],
+  picture: { host: 'body', open: async (lease, take) => (await import('./host.gpu')).openHoles(lease, take) },
   world: { under: ['stars'], open: async () => (await import('./level')).holeWorld() },
 } satisfies Plug;

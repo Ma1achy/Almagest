@@ -77,6 +77,7 @@ export class NearbySystems {
       if (!dated?.ok) { this.report(dated); continue; }
       const date = dated.value;
       if (date.rings) this.report(date.rings);
+      if (date.debris) this.report(date.debris);
       if (local.made?.date !== date) {
         const record = withLife(date.system, this.how);
         local.made = { date, record, radiusM: datedReachM(date, record) };

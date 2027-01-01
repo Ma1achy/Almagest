@@ -19,7 +19,7 @@ export interface FlowSpace extends FlatSpace {
 }
 
 export const outflowPart: BodyShaderPart = {
-  id: 'outflows', space: 'body', hookId: 6, modules: [rayStep, stored, BRICK_CONSTANTS, OUTFLOW_CONSTANTS, outflow],
+  id: 'outflows', space: 'body', hookId: 9, modules: [rayStep, stored, BRICK_CONSTANTS, OUTFLOW_CONSTANTS, outflow],
   spanFn: 'outflow_span', goFn: 'outflow_go', beginFn: 'outflow_begin', readingFn: 'outflow_reading',
 };
 

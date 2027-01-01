@@ -14,23 +14,10 @@ const FLAG_HAS_MOTION: u32 = 1u;
 const FLAG_TRACED: u32 = 2u;
 const FLAG_HISTORY_VALID: u32 = 4u;
 const FLAG_VEIL: u32 = 8u;
-// source: OURS, light that no ray of this pixel has met: it is shown until one has, and is no sample for the pictures after it
-const FLAG_FILLED = 128u;
 const FLAG_STEPS_CUT: u32 = 256u;
 const FLAG_LIGHTS_LEFT: u32 = 512u;
 const FLAGS_COUNTED: u32 = FLAG_STEPS_CUT | FLAG_LIGHTS_LEFT;
 const FAR_DEPTH_M: f32 = 1e38;
-fn history_real(flags: u32) -> bool { return (flags & (FLAG_HISTORY_VALID | FLAG_FILLED)) == FLAG_HISTORY_VALID; }
-
-// source: OURS, light of an earlier ray of this pixel, or of one carried here, that no ray has met again yet
-fn pic_stood(flags: u32) -> bool { return (flags & FLAG_TRACED) == 0u && history_real(flags); }
-// source: OURS, how many stops the light of a ray lies above what stood in its pixel before it, in 2048ths within sixteen, beside the marks of the pixel; nought where nothing stood
-fn pic_stops(now: vec3f, before: SparsePixel) -> u32 {
-  if (!pic_stood(before.flags)) { return select(0u, before.flags & 0xffff0000u, (before.flags & FLAG_TRACED) != 0u); }
-  let light = vec2f(pic_most(now), pic_most(before.radiance));
-  let safe = light + 1e-6 * max(light.x, light.y) + 1e-37;
-  return u32(clamp(round(log2(safe.x / safe.y) * 2048.0) + 32768.0, 1.0, 65535.0)) << 16u;
-}
 // source: OURS, blocks wider than this have their ray at this place in them, so that the rays of a wide block are among those of the next narrower ones
 const LEAST_FIXED: u32 = 4u;
 
@@ -41,8 +28,6 @@ fn pic_hit(distanceM: f32) -> bool {
 fn pic_opaque(transmission: vec3f) -> bool {
   return all(transmission <= vec3f(0.0));
 }
-
-fn pic_most(light: vec3f) -> f32 { return max(light.x, max(light.y, light.z)); }
 
 const PI_RAD: f32 = 3.14159265359;
 

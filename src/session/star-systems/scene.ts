@@ -13,7 +13,7 @@ import { landAtDate } from './terrain';
 import { worksPart } from './works';
 import { worldPart } from './world';
 
-export { outward, systemFrame } from './placement';
+export { systemFrame } from './placement';
 export { airOf, landOf, lives, surfaceOf } from './surface';
 
 export const MOST = 16, MOST_EVER = 32;

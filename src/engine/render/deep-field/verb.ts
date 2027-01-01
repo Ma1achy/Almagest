@@ -2,7 +2,7 @@ import { solarLuminosityW } from '../../../core/physics/constants';
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { moment, seconds, steps, type Moment } from '../../../universe/time/clock';
-import { AU, bodyOf, type StarSystem } from '../../../universe/systems/record';
+import { AU } from '../../../universe/systems/record';
 import {
   airLossToWind,
   auroralOvalOf,
@@ -12,36 +12,36 @@ import {
   fieldAtPoint,
   normalizedDivergenceAt,
   radiationBeltsOf,
-  solveBodyEnvironment,
   starActivityAt,
   starSurfaceAt,
   stellarWindAt,
   traceFieldLine,
   worldBubbleOf,
+  type BodyEnvironment,
   type FieldFault,
   type FieldLevel,
 } from '../../../makers/cosmos/magnetism/face';
 import {
   insideAtDepth,
-  insideInputFromBody,
   SOLAR_SYSTEM_PRESETS,
   solarDistanceM,
   solveInside,
   type InsideBodyInput,
   type InsideFault,
 } from '../../../makers/cosmos/interiors/face';
-import type { DepthQueryOptions } from '../../../makers/cosmos/interiors/records';
+import type { DepthQueryOptions, InsideProfile } from '../../../makers/cosmos/interiors/records';
 
 export type DeepFieldVerbFault =
   | { readonly kind: 'unknown-action'; readonly action: string; readonly allowed: readonly string[] }
+  | { readonly kind: 'no-target' }
+  | { readonly kind: 'not-a-star'; readonly target: string }
   | { readonly kind: 'unknown-target'; readonly target: string }
   | { readonly kind: 'bad-number'; readonly name: string; readonly text: string }
   | { readonly kind: 'inside-error'; readonly say: string; readonly fault: InsideFault }
   | { readonly kind: 'field-error'; readonly say: string; readonly fault: FieldFault };
 
 export interface DeepFieldVerbContext {
-  readonly system?: StarSystem | null;
-  readonly targetBodyId?: string | null;
+  readonly visited?: BodyEnvironment;
   readonly nowMoment?: Moment;
 }
 
@@ -99,29 +99,22 @@ function directionAt(latitudeDeg: number, longitudeDeg: number): Vector3 {
   return [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 }
 
-function resolveTargetInput(
-  targetWord: string | undefined,
-  context: DeepFieldVerbContext,
-): Result<{ readonly input: InsideBodyInput; readonly presetKey: string | null; readonly bodyId: string | null }, DeepFieldVerbFault> {
-  const key = (targetWord ?? context.targetBodyId ?? 'earth').toLowerCase();
-  if (Object.hasOwn(SOLAR_SYSTEM_PRESETS, key)) {
-    return succeeded({ input: SOLAR_SYSTEM_PRESETS[key]!, presetKey: key, bodyId: null });
-  }
-  if (context.system) {
-    const found = (targetWord ? bodyOf(context.system, targetWord) : undefined)
-      ?? context.system.bodies.find(b => b.id.toLowerCase() === key || b.name.toLowerCase() === key)
-      ?? (targetWord === undefined && context.targetBodyId ? bodyOf(context.system, context.targetBodyId) : undefined)
-      ?? (targetWord === undefined ? context.system.bodies[0] : undefined);
-    if (found) {
-      return succeeded({
-        input: insideInputFromBody(context.system, found),
-        presetKey: null,
-        bodyId: found.id,
-      });
-    }
-  }
-  return failed({ kind: 'unknown-target', target: targetWord ?? key });
+type Subject =
+  | { readonly from: 'visit'; readonly profile: InsideProfile; readonly environment: BodyEnvironment }
+  | { readonly from: 'preset'; readonly key: string; readonly input: InsideBodyInput; readonly profile: InsideProfile };
+
+function subjectOf(targetWord: string | undefined, visited: BodyEnvironment | undefined): Result<Subject, DeepFieldVerbFault> {
+  if (visited) return succeeded({ from: 'visit', profile: visited.inside, environment: visited });
+  if (targetWord === undefined) return failed({ kind: 'no-target' });
+  const key = targetWord.toLowerCase();
+  if (!Object.hasOwn(SOLAR_SYSTEM_PRESETS, key)) return failed({ kind: 'unknown-target', target: targetWord });
+  const input = SOLAR_SYSTEM_PRESETS[key]!, inside = solveInside(input);
+  if (!inside.ok) return failed({ kind: 'inside-error', say: describeInsideFault(inside.error), fault: inside.error });
+  return succeeded({ from: 'preset', key, input, profile: inside.value });
 }
+
+const fieldOf = (subject: Subject, atMoment: Moment) =>
+  subject.from === 'visit' ? subject.environment.field : buildFieldModel(subject.profile, atMoment);
 
 function resolveMoment(
   flags: Readonly<Record<string, unknown>>,
@@ -152,18 +145,9 @@ export function askDeepField(
 
   const atMoment = resolveMoment(flags, context);
   if (!atMoment.ok) return atMoment;
-  const target = resolveTargetInput(args[1], context);
+  const target = subjectOf(args[1], context.visited);
   if (!target.ok) return target;
-
-  const insideRes = solveInside(target.value.input);
-  if (!insideRes.ok) {
-    return failed({
-      kind: 'inside-error',
-      say: describeInsideFault(insideRes.error),
-      fault: insideRes.error,
-    });
-  }
-  const profile = insideRes.value;
+  const subject = target.value, profile = subject.profile;
 
   if (action === 'inside') {
     return succeeded({
@@ -224,7 +208,7 @@ export function askDeepField(
 
     const rM = profile.shape.meanRadiusM;
     const pointM: Vector3 = [xR.value * rM, yR.value * rM, zR.value * rM];
-    const model = buildFieldModel(profile, atMoment.value);
+    const model = fieldOf(subject, atMoment.value);
 
     if (action === 'field') {
       const levels: readonly FieldLevel[] = ['scalar', 'dipole', 'all-poles'];
@@ -268,49 +252,46 @@ export function askDeepField(
   }
 
   if (action === 'wind') {
-    if (target.value.bodyId && context.system) {
-      const env = solveBodyEnvironment(context.system, target.value.bodyId, atMoment.value);
-      if (!env.ok) {
-        return failed({ kind: 'field-error', say: describeFieldFault(env.error), fault: env.error });
-      }
-      if (env.value.kind === 'star') {
+    if (subject.from === 'visit') {
+      const environment = subject.environment;
+      if (environment.kind === 'star') {
         const wind1Au = stellarWindAt(
           {
-            seed: env.value.inside.seed,
-            luminosityW: env.value.inside.heat.surfaceOutflowW,
-            ageGyr: env.value.inside.ageGyr,
-            rotationPeriodS: env.value.inside.spinPeriodS,
-            radiusM: env.value.inside.shape.meanRadiusM,
-            flareActivity: env.value.activity.flareActivity,
+            seed: environment.inside.seed,
+            luminosityW: environment.inside.heat.surfaceOutflowW,
+            ageGyr: environment.inside.ageGyr,
+            rotationPeriodS: environment.inside.spinPeriodS,
+            radiusM: environment.inside.shape.meanRadiusM,
+            flareActivity: environment.activity.flareActivity,
           },
           [AU, 0, 0],
           atMoment.value,
         );
-        return succeeded({ id: profile.id, kind: 'star', windAt1Au: wind1Au, activity: env.value.activity });
+        return succeeded({ id: profile.id, kind: 'star', windAt1Au: wind1Au, activity: environment.activity });
       }
       return succeeded({
         id: profile.id,
         kind: 'world',
-        insolationWm2: env.value.insolationWm2,
-        wind: env.value.wind,
+        insolationWm2: environment.insolationWm2,
+        wind: environment.wind,
         bubble: {
-          shieldKind: env.value.bubble.shieldKind,
-          magnetopauseRadii: env.value.bubble.magnetopauseRadii,
-          bowShockRadii: env.value.bubble.bowShockRadiusM / env.value.field.radiusM,
-          openSkyShare: env.value.bubble.openSkyShare,
+          shieldKind: environment.bubble.shieldKind,
+          magnetopauseRadii: environment.bubble.magnetopauseRadii,
+          bowShockRadii: environment.bubble.bowShockRadiusM / environment.field.radiusM,
+          openSkyShare: environment.bubble.openSkyShare,
         },
-        oval: env.value.oval,
+        oval: environment.oval,
         belts: {
-          present: env.value.belts.present,
-          maxTrappedLShell: env.value.belts.maxTrappedLShell,
-          zones: env.value.belts.zones,
+          present: environment.belts.present,
+          maxTrappedLShell: environment.belts.maxTrappedLShell,
+          zones: environment.belts.zones,
         },
-        loss: env.value.loss,
-        doseAtEquator: doseHandoffAtPlace(env.value.field, env.value.wind, [1, 0, 0]),
+        loss: environment.loss,
+        doseAtEquator: doseHandoffAtPlace(environment.field, environment.wind, [1, 0, 0]),
       });
     }
 
-    const distM = target.value.presetKey ? solarDistanceM(target.value.presetKey) : AU;
+    const distM = solarDistanceM(subject.key);
     const sunInput = SOLAR_SYSTEM_PRESETS.sun!;
     const sunInside = solveInside(sunInput);
     const flareActivity = sunInside.ok ? starActivityAt(sunInside.value, atMoment.value).flareActivity : 1;
@@ -328,7 +309,7 @@ export function askDeepField(
     );
     const prelimField = buildFieldModel(profile, atMoment.value);
     const prelimBubble = worldBubbleOf(prelimField, wind, profile.surfacePressurePa);
-    const moons = target.value.presetKey === 'jupiter'
+    const moons = subject.key === 'jupiter'
       ? [{
           id: 'io',
           name: 'Io',
@@ -350,12 +331,12 @@ export function askDeepField(
     const footprints = computeMoonFootprints(field, bubble, moons);
     const airSpecies = profile.bodyClass === 'gas-giant' || profile.bodyClass === 'sub-neptune'
       ? 'hydrogen'
-      : target.value.presetKey === 'earth'
+      : subject.key === 'earth'
         ? 'air'
         : 'carbon dioxide';
     const oval = auroralOvalOf(field, wind, bubble, airSpecies, footprints);
     const belts = radiationBeltsOf(field, wind ? bubble : prelimBubble, footprints);
-    const loss = airLossToWind(target.value.input, field, wind, bubble);
+    const loss = airLossToWind(subject.input, field, wind, bubble);
 
     return succeeded({
       id: profile.id,
@@ -383,7 +364,8 @@ export function askDeepField(
   if (!lonDeg.ok) return lonDeg;
 
   const dir = directionAt(latDeg.value, lonDeg.value);
-  const field = buildFieldModel(profile, atMoment.value);
+  if (subject.from === 'visit' && subject.environment.kind !== 'star') return failed({ kind: 'not-a-star', target: profile.id });
+  const field = fieldOf(subject, atMoment.value);
   const activity = starActivityAt(profile, atMoment.value, field);
   const surface = starSurfaceAt(profile, dir, atMoment.value, { field, activity });
 

@@ -1,4 +1,4 @@
-import { fftLine } from '../../../../core/math/fourier/fft';
+import { fftLine } from '../../../../core/math/fft';
 
 export interface GlareLobe {
   readonly widthFraction: number;

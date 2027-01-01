@@ -10,12 +10,6 @@ import radiance from './radiance.wgsl?raw';
 import history from './history.wgsl?raw';
 import reproject from './reproject.wgsl?raw';
 import resolve from './resolve.wgsl?raw';
-import mean from './within-pixel/mean.wgsl?raw';
-import apartRow from './within-pixel/apart.wgsl?raw';
-import tight from '../shaders/tight.wgsl?raw';
-import surfaceHit from '../shaders/surface-hit.wgsl?raw';
-import lookHit from '../shaders/look-hit.wgsl?raw';
-import carry from './within-pixel/carry.wgsl?raw';
 import screen from './screen.wgsl?raw';
 import falloff from '../../../core/physics/light/falloff.wgsl?raw';
 import webSpectrum from '../web/spectrum.wgsl?raw';
@@ -40,9 +34,7 @@ const webCode = (primitives: string) => [
 
 export const binCode = () => [apart, webCode('bin_prims'), bin].join('\n');
 export const reprojectCode = () => [srgb, radiance, history, reproject].join('\n');
-export const resolveCode = () => [srgb, radiance, history, tight, apartRow, resolve].join('\n');
-export const carryCode = () => [srgb, radiance, history, reproject, tight, apartRow, carry].join('\n');
-export const meanCode = () => [srgb, radiance, history, tight, apartRow, surfaceHit, lookHit, mean].join('\n');
+export const resolveCode = () => [srgb, radiance, history, resolve].join('\n');
 export const exposeCode = () => [srgb, radiance, expose].join('\n');
 export const screenCode = () => screen;
 

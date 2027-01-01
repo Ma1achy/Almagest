@@ -1,4 +1,4 @@
-import { fftLine, radixTwoLength } from '../../../../core/math/fourier/fft';
+import { fftLine, radixTwoLength } from '../../../../core/math/fft';
 import { broken } from '../../../../core/result';
 export class Fft2 {
   constructor(readonly n: number) {

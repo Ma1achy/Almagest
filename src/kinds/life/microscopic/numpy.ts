@@ -1,4 +1,4 @@
-import { Fft, type Transform } from '../../../core/math/fourier/mixed-radix';
+import { Fft, type Transform } from '../../../core/math/mixed-radix';
 import { PcgGenerator as Generator } from '../../../core/random/dice';
 export { Generator };
 

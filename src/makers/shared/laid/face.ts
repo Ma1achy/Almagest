@@ -9,10 +9,14 @@ import { MILKY_WAY_SURVEY_DIFFERENCES } from './surveys';
 
 const flagOn = (universe: UniverseAsked, key: string): boolean => (universe.how.systems?.[key] ?? 1) > 0;
 
+export const REAL_SKY = 'laid-records.realSky';
+
 export function realSkyOver({ seed, how }: UniverseAsked): boolean {
-  const set = how.systems?.['laid-records.realSky'] ?? 1;
+  const set = how.systems?.[REAL_SKY] ?? 0;
   return set >= 2 || set >= 1 && seed === USUAL_UNIVERSE;
 }
+
+export const realStarsOver = (universe: UniverseAsked, galaxy: string): boolean => galaxy === HOME_GALAXY_KEY && realSkyOver(universe);
 
 export function laidAt(universe: UniverseAsked, asked: PlaceAsked): Answer<Laid> {
   const realSky = realSkyOver(universe);
@@ -20,7 +24,7 @@ export function laidAt(universe: UniverseAsked, asked: PlaceAsked): Answer<Laid>
   const { address } = asked;
 
   if (realSky) {
-    if (address === HOME_GALAXY_KEY) {
+    if (realStarsOver(universe, address)) {
       return succeeded({
         source: 'Hipparcos (ESA SP-1200) & Bland-Hawthorn & Gerhard 2016',
         layer: 'real-sky',

@@ -9,7 +9,8 @@ import { gravityM3KgS2 as G } from '../../../../../src/core/physics/orbits/perio
 import { boltzmannJK } from '../../../../../src/core/physics/constants';
 import { carbonMonoxideIce, sublimation } from '../../../../../src/core/physics/matter/sublimation';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
-import { outward, placed, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { placed, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WIDE, type CometState } from '../../../../../src/makers/cosmos/small-bodies/comet';
 import { cometNow, cometStateOf } from '../../../../../src/makers/cosmos/small-bodies/comet-now';
 import { formOf, waysRound } from '../../../../../src/makers/cosmos/small-bodies/form';

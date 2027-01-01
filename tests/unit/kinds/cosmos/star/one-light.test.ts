@@ -7,6 +7,7 @@ import { pixelSr } from '../../../../../src/engine/render/picture/target';
 import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cache';
 import { addStarLampsAndFallback, meanDiscRadianceNmgy, packStars, RESOLVED_DISC_PX, starComposeUniformWords, type StarInput } from '../../../../../src/kinds/cosmos/star/picture/pack';
+import { sunNow } from '../../../../../src/kinds/cosmos/star/sun/sunspots';
 import { starRecordFromSphere } from '../../../../../src/kinds/cosmos/star/picture/records';
 import { mergeHitGrid } from '../../../../../src/engine/render/light/hit-grids';
 import { starComposeCode } from '../../../../../src/kinds/cosmos/star/picture/shader-code';
@@ -34,7 +35,7 @@ function share(radiusPx: number, atPx: readonly [number, number], drawn = true) 
   const scene = new LightScene(VIEW, visibleBands, channels);
   const record = starRecordFromSphere(sun, 'g>s>sol', 'g', 0n);
   const sight = { eye: [-centreM[0], -centreM[1], -centreM[2]], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'];
-  const input = { record, sight, emitterId: scene.emitterId(record.address) };
+  const input = { record, sight, emitterId: scene.emitterId(record.address), laid: sunNow(sun, 0n) };
   const glow = meanDiscRadianceNmgy(record.temperatureK, visibleBands);
   const awayM = Math.hypot(...centreM);
   const irradianceWm2Of = [0, 1, 2].map(c =>

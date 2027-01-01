@@ -1,7 +1,7 @@
 import { eastNorth } from '../../../../../src/core/physics/frames/stand';
 import { each } from '../../../../../src/core/math/geometry/components';
 import { smoothstep01 } from '../../../../../src/core/math/smooth';
-import { add, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { add, cross, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { latticeWeather } from '../../../../../src/core/random/lattice.twin';
 import { packHalf2 } from '../../../../../src/engine/render/volume/march/half';
 import type { VolumeBoundRecord } from '../../../../../src/engine/render/volume/march';
@@ -360,7 +360,7 @@ function buildPageFromSheets(
       const sheets = read?.[Math.floor(j / WEATHER_TEXELS) * across + Math.floor(i / WEATHER_TEXELS)] ?? even;
       for (const s of sheets) {
         if ((s.kind === 0 || s.kind === 1) && texelKm > s.cellWidthM * 1e-3) {
-          const baseKm = s.baseM * 1e-3, topKm = s.topM * 1e-3, k = topKm > baseKm ? evenPerKm(s.extPerM * 1e3 * (s.kind === 1 ? 0.30 : 1), topKm - baseKm, s.cover) : 0;
+          const baseKm = s.baseM * 1e-3, topKm = s.topM * 1e-3, k = topKm > baseKm ? evenPerKm(s.extPerM * 1e3, topKm - baseKm, s.cover) : 0;
           const at = s.kind === 0 ? 0 : 6;
           if (topKm > 0 && k > c[at + 2]!) c.set([baseKm, topKm, k], at);
         } else if (s.kind === 0) {
@@ -608,7 +608,9 @@ function rasterizePuffGroup(
   const foot = new Float32Array(nx * nx).fill(1e6);
 
   const center = sphereOffset(up, east, north, radiusKm, cE, cN);
-  const [ve, vn] = eastNorth(center);
+  const s = Math.hypot(center[0], center[1]);
+  const ve: Vector3 = s < 1e-9 ? [1, 0, 0] : [-center[1] / s, center[0] / s, 0];
+  const vn = cross(center, ve);
 
   const localPuffs = puffs.map(p => {
     const dir = sphereOffset(up, east, north, radiusKm, p.eastM * 1e-3, p.northM * 1e-3);

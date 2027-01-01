@@ -1,5 +1,5 @@
 pub type C = (f32, f32);
-#[path = "../../../../../core/math/fourier/fft.rs"]
+#[path = "../../../../../core/math/fft.rs"]
 mod fft;
 pub fn plane(a: &mut Vec<C>, n: usize, inv: bool) {
     let plan = fft::Plan::new(n, inv);

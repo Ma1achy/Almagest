@@ -8,10 +8,13 @@ import { AU, type StarSystem } from '../../../universe/systems/record';
 import { systemWithAge } from '../../../universe/systems/dated';
 import { systemReachM } from '../../../engine/simulate/worlds/system/reach';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
-import { orbitAxesInScene, outward, systemFrame, type Axes } from '../placement';
+import { orbitAxesInScene, sceneOrbits, systemFrame, type Axes } from '../placement';
+import { outward } from '../../../universe/systems/orbits/outward';
 import { placed } from '../scene';
 import { bornDiscs } from '../disc';
 import type { BodyOval } from '../ovals';
+import type { SmallBodies } from '../../../makers/cosmos/small-bodies/gives';
+import { piecesShown } from '../pieces';
 import { ringsAt, withDatedRings } from './rings';
 
 interface SystemPlace extends PlaceAsked {
@@ -25,7 +28,7 @@ interface SystemFrame {
   readonly reachM: number;
 }
 
-export type SystemDate = Pick<AgeState, 'phase' | 'stage' | 'born'> & SystemAgeState & { readonly rings?: Answer<readonly RingOriginRecord[]> };
+export type SystemDate = Pick<AgeState, 'phase' | 'stage' | 'born'> & SystemAgeState & { readonly rings?: Answer<readonly RingOriginRecord[]>; readonly debris?: Answer<SmallBodies> };
 export interface FormationScene extends BodyScene { readonly formation?: SystemAtMoment; readonly orbitAxes?: Axes }
 
 export function datedReachM(date: SystemDate, system = date.system) {
@@ -48,7 +51,15 @@ export async function systemDate(take: Take, asked: PlaceAsked): Promise<Result<
   if (phase === 'not yet' && !system?.formation) return failed({ kind: 'nothing-there', address: asked.address, what: 'a star system at this date' });
   if (!system) return failed({ kind: 'part-not-in-yet', what: 'the star system at ' + asked.address });
   const rings = await ringsAt(take, asked, system);
-  return succeeded({ ...system, phase, stage, born, rings });
+  return succeeded({ ...system, phase, stage, born, rings, debris: await debrisAt(take, asked, system.system) });
+}
+
+async function debrisAt(take: Take, asked: PlaceAsked, system: StarSystem): Promise<Answer<SmallBodies> | undefined> {
+  if (!system.belts.length && !system.bodies.some(body => body.ring)) return undefined;
+  const face = await take('small-bodies');
+  if (!face.ok) return face;
+  const read = await attemptAsync(() => face.value.of(asked), why => ({ kind: 'not-loaded', face: 'small-bodies', why: String(why) } as const));
+  return read.ok ? read.value : read;
 }
 
 export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, focalPx = 1, system = date.system, oval?: BodyOval): FormationScene {
@@ -56,6 +67,10 @@ export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, fo
   const dressed = date.rings ? withDatedRings(atDate, date.rings) : atDate;
   const scene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval }),
     orbitAxes: orbitAxesInScene(outward(dressed)) };
+  if (eyeM && date.debris?.ok) {
+    const rings = dressed.bodies.flatMap(({ id, ring }) => ring ? [{ body: id, inner: ring.inner, outer: ring.outer }] : []);
+    scene.spheres.push(...piecesShown(date.debris.value, dressed.belts, rings, sceneOrbits(dressed, date.moment), [...eyeM], focalPx));
+  }
   if (!date.formation) return scene;
   bornDiscs(scene.spheres, date.formation, system);
   return { ...scene, formation: date.formation };

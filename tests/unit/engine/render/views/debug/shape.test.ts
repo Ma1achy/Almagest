@@ -54,7 +54,7 @@ it('preserves the low part of a shared edge and represents a measured zero disti
     @group(1) @binding(0) var<storage, read_write> results: array<f32>;
     @compute @workgroup_size(1) fn readEdge() {
       let high = vec3f(1e10);
-      results[0] = apart(high, vec3f(1), high, vec3f(0.75), 0.0).x;
+      results[0] = difference(high, vec3f(1), high, vec3f(0.75)).x;
       results[1] = numberReading(0.0).w;
       results[2] = numberReading(-1.0).w;
       results[3] = turnDegrees(vec3f(0, 0, 1), vec3f(0, 0, -1));

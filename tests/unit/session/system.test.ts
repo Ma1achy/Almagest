@@ -8,7 +8,8 @@ import { positionAt, convert, type Vec3 } from '../../../src/core/physics/frames
 import { cameraIn } from '../../../src/engine/render/camera/flight/view-axes';
 import type { BareRequest } from '../../../src/engine/render/frame/choice';
 import { systemFrames } from '../../../src/engine/simulate/worlds/scene';
-import { outward, placed, systemFrame } from '../../../src/session/star-systems/scene';
+import { placed, systemFrame } from '../../../src/session/star-systems/scene';
+import { outward } from '../../../src/universe/systems/orbits/outward';
 import { DEBUG } from '../../../src/engine/run/config/debug-overlay';
 import { FlatScene, Shape } from '../../../src/engine/render/debug-picture/scene';
 import { heatColour, planetColour } from '../../../src/engine/render/level/system';

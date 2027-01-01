@@ -1,5 +1,4 @@
 import { pow } from '../../../core/math/det';
-import { BoundedMap } from '../../../core/memory/cache';
 import { dot } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { synchrotronG } from '../../../core/physics/light/spectrum/cosmic-rays';
@@ -16,8 +15,7 @@ const AGE_INV_STEP = 1 / AGE_STEP;
 // source: jets-nuclei/sources.py BN, typical dimensionless flux-tube field amplitude where emission peaks.
 export const TYPICAL_TUBE_FIELD = 2.4;
 
-// source: OURS, a galaxy's jets have a handful of electron spectra at once
-const tableCache = new BoundedMap<number, Float64Array>(16);
+const tableCache = new Map<number, Float64Array>();
 
 function buildAgeTable(electronIndex: number): Float64Array {
   const key = Math.round(electronIndex * 1000);

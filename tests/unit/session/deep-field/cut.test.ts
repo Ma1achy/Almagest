@@ -1,21 +1,15 @@
 import { expect, it } from 'vitest';
 import plug from '../../../../src/session/deep-field/plug';
-import type { VerbAsk } from '../../../../src/session/plug/contract';
-import { failed } from '../../../../src/core/result';
-import { NONE } from '../../../../src/universe/common';
 import { surfaceHeat } from '../../../../src/makers/cosmos/interiors/heat';
 import { EARTH_KG } from '../../../../src/universe/systems/record';
-import { makeSystem } from '../../../../src/universe/systems/make';
+import { visitTo } from './visited';
 
 it('cuts three worlds of one seeded system and explains their fields and plates', async () => {
-  const system = makeSystem({ seed: 36, mass: 1, age: 4.6, metals: 0, stars: 1 });
+  const { system, ask: visited } = visitTo({ seed: 36, mass: 1, age: 4.6, metals: 0, stars: 1 });
   const ids = ['A1', 'A3', 'A6'];
   const planets = ids.flatMap(id => system.bodies.filter(body => body.id === id && body.kind === 'planet'));
   expect(planets).toHaveLength(3);
-  const ask: Omit<VerbAsk, 'args'> = {
-    seed: 36, how: NONE, system, moment: 0n, flags: { geometry: 'true' }, address: null,
-    take: async face => failed({ kind: 'not-in-yet', face, asker: 'test' }),
-  };
+  const ask = { ...visited, flags: { geometry: 'true' } };
   const args = ['cut', ...ids];
   const card = plug.verbs[0]!;
   const answer = await card.answer({ ...ask, args });

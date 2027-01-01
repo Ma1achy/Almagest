@@ -3,27 +3,25 @@ import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { lineShare, NEBULA_RED, OXYGEN } from '../../../../core/physics/light/emission/lines';
 import { W_M2_HZ_PER_NMGY } from '../../../../core/physics/light/planck';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { mulberry32 } from '../../../../core/random/mulberry';
-import { gaussian } from '../../../../core/random/scene';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { LAYER_TEXELS } from '../../../../engine/render/worlds/layers';
 import type { Eruption } from '../../../../makers/cosmos/magnetism/star/look';
 import { SOURCE, type SunNow } from '../../../../makers/cosmos/magnetism/star/sun-rows';
-import type { Draw } from '../../../../makers/cosmos/magnetism/star/sun-groups';
 import { ASTROPHAGE_CELL } from '../../../../makers/life/star-life/constants';
 import { KEPT, POINTS as ARC_POINTS, WAY } from '../../../../makers/life/star-life/growth/strand';
 import { lumpAt, makeArc, type ArcAsk, type ArcMade } from '../../../../makers/life/star-life/flight/arc';
 import { shellRadius, type ShellLook } from '../../../../universe/systems/stars/nova';
 import { seconds, steps, window, type Moment } from '../../../../universe/time/clock';
 import { threadAsks } from '../corona/active-regions';
-import { curtain, fibrils, spicules, type Curves } from '../corona/curves';
+import { curvesOf, type CurveAsk } from '../corona/curve-asks';
+import type { Curves } from '../corona/curves';
 import { COLUMN, familyLight } from '../corona/lines';
 import { prominences } from '../corona/prominences';
 import { makePulsarWebThreads, WEB_ALONG, type PulsarWebThreadsMade } from '../corona/pulsar-web-threads';
 import { ALONG, makeShell, type ShellMade } from '../corona/shell-points';
 import { makeThreads, POINTS, type ThreadAsk } from '../corona/threads/lines';
 import { ThreadRows } from '../corona/threads/rows';
-import { eruptionsAt, fewer, frontRows, LINE_LAYERS, ropeThreads, type LinesMade } from '../corona/white';
+import { eruptionsAt, fewer, frontRows, LINE_LAYERS, ropeNear, ropeThreads, type LinesMade, type RopeAsk } from '../corona/white';
 import { pulsarWebLineBrightnessNmgy } from './pulsar-web';
 import type { PulsarWebTrait, StarLifeTrait } from './records';
 
@@ -149,11 +147,6 @@ function ownFromView(axes: readonly number[], view: (v: readonly number[]) => Ve
   ];
 }
 
-function seededDraw(seed: number): Draw {
-  const u = mulberry32((Math.imul(seed, 0x9e3779b1) ^ 0x5bd1e995) >>> 0);
-  return { u, n: () => gaussian(u) };
-}
-
 function padSixToEight(curves: Curves): ThreadSet | undefined {
   const vertexCount = Math.floor(curves.data.length / 6);
   if (vertexCount < curves.points) return undefined;
@@ -219,7 +212,7 @@ export function packHAlphaThreadPass(
   width: number,
   height: number,
   focalPx: number,
-  getCached: (key: string, build: () => Curves) => Curves | undefined = (_, build) => build(),
+  curvesFor: (key: string, ask: CurveAsk) => Curves | undefined = (_, ask) => curvesOf(ask),
 ): ThreadPassData | undefined {
   const own = ownFromView(sphere.star!.axes, view);
   const eyeStar = own([-eyeRadiiCam[0], -eyeRadiiCam[1], -eyeRadiiCam[2]]);
@@ -243,34 +236,19 @@ export function packHAlphaThreadPass(
     Math.round(wideHalf * 100), Math.round(hours * 10),
   ].join(',');
 
-  const fibCurves = getCached(`ha:fib:${starSeed}:${viewTag}`, () => fibrils(
-    {
-      mm: now.laws.mm,
-      spic,
-      seed: starSeed,
-      super: now.laws.super,
-      hours,
-      net: now.laws.qnet,
-      field: { m: now.m, rss: SOURCE, poles: now.poles },
-    },
-    { eye: eyeStar, ahead: aheadStar, right: rightStar, up: upStar, half: halfDiag, wide: wideHalf, high: highHalf },
-    seededDraw(starSeed ^ 9201),
-    0.38,
-    16,
-    90000,
-  ));
+  const star = { mm: now.laws.mm, spic, seed: starSeed, super: now.laws.super, hours };
+  const eye = { eye: eyeStar, ahead: aheadStar, right: rightStar, half: halfDiag };
+  const fibCurves = curvesFor(`ha:fib:${starSeed}:${viewTag}`, {
+    of: 'fibrils', seed: starSeed ^ 9201, per: 0.38, points: 16, most: 90000,
+    star: { ...star, net: now.laws.qnet, field: { m: now.m, rss: SOURCE, poles: now.poles } },
+    eye: { ...eye, up: upStar, wide: wideHalf, high: highHalf },
+  });
   if (fibCurves) {
     const padded = padSixToEight(fibCurves);
     if (padded) layers.push({ sets: [padded], limbMod: false });
   }
 
-  const spicCurves = getCached(`ha:spic:${starSeed}:${viewTag}`, () => spicules(
-    { mm: now.laws.mm, spic, seed: starSeed, super: now.laws.super, hours },
-    { eye: eyeStar, ahead: aheadStar, right: rightStar, half: halfDiag },
-    seededDraw(starSeed ^ 7901),
-    0.17,
-    14,
-  ));
+  const spicCurves = curvesFor(`ha:spic:${starSeed}:${viewTag}`, { of: 'spicules', seed: starSeed ^ 7901, star, eye, reach: 0.17, points: 14 });
   if (spicCurves) {
     const padded = padSixToEight(spicCurves);
     if (padded) layers.push({ sets: [padded], limbMod: true });
@@ -297,11 +275,10 @@ export function packHAlphaThreadPass(
     const lengthMm = Math.max(60, p.long * now.laws.mm);
     const heightMm = Math.max(24, p.high * now.laws.mm);
     const thickMm = Math.max(1.8, p.wide * now.laws.mm * 0.45);
-    const sheet = getCached(`ha:prom:${starSeed}:${p.seed}:${Math.round(hours * 4)}`, () => curtain(
-      { mm: now.laws.mm, hours },
-      { mid: p.mid, along: p.ax, length: lengthMm, height: heightMm, thick: thickMm, threads: 6500, points: 56, depth: 1.15, feet: 5 },
-      seededDraw((starSeed ^ (91 * (index + 1)) ^ p.seed) >>> 0),
-    ));
+    const sheet = curvesFor(`ha:prom:${starSeed}:${p.seed}:${Math.round(hours * 4)}`, {
+      of: 'curtain', seed: (starSeed ^ (91 * (index + 1)) ^ p.seed) >>> 0, points: 56, star: { mm: now.laws.mm, hours },
+      curtain: { mid: p.mid, along: p.ax, length: lengthMm, height: heightMm, thick: thickMm, threads: 6500, depth: 1.15, feet: 5 },
+    });
     if (sheet) {
       const slices = splitCurtainLayers(sheet, eyeStar, 5);
       for (const slice of slices) layers.push({ sets: [slice], limbMod: false });
@@ -374,14 +351,15 @@ export function packCmeThreadPass(
   width: number,
   height: number,
   focalPx: number,
+  ropeOf: (ask: RopeAsk) => Float32Array<ArrayBuffer> | undefined = ({ eruption, eye }) => ropeThreads(eruption, eye),
 ): ThreadPassData | undefined {
-  if (!eruptions.length) return undefined;
   const own = ownFromView(sphere.star!.axes, view);
   const eyeStar = own([-eyeRadiiCam[0], -eyeRadiiCam[1], -eyeRadiiCam[2]]);
-  const sets = eruptions.slice(0, 2).map(eruption => ({
-    points: ropeThreads(eruption, eyeStar),
-    perCurve: POINTS,
-  }));
+  const sets = eruptions.slice(0, 2).flatMap(eruption => {
+    const points = ropeOf(ropeNear(eruption, eyeStar));
+    return points ? [{ points, perCurve: POINTS }] : [];
+  });
+  if (!sets.length) return undefined;
   const rows = new Float32Array(4 * ThreadRows.rows);
   ThreadRows.writeSome({
     right: { ...xyz(own([1, 0, 0])), focal: focalPx },

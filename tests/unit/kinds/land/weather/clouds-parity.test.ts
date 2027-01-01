@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { add, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
-import { eastNorth } from '../../../../../src/core/physics/frames/stand';
+import { unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { volumeTiles, type VolumeSpace } from '../../../../../src/engine/render/volume/march';
@@ -9,7 +8,7 @@ import { cloudBoxBounds, packCloudVolume } from './laid-clouds';
 import { cloudMarchCode } from '../../../../../src/engine/render/volume/clouds/volume';
 import { packAirWithCore } from '../../../../../src/kinds/land/weather/air-pack';
 import type { Core } from '../../../../../src/kinds/land/weather/core';
-import { able as hasNative, drawNative } from '../../../helpers/native';
+import { able as hasNative, runNative } from '../../../helpers/native';
 import { loadWasm } from '../../../helpers/wasm';
 import { valueOf } from '../../../names/value';
 
@@ -24,9 +23,9 @@ interface ParityWasm extends Core {
 const wasmUrl = new URL('../../../../../src/kinds/land/weather/weather.wasm', import.meta.url);
 const frame = childFrame(universeFrame(), { id: 'parity-strip', kind: 'body', unitPc: PC_PER_KM / 1000 });
 const surfaceM = 6_371_000;
+const east: Vector3 = [1, 0, 0];
+const north: Vector3 = [0, 1, 0];
 const up: Vector3 = [0, 0, 1];
-const [east, north] = eastNorth(up);
-const inWorld = ([e, n, u]: Vector3): Vector3 => add(add(scale(east, e), scale(north, n)), scale(up, u));
 const dummy = new Uint32Array(1);
 
 function earthProfile() {
@@ -38,9 +37,9 @@ const stripProbeCode = cloudMarchCode() + `
 @group(0) @binding(14) var<storage, read> stripRays: array<vec4f>;
 @group(0) @binding(17) var<storage, read_write> stripOut: array<vec4f>;
 @compute @workgroup_size(1) fn traceStrip(@builtin(global_invocation_id) gid: vec3u) {
-  let q = stripRays[gid.y];
+  let q = stripRays[gid.x];
   let r = marchVolumeSpectral(0u, normalize(q.xyz), q.w, 0.5, 1e30);
-  stripOut[gid.y] = vec4f(r.light, r.transmission.y);
+  stripOut[gid.x] = vec4f(r.light, r.transmission.y);
 }`;
 
 it('solves deterministic carved valley relief and cold-air drainage fog in weather.wasm', () => {
@@ -144,7 +143,7 @@ it('holds a 64-pixel horizon-to-zenith strip through shipped cloudMarchCode and 
           dirSin: 0.7, dirCos: 0.71, trailEastM: 320, trailNorthM: 180, seed: 31,
         },
       ],
-      lamps: [{ direction: inWorld(sunDir), angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+      lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
       airData, seaSurface: true, sunDisc: true,
     });
     const eyeM: Vector3 = [0, 0, surfaceM + 400];
@@ -157,14 +156,14 @@ it('holds a 64-pixel horizon-to-zenith strip through shipped cloudMarchCode and 
     for (let i = 0; i < n; i++) {
       const elDeg = -5 + (85 * i) / (n - 1);
       const el = (elDeg * Math.PI) / 180;
-      rays.set([...inWorld([0, Math.cos(el), Math.sin(el)]), 0.0015], i * 4);
+      rays.set([0, Math.cos(el), Math.sin(el), 0.0015], i * 4);
     }
-    return drawNative(stripProbeCode, [
+    return runNative(stripProbeCode, [
       dummy, dummy, dummy, dummy,
       tiled.data[0]!, tiled.data[1]!, tiled.data[2]!, tiled.data[3]!, tiled.data[4]!,
       tiled.extras[0]!, tiled.extras[1]!, tiled.extras[2]!, tiled.extras[3]!, tiled.extras[4]!,
       rays, dummy, tiled.airData, new Float32Array(n * 4),
-    ], [1, n], 2);
+    ], n);
   };
 
   const dark = traceStrip();

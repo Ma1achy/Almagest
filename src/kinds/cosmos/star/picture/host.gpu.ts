@@ -1,6 +1,10 @@
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
-import type { Answer, Take } from '../../../../universe/address/faces';
+import { sayFault, type Answer, type PlaceAsked, type Take } from '../../../../universe/address/faces';
+import { Readings, type Watch } from '../../../../universe/address/readings';
+import { window, type Moment } from '../../../../universe/time/clock';
+import type { SunNow } from '../../../../makers/cosmos/magnetism/star/sun-rows';
+import { existingWork, hasWorkers, work } from '../../../../engine/run/jobs';
 import { cameraFocalPx } from '../../../../engine/render/camera/flight/state';
 import { NEAR_M } from '../../../../engine/render/debug-picture/view';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
@@ -9,7 +13,6 @@ import { compiled, computePipeline, renderPipeline } from '../../../../engine/re
 import { channelsOf, type Channels } from '../../../../engine/render/picture/bands';
 import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
 import { sight } from '../../../../engine/render/picture/projection';
-import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
 import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
 import { BandClock, cellsOf, columnsOf, PARTS, workOn, type Round } from '../../../../engine/render/light/band-clock.gpu';
 import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
@@ -18,6 +21,8 @@ import {
   addStarLampsAndFallback,
   daylightWhiteBalance,
   packStars,
+  reachPxOf,
+  RESOLVED_DISC_PX,
   STAR_FLAG_FEEDING,
   STAR_FLAG_NEUTRON,
   STAR_HEADER_VEC4S,
@@ -25,7 +30,8 @@ import {
   type PackedStars,
   type StarInput,
 } from './pack';
-import { starRecordFromAge, type StarPictureRecord, type StarSpace } from './records';
+import { LAID, strongestPoles } from '../sun/sunspots';
+import type { StarPictureRecord, StarSpace } from './records';
 import { starComposeCode, starKeepCode, starNetBuildCode, starOverCode, starFamilies, starPresentCode, starThreadCode } from './shader-code';
 
 // source: OURS, one ray at once so that a star stands in the first picture, then as many as let the finest threads of its spots lie smooth; the original took four to nine
@@ -141,11 +147,19 @@ async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, 
   return succeeded({ composeLayout, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
 }
 
+const SAMPLED_WORDS = 256;
+function sampleOf({ buffer, byteOffset, length }: Float32Array<ArrayBuffer>): string {
+  const words = new Uint32Array(buffer, byteOffset, length), step = Math.max(1, Math.floor(length / SAMPLED_WORDS));
+  let hash = 2166136261;
+  for (let i = 0; i < length; i += step) hash = Math.imul(hash ^ words[i]!, 16777619);
+  return `${length}:${hash >>> 0}`;
+}
+
 // source: Fowler, Noll & Vo, FNV-1a over the packed words: the same numbers are the same picture
 function contentOf({ headers, tables, starCount, threadPass }: PackedStars): string {
   let hash = 2166136261;
   for (const { buffer, byteOffset, length } of [headers, tables]) for (const word of new Uint32Array(buffer, byteOffset, length)) hash = Math.imul(hash ^ word, 16777619);
-  const threads = threadPass ? [...threadPass.sets ?? [], ...(threadPass.layers ?? []).flatMap(layer => layer.sets)].map(set => set.points.length) : [];
+  const threads = threadPass ? [...threadPass.sets ?? [], ...(threadPass.layers ?? []).flatMap(layer => layer.sets)].map(set => sampleOf(set.points)) : [];
   return [starCount, tables.length, hash >>> 0, ...threads].join('.');
 }
 
@@ -191,9 +205,8 @@ class StarPictureHost implements Host<FlatFrame> {
   private readonly clock: BandClock;
   get surfaceRevision(): string { return this.cachedHits?.key ?? ''; }
 
-  private readonly cache = new StarTableCache();
-  private readonly ageRecords = new Map<string, StarPictureRecord | null>();
-  private readonly ageAsking = new Set<string>();
+  private readonly cache = new StarTableCache(() => hasWorkers() ? existingWork() ?? work() : undefined);
+  private readonly surfaces = new Readings<SunNow | null>({ face: 'stars', wake: () => this.wakeCallback?.(), read: (asked, watch) => this.laidAt(asked, watch) });
   private uniformBuf?: GPUBuffer;
   private headersBuf?: GPUBuffer;
   private tablesBuf?: GPUBuffer;
@@ -226,7 +239,7 @@ class StarPictureHost implements Host<FlatFrame> {
   }
 
   get waiting(): boolean {
-    return this.building || !!this.job || this.mapping || this.composers.some(({ made }) => !made) || this.cache.waiting || this.ageAsking.size > 0;
+    return this.building || !!this.job || this.mapping || this.composers.some(({ made }) => !made) || this.cache.waiting || this.surfaces.late.length > 0;
   }
 
   get bytes(): number {
@@ -283,54 +296,31 @@ class StarPictureHost implements Host<FlatFrame> {
     this.netSampler ??= device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge' });
   }
 
-  private resolveAgeStar(address: string, galaxyAddress: string, positionM: readonly [number, number, number], moment: bigint): void {
-    const key = `${address}@${moment}`;
-    if (this.ageRecords.has(key) || this.ageAsking.has(key)) return;
-    this.ageAsking.add(key);
-    heard((async () => {
-      const ages = await this.take('ages');
-      if (!ages.ok) { this.ageRecords.set(key, null); return; }
-      const state = await ages.value.of({ address, moment });
-      if (!state.ok) { this.ageRecords.set(key, null); return; }
-      const rec = starRecordFromAge(state.value, address, galaxyAddress, [positionM[0], positionM[1], positionM[2]], moment);
-      this.ageRecords.set(key, rec ?? null);
-    })().finally(() => {
-      this.ageAsking.delete(key);
-      if (!this.destroyed) this.wakeCallback?.();
-    }), 'Could not read star age record for ' + address);
+  private readonly laidAt = async (asked: PlaceAsked, watch: Watch): Promise<Answer<SunNow | null>> => {
+    const face = await this.take('stars');
+    if (!face.ok) return face;
+    watch(face.value);
+    const star = await face.value.of(asked);
+    return star.ok ? succeeded(star.value.laid && strongestPoles(star.value.laid)) : star;
+  };
+
+  private laidOn({ address, traits }: StarPictureRecord, moment: Moment): SunNow | undefined {
+    if (!traits.photosphere) return undefined;
+    const answer = this.surfaces.at({ address, moment: window(moment, LAID).number * LAID });
+    return answer?.ok && answer.value || undefined;
   }
 
-  private collectInputs(frame: FlatFrame, emitterOf: (address: string) => number): StarInput[] {
+  private collectInputs(frame: FlatFrame, emitterOf: (address: string) => number, focalPx?: number): StarInput[] {
     const view = frame.points?.view;
     if (!view) return [];
-    const moment = frame.reading?.eye.time ?? 0n;
-    const out: StarInput[] = [];
-    const seen = new Set<string>();
-    const spaces: (StarSpace & BodySpace)[] = frame.scene.spaces;
-    for (let i = 0; i < spaces.length; i++) {
-      const space = spaces[i]!;
+    const spaces: StarSpace[] = frame.scene.spaces;
+    return spaces.flatMap((space, i) => {
       const axis = sight(view, i);
-      if (space.stars) {
-        for (const record of space.stars) {
-          seen.add(record.address);
-          out.push({ record, sight: axis, emitterId: emitterOf(record.address) });
-        }
-      }
-      if (space.emitters) {
-        for (const em of space.emitters) {
-          if (seen.has(em.address)) continue;
-          const key = `${em.address}@${moment}`;
-          const resolved = this.ageRecords.get(key);
-          if (resolved) {
-            seen.add(em.address);
-            out.push({ record: resolved, sight: axis, emitterId: emitterOf(em.address) });
-          } else if (resolved === undefined) {
-            this.resolveAgeStar(em.address, em.galaxyAddress, em.positionM, moment);
-          }
-        }
-      }
-    }
-    return out;
+      return (space.stars ?? []).map(record => ({
+        record, sight: axis, emitterId: emitterOf(record.address),
+        laid: focalPx !== undefined && reachPxOf({ record, sight: axis }, focalPx) >= RESOLVED_DISC_PX ? this.laidOn(record, record.moment) : undefined,
+      }));
+    });
   }
 
   private encodeNetBuild(encoder: GPUCommandEncoder, pipes: StarPipelines, packed: PackedStars): void {
@@ -546,8 +536,11 @@ class StarPictureHost implements Host<FlatFrame> {
     const channels = channelsOf(bands);
     if (!channels.ok) return this.fault(frame, 'Star picture channels invalid.');
 
-    const inputs = this.collectInputs(frame, () => 0);
+    this.surfaces.begin();
+    const inputs = this.collectInputs(frame, () => 0, cameraFocalPx(camera));
     if (!inputs.length) return false;
+    for (const [address, why] of this.surfaces.faults) this.fault(frame, `Surface of the star ${address}: ${sayFault(why)}`);
+    for (const why of this.cache.faults) this.fault(frame, why);
     const numbered: StarInput[] = inputs.map((item, idx) => ({ ...item, emitterId: idx + 1 }));
 
     const projection = { width: camera.width, height: camera.height, focalPx: cameraFocalPx(camera) };
@@ -692,6 +685,7 @@ class StarPictureHost implements Host<FlatFrame> {
 
   destroy(): void {
     this.destroyed = true;
+    this.surfaces.clear();
     this.clock.destroy();
     this.uniformBuf?.destroy();
     this.headersBuf?.destroy();

@@ -5,5 +5,5 @@ export default {
   name: 'Studio walls',
   ticket: 'bone-scene-looks',
   picture: { host: 'volume', open: async () => (await import('./part')).studioHost() },
-  world: { under: ['stars'], open: async () => (await import('./levels')).studios() },
+  world: { under: ['stars'], open: async () => (await import('./world')).studios() },
 } satisfies Plug;

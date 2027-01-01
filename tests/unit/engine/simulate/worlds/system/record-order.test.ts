@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { outward, placed, surfaceOf, systemFrame } from '../../../../../../src/session/star-systems/scene';
+import { placed, surfaceOf, systemFrame } from '../../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../../src/universe/systems/orbits/outward';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
 import { places } from '../../../../../../src/universe/systems/orbits/orbit';

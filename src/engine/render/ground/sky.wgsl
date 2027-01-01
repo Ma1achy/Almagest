@@ -36,6 +36,7 @@ const RETURN_SUNS = 4u;
 const LEAST_SHARE = 0.0001;
 struct SkySeen { open: f32, returned: vec4f }
 
+// land as wide as asked: a page, the one above it, and how far the width lies between the two
 struct Land { page: u32, uv: vec2f, above: u32, uvAbove: vec2f, part: f32, scale: f32 }
 fn landUp(from_: Land, wideM: f32) -> Land {
   var land = from_;
@@ -115,13 +116,6 @@ fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u3
   return SkySeen(1.0 - hidden, returned);
 }
 
-// source: picture/within-pixel/places.ts lookAside, an eye that looks through another place of the pixel has its right and down leaning on its back by that place over the focal length
-fn wayThrough(v: View, atPx: vec2f) -> vec3f {
-  let aside = vec2f(dot(v.right, v.back), dot(v.down, v.back));
-  let across = atPx / v.focalPx + aside;
-  return normalize(across.x * (v.right - aside.x * v.back) + across.y * (v.down - aside.y * v.back) - v.back);
-}
-
 // source: four doubling steps along the ground of one page and those beside it, for ground that has no heights of its own to follow
 fn facetSun(page: u32, sun: vec3f) -> f32 {
   let land = Land(page, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0);
@@ -144,7 +138,8 @@ const SKY_KNOWN = 0x800000u;
       let v = views[pages[page].frame];
       let first = pages[page].first + 3u * triangle;
       let eyeM = (apartToEye(first) + apartToEye(first + 1u) + apartToEye(first + 2u)) / 3.0;
-      let offsetM = eyeM + shape.w * wayThrough(v, vec2f(pixel) + 0.5 - 0.5 * vec2f(size));
+      let across = (vec2f(pixel) + 0.5 - 0.5 * vec2f(size)) / v.focalPx;
+      let offsetM = eyeM + shape.w * normalize(across.x * v.right + across.y * v.down - v.back);
       let nodes = facetNodes(page, triangle);
       let slopes = uvPerM(first, nodes);
       let centreM = vec3f(face.cell) * GROUND_CELL + face.restM;

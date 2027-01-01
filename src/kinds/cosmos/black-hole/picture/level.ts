@@ -1,6 +1,7 @@
 import { magnitude, sub } from '../../../../core/math/vec';
 import { convert, type Frame } from '../../../../core/physics/frames/coordinates';
 import type { FlatSpace } from '../../../../engine/render/debug-picture/scene';
+import type { Bending } from '../../../../engine/render/light/lens/ahead';
 import type { OpenWorld, WorldAsk } from '../../../../engine/render/level/open-world';
 import type { SystemStar } from '../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
@@ -16,10 +17,11 @@ export interface SeenHole {
   readonly axes: readonly number[];
   readonly moment: Moment;
 }
-export interface HoleSpace extends FlatSpace { holes?: SeenHole[] }
+export interface HoleSpace extends FlatSpace { holes?: SeenHole[]; bending?: Bending }
 interface HoleCell extends Cell { readonly frame: Frame; readonly sphere: Sphere; readonly seen: SeenHole }
+interface BendingCell extends Cell { readonly reachM: number; readonly bending: Bending }
 
-const LEVEL = 'hole-picture/bodies';
+const LEVEL = 'hole-picture/bodies', BENDING = 'hole-picture/bending';
 
 const level: WorldLevel<HoleCell> = {
   steady: true,
@@ -42,7 +44,20 @@ const level: WorldLevel<HoleCell> = {
   },
 };
 
+const bending: WorldLevel<BendingCell> = {
+  steady: true,
+  *here(parent) {
+    if (!('materialize' in parent)) return;
+    const scene = (parent as SystemStar).materialize()?.scene, galaxy = scene?.frame.parent?.id;
+    if (!scene?.of || !galaxy) return;
+    yield { address: parent.address + '/bending', reachM: scene.frame.radius, bending: { system: placeKey({ galaxy, star: scene.of }), frame: scene.frame, moment: scene.time } };
+  },
+  size: ({ bending: { frame }, reachM }, eye) => ({ radiusM: reachM, errorM: 0, distanceM: magnitude(convert(eye.at, frame).offset) }),
+  children: () => [],
+  flat({ bending: seen }, _, out) { (out.spaces[out.space(seen.frame)]! as HoleSpace).bending = seen; },
+};
+
 export const holeWorld = (): OpenWorld => ({
-  roots: [LEVEL],
-  levels: ({ request }: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>> => request.picture ? { [LEVEL]: level } : {},
+  roots: [LEVEL, BENDING],
+  levels: ({ request }: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>> => request.picture ? { [LEVEL]: level, [BENDING]: bending } : {},
 });

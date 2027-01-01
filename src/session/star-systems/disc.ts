@@ -2,7 +2,8 @@ import { isDisc, youngDisc, type Sphere } from '../../engine/simulate/worlds/sce
 import { birthRecordFromHostDisc } from '../../kinds/cosmos/birth-disc/from-birth';
 import type { SystemAtMoment } from '../../universe/births/gives';
 import type { Body, StarSystem } from '../../universe/systems/record';
-import { orbitAxesInScene, outward, type SceneOrbits } from './placement';
+import { orbitAxesInScene, type SceneOrbits } from './placement';
+import { outward } from '../../universe/systems/orbits/outward';
 
 const discs = new WeakMap<Body, ReturnType<typeof youngDisc>>();
 

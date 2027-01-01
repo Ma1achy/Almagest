@@ -12,7 +12,6 @@ import { heard } from '../../../../core/workers/spawn';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { GasLevels, Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
-import { catalogueAddress } from '../../../../universe/catalogue/address';
 import { touches } from '../../../../universe/address/place-key';
 import { written } from '../../../../universe/time/clock';
 import { existingWork, hasWorkers, work } from '../../../run/jobs/index';
@@ -186,7 +185,6 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const level: WorldLevel<StarHome | Fronts | EmittingHome, StarHome> = {
         *here(home, eye) {
           const { address } = home;
-          if (!catalogueAddress(address).ok) return;
           const radiusPx = home.radiusM * eye.focalPx / Math.max(home.distanceM, home.radiusM);
           const entry = prepare({ address, moment: eye.time }, lit, face, radiusPx);
           entry.used = true;

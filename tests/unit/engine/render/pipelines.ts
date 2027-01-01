@@ -1,8 +1,8 @@
 import { reachableShader } from '../../../../src/engine/render/matter/surface/reachable';
 import { groundPrograms } from './ground/programs';
 import { materialFrame } from '../../../../src/kinds/land/planet/land/page/material';
-import { groundSkyCode, surfaceFarCode, surfaceNearCode, surfaceReadCode, surfaceSkyCode, surfaceVertexCode } from '../../../../src/engine/render/matter/surface/shader';
-import { binCode, carryCode, meanCode, reprojectCode, composeCode, resolveCode, exposeCode, screenCode } from '../../../../src/engine/render/picture/shader-code';
+import { surfaceFarCode, surfaceNearCode, surfaceReadCode, surfaceSkyCode, surfaceVertexCode } from '../../../../src/engine/render/matter/surface/shader';
+import { binCode, reprojectCode, composeCode, resolveCode, exposeCode, screenCode } from '../../../../src/engine/render/picture/shader-code';
 import { clearHitsCode, clearComposeCode } from '../../../../src/engine/render/clear/shader-code';
 import { galaxyPart } from '../../../../src/engine/render/volume/galaxies/part';
 import { airPart } from '../../../../src/engine/render/volume/air/part';
@@ -17,8 +17,8 @@ export function pipelineTexts(catalogue: Record<string, string>): Record<string,
   const ground = materialFrame();
   const result: Record<string, string> = {
     ...groundPrograms(),
-    'ground-sky': surfaceSkyCode(), 'ground-sky-seen': groundSkyCode(),
-    'light-bin': binCode(), 'light-reproject': reprojectCode(), 'light-resolve': resolveCode(), 'light-carry': carryCode(), 'light-mean': meanCode(),
+    'ground-sky': surfaceSkyCode(),
+    'light-bin': binCode(), 'light-reproject': reprojectCode(), 'light-resolve': resolveCode(),
     'light-expose': exposeCode(), 'light-screen': screenCode(),
     'light-only-air': composeCode([airPart]), 'light-only-water': composeCode([waterPart]),
     'light-only-air-water': composeCode([airPart, waterPart]), 'light-only-water-air': composeCode([waterPart, airPart]),

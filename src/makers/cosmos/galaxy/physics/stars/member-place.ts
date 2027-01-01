@@ -1,8 +1,7 @@
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
 
-// source: Elmegreen and Falgarone (1996), star-forming gas has the dimension 2.3, here three even branches a level (1 / sum of squared shares = 3.05) and sizes falling by 1.62;
-// ESTIMATE, stars cross their group at 1 km/s
+// source: Elmegreen and Falgarone (1996), star-forming gas has the dimension 2.3, here three even branches a level (1 / sum of squared shares = 3.05) and sizes falling by 1.62; ESTIMATE, stars cross their group at 1 km/s
 export function memberPlace(seed: number, id: number, j: number, sigmaPc: number, ageMyr: number, out: [number, number, number]) {
   const draw = (k: number) => randF32(seed, STREAM_PHOTO_KNOTS, id, 200 + 16 * j + k);
   const normal = (key: number, k: number) => {

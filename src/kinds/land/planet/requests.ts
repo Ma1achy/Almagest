@@ -47,11 +47,10 @@ const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 export const planetPlan = { id: 'planet', jobs: {
   held: { estimateMs: 0 },
   // source: seed 1 A1, 36 ms for the 4 by 8 crust and 9 ms for the six faces, 283 ms for the cold seasonal solve.
-  // source: the arrival at the meadow in the twin (31 December 2026), ms of the longest way behind each: the season and the first pages, the true pages, the air's own light and its dress
-  form: { estimateMs: 45, opens: 1000, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
+  form: { estimateMs: 45, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
   // source: dunes-transverse-air, 50 s in Node on a loaded Mac for 800 steps of wind and sand; slide-earth 26 s.
   solve: { estimateMs: 50000, hungMs: 600000, keep: 'solved-1', key: ({ land }: Surface) => siteOf(land.made)!.site },
-  season: { estimateMs: 283, opens: 300, keep: 'first-season-1', remember: true, key: surfaceKey },
+  season: { estimateMs: 283, keep: 'first-season-1', remember: true, key: surfaceKey },
   preview: { sector, shared: 'preview', estimateMs: 2, remember: true, sliceMs: () => SHORT_MS, key: stageKey },
   // source: seed 1 A1 in Node, .5 to .9 s for each hand's own opening once the star and the map are known, then 2 to 290 ms a page and 60 to 750 ms with its heights and soils.
   district: { estimateMs: 150, keep: 'district-1', remember: true, sector },
@@ -64,8 +63,8 @@ export const planetPlan = { id: 'planet', jobs: {
   relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, key: stageKey },
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
   // source: seed 1 A1, twin 3713 ms for the climate and globe.
-  globe: { estimateMs: 3700, opens: 2000, key: fixed, keep: 'globe-1', remember: true },
-  weather: { estimateMs: 80, opens: 2000, keep: 'weather-1', key: fixed, remember: true },
+  globe: { estimateMs: 3700, key: fixed, keep: 'globe-1', remember: true },
+  weather: { estimateMs: 80, keep: 'weather-1', key: fixed, remember: true },
   pages: { estimateMs: 250, keep: 'pages-1', remember: true, key: columnKey },
   sea: { estimateMs: 75, keep: 'sea-1', alone: water, remember: true },
   lumps: { estimateMs: 1500, remember: true, keep: 'billows-1' },

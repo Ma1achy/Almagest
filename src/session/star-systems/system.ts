@@ -12,7 +12,8 @@ import { seedOf as universeSeed } from '../../core/random/universe';
 import { compareStars, galaxyKey, isCrowd } from '../../names/place/where';
 import { BORN } from '../../universe/systems/stars/remnant';
 import { galaxyOf } from '../galaxy/scene';
-import { MOST, MOST_EVER, outward, placed } from './scene';
+import { MOST, MOST_EVER, placed } from './scene';
+import { outward } from '../../universe/systems/orbits/outward';
 import { datedReachM, datedScene, SystemScenes, type SystemDate } from './births/dated';
 import { systemAddress } from './births/address';
 import { systemAnchor } from './placement';
@@ -219,7 +220,7 @@ export class StarSystemHost {
       }
       const answer = this.readings.at(time, () => this.session.readDate({ address, moment: time }), answer => {
         if (!answer.ok) this.session.dateFault(answer.error);
-        else if (answer.value.rings && !answer.value.rings.ok) this.session.dateFault(answer.value.rings.error);
+        else for (const part of [answer.value.rings, answer.value.debris]) if (part && !part.ok) this.session.dateFault(part.error);
         this.update();
       });
       if (!answer) return;

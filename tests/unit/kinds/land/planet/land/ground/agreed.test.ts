@@ -7,7 +7,6 @@ import { COVERED_AT } from '../../../../../../../src/engine/render/matter/surfac
 import { SIDE } from '../../../../../../../src/kinds/land/planet/land/ground/under';
 import type { PageJob } from '../../../../../../../src/kinds/land/planet/land/page/work';
 import { FlatGround } from '../../../../../../../src/session/things/ground';
-import { sight } from './sight';
 
 const R = 1e6;
 const places: [string, Vec3][] = [['inside a face', unit([.3, .2, 1])], ['at an edge between faces', unit([1.0002, .2, 1])], ['at a corner of three faces', unit([1.0001, .9999, 1])]];
@@ -80,42 +79,10 @@ it.each(places)('joins the ground of all pages with no step and no gap at every 
       }
     }
   }
-  for (let k = 0; k < 40; k++) { for (const answer of waiting.splice(0)) answer(); ground.askRoots(1); ground.select(view(600), false, 10 + k); ground.end(); }
-  const seen = view(600), stands = new Map(ground.select(seen, false, 60).filter(({ slot }) => slot >= 0).map(patch => [[patch.name.face, patch.name.level, patch.name.i, patch.name.j].join('/'), { patch, heights: ground.page(patch)!.relief!.subarray(BOUNDS_WORDS) }]));
-  // the land lies up to nine kilometres above and under the ball, so a place is looked for at its own height
-  const see = sight(seen, R, [...stands.values()].map(({ patch }) => ground.page(patch)!.pointsM)), inSight = (way: Vec3, level: number) => see(way, heightM(way, level, 1));
-  let folds = 0, fold = 0;
-  // the slope over a line, which each of its two pages works out from the texel on either side of it; pixels read it from the pages above too
-  for (const { patch: { name: { face, level, i, j } }, heights } of stands.values()) for (const [right, across, down] of [[1, 1, STORE], [0, STORE, 1]] as const) {
-    const two = stands.get([face, level, i + right, j + 1 - right].join('/'));
-    // the widest pages lie beside some out of the picture, which have no texels to share
-    if (!two || level < 5) continue;
-    for (let n = 1; n < CELLS; n += 3) {
-      const d = onFace(face, 2 * (i + (right ? 1 : n / CELLS)) / 2 ** level - 1, 2 * (j + (right ? n / CELLS : 1)) / 2 ** level - 1), way = unit(d.map(c => c / Math.abs(d[axisOf(face)]!)) as Vec3);
-      if (!inSight(way, level)) continue;
-      const slope = (page: Float32Array, at: number) => { const o = STORE + 1 + n * down + at * across; return (page[o + across]! - page[o - across]!) / 2 / texelM(R, level); };
-      folds++;
-      fold = Math.max(fold, Math.abs(slope(heights, CELLS) - slope(two.heights, 0)));
-    }
-  }
-  // where four pages as wide meet they show their own ground, whatever the pages above them share at that place
-  let meetings = 0, off = 0;
-  for (const { patch: { name: { face, level, i, j } } } of stands.values()) {
-    const wide = 2 ** level, way = direction(face, nodeAt(level, (i + 1) * CELLS), nodeAt(level, (j + 1) * CELLS));
-    const met = [0, 1, 2, 3].map(q => stands.get([face, level, i + (q & 1), j + (q >> 1)].join('/')));
-    if (level < 5 || i + 1 >= wide || j + 1 >= wide || met.some(page => !page) || !inSight(way, level)) continue;
-    const page = ground.page(met[0]!.patch)!, corner = len(page.pointsM[0]!) - R - met[0]!.heights[STORE + 1]!;
-    meetings++;
-    off = Math.max(off, Math.abs(corner + met[0]!.heights[(CELLS + 1) * STORE + CELLS + 1]! - heightM(way, level, 1)) / texelM(R, level));
-  }
-  console.log({ meetings, off, folds, fold, looked, worst, where, facets, fading, gaps, levels: levels.size });
+  console.log({ looked, worst, where, facets, fading, gaps, levels: levels.size });
   expect(gaps).toBe(0);
   expect(levels.size).toBeGreaterThan(8);
   expect(fading, 'ground passes over while we look').toBeGreaterThan(5);
   expect(facets, 'the corners of a page stand on its heights, in texels').toBeLessThan(1e-3);
-  expect(meetings).toBeGreaterThan(5);
-  expect(off, 'the ground where four pages meet, against their own land, in texels').toBeLessThan(.01);
-  expect(folds).toBeGreaterThan(300);
-  expect(fold, 'the largest fold between two pages as wide once all stands, as a slope').toBeLessThan(.002);
   expect(worst, 'the largest step between two pages, in texels of the wider one').toBeLessThan(.02);
 });

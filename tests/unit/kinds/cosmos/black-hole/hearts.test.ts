@@ -1,4 +1,3 @@
-import { nextTurn } from '../../../../../src/core/workers/turn';
 import { readFileSync } from 'node:fs';
 import { hottest, makeTables, useCore } from '../../../../../src/kinds/cosmos/black-hole';
 import { expect, it } from 'vitest';
@@ -66,17 +65,6 @@ it('follows twenty catalogue hearts from formation and revisits a bright quasar 
   expect(tables.bands(null).every(Number.isFinite)).toBe(true);
   tables.free();
 }, 120000);
-
-it('leaves the thread to others while it reads the past of a nucleus', async () => {
-  const face = valueOf(await facesFor([holes, ages], { seed: 1, how: NONE })(holes)('hole-records'));
-  let turns = 0, reading = true;
-  const others = (async () => { while (reading) { await nextTurn(); turns++; } })();
-  const found = valueOf(await face.of({ address: '10/24/-26/-27/0', moment: 0n }));
-  reading = false;
-  await others;
-  expect(found.holes[0]!.history!.length).toBeGreaterThan(600);
-  expect(turns).toBeGreaterThan(20);
-}, 30000);
 
 it('refuses an invalid feeding sample instead of reporting zero spin', async () => {
   const universe = { seed: 1, how: NONE };
