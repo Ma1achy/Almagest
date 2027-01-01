@@ -17,7 +17,7 @@ fn tree_limb_corner(a: vec4f, b: vec4f, leaves: vec3f, arrives: vec3f, v: u32) -
 const LIES_FLAT = 0.5;
 // source: OURS, blossom smaller than the sprays that would stand for it lies on the leaves about it
 fn tree_strewn(headM: f32, share: f32, sideM: f32) -> bool { return headM < sideM * sqrt(min(1.0, share)); }
-fn tree_spray_corner(mark: vec4f, axis: vec3f, faces: vec3f, grown: bool, number: u32, marks: u32, corner: u32, own: f32, crown: vec3f, held: vec4f, longM: f32, headM: f32, share: f32, sideM: f32) -> array<vec4f, 3> {
+fn tree_spray_basis(mark: vec4f, axis: vec3f, faces: vec3f, grown: bool, number: u32, marks: u32, own: f32, crown: vec3f, held: vec4f, longM: f32, headM: f32, share: f32, sideM: f32) -> array<vec4f, 4> {
   let lot = fract(vec4f(0.8566749, 0.7338919, 0.6287067, 0.5385973) * f32(number % 4093u + 1u) + f32(number / 4093u) * 0.2360680 + own * vec4f(3.17, 5.71, 7.31, 1.93));
   let head = mark.w > 1.5;
   let middle = vec3f(0.0, 0.0, 0.5 * (crown.y + crown.z));
@@ -69,9 +69,23 @@ fn tree_spray_corner(mark: vec4f, axis: vec3f, faces: vec3f, grown: bool, number
   // source: OURS, a grown spray or twig is as long as the shoot or the strand that it stands for, and no longer, unless it must cover more than that
   let reaches = 0.5 * pow(longM / max(side, 1e-6), 2.0);
   let slender = select(select(1.6, 16.0, stuff == 2.0), clamp(reaches, 1.6, select(select(hangs, 1.6, stuff == 3.0), 16.0, stuff == 2.0)), grown);
-  let leaf = flora_leaf(corner, slender);
   // source: OURS, a grown twig ends at the leaves that it bears
-  let q = vec3f(leaf.x, leaf.y, leaf.z - select(0.5, 1.0, grown && stuff == 2.0) * sqrt(2.0 * slender));
+  let back = select(0.5, 1.0, grown && stuff == 2.0) * sqrt(2.0 * slender);
+  return array<vec4f, 4>(vec4f(at, stuff), vec4f(up, 0.25 + 0.5 * lot.z), vec4f(along, slender), vec4f(side, wanted, back, 0.0));
+}
+
+fn tree_spray_vertex(basis: array<vec4f, 4>, corner: u32) -> array<vec4f, 3> {
+  let at = basis[0].xyz;
+  let up = basis[1].xyz;
+  let along = basis[2].xyz;
+  let side = basis[3].x;
+  let wanted = basis[3].y;
+  let leaf = flora_leaf(corner, basis[2].w);
+  let q = vec3f(leaf.x, leaf.y, leaf.z - basis[3].z);
   let p = at + side * (up * q.x + cross(along, up) * q.y + along * q.z);
-  return array<vec4f, 3>(vec4f(p, stuff), vec4f(up, 0.25 + 0.5 * lot.z), vec4f(side * q.y, side * q.z, max(1.0, pow(wanted / max(side, 1e-6), 2.0)), 0.0));
+  return array<vec4f, 3>(vec4f(p, basis[0].w), basis[1], vec4f(side * q.y, side * q.z, max(1.0, pow(wanted / max(side, 1e-6), 2.0)), 0.0));
+}
+
+fn tree_spray_corner(mark: vec4f, axis: vec3f, faces: vec3f, grown: bool, number: u32, marks: u32, corner: u32, own: f32, crown: vec3f, held: vec4f, longM: f32, headM: f32, share: f32, sideM: f32) -> array<vec4f, 3> {
+  return tree_spray_vertex(tree_spray_basis(mark, axis, faces, grown, number, marks, own, crown, held, longM, headM, share, sideM), corner);
 }

@@ -44,6 +44,12 @@ it('keeps deferred dependencies in the full graph and out of the first load', ()
   expect(result.files).toEqual([deferred, main, shared]);
 });
 
+it('loads the world pressure control with the tools', () => {
+  const info = barePage(read('.'));
+  expect(info.files).toContain('src/session/inquiry/world-view.dev.ts');
+  expect(info.firstFiles).not.toContain('src/session/inquiry/world-view.dev.ts');
+});
+
 it('opens the ground maker on demand while keeping to the flat shader, its views and the table of matter', () => {
   const files = read('.');
   const info = barePage(files);

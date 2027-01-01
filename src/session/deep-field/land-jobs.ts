@@ -54,8 +54,9 @@ export function meanFrom(universe: UniverseAsked): Face<GroundMean> {
     const { recipe } = given.value;
     if (!recipe) return failed({ kind: 'nothing-there', address: asked.address, what: 'ground' });
     const { land, radiusM } = recipe, at = { land, radiusM }, { planet } = land;
-    const map = planet && !planet.giant && await charterWithClimate(jobs, planet, radiusM, 'nearby');
-    return (await jobs.request<MadeMean>(plan, 'mean', { ...at, ...map && { map } }, 'nearby')).result;
+    if (!planet || planet.giant) return (await jobs.request<MadeMean>(plan, 'mean', at, 'nearby')).result;
+    const { groundMap: omittedMap, drainage: omittedDrainage, ...map } = await charterWithClimate(jobs, planet, radiusM, 'nearby');
+    return (await jobs.request<MadeMean>(plan, 'mean', { ...at, map }, 'nearby')).result;
   };
   return {
     of(asked) {

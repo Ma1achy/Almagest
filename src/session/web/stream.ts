@@ -2,9 +2,9 @@ import { cameraFocalPx, type CameraState } from '../../engine/render/camera/flig
 import { type FlightFrames } from '../../core/physics/frames/flight';
 import { scale } from '../../core/math/vec';
 import { convert, universeFrame, type FramePosition } from '../../core/physics/frames/coordinates';
-import { defaultCosmology } from '../../core/physics/cosmology';
 import type { FlatSpace } from '../../engine/render/debug-picture/scene';
 import { ERROR_PX as QUEUE_ERROR_PX } from '../../engine/run/level/choose';
+import { PERHAPS_PX } from '../../engine/run/jobs/priority';
 import { workCancelled, type Jobs } from '../../engine/run/jobs/queue';
 import { solarLuminosityW } from '../../core/physics/constants';
 import { irradianceWm2 } from '../../core/physics/light/stellar';
@@ -18,6 +18,7 @@ import { WebSea } from '../../engine/render/web/sea';
 import { webTileJobs, type TileAnswer, type WebTile, type WebTileAsk } from '../../engine/simulate/web/work';
 import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
 import { TODAY, type Now } from '../../universe/time/now';
+import { growthAtScaleFactor } from '../../universe/time/epochs';
 import { COARSEST } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';
 import type { LatticeCell, Vec3 } from '../../universe/interface';
@@ -31,6 +32,7 @@ export const workedTiles = (jobs: Jobs, seed: number, causes?: CatalogueCauses):
 
 export interface WebRule {
   population?: (epoch: Now) => readonly Stood[] | undefined;
+  growthAtScaleFactor?: (scaleFactor: number) => number;
   reach?: readonly number[];
   most?: number;
   hands?: number;
@@ -66,11 +68,11 @@ export interface Look {
   now?: PictureNow;
 }
 interface HeldTile extends LatticeCell { galaxies: number; eta: number; bounds?: TileBounds }
-interface Rated { readonly tile: Wanted; readonly wide: number; readonly errorMpc: number; readonly box: Box; errorPx: number; seen: boolean; here: boolean; late: boolean }
+interface Rated { readonly tile: Wanted; readonly wide: number; readonly errorMpc: number; readonly box: Box; errorPx: number; share: number; seen: boolean; here: boolean; late: boolean }
 
 const ratedOf = (tile: Wanted, origin: Vec3): Rated => {
   const wide = widthMpc(tile.level), half = wide / 2, [midX, midY, midZ] = tile.cell.map((c, a) => (c + .5) * wide - origin[a]!) as Vec3;
-  return { tile, wide, errorMpc: standsErrorMpc(tile.level - 1), box: { midX, midY, midZ, halfX: half, halfY: half, halfZ: half }, errorPx: 0, seen: false, here: false, late: false };
+  return { tile, wide, errorMpc: standsErrorMpc(tile.level - 1), box: { midX, midY, midZ, halfX: half, halfY: half, halfZ: half }, errorPx: 0, share: 1, seen: false, here: false, late: false };
 };
 const sizeOf = ({ errorPx, seen }: Rated) => errorPx * (seen ? 1 : UNSEEN);
 const before = (a: Rated, b: Rated) => sizeOf(b) - sizeOf(a) || a.tile.level - b.tile.level || (a.tile.name < b.tile.name ? -1 : 1);
@@ -89,6 +91,7 @@ export class EndlessWeb {
   private epoch = TODAY;
   private populationEta?: number;
   private readonly population?: WebRule['population'];
+  private readonly growthAtScaleFactor: (scaleFactor: number) => number;
   private finer = FINER;
   readonly sea: WebSea;
   readonly growsUntilS: number | undefined = undefined;
@@ -106,6 +109,7 @@ export class EndlessWeb {
   constructor(private readonly tiles: WebTiles, private readonly wake: (behind: boolean) => void = () => {}, rule: WebRule = {}, seed = 1, private readonly turned = () => {}) {
     this.sea = new WebSea(seed, this.tree.unitMpc, undefined, rule.crewSamples);
     this.population = rule.population;
+    this.growthAtScaleFactor = rule.growthAtScaleFactor ?? growthAtScaleFactor;
     this.reach = rule.reach ?? REACH;
     // source: 1.1 million galaxies lie within the reaches above at the catalogue's mean of 0.4 per Mpc^3 (150 Mpc: 6.07 million)
     this.most = rule.most ?? 4_000_000;
@@ -123,7 +127,7 @@ export class EndlessWeb {
 
   prime(tile: LatticeCell, { rows, places }: WebTile, now: Now) {
     this.epoch = now;
-    this.sea.useGrowth(defaultCosmology().growth(now.a));
+    this.sea.useGrowth(this.growthAtScaleFactor(now.a));
     const bounds = this.tree.addTile(tile, rows);
     this.sea.put(tile, places);
     this.hold(tileName(tile), { ...tile, galaxies: rows.count, eta: now.eta, bounds });
@@ -131,12 +135,12 @@ export class EndlessWeb {
 
   stand(eye: FramePosition, epoch: Now) {
     this.epoch = epoch;
-    this.sea.useGrowth(defaultCosmology().growth(epoch.a));
+    this.sea.useGrowth(this.growthAtScaleFactor(epoch.a));
     this.roam([this.mpc(eye)], SEA_REACH.slice(0, 1));
   }
 
   usePopulation(population: readonly Stood[] | undefined, epoch: Now) {
-    this.sea.usePopulation(population, defaultCosmology().growth(epoch.a));
+    this.sea.usePopulation(population, this.growthAtScaleFactor(epoch.a));
     this.finer = population ? FINER.map((usual, level) => population[level - 1]?.number ?? usual) : FINER;
   }
 
@@ -171,7 +175,7 @@ export class EndlessWeb {
     if (changed) {
       this.cancelWork();
       this.epoch = epoch;
-      this.sea.useGrowth(defaultCosmology().growth(epoch.a));
+      this.sea.useGrowth(this.growthAtScaleFactor(epoch.a));
     }
     if (this.population && this.populationEta !== epoch.eta) {
       this.populationEta = epoch.eta;
@@ -211,6 +215,7 @@ export class EndlessWeb {
       one.seen = !tooFineForSpeed && (one.here || expected > LEAST_EXPECTED && (!frustum || classifyFrustum(box, frustum) > 0));
       const nearestMpc = Math.max(NEAREST_MPC, away), share = this.share(one, looked[0]!, nearestMpc, focalPx, now);
       one.errorPx = tooFineForSpeed ? 0 : pictureErrorPx(one.errorMpc * focalPx / nearestMpc, share);
+      one.share = share;
       one.late = !tooFineForSpeed && (one.here && share === 1 || one.seen && one.errorPx > ERROR_PX);
       turned ||= one.late !== late && this.asked.has(tile.name);
     }
@@ -221,7 +226,7 @@ export class EndlessWeb {
   private seenFrom?: string;
   private ratedFrom(finest: number, looked: readonly Vec3[], frustum: WebView | undefined, focalPx: number, now: PictureNow) {
     const turn = (way: readonly number[]) => way.map(x => Math.round(500 * x)), place = (at: readonly number[]) => at.map(x => Math.round(8 * x / STEP_MPC));
-    return JSON.stringify([finest, looked.map(place), this.places.map(place), frustum && [...[frustum.right, frustum.back].map(turn), turn([frustum.tx, frustum.ty]), place(frustum.eyeMpc)], Math.round(focalPx),
+    return JSON.stringify([finest, looked.map(place), this.places.map(place), frustum && [...[frustum.right, frustum.back].map(way => turn(way)), turn([frustum.tx, frustum.ty]), place(frustum.eyeMpc)], Math.round(focalPx),
       now === DARK ? null : Math.round(8 * Math.log2(now.whiteWm2Sr || 1e-99)), now.solids.map(({ way, halfRad }) => turn([...way, halfRad]))]);
   }
 
@@ -240,6 +245,8 @@ export class EndlessWeb {
     const px = one.late ? one.errorPx : one.errorPx * QUEUE_ERROR_PX / ERROR_PX;
     return MOST_URGENT * px / (MOST_URGENT + px);
   }
+  // source: a cold jump to Mars by day (1 January 2027), 5,318 tiles lie in reach and 832 of them need a field of .3 s each; what daylight or the ground hides is asked for when it would show, whichever way the eye turns
+  private hides({ here, share }: Rated) { return !here && share * MOST_URGENT < PERHAPS_PX; }
 
   private mpc(place: FramePosition): Vec3 {
     const root = universeFrame(), at = convert(place, root);
@@ -354,7 +361,7 @@ export class EndlessWeb {
     const finest = this.finestForSpeed();
     for (const one of this.rated.values()) {
       const { name, level } = one.tile;
-      if (level > finest) continue;
+      if (level > finest || this.hides(one)) continue;
       if (this.tree.count >= this.most && !this.had.has(name)) continue;
       if ((!best || before(one, best) < 0) && !this.asked.has(name) && !waiting.has(name) && !this.setbacks.waits(name)) best = one;
     }

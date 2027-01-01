@@ -1,5 +1,5 @@
 import { cos, exp, log, sin } from '../../../core/math/det';
-import { tape } from '../../../core/tape/record';
+import { tape } from '../../../core/tape/writer';
 import type { Vector3 } from '../../../core/math/vec';
 
 export class Rand {

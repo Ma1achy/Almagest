@@ -34,15 +34,17 @@ export function starsWithinM(haloMassSun: number) {
 export const opensM = (haloMassSun: number) => starsWithinM(haloMassSun) / OPEN_PX;
 
 export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin }: FlatSpace, camera: CameraState, resident?: OpenGalaxy): WorldLevel<StarHome, Cell> {
-  let eyeMpc: number[] | undefined, rows: Vec3[] | undefined;
+  let eyeMpc: Vec3 | undefined, rows: Vec3[] | undefined;
   const inPicture = (d: Vec3, radius: number, eye: Eye) => {
     const [right, down, back] = (rows ??= viewAxes(eye.camera, eye.frames, frame)) as [Vec3, Vec3, Vec3], along = (a: Vec3) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
     const away = -along(back), w = camera.width / (2 * eye.focalPx), h = camera.height / (2 * eye.focalPx);
     return away > -radius && Math.abs(along(right)) - w * away < radius * Math.hypot(1, w) && Math.abs(along(down)) - h * away < radius * Math.hypot(1, h);
   };
   const eyeIn = (eye: Eye) => {
+    if (eyeMpc) return eyeMpc;
     const { cell, offset } = convert(eye.at, frame);
-    return eyeMpc ??= offset.map((x, i) => ((cell[i]! - origin[i]!) * (frame.cellSize || 0) + x) * tree.unitMpc);
+    const axisMpc = (i: 0 | 1 | 2) => ((cell[i] - origin[i]) * (frame.cellSize || 0) + offset[i]) * tree.unitMpc;
+    return eyeMpc = [axisMpc(0), axisMpc(1), axisMpc(2)];
   };
   const home = (galaxy: OpenGalaxy, eye: Eye, dot?: GalaxyDot): StarHome => {
     (galaxy.starsCome ??= new Arrival()).step(!!galaxy.stars, eye.passing);
@@ -62,7 +64,7 @@ export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin 
         }
         return;
       }
-      const [x, y, z] = eyeIn(eye) as [number, number, number];
+      const [x, y, z] = eyeIn(eye);
       for (const number of tree.galaxiesOf(cell as WebCell)) {
         const d: Vec3 = [tree.xMpc[number]! - x, tree.yMpc[number]! - y, tree.zMpc[number]! - z], awayM = mpcToMetres(Math.hypot(...d));
         const boundM = starsWithinM(tree.haloMassSun[number]!), widePx = boundM * eye.focalPx / awayM;

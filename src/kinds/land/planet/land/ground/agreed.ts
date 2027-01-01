@@ -297,15 +297,14 @@ export class AgreedGround {
     for (const { slot, name: { face, level, i, j } } of pages) for (const kept of this.stored[slot] ?? []) {
       const { held } = kept;
       if (held.ripe === 1 && held.joint === 1) continue;
+      const wide = two(level), mid = onFace(face, (2 * i + 1) / wide - 1, (2 * j + 1) / wide - 1), long = Math.hypot(...mid), half = texelM(this.radiusM, level) * CELLS / 2;
+      // source: OURS, ground under the eye and on the pages beside that carries the eye with it, so there it always passes softly
+      const atOnce = (pace === 'whole' || passesUnseen(stoodS, fadeS)) && Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]! / Math.hypot(...eyeM) * this.radiusM)) > BESIDE_FEET * half;
       // source: OURS, over as many steps as it moves half pixels, and at once on ground that has only just come itself
       const stepsOver = (is: 'ripe' | 'joint') => {
-        if (pace === 'whole' || seen && !seen(slot, is === 'joint' ? LINE_REACHES : 1)) return 0;
+        if (atOnce || seen && !seen(slot, is === 'joint' ? LINE_REACHES : 1)) return 0;
         const under = this.chain(slot).filter(({ content }) => content < held.content);
         if (!under.some(({ wholeS }) => nowS - wholeS >= fadeS)) return 0;
-        const wide = two(level), mid = onFace(face, (2 * i + 1) / wide - 1, (2 * j + 1) / wide - 1), long = Math.hypot(...mid), half = texelM(this.radiusM, level) * CELLS / 2;
-        // source: OURS, ground under the eye and on the pages beside that carries the eye with it, so there it always passes softly
-        const underM = Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]! / Math.hypot(...eyeM) * this.radiusM));
-        if (passesUnseen(stoodS, fadeS) && underM > BESIDE_FEET * half) return 0;
         const awayM = Math.max(half / CELLS, Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]!)) - half);
         let apartM = 0;
         for (const one of under) {
@@ -318,7 +317,7 @@ export class AgreedGround {
       if (!held.passes && held.ripe < 1) { kept.sinceS = nowS; kept.steps = stepsOver('ripe'); kept.overS = fadeS; held.passes = begins('passes', kept.steps); }
       // source: OURS, on a line the later of its pages passes, so that a page which has long been whole moves nothing
       if (!held.joins && held.joint < 1) { kept.joinS = nowS; kept.joinSteps = stepsOver('joint'); kept.joinOverS = fadeS; held.joins = begins('joins', kept.joinSteps); }
-      const since = (startS: number, steps: number, overS: number) => steps && pace !== 'whole' ? Math.min(1, Math.max(0, Math.floor(steps * (nowS - startS) / overS) / steps)) : 1;
+      const since = (startS: number, steps: number, overS: number) => steps && !(atOnce && pace === 'whole') ? Math.min(1, Math.max(0, Math.floor(steps * (nowS - startS) / overS) / steps)) : 1;
       const ripe = since(kept.sinceS, kept.steps, kept.overS), joint = Math.min(ripe, since(kept.joinS, kept.joinSteps, kept.joinOverS));
       if (ripe !== held.ripe || joint !== held.joint) passing.set(slot, [...passing.get(slot) ?? [], { kept, ripe, joint }]);
       else if (ripe === 1) { held.passes = false; if (joint === 1) held.joins = false; }

@@ -45,6 +45,17 @@ const FIND_BYTES = 48;
 const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'waters', says: String(cause) });
 
 const constants = `const GRAIN_CELLS = ${GRAIN_CELLS}.0;\nconst GRAIN_TEXELS = ${GRAIN_TEXELS}.0;\nconst NET_M = ${NET_M}.0;\nconst NET_TEXELS = ${NET_TEXELS}.0;`;
+const shoreParts = (grains: string, nets: string) => ({
+  'engine/render/waters/surface/shore/noise.wgsl': noise,
+  'engine/render/waters/surface/shore/grain.wgsl': grains,
+  'engine/render/waters/surface/shore/look.wgsl': look,
+  'engine/render/waters/surface/shore/net.wgsl': nets,
+  'engine/render/waters/surface/shore/map.wgsl': map,
+  'engine/render/waters/surface/shore/known.wgsl': known,
+  'engine/render/waters/surface/shore/surf.wgsl': surf,
+  'engine/render/waters/surface/shore/near.wgsl': near,
+});
+
 export const findCode = (tiles = sheets, grains = grain, nets = net) => [constants, flat, waterRows.wgsl(), seaWords('1'), foundWords, shoreWords, resolveWgslModule('engine/render/waters/surface/find.wgsl', {
   'core/random/lattice.wgsl': lattice,
   'engine/render/waters/foam/froth.wgsl': froth,
@@ -57,14 +68,7 @@ export const findCode = (tiles = sheets, grains = grain, nets = net) => [constan
   'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/found.wgsl': found,
   'engine/render/waters/surface/search.wgsl': search,
-  'engine/render/waters/surface/shore/noise.wgsl': noise,
-  'engine/render/waters/surface/shore/grain.wgsl': grains,
-  'engine/render/waters/surface/shore/look.wgsl': look,
-  'engine/render/waters/surface/shore/net.wgsl': nets,
-  'engine/render/waters/surface/shore/map.wgsl': map,
-  'engine/render/waters/surface/shore/known.wgsl': known,
-  'engine/render/waters/surface/shore/surf.wgsl': surf,
-  'engine/render/waters/surface/shore/near.wgsl': near,
+  ...shoreParts(grains, nets),
   'engine/render/waters/surface/find.wgsl': find,
 })].join('\n');
 
@@ -73,14 +77,7 @@ export const evenCode = (grains = grain, nets = net) => [constants, flat, waterR
   'engine/render/waters/surface/tiles/rows.wgsl': rows,
   'core/random/lattice.wgsl': lattice,
   'engine/render/waters/foam/froth.wgsl': froth,
-  'engine/render/waters/surface/shore/noise.wgsl': noise,
-  'engine/render/waters/surface/shore/grain.wgsl': grains,
-  'engine/render/waters/surface/shore/look.wgsl': look,
-  'engine/render/waters/surface/shore/net.wgsl': nets,
-  'engine/render/waters/surface/shore/map.wgsl': map,
-  'engine/render/waters/surface/shore/known.wgsl': known,
-  'engine/render/waters/surface/shore/surf.wgsl': surf,
-  'engine/render/waters/surface/shore/near.wgsl': near,
+  ...shoreParts(grains, nets),
   'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/corner.wgsl': corner,
   'engine/render/waters/surface/arc.wgsl': arc,

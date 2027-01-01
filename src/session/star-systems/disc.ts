@@ -20,7 +20,6 @@ function flowOf(system: StarSystem, star: Pick<Body, 'id' | 'mass' | 'radius'>, 
   return { outflow: { ...rooted({ ...flow, unitM: AU }, rootAu), speedMs: 1e3 * speedKmPerS, veiledTauV: envelopeTauV(envelopeActive) / 2 } };
 }
 
-/** The dust that grinds off the belts of a system whose discs are gone. */
 export function beltDust(spheres: Sphere[], system: StarSystem, evolved: readonly EvolvedBelt[]) {
   const axes = orbitAxesInScene(outward(system)).flat();
   for (const star of system.bodies) {

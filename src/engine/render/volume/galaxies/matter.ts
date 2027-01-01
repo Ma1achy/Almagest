@@ -12,6 +12,7 @@ import { hasLanes, vtDustField } from '../../../../makers/cosmos/galaxy/physics/
 import { localCavity } from '../../../../makers/cosmos/galaxy/subsystems/local-ism';
 import { stellarPattern } from '../../../../makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { calmLoss, vtSolarLayer } from '../fill-tables';
+import { lightPeaks } from './light-peaks';
 import { peakLevels, type GalaxyPeaks } from './cells';
 import {
   GALAXY_LIGHT_GROUPS, GALAXY_THREAD_LUT_BANDS, GALAXY_THREAD_LUT_N, GalaxyHead,
@@ -115,7 +116,8 @@ function* matterSteps(part: ReturnType<typeof preparePart>, side: number, older?
   const clouds = gas && dustOn ? cloudRows(gas) : { rows: new Float32Array(0), halves: new Float32Array(0) };
   yield;
 
-  const parts = [inHalves(gasMap.data), inHalves(gasAux.data), inHalves(stars.data), layers, threads(gamerOf({ lanes: hasLanes(ctx) })), clouds.rows, inHalves(tall.data)];
+  const dust = inHalves(gasMap.data), glow = inHalves(gasAux.data), starlight = inHalves(stars.data);
+  const parts = [dust, glow, starlight, layers, threads(gamerOf({ lanes: hasLanes(ctx) })), clouds.rows, inHalves(tall.data)];
   const firsts: number[] = [];
   let length = GalaxyHead.rows;
   for (const part of parts) { firsts.push(length); length += Math.ceil(part.length / 4); }
@@ -168,6 +170,7 @@ function* matterSteps(part: ReturnType<typeof preparePart>, side: number, older?
     haloFit: { bn: pattern[PATTERN_FIT + 4]!, slope: pattern[PATTERN_FIT + 5]!, norm: pattern[PATTERN_FIT + 6]!, floorNorm: pattern[PATTERN_FIT + 7]! },
     groups: groupRows,
     gasRows: profile,
+    ...lightPeaks(starlight, layers, dust, glow, starSide, LAYER_SIDE, gas ? gasSide : 1, starHalf, half, rMin, lnSpan),
   }, rows);
 
   const peaks: GalaxyPeaks = {

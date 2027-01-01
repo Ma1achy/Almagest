@@ -88,7 +88,7 @@ describe('previously inert plug views draw live data', () => {
     expect(plugViewForm('gpu-memory', leaksCard)?.panel).toBe('chip-leaks');
 
     const makeSession = (system: string) => ({
-      flat: { numbers: {}, host: { stats: {} } },
+      flat: { numbers: {}, host: { stats: {}, picture: { showPart: () => {} } } },
       debug: { system },
       obs: {},
       viewing: {},

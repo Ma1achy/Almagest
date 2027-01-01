@@ -8,6 +8,7 @@ import { KIND_COUNT, type Moments, addGalaxyMoment, emptyMoments, subMomentsOf }
 
 export const MARK_STRIDE = 12;
 export const DIRECT_LEAF_MAX = 24;
+const singleSizePx = (strength: number) => 1 + 1.2 * strength;
 
 export interface CellLight {
   readonly subIdx: number;
@@ -46,7 +47,7 @@ export class CellMarks {
     xMpc: number, yMpc: number, zMpc: number, colour: number, sizePx: number, leastPx: number,
     shape: number, lightSun: number,
   ) {
-    const scale = 1 / this.tree.unitMpc, light = this.tree.style === 'neighbours' ? 0 : lightBits(lightSun);
+    const scale = 1 / this.tree.unitMpc, light = lightBits(lightSun);
     const x = xMpc * scale, y = yMpc * scale, z = zMpc * scale;
     const hx = Math.fround(x), hy = Math.fround(y), hz = Math.fround(z);
     floats[at] = hx; floats[at + 1] = hy; floats[at + 2] = hz;
@@ -62,9 +63,8 @@ export class CellMarks {
   }
 
   private singleGalaxyStyle(g: number): [number, number, number, number] {
-    if (this.tree.style === 'neighbours') return [0xff84d6ff, 4, 2, Shape.diamond];
     const strength = haloStrength(this.tree.haloMassSun[g]!);
-    const px = 1 + 1.2 * strength;
+    const px = singleSizePx(strength);
     return [packFormColour(this.tree.form[g]!, strength), px, px, Shape.square];
   }
 
@@ -140,18 +140,15 @@ export class CellMarks {
         this.tree.xMpc[g]!, this.tree.yMpc[g]!, this.tree.zMpc[g]!, colour, sizePx, leastPx, shape, this.tree.lightSun[g]!);
     }
 
-    const shape = this.tree.style === 'neighbours' ? Shape.diamond : Shape.square;
     for (const s of summaries) {
       counts[idx] = s.count;
       standsFor += s.count;
       summedLightSun += s.summedLightSun;
       const strength = lightStrength(s.summedLightSun), total = s.forms.reduce((sum, light) => sum + light, 0);
-      const colour = this.tree.style === 'neighbours' ? 0xff84d6ff : mixFormColour(s.forms, total, strength);
-      // source: flight-marks.ts single-mark range [1..2.2 px], growing gently by log count up to 3.2 px without solid blocks
-      const sizePx = this.tree.style === 'neighbours' ? 4 : Math.min(3.2, 1 + 1.2 * strength + 0.18 * Math.log2(s.count));
-      const leastPx = this.tree.style === 'neighbours' ? 2 : sizePx;
+      const colour = mixFormColour(s.forms, total, strength);
+      const sizePx = Math.min(3.2, singleSizePx(strength) + 0.18 * Math.log2(s.count));
       this.writeMark(floats, words, idx * MARK_STRIDE, spaceIndex,
-        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], colour, sizePx, leastPx, shape, s.summedLightSun);
+        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], colour, sizePx, sizePx, Shape.square, s.summedLightSun);
       idx++;
     }
     return node.closedMarks = { words, markCount, standsFor, summedLightSun, counts, summaries, spaceIndex };

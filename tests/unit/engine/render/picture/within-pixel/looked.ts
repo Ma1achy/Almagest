@@ -87,12 +87,12 @@ export class Looked {
     return seen.filter((_, i) => i % PICTURE === 0);
   }
 
-  first(seen: Seen, place: readonly [number, number], movedPx?: number, asideM = 0): Float32Array {
+  first(seen: Seen, place: readonly [number, number], movedPx?: number, asideM = 0, useSurfaceMotion = true): Float32Array {
     const { width, height } = this;
     this.hits = this.solids(seen, place);
     if (movedPx !== undefined) {
       const c = Math.cos(movedPx / FOCAL_PX), s = Math.sin(movedPx / FOCAL_PX);
-      const uniform = reprojectUniformWords(width, height, movedPx !== 0 || asideM !== 0, false, FOCAL_PX, FOCAL_PX, 0, true, [c, 0, s], [0, 1, 0], [-s, 0, c], [asideM, 0, 0], 0, height);
+      const uniform = reprojectUniformWords(width, height, movedPx !== 0 || asideM !== 0, false, FOCAL_PX, FOCAL_PX, 0, true, [c, 0, s], [0, 1, 0], [-s, 0, c], [asideM, 0, 0], 0, height, [], 0, useSurfaceMotion);
       const bound = () => [uniform, new Float32Array(this.pixels * LIGHT), this.hits, new Float32Array(PICTURE * this.pixels), new Float32Array(PICTURE * this.pixels), this.shown, this.carried, this.stood, new Float32Array(this.pixels)];
       const carried = drawNative(this.carry, bound(), this.size, 2, 6);
       this.stood = drawNative(this.carry, bound(), this.size, 2, 8);

@@ -58,12 +58,12 @@ export function starHere(ask: StarQuestion, draw?: GalaxyDraw, cache?: PointCach
   const path = starPath(ask);
   if (!path.ok || draw || !inOwnCell(path.value.star)) return starAtAddress(ask, draw, cache);
   const { home, now } = path.value, found = skyAt(ask.seed, ask.how).recordNow(home, now.eta);
-  return found.ok && !isComposed(catalogueAt(ask.seed, ask.how, now, ask.moment).paramsOf(found.value)) ? starOfCellAt(ask, found.value) : starAtAddress(ask, draw, cache);
+  return found.ok && !isComposed(catalogueAt(ask.seed, ask.how, now).paramsOf(found.value)) ? starOfCellAt(ask, found.value) : starAtAddress(ask, draw, cache);
 }
 
 export function starOfCellAt(ask: StarQuestion, record: GalaxyRecord): Answer<StarReading> {
   const path = starPath(ask);
   if (!path.ok) return path;
-  const { star, now } = path.value, found = catalogueAt(ask.seed, ask.how, now, ask.moment).ofCell(record, star);
+  const { star, now } = path.value, found = catalogueAt(ask.seed, ask.how, now).ofCell(record, star);
   return found ? succeeded({ ...found, unproven: true }) : failed({ kind: 'nothing-there', address: ask.address, what: 'star' });
 }

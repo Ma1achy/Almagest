@@ -4,8 +4,9 @@ import { elementMaps } from '../../../../tools/measure/universe/element-maps';
 import { totalMass } from '../../../../src/universe/elements';
 import { beforeAll, expect, it } from 'vitest';
 import { sheet } from '../../../../src/makers/land/planet-sites/land/ground/relief';
+import { figureRiseM } from '../../../../src/makers/land/planet-sites/land/ground/datum';
 import { scales } from '../../../../src/search/field';
-import { CELLS, direction, texelM } from '../../../../src/core/math/geometry/cube';
+import { CELLS, direction, nodeAt, texelM } from '../../../../src/core/math/geometry/cube';
 import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/slope-warmth';
 import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/leaks';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
@@ -145,10 +146,13 @@ it('checks the budgets, clock and terrain against their makers and exports the s
   expect(delta / host.body()!.orbit!.a).toBeLessThan(1e-8);
   const dir = direction(face, u, v);
   const height = (groundLevel: number) => valueOf(fieldAnswer(host, 'ground.height', { dir, groundLevel })).value as number;
+  const { datum, radiusM } = host.world()!;
   for (const l of [level, level + 1]) {
     const n = CELLS / 2 * 2 ** l, x = Math.round((u + 1) * n), y = Math.round((v + 1) * n);
     const own = sheet(host.world()!, face, l, x, y, 1, 1);
-    expect(height(l)).toBeCloseTo(own.h[0]!, 5);
+    // source: the height of a place is told over the figure of its world; the sheet holds both, and the figure is all that lies between them
+    expect(height(l)).toBeCloseTo(own.reliefM![0]!, 5);
+    expect(own.h[0]! - own.reliefM![0]!).toBeCloseTo(figureRiseM(datum, radiusM, direction(face, nodeAt(l, x), nodeAt(l, y))), 5);
   }
   expect(Math.abs(height(level) - height(level + 1))).toBeLessThan(texelM(host.body()!.radius, level + 1));
   const fine = valueOf(fieldPage(host, 'ground.height', { side: 9, face, u, v, halfFace: 2 * step, centre: { groundLevel: level } }));

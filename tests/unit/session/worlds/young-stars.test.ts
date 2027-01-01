@@ -26,7 +26,7 @@ it('draws no complex of a galaxy in the worker of the frame, and has the same cl
   vi.stubGlobal('Worker', class {});
   const jobs = await import('../../../../src/engine/run/jobs');
   jobs.supplyWorkers(() => new Port());
-  (await import('../../../../src/universe/catalogue/read')).supplyCatalogue((await import('../../../../src/session/workers/reader')).pageReader());
+  (await import('../../../../src/universe/catalogue/read')).supplyCatalogue((await import('../../../../src/session/workers/page-reader')).pageReader());
   const inFrame = vi.spyOn(await import('../../../../src/makers/cosmos/galaxy/physics/gas/clouds'), 'molecularSite');
   const { facesFor } = await import('../../../../src/session/plug/faces');
   const galaxy = (await import('../../../../src/makers/cosmos/galaxy/laws/plug')).default, stars = (await import('../../../../src/makers/cosmos/galaxy/subsystems/stars/plug')).default;
@@ -37,6 +37,8 @@ it('draws no complex of a galaxy in the worker of the frame, and has the same cl
   expect(asks).toContain('region-share');
   expect(inCrew.mock.calls.length).toBeGreaterThan(4096);
   expect(inFrame.mock.calls.length).toBe(0);
+  // the crew is stopped, and with it the reader of the page: whoever draws the clusters alone searches the catalogue alone
+  (await import('../../../../src/universe/catalogue/here')).searchCatalogueHere();
   const { catalogueGalaxyLaws } = await import('../../../../src/makers/cosmos/galaxy/laws/catalogue'), { families } = await import('../../../../src/makers/cosmos/galaxy/physics/nebular/families');
   const { groupsOf } = await import('../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/groups');
   const { nebulaeAt } = await import('../../../../src/makers/cosmos/galaxy/laws/nebulae'), laws = valueOf(await catalogueGalaxyLaws(universe).of(asked));

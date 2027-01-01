@@ -1,4 +1,4 @@
-import { jobTimes } from '../jobs/crew';
+import { jobTimes } from './job-times';
 
 export interface Span { lane: string; name: string; startMs: number; ms: number }
 export const KEPT_SPANS = 512;

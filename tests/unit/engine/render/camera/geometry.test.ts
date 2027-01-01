@@ -1,8 +1,8 @@
 import { bandKernel } from '../../../../../src/engine/render/camera/telescope/optics/psf';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, projectPoint3DToScreen, resolveCameraGeometry,
-  screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, projectPoint3DToScreen, resolveCameraGeometry, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint } from '../../../../../src/engine/render/camera/flight/steering';
 import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../../../../src/engine/render/camera/state';
 import { scenarioState } from '../../run/config/scenario-state';
 import { defaultCosmology } from '../../../../../src/core/physics/cosmology';

@@ -132,6 +132,15 @@ describe('each rule catches what is planted against it', () => {
     ['thread-count', 'src/engine/threads-read.ts', 'const cores = navigator.hardwareConcurrency;'],
   ])('%s in %s', (rule, file, text) => { expect(rules({ ...there, 'src/engine/q.dev.ts': 'export const dev = 1;', [file]: text })).toEqual([rule]); });
 
+  it('allows emulated dispatch while still catching a graphics dispatch in the same file', () => {
+    const file = 'src/engine/probe.dev.ts';
+    const emulator = "import { WgslExec as Emulator } from 'wgsl_reflect/wgsl_reflect.module.js';\nnew Emulator().dispatchWorkgroups('probe', 1, {});";
+    expect(rules({ [file]: emulator })).toEqual([]);
+    expect(found({ [file]: emulator + '\npass.dispatchWorkgroups(1);' }).map(({ rule, line }) => [rule, line])).toEqual([['gpu', 3]]);
+    expect(rules({ [file]: emulator.replace('wgsl_reflect/wgsl_reflect.module.js', 'some-other-package') })).toEqual(['gpu']);
+    expect(rules({ [file]: emulator.replace('new Emulator()', 'function run(Emulator: Pass) { new Emulator()') + ' }' })).toEqual(['gpu']);
+  });
+
   it('finds two volumes on one hook number, and lets each have its own', () => {
     const jet = "export const jet = { id: 'jet', hookId: 6 };", ring = (n: number) => `export const RING_HOOK = ${n}; export const ring = { hookId: RING_HOOK };`;
     expect(rules({ 'src/kinds/cosmos/jet/part.ts': jet, 'src/kinds/built/ring/part.ts': ring(6) })).toEqual(['hook-twice']);

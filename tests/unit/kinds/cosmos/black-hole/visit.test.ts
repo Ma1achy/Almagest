@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { BareSteer } from '../../../../../src/app/flight/steer';
 import { recovery } from '../../../../../src/app/storage/recovery';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { cameraEye } from '../../../../../src/engine/render/camera/flight/state';
@@ -26,6 +27,7 @@ it('flies the bare camera to the heart, the lone remnant and its binary neighbou
   const { opened, sky } = valueOf(await openAddress(destination));
   const far = new FarStars(sky, universe.seed);
   const session = new BareSession({} as HTMLCanvasElement, destination, vi.fn(), recovery(undefined));
+  const steer = new BareSteer(session);
   session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const visit: Visit = {
     camera: () => structuredClone(session.camera), look: camera => Object.assign(session.camera, camera),
@@ -38,7 +40,9 @@ it('flies the bare camera to the heart, the lone remnant and its binary neighbou
       const trip = await session.visit();
       trip.stars.open({ ...star, star: true, mass: star.massSun });
       await trip.stars.ready;
-      return trip.go(place.body!) ? succeeded(undefined) : failed({ kind: 'nothing-there', what: 'body', address });
+      if (!steer.go(place.body!)) return failed({ kind: 'nothing-there', what: 'body', address });
+      steer.finishCourse();
+      return succeeded(undefined);
     },
   };
   const ask = { ...universe, moment: 0n, take, visit, args: [], flags: { go: 'yes' }, address: heartAddress(at) };

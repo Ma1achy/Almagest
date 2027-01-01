@@ -17,7 +17,7 @@ import { EndlessWeb } from '../../../../src/session/web/stream';
 import { awayMpc } from '../../../../src/session/web/reach';
 import { OpenUniverse } from '../../../../src/session/world';
 import { addressRow, keyOf } from '../../../../src/universe/rows';
-import { markPositions } from '../../engine/render/debug-picture/mark-positions';
+import { markPositions } from '../../../../src/engine/render/debug-picture/mark-positions.dev';
 
 const destination = { at: null, seed: 1 };
 

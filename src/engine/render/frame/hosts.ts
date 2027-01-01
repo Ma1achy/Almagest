@@ -1,6 +1,7 @@
 import type { Picture } from '../picture/target';
 import type { Channels } from '../picture/bands';
 import type { Clouded, LightScene } from '../picture/contract';
+import type { LitBody } from '../picture/lit-bodies';
 import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import { sayFault, type Answer, type AnswerFault } from '../../../universe/address/faces';
 import type { DrawnMarks, HitTrace, ViewRows } from '../things/hits/trace.gpu';
@@ -22,6 +23,7 @@ import type { Unshaded } from '../ground/unshaded/count.gpu';
 import type { CopyBudget } from '../memory/room';
 import type { Passing } from '../../run/level/passing';
 import type { Sphere } from '../../simulate/worlds/scene';
+import { hostAccess, orderHosts, resourceName, type SURFACE_HITS } from './order';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'ball' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
@@ -57,9 +59,12 @@ export interface HostState {
 
 export interface Host<F> {
   readonly name: HostName;
-  readonly needs: readonly Need<F>[];
+  readonly needs: readonly (Need<F> | typeof SURFACE_HITS)[];
+  readonly writes?: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
+  // source: OURS, what this part would give were the picture laid now: the picture is laid anew when it changes, and what is not laid yet is told as late
+  wouldLight?(frame: F): readonly LitBody[];
   lightStands?(): void;
   readonly surfaceRevision?: string;
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
@@ -102,11 +107,23 @@ export interface LayingNote { readonly says: string; readonly laid: boolean; rea
 export interface Laying { readonly atMs: number; readonly again: boolean; readonly ready: boolean; readonly aside?: true; readonly note: LayingNote }
 const LAYINGS_KEPT = 24;
 
-export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
+export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown }
+  | { kind: 'pass-dependencies'; hosts: readonly HostName[]; message: string; cause?: never };
 export interface Guest<F> {
   name: HostName;
   attached?(): void;
   load(): Promise<Result<Host<F>, HostFault>>;
+}
+
+export interface HostReading {
+  readonly name: HostName;
+  readonly reads: readonly string[];
+  readonly writes: readonly string[];
+  drawn: boolean;
+  prepareMs: number;
+  drawMs: number;
+  bytes: number;
+  chipMs: number | null;
 }
 
 export class Hosts<F> {
@@ -115,15 +132,17 @@ export class Hosts<F> {
   // source: OURS, the one law of the solids in light: a laying that had to leave out what the scene holds is not whole, whichever part it was, and is asked for again
   hitsLack: readonly HitsLack[] = [];
   lookLack: readonly HitsLack[] = [];
-  readonly readings: { name: HostName; drawn: boolean; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
+  readonly readings: HostReading[] = [];
   private generation = 0;
   trace?: HitTrace;
   private shown = false;
   joined?: () => void;
 
   add(host: Host<F>) {
+    const { reads, writes } = hostAccess(host);
     this.active.push({ host, ready: false });
-    this.readings.push({ name: host.name, drawn: false, prepareMs: 0, drawMs: 0, bytes: 0, chipMs: null });
+    this.readings.push({ name: host.name, reads: reads.map(resourceName), writes: writes.map(resourceName),
+      drawn: false, prepareMs: 0, drawMs: 0, bytes: 0, chipMs: null });
   }
 
   async open(guests: readonly Guest<F>[], enabled: ReadonlySet<HostName>): Promise<Result<void, HostFault>> {
@@ -137,9 +156,15 @@ export class Hosts<F> {
         for (const loaded of loads) if (loaded.ok) loaded.value.destroy();
         return failure && !failure.ok ? failure : succeeded(undefined);
       }
-      for (const [k, loaded] of loads.entries()) if (loaded.ok) {
-        this.add(loaded.value);
-        wanted[k]!.attached?.();
+      const found = loads.flatMap((loaded, index) => loaded.ok ? [{ host: loaded.value, guest: wanted[index]! }] : []);
+      const order = orderHosts(found);
+      if (!order.ok) {
+        for (const { host } of found.reverse()) host.destroy();
+        return order;
+      }
+      for (const { host, guest } of order.value) {
+        this.add(host);
+        guest.attached?.();
       }
       opened = true;
       return succeeded(undefined);
@@ -171,6 +196,7 @@ export class Hosts<F> {
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
   probe(name: HostName, views: ViewRows, at: readonly [number, number], part: number) { return this.active.find(({ host }) => host.name === name)?.host.probe?.(views, at, part); }
   laidRows(name: HostName) { const note = this.layings.get(name)?.filter(({ again, aside }) => !again && !aside).at(-1)?.note; return note?.laid ? note.draws ?? 0 : 0; }
+  wouldLight(frame: F): readonly LitBody[] { return this.active.flatMap(({ host }) => host.wouldLight?.(frame) ?? []); }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
   get surfacesThere() { return this.active.map(({ host }) => host.surfaceRevision ? 1 : 0).join(''); }
   get surfaceRevision() { return this.active.map(({ host, ready }) => (host.surfaceRevision ?? 0) + (host.encodeSurfaceHits && !ready ? '-' : '')).join(','); }

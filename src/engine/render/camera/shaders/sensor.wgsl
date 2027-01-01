@@ -55,6 +55,7 @@ fn camera_sensor(@builtin(global_invocation_id) gid: vec3u) {
   let cosmic_prob = params.adc.w;
   let seed = params.seed_u.x;
   let frames = f32(max(1u, params.seed_u.y));
+  let rated = bitcast<f32>(params.seed_u.z);
 
   let prnu_gain = select(clamp(1.0 + prnu_sigma * normal_pair(x, y, 7u, seed), 0.5, 1.5), 1.0, freeze || prnu_sigma <= 0.0);
 
@@ -99,6 +100,7 @@ fn camera_sensor(@builtin(global_invocation_id) gid: vec3u) {
     }
     let net_e = max(0.0, e - dark_e);
     out_rad[c] = select(0.0, net_e / conv[c], conv[c] > 0.0);
+    if (rated > 0.0) { out_rad[c] = min(out_rad[c], rated); }
   }
 
   plane_out[idx] = vec4f(out_rad, 1.0);

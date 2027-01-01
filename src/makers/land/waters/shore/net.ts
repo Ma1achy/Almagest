@@ -1,7 +1,6 @@
 import { latticeWeather } from '../../../../core/random/lattice.twin';
 
-// source: OURS, the walls between bubbles and holes of three sizes, thick where the great ones meet and torn by noise; MEASURED by eye on Ondulacao a chegar a praia do Porto Santo (Commons), holes of some 5 to 50 cm.
-// A texel holds which share of the foam goes before it does, so what stands when a share is left covers just that share of the tile
+// source: OURS, the walls between bubbles and holes of three sizes, thick where the great ones meet and torn by noise; MEASURED by eye on Ondulacao a chegar a praia do Porto Santo (Commons), holes of some 5 to 50 cm. A texel holds which share of the foam goes before it does, so what stands when a share is left covers just that share of the tile
 export const NET_TEXELS = 512, NET_M = 4, NET_LEVELS = 10;
 const SEED = 911, WORD = 2 ** 32, STEPS = 2 ** 16;
 const WALLS = [[7, 1], [17, 0.55], [43, 0.28]] as const;
@@ -33,7 +32,7 @@ function wallM(xM: number, yM: number, cells: number, points: Float32Array) {
 }
 
 let kept: readonly Uint8Array<ArrayBuffer>[] | undefined;
-export function shoreNet(): readonly Uint8Array<ArrayBuffer>[] {
+export function shoreNetLevels(): readonly Uint8Array<ArrayBuffer>[] {
   if (kept) return kept;
   const side = NET_TEXELS, warpX = sum(WARPS, 1), warpY = sum(WARPS, 4), tears = sum(TEARS, 7), net = new Float32Array(side * side).fill(99);
   WALLS.forEach(([cells, thick], n) => {

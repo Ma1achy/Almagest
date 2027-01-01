@@ -75,7 +75,6 @@ const SURF_SOLVE = 3u;
 const SURF_FACE = 4u;
 struct Surfed { alongM: f32, facing: vec3f, sea: Sea }
 // source: OURS, in the surf a front is narrower than any step that a pixel can pay for, but the map tells when each wave comes, so between two steps the ray is held against the crest that lies there; how far along the ray from the mean sea it first meets water, and how that faces.
-// The surf, the swell under it and the count of its waves are asked in one place each: first how far the shore calms the sea, then along the ray, then at three places about the one that was met
 fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32, ray: vec3f) -> Surfed {
   let highM = 1.6 * shoreHighM + 0.65 * seaPlaces[0].significantM;
   let spanM = highM / max(abs(rise), 1e-6);

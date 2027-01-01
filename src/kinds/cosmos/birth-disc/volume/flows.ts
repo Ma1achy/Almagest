@@ -1,4 +1,5 @@
 import { heldFile, type FileFault } from '../../../../core/loading/held-file';
+import { BoundedMap } from '../../../../core/memory/cache';
 import { succeeded, type Result } from '../../../../core/result';
 import type { Flow, FlowName } from '../../../../makers/cosmos/discs/planet-forming-disc';
 import { readFlow } from '../core';
@@ -13,7 +14,7 @@ const FILES: Readonly<Record<FlowName, ReturnType<typeof heldFile>>> = {
   companion: heldFile('disc-flow-companion', () => new URL('../flow/companion.flow', import.meta.url)),
   vortex: heldFile('disc-flow-vortex', () => new URL('../flow/vortex.flow', import.meta.url)),
 };
-const read = new Map<FlowName, Flow>();
+const read = new BoundedMap<FlowName, Flow>(Object.keys(FILES).length);
 export async function solvedFlow(name: FlowName): Promise<Result<Flow, FileFault>> {
   const had = read.get(name);
   if (had) return succeeded(had);

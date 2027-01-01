@@ -14,7 +14,7 @@ import { openAddress } from '../../../../src/session/workers/address';
 import { NONE } from '../../../../src/universe/common';
 import { steps } from '../../../../src/universe/time/clock';
 import { litNowAt } from '../../../../src/universe/time/now';
-import { markPositions } from '../../engine/render/debug-picture/mark-positions';
+import { markPositions } from '../../../../src/engine/render/debug-picture/mark-positions.dev';
 import { valueOf } from '../../names/value';
 import { visit } from '../visit';
 

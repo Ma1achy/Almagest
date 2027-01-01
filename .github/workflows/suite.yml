@@ -44,7 +44,7 @@ jobs:
         with:
           name: design-homes
           path: src/session/worlds/design/homes.gen.json
-      - run: npx vite build
+      - run: node --experimental-strip-types tools/measure/build/page.mjs
         id: page
         env: { NODE_OPTIONS: '--max-old-space-size=8192' }
         if: always()

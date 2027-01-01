@@ -17,7 +17,7 @@ const lossPerKm = (x: number, y: number, z: number) => z < 0 || z > topM ? 0
 const steepest = Array.from({ length: 2000 }, (_, i) => Math.abs(lossPerKm(i / 10 - 99.9, 0, 8) - lossPerKm(i / 10 - 100, 0, 8)) * 10).reduce((a, b) => Math.max(a, b));
 
 const steam = (cellM: number, leastM: Vector3, sizeM: Vector3) =>
-  packDenseVolume({ up, halfM: 110, lowM: 0, topM, cellM, extinctionPerKm: (e, n, z) => lossPerKm(e * east[0] + n * north[0], e * east[1] + n * north[1], z) }, radiusM, { leastM, sizeM }, up);
+  packDenseVolume({ up, halfM: 110, lowM: 0, topM, cellM, column: (e, n) => z => lossPerKm(e * east[0] + n * north[0], e * east[1] + n * north[1], z) }, radiusM, { leastM, sizeM }, up);
 const row = (cells: readonly number[]) => cells.map((cellM, i) =>
   steam(cellM, [(i - boxes / 2) * edgeM, -20, radiusM - 2], [edgeM, 40, 22]));
 

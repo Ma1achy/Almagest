@@ -1,6 +1,7 @@
 import type { BareAnswer, BareRequest, Inquiry } from '../../engine/render/frame/choice';
 import { existingWork } from '../../engine/run/jobs/index';
 import { profileMs } from '../../core/tape/profile';
+import { tellWaits, watchWaits } from '../../core/tape/waits';
 import { markPixels, type MarkInquiry } from './mark-pixels';
 import { picked, pixelCandidates } from './pick';
 import { galaxyAt, widestGalaxy } from './galaxy';
@@ -49,7 +50,7 @@ async function asked(): Promise<Asks[]> {
 
 export function answerAside(selection: BareSelection, ask: AsideAsk, reading: FrameReading | undefined = selection.reading) {
   if (ask.of === 'held') return heldFor(selection, ask, reading);
-  if (ask.of === 'late' && ask.restart) { existingWork()?.restartTimeline(ask.spans); selection.longPieces.clear(); }
+  if (ask.of === 'late' && ask.restart) { existingWork()?.restartTimeline(ask.spans); watchWaits(); selection.longPieces.clear(); }
   if (!reading) return null;
   return ask.of === 'survey' ? surveyed(selection, reading) : ask.of === 'late' && ask.brief ? stands(selection, reading) : waiting(selection, reading);
 }
@@ -84,6 +85,7 @@ function waiting(selection: BareSelection, reading: FrameReading) {
     globesWaiting: selection.ground?.waiting ?? false,
     queue: work?.status(),
     arrival: work?.arrival(),
+    waits: tellWaits(),
     landings: selection.ground?.landings,
     longPieces: [...selection.longPieces].map(([what, row]) => ({ what, ...row })).sort((a, b) => b.mostMs - a.mostMs),
     faults: reading.faults,

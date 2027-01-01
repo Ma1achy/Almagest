@@ -1,4 +1,4 @@
-import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { toBall } from '../../../makers/cosmos/strange/radius';
 import type { StarHome } from '../../../engine/render/star-life/level';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';
 import { CloudTrees } from '../../../engine/render/volume/clouds/store';
@@ -18,13 +18,14 @@ import { bricksAhead } from './columns/ahead';
 import { cloudLevels, type Atmosphere, type Volume } from './columns/levels';
 import { fallsAhead } from './falls/ahead';
 import { skiesAhead } from './sky/ahead';
-import { skyLevel } from './sky/level';
+import { skyLevel, type SkyBody } from './sky/level';
 
 type Read<K extends keyof Faces> = Faces[K] extends Face<infer T> ? T : never;
 interface DatedBody extends Cell {
   body: GroundBody;
   round?: boolean;
   atmosphere?: Atmosphere;
+  sky?: SkyBody;
   clouds?: Clouds;
   particles?: Particles;
   contact?: Answer<Contact>;
@@ -100,14 +101,21 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           const asked = { address, moment: eye.time }, clouds = opened.at(asked);
           const contact = outlines ? touched.at(asked) : undefined, round = (outlines || request.picture) && fallSeen(body, eye.focalPx), particles = round && (outlines || !falls) ? grains.at(asked) : undefined;
           for (const reading of [clouds, particles]) if (reading && !reading.ok && reading.error.kind !== 'nothing-there') tell(JSON.stringify(reading.error));
-          const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
-          if (clouds?.ok && !galaxy) waiting.add('the galaxy round the air of ' + address);
-          const atmosphere = clouds?.ok && galaxy ? { address, own, place, galaxy, radiusM: sphere.radiusM, toBall: toBall(sphere), giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
-          yield { address, body, round, clouds: clouds?.ok ? clouds.value : undefined, contact, atmosphere, particles: particles?.ok ? particles.value : undefined };
+          let atmosphere: Atmosphere | undefined, sky: SkyBody | undefined;
+          if (clouds?.ok) {
+            const air = { address, own, place, radiusM: sphere.radiusM, toBall: toBall(sphere) };
+            if (!outlines && !clouds.value.volume && skies && clouds.value.sky) sky = air;
+            else {
+              const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
+              if (galaxy) atmosphere = { ...air, galaxy, giant: sphere.planet?.giant, clouds: clouds.value };
+              else waiting.add('the galaxy round the air of ' + address);
+            }
+          }
+          yield { address, body, round, clouds: clouds?.ok ? clouds.value : undefined, contact, atmosphere, sky, particles: particles?.ok ? particles.value : undefined };
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
         children: () => [],
-        attached: ({ atmosphere }) => !atmosphere ? [] : outlines || atmosphere.clouds.volume ? ['cloud-volumes/cells'] : skies && atmosphere.clouds.sky ? ['cloud-volumes/sky'] : [],
+        attached: ({ atmosphere, sky }) => sky ? ['cloud-volumes/sky'] : atmosphere && (outlines || atmosphere.clouds.volume) ? ['cloud-volumes/cells'] : [],
         flat({ address, body, round: near, particles, contact, clouds }, eye, out) {
           const { pictureBands: bands } = request, round = near ? fallPlace(body, eye) : undefined;
           if (!round || !outlines && !(clouds && bands)) return;
@@ -125,7 +133,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       };
       if (!skies) return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer };
       const whole = skyLevel(skies, drawn, tell, request.volumeBytes);
-      const over: WorldLevel<Atmosphere, DatedBody> = { ...whole, here: (parent, eye) => parent.atmosphere ? whole.here(parent.atmosphere, eye) : [] };
+      const over: WorldLevel<SkyBody, DatedBody> = { ...whole, here: (parent, eye) => parent.sky ? whole.here(parent.sky, eye) : [] };
       return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer, 'cloud-volumes/sky': over };
     },
   };

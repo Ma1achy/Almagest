@@ -24,6 +24,13 @@ export default {
     help: 'Read the name, tags and measured facts at an address or catalogue number. With no address, use the visit.',
     answer: async ask => (await import('./facts/verb')).factsVerb(ask, false),
   }, {
+    name: 'world-view', words: '[causes on|off | depth BAR]', inputs: 'control? value?',
+    help: 'Read or set the world causes panel and the pressure used for giant planet fields.',
+    example: 'world-view depth 10',
+    async answer({ visit, args }) {
+      return visit?.worldView?.(args) ?? { ok: false, error: { kind: 'usage', say: 'Open a visit first' } };
+    },
+  }, {
     name: 'why', order: 66, words: '[X Y | ADDRESS] [READING]', inputs: 'address? reading?', example: 'why 10/273/448/247/0',
     help: 'Why a pixel, or a thing, page or body that is not to be seen, looks as it does: follow it through asked, chosen, made, uploaded, drawn, met by the light, lit, resolved and shown, up to the first step that fails, with its reason. With an address the dated causes of the place follow. Give a step or reading to start there.',
     answer: async ask => (await import('./follow/verb')).whyAsked(ask),

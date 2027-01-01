@@ -1,3 +1,4 @@
+// #import ../../shaders/unsound.wgsl
 struct Gather { size: vec4u, perNmgy: vec4f }
 struct RadianceSample {
   radiance: vec3f, depthM: f32,
@@ -17,5 +18,6 @@ fn gatherLight(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= size.x || y >= size.y) { return; }
   let i = y * size.x + id.x;
   let x = (vec2f(vec2u(id.x, y)) + 0.5 - 0.5 * vec2f(size)) / bitcast<f32>(gather.size.w);
-  flux[i] = vec4f(radiance[i].radiance * gather.perNmgy.xyz * pow(1.0 + dot(x, x), -1.5), 0.0);
+  let light = select(radiance[i].radiance, vec3f(0.0), pic_unsound(radiance[i].radiance));
+  flux[i] = vec4f(light * gather.perNmgy.xyz * pow(1.0 + dot(x, x), -1.5), 0.0);
 }

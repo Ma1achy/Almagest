@@ -9,7 +9,7 @@ import { planet } from './air/planet';
 import { madeMoon } from './air/moon';
 import { feedSeeds, type Seedling } from './orbits/seeds';
 import * as det from '../../core/math/det';
-import { tape } from '../../core/tape/record';
+import { tape } from '../../core/tape/writer';
 import { childOf } from '../../core/random/chain';
 import { balance, dwarf, redLight, starOf } from './bodies';
 import { planetChances, satelliteChances, type SystemBirth } from './discs/ingredients';

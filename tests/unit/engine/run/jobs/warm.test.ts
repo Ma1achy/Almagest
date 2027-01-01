@@ -173,7 +173,7 @@ it('keeps the calibrated atmosphere bytes and only locates each band sample once
 
 it('reuses weather after a globe crosses a worker boundary and keys each column by its own position', async () => {
   const planet = { ...WORLDS.wet, seed: 722 }, globe = {} as never, weather = new Uint8Array(4);
-  const run = vi.fn(async (_: string, job: string) => job === 'globe' ? { globe, weather } : { pages: [job] });
+  const run = vi.fn(async (_: string, job: string) => job === 'globe' ? { globe } : job === 'weather' ? { weather } : { pages: [job] });
   const jobs = new Jobs({ size: 1, stop() {}, run }, undefined, undefined, memory());
   await climateOf(jobs, planet, radiusM, 'going');
   hold(keyOf(planet, radiusM), structuredClone(globe));
@@ -184,6 +184,7 @@ it('reuses weather after a globe crosses a worker boundary and keys each column 
   const jobsRun = run.mock.calls.map(c => c[1]);
   expect(jobsRun[0]).toBe('charter');
   expect(jobsRun.filter(job => job === 'globe' || job === 'pages')).toEqual(['globe', 'pages']);
+  expect(jobsRun.filter(job => job === 'weather')).toHaveLength(1);
 });
 
 it('uses a finished system job in the synchronous visit path', async () => {

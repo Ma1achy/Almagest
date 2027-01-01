@@ -100,6 +100,7 @@ it('keeps the saved binary64 words on every machine', () => {
   check(det.expm1(1e-20), '3bc79ca10c924223');
   check(det.log1p(-0.98), 'c00f4bd2b7ac1bad');
   check(det.log1p(0.4), '3fd588c2d9133490');
+  for (const x of [1 / 0.001, 0.1, 30, 1 / 60]) expect(det.pow(x, 1)).toBe(x);
   check(det.pow10(-0.4), '3fd97a967f7524b2');
   check(det.pow10(2.03), '405ac9b93acdb438');
   check(det.pow10(245.5), '72e72812795f9192');

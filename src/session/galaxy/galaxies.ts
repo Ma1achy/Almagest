@@ -29,7 +29,7 @@ const MOST_AHEAD = 4;
 // source: level/forecast.ts, one and a half times the work of a maker
 const LEAD = 1.5;
 const WHOLE_PX = 100;
-const LEFT = 30;
+const RETAIN_MS = galaxyJobs.jobs.made.estimateMs;
 
 export interface QueuedGalaxies {
   readonly key: string;
@@ -40,7 +40,7 @@ export interface QueuedGalaxies {
 // source: Freeman 1970, the middle of a disc at 21.65 B magnitudes a square arc second, 140 Suns a square parsec
 const DISC_WM2SR = 140 * solarLuminosityW / parsecM ** 2 / (4 * Math.PI);
 
-interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; atMs?: number; growth?: number; asked: Partial<Record<GalaxyJob, { abort: AbortController; ahead: boolean }>>; pinned?: boolean }
+interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; seenMs: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; atMs?: number; growth?: number; asked: Partial<Record<GalaxyJob, { abort: AbortController; ahead: boolean }>>; pinned?: boolean }
 type GalaxyJob = 'first' | 'made';
 const JOBS = ['first', 'made'] as const;
 const drop = (g: Held) => { g.stars?.near.destroy(); for (const job of JOBS) { g.asked[job]?.abort.abort(); g.asked[job] = undefined; } };
@@ -97,7 +97,8 @@ export class OpenGalaxies implements Galaxies {
     this.picture++;
     this.wanted.clear();
     this.own = own;
-    for (const [key, { seen }] of this.before) if (seen < this.picture - LEFT) this.before.delete(key);
+    const sinceMs = this.nowMs() - RETAIN_MS;
+    for (const [key, { seenMs }] of this.before) if (seenMs < sinceMs) this.before.delete(key);
   }
 
   private load(address: Address): Result<Held, RecordFault> {
@@ -143,6 +144,7 @@ export class OpenGalaxies implements Galaxies {
       const result = this.takeRecord(key, found, observation), wanted = this.wanted.get(key);
       if (result.ok && wanted) {
         result.value.seen = this.picture;
+        result.value.seenMs = this.nowMs();
         result.value.radiusPx = wanted.radiusPx;
       }
       this.wake();
@@ -169,6 +171,7 @@ export class OpenGalaxies implements Galaxies {
     if (!held) return;
     if (radiusPx !== undefined) {
       held.seen = this.picture + 1;
+      held.seenMs = this.nowMs();
       held.radiusPx = radiusPx;
     }
     const { frame, params, epoch } = held;
@@ -223,10 +226,11 @@ export class OpenGalaxies implements Galaxies {
     if (axes.ok && radiusPx !== undefined) {
       const galaxy = this.held.get(key)!;
       galaxy.seen = this.picture + 1;
+      galaxy.seenMs = this.nowMs();
       galaxy.radiusPx = radiusPx;
       const shown = this.shown(key)!;
       if (shown === galaxy) this.before.delete(key);
-      else shown.seen = this.picture + 1;
+      else { shown.seen = galaxy.seen; shown.seenMs = galaxy.seenMs; }
     }
     return axes;
   }
@@ -240,13 +244,13 @@ export class OpenGalaxies implements Galaxies {
     const row = tree.addressOf(number);
     if (!row) return;
     const address = addressRow({ address: row }, 0), key = keyOf(address), one = this.held.get(key);
-    const shown = this.shown(key);
-    if (shown) shown.seen = this.picture;
+    const shown = this.shown(key), atMs = this.nowMs();
+    if (shown) { shown.seen = this.picture; shown.seenMs = atMs; }
     if (one) {
-      const atMs = this.nowMs();
       if (one.atMs !== undefined && atMs > one.atMs) one.growth = Math.log(radiusPx / one.radiusPx) / (atMs - one.atMs);
       one.atMs = atMs;
       one.seen = this.picture;
+      one.seenMs = atMs;
       one.radiusPx = radiusPx;
       if (one.stars && !one.pinned) { this.jobs?.memory?.pin(keyIn('made', this.askOf(one)), true); one.pinned = true; }
     }
@@ -279,7 +283,7 @@ export class OpenGalaxies implements Galaxies {
 
   hold(frame: Frame, params: ProceduralGalaxyParams, radiusPx = 0, tile?: LatticeCell, etaMpc = this.epoch, arrivalEtaMpc = this.epoch) {
     const address = frame.id, radiusM = STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM;
-    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, radiusPx, tile, epoch: etaMpc, arrivalEtaMpc, observation: this.observation, asked: {} };
+    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, seenMs: this.nowMs(), radiusPx, tile, epoch: etaMpc, arrivalEtaMpc, observation: this.observation, asked: {} };
     this.held.set(address, galaxy);
     return galaxy;
   }
@@ -315,7 +319,8 @@ export class OpenGalaxies implements Galaxies {
       made = true;
     }
     this.askAhead();
-    for (const g of this.held.values()) if (g.seen < this.picture - LEFT) this.leave(g);
+    const sinceMs = this.nowMs() - RETAIN_MS;
+    for (const g of this.held.values()) if (g.seen < this.picture && g.seenMs < sinceMs) this.leave(g);
     this.forget();
     return made;
   }
@@ -341,19 +346,21 @@ export class OpenGalaxies implements Galaxies {
 
   private forget() {
     if (this.held.size <= KEPT_RECORDS) return;
-    const all = [...this.held.values()].filter(g => g.seen < this.picture && !busy(g)).sort((a, b) => a.seen - b.seen);
+    const all = [...this.held.values()].filter(g => g.seen < this.picture && !busy(g)).sort((a, b) => a.seenMs - b.seenMs);
     for (const g of all.slice(0, this.held.size - KEPT_RECORDS)) { this.leave(g); this.held.delete(g.address); }
   }
 
   private askOf(g: Held): GalaxyAsk { return { address: g.address, params: g.params, epoch: this.sky.key + '@' + g.epoch }; }
 
-  private ask(g: Held, job: GalaxyJob, jobs: Jobs, reason: Reason = this.before.get(g.address)?.seen === this.picture ? 'screen' : 'going') {
+  private ask(g: Held, job: GalaxyJob, jobs: Jobs, reason: Reason = this.before.get(g.address)?.seen === this.picture ? 'going' : 'screen') {
     const ahead = reason === 'nearby', before = g.asked[job];
     if (before && (ahead || !before.ahead)) return;
     const abort = new AbortController();
     g.asked[job] = { abort, ahead };
-    const made = jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, this.askOf(g), reason, abort.signal,
-      () => pictureErrorPx(this.lacks(g) ? g.radiusPx : Math.min(1, g.radiusPx), shareOfWhite(DISC_WM2SR, this.shows)));
+    const made = jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, this.askOf(g), reason, abort.signal, () => {
+      const radiusPx = g.address === this.own ? Math.max(g.radiusPx, WHOLE_PX) : g.radiusPx;
+      return pictureErrorPx(this.lacks(g) ? radiusPx : Math.min(1, radiusPx), shareOfWhite(DISC_WM2SR, this.shows));
+    });
     before?.abort.abort();
     made.then(made => {
       if (abort.signal.aborted) return;

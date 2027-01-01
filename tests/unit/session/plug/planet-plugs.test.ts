@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
 import ring from '../../../../src/kinds/cosmos/ring/plug';
 import giants from '../../../../src/kinds/land/planet/giants/plug';
-import { ringPlan } from '../../../../src/kinds/cosmos/ring/jobs/work';
+import { ringPlan } from '../../../../src/kinds/cosmos/ring/jobs/plan';
 import { giantPlan } from '../../../../src/kinds/land/planet/giants/jobs/work';
 import { mayName } from '../../../../src/session/plug/worlds';
 

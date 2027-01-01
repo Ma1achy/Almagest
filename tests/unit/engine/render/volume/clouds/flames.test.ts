@@ -34,7 +34,7 @@ fn flamesSeen(region: CloudRegion, x: vec3f, d: vec3f) -> vec4f {
   found[id.x] = flamesSeen(region, region.axes * at + region.offsetKm, vec3f(0.0, 1.0, 0.0));
 }`;
 function lightAt(xs: readonly number[], perKm: number, flames: readonly Flame[] = []) {
-  const record = packDenseVolume({ up, halfM: HALF, lowM: 0, topM: 200, cellM: 8, extinctionPerKm: () => perKm }, radiusM, { leastM: [-HALF, -HALF, radiusM - 2], sizeM: [2 * HALF, 2 * HALF, 2 * HALF] }, up);
+  const record = packDenseVolume({ up, halfM: HALF, lowM: 0, topM: 200, cellM: 8, column: () => () => perKm }, radiusM, { leastM: [-HALF, -HALF, radiusM - 2], sizeM: [2 * HALF, 2 * HALF, 2 * HALF] }, up);
   const frame = childFrame(universeFrame(), { id: 'smoke', kind: 'body', unitPc: PC_PER_KM / 1000 }), space: VolumeSpace = { cell: [0, 0, 0], frame, volumes: [record] };
   const { block, count } = valueOf(cloudBlock(space, 'smoke', 1))!, live = liveRows(flames, undefined, { east: [1, 0, 0], up, radiusM }), store = new Float32Array(block.data.length + 16 + live.length);
   store.fill(radiusM / 1000, 0, 16);

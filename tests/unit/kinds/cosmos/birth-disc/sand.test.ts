@@ -30,7 +30,7 @@ async function lightFrom(lean: number): Promise<number> {
   valueOf(birthHost().giveLight!({ scene: flat } as never, scene, channels));
   const row = Float32Array.from(defaultViewRows(scene.view)), s = Math.sin(lean), c = Math.cos(lean), eye = [s * AWAY_AU * AU, 0, c * AWAY_AU * AU] as [number, number, number];
   row.set(eye); row.set([0, 1, 0], 8); row.set([c, 0, -s], 12); row.set([s, 0, c], 16);
-  const out = drawSplit(scene, { rows: { floats: row, count: 1, stride: 24 }, eye: () => eye } as never, { deep: [], body: [birthPart], runs: 2 });
+  const out = drawSplit(scene, { rows: { floats: row, count: 1, stride: 24 }, eye: () => eye } as never, { deep: [], body: [birthPart], runs: 1 });
   let sum = 0;
   for (let p = 0; p < W * W; p++) sum += out[12 * p]!;
   return sum * (WIDE_AU / W) ** 2 * channels.wm2PerNmgy[0] ** -1;

@@ -1,15 +1,20 @@
 import { expect, it, vi } from 'vitest';
 import { universeFrame } from '../../../../src/core/physics/frames/coordinates';
 import { failed, succeeded } from '../../../../src/core/result';
+import { galaxyJobs } from '../../../../src/engine/render/web/galaxy-work';
+import { Jobs } from '../../../../src/engine/run/jobs/queue';
 import { keepWork } from '../../../../src/engine/run/memory/shelf';
 import { readStar } from '../../../../src/search/distance/service';
 import { shareDraws, visitFor } from '../../../../src/search/distance/galaxy';
 import type { DrawMessage } from '../../../../src/session/galaxy/draw';
+import { galaxyIn } from '../../../../src/session/galaxy/frame';
 import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { startOf } from '../../../../src/session/galaxy/start';
 import { BareSession } from '../../../../src/session/index';
 import { HOME } from '../../../../src/universe/address/home';
+import { openCatalogue } from '../../../../src/universe/catalogue/index';
 import { NONE } from '../../../../src/universe/common';
+import { valueOf } from '../../names/value';
 
 it('sends a shared draw once and keeps the stellar budget under the exact date and galaxy', async () => {
   const seed = 1, galaxy = '10/35/-9/-16/0';
@@ -87,4 +92,43 @@ it('discards an addressed galaxy reply when the visit has left before it arrived
   wanted = false;
   expect(await answer).toBeUndefined();
   expect(inquire).toHaveBeenCalledOnce();
+});
+
+it('asks for the resident galaxy on screen with non-zero error before it has a standing epoch', () => {
+  const root = universeFrame(), { frame, params, record } = valueOf(galaxyIn(openCatalogue({ seed: 1 }), root, HOME));
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => {}), stop() {} });
+  const galaxies = new OpenGalaxies({ key: 'test', read: vi.fn(), seek: vi.fn() }, root, jobs);
+  galaxies.begin(frame.id);
+  galaxies.hold(frame, params, record.eta);
+  galaxies.make(10);
+  const asked = jobs.list().filter(j => j.source === 'galaxy');
+  expect(asked).toHaveLength(2);
+  for (const call of asked) {
+    expect(call.why).toBe('screen');
+    expect(call.errorPx).toBeGreaterThan(0);
+  }
+  expect(asked.some(call => call.state === 'running')).toBe(true);
+});
+
+it('keeps work when a galaxy leaves the picture briefly at any frame rate', () => {
+  const root = universeFrame(), { frame, params } = valueOf(galaxyIn(openCatalogue({ seed: 1 }), root, HOME));
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => {}), stop() {} });
+  const requests = vi.spyOn(jobs, 'request');
+  let nowMs = 0;
+  const galaxies = new OpenGalaxies({ key: 'test', read: vi.fn(), seek: vi.fn() }, root, jobs, () => {}, () => nowMs);
+  galaxies.begin(frame.id);
+  galaxies.hold(frame, params);
+  galaxies.make(10);
+  expect(requests.mock.calls).toHaveLength(2);
+  const signals = requests.mock.calls.map(call => call[4]);
+  for (let picture = 1; picture <= 72; picture++) {
+    nowMs = picture * 1000 / 144;
+    galaxies.begin();
+    galaxies.make(10);
+  }
+  expect(signals.map(signal => signal?.aborted)).toEqual([false, false]);
+  nowMs = galaxyJobs.jobs.made.estimateMs + 1;
+  galaxies.begin();
+  galaxies.make(10);
+  expect(signals.map(signal => signal?.aborted)).toEqual([true, true]);
 });

@@ -113,9 +113,12 @@ it('asks for what the frames since the last question left free, after a picture 
   const room = sent.at(-1)!.freeRowsBytes!;
   expect(room).toBe(MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES);
   const answer = reply(room);
-  let frames = 0, most = 0, before = chip.rows;
-  for (; flat.answer?.reading !== answer.reading && frames < 60; frames++) { render(); most = Math.max(most, chip.rows - before); before = chip.rows; }
-  console.log('room MB', room / 2 ** 20, 'frames until it stands', frames, 'most MB of rows in a frame', most / 2 ** 20);
+  let frames = 0, most = 0, before = chip.total;
+  const other = device.createBuffer({ size: 4096, usage: GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(other, 0, new Uint8Array(other.size));
+  for (; flat.answer?.reading !== answer.reading && frames < 60; frames++) { render(); most = Math.max(most, chip.total - before); before = chip.total; }
+  other.destroy();
+  console.log('room MB', room / 2 ** 20, 'frames until it stands', frames, 'most MB sent in a frame', most / 2 ** 20);
   expect(frames).toBeLessThanOrEqual(MOST_ROOM_FRAMES + 2);
   expect(most).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
   turn();

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEAR_MS, Jobs, jobKey, type Crew, type JobSource } from '../../../../../src/engine/run/jobs/queue';
-import { Shelf, type Note, type Room } from '../../../../../src/engine/run/memory/shelf';
+import { roomBytes, Shelf, type Note, type Room } from '../../../../../src/engine/run/memory/shelf';
 import { slices } from '../../../../../src/engine/run/memory/slices';
 import { plumeJobs, type TrailAsk } from '../../../../../src/kinds/built/plume/jobs';
 import type { CurveAsk } from '../../../../../src/kinds/cosmos/star/corona/curve-asks';
@@ -113,7 +113,8 @@ it('takes all nine jobs from the shelf on a second start without running a worke
       },
       stop() {},
     };
-    const shelf = new Shelf(room);
+    // source: shelf.ts roomBytes, the room of a browser that still gives four gigabytes; what hangs on the view has a sixteenth of it
+    const shelf = new Shelf(room, roomBytes(2 ** 32));
     const jobs = new Jobs(crew, () => {}, shelf, undefined, slowClock());
     const answers: Uint8Array[] = [];
     try {

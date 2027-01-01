@@ -261,9 +261,10 @@ it('keeps the original Wien sky weights and generates the shader coefficient fro
 });
 
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { composeCode } from '../../../../src/engine/render/picture/shader-code';
 import { birthPart } from '../../../../src/kinds/cosmos/birth-disc/volume/part';
 it('gives the disc each shared law once and evaluates the shader radiation ratio', () => {
-  const code = birthPart.modules.join('\n');
+  const code = composeCode([birthPart], 'body');
   for (const name of ['phase_hg', 'erfc', 'radiation_ratio']) expect(code.split('fn ' + name + '(')).toHaveLength(2);
   const out = new Float32Array(4);
   const [planck, ratio] = ['planck.gen.wgsl', 'emission/ratio.wgsl'].map(name => readFileSync('src/core/physics/light/' + name, 'utf8'));

@@ -1,5 +1,6 @@
 // The bare page in node: its own script, controls and workers, on a graphics device that keeps what it is given and draws nothing.
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { fetchWithFiles } from './files.mjs';
 import { keepingDevice } from './device.mjs';
 import { fakePage } from './dom.mjs';
@@ -8,21 +9,11 @@ import { workerPending } from './pending.mjs';
 import { pieceTimer } from './pieces.mjs';
 import { Worker as Thread } from 'node:worker_threads';
 import { bundle, bundled, workerBundle } from './bundle.mjs';
+import { filesOf } from './file-patterns.mjs';
 import { importCode } from './import-code.mjs';
 import { laneClock } from './clock.mjs';
 import { pageHost } from '../remote.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
-
-const workers = [
-  ['/search/find/match.worker.ts', 'src/search/find/match.worker.ts'],
-  ['/universe/catalogue/query.worker.ts', 'src/universe/catalogue/query.worker.ts'],
-  ['/grid/field.worker.ts', 'src/ui/field/grid/field.worker.ts'],
-  ['/apart.worker.ts', 'src/ui/agent/apart.worker.ts'],
-  ['/star.worker.ts', 'src/session/workers/star.worker.ts'],
-  ['/address.worker.ts', 'src/session/workers/address.worker.ts'], ['/crew.worker.ts', 'src/session/workers/crew.worker.ts'],
-  ['/mix/strips/make.worker.ts', 'src/engine/sound/mix/strips/make.worker.ts'],
-  ['/galaxy/subsystems/near/groups.worker.ts', 'src/makers/cosmos/galaxy/subsystems/near/groups.worker.ts'],
-];
 
 // Node keeps a module by its address: each opening and each worker needs an address of its own, or its code never runs again.
 let opened = 0;
@@ -49,6 +40,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   const pending = () => [...live].flatMap(worker => worker.pending.list());
   let closed = false;
   const threadCode = new Map();
+  const workers = new Map(filesOf(process.cwd(), 'src/**/{worker.ts,*.worker.ts}').map(file => [pathToFileURL(file).href, file]));
   let flying = 0;
   const clock = flags.clocked ? laneClock() : undefined;
   const later = (f, lane = 'page', over, what) => {
@@ -82,14 +74,16 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   }
   const isPort = value => value instanceof TwinPort;
   class Worker {
-    constructor(url) {
-      const found = workers.find(([end]) => String(url).endsWith(end));
+    constructor(url, options) {
+      const found = workers.get(String(url));
       if (!found) throw Error('This worker is not in the twin: ' + String(url).split('/').at(-1));
       const id = scopes.length, waiting = [], webTiles = new Set();
-      const name = found[1].split('/').at(-1), lane = `${name} #${id + 1}`, home = clock?.lane ?? 'page';
+      const name = found.split('/').at(-1), lane = `${name} #${id + 1}`, home = clock?.lane ?? 'page';
       const working = new Set();
       this.pending = workerPending(name, id + 1);
       const scope = scopes[id] = {
+        location: new URL(String(url)),
+        name: options?.name ?? '',
         onmessage: null,
         postMessage: (data, options) => {
           pieces?.ended(data);
@@ -133,17 +127,17 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
         clock.add(lane, () => {
           if (!live.has(this)) { loaded = true; return; }
           clock.outside(async () => {
-            if (!threadCode.has(name)) threadCode.set(name, bundled(`import './${found[1]}';`, define, '\nconst document = undefined, window = undefined;'));
+            if (!threadCode.has(found)) threadCode.set(found, bundled(`import './${found}';`, define, '\nconst document = undefined, window = undefined;'));
             const head = Buffer.from(`const self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew() + '\n');
-            await importCode(Buffer.concat([head, await threadCode.get(name)]));
+            await importCode(Buffer.concat([head, await threadCode.get(found)]));
           }).then(() => { this.pending.started(); }, failed).finally(() => { loaded = true; });
         }, { over: () => loaded });
         return;
       }
       flying++;
       if (flags.hands && ['crew.worker.ts', 'star.worker.ts'].includes(name)) {
-        if (!threadCode.has(name)) threadCode.set(name, bundled(`import './${found[1]}';`, define));
-        threadCode.get(name).then(code => {
+        if (!threadCode.has(found)) threadCode.set(found, bundled(`import './${found}';`, define));
+        threadCode.get(found).then(code => {
           if (!live.has(this)) return;
           const thread = this.thread = new Thread(new URL('./hand.mjs', import.meta.url), { workerData: code });
           thread.on('error', failed);
@@ -160,8 +154,8 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
         }).catch(failed).finally(() => { flying--; });
         return;
       }
-      workerBundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew(),
-        'worker ' + (id + 1) + ' ' + found[1], () => live.has(this))
+      workerBundle(`import './${found}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew(),
+        'worker ' + (id + 1) + ' ' + found, () => live.has(this))
         .then(() => {
           if (!live.has(this)) return;
           this.pending.started();

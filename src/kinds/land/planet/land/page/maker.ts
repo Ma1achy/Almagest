@@ -11,6 +11,7 @@ import { SOLVED_PLACE, charterOf, charterWithClimate, groundPage, tellMap, type 
 import type { Page } from './index';
 import type { Patch } from '../ground/patch';
 import type { PageJob } from './work';
+import { openChipSheet } from './chip';
 
 export interface Opening {
   source: string; job: string; state: string; short: boolean; about: string;
@@ -49,11 +50,16 @@ export function pageMaker<P extends Page | Patch = Page>(side?: number, pool?: J
   return {
     async first(ask, reason, px) {
       const jobs = pool ?? work(), { planet } = ask.land;
-      if (siteGridOnly(ask.land) || !planet) return untilStopped(signal => jobs.request<FirstGround>(planetPlan, 'form', ask, reason, signal, px));
+      const site = siteGridOnly(ask.land);
+      if (site) openChipSheet(ask.land);
+      if (site || !planet) return untilStopped(signal => jobs.request<FirstGround>(planetPlan, 'form', ask, reason, signal, px));
       return { map: await untilStopped(signal => charterOf(jobs, planet, ask.radiusM, reason, signal, px)), coarse: false, pages: [] };
     },
     async climate({ land: { planet }, radiusM }, told, reason, px) {
-      return planet && untilStopped(signal => charterWithClimate(pool ?? work(), planet, radiusM, reason, signal, px, told));
+      if (!planet) return undefined;
+      // source: OURS, a page is made from the climate alone; the ground that was settled with it stays with the globe's maker, for a map would go along with every page
+      const { air } = await untilStopped(signal => charterWithClimate(pool ?? work(), planet, radiusM, reason, signal, px, told));
+      return { ...told, air };
     },
     feet: (ask, reason, px) => untilStopped(signal => (pool ?? work()).request<readonly Patch[]>(planetPlan, 'feet', ask, reason, signal, px)),
     async solve(ask, reason, px) {

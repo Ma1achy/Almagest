@@ -1,18 +1,7 @@
 import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
-import {
-  cameraRotationMatrix,
-  computeAdaptiveNearClipHr,
-  resolveCameraGeometry,
-  computeDistanceScaledSpeedMult,
-  defaultCamera,
-  enterFlyFromOrbit,
-  enterOrbitFromFly,
-  estimateNearestStructureDistanceHr,
-  startGoToPoint3D,
-  stepFlyCamera,
-  toUnifiedPinholeCamera,
-} from '../../../../../../src/engine/render/camera/flight/state';
+import { cameraRotationMatrix, computeAdaptiveNearClipHr, resolveCameraGeometry, computeDistanceScaledSpeedMult, defaultCamera, enterFlyFromOrbit, enterOrbitFromFly, estimateNearestStructureDistanceHr, toUnifiedPinholeCamera } from '../../../../../../src/engine/render/camera/flight/state';
+import { startGoToPoint3D, stepFlyCamera } from '../../../../../../src/engine/render/camera/flight/steering';
 import { compileLensAndSkyUniforms } from '../../../../../../src/engine/render/light/lens/lensing';
 import { defaultParams, makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';

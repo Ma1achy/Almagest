@@ -1,3 +1,4 @@
+import { waited, waitsFor } from '../../core/tape/waits';
 import { existingWork } from '../../engine/run/jobs/index';
 import { plumbUp } from '../../makers/land/planet-sites/land/ground/datum';
 import type { BareSteer } from '../../app/flight/steer';
@@ -5,7 +6,7 @@ import type { Metres } from '../../core/units';
 import { add, len, scale, unit, type Vector3 } from '../../core/math/vec';
 import { PC_PER_KPC, childFrame, convert, convertVector, positionAt, type Frame } from '../../core/physics/frames/coordinates';
 import { parsecM } from '../../core/physics/constants';
-import { failed, succeeded, type Result } from '../../core/result';
+import { attemptAsync, failed, succeeded, type Fault, type Result } from '../../core/result';
 import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { cameraFocalPx, cameraFovYDeg } from '../../engine/render/camera/flight/state';
 import { flightTarget } from '../../session/flight/address';
@@ -28,7 +29,7 @@ import { heard } from '../../core/workers/spawn';
 import { vtCellSize } from '../../universe/web/lattice';
 
 const flight: Plug = { id: 'addressed-flight', name: 'Flight by address', ticket: 'flight',
-  reads: ['ages', 'ground', 'facts', 'things', 'peoples', 'buildings', 'town-works', 'weather', 'small-bodies', 'hole-records', 'nebulae', 'star-tree', 'changes'] };
+  reads: ['ages', 'ground', 'facts', 'things', 'peoples', 'buildings', 'town-works', 'weather', 'small-bodies', 'hole-records', 'nebula-location', 'star-tree', 'changes'] };
 
 const use = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say } as const);
 
@@ -43,23 +44,16 @@ function stood(at: Vector3, { aimDeg }: FlightOptions): Pose {
   return { at, rows: aimDeg ? oneWay([0, 0, 1], aimDeg) : facing(scale(side, -1), [0, 0, 1]) };
 }
 
-async function whileTurning<T>(waits: Waits, deadline: number, work: Promise<T>): Promise<T | undefined> {
-  let done = false;
-  let answer: T | undefined;
-  let rejection: unknown;
-  let rejected = false;
-  void work.then(
-    value => { answer = value; done = true; },
-    cause => { rejection = cause; rejected = true; done = true; },
-  );
-  do { await turnOf(waits); } while (!done && performance.now() < deadline);
-  if (rejected) throw rejection;
-  return done ? answer : undefined;
+async function whileTurning<T, E extends Fault, F extends Fault>(waits: Waits, deadline: number, work: () => Promise<Result<T, E>>, fault: (cause: unknown) => F): Promise<Result<T, E | F> | undefined> {
+  let answer: Result<T, E | F> | undefined;
+  heard(attemptAsync(work, fault).then(ended => { answer = ended.ok ? ended.value : ended; }), 'An answer on the way');
+  do { await turnOf(waits); } while (!answer && performance.now() < deadline);
+  return answer;
 }
 
 async function axesFor(session: BareSession, waits: Waits, galaxy: string, deadline: number) {
   if (galaxy === session.address) return session.axesAt(galaxy);
-  return whileTurning(waits, deadline, session.axesAt(galaxy).catch(cause => failed({ kind: 'galaxy visit' as const, message: String(cause) })));
+  return whileTurning(waits, deadline, () => session.axesAt(galaxy), cause => ({ kind: 'galaxy visit', message: String(cause) } as const));
 }
 
 export async function turnTo(session: BareSession, steer: BareSteer, address: string) {
@@ -81,7 +75,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   existingWork()?.pressed(address);
   const { take } = await session.faces();
   if (settles) heard(turnTo(session, steer, address), 'Turning to ' + address);
-  const nebulaAt = (asked: NebulaAsk) => whileTurning(waits, deadline, session.nebulaAt(asked).catch(cause => failed({ kind: 'part-not-in-yet' as const, what: String(cause) })))
+  const nebulaAt = (asked: NebulaAsk) => whileTurning(waits, deadline, () => session.nebulaAt(asked), cause => ({ kind: 'part-not-in-yet', what: String(cause) } as const))
     .then(answer => answer ?? failed({ kind: 'not-loaded' as const, face: 'nebulae', why: 'Still reading ' + asked.address + '. Give a longer --within' }));
   const found = await flightTarget(take(flight), { seed: seedOf(session.obs), how: commonIn(session.obs) }, { address, moment }, eye.spot, nebulaAt);
   if (!found.ok) return found;
@@ -94,14 +88,14 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   const before = session.clock.now;
   if (eye.moment !== undefined) { session.clock.now = moment; session.markDirty(); }
   const design = target.kind === 'system' && 'design' in target ? target.design : undefined;
-  const axes = design ? undefined : await axesFor(session, waits, target.galaxy, deadline);
+  const axes = design ? undefined : await waited('jump: the axes of the galaxy', axesFor(session, waits, target.galaxy, deadline));
   if (!design && !axes?.ok) {
     if (eye.moment !== undefined) { session.clock.now = before; session.markDirty(); }
     return axes ? failed({ kind: 'nothing-there', address: target.galaxy, what: 'galaxy (' + axes.error.message + ')' }) :
       use('Still reading galaxy ' + target.galaxy + '. Give a longer --within');
   }
   passed('galaxy');
-  const travel = await session.visit(undefined, !!design);
+  const travel = await waited('jump: the visit', session.visit(undefined, !!design));
   travel.underWay = () => steer.flying;
   if (axes?.ok) session.useAxes(axes.value);
   const galaxyFrame = session.flightFrames().scene;
@@ -128,7 +122,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   } else {
     const host = 'design' in target ? travel.openDesign(target.design)
       : travel.stars.open({ ...target.saved, at: scale(target.atPc, 1 / galaxyFrame.unitPc) });
-    const dated = await host.ready;
+    const dated = await waited('jump: the system at its date', host.ready);
     if (dated && !dated.ok) return dated;
     passed('system');
     if (!host.frame) return failed({ kind: 'nothing-there', address: target.address, what: 'system at this date' });
@@ -183,6 +177,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
     const { up, plumb, sizeM } = stands, { frame: ground, radiusM } = groundCheck, view = landingView(up, radiusM, sizeM, eye, session.camera, plumb), { eye: eyeKm } = view;
     const ask = () => session.openLanding(session.forecast?.search?.address ?? '', view);
     let asked = ask();
+    waitsFor('jump: the ground under the eye', true);
     while (asked && firstM === undefined && performance.now() < deadline) {
       await turnOf(waits);
       if (asked === 'land comes') asked = travel.sphere(travel.target)?.land ? ask() : asked;
@@ -191,6 +186,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
       if (opened.fault) break;
       firstM = opened.heightM;
     }
+    waitsFor('jump: the ground under the eye', false);
     passed('ground');
     if (firstM !== undefined) pose = { ...pose, at: add(pose.at, unit(convertVector(up, ground, frame)), firstM) };
   }

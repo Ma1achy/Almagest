@@ -171,7 +171,6 @@ export type YoungDisc = Birth | Belts | FieldDisc;
 const SPREADS = .66;
 // source: ESTIMATE, the named discs have no age: discs with rings are seen from half a million years to some six million (arXiv:2001.05007), those that gas still falls on are younger
 const yearsOf = (kind: BirthKind) => kind === 'young' || kind === 'infall' ? 2e5 : 1e6;
-/** A named disc stands and has its grains by the law of the seeded ones. */
 function laidNamed(kind: BirthKind): Readonly<Record<string, number>> {
   const [, light, , suns] = YOUNG_DISCS[kind]!, drawn = birthOf(kind), at = (name: string) => birthParameter(drawn, name), gasKg = gasShareOf(kind) * suns * SUN_KG, rd = SPREADS * at('rd');
   // source: ESTIMATE, a hundredth of the gas is dust, as between the stars

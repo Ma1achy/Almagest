@@ -12,12 +12,15 @@ import { axisOf, turnOf } from '../../../../../universe/time/light';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/units';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import { YEAR_S, seconds, type Moment } from '../../../../../universe/time/clock';
-import { memberRandom, type Member, type Complex } from '../../physics/nebular/census';
+import { memberRandom } from '../../physics/nebular/recruits';
+import type { Member, Complex } from '../../physics/nebular/census';
 import { families } from '../../physics/nebular/families';
 import { inKiloparsecs } from '../../physics/reading';
 import { boundClusterShare, dyingMass } from '../../physics/nebular/chain';
 import { circularSpeedAtKpc, type GalaxyLaws } from '../face';
-import { censusAt, complexAddress, placeOfCensus } from '../nebulae';
+import { censusAt } from '../nebulae';
+import { complexAddress } from '../nebula-address';
+import { placeOfCensus } from '../birth-place';
 import type { GalaxyLawsError, GalaxyStructureChild, StructureChildKind, StructureStarMember, Vec3Kpc } from '../types';
 
 const MYR_S = 1e6 * YEAR_S;

@@ -91,8 +91,7 @@ fn neb_crowd(slot: u32, met: NebPieces, at: f32) {
   neb_open[least] = neb_open[NEB_OPEN];
 }
 
-// source: a ray meets a nebula in the one cell of the tree that holds the place where it enters the nebula's reach.
-fn neb_meet(slot: u32, off: u32, eye: vec3f, d: vec3f, start: f32, cell: vec2f, pixel: f32) {
+fn neb_crosses(off: u32, eye: vec3f, d: vec3f, start: f32, cell: vec2f) -> bool {
   let place = neb_row(off, NEBULA_PLACE);
   let oc = eye - place.xyz;
   let middle = -dot(oc, d);
@@ -100,7 +99,12 @@ fn neb_meet(slot: u32, off: u32, eye: vec3f, d: vec3f, start: f32, cell: vec2f, 
   let h2 = place.w * place.w - dot(near, near);
   let h = sqrt(max(h2, 0.0));
   let enters = max(middle - h, start);
-  if (h2 <= 0.0 || middle + h <= start || enters < cell.x || enters >= cell.y) { return; }
+  return h2 > 0.0 && middle + h > start && enters >= cell.x && enters < cell.y;
+}
+
+// source: a ray meets a nebula in the one cell of the tree that holds the place where it enters the nebula's reach.
+fn neb_meet(slot: u32, off: u32, eye: vec3f, d: vec3f, start: f32, cell: vec2f, pixel: f32) {
+  if (!neb_crosses(off, eye, d, start, cell)) { return; }
   neb_knots = HII_KNOTS - (HII_KNOTS - NEB_LATE_KNOTS) * u32(neb_met >= NEB_MOST);
   neb_met += 1u;
   let ray = neb_ray(off, eye, d, pixel);

@@ -1,18 +1,14 @@
-import * as det from '../../../../core/math/det';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { ledger } from '../../../../core/memory/ledger';
-import { byName, childOf } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
-import { HA_PER_PHOTON, blastRadius } from '../../../../core/physics/dynamics/blast';
-import { YEAR_S, seconds, steps, type Moment } from '../../../../universe/time/clock';
-import { nebularTemperature } from '../physics/gas/light/nebula';
+import { YEAR_S, seconds, type Moment } from '../../../../universe/time/clock';
 import { absorbedRate } from '../physics/gas/light/ionisation';
+import type { CensusSelection } from '../physics/nebular/census-selection';
 import { censusSteps, drawCensus, type Census, type Complex, type Region, type Share } from '../physics/nebular/census';
-import { CLOUD_ALL, CLOUD_WAIT, CYCLE, cloudDensity, windBubble } from '../physics/nebular/chain';
-import { PN_FLOATS, planetaryNebulae } from '../physics/planetary/population';
+import { nebulaChildren } from './nebula-children';
 import { atOnce } from '../slices';
-import { patternAt, type GalaxyLaws } from './face';
-import type { GalaxyLawsError, NebulaChildKind, NebulaChildRecord, Vec3Kpc } from './types';
+import type { GalaxyLaws } from './face';
+import type { GalaxyLawsError, NebulaChildKind, NebulaChildRecord } from './types';
 
 const ACTIVITY = 1;
 const MYR_S = 1e6 * YEAR_S;
@@ -102,76 +98,19 @@ export function censusAt(laws: GalaxyLaws, moment: Moment, slot?: number | 'regi
   return succeeded(slots.get(moment + '/regions') ?? slots.getOrMake(moment + '/' + slot, () => drawCensus(grown(laws, moment), gas, ACTIVITY, slot)));
 }
 
-export function placeOfCensus(laws: GalaxyLaws, at: readonly [number, number, number], moment: Moment): Vec3Kpc {
-  const k = laws.structure.units.kpcPerUnit;
-  const { turnRad } = patternAt(laws, seconds(moment - laws.record.referenceMoment) / MYR_S);
-  const c = det.cos(-turnRad), s = det.sin(-turnRad);
-  return [(at[0] * c - at[1] * s) * k, (at[0] * s + at[1] * c) * k, at[2] * k];
+export type NebulaBirths = Pick<Census, 'complexes' | 'regions' | 'blasts' | 'clouds' | 'holes' | 'wolfRayet'>;
+
+export function* selectedCensusSteps(laws: GalaxyLaws, moment: Moment, selection: number | CensusSelection): Generator<void, Result<NebulaBirths | null, GalaxyLawsError>> {
+  if (laws.meeting) return failed(MEETING);
+  const { gas } = laws.structure;
+  return succeeded(gas ? yield* censusSteps(grown(laws, moment), gas, ACTIVITY, selection) : null);
 }
-
-export const complexAddress = (galaxy: string, c: { readonly slot: number; readonly generation: number }) => `${galaxy}/complex/${c.slot}.${c.generation}`;
-
-type More = Omit<NebulaChildRecord, 'address' | 'parentAddress' | 'parentKind' | 'kind' | 'seed' | 'positionKpc' | 'radiusPc' | 'birthMoment'>;
 
 export function nebulaeAt(laws: GalaxyLaws, moment: Moment, kinds: readonly NebulaChildKind[]): Result<readonly NebulaChildRecord[], GalaxyLawsError> {
   if (kinds.includes('pillars')) return failed({ kind: 'not-in-yet', what: 'pillars' });
-  const wanted = new Set(kinds), out: NebulaChildRecord[] = [], galaxy = laws.record.address;
+  const wanted = new Set(kinds);
   const some = wanted.size === 1 && wanted.has('hii-region') ? censusAt(laws, moment, 'regions') : undefined, census = some ? succeeded(null) : censusAt(laws, moment);
   if (some && !some.ok) return some;
   if (!census.ok) return census;
-  const c = census.value, fronts = c ?? some?.value;
-  const make = (
-    complex: Complex, tail: string, kind: NebulaChildKind, parentKind: 'young-cluster'
-      | 'star',
-    parentTail: string, at: readonly [number, number, number], radiusPc: number, more: More) => {
-    const root = complexAddress(galaxy, complex);
-    out.push({
-      address: `${root}/${tail}`, parentAddress: `${root}/${parentTail}`, parentKind, kind,
-      seed: byName(childOf(laws.record.seed, 'place', complex.slot), 'part', `${complex.generation}/${tail}`),
-      positionKpc: placeOfCensus(laws, at, moment), radiusPc, oxygenOh12: complex.logZ + 8.69, ...more,
-      ...more.ageMyr !== undefined && { birthMoment: moment - steps(more.ageMyr * MYR_S) },
-    });
-  };
-  if (fronts && wanted.has('hii-region')) for (const r of fronts.regions) {
-    const x = fronts.complexes[r.complex]!, k = r.members[0]!.k;
-    make(x, `region/${k}`, 'hii-region', 'young-cluster', `cluster/${k}`, r.at, r.radiusPc, {
-      ageMyr: r.ageMyr, massMsun: r.msun, densityHCm3: r.n, temperatureK: nebularTemperature(x.logZ + 8.69),
-      ionisingPhotonsPerS: r.q * fronts.scale, hAlphaErgPerS: HA_PER_PHOTON * r.held * fronts.scale, progenitorMassMsun: r.star,
-    });
-  }
-  if (c && wanted.has('wind-bubble')) {
-    for (const w of c.wolfRayet) {
-      const x = c.complexes[w.complex]!, id = `wolf-rayet/${Math.round(w.msun * 1e6)}`;
-      make(x, `bubble/${id}`, 'wind-bubble', 'star', `star/${id}`, w.at, windBubble(w.sinceMyr), { ageMyr: w.sinceMyr, progenitorMassMsun: w.msun, subtype: 'wolf-rayet' });
-    }
-    for (const h of c.holes) {
-      const x = c.complexes[h.complex]!;
-      make(x, 'bubble/all', 'wind-bubble', 'young-cluster', 'cluster/0', x.at, h.radiusPc, { ageMyr: x.ageMyr, massMsun: x.msun, subtype: 'superbubble' });
-    }
-  }
-  if (c && wanted.has('supernova-remnant')) for (const b of c.blasts) {
-    const x = c.complexes[b.complex]!, id = `supernova/${Math.round(b.msun * 1e6)}`;
-    // source: physics/blast.ts: time in kyr, H per cm^3 of the gas it runs into
-    make(x, id, 'supernova-remnant', 'star', `star/${id}`, b.at, blastRadius(b.ageKyr, Math.max(0.03, x.discN)), { ageMyr: b.ageKyr / 1000, progenitorMassMsun: b.msun, densityHCm3: x.discN });
-  }
-  if (c && wanted.has('dark-cloud')) for (const d of c.clouds) {
-    const x = c.complexes[d.complex]!, waiting = x.ageMyr >= CYCLE - CLOUD_WAIT;
-    make(x, 'cloud', 'dark-cloud', 'young-cluster', 'cluster/0', x.at, d.radiusPc, {
-      // source: physics/nebular/chain.ts: a cloud waits CLOUD_WAIT before its first stars and lasts CLOUD_ALL
-      ageMyr: Math.min(CLOUD_ALL, waiting ? x.ageMyr - (CYCLE - CLOUD_WAIT) : x.ageMyr + CLOUD_WAIT),
-      massMsun: d.msun, densityHCm3: cloudDensity(d.msun), subtype: d.active ? 'star-forming' : 'starless',
-    });
-  }
-  if (wanted.has('planetary-nebula')) {
-    const p = planetaryNebulae(laws.structure), k = laws.structure.units.kpcPerUnit;
-    for (let i = 0; i < p.count; i++) {
-      const o = i * PN_FLOATS, id = p.ids[i]!, address = `${galaxy}/planetary/${id}`;
-      out.push({
-        address, parentAddress: `${address}/star`, parentKind: 'star', kind: 'planetary-nebula', seed: id,
-        positionKpc: [p.data[o]! * k, p.data[o + 1]! * k, p.data[o + 2]! * k],
-        radiusPc: p.data[o + 3]!, oIii5007ErgPerS: p.data[o + 4]!, hAlphaErgPerS: p.data[o + 5]!, nIi6584ErgPerS: p.data[o + 6]!,
-      });
-    }
-  }
-  return succeeded(out);
+  return succeeded(nebulaChildren(laws, moment, wanted, census.value, census.value ?? some?.value ?? null));
 }

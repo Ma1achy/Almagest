@@ -54,7 +54,7 @@ it('keeps a visit in a different galaxy and sends its system to the same worker 
 
   expect(worker.latest()).toBe(original);
   expect(original.terminate).not.toHaveBeenCalled();
-  expect(worker.sent).toEqual([{ ...destination, time: 0n }]);
+  expect(worker.sent).toStrictEqual([{ ...destination, time: 0n, mode: 'everywhere', stoppedAt: undefined }]);
   session.frame(camera.width, camera.height);
   expect(worker.sent).toHaveLength(2);
 

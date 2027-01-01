@@ -25,6 +25,7 @@ import {
   spreadOnGrid,
 } from '../../../../../src/engine/render/camera/lens/gpu-pack';
 import { prescriptionFromLensDesign, type LensPrescription } from '../../../../../src/engine/render/camera/lens/prescription';
+import neutralFilmWgsl from '../../../../../src/engine/render/shaders/neutral-film.wgsl?raw';
 import srgbWgsl from '../../../../../src/engine/render/shaders/srgb.wgsl?raw';
 import { bokehCode, halveCode, levelsBytes } from '../../../../../src/engine/render/camera/lens/defocus.gpu';
 import { PassBook } from '../../../../../src/engine/render/camera/lens/passes.gpu';
@@ -36,7 +37,7 @@ import lookPackWgsl from '../../../../../src/engine/render/camera/shaders/look-p
 import sensorWgsl from '../../../../../src/engine/render/camera/shaders/sensor.wgsl?raw';
 
 const sensorSource = numbersWgsl + sensorWgsl;
-const lookPackSource = numbersWgsl + srgbWgsl + lookPackWgsl;
+const lookPackSource = numbersWgsl + srgbWgsl + neutralFilmWgsl + lookPackWgsl;
 import {
   eyeColourSense,
   packBridgeParams,

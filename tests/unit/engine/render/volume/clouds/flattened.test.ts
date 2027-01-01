@@ -10,7 +10,10 @@ import { liveRows, type Flame } from '../../../../../../src/engine/render/volume
 import { packPuffVolume, type Born } from '../../../../../../src/engine/render/volume/clouds/puffs';
 import phase from '../../../../../../src/engine/render/shaders/phase.wgsl?raw';
 import type { VolumeSpace } from '../../../../../../src/engine/render/volume/march/layout';
-import { alongAxes, levelUp, placedOver, toBall, type Figured } from '../../../../../../src/makers/land/planet-sites/land/ground/datum-radius';
+import { alongAxes, levelUp, placedOver, type Figured } from '../../../../../../src/makers/land/planet-sites/land/ground/datum-radius';
+import { toBall } from '../../../../../../src/makers/cosmos/strange/radius';
+import type { RisingSteam } from '../../../../../../src/makers/land/terrain/site';
+import { packSurfaceSteam } from '../../../../../../src/session/worlds/design/steam';
 import { seconds, steps } from '../../../../../../src/universe/time/clock';
 
 // source: OURS, a world of the size of the Earth, one part in twenty flatter from pole to pole
@@ -28,6 +31,35 @@ const declared = `
   if (!region.present) { found[id.x] = vec4f(0.0); return; }
   found[id.x] = vec4f(vox_read(region.cfg, 0u, region.axes * at + region.offsetKm).depth);
 }`;
+
+const contactCases: readonly (readonly [string, Vector3])[] = [['the equator', [1, 0, 0]], ['the pole', [0, 0, 1]]];
+
+it.each(contactCases)('keeps the first steam cell at the ground at %s of a strongly flattened world', (_, direction) => {
+  const shape = { radiusM, planet: { flattening: 0.3 } };
+  const ball = toBall(shape)!, [east, north] = eastNorth(direction);
+  const heightsM = [-5, 1, 15, 35];
+  const steam: RisingSteam = { lowM: 0, topM: 20, middle: [0, 0], halfM: 10, finestM: 1,
+    lossPerM: (eastM, northM, heightM) => Math.max(Math.abs(eastM), Math.abs(northM)) < 10 && heightM >= 0 && heightM <= 20 ? 1 : 0 };
+  const at = (up: Vector3): readonly [number, number, boolean] => [radiusM * dot(up, east), radiusM * dot(up, north), dot(up, direction) > 0];
+  const record = packSurfaceSteam(shape, { steam, at, middle: direction }, 1, direction);
+  const groundM = radiusM / len(alongAxes(direction, ball));
+  const sampleM = heightsM.map(heightM => len(alongAxes(scale(direction, groundM + heightM), ball)) - radiusM);
+  const points = Float32Array.from(sampleM.flatMap(z => [0, 0, z / 1000, 0]));
+  const frame = childFrame(universeFrame(), { id: 'flat', kind: 'body', unitPc: PC_PER_KM / 1000 });
+  const space: VolumeSpace = { cell: [0, 0, 0], frame, volumes: [record] };
+  const { block, count } = valueOf(cloudBlock(space, frame.id, 1))!;
+  const store = new Float32Array(16 + block.data.length), prims = new Float32Array(20);
+  store.fill(radiusM / 1000, 0, 16);
+  store.set(block.data, 16);
+  prims.set([1, 0, 0, 0], 4);
+  prims.set([...east, 0], 8);
+  new Uint32Array(prims.buffer).set([0, 0, 4, 0], 12);
+  prims.set([...direction, count], 16);
+  const found = drawNative([declared, phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, points, new Float32Array(points.length)], [heightsM.length, 1]);
+  expect([found[0], found[12]]).toEqual([0, 0]);
+  expect(found[4]).toBeGreaterThan(0);
+  expect(found[8]).toBeGreaterThan(0);
+});
 
 it.each([['the equator', 0], ['45 degrees', Math.PI / 4], ['the pole', Math.PI / 2]])('stands smoke and flame over the pad at %s of a flattened world', (_, latitude) => {
   const direction: Vector3 = [Math.cos(latitude), 0, Math.sin(latitude)], padM = placedOver(world, direction, 0), over = levelUp(world, direction), smokeM = add(padM, over, HIGH) as Vector3;

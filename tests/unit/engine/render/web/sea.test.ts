@@ -11,9 +11,17 @@ import { openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { octantOf, parentOf, standShares, standsPerOctant, stoodAt, stoodFor, tileMpc } from '../../../../../src/universe/web/stands';
 import type { LatticeCell } from '../../../../../src/universe/interface';
 import { EndlessWeb } from '../../../../../src/session/web/stream';
-import { markPoints } from '../debug-picture/mark-positions';
+import { markPoints } from '../../../../../src/engine/render/debug-picture/mark-positions.dev';
 import { testRows } from '../../simulate/web/tiles';
 import { sampleOctant } from '../../../../../src/engine/simulate/web/stands';
+import { tilesRound } from '../../../../../src/session/web/reach';
+import { TODAY } from '../../../../../src/universe/time/now';
+import { COSMOLOGY } from '../../../../../src/universe/time/epochs';
+
+function expectStandAgreement(ratio: number, measured: string) {
+  expect(ratio, measured).toBeGreaterThan(.75);
+  expect(ratio, measured).toBeLessThan(1.3);
+}
 
 const viewAt = (nowS: number) => {
   const view = new FlatView(), root = universeFrame(), place: FramePosition = { frame: root, cell: [0, 0, 0], offset: [0, 0, 0] };
@@ -129,8 +137,35 @@ it('stands for a tile’s finer galaxies with their number and light', () => {
     }
     volume += tileMpc(10) ** 3;
   }
-  expect(galaxies / volume / number).toBeGreaterThan(.75);
-  expect(galaxies / volume / number).toBeLessThan(1.3);
-  expect(light / volume / lightSun).toBeGreaterThan(.75);
-  expect(light / volume / lightSun).toBeLessThan(1.3);
+  expectStandAgreement(galaxies / volume / number, 'galaxy count');
+  expectStandAgreement(light / volume / lightSun, 'r-band light');
+});
+
+it('keeps galaxy count and r-band light within 50, 100 and 200 Mpc as a finer tile arrives', () => {
+  const sky = openCatalogue({ seed: 1 });
+  const web = new EndlessWeb(tile => Promise.resolve(succeeded({ rows: sky.tileRows(tile), places: sky.tileStands(tile) })));
+  const child: LatticeCell = { level: 8, cell: [1, 1, 1] };
+  const middle = (child.cell[0] + .5) * tileMpc(child.level);
+  const eyeMpc: Vec3 = [middle, middle, middle];
+  const radiiMpc = [50, 100, 200];
+  const { sea, tree } = web;
+  try {
+    for (const tile of tilesRound([eyeMpc], [1], parentOf(child).level)) sea.put(tile);
+    const before = radiiMpc.map(radiusMpc => sea.within(eyeMpc, radiusMpc));
+    web.prime(child, { rows: sky.tileRows(child), places: sky.tileStands(child) }, TODAY);
+    expect(sea.growthFactor).toBe(COSMOLOGY.growth(TODAY.a));
+    for (const [index, radiusMpc] of radiiMpc.entries()) {
+      const stood = sea.within(eyeMpc, radiusMpc);
+      let number = 0, lightSun = 0;
+      for (let entry = 0; entry < tree.count; entry++) {
+        const distanceMpc = Math.hypot(tree.xMpc[entry]! - eyeMpc[0], tree.yMpc[entry]! - eyeMpc[1], tree.zMpc[entry]! - eyeMpc[2]);
+        if (distanceMpc > radiusMpc) continue;
+        number++;
+        lightSun += tree.lightSun[entry]!;
+      }
+      expect(number, `resolved galaxies within ${radiusMpc} Mpc`).toBeGreaterThan(0);
+      expectStandAgreement((number + stood.number) / before[index]!.number, `galaxy count within ${radiusMpc} Mpc`);
+      expectStandAgreement((lightSun + stood.lightSun) / before[index]!.lightSun, `r-band light within ${radiusMpc} Mpc`);
+    }
+  } finally { web.destroy(); }
 });

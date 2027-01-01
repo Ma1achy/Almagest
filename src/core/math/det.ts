@@ -85,6 +85,7 @@ export function log1p(x: number) {
 }
 export function pow(x: number, y: number): number {
   if (y === 0) return 1;
+  if (y === 1) return x;
   if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
   if (x === 0) return y < 0 ? Infinity : 0;
   if (x < 0) {

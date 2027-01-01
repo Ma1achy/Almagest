@@ -8,6 +8,7 @@ import { StellarField } from '../../points/stellar/field';
 import { stellarFrustum } from '../../../../makers/cosmos/galaxy/scene/stellar/view';
 import { projectedFraction, stellarView } from '../../camera/flight/stellar';
 import { resolvedStarFracOf } from '../../../../makers/cosmos/galaxy/scene/stellar/populations';
+import { FIELD_CAP } from '../../../../makers/cosmos/galaxy/scene/stellar/projection';
 import { CameraStarfieldRefiner } from '../../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import { tierBudgets } from '../../../../makers/cosmos/galaxy/subsystems/disc-pattern';
 import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../makers/cosmos/galaxy/types';
@@ -37,8 +38,9 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
   }
 }
 
-const OLD_STAR = 0xffffd8ad;
-const NEAR_STAR = 0xffa0a0ff;
+export const CATALOGUE_STAR = 0xffffffff;
+export const OLD_STAR = 0xffffd8ad;
+export const NEAR_STAR = 0xffa0a0ff;
 
 export class FlatFirstStars {
   constructor(private readonly places: Float32Array) {}
@@ -85,6 +87,8 @@ export class FlatStars {
     visited = 0;
     get room() { return this.weights.length; }
 
+  get markCapacity() { return this.catalogue + (USE_GAS_FIELD ? FIELD_CAP : 0); }
+
   select(camera: CameraState, boxes: boolean) {
     const { weights, dynamic } = this;
     const stats = this.stars.updateDynamicOctree(stellarView(camera), dynamic, weights, 0, weights.length, boxes, undefined,
@@ -106,9 +110,9 @@ export class FlatStars {
     const visible = sight && stellarFrustum(sight);
     if (shown < catalogue) {
       starList(out, frame, base.baseStars, Math.min(shown, order.length), OLD_STAR, order, undefined, 0, visible, lightShown);
-      if (data.foreground) starList(out, frame, data.foreground, Math.max(0, shown - order.length), 0xffffffff, undefined, undefined, 0, visible, lightShown);
+      if (data.foreground) starList(out, frame, data.foreground, Math.max(0, shown - order.length), CATALOGUE_STAR, undefined, undefined, 0, visible, lightShown);
     } else {
-      if (data.foreground) starList(out, frame, data.foreground, this.foregroundCount, 0xffffffff, undefined, undefined, 0, visible, lightShown);
+      if (data.foreground) starList(out, frame, data.foreground, this.foregroundCount, CATALOGUE_STAR, undefined, undefined, 0, visible, lightShown);
       starList(out, frame, base.baseStars, base.baseCount, OLD_STAR, undefined, undefined, 0, visible, lightShown);
     }
     this.fixed = { out, frame, first, end: marks.count, view, pass: marks.pass, shown, lit: out.litStars, marked, from, to: out.spectra.count, lightShown };

@@ -17,6 +17,36 @@ export type AnswerFault = FaceFault
   | { readonly kind: 'outside-law'; readonly law: string; readonly says: string };
 export type Answer<T> = Result<T, AnswerFault>;
 
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+export function asAnswerFault(value: object): AnswerFault | undefined {
+  if (!('kind' in value) || !isString(value.kind)) return undefined;
+  switch (value.kind) {
+    case 'not-in-yet':
+      return 'face' in value && isString(value.face) && 'asker' in value && isString(value.asker)
+        ? { kind: 'not-in-yet', face: value.face, asker: value.asker } : undefined;
+    case 'off':
+      return 'face' in value && isString(value.face) && 'giver' in value && isString(value.giver)
+        ? { kind: 'off', face: value.face, giver: value.giver } : undefined;
+    case 'circle':
+      return 'path' in value && Array.isArray(value.path) && value.path.every(isString)
+        ? { kind: 'circle', path: value.path } : undefined;
+    case 'not-loaded':
+      return 'face' in value && isString(value.face) && 'why' in value && isString(value.why)
+        ? { kind: 'not-loaded', face: value.face, why: value.why } : undefined;
+    case 'part-not-in-yet':
+      return 'what' in value && isString(value.what)
+        ? { kind: 'part-not-in-yet', what: value.what } : undefined;
+    case 'nothing-there':
+      return 'address' in value && isString(value.address) && 'what' in value && isString(value.what)
+        ? { kind: 'nothing-there', address: value.address, what: value.what } : undefined;
+    case 'outside-law':
+      return 'law' in value && isString(value.law) && 'says' in value && isString(value.says)
+        ? { kind: 'outside-law', law: value.law, says: value.says } : undefined;
+    default: return undefined;
+  }
+}
+
 export function sayFault(fault: AnswerFault): string {
   switch (fault.kind) {
     case 'not-in-yet': return `Not in yet: ${fault.face}, which ${fault.asker} reads`;

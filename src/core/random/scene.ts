@@ -1,4 +1,4 @@
-import { tape } from '../tape/record';
+import { tape } from '../tape/writer';
 import { mulberry32 } from './mulberry';
 
 export function random(seed: number) {

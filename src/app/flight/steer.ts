@@ -3,10 +3,8 @@ import { WAIT_HIGH_M } from '../../session/things/landing';
 import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { clearLock } from '../../engine/render/camera/flight/lens/lock';
 import { heard } from '../../core/workers/spawn';
-import {
-  cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly,
-  orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint,
-} from '../../engine/render/camera/flight/state';
+import { cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly } from '../../engine/render/camera/flight/state';
+import { orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint } from '../../engine/render/camera/flight/steering';
 import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import { parsecM } from '../../core/physics/constants';
 import { scale } from '../../core/math/vec';
@@ -24,7 +22,7 @@ import { moveOf, type Move } from '../../ui/controls/pilot';
 import { Pace } from '../../ui/flight/pace';
 import { add, dot, facing, len, looked, round, turned, hand, unit, upright, type Pose, type Rows, type Vector3 } from '../../ui/flight/travel';
 import { EYES } from '../../engine/render/camera/flight/over-ground';
-import { walked } from '../../ui/flight/walk';
+import { walked, walkingGravityMS2 } from '../../ui/flight/walk';
 import { BareCourse, rowsOf } from './course';
 import { findFlight } from './pick';
 import { contactForFlight } from './ground-face';
@@ -66,7 +64,7 @@ export class BareSteer {
     this.contact = contactForFlight(session);
     this.pace = new Pace({
       camera: () => session.camera, frames: () => session.flightFrames(), walking: () => this.walking, inSystem: () => !!this.travel?.stars.system,
-      unitM: () => session.sceneUnitPc * 1000 / PC_PER_KM, gravityMs2: () => this.under()?.sphere.gravity ?? 9.81,
+      unitM: () => session.sceneUnitPc * 1000 / PC_PER_KM, gravityMs2: () => walkingGravityMS2(this.under()?.sphere),
       anchors: () => session.structure?.anchors ?? [], changed: () => session.markDirty(),
     });
     session.readStance = () => ({
@@ -216,8 +214,7 @@ export class BareSteer {
     if (!this.message || this.message === 'Ground') this.message = 'Placed contact and water not in yet';
     const land = () => travel.sphere(sphere.id)?.land;
     const drawn = (way: Vector3) => { const now = land(); return now && drawnOf(now, sphere.radiusM, way); };
-    const gravity = sphere.gravity, eye = travel.place(ground).at;
-    if (gravity === undefined) { this.message = 'Walking gravity not in yet'; return; }
+    const gravity = walkingGravityMS2(sphere), eye = travel.place(ground).at;
     if (!drawn(unit(eye)) && !solid?.height) { this.message = 'Waiting for ground'; return; }
     if (this.feet?.name !== ground.id) this.feet = new Feet(ground.id, {
       radiusM: sphere.radiusM, figure: standingOn(sphere), gravity, version: () => heldCount,
@@ -233,13 +230,13 @@ export class BareSteer {
 
   private walkThroughContact(travel: BareTravel, { ground, sphere }: Under, move: Move): boolean {
     const { contact } = this, here = travel.stars.address, stage = travel.stars.frame;
-    if (!contact || !here?.star.in || !stage || sphere.gravity === undefined) return false;
+    if (!contact || !here?.star.in || !stage) return false;
     const address = placeKey({ galaxy: galaxyKey(here.galaxy), star: here.star.in, body: sphere.id });
     const at = () => this.walking && this.travel === travel && this.under()?.ground.id === ground.id ? travel.ground(sphere.id) : undefined;
     const metres = ground.unitPc * parsecM, rows = this.rows();
     const ahead = unit(convertVector(scale(rows[2], -1), stage, ground)), right = unit(convertVector(rows[0], stage, ground));
     const eye = () => { const frame = at(); return frame ? scale(travel.place(frame).at, metres) : undefined; };
-    heard(contact.enqueue({ address, moment: this.session.clock.now, ahead, right, move: { ...move, pace: this.pace.walkingMs }, gravityMS2: sphere.gravity }, eye, result => {
+    heard(contact.enqueue({ address, moment: this.session.clock.now, ahead, right, move: { ...move, pace: this.pace.walkingMs }, gravityMS2: walkingGravityMS2(sphere) }, eye, result => {
       if (!result.ok) { this.message = sayFault(result.error); this.session.markDirty(); return; }
       const frame = at();
       if (!frame) return;

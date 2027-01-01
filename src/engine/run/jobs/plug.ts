@@ -46,10 +46,10 @@ export default {
         if (!live.ok) return live;
         const brief = ask.args[0] === 'stands', result = await inquired<Waiting>(live.value, { of: 'late', ...brief && { brief }, ...ask.args[0] === 'start' && { restart: true } });
         if (!result.ok || brief) return result;
-        const { arrival, standing, grounds, late, longPieces } = result.value ?? {}, [{ existingWork }, { madeAgain }, { workerFaults }] = await Promise.all([import('./index'), import('../../../core/tape/dear'), import('../../../core/workers/spawn')]);
+        const { arrival, standing, grounds, late, longPieces, waits = [] } = result.value ?? {}, [{ existingWork }, { tellWaits, watchWaits }, { madeAgain }, { workerFaults }] = await Promise.all([import('./index'), import('../../../core/tape/waits'), import('../../../core/tape/dear'), import('../../../core/workers/spawn')]);
         const own = existingWork(), dear = [...arrival?.dear ?? [], ...(own?.arrival().dear ?? []).map(work => ({ ...work, by: 'page, ' + work.by }))];
-        if (ask.args[0] === 'start') own?.restartTimeline();
-        return arrival ? { ok: true, value: { ...arrival, dear, again: madeAgain(dear), standing, grounds, late, longPieces, told: [...workerFaults], units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
+        if (ask.args[0] === 'start') { own?.restartTimeline(); watchWaits(); }
+        return arrival ? { ok: true, value: { ...arrival, dear, again: madeAgain(dear), waits: [...tellWaits().map(wait => ({ ...wait, by: 'page' })), ...waits.map(wait => ({ ...wait, by: 'frame' }))], standing, grounds, late, longPieces, told: [...workerFaults], units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
     },

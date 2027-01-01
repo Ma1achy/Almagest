@@ -145,6 +145,7 @@ describe('pop detector, planted pops, five standard ways, and verb', () => {
     const report = await measureStandardWays(1, ['web', 'into-galaxy', 'to-star', 'orbit-to-ground', 'turn'], true);
     expect(report.ways).toHaveLength(5);
     expect(report.maxTravelPx).toBeLessThan(0.05);
+    for (const way of report.ways) expect(way.stillChanges, way.way).toBe(0);
     expect(report.totalStillChanges).toBe(0);
     expect(report.planted?.passed).toBe(true);
   });

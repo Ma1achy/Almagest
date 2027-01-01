@@ -512,7 +512,7 @@ class ThingHost implements Host<FlatFrame> {
 
   destroy(): void {
     attachCrowdReader(undefined);
-    if (this.ready.ok) detachMemoryReader(this.ready.value.store.store.ledger);
+    if (this.ready.ok) detachMemoryReader(this.ready.value.store.store);
     for (const eye of this.eyes) eye.destroy();
     if (this.ready.ok) this.ready.value.store.destroy();
     this.uniform?.destroy();

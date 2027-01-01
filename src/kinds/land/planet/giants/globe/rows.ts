@@ -5,7 +5,7 @@ import type { NamedRows } from '../../../../../engine/render/picture/named-rows'
 import { packHalf2 } from '../../../../../engine/render/volume/march/half';
 import { sumsOf } from '../../../../../engine/simulate/light/visible-bands';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
-import { ACROSS, DOWN, PHASES, tile, type Columns } from '../columns';
+import { ACROSS, DOWN, PHASES, tile, type Columns } from '../../../../../engine/simulate/light/columns';
 import type { MapWork, PieceWork } from '../jobs/work';
 import { KINDS, type KindName } from '../kinds';
 import { auroraOf, flashList, flashOf } from '../night';

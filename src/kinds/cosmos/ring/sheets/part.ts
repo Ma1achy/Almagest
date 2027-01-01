@@ -5,6 +5,7 @@ import { succeeded } from '../../../../core/result';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
 import type { Channels } from '../../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../../engine/render/picture/contract';
+import { litBodies } from '../../../../engine/render/picture/lit-bodies';
 import { contentMark } from '../../../../engine/render/picture/steady-blocks';
 import { keptOf, placedRows } from '../../../../engine/render/picture/named-rows';
 import cast from '../../../../engine/render/volume/rings/cast.wgsl?raw';
@@ -34,6 +35,6 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
 }
 
 export function sheetHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [sheetPart], expects: ({ ring }) => !!ring, giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [sheetPart], wouldLight: litBodies<RingedSpace>(sheetPart.hookId, ({ rings }) => rings?.sheets), expects: ({ ring }) => !!ring, giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

@@ -10,7 +10,6 @@ export const YOUNG_DISCS: Readonly<Record<string, readonly [name: string, light:
   'age-10': ['Belts at 10 million years', .6760539161785866, 4196.9174669372915, 1], 'age-100': ['Belts at 100 million years', .6807493257218951, 5533.436667700958, 1], 'age-5000': ['Belts at 5 billion years', .9747857989842639, 5707.281097025456, 1],
 };
 const JUPITER_M = 7.1492e7;
-/** What grows in a named disc, where the gas about it was solved: distance (au), mass (of its star), and where it stands (rad). */
 export const GROWN: Readonly<Record<string, readonly (readonly [au: number, share: number, at: number])[]>> = {
   main: [[28.6, .00025, 3.23442], [52, .001, 4], [109.2, .0006, 1.38379]], 'main-2': [[28.6, .00025, 3.23442], [52, .001, 4], [109.2, .0006, 1.38379]],
   giants: [[26.88, .0025, 3.63372], [46.08, .0018, 4.73231]], broken: [[49.6, .003, 6.05411]], 'broken-2': [[52.7, .003, 6.05411]], companion: [[138, .22, 5.19961]],

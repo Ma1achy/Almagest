@@ -243,7 +243,8 @@ export function surfaceReadCode(ground: string, only: ReadonlySet<string> | unde
   const options: MatterCodeOptions = only
     ? { detail: 'near', extras: false, mixed: false, read: true }
     : { detail: 'far', extras: false, mixed: false, read: true };
-  return reachableShader([buildSample(only, options, true, target), fragmentPass(ground, target, true, only, !only), footprint, read].join('\n'));
+  const whole = fragmentPass(ground, target, true, only, !only), seen = target === 'soil' ? withoutBlocks(whole, 'air', 'transmission') : whole;
+  return withoutUnread(reachableShader([buildSample(only, options, true, target), seen, footprint, read].join('\n')));
 }
 
 export function surfaceSamplingCode(ground: string, standing = false): string {

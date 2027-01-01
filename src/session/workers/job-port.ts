@@ -1,5 +1,5 @@
 import { STAR_TOPIC, STELLAR_REFERENCES } from '../../search/distance/notes';
-import { supplyWorkers } from '../../engine/run/jobs';
+import { supplyWorkers } from '../../engine/run/jobs/supply';
 import type { CrewOwner } from '../../engine/run/jobs/crew';
 import type { Jobs } from '../../engine/run/jobs/queue';
 

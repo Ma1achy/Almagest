@@ -16,9 +16,10 @@ import { addressOfVisit } from '../../../session/inquiry/visit-address';
 import { selectedView } from '../../../engine/render/views/view-choice.dev';
 import { lateKinds } from '../../../session/inquiry/survey/kinds';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
+import type { HostReading } from '../../../engine/render/frame/hosts';
 
 export interface Pass { name: string; reads: string[]; writes: string[]; rows?: Record<string, [before: number, after: number]>; detail?: unknown; ms?: number; bytes?: number }
-interface Held { isApart: boolean; passes: Pass[]; cursor: number; frame: number; words: Map<string, Uint32Array>; counts: Map<string, number>; before?: Held; draws: Draw[] }
+interface Held { isApart: boolean; passes: Pass[]; hosts: readonly Pick<HostReading, 'name' | 'reads' | 'writes'>[]; cursor: number; frame: number; words: Map<string, Uint32Array>; counts: Map<string, number>; before?: Held; draws: Draw[] }
 const holds = new WeakMap<BareSession, Held>();
 const GROUPS = kinds.map(k => k[0]);
 
@@ -101,7 +102,8 @@ export function rememberHold(s: BareSession, isApart: boolean) {
   const look = replayed(s);
   look.drop();
   const now = buffers(s);
-  holds.set(s, { isApart, passes: passesOf(s, look.draws), cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
+  const hosts = flat.host.picture.readings.map(({ name, reads, writes }) => ({ name, reads, writes }));
+  holds.set(s, { isApart, passes: passesOf(s, look.draws), hosts, cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
     words: new Map(now.map(b => [b.name, b.words.slice(0, b.count * b.stride)])), counts: new Map(now.map(b => [b.name, b.count])),
     before: before && { ...before, before: undefined } });
 }
@@ -139,7 +141,7 @@ export async function step(s: BareSession, waits: Waits, unit = 'frame', name?: 
 }
 export function passes(s: BareSession) {
   const h = held(s);
-  return { frame: h.frame, cursor: h.cursor, at: h.passes[h.cursor]!.name, passes: h.passes };
+  return { frame: h.frame, cursor: h.cursor, at: h.passes[h.cursor]!.name, passes: h.passes, hosts: h.hosts };
 }
 
 function writtenAt(h: Held, passName: string | undefined) {

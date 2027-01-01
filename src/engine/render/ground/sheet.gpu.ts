@@ -1,6 +1,7 @@
 import { heard } from '../../../core/workers/spawn';
 import { broken } from '../../../core/result';
-import type { ChipHand } from '../../run/jobs/chip';
+import type { ChipHand, ChipMade } from '../../run/jobs/chip';
+import { FlatTime } from '../debug-picture/time.gpu';
 import { computePipeline } from '../gpu/pipelines.gpu';
 import { PLACE_BYTES, placeWords, pointWords, SHEET_GROUP, SHEET_POINTS, type SheetAsk } from './sheet';
 
@@ -10,7 +11,7 @@ const LEAST_MS = 2, MOST_MS = 8;
 // source: OURS, as many sheets as one batch may hold; each is a pass of its own
 const TOGETHER = 16;
 
-interface Wanted { readonly program: string; readonly ask: SheetAsk; readonly errorPx: number; done(made: ArrayBuffer): void; fail(cause: unknown): void }
+interface Wanted { readonly program: string; readonly ask: SheetAsk; readonly errorPx: number; done(made: ChipMade): void; fail(cause: unknown): void }
 interface Program { readonly pipeline: GPUComputePipeline; sheetMs?: number }
 
 export class GroundSheets implements ChipHand {
@@ -18,9 +19,13 @@ export class GroundSheets implements ChipHand {
   private readonly waiting: Wanted[] = [];
   private stores?: { layout: GPUBindGroupLayout; group: GPUBindGroup; places: GPUBuffer; texels: GPUBuffer; step: number };
   private busy = false;
-  readonly numbers = { made: 0, batches: 0, compileMs: 0, chipMs: 0, longestMs: 0 };
+  private readonly time?: FlatTime;
+  readonly numbers = { groundSheetsMade: 0, groundSheetBatches: 0, groundSheetCompileMs: 0,
+    groundSheetChipMs: 0, groundSheetTimedBatches: 0, groundSheetSubmitToMapMs: 0, groundSheetLongestSubmitToMapMs: 0 };
 
-  constructor(private readonly device: GPUDevice, private readonly nowMs: () => number) {}
+  constructor(private readonly device: GPUDevice, private readonly nowMs: () => number) {
+    if (device.features.has('timestamp-query')) this.time = new FlatTime(device, {}, 'external');
+  }
 
   private get store() {
     if (this.stores) return this.stores;
@@ -46,7 +51,7 @@ export class GroundSheets implements ChipHand {
       if (!text.ok) return broken('No law of the ground is written for the chip: ' + law);
       const startMs = this.nowMs(), module = device.createShaderModule({ label: 'Ground sheet ' + law, code: sheetCode(text.value) });
       const made = await computePipeline(device, 'Ground sheet ' + law, { layout: device.createPipelineLayout({ bindGroupLayouts: [this.store.layout] }), compute: { module, entryPoint: 'sheet' } });
-      this.numbers.compileMs += this.nowMs() - startMs;
+      this.numbers.groundSheetCompileMs += this.nowMs() - startMs;
       return made.ok ? { pipeline: made.value } : broken(made.error.message);
     })());
     return program;
@@ -54,7 +59,7 @@ export class GroundSheets implements ChipHand {
 
   async open(law: string) { await this.program(law); }
 
-  make(program: string, ask: object, errorPx: number): Promise<ArrayBuffer> {
+  make(program: string, ask: object, errorPx: number): Promise<ChipMade> {
     return new Promise((done, fail) => {
       this.waiting.push({ program, ask: ask as SheetAsk, errorPx, done, fail });
       if (!this.busy) heard(this.run(), 'Laying the sheets of the ground');
@@ -78,30 +83,44 @@ export class GroundSheets implements ChipHand {
     this.busy = false;
   }
 
-  private async batch(program: Program, wanted: readonly Wanted[]): Promise<ArrayBuffer[]> {
-    const { device, stride, numbers } = this, { group, places, texels, step } = this.store, size = wanted.length * stride;
-    const back = device.createBuffer({ label: 'Ground sheets, read', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const encoder = device.createCommandEncoder({ label: 'Ground sheets' });
-    wanted.forEach(({ ask }, n) => {
-      device.queue.writeBuffer(places, n * step, placeWords(ask));
-      const pass = encoder.beginComputePass({ label: 'Ground sheet' });
-      pass.setPipeline(program.pipeline);
-      pass.setBindGroup(0, group, [n * step, n * stride]);
-      pass.dispatchWorkgroups(Math.ceil(SHEET_POINTS / SHEET_GROUP));
-      pass.end();
-    });
-    encoder.copyBufferToBuffer(texels, 0, back, 0, size);
-    await device.queue.onSubmittedWorkDone();
-    const startMs = this.nowMs();
-    device.queue.submit([encoder.finish()]);
-    await back.mapAsync(GPUMapMode.READ);
-    const tookMs = this.nowMs() - startMs, whole = back.getMappedRange(), made = wanted.map((_, n) => whole.slice(n * stride, n * stride + SHEET_BYTES));
-    back.destroy();
-    program.sheetMs = tookMs / wanted.length;
-    numbers.made += wanted.length;
-    numbers.batches++;
-    numbers.chipMs += tookMs;
-    numbers.longestMs = Math.max(numbers.longestMs, tookMs);
-    return made;
+  private async batch(program: Program, wanted: readonly Wanted[]): Promise<ChipMade[]> {
+    const { device, stride, numbers, time } = this, { group, places, texels, step } = this.store, size = wanted.length * stride;
+    time?.begin(wanted.length);
+    const back = device.createBuffer({ label: 'Ground sheets, read', size: size + (time?.readingBytes ?? 0), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    try {
+      const encoder = device.createCommandEncoder({ label: 'Ground sheets' });
+      wanted.forEach(({ ask }, n) => {
+        device.queue.writeBuffer(places, n * step, placeWords(ask));
+        const pass = encoder.beginComputePass({ label: 'Ground sheet', timestampWrites: time?.forPass(n) });
+        pass.setPipeline(program.pipeline);
+        pass.setBindGroup(0, group, [n * step, n * stride]);
+        pass.dispatchWorkgroups(Math.ceil(SHEET_POINTS / SHEET_GROUP));
+        pass.end();
+      });
+      encoder.copyBufferToBuffer(texels, 0, back, 0, size);
+      time?.resolve(encoder, back, size);
+      const commands = encoder.finish();
+      const startMs = this.nowMs();
+      device.queue.submit([commands]);
+      await back.mapAsync(GPUMapMode.READ);
+      const submitToMapMs = this.nowMs() - startMs, whole = back.getMappedRange(), elapsedMs = time?.readTimes(whole, size);
+      const isTimed = elapsedMs !== undefined && elapsedMs > 0;
+      // source: OURS, a chip without clocks, or one too coarse for so short a work, is timed from submission to answer, which is never less than the work itself
+      program.sheetMs = (isTimed ? elapsedMs : submitToMapMs) / wanted.length;
+      if (isTimed) {
+        numbers.groundSheetChipMs += elapsedMs;
+        numbers.groundSheetTimedBatches++;
+      }
+      numbers.groundSheetsMade += wanted.length;
+      numbers.groundSheetBatches++;
+      numbers.groundSheetSubmitToMapMs += submitToMapMs;
+      numbers.groundSheetLongestSubmitToMapMs = Math.max(numbers.groundSheetLongestSubmitToMapMs, submitToMapMs);
+      return wanted.map((_, n) => {
+        const chipMs = time?.eachMs[n];
+        return { texels: whole.slice(n * stride, n * stride + SHEET_BYTES), ...chipMs !== undefined && chipMs > 0 && { chipMs } };
+      });
+    } finally {
+      back.destroy();
+    }
   }
 }

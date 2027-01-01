@@ -13,6 +13,7 @@ it('comes to a height that is told on the way without a step, and ends exactly t
     for (let i = 0, done = false; !done; i++) {
       if (lift && i === 40) course.lift([0, 0, 3]);
       done = course.advance(course.seconds / 100);
+      if (!done) course.show();
     }
     return seen.map(([, , z]) => z);
   };

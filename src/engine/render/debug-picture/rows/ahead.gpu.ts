@@ -1,13 +1,13 @@
 import { roomyBuffer } from '../../memory/grown.gpu';
 import { SentBytes } from '../../memory/sent.gpu';
-import type { FlatEdits, Run } from './index';
-import { ROWS_A_FRAME_BYTES, besideOthers } from './places';
+import type { FlatEdits } from './index';
+import type { Ahead, Run } from './ahead';
+import { ROWS_A_FRAME_BYTES } from './places';
 
-export interface Ahead { readonly buffer: GPUBuffer; readonly runs: readonly Run[]; readonly done: () => void }
 type Edits = readonly (FlatEdits | undefined)[];
 interface Brought { edits?: Edits; rowsBytes?: number; structurePiece?: unknown }
 export interface LaterRows { readonly laterRows: true; readonly edits: Edits; readonly rowsBytes?: number }
-interface Held<T> { readonly news: T; readonly edits: Edits; readonly words: number; readonly boundBytes: number; sent: number; buffer?: GPUBuffer }
+interface Held<T> { readonly news: T; readonly edits: Edits; readonly words: number; readonly boundBytes: number; sent: number; buffers: GPUBuffer[] }
 
 const wordsIn = (edits: Edits) => edits.reduce((sum, edit) => sum + (edit?.data.length ?? 0), 0);
 
@@ -20,14 +20,14 @@ export function writeRows(queue: GPUQueue, buffer: GPUBuffer, at: number, data: 
 // source: OURS, rows that are more than a frame may send lie beside the tables first, a part in each frame, and what they belong to is taken once all of them are there
 export class RowsAhead<T extends Brought> {
   private readonly held: Held<T | LaterRows>[] = [];
-  constructor(private readonly device: () => GPUDevice, private readonly limitBytes: () => number, private readonly lays: () => readonly number[], private readonly later: readonly number[] = [], private readonly needsRoom?: (edits: Edits) => boolean) {}
+  constructor(private readonly device: () => GPUDevice, private readonly limitBytes: () => number, private readonly lays: () => readonly number[], private readonly later: readonly number[] = [], private readonly needsRoom?: (edits: Edits) => boolean, private readonly stageEdits = false) {}
 
   get holds() { return this.held.length > 0; }
   get waitingBytes() { return this.held.reduce((sum, { words, sent }) => sum + 4 * (words - sent), 0); }
 
   hold(news: T, othersBytes = 0, stands = true) {
     const lays = this.lays(), edits = (news.edits ?? []).map((edit, table) => lays.includes(table) ? edit : undefined), words = wordsIn(edits), boundBytes = news.rowsBytes ?? ROWS_A_FRAME_BYTES;
-    if (!this.holds && this.fits(words, besideOthers(boundBytes, othersBytes)) && !this.needsRoom?.(news.edits ?? [])) return false;
+    if (!this.holds && this.direct(words, Math.max(0, boundBytes - othersBytes)) && !this.needsRoom?.(news.edits ?? [])) return false;
     // source: OURS, where no picture stands yet the ground does not wait for the water: that is empty at first and comes as the next piece of news
     if (!stands && this.later.some(table => edits[table])) {
       const all = news.edits!;
@@ -39,59 +39,60 @@ export class RowsAhead<T extends Brought> {
 
   private add(news: T | LaterRows, lays: readonly number[]) {
     const edits = (news.edits ?? []).map((edit, table) => lays.includes(table) ? edit : undefined);
-    this.held.push({ news, edits, words: wordsIn(edits), boundBytes: news.rowsBytes ?? ROWS_A_FRAME_BYTES, sent: 0 });
+    this.held.push({ news, edits, words: wordsIn(edits), boundBytes: news.rowsBytes ?? ROWS_A_FRAME_BYTES, sent: 0, buffers: [] });
   }
 
-  private fits(words: number, boundBytes: number) { return 4 * words <= boundBytes || 4 * words > this.limitBytes(); }
+  private direct(words: number, boundBytes: number) {
+    return !words || !this.stageEdits && 4 * words <= boundBytes;
+  }
 
   // source: OURS, the bound is one for all that goes in a frame, so at most one of those that wait is taken in it
-  next(othersBytes = 0, ready?: (edits: Edits) => boolean): { news: T | LaterRows; ahead?: (Ahead | undefined)[] } | undefined {
+  next(spentBytes = 0, ready?: (edits: Edits) => boolean): { news: T | LaterRows; ahead?: (Ahead | undefined)[] } | undefined {
     const first = this.held[0];
     if (ready && !ready(first?.news.edits ?? [])) return;
     if (!first) return;
-    const { news, edits, words } = first, boundBytes = besideOthers(first.boundBytes, othersBytes);
-    if (this.fits(words, boundBytes)) { this.held.shift(); return { news }; }
-    const device = this.device(), buffer = first.buffer ??= roomyBuffer(device, 'Rows ahead', 4 * words, this.limitBytes(), 4 * words);
+    const { news, edits, words, buffers } = first, boundBytes = Math.max(0, first.boundBytes - spentBytes);
+    if (!first.sent && this.direct(words, boundBytes)) { this.held.shift(); return { news }; }
+    if (boundBytes < 4) return;
+    const device = this.device(), limitBytes = this.limitBytes(), bufferWords = 4 * Math.floor(limitBytes / 16);
     const end = Math.min(words, first.sent + Math.floor(boundBytes / 4));
     let at = 0;
     for (const edit of edits) if (edit) {
-      const { data } = edit, from = Math.max(first.sent, at), to = Math.min(end, at + data.length);
-      if (to > from) writeRows(device.queue, buffer, 4 * from, data.buffer, data.byteOffset + 4 * (from - at), 4 * (to - from));
+      const { data } = edit, to = Math.min(end, at + data.length);
+      for (let from = Math.max(first.sent, at); from < to;) {
+        const part = Math.floor(from / bufferWords), offset = from % bufferWords;
+        const bytes = 4 * Math.min(bufferWords, words - part * bufferWords);
+        const buffer = buffers[part] ??= roomyBuffer(device, 'Rows ahead', bytes, limitBytes, bytes);
+        const count = Math.min(to - from, bufferWords - offset);
+        writeRows(device.queue, buffer, 4 * offset, data.buffer, data.byteOffset + 4 * (from - at), 4 * count);
+        from += count;
+      }
       at += data.length;
     }
     first.sent = end;
     if (end < words) return;
     this.held.shift();
-    let start = 0, left = edits.filter(edit => edit).length;
-    const done = () => { if (!--left) buffer.destroy(); };
+    let start = 0, left = edits.filter(edit => edit?.data.length).length;
+    const done = () => { if (!--left) for (const buffer of buffers) buffer.destroy(); };
     return { news, ahead: edits.map(edit => {
-      if (!edit) return;
+      if (!edit?.data.length) return;
       const runs: Run[] = [];
       for (let i = 0; i < edit.spans.length; i += 2) {
-        const from = edit.spans[i]!, to = edit.spans[i + 1]!;
-        runs.push({ from, to, at: start });
-        start += to - from;
+        const end = edit.spans[i + 1]!;
+        for (let from = edit.spans[i]!; from < end;) {
+          const part = Math.floor(start / bufferWords), at = start % bufferWords;
+          const count = Math.min(end - from, bufferWords - at);
+          runs.push({ from, to: from + count, at, buffer: buffers[part]! });
+          start += count;
+          from += count;
+        }
       }
-      return { buffer, runs, done };
+      return { runs, done };
     }) };
   }
 
   close() {
-    for (const { buffer } of this.held) buffer?.destroy();
+    for (const { buffers } of this.held) for (const buffer of buffers) buffer.destroy();
     this.held.length = 0;
-  }
-}
-
-// source: OURS, what of a run of rows lies beside the table is copied on the chip, and only the rest is written
-export function parted(from: number, to: number, runs: readonly Run[], copy: (run: Run) => void, write: (from: number, to: number) => void) {
-  let low = 0, high = runs.length;
-  while (low < high) { const mid = low + high >> 1; if (runs[mid]!.to > from) high = mid; else low = mid + 1; }
-  for (let at = from; at < to;) {
-    const run = runs[low++];
-    if (!run || run.from >= to) { write(at, to); return; }
-    if (run.from > at) write(at, run.from);
-    const start = Math.max(at, run.from), end = Math.min(to, run.to);
-    if (end > start) copy({ from: start, to: end, at: run.at + start - run.from });
-    at = Math.max(at, end);
   }
 }

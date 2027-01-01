@@ -17,6 +17,10 @@ import { keyOf, NOW, openCatalogue } from '../../../../../src/universe/catalogue
 import { LEAST } from '../../../../../src/universe/catalogue/hosts';
 import { webLightAfter } from '../../../../../src/engine/render/web/arrived';
 import { FRAME_POINT_WORDS, type PackedWebLight } from '../../../../../src/engine/render/picture/contract';
+import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
+import { FlatFirstStars } from '../../../../../src/engine/render/debug-picture/points/stars';
+import { StarSelection, stars } from '../../../../../src/engine/render/star-life/level';
+import type { Eye } from '../../../../../src/engine/render/level/world';
 
 const sky = openCatalogue(), { group } = valueOf(webRoute(sky)), root = universeFrame(), REACH_MPC = 24;
 const tree = new WebTree(group.galaxy.place.cell as Vec3);
@@ -56,6 +60,26 @@ it('names every galaxy by its address, so that no two are one', () => {
   const frames = group.members.map(a => valueOf(galaxyIn(sky, root, a)).frame);
   for (const [i, a] of frames.entries()) for (const [j, b] of frames.entries()) expect(sameFrame(a, b)).toBe(i === j);
   expect(goal.frame.id).toBe(keyOf(group.galaxy.address));
+});
+
+it('fills the star mark budget without dropping marks when three galaxies grow half a pixel', () => {
+  const camera = defaultCamera(WIDTH, HEIGHT);
+  const eye: Eye = { address: 'web', camera, time: 0n, frames: { scene: root, known: [root] },
+    at: positionAt(root, [0, 0, 0]), sceneOffset: [0, 0, 0], focalPx: 1 };
+  const first = new FlatFirstStars(new Float32Array(3 * 60_000));
+  const small = new FlatFirstStars(new Float32Array(3 * 15_000));
+  const picture = (radiusPx: number) => {
+    const selection = new StarSelection(), level = stars({ debug: DEBUG }, selection, false), out = new FlatScene();
+    const cells = [first, small, first].flatMap((catalogue, i) => {
+      const address = `galaxy ${i}`;
+      const galaxy = { address, frame: root, radiusM: radiusPx, first: catalogue };
+      return [...level.here({ address, galaxy, radiusM: galaxy.radiusM, distanceM: 1, camera }, eye)];
+    });
+    for (const cell of cells) level.flat(cell, eye, out, radiusPx, 0);
+    return out.marks.count;
+  };
+  expect(picture(474)).toBe(59_922);
+  expect(picture(474.5)).toBe(60_000);
 });
 
 it('goes from the web into a galaxy with the web about it in every picture and no jump', async () => {

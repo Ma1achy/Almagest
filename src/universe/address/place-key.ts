@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { isPlace, type StarPlace } from './index';
+import { isPlace, type StarPlace } from './star-place';
 
 export interface TileAt { readonly face: number; readonly level: number; readonly i: number; readonly j: number }
 export interface PlaceParts {

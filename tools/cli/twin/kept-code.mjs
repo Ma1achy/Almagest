@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
 // source: OURS, a source that nobody opened for two hours is an old one, and a build takes under a minute on the slowest machine seen
 const KEPT_MS = 2 * 3_600_000, BUILD_MS = 300_000;
 const MAKERS = ['package-lock.json', 'tools/cli/twin/bundle.mjs', 'tools/cli/twin/file-patterns.mjs', 'tools/cli/twin/kept-code.mjs'];
+const ROOTS = ['src', 'data'];
 const sums = new Map();
+/** Of the files that a build read, those that the sum of the source does not hold; the packages stand in the lock file. */
+export const outsideSum = files => files.map(file => relative('.', file)).filter(file => !/(^|\/)node_modules\//.test(file) && !ROOTS.some(root => file.startsWith(root + '/')));
 
 function sumOf(file) {
   const { size, mtimeMs } = statSync(file), held = sums.get(file);
@@ -18,7 +21,7 @@ function sumOf(file) {
 }
 function sourceSum() {
   const all = createHash('sha256');
-  const files = readdirSync('src', { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)).sort();
+  const files = ROOTS.flatMap(root => readdirSync(root, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)).sort();
   for (const file of [...files, ...MAKERS]) all.update(file + '\0' + sumOf(file) + '\n');
   return all.digest('hex');
 }
@@ -37,7 +40,7 @@ function prune(at) {
   for (const name of readdirSync(at)) unless('ENOENT', () => { if (Date.now() - statSync(join(at, name)).mtimeMs > KEPT_MS) rmSync(join(at, name), { recursive: true, force: true }); });
 }
 
-/** What `make` gives for this source, made once for all processes: one makes it, the others wait for it, and a file has its name only when it is whole. */
+/** What `make` gives for this source, made once for all processes: one makes it, the others wait for it, and a file has its name only when it is whole. What read a file outside the sum (`outside`) is not kept. */
 export async function keptCode(asked, make, at = home()) {
   const folder = join(at, sourceSum()), stem = join(folder, createHash('sha256').update(JSON.stringify(asked)).digest('hex').slice(0, 24)), lock = stem + '.making';
   mkdirSync(folder, { recursive: true });
@@ -56,6 +59,7 @@ export async function keptCode(asked, make, at = home()) {
     if (held) return held;
     prune(at);
     const made = await make();
+    if (made.outside?.length) return made;
     for (const [end, bytes] of [['.mjs', made.code], ['.map', made.map]]) { writeFileSync(stem + end + process.pid, bytes); renameSync(stem + end + process.pid, stem + end); }
     return made;
   } finally { rmSync(lock, { force: true }); }

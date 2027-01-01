@@ -1,8 +1,6 @@
-import { pageUrl } from '../../../src/ui/agent/verbs.dev.mjs';
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
 import { chromium } from '@playwright/test';
-import { createServer } from 'vite';
-import { serveBuilt, wantsBuilt } from './built.mjs';
+import { choosePageSource, serveBuilt, serveBuiltFolder } from './built.mjs';
 import { freePort } from '../browser/free-port.mjs';
 import { permitted } from './guard.mjs';
 import { softBrowser, chipBrowser } from '../browser/soft-browser.mjs';
@@ -18,7 +16,9 @@ const dimensions = size => {
 };
 export async function startPage(on, flags, settings) {
   const chip = on === 'chip';
-  const built = wantsBuilt(flags.page), target = !built && typeof flags.page === 'string' ? pageUrl(flags.page) : null;
+  const source = choosePageSource(flags, process.env);
+  const target = source.mode === 'remote' ? source.target : null;
+  const isBuilt = source.mode === 'built-dir' || source.mode === 'built-local';
   if (target && chip) usage('Use software for a published build');
   const lock = chip && await acquireLock(permitted());
   const size = dimensions(flags.size ?? (chip ? '756x426' : '256x256'));
@@ -35,8 +35,10 @@ export async function startPage(on, flags, settings) {
   };
   if (lock) process.once('exit', lock.release);
   try {
-    if (built) server = await serveBuilt();
-    else if (!target || target==='local') {
+    if (source.mode === 'built-dir') server = await serveBuiltFolder(source.dir, { headers: settings?.server?.headers });
+    else if (source.mode === 'built-local') server = await serveBuilt({ headers: settings?.server?.headers });
+    else if (source.mode === 'vite') {
+      const { createServer } = await import('vite');
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
       await server.listen();
     }
@@ -63,6 +65,6 @@ export async function startPage(on, flags, settings) {
       return target.origin === new URL(url).origin ? route.continue() : route.abort();
     });
     const { published } = await import('../remote.mjs');
-    return await barePage({ page, chip, size, url, flags, close, state: guard, lock, browser }, { published, probe });
+    return await barePage({ page, chip, size, url, flags, close, state: guard, lock, browser, built: isBuilt }, { published, probe });
   } catch (error) { await close(); throw error; }
 }

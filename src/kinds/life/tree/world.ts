@@ -72,7 +72,7 @@ export const tree = worldKind({
   wanted: s => s.spheres.some(x => plantGround(x.land) || !!deadTreesOf(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.alien)) ? {} : null,
   settings: { amount: { default: 1, range: [0, 1], help: 'Share of the trees that the climate would bear.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'Oaks alone; every tree where the place suits it; or the trees of a river bank.' } },
   place: {
-    layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to), early: onRecordedPlace })),
+    layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to), early: onRecordedPlace, local: 'climate' as const })),
     items: (ctx, cell) => unrested(sow(ctx, cell)),
     steps: sow,
     tally: (ctx, cell) => {

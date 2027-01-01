@@ -1,31 +1,35 @@
 import { catalogueWork } from '../../../src/session/workers/catalogue-work';
-import { interstellarJobs } from '../../../src/engine/render/volume/scene/jobs';
-import { webBandWork } from '../../../src/engine/render/web/band-work';
-import { clusterWork } from '../../../src/kinds/cosmos/primordial/web/cluster-work';
 import { recovery } from '../../../src/app/storage/recovery';
 import { vi } from 'vitest';
 import { heard } from '../../../src/core/workers/spawn';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
-import { answerJobs, READY, type CrewCall } from '../../../src/engine/run/jobs/crew';
-import { galaxyJobs } from '../../../src/engine/render/web/galaxy-work';
-import { webCatalogue, webTileJobs } from '../../../src/engine/simulate/web/work';
-import { searchCatalogueHere } from '../../../src/universe/catalogue/here';
-import solidContact from '../../../src/engine/simulate/solid/plug';
-import deepField from '../../../src/session/deep-field/plug';
-import { thingJobs } from '../../../src/kinds/shared/registry/thing-jobs';
-import { WORLD_KINDS } from '../../../src/kinds/shared/registry/world';
-import { groundJobs } from '../../../src/kinds/land/planet/land/page/work';
-import { planetPlan } from '../../../src/kinds/land/planet/requests';
+import { webTileJobs } from '../../../src/engine/simulate/web/work';
 import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
-import { pluggedJobs } from '../../../src/session/plug/jobs';
 import { simulated } from './device';
 import { fakeWorkerClass } from '../helpers/worker';
-import { markPositions } from '../engine/render/debug-picture/mark-positions';
+import { markPositions } from '../../../src/engine/render/debug-picture/mark-positions.dev';
 
 export interface MarkDraw { views: Float32Array; rows: Uint32Array; first: number; count: number; stars?: true }
 
-type Handler = (event: { data: unknown }) => void;
+type Handler = (event: { data: unknown }) => void | Promise<void>;
+type Scope = { onmessage?: Handler; postMessage(data: unknown, options?: { transfer?: Transferable[] }): void };
+const workers = new Map<string, () => Promise<unknown>>([
+  ['crew.worker.ts', () => import('../../../src/session/workers/crew.worker')],
+  ['address.worker.ts', () => import('../../../src/session/workers/address.worker')],
+  ['star.worker.ts', () => import('../../../src/session/workers/star.worker')],
+]);
+
+async function openWorker(scope: Scope, load: () => Promise<unknown>) {
+  const before = globalThis.self;
+  vi.stubGlobal('self', scope);
+  try {
+    vi.resetModules();
+    await load();
+  } finally {
+    vi.stubGlobal('self', before);
+  }
+}
 
 export async function visit(destination: Destination = { at: null, seed: 1 }, width = 756, height = 473, crew: 'ends' | 'never ends' = 'ends') {
   const base = simulated(), device = base.device as unknown as Record<string, unknown> & { queue: Record<string, unknown> };
@@ -64,74 +68,36 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   let tiles = 0;
   let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
-  const make = answerJobs([interstellarJobs, galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
-  // source: session/workers/crew.worker.ts, the crew searches in its own copy of the modules; one that is loaded after the frame worker's would bear its mark and refuse
-  searchCatalogueHere(webCatalogue);
-  const contactJobs = pluggedJobs([solidContact, deepField]);
-  const scopes = new WeakMap<object, { onmessage?: Handler; postMessage(data: unknown): void }>();
+  const scopes = new WeakMap<object, Scope>();
   const TestWorker = fakeWorkerClass<unknown, unknown>(
     (message, worker, url) => {
       const name = url?.pathname.split('/').pop() ?? '';
       const data = structuredClone(message);
       if (name === 'crew.worker.ts') {
-        if ('topic' in (data as object)) return;
-        const call = data as CrewCall;
-        if (crew === 'never ends') {
-          if (call.source === webTileJobs.id && call.job === 'tile' && !primed) primed = true;
-          else if (call.source !== catalogueWork.id && !(call.source === webTileJobs.id && call.job === 'stands')) return;
+        if (typeof data === 'object' && data && 'job' in data && 'source' in data) {
+          const { job, source } = data;
+          if (crew === 'never ends') {
+            if (source === webTileJobs.id && job === 'tile' && !primed) primed = true;
+            else if (source !== catalogueWork.id && !(source === webTileJobs.id && job === 'stands')) return;
+          }
+          if (source === webTileJobs.id) tiles++;
         }
-        if (call.source === webTileJobs.id) tiles++;
-        jobs.push(async () => {
-          const contact = contactJobs(call.source, call.job);
-          if (!contact) {
-            const worked = await make(call);
-            if (worked) worker.onmessage?.({ data: worked.reply });
-            return;
-          }
-          heard(contact.then(async loaded => {
-            if (!loaded.ok) {
-              worker.onmessage?.({ data: { id: call.id, error: loaded.error.why } });
-              return;
-            }
-            const worked = await loaded.value(call);
-            if (worked) worker.onmessage?.({ data: worked.reply });
-          }), 'Contact job reply');
-        });
-      } else {
-        jobs.push(async () => {
-          if (name === 'address.worker.ts') {
-            const scope = scopes.get(worker)!;
-            if (!scope.onmessage) {
-              const before = globalThis.self;
-              vi.stubGlobal('self', scope);
-              try {
-                vi.resetModules();
-                await import('../../../src/session/workers/address.worker');
-              } finally {
-                vi.stubGlobal('self', before);
-              }
-            }
-            scope.onmessage!({ data });
-          } else if (name === 'star.worker.ts') {
-            const scope = scopes.get(worker)!;
-            if (!scope.onmessage) {
-              const before = globalThis.self;
-              vi.stubGlobal('self', scope);
-              vi.resetModules();
-              await import('../../../src/session/workers/star.worker');
-              vi.stubGlobal('self', before);
-            }
-            scope.onmessage!({ data });
-          }
-        });
       }
+      const scope = scopes.get(worker);
+      if (scope) jobs.push(() => {
+        const reply = scope.onmessage?.({ data });
+        if (reply) heard(reply, 'Worker reply');
+      });
     },
     (worker, url) => {
-      if (url?.pathname.endsWith('/crew.worker.ts')) jobs.push(() => worker.onmessage?.({ data: READY }));
-      scopes.set(worker, {
-        onmessage: undefined,
-        postMessage: (data: unknown) => { const sent = structuredClone(data); jobs.push(() => worker.onmessage?.({ data: sent })); },
-      });
+      const load = workers.get(url?.pathname.split('/').pop() ?? '');
+      if (!load) return;
+      const scope: Scope = { postMessage(data, options) {
+        const sent = structuredClone(data, options);
+        jobs.push(() => worker.onmessage?.({ data: sent }));
+      } };
+      scopes.set(worker, scope);
+      jobs.push(() => openWorker(scope, load));
     },
   );
   vi.stubGlobal('Worker', TestWorker);

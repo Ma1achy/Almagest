@@ -1,13 +1,13 @@
 import type { Vector3 } from '../../../core/math/vec';
-import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
-import { STORE, faceOf, onFace } from '../../../core/math/geometry/cube';
+import { toBall } from '../../../makers/cosmos/strange/radius';
+import { STORE, faceCoordinates, faceOf, onFace } from '../../../core/math/geometry/cube';
 import { NONE } from '../../../core/physics/matter/types';
 import { bodyKeyOf, type TileAt } from '../../../universe/address/place-key';
 import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
 import { len, sub } from '../../../core/math/vec';
 import { gridFaces } from '../debug-picture/surface/sphere';
-import { ACROSS, BORDER, DEPOSIT_WORDS, EDGES_AT, FACETS, FACET_WORDS, RING_AT, GROUND_SIDE as SIDE, HEADER, NODE_WORDS, RELIEF_AT, ROCK_AT, ROCK_WORDS, SHELL_AT, SOILS_AT, SOIL_WORDS, allCovered } from '../matter/surface/soil';
+import { ACROSS, BORDER, DEPOSIT_WORDS, EDGES_AT, FACETS, FACET_WORDS, RING_AT, GROUND_SIDE as SIDE, HEADER, NODE_WORDS, RELIEF_AT, ROCK_AT, ROCK_WORDS, SHELL_AT, SOILS_AT, SOIL_WORDS, allCovered } from '../matter/surface/soil-layout';
 import type { FlatScene } from '../debug-picture/scene';
 import { keptPlaces } from '../debug-picture/rows/places';
 import type { FrameReading } from '../level/world';
@@ -32,12 +32,7 @@ function neighbour(slots: Slots, tile: TileAt, x: number, y: number) {
   let { face, level } = tile;
   const width = SIDE * 2 ** level;
   let a = tile.i * SIDE + x, b = tile.j * SIDE + y;
-  if (a < 0 || b < 0 || a >= width || b >= width) {
-    const next = faceOf(onFace(face, (2 * a + 1) / width - 1, (2 * b + 1) / width - 1));
-    face = next.face;
-    a = Math.min(width - 1, Math.floor((next.u + 1) * width / 2));
-    b = Math.min(width - 1, Math.floor((next.v + 1) * width / 2));
-  }
+  if (a < 0 || b < 0 || a >= width || b >= width) [face, a, b] = acrossFace(face, width, a, b);
   let centreX = a + .5, centreY = b + .5;
   while (slots.get((level + 1) * 6 + face)?.has(Math.floor(2 * centreX / SIDE) + Math.floor(2 * centreY / SIDE) * 2 ** (level + 1))) {
     centreX *= 2;
@@ -71,12 +66,18 @@ function neighboursOf(slots: Slots, tile: TileAt, levelAt: (index: number) => nu
 
 function besideOf(slots: Slots, { face, level, i, j }: TileAt, x: number, y: number) {
   let a = i + x, b = j + y;
-  if (a < 0 || b < 0 || a >= 2 ** level || b >= 2 ** level) return NONE;
+  if (a < 0 || b < 0 || a >= 2 ** level || b >= 2 ** level) [face, a, b] = acrossFace(face, 2 ** level, a, b);
   for (; level >= 0; level--, a >>= 1, b >>= 1) {
     const index = slots.get(level * 6 + face)?.get(a + b * 2 ** level);
     if (index !== undefined) return index;
   }
   return NONE;
+}
+
+function acrossFace(face: number, width: number, a: number, b: number): [number, number, number] {
+  const next = faceOf(onFace(face, (2 * a + 1) / width - 1, (2 * b + 1) / width - 1));
+  const index = (coord: number) => Math.min(width - 1, Math.floor((coord + 1) * width / 2));
+  return [next.face, index(next.u), index(next.v)];
 }
 
 const present = new WeakMap<Float32Array, number>();
@@ -111,7 +112,14 @@ function joinCorners(soil: FlatScene['soil'], pages: readonly GroundSamples[], f
       for (const y of beside(b)) for (const x of beside(a)) { const slot = ring[3 * (y + 1) + x + 1]!; if ((x || y) && wide(slot) < (from === NONE ? tile.level : wide(from))) from = slot; }
       const page = from === NONE ? undefined : pages[from - first]!, over = 2 ** (tile.level - (page?.tile.level ?? 0));
       const told = page && viewOf(from);
-      const u = page ? (tile.i * SIDE + a) / over - page.tile.i * SIDE : 0, v = page ? (tile.j * SIDE + b) / over - page.tile.j * SIDE : 0;
+      let u = page ? (tile.i * SIDE + a) / over - page.tile.i * SIDE : 0;
+      let v = page ? (tile.j * SIDE + b) / over - page.tile.j * SIDE : 0;
+      if (page && page.tile.face !== tile.face) {
+        const { u: faceU, v: faceV } = faceCoordinates(page.tile.face, pages[index]!.pointsM[n]!);
+        const scale = SIDE * 2 ** page.tile.level / 2;
+        u = (faceU + 1) * scale - page.tile.i * SIDE;
+        v = (faceV + 1) * scale - page.tile.j * SIDE;
+      }
       const p = Math.min(SIDE - 1, Math.max(0, Math.floor(u))), q = Math.min(SIDE - 1, Math.max(0, Math.floor(v))), s = u - p, t = v - q;
       for (const [start, words] of CORNER_VALUES) for (let k = 0; k < words; k++) {
         const here = (x: number, y: number) => told![start - HEADER + words * (y * (SIDE + 1) + x) + k]!, to = at + start + words * n + k;

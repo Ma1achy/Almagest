@@ -1,5 +1,5 @@
 import { WORLD_GLOBE_START_PX } from '../../run/level/field-levels';
-import { datumBoundsM } from '../../../makers/land/planet-sites/land/ground/datum';
+import { figureBoundsM } from '../../../makers/cosmos/strange/radius';
 import { galaxySeed, placeOf, starPlace } from '../../../universe/address';
 import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
 import { catalogueAddress } from '../../../universe/catalogue/address';
@@ -96,7 +96,8 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       }
     },
     size({ sphere, distanceM, ring }) {
-      const radiusM = ring ? sphere.ring!.outer : sphere.land?.datum ? datumBoundsM(sphere.land.datum).high : sphere.radiusM;
+      const figure = sphere.land?.datum?.figure;
+      const radiusM = ring ? sphere.ring!.outer : figure ? figureBoundsM(figure).high : sphere.radiusM;
       const patchable = !ring && !!(sphere.land || sphere.planet?.giant);
       return { radiusM, distanceM, errorM: patchable ? radiusM / WORLD_GLOBE_START_PX : 0 };
     },

@@ -48,6 +48,8 @@ export function* floor(site: Site, o: Company, light: (x: number, y: number) => 
 }
 
 const own = (S: Species): string | null => (SHEDS as readonly string[]).includes(S.name) ? S.name : null;
+// source: cloud/living-places, the litter search around a bed.
+export const LITTER_TREE_REACH_M = 24;
 export function* litter<L extends { x: number; y: number }>(
   site: Site,
   stems: Stems<L>,
@@ -59,7 +61,8 @@ export function* litter<L extends { x: number; y: number }>(
   whose = own,
 ): Iterable<Sprout & { tree: string }> {
   if (thick <= 0) return;
-  const seed = site.seed, around = stems.in(x0 - 24, y0 - 24, x1 + 24, y1 + 24).filter(s => !s.bush);
+  const seed = site.seed, reachM = LITTER_TREE_REACH_M;
+  const around = stems.in(x0 - reachM, y0 - reachM, x1 + reachM, y1 + reachM).filter(s => !s.bush);
   for (let j = Math.floor(y0) - 1; j <= y1; j++) for (let i = Math.floor(x0) - 1; i <= x1; i++) {
     const x = i + u01(i, j, 11, seed), y = j + u01(i, j, 12, seed);
     if (x < x0 || x >= x1 || y < y0 || y >= y1 || stems.light(i, j) > 0.92 - 0.3 * u01(i, j, 5, seed) && thick < 2) continue;

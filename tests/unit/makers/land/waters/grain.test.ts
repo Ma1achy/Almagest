@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { GRAIN_CELLS, GRAIN_PATTERNS, GRAIN_TEXELS, shoreGrain } from '../../../../../src/makers/land/waters/shore/grain';
+import { GRAIN_CELLS, GRAIN_PATTERNS, GRAIN_TEXELS, shoreGrainTile } from '../../../../../src/makers/land/waters/shore/grain';
 
-const at = (x: number, y: number, z: number, pattern: number) => shoreGrain()[GRAIN_PATTERNS * (((z + GRAIN_TEXELS) % GRAIN_TEXELS * GRAIN_TEXELS + (y + GRAIN_TEXELS) % GRAIN_TEXELS) * GRAIN_TEXELS + (x + GRAIN_TEXELS) % GRAIN_TEXELS) + pattern]! / 127;
+const at = (x: number, y: number, z: number, pattern: number) => shoreGrainTile()[GRAIN_PATTERNS * (((z + GRAIN_TEXELS) % GRAIN_TEXELS * GRAIN_TEXELS + (y + GRAIN_TEXELS) % GRAIN_TEXELS) * GRAIN_TEXELS + (x + GRAIN_TEXELS) % GRAIN_TEXELS) + pattern]! / 127;
 
 it('joins at every border as smoothly as inside', () => {
   const steepest = (edge: number) => {
@@ -16,7 +16,7 @@ it('joins at every border as smoothly as inside', () => {
 });
 
 it('holds four patterns that swing about nought and know nothing of each other', () => {
-  const tile = shoreGrain(), texels = GRAIN_TEXELS ** 3;
+  const tile = shoreGrainTile(), texels = GRAIN_TEXELS ** 3;
   const mean = (of: (i: number) => number) => { let sum = 0; for (let i = 0; i < texels; i++) sum += of(GRAIN_PATTERNS * i); return sum / texels; };
   for (let a = 0; a < GRAIN_PATTERNS; a++) {
     const own = mean(i => tile[i + a]! ** 2);

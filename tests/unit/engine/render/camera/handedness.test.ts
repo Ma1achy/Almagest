@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { add, cross, dot, facing, qinv, scale, spin } from '../../../../../src/core/math/vec';
 import { childFrame, convert, convertVector, positionAt, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { cameraRotationMatrix, defaultCamera, projectPoint3DToScreen, stepFlyCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { cameraRotationMatrix, defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { stepFlyCamera } from '../../../../../src/engine/render/camera/flight/steering';
 import { lockCameraOn } from '../../../../../src/engine/render/camera/flight/lens/lock';
 import { cameraIn } from '../../../../../src/engine/render/camera/flight/view-axes';
 import { BARE_SPHERE_BODY, evaluateHeadDirection, makeHeadScratch, updateListenerAxes } from '../../../../../src/engine/sound/mix/head.hot';

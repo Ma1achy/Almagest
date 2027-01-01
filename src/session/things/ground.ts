@@ -191,7 +191,7 @@ export class FlatGround {
   private rests = false;
   private wanted = 0;
   private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean; ms: number; bare?: boolean }[] = [];
-  private held: ReadonlySet<string> = new Set();
+  private held = new Set<string>();
   private delivered: GroundDelivery[] = [];
   private readonly setbacks = new Setbacks();
   private readonly stuck: string[] = [];
@@ -249,7 +249,7 @@ export class FlatGround {
     if (view || soon) this.expecting = false;
     if (view) { this.offScreen = false; this.chosenFor = undefined; }
     const ready = this.terms.prepare(this.maker, this.land, this.radiusM, radiusPx, this.setbacks, pages => {
-      for (const { name, page } of pages ?? []) this.answers.push({ name, page, ms: 0, ahead: false });
+      for (const { name, page } of pages ?? []) this.answered({ name, page, ms: 0, ahead: false });
       this.wake(pages);
     }, view ? 'screen' : soon ? 'pressed' : 'chosen');
     if (!ready && view) this.landing.follow(this.table, { radiusM: this.radiusM, land: this.land }, view, nowS);
@@ -278,6 +278,8 @@ export class FlatGround {
     if (this.going.open) this.finish();
     const stood = this.stands(view, blended, nowS);
     if (stood) { this.count = this.beneath = 0; return stood; }
+    this.askedS = nowS;
+    this.comeIn(nowS);
     return this.shown = atOnce(this.steps(view, blended, nowS, room, most));
   }
 
@@ -297,6 +299,8 @@ export class FlatGround {
     this.choiceMs = 0;
     this.eyeNow = view.eye;
     if (!this.agreed) return this.select(view, true, nowS, room, most);
+    // source: OURS, in every picture, also in the first of a choice that goes on over several
+    this.comeIn(nowS);
     if (this.left) this.finish();
     if (!this.going.open) {
       const stood = this.stands(view, true, nowS);
@@ -308,7 +312,6 @@ export class FlatGround {
     } else {
       // source: OURS, a choice that goes on over several pictures uses none of their room, so the next one has it
       if (room.leftBytes < Infinity) this.spareBytes += Math.max(0, room.leftBytes);
-      this.comeIn(nowS);
     }
     const beganMs = profileMs(), made = this.going.go(ms);
     this.choiceMs = profileMs() - beganMs;
@@ -422,7 +425,8 @@ export class FlatGround {
       }
     }
     // source: OURS, ground too deep under water to be seen is not asked for its climate, so the land does not wait for it
-    this.grow(pages.filter(read => !drowned(read)), nowS);
+    // source: OURS, a choice that took several pictures began some time ago, and what comes in goes by the picture that is drawn
+    this.grow(pages.filter(read => !drowned(read)), this.askedS ?? nowS);
     const radiusKm = radiusM / 1000, widthKm = texelKm(radiusKm), shown: GroundPatch[] = [], lacking: GroundPatch[] = [];
     if (this.agreed) {
       const stood = pages.filter(({ slot }) => slot >= 0);
@@ -528,13 +532,12 @@ export class FlatGround {
       for (const other of more) beside.add(other);
       return room.take(PAGE_BYTES);
     };
-    const admitted = new Set<number>(), standsOn = (above: number) => agreed!.whole(above) || admitted.has(above);
     const later = soon && new Set(this.read(soon).pages.map(({ name }) => nameKey(name)));
     for (const { read, key, needPx } of come.sort((a, b) => b.needPx - a.needPx || a.read.name.level - b.read.name.level)) {
-      // source: OURS, a page that is on its way in changes all finer ones on it, so those come with it, and pass as one with it, or once it is whole
-      const reason: Why | undefined = needPx === Infinity ? undefined : later && !later.has(key) ? 'eyeMovesOn' : needPx < 1 && this.waitsSeen ? 'outOfView' : places.size && agreed && !standsOn(table.above(read.slot)) ? 'widerNotWhole' : roomFor(read.slot) ? undefined : 'noRoom';
+      // source: OURS, a page that is on its way in changes all finer ones on it, so those come once it is whole
+      const reason: Why | undefined = needPx === Infinity ? undefined : later && !later.has(key) ? 'eyeMovesOn' : needPx < 1 && this.waitsSeen ? 'outOfView' : places.size && agreed && !agreed.whole(table.above(read.slot)) ? 'widerNotWhole' : roomFor(read.slot) ? undefined : 'noRoom';
       if (reason) { why[reason]++; held.add(key); if (needPx >= 1) this.waitsSeen++; this.waitingPx = Math.max(this.waitingPx, needPx); table.want(read.slot, this.picture); }
-      else { admitted.add(read.slot); if (needPx === Infinity) room.owe(PAGE_BYTES); }
+      else if (needPx === Infinity) room.owe(PAGE_BYTES);
     }
     this.disturbed = beside.size;
     for (const key of waits.keys()) if (!held.has(key)) waits.delete(key);
@@ -712,14 +715,12 @@ export class FlatGround {
   private clothed = false;
   private unseenForms = true;
   private grow(pages: readonly Read[], nowS: number) {
-    if (!this.whole) return;
-    if (this.clothed) { this.comeIn(nowS); return; }
+    if (!this.whole || this.clothed) return;
     const stand = pages.filter(({ slot }) => slot >= 0), bare = stand.filter(({ slot }) => this.fields[slot]?.stage === 'form').length;
     if (bare > LAST_BARE * stand.length) { this.bareShare = 1; return; }
     this.clothed = true;
     if (!this.bareShare) return;
     this.growsFromS = nowS;
-    this.comeIn(nowS);
   }
 
   private comeIn(nowS: number) {
@@ -801,7 +802,7 @@ export class FlatGround {
     const isFirst = () => { const first = this.feetAsked?.ask === ask; if (first) this.feetAsked = undefined; return first; };
     heard(maker.feet(ask, reason, () => radiusPx).then(pages => {
       if (!isFirst()) return;
-      for (const [n, page] of pages.entries()) this.answers.push({ name: names[n]!, page, ms: 0, ahead: false });
+      for (const [n, page] of pages.entries()) this.answered({ name: names[n]!, page, ms: 0, ahead: false });
       this.wake(pages.map((page, n) => ({ land, radiusM, name: names[n]!, page })));
     }, why => { if (isFirst() && why !== workCancelled) this.setback('feet', String(why)); }), 'The first ground down to the feet');
     return true;
@@ -922,18 +923,23 @@ export class FlatGround {
     }
   }
 
+  // source: OURS, a page that has come and waits for the next choice to take it is asked for no second time
+  private answered(answer: FlatGround['answers'][number]) {
+    this.answers.push(answer);
+    this.held.add(nameKey(answer.name));
+  }
   private ask(name: PageName, errorPx: number, ahead: boolean, chosen = false, relief = false) {
-    const { pending, land, radiusM, answers, picture } = this;
+    const { pending, land, radiusM, picture } = this;
     const key = nameKey(name);
     if (this.expecting && !ahead) ahead = chosen = true;
     if (this.setbacks.waits(key) || this.held.has(key)) return;
     const had = pending.get(key);
     if (had && (!had.ahead || ahead && had.chosen === chosen)) {
       if (ahead && !had.ahead) return;
-      Object.assign(had, { picture, errorPx, ahead });
+      Object.assign(had, { picture, errorPx, ahead, expected: this.ending });
       return;
     }
-    const asked: Asked = { picture, errorPx, ahead, chosen };
+    const asked: Asked = { picture, errorPx, ahead, chosen, expected: this.ending };
     pending.set(key, asked);
     const request = pageRequest(land, radiusM, name, this.depthBar);
     asked.drop = this.maker.ask({ ...request, ...this.terms.preview && { preview: this.terms.preview }, ...this.terms.solving === 'coarse' && { coarse: true }, ...relief && { relief: true } }, (page, ms) => {
@@ -941,7 +947,7 @@ export class FlatGround {
       pending.delete(key);
       this.setbacks.over(key);
       if (!relief) this.pageMs += (ms - this.pageMs) / PAGES_TOLD;
-      answers.push({ name, page, ms, ahead: asked.ahead, bare: relief && !('relief' in page && page.relief) });
+      this.answered({ name, page, ms, ahead: asked.ahead, bare: relief && !('relief' in page && page.relief) });
       this.delivered.push({ land, radiusM, name, page });
       if (!chosen && name.level > 0 && 'heightM' in page && this.delivered.length < TOGETHER && (asked.ahead ? pending.size > 0 : [...pending.values()].some(p => !p.ahead))) return;
       this.wake(this.delivered);
@@ -977,10 +983,16 @@ export class FlatGround {
     return { pages, fine: texelPx === TEXEL_PX };
   }
 
+  private ending = false;
+  private endedAt = -1;
   end(views: readonly ViewAhead[] = [], round = false) {
     const { table, picture, pending } = this;
     if (this.front) return;
     if (!this.whole && this.terms.preparing) return;
+    // source: OURS, a choice that stands still hears of another place to come, and what only the place before it wanted goes
+    if (this.endedAt === picture) for (const asked of pending.values()) if (asked.ahead && asked.expected) asked.picture = picture - 1;
+    this.endedAt = picture;
+    this.ending = true;
     let room = KEPT - this.wanted, asks = 0;
     if (pending.size <= MOST_ASKED / 4 || ![...pending.values()].some(p => !p.ahead)) {
       for (const [turn, view] of [...views, ...views.flatMap(view => view.coarse && this.lastView ? [farther(this.lastView, view)] : [])].entries()) {
@@ -1007,6 +1019,7 @@ export class FlatGround {
       }
     }
     this.renewUnseen();
+    this.ending = false;
     for (const [key, asked] of pending) if (asked.picture < picture) {
       pending.delete(key);
       asked.drop?.();
@@ -1054,7 +1067,7 @@ const nameKey = ({ face, level, i, j }: PageName) => [face, level, i, j].join('/
 const noWaits = () => ({ widerNotWhole: 0, noRoom: 0, outOfView: 0, eyeMovesOn: 0 });
 type Why = keyof ReturnType<typeof noWaits>;
 type FeetReason = 'pressed' | 'screen' | 'chosen';
-interface Asked { chosen: boolean; picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }
+interface Asked { chosen: boolean; picture: number; errorPx: number; ahead: boolean; expected: boolean; drop?: (() => void) | void }
 
 interface Shown { readonly samples: readonly (GroundSamples & { pointsM: Vec3[] } | undefined)[]; readonly points: readonly Vec3[][]; readonly shownIn: ArrayLike<number>; readonly picture: number }
 type SlotOrPending = number;

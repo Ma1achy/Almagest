@@ -1,7 +1,7 @@
 import { cameraPlace, cameraRotationMatrix, type CameraState } from '../engine/render/camera/flight/state';
 import { type FlightFrames } from '../core/physics/frames/flight';
 import { convert } from '../core/physics/frames/coordinates';
-import { addressOfVisit } from '../session/inquiry/visit-address';
+import { addressOfVisit } from '../session/inquiry/visit-key';
 import type { BareSession } from '../session/index';
 import { pointerReading } from './views/point-reading';
 import { buildName, buildVersion } from '../core/runtime/build';

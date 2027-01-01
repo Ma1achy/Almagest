@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { Spec } from '../../../../../src/universe/systems/record';
 import { systemAt, momentAtAgeMyr, bareHistoryEpochs } from '../../../../../src/universe/births/face';
-import { birthRecordFromHostDisc, fieldDiscFromHostDisc, beltsAbout } from '../../../../../src/kinds/cosmos/birth-disc/from-birth';
+import { birthRecordFromHostDisc, beltsAbout } from '../../../../../src/kinds/cosmos/birth-disc/from-birth';
 import { recordOf } from '../../../../../src/makers/cosmos/discs/planet-forming-disc';
-import { fieldRowNumbers } from '../../../../../src/kinds/cosmos/birth-disc/core';
 import { formationHappenings } from '../../../../../src/makers/shared/happenings/births';
 
 describe('young discs, <5 Myr rule, published disc fractions, grains, boiled proplyds, and young-disc bridge', () => {
@@ -101,15 +100,6 @@ describe('young discs, <5 Myr rule, published disc fractions, grains, boiled pro
       expect(recordOf(birthRec)).toHaveLength(61);
       expect(recordOf(birthRec).every(Number.isFinite)).toBe(true);
       expect(birthRec.flow).toBeUndefined();
-      const fieldRec = fieldDiscFromHostDisc(d);
-      expect(fieldRowNumbers(fieldRec).length).toBe(41 + 4 * fieldRec.gaps.length);
-      for (const [index, gap] of d.gaps.slice(0, fieldRec.gaps.length).entries()) {
-        const [radius, , small, large] = fieldRec.gaps[index]!;
-        expect(radius).toBe(gap.radiusAu);
-        expect(small).toBeCloseTo(1 - gap.depthShare, 12);
-        expect(large).toBeCloseTo(1 - (gap.depthShare + gap.pebbleExtraDepthShare), 12);
-      }
-
       expect(birthRec.front).toBeDefined();
       expect(d.boiled!.awayFromHotStar[0] * 0.6 + d.boiled!.awayFromHotStar[1] * 0.8).toBeCloseTo(-1, 6);
 

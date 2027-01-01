@@ -113,7 +113,8 @@ export const WANTS: Record<string, {
 Object.assign(WANTS, HERB_WANTS);
 export function adopt(name: string, make: Make, want: (typeof WANTS)[string]): void { PLANTS[name] = make; WANTS[name] = want; }
 export const wants = (name: string): (typeof WANTS)[string] => WANTS[name]!;
-export function shade(stems: Stem[], x0: number, y0: number, n: number): (x: number, y: number) => number { const g = new Float32Array(n * n).fill(1); for (const s of stems) { const R = s.R * 1.02, t = s.bush ? 0.5 : 0.30; for (let j = Math.floor(s.y - R - y0); j <= s.y + R - y0; j++) for (let i = Math.floor(s.x - R - x0); i <= s.x + R - x0; i++) { if (i < 0 || j < 0 || i >= n || j >= n) continue; const d = det.hypot(i + 0.5 + x0 - s.x, j + 0.5 + y0 - s.y) / R; if (d < 1) g[j * n + i]! *= mix(1, t, smooth(1, 0.6, d) * sat(s.S.lai / 4)); } } return (x, y) => { const i = Math.floor(x - x0), j = Math.floor(y - y0); return i < 0 || j < 0 || i >= n || j >= n ? 1 : g[j * n + i]!; }; }
+export const shadeRadiusM = (radiusM: Metres): Metres => radiusM * 1.02;
+export function shade(stems: Stem[], x0: number, y0: number, n: number): (x: number, y: number) => number { const g = new Float32Array(n * n).fill(1); for (const s of stems) { const R = shadeRadiusM(s.R), t = s.bush ? 0.5 : 0.30; for (let j = Math.floor(s.y - R - y0); j <= s.y + R - y0; j++) for (let i = Math.floor(s.x - R - x0); i <= s.x + R - x0; i++) { if (i < 0 || j < 0 || i >= n || j >= n) continue; const d = det.hypot(i + 0.5 + x0 - s.x, j + 0.5 + y0 - s.y) / R; if (d < 1) g[j * n + i]! *= mix(1, t, smooth(1, 0.6, d) * sat(s.S.lai / 4)); } } return (x, y) => { const i = Math.floor(x - x0), j = Math.floor(y - y0); return i < 0 || j < 0 || i >= n || j >= n ? 1 : g[j * n + i]!; }; }
 export interface Floor {
   eye: Vector3;
   reach?: Metres;

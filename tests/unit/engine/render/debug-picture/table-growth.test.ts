@@ -49,3 +49,26 @@ it('holds even a one-word edit until the previous rows are whole in their new ta
   expect(table.buffer!.size).toBeLessThan(4 << 20);
   table.destroy();
 });
+
+it('keeps staged words through another edit and until their rows are shown', () => {
+  const { device } = strictGpuDevice(), rows = new FlatRows(1), table = new RowTable(device, 'Rows that wait');
+  const ahead = new RowsAhead<{ edits: FlatEdits[] }>(() => device, () => device.limits.maxStorageBufferBindingSize,
+    () => [0], [], undefined, true);
+  const stage = (edit: FlatEdits) => {
+    expect(ahead.hold({ edits: [edit] })).toBe(true);
+    const next = ahead.next();
+    expect(next?.ahead?.[0]).toBeDefined();
+    rows.apply(edit, next?.ahead?.[0]);
+  };
+  stage({ count: 3, spans: Uint32Array.of(0, 5), data: Uint32Array.of(1, 2, 3, 4, 5) });
+  stage({ count: 3, spans: Uint32Array.of(1, 2), data: Uint32Array.of(6) });
+  device.queue.writeBuffer = vi.fn();
+  table.send(rows, 4 * 5);
+  expect(device.queue.writeBuffer).not.toHaveBeenCalled();
+  expect(rows.ahead?.runs.map(({ from, to }) => [from, to])).toEqual([[3, 5]]);
+  rows.apply({ count: 5, spans: new Uint32Array(), data: new Uint32Array() });
+  table.send(rows);
+  expect(device.queue.writeBuffer).not.toHaveBeenCalled();
+  expect(rows.ahead).toBeUndefined();
+  table.destroy();
+});

@@ -10,7 +10,7 @@ import { ARCSEC_PER_RADIAN } from './capture/input';
 import { resolveInstrumentRecord } from './capture/presets';
 import type { InstrumentRecord } from './capture/records';
 import { lampsInScene, type LampInScene } from './lamps';
-import { coneProjection, lightAsked, lightBands } from './page-light';
+import { coneProjection, filmProjection, lightAsked, lightBands } from './page-light';
 import type { MeterReading } from './meter/histogram';
 import { CameraPictureChain, type GpuRadianceTarget as Lit } from './picture-chain.gpu';
 
@@ -105,7 +105,7 @@ export class PageChain implements GpuCameraChain<unknown, unknown, unknown> {
   private lit({ width, height, buffer, bytes, channels, focalPx, matter, viewKey, swept, solid }: GpuRadianceTarget): Lit {
     const { viewerS, sightOf, awaited } = this.now(), key = [viewKey, width, height, focalPx].join(), pixelRad: Radians = 1 / focalPx, pixelScaleArcsec = pixelRad * ARCSEC_PER_RADIAN;
     if (this.seen?.key !== key) this.seen = { key, lamps: matter ? lampsInScene(matter, sightOf, { width, height, focalPx }) : [] };
-    const bands = lightBands(channels), projection = coneProjection(channels, this.record), { glanced } = this.chain;
+    const bands = lightBands(channels), projection = coneProjection(channels, this.record) ?? filmProjection(channels, this.record), { glanced } = this.chain;
     const usualLux = (this.chain.usualCdM2 ?? 0) * VIEW_SR, sr = pixelRad * pixelRad;
     const lamps = this.seen.lamps.map(lamp => ({ ...lamp, ...this.chain.brightSource(lamp, pixelScaleArcsec, projection) }));
     const sources = lamps.flatMap(({ id, inView, fluxRgb, radiusPx = 0, xPx, yPx, depthM }) => {

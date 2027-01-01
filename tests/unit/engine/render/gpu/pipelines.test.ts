@@ -45,7 +45,12 @@ it('passes a render refusal through a group and frees its slot', async () => {
 });
 
 it('lets those behind go on when two long ones stand first, and never gives one place away twice', async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    const expiry = new AbortController();
+    setTimeout(() => { expiry.abort(); }, ms);
+    return expiry.signal;
+  });
   try {
     const { device, open } = slow(), ask = (i: number) => computePipeline(device, `p${i}`, { layout: 'auto', compute: { module: {} as never, entryPoint: `e${i}` } });
     const all = Array.from({ length: 7 }, (_, i) => ask(i));
@@ -61,6 +66,7 @@ it('lets those behind go on when two long ones stand first, and never gives one 
     expect(open).toHaveLength(5);
     for (let i = 3; i < 7; i++) { open[i]!.done(); await vi.advanceTimersByTimeAsync(0); }
     expect(await Promise.all(all)).toHaveLength(7);
-    expect(vi.getTimerCount()).toBe(0);
-  } finally { vi.useRealTimers(); }
+    await vi.advanceTimersByTimeAsync(500);
+    expect(open, 'a place that was given back is not given up once more').toHaveLength(7);
+  } finally { timeout.mockRestore(); vi.useRealTimers(); }
 });

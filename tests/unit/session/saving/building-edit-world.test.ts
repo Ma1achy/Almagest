@@ -19,11 +19,12 @@ import { addressKey } from '../../../../src/names/change/address';
 import { changesFace } from '../../../../src/names/change/face';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { openThings } from '../../../../src/session/things/face';
-import type { Face, Take } from '../../../../src/universe/address/faces';
+import type { Face } from '../../../../src/universe/address/faces';
 import { HOME } from '../../../../src/universe/address/home';
 import { placeKey, WHOLE_UNIVERSE } from '../../../../src/universe/address/place-key';
 import { NONE } from '../../../../src/universe/common';
 import { around, RADIUS_M, walker } from '../../engine/sound/scape';
+import { standIns } from '../../names/stand-in';
 
 const MOMENT = 10n;
 const STAR_IN = [8, 12, 3, 0, 17] as const;
@@ -105,28 +106,25 @@ async function worldRig(store: UniverseChanges, radiusM = 100) {
   };
   const groundFace: Face<Ground> = { of: async () => succeeded(ground) };
   const changes = changesFace(store);
-  const faces = new Map<string, Face<unknown>>([
-    ['ground', groundFace],
-    ['changes', changes],
-    ['waters', { of: async () => scape.waters }],
-    ['weather', { of: async () => scape.weather }],
-    ['life', { of: async () => scape.life }],
-    ['peoples', { of: async () => scape.peoples }],
-    ['vehicles', { of: async () => scape.vehicles }],
-    ['substances', { of: async () => scape.substances }],
-    ['planet', { of: async () => succeeded({ airShares: { o2: 0.21 } }) }],
-    ['happenings', { of: async () => failed({ kind: 'nothing-there', address: BODY_ADDR, what: 'happenings' }) }],
-  ]);
-  const take = (async (name: string) => {
-    const face = faces.get(name);
-    return face ? succeeded(face) : failed({ kind: 'not-in-yet', face: name });
-  }) as Take;
-  const things = await openThings(take, [kind]);
-  faces.set('things', things);
-  const contact = await openContact(take);
-  faces.set('contact', contact);
-  const sound = openSound(take, UNIVERSE);
-  faces.set('sound', sound);
+  const opened: { things?: Awaited<ReturnType<typeof openThings>>; contact?: Awaited<ReturnType<typeof openContact>>; sound?: ReturnType<typeof openSound> } = {};
+  const take = standIns({
+    ground: groundFace,
+    changes,
+    waters: { of: async () => scape.waters },
+    weather: { of: async () => scape.weather },
+    life: { of: async () => scape.life },
+    peoples: { of: async () => scape.peoples },
+    vehicles: { of: async () => scape.vehicles },
+    substances: { of: async () => scape.substances },
+    planet: { of: async () => succeeded({ airShares: { o2: 0.21 } }) },
+    happenings: { of: async () => failed({ kind: 'nothing-there', address: BODY_ADDR, what: 'happenings' }) },
+    get things() { return opened.things; },
+    get contact() { return opened.contact; },
+    get sound() { return opened.sound; },
+  });
+  const things = opened.things = await openThings(take, [kind]);
+  const contact = opened.contact = await openContact(take);
+  const sound = opened.sound = openSound(take, UNIVERSE);
   return { take, things, contact, sound };
 }
 

@@ -5,7 +5,7 @@ import { EARTH_KG, EARTH_M } from '../../../../universe/systems/record';
 import { HOLDS, type Family, type Verdict } from '../family';
 import type { Cause, Handles, NumberHandle, Original, Span, Where } from '../form';
 import { worldSketch } from '../sketch/world';
-import rawWorlds from './atlas-worlds.json';
+import rawWorlds from '../../atlas-worlds.json';
 import { byDegrees, byFactor, KELVIN } from './near';
 
 export interface AtlasStar {

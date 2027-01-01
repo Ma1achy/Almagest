@@ -39,7 +39,7 @@ function topmostStar(session: BareSession): [number, number] {
   return top;
 }
 
-it('goes from the web of galaxies to the ground by hand, with the web and the stars round the eye on the way', async () => {
+it('uses hand controls on a small catalogue and walks after receiving the fixture ground', async () => {
   const page = await visit(), { session, settle, picture } = page;
   selectView(session, 'bare');
   const { BareSteer } = await import('../../../../src/app/flight/steer');

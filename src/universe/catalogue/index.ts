@@ -21,7 +21,7 @@ import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
 import { mostLight } from '../address/bounds';
 import { COARSEST, sample, spacing, TIDE } from '../address/field';
 import { squeeze, type PullTile } from '../web/squeeze';
-import { DEEPEST, hostBytes, lawHosts, LAW_LEVELS, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
+import { DEEPEST, hostBytes, lawHosts, LAW_LEVELS, LEAST, peakHosts, pathFor, shortOf, SUBS, type HostTile } from './hosts';
 import { ENTRY_BYTES, KNOTS, TILE, type Address, type RecordFault, type PickFault, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type Haloes, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from '../interface';
 import { atLimit as fadeOf } from '../units';
 import { axisOf, beyond, lightAt, packEntry, placeEntry, recordOf, turnOf } from '../time/light';
@@ -710,6 +710,7 @@ export class Sky implements Catalogue {
   }
   save(): ArrayBuffer {
     const head: unknown[] = [], parts: Uint8Array[] = [];
+    for (const [k, t] of this.tiles) { const short = shortOf(t); if (short) noteFault('A tile of galaxies is not whole and cannot be saved', `${k}, ${t.count} galaxies: ${short}`); }
     for (const t of this.tiles.values()) { head.push([t.level, t.cell, t.count, t.top, t.below ? 1 : 0]); for (const a of [t.at, t.box, t.below, t.name, t.pull, t.pull2, t.logM, t.speed, t.born, t.lattice, t.slot]) if (a) parts.push(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)); }
     const h = new TextEncoder().encode(JSON.stringify([2, this.seed, head, this.key])), size = parts.reduce((s, p) => s + p.length, 4 + h.length), out = new Uint8Array(size);
     new DataView(out.buffer).setUint32(0, h.length, true); out.set(h, 4);

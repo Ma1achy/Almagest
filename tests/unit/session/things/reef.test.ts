@@ -16,7 +16,7 @@ const pointsM = Array.from({ length: (GROUND_SIDE + 1) ** 2 }, (_, n) => directi
 async function visit(waters: unknown, drawn = false) {
   let settled = () => {};
   const world = reefWorld({ take: async () => succeeded({ of: async () => waters }), wake: () => settled(), seed: 1, how: {} } as never);
-  const request = { time: steps(0), pictureBands: {} } as never;
+  const request = { time: steps(0), debug: {}, pictureBands: {} } as never;
   const parent = { frame: { id: 'body', unitPc: 1 / 3.0856775814913673e16 }, pictureKey: '1/0/0/0/0>0/0/0/0/0>A1', picturePage: () => ({ tile, radiusM, pointsM }) };
   const eye = { time: steps(0), at: { cell: [0, 0, 0], offset: [0, 0, 0], frame: parent.frame } } as never;
   const sites = () => { world.begin!(request); return [...world.levels({ request } as never).reef!.here!(parent as never, eye)!]; };

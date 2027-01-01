@@ -41,32 +41,61 @@ const normal = (s: number, k: number) => Math.sqrt(-2 * det.log(rnd(s, k))) * de
 export const PN_FLOATS = 8;
 export interface PnPopulation { count: number; data: Float32Array; ids: Uint32Array; bulge: Uint8Array }
 
+const population = (ctx: GalaxyStructureContext) => {
+  const { stellarMass, bulgeFraction } = stellarBudget(ctx.params);
+  return { bulgeFraction, count: Math.min(PN_SLOTS, Math.round(stellarMass * PN_PER_MSUN)),
+    seed: mix((ctx.params.seed >>> 0) ^ 0x504e), timeMyr: ctx.params.stellarTimeMyr ?? 0 };
+};
+
+function positionOf(ctx: GalaxyStructureContext, bulgeFraction: number, { id, kind }: ReturnType<typeof shellAt>) {
+  const kpc = ctx.gas?.kpcPerUnit ?? ctx.units.kpcPerUnit;
+  const s = mix(id ^ 0x51), u = (k: number) => rnd(s, k);
+  const bulge = u(0) < bulgeFraction;
+  let x: number, y: number, z: number;
+  if (bulge) {
+    // source: ESTIMATE, 0.7 flattened Hernquist bulge
+    const q = Math.sqrt(u(1) * 0.694), r = 0.2 * SCENE_RD * q / (1 - q), c = 2 * u(2) - 1, f = ctx.hand * 2 * Math.PI * u(3), h = r * Math.sqrt(1 - c * c);
+    x = h * det.cos(f); y = h * det.sin(f); z = 0.7 * r * c;
+  } else {
+    let r = 0;
+    for (let k = 0; k < 8; k++) { r = -det.log(u(10 + 2 * k) * u(11 + 2 * k)); if (r < 5.5) break; r = 1.7; }
+    r *= SCENE_RD; const f = ctx.hand * 2 * Math.PI * u(3); x = r * det.cos(f); y = r * det.sin(f);
+    z = evalDiscWarpZ(ctx, r, f) + (u(4) < 0.5 ? -1 : 1) * -det.log(u(5)) * PN_HEIGHT[kind] / kpc;
+  }
+  return { x, y, z, bulge, s };
+}
+
+function shellLight(ctx: GalaxyStructureContext, bulgeFraction: number, shell: ReturnType<typeof shellAt>) {
+  const { kind, radiusPc } = shell, { x, y, z, bulge, s } = positionOf(ctx, bulgeFraction, shell);
+  const off = normal(s, 30) * HA_SCATTER, ha = haLum(radiusPc, off), old = radiusPc / PN_MAX_PC;
+  const n2 = ha * Math.min(2.5, (kind === 'bipolar' ? 1.1 : 0.45) * det.pow10(0.3 * normal(s, 32)));
+  // source: ESTIMATE, central star red light
+  const data = [x, y, z, radiusPc, 0, ha, n2, 8 * det.pow10(-1.3 * old + 0.3 * normal(s, 34))];
+  // source: ESTIMATE, 0.3 dex excitation scatter
+  return { data, bulge, rank: -det.log10(ha) - 0.3 * normal(s, 36) };
+}
+
+export function* planetaryLocation(ctx: GalaxyStructureContext, wanted: number): Generator<void, { at: [number, number, number]; radiusPc: number } | undefined> {
+  const { count, seed, timeMyr, bulgeFraction } = population(ctx);
+  for (let slot = 0; slot < count; slot++) {
+    // source: census.ts, leave a hand available for intervening work
+    if (!(slot % 4096)) yield;
+    const shell = shellAt(seed + slot, timeMyr);
+    if (shell.id !== wanted) continue;
+    const { x, y, z } = positionOf(ctx, bulgeFraction, shell);
+    return { at: [Math.fround(x), Math.fround(y), Math.fround(z)], radiusPc: Math.fround(shell.radiusPc) };
+  }
+}
+
 export function planetaryNebulae(ctx: GalaxyStructureContext): PnPopulation {
-  const { stellarMass, bulgeFraction } = stellarBudget(ctx.params), kpc = ctx.gas?.kpcPerUnit ?? ctx.units.kpcPerUnit;
-  const count = Math.min(PN_SLOTS, Math.round(stellarMass * PN_PER_MSUN)), seed = mix((ctx.params.seed >>> 0) ^ 0x504e);
+  const { count, seed, timeMyr, bulgeFraction } = population(ctx);
   const data = new Float32Array(count * PN_FLOATS), ids = new Uint32Array(count), bulge = new Uint8Array(count), rank = new Float64Array(count);
   for (let i = 0; i < count; i++) {
-    const { id, radiusPc, kind } = shellAt(seed + i, ctx.params.stellarTimeMyr ?? 0);
-    ids[i] = id;
-    const s = mix(id ^ 0x51), u = (k: number) => rnd(s, k), o = i * PN_FLOATS;
-    let x: number, y: number, z: number;
-    if (u(0) < bulgeFraction) {
-      bulge[i] = 1;
-      // source: ESTIMATE, 0.7 flattened Hernquist bulge
-      const q = Math.sqrt(u(1) * 0.694), r = 0.2 * SCENE_RD * q / (1 - q), c = 2 * u(2) - 1, f = ctx.hand * 2 * Math.PI * u(3), h = r * Math.sqrt(1 - c * c);
-      x = h * det.cos(f); y = h * det.sin(f); z = 0.7 * r * c;
-    } else {
-      let r = 0;
-      for (let k = 0; k < 8; k++) { r = -det.log(u(10 + 2 * k) * u(11 + 2 * k)); if (r < 5.5) break; r = 1.7; }
-      r *= SCENE_RD; const f = ctx.hand * 2 * Math.PI * u(3); x = r * det.cos(f); y = r * det.sin(f);
-      z = evalDiscWarpZ(ctx, r, f) + (u(4) < 0.5 ? -1 : 1) * -det.log(u(5)) * PN_HEIGHT[kind] / kpc;
-    }
-    const off = normal(s, 30) * HA_SCATTER, ha = haLum(radiusPc, off), old = radiusPc / PN_MAX_PC;
-    const n2 = ha * Math.min(2.5, (kind === 'bipolar' ? 1.1 : 0.45) * det.pow10((0.3 * normal(s, 32))));
-    // source: ESTIMATE, central star red light
-    data.set([x, y, z, radiusPc, 0, ha, n2, 8 * det.pow10((-1.3 * old + 0.3 * normal(s, 34)))], o);
-    // source: ESTIMATE, 0.3 dex excitation scatter
-    rank[i] = -det.log10(ha) - 0.3 * normal(s, 36);
+    const shell = shellAt(seed + i, timeMyr), seen = shellLight(ctx, bulgeFraction, shell);
+    ids[i] = shell.id;
+    data.set(seen.data, i * PN_FLOATS);
+    bulge[i] = Number(seen.bulge);
+    rank[i] = seen.rank;
   }
   const order = Uint32Array.from({ length: count }, (_, i) => i).sort((a, b) => rank[a]! - rank[b]!);
   order.forEach((i, k) => { data[i * PN_FLOATS + 4] = o3Lum(PN_CUTOFF + pnlfMag((k + 0.5) / count)); });

@@ -41,7 +41,14 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
   if ((traced & FLAG_TRACED) != 0u) {
     let marched = sparse_rad[idx].points;
     if (resolve_cfg.tailAt != 0u && (marched & POINTS_KNOWN) == 0u) {
-      let steps = marched >> 4u;
+      let steps = (marched & 0xffffu) >> 4u;
+      let energy = marched >> 16u;
+      if (energy != 0u) {
+        let exponent = energy >> 6u;
+        let units = (energy & 63u) + 64u * u32(exponent != 0u);
+        atomicAdd(&left_out[resolve_cfg.tailAt + 7u], 1u);
+        atomicAdd(&left_out[resolve_cfg.tailAt + 8u + exponent], units);
+      }
       let solid = 2u * u32((layer & LAYER_OPAQUE) != 0u);
       atomicAdd(&left_out[resolve_cfg.tailAt + 2u + solid], 1u);
       atomicAdd(&left_out[resolve_cfg.tailAt + 3u + solid], steps);
@@ -252,6 +259,22 @@ fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
   return whole;
 }
 
+// source: OURS, the spline of a lattice laid over the rays of the next finer one, a quarter of it to each, so that one of them that is missing moves the mean little
+fn res_wider(px: i32, py: i32, w: i32, h: i32, step: i32, share: f32) {
+  let apart = step / 2;
+  let first = i32(LEAST_FIXED);
+  let last = vec2i((w - 1) / apart, (h - 1) / apart);
+  let at = vec2f(f32(px - first), f32(py - first)) / f32(apart);
+  let near = vec2i(floor(at)) - vec2i(2);
+  for (var i = 0; i < 36; i++) {
+    let k = near + vec2i(i % 6, i / 6);
+    if (any(k < vec2i(0)) || any(k > last)) { continue; }
+    let nx = min(k.x * apart + first, w - 1);
+    let ny = min(k.y * apart + first, h - 1);
+    res_take(u32(ny * w + nx), 0.25 * share * res_spline(0.5 * (at.x - f32(k.x))) * res_spline(0.5 * (at.y - f32(k.y))), false);
+  }
+}
+
 struct Around { traced: u32, known: u32 }
 fn res_around(px: i32, py: i32, w: i32, h: i32) -> Around {
   var around = Around(1u, 1u);
@@ -291,15 +314,22 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
 
   var blockPx = 2;
   var whole = false;
+  var came = false;
   var near: Gathered;
   loop {
     res_forget();
     whole = res_lattice(px, py, w, h, blockPx);
+    came = whole;
     whole = whole && found.w >= LEAST_KIN;
     if (blockPx == 2) { near = found; }
     if (whole || blockPx >= 16) { break; }
     blockPx = 2 * blockPx;
   }
+  // source: Gortler et al. (1996), The Lumigraph, pull and push: where rays of the widest lattice are missing, what they would weigh is filled from the next wider one, so that no border shows between rays that have come and those that have not
+  for (var step = 32; !came && step <= 256 && found.w < 1.0; step *= 2) {
+    res_wider(px, py, w, h, step, 1.0 - found.w);
+  }
+  whole = whole || (!came && found.w >= LEAST_KIN);
   if (!whole) {
     res_forget();
     let radius = i32(LEAST_FIXED);
@@ -312,8 +342,8 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
       let dy = ny - py;
       res_take(u32(ny * w + nx), exp(-f32(dx * dx + dy * dy) / 12.0), true);
     }
-    if (found.count == 0u) { whole = res_lattice(px, py, w, h, 8); }
-    for (var step = 16; found.count == 0u && step <= 256; step *= 2) { whole = res_lattice(px, py, w, h, step); }
+    if (found.w <= 0.0) { whole = res_lattice(px, py, w, h, 8); }
+    for (var step = 16; found.w <= 0.0 && step <= 256; step *= 2) { whole = res_lattice(px, py, w, h, step); }
   }
   if (found.w <= 0.0 || found.radW <= 0.0) { return selfPix; }
 

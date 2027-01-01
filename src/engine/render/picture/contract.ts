@@ -166,6 +166,7 @@ export interface VolumeShaderPart {
   readonly modules: readonly string[];
   readonly spanFn: string;
   readonly goFn: string;
+  readonly peakFn?: string;
   readonly beginFn: string;
   readonly readingFn: string;
   readonly measure?: VolumeMeasure;

@@ -2,7 +2,8 @@ import { ThingHits } from '../things/hits/pass.gpu';
 import type { LightScene } from '../picture/contract';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import { LitCorners } from './lit-corners.gpu';
-import { LACE_KEY, seaWords, waterPart, waterVolumes, wavesKey } from './part';
+import type { LitBody } from '../picture/lit-bodies';
+import { LACE_KEY, seaWords, waterFrames, waterOf, waterPart, waterVolumes, wavesKey } from './part';
 import { SURF_KEY } from './shores';
 import { WaterFinder, type StandingWaters } from './surface/find.gpu';
 import tileRows from './surface/tiles/rows.wgsl?raw';
@@ -102,6 +103,7 @@ class WaterHost implements Host<FlatFrame> {
   private hitsSay = 'nothing has been laid';
   private unready = 'no scene has been prepared';
   private readonly told = { corners: { of: '', revision: 0 }, modes: { of: '', revision: 0 }, given: 0 };
+  private bodies: { readonly of: string; readonly frames: ReadonlySet<number> } = { of: '', frames: new Set() };
   private given?: StandingWaters;
   private standing: StandingWaters = { waters: [], laced: false };
   constructor(private readonly device: GPUDevice, private readonly ready: Ready,
@@ -112,6 +114,12 @@ class WaterHost implements Host<FlatFrame> {
   }
 
   volumeShaderParts() { return [waterPart]; }
+
+  wouldLight({ scene }: FlatFrame): readonly LitBody[] {
+    const of = scene.water.version + '/' + scene.water.count;
+    if (this.bodies.of !== of) this.bodies = { of, frames: waterFrames(scene) };
+    return [...this.bodies.frames].flatMap(frame => scene.spaces[frame] ? [{ hookId: waterPart.hookId, address: waterOf(scene.spaces[frame].frame.id) }] : []);
+  }
 
   giveLight({ scene, points }: FlatFrame, picture: LightScene) {
     this.lit.give(scene.water, scene.spaces);

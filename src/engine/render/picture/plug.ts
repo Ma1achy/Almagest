@@ -16,11 +16,11 @@ export default {
   verbs: [{
     name: 'light-picture',
     calculates: true,
-    words: 'status|waits|holds [watch|watched]',
+    words: 'status|waits|holds [watch|watched|arrive|arrived]',
     inputs: 'action count?',
     actions: { status: [0, 0], waits: [0, 0], holds: [0, 1] },
     example: 'light-picture status',
-    help: 'Report live light picture timing, adaptive ray stride, reprojection and GPU matter upload bytes; waits fails when the chip stood idle most of the time while pixels lacked their first ray; holds names what the picture shown now is made of, and after holds watch counts every frame that lacks some of it.',
+    help: 'Report live light picture timing, adaptive ray stride, reprojection and GPU matter upload bytes; waits fails when the chip stood idle most of the time while pixels lacked their first ray; holds names what the picture shown now is made of, and after holds watch counts every frame that lacks some of it; holds arrive begins before a jump, and holds arrived tells of each thing the frame, the time and the chip time at which it was first held and first shown.',
     answer: async ask => (await import('./verb')).lightPictureStatus(ask),
   }],
 } satisfies Plug;

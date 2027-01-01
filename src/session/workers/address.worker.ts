@@ -20,7 +20,8 @@ import { answering, heard, noteFault } from '../../core/workers/spawn';
 import { sayFault } from '../../universe/address/faces';
 import type { BareMessage, BareRequest, HeldQuestion } from '../../engine/render/frame/choice';
 import { recipeNow } from '../web/recipe';
-import { NONE, sameSky } from '../../universe/common';
+import { cosmologyIn, NONE, sameSky } from '../../universe/common';
+import { growthAtScaleFactor } from '../../universe/time/epochs';
 import { addressOf } from '../galaxy/scene';
 import { wishName } from '../galaxy/search';
 import { plugs } from '../plug/cards';
@@ -92,8 +93,11 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
   };
   let standFault: string | undefined;
   let openingTileFault: { address: Parameters<EndlessWeb['prime']>[0]; message: string } | undefined;
+  const cosmology = cosmologyIn(how);
   const web = new EndlessWeb(workedTiles(jobs, data.seed, causes),
-    behind => { wake(undefined, behind); }, { crewSamples: true }, data.seed, () => { galaxies.jobs?.turned(); });
+    behind => { wake(undefined, behind); },
+    { crewSamples: true, growthAtScaleFactor: scale => growthAtScaleFactor(scale, cosmology) },
+    data.seed, () => { galaxies.jobs?.turned(); });
   const population = webPopulation(web, catalogue, jobs, wake);
   const universe = new OpenUniverse(web, galaxies, undefined, { jobs, wake });
   const selection = new BareSelection(undefined, worlds, undefined, universe);

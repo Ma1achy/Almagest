@@ -392,32 +392,4 @@ export class WebTree extends WebEntries<WebNode> {
     return built;
   }
 
-  drawnSample(chosen: readonly WebCell[], _eyeMpc: Vec3, _focalPx: number) {
-    let totalMarks = 0;
-    for (const cell of chosen) totalMarks += this.marksFor(cell, 0).markCount;
-    const pointsMpc = new Float64Array(3 * totalMarks);
-    const weights = new Uint32Array(totalMarks);
-    let totalGalaxies = 0, totalLight = 0, cursor = 0;
-    const [ox, oy, oz] = this.originCell;
-    const scaleMpc = this.unitMpc;
-    for (const cell of chosen) {
-      const built = this.marksFor(cell, 0);
-      totalLight += built.summedLightSun;
-      const floats = new Float32Array(built.words.buffer, built.words.byteOffset, built.words.length);
-      const { counts, markCount } = built;
-      for (let i = 0; i < markCount; i++, cursor++) {
-        const at = i * MARK_STRIDE;
-        const x = floats[at]! + floats[at + 4]!;
-        const y = floats[at + 1]! + floats[at + 5]!;
-        const z = floats[at + 2]! + floats[at + 6]!;
-        pointsMpc[3 * cursor] = ox + x * scaleMpc;
-        pointsMpc[3 * cursor + 1] = oy + y * scaleMpc;
-        pointsMpc[3 * cursor + 2] = oz + z * scaleMpc;
-        const w = counts[i]!;
-        weights[cursor] = w;
-        totalGalaxies += w;
-      }
-    }
-    return { pointsMpc, weights, totalMarks, totalGalaxies, totalLight };
-  }
 }

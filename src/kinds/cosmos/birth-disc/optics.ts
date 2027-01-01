@@ -66,7 +66,6 @@ export function sand(um: number, mostMm: number): readonly [takes: number, shine
 }
 const RSUN_AU = solarRadiusM / astronomicalUnitM, over = (T: number, um: number) => radiance(T, um) / radiance(5772, um);
 const shone = (kelvin: number, lum: number, um: number) => over(kelvin, um) * lum * (5772 / kelvin) ** 4 * (RSUN_AU / 2) ** 2;
-/** The light of a star as its disc gets it, with what the hot rim sends on. */
 export function starSpec({ lum, teff, rim }: { lum: number; teff: number; rim?: Pick<Rim, 'share'> }, um: readonly number[]): number[] {
   const again = rimSpec(lum, rim?.share ?? 0, um);
   return um.map((u, i) => shone(teff, lum, u) + again[i]!);

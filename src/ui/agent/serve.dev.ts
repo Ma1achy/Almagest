@@ -5,6 +5,7 @@ import { selectedView, selectPlugView, selectView } from '../../engine/render/vi
 import { viewByName } from '../../engine/render/views/debug/views.dev';
 import { plugViewForm } from '../../engine/render/views/view-forms.dev';
 import { attemptAsync } from '../../core/result';
+import { startTimes } from '../../core/tape/start';
 import { commonIn, NONE } from '../../universe/common';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
@@ -23,7 +24,6 @@ import { addressOfVisit, placeOfVisit } from '../../session/inquiry/visit-addres
 import { commandVisit } from './visit.dev';
 import { drawsOnBare, notInYet, plugDrawsOnBare, plugNotInYet, plugViewNeeds } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
-import { askApart, endApart } from './apart.dev';
 import { inTime } from './subjects/in-time.dev';
 import { viewWords } from '../../session/views/view-words.dev';
 import { inspectVisit } from '../inspect/inspection.dev';
@@ -49,7 +49,7 @@ function state(session: BareSession) {
 export function frameCounts(session: BareSession) {
   const flat = session.flat;
   if (!flat) usage('The graphics device is not open yet. Ask again');
-  return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, host: { ...flat.host.stats }, bytes: flat.host.bytes,
+  return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, marks: startTimes(), host: { ...flat.host.stats }, bytes: flat.host.bytes,
     chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, leftOut: flat.answer?.reading.leftOut ?? 0, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
 }
 
@@ -119,6 +119,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
     holds: () => flat.host?.holds() ?? [],
     passes: () => [flat.host?.passing, flat.answer?.reading.eye.passing].some(passing => !!passing && isUnderWay(passing)),
     watchHolds: starts => flat.host?.watchHolds(starts),
+    watchFirsts: starts => flat.host?.watchFirsts(starts),
     refusal: () => session.gpu.faults.refusal,
     refused: () => session.gpu.faults.told,
     ms: () => flat.seenMs,
@@ -160,10 +161,10 @@ async function answerOfSystem(session: BareSession, ask: Request, given: Waits, 
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits, readySteer),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
-  const apart = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined';
-  const answering = apart ? askApart(card.name, request) : card.answer(request);
+  const apart = import.meta.env.DEV && card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined' ? await import('./apart.dev') : undefined;
+  const answering = apart ? apart.askApart(card.name, request) : card.answer(request);
   trace?.end();
-  const told = await (card.calculates ? inTime(card.name, answering, flags.within ? Number(flags.within) : undefined, apart ? endApart : undefined) : answering);
+  const told = await (card.calculates ? inTime(card.name, answering, flags.within ? Number(flags.within) : undefined, apart?.endApart) : answering);
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
 }
 

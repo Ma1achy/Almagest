@@ -44,7 +44,7 @@ fn carry_sway(px: u32, py: u32, thingM: f32) -> vec2f {
 // source: OURS, what sways is looked for where its motion says that it stood. Where it seems to be missed at its old place, one that is seen close by has gone there
 fn carry_found(px: u32, py: u32, depthM: f32, swayPx: vec2f) -> Missed {
   let first = carry_missed(px, py, depthM, swayPx);
-  if (first == STOOD_NEVER || any(swayPx != vec2f(0.0))) { return Missed(first, swayPx); }
+  if (first == STOOD_NEVER || reproj_cfg.useSurfaceMotion == 0u || any(swayPx != vec2f(0.0))) { return Missed(first, swayPx); }
   let gonePx = carry_sway(px, py, stood_depth(first));
   if (all(gonePx == vec2f(0.0))) { return Missed(first, gonePx); }
   return Missed(carry_missed(px, py, depthM, gonePx), gonePx);
@@ -104,7 +104,7 @@ fn carryPicture(@builtin(global_invocation_id) gid: vec3u) {
     let hit = surface_grid[near];
     farM = max(farM, select(FAR_DEPTH_M, hit.x, pic_hit(hit.x)));
     if (!pic_hit(hit.x)) { continue; }
-    let sways = (bitcast<u32>(surface_grid[near + 1u].w) & FLAG_HAS_MOTION) != 0u;
+    let sways = reproj_cfg.useSurfaceMotion != 0u && (bitcast<u32>(surface_grid[near + 1u].w) & FLAG_HAS_MOTION) != 0u;
     if (sways && hit.x < swaysM) { swaysM = hit.x; swayPx = hit.yz; }
     if (hit.x >= depthM) { continue; }
     depthM = hit.x;

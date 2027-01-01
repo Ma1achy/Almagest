@@ -1,7 +1,7 @@
 import { cosmologyOf, defaultCosmology, firstLightRedshift, type CosmicNumbers } from '../../core/physics/cosmology';
 import type { GalaxyCauses } from '../census/causes';
 import type { Cosmology as CatalogueLaw } from '../interface';
-import { COSMOLOGY, snap } from '../time/epochs';
+import { COSMOLOGY, growthAtScaleFactor, snap } from '../time/epochs';
 import type { Now } from '../time/now';
 import { momentAt, type Moment } from './members';
 
@@ -25,7 +25,7 @@ export class CatalogueEpochs {
     this.secondGrowthToday = law.growth2(0);
     this.view = law === usual ? COSMOLOGY : {
       eta: scale => law.etaMpc(1 / scale - 1), a: etaMpc => 1 / (1 + law.redshiftAtEtaMpc(etaMpc)),
-      age: scale => law.ageGyr(1 / scale - 1), growth: scale => law.growth(1 / scale - 1),
+      age: scale => law.ageGyr(1 / scale - 1), growth: scale => growthAtScaleFactor(scale, law),
       etaNow: law.etaNowMpc, chiMax: law.comovingMpc(firstLightRedshift),
     };
   }

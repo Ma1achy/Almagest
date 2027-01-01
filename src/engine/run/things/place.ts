@@ -14,14 +14,15 @@ import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
 import { sphereInView } from '../level/choose';
 import { SIDES, type Side } from '../level/gives-way';
-import { jobKey, PERHAPS_PX, type JobSource, type Jobs, type Opened } from '../jobs/queue';
+import { jobKey, recordText, PERHAPS_PX, type JobSource, type Jobs, type Opened } from '../jobs/queue';
 import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type SettingsOf, type Tally } from './kind';
 import type { Item } from '../../../makers/shared/records/things';
 import { atOnce } from '../../../makers/cosmos/galaxy/slices';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellLevel, chanceIn } from './ground/strewn';
+import type { PlaceTerrain } from '../fields/terrain';
 
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; view?: GroundPicture; early?: true }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; view?: GroundPicture; early?: true; terrain?: PlaceTerrain }
 export interface GroundPicture { axes: readonly Vector3[]; width: number; height: number }
 
 export { cellLevel };
@@ -63,7 +64,7 @@ export const settingsOf = (k: AnyKind, chosen: Readonly<Record<string, unknown>>
 export function placeContext<T extends SettingsSpec>(k: AnyKind & { settings?: T }, cell: Cell, g: NearGround,
   fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<SettingsOf<T>> {
   const id = k.with ?? k.id, { seed, chance } = chanceIn(id, g.seed, cell);
-  return { seed, settings: settings as SettingsOf<T>, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land }, fields, chance, chanceIn: c => chanceIn(id, g.seed, c).chance };
+  return { seed, settings: settings as SettingsOf<T>, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land, terrain: g.terrain }, fields, chance, chanceIn: c => chanceIn(id, g.seed, c).chance };
 }
 export function fieldSources(kind: AnyKind, on: readonly AnyKind[]): string[] {
   const read = new Set<FieldId>(kind.fields?.reads), sources = new Set<AnyKind>();
@@ -73,7 +74,17 @@ export function fieldSources(kind: AnyKind, on: readonly AnyKind[]): string[] {
   }
   return on.filter(k => sources.has(k)).map(k => k.id);
 }
-export interface PlaceAsk { whole?: boolean; kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>;   on: readonly string[] }
+export interface PlaceAsk { whole?: boolean; kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>; on: readonly string[]; terrain?: PlaceTerrain }
+const placeKeys = new WeakMap<PlaceAsk, string>();
+function placeKey(ask: PlaceAsk): string {
+  if (!ask.terrain) return recordText(ask);
+  const had = placeKeys.get(ask);
+  if (had !== undefined) return had;
+  const { terrain: omitted, ...identity } = ask;
+  const key = recordText(identity);
+  placeKeys.set(ask, key);
+  return key;
+}
 /** source: medians of the ocean world's landing on Node, 26 Dec: 1 to 140 ms by layer. */
 const CELL_TAKES_MS = 100;
 // source: twenty times the 15 s that one cell of an old maker was reckoned at.
@@ -89,10 +100,11 @@ export interface Counted extends Tally { at: Vector3 }
 
 export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource => {
   const told = (a: PlaceAsk) => {
-    const kind = kinds.find(k => k.id === a.kind)!, { land, radiusM, body: id, gravity } = a.ground, page = () => groundOfCell(land, radiusM, a.cell);
+    const kind = kinds.find(k => k.id === a.kind)!, { land, radiusM, body: id, gravity } = a.ground;
+    const page = () => groundOfCell(land, radiusM, a.cell, a.terrain);
     const early = !!land?.planet && kind.place!.layers[a.cell.layer ?? 0]!.early?.({ id, radiusM, gravity, land }, a.cell);
     const fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), early ? whenRead(page) : page());
-    return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, a.ground, fields, a.settings), whole: a.whole } };
+    return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, { ...a.ground, terrain: a.terrain }, fields, a.settings), whole: a.whole } };
   };
   function* count(a: PlaceAsk): Generator<void, { tally: Counted | null }> {
     let since = nowMs();
@@ -109,10 +121,10 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
   }
   return { id: 'place', jobs: { tally: {
     // source: Node seed 1 A1, 0.17 to 3.51 ms per count over deep water, before worker measurements.
-    estimateMs: 1, keep: 'tally-2', remember: true,
+    estimateMs: 1, keep: 'tally-2', remember: true, shared: 'terrain', key: placeKey,
     hungMs: CELL_HUNG_MS,
     run: (a: PlaceAsk) => atOnce(count(a)),
-    steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-3', remember: true, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
+    steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-3', remember: true, shared: 'terrain', key: placeKey, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
     run: (a: PlaceAsk): Placed => { const { kind, place, ctx } = told(a); return placed(kind, [...place.items(ctx, a.cell)]); },
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
       let since = nowMs();
@@ -150,6 +162,7 @@ interface Held {
   shows: boolean;
   radiusPx: number;
   offPx: number;
+  local?: true;
   far: number;
   late: boolean }
 /** source: exp/near-first (fceff68fa). */
@@ -270,7 +283,7 @@ export class Placer {
           g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, [...choices].map(([kind, chosen]) => [kind.id, chosen]),
         ])))].sort()
       ]);
-    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.early, g.highM, ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? []])]);
+    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.early, g.terrain && 'seasonal' in g.terrain, g.highM, ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? []])]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
       const want = new Map<string, Held>();
@@ -282,12 +295,13 @@ export class Placer {
         const reads = fieldSources(kind, [...choices.keys()]);
         const cause = JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, chosen, reads, revision]);
         for (const [layer, l] of kind.place!.layers.entries()) {
-        if (l.applies && !l.applies(g.land) || g.early && !l.early) continue;
+        const terrain = l.local && g.terrain && (l.local === 'relief' || 'seasonal' in g.terrain) ? g.terrain : undefined;
+        if (l.applies && !l.applies(g.land) || g.early && !terrain && !l.early) continue;
         const body = { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land };
         const eye = faceOf(g.eyeM), heightM = Math.max(0, Math.hypot(...g.eyeM) - g.radiusM - (g.highM ?? 0));
         for (const { cell: c, far } of byDistance(g, l.cellM, l.reachM)) {
           const cell: Cell = { ...c, layer }, name = `${kind.id}|${cellKey(cell)}`, had = this.held.get(name);
-          if (want.has(name) || g.early && !l.early!(body, cell)) continue;
+          if (want.has(name) || g.early && !terrain && !l.early?.(body, cell)) continue;
           if (want.size % CELLS_A_STEP === 0) yield;
           const n = 2 ** c.level, x = (eye.u + 1) * n / 2, y = (eye.v + 1) * n / 2;
           const under = c.at[0] === eye.face && c.at[1] === Math.floor(x) && c.at[2] === Math.floor(y);
@@ -296,7 +310,8 @@ export class Placer {
           const sector = under || c.at[0] !== eye.face ? undefined : 0.5 + Math.atan2(c.at[2] + 0.5 - y, c.at[1] + 0.5 - x) / (2 * Math.PI);
           const same = had?.cause === cause, ask: PlaceAsk = same ? had!.ask : {
             kind: kind.id, cell, whole: true, ...import.meta.env.DEV && { revision },
-            ground: { ...g, eyeM: [0, 0, 0], highM: undefined, view: undefined, early: undefined }, settings: chosen, on: reads,
+            ground: { ...g, eyeM: [0, 0, 0], highM: undefined, view: undefined, early: undefined, terrain: undefined },
+            settings: chosen, on: reads, ...terrain && { terrain },
           };
           const radiusPx = apparentCell(g, cell, focalPx, l.fromM);
           const stood = had?.there || !!had?.some && !same;
@@ -315,6 +330,7 @@ export class Placer {
               shows: inPicture(g, cell, focalPx),
               radiusPx,
               offPx: Math.min(radiusPx, focalPx * PIXEL_AT_REACH * (l.goneM ?? l.reachM) / Math.max(distanceM, cellMiddle(cell, g.radiusM).reachM)),
+              ...l.local && { local: true },
               far: rank + Math.max(0, nth + 1 - grounds.length),
               late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length),
               ask, key: same ? had!.key : undefined }
@@ -353,7 +369,8 @@ export class Placer {
       if (!made) {
         h.failed ||= queue.hopeless(name);
         const visible = h.far < 1;
-        queue.ask(source, 'cell', h.ask, !visible ? 0.8 * PERHAPS_PX / h.far : h.shows ? h.offPx : BESIDE_PX * h.offPx / (h.offPx + focalPx), h.sector, h.late, visible && h.shows);
+        const priority = h.shows || h.local ? h.offPx : BESIDE_PX * h.offPx / (h.offPx + focalPx);
+        queue.ask(source, 'cell', h.ask, visible ? priority : 0.8 * PERHAPS_PX / h.far, h.sector, h.late, visible && h.shows);
         if (h.far < 1) { waiting++; if (!h.failed) coming++; }
         const some = early.get(name);
         if (some && h.far < 1 && !h.there) {
@@ -365,7 +382,7 @@ export class Placer {
         if (this.tallies && !h.there && h.far < 1 && h.kind.place!.tally) {
           const tallied = jobKey(source, 'tally', h.ask), got = came.get(tallied)?.tally;
           if (got !== undefined) { h.tally = got; changed = true; }
-          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.shows ? h.offPx : BESIDE_PX * h.offPx / (h.offPx + focalPx), h.sector, false, h.shows);
+          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, priority, h.sector, false, h.shows);
         }
         continue;
       }

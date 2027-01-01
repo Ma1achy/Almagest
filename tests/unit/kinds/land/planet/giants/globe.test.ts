@@ -7,7 +7,7 @@ import { channelsOf } from '../../../../../../src/engine/render/picture/bands';
 import { LightScene } from '../../../../../../src/engine/render/picture/contract';
 import { defaultViewRows } from '../../../../../../src/engine/render/picture/pack';
 import { composeCode } from '../../../../../../src/engine/render/picture/shader-code';
-import { seen, tile } from '../../../../../../src/kinds/land/planet/giants/columns';
+import { seen, tile } from '../../../../../../src/engine/simulate/light/columns';
 import { cloudsOfGiantShow } from '../../../../../../src/kinds/land/planet/giants/globe/near';
 import { giantHost, giantPart } from '../../../../../../src/kinds/land/planet/giants/globe/part';
 import { globeLight, globeMap, globeRows, globeShape } from '../../../../../../src/kinds/land/planet/giants/globe/rows';

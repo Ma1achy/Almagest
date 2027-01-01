@@ -24,7 +24,7 @@ export function findingsOf(value) {
 export function failure(argv,error,at={}) {
   const status=error?.status ?? 1, message=error?.message ?? String(error);
   return {ok:false,what:argv[0] ?? 'help',at:location(at),units:{},summary:{status},data:null,
-    findings:[{severity:'error',text:message,value:status,next:'help'}],pictures:[],next:['help'],asked:argv,error:message,status};
+    findings:[{severity:'error',text:message,value:status,next:'help'}],pictures:[],next:['help'],asked:argv,error:message,...error?.kind && {kind:error.kind},status};
 }
 export async function engineFailure(argv,error,engine) {
   let at;

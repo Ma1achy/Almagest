@@ -2,18 +2,9 @@ import { CELLS, STORE } from '../../../core/math/geometry/cube';
 import type { GroundSamples } from '../matter/gives';
 import type { Page } from '../../../makers/land/planet-sites/land/pack';
 import { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, computePageBounds, includeChildBounds, TEXELS_PER_PAGE } from './bounds';
+import { BOUNDS_WORDS, COVER_AT, FIELD_SIDE, FIELDS_AT, HEAT_AT, HEAT_WORDS, PAINTED_AT, RELIEF_WORDS, TONE_AT } from './relief-layout';
 
-export const BOUNDS_WORDS = 4 + 4 * BLOCKS_PER_PAGE;
-const COVER_AT = BOUNDS_WORDS + TEXELS_PER_PAGE;
-const FIELDS_AT = COVER_AT + TEXELS_PER_PAGE;
-// source: OURS, every second texel, for these change slower than the height
-export const FIELD_SIDE = CELLS / 2 + 1;
-const PAINTED_AT = FIELDS_AT + FIELD_SIDE ** 2;
-const HEAT_AT = PAINTED_AT + 1;
-export const HEAT_WORDS = Math.ceil(TEXELS_PER_PAGE / 4);
-// source: WGSL 14.4.1, a structure that holds a vec4f is a whole number of 16 bytes long
-const TONE_AT = HEAT_AT + HEAT_WORDS;
-export const RELIEF_WORDS = 4 * Math.ceil((TONE_AT + HEAT_WORDS) / 4);
+export { BOUNDS_WORDS, FIELD_SIDE, HEAT_WORDS, RELIEF_WORDS };
 export const heightsOf = (relief: Float32Array) => relief.subarray(BOUNDS_WORDS, COVER_AT);
 export const fieldsOf = (relief: Float32Array) => new Uint32Array(relief.buffer, relief.byteOffset + 4 * FIELDS_AT, FIELD_SIDE ** 2);
 export const heatOf = (relief: Float32Array) => new Uint8Array(relief.buffer, relief.byteOffset + 4 * HEAT_AT, TEXELS_PER_PAGE);

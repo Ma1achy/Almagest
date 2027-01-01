@@ -36,7 +36,9 @@ function bearing(eye: Eye, own: Frame, up: Vector3): Vector3 {
   return unit(add(scale(north, Math.cos(angle)), east, Math.sin(angle)));
 }
 
-export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void, volumeBytes = 0): WorldLevel<Atmosphere, Atmosphere> {
+export type SkyBody = Pick<Atmosphere, 'address' | 'place' | 'own' | 'radiusM' | 'toBall'>;
+
+export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void, volumeBytes = 0): WorldLevel<SkyBody, SkyBody> {
   return {
     here: atmosphere => [{ ...atmosphere, address: atmosphere.address + ' sky' }],
     size({ own, radiusM, toBall }, eye) {

@@ -50,6 +50,7 @@ export const lives = (a: Address): boolean => draw(byName(lineageOf(a.home, a.li
 export const climateOf = (a: Pick<Address, 'warm' | 'wet'>): [C: number, wet: number] => [LEAST_C + (a.warm + 0.5) * STEP_C, (a.wet + 0.5) * STEP_WET];
 
 const kept = new Map<string, Species>();
+export const WILD_CROWN_RADIUS_M = 17;
 export function wildNamed(name: string): Species {
   const had = kept.get(name); if (had) return had;
   const a = addressOf(name), { home } = a, L = lineageOf(home, a.lineage), seed = byName(L.seed, 'species', `${a.warm} ${a.wet} ${a.layer}`), u = (use: string, lo = 0, hi = 1) => lo + (hi - lo) * draw(seed, `wild.${use.toLowerCase().replace(' ', '-')}`), [C, wet] = climateOf(a), T = C + u('T', -2, 2), W = clamp(wet + u('wet', -0.07, 0.07), 0.03, 1);
@@ -66,7 +67,7 @@ export function wildNamed(name: string): Species {
   const tone = clamp(near(L.tone, 'tone', 0.25), 0.05, 0.6), top: Vector3 = [tone * (1.06 + L.hue), tone, tone * (0.88 - L.hue)], evergreen = needle || S.evergreen, base = needle ? low ? BUSHES.gorse! : (habit === 'spire' ? SPECIES.spruce! : SPECIES.pine!) : SPECIES.maple!;
   const thick = evergreen ? 0.9 : 0.6, gap = needle ? 0.0013 : clamp(size * slim * 0.75, 0.006, 0.07), len = needle ? S.shoot.len : clamp(size * 3, 0.08, 0.45);
   const made = from(base, name, '', {
-    H, D, R: clamp(H * near(narrow, 'R', 0.25) * (low ? 2.1 : 1), 0.2, 17), base: low ? 0.05 : { spire: u('base', 0.04, 0.3), column: u('base', 0.05, 0.2), dome: u('base', 0.18, 0.42), vase: u('base', 0.25, 0.5), umbrella: u('base', 0.5, 0.68) }[habit], profile,
+    H, D, R: clamp(H * near(narrow, 'R', 0.25) * (low ? 2.1 : 1), 0.2, WILD_CROWN_RADIUS_M), base: low ? 0.05 : { spire: u('base', 0.04, 0.3), column: u('base', 0.05, 0.2), dome: u('base', 0.18, 0.42), vase: u('base', 0.25, 0.5), umbrella: u('base', 0.5, 0.68) }[habit], profile,
     limbs: Math.round(near(needle ? 26 : 12, 'limbs', 0.4)), angle: [near(L.angle, 'angle', 0.15), near(0.5, 'angle top', 0.3)], crook: clamp(near(L.crook, 'crook', 0.3) + 0.25 * smooth(0.6, 0.9, dry) + 0.2 * cold, 0.02, 0.95), lead: { spire: 0.97, column: 0.9, dome: u('lead', 0.25, 0.75), vase: u('lead', 0.05, 0.3), umbrella: 0.15 }[habit],
     clumps: S.clumps, clump: S.clump, marks: Math.round(clamp(900 + 60 * det.whole((H * narrow), 2), 700, 7000)), even: u('even', 0.2, 0.85), up: u('up', 0.05, 0.65), sag: near(L.sag, 'sag', 0.3) * home.g, lai: S.lai, tip: needle ? base.tip : clamp(0.0014 + size * 0.012, 0.0014, 0.007), hollow: u('hollow', 0.05, 0.4),
     planks: low ? undefined : S.planks, roots: S.roots, flare: S.flare, folds: S.folds, stilts: undefined, bottle: !low && dry > 0.75 && u('bottle') < 0.2 ? u('bottle size', 0.3, 0.9) : 0, felt: dry > 0.6 ? u('felt', 0, 0.45) : 0, evergreen, red: evergreen ? 0 : clamp(L.red + u('red', -0.2, 0.2), 0, 1), gloss: S.gloss, stems: low ? Math.round(u('stems', 4, 11)) : u('stems') < 0.07 ? 3 : 1,

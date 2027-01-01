@@ -174,13 +174,6 @@ export class BareTravel {
     return star ? this.stars.ofStar(star) : undefined;
   }
 
-  pick(xPx: number, yPx: number) {
-    const star = this.find(xPx, yPx);
-    if (!star) return false;
-    this.stars.open(star);
-    return this.go('');
-  }
-
   private placeAmongStars(eye: readonly number[]): readonly number[] {
     if (this.stars.system) return eye;
     const far: number[] = [];

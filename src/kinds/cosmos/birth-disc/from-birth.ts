@@ -1,7 +1,6 @@
 import { luminosityW } from '../../../core/physics/light/stellar';
 import { solarLuminosityW } from '../../../core/physics/constants';
 import type { Belts } from '../../../universe/systems/discs/belts';
-import type { FieldDisc } from '../../../universe/systems/discs/field';
 import type { EvolvedBelt, HostDiscState } from '../../../universe/births/types';
 import type { Body } from '../../../universe/systems/record';
 import { BASE, streamer, type Birth, type BirthKind, type BoiledFront } from '../../../makers/cosmos/discs/planet-forming-disc';
@@ -51,13 +50,8 @@ export function birthRecordFromHostDisc(disc: HostDiscState): Birth {
   };
 }
 
-export function fieldDiscFromHostDisc(disc: HostDiscState): FieldDisc {
-  return disc.fieldDisc;
-}
-
 // source: OURS, a hundredth of the zodiacal light a sun's width away from it: a belt of ../../../universe/systems/discs/belts.ts sends on its depth times the light of its star over the square of its distance, and the zodiacal light is 2e-7 deep at one au
 const LEAST_GLOW = 2e-9, DEPTH = 7;
-/** The belts about one star, where there is enough of them to be seen. */
 export function beltsAbout(star: Pick<Body, 'id' | 'radius' | 'temperature'>, belts: readonly EvolvedBelt[]): Belts | null {
   const lum = luminosityW(star.radius, star.temperature) / SUN_W, seen = belts.filter(({ belt, opticalDepth, beltsRow }) => belt.about === star.id && opticalDepth * lum >= LEAST_GLOW * beltsRow[0]! ** 2);
   // source: OURS, two digits: a belt is laid anew when it or its star has changed by a hundredth, not with every second that goes by

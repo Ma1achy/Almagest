@@ -1,4 +1,5 @@
 import { profileMs } from './profile';
+import { tape, writeTo } from './writer';
 
 export type StatePicture =
   | { kind: 'height'; width: number; height: number; values: ArrayLike<number> }
@@ -66,19 +67,16 @@ function copy(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v !== 'function').map(([k, v]) => [k, copy(v)]));
 }
 
-type Writer = Readonly<Pick<Tape, 'draw' | 'step'>>;
-let writer: Writer | undefined;
-export { writer as tape };
 
 export function record<T>(make: () => T, changed?: ReadonlyMap<string, number>): { made: T; steps: Step[] } {
-  const before = writer;
+  const before = tape;
   const own = new Tape(changed);
-  writer = Object.freeze({ draw: own.draw.bind(own), step: own.step.bind(own) });
+  writeTo(Object.freeze({ draw: own.draw.bind(own), step: own.step.bind(own) }));
   try {
     const made = make();
     own.step('made', undefined, made);
     return { made, steps: own.steps };
   } finally {
-    writer = before;
+    writeTo(before);
   }
 }

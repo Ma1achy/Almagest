@@ -1,5 +1,8 @@
 import { CELLS, STORE, direction, nodeAt } from '../../../core/math/geometry/cube';
 import type { Page } from '../../../makers/land/planet-sites/land/pack';
+import { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, TEXELS_PER_PAGE } from './relief-layout';
+
+export { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, TEXELS_PER_PAGE };
 
 export interface PageSlotName {
   readonly ball: number;
@@ -11,11 +14,6 @@ export interface PageSlotName {
 export const PAGE_TABLE_ENTRIES = 16384;
 export const PAGE_TABLE_PROBES = 16;
 export const pageNameWord = (name: PageSlotName): number => name.ball | (name.face << 8) | (name.level << 11);
-
-export const BLOCK_SIDE = 8;
-export const BLOCK_CELLS = CELLS / BLOCK_SIDE;
-export const BLOCKS_PER_PAGE = BLOCK_SIDE * BLOCK_SIDE;
-export const TEXELS_PER_PAGE = STORE * STORE;
 export interface PageBounds {
   readonly lowM: number;
   readonly highM: number;

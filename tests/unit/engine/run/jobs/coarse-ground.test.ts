@@ -3,7 +3,7 @@ import { Passing } from '../../../../../src/engine/run/level/passing';
 import { expect, it, vi } from 'vitest';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
-import { airSteps, charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
+import { groundClimateSteps, charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { drawnMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import type { FeetAsk } from '../../../../../src/kinds/land/planet/requests';
@@ -38,7 +38,7 @@ it('stays a plain ball until the charter of its world is there, draws the ground
   const level = bodies.level();
   const planet = { ...WORLDS.wet, seed: 102949 }, radiusM = 6000000;
   const sphere = { radiusM, land: { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet } };
-  const charter = atOnce(charterSteps(planet, radiusM)), air = atOnce(airSteps(planet, radiusM, charter)), globe = atOnce(globeSteps(planet, radiusM, { ...charter, air }));
+  const charter = atOnce(charterSteps(planet, radiusM)), climate = atOnce(groundClimateSteps(planet, radiusM, charter)), globe = atOnce(globeSteps(planet, radiusM, { ...charter, ...climate }));
   const own = universeFrame();
   let nowS = 1, eye: GroundView['eye'] = [...view.eye];
   async function draw() {
@@ -70,7 +70,7 @@ it('stays a plain ball until the charter of its world is there, draws the ground
   await vi.waitFor(() => { expect(answers.has('climate')).toBe(true); });
   expect(calls).not.toContain('globe');
   expect((await draw())[0]!.bare, 'ground without a climate shows no cover').toBe(1);
-  answers.get('climate')!(air);
+  answers.get('climate')!(climate);
   const bare = [1];
   expect(await until(drawn => { bare.push(drawn[0]!.bare!); return bare.at(-1) === 0; }), 'its cover comes, ' + JSON.stringify(bodies.standingFrom)).toBe(true);
   for (const [k, share] of bare.entries()) if (k) { expect(share).toBeLessThanOrEqual(bare[k - 1]!); expect(bare[k - 1]! - share, 'and never at a stroke').toBeLessThan(.05); }
@@ -90,10 +90,11 @@ it('stays a plain ball until the charter of its world is there, draws the ground
     expect(Math.abs(feet!.heightM)).toBeLessThan(2e4);
   }
   await vi.waitFor(() => { expect(answers.has('globe')).toBe(true); });
-  answers.get('globe')!({ globe, weather: new Uint8Array() });
+  answers.get('globe')!({ globe });
   await vi.waitFor(() => { expect(held(planet, radiusM)).toBe(globe); });
   expect(await until(() => calls.includes('patch')), 'pages of the finished world').toBe(true);
   expect(calls.filter(job => job === 'globe')).toHaveLength(1);
+  expect(calls).not.toContain('weather');
   jobs.stop();
 }, 100_000);
 

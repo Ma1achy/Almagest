@@ -1,4 +1,4 @@
-import { toBall } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
+import { toBall } from '../../../../../makers/cosmos/strange/radius';
 import { nextTurn } from '../../../../../core/workers/turn';
 import { len, unit } from '../../../../../core/math/vec';
 import { gasScaleM } from '../../../../../core/physics/matter/gas-scale';

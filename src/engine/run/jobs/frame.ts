@@ -1,7 +1,7 @@
 import { attempt } from '../../../core/result';
 import { serveChip, type ChipHand } from './chip';
 import { spawn } from '../../../core/workers/spawn';
-import { browserShelf } from '../memory/shelf';
+import { browserShelf } from '../memory/held';
 import type { PageWord, WorkPort, WorkState } from '../memory/port';
 
 type FrameMessage<Reading, Opening, WebOpening, Beside> = Reading | Beside | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { aside: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };

@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { absorbedRate } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
-import { drawCensus, eachHeavyStar, galaxyCensus, Q_LIMIT, type Census } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/census';
+import { drawCensus, galaxyCensus, Q_LIMIT, type Census } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/census';
+import { eachHeavyStar } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/recruits';
 import { burst, PATCH_VAR, PATCHES, stream } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/bunch';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../../../src/core/physics/dynamics/units';
 import * as L from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/chain';

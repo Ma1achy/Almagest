@@ -11,11 +11,10 @@ import { catalogueAddress } from '../../universe/catalogue/address';
 import { type Sky, keyOf } from '../../universe/catalogue';
 import { drawnSeed } from '../../universe/address';
 import type { Planet } from '../../makers/land/planet-sites/living/record';
-import type { Charter } from '../../makers/land/planet-sites/living/globe';
+import type { Charter, Globe } from '../../makers/land/planet-sites/living/globe';
 import type { Crust } from '../../makers/land/planet-sites/living/crust';
 import type { WorldClimate } from '../../makers/land/climate';
 import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
-import type { Climate } from '../../kinds/land/planet/requests';
 import type { Answer } from '../../universe/address/faces';
 import type { GalaxyRecord } from '../../universe/interface';
 import { galaxyScene } from './scene';
@@ -23,7 +22,7 @@ import { galaxyScene } from './scene';
 export interface DrawRequest { address: string; etaMpc: number }
 export interface GalaxyDraw extends StellarDraw { record: GalaxyRecord }
 export interface WorldRequest { planet: Planet; radiusM: number }
-export interface WorldParts { globe: Climate; charter: Charter; crust: Crust; 'dry-climate': WorldClimate }
+export interface WorldParts { globe: Globe; charter: Charter; crust: Crust; 'dry-climate': WorldClimate }
 export type WorldPart = { readonly of?: string } & { [P in keyof WorldParts]: { part: P } }[keyof WorldParts] & WorldRequest & { land?: Land };
 export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { world: WorldPart } | { record: CatalogueRecordAsk } | { age: CatalogueAgeAsk }; port: MessagePort }
 const unavailable = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
@@ -66,12 +65,12 @@ export async function sendDraw(catalogue: CatalogueAsk, jobs: Jobs, { draw, port
 async function sendWorld(jobs: Jobs, { part, planet, radiusM, land, of }: WorldPart) {
   const errand = inNameOf(of, 'screen');
   return attemptAsync(async () => {
-    const { charterOf, climateOf, crustAsked, dryClimateOf } = await import('../../kinds/land/planet/requests');
+    const { charterOf, terrainOf, crustAsked, dryClimateOf } = await import('../../kinds/land/planet/requests');
     switch (part) {
       case 'charter': return charterOf(jobs, planet, radiusM, errand);
       case 'crust': return crustAsked(jobs, planet, radiusM, errand);
       case 'dry-climate': return dryClimateOf(jobs, { land: land!, radiusM, planet }, errand);
-      case 'globe': return climateOf(jobs, planet, radiusM, errand);
+      case 'globe': return terrainOf(jobs, planet, radiusM, errand);
       default: return unhandled(part);
     }
   },

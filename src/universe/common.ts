@@ -4,7 +4,8 @@ import { broken } from '../core/result';
 import { enrich } from './elements';
 import { byName, draw } from '../core/random/chain';
 import { FIRST_STARS_GYR } from './time/limit';
-import { worldSeed, type Body, type Spec, type StarSystem } from './systems/record';
+import { worldSeed } from './systems/seed';
+import type { Body, Spec, StarSystem } from './systems/record';
 
 export const KINDS = ['imagined', 'peoples'] as const;
 export type Kind = (typeof KINDS)[number];

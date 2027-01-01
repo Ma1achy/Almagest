@@ -127,11 +127,6 @@ function calibrate(device: FilmDevice) {
   // source: Kodak 5219 rem-jet bulletin (10 s: +1 stop, CC10R)
   if (device.stock.id==='vision3_500t_remjet') device.stock = {...device.stock,
     times:[[1,1],[20,10]],cc:[[1,''],[10,'CC10R']]};
-  const id=device.stock.id;
-  if (id==='vision3_250d_remjet' || id==='vision3_50d_remjet') {
-    const grain=imax.daylightGrain[id];
-    device.stock={...device.stock,grain,source:device.stock.source+' IMAX override: '+imax.grainSource};
-  }
   return device;
 }
 
@@ -195,6 +190,17 @@ export function sample(rows: number[][], x: number, column = 1) {
   const a = rows[i-1]!, b = rows[i]!;
   const t = Math.max(0, Math.min(1, (x-a[0]!)/(b[0]!-a[0]!)));
   return a[column]! * (1-t) + b[column]! * t;
+}
+
+// source: a sensitivity is the response to energy, and dE = nu f_nu d ln(wavelength), so the response to even light per hertz is divided by the wavelength once
+export function layerResponse(stock: Medium, channel: number) {
+  const curve = stock.logSensitivity[channel] ?? stock.logSensitivity[0]!, fourth = channel === 0 && stock.logSensitivity.length === 3 ? stock.fourthLayer : undefined;
+  const at = (rows: number[][], nm: number) => nm >= rows[0]![0]! && nm <= rows.at(-1)![0]! ? det.pow(10, sample(rows, nm)) : 0, through = (nm: number) => stock.transmission?.length ? sample(stock.transmission, nm) : 1;
+  const ends = [curve, ...fourth ? [fourth.logSensitivity] : []], from = Math.ceil(Math.min(...ends.map(rows => rows[0]![0]!))), to = Math.floor(Math.max(...ends.map(rows => rows.at(-1)![0]!)));
+  const um: number[] = [], t: number[] = [];
+  for (let nm = from; nm <= to; nm += 2) { um.push(nm / 1000); t.push((at(curve, nm) - (fourth ? fourth.k * at(fourth.logSensitivity, nm) : 0)) * through(nm) / nm); }
+  const lnNorm = um.reduce((sum, x, i) => i ? sum + .5 * (t[i]! + t[i - 1]!) * det.log(x / um[i - 1]!) : 0, 0);
+  return { um, t, lnNorm };
 }
 
 export function layerBasis(stock: Medium, channel: number, gridUm: number[], z: number) {

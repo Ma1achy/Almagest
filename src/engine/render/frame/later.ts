@@ -3,6 +3,7 @@ import type { Host, HostName } from './hosts';
 export interface Later<F> {
   readonly name: HostName;
   readonly needs: Host<F>['needs'];
+  readonly writes?: Host<F>['writes'];
   readonly laysHits?: true;
   // source: OURS, a part that only the view of the bare engine draws
   readonly bareOnly?: true;
@@ -11,10 +12,10 @@ export interface Later<F> {
 }
 
 // source: OURS, a part whose programs take their time stands in its place without them: it opens once the scene holds something for it, or once the first picture is out, and holds up no picture that has nothing of it
-export function laterHost<F>({ name, needs, laysHits, bareOnly, asks, open }: Later<F>): Host<F> {
+export function laterHost<F>({ name, needs, writes, laysHits, bareOnly, asks, open }: Later<F>): Host<F> {
   let lacking = false;
   return {
-    name, needs, bytes: 0, chipMs: null, reusable: true,
+    name, needs, writes, bytes: 0, chipMs: null, reusable: true,
     get waiting() { return lacking; },
     comes(frame, shown, lit) {
       lacking = !(lit && bareOnly) && asks(frame);

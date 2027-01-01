@@ -3,7 +3,7 @@
 // conifers add a whorl a year; palms, joshua trees and columns have rules of their own. Thickness follows the pipe law. No state is kept: same input, same tree.
 import * as det from '../../../../core/math/det';
 import { atOnce } from '../../../cosmos/galaxy/slices';
-import { tape } from '../../../../core/tape/record';
+import { tape } from '../../../../core/tape/writer';
 import { type Vector3, type Affine, Mesh, Rand, GOLD, TAU, add, along, basis, clamp, cross, dot, len, mad, mix, noise, rot, sat, scale, smooth, sub, tube, unit } from './kit';
 import type { ShootSpec, LeafSpec } from './leaf';
 import type { Pigment } from '../places/light';

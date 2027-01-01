@@ -37,6 +37,7 @@ export interface Live {
   lacks?(): readonly { readonly part: string; readonly says: string }[];
   holds?(): readonly string[];
   watchHolds?(starts: boolean): object | undefined;
+  watchFirsts?(starts: boolean): import('../../engine/render/picture/shown/holds').FirstHolds['told'] | undefined;
   passes?(): boolean;
   refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
   refused?(): { readonly count: number; readonly said: readonly string[] };
@@ -48,6 +49,7 @@ export interface Live {
 export interface Visit {
   readonly tools?: VisitTools;
   readonly pictures?: PictureVisit;
+  worldView?(args: readonly string[]): Result<{ readonly showCauses: boolean; readonly depthBar: number }, VerbFault>;
   camera(): CameraState;
   look(camera: CameraState): void;
   seenThrough?(): object | undefined;

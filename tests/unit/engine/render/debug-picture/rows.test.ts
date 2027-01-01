@@ -1,6 +1,6 @@
 import { recording } from '../gpu/recording';
 import { describe, expect, it } from 'vitest';
-import { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
+import { FlatRows, joinedSpans } from '../../../../../src/engine/render/debug-picture/rows';
 import { uploadRows } from '../../../../../src/engine/render/debug-picture/rows/upload.gpu';
 
 function line(stride = 1) {
@@ -34,6 +34,11 @@ function line(stride = 1) {
 }
 
 describe('rows on their way to the chip', () => {
+  it('go as one where they lie near, the nearest first, until what lies between is a quarter of what changed', () => {
+    expect([...joinedSpans(Uint32Array.of(100, 140, 0, 40, 150, 190, 5000, 5040, 45, 50))]).toEqual([0, 50, 100, 190, 5000, 5040]);
+    expect([...joinedSpans(Uint32Array.of(8, 12, 0, 10))]).toEqual([0, 12]);
+    expect([...joinedSpans(new Uint32Array(0))]).toEqual([]);
+  });
   it('arrive when two answers come before a picture, the second shorter', () => {
     const l = line();
     l.answer([1, 2, 3, 4]); l.draw();

@@ -2,6 +2,7 @@ import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
 import { cameraFocalPx } from '../camera/flight/state';
 import type { FlatFrame, Host } from '../frame/hosts';
+import { SURFACE_HITS } from '../frame/order';
 import { computePipeline, type Compiled } from '../gpu/pipelines.gpu';
 import rayStart from '../picture/grain/ray-start.wgsl?raw';
 import { rayStartWords } from '../picture/grain/ray-start';
@@ -19,7 +20,7 @@ const LABEL = 'Balls without ground';
 
 class BallHost implements Host<FlatFrame> {
   readonly name = 'ball';
-  readonly needs = [] as const;
+  readonly needs: Host<FlatFrame>['needs'] = [SURFACE_HITS];
   readonly chipMs = null;
   private readonly uniform: GPUBuffer;
   private readonly ranks: GPUBuffer;

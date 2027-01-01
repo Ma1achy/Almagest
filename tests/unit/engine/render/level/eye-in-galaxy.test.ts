@@ -1,8 +1,10 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as coordinates from '../../../../../src/core/physics/frames/coordinates';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { galaxies, opensM } from '../../../../../src/engine/render/level/galaxies';
+import type { Eye } from '../../../../../src/engine/render/level/world';
 import { emptyWebSelection, webLevel } from '../../../../../src/engine/render/level/web';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { bareCamera } from '../../../../../src/session/flight/galaxy-eye';
@@ -10,8 +12,29 @@ import { OpenGalaxies } from '../../../../../src/session/galaxy/galaxies';
 import { galaxyIn } from '../../../../../src/session/galaxy/frame';
 import { HOME } from '../../../../../src/universe/address/home';
 import { addressRow, keyOf, openCatalogue, webTileOf } from '../../../../../src/universe/catalogue/index';
+import { testRows } from '../../simulate/web/tiles';
 
 type Quat = [number, number, number, number];
+
+it('converts the eye to web coordinates once for all galaxy cells in a picture', () => {
+  const frame = universeFrame(), camera = bareCamera(), tree = new WebTree();
+  const tile = { level: 6, cell: [0, 0, 0] satisfies coordinates.Vec3 };
+  tree.addTile(tile, testRows(tile));
+  tree.ensureBuilt();
+  const eye: Eye = {
+    address: '', time: 0n, camera, frames: { scene: frame, known: [frame] },
+    at: { frame, cell: [0, 0, 0], offset: [0, 0, 0] }, sceneOffset: [0, 0, 0], focalPx: 500,
+  };
+  const convert = vi.spyOn(coordinates, 'convert');
+  try {
+    const level = galaxies({ open: () => undefined }, tree, { frame, cell: [0, 0, 0] }, camera);
+    const node = tree.roots[0]!;
+    for (const resolved of [false, true]) Array.from(level.here(tree.cellOf(node, resolved), eye));
+    expect(convert.mock.calls.filter(([at, to]) => at === eye.at && to === frame)).toHaveLength(1);
+  } finally {
+    convert.mockRestore();
+  }
+});
 
 it('keeps the galaxy round the eye whichever way the eye looks', () => {
   const sky = openCatalogue({ seed: 1 }), root = universeFrame(), home = galaxyIn(sky, root, HOME);

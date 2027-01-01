@@ -5,13 +5,14 @@ import { passageMesh, roofs } from '../../../../../../src/kinds/land/rock-roof/p
 import { passageFloor } from '../../../../../../src/makers/land/planet-sites/land/ground/bore';
 import { expect, it } from 'vitest';
 import { direction, nodeAt } from '../../../../../../src/core/math/geometry/cube';
-import type { Vector3 } from '../../../../../../src/core/math/vec';
+import { len, unit, type Vector3 } from '../../../../../../src/core/math/vec';
 import { Space } from '../../../../../../src/engine/simulate/solid/space';
 import { STAND, STEPS, STILL, step, visitor } from '../../../../../../src/engine/simulate/solid/visitor';
 import { hollow } from '../../../../../../src/kinds/land/planet/land/passages';
 import type { ClimateSample } from '../../../../../../src/makers/land/climate/sample';
 import type { PlaceMatterRecord } from '../../../../../../src/makers/land/minerals/place';
-import { passageAt } from '../../../../../../src/makers/land/terrain/landforms/water/channels/passage';
+import type { ReliefPart } from '../../../../../../src/makers/land/terrain/landforms/erosion/profiles';
+import { drainedFlow, passageAt } from '../../../../../../src/makers/land/terrain/landforms/water/channels/passage';
 import type { WaterReading } from '../../../../../../src/makers/land/waters/face';
 
 const radiusM = 6.2e6;
@@ -44,6 +45,35 @@ it('opens into the first exposed gully and leaves the rock beyond it whole', () 
   expect(passage!.a[1]).toBeGreaterThan(10);
   expect(passage!.a[1] + passage!.radiusM).toBeLessThan(17);
   expect(passage!.b[1]).toBeLessThan(0);
+});
+
+it('opens each mouth with its floor at the height of the ground there, however steep the side of the hill', () => {
+  let seed = 11, mouths = 0, steep = 0, most = 0, under = 0;
+  const forms = new Set<string>();
+  const chance = () => (seed = seed * 48271 % 2147483647) / 2147483647, flow = { id: 'flow', reliefM: 14, ageGyr: .01, along: [0, 1, 0] as Vector3 } as unknown as ReliefPart;
+  for (let n = 0; n < 2000; n++) {
+    type Side = { awayM: number; overM: number; deepM: number };
+    const [left, right] = [0, 1].map(() => ({ awayM: 3 + 19 * chance(), overM: .5 + 8 * chance(), deepM: 14 + 16 * chance() })) as [Side, Side], wave = chance() * 6.28;
+    const heightM = (d: Vector3) => { const alongM = d[1] * radiusM, side = alongM < 0 ? left : right; return 12 - side.deepM * Math.min(1, Math.max(0, (Math.abs(alongM) - side.awayM) / side.overM)) + .15 * Math.sin(1.7 * alongM + wave) - .15 * Math.sin(wave); };
+    for (const made of [passageAt([1, 0, 0], radiusM, water, limestone, climate, heightM), passageAt([1, 0, 0], radiusM, water, { ...limestone, minerals: { waterIce: 1 } }, { ...climate, glacierIce: 1 } as ClimateSample, heightM), drainedFlow([1, 0, 0], radiusM, flow, heightM)]) {
+      if (!made) continue;
+      forms.add(made.form);
+      for (const place of made.kind === 'arch' ? [made.a, made.b] : [made.a]) {
+        const overM = len(place) - radiusM - made.radiusM - heightM(unit(place));
+        mouths++;
+        steep += Number((place[1] < 0 ? left : right).overM < 2);
+        most = Math.max(most, overM);
+        under = Math.min(under, overM);
+      }
+    }
+  }
+  console.log({ mouths, steep, mostM: most, underM: under });
+  expect([...forms].sort()).toEqual(['cave', 'ice cave', 'lava tube']);
+  expect(mouths).toBeGreaterThan(2000);
+  expect(steep).toBeGreaterThan(200);
+  expect(under, 'no mouth lies under the ground').toBeGreaterThan(-1e-6);
+  // the search ends 2 mm along the tube from the true place, and the steepest sides here fall 30 m within half a metre, so that 2 mm are 13 cm of height; on a side of one in one they are 2 mm
+  expect(most, 'half the step that one takes').toBeLessThan(.19);
 });
 
 it('walks from open ground into the hollow and meets the far rock wall', () => {

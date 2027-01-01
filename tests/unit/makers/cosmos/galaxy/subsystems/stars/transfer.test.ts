@@ -41,6 +41,8 @@ it('prepares the tree off the page and reads the bright row and a refined cell f
   vi.stubGlobal('Worker', Hand);
   const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   searchCatalogueHere();
+  // source: star-tree's plug opens its face by a late import, which after resetModules brings a catalogue of its own
+  (await import('../../../../../../../src/universe/catalogue/here')).searchCatalogueHere();
   const face = valueOf(await facesFor([galaxy, stars], { seed, how })(stars)('star-tree'));
   const tree = valueOf(await face.of({ address, moment })).branches!;
   expect(before).toEqual([0]);

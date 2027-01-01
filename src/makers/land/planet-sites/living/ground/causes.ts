@@ -2,14 +2,14 @@ import { deepTile } from './deep';
 import { steep } from '../../land/ground/tangent';
 import { atan, atan2, exp, hypot, log, positivePower, tan, tanh, two } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
-import { tape } from '../../../../../core/tape/record';
+import { tape } from '../../../../../core/tape/writer';
 import { BANK_M, neighbourhood } from './neighbourhood';
 import type { Cause } from '../../../../life/flora/sites/causes/cause';
 import { stream } from '../../../../../core/stream/index';
 import { reliefOf } from '../../land/ground/relief';
 import { inFrame, standing } from '../../../../../core/physics/frames/stand';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../terrain/noise';
+import { add, clamp, dot, hash4, noise, sat, scale, smooth, unit } from '../../../terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, daylight, readAt } from '../globe';
 import { DEEP_M, livingPlaces, type Living, type LivingSheet } from './relief';
@@ -30,14 +30,23 @@ export function fireOf(C: number, wet: number): number {
 
 const FIELDS = ['h', 'gx', 'gy', 'T', 'wet', 'soil', 'whole', 'snow', 'rock', 'swing', 'bank', 'salt', 'age',   'warmth', 'water', 'years', 'floraA', 'floraB', 'floraC',   'grass'] as const, MANY = FIELDS.length;
 type Field = (typeof FIELDS)[number];
-const SIDE = CELLS + 1, F = Object.fromEntries(FIELDS.map((f, i) => [f, i])) as Record<Field, number>;
-interface Tile { values: Float32Array; cell?: number }
+const F = Object.fromEntries(FIELDS.map((f, i) => [f, i])) as Record<Field, number>;
+// source: Almagest placement profiling, nearby stands need only part of a relief tile.
+const BLOCK = 8;
+const BLOCKS_PER_SIDE = CELLS / BLOCK;
+// source: Node stand profile, tens of thousands of candidate positions overlap between stands.
+const RECENT_SAMPLES = 16384;
 export interface Here extends Readonly<Record<Field, number>> { readonly x: number; readonly y: number }
 export type Steps = (h: Readonly<Record<'T' | 'wet' | 'swing' | 'age', number>>, d: Vector3, x: number, y: number, out: [number, number, number, number, number, number]) => void;
 
 export class Causes {
   readonly level: number; readonly seed: number;
-  private readonly tiles = new BoundedMap<string, Tile>(24); private readonly sides: readonly number[]; private last?: [number, number, number, Tile]; private here?: Here; private on = 0;
+  private readonly blocks = new BoundedMap<string, Float32Array>(24 * BLOCKS_PER_SIDE * BLOCKS_PER_SIDE);
+  private get side() { return tape ? CELLS : BLOCK; }
+  private readonly sides: readonly number[];
+  private readonly samples: { face: number; value: Here }[] = [];
+  private last?: { face: number; x: number; y: number; side: number; values: Float32Array };
+  private here?: Here; private on = 0;
   constructor(readonly living: Living, private readonly steps: Steps) {
     this.level = causeLevel(living.radiusM); this.seed = living.planet.seed;
     this.sides = [0, 1, 2, 3, 4, 5].map(f => Math.sign(dot(axesAt(direction(f, 0.1, 0.2), f).y, sideways(direction(f, 0.1, 0.2), f))) || 1);
@@ -52,18 +61,34 @@ export class Causes {
     const had = this.here; if (had && had.x === x && had.y === y && this.on === face) return had;
     this.on = face; return this.here = this.read(face, x, y);
   }
-  forWood(face: number, x: number, y: number, takes: (warmth: number, water: number, years: number) => boolean): Here | null {
-    const h = this.read(face, x, y, takes);
+  forWood(face: number, x: number, y: number): Here;
+  forWood(face: number, x: number, y: number, takes: (warmth: number, water: number, years: number) => boolean): Here | null;
+  forWood(face: number, x: number, y: number, takes?: (warmth: number, water: number, years: number) => boolean): Here | null {
+    const h = this.sample(face, x, y, takes);
     if (h) { this.on = face; this.here = h; }
     return h;
   }
+  private sample(face: number, x: number, y: number, takes?: (warmth: number, water: number, years: number) => boolean): Here | null {
+    const last = this.here;
+    if (last?.x === x && last.y === y && this.on === face) return takes && !takes(last.warmth, last.water, last.years) ? null : last;
+    if (tape) return this.read(face, x, y, takes);
+    const slot = hash4(Math.floor(x * 8), Math.floor(y * 8), face, 0) & (RECENT_SAMPLES - 1);
+    const had = this.samples[slot];
+    if (had?.face === face && had.value.x === x && had.value.y === y) {
+      const h = had.value;
+      return takes && !takes(h.warmth, h.water, h.years) ? null : h;
+    }
+    const h = this.read(face, x, y, takes);
+    if (h) this.samples[slot] = { face, value: h };
+    return h;
+  }
   private read(face: number, x: number, y: number): Here;
-  private read(face: number, x: number, y: number, takes: (warmth: number, water: number, years: number) => boolean): Here | null;
+  private read(face: number, x: number, y: number, takes: ((warmth: number, water: number, years: number) => boolean) | undefined): Here | null;
   private read(face: number, x: number, y: number, takes?: (warmth: number, water: number, years: number) => boolean): Here | null {
     const [u, v] = this.uv(face, x, y), n = CELLS / 2 * two(this.level), X = (u + 1) * n, Y = (v + 1) * n, i = Math.floor(X / CELLS), j = Math.floor(Y / CELLS);
-    const fx = X - i * CELLS, fy = Y - j * CELLS, a = Math.min(CELLS - 1, Math.floor(fx)), b = Math.min(CELLS - 1, Math.floor(fy)), p = fx - a, q = fy - b, o = b * SIDE + a;
-    const { values: t, cell } = this.tile(face, i, j, o);
-    const A = cell === undefined ? o * MANY : 0, B = A + (cell === undefined ? SIDE : 2) * MANY;
+    const fx = X - i * CELLS, fy = Y - j * CELLS, a = Math.min(CELLS - 1, Math.floor(fx)), b = Math.min(CELLS - 1, Math.floor(fy)), p = fx - a, q = fy - b;
+    const side = this.side, t = this.block(face, i * CELLS + a, j * CELLS + b);
+    const A = ((b % side) * (side + 1) + a % side) * MANY, B = A + (side + 1) * MANY;
     const w0 = (1 - p) * (1 - q), w1 = p * (1 - q), w2 = (1 - p) * q, w3 = p * q, r = (k: number) => t[A + k]! * w0 + t[A + MANY + k]! * w1 + t[B + k]! * w2 + t[B + MANY + k]! * w3;
     const warmth = r(13), water = r(14), years = r(15);
     if (takes && !takes(warmth, water, years)) return null;
@@ -73,22 +98,19 @@ export class Causes {
     const [u0, v0] = this.uv(face, x0, y0), [u1, v1] = this.uv(face, x1, y1), n = CELLS / 2 * two(this.level), low = fields.map(() => Infinity), high = fields.map(() => -Infinity);
     const from = (a: number, b: number) => Math.floor((Math.min(a, b) + 1) * n), to = (a: number, b: number) => Math.floor((Math.max(a, b) + 1) * n) + 1;
     for (let Y = from(v0, v1); Y <= to(v0, v1); Y++) for (let X = from(u0, u1); X <= to(u0, u1); X++) {
-      const i = Math.floor(X / CELLS), j = Math.floor(Y / CELLS), t = this.tile(face, i, j).values, o = ((Y - j * CELLS) * SIDE + X - i * CELLS) * MANY;
+      const side = this.side, t = this.block(face, X, Y);
+      const o = ((Y - Math.floor(Y / side) * side) * (side + 1) + X - Math.floor(X / side) * side) * MANY;
       fields.forEach((f, k) => { const v = t[o + F[f]]!; if (v < low[k]!) low[k] = v; if (v > high[k]!) high[k] = v; });
     }
     return { low, high };
   }
-  private tile(face: number, i: number, j: number, cell?: number): Tile {
+  private block(face: number, X: number, Y: number): Float32Array {
+    const side = this.side, x = Math.floor(X / side) * side, y = Math.floor(Y / side) * side;
     const last = this.last;
-    if (last && last[0] === face && last[1] === i && last[2] === j && last[3].cell === undefined) return last[3];
-    const had = this.tiles.get(`${face},${i},${j}`);
-    if (had && (had.cell === undefined || had.cell === cell)) return this.keep(face, i, j, had);
-    return this.keep(face, i, j, atOnce(this.making(face, i, j, had || tape ? undefined : cell)));
-  }
-  private keep(face: number, i: number, j: number, t: Tile): Tile {
-    const k = `${face},${i},${j}`;
-    this.tiles.set(k, t); this.last = [face, i, j, t];
-    return t;
+    if (last && last.face === face && last.x === x && last.y === y && last.side === side) return last.values;
+    const values = this.blocks.getOrMake(`${face},${x},${y},${side}`, () => atOnce(this.making(face, x, y)));
+    this.last = { face, x, y, side, values };
+    return values;
   }
   private readonly submerged = new BoundedMap<string, boolean>(CELLS);
   private *tilesIn(face: number, x0: number, y0: number, x1: number, y1: number) {
@@ -105,14 +127,20 @@ export class Causes {
     return true;
   }
   *ready(face: number, x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
-    for (const { i, j, key } of this.tilesIn(face, x0, y0, x1, y1)) {
-      const had = this.tiles.get(key);
-      this.keep(face, i, j, had && had.cell === undefined ? had : yield* this.making(face, i, j));
+    const [u0, v0] = this.uv(face, x0, y0), [u1, v1] = this.uv(face, x1, y1);
+    const side = this.side, n = CELLS / 2 * two(this.level), from = (v: number) => Math.floor((v + 1) * n / side) * side;
+    for (let y = from(Math.min(v0, v1)); y <= from(Math.max(v0, v1)); y += side) {
+      for (let x = from(Math.min(u0, u1)); x <= from(Math.max(u0, u1)); x += side) {
+        const key = `${face},${x},${y},${side}`;
+        if (!this.blocks.has(key)) this.blocks.set(key, yield* this.making(face, x, y));
+      }
     }
   }
-  private *making(face: number, i: number, j: number, cell?: number): Generator<undefined, Tile> {
+  private *making(face: number, x: number, y: number): Generator<undefined, Float32Array> {
     const w = this.living, R = w.radiusM, level = this.level, texel = texelM(R, level);
-    const { page, x0, y0, width: W, left, top, side } = neighbourhood(i, j, level, texel, cell);
+    const i = Math.floor(x / CELLS), j = Math.floor(y / CELLS);
+    const { page, x0, y0, width: W, left, top, side } = neighbourhood(i, j, level, texel,
+      tape ? undefined : [x - i * CELLS, y - j * CELLS, this.side + 1]);
     const { sheet: s, fill, record } = livingPlaces(w, face, level, x0, y0, W, W, page);
     for (let o = 0; o < W * W; o++) { fill(o); if (o % W === W - 1) yield; }
     record();
@@ -135,7 +163,7 @@ export class Causes {
       const age = t[k + F.age] = Math.max(4, -mean * log(1 - 0.97 * luck)), [px, py] = this.onFace(face, u, v);
       this.steps({ T: C, wet: wetter(sat(wide), soaks), swing: t[k + F.swing]!, age }, d, px, py, more); t.set(more, k + F.warmth);
     }
-    return { values: t, cell };
+    return t;
   }
 }
 const wetter = (wet: number, soaks: number) => wet + (1 - wet) * soaks;

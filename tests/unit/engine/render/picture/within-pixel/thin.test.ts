@@ -55,6 +55,22 @@ it.runIf(able)('lets nothing of a wide thing stand where it has left', () => {
   }
 }, 240000);
 
+it.runIf(able)('keeps a twig at the same date when the hits still hold its last displacement', () => {
+  const plain = new Looked(SIDE, SIDE, sky), repeated = new Looked(SIDE, SIDE, sky), moved = new Looked(SIDE, SIDE, sky);
+  const before = line(.8, 0, 9.5), here = line(.8, 0, 11.5), fixed = [0, 0] as const;
+  const withMotion: Seen = (x, y) => {
+    const hit = here(x, y);
+    return hit && { ...hit, movedPx: [2, 0] };
+  };
+  for (const picture of [plain, repeated, moved]) {
+    picture.first(before, fixed);
+    picture.first(withMotion, fixed, 0);
+  }
+  const still = plain.first(here, fixed, 0);
+  expect(repeated.first(withMotion, fixed, 0, 0, false)).toStrictEqual(still);
+  expect(moved.first(withMotion, fixed, 0, 0, true)).not.toStrictEqual(still);
+});
+
 // source: bend.wgsl and draw.wgsl thingHit, what sways tells how far it has come since the last picture
 // OPEN FAULT: before an eye that turns steadily a lone upright twig of .2 px keeps .65 of its darkness at .375 px a picture, .83 at 1 and .80 at 3.7, without any sway. The limits here were set to .15 after the first run for that reason, where .07 was meant; they go back to it when that is mended
 it.runIf(able).each([.2, .7, 2.3])('takes the picture of a twig along that sways before a standing eye, at %d px a picture', speed => {

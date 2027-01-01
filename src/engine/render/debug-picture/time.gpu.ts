@@ -18,9 +18,10 @@ export class FlatTime {
   frame = 0;
   pending?: Promise<void>;
 
-  constructor(private readonly device: GPUDevice, private readonly report = chipTimes) {}
+  constructor(private readonly device: GPUDevice, private readonly report = chipTimes, private readonly readback?: 'external') {}
 
   get available() { return !this.busy; }
+  get bytes() { return this.closed ? 0 : (this.result?.size ?? 0) + (this.read?.size ?? 0); }
 
   begin(passes: number) {
     this.together = Math.ceil(2 * passes / MOST_QUERIES);
@@ -35,7 +36,7 @@ export class FlatTime {
       querySet: this.query, beginningOfPassWriteIndex: 2 * i, endOfPassWriteIndex: 2 * i + 1,
     }));
     this.result = this.device.createBuffer({ label: 'Flat timestamps', size, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
-    this.read = this.device.createBuffer({ label: 'Flat readback', size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    if (this.readback !== 'external') this.read = this.device.createBuffer({ label: 'Flat readback', size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   }
 
   forPass(index: number): GPURenderPassTimestampWrites | undefined {
@@ -45,9 +46,22 @@ export class FlatTime {
     return last ? { querySet: whole.querySet, endOfPassWriteIndex: whole.endOfPassWriteIndex! } : undefined;
   }
 
-  resolve(encoder: GPUCommandEncoder) {
+  get readingBytes() { return this.count * BigUint64Array.BYTES_PER_ELEMENT; }
+
+  resolve(encoder: GPUCommandEncoder, into = this.read, offset = 0) {
     encoder.resolveQuerySet(this.query, 0, this.count, this.result, 0);
-    encoder.copyBufferToBuffer(this.result, 0, this.read, 0, this.count * BigUint64Array.BYTES_PER_ELEMENT);
+    encoder.copyBufferToBuffer(this.result, 0, into, offset, this.readingBytes);
+  }
+  readTimes(mapped: ArrayBuffer, offset = 0) {
+    const times = new BigUint64Array(mapped, offset, this.count);
+    let elapsedNs = 0n;
+    this.eachMs.length = this.count / 2;
+    for (let i = 0; i < this.count; i += 2) {
+      const passNs = times[i + 1]! - times[i]!;
+      this.eachMs[i / 2] = Number(passNs) / 1e6;
+      elapsedNs += passNs;
+    }
+    return this.ms = Number(elapsedNs) / 1e6;
   }
   measure(frame: number, ready?: () => void) {
     this.busy = true;
@@ -63,18 +77,10 @@ export class FlatTime {
     if (!mapping.ok) return refused(mapping.error.cause);
     this.pending = mapping.value.then(() => {
       if (this.closed) return;
-      const times = new BigUint64Array(this.read.getMappedRange());
-      let elapsedNs = 0n;
-      this.eachMs.length = this.count / 2;
-      for (let i = 0; i < this.count; i += 2) {
-        const passNs = times[i + 1]! - times[i]!;
-        this.eachMs[i / 2] = Number(passNs) / 1e6;
-        elapsedNs += passNs;
-      }
-      this.ms = Number(elapsedNs) / 1e6;
+      const ms = this.readTimes(this.read.getMappedRange());
       this.read.unmap();
       this.frame = frame;
-      this.report.onChipTime?.(frame, this.ms);
+      this.report.onChipTime?.(frame, ms);
       this.busy = false;
       ready?.();
     }, refused);

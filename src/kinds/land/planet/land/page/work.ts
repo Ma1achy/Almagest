@@ -6,7 +6,7 @@ import { heldPlaces } from '../../../../../makers/land/terrain/patterns/place';
 import { reliefSteps } from './relief';
 import { coarseLand, firstGround, solve } from './first';
 import { world } from '../../../../../makers/land/planet-sites/land/ground/relief';
-import { airSteps, charterSteps, type Charter } from '../../../../../makers/land/planet-sites/living/globe';
+import { charterSteps, groundClimateSteps, type Charter } from '../../../../../makers/land/planet-sites/living/globe';
 import { sitePatchSteps } from './site';
 import { siteGridOnly } from '../../../../../makers/land/planet-sites/site-place';
 import { profileMs } from '../../../../../core/tape/profile';
@@ -69,7 +69,7 @@ function feetOf({ land, radiusM, names, preview, plain }: FeetAsk): Patch[] {
 
 const { page, patch, relief, deep, held } = planetPlan.jobs;
 function* climateSteps({ planet, radiusM, told }: LifeAsk) {
-  return yield* airSteps(planet, radiusM, told ?? (yield* charterSteps(planet, radiusM)));
+  return yield* groundClimateSteps(planet, radiusM, told ?? (yield* charterSteps(planet, radiusM)));
 }
 
 export const groundJobs = {

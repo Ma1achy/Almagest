@@ -16,7 +16,6 @@ export type FlowName = 'trio' | 'cavity' | 'heavy' | 'fed' | 'giants' | 'compani
 export interface Flow { nr: number; nf: number; nt: number; nq: number; edge: number; cavity: boolean; planets: [number, number, number][]; rc: Float64Array; s: Float32Array; d: Float32Array; t: Float32Array }
 // source: planet-discs-3/light.py (jet), the light in lines from within 300 au of the star, in suns; the other numbers where they are known, else births/infall.ts and jets/pulses.ts tell them. `rootAu`: half the length of the solved root
 export interface BirthJet { readonly within300AuSuns: number; readonly speedKmPerS?: number; readonly lengthAu?: number; readonly rootAu?: number }
-/** Where the light of a hot star near by strips a disc of its gas: au, in the axes of the disc. `photonsM2S`: those that can ionise. */
 export interface BoiledFront { readonly frontAu: number; readonly tailAu: number; readonly discAu: number; readonly toHotStar: readonly number[]; readonly photonsM2S: number; readonly seed: number }
 export interface Birth { kind: BirthKind; params: Numbers; flow?: FlowName; blur?: number; streams: readonly (readonly (readonly number[])[])[];
   lum: number; teff: number; rim?: Rim; r0: number; rmax: number; winds?: SlowWinds; jet?: BirthJet; front?: BoiledFront;

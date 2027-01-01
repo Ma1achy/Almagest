@@ -33,7 +33,7 @@ export function buildVerbSystem(plugs) {
   const fields = {
     ...each(v => v.flags),
     ...diagnosticOptions, on: 'twin|soft|chip|screen', session: 'session name', soft: 'flag', json: 'flag', title: 'flag', idle: 'seconds',
-    march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live, local, or built for the built page of this tree. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
+    march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live, local, or built for the built page of this tree. Alone on look or film, include the interface', built: 'folder of a built page (or set ALMAGEST_BUILT)', band: 'band id or three comma-separated ids',
     within: 'seconds', rays: 'rays through each pixel to wait for', why: 'flag', arrive: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
     before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds', spot: 'latitude,longitude in degrees on a body', aim: 'bearing,pitch in degrees', stand: 'X,Y,Z in kiloparsecs from the centre of a galaxy', lens: 'vertical field of view in degrees', ticks: 'integer clock ticks (2^-32 s)',
     seed: 'universe seed', change: 'name=value[,name=value] to make again with', kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
@@ -67,7 +67,7 @@ export function buildVerbSystem(plugs) {
     if (v.bare && !['see', 'hand', 'faults', 'record'].includes(v.name)) return all;
     return v.devices && Object.hasOwn(v.devices, args[0]) ? v.devices[args[0]] : v.on;
   }
-  const common = Object.fromEntries(['on', 'soft', 'session', 'json', 'scene', 'schema', 'page'].map(k => [k, fields[k]]));
+  const common = Object.fromEntries(['on', 'soft', 'session', 'json', 'scene', 'schema', 'page', 'built'].map(k => [k, fields[k]]));
 
   function parse(argv) {
     const args = [], flags = Object.create(null);

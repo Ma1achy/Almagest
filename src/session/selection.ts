@@ -25,7 +25,7 @@ import { worldLevels, type BareShot } from './levels';
 import type { OpenUniverse } from './world';
 import { withoutRows } from '../engine/render/volume/nebulae/sent';
 import type { ByKind } from '../engine/render/level/open-world';
-import { frameMarks, vectorMarks } from './views/mark-selection';
+import { CAUSE_PANEL, frameMarks, vectorMarks } from './views/mark-selection';
 import { GLYPHS } from '../engine/render/glyphs/dots';
 import type { OpenWorlds } from './plug/worlds';
 
@@ -133,7 +133,12 @@ export class BareSelection {
       out.markLayers = marks.layersAt('');
       views?.draw(out);
       worlds?.draw(out, data, reading);
-      if (data.cause) drawCausePanel(out, camera, data.cause);
+      if (data.cause) {
+        out.markLayers = marks.layersAt(CAUSE_PANEL);
+        const before = out.groups.map(rows => rows.count);
+        drawCausePanel(out, camera, data.cause);
+        marks.keep(CAUSE_PANEL, before, out.groups.map(rows => rows.count));
+      }
       if (this.overlay) vectorMarks(out, data, marks, selection, this.overlay, tree, !shot);
       if (web.catalogue) web.finish?.();
       reading.bytes = out.soil.bytes + out.groups.reduce((sum, rows) => sum + rows.bytes, 0);

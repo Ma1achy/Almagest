@@ -15,6 +15,7 @@ const page = vi.hoisted(() => ({
     control: vi.fn(),
     markDirty: vi.fn(),
     gpu: { connect: async () => {} },
+    openPlace: vi.fn(),
     flat: undefined as Pick<NonNullable<BareSession['flat']>, 'startup' | 'numbers'> | undefined,
     frame: vi.fn(),
   },
@@ -25,7 +26,7 @@ vi.mock('../../../src/session/flight/frame-loop', () => ({
   runFrameLoop: (_session: unknown, _canvas: unknown, draw: (now: number) => void) => { page.draw = draw; },
 }));
 vi.mock('../../../src/app/storage/work', () => ({ workStore: () => ({ ok: true, value: undefined }) }));
-vi.mock('../../../src/app/visit', () => ({ visitControls: () => ({ enter: async () => {}, frame() {}, drawn() {} }) }));
+vi.mock('../../../src/app/visit', () => ({ asksForTools: () => false, visitControls: () => ({ enter: async () => {}, frame() {}, drawn() {} }) }));
 vi.mock('../../../src/app/title', () => ({ bareTitle: () => ({ digicam: { outside: true }, frame() {}, open: page.openTitle }) }));
 vi.mock('../../../src/app/world', () => ({ openBareWorld: page.world }));
 

@@ -38,6 +38,10 @@ const system = { ...main, bodies: [primary, planet] };
 const entry = { address: star, atPc: [0, 0, 0], place: [11, 0, 0, 0, 39] };
 const part = (address: string, what: string) => failed({ kind: 'nothing-there', address, what });
 const face = (value: unknown) => ({ of: async () => succeeded(value) });
+const nebulae = [
+  { address: cloud, atPc: [0, 5, 0], radiusPc: 2, kind: 'dark', form: 'dark-cloud' },
+  { address: nebula, atPc: [1, 0, 0], radiusPc: 0.5, kind: 'planetary', form: 'planetary-nebula' },
+];
 const records = {
   ages: { of: async ({ address }: { address: string }) => address === star
     ? succeeded({ phase: 'living', catalogue: entry, system: { system } }) : part(address, 'star at this date') },
@@ -53,10 +57,11 @@ const records = {
   'hole-records': face({ holes: [{ address: heart, kind: 'nucleus', gravityRadiusM: 1e8 }] }),
   'star-tree': face({ branches: { clusters: [{ address: cluster, atPc: [0, 0, 3], radiusPc: 2, count: 20, kind: 'young-cluster' }] },
     near: (centre: number[], radius: number) => Math.hypot(...centre) <= radius ? [entry] : [] }),
-  nebulae: face({ children: [
-    { address: cloud, atPc: [0, 5, 0], radiusPc: 2, kind: 'dark', form: 'dark-cloud' },
-    { address: nebula, atPc: [1, 0, 0], radiusPc: 0.5, kind: 'planetary', form: 'planetary-nebula' },
-  ] }),
+  'nebula-location': { of: async ({ address }: { address: string }) => {
+    const found = nebulae.find(child => child.address === address);
+    return found ? succeeded({ atPc: found.atPc, radiusPc: found.radiusPc }) : failed({ kind: 'nothing-there', address, what: 'nebula at this date' });
+  } },
+  nebulae: face({ children: nebulae }),
 };
 const take: Take = async <F extends FaceName>(name: F) => {
   const opened = (records as unknown as Partial<Faces>)[name];

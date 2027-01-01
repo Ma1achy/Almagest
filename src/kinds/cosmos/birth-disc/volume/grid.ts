@@ -10,7 +10,7 @@ export const DENSITY_SCALE = 65536;
 export const PACKETS = 48000;
 const PACKETS_A_PIECE = 250;
 
-export interface DiscGrid { readonly shape: Cells['shape']; /** One row more, of the largest grains. */ readonly sand: boolean; readonly data: Float32Array<ArrayBuffer> }
+export interface DiscGrid { readonly shape: Cells['shape']; readonly sand: boolean; readonly data: Float32Array<ArrayBuffer> }
 export interface DiscLight { readonly shape: Cells['shape']; readonly data: Float32Array<ArrayBuffer> }
 export interface LightAsk { readonly birth: Dust; readonly um: readonly [number, number, number] }
 type Made<T> = Result<T, FileFault>;

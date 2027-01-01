@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { mulberry32, mulberryWords } from '../../../../src/core/random/mulberry';
 import { random } from '../../../../src/core/random/scene';
-import { record } from '../../../../src/core/tape/record';
+import { record } from '../../../../src/core/tape/record.dev';
 import { Chance } from '../../../../src/observe/chance';
 
 it('keeps the unsigned word, unit draw, and observation streams distinct', () => {

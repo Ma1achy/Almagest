@@ -21,7 +21,8 @@ import { gasAround } from '../nebulae/around';
 import type { FrontShape, GasGrid, Mapped } from '../nebulae/contract';
 import { makeFilledGas } from '../nebulae/filled/gas';
 import { makeFront, makeStir, nebulaObjects, stirRead } from '../nebulae/make';
-import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
+import { nebulaLocation } from '../../../../makers/cosmos/galaxy/physics/nebular/location';
+import type { NebulaNear, NebulaPlace } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, UniverseAsked } from '../../../../universe/address/faces';
 import { read, type Moment } from '../../../../universe/time/clock';
 import { prepareMatter, type GalaxyMatter } from '../galaxies/matter';
@@ -38,6 +39,9 @@ export interface GalaxyRegionsAsk extends UniverseAsked {
   readonly ticks: string;
   readonly revision: number;
 }
+
+export interface NebulaLocationAsk extends GalaxyRegionsAsk { readonly nebulaAddress: string }
+export interface NebulaLocationResult { readonly result: Answer<NebulaPlace> }
 
 export interface GalaxyMatterAsk extends GalaxyRegionsAsk {
   readonly side: number;
@@ -147,6 +151,12 @@ async function* censusOf(req: GalaxyRegionsAsk): AsyncGenerator<void, Answer<rea
   return children;
 }
 
+async function* locationSteps(req: NebulaLocationAsk): AsyncGenerator<void, NebulaLocationResult> {
+  const opened = await lawsFor(req);
+  if (!opened.ok) return { result: opened };
+  return { result: yield* nebulaLocation(opened.value.laws, opened.value.moment, req.nebulaAddress, req.address) };
+}
+
 async function* regionsSteps(req: GalaxyRegionsAsk): AsyncGenerator<void, GalaxyRegionsResult> {
   const census = yield* censusOf(req);
   return { result: census.ok ? succeeded(census.value) : census };
@@ -224,6 +234,14 @@ export const interstellarJobs = {
       run: (req: OlderStarsAsk) => whole(olderStarsSteps(req)),
       steps: olderStarsSteps,
     },
+    'nebula-location': {
+      // source: processor probes of generated nebulae at seeds 1 and 12, under 110 ms for sampled young fronts, planetary shells, clouds and Wolf–Rayet bubbles, with larger costs for legacy superbubble IDs
+      estimateMs: 1000,
+      first: true,
+      sliceMs: () => SLICE_MS,
+      run: (req: NebulaLocationAsk) => whole(locationSteps(req)),
+      steps: locationSteps,
+    },
     regions: {
       alone: galaxyWorker,
       // source: census of the galaxies of seed 1 at 10/273/448/247/0 and 10/232/90/104/0 in Node, 12 and 18 s of processor
@@ -264,8 +282,8 @@ export const interstellarJobs = {
       sliceMs: () => SLICE_MS,
     },
     spectrum: {
-      // source: 180 ms for a galaxy of seed 1 on a loaded M3
-      estimateMs: 200,
+      // source: 180 ms for a galaxy of seed 1 on a loaded M3; MEASURED on three cold jumps to the meadow on the twin (1 January 2027, load 55 to 110), .75 to 1.07 s
+      estimateMs: 800,
       keep: 'galaxy-spectrum-2',
       key: ({ params }: GalaxySpectrumAsk): string => JSON.stringify(params),
       run: ({ params }: GalaxySpectrumAsk): GalaxySpectrumResult => ({ spectrum: makeSeenSpectrum(params) }),

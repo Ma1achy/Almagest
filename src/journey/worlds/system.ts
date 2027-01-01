@@ -36,7 +36,6 @@ export interface World {
   aurora?: boolean;
   storm?: { lat: Radians; lon: Radians; size: number; name: string };
 }
-/** A place over the figure of a world, from the middle of its mass; `up` is the way a plumb line there points, turned about. */
 export interface Stand extends State { readonly up: Vector3 }
 export class System {
   readonly worlds: Map<string, World>;
@@ -78,7 +77,6 @@ export class System {
     const c = cos(latRad);
     return this.standAt(id, [c * cos(lonRad), c * sin(lonRad), sin(latRad)], heightM, this.ground(id, tS));
   }
-  /** `toward` is a way among the stars, and not on the turning ground. */
   spotToward(id: string, toward: Vector3, heightM: Metres, tS: Seconds): Stand {
     const g = this.ground(id, tS);
     return this.standAt(id, [dot(toward, g.x), dot(toward, g.y), dot(toward, g.z)], heightM, g);
@@ -88,7 +86,6 @@ export class System {
     const r = out(scale(way, world.radius + this.riseM(id, way) + heightM)), from = this.middle(id, g), at = from ? add(r, from) : r;
     return { r: at, v: cross(g.w, at), up: out(plumbUp(world.datum, way)) };
   }
-  /** The sine of how high another body stands over the horizon of a place. */
   highOver(id: string, { r, up }: Pick<Stand, 'r' | 'up'>, other: string, tS: Seconds): number { return dot(up, unit(sub(this.from(id, other, tS).r, r))); }
   // source: OURS, where the shape of a world has its middle, seen from the middle of its mass
   middle(id: string, g: Pick<ReturnType<System['ground']>, 'x' | 'y' | 'z'>): Vector3 | undefined {

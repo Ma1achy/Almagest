@@ -1,4 +1,3 @@
-import { each } from '../../../core/math/geometry/components';
 import { add, dot, unit, type Vector3 } from '../../../core/math/vec';
 import { eastNorth } from '../../../core/physics/frames/stand';
 import type { Bands } from '../../../core/physics/light/emission/bands';
@@ -6,10 +5,10 @@ import { failed, succeeded } from '../../../core/result';
 import { convertVector } from '../../../core/physics/frames/coordinates';
 import { turnedFrame, type Sphere } from '../../../engine/simulate/worlds/scene';
 import { cloudClock, packPuffVolume, puffAt, puffGone, type Born } from '../../../engine/render/volume/clouds/puffs';
-import { packDenseVolume } from '../../../engine/render/volume/clouds/dense';
 import type { VolumeBoundRecord } from '../../../engine/render/volume/march/layout';
 import type { AtmosphericBox, CloudBrick, CloudColumn, Clouds, Medium } from '../../../engine/render/volume/clouds/gives';
-import { alongAxes, altitudeOver, figureRiseM, placedOver, toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { altitudeOver, placedOver, radialGroundM } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { toBall } from '../../../makers/cosmos/strange/radius';
 import { PAINT_UM } from '../../../makers/land/planet-sites/land/paint';
 import { siteOf, there } from '../../../makers/land/planet-sites/site-place';
 import { recordedSite, type RisingSteam } from '../../../makers/land/terrain/site';
@@ -18,6 +17,7 @@ import { VT_INTERIOR } from '../../../universe/web/lattice';
 import { lightHere, starsOver } from '../../surface/sphere';
 import type { Moment } from '../../../universe/time/clock';
 import type { Design } from './index';
+import { packSurfaceSteam, type SurfaceSteam } from './steam';
 
 // source: ESTIMATE, drops of steam fog over hot water are 4 to 10 um across the radius; index of water at 0.55 um
 const DROP_RADIUS_UM = 6, WATER_INDEX = 1.333;
@@ -37,7 +37,7 @@ function near({ middle: [x, y], halfM }: RisingSteam, atX: number, atY: number, 
   return Math.max(Math.abs(atX - x), Math.abs(atY - y)) < halfM + reachM;
 }
 
-interface Rising { readonly steam: RisingSteam; readonly born?: readonly Born[]; readonly untilS?: number; readonly middle: Vector3; at(direction: Vector3): readonly [x: number, y: number, here: boolean] }
+interface Rising extends SurfaceSteam { readonly born?: readonly Born[]; readonly untilS?: number }
 const BIRTH_WORDS = 14;
 // source: OURS, the air of a design stands still, for it has no weather of its own yet
 const STILL: Vector3 = [0, 0, 0];
@@ -81,7 +81,7 @@ export async function designClouds(asked: PlaceAsked, design: Design, body: stri
     const { cellM } = spot, up = unit(spot.direction), [x, y, here] = at(up);
     const varying = here && near(steam, x, y, VT_INTERIOR * cellM);
     return succeeded({
-      up, cellM, surfaceM: radiusM + figureRiseM(sphere.land?.datum, radiusM, up), varying, nearby: column,
+      up, cellM, surfaceM: radialGroundM(sphere, up), varying, nearby: column,
       topM: varying ? steam.topM : 0, boundariesM: varying ? [0, steam.lowM, steam.topM] : [0],
       empty: (lowM, highM) => !varying || highM <= steam.lowM || lowM >= steam.topM,
       sample(lowM, highM, direction = up, widthM = cellM) {
@@ -91,25 +91,16 @@ export async function designClouds(asked: PlaceAsked, design: Design, body: stri
       incident: (heightM, bands, eyeM) => light.value.incident({ direction: up, cellM, heightM, eyeM }, bands),
     });
   };
-  const middleM = placedOver(sphere, middle, (steam.lowM + steam.topM) / 2), ball = toBall(sphere), middleInBallM = alongAxes(middleM, ball);
+  const middleM = placedOver(sphere, middle, (steam.lowM + steam.topM) / 2), ball = toBall(sphere);
   // source: OURS, the one box that holds the middle of a small steam gives all of it, so that no joint cuts it
   const holds = (centreM: Vector3, reachM: number) => centreM.every((x, i) => middleM[i]! >= x - reachM / Math.sqrt(3) && middleM[i]! < x + reachM / Math.sqrt(3));
-  const spanM = 2 * Math.hypot(steam.halfM * Math.SQRT2, (steam.topM - steam.lowM) / 2) + 8 * steam.finestM;
-  const [east, north] = eastNorth(middle), stepRad = 1e-6;
-  const [midX, midY] = at(middle), [xE, yE] = at(unit(add(middle, east, stepRad))), [xN, yN] = at(unit(add(middle, north, stepRad)));
-  const [xOfE, yOfE, xOfN, yOfN] = [xE - midX, yE - midY, xN - midX, yN - midY].map(x => x / (stepRad * radiusM)) as [number, number, number, number];
-  // source: OURS, the square of the smoke stands turned in that of the block, which is as wide as it needs for it
-  const wideM = steam.halfM * Math.max(Math.abs(xOfE) + Math.abs(yOfE), Math.abs(xOfN) + Math.abs(yOfN));
   const star = starsOver(design, sphere, asked.moment)[0]?.positionM ?? middle;
   const volume = (box: AtmosphericBox, _eyeM: Vector3, _bands: Bands, cellM: number): Answer<VolumeBoundRecord | undefined> => {
     const edgeM = box.mostM[0] - box.leastM[0];
     if (edgeM > WIDEST_BOX * steam.halfM) return succeeded(undefined);
     // source: OURS, a trail is walked by steps of a third of its narrowest puff
     if (born) return succeeded(packPuffVolume({ born, toBall: ball, up: middle, cellM: Math.max(Math.min(...born.map(({ wideM }) => wideM)) / 3, cellM / FINER), untilS }, radiusM, star));
-    const fineM = Math.max(steam.finestM, cellM / FINER);
-    return succeeded(packDenseVolume({ up: unit(alongAxes(middle, ball)), halfM: wideM, lowM: steam.lowM, topM: steam.topM, cellM: fineM,
-      extinctionPerKm: (eastM, northM, heightM) => M_PER_KM * steam.lossPerM(midX + xOfE * eastM + xOfN * northM, midY + yOfE * eastM + yOfN * northM, heightM, fineM) },
-    radiusM, { leastM: each(i => middleInBallM[i]! - spanM / 2), sizeM: [spanM, spanM, spanM] }, alongAxes(star, ball)));
+    return succeeded(packSurfaceSteam(sphere, rising, Math.max(steam.finestM, cellM / FINER), star));
   };
   return succeeded({ holds, moment: asked.moment, widestM: WIDEST_BOX * steam.halfM, finestM: 1.5 * steam.finestM * FINER, column, volume,
     brick: (): Answer<CloudBrick> => failed({ kind: 'part-not-in-yet', what: 'the mass of this steam by cells' }) });

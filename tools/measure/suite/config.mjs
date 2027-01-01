@@ -7,6 +7,8 @@ import seconds from './seconds.json';
 
 // source: deaths/run.mjs, the files of this part that have ended or died in an earlier round
 const leftOut = new Set(process.env.SUITE_LEFT_OUT ? JSON.parse(readFileSync(process.env.SUITE_LEFT_OUT, 'utf8')) : []);
+// source: deaths/run.mjs, the one file that runs by itself after a process with several died
+const only = process.env.SUITE_ONLY;
 
 class ByDuration extends BaseSequencer {
   async shard(specs) {
@@ -14,7 +16,7 @@ class ByDuration extends BaseSequencer {
     const names = specs.map(spec => relative(root, spec.moduleId).split(sep).join('/'));
     const byName = new Map(names.map((name, i) => [name, specs[i]]));
     const part = deal(names, seconds, shard.count)[shard.index - 1];
-    return part.files.map(name => byName.get(name)).filter(({ moduleId }) => !leftOut.has(moduleId));
+    return part.files.map(name => byName.get(name)).filter(({ moduleId }) => only ? moduleId === only : !leftOut.has(moduleId));
   }
 
   async sort(specs) {

@@ -4,14 +4,15 @@ import type { Address } from '../interface';
 import { binaryDriftCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from '../web/lattice';
 import { CLIPMAP_DEPTH } from '../web/clipmap';
 
+import { isPlace, LOOSE, type StarPlace } from './star-place';
+
 export interface SceneAt { scene: string; seed: number }
 export type GalaxyAt = Address | SceneAt;
 
-export type StarPlace = readonly [level: number, x: number, y: number, z: number, n: number];
-const LISTS = [200000, 400000, 500000] as const, LOOSE = 3;
+export { isPlace, type StarPlace };
+const LISTS = [200000, 400000, 500000] as const;
 const RANKS = 228;
 export const DEAD = 4096;
-export const isPlace = (p: unknown): p is StarPlace => Array.isArray(p) && p.length === 5 && p.every(Number.isSafeInteger) && p[0] >= 0 && p[0] <= CLIPMAP_DEPTH && p[4] >= 0 && p[4] < 4294967296 && (p[0] > 0 || p[1] >= 0 && p[1] <= LOOSE && p[2] >= 0 && p[2] < 256 && p[3] === 0);
 
 function born(universe: number, g: GalaxyAt): [parent: number, index: number] {
   const all = childOf(universe, 'universe');

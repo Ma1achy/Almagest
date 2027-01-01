@@ -9,6 +9,7 @@ import { Hosts, type FlatFrame } from '../../../../src/engine/render/frame/hosts
 import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import { openWeb } from '../../engine/render/web/open';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
+import { sessionFor } from '../../engine/render/frame/session';
 import { simulated } from '../device';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -35,6 +36,21 @@ async function flight() {
   render();
   return { ...sim, visit, flat, render, reply };
 }
+
+it('measures only the pictures due on either side of a rest', async () => {
+  const { flat, visit } = await flight(), { camera } = visit;
+  const session = sessionFor(1, camera);
+  session.hosts.flat = flat;
+  vi.spyOn(session, 'wantsFrame').mockReturnValue(false);
+  session.frame(camera.width, camera.height);
+  let nowMs = Math.ceil(performance.now());
+  const draw = () => { nowMs += 16; flat.draw(flat.scene, camera, visit.flightFrames(), true, nowMs); };
+  for (let i = 0; i < 50; i++) draw();
+  session.frame(camera.width, camera.height);
+  nowMs += 10_000;
+  for (let i = 0; i < 101; i++) draw();
+  expect(flat.numbers).toMatchObject({ framesPerSecond: 62.5, p99Ms: 16, worstMs: 16 });
+});
 
 it('sends the moving eye without a scene or a generation number', async () => {
   const { visit, render, reply, sent, flat } = await flight();

@@ -30,7 +30,6 @@ fn boiled_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f
   return vec2f(near, end) * au;
 }
 
-// how far a place lies outside the front, by the front's own width there: round towards the hot star, drawn out to a tail behind
 fn boiled_outside(along: f32, aside: f32, wide: f32, tail: f32) -> f32 {
   if (along > 0.0) { return sqrt(along * along + aside * aside) / wide - 1.0; }
   let s = -along / tail;

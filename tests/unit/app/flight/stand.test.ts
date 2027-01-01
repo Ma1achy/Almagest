@@ -11,7 +11,7 @@ it('keeps the eye over the ground that is drawn, from the picture in which it is
   const reading: { feet?: { frame: string; eye: Vector3; heightM: number }[] } = {};
   const travel = { camera: { mode: 'fly' }, stars: {}, place: () => ({ at, rows: [1, 0, 0, 0, 1, 0, 0, 0, 1] }), flightFrames: () => ({ known: [frame] }),
     put: (to: { at: Vector3 }) => { at = [...to.at]; puts++; } };
-  const session = { travel, camera: {}, flat: { answer: { reading } }, clock: {}, markDirty() {} } as unknown as BareSession;
+  const session = { travel, camera: {}, flat: { answer: { reading } }, clock: {}, flightStance: {}, markDirty() {} } as unknown as BareSession;
   const steer = new BareSteer(session), draw = (heightM: number, eye: Vector3 = at) => { reading.feet = [{ frame: 'ground', eye, heightM }]; steer.follow(); return at[2] - RADIUS_M - heightM; };
   steer.standOn(frame, RADIUS_M, OVER_M, [0, 0, 1]);
   reading.feet = [{ frame: 'ground', eye: [1, 0, 0], heightM: 900 }];

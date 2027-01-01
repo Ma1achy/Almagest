@@ -22,7 +22,7 @@ export default {
     flags: { relief: 'flag' },
     name: 'landforms', words: 'ADDRESS X Y Z CELL_M', inputs: 'address:string x:number y:number z:number cell:number:m',
     help: 'Read landforms, their shares and causes at a direction and cell size in metres. Use --relief for the sum of signed height changes.',
-    example: 'landforms 10/273/448/247/0>11/0/0/0/39>A1 -0.161371 0.600290 0.783333 8',
+    example: 'landforms 10/273/448/247/0>11/0/0/0/39>A1 -0.425395 0.855715 -0.294603 8',
     answer: ask => import('./land/verb').then(m => m.landformsVerb(ask)),
   }],
   gives: {

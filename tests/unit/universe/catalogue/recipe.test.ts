@@ -3,6 +3,8 @@ import { webTile, webTileName } from '../../../../src/engine/simulate/web/work';
 import { openAddress } from '../../../../src/session/workers/address';
 import { HOME } from '../../../../src/universe/address/home';
 import { keyOf, openCatalogue } from '../../../../src/universe/catalogue';
+import { shortOf } from '../../../../src/universe/catalogue/hosts';
+import { TILE, type Vec3 } from '../../../../src/universe/interface';
 import { catalogueCauses } from '../../../../src/session/web/recipe';
 import { cosmologyIn, NONE } from '../../../../src/universe/common';
 import { valueOf } from '../../names/value';
@@ -32,3 +34,9 @@ it('uses the recipe expansion for catalogue dates, light and tile work', async (
   valueOf(restored.load(sky.save()));
   expect(valueOf(restored.recordNow(HOME, now.eta))).toEqual(record);
 }, 60000);
+
+it('names the list of a tile that is not as long as its count says', () => {
+  const sky = openCatalogue({ seed: 1 }), tile = valueOf(sky.hosts(HOME.level, HOME.cell.map(c => Math.floor(c / TILE)) as Vec3));
+  expect(shortOf(tile)).toBe('');
+  expect(shortOf({ ...tile, pull: tile.pull.slice(3) })).toBe(`pull ${3 * tile.count - 3}`);
+});

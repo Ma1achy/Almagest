@@ -117,7 +117,6 @@ pub extern "C" fn scene_row(j: usize, nr: usize, scale: f64, fr: usize, ft: usiz
         Ok(0)
     })
 }
-/// The sheet of the largest grains, which lies thinner than a row of the grid: a cell of four for each ring and turn.
 #[no_mangle]
 pub extern "C" fn sand_row() -> i32 {
     request(|h| {

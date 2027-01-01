@@ -48,6 +48,21 @@ it('never tells less than the work may have taken: two ends told together, and a
   expect(await held).toBe(40);
 });
 
+it('never tells less than half where the end of the work before it is told late, and no more where both ends come in time', async () => {
+  const { time, at, ends } = paced(), from = time.mark();
+  at(1);
+  const late = time.between(from, time.mark());
+  await ends(46);
+  await ends(49);
+  expect(await late).toBe(24);
+  at(100);
+  const before = time.mark();
+  at(101);
+  const marks = [1, 2, 3].map(() => time.mark()), each = [before, ...marks].slice(0, 3).map((one, i) => time.between(one, marks[i]!));
+  for (const ms of [102, 112, 122, 132]) await ends(ms);
+  expect(await Promise.all(each)).toEqual([10, 10, 10]);
+});
+
 it('counts a batch that ended at once as a few milliseconds, tells nothing of a lost device, and frees its place', async () => {
   const { time, ends } = paced(), most = time.free, quick = time.between(time.mark(), time.mark());
   await ends(1);

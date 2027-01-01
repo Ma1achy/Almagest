@@ -23,7 +23,8 @@ export const treeLevels = meshLevels<Tree, FormKey>({
   featureM: (t, at) => at < BARE ? ballError(SPRAYS[at]!) * t.crown[0] : at < STANDS ? halfSide(SPRAYS[at]!) * t.crown[0] : at < FIRST ? sprayError(t.form.species, SPRAYS[at]!) * t.crown[0]
     : treeErrorM(TREES[t.form.species]!.leaf, sprayError(t.form.species, SPRAYS[FIRST - 1]!) * t.crown[0])[at - FIRST]!,
   bytes: (_, level) => level < FIRST ? 0 : treeBytes[level - FIRST]!,
-  early: { boughs: { estimateMs: 2, run: boughs }, sprays: { estimateMs: 400, run: key => sprays(key), alone: true } },
+  // source: MEASURED on four cold jumps to the meadow on the twin (1 January 2027, load 55 to 110), the median of 82 is 39 ms
+  early: { boughs: { estimateMs: 40, run: boughs }, sprays: { estimateMs: 400, run: key => sprays(key), alone: true } },
   meshes: [
     { names: names('wood', woodStep), estimateMs: 400, triangles: (_, level) => woodTriangles[level - FIRST], rows: { stride: CORNER, keep: [] },
       make(key, level) {

@@ -73,7 +73,7 @@ it('samples animal density with the cell size and reports an unopened life sampl
   const [animalDensity] = await mindsPlug.fields.open();
   const radiusM = 6400000, groundLevel = 8, cellM = texelM(radiusM, groundLevel);
   const take = standIns({
-    life: { numbers: (sample: Spot, areaM2: number) => {
+    minds: { numbers: (sample: Spot, areaM2: number) => {
       expect(areaM2).toBe(1e6);
       return sample.direction[0] === 1
         ? succeeded({ populations: [{ expectedCount: sample.cellM === cellM ? 7.5 : 0 }] })

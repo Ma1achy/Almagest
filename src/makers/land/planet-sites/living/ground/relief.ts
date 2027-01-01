@@ -1,19 +1,19 @@
 import { positivePower } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import { tape } from '../../../../../core/tape/record';
+import { tape } from '../../../../../core/tape/writer';
 import { add, dot, fbm, len, lost, mix, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
 import { NEAR_WORDS, coursesAt } from './courses';
 import { bankRiseM } from '../../../terrain/relief/bank';
 import type { Sheet } from '../../land/ground/relief';
 import { bentPlaceM, lakeEdgeM, lakeSeed, riverDepthM, riverHalfWidthM } from '../../../waters/rivers/inland';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { GLOBE_SIDE, VALLEY_M, BIN_SIDE, broad, cellOf, finerClimate, globe, keyOf, large, readAt, shape, type Air, type Globe, type Charter } from '../globe';
+import { GLOBE_SIDE, VALLEY_M, BIN_SIDE, broad, cellOf, finerClimate, globe, keyOf, large, readAt, shape, type Air, type Globe, type Charter, type SettledCharter } from '../globe';
 import { smoothAt, ventsNear, volcano } from '../crust';
 import type { Planet } from '../record';
 
 export interface Living { planet: Planet; radiusM: number; globe: Globe;   grown?: boolean }
-export interface Forming { planet: Planet; radiusM: number; globe: Charter; grown?: boolean }
+export interface Forming { planet: Planet; radiusM: number; globe: Charter | SettledCharter; grown?: boolean }
 export const airOf = ({ globe }: Living | Forming): Air | undefined => 'seasonal' in globe ? globe : globe.air;
 const made = new BoundedMap<string, Globe>(2);
 export const heldGlobes = () => made as ReadonlyMap<string, Globe>;
@@ -116,7 +116,7 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
     if (plates) { plates[i] = base; ranged![i] = h; }
     for (const v of fires) h = volcano(crust!, v, d, R, h, texel);
     if (h < 1 && base > 0) h = mix(h, 8 - 0.02 * h, smooth(0, 45, base));
-    if (!courses) {
+    if (!courses && !('settled' in w.globe)) {
       h = dried(d, h);
       out.h[i] = shoreHeightM(h);
       out.lost[i] = lost.v;
@@ -126,8 +126,9 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
     }
     const originalM = h;
     let water = 0, damp = 0, cut = false;
-    const { reaches, lakes, distances: at_ } = courses.inCell(cellOf(d));
-    if (reaches.length || lakes.length) {
+    const nearby = courses?.inCell(cellOf(d));
+    if (nearby && (nearby.reaches.length || nearby.lakes.length)) {
+      const { reaches, lakes, distances: at_ } = nearby;
       let bed = 0, bank = -Infinity;
       let cap = Infinity; const nR = reaches.length, nL = lakes.length;
       const b = bentPlaceM(q, texel, R, s);

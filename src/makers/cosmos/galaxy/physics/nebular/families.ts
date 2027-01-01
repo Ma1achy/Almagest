@@ -4,7 +4,7 @@ import { scale } from '../../../../../core/math/vec';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { StarPlace } from '../../../../../universe/address';
 import { seconds, YEAR_S, type Moment } from '../../../../../universe/time/clock';
-import { placeOfCensus } from '../../laws/nebulae';
+import { placeOfCensus } from '../../laws/birth-place';
 import { openGalaxyLaws, type GalaxyLaws } from '../../laws/face';
 import { recordFromProceduralParams } from '../../laws/records';
 import { mapPositionKpc, meetingElapsedMyr, sceneAtMyr } from '../../laws/structure/meetings';

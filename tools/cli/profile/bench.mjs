@@ -15,7 +15,7 @@ export async function routeCosts(host, ask) {
     for (const row of rows) args.push(JSON.stringify(row));
   }
   const result = await host.run({ name: ask.name, args, flags });
-  if (result.readings && (host.profiled || host.turn) && !host.info?.url?.startsWith('https:')) {
+  if (result.readings && (host.profiled || host.turn) && !host.built && !host.info?.url?.startsWith('https:')) {
     result.build += ' ' + buildId('src');
   }
   return result;

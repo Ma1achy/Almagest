@@ -10,6 +10,8 @@ export const GALAXY_THREAD_LUT_N = 64;
 export const GALAXY_THREAD_LUT_BANDS = 4;
 
 
+export const GALAXY_PEAK_RINGS = 32;
+
 export const GalaxyHead = new Table('GALAXY_HEAD', {
   place: ['radiusLimit', 'halfZ', 'dustOn'],
   gasGeom: ['rMin', 'lnSpan', 'nR', 'nPhi'],
@@ -40,6 +42,8 @@ export const GalaxyHead = new Table('GALAXY_HEAD', {
   haloFit: ['bn', 'slope', 'norm', 'floorNorm'],
   groups: GALAXY_LIGHT_GROUPS,
   gasRows: 2 * GAS_TABLE,
+  starPeaks: GALAXY_PEAK_RINGS,
+  gasPeaks: GALAXY_PEAK_RINGS,
 } as const);
 
 export const GalaxyColour = new Table('GALAXY_COLOUR', {
@@ -55,7 +59,7 @@ export const GalaxyColour = new Table('GALAXY_COLOUR', {
   escape: ['r', 'g', 'b', 'known'],
   measured: ['r', 'g', 'b'],
   escapeParts: 2 * GALAXY_ESCAPE_HANDS,
-  lit: ['known'],
+  lit: ['known', 'peakR', 'peakG', 'peakB'],
   grainOld: ['r', 'g', 'b'],
   grainYoung: ['r', 'g', 'b'],
   ages: GALAXY_AGES,

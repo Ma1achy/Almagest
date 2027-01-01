@@ -6,13 +6,13 @@ import { WATER_FOUND_ROWS } from '../../../../../src/engine/render/waters/surfac
 import { LACE_KEY, seenKey } from '../../../../../src/engine/render/waters/part';
 import { waterRows } from '../../../../../src/engine/render/debug-picture/scene';
 import { drawNative } from '../../../helpers/native';
-import { shoreGrain } from '../../../../../src/makers/land/waters/shore/grain';
+import { shoreGrainTile } from '../../../../../src/makers/land/waters/shore/grain';
 import grainRows from './grain-rows.wgsl?raw';
-import { shoreNet } from '../../../../../src/makers/land/waters/shore/net';
+import { shoreNetLevels } from '../../../../../src/makers/land/waters/shore/net';
 import netRows from './net-rows.wgsl?raw';
 
 // the shader of the lines and marks around it, which the native stand-in cannot read, is left out
-const nets = Float32Array.from(shoreNet().flatMap(level => [...level]), x => x / 255), grains = Float32Array.from(shoreGrain(), x => x / 127);
+const nets = Float32Array.from(shoreNetLevels().flatMap(level => [...level]), x => x / 255), grains = Float32Array.from(shoreGrainTile(), x => x / 127);
 const nativeOf = (code: string) => code.slice(0, code.indexOf('override nearM')) + code.slice(code.indexOf(waterRows.wgsl()));
 const native = nativeOf(findCode(tileRows, grainRows, netRows)), even = nativeOf(evenCode(grainRows, netRows));
 

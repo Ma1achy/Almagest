@@ -2,7 +2,8 @@ import { broken } from '../../../../core/result';
 import { bufferBacking, type Backing } from '../../memory/backing.gpu';
 import { moveOnChip, type Move } from '../../memory/grown.gpu';
 import { CopyBudget, tableStepBytes } from '../../memory/room';
-import { parted, writeRows } from './ahead.gpu';
+import { parted } from './ahead';
+import { writeRows } from './ahead.gpu';
 import type { FlatEdits, FlatRows } from './index';
 
 export type { FlatEdits, FlatRows };
@@ -71,18 +72,21 @@ export class RowTable {
     if (!before) this.prepare(rows, need, new CopyBudget());
     else if (before.size < need) broken('Prepare the larger row table before accepting the edit');
     const { ahead } = rows, store = this.store!;
-    const moves: Move[] = [];
+    const moves = new Map<GPUBuffer, Move[]>();
     const write = (from: number, to: number) => store.write(buffer =>
       writeRows(device.queue, buffer, 4 * from, rows.words.buffer, 4 * from, 4 * (to - from)));
     const bytes = rows.flush(!before, (from, to) => {
       if (!ahead) write(from, to);
       else parted(from, to, ahead.runs,
-        run => { moves.push({ from: 4 * run.at, to: 4 * run.from, bytes: 4 * (run.to - run.from) }); }, write);
+        run => {
+          let group = moves.get(run.buffer);
+          if (!group) moves.set(run.buffer, group = []);
+          group.push({ from: 4 * run.at, to: 4 * run.from, bytes: 4 * (run.to - run.from) });
+        }, write);
     });
     if (ahead) {
-      if (moves.length) store.write(buffer => moveOnChip(device, label + ' in place', ahead.buffer, buffer, moves));
-      rows.ahead = undefined;
-      ahead.done();
+      for (const [from, group] of moves) store.write(buffer => moveOnChip(device, label + ' in place', from, buffer, group));
+      rows.trimAhead();
     }
     return bytes;
   }

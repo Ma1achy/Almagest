@@ -4,7 +4,7 @@ import { areaWeight, catchments } from './catchments';
 import { asin, atan2, cos, exp, hypot, positivePower, pow, pow2, sin, tanh, two } from '../../../../core/math/det';
 import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
 import { profileMs } from '../../../../core/tape/profile';
-import { tape } from '../../../../core/tape/record';
+import { tape } from '../../../../core/tape/writer';
 import { atOnce } from '../../../cosmos/galaxy/slices';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain/noise';
 import { warmthAcross, warmthFromAfar, type WarmthFromAfar, worldClimateSteps, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../climate';
@@ -82,6 +82,7 @@ export function shape(c: Crust, p: Planet, d: Vector3): { h: number; range: numb
 
 export const REACH = 10;
 export interface Charter { readonly shore: number; readonly crust?: Crust; readonly shut?: Uint8Array; readonly lift?: Float32Array; readonly air?: Air }
+export interface SettledCharter extends Charter { readonly settled: true }
 
 export interface Air {
   warmth: Float32Array; rain: Float32Array; heaps: Float32Array; decks: Float32Array; high: Float32Array; east: Float32Array; north: Float32Array;
@@ -91,15 +92,19 @@ export interface Air {
   inland: Float32Array;
   seasonal: WorldClimate;
 }
-export interface Globe extends Air {
-  seed: number;
+interface GlobeGround {
   shore: number;
   rivers: Float32Array;
   lakes: Float32Array;
   start: Uint32Array; list: Uint32Array;
   crust?: Crust; basins?: Basins; shut?: Uint8Array; lift?: Float32Array;
-  ms: number;
 }
+export interface Globe extends Air, GlobeGround { seed: number; ms: number }
+type DrainageGround = Pick<Ground, 'h' | 'basins'>;
+export type GroundClimate = { air: Air } & (
+  { groundMap: Globe; drainage?: never } | { drainage: DrainageGround; groundMap?: never }
+);
+export type ClimateCharter = Charter & GroundClimate;
 export const BIN_SIDE = 64;
 type Rained = Pick<Air, 'warmth' | 'rain' | 'east' | 'north'> & { seed: number; crust?: Crust };
 export function rainAt(g: Rained, d: Vector3, own?: Swell): number {
@@ -196,31 +201,54 @@ function* groundOf(p: Planet, radiusM: number, { shore, crust, shut, lift }: Cha
   const h = yield* plates(p, radiusM, crust);
   return { net, h, basins: basinsOf(h, shut!, crust.n, lift, net) };
 }
-const flows = (p: Planet) => wet(p) && p.rivers !== false;
+export const routesWater = (p: Planet) => p.rivers !== false && wet(p);
 
 type Ground = ReturnType<typeof groundOf> extends Generator<void, infer T> ? T : never;
 const airOver = (p: Planet, radiusM: number, { h, basins }: Ground) =>
   climate(p, radiusM, basins ? h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x) : h);
-export function* airSteps(p: Planet, radiusM: number, charter: Charter): Generator<void, Air> {
+function* climateGround(p: Planet, radiusM: number, charter: Charter) {
   const ground = yield* groundOf(p, radiusM, charter);
   yield;
-  return yield* airOver(p, radiusM, ground);
+  return { ground, air: yield* airOver(p, radiusM, ground) };
 }
 
-export function* globeSteps(p: Planet, radiusM: number, told?: Charter): Generator<void, Globe> {
-  const t0 = profileMs(), charter = told ?? (yield* charterSteps(p, radiusM)), { shore, crust, lift } = charter;
-  const ground = yield* groundOf(p, radiusM, charter), { net, h, basins } = ground;
+export function* airSteps(p: Planet, radiusM: number, charter: Charter): Generator<void, Air> {
+  return (yield* climateGround(p, radiusM, charter)).air;
+}
+
+export function* groundClimateSteps(p: Planet, radiusM: number, charter: Charter): Generator<void, GroundClimate> {
+  const startMs = profileMs(), { ground, air } = yield* climateGround(p, radiusM, charter);
+  if (!routesWater(p)) return { air, groundMap: finishMap(p, radiusM, charter, ground, air, startMs) };
+  const { h, basins } = ground;
+  return { air, drainage: { h, basins } };
+}
+
+function drainageGround({ h, basins }: DrainageGround): Ground {
+  return { net: netOf(GLOBE_SIDE), h, basins: basins && {
+    ...basins, at: basins.at.slice(), level: basins.level.slice(), salt: basins.salt.slice(), full: basins.full.slice(),
+  } };
+}
+
+function finishMap(p: Planet, radiusM: number, charter: Charter, { net, h, basins }: Ground, air: Air, startMs: number): Globe {
+  const { shore, crust, lift } = charter;
+  const { rivers, lakes } = routesWater(p) ? watersOf(p, radiusM, h, air.seasonal.solution, air.warmth, basins, net) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+  tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, { rivers, lakes });
+  return { seed: p.seed, shore, ...air, rivers, lakes, ...sorted(rivers, lakes, radiusM), crust, basins, shut: charter.shut,
+    lift: lift && basins && settledLift(lift, crust!.h, crust!.n, basins, net), ms: profileMs() - startMs };
+}
+
+export function* globeSteps(p: Planet, radiusM: number, told?: Charter & Partial<GroundClimate>): Generator<void, Globe> {
+  if (told?.groundMap) return told.groundMap;
+  const t0 = profileMs(), charter = told ?? (yield* charterSteps(p, radiusM));
+  const ground = told?.drainage ? drainageGround(told.drainage) : yield* groundOf(p, radiusM, charter);
   yield;
   const air = charter.air ?? (yield* airOver(p, radiusM, ground));
   yield;
-  const { rivers, lakes } = flows(p) ? watersOf(p, radiusM, h, air.seasonal.solution, air.warmth, basins, net) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
-  tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, { rivers, lakes });
-  return { seed: p.seed, shore, ...air, rivers, lakes, ...sorted(rivers, lakes, radiusM), crust, basins, shut: charter.shut,
-    lift: lift && basins && settledLift(lift, crust!.h, crust!.n, basins, net), ms: profileMs() - t0 };
+  return finishMap(p, radiusM, charter, ground, air, t0);
 }
 
 export function routingOf(p: Planet, radiusM: number, { shore, crust, lift, shut, seasonal, warmth }: Globe): RiverRouting | undefined {
-  if (!flows(p)) return undefined;
+  if (!routesWater(p)) return undefined;
   const { net, h, basins } = atOnce(groundOf(p, radiusM, { shore, crust, lift, shut }));
   return watersOf(p, radiusM, h, seasonal.solution, warmth, basins, net).routing;
 }

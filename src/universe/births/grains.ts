@@ -86,7 +86,6 @@ export function heightAt(hostKg: number, temperatureK: number, radiusM: number):
 }
 
 // source: Mathis, Rumpl & Nordsieck 1977, dn/da as a^-3.5, so the mass below a grows as its root
-/** The share of the dust whose grains are between two sizes, where the largest is `mostMm`. */
 export const massBetween = (fromMm: number, toMm: number, mostMm: number): number => {
   const root = (mm: number) => Math.sqrt(clamp(mm, MONOMER_MM, mostMm));
   return (root(toMm) - root(fromMm)) / Math.max(Math.sqrt(mostMm) - Math.sqrt(MONOMER_MM), 1e-12);
@@ -99,18 +98,17 @@ const stokesOf = (grainRho: number, grainMm: number, gasKgM2: number) => Math.PI
 export const MIDDLE_K = 88, SKIN_K = 285;
 export const middleK = (light: number, au: number): number => MIDDLE_K * det.pow(light, .25) * det.pow(au, -.41);
 
-/** The hot inner rim of a disc: how far out it stands, and the share of its star's light that it takes and sends on. */
 export interface Rim { readonly au: number; readonly share: number }
 // source: arXiv:1006.3485 (Dullemond & Monnier 2010, section 3.1, equations 1 to 6), grains are gone where a wall that faces the star would be hotter than 1500 K, and it shines as a black body of that heat. Its face ends where starlight comes through eight scale heights of its dust, of which a gram takes 10^4 cm2 and a hundredth of the gas is made: some 4.5 to 5.5 heights up, by how much gas there is
 export const RIM_K = 1500;
 const RIM_M2_PER_KG = 10, RIM_DEEP = 8;
 const rimM = (light: number) => Math.sqrt(light * solarLuminosityW / (4 * Math.PI * stefanWm2K4 * det.whole(RIM_K, 4)));
 export const rimAu = (light: number): number => rimM(light) / AU;
-/** `gasKg`, `bendAu`: the gas of the whole disc, and where its column, r^-1 exp(-r / bendAu), bends down. */
+// source: Lynden-Bell & Pringle 1974, the column of the gas as r^-1 exp(-r / bendAu)
 export function rimOf({ light, hostKg, gasKg, bendAu }: { readonly light: number; readonly hostKg: number; readonly gasKg: number; readonly bendAu: number }): Rim {
   const m = rimM(light), gasKgM2 = gasKg / (2 * Math.PI * bendAu * AU * m), deep = RIM_DEEP * gasKgM2 * RIM_M2_PER_KG / Math.sqrt(2 * Math.PI);
   const rise = Math.sqrt(2 * det.log(Math.max(deep, 1))) * heightAt(hostKg, RIM_K, m).aspect;
-  return { au: m / AU, share: rise / Math.hypot(1, rise) };
+  return { au: m / AU, share: rise / Math.sqrt(1 + rise * rise) };
 }
 
 // source: OURS, a disc has its form from its planets, its warps and the gas that falls in, and no noise is laid over it: pictures of SPHERE show smooth faces
@@ -123,17 +121,15 @@ export interface LaidDisc {
   readonly gasKg: number;
   readonly mostGrainMm: number;
   readonly scaleAu: number;
-  /** Where its column bends down, as exp(-(r / bendAu)^taper). */
+  // source: Lynden-Bell & Pringle 1974, its column as exp(-(r / bendAu)^taper)
   readonly bendAu: number;
   readonly taper: number;
-  /** How strongly its gas is stirred, Shakura & Sunyaev's alpha. */
+  // source: Shakura & Sunyaev 1973, alpha
   readonly alpha: number;
-  /** For how long its grains have drifted. */
   readonly years: number;
 }
 // source: src/kinds/cosmos/birth-disc/optics.ts, the sizes of its two kinds of fine grains, mm; all that is larger lies in a settled sheet
 const FINE_MM = 4e-4, MEDIUM_MM = 6e-3;
-/** How a disc stands and how its dust is shared out by size, as parameters of a young disc: height at 100 au and its flare, the columns of fine grains (g/cm2), the sheet of large ones (suns) and how hard they settle. */
 export function laidByLaw({ hostKg, kelvinAt, dustKg, gasKg, mostGrainMm, scaleAu, bendAu, taper, alpha, years }: LaidDisc): Readonly<Record<'h100' | 'flare' | 'sig_s' | 'sig_m' | 'sand' | 'settle' | 'mostmm' | 'warm' | 'alpha' | 'drift' | keyof typeof SMOOTH, number>> {
   const aspectAt = (au: number) => heightAt(hostKg, kelvinAt(au), au * AU).aspect, far = aspectAt(100), steps = 256, end = det.pow(18.42, 1 / taper);
   let spread = 0;

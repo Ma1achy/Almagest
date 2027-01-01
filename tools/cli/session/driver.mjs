@@ -21,8 +21,11 @@ export async function start(ask, connected) {
     return { on: 'twin', close() {}, run: request => runShots(request) };
   }
   if (!connected && name === 'look' && flags.shot) return shotVisit(ask);
-  if (!connected && (name === 'first-bad' || name === 'compare' && ask.args.length > 2)) return { on: 'twin', close() {}, run: async (request, progress) => name === 'compare'
+  if (!connected && (name === 'first-bad' || name === 'compare' && ask.args.length > 2)) {
+    if (flags.built) throw Object.assign(Error('Two commits cannot share one --built folder.'), { status: 2, kind: 'unsupported-with-built' });
+    return { on: 'twin', close() {}, run: async (request, progress) => name === 'compare'
     ? (await import('../commits/compare.mjs')).compareCommits(process.cwd(), request) : (await import('../commits/first-bad.mjs')).firstBad(process.cwd(), request, progress) };
+  }
   if (!connected && name === 'replay') return { on: 'twin', close() {}, run: async request => (await import('../capture/replay.mjs')).replay(request) };
   if (!connected && name === 'proof' && ask.args[0] === 'bones') {
     const on = flags.on ?? 'twin';
@@ -45,7 +48,7 @@ export async function start(ask, connected) {
   const leave = name === 'open' && on === 'soft' && !connected ? onlySession('software browser') : () => {};
   const host = await opened().catch(async e => { leave(); await early?.stop(); throw e; });
   async function opened() {
-    if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945' }, settings, 'screen');
+    if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945', ...flags.built && { built: flags.built } }, settings, 'screen');
     return connected ?? (flags.file || ['compare','sheet','diff','join-check'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ['pattern', 'pictures'].includes(ask.args[0]) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     : on === 'screen' ? await startHand({...flags,page:'bare?menu=0'},settings,on)
@@ -164,7 +167,7 @@ async function shotVisit(ask) {
   const { shot: name, ...captureFlags } = flags;
   const setup = shotStart(shot);
   const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true || flags.page === 'bare' ? openingPage(shot) : flags.page,
-    size: flags.size ?? setup.size, march: flags.march, within: flags.within, passing: true } };
+    size: flags.size ?? setup.size, march: flags.march, within: flags.within, passing: true, ...flags.built && { built: flags.built } } };
   const visit = await start(open);
   try {
     await visit.run(shotFlight(shot, flags.within, true));

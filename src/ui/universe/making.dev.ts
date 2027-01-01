@@ -1,4 +1,5 @@
-import { record, tape, type StatePicture, type Step } from '../../core/tape/record';
+import { record, type StatePicture, type Step } from '../../core/tape/record.dev';
+import { tape } from '../../core/tape/writer';
 import { CELLS, direction, nodeAt, texelM } from '../../core/math/geometry/cube';
 import { formSystem } from '../../universe/systems/make';
 import type { Body, Spec, StarSystem } from '../../universe/systems/record';

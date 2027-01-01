@@ -14,6 +14,8 @@ const table = (rows: readonly (readonly [number, number])[], x: number) => {
 };
 
 // source: associationClock in star-clusters.ts, one complex per slot per cycle.
+// source: census.ts, the remnant age window in kyr
+export const BLAST_WINDOW = 500;
 export const CYCLE = 72;
 // source: Corbelli+2017 (M33, 4 and 14 Myr)
 export const CLOUD_WAIT = 4, CLOUD_ALL = 14;

@@ -37,9 +37,7 @@ const beltGrains = (um: number): readonly [Grains, Grains] => [[(1 - SENT) / (1 
 // source: belts.py, a grain in the open at one au from the sun
 const OPEN_K = 278.3;
 
-/** Its rows, and the sheet of its largest grains where the record has one apart. */
 export interface LaidRows { readonly at: (j: number, radii: number, scale: number) => DiscRow; readonly sand?: () => Uint16Array<ArrayBuffer> }
-/** What the one march has to know of a disc, however its record tells it. */
 export interface LaidDust {
   readonly cells: Cells;
   readonly r0: number;

@@ -48,17 +48,13 @@ async function list(): Promise<Record<string, string>> {
       if (!seen.has(code)) { seen.add(code); out['light-' + called[sky] + '-' + name] = code; }
     }
   }
-  // A smaller text may still build slowly or fail on a chip, so a few selections from the middle stand beside the fullest, always the same ones.
-  const coin = random(20270101);
+  // A smaller text may still build slowly or fail on a chip, so a few selections from the middle stand beside the fullest. Each part has coins of its own, so a new part moves no other, and a selection is named by what it holds.
   for (let i = 0; i < 6; i++) {
-    const sky = SKIES[i % SKIES.length]!, parts = await bodyParts(sky), some = parts.filter(() => coin() < 0.5);
-    out['light-' + called[sky] + '-some-' + (1 + Math.floor(i / SKIES.length))] = composeCode(some, 'body');
-    chosen.push(nameOf(some));
+    const sky = SKIES[i % SKIES.length]!, parts = await bodyParts(sky), some = parts.filter(({ hookId }) => random(20270101 + 64 * i + hookId)() < 0.5);
+    if (some.length) out['light-' + called[sky] + '-' + nameOf(some)] = composeCode(some, 'body');
   }
   return out;
 }
-/** What the selections from the middle hold, for a person who reads the list. */
-export const chosen: string[] = [];
 
 /** The one of those programs that answers for the light of these parts: the very one, or the fullest when it holds them all in the same order. */
 export async function lightProgramOf(asked: readonly VolumeShaderPart[]): Promise<string | undefined> {

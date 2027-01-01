@@ -1,4 +1,4 @@
-import { STELLAR_POINT_FLOATS as stride } from '../../../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride } from '../../../../generated/abi.gen';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import { FlatRows } from '../rows/index';
 

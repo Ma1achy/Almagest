@@ -3,7 +3,7 @@ import { valueOf } from '../../../../names/value';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { columnsSoon, kindOf, heatOf } from '../../../../../../src/kinds/land/planet/giants/look';
-import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns } from '../../../../../../src/kinds/land/planet/giants/columns';
+import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns } from '../../../../../../src/engine/simulate/light/columns';
 import { KINDS } from '../../../../../../src/kinds/land/planet/giants/kinds';
 import { WORLDS } from '../../../../../../src/makers/land/planet-sites/living/record';
 import XYZ from '../../../../../giants/xyz.json';

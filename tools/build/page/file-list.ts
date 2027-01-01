@@ -3,7 +3,15 @@ import { gamutTable } from '../../../src/engine/render/gpu/gamut';
 import type { Plugin } from 'vite';
 import { skyMeans } from './means';
 
-export function fileList(): Plugin {
+export const BUILD_RECORD_FILE = 'build-source.json';
+
+export interface BuildRecord {
+  readonly mode: 'build';
+  readonly commit: string | null;
+  readonly dirty: boolean | null;
+}
+
+export function fileList(buildRecord?: BuildRecord): Plugin {
   return {
     name: 'file-list', apply: 'build', enforce: 'post',
     async config() {
@@ -12,6 +20,7 @@ export function fileList(): Plugin {
       };
     },
     buildStart() {
+      if (buildRecord) this.emitFile({ type: 'asset', fileName: BUILD_RECORD_FILE, source: JSON.stringify(buildRecord, null, 2) + '\n' });
       for (const [name, path] of Object.entries({ srgb: 'public/aces/srgb.bin', p3: 'public/aces/p3.bin' })) {
         const table = gamutTable(readFileSync(path));
         if (!table.ok) return this.error(`Invalid ACES LUT length for ${name}. Expected ${table.error.required} bytes, got ${table.error.bytes}.`);

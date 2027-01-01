@@ -20,10 +20,10 @@ it('shares exact crust samples and rules out submerged plants before opening gro
   const land = host.land()!, living = host.living()!, { radiusM } = living;
   const sample = fieldNode(living, 0, 1, 16, 32);
   expect(fieldNode(living, 0, 2, 32, 64)).toBe(sample);
-  // source: SHA-256 of every patch array and tally on the seed 1 A1 twin landing with eastward prograde spin.
+  // source: SHA-256 of every patch array and tally on the seed 1 A1 twin landing with eastward prograde spin; of its arrays warmthK alone follows slope-warmth.ts, by which a texel nearly as wide as its hills tells little of their warm and cold side.
   for (const [level, i, j, digest] of [
-    [1, 0, 0, '2283a442542a91032125e21a52f6088907644fe4910fc16b20e9ed17afd948d7'],
-    [9, 213, 249, 'dd4acce9233aec064fba045075a87268fc10dd02c117c35bae14c428e346959d'],
+    [1, 0, 0, '04e4348c7f941d93162493e92e4373ecf5e4daaced6293cc1e0aaa2cf4854b56'],
+    [9, 213, 249, 'a1e892b0cf508f5fd0aef8d0f796ec4176204634749a18541a1b6bc2465446dc'],
   ] as const) {
     const job = { land, radiusM, face: 0, level, i, j, side: 4 };
     const { page } = pageOf(job);

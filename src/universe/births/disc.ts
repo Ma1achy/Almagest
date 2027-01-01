@@ -8,7 +8,7 @@ import type { Inventory } from '../elements';
 import { birthDisc } from '../systems/orbits/birth-disc';
 import { dwarf } from '../systems/bodies';
 import { clamp, smooth, ten } from '../systems/chance';
-import type { FieldDisc } from '../systems/discs/field';
+import { fallingDustKgM3, wallLean } from '../systems/discs/envelope';
 import { AU, SUN_KG, SUN_M, type Spec, type Vector3 } from '../systems/record';
 import { ALPHA_TURB, grainProfileAt, heightAt, iceLinesAt, laidByLaw, midplaneTemperatureK, rimAu } from './grains';
 import { infallStateAt, jetStateAt, ysoClassAt } from './infall';
@@ -191,16 +191,13 @@ function boiledStateAt(
   };
 }
 
-function buildFieldAndYoungParams(
+function youngParams(
   hostSeed: number,
   ageMyr: number,
   hostKg: number,
   fuvFluxG0: number,
-  lumSuns: number,
-  teffK: number,
   scaleAu: number,
   mmRadiusAu: number,
-  gasOuterAu: number,
   innerEdgeAu: number,
   smallGrainKg: number,
   largeGrainKg: number,
@@ -210,29 +207,10 @@ function buildFieldAndYoungParams(
   companionCutAu: number | null,
   infall: ReturnType<typeof infallStateAt>,
   gaps: readonly DiscGap[],
-): { readonly fieldDisc: FieldDisc; readonly youngDiscParams: Readonly<Record<string, number>> } {
-  const areaCm2 = 2 * Math.PI * det.whole(scaleAu * 1.495978707e13, 2);
-  const sigS = smallGrainKg * 1000 / Math.max(areaCm2, 1);
-  const sigL = largeGrainKg * 1000 / Math.max(areaCm2 * 0.4, 1);
-  const laid = laidByLaw({ hostKg, kelvinAt: au => midplaneTemperatureK(iceLines.water ?? 2.7, au, fuvFluxG0), dustKg: smallGrainKg + largeGrainKg, gasKg, mostGrainMm, scaleAu, bendAu: scaleAu, taper: 1, alpha: ALPHA_TURB, years: 1e6 * Math.max(ageMyr, 0) }), { h100, flare } = laid;
-  const cavRadius = innerEdgeAu > 0.8 ? innerEdgeAu : 0;
-  const rhoEnv = infall.active
-    ? infall.envelopeMassKg * 1000 / ((4 / 3) * Math.PI * det.whole(Math.max(infall.envelopeRadiusAu, 100) * 1.495978707e13, 3))
-    : 0;
-  const reachAu = infall.active ? Math.max(infall.envelopeRadiusAu * 2.2, 2500) : Math.max(gasOuterAu * 3, 600);
-  // source: src/kinds/cosmos/birth-disc/rust/src/field.rs, where its numbers stand
-  const p: readonly number[] = [
-    sigS, sigL, scaleAu, 1.0, Math.max(0.05, Math.min(innerEdgeAu, 0.5)),
-    cavRadius, 0.002, h100, 1 + flare, 0.08,
-    mmRadiusAu, 0, 0, 0, 0.15,
-    infall.envelopeRadiusAu, rhoEnv, infall.centrifugalRadiusAu, det.sin(infall.cavityHalfAngleRad) * 0.08, 0.25,
-    reachAu, hostSeed % 65535, 0, 9.0,
-  ];
-  const fieldGaps = gaps.slice(0, 12).map(g => [
-    g.radiusAu, 0.5 * g.widthAu, 1 - g.depthShare, 1 - (g.depthShare + g.pebbleExtraDepthShare),
-  ] as const);
+): Readonly<Record<string, number>> {
+  const laid = laidByLaw({ hostKg, kelvinAt: au => midplaneTemperatureK(iceLines.water ?? 2.7, au, fuvFluxG0), dustKg: smallGrainKg + largeGrainKg, gasKg, mostGrainMm, scaleAu, bendAu: scaleAu, taper: 1, alpha: ALPHA_TURB, years: 1e6 * Math.max(ageMyr, 0) });
   // source: src/makers/cosmos/discs/planet-forming-disc.ts NAMES parameter keys
-  const youngDiscParams: Record<string, number> = {
+  return {
     ...laid,
     sandr: mmRadiusAu / scaleAu,
     rs: scaleAu,
@@ -246,15 +224,12 @@ function buildFieldAndYoungParams(
     // source: arXiv:1812.04041 (Huang et al. 2018), the rings of eighteen discs do not stand at their snow lines; the deepest gaps of its planets stand here, whose dust goes as the square of this dip
     ...Object.assign({ snowd: Number(gaps.length > 0), snow1: 0, snow2: 0, snow3: 0 }, ...[...gaps].sort((a, b) => b.depthShare - a.depthShare).slice(0, 3).map((gap, i) =>
       ({ [`snow${i + 1}`]: gap.radiusAu, [`gapw${i + 1}`]: 0.5 * gap.widthAu / gap.radiusAu, [`gapd${i + 1}`]: 1 - Math.sqrt(1 - gap.depthShare) }))),
-    env: infall.active ? clamp(rhoEnv * 1e9, 1e-11, 5e-8) : 0,
-    cavw: clamp(infall.cavityHalfAngleRad / 0.8, 0.5, 1.4),
+    // source: src/kinds/cosmos/birth-disc/rust/src/disc.rs surroundings, grams of dust for a square centimetre and an au, a thousand au out
+    env: infall.active ? fallingDustKgM3(infall.infallKgPerS, hostKg, 1000) / 10 * AU : 0,
+    cavw: wallLean(infall.cavityHalfAngleRad),
     fallr: infall.centrifugalRadiusAu,
     seed: (hostSeed % 65535) + 1,
     ...(companionCutAu !== null ? { cutr: companionCutAu, cutw: 0.10 } : {}),
-  };
-  return {
-    fieldDisc: { p, gaps: fieldGaps, lum: lumSuns, teff: teffK },
-    youngDiscParams,
   };
 }
 
@@ -412,16 +387,13 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
     input.moment,
   );
 
-  const { fieldDisc, youngDiscParams } = buildFieldAndYoungParams(
+  const youngDiscParams = youngParams(
     input.hostSeed,
     input.ageMyr,
     currentHostKg,
     input.fuvFluxG0,
-    Math.max(totalLumSuns, 0.01),
-    Math.max(track.temperatureK, 2500),
     scaleAu,
     mmRadiusAu,
-    gasOuterAu,
     innerEdgeAu,
     smallGrainMassKg,
     largeGrainMassKg,
@@ -464,7 +436,6 @@ export function evaluateHostDiscAt(input: EvaluateHostDiscInput): HostDiscState 
     infall,
     jet,
     boiled,
-    fieldDisc,
     youngDiscParams,
   };
 }

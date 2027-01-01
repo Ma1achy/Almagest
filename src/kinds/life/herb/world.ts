@@ -11,7 +11,7 @@ import { isLiving, isStony } from '../../../makers/land/local-ground/makers';
 import { HILL, HILL_HIGH } from '../../../makers/life/flora/herbs/hill';
 import { grownAt } from '../../../makers/life/flora/sites/all';
 import { hasBank } from '../../../makers/life/flora/sites/bank';
-import { BANDS, type Sprout } from '../../../makers/life/flora/sites/wood/floor';
+import { BANDS, LITTER_TREE_REACH_M, type Sprout } from '../../../makers/life/flora/sites/wood/floor';
 import { herbTally } from './tally';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { LEAF_M, substance } from '../../../core/physics/matter/substances/index';
@@ -163,7 +163,7 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
   if (!made) return;
   const maker = made.maker, share = madeShare(body), { from, to, thin } = BANDS[band]!;
-  if (made.grown) yield* made.grown.ready(made.box, { shade: true, padM: 25, borne: band === 2 });
+  if (made.grown) yield* made.grown.ready(made.box, { shade: true });
   const place = made.grown ?? grownAt(maker), open = place?.open && ((x: number, y: number) => place.open!(x, y));
   function* put(q: number, id: PlantId, all: Iterable<Sprout>, late = false): Iterable<Item<Bed, Herb> | undefined> {
     let seen = 0;
@@ -188,12 +188,14 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
   const late = place.autumn > 0.2;
   for (const [q, id] of place.herbs.entries()) { yield undefined; yield* put(q, id as PlantId, place.plants(q, band, ...made.box, ctx.settings.amount), late); }
   if (band > 0) {
+    if (made.grown && band === 2) yield* made.grown.readyBorne(made.box);
     const by = new Map<string, Herb[]>();
     let seen = 0;
     for (const b of place.borne(...made.box, band === 1)) { if (!(++seen & 15)) yield undefined; const p = made.there(...b.at); if (!made.uv(p)) continue; const l = by.get(b.plant), one: Herb = { at: made.own(p), turn: b.turn, size: b.size, form: b.form, own: (Math.abs(Math.round(1e3 * (b.at[0] + 7 * b.at[1] + 3 * b.at[2]))) % 251) / 250, ...open && { open: open(b.at[0], b.at[1]) } }; if (l) l.push(one); else by.set(b.plant, [one]); }
     let n = BORNE;
     for (const [id, all] of [...by].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const item = bed(n++, id as PlantId, { frame: cell.frame, offset: [...made.origin], turn: made.turn }, runs(all), to, 0, late); if (item) yield item; }
   }
+  if (made.grown) yield* made.grown.ready(made.box, { padM: LITTER_TREE_REACH_M });
   const fallen: (Sprout & { tree: string })[] = [];
   for (const s of place.litter(...made.box)) { fallen.push(s); if (!(fallen.length & 15)) yield undefined; }
   for (const [q, tree] of place.sheds.entries()) yield* put(LITTER + q, `${place.autumn > 0.3 ? 'fallen' : 'litter'}-${tree}` as PlantId, fallen.filter(s => s.tree === tree), late);
@@ -212,8 +214,8 @@ export const herb = worldKind({
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
   },
   place: { layers: [
-    ...[NEAR, WIDE].map(l => ({ ...l, early: onRecordedPlace, applies: (land: Parameters<typeof grows>[0]) => !grows(land) })),
-    ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from, goneM: BANDS.at(-1)!.to, early: onRecordedPlace })),
+    ...[NEAR, WIDE].map(l => ({ ...l, early: onRecordedPlace, local: 'climate' as const, applies: (land: Parameters<typeof grows>[0]) => !grows(land) })),
+    ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from, goneM: BANDS.at(-1)!.to, early: onRecordedPlace, local: 'climate' as const })),
     { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
   ], items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow,
     counts: item => item.pieces!.length,

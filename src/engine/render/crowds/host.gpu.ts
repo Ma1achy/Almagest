@@ -146,7 +146,7 @@ export class CrowdHost implements Host<FlatFrame> {
     if (this.destroyed) return;
     this.destroyed = true;
     attachCrowdReader(undefined);
-    detachMemoryReader(this.pipeline.store.ledger);
+    detachMemoryReader(this.pipeline.store);
     this.pipeline.destroy();
   }
 }

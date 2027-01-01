@@ -1,6 +1,6 @@
 import { spawn } from '../../../core/workers/spawn';
 import { shelfAt } from '../../../engine/run/memory/port';
-import { noteShelf, type PageShelf, type ShelfFault } from '../../../engine/run/memory/shelf';
+import { noteShelf, type PageShelf, type ShelfFault } from '../../../engine/run/memory/held';
 
 export interface StoreAsk { port: MessagePort }
 export interface StoreNews { fault: ShelfFault }

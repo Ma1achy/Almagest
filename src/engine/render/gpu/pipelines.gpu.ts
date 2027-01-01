@@ -1,5 +1,7 @@
 import { attemptAsync, succeeded, type Result } from '../../../core/result';
+import { profileMs } from '../../../core/tape/profile';
 import { mark } from '../../../core/tape/start';
+import { deadlineAction } from '../../../core/workers/deadline-action';
 import { lastWords, noteRefused } from './recovery/last-words';
 
 const AT_ONCE = 2;
@@ -34,7 +36,8 @@ class Maker {
       holds = false;
       const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined;
       if (next) next(); else this.busy--;
-    }, long = setTimeout(leave, HOLDS_PLACE_MS);
+    }, long = deadlineAction(profileMs);
+    long.at(profileMs() + HOLDS_PLACE_MS, leave);
     try {
       const result = await attemptAsync(() => make(this.device), (cause): PipelineFault => {
         const detail = lastWords(cause instanceof Error ? cause.message : String(cause));
@@ -43,7 +46,7 @@ class Maker {
       if (result.ok) mark('first shader ready');
       else noteRefused(result.error.message);
       return result;
-    } finally { clearTimeout(long); shaders.made++; shaders.onShaderProgress?.(label, true); leave(); }
+    } finally { long.cancel(); shaders.made++; shaders.onShaderProgress?.(label, true); leave(); }
   }
 }
 const makers = new WeakMap<GPUDevice, Maker>();

@@ -10,7 +10,7 @@ interface Core {
   coarse(): number; fly(packets: number, seed: number): number; finish(packets: number, second: number): number;
   field(): number; field_at(): number;
 }
-export const CORE = wasmCore<Core>('planet-disc', () => new URL('./planet-disc.wasm', import.meta.url), '32bb69bc9a8e');
+export const CORE = wasmCore<Core>('planet-disc', () => new URL('./planet-disc.wasm', import.meta.url), 'd94a2582de4c');
 const put = (c: Core, v: ArrayLike<number>) => { const p = c.room(v.length); new Float64Array(c.memory.buffer, p, v.length).set(v); };
 const out = (c: Core) => { const p = c.at(); return c.memory.buffer.slice(p, p + c.size()); };
 

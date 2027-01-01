@@ -19,7 +19,6 @@ const CARRIED = .7;
 export const frontReachAu = ({ frontAu, tailAu }: BoiledFront) => 1.04 * tailAu + 1.7 * frontAu;
 const scaled = (lines: Lines, share: number): Lines => lines.map(([um, k]) => [um, k * share]);
 
-/** The front at which the light of a hot star strips a disc: `axes` are those of the disc, by which `toHotStar` is told. */
 export function frontRows(birth: Birth, front: BoiledFront, axes: readonly number[], centre: Vector3, bands: Bands): Pick<NamedRows, 'data' | 'points' | 'light'> {
   const out = new Float32Array(4 * 7), row = (at: number, ...values: readonly number[]) => out.set(values, 4 * at), um = waves(bands);
   const sun = [0, 1, 2].map(i => front.toHotStar.reduce((sum, x, k) => sum + x * axes[3 * k + i]!, 0));

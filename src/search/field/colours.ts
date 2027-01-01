@@ -10,24 +10,43 @@ function ink(i: number, count: number) {
 
 export type Mixed = ReturnType<NonNullable<Field['mix']>>;
 
-function mixtures(samples: (FieldValue | null)[], mixes: Mixed[]) {
+export function mixturePalette(labels: readonly string[]) {
+  return new Map(labels.map((name, i) => [name, levelColour(i, 0, Math.max(1, labels.length - 1))]));
+}
+
+const channels = [0, 8, 16];
+export function mixtureColour(mix: NonNullable<Mixed>, palette: ReadonlyMap<string, number>) {
+  const inks = mix.names.map(name => palette.get(name)!);
+  let colour = 0xff000000;
+  for (const bit of channels) {
+    const channel = inks.reduce((sum, ink, i) => sum + mix.share[i]! * (ink >>> bit & 255), 0);
+    colour |= Math.min(255, Math.round(channel)) << bit;
+  }
+  return colour >>> 0;
+}
+
+function mixtures(samples: (FieldValue | null)[], mixes: Mixed[]): Colours {
   const labels = [...new Set(mixes.flatMap(m => m ? m.names : []))];
-  const inks = labels.map((_, i) => levelColour(i, 0, Math.max(1, labels.length - 1)));
+  const palette = mixturePalette(labels);
   const values = new Float64Array(samples.length), rgba = new Uint8Array(4 * samples.length);
+  const bytes = (colour: number) => [...channels, 24].map(bit => colour >>> bit & 255);
   samples.forEach((v, at) => {
     const m = mixes[at];
     if (v === null || !m) return;
     values[at] = labels.indexOf(String(v));
-    m.names.forEach((name, i) => {
-      for (let c = 0; c < 3; c++) rgba[4 * at + c]! += Math.round(m.share[i]! * (inks[labels.indexOf(name)]! >> 8 * c & 255));
-    });
-    rgba[4 * at + 3] = 255;
+    rgba.set(bytes(mixtureColour(m, palette)), 4 * at);
   });
-  const key: { value: FieldValue; rgba: number[] }[] = labels.map((value, i) => ({ value, rgba: [0, 8, 16, 24].map(s => inks[i]! >>> s & 255) }));
-  return { labels, values, rgba, key, mixed: true };
+  const key = labels.map(value => ({ value, rgba: bytes(palette.get(value)!) }));
+  return { labels, values, rgba, key, mixed: true, mixes: mixes.map(mix => mix && { names: mix.names, share: mix.share }) };
 }
 
-export type Colours = ReturnType<typeof mixtures>;
+type Samples = {
+  labels: string[];
+  values: Float64Array<ArrayBuffer>;
+  rgba: Uint8Array<ArrayBuffer>;
+  key: { value: FieldValue; rgba: number[] }[];
+};
+export type Colours = Samples & ({ mixed: true; mixes: Mixed[] } | { mixed: false });
 export type ColourFault = { kind: 'samples'; message: string } | { kind: 'limits'; lo: number; hi: number; message: string };
 export function colourSamples(field: Field, samples: (FieldValue | null)[], limits?: Limits, mixes?: Mixed[]): Result<Colours, ColourFault> {
   if (mixes) return succeeded(mixtures(samples, mixes));

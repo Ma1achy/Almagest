@@ -4,11 +4,11 @@ import type { LandingWish } from './things/landing';
 import { WorldChains } from './things/chains';
 import { heard } from '../core/workers/spawn';
 import { atPlace } from '../engine/run/fields/addressed';
-import type { Take, UniverseAsked } from '../universe/address/faces';
+import { sayFault, type Take, type UniverseAsked } from '../universe/address/faces';
 import type { Moment } from '../universe/time/clock';
 import type { BareRequest } from '../engine/render/frame/choice';
 import { designPlace } from '../engine/render/level/system';
-import { broken } from '../core/result';
+import { attemptAsync, broken } from '../core/result';
 import type { UnitInterval } from '../core/units';
 import { Arrival } from '../engine/run/level/gives-way';
 import type { Passing } from '../engine/run/level/passing';
@@ -142,18 +142,24 @@ export class FlatBodies {
       loading.set(k, radiusPx);
       if (visible || sooner) this.chains.began(k, planet, this.nowS);
       if (sooner) this.globesSoon.add(k);
-      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, reason, signal, () => loading.get(k) ?? 0)).then(() => {
+      void attemptAsync(async () => {
+        const { terrainOf } = await import('../kinds/land/planet/requests');
+        return terrainOf(this.jobs() ?? work(), planet, radiusM, reason, signal, () => loading.get(k) ?? 0, map => this.wake(undefined, map));
+      }, why => ({ kind: 'not-loaded', face: 'ground', why: String(why) } as const)).then(answer => {
+        if (!answer.ok) {
+          loading.delete(k);
+          this.globesSoon.delete(k);
+          if (signal?.aborted) return;
+          this.setbacks.add(k, sayFault(answer.error), () => this.wake());
+          this.wake();
+          return;
+        }
         this.setbacks.over(k);
         this.madeAhead.add(k);
         if (!visible) return;
         loading.delete(k);
         this.globesAhead.delete(k);
-        this.wake(undefined, mapNote({ planet }, radiusM) ?? undefined);
-      }, (why: unknown) => {
-        loading.delete(k);
-        this.globesSoon.delete(k);
-        if (signal?.aborted) return;
-        this.setbacks.add(k, String(why), () => this.wake());
+        this.wake();
       });
     }
     return false;

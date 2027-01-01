@@ -5,7 +5,7 @@ export const GRAIN_CELLS = 16, GRAIN_TEXELS = 64, GRAIN_PATTERNS = 4;
 const SEED = 733, WORD = 2 ** 32;
 
 let kept: Int8Array<ArrayBuffer> | undefined;
-export function shoreGrain(): Int8Array<ArrayBuffer> {
+export function shoreGrainTile(): Int8Array<ArrayBuffer> {
   if (kept) return kept;
   const cells = GRAIN_CELLS, side = GRAIN_TEXELS, step = side / cells;
   const knots = Float32Array.from({ length: GRAIN_PATTERNS * cells ** 3 }, (_, i) => 2 * latticeWeather(i, i >>> 5, i >>> 10, SEED) / WORD - 1);

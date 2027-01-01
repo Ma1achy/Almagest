@@ -190,8 +190,6 @@ pub fn tilted(p: &Rec, r: f64, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
 }
 
 // source: arXiv:1812.04044 (Dullemond et al. 2018, section 4), large grains drift towards the crest of pressure outside a gap until stirring holds them: a crest w wide gathers them w / sqrt(1 + St / alpha) wide. Of those between it and the next gap as many have come in as the drift has had time for, St (h / r)^2 times the steepness of the pressure, 2.75, times the speed of the orbit (Weidenschilling 1977; named in arXiv:2001.05007, section 4.1); a crest is as wide as its gap, and no narrower than the disc is high there
-/// What the gaps of its planets or its snow lines make of a sheet of large grains: `column` at each radius, changed in place.
-/// `planets` are those whose gas was solved, as distance (by `rmap`) and mass (by the star's): their gaps are in the sheet already.
 pub fn gather(p: &Rec, planets: &[[f64; 3]], radii: &[f64], column: &mut [f64]) {
     let mut gaps: Vec<(f64, [f64; 3])> = [SNOW1, SNOW2, SNOW3]
         .into_iter()
@@ -254,7 +252,6 @@ pub fn sand_at(p: &Rec, d: &Map, r: f64, phi: f64) -> [f64; 4] {
     [column, high.max(0.005 * r), face[0], face[1]]
 }
 
-/// How gas and the dust it carries thin out with height, as the logarithm of their density, by heights of the cold middle.
 pub struct Fall {
     gas: Vec<f64>,
     sinks: Vec<f64>,
@@ -300,7 +297,6 @@ impl Fall {
     pub fn warm(&self) -> bool {
         !self.gas.is_empty()
     }
-    /// `hard`: the Stokes number in the middle over the strength of the stirring.
     pub fn at(&self, high: f64, hard: f64) -> f64 {
         let a = high / FALL_STEP;
         between(&self.gas, a) - hard * between(&self.sinks, a) - between(&self.shares, (hard.max(1e-8).log10() + 8.0) * 5.0)
@@ -313,7 +309,6 @@ impl Fall {
         }
     }
 }
-/// How hard grains of a millimetre sink at a place, by the gas that is left there.
 pub fn hard_at(p: &Rec, r: f64) -> f64 {
     p[SETTLE] / ((r / p[RS]).powf(-p[GAM]) * (-(r / p[RD]).powf(p[TAPER])).exp()).max(1e-9)
 }

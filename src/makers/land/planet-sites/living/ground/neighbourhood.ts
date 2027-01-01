@@ -4,7 +4,7 @@ import { CELLS, nodeAt } from '../../../../../core/math/geometry/cube';
 export const BANK_M = 30, BORDER = 12;
 const SIDE = CELLS + 1, WIDTH = SIDE + 2 * BORDER;
 
-export function neighbourhood(i: number, j: number, level: number, texelM: number, cell?: number) {
+export function neighbourhood(i: number, j: number, level: number, texelM: number, cell?: readonly [number, number, number]) {
   const page = { x0: i * CELLS - BORDER, y0: j * CELLS - BORDER, nx: WIDTH, ny: WIDTH };
   if (cell === undefined) return { page, x0: page.x0, y0: page.y0, width: WIDTH, left: BORDER, top: BORDER, side: SIDE };
   const extent = (start: number) => Math.max(Math.abs(nodeAt(level, start)), Math.abs(nodeAt(level, start + WIDTH - 1)));
@@ -13,8 +13,9 @@ export function neighbourhood(i: number, j: number, level: number, texelM: numbe
   const minimumM = texelM / (1 + u * u + v * v) - BANK_M * two(-24);
   // source: the low ground sample reaches three nodes in each direction.
   const pad = minimumM > 0 ? Math.max(3, Math.ceil(BANK_M / minimumM)) : WIDTH;
-  const width = Math.min(WIDTH, 2 * pad + 2);
+  const [a, b, side] = cell;
+  const width = Math.min(WIDTH, 2 * pad + side);
   const start = (at: number) => Math.min(WIDTH - width, Math.max(0, at - pad));
-  const x = BORDER + cell % SIDE, y = BORDER + Math.floor(cell / SIDE);
-  return { page, x0: page.x0 + start(x), y0: page.y0 + start(y), width, left: x - start(x), top: y - start(y), side: 2 };
+  const x = BORDER + a, y = BORDER + b;
+  return { page, x0: page.x0 + start(x), y0: page.y0 + start(y), width, left: x - start(x), top: y - start(y), side };
 }

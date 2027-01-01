@@ -8,10 +8,11 @@ import { mayRaisePeople, maySettle } from '../../../../../src/makers/built/settl
 import { spaceDistance3Pc } from '../../../../../src/makers/built/settlements/units';
 import { openCivilisations } from '../../../../../src/engine/simulate/settlements/civilisations';
 import { galaxySeed, type StarPlace } from '../../../../../src/universe/address';
-import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked } from '../../../../../src/universe/address/faces';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { catalogueAddress } from '../../../../../src/universe/catalogue/address';
 import { NONE } from '../../../../../src/universe/common';
+import { standIns } from '../../../names/stand-in';
 import { valueOf } from '../../../names/value';
 import { EARTH, WORLDS } from '../../../makers/built/settlements/civilisation-worlds';
 
@@ -42,12 +43,11 @@ it.each([.1, .5, 1])('finds the same people at 60 places with peoples at %f, who
       return list;
     };
     const asked = new Set<string>();
-    const take = (async (face: string) => {
-      if (face === 'star-around') return succeeded({ of: async () => succeeded({ star: wanted, near: async ({ points }: StarsNearAsk) => succeeded(points.map(around) as readonly (readonly StarNear[])[]) }) });
-      if (face === 'ages') return succeeded({ of: async ({ address: star }: PlaceAsked) => { asked.add(star); return succeeded({ system: { system: { bodies: star === address ? [] : [{ id: 'A1', kind: 'planet', make: 'sea' }] } } }); } });
-      if (face === 'native-peoples') return succeeded({ of: async ({ address: body }: PlaceAsked) => { const people = natives.get(body.split('>').slice(0, 2).join('>')); return people ? succeeded(people) : failed({ kind: 'nothing-there', address: body, what: 'native peoples' }); } });
-      return failed({ kind: 'part-not-in-yet', what: face });
-    }) as unknown as Take;
+    const take = standIns({
+      'star-around': { of: async () => succeeded({ star: wanted, near: async ({ points }: StarsNearAsk) => succeeded(points.map(around) as readonly (readonly StarNear[])[]) }) },
+      ages: { of: async ({ address: star }: PlaceAsked) => { asked.add(star); return succeeded({ system: { system: { bodies: star === address ? [] : [{ id: 'A1', kind: 'planet', make: 'sea' }] } } }); } },
+      'native-peoples': { of: async ({ address: body }: PlaceAsked) => { const people = natives.get(body.split('>').slice(0, 2).join('>')); return people ? succeeded(people) : failed({ kind: 'nothing-there', address: body, what: 'native peoples' }); } },
+    });
     const face = await openCivilisations(take, { seed, how }), found = await face.of({ address, moment });
 
     const sites = expeditionSites(seedOfGalaxy, how, wanted.atPc, moment), polities = new Map<number, Polity>(), read = new Set([address]);

@@ -12,13 +12,13 @@ const jobPlug = (plug: Plug): JobPlug | undefined => typeof plug.jobs === 'objec
 export const giverOf = (list: readonly Plug[], source: string) => list.find(p => p.jobs && (source === p.id || source.startsWith(p.id + '/')))
   ?? list.find(p => jobPlug(p)?.fallback);
 
-export function pluggedJobs(list: readonly Plug[] = plugs) {
+export function pluggedJobs(list: readonly Plug[] = plugs, tell?: Parameters<typeof slices>[3]) {
   const all = list === plugs ? plugs : [...list, ...plugs.filter(p => !list.some(item => item.id === p.id))];
   const held = new Map<string, Promise<Result<Run, JobFault>>>();
   async function open(key: string, plug: Plug, group?: 'eager' | 'rest'): Promise<Result<Run, JobFault>> {
     const takeFor: TakeFor = (universe, dated) => facesFor(all, universe, dated)(plug);
     const load = () => typeof plug.jobs === 'function' ? plug.jobs(takeFor) : plug.jobs!.open(group, takeFor);
-    const run = await attemptAsync(async () => slices(await load()), (why): JobFault => ({ kind: 'not-loaded', system: plug.name, why: String(why) }));
+    const run = await attemptAsync(async () => slices(await load(), undefined, undefined, tell), (why): JobFault => ({ kind: 'not-loaded', system: plug.name, why: String(why) }));
     if (!run.ok) held.delete(key);
     return run;
   }

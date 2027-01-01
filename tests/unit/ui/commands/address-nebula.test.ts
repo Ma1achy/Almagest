@@ -29,10 +29,7 @@ it('pumps waits.turn while awaiting session.nebulaAt during goAddress', async ()
       await Promise.resolve();
     },
   };
-  const reply = await Promise.race([
-    goAddress(session, {} as BareSteer, waits, NEBULA, {}, 5, false),
-    new Promise<never>((_, reject) => setTimeout(() => reject(Error('goAddress stalled without turning')), 500)),
-  ]);
+  const reply = await goAddress(session, {} as BareSteer, waits, NEBULA, {}, 5, false);
   expect(turns).toBeGreaterThanOrEqual(2);
   expect(reply).toMatchObject({ ok: false, error: { kind: 'nothing-there', address: NEBULA } });
 });

@@ -1,4 +1,4 @@
-// #import ./march.wgsl
+// #import ./peak.wgsl
 
 var<private> gal_opened: u32;
 
@@ -52,12 +52,20 @@ fn galaxySpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f3
   return vec2f(hit.x, stop) * unitM;
 }
 
-fn galaxyGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
-  var part = galGo(slot, select(toM / prim_data[primOff + 1u].x, 1e30, last), last);
+fn galaxyScale(primOff: u32) -> vec3f {
   let whole = prim_data[primOff + 2u].xyz;
   let resolved = prim_data[primOff + 4u].xyz;
   let escape = volume_store[bitcast<vec4u>(prim_data[primOff + 3u]).y + GALAXY_COLOUR_ESCAPE].xyz;
-  part.light = part.light * max(vec3f(0.0), whole / escape - resolved) + gal_rays[slot].own;
+  return max(vec3f(0.0), whole / escape - resolved);
+}
+
+fn galaxyPeak(slot: u32, primOff: u32) -> vec3f {
+  return galPeak(slot, galaxyScale(primOff));
+}
+
+fn galaxyGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
+  var part = galGo(slot, select(toM / prim_data[primOff + 1u].x, 1e30, last), last);
+  part.light = part.light * galaxyScale(primOff) + gal_rays[slot].own;
   gal_rays[slot].own = vec3f(0.0);
   // source: OURS, a galaxy that passes in is the mean of the picture with it and the one without
   let way = prim_data[primOff + 2u].w;

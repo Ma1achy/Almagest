@@ -78,6 +78,13 @@ fn galLitDust(base: u32, colour: u32, p: vec3f, o: vec3f, g: vec3f) -> GalLitDus
     }
   }
   let y = galLightMoments(o);
+  let b = g * s[7].w * place.fall;
+  let c = dot(o, -p / max(length(p), 1e-9));
+  let beam = 4.0 * GAL_PI * phase_hg3(vec3f(c), b) - vec3f(1.0) - 3.0 * b * c - 5.0 * b * b * (1.5 * c * c - 0.5);
+  return GalLitDust(max(galLightSum(s, y, g, beam), vec3f(0.0)), s[0].w);
+}
+
+fn galLightSum(s: array<vec4f, 8>, y: array<f32, 9>, g: vec3f, beam: vec3f) -> vec3f {
   var first = vec3f(0.0);
   var second = vec3f(0.0);
   for (var m = 0u; m < 8u; m++) {
@@ -86,8 +93,5 @@ fn galLitDust(base: u32, colour: u32, p: vec3f, o: vec3f, g: vec3f) -> GalLitDus
     first += select(vec3f(0.0), v * y[m + 1u], m < 3u);
     second += select(vec3f(0.0), v * y[m + 1u] * select(3.0, select(0.75, 0.25, m == 7u), m >= 6u), m >= 3u);
   }
-  let b = g * s[7].w * place.fall;
-  let c = dot(o, -p / max(length(p), 1e-9));
-  let beam = 4.0 * GAL_PI * phase_hg3(vec3f(c), b) - vec3f(1.0) - 3.0 * b * c - 5.0 * b * b * (1.5 * c * c - 0.5);
-  return GalLitDust(max(s[0].xyz + 3.0 * g * first + 5.0 * g * g * second + s[7].xyz * beam, vec3f(0.0)), s[0].w);
+  return s[0].xyz + 3.0 * g * first + 5.0 * g * g * second + s[7].xyz * beam;
 }

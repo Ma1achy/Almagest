@@ -10,7 +10,7 @@ import { GalaxyRide } from '../engine/render/camera/flight/follow';
 import { bareCamera } from './flight/galaxy-eye';
 import { cameraIn } from '../engine/render/camera/flight/view-axes';
 import { enterOrbitFromFly } from '../engine/render/camera/flight/state';
-import { BareRenderer } from '../engine/render/frame/render.gpu';
+import type { BareRenderer } from '../engine/render/frame/render.gpu';
 import { FrameWorker } from '../engine/run/jobs/frame';
 import type { BareParts, ChangeMark, GalaxyAxes } from '../engine/render/frame/choice';
 import { fieldWire, type FieldDebug } from './field/wire';
@@ -23,8 +23,9 @@ import type { UniverseChanges } from '../names/change/updates';
 import { UniverseClock } from '../universe/time/clock';
 import { USUAL_SIGHT, writtenSight, type Sight } from '../universe/time/sight';
 import type { FlightStance } from './flight/eye';
-import { hasWorkers, work } from '../engine/run/jobs/index';
-import { placesIn, ExpectedPlaces, type ExpectedPlace, type Expecting } from './expected';
+import { hasWorkers } from '../engine/run/jobs/supply';
+import type { ExpectedPlace, ExpectedPlaces, Expecting } from './expected';
+import { untilLoaded } from './until-loaded';
 import type { LandingWish } from './things/landing';
 import { attempt, failed, succeeded, type Result } from '../core/result';
 import type { RecordFault } from '../universe/interface';
@@ -42,13 +43,21 @@ import type { Destination } from './workers/address';
 import type { NebulaAsk } from './inquiry/nebula';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
 import type { Answer } from '../universe/address/faces';
-import type { NebulaNear } from '../makers/cosmos/galaxy/physics/nebular/gives';
+import type { NebulaPlace } from '../makers/cosmos/galaxy/physics/nebular/gives';
+import type { WorldView } from './inquiry/world-view.dev';
 
 const NO_MARKS: ChangeMark[] = [];
+
+function keepStar(star: NonNullable<LandingWish['star']>) {
+  rememberStar(star);
+  heard(import('../engine/run/jobs').then(({ work }) => { rememberStar(star, work()); }), 'The crew could not keep the star');
+}
 
 export class BareSession {
   readonly clock: UniverseClock;
   readonly camera = bareCamera();
+  readonly worldView: WorldView = { showCauses: false, redraw: () => this.markDirty() };
+  causeChain() { return this.travel?.causeChain(this.worldView.depthBar); }
   readonly debug: FieldDebug = { ...DEBUG };
   private readonly fieldWire = fieldWire(this.debug);
   readonly obs: ViewHost['obs'] & { universeSeed?: number } & Settings = { shaderDebugMode: 0 };
@@ -73,19 +82,25 @@ export class BareSession {
     this.markDirty();
   }
   private expectations?: ExpectedPlaces;
-  expect(from: Expecting, places: readonly ExpectedPlace[]) { if (hasWorkers()) (this.expectations ??= new ExpectedPlaces(this)).expect(from, places); }
-  expectTyped(text: string) { this.expect('typed', placesIn(text)); }
+  private expecting(ask: (places: ExpectedPlaces, of: typeof import('./expected')) => void) {
+    if (!hasWorkers()) return;
+    heard(untilLoaded('The places expected', () => import('./expected')).then(of => {
+      ask(this.expectations ??= new of.ExpectedPlaces(this), of);
+    }), 'The places expected could not be asked for');
+  }
+  expect(from: Expecting, places: readonly ExpectedPlace[]) { this.expecting(expected => { expected.expect(from, places); }); }
+  expectTyped(text: string) { this.expecting((expected, { placesIn }) => { expected.expect('typed', placesIn(text)); }); }
   private landingsAhead: readonly LandingWish[] = [];
   expectLandings(expected: readonly LandingWish[]) {
     this.landingsAhead = expected;
     if (!this.workerOpened || !this.addressWorker) return;
-    for (const { star } of expected) if (star) rememberStar(star, work());
+    for (const { star } of expected) if (star) keepStar(star);
     this.addressWorker.postMessage({ expected });
   }
   openLanding(address: string, view: GroundView): 'asked' | 'land comes' | undefined {
     const worker = this.addressWorker, landing = worker && this.workerOpened && this.travel?.landingWish(address);
     if (!landing) return;
-    if (landing.star) rememberStar(landing.star, work());
+    if (landing.star) keepStar(landing.star);
     const sent = attempt(() => worker.postMessage({ landing: { ...landing, view } }), why => ({ kind: 'preparation' as const, why }));
     if (sent.ok) return landing.land ? 'asked' : 'land comes';
     this.notice('Could not prepare the landing. ' + String(sent.error.why));
@@ -184,10 +199,10 @@ export class BareSession {
     return succeeded(found.value);
   }
 
-  readonly nebulaAt = async (asked: NebulaAsk): Promise<Answer<NebulaNear>> => {
+  readonly nebulaAt = async (asked: NebulaAsk): Promise<Answer<NebulaPlace>> => {
     const reply = await this.flat?.inquire({ of: 'nebula', ...asked });
     if (!reply?.ok || !reply.value) return failed({ kind: 'part-not-in-yet', what: reply && !reply.ok ? reply.error.say : 'the picture of ' + asked.galaxy });
-    return reply.value as Answer<NebulaNear>;
+    return reply.value as Answer<NebulaPlace>;
   };
 
   async axesNear({ start, fromMpc }: GalaxyWish, wanted: () => boolean): Promise<Result<GalaxyAxes, { kind: 'galaxy visit'; message: string }> | undefined> {
@@ -261,7 +276,7 @@ export class BareSession {
   get changes(): UniverseChanges { return this.kept!.store; }
   private faceSet?: Promise<ReturnType<typeof visitFaces>>;
   async faces() {
-    const opening = this.faceSet ??= import('./plug/visit-faces').then(module => module.visitFaces());
+    const opening = this.faceSet ??= import('./plug/visit-faces').then(module => module.pageFaces());
     const kept = await this.keeping(), store = kept.store;
     await kept.shelf.read(store);
     const obs = this.travel?.obs ?? this.obs;
@@ -346,8 +361,12 @@ export class BareSession {
           } else if (!this.eye) this.remember(axes);
           const worker = this.addressWorker;
           if (worker) {
-            const endShare = shareDraws(worker, destination.seed, destination.how ?? NONE), endTold = hasWorkers() ? work().tellExpected(onlyExpected => { worker.postMessage({ onlyExpected }); }) : undefined;
-            this.endDraws = () => { endShare(); endTold?.(); };
+            const endShare = shareDraws(worker, destination.seed, destination.how ?? NONE);
+            let over = false, endTold: (() => void) | undefined;
+            if (hasWorkers()) heard(import('../engine/run/jobs').then(({ work }) => {
+              if (!over) endTold = work().tellExpected(onlyExpected => { worker.postMessage({ onlyExpected }); });
+            }), 'The frame worker is not told which place is expected');
+            this.endDraws = () => { over = true; endShare(); endTold?.(); };
           }
           this.workerOpened = true;
           if (this.landingsAhead.length) this.expectLandings(this.landingsAhead);
@@ -398,7 +417,11 @@ export class BareSession {
       camera.height = height;
       this.dirty = true;
     }
-    if (!this.workerOpened || !this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
+    if (!this.ready || !this.wantsFrame()) {
+      flat?.restFrameRate();
+      return;
+    }
+    if (!this.workerOpened || !flat || flat.saturated) return;
     if (!this.held || this.owed) this.travel?.syncClock();
     const behind = !this.dirty && this.later;
     this.dirty = this.later = false;

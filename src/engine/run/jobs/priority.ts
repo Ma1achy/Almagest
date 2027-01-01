@@ -25,12 +25,17 @@ export function lack(w: Wish) {
 // source: Kelley and Walker 1959, the critical path: of the work that a picture waits for, the piece with the longest way still to go behind it goes first; no pixel shows yet how wrong the picture is without it
 export const pressed = (w: Wish) => rank(w) === urgency.pressed;
 export const leads = (w: Wish) => w.plan.opens !== undefined && rank(w) >= urgency.screen || pressed(w);
-export const unseen = (w: Wish) => rank(w) === urgency.going && lack(w) <= 0;
+// source: the same jump, 578 tiles of the far web by day on Mars: each was wrong by a tiny part of a pixel, for daylight hides it, and so counted as seen
+const changesNothing = (w: Wish) => lack(w) < PERHAPS_PX;
+export const unseen = (w: Wish) => rank(w) === urgency.going && changesNothing(w);
+// source: OURS, the cheap true first form of a kind comes before every fine form of any other, so that nothing is missing while another thing grows sharper
+export const isFirstForm = (w: Wish) => !!w.plan.first && (rank(w) >= urgency.screen || rank(w) === urgency.going && !changesNothing(w));
+export const isAhead = (w: Wish) => isFirstForm(w) || leads(w);
 export function order(w: Wish) {
   const priority = rank(w);
   if (priority >= urgency.pressed || priority === urgency.finer) return priority;
   if (unseen(w)) return -1;
-  return leads(w) || priority >= urgency.going && lack(w) > ERROR_PX ? urgency.standing + 1 : priority;
+  return isAhead(w) || priority >= urgency.going && lack(w) > ERROR_PX ? urgency.standing + 1 : priority;
 }
 // source: making-ahead, chosen destination, motion, proximity and search estimates
 export const chances: Partial<Record<Reason, number>> = { chosen: .9, perhaps: .6, nearby: .4, search: .2 };
@@ -53,7 +58,7 @@ const COVER_PX = 32;
 const HANDED_MS = 2;
 function placing(w: Wish): readonly number[] {
   const { estimateMs, opens } = w.plan, of = rank(w), px = lack(w), seen = of >= urgency.going;
-  return [-order(w), of === urgency.perhaps ? -chance(w) : 0, leads(w) ? -estimateMs - (opens ?? 0) : 0, seen && px >= COVER_PX ? -px : 0,
+  return [-order(w), of === urgency.perhaps ? -chance(w) : 0, isFirstForm(w) ? -1 : 0, leads(w) ? -estimateMs - (opens ?? 0) : 0, seen && px >= COVER_PX ? -px : 0,
     seen ? -px / Math.max(HANDED_MS, estimateMs - (w.spentMs ?? 0)) : 0, -px, pieceLevel(w), estimateMs];
 }
 function before(a: readonly number[], b: readonly number[], keyA: string, keyB: string): number {
@@ -63,8 +68,27 @@ function before(a: readonly number[], b: readonly number[], keyA: string, keyB: 
 export const compare = (a: Wish, b: Wish) => before(placing(a), placing(b), a.key, b.key);
 export const inTurn = (list: readonly Wish[]): Wish[] => list.map(w => ({ w, at: placing(w) })).sort((a, b) => before(a.at, b.at, a.w.key, b.w.key)).map(({ w }) => w);
 
+// source: a cold jump to Mars on the chip (1 January 2027): the picture lacked its sky while up to all six hands made far web, gas and nebulae that no pixel waited for. What the picture can wait for leaves it a third of the hands
+const CAN_WAIT_SHARE = 2 / 3;
+export const canWait = (w: Wish) => unseen(w) || rank(w) < urgency.going || rank(w) === urgency.finer;
+// source: scene/jobs.ts, a slice of the gas of a galaxy; what is over sooner gives way by its end
+const SOON_OVER_MS = 100;
+export const givesWay = (w: Wish) => w.plan.estimateMs <= SOON_OVER_MS || !!w.plan.sliceMs;
+// source: OURS, what is long and cannot be put aside leaves those hands also while nothing seen is asked for, for an arrival asks for one thing after another
+export function roomToWait(hands: number, running: ReadonlyMap<string, Wish>, pending: ReadonlyMap<string, Wish>): (w: Wish) => boolean {
+  let held = 0;
+  for (const w of running.values()) held += Number(canWait(w));
+  if (held < Math.max(1, Math.floor(CAN_WAIT_SHARE * hands))) return () => true;
+  const isAsked = asksNow(running) || asksNow(pending);
+  return w => !canWait(w) || !isAsked && givesWay(w);
+}
+function asksNow(all: ReadonlyMap<string, Wish>) {
+  for (const w of all.values()) if (!canWait(w)) return true;
+  return false;
+}
+
 export function roomForUnseen(hands: number, running: ReadonlyMap<string, Wish>, pending: ReadonlyMap<string, Wish>) {
   if (running.size >= Math.max(1, hands - 1)) return false;
-  for (const w of pending.values()) if (lack(w) > 0 && (hands > 1 || rank(w) > urgency.marked) && canStart(w)) return false;
+  for (const w of pending.values()) if (!w.telling && !changesNothing(w) && (hands > 1 || rank(w) > urgency.marked) && canStart(w)) return false;
   return true;
 }

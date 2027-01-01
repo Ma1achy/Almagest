@@ -22,7 +22,7 @@ it('keeps the landing note while the ground makers load and replays it before th
     },
   } };
   const notes = new Map<object, unknown>(), jobs: { name: string; note: unknown }[] = [];
-  const worker = await frameWorker({ at: null, seed: ask.seed, start: 'barred' }, () => new Promise<never>(() => {}), undefined, 4,
+  const worker = await frameWorker({ at: null, seed: ask.seed, start: 'barred' }, call => call.job === 'load' ? undefined : new Promise<never>(() => {}), undefined, 4,
     (hand, message) => {
       if ('topic' in message && message.topic === 'catalogue star') notes.set(hand, message.value);
       if ('job' in message) jobs.push({ name: message.job, note: notes.get(hand) });
@@ -34,8 +34,7 @@ it('keeps the landing note while the ground makers load and replays it before th
   expect(starNote(ask)).toBeUndefined();
   worker.postMessage({ landing: { star, land, frame: asked.address, radiusM: 6000000, asked } });
   expect(starNote(ask)).toStrictEqual(star);
-  await vi.dynamicImportSettled();
-  expect(jobs.map(job => job.name)).toContain('charter');
+  await vi.waitFor(() => { expect(jobs.map(job => job.name)).toContain('charter'); }, 20_000);
   for (const job of jobs) expect(job.note).toStrictEqual(star);
 });
 
@@ -49,7 +48,8 @@ it('requests a missing star once before handing a district to the frame crew', {
   const job = { land, radiusM: 6000000, face: 0, level: 12, i: 0, j: 0, district };
   const notes = new Map<object, unknown>(), received: unknown[] = [], calls: string[] = [];
   const worker = await frameWorker({ at: null, seed: universe.seed, start: 'barred' }, async call => {
-    calls.push(call.job);
+    // source: session/workers/stars.ts rootAhead, hands at rest make the root of the galaxy that one is in, which is another than that of the star
+    if (call.job !== 'made' || (call.data as { address?: string }).address === '10/273/448/247/0') calls.push(call.job);
     if (call.job === 'district') return { id: call.id, made: { ok: true, value: { page: {}, ms: 0 } } };
   }, undefined, 4, (hand, message) => {
     if ('topic' in message && message.topic === 'catalogue star') notes.set(hand, message.value);

@@ -61,6 +61,8 @@ let openings = 0;
 export class GalaxyMatters {
   private readonly kept = new BoundedMap<string, Kept>(GALAXIES_KEPT);
   private readonly trees = new WeakMap<GalaxyMatter, { tree: VtTree; cells: GalaxyCells; chip: TreeOnChip }>();
+  // source: OURS, each answer to the page carries the stars of both maps while one passes into the other. Every map of one opening has the same stars, so they go out once
+  private readonly mixtures = new WeakMap<GalaxyMatter, GalaxyMatter['mixture']>();
   private seen = new Set<string>();
 
   constructor(
@@ -121,12 +123,15 @@ export class GalaxyMatters {
       if (result.ok) {
         // source: OURS, a map that comes while another passes in takes the place of the one that is seen the less
         if (kept.parts.length && !(kept.older && kept.arrival.shown < 0.5)) { kept.older = kept.parts; kept.arrival = new Arrival(0); }
+        if (kept.fresh) for (const [i, part] of result.value.entries()) if (kept.parts[i]) this.mixtures.set(part, this.mixtureOf(kept.parts[i]));
         kept.parts = result.value; kept.roots = undefined; kept.fresh = true;
       }
       else kept.fault = result.error;
       this.wake();
     }), 'Matter of the galaxy at ' + address);
   }
+
+  private mixtureOf(matter: GalaxyMatter) { return this.mixtures.get(matter) ?? matter.mixture; }
 
   private async make(queue: MatterQueue, wish: GalaxyMatterAsk, reason: 'frame' | 'finer', signal: AbortSignal, errorPx: () => number): Promise<GalaxyMatterResult> {
     const whole = (older?: GalaxyMatterAsk['older']) => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', { ...wish, older }, reason, signal, errorPx);
@@ -199,7 +204,7 @@ export class GalaxyMatters {
       const frame = flat.frames[system]!;
       const { chip } = held!;
       return { galaxy: own, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
-        radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept },
+        radius: matter.radius, mixture: this.mixtureOf(matter), frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept },
         ...matter.knots && distanceM > radiusM && { knots: matter.knots } };
     });
   }

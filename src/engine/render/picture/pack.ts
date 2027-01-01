@@ -939,7 +939,7 @@ export function packLightScene(
 }
 
 const BIN_UNIFORM_BYTES = 80;
-export const COMPOSE_UNIFORM_BYTES = 112;
+export const COMPOSE_UNIFORM_BYTES = 116;
 
 export function binUniformWords(
   layout: BinLayout,
@@ -994,6 +994,7 @@ export function composeUniformWords(
   area?: TileArea,
   into = new ArrayBuffer(COMPOSE_UNIFORM_BYTES),
   clockRound = 0,
+  oneCodeWm2Sr = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(into, 0, COMPOSE_UNIFORM_BYTES / 4);
   words.fill(0);
@@ -1024,7 +1025,8 @@ export function composeUniformWords(
   words[23] = packed.customCount;
   if (area) words.set([area.left | area.top << 16, area.wide | area.high << 16], 24);
   words[26] = clockRound;
-  words[27] = spaces.frame ?? 0;
+  floats[27] = oneCodeWm2Sr;
+  words[28] = spaces.frame ?? 0;
   return words;
 }
 
@@ -1048,6 +1050,7 @@ export function reprojectUniformWords(
   rowCount = height,
   renew: readonly PixelRect[] = [],
   behindM = 0,
+  useSurfaceMotion = true,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(28 + 4 * RENEW_RECTS);
   const floats = new Float32Array(words.buffer);
@@ -1062,6 +1065,7 @@ export function reprojectUniformWords(
   floats[8] = prevRightFromCurr[0];
   floats[9] = prevRightFromCurr[1];
   floats[10] = prevRightFromCurr[2];
+  words[11] = Number(useSurfaceMotion);
   floats[12] = prevDownFromCurr[0];
   floats[13] = prevDownFromCurr[1];
   floats[14] = prevDownFromCurr[2];

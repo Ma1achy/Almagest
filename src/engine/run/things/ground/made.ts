@@ -19,7 +19,7 @@ import { ownFrom, standingOver } from './stand-frame';
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 type Body = NonNullable<PlaceContext['body']>;
-const placedOf = (body: Body) => body.land?.place && (recordedLie(body.land) ?? worldFor(body.land, body.radiusM).placed);
+const placedOf = (body: Body) => body.land?.place && (recordedLie(body.land) ?? worldFor(body.land, body.radiusM, body.terrain).placed);
 export function madeShare(body: Body): (dir: Vector3) => UnitInterval {
   const p = placedOf(body);
   if (body.land?.strewn || grows(body.land)) return () => 1;
@@ -69,15 +69,18 @@ function cellAbout(body: Body, cell: Cell, place: { maker: Maker; heading: Radia
     own: ownFrom(turn, () => origin),
   };
 }
+export const recordedCell = (body: Body, cell: Cell): MadeCell | null =>
+  body.land && recordedLie(body.land) ? madeCell(body, cell) : null;
+
 // source: OURS, what stands wholly on a place of recorded height asks nothing of the world about it
 export function onRecordedPlace(body: Body, cell: Cell): boolean {
-  const made = body.land && recordedLie(body.land) && madeCell(body, cell);
+  const made = recordedCell(body, cell);
   if (!made) return false;
   const [x0, y0, x1, y1] = made.box;
   return Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(y0), Math.abs(y1))) < made.wholeM;
 }
 export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & { grown: Ground }) | null {
-  const planet = grows(body.land) && worldFor(body.land!, body.radiusM).living; if (!planet) return null;
+  const planet = grows(body.land) && worldFor(body.land!, body.radiusM, body.terrain).living; if (!planet) return null;
   const of = growthOf(planet),
     { causes } = of,
     R = body.radiusM,
