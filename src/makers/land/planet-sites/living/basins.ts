@@ -18,11 +18,11 @@ export function settle(h: Float32Array, thickKm: Float32Array, { same, near }: N
   return { shut, at: new Uint16Array(n), lift: new Float32Array(n), level: [-1], salt: [false], low };
 }
 
-export interface Ways { h: Float32Array; ground(i: number): number; fill: Float32Array; to: Int32Array; flow: Float64Array; order: number[]; needs(i: number): number; runs: Float64Array; keeps: Float64Array; sea(i: number): boolean; step(i: number): number }
+export interface Ways { h: Float32Array; ground(i: number): number; fill: Float32Array; /** How high water must stand to run off to the sea over the land as it is drawn. */ spill: Float32Array; to: Int32Array; flow: Float64Array; order: number[]; needs(i: number): number; runs: Float64Array; keeps: Float64Array; sea(i: number): boolean; step(i: number): number }
 export function balance(b: Basins, { same, near }: Nodes, w: Ways): Uint8Array {
-  const { h, fill, to, flow } = w, n = h.length, wet = new Uint8Array(n), least = (l: number[]) => l.reduce((a, i) => fill[i]! < fill[a]! ? i : a, l[0]!), owner = new Uint16Array(n);
-  for (const low of [...b.low].sort((x, y) => fill[least(y)]! - fill[least(x)]!)) {
-    const first = least(low), S = fill[first]!; if (owner[first]) continue;
+  const { h, fill, spill, to, flow } = w, n = h.length, wet = new Uint8Array(n), least = (l: number[]) => l.reduce((a, i) => fill[i]! < fill[a]! ? i : a, l[0]!), brim = (l: number[]) => l.reduce((a, i) => Math.min(a, spill[i]!), Infinity), owner = new Uint16Array(n);
+  for (const low of [...b.low].sort((x, y) => brim(y) - brim(x))) {
+    const first = least(low), S = brim(low); if (owner[first]) continue;
     const id = b.level.length, D = [...low], inD = new Set(D); for (let k = 0; k < D.length; k++) for (const j of near(D[k]!)) if (!inD.has(j) && !w.sea(j) && !owner[j] && h[j]! < S) { inD.add(j); D.push(j); }
     const way: number[] = [first]; while (inD.has(way[way.length - 1]!) && way.length < n) { const j = to[way[way.length - 1]!]!; if (j < 0) break; way.push(j); }
     const rim = way[way.length - 1]!, comes = flow[way[Math.max(way.length - 2, 0)]!]!, takes = D.reduce((a, i) => a + w.needs(i), 0), over = takes <= comes && !inD.has(rim); let level = -1; for (const i of D) owner[i] = id;

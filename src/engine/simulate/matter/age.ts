@@ -7,6 +7,13 @@ export interface AgeWgslOptions {
   readonly pattern?: boolean;
 }
 
+// source: Beer-Lambert transmission averaged over bare ground and one film, traversed on the way in and out: a film over part of a pixel dims it as one so much thinner over the whole
+export const filmMeanWgsl = `fn filmMeanUm(r: MaterialRow, cover: f32) -> f32 {
+  let film = substance_row(r.film); let depth = 2e-6 * r.film_um * (film.scatter + film.loss.y);
+  if (depth <= 0.0 || cover >= 1.0) { return r.film_um * min(cover, 1.0); }
+  return -r.film_um * log(mix(1.0, exp(-depth), cover)) / depth;
+}`;
+
 export function ageWgslFor(options: AgeWgslOptions = {}): string {
   const { moss = true, sediment = true, streaks = true, pattern = true } = options;
   const sedimentCover = sediment
@@ -14,16 +21,9 @@ export function ageWgslFor(options: AgeWgslOptions = {}): string {
       let settled = patches_of(p, stainM, cover, 0.03, fp, r.seed + 31u);
       cover = settled.w;
       m.n = bend(m.n, settled.xyz * min(1.0, r.film_um * 1e-6 / (0.03 * stainM)));
-      // source: Beer-Lambert transmission averaged over exposed bed and one deposit, traversed on the way in and out
-      let depth = 2e-6 * r.film_um * substance_row(r.film).scatter;
-      m.film_um = r.film_um * cover;
-      if (depth > 0.0 && cover < 1.0) {
-        m.film_um = -r.film_um * log(mix(1.0, exp(-depth), cover)) / depth;
-      }
-    } else {
-      m.film_um = r.film_um * -log(1.0 - 0.9502 * min(cover, 1.0)) / 3.0;
-    }`
-    : `m.film_um = r.film_um * -log(1.0 - 0.9502 * min(cover, 1.0)) / 3.0;`;
+    }
+    m.film_um = filmMeanUm(r, cover);`
+    : `m.film_um = filmMeanUm(r, cover);`;
   const mossBlock = moss
     ? `if (r.layers > 0u && !heightOnly && (r.flags & SHOOTS) != 0u && cover > 0.0) {
         // source: individual radiating upright moss gametophyte shoots (~2.2 mm rosettes) with sunlit tips and shaded bases
@@ -64,7 +64,7 @@ export function ageWgslFor(options: AgeWgslOptions = {}): string {
         }
       }`
     : '';
-  return /* wgsl */`
+  return /* wgsl */`${filmMeanWgsl}
 var<private> surfaceWeather: vec2f;
 fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause) -> Matter {
   let hasAging = r.film != NO_ROW || r.ages.x > 0.0 || r.ages.z > 0.0;
@@ -74,10 +74,8 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
   let stainM = select(0.05, stains.spacingM, stains.spacingM > 0.0);
   var m = young;
   let observed = surfaceWeather.y > 0.0;
-  if (observed) {
-    if (r.family != LOOSE_BED) { m.wet = surfaceWeather.x; }
-    m.kelvin = surfaceWeather.y;
-  }
+  if (observed && r.family != LOOSE_BED) { m.wet = surfaceWeather.x; }
+  m.kelvin = select(m.kelvin, surfaceWeather.y, observed);
   let age = clamp(c.age, 0.0, 1.0);
   let touch = r.ages.x * clamp(c.edge, 0.0, 1.0) * age;
   let up = clamp(c.up, -1.0, 1.0);
@@ -101,6 +99,7 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
         let patchMod = clamp(0.55 + 0.75 * wave3(p / 0.85, r.seed + 29u).w, 0.15, 1.35);
         let colonyShare = clamp(spots * patchMod, 0.0, 0.95);
         var rosette = 0.0;
+        var nearest = 0.0;
         var rosetteGrad = vec3f(0.0);
         var rimTone = 0.0;
         let lf = flat_of(p, young.n);
@@ -108,32 +107,32 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
         for (var q = 0u; q < 3u; q++) {
           let L = sizes[q];
           let fq = shows(L, fp);
-          if (fq <= 0.0) {
-            rosette = max(rosette, colonyShare * 0.34);
-            break;
-          }
-          let wob = 0.11 * wave3(p * (3.0 / L), r.seed + 30u + q).w + 0.055 * wave3(p * (8.0 / L), r.seed + 35u + q).w * shows(0.25 * L, fp);
-          let rc = cells2(lf.q / L, r.seed + 41u + q);
           let occupy = select(0.85, 1.25, q > 0u) * colonyShare;
-          if (mr(rc.id, 0) < occupy) {
+          // source: OURS, the mean cover of the colony drawn below when one grows in every cell, over 400,000 places at each of the three sizes
+          var cov = 0.115 * min(occupy, 1.0);
+          if (fq > 0.0) {
+            var drawn = 0.0;
+            let wob = 0.11 * wave3(p * (3.0 / L), r.seed + 30u + q).w + 0.055 * wave3(p * (8.0 / L), r.seed + 35u + q).w * shows(0.25 * L, fp);
+            let rc = cells2(lf.q / L, r.seed + 41u + q);
             let rad = 0.11 + 0.34 * pow(mr(rc.id, 1), 1.5);
             let dist = length(rc.to.xy) + wob;
-            if (dist < rad) {
-              let rim = (1.0 - smoothstep(rad - 0.075, rad, dist)) * fq;
+            if (mr(rc.id, 0) < occupy && dist < rad) {
+              let rim = 1.0 - smoothstep(rad - 0.075, rad, dist);
               let crumb = 0.55 + 0.45 * smoothstep(-0.7, 0.8, wave3(p * (11.0 / L), r.seed + 45u + q).w);
-              let cov = clamp(0.88 * rim * crumb, 0.0, 1.0);
-              if (cov > rosette) {
-                rosette = cov;
+              drawn = clamp(0.88 * rim * crumb, 0.0, 1.0);
+              if (drawn * fq > nearest) {
+                nearest = drawn * fq;
                 let edgeDir = (lf.u * rc.to.x + lf.v * rc.to.y) / max(length(rc.to.xy), 1e-4);
                 rosetteGrad = edgeDir * (0.45 * rim * (1.0 - rim) * fq);
                 rimTone = (smoothstep(0.55 * rad, rad, dist) * 0.16 - 0.10 * (1.0 - smoothstep(0.0, 0.6 * rad, dist))) * fq;
               }
             }
+            cov = mix(cov, drawn, fq);
           }
+          // source: colonies of the three sizes settle each for itself, so the area they leave free is a product, and its mean the product of the means
+          rosette = 1.0 - (1.0 - rosette) * (1.0 - cov);
         }
-        let fTop = shows(0.17, fp);
-        // source: land-kinds/matter.ts lichen, unresolved projected area per colony.
-        spots = mix(colonyShare * 0.16, rosette, fTop);
+        spots = rosette;
         g = rosetteGrad;
         m.shade *= 1.0 + rimTone;
       } else {

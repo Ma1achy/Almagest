@@ -10,7 +10,7 @@ import { steps } from '../../../../../../../src/universe/time/clock';
 
 it('shows the air it has while the air of a new date or of another spot is under way', async () => {
   const asked: { moment: bigint; answer(): void }[] = [], own = childFrame(universeFrame(), { id: 'a world', kind: 'body', unitPc: 1 / 3.0856775814913673e16 });
-  const air = { of: ({ moment }: { moment: bigint }) => new Promise(done => { asked.push({ moment, answer: () => { done(succeeded({ at: () => succeeded({ topM: 1e5, radiusM: 6e6, open: () => succeeded({ pack: () => succeeded(new Float32Array(4 * airHead.rows + 64)) }) }) })); } }); }) };
+  const air = { of: ({ moment }: { moment: bigint }) => new Promise(done => { asked.push({ moment, answer: () => { done(succeeded({ at: () => succeeded({ topM: 1e5, radiusM: 6e6, *opening() { return succeeded({ pack: () => succeeded(new Float32Array(4 * airHead.rows + 64)) }); } }) })); } }); }) };
   const wake = vi.fn(), world = airWorld({ take: async () => succeeded(air), wake, seed: 1, how: undefined } as unknown as WorldHost);
   const body = { own, place: { galaxy: 'g', star: [0, 0, 0, 0, 0], body: 'b' }, distanceM: 7e6, sphere: { radiusM: 6e6, albedo: 0.3 } };
   const draw = (seconds: number, eastM = 0) => {

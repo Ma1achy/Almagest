@@ -83,6 +83,12 @@ fn cl_cdf(x: f32) -> f32 {
   return 1.0 / (1.0 + exp(-1.5976 * x - 0.07056 * x * x * x));
 }
 
+// source: OURS, whether a place of rank 0 to 1 is among the share that is left. The whole keeps its share, and is even as far as its parts are too fine to see
+fn cl_torn(share: f32, rank: f32, unseen: f32) -> f32 {
+  let edge = clamp(min(share, 1.0 - share), 1e-4, 0.07);
+  return mix(cl_sm(-edge, edge, share - 1.0 + rank), share, unseen);
+}
+
 fn cl_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
   return lattice_weather(u32(x), u32(y), u32(z), s);
 }

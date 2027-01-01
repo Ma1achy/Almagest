@@ -18,6 +18,7 @@ export interface WaveState {
 }
 
 export interface SwellTrain {
+  readonly sourceId?: number;
   readonly significantHeightM: number;
   readonly wavelengthM: number;
   readonly directionRad: number;

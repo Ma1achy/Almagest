@@ -6,7 +6,7 @@ import { insideInputFromBody, solveInside } from '../../../../../src/makers/cosm
 import { deriveRecordFromFaces } from '../../../../../src/makers/cosmos/strange/face';
 import { STRANGE_WORLDS } from '../../../../../src/makers/cosmos/strange/catalogue';
 import { orbitParts } from '../../../../../src/makers/cosmos/strange/neighbours';
-import { surfaceOf } from '../../../../../src/session/star-systems/surface';
+import { surfaceOf } from '../../../../../src/session/deep-field/dated-surface';
 import { ringPart } from '../../../../../src/engine/simulate/worlds/system/ring';
 
 it('finds actual hosts, figures, histories and weather in a dated catalogue', () => {
@@ -21,7 +21,7 @@ it('finds actual hosts, figures, histories and weather in a dated catalogue', ()
     const inside = solveInside(insideInputFromBody(system, body));
     if (!inside.ok) return expect.fail(inside.error.kind);
     const record = deriveRecordFromFaces(seed, { body, system, interior: inside.value });
-    const surface = surfaceOf(system, body, inside.value);
+    const surface = surfaceOf(system, body, 0n);
     return { body, system, record, surface, ...orbitParts(record) };
   }
   const ordinary = read(24222, 'C3');

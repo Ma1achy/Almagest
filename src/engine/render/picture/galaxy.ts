@@ -57,6 +57,7 @@ export interface MarchFrom {
   readonly dark?: boolean;
   readonly pass?: number;
   sheet?(address: string): MadeMap | undefined;
+  comes?(address: string): boolean;
   readonly room?: { left: number; nebulae: number };
   readonly pack?: (points: NebulaPoints, unitPc: number, frame: number) => PackedFramePointBatch | undefined;
 }
@@ -72,7 +73,7 @@ function fits(block: VolumeBlock, room: MarchFrom['room']): boolean {
   return true;
 }
 
-function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room, pack }: MarchFrom): number {
+function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, comes = () => false, room, pack }: MarchFrom): number {
   const { address, parts, watts, nebulae } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
   if (room) {
     const wanted = parts.reduce((sum, part) => sum + rowsOf([shelf.get(part.matter), colours.of(part, observed), shelf.get(part.tree), part.near]), 0);
@@ -96,8 +97,8 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
       least: [-radius, -radius, -radius], edge: 2 * radius,
       params: [...scale(watts, share), dark ? 1 : 0], more: [...scale(resolvedW, share), 0], beside: part.near,
       blocks: [matter, colour, tree],
-      ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide }) => ({ key: name + (map ? '+' : ''), at, radius: wide })) },
-      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, perSr / unitM / unitM, { first, sheet }) },
+      ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide }) => ({ key: name + (map ? '+' : sheet(name)?.block.key ?? ''), at, radius: wide })) },
+      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, perSr / unitM / unitM, { first, sheet, comes }) },
     });
   }
   return given;

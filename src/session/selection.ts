@@ -1,3 +1,4 @@
+import { HomeMoves } from './inquiry/survey/homes';
 import { timeLimitWords, type DarkTime } from '../universe/time/now';
 import { sayFault } from '../universe/address/faces';
 import type { ForecastRequest } from '../engine/run/level/forecast';
@@ -37,14 +38,16 @@ export class BareSelection {
   private readonly supplied = new Map<string, BodyScene>();
   private focus?: string;
   private changeMarks: readonly ChangeMark[] = [];
-  private previous?: BareAnswer;
+  previous?: BareAnswer;
   private selectionId = 0;
+  readonly homes = new HomeMoves();
   private told?: FlatStars;
 
   constructor(public ground: FlatBodies | undefined, public worlds: OpenWorlds | undefined, public views: FieldViews | undefined, readonly around: OpenUniverse) {}
 
   get scene(): BodyScene | null { return this.focus ? this.supplied.get(this.focus) ?? null : null; }
   about(key: string) { return this.worlds?.about(key); }
+  get reading() { return this.previous?.reading; }
   get starCount() { return this.selection.marks; }
 
   memory(crew?: unknown) {
@@ -54,6 +57,7 @@ export class BareSelection {
 
   select(data: BareRequest & ForecastRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
     const { camera, debug, frames, address, time } = data;
+    this.homes.see(address);
     if (data.font) {
       this.out = new FlatScene(data.font);
       this.around.resetLight();

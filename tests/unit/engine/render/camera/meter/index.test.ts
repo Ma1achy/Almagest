@@ -5,6 +5,7 @@ import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../../src/engine/render/camera/optics';
 import { scenarioState } from '../../../run/config/scenario-state';
 import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
+import { countLevel, spread } from './counted';
 import { meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
 import { EYE_BANDS, eyeBands } from '../../../../../../src/core/physics/light/filters/cones';
 import { bandMean, lineFilterWeight } from '../../../../../../src/core/physics/light/gas/recombination';
@@ -13,23 +14,25 @@ function patchExcess(stops: number[]) {
   const part = (from: string, to: string) => shader.slice(shader.indexOf(from), shader.indexOf(to));
   const code = `
     const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0;
-    struct Tone { tone: vec4f }
+    struct Tone { tone: vec4f, cfg3: vec4f }
+    ${spread}
+    ${countLevel}
     @group(0) @binding(0) var<storage, read> samples: array<f32>;
     @group(0) @binding(1) var<storage, read_write> result: array<f32>;
     @group(0) @binding(2) var<storage, read> u_ae: Tone;
-    var<private> sh_counts: array<u32, 256>;
+    var<private> sh_counts: array<u32, 512>;
     fn wide_meter() -> bool { return false; }
     ${bins.slice(bins.indexOf('fn level_width'))}
-    ${part('fn level_percentile', '// Meter each optical image')}
+    ${part('fn place_in', '// Meter each optical image')}
     ${part('fn patch_excess', '// Log mean between the 2 % and 98 % levels, relative')}
     @compute @workgroup_size(1)
     fn main() {
-      for (var k=0u; k<${stops.length}u; k++) { sh_counts[64u+level_bin(samples[k])] += 1u; }
+      for (var k=0u; k<${stops.length}u; k++) { count_level(samples[k],1u); }
       result[0] = patch_excess(${stops.length}.);
     }`;
   const result = new Float32Array(1);
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, {
-    0: [new Float32Array(stops.map(s => 2**s)), result, new Float32Array([.02, .995, 2, 0])],
+    0: [new Float32Array(stops.map(s => 2**s)), result, new Float32Array([.02, .995, 2, 0, 0, 0, 0, 1])],
   });
   return result[0]!;
 }

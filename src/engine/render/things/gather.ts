@@ -55,7 +55,12 @@ export interface GatherAsk {
   readonly focalPx: number;
   readonly bands: Bands;
   readonly errorPx?: number;
+  readonly version?: number;
 }
+type Eye = ReturnType<ItemFrames['in']>;
+interface Asked { readonly kind: AnyKind; readonly job: string; readonly key: string; readonly input: object; readonly priority: number }
+interface Stand { readonly ask: GatherAsk; readonly eyes: ReadonlyMap<string, Eye>; readonly moves: boolean; readonly fails: boolean; readonly asked: readonly Asked[] }
+const alike = (a: Eye, b: Eye) => a === b || !!a && !!b && a.metres === b.metres && a.eye.every((x, i) => x === b.eye[i]) && a.axes.every((axis, i) => axis.every((x, k) => x === b.axes[i]![k]));
 interface Held { readonly entry: Entry; readonly item: Entry['item']; readonly near: boolean; readonly eyeM?: number; readonly moment: Moment; readonly bands: Bands; readonly solid: SolidItem }
 interface Wanted { readonly s: Seen; readonly distM: number; readonly reachM: number; readonly form: FormLevels; readonly errors: readonly number[]; readonly near: boolean; readonly inPicture: boolean; readonly soonM: number; readonly eyeM?: number; readonly rungs?: readonly CopyRung[] }
 
@@ -71,20 +76,30 @@ export class SolidGather {
   missing = 0;
   waitingFor: readonly string[] = [];
   private tookMs?: number;
+  private stand?: Stand;
+  private asked: Asked[] = [];
+  private fails = false;
   private bands?: Bands;
   numbers = { things: 0, placed: 0, triangles: 0, forms: 0, errorPx: ERROR_PX, bytes: 0, dropped: 0, asked: 0 };
 
   constructor(private readonly jobs: Jobs, private readonly sourceOf: (id: string) => string | undefined) {}
 
-  show(sender: SolidSender, asked: GatherAsk): void {
+  show(sender: SolidSender, given: GatherAsk): void {
     // source: OURS, each question to a worker brings its own copy of the same bands, and by that alone every thing was laid and sent again
-    const bands = this.bands && bandsKey(this.bands) === bandsKey(asked.bands) ? this.bands : asked.bands, ask = { ...asked, bands };
+    const bands = this.bands && bandsKey(this.bands) === bandsKey(given.bands) ? this.bands : given.bands, ask = { ...given, bands };
     this.bands = bands;
-    if (this.sender !== sender) this.held.clear();
+    if (this.sender !== sender) { this.held.clear(); this.stand = undefined; }
     this.sender = sender;
+    if (this.stays(ask)) { this.askAgain(); return; }
     const { camera, focalPx, now } = ask;
-    const things: Seen[] = [];
+    const things: Seen[] = [], eyes = new Map<string, Eye>();
+    let moves = false;
+    this.asked = [];
+    this.fails = false;
     for (const entry of ask.entries) {
+      const { kind, item: { place } } = entry;
+      if (!eyes.has(place.frame)) eyes.set(place.frame, now.in(place.frame));
+      moves ||= !!(kind.time || kind.joints || place.way);
       const s = seen(entry, now);
       if (s && !outOfRange(s)) things.push(s);
     }
@@ -109,6 +124,23 @@ export class SolidGather {
     this.fit(wanted, ask);
     this.ask(wanted, focalPx, camera.width);
     this.lay(wanted, ask);
+    this.stand = ask.version === undefined || ask.ahead.length ? undefined : { ask, eyes, moves, fails: this.fails, asked: this.asked };
+  }
+
+  private stays({ version, now, ahead, camera, focalPx, bands, errorPx }: GatherAsk): boolean {
+    const { stand } = this;
+    if (!stand || stand.fails || ahead.length || version !== stand.ask.version) return false;
+    const { ask, eyes, moves } = stand;
+    if (camera.width !== ask.camera.width || camera.height !== ask.camera.height || focalPx !== ask.focalPx || errorPx !== ask.errorPx || bands !== ask.bands && JSON.stringify(bands) !== JSON.stringify(ask.bands)) return false;
+    if (moves && now.time !== ask.now.time || [...this.kinds].some(kind => kind.jobs && this.jobs.hasMade(kind))) return false;
+    for (const [frame, eye] of eyes) if (!alike(eye, now.in(frame))) return false;
+    return true;
+  }
+
+  private askAgain(): void {
+    const { jobs, kinds } = this;
+    for (const { kind, job, key, input, priority } of this.stand!.asked) if (!jobs.hopeless(key)) jobs.ask(kind, job, input, priority);
+    if (kinds.size) jobs.begin(...kinds);
   }
 
   private take(kinds: ReadonlySet<AnyKind>): void {
@@ -189,10 +221,14 @@ export class SolidGather {
   }
 
   private bytesAt(wanted: readonly Wanted[], focalPx: number, errorPx: number, beside: number): number {
-    const counted = new Set<string>();
+    const forms = new Map<string, { readonly form: FormLevels; readonly levels: Set<number> }>(), counted = new Set<string>();
+    for (const want of wanted) if (want.form.kind.jobs) {
+      const { form } = want, known = forms.get(form.key) ?? { form, levels: new Set<number>() };
+      forms.set(form.key, known);
+      for (const level of this.levelsNow(want, focalPx, want.inPicture ? errorPx : errorPx * beside)) known.levels.add(level);
+    }
     let bytes = 0;
-    for (const want of wanted) if (want.form.kind.jobs) for (const level of this.levelsNow(want, focalPx, want.inPicture ? errorPx : errorPx * beside))
-      bytes += addBytes(want.form.levels[level]!, this.facts, counted);
+    for (const { form, levels } of forms.values()) for (const level of levels) bytes += addBytes(form.levels[level]!, this.facts, counted);
     return bytes;
   }
 
@@ -220,9 +256,14 @@ export class SolidGather {
         for (const use of levels[level]!.slots) {
           if (!use.key || !use.job) continue;
           this.sender!.use(use.key);
-          if (this.sender!.hasMesh(use.key) || jobs.hopeless(use.key)) continue;
+          const made = this.sender!.hasMesh(use.key);
+          if (made && inPicture) jobs.drawn(use.key);
+          if (made) continue;
+          if (jobs.hopeless(use.key)) { this.fails = true; continue; }
           if (shown) awaited.set(use.key, kind.id + ' ' + use.key);
-          jobs.ask(kind, use.job, inputOf(kind, use.job, form.data), priority);
+          const input = inputOf(kind, use.job, form.data);
+          this.asked.push({ kind, job: use.job, key: use.key, input, priority });
+          jobs.ask(kind, use.job, input, priority);
         }
       };
       if (start >= 0 && now >= start) {
@@ -250,6 +291,7 @@ export class SolidGather {
           if (!asked.size && stands < start) want(start, waits(wrongPx(-1)), inPicture);
           for (const [level, px] of asked) want(level, waits(px), true);
         } else if (stands !== now) want(now, stands < now ? waits(wrongPx(stands)) : BESIDE_PX, inPicture);
+        for (const { key } of levels[now - 1]?.slots ?? []) if (key) this.sender!.use(key);
       }
       if (soonM < awayM) want(at(soonM), 0.04, false);
       const farther = at(awayM + 2 * wideM);
@@ -263,15 +305,15 @@ export class SolidGather {
   }
 
   private lay(wanted: readonly Wanted[], ask: GatherAsk): void {
-    const shown = new Map<string, SolidItem>(), forms = new Set<string>();
+    const shown = new Map<string, SolidItem>(), forms = new Map<string, readonly number[]>();
     let placed = 0;
     const asked = wanted.reduce((sum, { s: { entry: { item } } }) => sum + (item.groups?.reduce((n, g) => n + g.count, 0) ?? item.pieces?.length ?? 1), 0);
     for (const want of wanted) {
       const { s: { entry }, form, near, eyeM } = want, { kind, item } = entry;
       const known = this.held.get(entry.key), moving = !!(kind.time || kind.joints || item.place.way);
       const fresh = known?.entry === entry && known.item === item && known.near === near && known.eyeM === eyeM && known.bands === ask.bands && (!moving || known.moment === ask.now.time);
-      const ids = form.levels[0]!.slots.map((_, slot) => this.formOf(want, slot));
-      forms.add(form.key + near);
+      const formKey = `${form.key}|${near}`, ids = forms.get(formKey) ?? form.levels[0]!.slots.map((_, slot) => this.formOf(want, slot));
+      forms.set(formKey, ids);
       const solid = fresh ? known.solid : this.solidOf(want, ids, ask);
       if (!fresh) this.held.set(entry.key, { entry, item, near, eyeM, moment: ask.now.time, bands: ask.bands, solid });
       placed += solid.placed.length / INSTANCE_WORDS;
@@ -286,7 +328,7 @@ export class SolidGather {
   }
 
   private formOf({ form, errors, near }: Wanted, slot: number): number {
-    const sender = this.sender!, program = sender.program(form.kind.id, this.sourceOf(form.kind.id) ?? broken(`Give the kind '${form.kind.id}' a folder in the registry`));
+    const sender = this.sender!, program = sender.program(form.kind.id, () => this.sourceOf(form.kind.id) ?? broken(`Give the kind '${form.kind.id}' a folder in the registry`));
     const levels: SolidLevel[] = [], grown = near && !!form.kind.distributed && this.grown(form, key => sender.hasMesh(key));
     for (let level = (near ? form.levels.length : form.near) - 1; level >= 0; level--) {
       const { slots, needs } = form.levels[level]!, use = slots[slot]!;

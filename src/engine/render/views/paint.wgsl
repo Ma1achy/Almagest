@@ -23,6 +23,7 @@ const SEAM = 5u;
 const SHAPE = 6u;
 const MATTER = 7u;
 const SURFACE_LEVEL = 8u;
+const GROUND = 9u;
 
 fn itemOf(id: vec2u) -> i32 {
   if id.x == 0u || id.x > 4u { return -1; }
@@ -101,7 +102,7 @@ fn valueAt(px: vec2i) -> f32 {
     case TILES: { return dot(textureLoad(counts, vec2i(vec2f(px) / params.tilePx), 0), params.channel); }
     case ITEM: { return itemValue(px); }
     case SURFACE_LEVEL: { return surfaceLevel(px); }
-    case SHAPE, MATTER: { return textureLoad(counts, px, 0).w; }
+    case SHAPE, MATTER, GROUND: { return textureLoad(counts, px, 0).w; }
     default: { return seamAt(px); }
   }
 }
@@ -130,9 +131,9 @@ fn colourOf(value: f32) -> vec3f {
     let away = metresAt(px);
     if away > params.fadeM { light = params.fadeM / away; }
   }
-  if params.what == SHAPE || params.what == MATTER {
+  if params.what == SHAPE || params.what == MATTER || params.what == GROUND {
     let reading = textureLoad(counts, px, 0);
-    if reading.w < 0.0 { return vec4f(0.0, 0.0, 0.0, params.strength); }
+    if reading.w < 0.0 { return vec4f(0.0, 0.0, 0.0, select(params.strength, 0.0, params.what == GROUND && params.channel.x > 0.0)); }
     if reading.x >= 0.0 { return vec4f(reading.xyz * light * light, params.strength); }
   }
   return vec4f(colourOf(valueAt(px)) * light * light, params.strength);

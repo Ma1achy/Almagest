@@ -18,7 +18,7 @@ function answer(reply) {
   const { status, ...body } = reply;
   process.stdout.write(encode(body) + '\n');
   if (!argv.includes('--json') && Array.isArray(body.data?.lines)) console.error(body.data.lines.join('\n'));
-  if (!body.ok) { console.error(body.error); process.exitCode = status; }
+  if (status || !body.ok) { console.error(body.error); process.exitCode = status; }
 }
 function contact(session) {
   return new Promise((resolve, reject) => {
@@ -127,7 +127,7 @@ async function main() {
       await serve(engine, Number(flags.idle ?? 120));
       return;
     }
-    const progress = ['find', 'doctor'].includes(name) ? page => process.stderr.write(encode({ [name]: page }) + '\n') : undefined;
+    const progress = ['find', 'doctor', 'proof', 'first-bad'].includes(name) ? page => process.stderr.write(encode({ [name]: page }) + '\n') : undefined;
     const result = await answerFor(ask,argv,engine,undefined,undefined,progress);
     await engine.close();
     return result;

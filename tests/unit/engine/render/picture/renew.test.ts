@@ -81,7 +81,7 @@ it('asks for the place of a galaxy that comes as an even ball before its matter,
   expect([left < 540, right > 540, top < 320, bottom > 320, right - left < 60]).toEqual([true, true, true, true, true]);
 });
 
-it('goes on with the rays of a world that gains ground, trees and a second on the clock, and begins again for a body that comes', () => {
+it('goes on with the rays of a world that gains ground, trees and a second on the clock, and asks only for the place of a body that comes', () => {
   const world = (...volumes: CustomVolumeGiver[]) => Object.assign(scene(...volumes), { surfaceHits: {} as NonNullable<LightScene['surfaceHits']> });
   const places = new RenewedPlaces(new Set([1])), since = (one: LightScene) => places.since(one, undefined, () => 'yes');
   expect(since(scene(home))).toBeUndefined();
@@ -89,7 +89,9 @@ it('goes on with the rays of a world that gains ground, trees and a second on th
   expect(since(world(home))).toBe('goes on');
   expect(since(world({ ...home, params: [1.5, 2, 3, 0] }))).toBe('goes on');
   const globe = galaxy([12, 4, 40], 512, { address: 'globe', hookId: 4 });
-  expect(since(world(home, globe))).toBeUndefined();
+  const [rect, ...others] = since(world(home, globe)) as readonly (readonly [number, number, number, number])[], x = 480 + 600 * 12 / 40, y = 300 + 600 * 4 / 40;
+  expect(others).toEqual([]);
+  expect([rect![0] < x, rect![1] < y, rect![2] > x, rect![3] > y, (rect![2] - rect![0]) * (rect![3] - rect![1]) < 50 * 50]).toEqual([true, true, true, true, true]);
   expect(since(world(home, globe))).toBe('goes on');
   expect(since(scene(home, globe))).toBeUndefined();
 });
@@ -107,12 +109,12 @@ it('asks only for the place of a galaxy that comes behind a world, and not again
   expect(since(world(galaxy([12, 4, 40], 64)))).toBe('goes on');
 });
 
-it('goes on while pages of ground add corners to the water round the eye, and begins again when air comes', () => {
-  const water = (corners: number) => galaxy([0, 0, 0], 512, { address: 'world>water', hookId: 3, params: [1, 1, 1, corners] }), air = galaxy([0, 0, 0], 512, { address: 'world/air', hookId: 2 });
+it('goes on while pages of ground add corners to the water round the eye, and asks for the place of the air that comes', () => {
+  const water = (corners: number) => galaxy([0, 0, 0], 512, { address: 'world>water', hookId: 3, params: [1, 1, 1, corners], bySurface: true }), air = galaxy([0, 0, 0], 512, { address: 'world/air', hookId: 2 });
   const places = new RenewedPlaces(new Set([1])), since = (one: LightScene) => places.since(one, undefined, () => 'yes');
   expect(since(scene(home))).toBeUndefined();
-  expect(since(scene(home, water(45)))).toBeUndefined();
-  for (const corners of [51, 63, 75, 1933]) expect(since(scene(home, water(corners)))).toBe('goes on');
-  expect(since(scene(home, water(1933), air))).toBeUndefined();
-  expect(since(scene(home, water(1940), air))).toBe('goes on');
+  expect(since(scene(home, water(45)))).toEqual([[0, 0, 960, 600]]);
+  for (const corners of [51, 63, 75, 1933]) expect(since(scene(home, water(corners)))).toEqual([]);
+  expect(since(scene(home, water(1933), air))).toEqual([[0, 0, 960, 600]]);
+  expect(since(scene(home, water(1940), air))).toEqual([]);
 });

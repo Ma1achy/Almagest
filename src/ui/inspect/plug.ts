@@ -5,8 +5,8 @@ export default {
   id: 'joining-inspection', name: 'Joining inspection', ticket: '113',
   verbs: [{
     name: 'joined', words: '[MATCH]', inputs: 'match?', example: 'joined --full',
-    flags: { full: 'flag' },
-    help: 'List registered systems and face readers. Use --full for every system and face.',
+    flags: { full: 'flag', live: 'flag' },
+    help: 'List registered systems and face readers. Use --full for every system and face, or --live for who has asked whom on this page so far.',
     answer: async (ask): Promise<Result<unknown, VerbFault>> => ask.visit?.inspection?.joined(ask)
       ?? { ok: false, error: { kind: 'usage', say: 'Open a visit and ask joined again.' } },
   }, {
@@ -29,6 +29,23 @@ export default {
     help: 'Compare two pictures. Read luminance, form, contrast and edges from fine to coarse scales.',
     answer: async (ask): Promise<Result<unknown, VerbFault>> => ask.visit?.inspection?.beside(ask)
       ?? { ok: false, error: { kind: 'usage', say: 'Open a visit and ask beside again.' } },
+  }, {
+    name: 'capture', words: '[NAME]', inputs: 'name?', example: 'capture meadow', needs: 'a light picture', on: ['soft', 'chip', 'screen'],
+    options: ['out'], flags: { zip: 'flag', part: 'buffer:offset:count in bytes', end: 'flag' },
+    help: 'Keep the buffers, shaders and state of the light of this moment, to be drawn again off the chip with replay. From the command line it writes a folder. On the page, --zip saves one file.',
+    answer: async ({ visit, args, flags }): Promise<Result<unknown, VerbFault>> => visit?.tools ? visit.tools.capture(args, flags)
+      : { ok: false, error: { kind: 'usage', say: 'Open a visit first' } },
+  }, {
+    name: 'replay', words: 'FOLDER [X Y]', inputs: 'folder x?:integer:px y?:integer:px', example: 'replay capture-meadow 480 300', byTool: true, on: ['twin', 'soft', 'chip', 'screen'],
+    options: ['out'], flags: { leave: 'solids, volumes, lamps or far, with commas', reads: 'flag', round: 'whole number of the round of rays', area: 'x,y,width,height in pixels' },
+    help: 'Draw a captured light again on the processor by the shaders of the page: the picture, an area of it or one pixel, with parts left out, and with the reads of the volume store counted.',
+    answer: async (): Promise<Result<unknown, VerbFault>> => ({ ok: false, error: { kind: 'usage', say: 'replay runs on the processor of the command line: node tools/cli/almagest.mjs replay FOLDER' } }),
+  }, {
+    name: 'inspect', order: 35.5, words: 'ground [all|cracks|seams|light|next] | pattern files... | pictures files...', inputs: 'what part?', example: 'inspect ground cracks --most 5',
+    flags: { most: 'how many of the worst places to list', before: 'an earlier picture of the view, or the folder that holds them' }, options: ['size', 'within', 'out'], on: ['soft', 'chip', 'screen'],
+    help: 'Measure faults of the ground in the picture: gaps, steps across pages and levels in height, slope and light, dark dots on lit ground, and light that cannot be. Lists the worst places with pixel, page address and levels. Use next to turn the eye to them one by one. With pattern, find light that repeats by 2, 4, 8 or 16 pixels in saved pictures, lone black and white squares, and black pieces that end on one row or column. With pictures, judge saved pictures of a visit by all these finders and by what the visit said of itself, and with before tell which faults are new.',
+    answer: async ({ visit, args: [what, ...args], flags }): Promise<Result<unknown, VerbFault>> => what !== 'ground' ? { ok: false, error: { kind: 'usage', say: 'Use inspect ground' } }
+      : visit?.tools?.ground(args, flags) ?? { ok: false, error: { kind: 'usage', say: 'Open a visit first' } },
   }, {
     name: 'join-check', example: 'join-check --base main', byTool: true,
     flags: { base: 'branch or commit to compare', full: 'flag' },

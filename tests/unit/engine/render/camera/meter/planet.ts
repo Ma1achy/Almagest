@@ -2,12 +2,13 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import srgbWgsl from '../../../../../../src/engine/render/shaders/srgb.wgsl?raw';
 import hist from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
+import { spread } from './counted';
 import reading from '../../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
 import constants from '../../../../../../src/generated/shaders/constants.gen.wgsl?raw';
 import { installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import type { LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { displayLevels, lookLevel, meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
-import { METER_STATE_WORDS } from '../../../../../../src/engine/render/camera/developed/numbers';
+import { METER_STATE_WORDS, METER_WORDS } from '../../../../../../src/engine/render/camera/developed/numbers';
 import { besideLook, worldMeter } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
 import { worldShare } from '../../../../../../src/engine/render/camera/meter/share';
 import { meterSubject, type Subject } from '../../../../../../src/engine/render/camera/meter/subject';
@@ -56,6 +57,7 @@ export function part(s: string, from: string, to: string) {
 }
 const meter = `
 ${srgbWgsl}
+${spread}
 ${constants.match(/^const AUTO_EXPOSURE_.*$/gm)!.join('\n')}
 ${part(bins, 'struct AutoExposureUniform', '// Bins 0-63 hold')}
 @group(0) @binding(0) var<storage, read> u_ae: AutoExposureUniform;
@@ -85,7 +87,7 @@ ${reading}
 ${hist.slice(hist.indexOf('  for (var i=0u; i<8u; i++) { aim[i] = auto_exp_state'))}`);
 export function histogram(patches: Patch[], u: Float32Array) {
   const input = patches.flatMap(([fraction, s, on]) => [s, on ? W / 8 : 1, on ? H / 8 : 1, Math.round(fraction * blocks)]);
-  const out = new Uint32Array(256);
+  const out = new Uint32Array(METER_WORDS);
   new WgslExec(build).dispatchWorkgroups('main', 1, { 0: [u, Float32Array.of(W,H,0,0,AREA,1,1,0,1,1,1,1), new Float32Array(input), out] });
   return out;
 }

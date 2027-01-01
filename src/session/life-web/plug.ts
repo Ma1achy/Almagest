@@ -4,7 +4,7 @@ export default {
   id: 'life-web',
   name: 'Web of life',
   ticket: 'life-web',
-  reads: ['life', 'ages', 'changes', 'ground', 'climate', 'waters', 'minerals', 'star-tree'],
+  reads: ['life', 'crowds', 'ages', 'changes', 'ground', 'climate', 'waters', 'minerals', 'star-tree'],
   finders: [
     { names: ['forest', 'forests'], read: async ask => (await import('./find')).findForest(ask) },
   ],
@@ -23,8 +23,6 @@ export default {
     help: 'Read who lives here and the stage of life at this date. crowds counts them in the cell of --cell metres, ones lists single ones, take removes one until it grows again. Fuel reserves give kilograms of buried carbon by region. Use --address to choose a body.',
     example: 'life web 10 20', needs: 'a visited star (go star)', options: ['kind'],
     flags: { address: 'body address for an addressed life sample or saved species removal', cell: 'footprint in metres' },
-    answer: ask => ask.flags.address || ['remove', 'evolution', 'reserves', 'fuels', 'crowds', 'ones', 'take'].includes(ask.args[0] ?? '')
-      ? import('./at').then(m => m.lifeAtAddress(ask))
-      : import('./ask').then(m => m.lifeAsked(ask)),
+    answer: ask => import('./at').then(m => m.lifeAtAddress(ask)),
   }],
 } satisfies Plug;

@@ -4,7 +4,7 @@ import { able, runNative } from '../../../helpers/native';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import type { FrameReading } from '../../../../../src/engine/render/level/world';
-import { HEADER, RELIEF_AT, SOIL_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
+import { GROUND_SIDE, HEADER, RELIEF_AT, SOIL_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { ThingHits, thingHitsCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
 import { RELIEF_WORDS } from '../../../../../src/engine/render/ground/relief';
@@ -16,7 +16,7 @@ it('propagates a late summit to its ancestor blocks and retracts it without send
   const made = [0, 1, 2].map(level => ({
     address: '10/273/448/247/0>8/12/3/0/17>A1>ground 0/' + level + '/' + (2 ** level - 1) + '/0',
     level: 'ground', ends: [96 * (level + 1)],
-    page: { tile: { face: 0, level, i: 2 ** level - 1, j: 0 }, radiusM: 1, pointsM: [[1, 0, 0]], names: ['dust'], detailShare: .5,
+    page: { tile: { face: 0, level, i: 2 ** level - 1, j: 0 }, radiusM: 1, pointsM: Array.from({ length: (GROUND_SIDE + 1) ** 2 }, () => [1, 0, 0]), names: ['dust'], detailShare: .5,
       rows: new Uint32Array(SOIL_WORDS - HEADER), relief: new Float32Array(RELIEF_WORDS) },
   }));
   made[2]!.page.relief[1] = made[2]!.page.relief[5] = 42;

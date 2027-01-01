@@ -1,6 +1,7 @@
 import constants from '../../../../generated/shaders/constants.gen.wgsl?raw';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import pointTypes from '../../points/point-types.wgsl?raw';
+import spread from '../../shaders/spread.wgsl?raw';
 import srgb from '../../shaders/srgb.wgsl?raw';
 import packed from '../../volume/light/packed.wgsl?raw';
 import lookCommon from '../look-common.wgsl?raw';
@@ -25,6 +26,7 @@ const files: Readonly<Record<string, string>> = {
   'engine/render/camera/developed/world.wgsl': world,
   'core/random/lattice.wgsl': lattice,
   'engine/render/points/point-types.wgsl': pointTypes,
+  'engine/render/shaders/spread.wgsl': spread,
   'engine/render/shaders/srgb.wgsl': srgb,
   'engine/render/volume/light/packed.wgsl': packed,
   'generated/shaders/constants.gen.wgsl': constants,

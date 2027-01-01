@@ -27,7 +27,8 @@ import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from '../
 import { madeHeights } from '../../made/heights';
 import type { Planet } from '../../living/record';
 import type { Globe, GlobeForm } from '../../living/globe';
-import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type Forming, type LivingSheet } from '../../living/ground/relief';
+import { globeOf, livingPlaces, livingSheet, type Living, type Forming, type LivingSheet } from '../../living/ground/relief';
+import { LIVE, livingMatter } from '../../living/ground/soils';
 import { boundsOf, formOf, reach as formReach, type Form, type SmallBody } from '../../../../cosmos/small-bodies/form';
 import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/substance';
 

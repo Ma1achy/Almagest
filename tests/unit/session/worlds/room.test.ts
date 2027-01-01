@@ -17,7 +17,7 @@ it('draws every piece of made-moon and all its rocks in the room that the chip h
   let frame = 0;
   do expect(store.update(drawn, () => 0, ++frame)).toBeUndefined(); while (store.waiting);
   expect(store.without).toEqual([]);
-  const made = drawn.programs.findIndex(({ id }) => id === 'made-thing'), { archetypes } = store.forms(drawn), nothing: string[] = [], pieces = new Set<number>();
+  const made = drawn.programs.findIndex(({ id }) => id === 'made-thing'), { archetypes } = store.forms(drawn, 0), nothing: string[] = [], pieces = new Set<number>();
   let placed = 0;
   for (const { key, placed: rows } of drawn.items.values()) {
     const words = new Uint32Array(rows.buffer);

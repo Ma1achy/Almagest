@@ -16,8 +16,8 @@ function opened({ star = false, ball = true, sky = true, radiusM = 9, dustPerM =
   if (ball) scene.add({ kind: 'volume', address: 'ball', shape: { type: 'sphere', centreM: [2, -1, 40], radiusM }, emissionWm3Sr: [.2, .1, .05], extinctionPerM: dustPerM, scatteringWm3Sr: [0, 0, 0] });
   if (star) scene.add({ kind: 'point', address: 'star', centreM: [(STAR.x + .5 - width / 2) * 60 / focalPx, (STAR.y + .5 - height / 2) * 60 / focalPx, 60], radiusM: 0, irradianceWm2: [3, 2, 1] });
   if (sky) scene.add({ kind: 'far', address: 'sky', radianceWm2Sr: [.01, .02, .03] });
-  const packed = valueOf(packLightScene(scene, undefined, 256 << 20, TILE)), { tileCount } = packed, code = composeCode([], 'deep');
-  const walk = (sparse: Float32Array, first: number, count: number, stride: number, live: LiveRays, phase = 0, round = 0, area?: TileArea) => {
+  const packed = valueOf(packLightScene(scene, undefined, 256 << 20, TILE)), { tileCount } = packed, whole = composeCode([], 'deep');
+  const walk = (sparse: Float32Array, first: number, count: number, stride: number, live: LiveRays, phase = 0, round = 0, area?: TileArea, code = whole) => {
     const blocks = TILE / stride;
     return drawNative(code, [composeUniformWords(packed, first, count, stride, phase, live, round, 0, undefined, live === 'all' ? 1 : tileSpread(area ? area.wide * area.high : tileCount), area), packed.views, packed.tileData, packed.primitives,
       new Float32Array(16), packed.surfaceHits, sparse, packed.volumeStore], [count * blocks, blocks], 1, 6);
@@ -140,6 +140,54 @@ describe.runIf(able)('a picture that grows finer in steps', () => {
     for (let phase = 0; phase < 16; phase++) sparse = walk(sparse, 0, 1, 4, 'next', phase, 0, tilesUnder([rect], TILE));
     for (let phase = 0; phase < 16; phase++) sparse = walk(sparse, 0, tileCount, 4, 'next', phase, 2);
     expect([rounds(sparse, 20 * width + 40), rounds(sparse, 20 * width + 41), rounds(sparse, 20 * width + 20)]).toEqual([1, 2, 4]);
+  });
+
+  it('keeps no ray that is infinite or no number, says where it was, and asks for it again after the others of its block', () => {
+    const { walk, filled, tileCount, exact } = opened(), at = 21 * width + 33, block = [0, 1, 2, 3].flatMap(y => [0, 1, 2, 3].map(x => (20 + y) * width + 32 + x));
+    const spoilt = (bits: string) => composeCode([], 'deep').replace('  if (pic_unsound(rad)', `  if (px == 33u && py == 21u) { rad.y = bitcast<f32>(${bits}); }\n  if (pic_unsound(rad)`);
+    for (const bits of ['0x7fc00000u', '0x7f800000u', '0xff800000u']) {
+      const code = spoilt(bits), had: number[] = [];
+      expect(code).toContain(bits);
+      let sparse = walk(empty(), 0, tileCount, 4, 'missing', 0, 0, undefined, code);
+      for (let phase = 0; phase < 15; phase++) {
+        sparse = walk(sparse, 0, tileCount, 4, 'next', phase, 0, undefined, code);
+        had.push(block.filter(i => flags(sparse)[WORDS * i + 11]! & TRACED).length);
+      }
+      expect(had.at(-1), 'the others of its block').toBe(15);
+      expect(flags(sparse)[WORDS * at + 11]! & (TRACED | 32768)).toBe(32768);
+      expect(sparse.every((x, i) => i % WORDS > 6 || Number.isFinite(x))).toBe(true);
+      expect(green(filled(sparse, 4)).every(light => light > 0 && light < 1e30)).toBe(true);
+      const mended = walk(sparse, 0, tileCount, 4, 'next', 15);
+      expect(flags(mended)[WORDS * at + 11]! & (TRACED | 32768)).toBe(TRACED);
+      expect(green(filled(mended, 1))).toEqual(green(exact()));
+      const late = walk(mended, 0, tileCount, 1, 'next', 0, 1, undefined, code);
+      expect(green(late)[at], 'a ray of a later round that is none leaves the mean as it was').toBe(green(mended)[at]);
+      expect(flags(late)[WORDS * at + 11]! & (TRACED | 32768)).toBe(TRACED | 32768);
+    }
+  });
+
+  it('keeps the mean of a wide place in no pixel once a finer lattice or a round has come over it', () => {
+    const { walk, tileCount } = opened(), wide = (sparse: Float32Array) => Math.max(...Array.from({ length: width * height }, (_, i) => flags(sparse)[WORDS * i + 11]! & TRACED ? sparse[WORDS * i]! : 0));
+    const code = composeCode([], 'deep').replace('  if (pic_unsound(rad)', '  rad = vec3f(pic_ray_px);\n  if (pic_unsound(rad)'), go = (sparse: Float32Array, stride: number, live: LiveRays, phase = 0, round = 0) => walk(sparse, 0, tileCount, stride, live, phase, round, undefined, code);
+    let sparse = go(go(empty(), 16, 'missing'), 8, 'missing');
+    expect(wide(sparse)).toBe(8);
+    sparse = go(sparse, 4, 'missing');
+    for (let phase = 0; phase < 15; phase++) sparse = go(sparse, 4, 'next', phase);
+    expect(wide(sparse)).toBe(2);
+    for (let phase = 0; phase < 16; phase++) sparse = go(sparse, 4, 'next', phase, 1);
+    expect(wide(sparse)).toBe(1);
+  });
+
+  it('takes nothing of the old light into a pixel that new matter has come to between two rounds', () => {
+    const before = opened({ ball: false }), after = opened(), rect: PixelRect = [22, 8, 76, 60];
+    let sparse = before.walk(empty(), 0, before.tileCount, 1, 'all');
+    for (let phase = 0; phase < 32; phase++) sparse = before.walk(sparse, 0, before.tileCount, 4, 'next', phase % 16, 1 + (phase >> 4));
+    sparse = renew(sparse, [rect]);
+    for (let phase = 0; phase < 16; phase++) sparse = after.walk(sparse, 0, after.tileCount, 4, 'next', phase, 3);
+    let fresh = after.walk(empty(), 0, after.tileCount, 4, 'next', 0, 3);
+    for (let phase = 1; phase < 16; phase++) fresh = after.walk(fresh, 0, after.tileCount, 4, 'next', phase, 3);
+    const a = green(sparse), b = green(fresh);
+    for (let y = rect[1]; y < rect[3]; y++) for (let x = rect[0]; x < rect[2]; x++) expect(Math.abs(a[y * width + x]! / b[y * width + x]! - 1), `${x}, ${y}`).toBeLessThan(1e-6);
   });
 
   it('keeps the sum of light over the rounds', () => {

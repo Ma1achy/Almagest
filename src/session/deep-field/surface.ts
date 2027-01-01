@@ -7,10 +7,10 @@ import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { molar, wet } from '../../makers/land/planet-sites/living/record';
 import { derive, LIQUID } from '../../makers/land/terrain/history/world';
 import { AU, type Body, type StarSystem } from '../../universe/systems/record';
-import { surfaceOf } from '../star-systems/surface';
+import { surfaceToday } from '../star-systems/surface';
 
 export function crustSurface(system: StarSystem, body: Body, inside: InsideProfile, dated?: SurfacePast): SurfaceRecipe | undefined {
-  const { land, radiusM } = surfaceOf(system, body, inside);
+  const { land, radiusM } = surfaceToday(system, body, inside);
   if (!land) return undefined;
   const planet = dated ? livingPlanet(system, body, inside, dated.now) : land.planet ?? livingPlanet(system, body);
   const sky = planet.sky;

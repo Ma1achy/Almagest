@@ -35,6 +35,8 @@ inline uint ctz(uint x) { return x ? __builtin_ctz(x) : 32; }
 typedef uint atomic_uint;
 enum memory_order { memory_order_relaxed };
 inline uint atomic_fetch_add_explicit(volatile atomic_uint* at, uint more, memory_order) { return __atomic_fetch_add(at, more, __ATOMIC_RELAXED); }
+inline uint atomic_load_explicit(const volatile atomic_uint* at, memory_order) { return __atomic_load_n(at, __ATOMIC_RELAXED); }
+inline uint atomic_fetch_max_explicit(volatile atomic_uint* at, uint other, memory_order) { uint was = __atomic_load_n(at, __ATOMIC_RELAXED); while (was < other && !__atomic_compare_exchange_n(at, &was, other, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {} return was; }
 inline float atan2(float y, float x) { return std::atan2(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>
@@ -61,6 +63,8 @@ template <class C> static inline bool all(C c) { if constexpr (std::is_same_v<C,
 template <class C> static inline bool any(C c) { if constexpr (std::is_same_v<C, bool>) return c; else { bool r = false; for (int i = 0; i < N<C>; i++) r = r || c[i]; return r; } }
 static inline float2 unpack_snorm2x16_to_float(uint w) { auto f = [](int16_t x) { float q = x / 32767.0f; return q < -1 ? -1.0f : q; }; return float2{f((int16_t)(w & 0xffff)), f((int16_t)(w >> 16))}; }
 static inline float2 unpack_unorm2x16_to_float(uint w) { return float2{(w & 0xffff) / 65535.0f, (w >> 16) / 65535.0f}; }
+// source: WGSL 17.9, pack4x8unorm, each part held between nought and one and rounded to 255 steps
+static inline uint pack_float_to_unorm4x8(float4 v) { uint w = 0; for (int i = 0; i < 4; i++) { float x = v[i] < 0 ? 0 : v[i] > 1 ? 1 : v[i]; w |= uint(0.5f + 255.0f * x) << (8 * i); } return w; }
 static inline float4 unpack_unorm4x8_to_float(uint w) { return float4{(w & 255) / 255.0f, (w >> 8 & 255) / 255.0f, (w >> 16 & 255) / 255.0f, (w >> 24) / 255.0f}; }
 static inline float half_of(uint h) { int e = h >> 10 & 31; float m = h & 1023, v = e ? std::ldexp(1 + m / 1024, e - 15) : std::ldexp(m, -24); return h & 0x8000 ? -v : v; }
 template <class V, class A> static inline void lay(V& o, int& i, A a) { if constexpr (N<A> > 0) { for (int k = 0; k < N<A>; k++) o[i++] = a[k]; } else o[i++] = a; }
@@ -75,7 +79,25 @@ static inline float2 operator*(float2 v, const float2x2& m) { return float2{dot(
 static inline float3 operator*(const float3x3& m, float3 v) { return m.c[0] * v.x + m.c[1] * v.y + m.c[2] * v.z; }
 static inline float3x3 operator*(const float3x3& m, float s) { return {m.c[0] * s, m.c[1] * s, m.c[2] * s}; }
 }
+#ifdef REFERENCE
+// a number in the shader's memory has 32 bits, whatever it is reckoned in
+template <class T, class U> static inline T as_type(U u) {
+  T t;
+  if constexpr (sizeof(T) == sizeof(U)) memcpy(&t, &u, sizeof t);
+  else {
+    using Single = decltype(0.0f);
+    constexpr int n = N<T> > 0 ? N<T> : 1;
+    for (int i = 0; i < n; i++) {
+      Single x;
+      if constexpr (sizeof(T) > sizeof(U)) { uint w; if constexpr (N<U> > 0) w = u[i]; else w = u; memcpy(&x, &w, 4); if constexpr (N<T> > 0) t[i] = x; else t = x; }
+      else { if constexpr (N<U> > 0) x = u[i]; else x = u; uint w; memcpy(&w, &x, 4); if constexpr (N<T> > 0) t[i] = w; else t = w; }
+    }
+  }
+  return t;
+}
+#else
 template <class T, class U> static inline T as_type(U u) { static_assert(sizeof(T) == sizeof(U)); T t; memcpy(&t, &u, sizeof t); return t; }
+#endif
 struct half2 { float x, y; half2(float a, float b) : x(a), y(b) {} explicit half2(float2 v) : x(v.x), y(v.y) {} operator float2() const { return float2{x, y}; } };
 static inline uint half_bits(float x) { const _Float16 h = (_Float16)x; unsigned short w; __builtin_memcpy(&w, &h, 2); return w; }
 template <> inline uint as_type<uint, half2>(half2 h) { return half_bits(h.x) | half_bits(h.y) << 16; }

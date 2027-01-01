@@ -837,35 +837,6 @@ export function buildMotionLightScene(
   lightScene.surfaceHits = output.surfaceHits;
   for (const pt of output.points) lightScene.add(pt);
   for (const lamp of scene.lighting.lamps ?? []) lightScene.addLamp(lamp);
-  if (scene.lighting.atmosphere) {
-    const air = scene.lighting.atmosphere;
-    const cam = scene.camera.now;
-    const planetCentreCam = worldToCameraPoint(cam, [0, 0, -air.planetRadiusM]);
-    const sunW = vUnit(scene.lighting.sunDir, [0.4, -0.3, 0.85]);
-    const sunCam = vUnit([
-      vDot(sunW, cam.right),
-      vDot(sunW, cam.down),
-      -vDot(sunW, cam.back),
-    ], [0, -0.8, 0.6]);
-    const airFluxScale = 4 * Math.PI * 0.45;
-    lightScene.add({
-      kind: 'atmosphere',
-      address: 'motion-atmosphere',
-      centreM: planetCentreCam,
-      radiusM: air.planetRadiusM,
-      scaleM: air.scaleHeightM,
-      topM: air.planetRadiusM + 10 * air.scaleHeightM,
-      sunDir: sunCam,
-      sunFluxWm2: [
-        scene.lighting.sunIrradianceWm2[0] * airFluxScale,
-        scene.lighting.sunIrradianceWm2[1] * airFluxScale,
-        scene.lighting.sunIrradianceWm2[2] * airFluxScale,
-      ],
-      verticalTransmission: air.verticalTransmission,
-      verticalScatter: air.verticalScatter,
-      asymmetryG: air.asymmetryG,
-    });
-  }
   const farSky = farRadianceWm2Sr ?? (
     scene.lighting.underwaterScatterWm2Sr
       ? scene.lighting.underwaterScatterWm2Sr

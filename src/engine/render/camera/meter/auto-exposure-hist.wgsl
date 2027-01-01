@@ -8,7 +8,7 @@
 @group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
-var<workgroup> sh_counts: array<u32, 256>;
+var<workgroup> sh_counts: array<u32, 512>;
 var<private> aim: array<f32, 8>;
 var<private> aim_starlit: f32;
 var<private> aim_world: vec2f;
@@ -66,13 +66,16 @@ fn meter_ev(i: f32) -> f32 {
   return select(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,i/63.0),mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_SUN_LOG2,i/63.0),wide_meter());
 }
 
+fn place_in(sums: u32, squares: u32, count: f32, rank: f32) -> f32 {
+  return spread_place(f32(sh_counts[sums])/count,f32(sh_counts[squares])*exp2(f32(meter_halvings()))/count,rank,METER_STEPS);
+}
 fn level_percentile(q: f32, total: f32) -> f32 {
   var cum = f32(sh_counts[64u]);
   if (cum>=q*total) { return AUTO_EXPOSURE_MIN_LOG2; }
   for (var i=1u; i<64u; i++) {
     let c = f32(sh_counts[64u+i]);
     if (c>0. && cum+c>=q*total) {
-      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*level_width();
+      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+place_in(LEVEL_SUMS+i,LEVEL_SQUARES+i,c,clamp((q*total-cum)/c,0.,1.)))*level_width();
     }
     cum += c;
   }
@@ -223,7 +226,7 @@ fn careful_light() -> vec2f {
 
 fn seen_light(base: u32, i: u32) -> f32 {
   if (base == 64u) { return bin_light(64u+i); }
-  return log2(u_ae.world.x)+.5*(world_start(i)+world_start(i+1u));
+  return log2(u_ae.world.x)+world_start(i)+world_wide(i)*f32(sh_counts[WORLD_SUMS+i])/(METER_STEPS*max(1.,f32(sh_counts[192u+i])));
 }
 
 fn world_light() -> vec2f {
@@ -259,7 +262,7 @@ fn light_sent_back() -> vec2f {
   var stops = -20.;
   for (var i=1u; i<64u; i++) {
     let c = f32(sh_counts[192u+i]);
-    if (c > 0. && cum+c >= want) { stops = world_start(i)+clamp((want-cum)/c,0.,1.)*(world_start(i+1u)-world_start(i)); break; }
+    if (c > 0. && cum+c >= want) { stops = world_start(i)+world_wide(i)*place_in(WORLD_SUMS+i,WORLD_SQUARES+i,c,clamp((want-cum)/c,0.,1.)); break; }
     cum += c;
   }
   if (stops > 2.875) {
@@ -292,7 +295,8 @@ fn lit_log_mean(total: f32, black: f32, span: f32) -> f32 {
   for (var i=0u; i<64u; i++) {
     let c = f32(sh_counts[64u+i]);
     let overlap = max(0.,min(cum+c,.98*total)-max(cum,.02*total));
-    let x = max((exp2(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*level_width())-black)/span,1e-6);
+    let place = f32(sh_counts[LEVEL_SUMS+i])/(METER_STEPS*max(c,1.));
+    let x = max((exp2(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-1.+place,0.)*level_width())-black)/span,1e-6);
     let lit = overlap*x*x/(x*x+1e-4);
     logs += lit*log(x);
     kept += lit;
@@ -358,7 +362,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     sh_counts[tid] = atomicExchange(&hist_bins[tid], 0u);
     sh_counts[tid+64u] = atomicExchange(&hist_bins[tid+64u], 0u);
     sh_counts[tid+128u] = atomicExchange(&hist_bins[tid+128u], 0u);
-    sh_counts[tid+192u] = atomicExchange(&hist_bins[tid+192u], 0u);
+    for (var k=3u; k<METER_ALL/AUTO_EXPOSURE_HIST_BINS; k++) { sh_counts[tid+64u*k] = atomicExchange(&hist_bins[tid+64u*k], 0u); }
   }
   workgroupBarrier();
 

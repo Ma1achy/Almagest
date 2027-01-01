@@ -35,7 +35,7 @@ it('only resolves individual flashes for a requested lightning sample', async ()
   const diagnose = clouds.diagnoseSky;
   const storm = vi.spyOn(clouds, 'diagnoseSky').mockImplementation((...args) => {
     const sky = diagnose(...args);
-    return { ...sky, storm: { ...sky.storm, flashRatePerKm2H: 8 } };
+    return { ...sky, storm: { ...sky.storm, intensity: 0.75, baseM: 1400, topM: 13000, coreHalfWidthM: 4000, flashRatePerKm2H: 8 } };
   });
   const flashes = vi.spyOn(lightning, 'activeStrokes');
   try {

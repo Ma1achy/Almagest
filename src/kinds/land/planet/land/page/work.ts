@@ -17,7 +17,7 @@ import { ownerBytes } from '../../../../../engine/run/memory/owner-bytes';
 import { heldGlobes } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { planetPlan } from '../../requests';
 
-export interface PageJob { relief?: true; coarse?: true; district?: import('./district').District; preview?: GlobeForm | Globe; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
+export interface PageJob { relief?: true; chip?: ArrayBuffer; coarse?: true; district?: import('./district').District; preview?: GlobeForm | Globe; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
 export interface MadePage { page: Page | Patch; ms: number }
 
 export function* pageSteps(job: PageJob): Generator<void, MadePage> {

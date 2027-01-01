@@ -60,7 +60,7 @@ function build(late: boolean) {
     const more = ground.select(view, false, k * 100);
     const done = more.filter(patch => patch.slot >= 0).length === patches.length && more.length > 6 && (late ? k > 20 : more.every(patch => patch.slot >= 0));
     patches = more.filter(patch => patch.slot >= 0);
-    if (done && stood) break;
+    if (done && stood && !ground.passing) break;
     stood = done;
   }
   scene.clear();
@@ -81,7 +81,7 @@ const vertex = (raised: boolean) => surfaceVertexCode().replace('override raised
   .replace('override nearM: f32', 'const nearM: f32 = 0.001').replace(/override fixedPins[^;]*;/, '').replace(/@vertex /g, '').replace(/@builtin\((?:vertex|instance)_index\) /g, '');
 const inBasis = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;
 
-it.runIf(able).each([false, true])('meets the ground of every page from the shell around it, with no hole and no ridge left out where levels meet; one page of four late: %s', late => {
+it.runIf(able).each([[false, true], [true, true], [false, false], [true, false]])('meets the ground of every page, with no hole and no ridge left out where levels meet; one page of four late: %s; from the shell around it: %s', (late, raised) => {
   const { scene, patches } = build(late);
   const partly = patches.filter(({ edges }) => edges & COVERED && !allCovered(edges));
   expect(partly.length > 5).toBe(late);
@@ -95,7 +95,7 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
   const list = Uint32Array.from(starts), count = list.length / 2;
   expect(new Set(patches.map(patch => patch.name.level)).size).toBeGreaterThan(6);
 
-  function draw(raised: boolean) {
+  function draw() {
     const corners = drawNative(reachableShader(vertex(raised) + `
 @group(0) @binding(2) var<storage, read> starts: array<vec2u>;
 @group(0) @binding(10) var<storage, read_write> out: array<vec4f>;
@@ -184,7 +184,7 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       return heightM(way, texel);
     };
     const wrong: Record<string, number> = {};
-    let agree = 0, dark = 0, near = 0, apart = 0, hidden = 0, returned = 0, returnApart = 0, holes = 0, off = 0, flat = 0, passed = 0, ground = 0, steps = 0;
+    let agree = 0, dark = 0, near = 0, apart = 0, hidden = 0, returned = 0, returnApart = 0, holes = 0, off = 0, strayed = 0, flat = 0, passed = 0, ground = 0, steps = 0;
     for (let n = 0; n < W * H; n++) {
       const d = ray(n), away = found[4 * n]!, slot = Math.floor(found[4 * n + 1]!), told1 = found[4 * n + 1]! - slot;
       steps += Math.floor(found[4 * n + 2]!);
@@ -193,9 +193,13 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       if (slot < 0) { if (dot(d, base) < -0.06) holes++; continue; }
       ground++;
       const level = soil[slot * scene.soil.stride + 5]!, texel = texelM(R, level);
-      if (Math.abs(altitude(away, texel)) > texel) off++;
+      // beside a page that is late the ground passes over to what that one's place has, so there it is the drawn ground that a ray must meet
+      const met = add(eye, scale(d, away));
+      if (Math.abs(late ? len(met) - R - drawnM(unit(met), texel) : altitude(away, texel)) > texel) off++;
+      const at = faceOf(unit(met)), within = [at.u, at.v].map(c => { const x = (c + 1) / 2 * 2 ** level; return Math.min(x - Math.floor(x), Math.ceil(x) - x); });
+      if (Math.min(...within) > .25 && Math.abs(altitude(away, texel)) > texel) strayed++;
       if (away < 2e4 && n % 7 === 0) {
-        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + drawnM(foot, texel) + .02 * texel);
+        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + drawnM(foot, texel) + .1 * texel);
         let lit = 1;
         for (let t = .1 * texel; t < 5000 && lit; t += Math.max(.1 * texel, t / 300)) { const p = add(from, scale(sun, t)); if (len(p) - R < drawnM(unit(p), Math.max(texel, t / 200))) lit = 0; }
         near++;
@@ -230,10 +234,14 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       }
       for (let t = 2; t < .98 * away; t *= 1.01) if (altitude(t, Math.max(texel, 2 * t / focal)) < -3 * texel - 4 * t / focal) { passed++; break; }
     }
-    console.log({ raised, flat, triangles: count, holes, off, passed, ground, steps: steps / (W * H), dark: dark / near, agree: agree / near, apart: apart / near, hidden: hidden / near, returned: returned / near, returnApart: returnApart / near, wrong });
-    return { holes, off, flat, passed, ground, dark: dark / near, agree: agree / near, apart: apart / near, hidden: hidden / near, returned: returned / near, returnApart: returnApart / near };
+    console.log({ raised, flat, triangles: count, holes, off, strayed, passed, ground, steps: steps / (W * H), dark: dark / near, agree: agree / near, apart: apart / near, hidden: hidden / near, returned: returned / near, returnApart: returnApart / near, wrong });
+    return { holes, off, strayed, flat, passed, ground, dark: dark / near, agree: agree / near, apart: apart / near, hidden: hidden / near, returned: returned / near, returnApart: returnApart / near };
   }
-  const bare = draw(false), shell = draw(true);
+  const shell = draw();
+  if (!raised) {
+    expect(shell.off + shell.passed + shell.holes, 'without its shell some ground is missed').toBeGreaterThan(0);
+    return;
+  }
   expect(shell.ground).toBeGreaterThan(W * H / 3);
   expect(shell).toMatchObject({ holes: 0, passed: 0, flat: 0 });
   expect(shell.dark, 'the low sun leaves some ground dark').toBeGreaterThan(.1);
@@ -244,5 +252,5 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
   expect(shell.returned, 'lit ground sends light back into hollows').toBeGreaterThan(.01);
   expect(shell.returnApart, 'eight directions against thirty-two').toBeLessThan(late ? .007 : .004);
   expect(shell.off).toBeLessThan(shell.ground / 200);
-  expect(bare.off + bare.passed + bare.holes).toBeGreaterThan(shell.off);
+  expect(shell.strayed, 'ground of a page, its outer quarter aside, that is not the land itself').toBe(0);
 }, 240000);

@@ -47,6 +47,8 @@ function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands
 
 export class SurfacePatches {
   readonly soil: LitGround[] = [];
+  lit: ReadonlySet<string> = new Set();
+  coming: ReadonlySet<string> = new Set();
   waiting = false;
   covered: SurfaceRange[] = [];
   private samples = new Map<string, PatchSample>();
@@ -91,7 +93,9 @@ export class SurfacePatches {
   collect(frame: FlatFrame, bands: Bands, tell: (address: string, error: AnswerFault) => void) {
     this.waiting = false;
     const reading = frame.reading, wanted = new Set<string>(), ready: Ready[] = [];
-    const above = new Map<string, string>(), lit = new Set<string>();
+    const above = new Map<string, string>(), lit = new Set<string>(), coming = new Set<string>();
+    this.lit = lit;
+    this.coming = coming;
     const grounds: { address: string; range: SurfaceRange }[] = [];
     let first = 0;
     this.soil.length = 0;
@@ -111,7 +115,7 @@ export class SurfacePatches {
       const { address } = batch;
       wanted.add(address);
       const opened = this.ask({ address, moment: reading.eye.time }, 'packed');
-      if (!opened) { this.waiting = true; continue; }
+      if (!opened) { this.waiting = true; coming.add(address); continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const { daylight, palette } = opened.value;
       if (!daylight || !palette || !batch.names.length) {
@@ -124,8 +128,8 @@ export class SurfacePatches {
       const recipes = palette(batch.names);
       if (!recipes.ok) { tell(address, recipes.error); continue; }
       const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM, this.wake);
-      if (deposits && !deposits.ok) { tell(address, deposits.error); continue; }
-      if (deposits?.value) this.waiting = true;
+      if (deposits && !deposits.ok) tell(address, deposits.error);
+      else if (deposits?.value) { this.waiting = true; coming.add(address); }
       const solids = new Map<number, SolidStage>();
       if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error), solids)) this.waiting = true;
       this.soil.push({ index, batch, solids, sky: sky.value, ...recipes.value });
@@ -147,7 +151,7 @@ export class SurfacePatches {
       const address = placeKey(item.page ? { ...parts.value, ground: undefined } : parts.value);
       wanted.add(address);
       const opened = this.ask({ address, moment: reading.eye.time }, 'deposits');
-      if (!opened) { this.waiting = true; continue; }
+      if (!opened) { this.waiting = true; coming.add(address); continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const cellM = reading.choices[i]!.distanceM / reading.eye.focalPx;
       const known = this.samples.get(item.address);

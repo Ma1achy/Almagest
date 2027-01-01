@@ -55,7 +55,7 @@ describe('generated worlds', () => {
       expect(Math.abs(grid.mean(solution.meanSeaLevelK) - planet.warmth), b.id).toBeLessThan(1.5);
       expect(Math.max(...solution.meanSeaLevelK)).toBeLessThan(350);
       expect(Math.min(...solution.runoffKgM2S.flatMap(m => [...m]))).toBeGreaterThanOrEqual(0);
-      expect(Math.abs(solution.radiationBalanceWm2) < 8 || solution.greenhouse === 0, b.id).toBe(true);
+      expect(Math.abs(solution.radiationBalanceWm2) < 1 || solution.greenhouse === 0, b.id).toBe(true);
     }
   });
 

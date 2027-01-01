@@ -14,6 +14,7 @@ import { SECH2_RMS, youngHeight } from '../stellar/layers';
 import { modulation, radialPair } from '../gas/structure/columns';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
+import { atOnce } from '../../slices';
 import { memberPlace } from './member-place';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
@@ -35,7 +36,9 @@ export const GROUP_LIGHT = (() => {
   return out;
 })();
 
-export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; parts: Float32Array; stars: Float32Array; stand: Float32Array } | undefined {
+export interface YoungGroups { rows: Float32Array; parts: Float32Array; stars: Float32Array; stand: Float32Array }
+export const youngGroups = (ctx: GalaxyStructureContext): YoungGroups | undefined => atOnce(youngGroupsSteps(ctx));
+export function* youngGroupsSteps(ctx: GalaxyStructureContext): Generator<void, YoungGroups | undefined> {
   const gas = ctx.gas;
   if (!gas?.tables) return undefined;
   const seed = ctx.params.seed >>> 0, k = gas.kpcPerUnit;
@@ -47,11 +50,12 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
   const rate = ctx.potential?.table ? 20 / MYR_PER_KPC_PER_KMS : 1, speed = 20 / MYR_PER_KPC_PER_KMS / k;
   for (let i = 0; i < n; i++) {
     const id = 200000 + i;
-    if (i % COMPLEX === 0) { const q = random(seed, id, 61); nest = q < .08 ? COMPLEX : q < .3 ? COMPLEX / 3 : q < .65 ? COMPLEX / 9 : COMPLEX / 27; }
+    if (i % COMPLEX === 0) { yield; const q = random(seed, id, 61); nest = q < .08 ? COMPLEX : q < .3 ? COMPLEX / 3 : q < .65 ? COMPLEX / 9 : COMPLEX / 27; }
     if (i % nest === 0) {
       let sum = 0;
       for (let place = 0; place < PLACES; place++) {
-        const at = molecularSite(gas, 200000 + PLACES * i / 3 + place, seed), here = Math.max(.02, modulation(radialPair(gas.tables, at.r), 'H2', at.phi)), weight = (gathered(gas, at.r, at.phi) * here) ** 1.4 / here;
+        const at = molecularSite(gas, 200000 + PLACES * i / 3 + place, seed),
+          here = Math.max(.02, modulation(radialPair(gas.tables, at.r), 'H2', at.phi)), weight = (gathered(gas, at.r, at.phi) * here) ** 1.4 / here;
         sum += weight;
         if (random(seed, id, 50 + place) * sum <= weight) site = { r: at.r, phi: at.phi };
       }
@@ -96,7 +100,8 @@ function split(rows: number[], stars: number[], stand: number[], seed: number, k
   const lightOf = (i: number) => rows[5 * i + 3]! + rows[5 * i + 4]!, order = Array.from({ length: rows.length / 5 }, (_, i) => i).sort((a, b) => lightOf(b) - lightOf(a));
   const at: [number, number, number] = [0, 0, 0];
   for (const i of order.slice(0, SPLIT)) {
-    const [x, y, sigma, knot, skirt] = rows.slice(5 * i, 5 * i + 5) as [number, number, number, number, number], age = stars[2 * i]!, z = stars[2 * i + 1]!, [first, second] = [stand[2 * i]!, stand[2 * i + 1]!];
+    const [x, y, sigma, knot, skirt] = rows.slice(5 * i, 5 * i + 5) as [number, number, number, number, number],
+      age = stars[2 * i]!, z = stars[2 * i + 1]!, [first, second] = [stand[2 * i]!, stand[2 * i + 1]!];
     const w = Array.from({ length: PARTS }, (_, j) => 10 ** (1.3 * random(seed, 9e6 + i, 70 + j))), sum = w.reduce((a, b) => a + b, 0);
     for (let j = 0; j < PARTS; j++) {
       memberPlace(seed, PARTS_ID + i, j, sigma * 1000 * kpc, 10 ** (age - 6), at);

@@ -69,25 +69,25 @@ it('lays pages that borrow the heights of one above them where that one lies, an
 });
 
 it('passes a page over to its own heights by no more than a pixel a frame', () => {
-  // waves of 9 m under pages that see them only from level 11 on
-  const waves = (d: Vec3) => 2.5 * Math.sin(R * dot(d, east) / 9) * Math.cos(R * dot(d, north) / 11);
+  // ground.ts ARRIVING_PX, while pages are missing by more than four pixels each is shown at once, so the ones that come late here are the last that the eye asks for
+  const STOOD = 14, waves = (d: Vec3) => 2.5 * Math.sin(R * dot(d, east) / .8) * Math.cos(R * dot(d, north) / 1);
   const eye = scale(base, R + 300), back = unit(sub(scale(base, .5), north)), right = unit(cross(base, back)), down = cross(back, right).map(x => -x) as Vec3;
   const view = { eye: scale(eye, 1e-3), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: 400, widthPx: 480, heightPx: 270 };
-  let finest = FINEST;
+  let finest = STOOD;
   const kept: (() => void)[] = [];
   const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => {
     if (job.relief && job.level > finest) kept.push(() => { done(pageOf(job, 99, waves) as never, 0); });
-    else done(pageOf(job, FINEST, waves) as never, 0);
+    else done(pageOf(job, STOOD, waves) as never, 0);
   } });
   for (let k = 0; k < 60; k++) { ground.askRoots(1); ground.select(view, false, k); }
   // the ground as the finest page that stood there before draws it
   // read at odd texels, which no page above has
   const above = ({ face, level, i, j }: { face: number; level: number; i: number; j: number }) => Array.from({ length: 64 }, (_, n) => {
-    const wide = 2 ** (level - FINEST), u = (i * CELLS + Math.floor(n / 8) * 8 + 3) / wide, v = (j * CELLS + n % 8 * 8 + 5) / wide, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b;
-    const h = (x: number, y: number) => waves(direction(face, nodeAt(FINEST, x), nodeAt(FINEST, y)));
+    const wide = 2 ** (level - STOOD), u = (i * CELLS + Math.floor(n / 8) * 8 + 3) / wide, v = (j * CELLS + n % 8 * 8 + 5) / wide, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b;
+    const h = (x: number, y: number) => waves(direction(face, nodeAt(STOOD, x), nodeAt(STOOD, y)));
     return (1 - t) * ((1 - s) * h(a, b) + s * h(a + 1, b)) + t * ((1 - s) * h(a, b + 1) + s * h(a + 1, b + 1));
   });
-  const surfaces = () => new Map(ground.select(view, false, nowS).filter(patch => patch.slot >= 0 && patch.name.level > FINEST && !allCovered(patch.edges)).map(patch => {
+  const surfaces = () => new Map(ground.select(view, false, nowS).filter(patch => patch.slot >= 0 && patch.name.level > STOOD && !allCovered(patch.edges)).map(patch => {
     const page = ground.page(patch)!, relief = page.relief!, zeroM = Math.hypot(...page.pointsM[0]!) - R - relief[BOUNDS_WORDS + STORE + 1]!;
     const awayM = Math.min(...page.pointsM.map(p => Math.hypot(...p.map((x, i) => x - eye[i]!))));
     return [[patch.name.face, patch.name.level, patch.name.i, patch.name.j].join('/'), { name: patch.name, px: view.focalPx / awayM, h: Array.from({ length: 64 }, (_, n) => zeroM + relief[BOUNDS_WORDS + (n % 8 * 8 + 6) * STORE + Math.floor(n / 8) * 8 + 4]!) }];

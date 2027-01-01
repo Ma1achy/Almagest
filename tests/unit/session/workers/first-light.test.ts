@@ -17,12 +17,14 @@ afterEach(async () => {
 it('opens a lit galaxy before its star population is made', async () => {
   const address = '10/273/448/247/0', finished = new Set<string>();
   const groups: number[] = [];
+  let alone = 0;
   let release!: () => void;
   const coarse = new Promise<undefined>(done => { release = () => done(undefined); });
   const held = new Promise<never>(() => {});
   const worker = await frameWorker({ at: address, seed: 1 }, call => {
+    if (call.job === 'age') alone++;
     if (call.job === 'ages') groups.push((call.data as AgesAsk).ticks.length);
-    if (call.source === 'catalogue addresses') return;
+    if (call.source === 'catalogue addresses' || call.job === 'spectrum') return;
     if (call.job === 'matter' && (call.data as GalaxyMatterAsk).side === 64) return coarse;
     return held;
   }, call => finished.add(call.source + '/' + call.job), 8);
@@ -33,17 +35,22 @@ it('opens a lit galaxy before its star population is made', async () => {
   const waiting = await worker.ask({ ...request, inquire: { of: 'late' } });
   const told = waiting.told as Waiting;
   expect(told.late.map(row => row.what)).toContain('galaxy coarse matter');
+  worker.postMessage({ question: { of: 'late' }, inquiryId: 7 });
+  const aside = await worker.next((m): m is { inquiryId: number; told: unknown } => 'told' in m && !('reading' in m));
+  expect(aside.inquiryId).toBe(7);
+  expect((aside.told as Waiting).late, 'a held page is told what is late without a new frame').toEqual(told.late);
   const matter = told.jobs.find(row => row.job === 'matter');
   expect(matter?.askedBy).toContain('frame');
   expect(matter?.askedPx).toBeGreaterThan(0);
   expect(told.jobs.some(row => row.job === 'regions')).toBe(true);
   expect(finished.has('catalogue addresses/age')).toBe(true);
-  expect(groups).toEqual([680]);
+  expect(groups, `${alone} dates asked one by one`).toEqual([680]);
+  expect(alone).toBeLessThan(5);
   release();
   const reply = await worker.ask(request);
   expect(reply.reading.faults).toEqual([]);
   const light = (reply.spaces as LuminousSpace[]).find(space => space.light?.address === address)?.light;
   expect(light?.parts[0]?.side).toBe(64);
   expect(finished).not.toContain('galaxy/made');
-  expect([...finished].sort()).toEqual(['catalogue addresses/age', 'catalogue addresses/ages', 'catalogue addresses/record', 'light-picture/matter']);
+  expect([...finished].sort()).toEqual(['catalogue addresses/age', 'catalogue addresses/ages', 'catalogue addresses/record', 'light-picture/matter', 'light-picture/spectrum']);
 }, 120000);

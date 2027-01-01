@@ -13,8 +13,13 @@ export interface SurfaceRecipe {
   readonly past?: SurfacePast;
   readonly planet?: Planet;
 }
+export interface WorldLand {
+  readonly recipe?: SurfaceRecipe;
+  readonly past?: SurfacePast;
+  readonly meanRadiusM: number;
+}
 export interface Crust { readonly surface?: SurfaceRecipe; readonly grid?: CrustGrid; at(spot: Spot): Answer<CrustPlace> }
 
 declare module '../../../../universe/address/faces' {
-  interface Faces { readonly crust: Face<Crust> }
+  interface Faces { readonly crust: Face<Crust>; readonly 'world-land': Face<WorldLand> }
 }

@@ -53,7 +53,6 @@
  {"rule":"hoard","key":"src/makers/cosmos/galaxy/physics/nebular/light.ts: hydrogenRatios"},
  {"rule":"hoard","key":"src/makers/cosmos/galaxy/scene/regions/cloud-bounds.ts: fastRowMaxCache"},
  {"rule":"hoard","key":"src/makers/cosmos/galaxy/subsystems/stars/cluster-king.ts: tables"},
- {"rule":"hoard","key":"src/makers/cosmos/jets/synchrotron.ts: tableCache"},
  {"rule":"hoard","key":"src/makers/land/climate/grid.ts: gridCache"},
  {"rule":"hoard","key":"src/makers/land/climate/tower.ts: towerCache"},
  {"rule":"hoard","key":"src/makers/land/local-ground/core.ts: known"},

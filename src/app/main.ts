@@ -24,8 +24,7 @@ const canvas = document.querySelector('canvas')!, status = document.querySelecto
 const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', cause } as const));
 if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));
 const store = storage.ok ? storage.value : undefined;
-const build = recordBuild();
-if (build) keepWork(linkedStore(build));
+if (recordBuild()) keepWork(linkedStore());
 const linked = /^#(?:save|at)=/.test(location.hash) ? await import('../names/picture/doors/codec').then(({ readDoorLink }) => readDoorLink(location.hash)) : undefined;
 const door = linked?.ok ? linked.value.save : undefined;
 const startsOutside = !location.search && !door;

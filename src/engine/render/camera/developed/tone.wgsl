@@ -45,7 +45,7 @@ fn look_developed(seen: vec3f, p: vec2f) -> vec3f {
   let sharp = max(seen, vec3f(0.0)) * unit;
   let sum = textureSampleLevel(look_sum, look_sampler, uv, 0.0);
   let blur = textureSampleLevel(look_blur, look_sampler, uv, 0.0).a;
-  let local = look_darkroom(meter[6]) * look.local.x * (sum.a + look.local.w * look_band(look_log(sharp, black, look), blur, look));
+  let local = look.local.x * (sum.a + look.local.w * look_band(look_log(sharp, black, look), blur, look));
   let c = mix(sharp, sum.rgb, look.m2.w);
   let d = max(look_luma(c, look), 0.0) - black;
   let e = 0.35 * black;

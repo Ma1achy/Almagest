@@ -1,4 +1,4 @@
-// source: matterSky and matterSkyBehind at cf096f26e on the 600 decoded rows below; the 510 rows that hold a leaf or a colour of a maker renewed for the bands of 193fc09fb and of core/physics/light/colour/crossing.
+// source: matterSun at cf096f26e on the 600 decoded rows below; the 510 rows that hold a leaf or a colour of a maker renewed for the bands of 193fc09fb and of core/physics/light/colour/crossing; 59 values of rows with leaves or makers' colours again at 6f8c32ac2.
 import sky from '../../simulate/light/sky.json';
 import { describe, expect, it } from 'vitest';
 import { LOOK, flat, samples } from './twin';
@@ -11,6 +11,7 @@ import mixes from './over.json';
 import { mixMatter } from './over';
 import { integrateSun, sunlight } from '../light/sun';
 import { matterSkin, matterSkins, thinLayers } from './skin';
+import { albedo, mirrorShares, skyLight } from './gloss';
 import { readMaterial } from './read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
 import { SUBSTANCES } from '../../../../../src/core/physics/matter/substances/index';
@@ -111,7 +112,6 @@ describe('the shader', () => {
   });
   it('returns the reference light from the sun and both sides of the sky', () => {
     state = sky.seed;
-    expect(sky.light).toHaveLength(600);
     expect(sky.sun).toHaveLength(600);
     const N = 600,
       table = new MatterTable(LIST),
@@ -135,10 +135,27 @@ describe('the shader', () => {
       return m;
     });
     const skins = matterSkins(matters, VISIBLE, LIST);
+    const cosine = (i: number) => Math.max(given[8 * i + 6]!, 1e-3);
+    const looks = albedo(skins.map((s, i) => [cosine(i), Math.max(.02, s.rough)]));
     skins.forEach((s, i) => {
-      [...sky.sun[i]!, ...sky.light[i]!, ...s.warm].forEach((x, k) => { worst = Math.max(worst, Math.abs(out[9 * i + k]! - x) / (Math.abs(x) + 1e-2)); });
+      [...sky.sun[i]!, ...skyLight(s, looks[i]!, cosine(i), [1, 2, 3], [3, 1, 2]), ...s.warm].forEach((x, k) => { worst = Math.max(worst, Math.abs(out[9 * i + k]! - x) / (Math.abs(x) + 1e-2)); });
     });
     expect(worst).toBeLessThan(4e-4);
+  });
+
+  it('has the share a rough mirror sends back, as its integral over the half vectors gives it', () => {
+    const at = [.15, .3, .5, .75, .97].flatMap(c => [.02, .05, .15, .4, .7, 1].map(a => [c, a] as const));
+    albedo(at).forEach(([whole, grazing], i) => {
+      const [a, b] = mirrorShares(...at[i]!);
+      expect(Math.abs(whole - a), at[i]!.join()).toBeLessThan(.005);
+      expect(Math.abs(grazing - b), at[i]!.join()).toBeLessThan(.005);
+    });
+    const steps = 256, over = Array.from({ length: steps }, (_, i) => (i + .5) / steps);
+    for (const a of [.02, .15, .4, .7, 1]) {
+      const looks = albedo(over.map(c => [c, a] as const));
+      const mean = looks.reduce((sum, [x, y], i) => sum + 2 * over[i]! * (x + y) / steps, 0);
+      expect(Math.abs(looks[0]![2] - mean), `mean ${a}`).toBeLessThan(.005);
+    }
   });
 
   it('mixes two matters side by side, and four by weight', () => {

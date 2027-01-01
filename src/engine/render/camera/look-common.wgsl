@@ -33,10 +33,6 @@ fn look_log(c: vec3f, black: f32, look: LookUniform) -> f32 {
   return log(clamp(look_luma(c,look),0.,1.)+.5*black+3e-4);
 }
 
-// source: OURS, raising light against its surroundings is a step of the darkroom for clouds of faint light. In a picture by day it lays a bright rim round a dark body, which neither an eye nor a lens does,
-// so it goes as white goes from one to a hundred cd/m2, here in nanomaggies by light-reading.wgsl CD_PER_NMGY. ESTIMATE: galaxies and nebulae lie under that, and all that a sun lights lies over it
-fn look_darkroom(white: f32) -> f32 { return 1.-smoothstep(13.2,19.8,clamp(log2(max(white,1.)),13.2,19.8)); }
-
 fn look_band(fine: f32, coarse: f32, look: LookUniform) -> f32 {
   let d = fine-coarse;
   let e = d/look.local.y;
