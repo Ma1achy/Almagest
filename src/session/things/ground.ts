@@ -58,8 +58,8 @@ export function pageRequest(land: Land, radiusM: number, name: PageName, depthBa
 
 export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page | Patch }
 const TOGETHER = 64;
-// source: a place is first drawn from its form, then with its climate or coarse, and last as it was solved
-const STAGES = ['form', 'climate', 'coarse', undefined] as const;
+// source: a world is first drawn from its charter, a slow place coarse, and both last as they were solved
+const STAGES = ['form', 'coarse', undefined] as const;
 
 export type { Patch };
 
@@ -176,9 +176,9 @@ export class FlatGround {
   }
 
   private needsTerms(slot: number) {
-    const stage = this.fields[slot]?.stage, map = this.terms.preview;
+    const stage = this.fields[slot]?.stage;
     if (stage === 'coarse') return this.terms.solving === 'solved';
-    return !!stage && (!map || stage === 'form' && 'warmth' in map);
+    return !!stage && !this.terms.preview;
   }
 
   select(view: GroundView, blended = false, nowS = 0): GroundPatch[] {
@@ -286,14 +286,14 @@ export class FlatGround {
     const highKm = (read: Read) => read.slot >= 0 ? heights.high[read.slot]! : heightKm(read);
     const reliefOf = ({ slot }: Read) => {
       if (slot >= 0 && texels[slot]) return 'own' as const;
-      const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && !('warmth' in this.terms.preview) ? 'form' : undefined;
+      const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && 'form';
       return this.relief && stage !== 'form' && !(slot >= 0 && this.bare[slot]) ? 'wanted' as const : undefined;
     };
     return { lowestKm: lowestKm(this.table, heights, 0, [view.eye], UNMADE_KM), heightKm, highKm, relief: reliefOf };
   }
 
   private wish(pages: readonly Read[], view: GroundView, answered: ReadonlySet<string>) {
-    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.terms.solving, this.terms.preview && Object.keys(this.terms.preview).length].join();
+    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.terms.solving, !!this.terms.preview].join();
     if (seenFrom === this.contentFrom) return;
     for (const { name, slot, errorPx, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here(view))) {
       if (slot >= 0 && relief) this.sheets++;

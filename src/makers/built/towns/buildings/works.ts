@@ -6,7 +6,7 @@ import { seconds } from '../../../../universe/time/clock';
 import { BUILDING } from '../architecture/buildings/practice';
 import { Hands } from '../architecture/buildings/solid';
 import { Scene } from '../ground/kit';
-import { worksLaid } from '../scenes';
+import { worksLaid } from '../scenes/laid';
 import { moor } from './boat/mooring';
 import { localPoint } from './footprint';
 import type { BuildingSite, PlotFrame, WorkMesh } from './gives';

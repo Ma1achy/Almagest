@@ -363,7 +363,8 @@ it('draws far hits while compiling only the visible page family, then resolves g
   expect(pipeline.mock.calls.map(([d]) => d.label), 'coarse ground waits for no material').toEqual(['Ground far soil', 'Ground flat']);
   await flatReady;
   expect(prepare()).toBe(true);
-  expect(reading.faults.join(' ')).toContain('Ground relief plain is compiling. Drawing far triangles.');
+  expect(host.waiting, 'a program on its way is work, no fault').toBe(true);
+  expect(reading.faults.join(' ')).not.toContain('compiling');
   encoder.beginRenderPass.mockClear();
   expect(encode()).toEqual(succeeded(undefined));
   expect(passes()).toEqual(twice);

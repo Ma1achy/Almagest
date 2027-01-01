@@ -117,7 +117,6 @@ export class AgreedGround {
     return undefined;
   }
 
-  // the page as wide stands for all finer ones on it, for they hold what it holds; so pages that finer ones cover, whose slopes pixels still read, agree by the same rule
   private touching(face: number, level: number, i: number, j: number, out: number[]) {
     const own = this.shown(face, level, i, j);
     if (own) out.push(own.slot);
@@ -286,7 +285,6 @@ export class AgreedGround {
         }
         return Math.min(MOST_STEPS, Math.round((MOST_FADING - 1) * apartM * view.focalPx / awayM));
       };
-      // one more ground begins to show only when all that pass at its place can be mixed, for one that is half there would be left out at a stroke
       const begins = (is: 'passes' | 'joins', steps: number) => !steps || this.chain(slot).filter(one => one[is]).length < MOST_FADING - 1;
       if (!held.passes && held.ripe < 1) { kept.sinceS = nowS; kept.steps = stepsOver('ripe'); held.passes = begins('passes', kept.steps); }
       // source: OURS, on a line the later of its pages passes, so that a page which has long been whole moves nothing

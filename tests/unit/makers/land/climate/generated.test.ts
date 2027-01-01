@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorldClimate, gridOf, seasonStateAt, skyOf, type WorldClimate } from '../../../../../src/makers/land/climate';
-import { atan2, dot3, unit3 } from '../../../../../src/makers/land/climate/math';
+import { atan2, dot3, unit3 } from '../../../../../src/universe/systems/air/climate/math';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { steps } from '../../../../../src/universe/time/clock';
 import { places, turnOf } from '../../../../../src/universe/systems/orbits/orbit';
@@ -55,7 +55,7 @@ describe('generated worlds', () => {
       expect(Math.abs(grid.mean(solution.meanSeaLevelK) - planet.warmth), b.id).toBeLessThan(1.5);
       expect(Math.max(...solution.meanSeaLevelK)).toBeLessThan(350);
       expect(Math.min(...solution.runoffKgM2S.flatMap(m => [...m]))).toBeGreaterThanOrEqual(0);
-      expect(Math.abs(solution.radiationBalanceWm2) < 8 || solution.greenhouse === 0, b.id).toBe(true);
+      expect(Math.abs(solution.radiationBalanceWm2) < 1 || solution.greenhouse === 0, b.id).toBe(true);
     }
   });
 

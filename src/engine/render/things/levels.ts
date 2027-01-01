@@ -8,7 +8,7 @@ import { measuredM } from '../../simulate/surface/measure';
 export interface MeshFacts { readonly error?: SurfaceError; readonly index: number; readonly corners: number; readonly bytes: number }
 export const factsOf = (made: Made): MeshFacts => ({ error: made.error, index: made.index.length, corners: made.corners ?? 0, bytes: made.index.byteLength + made.words.byteLength });
 
-export interface SlotUse { readonly job?: string; readonly key?: string; readonly corners: number; readonly omitted?: string; readonly measuresWhole?: true }
+export interface SlotUse { readonly triangles?: number; readonly job?: string; readonly key?: string; readonly corners: number; readonly omitted?: string; readonly measuresWhole?: true }
 export interface FormLevel { readonly stands?: true; readonly bytes: number; readonly whole: boolean; readonly slots: readonly SlotUse[]; readonly nominalM: number; readonly needs: readonly string[] }
 export interface FormLevels {
   readonly key: string;
@@ -28,8 +28,8 @@ export function levelsOf(kind: AnyKind, { data, groups, whole }: Parted): FormLe
   const some = kind.levels[0]!, empty = [some, ...some.more ?? []].flatMap((_, slot) => filled(slot) ? [] : [slot]).join(), forms = known.get(data) ?? new Map<string, FormLevels>(), had = forms.get(empty);
   if (had?.kind === kind) return had;
   const scale = kind.detailScale?.(data) ?? 1;
-  const slot = ({ needs, corners = 0, omitted, measuresWhole }: LevelMesh): SlotUse => ({
-    corners, measuresWhole, ...needs?.job && { job: needs.job, key: jobKey(kind, needs.job, inputOf(kind, needs.job, data)) },
+  const slot = ({ needs, corners = 0, omitted, measuresWhole, triangles }: LevelMesh): SlotUse => ({
+    corners, measuresWhole, triangles: triangles?.(data), ...needs?.job && { job: needs.job, key: jobKey(kind, needs.job, inputOf(kind, needs.job, data)) },
     ...omitted && { omitted: jobKey(kind, omitted, inputOf(kind, omitted, data)) },
   });
   const lightAllowed = Math.max(LIGHT_ERROR, kind.levels.at(-1)!.error(data).light);
@@ -71,10 +71,10 @@ export function levelAt(errors: readonly number[], allowedM: number): number {
   return level < 0 ? errors.length - 1 : level;
 }
 
-export function addBytes({ slots, bytes }: FormLevel, facts: ReadonlyMap<string, MeshFacts>, counted: Set<string>, usual: (job: string) => number | undefined = () => undefined): number {
+export function addBytes({ slots, bytes }: FormLevel, facts: ReadonlyMap<string, MeshFacts>, counted: Set<string>): number {
   const parts = slots.filter(use => use.key).length;
   let all = 0;
-  for (const { key, job } of slots) if (key && !counted.has(key)) { counted.add(key); all += facts.get(key)?.bytes ?? usual(job!) ?? bytes / parts; }
+  for (const { key } of slots) if (key && !counted.has(key)) { counted.add(key); all += facts.get(key)?.bytes ?? bytes / parts; }
   return all;
 }
 
@@ -92,8 +92,10 @@ const BYTES_PER_CORNER = 53;
 // source: OURS, what is reckoned without a mesh gives way to a mesh about as fine, and to no other
 const AS_FINE = { least: 1 / 3, most: 1.3 };
 type Shown = Pick<SolidLevel, 'errorM' | 'stands'>;
+type Waits = Shown & Pick<SolidLevel, 'needs'>;
 // source: OURS, and where all that the picture asks for is there, every copy has the level that was reckoned for it and none needs a stand-in
-export const outdone = ({ errorM, stands }: Shown, meshes: readonly Shown[], settled = false): boolean => !!stands && meshes.length > 0 && (settled || meshes.some(mesh => mesh.errorM <= AS_FINE.most * errorM && mesh.errorM >= AS_FINE.least * errorM));
+export const outdone = (one: Waits, here: readonly Waits[], settled = false): boolean => !!one.stands && here.some(mesh => mesh.needs.length && (settled ? !mesh.stands
+  : (!mesh.stands || !one.needs.length) && mesh.errorM <= AS_FINE.most * one.errorM && mesh.errorM >= AS_FINE.least * one.errorM));
 export const shownLevels = ({ levels }: FormLevels, errors: readonly number[], here: readonly number[]): (Shown & { readonly level: number })[] => here.map(level => {
   const { stands, nominalM } = levels[level]!;
   return { level, errorM: stands ? nominalM : Number.isFinite(errors[level]!) ? errors[level]! : 1e30, ...stands && { stands } };
@@ -104,11 +106,11 @@ function standingFor({ levels }: FormLevels, errorM: number): FormLevel | undefi
   return all.find(({ nominalM }) => nominalM <= errorM) ?? all.at(-1);
 }
 // source: OURS, what is not made yet counts for what it will take and for what stands in its place, whichever is more, so that nothing which arrives finds no room
-export function cornersFor(form: FormLevels, level: number, slot: number, facts: ReadonlyMap<string, MeshFacts>, usual: (job: string) => number | undefined): number {
+export function cornersFor(form: FormLevels, level: number, slot: number, facts: ReadonlyMap<string, MeshFacts>): number {
   const { slots, bytes, needs, nominalM } = form.levels[level]!, use = slots[slot]!;
   if (needs.every(key => facts.has(key))) return cornersOf(use, facts);
   const stood = standingFor(form, nominalM)?.slots[slot]?.corners ?? 0;
   if (!use.key) return Math.max(use.corners, stood);
-  const corners = facts.has(use.key) ? cornersOf(use, facts) : Math.min(usual(use.job!) ?? bytes / slots.filter(({ key }) => key).length / BYTES_PER_CORNER, use.corners || Infinity);
+  const corners = facts.has(use.key) ? cornersOf(use, facts) : Math.min(use.triangles ? 3 * use.triangles : bytes / slots.filter(({ key }) => key).length / BYTES_PER_CORNER, use.corners || Infinity);
   return Math.max(corners, stood);
 }

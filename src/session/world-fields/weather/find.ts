@@ -1,6 +1,6 @@
 import type { Answer } from '../../../universe/address/faces';
 import { failed, succeeded } from '../../../core/result';
-import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
+import { planetFacts } from '../../../makers/land/planet-sites/living/of-body';
 import { wet } from '../../../makers/land/planet-sites/living/record';
 import { tileForDirection, tileSpot } from '../../../universe/address/tile-spot';
 import { bodyMatch } from '../../../universe/address/find';
@@ -11,7 +11,7 @@ export function findWeather(ask: FindRequest, subject: 'clouds' | 'storms' | 'bo
   return ask.systems(async (candidate): Promise<Answer<readonly FindMatch[]>> => {
     const { body, address, atPc } = candidate;
     if ((body.kind !== 'planet' && body.kind !== 'moon') || body.air <= 0) return succeeded([]);
-    if (subject === 'wet' && (body.make !== 'sea' || !wet(livingPlanet(candidate.system, body)))) return succeeded([]);
+    if (subject === 'wet' && (body.make !== 'sea' || !wet(planetFacts(candidate.system, body)))) return succeeded([]);
     const weather = await ask.at('weather', candidate);
     if (!weather.ok) return weather;
     const storms = weather.value.storms ?? [];

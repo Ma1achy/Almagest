@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { dot, unit, type Vector3 } from '../../../../../../src/core/math/vec';
 import { succeeded } from '../../../../../../src/core/result';
+import { arraysOf } from '../../../../../../src/engine/run/memory/buffers';
+import { packSkyVolumeBound } from '../../../../../../src/engine/render/volume/clouds/pack';
 import type { Core } from '../../../../../../src/kinds/land/weather/core';
 import { deckAloft, directionOn, GLOBE_WIDE, veilAloft, weatherGlobe } from '../../../../../../src/kinds/land/weather/sky/globe';
 import { SkyMaker } from '../../../../../../src/kinds/land/weather/sky/maker';
@@ -51,6 +53,17 @@ it('lays the same sky each time, with its finest page first and storms grown whe
   expect(sky.vox!.length).toBeGreaterThan(0);
   expect(sky.vols![0]!.depths).toHaveLength(32 * 32 * 8);
   expect(Math.max(...sky.vols![0]!.depths)).toBeGreaterThan(1);
+}, 60000);
+
+it('sends one sky after another away from the maker that made them, each whole', () => {
+  const globe = valueOf(weatherGlobe(weather, waters)), seen = { up: stormy, ahead: stormy, set: 0, sharp: 0, sun: stormy };
+  const maker = new SkyMaker(loadWasm<Core>(wasmUrl), { globe, hours: 48, spinRadS: 7.29e-5, gravityMS2: 9.81 });
+  const bare: SkyPlan = { ...plan, heaps: undefined, storms: undefined };
+  const sent = [0, 1].map(() => {
+    const record = packSkyVolumeBound({ sky: maker.make(seen, bare), leastM: [-1, -1, -1], sizeM: [2, 2, 2], up: seen.up, minStepM: 0, maxSteps: 1, maxExtinctionPerM: 1, lamps: [] });
+    return structuredClone(record, { transfer: arraysOf(record) });
+  });
+  expect(sent[1]!.extras!.map(part => part.length)).toEqual(sent[0]!.extras!.map(part => part.length));
 }, 60000);
 
 it('moistens the air aloft and lets it condense where the page has a veil of ice, the more the wider the veil', () => {

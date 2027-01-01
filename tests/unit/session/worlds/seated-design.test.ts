@@ -12,7 +12,7 @@ it.each(['made-moon'])('opens the scene of %s in one hand, and keeps every addre
   expect(before).toBeGreaterThan(0);
   expect(after).toEqual(places);
   expect(asked.slice(before)).toEqual([]);
-  expect(new Set(asked).size).toBe(asked.length);
+  expect(asked.filter((one, i) => asked.indexOf(one) !== i), 'asked twice').toEqual([]);
   const opened = hands.filter(mine => mine.some(({ data, made }) => (made as Opened | undefined)?.opened || (data as { line?: string }).line));
   expect(opened).toHaveLength(1);
   const alone = new Set(hands.flat().flatMap(({ made }) => ((made as Placed | undefined)?.items ?? []).flatMap(({ data, pieces }) => 'run' in data && pieces?.length === 1 ? [(data as MadeThing).run.shape] : [])));

@@ -248,10 +248,8 @@ class SurfaceHost implements Host<Frame> {
           ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage), () => surface.wake(), stage === 'soil')
           : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil'), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
-        if (pipe === 'pending') {
-          this.waiting = true;
-          this.report(frame, key + ' is compiling. Drawing far triangles.');
-        } else if ('kind' in pipe) this.tell(frame, pipe);
+        if (pipe === 'pending') this.waiting = true;
+        else if ('kind' in pipe) this.tell(frame, pipe);
         else return pipe;
       }, error => this.tell(frame, error));
     } else if (this.patches.soil.length > 0) {

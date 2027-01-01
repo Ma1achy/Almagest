@@ -42,8 +42,6 @@ export function openClearOverlay(host: WorldHost): OpenWorld {
   const pages = new WeakMap<Waters, WeakMap<GroundSamples, Answer<BedSample[]>>>();
   const readings = new Readings<Waters>({ face: 'waters', wake: () => host.wake(), read: (asked, watch) => readFace(host.take('waters'), asked, watch) });
   const selected: Column[] = [];
-  const seen = new Set<string>();
-  const waiting = new Set<string>();
   const faults = new Set<string>();
 
   const level: WorldLevel<Column, Ground> = {
@@ -58,9 +56,8 @@ export function openClearOverlay(host: WorldHost): OpenWorld {
       const { galaxy, star, body } = place.value;
       if (!body) return;
       const address = placeKey({ galaxy, star, body });
-      seen.add(address);
       const waters = readings.at({ address, moment: eye.time });
-      if (!waters) { waiting.add(address); return; }
+      if (!waters) return;
       if (!waters.ok) { faults.add(address + ' ' + answerWords(waters.error)); return; }
       let sampled = pages.get(waters.value);
       if (!sampled) pages.set(waters.value, sampled = new WeakMap());
@@ -79,15 +76,13 @@ export function openClearOverlay(host: WorldHost): OpenWorld {
     begin(request) {
       active = clearViewMode(request.debug.system);
       readings.begin(active === 'thickness');
-      seen.clear();
       selected.length = 0;
-      waiting.clear();
       faults.clear();
       if (active && active !== 'thickness') faults.add('Clear ' + active + ' view is not in yet.');
     },
     levels: (): Readonly<Record<string, WorldLevel<Cell>>> => active ? { clear: level } : {},
     get faults() { return [...faults]; },
-    get late() { return [...waiting]; },
+    get late() { return readings.late; },
     drawView(out, view) {
       if (view !== 'thickness') return;
       const previous = out.by;

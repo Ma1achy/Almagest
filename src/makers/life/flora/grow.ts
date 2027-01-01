@@ -1,7 +1,7 @@
 import { Mesh, smooth } from './kit';
 import { type Skin, bark, blotches, flutes } from './bark';
 import { type Skel, type Species, type WoodForm, wood as grownWood } from './growth/grow';
-export { type Place, type ShootAt, type Species, Skel, grow, sizeAt, leafArea } from './growth/grow';
+export { type Place, type ShootAt, type Species, Skel, boughsOf, grow, sizeAt, leafArea } from './growth/grow';
 const OAK = { deep: 1, moss: 0.32 };
 type Metres = number;
 type Radians = number;

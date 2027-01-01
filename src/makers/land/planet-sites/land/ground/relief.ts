@@ -26,7 +26,7 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from '../../made/index';
 import { madeHeights } from '../../made/heights';
 import type { Planet } from '../../living/record';
-import type { Globe, GlobeForm } from '../../living/globe';
+import type { Charter } from '../../living/globe';
 import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type Forming, type LivingSheet } from '../../living/ground/relief';
 import { boundsOf, formOf, reach as formReach, type Form, type SmallBody } from '../../../../cosmos/small-bodies/form';
 import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/substance';
@@ -76,7 +76,7 @@ export function unevenOf(land: Pick<Land, 'small' | 'datum'> | undefined, radius
   const { top, bottom } = endsOf(land, radiusM);
   return Math.max(Math.abs(top), Math.abs(bottom)) > 0.05 * radiusM;
 }
-export function world(land: Land, radiusM: number, map?: GlobeForm | Globe): World {
+export function world(land: Land, radiusM: number, map?: Charter): World {
   if (land.small) {
     const { body, stuff } = land.small;
     const form = formOf(body);
@@ -120,8 +120,8 @@ export function world(land: Land, radiusM: number, map?: GlobeForm | Globe): Wor
       law: emptyLaw,
       basins: [],
       weathered: EMPTY_WEATHERED,
-      ...map && 'h' in map ? { forming: { planet: land.planet, radiusM, globe: map } }
-        : { living: { planet: land.planet, radiusM, globe: map ?? globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } },
+      ...map ? { forming: { planet: land.planet, radiusM, globe: map, ...grows(land) && { grown: true } } }
+        : { living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } },
     });
   }
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6,

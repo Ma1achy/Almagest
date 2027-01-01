@@ -8,7 +8,7 @@ const STAYS = 1.4;
 // source: OURS, a few paces, and how much less wrong a form must be to be worth its place there
 const FEET_M = 5, BETTER = 0.9;
 
-interface Cost { readonly triangles: Float64Array; readonly wrongPx: Float64Array }
+interface Cost { readonly triangles: Float64Array; readonly wrongPx3: Float64Array }
 export interface Allotted { readonly steps: ReadonlyMap<string, number>; readonly triangles: number }
 
 export class Costs {
@@ -18,14 +18,15 @@ export class Costs {
 
   add(form: string, copies: number, errorPx: readonly number[], sizePx: number, trianglesAt: (level: number) => number, stands: (allowedPx: number) => boolean = () => true): void {
     let cost = this.forms.get(form);
-    if (!cost) this.forms.set(form, cost = { triangles: new Float64Array(STEPS + 1), wrongPx: new Float64Array(STEPS + 1) });
+    if (!cost) this.forms.set(form, cost = { triangles: new Float64Array(STEPS + 1), wrongPx3: new Float64Array(STEPS + 1) });
     for (let step = 0, level = -1, triangles = 0; step <= STEPS; step++) {
       const allowed = allowedPx(step, this.finestPx);
       if (!stands(allowed)) continue;
       const here = errorPx.findIndex(px => px <= allowed), next = here < 0 ? errorPx.length - 1 : here;
       if (next !== level) triangles = trianglesAt(level = next);
       cost.triangles[step]! += copies * triangles;
-      cost.wrongPx[step]! += copies * Math.min(sizePx, errorPx[level]!);
+      // source: OURS, what is wrong is seen all over a thing, and far more where it is off by many pixels than by one: the square of the error as in least squares, by how large the thing stands in the picture
+      cost.wrongPx3[step]! += copies * sizePx * Math.min(sizePx, errorPx[level]!) ** 2;
     }
   }
 
@@ -67,7 +68,7 @@ export function allot({ forms, served }: Costs, most: number, shown: ReadonlyMap
       for (let step = at - 1; step >= 0; step--) {
         const more = cost.triangles[step]! - cost.triangles[at]!;
         if (triangles + more > most) continue;
-        const gain = (cost.wrongPx[at]! - cost.wrongPx[step]!) * (step >= had ? STAYS : 1) / Math.max(more, 1e-9);
+        const gain = (cost.wrongPx3[at]! - cost.wrongPx3[step]!) * (step >= had ? STAYS : 1) / Math.max(more, 1e-9);
         if (gain > best) { best = gain; chosen = { form, cost, step }; }
       }
     }

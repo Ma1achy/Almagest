@@ -1,41 +1,52 @@
 use super::*;
 
-pub fn cubic(a: &[f32], n: usize, d: V) -> f32 {
-    let (f, u, v) = place(d);
-    let (x, y) = (u * n as f32 - 0.5, v * n as f32 - 0.5);
-    let (i, j) = (x.floor() as i32, y.floor() as i32);
-    let w = |t: f32| {
-        [
-            (1.0 - t) * (1.0 - t) * (1.0 - t) / 6.0,
-            (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0,
-            (-3.0 * t * t * t + 3.0 * t * t + 3.0 * t + 1.0) / 6.0,
-            t * t * t / 6.0,
-        ]
-    };
-    let (wx, wy) = (w(x - i as f32), w(y - j as f32));
-    let m = n as i32;
-    let mut s = 0.0;
-    if i >= 1 && j >= 1 && i + 2 < m && j + 2 < m {
+pub struct Spot {
+    k: [u32; 16],
+    w: [f32; 16],
+}
+impl Spot {
+    pub fn at(n: usize, d: V) -> Spot {
+        let (f, u, v) = place(d);
+        let (x, y) = (u * n as f32 - 0.5, v * n as f32 - 0.5);
+        let (i, j) = (x.floor() as i32, y.floor() as i32);
+        let w = |t: f32| {
+            [
+                (1.0 - t) * (1.0 - t) * (1.0 - t) / 6.0,
+                (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0,
+                (-3.0 * t * t * t + 3.0 * t * t + 3.0 * t + 1.0) / 6.0,
+                t * t * t / 6.0,
+            ]
+        };
+        let (wx, wy) = (w(x - i as f32), w(y - j as f32));
+        let m = n as i32;
+        let mut o = Spot { k: [0; 16], w: [0.0; 16] };
         for b in 0..4 {
-            let o = f * n * n + (j as usize + b - 1) * n + i as usize - 1;
-            s += wy[b] * (wx[0] * a[o] + wx[1] * a[o + 1] + wx[2] * a[o + 2] + wx[3] * a[o + 3])
+            for c in 0..4 {
+                let (p, q) = (i + c - 1, j + b - 1);
+                let k = if p >= 0 && q >= 0 && p < m && q < m {
+                    f * n * n + (q * m + p) as usize
+                } else {
+                    let (g, u, v) = place(chart(f, p as f64 + 0.5, q as f64 + 0.5, n));
+                    let z = |t: f32| ((t * n as f32) as usize).min(n - 1);
+                    g * n * n + z(v) * n + z(u)
+                };
+                let z = (4 * b + c) as usize;
+                o.k[z] = k as u32;
+                o.w[z] = wx[c as usize] * wy[b as usize];
+            }
         }
-        return s;
+        o
     }
-    for b in 0..4 {
-        for c in 0..4 {
-            let (p, q) = (i + c - 1, j + b - 1);
-            let k = if p >= 0 && q >= 0 && p < m && q < m {
-                f * n * n + (q * m + p) as usize
-            } else {
-                let (g, u, v) = place(chart(f, p as f64 + 0.5, q as f64 + 0.5, n));
-                let z = |t: f32| ((t * n as f32) as usize).min(n - 1);
-                g * n * n + z(v) * n + z(u)
-            };
-            s += wx[c as usize] * wy[b as usize] * a[k];
+    pub fn of(&self, a: &[f32]) -> f32 {
+        let mut s = 0.0;
+        for (k, w) in self.k.iter().zip(&self.w) {
+            s += w * a[*k as usize]
         }
+        s
     }
-    s
+}
+pub fn cubic(a: &[f32], n: usize, d: V) -> f32 {
+    Spot::at(n, d).of(a)
 }
 pub fn dirs(n: usize) -> Vec<V> {
     let mut o = vec![[0f32; 3]; 6 * n * n];

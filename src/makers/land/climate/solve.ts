@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { seaWorldAlbedo } from '../../../core/physics/light/gas/planet-albedo';
 import { gridOf } from './grid';
-import { greenhouseFromWarmth, redness, type ClimateRecord } from './record';
+import { greenhouseFromWarmth, redness, type ClimateRecord } from '../../../universe/systems/air/climate/record';
 import { finalize } from './solve/finalize';
 import { MONTHS, makeState, type ClimateSolution, type SolveOptions } from './solve/state';
 import { runYears } from './solve/years';

@@ -1,5 +1,5 @@
 fn herb_wide(one: herb_piece_Row, p: vec3f) -> vec3f { return vec3f(p.xy * (1.0 + f32(one.form >> 24u) / 16.0), p.z); }
-fn herb_facing(one: herb_piece_Row, n: vec3f) -> vec3f { return turned(normalize(vec3f(n.xy, n.z * (1.0 + f32(one.form >> 24u) / 16.0))), one.turn); }
+fn herb_facing(one: herb_piece_Row, n: vec3f) -> vec3f { return turned(vec3f(n.xy, n.z * (1.0 + f32(one.form >> 24u) / 16.0)), one.turn); }
 fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = herb_piece_read(piece);
   let row = herb_read(it.row);
@@ -9,21 +9,8 @@ fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let far = length(middle);
   let near = select(1.0, smoothstep(0.75, 1.0, far / max(row.begins, 0.01)), row.begins > 0.0);
   let size = one.size * near * arrived(it, middle, abs(row.high) * one.size, row.seen, own);
-  if (it.level < HERB_FIRST && HERB_BLADES[it.level] > 8u) { return herb_clump(it, one, row, v, size, own); }
-  if (it.level < HERB_FIRST) {
-    let k = v / 3u;
-    let a = 2.399963 * f32(k) + 6.2831853 * own;
-    let out = vec3f(cos(a), sin(a), 0.0);
-    let side = vec3f(-out.y, out.x, 0.0);
-    let flower = k >= 5u && row.flower > 0u;
-    let foot = vec2f(0.2 * row.tip, select(0.0, 0.7, flower) * row.high);
-    let top = vec2f(row.tip, row.high * select(0.62 + 0.05 * f32(k), 0.98, flower));
-    let long = max(length(top - foot), 1e-3);
-    let w = min(0.125 * select(row.leaf_m2, row.bloom_m2, flower) / long, sqrt(max(row.reach * row.reach - dot(foot, foot), 0.0)));
-    let p = array<vec3f, 3>(out * foot.x - side * w + vec3f(0.0, 0.0, foot.y), out * foot.x + side * w + vec3f(0.0, 0.0, foot.y), out * top.x + vec3f(0.0, 0.0, top.y))[v % 3u];
-    let lies = (top.x - foot.x) / long;
-    return Vertex(herb_blown(one.at, turned(herb_wide(one, p) * size, one.turn), row.high * size), herb_facing(one, out * (1.0 - lies) + vec3f(0.0, 0.0, 0.6 + lies)), vec2f(0.0, 0.5), select(row.leaf, row.flower - 1u, flower), clamp(select(0.4 + p.z / max(row.high, 0.01), 0.8, row.high < 0.0), 0.0, 1.0), own);
-  }
+  if (it.level < HERB_BARE) { return herb_clump(it, one, row, v, size, own); }
+  if (it.level < HERB_FIRST) { return herb_strokes(it, one, row, v, size, own); }
   let g = flora_bunch(it.made, one.form & 255u, v);
   corner_blade = g.blade;
   return Vertex(herb_blown(one.at, turned(herb_wide(one, g.p) * size, one.turn), row.high * size), herb_facing(one, g.n), vec2f(g.four.z, g.four.y), u32(g.four.x * 255.0 + 0.5), g.four.w, own);
@@ -61,6 +48,51 @@ fn herb_clump(it: Head, one: herb_piece_Row, row: herb_Row, v: u32, size: f32, o
   return Vertex(herb_blown(one.at, turned(herb_wide(one, p) * size, one.turn), row.high * size), herb_facing(one, select(-n, n, n.z > 0.0)), vec2f(0.0, 0.5), select(row.leaf, row.flower - 1u, flower), clamp(select(0.4 + p.z / max(row.high, 0.01), 0.8, row.high < 0.0), 0.0, 1.0), own);
 }
 
+
+fn herb_strokes(it: Head, one: herb_piece_Row, row: herb_Row, v: u32, size: f32, own: f32) -> Vertex {
+  let form = one.form & 255u;
+  let count = pool[it.made];
+  let areas = it.made + STROKE_HEAD;
+  let means = areas + 24u * pool[it.made + 1u];
+  let o = means + 12u * (1u + LIES_WORDS) + (form * count + v / 6u) * STROKE_WORDS;
+  let a = unpack2x16float(pool[o]);
+  let b = pool[o + 1u];
+  let ways = unpack4x8snorm(pool[o + 2u]);
+  let along = unfolded(ways.xy);
+  let lit = unfolded(ways.zw);
+  let sheet = normalize(lit - dot(lit, along) * along + 1e-4 * vec3f(along.y, along.z, -along.x));
+  let told = unpack4x8unorm(pool[o + 3u]);
+  let stuff = pool[o + 3u] & 3u;
+  let shown = 0.5 * f32(HERB_BLADES[it.level]);
+  let alone = clamp(shown / STROKES_ALONE, 0.0, 1.0);
+  let four = mix(unpack4x8unorm(pool[means + 4u * form + stuff]), told, alone);
+  let longest = STROKE_LONG.x * pow(STROKE_LONG.y / STROKE_LONG.x, f32((b >> 24u) & 127u) / STROKE_LONG.z);
+  let thin = STROKE_THIN.x * pow(STROKE_THIN.y / STROKE_THIN.x, f32((b >> 16u) & 255u) / STROKE_THIN.z);
+  let sized = areas + 8u * (form * pool[it.made + 1u] + STROKE_STEP[it.level]) + stuff;
+  let sight = -normalize(it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z);
+  let eye = turned(vec3f(dot(it.x, sight), dot(it.y, sight), dot(it.z, sight)), vec4f(-one.turn.xyz, one.turn.w));
+  var area = f32((pool[o + 3u] >> 2u) & 63u) / 63.0 * mix(bitcast<f32>(pool[sized]), bitcast<f32>(pool[sized + 4u]), eye.z * eye.z);
+  let few = alone < 1.0;
+  let skin = means + 12u + LIES_WORDS * (4u * form + stuff);
+  let first = (255.0 * unpack4x8unorm(pool[skin]) - 127.5) / 127.5;
+  let last = (255.0 * unpack4x8unorm(pool[skin + 1u]) - 127.5) / 127.5;
+  let even = first.xyz;
+  let off = vec3f(first.w, last.xy);
+  let leans = exp2(4.0 * last.zw);
+  if (few) { area *= sqrt(3.0) * max(0.05, sqrt(max(0.0, dot(eye, herb_lies_to(even, off, eye))))); }
+  let slender = min(thin, max(STROKE_WIDE, longest * longest / (2.0 * area)));
+  let round = few || (b >> 31u) == 1u;
+  let across = cross(eye, along);
+  let side = select(cross(sheet, along), normalize(across + vec3f(0.0, 1e-6, 0.0)), round && length(across) > 1e-3);
+  let faces = select(sheet, cross(along, side), round);
+  let leaf = flora_leaf(v % 6u, slender);
+  let q = sqrt(area) * (leaf - vec3f(0.0, 0.0, 0.5 * sqrt(2.0 * slender)));
+  let p = vec3f(a, unpack2x16float(b).x) + faces * q.x + side * q.y + along * q.z;
+  let own_way = select(lit, normalize(leans.y * faces + sign(leaf.y) * side), round);
+  let n = select(normalize(own_way + 1e-4 * faces), herb_even(even, off, eye, side, vec2f(sign(leaf.y), 2.0 * leaf.z / sqrt(2.0 * slender) - 1.0), leans.x), few);
+  return Vertex(herb_blown(one.at, turned(herb_wide(one, p) * size, one.turn), row.high * size), herb_facing(one, n), four.zy, stuff, four.w, own);
+}
+
 fn herb_blown(rootM: vec3f, p: vec3f, highM: f32) -> vec3f { return rootM + herb_swayed(p, rootM, highM); }
 
 fn herb_matter(it: Head, h: Hit, fp: f32) -> Matter {
@@ -70,10 +102,10 @@ fn herb_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let bare = array<u32, 4>(row.a, row.b, row.c, row.d)[min(h.part, 3u)];
   let gone = array<u32, 4>(row.a2, row.b2, row.c2, row.d2)[min(h.part, 3u)];
   var m = mat_mixed(vec4u(bare, gone, NO_ROW, NO_ROW), vec4f(1.0 - h.uv.x, h.uv.x, 0.0, 0.0), h.p, n, fp, Cause(0.0, h.own, dot(n, it.up), 0.2));
-  if (it.level >= HERB_FIRST) {
-    let pattern = (pool[it.made + 7u] >> (8u * min(h.part, 3u))) & 255u;
+  if (it.level >= HERB_BARE) {
+    let pattern = (pool[it.made + select(2u, 7u, it.level >= HERB_FIRST)] >> (8u * min(h.part, 3u))) & 255u;
     let vein = pattern & 7u;
-    let shown = leaf_shown(corner_span);
+    let shown = select(0.0, leaf_shown(corner_span), it.level >= HERB_FIRST);
     leaf_marks = leaf_marked(vein, f32(pattern >> 3u), 0.0, corner_blade, h.p, shown);
     if (vein == 4u) { m.n = leaf_crumpled(m.n, corner_blade, shown * f32(pattern >> 3u)); }
     else if (vein > 0u) { m.n = leaf_quilted(m.n, corner_blade, shown); }

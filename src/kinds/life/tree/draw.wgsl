@@ -2,6 +2,7 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let tree = tree_read(it.row);
   let size = tree.size * arrived(it, it.at, 10.0, select(1e9, tree.seen, tree.log > 0.5), tree.own);
   let gone = select(smoothstep(0.75 * tree.seen, tree.seen, length(it.at)), 0.0, tree.log > 0.5);
+  if (it.level < TREE_FIRST && it.level >= TREE_BARE) { return tree_boughs(it, tree, v, size, 1.0 - gone); }
   if (it.level < TREE_FIRST && it.mesh == 0u) {
     let k = v % 6u;
     let side = f32(v / 6u % 4u) + select(0.0, 1.0, k == 1u || k == 2u || k == 4u);
@@ -9,7 +10,7 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let a = 1.5707963 * side + 0.785;
     let way = vec3f(cos(a), sin(a), 0.0);
     corner_sky = tree_sky(tree.open, tree.crown, tree.log, high * 0.75 * tree.crown.z);
-    return Vertex(tree_blown(tree, size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z))), way, vec2f(0.25, 0.0), 0u, 0.0, 0.5);
+    return Vertex(tree_blown(tree, size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z))), way, tree.bark.yz, 0u, tree.bark.x, 0.5);
   }
   if (it.level < TREE_FIRST) {
     let sprays = TREE_SPRAYS[it.level];
@@ -37,6 +38,32 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let part = select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5);
   let stood = select(part, select(select(1u, 3u, lot < left.x + left.y), 2u, lot < left.x), part == 1u);
   return Vertex(tree_blown(tree, size * mix(g.mid, g.p, stays)), g.n, g.four.zw, stood, g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
+}
+
+fn tree_mark(it: Head, number: u32) -> vec4f {
+  let o = it.made + BOUGH_HEAD + MARK_WORDS * number;
+  return vec4f(unpack2x16float(pool[o]), unpack2x16float(pool[o + 1u]));
+}
+fn tree_boughs(it: Head, tree: tree_Row, v: u32, size: f32, kept: f32) -> Vertex {
+  let marks = pool[it.made];
+  if (it.mesh == 0u) {
+    let limb = v / (6u * LIMB_SIDES);
+    if (limb >= pool[it.made + 1u]) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.0), 0u, 0.0, 0.5); }
+    let o = it.made + BOUGH_HEAD + MARK_WORDS * marks + LIMB_WORDS * limb;
+    let a = vec4f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u]), bitcast<f32>(pool[o + 3u]));
+    let b = vec4f(bitcast<f32>(pool[o + 4u]), bitcast<f32>(pool[o + 5u]), bitcast<f32>(pool[o + 6u]), bitcast<f32>(pool[o + 7u]));
+    let corner = tree_limb_corner(a, b, unfolded(unpack2x16snorm(pool[o + 8u])), unfolded(unpack2x16snorm(pool[o + 9u])), v % (6u * LIMB_SIDES));
+    corner_sky = tree_sky(tree.open, tree.crown, tree.log, corner[0].z);
+    return Vertex(tree_blown(tree, size * corner[0]), corner[1], tree.bark.yz, 0u, tree.bark.x, 0.5);
+  }
+  let number = v / 6u;
+  let sprays = TREE_SPRAYS[it.level];
+  if (marks == 0u) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.5), 1u, 0.0, 0.5); }
+  let mark = tree_mark(it, number % marks);
+  let held = vec4f(bitcast<f32>(pool[it.made + 2u]), bitcast<f32>(pool[it.made + 3u]), bitcast<f32>(pool[it.made + 8u]), bitcast<f32>(pool[it.made + 9u]));
+  let sideM = sqrt(bitcast<f32>(pool[it.made + 4u]) / f32(sprays)) * bitcast<f32>(pool[it.made + 10u + TREE_STEP[it.level]]) * far_stays(f32(number), tree.own, kept);
+  let corner = tree_spray_corner(mark, number, marks, v % 6u, tree.own, tree.crown, held, bitcast<f32>(pool[it.made + BOUGH_HEAD - 1u]), sideM);
+  return Vertex(tree_blown(tree, size * corner[0].xyz), corner[1].xyz, vec2f(0.5), u32(corner[0].w), clamp(0.15 + 0.85 * mark.w * mark.w, 0.0, 1.0), corner[1].w);
 }
 
 fn tree_blown(tree: tree_Row, p: vec3f) -> vec3f { return tree_swayed(p, select(tree.crown.z * tree.size, 0.0, tree.log > 0.5), tree.thick * tree.size); }

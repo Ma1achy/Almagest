@@ -1,3 +1,4 @@
+import { groundUnderCloudK } from '../../../universe/systems/air/planet';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { inventory, totalMass } from '../../../universe/elements';
 import {
@@ -141,6 +142,11 @@ export function insideAt(
   return insideAtDepth(solved.value, depthM, options);
 }
 
+function starK(suns: readonly Body[]): number {
+  const light = suns.reduce((sum, sun) => sum + luminosity(sun), 0);
+  return light > 0 ? suns.reduce((sum, sun) => sum + luminosity(sun) * sun.temperature, 0) / light : 5772;
+}
+
 export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyInput {
   const seed = ownSeed(system, body);
   const systemSuns = stars(system).filter(s => s.temperature > 0);
@@ -224,9 +230,10 @@ export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyI
     radiusM: body.radius,
     ageGyr: system.spec.age,
     spinPeriodS: body.day || 86400,
-    surfaceWarmthK: Math.max(3, body.warmth),
+    surfaceWarmthK: Math.max(3, body.make === 'cloud' ? groundUnderCloudK(body.warmth, body.air) : body.warmth),
     surfacePressurePa: Math.max(0, body.air),
     insolationWm2,
+    belts: { tiltRad: body.tilt, locked: body.locked, starK: starK(systemSuns), gases: mix?.gases ?? (body.make === 'sea' ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 }) },
     ironShare,
     waterShare,
     gasShare,

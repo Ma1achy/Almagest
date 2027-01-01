@@ -6,6 +6,7 @@ import { galaxyAt, widestGalaxy } from './galaxy';
 import { catalogueAddress } from '../galaxy/scene';
 import { startOf } from '../galaxy/start';
 import { nebulaAt } from './nebula';
+import { asksHere, asksJobs, asksTogether, type Asks } from '../../engine/run/fields/asks';
 import type { BareSelection } from '../selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
@@ -13,6 +14,7 @@ export function inquiry(selection: BareSelection, request: BareRequest, ask: Inq
     if (ask.restart) existingWork()?.restartTimeline();
     return async (result: BareAnswer) => waiting(selection, result);
   }
+  if (ask.of === 'asks') return asked;
   if (ask.of === 'galaxy-address') return async () => {
     const address = catalogueAddress(ask.address);
     return address.ok ? await selection.around.axesAt(address.value) : address;
@@ -31,6 +33,11 @@ export function inquiry(selection: BareSelection, request: BareRequest, ask: Inq
     out.beside = undefined;
     return told;
   };
+}
+
+async function asked(): Promise<Asks[]> {
+  const crew = await existingWork()?.each(asksJobs, 'list') as { asks: Asks[] }[] | undefined;
+  return asksTogether([asksHere(), ...crew?.map(({ asks }) => asks) ?? []]);
 }
 
 function waiting(selection: BareSelection, { reading }: BareAnswer) {

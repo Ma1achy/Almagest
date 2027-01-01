@@ -10,7 +10,7 @@ import { sampleClimateAt } from '../../../makers/land/climate';
 import { groundRelief } from '../../../makers/land/planet-sites/land/ground/relief';
 import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { globeOf } from '../../../makers/land/planet-sites/living/ground/relief';
-import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
+import { planetOf, surfaceOf } from '../../deep-field/dated-surface';
 import {
   buildWorldProfile,
   placeMatter,
@@ -19,7 +19,7 @@ import {
 } from '../../../makers/land/minerals';
 import type { Minerals } from '../../../makers/land/minerals/gives';
 import { climateOver } from '../../../search/field/site';
-import { landOf, lives } from '../../star-systems/scene';
+import { lives } from '../../star-systems/scene';
 import type { VerbAsk, VerbFault } from '../../plug/contract';
 import type { AnswerFault, Spot } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
@@ -74,11 +74,12 @@ function buildDirectSampler(
   moment: Moment,
   depthShare: number,
 ): Result<{ readonly sampler: Minerals; readonly heightAt?: (dir: Dir) => number }, VerbFault> {
-  const planet = livingPlanet(system, body);
+  const planet = planetOf(system, body, moment);
+  if (!planet) return say(`No minerals there: the past of ${body.id} is not known`);
   const isGiant = planet.giant || body.make === 'giant' || body.make === 'neptune';
   const hasAir = !isGiant && (planet.pressure > 0 || body.air > 0);
   const globe = !isGiant && lives(system, body) ? globeOf(planet, body.radius) : undefined;
-  const dryWorld = !isGiant && !globe ? worldFor(landOf(system, body), body.radius) : undefined;
+  const dryWorld = !isGiant && !globe ? worldFor(surfaceOf(system, body, moment).land!, body.radius) : undefined;
   const dryHeight = dryWorld ? groundRelief(dryWorld, 0) : undefined;
   const heightAt = globe
     ? (dir: Dir) => broadGroundM(planet, globe, [dir[0], dir[1], dir[2]])
@@ -143,34 +144,19 @@ async function openForVerb(
   body: Body,
   system: StarSystem,
   depthShare: number,
-): Promise<Result<{ readonly sampler: Minerals; readonly heightAt?: (dir: Dir) => number }, VerbFault>> {
-  const planet = livingPlanet(system, body);
+): Promise<Result<{ readonly sampler: Minerals; readonly heightAt?: (dir: Dir) => number; readonly addressed?: true }, VerbFault>> {
+  const here = placeParts(ask.address ?? '');
+  if (here.ok && here.value.star) {
+    const { galaxy, star } = here.value;
+    const opened = await atPlace(ask.take, 'minerals', { address: placeKey({ galaxy, star, body: body.id }), moment: ask.moment });
+    return opened.ok ? succeeded({ sampler: opened.value, addressed: true }) : opened;
+  }
+  const planet = planetOf(system, body, ask.moment);
+  if (!planet) return say(`No minerals there: the past of ${body.id} is not known`);
   const isGiant = planet.giant || body.make === 'giant' || body.make === 'neptune';
   if (!isGiant && lives(system, body)) {
     const held = await globeSoon(planet, body.radius);
     if (!held.ok) return held;
-  }
-  const heightAt = (() => {
-    if (isGiant) return undefined;
-    if (lives(system, body)) {
-      const globe = globeOf(planet, body.radius);
-      return (dir: Dir) => broadGroundM(planet, globe, [dir[0], dir[1], dir[2]]);
-    }
-    const world = worldFor(landOf(system, body), body.radius);
-    const fn = groundRelief(world, 0);
-    return (dir: Dir) => fn([dir[0], dir[1], dir[2]]);
-  })();
-
-  if (depthShare === 0 && ask.address && ask.take) {
-    const parsed = placeParts(ask.address);
-    if (parsed.ok && parsed.value.star) {
-      const bodyAddress = placeKey({ galaxy: parsed.value.galaxy, star: parsed.value.star, body: body.id });
-      const face = await ask.take('minerals');
-      if (face.ok) {
-        const opened = await face.value.of({ address: bodyAddress, moment: ask.moment });
-        if (opened.ok) return succeeded({ sampler: opened.value, heightAt });
-      }
-    }
   }
   return buildDirectSampler(system, body, ask.moment, depthShare);
 }
@@ -227,7 +213,7 @@ export async function mineralsVerb(ask: VerbAsk): Promise<Result<unknown, VerbFa
   if (!point.ok) return point;
   const opened = await openForVerb(ask, body, system, depth.value);
   if (!opened.ok) return opened;
-  return mineralPoint(opened.value.sampler, point.value, cell.value, opened.value.heightAt?.(point.value));
+  return mineralPoint(opened.value.sampler, point.value, cell.value, opened.value.heightAt?.(point.value), opened.value.addressed && depth.value);
 }
 
 function readDirection(args: readonly string[]): Result<Dir, VerbFault> {

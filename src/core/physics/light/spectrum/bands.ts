@@ -293,7 +293,9 @@ export function blackBodySurfaceWatts(
   emissivity: number | ((nuSentHz: number) => number) = 1,
   shiftG = 1,
 ): { readonly watts: number; readonly meanWattsPerHz: number } {
-  if (!(temperatureK > 0) || !(areaM2 > 0)) return { watts: 0, meanWattsPerHz: 0 };
+  if (!(temperatureK > 0) || !(areaM2 > 0) || !(shiftG > 0) || maxPlanckArgumentInBand(band, shiftG * temperatureK) > 710) {
+    return { watts: 0, meanWattsPerHz: 0 };
+  }
   return integrateBandWatts(band, nuHz => Math.PI * areaM2 * planckRadianceSiWPerM2SrHz(nuHz, temperatureK, emissivity, shiftG));
 }
 

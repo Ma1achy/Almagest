@@ -79,7 +79,7 @@ function bent({ bend, offset }: DiscStructure, r: number, x: number, y: number):
   return [x + reach * gamerNoise(u, v, 60.5), y + reach * gamerNoise(u, v, 61.5)];
 }
 
-export function structureAt(s: DiscStructure, r: number, phi: number, cell: number, shifted = true) {
+export function structureAt(s: DiscStructure, r: number, phi: number, cell: number, shifted = true, logged = true) {
   const angle = phi + s.twist * Math.log(r), [x, y] = bent(s, r, r * Math.cos(angle), r * Math.sin(angle));
   let shift = 0, log = 0, kept = 0;
   for (let k = 0; k < STRUCTURE_PERIODS.length; k++) {
@@ -88,7 +88,7 @@ export function structureAt(s: DiscStructure, r: number, phi: number, cell: numb
     const px = x / period + s.offset[0] + 17 * k, py = y / period + s.offset[1] + 29 * k;
     const within = step(.4, 1, r / period) * LOG_GAIN[k]!;
     kept += within * within;
-    log += w * within * ridge(gamerNoise(px, py, k + .5));
+    if (logged) log += w * within * ridge(gamerNoise(px, py, k + .5));
     if (shifted) shift += w * SHIFT_GAIN[k]! * gamerNoise(px, py, k + 16.5);
   }
   log *= LOG_TOTAL / Math.sqrt(kept || 1);

@@ -4,7 +4,7 @@ export default {
   id: 'star-systems',
   name: 'Star systems',
   ticket: 'system-births',
-  reads: ['ages', 'births', 'magnetism', 'small-bodies', 'star-tree'],
+  reads: ['ages', 'births', 'world-land', 'magnetism', 'small-bodies', 'star-tree'],
   world: { open: async host => (await import('./births/formation-view')).formationView(host) },
   views: [
     { id: 'formation', label: 'System formation', sentence: 'Draw the cloud and disc records at their date.', bare: true, flat: true },

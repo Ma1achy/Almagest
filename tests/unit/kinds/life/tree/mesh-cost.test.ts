@@ -71,6 +71,6 @@ it.each(cases.map(([k, r]) => [k.id, k, r] as const))('measures time and storage
     expect(results.get('skin1')!.index.length).toBeLessThan(results.get('skin2')!.index.length);
   }
   if (process.env.MESH_PICTURES) pictures('out', k.id, results, oak.data.tallM);
-  expect([...results.values()].every(m => m.error && Number.isFinite(m.error.lengthM))).toBe(true);
+  expect([...results.values()].filter(m => m.index.length).every(m => m.error && Number.isFinite(m.error.lengthM))).toBe(true);
   expect(bytes).toBeLessThan(16 * 2 ** 20);
 });

@@ -1,6 +1,9 @@
+import type { Tree } from '../../../../../src/engine/simulate/life/tree/record';
+import { limbSurface, spraySurface } from '../../../../../src/engine/simulate/life/tree/drawn';
+import { leavesLie, SPRAY_STEPS, spraySizes } from '../../../../../src/engine/simulate/life/tree/sprays';
 import { expect } from 'vitest';
 import type { Entry } from '../../../../../src/engine/run/things/items';
-import { spray } from '../../../../../src/engine/simulate/life/tree/form';
+import { spray, STANDS } from '../../../../../src/engine/simulate/life/tree/form';
 import type { Made } from '../../../../../src/makers/shared/records/things';
 import { CORNER, HEAD_WORDS } from '../../../../../src/makers/life/flora/pack';
 import { cross, dot, unit, type Vector3 } from '../../../../../src/ui/flight/travel';
@@ -173,7 +176,13 @@ export function checkMesh(name: string, made: Made, entries: Entry[], pixelM: (e
     for (const e of entries) expect(faces.radiusM * e.item.size!, e.key).toBeLessThanOrEqual(e.reachM);
     return faces.ratio;
   }
-  const mesh = name.startsWith('leaves') ? 1 : name.startsWith('crown') ? 2 : 0;
+  if (name === 'boughs') {
+    const { form, crown } = first.item.data as Tree, sizes = spraySizes(form.species, form.as?.age ?? STANDS[form.stand]!.age), far = ({ p }: { p: Float32Array }) => { let most = 0; for (let i = 0; i < p.length; i += 3) most = Math.max(most, Math.hypot(p[i]!, p[i + 1]!, p[i + 2]!)); return most; };
+    const reachM = Math.max(far(limbSurface(made)), ...SPRAY_STEPS.map((n, i) => form.log ? 0 : far(spraySurface(made, crown, n, leavesLie(form.species)).held(sizes[i]!))));
+    for (const e of entries) expect(reachM * e.item.size!, e.key + ' its sprays').toBeLessThanOrEqual(e.reachM);
+    return 1;
+  }
+  const mesh = name.startsWith('leaves') ? 1 : 0;
   const { ratio, radiiM } = bunchBounds(made, first, mesh);
   if (!mesh) for (const e of entries) {
     let reachM = 0, piece = 0;

@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import { EARTH_YEAR_S, QUARTER_PI, TAU, cos, exp, sin, smooth, tan } from './math';
+import { EARTH_YEAR_S, QUARTER_PI, TAU, cos, exp, sin, smooth, tan } from '../../../universe/systems/air/climate/math';
 import { chartDir, gridOf, placeDir } from './grid';
 import { MONTHS, type ClimateSolution } from './solve/state';
 

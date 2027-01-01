@@ -2,11 +2,18 @@ import { expect, it } from 'vitest';
 import { able, runNative } from '../../../helpers/native';
 import { cross, dot, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { WindWaveField } from '../../../../../src/engine/simulate/motion/plant';
+import { resolveWgslModule } from '../../../../../src/engine/render/gpu/wgsl-modules';
+import { reachableShader } from '../../../../../src/engine/render/matter/surface/reachable';
+import motion from '../../../../../src/makers/shared/motion/law.wgsl?raw';
 import bend from '../../../../../src/engine/render/things/wind/bend.wgsl?raw';
 import { breeze, WIND_FLOATS, windWords } from '../../../../../src/engine/render/things/wind/rows';
 
 const eyeM: Vector3 = [3.1e6, -4.2e6, 3.7e6], up = unit(eyeM), east = unit(cross([0, 0, 1], up)), north = cross(up, east);
-const code = bend.replace('var<uniform> windNow: WindNow', 'var<storage, read> winds: array<WindNow>').replace('@binding(7)', '@binding(0)').replace(/\bwindNow\./g, 'winds[0].') + `
+const windCode = resolveWgslModule('engine/render/things/wind/bend.wgsl', {
+  'engine/render/things/wind/bend.wgsl': bend,
+  'makers/shared/motion/law.wgsl': motion,
+});
+const code = reachableShader(windCode.replace('var<uniform> windNow: WindNow', 'var<storage, read> winds: array<WindNow>').replace('@binding(7)', '@binding(0)').replace(/\bwindNow\./g, 'winds[0].') + `
 @group(0) @binding(1) var<storage, read> places: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> outPoints: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -15,7 +22,7 @@ const code = bend.replace('var<uniform> windNow: WindNow', 'var<storage, read> w
   outPoints[3u * id.x] = vec4f(wind_push(p.xyz, p.w, 0.08), 0.0);
   outPoints[3u * id.x + 1u] = vec4f(tree_swayed(vec3f(3.0, 1.0, 14.0 * f32(id.x) / 3.0), 18.0, 0.4), 0.0);
   outPoints[3u * id.x + 2u] = vec4f(herb_swayed(vec3f(0.0, 0.0, 0.3 * f32(id.x)), vec3f(1.0, 2.0, 0.0), 0.9), 0.0);
-}`;
+}`);
 const at = (timeS: number, blows = true) => runNative(code, [windWords(blows ? breeze(3) : undefined, eyeM, timeS), Float32Array.from([[0, 0, 0, 0.4], [12, -7, 0, 0.4], [-30, 18, 0, 1.2], [5, 5, 0, 3]].flat()), new Float32Array(48)], 4);
 
 it.runIf(able)('pushes plants on the ground of a world as the law of motion does', () => {

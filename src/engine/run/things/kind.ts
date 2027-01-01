@@ -51,6 +51,8 @@ export interface LevelMesh {
   measuresWhole?: true;
   corners?: number;
   needs?: { job?: string; build?: string };
+  // source: OURS, what a mesh is reckoned for before it is made, or a kind whose meshes are dear would seem to cost nothing and what stands beside it would be given their room
+  triangles?(r: object): number | undefined;
 }
 export interface Level<R> extends LevelMesh {
   error(r: R): { lengthM: number; light: number };

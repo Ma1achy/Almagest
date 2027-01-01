@@ -1,17 +1,17 @@
-import { eastOf as groundEast } from '../../../core/physics/frames/stand';
-import { broken } from '../../../core/result';
-import { finite3 } from '../../../core/math/geometry/finite3';
-import { unit, magnitude, cross } from '../../../core/math/vec';
-export { dot as dot3, len as len3 } from '../../../core/math/vec';
-import { smoothstep01 as smooth } from '../../../core/math/smooth';
+import { eastOf as groundEast } from '../../../../core/physics/frames/stand';
+import { broken } from '../../../../core/result';
+import { finite3 } from '../../../../core/math/geometry/finite3';
+import { unit, magnitude, cross } from '../../../../core/math/vec';
+export { dot as dot3, len as len3 } from '../../../../core/math/vec';
+import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 export { smooth };
-import { standardPressurePa as EARTH_PRESSURE_PA, stefanWm2K4 } from '../../../core/physics/constants';
-import { exp, log, positivePower as pow } from '../../../core/math/det';
-import type { Vector3 } from '../../../core/physics/light/sunlight';
+import { standardPressurePa as EARTH_PRESSURE_PA, stefanWm2K4 } from '../../../../core/physics/constants';
+import { exp, log, positivePower as pow } from '../../../../core/math/det';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
 export { exp, log, pow };
-export { atan, atan2, cos, sin, tan } from '../../../core/math/det';
-export { asin } from '../../../core/math/vec';
+export { atan, atan2, cos, sin, tan } from '../../../../core/math/det';
+export { asin } from '../../../../core/math/vec';
 
 export const PI = 3.141592653589793;
 export const TAU = 6.283185307179586;
@@ -23,7 +23,7 @@ export const STEFAN_WM2K4 = stefanWm2K4;
 export const EARTH_YEAR_S = 31557600;
 export const EARTH_DAY_S = 86400;
 // source: Earth sidereal angular velocity, rad/s
-export { earthSpinRadS as EARTH_OMEGA_RADS } from '../../../core/physics/matter/circulation';
+export { earthSpinRadS as EARTH_OMEGA_RADS } from '../../../../core/physics/matter/circulation';
 export { EARTH_PRESSURE_PA };
 // source: Earth standard gravity, m/s^2
 export const EARTH_GRAVITY_MS2 = 9.81;
@@ -60,7 +60,7 @@ export function eastOf(d: readonly number[]): Vector3 {
   return groundEast(d);
 }
 
-export { saturatedWaterKgM3 as qsatKgM3 } from '../../../core/physics/matter/vapour';
+export { saturatedWaterKgM3 as qsatKgM3 } from '../../../../core/physics/matter/vapour';
 
 // source: soft positive-degree-day integral E[max(T, 0)] for normal weather spread s (photoreal/tools/objects/planet-climate/src/climate.rs)
 export function aboveZero(deltaK: number, spreadK: number): number {
@@ -75,6 +75,14 @@ export function aboveZero(deltaK: number, spreadK: number): number {
 export function shareBelow(deltaK: number, spreadK: number): number {
   const x = clamp(deltaK / (spreadK * 0.56), -30, 30);
   return 1 / (1 + exp(x));
+}
+
+// source: the integral of 1 / (1 + e^x) is x - ln(1 + e^x)
+export function meanShareBelow(fromK: number, toK: number, spreadK: number): number {
+  const width = spreadK * 0.56;
+  if (Math.abs(toK - fromK) < 1e-3) return shareBelow(fromK, spreadK);
+  const area = (deltaK: number) => { const x = clamp(deltaK / width, -30, 30); return x - log(1 + exp(x)) + (deltaK / width < -30 ? deltaK / width + 30 : 0); };
+  return width * (area(toK) - area(fromK)) / (toK - fromK);
 }
 
 // source: Shields et al. 2013 snow/ice albedo dependence on stellar spectrum (F to M stars)

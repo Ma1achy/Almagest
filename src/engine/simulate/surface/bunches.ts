@@ -4,7 +4,7 @@ import type { Made } from '../../../makers/shared/records/things';
 import { CORNER } from '../../../makers/life/flora/pack';
 import { unfolded } from './ball';
 import { cross, type Vector3 } from '../solid/geometry/vec';
-import { appearance, compareViews, identical, measure, projection, worst, type Surface } from './measure';
+import { appearance, compareViews, identical, projection, sideFor, worst, type Surface } from './measure';
 
 function unfold(word: number): Vector3 {
   return unfolded((word << 16 >> 16) / 32767, (word >> 16) / 32767);
@@ -36,14 +36,14 @@ function shoots({ words }: Made, herb: boolean) {
   });
 }
 
-export function compareShoots(near: Made, other: Made, herb = false) {
+export function compareShoots(near: Made, other: Made, herb = false, partM = Infinity) {
   const full = shoots(near, herb), cut = shoots(other, herb);
   if (full.length !== cut.length) broken('Keep a matching set of plant forms at each level');
   return worst(full.map((a, i) => {
     const scale = a.largest;
     if (!scale) return;
     // source: MEASURED on a daisy (31 December 2026), the distance of each point to the nearest leaf took three quarters of the making and measuredM reads none of it for what stands in crowds
-    const seen = appearance(a, cut[i]!), projectedM = seen.projectedM * scale;
+    const seen = appearance(a, cut[i]!, partM / scale), projectedM = seen.projectedM * scale;
     return { ...identical, ...seen, projectedM, appearanceM: seen.appearanceM * scale, lengthM: projectedM };
   }).filter(e => e !== undefined));
 }
@@ -63,34 +63,35 @@ export function drawBunches(m: Made, draw: (s: Surface & { twig: Float32Array })
   }
 }
 
-const layers = new WeakMap<Made, ReturnType<typeof projection>[]>();
-function visible(m: Made, wood: Made, reachM: number, reuse = false): { surface: Surface; views: ReturnType<ReturnType<typeof projection>['sum']>[] } {
-  const views = [0, 1, 2].map(axis => projection(96, [0, 0, reachM / 2], 2 * reachM, axis, true));
-  const saved = layers.get(m);
-  if (saved) views.forEach((v, i) => {
-    v.depth.set(saved[i]!.depth);
-    v.light.set(saved[i]!.light);
-    v.visible!.set(saved[i]!.visible!);
-  });
+type Layers = ReturnType<typeof projection>[];
+const layers = new WeakMap<Made, Layers>();
+function visible(m: Made, wood: Made, reachM: number, side: number, reuse = false): ReturnType<Layers[number]['sum']>[] {
+  const views = [0, 1, 2].map(axis => projection(side, [0, 0, reachM / 2], 2 * reachM, axis)), saved = layers.get(m);
+  if (saved) views.forEach((v, i) => { v.depth.set(saved[i]!.depth); v.light.set(saved[i]!.light); });
   else {
     drawBunches(m, s => { for (const v of views) v.draw(s); });
-    if (reuse) {
-      layers.set(m, views);
-      return visible(m, wood, reachM);
-    }
+    if (reuse) { layers.set(m, views); return visible(m, wood, reachM, side); }
   }
   const trunk = facesOf(wood, CORNER);
-  for (const view of views) view.draw(trunk);
-  const p: number[] = [];
-  for (const { visible, depth } of views) for (let i = 0; i < depth.length; i++) if (depth[i]! > -Infinity)
-    for (let k = 0; k < 9; k++) p.push(visible![9 * i + k]!);
-  return { surface: { p: Float32Array.from(p), f: Uint32Array.from({ length: p.length / 3 }, (_, i) => i) }, views: views.map(v => v.sum()) };
+  return views.map(view => { view.draw(trunk); return view.sum(); });
 }
-const crowns = new WeakMap<Made, ReturnType<typeof visible>>();
-export function compareCrowns(near: Made, other: Made, nearWood: Made, otherWood: Made, reachM: number) {
-  const full = crowns.get(near) ?? visible(near, nearWood, reachM, true);
-  crowns.set(near, full);
-  const far = visible(other, otherWood, reachM);
-  const views = compareViews(full.views.map((v, i) => [v, far.views[i]!]), 2 * reachM / 96);
-  return measure(full.surface, far.surface, 2048, views);
+export function beside(near: Made, nearWood: Made, reachM: number, partM: number) {
+  const side = sideFor(2 * reachM, partM), three = () => [0, 1, 2].map(axis => projection(side, [0, 0, reachM / 2], 2 * reachM, axis)), plain = (view: Layers[number]) => { const { area, depth } = view.sum(); return { area, flux: area, depth }; }, seen = three(), drawn = three();
+  drawBunches(near, s => { for (const view of seen) view.draw(s); });
+  for (const view of seen) view.draw(facesOf(nearWood, CORNER));
+  const full = seen.map(plain);
+  return (others: readonly Surface[]) => {
+    for (const view of drawn) { view.clear(); for (const s of others) view.draw(s); }
+    const got = drawn.map(plain), { projectedM, appearanceM } = compareViews(full.map((v, i) => [v, got[i]!]), 2 * reachM / side), ratio = (k: readonly number[]) => k.reduce((a, i) => a + got[i]!.area, 0) / Math.max(1, k.reduce((a, i) => a + full[i]!.area, 0));
+    return { projectedM, appearanceM, sides: ratio([0, 1]), top: ratio([2]) };
+  };
+}
+const crowns = new WeakMap<Made, WeakMap<Made, ReturnType<typeof visible>>>();
+export function compareCrowns(near: Made, other: Made, nearWood: Made, otherWood: Made, reachM: number, partM: number) {
+  const side = sideFor(2 * reachM, partM);
+  const known = crowns.get(near) ?? new WeakMap<Made, ReturnType<typeof visible>>(), full = known.get(nearWood) ?? visible(near, nearWood, reachM, side, true);
+  crowns.set(near, known.set(nearWood, full));
+  const far = visible(other, otherWood, reachM, side), views = compareViews(full.map((v, i) => [v, far[i]!]), 2 * reachM / side);
+  // source: MEASURED on six trees (1 January 2027), the distance of each point to the nearest leaf took half the making and measuredM reads none of it for what stands in crowds
+  return { ...identical, ...views, lengthM: views.projectedM };
 }

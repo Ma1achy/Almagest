@@ -100,16 +100,20 @@ export function shoot(S: ShootSpec, l: LeafSpec, seed: number): Shoot {
 }
 // source: measure.py (level 3 area reduced 20%)
 interface ShootPaints { leaf: number; wood: number; extra?: number }
-export function drawShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), sent: Sent = () => [1, 1, 1]): Mesh {
+export function drawShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), sent: Sent = () => [1, 1, 1], alike = false): Mesh {
   if (!level) return thinnedShoot(s, mat, 0, bare, M);
-  M.add(holdingCover(thinnedShoot(s, mat, level, bare), thinnedShoot(s, mat, 0, bare), { sharedOutBy: sent }), UNIT);
+  M.add(holdingCover(thinnedShoot(s, mat, level, bare, new Mesh(), alike), thinnedShoot(s, mat, 0, bare), { sharedOutBy: sent }), UNIT);
   return M;
 }
-export function thinnedShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh()): Mesh {
-  const keep = (s.leaf.shape === 'needle' ? [1, 1, 0.07, 0.014] : [1, 1, 0.25, 0.07])[level]!, L = s.spec.len, full = s.leaves.filter(l => l.rank * 0.999 >= bare), want = Math.max(Math.min(3, full.length), Math.round(full.length * keep)), left = keep === 1 ? full : Array.from({ length: want }, (_, i) => full[Math.floor((i + 0.5) / want * full.length)]!), sq = (a: LeafAt[]) => a.reduce((q, l) => q + l.k * l.k, 0), few = level === 3 && s.leaf.shape !== 'needle' ? 0.89 : 1, grow = few * Math.sqrt(sq(s.leaves) * (1 - bare) / Math.max(1e-6, sq(left)));
+// source: OURS, with `alike` a shoot costs about the same whatever its leaf: no more leaves than these at its two coarsest steps, each wider for those left out
+const MOST_LEAVES = [Infinity, Infinity, 48, 10] as const;
+export function thinnedShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), alike = false): Mesh {
+  const keep = (s.leaf.shape === 'needle' ? [1, 1, 0.07, 0.014] : [1, 1, 0.25, 0.07])[level]!, L = s.spec.len, full = s.leaves.filter(l => l.rank * 0.999 >= bare), want = Math.max(Math.min(3, full.length), Math.min(alike ? MOST_LEAVES[level]! / (s.leaf.shape === 'feather' && level === 2 ? 4 : 1) : Infinity, Math.round(full.length * keep))), left = keep === 1 ? full : Array.from({ length: want }, (_, i) => full[Math.floor((i + 0.5) / want * full.length)]!), sq = (a: LeafAt[]) => a.reduce((q, l) => q + l.k * l.k, 0), few = level === 3 && s.leaf.shape !== 'needle' ? 0.89 : 1, grow = few * Math.sqrt(sq(s.leaves) * (1 - bare) / Math.max(1e-6, sq(left)));
   s.stems.forEach((t, i) => { if (level === 3 || (level === 2 && i > 1)) return; tube(M, level ? [t.p[0]!, t.p[t.p.length >> 1]!, t.p[t.p.length - 1]!] : t.p, level ? [t.r[0]!, t.r[t.r.length >> 1]!, t.r[t.r.length - 1]!] : t.r, level ? 3 : 5, mat.wood, { per: 0.3, open: 0.8 }); });
-  for (const l of left) { const z = sat(l.m[11]! / L); leaf(M, s.leaf, l.m, mat.leaf, l.k * grow, level === 3 ? scale(l.col, 0.9) : l.col, level === 0 ? 0 : level === 1 ? 1 : 2, mat.wood, 0.6 + 0.4 * z); }
-  const e = s.spec.extra; if (e && level < 3) { const R = new Rand(99); for (const t of s.ends) { if (R.u() > e.share) continue; tip(M, e.kind, t.p, t.d, e.size, mat.extra ?? mat.wood, mat.leaf, level, R); } } return M;
+  // source: OURS, a leaf of many leaflets or of lobes round one point first stands as one blade of its outline, and its leaflets come when they can be told apart
+  const as: LeafSpec = alike && level === 3 && (s.leaf.shape === 'feather' || s.leaf.shape === 'fan') ? { shape: 'ovate', L: s.leaf.L, W: s.leaf.W, stalk: s.leaf.stalk, curl: s.leaf.curl } : s.leaf;
+  for (const l of left) { const z = sat(l.m[11]! / L); leaf(M, as, l.m, mat.leaf, l.k * grow, level === 3 ? scale(l.col, 0.9) : l.col, level === 0 ? 0 : level === 1 ? 1 : 2, mat.wood, 0.6 + 0.4 * z); }
+  const e = s.spec.extra; if (e && level < (alike ? 2 : 3)) { const R = new Rand(99); for (const t of s.ends) { if (R.u() > e.share) continue; tip(M, e.kind, t.p, t.d, e.size, mat.extra ?? mat.wood, mat.leaf, level, R); } } return M;
 }
 function petal5(M: Mesh, o: Vector3, d: Vector3, r: number, mat: number, q: number): void { const [a, b] = basis(d), c = M.vert(o, d, 0, 0); let f = -1, l = -1; for (let i = 0; i <= 10; i++) { const t = q + TAU * i / 10, k = i % 2 ? r * 0.55 : r, v = M.vert(mad(mad(mad(o, a, k * Math.cos(t)), b, k * Math.sin(t)), d, r * 0.15), d, 0, 0.8); if (l >= 0) M.tri(c, l, v, mat); if (f < 0) f = v; l = v; } }
 function tip(M: Mesh, kind: string, p: Vector3, d: Vector3, size: number, mat: number, green: number, level: number, R: Rand): void {

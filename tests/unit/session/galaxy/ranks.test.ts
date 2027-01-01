@@ -7,6 +7,7 @@ import * as leaves from '../../../../src/makers/cosmos/galaxy/subsystems/stars/s
 import { NONE } from '../../../../src/universe/common';
 
 // source: starAtAddress at tick zero with the young stars of 1cae19c1d, SHA-256 of JSON address and answer pairs.
+// source: 1cae19c1d drew the young stars again, each group with fewer or other members, so 23 of the 210 stars named here before were gone; stars that are there took their places, and the digests are of that day's code.
 const samples = [
   {
     seed: 1, galaxy: '10/273/448/247/0', digest: 'e78070c89a92620b4f247e5c7b5f4ce10905c18e36d422328495a670c202d4f6',
