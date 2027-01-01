@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../engine/render/gpu/processor';
 import { attemptAsync, succeeded } from '../../core/result';
 import { KindsReader } from '../../engine/render/views/light/kinds/kinds.gpu';
 import { KINDS, runsOf } from '../../engine/render/views/light/kinds/runs.dev.mjs';
@@ -12,7 +13,7 @@ const MOST_FRAMES = 4;
 export async function inspectKinds(session: BareSession, waits: Waits): Answer {
   const host = session.flat?.host, device = session.gpu.lease?.device, wasHeld = session.held;
   if (!host || !device) return unusable('Wait for the first picture');
-  if (session.gpu.adapter?.info.vendor === 'twin') return unusable('The twin draws nothing. Open with on soft or chip');
+  if (drawsNothing(session.gpu.adapter?.info)) return unusable('The twin draws nothing. Open with on soft or chip');
   const opened = await KindsReader.open(device, () => host.picture.groundSeen);
   if (!opened.ok) return unusable(sayFault(opened.error));
   const reader = opened.value, before = host.lightWatch;

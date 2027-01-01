@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../engine/render/gpu/processor';
 import { failed, succeeded, type Result } from '../../core/result';
 import { seedOf } from '../../core/random/universe';
 import { doorLink } from '../../names/picture/doors/codec';
@@ -34,7 +35,7 @@ export function pictureDestination(save: UniverseSave) {
 }
 
 async function capturePicture(session: BareSession): Promise<Result<CapturedPicture, CaptureFault>> {
-  if (session.gpu.adapter?.info.vendor === 'twin') return failed({ kind: 'no picture', message: 'The processor twin draws no pixels' });
+  if (drawsNothing(session.gpu.adapter?.info)) return failed({ kind: 'no picture', message: 'The processor twin draws no pixels' });
   if (session.held) return failed({ kind: 'held picture', message: 'Run the universe before taking a picture' });
   const [kept, { replayFrame, colourOf }] = await Promise.all([session.keeping(), import('../../ui/picture/replay.gpu')]);
   await kept.shelf.read(kept.store);

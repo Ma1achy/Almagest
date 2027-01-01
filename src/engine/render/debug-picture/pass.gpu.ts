@@ -16,6 +16,7 @@ import { cameraRotationMatrix, cameraViewKey, type CameraState } from '../camera
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { Hosts, type FlatFrame, type HitsLack, type Host } from '../frame/hosts';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
+import { drawsNothing } from '../gpu/processor';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
 import { rayReading, type LightMode } from '../picture/mode';
@@ -161,7 +162,7 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
-  get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
+  get adapting() { return !!this.screenMode && !this.silent && !!this.instrument?.reading.look?.following; }
   get undrawn() { return this.screenMode && this.screen?.undrawn || []; }
   private get laysAgain(): boolean { return this.hitsLack.length > 0 && (this.laid!.misses < MOST_MISSES || profileMs() - this.laid!.atMs >= RETRY_MS); }
   holds(): readonly string[] {
@@ -174,7 +175,7 @@ export class FlatHost implements Host<FlatFrame> {
   }
   get hitsLack() { return this.screenMode ? this.laid?.lack ?? [] : []; }
   get lightOlder() { return !!this.screenMode && !!this.screen?.showsOlder; }
-  get lightWaiting() { return isUnderWay(this.passing) || this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
+  get lightWaiting() { return isUnderWay(this.passing) || this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && !this.silent && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightGathers() { return !!this.screenMode && !!this.screen?.gathers; }
   get lightTableComes() { return !!this.screenMode && !!this.screen?.tableComes; }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
@@ -237,8 +238,10 @@ export class FlatHost implements Host<FlatFrame> {
   private depth?: GPUTexture;
   private readonly passes: FlatPasses;
   private readonly commands = new Array<GPUCommandBuffer>(1);
+  private readonly silent: boolean;
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
     context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
+    this.silent = drawsNothing(device.adapterInfo);
     this.webMarks = new WebMarks(device);
     this.aside = new AsideViews(device);
     this.context = context;

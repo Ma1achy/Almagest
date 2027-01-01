@@ -1,3 +1,4 @@
+import { drawsNothing as nothingDrawn } from '../../../engine/render/gpu/processor';
 import { kinds, type Draw } from '../../../engine/render/debug-picture/draws';
 import { flat as code } from '../../../engine/render/debug-picture/code';
 import type { BareSession } from '../../../session/index';
@@ -181,7 +182,7 @@ export function buffer(s: BareSession, action: string, name: string, flags: Reco
 }
 
 const TWIN = 'The twin draws nothing, so there is no picture. Open with on soft or chip';
-const drawsNothing = (s: BareSession) => s.gpu.adapter?.info.vendor === 'twin';
+const drawsNothing = (s: BareSession) => nothingDrawn(s.gpu.adapter?.info);
 
 async function colourPng(look: ReturnType<typeof replayed>) {
   const read = await colourOf(look);

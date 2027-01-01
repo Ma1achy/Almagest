@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../engine/render/gpu/processor';
 import { heard, noteFault } from '../../core/workers/spawn';
 import type { BareRenderer } from '../../engine/render/frame/render.gpu';
 import { plugView, viewByName, type View } from '../../engine/render/views/debug/views.dev';
@@ -230,7 +231,7 @@ export class BareLook {
     const reading: LookReading = { id, label: onBare?.label ?? view.label, ...onBare?.panel && this.told && { panel: this.told } };
     if (!form) return reading;
     const { unit, colours, stepped } = form;
-    if (this.session.gpu.adapter?.info.vendor === 'twin') return { ...reading, unit, note: 'The twin draws nothing, so there is nothing to measure. Open with on soft or chip' };
+    if (drawsNothing(this.session.gpu.adapter?.info)) return { ...reading, unit, note: 'The twin draws nothing, so there is nothing to measure. Open with on soft or chip' };
     const { least, most, median, share } = values ?? {};
     if (OF_SURFACES.has(form.what) && !share) reading.note = this.session.flat?.waiting ? 'The ground is not here yet' : 'No surface in the picture has this reading';
     return { ...reading, unit, colours, logarithmic: shown.plan!.logarithmic, stepped, range, shown: this.census?.shown, inside: this.census?.inside, least, most, median, share, ...form.item === 'world' && { names: this.names }, under: this.under(shown) };

@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../engine/render/gpu/processor';
 import { cameraFocalPx } from '../../engine/render/camera/flight/state';
 import { attemptAsync, succeeded } from '../../core/result';
 import { SCREEN } from '../../engine/render/debug-picture/scene';
@@ -23,7 +24,7 @@ export async function inspectPixel(session: BareSession, waits: Waits, args: rea
   if (args.length !== 2 || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0 || x >= width || y >= height)
     return unusable('Give a pixel from 0 0 to ' + (width - 1) + ' ' + (height - 1));
   if (!flat?.answer) return unusable('Wait for the first picture');
-  const wasHeld = session.held, twin = session.gpu.adapter?.info.vendor === 'twin';
+  const wasHeld = session.held, twin = drawsNothing(session.gpu.adapter?.info);
   const at = [x + .5, y + .5] as const;
   const question = { of: 'pixel', at } as const;
   const why = !!flags?.why;
