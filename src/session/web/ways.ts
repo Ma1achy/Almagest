@@ -121,7 +121,7 @@ function extractWebMarks(tree: WebTree, origin: Vec3, chosen: ReturnType<typeof 
         ? tree.lightSun[gals![i]!]!
         : i < cell.node.top.length
           ? tree.lightSun[cell.node.top[i]!]!
-          : built.summaries[i - cell.node.top.length]!.summedLightSun;
+          : built.summaries.at(i - cell.node.top.length).summedLightSun;
       marks.push({
         id,
         place: cell.address,

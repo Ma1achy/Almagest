@@ -5,6 +5,7 @@ import { convert, universeFrame, type FramePosition } from '../../core/physics/f
 import { defaultCosmology } from '../../core/physics/cosmology';
 import type { FlatSpace } from '../../engine/render/debug-picture/scene';
 import { ERROR_PX as QUEUE_ERROR_PX } from '../../engine/run/level/choose';
+import { PERHAPS_PX } from '../../engine/run/jobs/priority';
 import { workCancelled, type Jobs } from '../../engine/run/jobs/queue';
 import { solarLuminosityW } from '../../core/physics/constants';
 import { irradianceWm2 } from '../../core/physics/light/stellar';
@@ -66,11 +67,11 @@ export interface Look {
   now?: PictureNow;
 }
 interface HeldTile extends LatticeCell { galaxies: number; eta: number; bounds?: TileBounds }
-interface Rated { readonly tile: Wanted; readonly wide: number; readonly errorMpc: number; readonly box: Box; errorPx: number; seen: boolean; here: boolean; late: boolean }
+interface Rated { readonly tile: Wanted; readonly wide: number; readonly errorMpc: number; readonly box: Box; errorPx: number; share: number; seen: boolean; here: boolean; late: boolean }
 
 const ratedOf = (tile: Wanted, origin: Vec3): Rated => {
   const wide = widthMpc(tile.level), half = wide / 2, [midX, midY, midZ] = tile.cell.map((c, a) => (c + .5) * wide - origin[a]!) as Vec3;
-  return { tile, wide, errorMpc: standsErrorMpc(tile.level - 1), box: { midX, midY, midZ, halfX: half, halfY: half, halfZ: half }, errorPx: 0, seen: false, here: false, late: false };
+  return { tile, wide, errorMpc: standsErrorMpc(tile.level - 1), box: { midX, midY, midZ, halfX: half, halfY: half, halfZ: half }, errorPx: 0, share: 1, seen: false, here: false, late: false };
 };
 const sizeOf = ({ errorPx, seen }: Rated) => errorPx * (seen ? 1 : UNSEEN);
 const before = (a: Rated, b: Rated) => sizeOf(b) - sizeOf(a) || a.tile.level - b.tile.level || (a.tile.name < b.tile.name ? -1 : 1);
@@ -208,6 +209,7 @@ export class EndlessWeb {
       one.seen = !tooFineForSpeed && (one.here || expected > LEAST_EXPECTED && (!frustum || classifyFrustum(box, frustum) > 0));
       const nearestMpc = Math.max(NEAREST_MPC, away), share = this.share(one, looked[0]!, nearestMpc, focalPx, now);
       one.errorPx = tooFineForSpeed ? 0 : pictureErrorPx(one.errorMpc * focalPx / nearestMpc, share);
+      one.share = share;
       one.late = !tooFineForSpeed && (one.here && share === 1 || one.seen && one.errorPx > ERROR_PX);
       turned ||= one.late !== late && this.asked.has(tile.name);
     }
@@ -229,6 +231,8 @@ export class EndlessWeb {
     const px = one.late ? one.errorPx : one.errorPx * QUEUE_ERROR_PX / ERROR_PX;
     return MOST_URGENT * px / (MOST_URGENT + px);
   }
+  // source: a cold jump to Mars by day (1 January 2027), 5,318 tiles lie in reach and 832 of them need a field of .3 s each; what daylight or the ground hides is asked for when it would show, whichever way the eye turns
+  private hides({ here, share }: Rated) { return !here && share * MOST_URGENT < PERHAPS_PX; }
 
   private mpc(place: FramePosition): Vec3 {
     const root = universeFrame(), at = convert(place, root);
@@ -341,7 +345,7 @@ export class EndlessWeb {
     const finest = this.finestForSpeed();
     for (const one of this.rated.values()) {
       const { name, level } = one.tile;
-      if (level > finest) continue;
+      if (level > finest || this.hides(one)) continue;
       if (this.tree.count >= this.most && !this.had.has(name)) continue;
       if ((!best || before(one, best) < 0) && !this.asked.has(name) && !waiting.has(name) && !this.setbacks.waits(name)) best = one;
     }

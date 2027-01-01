@@ -21,7 +21,7 @@ it('reuses the mixture, and makes the same rows whether matter or the census com
   const field = async (side: number, from = ask) => valueOf((await matter.run({ ...from, side })).result)[0]!;
   const digest = (part: Awaited<ReturnType<typeof field>>) => createHash('sha256').update(part.rows).digest('hex');
   const coarse = await field(64), other = { ...ask, revision: 1 };
-  for (const from of [ask, other]) expect(valueOf((await regions.run(from)).result).length).toBeGreaterThan(0);
+  for (const from of [ask, other]) expect(valueOf((await regions.run({ ...from, leastShare: 0 })).result).length).toBeGreaterThan(0);
   const fields = [coarse, await field(128), await field(256)];
   for (const part of fields) expect(part.mixture).toBe(coarse.mixture);
   expect(fields.map(digest)).toEqual([await field(64, other), await field(128, other), await field(256, other)].map(digest));

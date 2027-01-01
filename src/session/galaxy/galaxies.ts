@@ -54,6 +54,7 @@ export class OpenGalaxies implements Galaxies {
   private readonly wanted = new Map<string, { address: Address; radiusPx: number }>();
   private picture = 0;
   shows: PictureNow = DARK;
+  outshone?: (pxPerM: number) => boolean;
   private own?: string;
   private readonly missing = new Map<string, RecordFault>();
   private readonly found = new Map<string, Result<Address, StartFault>>();
@@ -260,11 +261,13 @@ export class OpenGalaxies implements Galaxies {
     return all;
   }
   get waiting() { return this.reading.size + this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
-  private lacks(g: Held) { return g.seen === this.picture && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
+  private hidden(g: Held) { return g.address !== this.own && !!this.outshone?.(g.radiusPx / g.radiusM); }
+  private lacks(g: Held) { return !this.hidden(g) && g.seen === this.picture && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
   private soon(g: Held) {
     return g.seen === this.picture && !!g.growth && Math.log(WHOLE_PX / g.radiusPx) < g.growth * LEAD * galaxyJobs.jobs.made.estimateMs;
   }
   private wants(g: Held, job: GalaxyJob) {
+    if (this.hidden(g)) return false;
     return job === 'first' ? !g.first && !g.came : !g.stars && !g.made && (g.radiusPx > WHOLE_PX || g.address === this.own);
   }
   get faults() { return [...this.setbacks.told, ...[...this.missing].filter(([key, fault]) => key !== this.own && fault.kind !== 'merged').map(([, fault]) => fault.message)]; }
@@ -321,7 +324,7 @@ export class OpenGalaxies implements Galaxies {
   private askAhead() {
     const { jobs } = this;
     if (!jobs) return;
-    const near = [...this.held.values()].filter(g => !g.stars && !g.made && !this.setbacks.waits(g.address) && (g.address === this.own || g.seen === this.picture && g.first));
+    const near = [...this.held.values()].filter(g => !this.hidden(g) && !g.stars && !g.made && !this.setbacks.waits(g.address) && (g.address === this.own || g.seen === this.picture && g.first));
     for (const g of near.sort((a, b) => Number(b.address === this.own) - Number(a.address === this.own) || b.radiusPx - a.radiusPx).slice(0, MOST_AHEAD)) {
       const reason = this.soon(g) ? 'going' : 'nearby';
       if (!g.first && !g.came) this.ask(g, 'first', jobs, reason);

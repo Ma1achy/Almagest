@@ -37,6 +37,8 @@ export interface JobPlan<R = unknown> {
   sector?(r: R): number;
   shared?: string;
   move?(r: R): ArrayBuffer[];
+  // source: OURS, a plan that comes with its maker tells here that the work is made in steps
+  steps?(r: R): unknown;
 }
 export class Until { constructor(readonly end: Promise<unknown>) {} }
 export type Steps<M> = Generator<void | object, M> | AsyncGenerator<void | object, M>;

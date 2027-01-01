@@ -9,9 +9,8 @@ import { cloudClock, packPuffVolume, puffAt, puffGone, type Born } from '../../.
 import { packDenseVolume } from '../../../engine/render/volume/clouds/dense';
 import type { VolumeBoundRecord } from '../../../engine/render/volume/march/layout';
 import type { AtmosphericBox, CloudBrick, CloudColumn, Clouds, Medium } from '../../../engine/render/volume/clouds/gives';
-import { PAINT_UM } from '../../../makers/land/planet-sites/land/paint';
 import { siteOf, there } from '../../../makers/land/planet-sites/site-place';
-import { recordedSite, type RisingSteam } from '../../../makers/land/terrain/site';
+import { wateredPlace, type RisingSteam } from '../../../makers/land/terrain/site';
 import type { Answer, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../universe/web/lattice';
 import { lightHere, starsOver } from '../../surface/sphere';
@@ -59,7 +58,7 @@ function flatOver({ middle: [midX, midY] }: RisingSteam, { x, y, up }: { readonl
   return { middle: unit(add(add(up, x, midX / radiusM), y, midY / radiusM)), at: direction => [radiusM * dot(direction, x), radiusM * dot(direction, y), dot(direction, up) > 0] };
 }
 async function risingOver(design: Design, sphere: Sphere, moment: Moment): Promise<Answer<Rising | undefined>> {
-  const { land, smoke, radiusM } = sphere, site = land && siteOf(land.made), place = site && recordedSite(site.site, PAINT_UM);
+  const { land, smoke, radiusM } = sphere, site = land && siteOf(land.made), place = site && wateredPlace(site.site);
   if (place?.steam) return succeeded({ steam: place.steam, at: direction => place.flat(direction), middle: unit(there({ R: radiusM, from: [0, 0] }, ...place.steam.middle, 0)) });
   if (smoke && 'flight' in smoke) return trailBehind(smoke.flight, design, sphere, moment);
   const steam = smoke && (await import('../../../makers/built/made/plumes/smoke')).smokeOf(smoke.line);

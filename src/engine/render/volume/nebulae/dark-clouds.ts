@@ -30,7 +30,7 @@ export interface DarkClouds {
 
 export interface CloudsSeen { readonly eyePc: Vec3; readonly focalPx: number; readonly clumpedMsun: number; readonly galaxyFrame: Frame; readonly frame: Frame }
 
-const isCloud = ({ form, massMsun = 0, radiusPc }: NebulaNear) => form === 'dark-cloud' && massMsun > 0 && radiusPc > 0;
+export const isCloud = ({ form, massMsun = 0, radiusPc }: NebulaNear) => form === 'dark-cloud' && massMsun > 0 && radiusPc > 0;
 
 function turned(seed: number): readonly Vector3[] {
   const u = (i: number) => randF32(seed >>> 0, STREAM_PHOTO_KNOTS, 77, i), z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), r = Math.sqrt(1 - z * z), long: Vector3 = [r * Math.cos(a), r * Math.sin(a), z];

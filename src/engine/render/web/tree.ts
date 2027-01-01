@@ -33,7 +33,6 @@ export interface WebNode extends MomentCell {
   closedCell?: WebCell;
   openCell?: WebCell;
   closedChildren?: WebCell[];
-  topSet?: Set<number>;
   members?: Int32Array;
 }
 
@@ -216,15 +215,13 @@ export class WebTree extends WebEntries<WebNode> {
   private buildLeaf(k: number): WebNode | undefined {
     const leaf = this.leaves.get(k);
     if (!leaf) return;
-    const { xMpc, yMpc, zMpc, lightSun, form, sub12, delivery, haloMassSun } = this;
+    const { xMpc, yMpc, zMpc, lightSun, form, delivery, haloMassSun } = this;
     let loX = Infinity, loY = Infinity, loZ = Infinity;
     let hiX = -Infinity, hiY = -Infinity, hiZ = -Infinity;
     let firstDel = Infinity, lastDel = -1;
     const topBuf = new Int32Array(TOP_SHOWN);
     let topLen = 0, heaviestHalo = -1, maxHalo = -1;
     const moments = emptyMoments();
-    const sub64 = leaf.members.length > DIRECT_LEAF_MAX ? new Array<Moments | undefined>(64) : undefined;
-    const octants = new Array<Moments | undefined>(8);
     for (const g of leaf.members) {
       const x = xMpc[g]!, y = yMpc[g]!, z = zMpc[g]!;
       if (x < loX) loX = x; if (x > hiX) hiX = x;
@@ -233,12 +230,7 @@ export class WebTree extends WebEntries<WebNode> {
       const del = delivery[g]!;
       if (del < firstDel) firstDel = del;
       if (del > lastDel) lastDel = del;
-      const light = lightSun[g]!, f = form[g]!;
-      addGalaxyMoment(moments, x, y, z, light, f);
-      const s64 = sub12[g]!;
-      if (sub64) addGalaxyMoment(sub64[s64] ??= emptyMoments(), x, y, z, light, f);
-      const oct = (((s64 >> 5) & 1) << 2) | (((s64 >> 3) & 1) << 1) | ((s64 >> 1) & 1);
-      addGalaxyMoment(octants[oct] ??= emptyMoments(), x, y, z, light, f);
+      addGalaxyMoment(moments, x, y, z, lightSun[g]!, form[g]!);
       if (haloMassSun[g]! > maxHalo) { maxHalo = haloMassSun[g]!; heaviestHalo = g; }
       topLen = this.keepBrightest(topBuf, topLen, g);
     }
@@ -246,8 +238,6 @@ export class WebTree extends WebEntries<WebNode> {
     const node = this.node(DEEPEST, k, leaf.cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, [], top);
     node.reachMpc = leaf.members.reduce((most, g) => Math.max(most, starsWithinM(this.haloMassSun[g]!)), 0) / mpcToMetres(1);
     node.own = leaf.members;
-    node.octants = octants;
-    node.sub64 = sub64;
     return this.withError(node);
   }
 
@@ -323,9 +313,12 @@ export class WebTree extends WebEntries<WebNode> {
     return (sx << 4) | (sy << 2) | sz;
   }
 
+  private readonly addOne = (into: Moments, g: number) => addGalaxyMoment(into, this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, this.lightSun[g]!, this.form[g]!);
+  partsOf(node: WebNode) { return node.level === DEEPEST && node.moments.count <= DIRECT_LEAF_MAX ? [] : subMomentsOf(node, this.sub12, this.addOne); }
+
   private computeErrorMpc(node: WebNode): number {
     if (node.moments.count <= DIRECT_LEAF_MAX) return 0;
-    const grid = subMomentsOf(node);
+    const grid = this.partsOf(node);
     const subTop = new Map<number, { count: number; light: number; lx: number; ly: number; lz: number; lSq: number }>();
     for (let i = 0; i < node.top.length; i++) {
       const g = node.top[i]!, s = this.subIndexIn(node, g);

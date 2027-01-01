@@ -69,7 +69,7 @@ const CAN_WAIT_SHARE = 2 / 3;
 export const canWait = (w: Wish) => unseen(w) || rank(w) < urgency.going || rank(w) === urgency.finer;
 // source: scene/jobs.ts, a slice of the gas of a galaxy; what is over sooner gives way by its end
 const SOON_OVER_MS = 100;
-export const givesWay = (w: Wish) => w.plan.estimateMs <= SOON_OVER_MS || !!w.plan.sliceMs;
+export const givesWay = (w: Wish) => w.plan.estimateMs <= SOON_OVER_MS || !!w.plan.sliceMs || !!w.plan.steps;
 // source: OURS, what is long and cannot be put aside leaves those hands also while nothing seen is asked for, for an arrival asks for one thing after another
 export function roomToWait(hands: number, running: ReadonlyMap<string, Wish>, pending: ReadonlyMap<string, Wish>): (w: Wish) => boolean {
   let held = 0;

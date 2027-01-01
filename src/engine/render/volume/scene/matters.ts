@@ -101,6 +101,11 @@ export class GalaxyMatters {
     return shown;
   }
 
+  letGo(address: string): void {
+    this.kept.peek(address)?.asked?.stop.abort();
+    this.kept.delete(address);
+  }
+
   clear(): void {
     for (const kept of this.kept.values()) kept.asked?.stop.abort();
     this.kept.clear();
