@@ -73,7 +73,7 @@ it('reads the same seeded house before abandonment and a thousand years later', 
     ] }) }),
     climate: () => ({ at: () => succeeded({ soilWetness: 0.7 }) }),
     substances: () => stuff,
-    ground: () => ({ radiusM: 6_371_000, at: () => succeeded({ heightM: 30 }) }),
+    ground: () => ({ radiusM: 6_371_000, at: () => succeeded({ reliefM: 30, figureRiseM: 0 }) }),
     changes: () => ({ records: [] }),
   };
   const take = (async (face: FaceName) => {

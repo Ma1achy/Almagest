@@ -23,7 +23,7 @@ const destination = { at: null, seed: 1 };
 
 it('projects neighbours of the opening galaxy on the very first frame, before more tiles arrive', async () => {
   const { opened, sky, root, near } = valueOf(await openAddress(destination));
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+  const session = new BareSession({} as HTMLCanvasElement, destination, () => {}, recovery(undefined));
   const tree = new WebTree();
   tree.addTile(near.key, near.rows);
   const { camera, debug } = session, { frames, address } = opened;

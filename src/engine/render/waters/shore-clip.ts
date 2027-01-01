@@ -1,11 +1,13 @@
 import { add, len, mix, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { gridFaces, GROUND_SIDE } from '../debug-picture/surface/sphere';
-import type { WaterTile } from './tile';
+import type { WaterCorner, WaterTile } from './tile';
 
 // source: ESTIMATE, water that would stand no further apart in height than this is one water
 const LEVEL_M = 1;
 
 export const levelWith = (pointsM: readonly Vector3[], at: number, wet: number) => scale(unit(pointsM[at]!), len(pointsM[wet]!));
+
+const riseOf = ({ reading }: WaterCorner) => reading.figureRiseM ?? 0, levelOf = ({ reading }: WaterCorner) => reading.stillLevelM;
 
 // source: OURS, a sea lies on under its shores, and the ground of each pixel says where the coast is; cut along its corners the coast was a polygon of 19 px a side. A lake lies on under ground that is higher than it, and is still cut toward ground that is lower
 export function clipWet<V>(tile: WaterTile, pointsM: readonly Vector3[], made: (at: number, wet: number) => V | undefined,
@@ -18,8 +20,8 @@ export function clipWet<V>(tile: WaterTile, pointsM: readonly Vector3[], made: (
     const triangle = [a, b, c];
     const own = triangle.find(at => corners[at]!.clearanceM > 0), wet = own ?? wets.reduce<number | undefined>((best, at) => best === undefined || apart(at, a) < apart(best, a) ? at : best, undefined);
     if (wet === undefined) return;
-    const levelM = len(tile.pointsM[wet]!), isOne = triangle.every(at => Math.abs(corners[at]!.reading.stillLevelM - corners[wet]!.reading.stillLevelM) < LEVEL_M ||
-      own !== undefined && corners[at]!.clearanceM <= 0 && len(tile.groundM[at]!) > levelM);
+    const levelM = len(tile.pointsM[wet]!) - riseOf(corners[wet]!), isOne = triangle.every(at => Math.abs(levelOf(corners[at]!) - levelOf(corners[wet]!)) < LEVEL_M ||
+      own !== undefined && corners[at]!.clearanceM <= 0 && len(tile.groundM[at]!) - riseOf(corners[at]!) > levelM);
     if (!isOne && own === undefined) return;
     const found = triangle.map(at => made(at, wet)), [first, second, third] = found;
     if (isOne) {

@@ -22,8 +22,8 @@ it('takes the mist of a rainforest from its place, about the eye it was seen fro
 it('is a sound shader', () => { validateWgsl('mist', mistCode); });
 
 function seen(loss: number, struckM: number, shadeFromM = Infinity, under?: { open: number; highM: number }) {
-  const cut = mistCode.replace(/@group\(0\) @binding\((8|10|11)\)[^;]+;/g, '').replace(/fn shadeShare\([\s\S]*?\n}/, `fn shadeShare(frame: u32, atM: vec3f, n: vec3f) -> f32 { return select(1.0, 0.0, length(atM) > ${Number.isFinite(shadeFromM) ? shadeFromM.toFixed(1) : '1e9'}); }`)
-    .replace(/fn onLight[^\n]*\n/, '').replace(/fn shadeClip\([\s\S]*?\n}/, '').replace(/shadeView\.z/g, 'vec3f(0.0, 0.0, 1.0)').replace(/shadeView\.leaf/g, 'vec3f(0.12, 0.2, 0.04)')
+  const cut = mistCode.replace(/@group\(0\) @binding\((8|10|11)\)[^;]+;/g, '').replace(/fn shadeShare\([\s\S]*?\n}/, `fn shadeShare(frame: u32, atM: vec3f, n: vec3f, light: u32) -> f32 { return select(1.0, 0.0, length(atM) > ${Number.isFinite(shadeFromM) ? shadeFromM.toFixed(1) : '1e9'}); }`)
+    .replace(/fn onLight[^\n]*\n/, '').replace(/fn shadeClip\([^\n]*\n/, '').replace(/struct ShadeSquare[\s\S]*?struct ShadeView[^\n]*\n/, '').replace(/shadeView\.lights\[0\]\.at\.xyz/g, 'vec3f(0.0, 0.0, 1.0)').replace(/shadeView\.leaf/g, 'vec3f(0.12, 0.2, 0.04)')
     .replace('var<uniform> mistView: MistView', 'var<storage, read> mistViews: array<MistView>').replace(/\bmistView\./g, 'mistViews[0].')
     .replace(/@binding\(9\)/, '@binding(3)')
     .replace(/@compute[\s\S]*$/, '@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { hits[id.x] = throughMist(hits[id.x], vec3f(1.0, 0.0, 0.0), 0.5); }');

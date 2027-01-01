@@ -191,7 +191,7 @@ export function gather(
     const reach = REACH * D, S = Math.min(2 * reach, R / 2), h = S / 2, room = h * wide;
     const mean = density(D, n1, l) * S * S * S / (2 * h);
     if (mean <= 0) continue;
-    const q = rad + reaches * D;
+    const q = rad + reaches * D, away = radiusOf(c), sinTo = q / away, cosTo = Math.sqrt(Math.max(0, 1 - sinTo * sinTo));
     const x0 = Math.floor((c[0] - q - room) / S), x1 = Math.floor((c[0] + q + room) / S);
     const y0 = Math.floor((c[1] - q - room) / S), y1 = Math.floor((c[1] + q + room) / S);
     const z0 = Math.floor((c[2] - q - room) / S), z1 = Math.floor((c[2] + q + room) / S);
@@ -201,13 +201,17 @@ export function gather(
         ? mr > 2 * S && Math.abs(mr - far([(x + 0.5) * S / mr, (y + 0.5) * S / mr, (z + 0.5) * S / mr])) > room + 2.6 * S
         : Math.abs(mr - R) > h + 0.87 * S;
       if (skip) continue;
+      // a crater is moved along its own ray to the ground, so a cell holds one only where its rays pass within q of c; no cell with such a ray is left out
+      const sinIn = 0.8661 * S / mr;
+      if (sinTo < 1 && sinIn < 1 && ((x + 0.5) * c[0] + (y + 0.5) * c[1] + (z + 0.5) * c[2]) * S < away * mr * (cosTo * Math.sqrt(1 - sinIn * sinIn) - sinTo * sinIn - 1e-9)) continue;
       const id = hash4(x, y, z, seed + o * 7919), r = new Rand(id);
       for (let k = r.poisson(mean); k > 0; k--) {
         const p: Vector3 = [(x + r.u()) * S, (y + r.u()) * S, (z + r.u()) * S], u = r.u(), a = r.u();
         const pr = radiusOf(p), r0 = far ? far(scale(p, 1 / pr)) : R;
-        if (Math.abs(pr - r0) > (far ? room : h) || (far && Math.abs(pr - r0) * square(far, scale(p, 1 / pr), radiusOf) > h)) continue;
+        if (Math.abs(pr - r0) > (far ? room : h)) continue;
         const v = scale(p, r0 / pr);
         if (hypot(v[0] - c[0], v[1] - c[1], v[2] - c[2]) > q) continue;
+        if (far && Math.abs(pr - r0) * square(far, scale(p, 1 / pr), radiusOf) > h) continue;
         const d = drawDiameter(D, u, l);
         if (d < l.dmin) continue;
         const ageExposure = a * Math.min(n1, lifetime(D * 1.35, l));

@@ -1,3 +1,4 @@
+import { pow } from '../../../../core/math/det';
 import { draw } from '../../../../core/random/chain';
 import type { PeopleBaseRecord } from '../records';
 import { gridPointOf, type RegionGrid } from './terrain';
@@ -181,7 +182,7 @@ export function selectRegionCores(
     const foundedYear =
       slot === 0
         ? 0
-        : Math.round(35 + 480 * Math.pow(slot / Math.max(1, maxSites), 0.85) + 45 * draw(regionSeed, 'sites.founded', slot));
+        : Math.round(35 + 480 * pow(slot / Math.max(1, maxSites), 0.85) + 45 * draw(regionSeed, 'sites.founded', slot));
     const isMining = suit.ore >= 0.45;
 
     cores.push({

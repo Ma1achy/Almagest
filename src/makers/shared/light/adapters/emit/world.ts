@@ -3,6 +3,7 @@ import { FULL_SPECTRUM_BAND, integrateBandWatts, planckRadianceSiWPerM2SrHz } fr
 import { exitanceWm2, irradianceWm2, starIrradianceWm2, temperatureKFromFlux } from '../../../../../core/physics/light/stellar';
 import type { Gases } from '../../../../../universe/systems/air/sea';
 import { EARTH_KG, gravity } from '../../../../../universe/systems/record';
+import type { GroundMean } from '../../../../land/planet-sites/living/gives';
 import type { Material } from '../../../../land/surfaces/materials';
 import type { Illuminant } from '../../records';
 import { radioBeaconBand } from './catalog';
@@ -34,7 +35,7 @@ export interface WorldEmitterInput extends Illuminant {
   readonly starAgeGyr?: number;
   readonly tidalHeatWm2?: number;
   readonly gases?: Gases;
-  readonly surfaceMaterial?: Material;
+  readonly ground?: GroundMean;
   readonly nightCityPowerW?: number;
   readonly cometActive?: boolean;
 }
@@ -81,10 +82,11 @@ function worldOpticsOf(r: WorldEmitterInput): SurfaceOptics {
   const ch4 = r.gases?.ch4 ?? def.defaultCh4 ?? 0;
   return {
     form: 'world-surface',
-    baseMaterial: r.surfaceMaterial ?? def.baseMaterial(r.warmthK),
+    baseMaterial: def.baseMaterial(r.warmthK),
+    ground: r.ground && { form: 'blend', source: 'The shares of the ground of this world', parts: r.ground.substances.map(({ id, share }) => ({ weight: share, optics: { form: 'substance', substanceId: id } })) },
     giantLike: def.giantLike,
     cloudReflectance: def.cloudReflectance,
-    seaShare: def.seaShare,
+    seaShare: r.ground?.seaShare ?? def.seaShare,
     gases: r.gases,
     pressurePa: r.pressurePa,
     ch4Dip: ch4 > 0 ? 0.45 : 0.85,
@@ -187,6 +189,12 @@ export function withNightCityPower(record: EmitterRecord, nightCityPowerW: numbe
     ...record,
     surfaces: nightCityPowerW > 0 ? [...kept, nightCityLayer(nightCityPowerW)] : kept,
   };
+}
+
+// source: OURS, where the air of a world is drawn its clouds are in it, and what lies under them sends back by itself
+export function underItsClouds(record: EmitterRecord): EmitterRecord | undefined {
+  const clouded = ({ optics }: SurfaceLayer) => optics.form === 'world-surface' && !optics.giantLike && !!optics.seaShare && optics.pressurePa > 0;
+  return record.surfaces?.some(clouded) ? { ...record, surfaces: record.surfaces.map(layer => clouded(layer) ? { ...layer, optics: { ...layer.optics, pressurePa: 0 } as SurfaceOptics } : layer) } : undefined;
 }
 
 export function withoutIncidentReflection(record: EmitterRecord): EmitterRecord {

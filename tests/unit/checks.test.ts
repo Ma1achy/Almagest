@@ -123,6 +123,12 @@ describe('each rule catches what is planted against it', () => {
     ['stage', 'src/session/bare/a.ts', "import type { Stage } from '../universe';"],
   ])('%s in %s', (rule, file, text) => { expect(rules({ ...there, 'src/engine/q.dev.ts': 'export const dev = 1;', [file]: text })).toEqual([rule]); });
 
+  it('finds two volumes on one hook number, and lets each have its own', () => {
+    const jet = "export const jet = { id: 'jet', hookId: 6 };", ring = (n: number) => `export const RING_HOOK = ${n}; export const ring = { hookId: RING_HOOK };`;
+    expect(rules({ 'src/kinds/cosmos/jet/part.ts': jet, 'src/kinds/built/ring/part.ts': ring(6) })).toEqual(['hook-twice']);
+    expect(rules({ 'src/kinds/cosmos/jet/part.ts': jet, 'src/kinds/built/ring/part.ts': ring(9) })).toEqual([]);
+  });
+
   it('allows named lens stamps and the word plate', () => {
     expect(rules({
       'src/engine/render/camera/lens/splats.ts': 'export const sensorSplats = 1;',

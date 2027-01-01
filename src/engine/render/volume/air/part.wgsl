@@ -7,6 +7,7 @@ struct AirPath {
   solidDepth: bool,
   localSky: bool,
   seed: f32,
+  kmPerM: f32,
 }
 
 var<private> airPaths: array<AirPath, CUSTOM_VOLS>;
@@ -48,16 +49,22 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
   let base = bitcast<u32>(prim_data[primOff + 3u].x) * 4u;
   let r = airHead(base, AIR_H_RADIUS_KM);
   let outerKm = prim_data[primOff + 2u].w;
-  let o = airLocal(axes, eyeF * unitM - up * (r * 1e3)) * 1e-3;
-  let ray = normalize(airLocal(axes, frameRay));
+  let toBall = airToBall(primOff);
+  let o = airLocal(axes, toBall * eyeF * unitM - up * (r * 1e3)) * 1e-3;
+  let way = airLocal(axes, toBall * frameRay);
+  let kmPerM = length(way) * 1e-3;
+  let ray = normalize(way);
   let ends = airSphereEnds(o, ray, r, outerKm);
-  let startM = ends.topNearKm * 1e3;
-  let exitM = ends.topFarKm * 1e3;
+  let startM = ends.topNearKm / kmPerM;
+  let exitM = ends.topFarKm / kmPerM;
   if (ends.hitTop == 0u || opaqueM <= startM) { return vec2f(1.0, 0.0); }
   airHeldBy[slot] = AIR_UNASKED;
-  airPaths[slot] = AirPath(o, ray, startM, opaqueM <= exitM, airAlt(o, r) <= airHead(base, AIR_H_TOP_KM), seed);
+  airPaths[slot] = AirPath(o, ray, startM, opaqueM <= exitM, airAlt(o, r) <= airHead(base, AIR_H_TOP_KM), seed, kmPerM);
   return vec2f(startM, min(opaqueM, exitM));
 }
+
+// source: OURS, the air of a flattened world is marched in the space where its figure is a ball, see toBall in datum-radius.ts
+fn airToBall(primOff: u32) -> vec3f { return volume_store[bitcast<u32>(prim_data[primOff + 3u].y) + 3u].xyz; }
 
 fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let path = airPaths[slot];
@@ -76,15 +83,15 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   var seen = VolumePart(vec3f(0.0), vec3f(1.0), 0u);
   for (var way = select(1u, 0u, own); way < select(1u, 2u, asks); way++) {
     let asked = way == 1u;
-    var segment = AirSegment(path.cursorM * 1e-3, toM * 1e-3, escaped, path.solidDepth, 4096u, primOff, path.seed, false, true);
+    var segment = AirSegment(path.cursorM * path.kmPerM, toM * path.kmPerM, escaped, path.solidDepth, 4096u, primOff, path.seed, false, true);
     var fromKm = path.eyeKm;
     var direction = path.direction;
     var domed = false;
     if (asked) {
-      fromKm += path.direction * (airAsk.atM * 1e-3);
+      fromKm += path.direction * (airAsk.atM * path.kmPerM);
       let east = prim_data[primOff + 2u].xyz;
       let up = prim_data[primOff + 4u].xyz;
-      direction = airLocal(mat3x3f(east, cross(up, east), up), airAsk.direction);
+      direction = normalize(airLocal(mat3x3f(east, cross(up, east), up), airToBall(primOff) * airAsk.direction));
       let ends = airSphereEnds(fromKm, direction, airHead(base, AIR_H_RADIUS_KM), airHead(base, AIR_H_TOP_KM));
       segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, primOff, path.seed, false, false);
       domed = airAsk.even && airHeadU32(base, AIR_H_HAS_DOME) != 0u && direction.z >= 0.0;
@@ -110,12 +117,14 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
 fn airCameraBands(first: u32, part: AirRayResult) -> VolumePart {
   var light = vec3f(0.0);
   var through = vec3f(1.0);
+  // source: OURS, an air that comes after its world was seen passes in over it
+  let shown = volume_store[first + 3u].x;
   for (var c = 0u; c < 3u; c++) {
     let weightsUm = volume_store[first + c];
     let widthUm = dot(weightsUm, vec4f(1.0));
     if (widthUm > 0.0) {
-      light[c] = dot(weightsUm, part.radiance);
-      through[c] = dot(weightsUm, part.transmission) / widthUm;
+      light[c] = shown * dot(weightsUm, part.radiance);
+      through[c] = mix(1.0, dot(weightsUm, part.transmission) / widthUm, shown);
     }
   }
   return VolumePart(light, through, part.steps);

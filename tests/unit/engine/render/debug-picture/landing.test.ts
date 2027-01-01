@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { Passing } from '../../../../../src/engine/run/level/passing';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { STORE, texelM } from '../../../../../src/core/math/geometry/cube';
 import { FlatBodies } from '../../../../../src/session/bodies';
@@ -25,7 +26,7 @@ it('leaves a seeded ground, returns to the same vertices and makes no patch agai
   const level = bodies.level(), eye = {} as Eye;
   let nowS = 0;
   function draw() {
-    bodies.begin([], nowS += FADE);
+    bodies.begin([], new Passing(nowS += FADE));
     const scene = new FlatScene();
     const cells = [...level.here(body, eye)];
     for (const cell of cells) level.flat(cell, eye, scene, 5, 2);
@@ -34,13 +35,14 @@ it('leaves a seeded ground, returns to the same vertices and makes no patch agai
   }
   const settled = () => {
     let drawn = draw();
-    for (let i = 0, quiet = 0; i < 600 && quiet < 4; i++) { quiet = bodies.late || bodies.sheets || bodies.refining || bodies.roomWaits.pages ? 0 : quiet + 1; drawn = draw(); }
+    for (let i = 0, quiet = 0; i < 600 && quiet < 4; i++) { quiet = bodies.late || bodies.sheets || bodies.refining || bodies.passing || bodies.roomWaits.pages ? 0 : quiet + 1; drawn = draw(); }
     return drawn;
   };
   const first = settled();
   expect(bodies.late).toBe(0);
   expect(bodies.sheets).toBe(0);
   expect(bodies.refining).toBe(false);
+  expect(bodies.passing).toBe(false);
   expect(ask.mock.calls.some(([job]) => job.relief)).toBe(true);
   expect(first.size).toBeGreaterThan(6);
   ask.mockClear();
@@ -179,9 +181,11 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   };
   await look(500 * radiusM);
   await look(400 * radiusM);
-  expect(asked).toEqual(['globe nearby']);
+  const globes = () => asked.filter(job => job.startsWith('globe'));
+  expect(asked[0]).toBe('charter nearby');
+  expect(globes()).toEqual(['globe nearby']);
   await look(150 * radiusM);
-  expect(asked).toEqual(['globe nearby', 'globe screen']);
+  expect(globes()).toEqual(['globe nearby', 'globe screen']);
   request.mockRestore();
   jobs.stop();
 

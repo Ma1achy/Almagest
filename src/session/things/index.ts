@@ -18,6 +18,7 @@ import type { BareRequest, EyeThen, FlatItems } from '../../engine/render/frame/
 import { profileMs } from '../../core/tape/profile';
 import type { ByKind, OpenWorld, RoomMove, WorldAsk } from '../../engine/render/level/open-world';
 import { groundsInView, type SeenGrounds } from './placement-view';
+import type { Side } from '../../engine/run/level/gives-way';
 import { SolidGather } from '../../engine/render/things/gather';
 import { ROOM_BYTES } from '../../engine/render/things/scene';
 import { visibleBands } from '../../engine/render/matter/surface/answers';
@@ -46,10 +47,10 @@ export class FlatThings implements OpenWorld {
   readonly solids: SolidGather;
   private ahead?: { eyes?: readonly EyeThen[]; override: Chosen | null; seen: SeenGrounds };
   constructor(private readonly jobs: Jobs, wake: () => void) {
+    this.things.placer.tallies = true;
     this.skeletons = new Skeletons(WORLD_KINDS, jobs);
     this.solids = new SolidGather(jobs, sourceOfKind);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });
-    this.things.placer.tallies = true;
   }
 
   set({ override, entries }: FlatItems) {
@@ -102,6 +103,8 @@ export class FlatThings implements OpenWorld {
       children: () => [],
       flat: ({ address }, { frames }, out) => {
         this.batch = !!byKind;
+        // source: MEASURED in the meadow's arrival (31 December 2026), 553 tallies took 18.8 s of the hands while 84 cells of plants took 5.3; they feed only the marks of what is not made yet
+        this.things.placer.tallies = !pictureBands || !!byKind;
         const now = scene && this.place(scene, camera, frames, ahead, systems);
         if (!now || !shown) return;
         const pictured = !!picture && (!!pictureBands || !debug.items) && !byKind;
@@ -127,15 +130,26 @@ export class FlatThings implements OpenWorld {
     things.placer.update([...new Set([...seen.kinds, ...ahead.kinds])], seen.grounds, (kind, ground) => {
       const chosen = (seen.choices.get(ground) ?? ahead.choices.get(ground))?.[kind.with ?? kind.id];
       return chosen ? settingsOf(kind, chosen) : undefined;
-    }, () => jobs, this.places, undefined, cameraFocalPx(camera), ahead.grounds);
+    }, () => jobs, this.places, cameraFocalPx(camera), ahead.grounds);
     return new FramesNow(camera, frames, scene.time);
   }
 
   private solid(out: FlatScene, camera: CameraState, now: FramesNow, ahead: readonly EyeThen[] = [], bands = visibleBands) {
     const later = ahead.flatMap(({ bodies, camera, frames }) => bodies ? [new FramesNow(camera, frames, bodies.time)] : []);
+    const { wished, awaiting } = this.things.placer;
+    for (const kind of wished) {
+      const source = sourceOfKind(kind.id), { layers } = kind.place!;
+      const takers = (side: Side) => layers.flatMap(({ givesWay }) => givesWay?.[side] ?? []), near = takers('near'), far = takers('far');
+      if (source) out.solidsOut.program(kind.id, () => source, near.length || far.length ? { near, far } : undefined);
+    }
+    out.solidsOut.await(awaiting);
     this.solids.show(out.solidsOut, { entries: out.standing.length ? [...this.things.index.all(), ...out.standing] : this.things.index.all(), ...!out.standing.length && { version: this.things.index.version }, now, ahead: later, camera, focalPx: cameraFocalPx(camera), bands });
     this.movesKept();
-    for (const id of out.solidsOut.frames()) { const frame = now.frame(id); if (frame) out.space(frame); }
+    for (const id of out.solidsOut.frames()) {
+      const frame = now.frame(id);
+      if (frame) out.space(frame);
+      for (let body = frame?.parent; body; body = body.parent) { const ground = now.frame(body.id + '/ground'); if (ground && ground !== frame) out.space(ground); }
+    }
   }
 
   private draw(out: FlatScene, camera: CameraState, now: FramesNow, byKind: ByKind) {

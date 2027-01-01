@@ -1,7 +1,7 @@
-import { asin, atan2, cos, exp, pow10, sin } from '../../../core/math/det';
+import { asin, atan2, cos, exp, pow10, sin, whole } from '../../../core/math/det';
 import { carbonMonoxideIce, sublimation, waterIce } from '../../../core/physics/matter/sublimation';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
-import { boltzmannJK, lightSpeedMS } from '../../../core/physics/constants';
+import { boltzmannJK, lightSpeedMS, solarLuminosityW } from '../../../core/physics/constants';
 import { bellDraw } from '../../../core/random/chain';
 import { direction, faceOf } from '../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
@@ -12,31 +12,35 @@ import { reach, waysRound, type Form } from './form';
 
 // source: Rosetta 67P dust-to-gas mass ratio (0.7 to 4; midpoint 2) and Halley grain law a^-3.5 (0.5 um to 1 mm)
 const PER_GAS = 2;
-const SPEED_MS = 80;
-const DUST_DENSITY = 800;
+export const SPEED_MS = 80;
+export const DUST_DENSITY = 800, GRAINS_M = [0.5e-6, 1e-3] as const;
 const C_LIGHT = lightSpeedMS;
 // source: typical quiet solar wind speed, m s^-1, and H2O and CO photodissociation lifetimes at 1 AU, s (Huebner et al. 1992)
-const SOLAR_WIND_MS = 4e5;
-const WATER_LIFETIME_1AU_S = 8.6e4;
-const CO_LIFETIME_1AU_S = 1.5e6;
+export const SOLAR_WIND_MS = 4e5, WATER_LIFETIME_1AU_S = 8.6e4, CO_LIFETIME_1AU_S = 1.5e6;
 
-export const THIN = 3 / (4 * DUST_DENSITY * Math.sqrt(0.5e-6 * 1e-3));
+export const THIN = 3 / (4 * DUST_DENSITY * Math.sqrt(GRAINS_M[0] * GRAINS_M[1]));
 export function iceGives(watts: number): { kg: number; kelvin: number } {
   const flow = sublimation(waterIce, watts, 0.95);
   return { kg: flow.kgM2S, kelvin: flow.temperatureK };
 }
 
-// source: comet volatile budget, 5% CO ice area.
-export function coGives(watts: number): number {
-  return coFlow(watts).kgM2S;
+// source: arXiv:2209.09985 (Harrington Pinto et al. 2022), CO to H2O molecules in comets within 2.5 au: .3 to 26 per cent, 3.3 in the middle and 6.4 in the mean, which a normal draw of the logarithm of this spread gives
+const MONOXIDE = { middle: .033, spread: 1.15, least: .003, most: .26 } as const;
+export const monoxideToWater = (seed: number) => Math.min(MONOXIDE.most, Math.max(MONOXIDE.least, MONOXIDE.middle * exp(MONOXIDE.spread * bellDraw(seed, 'small.monoxide'))));
+
+// source: the same survey, the share is told of a comet near 1 au; so much open ice of CO beside that of water gives it there
+let bare: number | undefined;
+function monoxideArea(toWater: number): number {
+  const watts = .96 * irradianceWm2(solarLuminosityW, AU);
+  return toWater * (bare ??= iceGives(watts).kg / waterIce.moleculeKg / (sublimation(carbonMonoxideIce, watts, 0.95).kgM2S / carbonMonoxideIce.moleculeKg));
 }
 
-function coFlow(watts: number) {
+function coFlow(watts: number, toWater: number) {
   const { kgM2S, temperatureK } = sublimation(carbonMonoxideIce, watts, 0.95);
-  return { kgM2S: 0.05 * kgM2S, temperatureK };
+  return { kgM2S: monoxideArea(toWater) * kgM2S, temperatureK };
 }
 
-const totalFlow = (watts: number) => iceGives(watts).kg + coGives(watts);
+const totalFlow = (watts: number, toWater: number) => iceGives(watts).kg + coFlow(watts, toWater).kgM2S;
 
 export const depthOver = (kg: number, radiusM: number) => PER_GAS * kg / SPEED_MS * THIN * radiusM;
 
@@ -154,10 +158,10 @@ function coarse(form: Form): Coarse {
   return c;
 }
 
-export function sunlit(g: { form: Form; watts: number }, sun: Vector3): TwoMaps {
+export function sunlit(g: { form: Form; watts: number; monoxideToWater?: number }, sun: Vector3): TwoMaps {
   const { far, p, up } = coarse(g.form);
-  const most = totalFlow(0.96 * g.watts);
-  const law = Array.from({ length: 33 }, (_, i) => most > 0 ? totalFlow(0.96 * g.watts * i / 32) / most : 0);
+  const toWater = g.monoxideToWater ?? MONOXIDE.middle, most = totalFlow(0.96 * g.watts, toWater);
+  const law = Array.from({ length: 33 }, (_, i) => most > 0 ? totalFlow(0.96 * g.watts * i / 32, toWater) / most : 0);
   const m = new Float64Array(WIDE * TALL);
   for (let i = 0; i < m.length; i++) {
     const a = p[i]!, n = up[i]!;
@@ -217,6 +221,7 @@ export interface CometState {
   fromStarM: Vector3;
   velocityMs: Vector3;
   bodyAxes: readonly [Vector3, Vector3, Vector3];
+  monoxideToWater?: number;
 }
 
 export interface CometActivity {
@@ -239,11 +244,14 @@ export interface CometActivity {
   dustTailAt(grainM: number, ageS: number): Vector3;
 }
 
-function tailsOf({ fromStarM, velocityMs, radiusM }: CometState, watts: number): CometTails {
-  const antiSun = unit(fromStarM), across = add(velocityMs, scale(antiSun, -dot(velocityMs, antiSun)));
-  // source: Biermann 1951, ions go with the stellar wind, so the tail leans by the comet's speed across it
+const acrossStar = ({ fromStarM, velocityMs }: Pick<CometState, 'fromStarM' | 'velocityMs'>): Vector3 => { const out = unit(fromStarM); return add(velocityMs, scale(out, -dot(velocityMs, out))); };
+// source: Biermann 1951, ions go with the stellar wind, so the tail leans by the comet's speed across it
+export const ionAxis = (state: Pick<CometState, 'fromStarM' | 'velocityMs'>): Vector3 => unit(add(scale(unit(state.fromStarM), SOLAR_WIND_MS), scale(acrossStar(state), -1)));
+
+function tailsOf(state: CometState, watts: number): CometTails {
+  const { fromStarM, radiusM } = state, across = acrossStar(state);
   return {
-    antiSun, ionAxis: unit(add(scale(antiSun, SOLAR_WIND_MS), scale(across, -1))),
+    antiSun: unit(fromStarM), ionAxis: ionAxis(state),
     ionAberrationRad: atan2(len(across), SOLAR_WIND_MS), standoffM: turnsBack(watts, radiusM) * radiusM,
   };
 }
@@ -260,29 +268,36 @@ export function dustTail({ fromStarM, velocityMs, starWatts, starKg }: DustOrbit
 
 const SPREAD_DIRS = waysRound(600);
 
-export function cometActivity(state: CometState): CometActivity {
-  const { address, seed, form, radiusM, dayS, way, starWatts, fromStarM, bodyAxes: [x, y, z] } = state;
-  const onBody = (v: Vector3): Vector3 => [dot(x, v), dot(y, v), dot(z, v)];
-  const systemSun = scale(unit(fromStarM), -1), sun = onBody(systemSun);
-  const distanceM = len(fromStarM), watts = irradianceWm2(starWatts, distanceM), share = openIce(seed);
-  const { kg: waterKgM2S, kelvin: iceK } = iceGives(0.96 * watts), areaM2 = Math.PI * radiusM * radiusM * share;
-  const co = coFlow(0.96 * watts), gasKgM2S = waterKgM2S + co.kgM2S;
-  const gasKgS = gasKgM2S * areaM2, dustKgS = PER_GAS * gasKgS;
+export function comesOff({ seed, radiusM, starWatts, monoxideToWater: toWater = monoxideToWater(seed) }: Pick<CometState, 'seed' | 'radiusM' | 'starWatts' | 'monoxideToWater'>, distanceM: number) {
+  const watts = irradianceWm2(starWatts, distanceM), share = openIce(seed), areaM2 = Math.PI * radiusM * radiusM * share;
+  const { kg: waterKgM2S, kelvin: iceK } = iceGives(0.96 * watts), co = coFlow(0.96 * watts, toWater), gasKgM2S = waterKgM2S + co.kgM2S, gasKgS = gasKgM2S * areaM2;
   const composition = { h2o: gasKgM2S > 0 ? waterKgM2S / gasKgM2S : 0, co: gasKgM2S > 0 ? co.kgM2S / gasKgM2S : 0 };
   // source: mean speed of a gas let out into nothing, sqrt(8 k T / (pi m))
   const gasSpeedMs = (temperatureK: number, moleculeKg: number) => Math.sqrt(8 * boltzmannJK * temperatureK / (Math.PI * moleculeKg));
-  const waterSpeedMs = composition.h2o * gasSpeedMs(iceK, waterIce.moleculeKg);
-  const coSpeedMs = composition.co * gasSpeedMs(co.temperatureK, carbonMonoxideIce.moleculeKg);
-  const gasMs = waterSpeedMs + coSpeedMs;
-  const distAu = distanceM / AU;
-  const gasLivesM = (waterSpeedMs * WATER_LIFETIME_1AU_S + coSpeedMs * CO_LIFETIME_1AU_S) * distAu * distAu;
+  const waterSpeedMs = composition.h2o * gasSpeedMs(iceK, waterIce.moleculeKg), coSpeedMs = composition.co * gasSpeedMs(co.temperatureK, carbonMonoxideIce.moleculeKg);
+  return { toWater, watts, share, waterKgM2S, iceK, gasKgM2S, gasKgS, dustKgS: PER_GAS * gasKgS, waterKgS: waterKgM2S * areaM2, carbonMonoxideKgS: co.kgM2S * areaM2, composition,
+    gasMs: waterSpeedMs + coSpeedMs, gasLivesM: (waterSpeedMs * WATER_LIFETIME_1AU_S + coSpeedMs * CO_LIFETIME_1AU_S) * whole(distanceM / AU, 2) };
+}
+
+// source: Epstein 1924 and Whipple 1951: gas that goes out from a ball of radius R as 1/r^2 drags a grain on to v^2 = 3/4 C_D Z v_gas R / (rho a), Z its flow over the whole ball; C_D 2 for free molecules. OURS: no grain outruns the gas, and the two join by their sum
+export function dustSpeedMs({ gasKgS, gasMs }: Pick<ReturnType<typeof comesOff>, 'gasKgS' | 'gasMs'>, radiusM: number, grainM: number, grainKgM3 = DUST_DENSITY): number {
+  // source: Landau & Lifshitz, Fluid Mechanics 83, gas let out into nothing ends at sqrt(2 g / (g - 1) k T / m), with g 4/3 for water: this many times its mean speed of sqrt(8 k T / (pi m))
+  const outMs = Math.sqrt(Math.PI) * gasMs, dragged = Math.sqrt(1.5 * gasKgS * outMs / (4 * Math.PI * radiusM * grainKgM3 * grainM));
+  return dragged > 0 ? outMs / (1 + outMs / dragged) : 0;
+}
+
+export function cometActivity(state: CometState): CometActivity {
+  const { address, seed, form, radiusM, dayS, way, fromStarM, bodyAxes: [x, y, z] } = state;
+  const onBody = (v: Vector3): Vector3 => [dot(x, v), dot(y, v), dot(z, v)];
+  const systemSun = scale(unit(fromStarM), -1), sun = onBody(systemSun);
+  const distanceM = len(fromStarM), { toWater, watts, share, waterKgM2S, iceK, gasKgM2S, gasKgS, dustKgS, composition, gasMs, gasLivesM } = comesOff(state, distanceM);
   const tails = tailsOf(state, watts);
   const turn = way * 2 * Math.PI * radiusM / (Math.abs(dayS) * SPEED_MS);
 
   let given: ((d: Vector3, radii: number) => number) | undefined;
   const givenTo = () => {
     if (given) return given;
-    const ice = patches({ seed, share }), lit = sunlit({ form, watts }, sun);
+    const ice = patches({ seed, share }), lit = sunlit({ form, watts, monoxideToWater: toWater }, sun);
     const near = ice.near.map((x, k) => x * lit.near[k]!), far = ice.far.map((x, k) => x * lit.far[k]!);
     const mean = (map: Float64Array) => SPREAD_DIRS.reduce((sum, d) => sum + sampleEquirect(map, d), 0) / SPREAD_DIRS.length;
     const nearMean = mean(near), farMean = mean(far);

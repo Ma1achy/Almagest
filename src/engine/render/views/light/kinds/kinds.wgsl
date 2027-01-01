@@ -6,12 +6,6 @@ struct KindsSize { width: u32, height: u32 }
 @group(0) @binding(3) var groundIdentity: texture_2d<u32>;
 @group(0) @binding(4) var groundSkySeen: texture_2d<u32>;
 
-const SKY = 0u;
-const GROUND = 1u;
-const WATER = 2u;
-const THING = 3u;
-const THIN = 4u;
-const SUNLIT = 5u;
 // source: things/hits/merge.wgsl, water leaves its triangle below nought in transmission.w and writes over the width that ground puts in emitted.w, so it is asked for first
 fn kindOf(hit: PictureHit) -> u32 {
   if (hit.transmission.w < 0.0) { return WATER; }

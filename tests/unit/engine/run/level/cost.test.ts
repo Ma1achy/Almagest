@@ -90,7 +90,7 @@ it('shares the ground across layers and filters by height before reading tree fe
   expect(groundOfCell(structuredClone(land), radiusM, { ...cell, layer: 1 })).toBe(page);
   expect(groundOfCell({ ...land, grown: false }, radiusM, cell)).not.toBe(page);
   const fields = fieldsWith([tree], page), ctx = placeContext(tree, cell, g, fields, settingsOf(tree));
-  const high = vi.spyOn(page, 'height');
+  const high = vi.spyOn(page, 'relief');
   const tall = [...treesIn(ctx, cell, true, 28, 60)];
   expect(tall.length).toBeGreaterThan(0);
   expect(high.mock.calls.length).toBe(tall.length);

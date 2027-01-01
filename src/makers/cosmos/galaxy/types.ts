@@ -166,6 +166,7 @@ export interface ProceduralGalaxyParams {
   scatteredLight?: Fraction;
   starGroups?: 'placed' | 'pattern';
   regionMaker?: 'today' | 'showcase';
+  birthSites?: 'ridge' | 'column';
   generator?: import('./generator').Generator;
   starFormationRate?: SolarMassesPerYear;
   gasOH?: readonly [centre: number, dexPerKpc: number];
@@ -198,6 +199,7 @@ export interface ProceduralGalaxyParams {
   gcSwarm?: Fraction;
 
   winding?: 1 | -1;
+  hand?: 1 | -1;
   vary?: Fraction;
   prolate?: boolean;
   isophoteTwistDeg?: number;

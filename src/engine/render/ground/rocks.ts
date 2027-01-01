@@ -9,13 +9,13 @@ import type { RockFaceRecord } from '../../../makers/land/terrain/rock-look/reco
 import type { Answer, AnswerFault } from '../../../universe/address/faces';
 import type { PictureOf } from '../matter/gives';
 import type { FlatRows } from '../debug-picture/rows';
-import { arrivalStep, shareAfter } from '../../run/level/passing';
+import { passes } from '../../run/level/passing';
 import type { Waves } from '../../run/level/waves';
 import { GROUND_CELL_M, GROUND_SIDE, HEADER, ROCK_AT, ROCK_LACKS_AT, ROCK_WORDS, SCREE_AT, screeWords, SOIL_WORDS } from '../matter/surface/soil';
 import type { SoilBatch } from '../frame/soil';
 
 interface Shown { readonly answer: Answer<RockFaceRecord>; readonly words?: Float32Array; readonly stage?: SolidStage }
-interface Request { used: boolean; asked: boolean; readonly stamp: string; shown?: Shown; next?: Shown; share: number; atS: number; going?: boolean; failedMs?: number }
+interface Request { used: boolean; asked: boolean; readonly stamp: string; shown?: Shown; next?: Shown; share: number; atS?: number; going?: boolean; failedMs?: number }
 const COVER_AT = SCREE_AT - ROCK_AT + 6;
 
 function solidStage({ columns, crag }: RockFaceRecord): SolidStage {
@@ -35,19 +35,20 @@ const shownOf = (answer: Answer<RockFaceRecord>): Shown => answer.ok ? { answer,
 const same = (a: Shown, b: Shown) => a.words === b.words || !!a.words && !!b.words && a.words.every((value, i) => value === b.words![i]);
 
 // source: OURS, rock comes and goes by the fade of everything that arrives; another rock in its place comes when the one before it has gone
-function passes(cell: Request, waves: Waves): void {
-  const step = arrivalStep(waves.nowS, cell.atS);
-  cell.atS = waves.nowS;
+function goesOn(cell: Request, waves: Waves): void {
+  const { passing } = waves, nowS = passing?.nowS, beforeS = cell.atS;
+  cell.atS = nowS;
   if (!cell.next && !(cell.shown?.words && cell.share < 1)) return;
   cell.going ||= waves.takes();
   if (!cell.going) return;
   if (cell.next) {
-    cell.share = shareAfter(cell.share, -step);
+    cell.share = passes(passing, cell.share, 0, beforeS);
     if (cell.share > 0) return;
     cell.shown = cell.next;
     cell.next = undefined;
+    if (cell.shown.words) cell.share = passes(passing, 0, 1, nowS);
   } else {
-    cell.share = shareAfter(cell.share, step);
+    cell.share = passes(passing, cell.share, 1, beforeS);
     cell.going = cell.share < 1;
   }
 }
@@ -75,7 +76,7 @@ export function rockPages(read: NonNullable<PictureOf['rockAt']>, waves: Waves, 
         let request = cells.get(key);
         if (!request || request.stamp !== stamp || request.failedMs !== undefined && profileMs() - request.failedMs >= AGAIN_MS) {
           const direction = unit([cell[0]! + .5, cell[1]! + .5, cell[2]! + .5]);
-          const current: Request = { used: true, asked: true, stamp, shown: request?.shown, share: request?.share ?? 0, atS: request?.atS ?? waves.nowS, going: request?.going };
+          const current: Request = { used: true, asked: true, stamp, shown: request?.shown, share: request?.share ?? 0, atS: request?.atS ?? waves.passing?.nowS, going: request?.going };
           cells.set(key, current);
           request = current;
           heard(attemptAsync(() => read({ direction, cellM: GROUND_CELL_M / GROUND_SIDE }),
@@ -93,15 +94,13 @@ export function rockPages(read: NonNullable<PictureOf['rockAt']>, waves: Waves, 
         request.used = true;
         let shares = packed.get(request);
         if (!shares) {
-          passes(request, waves);
+          goesOn(request, waves);
           shares = request.shown?.words && request.share > 0 ? request.shown.words.slice() : empty;
           if (shares !== empty) shares[COVER_AT]! *= request.share;
           packed.set(request, shares);
         }
         const { asked, shown, next, share } = request;
-        const moves = !!next || !!shown?.words && share < 1;
-        if (moves) waves.moving = true;
-        if (asked || moves) waiting = true;
+        if (asked || next || shown?.words && share < 1) waiting = true;
         if (shown && !shown.answer.ok) tell(shown.answer.error);
         if (shares !== empty) {
           solids?.set(slot, shown!.stage!);

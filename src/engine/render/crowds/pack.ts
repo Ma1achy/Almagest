@@ -1,4 +1,4 @@
-import { passingMost } from './passing.twin';
+import { passingMost, passingStep } from './passing.twin';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { FlatView } from '../debug-picture/view';
 import {
@@ -73,7 +73,7 @@ export interface PackedCrowd {
 }
 
 // source: visibility/cull.wgsl, seven words for each instance: up to four levels, depth, growth and where each level's pixels end
-const PICK_WORDS = 7;
+const PICK_WORDS = 8;
 // source: passing.wgsl, a level and what it shares stand in one word, half for each
 const MOST_LOD_BUCKETS = 65_536;
 
@@ -222,6 +222,7 @@ export function packCrowdScene(input: CrowdSceneInput, view: Rows | undefined, f
 }
 
 type Rows = Pick<FlatView, 'rows'>;
+const pack2x16unorm = (a: number, b: number) => (Math.round(65535 * a) | Math.round(65535 * b) << 16) >>> 0;
 export function packPlaced(
   input: CrowdPlan,
   placed: PackedInstances,
@@ -299,12 +300,14 @@ export function packPlaced(
     if (cell.ready) cFlags |= CELL_BIT.ready;
     if (cell.replaced) cFlags |= CELL_BIT.replaced;
     if (cell.keepPoint) cFlags |= CELL_BIT.keepPoint;
-    cellWords[base + 9] = cFlags >>> 0;
+    const [begins, ends] = cell.shows ?? [0, 1];
+    cellWords[base + 9] = (cFlags | passingStep(begins) << 8 | (passingStep(1) - passingStep(ends)) << 16) >>> 0;
     cellWords[base + 10] = cellFirst[c] === 0xffffffff ? 0 : cellFirst[c]!;
     cellWords[base + 11] = cellCounts[c]!;
     cellBuf[base + 12] = cell.bornS;
     cellBuf[base + 13] = cell.growS;
-    cellBuf[base + 14] = cell.coarseLowerM;
+    // source: ../things/draw.wgsl PlacedCell, a thing that stands for another keeps there how far that other has come, for it is lowered by nothing
+    if (cell.gives) cellWords[base + 14] = pack2x16unorm(...cell.gives); else cellBuf[base + 14] = cell.coarseLowerM;
     cellBuf[base + 15] = cell.minPixelSize;
   }
 

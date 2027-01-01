@@ -41,6 +41,7 @@ export interface VariabilityReading {
   readonly phase01: number;
   readonly radiusScale: number;
   readonly temperatureScale: number;
+  readonly spotTemperatureScale: number;
   readonly luminosityScale: number;
   readonly amplitudeMag: number;
 }
@@ -332,7 +333,7 @@ export function stellarVariability(
   const causes: string[] = [];
   const pulsations = matchingPulsations(body);
   let radiusScale = 1;
-  let temperatureScale = 1;
+  let temperatureScale = 1, spotTemperatureScale = 1;
   let primaryPeriodS: number | null = null;
   let primaryPhase01 = 0;
   let peakLumRatio = 1;
@@ -377,7 +378,8 @@ export function stellarVariability(
     const rotPeriodS = Math.abs(body.day);
     const rotPhase = (phase(moment, rate(rotPeriodS)) + draw(seed, 'var.spot-phase')) % 1;
     const spotMod = 0.28 * spotCover * det.cos(TAU * rotPhase);
-    temperatureScale *= det.pow(Math.max(1 - spotMod, 0.5), 0.25);
+    spotTemperatureScale = det.pow(Math.max(1 - spotMod, 0.5), 0.25);
+    temperatureScale *= spotTemperatureScale;
     if (primaryPeriodS === null) {
       primaryPeriodS = rotPeriodS;
       primaryPhase01 = rotPhase;
@@ -403,6 +405,7 @@ export function stellarVariability(
     phase01: primaryPhase01,
     radiusScale,
     temperatureScale,
+    spotTemperatureScale,
     luminosityScale,
     amplitudeMag,
   };

@@ -50,7 +50,7 @@ it('looks up the bright rank without counting the galaxy or opening other cells'
   expect(opened.mock.calls.length).toBeLessThanOrEqual(1);
 });
 
-it('shares the draw between exact clock ticks while dating the members of each cell afresh', async () => {
+it('finds a star of a cell of its own at three clock ticks without a census, on one build of its galaxy', async () => {
   const { findPlace } = await import('../../../../src/app/measure/routes/places.dev');
   const { placeKey } = await import('../../../../src/universe/address/place-key');
   const { keyOf } = await import('../../../../src/universe/catalogue');
@@ -61,10 +61,9 @@ it('shares the draw between exact clock ticks while dating the members of each c
   const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   for (const moment of [0n, 1n, 2n]) {
     expect(valueOf(await ages.of({ address, moment })).catalogue?.address).toBe(address);
-    expect(count).toHaveBeenCalledTimes(Number(moment) || 1);
     expect(valueOf(starAtAddress({ seed, how: NONE, address, moment })).star.in).toEqual(where.star!.in);
   }
-  expect(count.mock.calls.map(call => call[3])).toEqual([0n, 1n, 2n]);
+  expect(count).not.toHaveBeenCalled();
   expect(build).toHaveBeenCalledTimes(1);
 });
 

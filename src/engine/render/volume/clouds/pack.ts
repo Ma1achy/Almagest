@@ -84,6 +84,12 @@ export interface CloudSurfInput {
   readonly data: Float32Array;
 }
 
+// source: puffs.wgsl puff_read: where the chord of a trail starts, its way, the length of its bins, then the words of its bins and births
+export interface CloudPuffInput {
+  readonly start: Vector3; readonly along: Vector3; readonly binKm: number; readonly bins: number;
+  readonly rowsAt: number; readonly cellKm: number; readonly fields: Float32Array;
+}
+
 export interface CloudSkyInput {
   readonly radiusKm: number;
   readonly topKm: number;
@@ -104,6 +110,7 @@ export interface CloudSkyInput {
   readonly relief?: CloudReliefInput;
   readonly vols?: readonly CloudVolInput[];
   readonly surf?: CloudSurfInput;
+  readonly puffs?: CloudPuffInput;
 }
 
 export interface CloudVolumeSceneOptions {
@@ -199,7 +206,8 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   for (const v of volList) sunHalfTotal += v.depths.length;
   const sunWordLen = Math.ceil(sunHalfTotal / 2);
 
-  let fieldLen = 0;
+  const { puffs } = input;
+  let fieldLen = puffs?.fields.length ?? 0;
   const spanOffsets: number[] = [];
   for (const sh of input.sheets) {
     spanOffsets.push(fieldLen);
@@ -242,6 +250,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   fieldLen += sunWordLen;
 
   const fields = new Float32Array(align4(fieldLen));
+  if (puffs) fields.set(puffs.fields);
   const fieldsU32 = new Uint32Array(fields.buffer);
   for (let i = 0; i < input.sheets.length; i++) fields.set(input.sheets[i]!.spans, spanOffsets[i]!);
   for (let i = 0; i < voxList.length; i++) fields.set(voxList[i]!.foot, footOffsets[i]!);
@@ -297,7 +306,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
 
   const billowSide = input.billowSide ?? Math.max(4, Math.round(Math.cbrt(Math.max(4, input.billows.length / 4))));
   v4(0, R, input.topKm, gone, input.quality ?? 1);
-  u4(1, input.sheets.length, voxList.length, volList.length, sunWordsOff, [0, 0, 0, 4]);
+  u4(1, input.sheets.length, voxList.length + Number(!!puffs), volList.length, sunWordsOff, [0, 0, 0, 4]);
   u4(2, input.lean === false ? 0 : 1, input.drawClouds === false ? 0 : 1, input.shafts ? 1 : 0, 0, [0, 0, 0, 2]);
   v4(3, E[0], E[1], E[2], 0);
   v4(4, N[0], N[1], N[2], 0);
@@ -356,6 +365,26 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
 
   const voxFlow: Vector3 = scale(input.flowKmH, gone);
   const voxOrigin: Vector3 = add(bodyOrigin, voxFlow, -1);
+  const wisps = (base: number, cellKm: number) => {
+    for (let o = 0, l = 3.4 * cellKm; o < 7; o++, l /= 2.05) {
+      const g = 1 / l;
+      v4(
+        base + 5 + o,
+        wrap16((0.8 * voxOrigin[0] + 0.6 * voxOrigin[1]) * g + 5.1 * o),
+        wrap16((0.8 * voxOrigin[1] - 0.6 * voxOrigin[0]) * g),
+        wrap16(voxOrigin[2] * g - 3.3 * o),
+        g,
+      );
+    }
+  };
+  if (puffs) {
+    const base = voxSlot(0, voxList.length), { start, along, binKm, cellKm } = puffs;
+    v4(base, ...start, 0);
+    v4(base + 1, ...along, binKm);
+    u4(base + 2, 0, puffs.bins, 0, puffs.rowsAt, [4, 0, 0, 4]);
+    v4(base + 3, cellKm, 0, input.topKm, 2);
+    wisps(base, cellKm);
+  }
   for (let i = 0; i < voxList.length; i++) {
     const v = voxList[i]!;
     const [ve, vn] = frameAt(v.c);
@@ -366,16 +395,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     v4(base + 2, ne[0], ne[1], ne[2], dot(vn, Z) * R);
     v4(base + 3, v.cellKm, v.halfKm, (v.nz - 1) * v.cellKm, Number(!!v.dense));
     u4(base + 4, voxOffsets[i]!, footOffsets[i]!, v.nx, v.nz, [3, 4]);
-    for (let o = 0, l = 3.4 * v.cellKm; o < 7; o++, l /= 2.05) {
-      const g = 1 / l;
-      v4(
-        base + 5 + o,
-        wrap16((0.8 * voxOrigin[0] + 0.6 * voxOrigin[1]) * g + 5.1 * o),
-        wrap16((0.8 * voxOrigin[1] - 0.6 * voxOrigin[0]) * g),
-        wrap16(voxOrigin[2] * g - 3.3 * o),
-        g,
-      );
-    }
+    wisps(base, v.cellKm);
   }
 
   const hasFog = Boolean(input.fog && input.relief);
@@ -481,7 +501,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     voxWords: new Float32Array(voxU32.buffer),
     fields,
     sheetCount: input.sheets.length,
-    voxCount: voxList.length,
+    voxCount: voxList.length + Number(!!puffs),
     hasFog,
     hasRelief,
     hasSurf,

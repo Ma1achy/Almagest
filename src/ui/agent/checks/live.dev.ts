@@ -2,7 +2,7 @@ import { attempt } from '../../../core/result';
 import type { HostState } from '../../../engine/render/frame/hosts';
 import type { Refusal } from '../../../engine/run/jobs/refusals';
 import type { Scanned } from '../../../engine/render/picture/scan/index.gpu';
-import { heldBack, hitsBehind, lackingSays, layingSays } from '../../../session/inquiry/follow/judge';
+import { heldBack, hitsBehind, lackingSays, layingSays } from '../../../session/inquiry/follow/judge.dev';
 import { homeSays } from '../../../session/inquiry/survey/homes';
 import type { Survey } from '../../../session/inquiry/survey/index';
 import type { DoctorLine } from '../../../session/plug/cards';

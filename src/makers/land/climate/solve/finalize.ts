@@ -1,4 +1,4 @@
-import { EARTH_YEAR_S, clamp, sat, smooth } from '../math';
+import { EARTH_YEAR_S, clamp, sat, smooth } from '../../../../universe/systems/air/climate/math';
 import { beltAt, beltMeans } from '../belts';
 import { MONTHS, type ClimateSolution, type SolverState } from './state';
 

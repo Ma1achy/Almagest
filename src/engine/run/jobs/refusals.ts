@@ -1,3 +1,4 @@
+import { putBounded } from '../../../core/memory/cache';
 import { sayFault, type AnswerFault } from '../../../universe/address/faces';
 
 export interface Refusal { readonly maker: string; readonly key: string; readonly kind: string; readonly why: string; readonly times: number; readonly atMs: number }
@@ -17,11 +18,8 @@ export class Refusals {
 
   add(maker: string, key: string, kind: string, why: string, atMs: number) {
     const times = (this.all.get(key)?.times ?? 0) + 1;
-    this.all.delete(key);
-    this.all.set(key, { maker, key, kind, why: why.split('\n', 1)[0]!, times, atMs });
-    if (this.all.size <= KEPT) return;
-    this.all.delete(this.all.keys().next().value!);
-    this.dropped++;
+    if (times === 1 && this.all.size === KEPT) this.dropped++;
+    putBounded(this.all, key, { maker, key, kind, why: why.split('\n', 1)[0]!, times, atMs }, KEPT);
   }
 
   answered(maker: string, key: string, made: object, atMs: number) {

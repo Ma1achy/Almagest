@@ -1,3 +1,4 @@
+import { alongAxes } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { direction, faceOf, levelForCellM, texelM } from '../../../../core/math/geometry/cube';
 import { add, dot, len, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { convert, convertVector, type Frame } from '../../../../core/physics/frames/coordinates';
@@ -38,12 +39,12 @@ function bearing(eye: Eye, own: Frame, up: Vector3): Vector3 {
 export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void, volumeBytes = 0): WorldLevel<Atmosphere, Atmosphere> {
   return {
     here: atmosphere => [{ ...atmosphere, address: atmosphere.address + ' sky' }],
-    size({ own, radiusM }, eye) {
-      return { distanceM: Math.max(0, len(convert(eye.at, own).offset) - radiusM), radiusM, errorM: 0 };
+    size({ own, radiusM, toBall }, eye) {
+      return { distanceM: Math.max(0, len(alongAxes([...convert(eye.at, own).offset], toBall)) - radiusM), radiusM, errorM: 0 };
     },
     children: () => [],
-    flat({ address, place, own, radiusM }, eye, out, radiusPx) {
-      const eyeM = convert(eye.at, own).offset, heightM = Math.max(0, len(eyeM) - radiusM), set = setAt(heightM / 1000);
+    flat({ address, place, own, radiusM, toBall }, eye, out, radiusPx) {
+      const eyeM = alongAxes([...convert(eye.at, own).offset], toBall), heightM = Math.max(0, len(eyeM) - radiusM), set = setAt(heightM / 1000);
       const up = snapped(eyeM, radiusM, heightM), ahead = looksAhead(set) ? bearing(eye, own, up) : up;
       const sky = skies.need(placeKey(place), eye.time, { up, ahead, set, ...volumeBytes >= ROOMY_BYTES && { roomy: true } }, radiusPx);
       if (!sky) return;

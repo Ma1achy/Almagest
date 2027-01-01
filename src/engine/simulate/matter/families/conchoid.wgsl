@@ -22,7 +22,7 @@ fn conchoid(piece: Section, localM: vec3f, r: MaterialRow, rind: u32, fp: f32, b
   let distanceM = length(impactM);
   let pitchM = radiusM * r.own[6] * (0.85 + 0.95 * mr(piece.id, 5));
   // source: logarithmic chirp widens outer Wallner lines while irregular stress waves break uniform periodicity
-  let warpedM = distanceM + 0.35 * pitchM * log(1.0 + distanceM / max(pitchM, 1e-4)) + 0.55 * pitchM * outer.w;
+  let warpedM = distanceM + 0.35 * pitchM * log_one_plus(distanceM / max(pitchM, 1e-4)) + 0.55 * pitchM * outer.w;
   let k = 6.2831853 / pitchM;
   let phase = k * warpedM;
   let dWarp = 1.0 + 0.35 * pitchM / (max(pitchM, 1e-4) + distanceM);

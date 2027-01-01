@@ -1,3 +1,4 @@
+import { exp, whole } from '../../../../core/math/det';
 import { draw } from '../../../../core/random/chain';
 import { broken } from '../../../../core/result';
 import { blend } from '../../../shared/records/design/blend';
@@ -20,14 +21,14 @@ export function selectPeopleVariant(
   const scored = candidates.map(base => {
     const midC = 0.5 * (base.environment.tempRangeC[0] + base.environment.tempRangeC[1]);
     const halfC = Math.max(8, 0.5 * (base.environment.tempRangeC[1] - base.environment.tempRangeC[0]));
-    const tempFit = Math.exp(-(((tempC - midC) / halfC) ** 2));
+    const tempFit = exp(-whole((tempC - midC) / halfC, 2));
     const preferredWater = base.environment.medium === 'water' ? 0.9 : 0.55;
-    const waterFit = Math.exp(-(((waterShare - preferredWater) / 0.35) ** 2));
+    const waterFit = exp(-whole((waterShare - preferredWater) / 0.35, 2));
     const rainFit = base.food.irrigationShare > 0.6 && base.food.paddy < 0.2
-      ? Math.exp(-(((rainMYr - 0.35) / 0.55) ** 2))
+      ? exp(-whole((rainMYr - 0.35) / 0.55, 2))
       : base.food.paddy > 0.3
-        ? Math.exp(-(((rainMYr - 2.2) / 0.9) ** 2))
-        : Math.exp(-(((rainMYr - 1.0) / 0.8) ** 2));
+        ? exp(-whole((rainMYr - 2.2) / 0.9, 2))
+        : exp(-whole((rainMYr - 1.0) / 0.8, 2));
     const noiseFit = 0.92 + 0.16 * draw(seed, 'people.select.fit', base.seed);
     return { base, score: tempFit * waterFit * rainFit * noiseFit };
   });

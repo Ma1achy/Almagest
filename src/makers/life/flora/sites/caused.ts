@@ -17,6 +17,8 @@ import { clumps, even } from './causes/points';
 import { wood, type Fallen, type Land, type Recipe } from './causes/stand';
 import { type Borne, breathing, freed, onTrees } from './borne';
 import { BANDS, litter, type Log, type Sprout } from './wood/floor';
+import { patchShare } from './patch';
+import { TALL_GRASSES } from '../herbs/grasses';
 import { CROWNS_M, ownSpot, turnOf, type Grown, type Living } from './places';
 import { type Spot, bell } from './site';
 import { Stems, grownFor } from './wood';
@@ -27,7 +29,7 @@ export const CAUSED: Readonly<Record<string, () => Placed>> = { mangrove: OLD.ma
 
 const lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
 const EVERYWHERE_M = 100;
-const TALL_M: Readonly<Record<string, number>> = { meadow: 1.5, parsley: 1.6, thistle: 1.6, reed: 1.6, cattail: 1.6, loosestrife: 1.2, fireweed: 1.2, sorrel: 1.2, campion: 0.8, feathergrass: 0.7, bracken: 1.0, foxglove: 1.4, knapweed: 0.7, meadowsweet: 1.2, nettle: 1, heliconia: 1.2, ginger: 1.2, philodendron: 0.9, yarrow: 0.6, poppy: 0.6 };
+const TALL_M: Readonly<Record<string, number>> = { ...Object.fromEntries(Object.entries(TALL_GRASSES).map(([name, { culmM }]) => [name, culmM[1]])), meadow: 1.5, parsley: 1.6, thistle: 1.6, reed: 1.6, cattail: 1.6, loosestrife: 1.2, fireweed: 1.2, sorrel: 1.2, campion: 0.8, feathergrass: 0.7, bracken: 1.0, foxglove: 1.4, knapweed: 0.7, meadowsweet: 1.2, nettle: 1, heliconia: 1.2, ginger: 1.2, philodendron: 0.9, yarrow: 0.6, poppy: 0.6 };
 const MAT = new Set(['sward', 'fescue', 'meadow', 'lawn', 'moss', 'feather-moss', 'haircap', 'needles', 'reindeer-lichen', 'sphagnum', 'bilberry', 'heather', 'feathergrass', 'tussock', 'sedge', 'lichen', 'reed']);
 const WET: Readonly<Record<string, number>> = { reed: 0.8, cattail: 0.6, 'water-lily': 1.6, iris: 0.12, sedge: 0.12, 'marsh-marigold': 0.08, horsetail: 0.35, samphire: 0.05 };
 function thrive(name: string, W: (typeof WANTS)[string], q: number, L: Land, p: Spot, xM: number, yM: number, light: () => number, least: number): number {
@@ -44,9 +46,7 @@ function thrive(name: string, W: (typeof WANTS)[string], q: number, L: Land, p: 
     * smooth(0, 0.2, p.soil)
     * smooth(1.7, 0.8, Math.hypot(p.gx, p.gy));
   if (k < 0.01) return 0;
-  const n = noise(xM / W.patch + q * 7.7, yM / W.patch, q * 1.3, L.seed + 5)
-    + 0.5 * noise(xM / W.patch * 3.1, yM / W.patch * 3.1 + q, q, L.seed + 6);
-  return k * (0.10 + 0.90 * smooth(-0.25, 0.4, n));
+  return k * patchShare(W, q, xM, yM, L.seed);
 }
 
 export class CausedPlace implements Living {
@@ -109,7 +109,7 @@ export class CausedPlace implements Living {
       const p = L.at(t.x, t.y), chance = U(t.id, 1), unworn = 1 - 0.93 * (this.o.path?.(t.x, t.y) ?? 0), share = amount * unworn;
       const k = share > 0 ? thrive(name, W, q, L, p, t.x, t.y, () => this.stems.light(t.x, t.y), chance / share) : 0;
       if (chance > k * share) continue;
-      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), size: fat * wide * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k * unworn)), form: t.id & 3, own: U(t.id, 4) };
+      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: wide * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k * unworn)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
   *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {

@@ -19,6 +19,8 @@ export interface NebulaPoints {
   // source: the name of `rows`, which stay while `dark` changes: the numbers of those that are drawn with a form
   readonly base?: string;
   readonly dark?: readonly number[];
+  // source: the share of its light that each of those keeps, none where it is not given
+  readonly left?: readonly number[];
 }
 
 export const NO_NEBULAE: NebulaPoints = { key: '', count: 0, rows: new Float32Array(0), takenW: [0, 0, 0] };
@@ -68,4 +70,13 @@ export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts:
     for (let c = 0; c < 3; c++) rows[at + 4 + c] = watts[3 * i + c]! + stars[c]! * share;
   });
   return { key, base: key, count: nebulae.length, rows, takenW: [hydrogen[0]! * erg + stars[0], hydrogen[1]! * erg + stars[1], hydrogen[2]! * erg + stars[2]] };
+}
+
+/** Two lists of the same galaxy at once, each with its share of its own light. */
+export function betweenPoints(key: string, from: NebulaPoints, to: NebulaPoints, share: number): NebulaPoints {
+  const rows = new Float32Array(from.rows.length + to.rows.length);
+  rows.set(from.rows);
+  rows.set(to.rows, from.rows.length);
+  for (let i = 0; i < from.count + to.count; i++) for (let c = 4; c < NEBULA_POINT_FLOATS; c++) rows[NEBULA_POINT_FLOATS * i + c]! *= i < from.count ? 1 - share : share;
+  return { key, base: key, count: from.count + to.count, rows, takenW: from.takenW.map((w, c) => (1 - share) * w + share * to.takenW[c]!) as unknown as Vec3 };
 }

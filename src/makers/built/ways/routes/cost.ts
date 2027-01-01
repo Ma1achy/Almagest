@@ -1,3 +1,4 @@
+import { stepShare } from '../../../../core/physics/dynamics/stride';
 import type { GroundSample, WayLayer } from '../ground-sample';
 import type { MediumKind, WayBodyRecord } from '../record';
 
@@ -214,8 +215,9 @@ export function evaluateWayStep(
     reasons.push(`swimming in ${toSample.waterDepthM.toFixed(1)} m water`);
   } else {
     if (!land.enabled) return blockedVerdict('blocked: cannot move on dry land');
-    if (toSample.grip < land.minGrip) {
-      return blockedVerdict(`blocked: surface grip ${toSample.grip.toFixed(2)} below minimum ${land.minGrip.toFixed(2)}`);
+    const steps = land.leastStep === undefined ? 1 : stepShare(toSample.grip, slopeTan > land.maxSlopeTan ? 0 : slopeTan, land.minGrip);
+    if (land.leastStep === undefined ? toSample.grip < land.minGrip : steps < land.leastStep) {
+      return blockedVerdict(`blocked: surface grip ${toSample.grip.toFixed(2)} below minimum ${(land.leastStep === undefined ? land.minGrip : land.minGrip * land.leastStep + slopeTan).toFixed(2)}`);
     }
     const needsStepClimb = toSample.stepM > land.maxStepM;
     const needsSlopeClimb = slopeTan > land.maxSlopeTan;
@@ -244,7 +246,8 @@ export function evaluateWayStep(
       reasons.push(`wading ${toSample.waterDepthM.toFixed(2)} m water`);
     } else {
       mode = toLayer === 'inside' && b?.indoor ? 'inside' : 'walk';
-      const gripDrag = toSample.grip < 0.4 ? 0.75 + 0.625 * toSample.grip : 1;
+      const gripDrag = land.leastStep !== undefined ? steps : toSample.grip < 0.4 ? 0.75 + 0.625 * toSample.grip : 1;
+      if (steps < 1) reasons.push(`short steps, ${Math.round(100 * steps)}% of the usual ones`);
       speedMps = land.speedMps * toblerRatio(signedGrade) * gripDrag;
       // source: Minetti et al. 2002, J. Appl. Physiol. 93:1039, quadratic metabolic cost growth over optimal grade.
       effort = land.baseEffort * (mode === 'inside' ? inside.indoorEffort : 1) * (1 + (slopeTan / land.gradeSlopeTan) ** 2);

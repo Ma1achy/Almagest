@@ -15,6 +15,7 @@ import { stellarBirth } from '../birth';
 
 // source: births/drifters reserves ranks 8192..9215, nebular/families starts clusters at 2^31.
 export const FAINT_RANK = 2 ** 14;
+export const inOwnCell = ([level, , , , rank]: StarPlace) => level > 0 && rank < FAINT_RANK;
 
 export function individuals(galaxy: string, laws: GalaxyLaws, node: StarCell, moment: Moment): TreeStar[] {
   if (!node.count) return [];

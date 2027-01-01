@@ -11,7 +11,7 @@ import { planRowDispatches, WORKGROUP_2D } from '../../picture/work-bounds';
 import { cameraViewKey } from '../flight/state';
 import { WHOLE_GALAXY_LOOK } from '../default-look';
 import { cameraIn } from '../flight/view-axes';
-import type { LookId } from '../graph/looks';
+import { lookFor, type LookId } from '../graph/looks';
 import type { Aim, Arrivals } from '../meter/arrivals';
 import { Follow } from '../meter/follow';
 import { StateWatch } from '../meter/watch.gpu';
@@ -67,7 +67,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
     if (!asked) return;
     const within = frame && cameraIn(camera, frames, frame);
     asked.subject = within && subjectOf(within, [], 1);
-    asked.seen = asked.look === WHOLE_GALAXY_LOOK ? undefined : worldSeen(bodies, chosen ? { ...asked.obs, lookChosen: true } : asked.obs, camera, frames);
+    asked.seen = asked.look === WHOLE_GALAXY_LOOK ? undefined : worldSeen(bodies, chosen ? { ...asked.obs, lookChosen: true } : asked.obs, camera, frames, lookFor(asked.obs));
   }
 
   takes({ channels }: GpuRadianceTarget): boolean {

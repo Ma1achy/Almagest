@@ -14,12 +14,7 @@ struct ShownTurn {
 @group(0) @binding(6) var<storage, read_write> turns: array<atomic<u32>>;
 @group(0) @binding(7) var<storage, read_write> samples: array<atomic<u32>>;
 
-const TURN_WORDS = 4u;
-const BLOCK_WORDS = 3u;
-const BLOCK_PX = 8u;
 const NO_SAMPLE = 0xffffffffu;
-// source: OURS, words of a turn: ten bits of the change above twenty-two of the pixel
-const PIXEL_BITS = 22u;
 // source: ESTIMATE, a tenth of the span of the screen in one frame is seen as a jump
 const JUMP = 0.1;
 // source: OURS, half a pixel of parallax lets a nearer thing uncover one behind it

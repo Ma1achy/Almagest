@@ -6,8 +6,7 @@ struct Scan { width: u32, rowStart: u32, rowCount: u32, laid: u32 }
 
 const HIT_WORDS = 20u;
 const LIGHT_WORDS = 12u;
-// source: OURS, session/inquiry/follow/judge.ts CLEAR; radiance.wgsl pic_hit
-const CLEAR = 0.98;
+// source: radiance.wgsl pic_hit
 const FAR = 1e37;
 
 fn noNumber(word: u32) -> bool { return (word & 0x7f800000u) == 0x7f800000u; }
@@ -17,7 +16,7 @@ fn tell(kind: u32, pixel: u32) {
 }
 
 @compute @workgroup_size(8, 8)
-fn scanLight(@builtin(global_invocation_id) id: vec3u) {
+fn scanPixels(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= scan.width || id.y >= scan.rowCount) { return; }
   let pixel = (id.y + scan.rowStart) * scan.width + id.x;
   let shown = pixel * LIGHT_WORDS;

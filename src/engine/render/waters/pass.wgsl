@@ -2,6 +2,7 @@
 // #import ../../../core/random/lattice.wgsl
 // #import ./surface/waves.wgsl
 // #import ./surface/arc.wgsl
+// #import ./surface/level-up.wgsl
 // #import ./surface/tiles/rows.wgsl
 struct WaterVertex {
   point: Point,
@@ -17,6 +18,8 @@ struct WaterVertex {
   spread: vec4f,
   returned: vec4f,
   returnedSpread: vec4f,
+  foamCover: vec4f,
+  level: vec4f,
 }
 @group(0) @binding(4) var<storage, read> waters: array<WaterVertex>;
 @group(0) @binding(5) var<uniform> waterExposure: vec4f;
@@ -46,7 +49,7 @@ struct WaterFragment {
   let w = waters[i];
   let v = views[w.point.frame];
   let toEyeM = (apart(v.origin, v.residual, w.point.high, w.point.low, v.spare) + v.shift * v.back) * v.metres;
-  return WaterFragment(clip(w.point), toEyeM, normalize(w.point.high), vec2f(f32(i % 3u == 1u), f32(i % 3u == 2u)), w.sun, vec4f(w.beam, w.foam), vec4f(w.sky, w.fresh),
+  return WaterFragment(clip(w.point), toEyeM, water_level_up(w.level, w.point.high), vec2f(f32(i % 3u == 1u), f32(i % 3u == 2u)), w.sun, vec4f(w.beam, w.foam), vec4f(w.sky, w.fresh),
     vec4f(w.extinction, w.ior), vec4f(w.deep, w.ice), vec2f(w.depthM, w.spectrum.x), i / 3u, w.spread, w.returned, w.returnedSpread);
 }
 

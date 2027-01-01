@@ -46,7 +46,8 @@ function syntheticGround(): Ground {
       const tang = [grad[0] - dot(grad, d) * d[0], grad[1] - dot(grad, d) * d[1], grad[2] - dot(grad, d) * d[2]] as Vec3;
       const normal = unit([d[0] - tang[0], d[1] - tang[1], d[2] - tang[2]]);
       return succeeded({
-        heightM: h,
+        reliefM: h,
+        figureRiseM: 0,
         normal,
         rockId: 'granite',
         looseM: 0.2,

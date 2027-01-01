@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { Passing } from '../../../src/engine/run/level/passing';
 import { faceOf } from '../../../src/core/math/geometry/cube';
 import { cross, len, scale, unit, type Vector3 } from '../../../src/core/math/vec';
 import { childFrame, universeFrame } from '../../../src/core/physics/frames/coordinates';
@@ -36,7 +37,7 @@ it('covers a world with filled ground from the first pages on, when its land com
     const own = childFrame(universeFrame(), { id: 'A1', kind: 'body', unitPc: 1 }), view = over([.5587939, .5640657, -.6079303], upM, radiusM);
     const distanceM = 1000 * len(view.eye), up = unit(view.eye), east = unit(cross([0, 0, 1], up)), north = cross(up, east), edge = Math.acos(radiusM / distanceM);
     const look = async (sphere: object, nowS: number) => {
-      bodies.begin([], nowS);
+      bodies.begin([], new Passing(nowS));
       const seen = [...level.here({ sphere, own, view, distanceM, address: 'A1', system: own } as never, {} as never) ?? []] as unknown as
         { patch: { slot: number; name: TileAt; edges: number }; ground: { page(patch: object): { rows?: Uint32Array; pointsM: Vector3[] } | undefined } }[];
       bodies.end();

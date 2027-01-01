@@ -20,6 +20,7 @@ import waves from './surface/waves.wgsl?raw';
 import tileRows from './surface/tiles/rows.wgsl?raw';
 import corner from './surface/corner.wgsl?raw';
 import arc from './surface/arc.wgsl?raw';
+import levelUp from './surface/level-up.wgsl?raw';
 import found from './surface/found.wgsl?raw';
 import { WATER_FOUND_ROWS } from './surface/found';
 import { SHORE_ROWS } from '../../../makers/land/waters/shore/solve';
@@ -32,7 +33,7 @@ export const foundWords = `const WATER_FOUND_ROWS = ${WATER_FOUND_ROWS}u;`;
 export const shoreWords = `const SHORE_ROWS = ${SHORE_ROWS}u;\nconst SHORE_HEAD = ${SHORE_HEAD_FLOATS / 4}u;`;
 
 const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading' } as const;
-const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, froth, surface, waves, tileRows, waterRows.wgsl(), arc, corner, foundWords, found,
+const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, froth, surface, waves, tileRows, waterRows.wgsl(), arc, levelUp, corner, foundWords, found,
   `const WATER_AIR_HOOK = ${airPart.hookId}u;\nconst BUBBLE_ROWS = ${BUBBLE_ROWS}u;\n${seaWords('CUSTOM_VOLS')}`, column];
 export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
   steamy: { ...water, id: 'waters with steam', modules: under(airPart.steamy.modules) },

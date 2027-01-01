@@ -18,7 +18,6 @@ import { keyOf } from '../../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../../src/universe/time/clock';
 import { HOME } from '../../../../../src/universe/address/home';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { pageWorker } from '../../../session/workers/worker';
 
@@ -43,7 +42,7 @@ it('shows the galaxies about the first place at once, then their stars, and the 
   expect(frames.scene.id).toBe(address);
   const camera = defaultCamera(320, 240);
   const request: BareRequest = { address, frames, camera, time: SECOND, debug: MARKS, viewChanged: true, measure: true };
-  const first = await ask({ ...request, font: GLYPHS });
+  const first = await ask({ ...request, afresh: true });
   expect(first.standsFor).toBeGreaterThan(5);
   expect(first.reading).toMatchObject({ faults: [], late: expect.arrayContaining(['galaxies']), eye: { address, time: SECOND } });
   expect(first.web!.words!.length).toBe(12 * first.galaxies);

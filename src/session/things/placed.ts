@@ -1,3 +1,4 @@
+import { figureRiseM, placedOver } from '../../makers/land/planet-sites/land/ground/datum-radius';
 import { BoundedMap } from '../../core/memory/cache';
 import { len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 import { failed, succeeded, type Result } from '../../core/result';
@@ -25,7 +26,7 @@ interface LocalItem {
 const tooWide = (): Result<never, AnswerFault> => failed({ kind: 'outside-law', law: 'placed cells', says: 'Ask for a smaller area of the ground.' });
 
 export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thingGround'], kinds: readonly AnyKind[],
-  place: PlaceParts, when: Moment, removed: ReadonlySet<string>, heightAt: (spot: Spot) => Result<number, AnswerFault>): Omit<Things, 'ground'> {
+  place: PlaceParts, when: Moment, removed: ReadonlySet<string>, reliefAt: (spot: Spot) => Result<number, AnswerFault>): Omit<Things, 'ground'> {
   const chosen = new ChosenThings();
   chosen.follow(kinds, scene);
   const present = kinds.filter(kind => kind.place && chosen.chosen[kind.with ?? kind.id]);
@@ -35,6 +36,7 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
   const scope = placeKey(place);
   const body = { galaxy: place.galaxy, star: place.star, body: place.body };
 
+  const overBall = (direction: Vector3, heightM: number) => heightM + figureRiseM(ground.land?.datum, ground.radiusM, direction);
   const select = (eyeM: Vector3, highM: number, radiusM: number, solids: boolean, moment: Moment): Result<readonly LocalItem[], AnswerFault> => {
     const layers: { kind: AnyKind; cell: Cell }[] = [];
     for (const kind of present) {
@@ -80,9 +82,9 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
           !Number.isFinite(radiusM) || radiusM < 0 || !Number.isSafeInteger(most) || most < 0 ||
           spot.heightM !== undefined && !Number.isFinite(spot.heightM))
         return failed({ kind: 'outside-law', law: 'placed things', says: 'Supply a direction, a positive cell size, a radius, and a count.' });
-      const direction = unit(spot.direction), height = heightAt({ ...spot, direction });
+      const direction = unit(spot.direction), height = reliefAt({ ...spot, direction });
       if (!height.ok) return height;
-      const seen = select(scale(direction, ground.radiusM + (spot.heightM ?? height.value)), height.value, radiusM, false, when);
+      const seen = select(placedOver(ground, direction, spot.heightM ?? height.value), overBall(direction, height.value), radiusM, false, when);
       if (!seen.ok) return seen;
       return succeeded(seen.value.slice(0, most).map(({ address, kind, item, reachM, centreM }) => {
         const height = kind.heightM?.(item.data);
@@ -93,9 +95,9 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
     solids(atM, radiusM, moment = when): Result<readonly SolidItemAt[], AnswerFault> {
       if (!atM.every(Number.isFinite) || !(len(atM) > 0) || !Number.isFinite(radiusM) || radiusM < 0)
         return failed({ kind: 'outside-law', law: 'placed solids', says: 'Supply a position away from the centre and a nonnegative radius.' });
-      const height = heightAt({ direction: unit(atM), cellM: Math.max(radiusM, Number.EPSILON) });
+      const direction = unit(atM), height = reliefAt({ direction, cellM: Math.max(radiusM, Number.EPSILON) });
       if (!height.ok) return height;
-      const near = select(atM, height.value, radiusM, true, moment);
+      const near = select(atM, overBall(direction, height.value), radiusM, true, moment);
       if (!near.ok) return near;
       const parts: SolidItemAt[] = [];
       for (const { kind, address, item } of near.value) {

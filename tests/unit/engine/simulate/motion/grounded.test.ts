@@ -24,7 +24,7 @@ it('poses the grown animal against solid contact and reports absent ground at a 
   let fault = false;
   const faces = {
     bodies: { grown: () => base },
-    ground: { radiusM: r, at: () => succeeded({ heightM: roughM }) },
+    ground: { radiusM: r, at: () => succeeded({ reliefM: roughM, figureRiseM: 0 }) },
     contact: { sweep(atM: Vector3, wayM: Vector3, radiusM: number) {
       expect(wayM[0]).toBeLessThan(0);
       expect(radiusM).toBe(0);

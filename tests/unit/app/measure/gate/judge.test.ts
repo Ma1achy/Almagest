@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { differing, jumpsOf, thrownOf, wholeAt } from '../../../../../src/app/measure/gate/judge';
-import { blocksOf, BLOCK_WORDS, spacingMs, type ShownRecord, type ShownTurn } from '../../../../../src/engine/render/picture/shown/record';
+import { differing, jumpsOf, thrownOf, wholeAt } from '../../../../../src/app/measure/gate/judge.dev';
+import { blocksOf, BLOCK_WORDS, spacingMs, type ShownRecord, type ShownTurn } from '../../../../../src/engine/render/picture/shown/record.dev';
 import type { TimelineRow } from '../../../../../src/engine/run/jobs/timeline';
 
 const size = { widthPx: 160, heightPx: 80 }, blocks = blocksOf(160, 80);

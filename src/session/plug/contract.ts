@@ -37,6 +37,7 @@ export interface Live {
   lacks?(): readonly { readonly part: string; readonly says: string }[];
   holds?(): readonly string[];
   watchHolds?(starts: boolean): object | undefined;
+  passes?(): boolean;
   refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
   refused?(): { readonly count: number; readonly said: readonly string[] };
   ms(): number;

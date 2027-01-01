@@ -3,7 +3,8 @@ import common from '../../../../../../src/engine/render/camera/look-common.wgsl?
 import rays from '../../../../../fixtures/old-film/rays.json';
 import { sharesOf } from '../../../../../../src/kinds/land/planet/living/air/earth';
 import { expect, it } from 'vitest';
-import { LOOKS, lookMatrix, lookUniform } from '../../../../../../src/engine/render/camera/graph/looks';
+import { LOOKS, lookUniform } from '../../../../../../src/engine/render/camera/graph/looks';
+import { lookMatrix } from '../../../../../../src/engine/render/camera/graph/white';
 import { OLD_FILMS } from '../../../../../../src/engine/run/config/films';
 import { sceneLook } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
 import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/land/planet/land/views';

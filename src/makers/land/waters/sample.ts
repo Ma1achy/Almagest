@@ -1,3 +1,4 @@
+import { iceCarriesKg, iceGrip } from '../../../core/physics/matter/ice-bearing';
 import { eastNorthAt } from './compass';
 import { airDensityKgM3 } from './air';
 import { failed, succeeded, type Result } from '../../../core/result';
@@ -16,7 +17,6 @@ import {
   particlesWaterAt,
   soundWaterAt,
   waterHappeningAt,
-  waysWaterAt,
 } from './givers';
 import { iceAt } from './sea/ice';
 import { levelAt, tidePoolAt, waterTableHeightM, type InlandWaterHit, type LevelInputs } from './sea/level';
@@ -406,7 +406,6 @@ export function sampleWaterPlace(
   };
 
   const isSeaCoast = bodyKind === 'sea' && climate.inlandShare > 0.08 && climate.inlandShare < 0.92;
-  let cachedWays: ReturnType<typeof waysWaterAt> | undefined;
   let cachedParticles: ReturnType<typeof particlesWaterAt> | undefined;
   let cachedSound: ReturnType<typeof soundWaterAt> | undefined;
   let cachedHarbour: ReturnType<typeof harbourAt> | undefined;
@@ -443,19 +442,13 @@ export function sampleWaterPlace(
     get clearnessM() { return surfacePresent ? getColumn().optics.clearnessM : 0; },
     iceThicknessM: surfacePresent ? ice.thicknessM : 0,
     iceCoverShare: surfacePresent ? ice.coverShare : 0,
+    iceCarriesKg: surfacePresent ? iceCarriesKg(ice.thicknessM, ice.coverShare, world.gravityMS2) : 0,
+    iceGrip: iceGrip(climate.warmthK),
     ice,
     level: lvl,
     get current() { return getCurrent(); },
     get wave() { return getWave(); },
     get column() { return getColumn(); },
-    get ways() {
-      const current = getCurrent();
-      return cachedWays ??= waysWaterAt(
-        present, bodyKind, localLiquidRecord,
-        surfacePresent ? surfaceDepthM : 0, surfacePresent ? ice.thicknessM : 0,
-        surfacePresent ? ice.coverShare : 0, current.surfaceEastMS, current.surfaceNorthMS,
-      );
-    },
     get particles() {
       const column = getColumn();
       return cachedParticles ??= particlesWaterAt(surfacePresent, localLiquidRecord, column.densityKgM3, windSpeedMS, getWave(), column.vent.strength);

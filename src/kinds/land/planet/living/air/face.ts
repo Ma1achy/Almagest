@@ -1,3 +1,4 @@
+import { toBall } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { len, unit } from '../../../../../core/math/vec';
 import { gasScaleM } from '../../../../../core/physics/matter/gas-scale';
 import { byName } from '../../../../../core/random/chain';
@@ -126,7 +127,7 @@ export function airFrom(take: Take, seed: number): Faces['air'] {
     if (!material) return failed({ kind: 'part-not-in-yet', what: 'gas optics at this pressure and gravity' });
     return airOver({
       recipe, seed: bodySeed,
-      lighting: point => skyLighting(light.value, point, (recipe.gases.o2 ?? 0) > 0),
+      lighting: point => skyLighting(light.value, point, (recipe.gases.o2 ?? 0) > 0, ground?.ok ? toBall(ground.value) : undefined),
       cells: (point, radiusM) => airCells(clouds.value, weather.value, waters?.ok ? waters.value : undefined, point, radiusM, giant),
       state: airUnder(weather.value, material),
     });

@@ -1,3 +1,4 @@
+import { type Figured } from '../../../land/planet-sites/land/ground/datum-radius';
 import type { Answer, AnswerFault, Spot } from '../../../../universe/address/faces';
 import type { LaidScene } from '../../../shared/laid/scene';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
@@ -12,6 +13,7 @@ export interface PlotFrame { readonly originM: Vec3; readonly along: readonly [e
 export interface BuildingSite {
   readonly centreDir: Vec3;
   readonly radiusM: number;
+  readonly land?: Figured['land'];
 }
 export type BuildingStage = 'building' | 'use' | 'repair' | 'ruin' | 'rebuilding';
 export interface Regrowth {

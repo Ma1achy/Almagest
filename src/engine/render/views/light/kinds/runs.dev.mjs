@@ -1,6 +1,6 @@
-// source: kinds.wgsl, the names of its numbers in their order
 export const KINDS = ['sky', 'ground', 'water, or a thing by it', 'thing', 'thin edge or mist', 'ground in the sun'];
 export const SKY = 0, GROUND = 1, WATER = 2, THING = 3, THIN = 4, SUNLIT = 5;
+export const kindNumbers = Object.entries({ SKY, GROUND, WATER, THING, THIN, SUNLIT }).map(([name, number]) => `const ${name} = ${number}u;\n`).join('');
 
 export function runsOf(kinds) {
   const runs = [];

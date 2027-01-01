@@ -10,7 +10,7 @@ it.runIf(able)('counts a blocked part of the stellar disc once, even at sunrise'
 @group(0) @binding(1) var<storage, read_write> result: array<f32>;
 ${reachableShader(shaft, ['shaftAt'])}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let body = Atmosphere(1,1,0,1,id.x * 4u,2u,1u,0u);
+  let body = Atmosphere(1,1,0,1,id.x * 4u,2u,1u,0u,vec3f(1));
   let up = select(vec3f(0,0,1), vec3f(1,0,0), id.x == 4u);
   result[id.x] = shaftAt(body,0u,vec3f(0.0),up,0.0,0.0).visible;
 }`;
@@ -29,7 +29,7 @@ it.runIf(able)('lets the Sun set for a mountain top where the ball hides it, and
 @group(0) @binding(1) var<storage, read_write> result: array<f32>;
 ${reachableShader(law, ['shaftAt'])}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let body = Atmosphere(1.7374e6,1,0,1,id.x * 2u,0u,1u,0u);
+  let body = Atmosphere(1.7374e6,1,0,1,id.x * 2u,0u,1u,0u,vec3f(1));
   result[id.x] = shaftAt(body,0u,vec3f(0.0),vec3f(0,0,1),0.0,select(3000.0,0.0,id.x == 3u)).visible;
 }`;
     // source: cos a = R / (R + h), a peak of 3 km on the Moon sees 3.366 degrees below level
@@ -47,7 +47,7 @@ it.runIf(able)('integrates vertical and tangent exponential columns to the top o
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
 ${reachableShader(shaft + sky, ['chordColumns'])}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let body = Atmosphere(6371000,8000,0,1,0u,0u,0u,0u);
+  let body = Atmosphere(6371000,8000,0,1,0u,0u,0u,0u,vec3f(1));
   let riseM = 16.0 * body.scaleM;
   let tangentM = sqrt(riseM * (2.0 * body.radiusM + riseM));
   let stepM = select(vec3f(0,0,riseM), vec3f(tangentM,0,0),id.x == 1u) / 16.0;

@@ -41,7 +41,7 @@ const face = (value: unknown) => ({ of: async () => succeeded(value) });
 const records = {
   ages: { of: async ({ address }: { address: string }) => address === star
     ? succeeded({ phase: 'living', catalogue: entry, system: { system } }) : part(address, 'star at this date') },
-  ground: face({ heightAt: () => succeeded(8) }),
+  ground: face({ reliefAt: () => succeeded(8) }),
   peoples: face({
     world: async () => succeeded({ regions: [{ regionAddress: region, centreDir: [1, 0, 0], angularRadiusRad: 0.1 }] }),
     town: async () => succeeded({ centreDir: [1, 0, 0], town: { centre: [0, 0], radiusM: 13 }, directionAt: () => [1, 0, 0] }),

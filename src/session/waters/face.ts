@@ -12,6 +12,7 @@ import type { RainForRunoff } from '../../makers/land/waters/rivers/runoff';
 import { sayWatersFault } from '../../makers/land/waters/verb';
 import { swellTracks } from './storms';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Spot, Take } from '../../universe/address/faces';
+import { figureRiseM, levelUp } from '../../makers/land/planet-sites/land/ground/datum-radius';
 import { YEAR_S } from '../../universe/time/clock';
 import { wet } from '../../makers/land/planet-sites/wet';
 import { waterAccess, waterSupply, type WaterSupply } from './supply';
@@ -25,6 +26,8 @@ const rainMmHToMetresPerYear = (rainMmH: number): number => rainMmH * YEAR_S / (
 const LEVELS = 10;
 
 interface DatedWaters extends WatersFace {
+  readonly riseM: (direction: Spot['direction']) => number;
+  readonly levelUp: (direction: Spot['direction']) => WaterReading['levelUp'];
   readonly hasRainCycle: boolean;
   readonly land: Land;
 }
@@ -86,7 +89,8 @@ export async function watersAtDate(take: Take, asked: PlaceAsked): Promise<Answe
       });
     },
   });
-  return opened.ok ? succeeded({ ...opened.value, hasRainCycle: wet(planet), land: surface.land }) : failed(watersFault(opened.error));
+  return opened.ok ? succeeded({ ...opened.value, hasRainCycle: wet(planet), land: surface.land, riseM: direction => figureRiseM(surface.land?.datum, radiusM, direction),
+    levelUp: direction => surface.land?.datum && levelUp({ radiusM, land: surface.land }, direction) }) : failed(watersFault(opened.error));
 }
 
 async function weatherAtDate(take: Take, asked: PlaceAsked) {
@@ -98,9 +102,14 @@ export function watersFrom(take: Take): Faces['waters'] {
   return { of: async asked => {
     const waters = await watersAtDate(take, asked);
     if (!waters.ok) return waters;
-    const at = ({ direction, cellM, heightM = 0 }: Spot): Answer<WaterReading> => {
-      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: Math.max(0, -heightM) }, asked.moment);
+    const read = ({ direction, cellM, heightM }: Spot): Answer<WaterReading> => {
+      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: heightM === undefined ? 0 : Math.max(0, -heightM) }, asked.moment);
       return sample.ok ? sample : failed(watersFault(sample.error));
+    };
+    const at = (spot: Spot): Answer<WaterReading> => {
+      const sample = read(spot);
+      return !sample.ok || !waters.value.land.datum ? sample
+        : succeeded({ ...sample.value, figureRiseM: waters.value.riseM(spot.direction), levelUp: waters.value.levelUp(spot.direction) });
     };
     return succeeded({
       at,
@@ -119,7 +128,7 @@ export function watersFrom(take: Take): Faces['waters'] {
         return floating.ok ? floating : failed(watersFault(floating.error));
       },
       channelAt(spot) {
-        const sample = at(spot);
+        const sample = read(spot);
         if (!sample.ok) return sample;
         const { liquidRecord, warmthK, saltGKg, bedHeightM } = sample.value, world = waters.value.world;
         const found = liquidRecord && channelAt(world, {

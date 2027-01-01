@@ -1,4 +1,4 @@
-import type { Metres, Pixels, Seconds } from '../../../core/units';
+import type { Metres, Pixels, Seconds, UnitInterval } from '../../../core/units';
 import type { Quat, Vector3 } from '../../../core/math/vec';
 
 export const PASS_BIT = {
@@ -29,7 +29,7 @@ export const INSTANCE_BIT = {
 
 // source: 64k instances per compute slice keeps dispatch well under the 100 ms GPU guard.
 export const MAX_INSTANCES_PER_SLICE = 65_536;
-export const MAX_LOD_LEVELS = 8;
+export const MAX_LOD_LEVELS = 16;
 export const DEFAULT_SORT_BINS = 16;
 export const CELL_WORDS = 16;
 export const INSTANCE_WORDS = 32;
@@ -98,6 +98,8 @@ export interface CrowdCellSpec {
   readonly ready: boolean;
   readonly replaced: boolean;
   readonly keepPoint?: boolean;
+  readonly shows?: readonly [begins: UnitInterval, ends: UnitInterval];
+  readonly gives?: readonly [near: UnitInterval, far: UnitInterval];
   readonly bornS: Seconds;
   readonly growS: Seconds;
   readonly coarseLowerM: Metres;

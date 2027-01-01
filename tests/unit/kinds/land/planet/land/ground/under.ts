@@ -1,6 +1,7 @@
 import { CELLS, axisOf, direction, faceOf, nodeAt, onFace } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../../../src/engine/render/debug-picture/scene';
+import { COVERED_AT } from '../../../../../../../src/engine/render/matter/surface/soil';
 import type { GroundView } from '../../../../../../../src/kinds/land/planet/land/ground/ask';
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
@@ -20,14 +21,18 @@ export const rough = (radiusM: number): Height => (face, level, u, v) => {
 };
 export const key = (n: PageName) => [n.face, n.level, n.i, n.j].join('/');
 
-export interface Drawn { name: PageName; points: Vec3[] }
+export interface Drawn { name: PageName; points: Vec3[]; cut?: number }
 function nameOf(points: Vec3[], level: number): PageName {
   const m = points[12]!, f = faceOf([m[0], m[1], m[2]]), n = 2 ** level;
   return { ball: 0, face: f.face, level, i: Math.floor((f.u + 1) / 2 * n), j: Math.floor((f.v + 1) / 2 * n) };
 }
 export function picture(ground: FlatGround, view: GroundView) {
   const drawn = new Map<string, Drawn>();
-  ground.draw(new FlatScene(), 0, view, { add: (_f, points, level) => { const name = nameOf(points, level); drawn.set(key(name), { name, points }); } });
+  const out = new FlatScene();
+  for (const patch of ground.select(view)) ground.flat(out, 0, patch, view, { add: (_f, points, level) => {
+    const name = nameOf(points, level);
+    drawn.set(key(name), { name, points, cut: patch.edges >> COVERED_AT & 15 });
+  } });
   ground.end();
   return drawn;
 }
@@ -44,26 +49,19 @@ export const bounds = ({ level, i, j }: PageName) => [2 * i / 2 ** level - 1, 2 
 export const whollyCovered = (drawn: Map<string, Drawn>, { face, level, i, j }: PageName) =>
   [0, 1, 2, 3].every(q => drawn.has(key({ ball: 0, face, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) })));
 
-export function through(drawn: Map<string, Drawn>) {
-  let most = -Infinity, apart = 0;
-  const heights = new Float64Array(13 * 13);
-  for (const fine of drawn.values()) {
-    const [u0, v0, w] = bounds(fine.name);
-    for (let y = 0; y <= 12; y++) for (let x = 0; x <= 12; x++) {
-      heights[y * 13 + x] = reach(fine, u0 + w * x / 12, v0 + w * y / 12);
+/** Pages that a coarser one still draws over the same place, and quarters left out with no finer page on them. */
+export function twiceAndNever(drawn: Map<string, Drawn>) {
+  const quarter = ({ i, j }: PageName) => (i & 1) + 2 * (j & 1), twice: string[] = [], never: string[] = [];
+  let apart = 0;
+  for (const { name, cut } of drawn.values()) {
+    for (let below = name; below.level; below = parentOf(below)) {
+      const above = parentOf(below);
+      apart = Math.max(apart, name.level - above.level);
+      if (!(drawn.get(key(above))!.cut! >> quarter(below) & 1)) twice.push(key(name) + ' in ' + key(above));
     }
-    for (let name = fine.name; name.level;) {
-      name = parentOf(name);
-      const coarse = drawn.get(key(name))!;
-      apart = Math.max(apart, fine.name.level - name.level);
-      if (!whollyCovered(drawn, name)) continue;
-      for (let y = 0; y <= 12; y++) for (let x = 0; x <= 12; x++) {
-        const u = u0 + w * x / 12, v = v0 + w * y / 12;
-        most = Math.max(most, reach(coarse, u, v) - heights[y * 13 + x]!);
-      }
-    }
+    for (let q = 0; q < 4; q++) if (cut! >> q & 1 && !drawn.has(key({ ...name, level: name.level + 1, i: 2 * name.i + (q & 1), j: 2 * name.j + (q >> 1) }))) never.push(key(name) + ' quarter ' + q);
   }
-  return { most, apart };
+  return { twice, never, apart };
 }
 
 export const over = (at: Vec3, upM: number, radiusM: number): GroundView => {

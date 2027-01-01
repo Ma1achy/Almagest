@@ -1,7 +1,8 @@
 import { failed, succeeded } from '../../core/result';
 import type { Answer, PlaceAsked } from '../../universe/address/faces';
 import type { Eye } from '../../universe/ages/seen';
-import { openCatalogue, type Sky } from '../../universe/catalogue';
+import { openCatalogue, placeOf, type Sky } from '../../universe/catalogue';
+import { WHOLE_UNIVERSE } from '../../universe/address/place-key';
 import { catalogueCauses, recipeNow } from './recipe';
 import { timeLimitWords, type DarkTime, type Now } from '../../universe/time/now';
 import type { WebRequest } from '../../universe/web/gives';
@@ -26,7 +27,8 @@ export function observation({ seed, how, mode = 'everywhere', stoppedAt }: WebRe
     const moment = stopped?.moment ?? asked.moment;
     const now = recipeNow(how, moment, false);
     if (!now.ok) return outsideTime(now.error);
-    const origin = stopped ? succeeded(stopped.place) : galaxyPlace(sky, asked.address, now.value.eta);
+    // source: ages/seen.ts, a view of everywhere at one date takes no delay of light, so any origin gives the same web
+    const origin = stopped ? succeeded(stopped.place) : mode === 'everywhere' && asked.address === WHOLE_UNIVERSE ? succeeded(placeOf([0, 0, 0])) : galaxyPlace(sky, asked.address, now.value.eta);
     if (!origin.ok) return origin;
     const eye: Eye = { mode, moment, place: origin.value, how, stoppedAt: stopped };
     return succeeded({ sky, now: now.value, eye });

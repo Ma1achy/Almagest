@@ -1,4 +1,6 @@
-import { REACH, cellOf, finerClimate, type Globe } from '../../../makers/land/planet-sites/living/globe';
+import { clamp, dot, len, scale, sub, type Vector3 } from '../../../core/math/vec';
+import type { Living } from '../../../makers/land/planet-sites/living/ground/relief';
+import { REACH, VALLEY_M, cellOf, finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
 import { gridOf, sampleClimateAt, type ClimateSample } from '../../../makers/land/climate';
 import { entries, log, share, type Field } from '../../../search/field';
@@ -24,19 +26,22 @@ function sampleOf(s: FieldSite): ClimateSample | undefined {
   return sample;
 }
 
-function largestRiverM3S(globe: Globe, dir: readonly [number, number, number]): number {
-  const cell = cellOf([...dir]), rivers = globe.rivers.length / REACH;
+function largestRiverM3S({ globe, radiusM }: Living, dir: Vector3): number {
+  const cell = cellOf([...dir]), rows = globe.rivers, rivers = rows.length / REACH;
   let most = 0;
   for (let k = globe.start[cell]!; k < globe.start[cell + 1]!; k++) {
-    const id = globe.list[k]!;
-    if (id < rivers) most = Math.max(most, globe.rivers[id * REACH + 9]!);
+    const id = globe.list[k]!, o = id * REACH;
+    if (id >= rivers || rows[o + 9]! <= most) continue;
+    const from: Vector3 = [rows[o]!, rows[o + 1]!, rows[o + 2]!], way = sub([rows[o + 3]!, rows[o + 4]!, rows[o + 5]!], from), there = sub(dir, from);
+    const along = clamp(dot(there, way) / Math.max(dot(way, way), Number.MIN_VALUE), 0, 1);
+    if (len(sub(there, scale(way, along))) * radiusM <= VALLEY_M) most = rows[o + 9]!;
   }
   return most;
 }
 
 function riverFlowM3S(s: FieldSite): number | undefined {
   const l = s.living(), sample = sampleOf(s);
-  return l && sample && !sample.isSea ? largestRiverM3S(l.globe, s.point.dir!) * sample.riverSwell : undefined;
+  return l && sample && !sample.isSea ? largestRiverM3S(l, s.point.dir!) * sample.riverSwell : undefined;
 }
 
 const seasonFields: readonly Field[] = [

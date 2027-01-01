@@ -8,7 +8,7 @@ import { catalogueAddress } from '../../universe/catalogue/address';
 import { bodyOf, stars } from '../../universe/systems/record';
 import { isDrifterCell } from '../../universe/births/drifters';
 import { smallThingAt } from '../deep-field/small/things';
-import { outward } from '../star-systems/placement';
+import { outward } from '../../universe/systems/orbits/outward';
 import { designNamed, type Design } from '../worlds/design';
 import type { SavedSystem } from '../star-systems/system';
 import { spacePlace, type NebulaReader, type SpacePlace } from './space-place';

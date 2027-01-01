@@ -1,5 +1,8 @@
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
 
+export type DrawnMarks = GPUTexture;
+export type ViewRows = GPUBuffer;
+
 const HIT_BYTES = 80, STEP_BYTES = 96, STEPS = 96;
 
 interface TraceStep { readonly frame: number; readonly after: string; readonly buffer: number }
@@ -23,7 +26,7 @@ export class HitTrace {
     return at < 0 ? this.seen.push(new WeakRef(buffer)) - 1 : at;
   }
 
-  note({ encoder, target: { buffer, width, height, kind } }: Pick<SurfaceHitEncodeStep, 'encoder' | 'target'>, after: string, marks?: GPUTexture) {
+  note({ encoder, target: { buffer, width, height, kind } }: Pick<SurfaceHitEncodeStep, 'encoder' | 'target'>, after: string, marks?: DrawnMarks) {
     const [x, y] = this.at;
     if (kind === 'look' || x >= width || y >= height) return;
     this.hits = buffer;
@@ -34,7 +37,7 @@ export class HitTrace {
     if (hits && this.hits) this.copy(encoder, hits, (this.at[1] * width + this.at[0]) * HIT_BYTES, 'the frame');
   }
 
-  private copy(encoder: GPUCommandEncoder, hits: GPUBuffer, from: number, after: string, marks?: GPUTexture) {
+  private copy(encoder: GPUCommandEncoder, hits: GPUBuffer, from: number, after: string, marks?: DrawnMarks) {
     const store = this.store ??= this.device.createBuffer({ label: 'Hits, traced', size: STEP_BYTES * STEPS, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     const slot = this.steps.length;
     if (slot === STEPS) {

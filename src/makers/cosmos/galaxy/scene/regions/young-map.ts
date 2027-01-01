@@ -24,7 +24,7 @@ function kernel(k: Float32Array, c: number, s: number, n: number): [number, numb
 function lay(map: Float32Array, of: number, first: number, nx: number, ny: number, x: number, y: number, sx: number, sy: number, w: readonly number[], wrap: boolean) {
   const [x0, mx] = kernel(KX, x, sx, nx), [y0, my] = kernel(KY, y, sy, ny);
   for (let q = 0; q < my; q++) {
-    const j = y0 + q;
+    const j = wrap ? Math.max(0, y0 + q) : y0 + q;
     if (j < 0 || j >= ny) continue;
     for (let p = 0; p < mx; p++) {
       const i = wrap ? (((x0 + p) % nx) + nx) % nx : x0 + p;

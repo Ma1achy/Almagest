@@ -20,11 +20,11 @@ async function sources(): Promise<JobSource[]> {
 
 it('keeps on disk whatever takes longer than 20 ms to make again; the list of what does not only shrinks', async () => {
   const again = (await sources()).flatMap(({ id, jobs = {} }) => Object.entries(jobs)
-    .filter(([, plan]) => plan.estimateMs > DEAR_MS && !plan.keep).map(([job]) => `${id}/${job}`)).sort();
+    .filter(([, plan]) => plan.estimateMs > DEAR_MS && !plan.keep && !(plan.into && jobs[plan.into]?.keep)).map(([job]) => `${id}/${job}`)).sort();
   expect(again, 'Give the job `keep`, or let its answer depend on its question alone so that it can be kept').toEqual([...MADE_AGAIN]);
 });
 
-it('takes retained ground, water, season, air, reef and web results without opening a worker', async () => {
+it('takes retained ground, water, air, reef and web results without opening a worker', async () => {
   const plans = await sources();
   const saved = { rows: new Uint8Array([1]) };
   const run = vi.fn(async () => ({ rows: new Uint8Array([2]) }));
@@ -35,7 +35,7 @@ it('takes retained ground, water, season, air, reef and web results without open
   const underfoot = { ...place, cell: [0, 0, 0], cellM: 1 };
   const deposits = { ...place, tile: { face: 0, level: 2, i: 0, j: 1 }, radiusM: 800, stored: new Float32Array(DEPOSIT_WORDS * SOIL_NODES) };
   const cases = [
-    ['planet', 'form', ground], ['planet', 'season', ground], ['planet-air', 'solve', ground],
+    ['planet', 'form', ground], ['planet-air', 'solve', ground],
     ['reef', 'grow', ground], ['web tiles', 'stands', ground],
     ['solid-contact', 'underfoot', { ...underfoot, ticks: '0' }],
     ['solid-contact', 'underfoot', { ...underfoot, ticks: '1' }],

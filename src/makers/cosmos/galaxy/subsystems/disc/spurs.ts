@@ -20,7 +20,7 @@ function spurPolar(ctx: GalaxyStructureContext, sp: SpurVariation, curve: Return
   const r = Math.max(0.12, sp.r0 + dirSgn * s * sp.length);
   const phiBase = (sp.launch ?? spiralArmAngleAtR(ctx, sp.armIdx, sp.r0)) + curve.dust + extraPhaseRad;
 
-  const meander = (0.022 * Math.sin(4.4 * s + sp.meanderPhase) * s) / Math.max(r, 0.25);
+  const meander = ctx.hand * (0.022 * Math.sin(4.4 * s + sp.meanderPhase) * s) / Math.max(r, 0.25);
   const phi =
     phiBase +
     ctx.winding * dirSgn * scaleL * (s * invTanLaunch + 0.26 * sp.shearFactor * qShear * s * s * invTanArm) +
@@ -44,7 +44,7 @@ export function evalSpurPoint(
   const drDs = dirSgn * sp.length;
   const dphiDs =
     ctx.winding * dirSgn * scaleL * (invTanLaunch + 0.52 * sp.shearFactor * qShear * s * invTanArm) +
-    (0.022 * (4.4 * Math.cos(4.4 * s + sp.meanderPhase) * s + Math.sin(4.4 * s + sp.meanderPhase))) /
+    ctx.hand * (0.022 * (4.4 * Math.cos(4.4 * s + sp.meanderPhase) * s + Math.sin(4.4 * s + sp.meanderPhase))) /
       Math.max(r, 0.25);
   const tx = drDs * Math.cos(phi) - r * dphiDs * Math.sin(phi);
   const ty = drDs * Math.sin(phi) + r * dphiDs * Math.cos(phi);

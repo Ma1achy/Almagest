@@ -53,9 +53,9 @@ export function bricksAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>
     },
     get late() { return [...entries.values()].filter(e => e.used && !e.made).map(e => e.address); },
     get held() { return entries; },
-    need(address: string, body: string, moment: Moment, box: Fill, errorPx: number) {
+    need(address: string, body: string, moment: Moment, box: Fill, errorPx: number, place = address) {
       const request = { seed: universe.seed, how: universe.how, ticks: written(moment), address: body, revision, box };
-      const { bands, ...shape } = box, lit = bands ? keyOfBands(bands) : '', key = jobKey(cloudJobs, 'brick', { ...request, box: shape }) + lit, stood = address + lit;
+      const { bands, ...shape } = box, lit = bands ? keyOfBands(bands) : '', key = jobKey(cloudJobs, 'brick', { ...request, box: shape }) + lit, stood = place + lit;
       const previous = entries.get(key);
       if (previous) {
         previous.used = true;

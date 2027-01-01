@@ -21,6 +21,7 @@ export interface BuildingSample {
 
 export interface GroundSample {
   heightM: number;
+  figureRiseM?: number;
   minHeightM: number;
   maxHeightM: number;
   slopeTan: number;

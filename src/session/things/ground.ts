@@ -1,3 +1,4 @@
+import { placedOver, standingOn } from '../../makers/land/planet-sites/land/ground/datum';
 import { cragSite } from '../../kinds/land/planet/land/page/crag';
 import { siteGridOnly } from '../../makers/land/planet-sites/site-place';
 import { FACES, root } from '../../kinds/land/planet/land/page/first';
@@ -23,7 +24,7 @@ import { EyeOverGround } from '../../engine/render/camera/flight/over-ground';
 import { STILL_TEXEL_PX, TEXEL_PX } from '../../engine/run/level/texels';
 import { shownShare } from '../../kinds/land/planet/land/ground/aslant';
 import { detailShare, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
-import { UNMADE_KM, boundsKm, choose, lowestKm, onward, unseenUnderWater, waterOverKm, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
+import { UNMADE_KM, boundsKm, choose, lowestKm, onward, unseenUnderWater, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
 import type { Page } from '../../makers/land/planet-sites/land/pack';
 import { endsOf, unevenOf, type Land } from '../../makers/land/planet-sites/land/ground/relief';
 import { standingWaterM } from '../../makers/land/planet-sites/standing-water';
@@ -80,8 +81,8 @@ export interface GroundDelivery { land: Land; radiusM: number; name: PageName; p
 const TOGETHER = 64;
 // source: OURS, a page parted in time takes the place of one wrong by 2 pixels; ground wrong by more is on its way in, and each finer page of it shows at once
 const ARRIVING_PX = 4;
-// source: a place is first drawn from its form, then with its climate or coarse, and last as it was solved
-const STAGES = ['form', 'climate', 'coarse', undefined] as const;
+// source: a world is first drawn from its charter, a slow place coarse, and both last as they were solved
+const STAGES = ['form', 'coarse', undefined] as const;
 
 export type { Patch };
 
@@ -183,9 +184,13 @@ export class FlatGround {
     const lowestM = endsOf(land, radiusM).bottom, texelsM = texelKm(radiusM / 1000)(0) * 1000;
     // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
     this.footM = this.uneven ? Math.max(0.01 * radiusM, radiusM + lowestM) : radiusM - 2 * texelsM;
-    const waterM = standingWaterM(land);
+    const waterM = standingWaterM(land), figure = standingOn({ radiusM, land });
     this.seaKm = waterM === undefined ? undefined : waterM / 1000;
-    this.heights = { waterKm: this.seaKm, low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, guessKm: (slot, below) => this.guessKm(slot, below), ...this.uneven && { unmadeKm: lowestM / 1000 } };
+    this.heights = { waterKm: this.seaKm, low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, guessKm: (slot, below) => this.guessKm(slot, below), ...this.uneven && { unmadeKm: lowestM / 1000 }, ...figure && { riseKm: ({ mid, reach }) => {
+      // source: OURS, the level of an ellipsoid of these two axes climbs by no more than their difference in a radian
+      const middleKm = figure.riseM(mid) / 1000, slackKm = reach * (figure.mostM - figure.leastM) / radiusM;
+      return { low: middleKm - slackKm, high: middleKm + slackKm };
+    } } };
     this.bytes = madeBytes([this.table, this.heights, this.under, this.costs, this.sizes, this.shownIn]);
   }
 
@@ -217,14 +222,14 @@ export class FlatGround {
       for (const { name, page } of pages ?? []) this.answers.push({ name, page, ms: 0, ahead: false });
       this.wake(pages);
     }, view ? 'screen' : 'chosen');
-    if (!ready && view) this.landing.follow(this.table, this.radiusM, view, nowS);
+    if (!ready && view) this.landing.follow(this.table, { radiusM: this.radiusM, land: this.land }, view, nowS);
     return ready;
   }
 
   private needsTerms(slot: number) {
-    const stage = this.fields[slot]?.stage, map = this.terms.preview;
+    const stage = this.fields[slot]?.stage;
     if (stage === 'coarse') return this.terms.solving === 'solved';
-    return !!stage && (!map || stage === 'form' && 'warmth' in map);
+    return !!stage && !this.terms.preview;
   }
 
   select(view: GroundView, blended = false, nowS = 0, room = new RowRoom(), most = ROOM): GroundPatch[] {
@@ -281,7 +286,7 @@ export class FlatGround {
     });
     this.picture++;
     if (this.land.planet && !this.land.planet.giant || siteGridOnly(this.land)) {
-      this.landing.follow(table, radiusM, view, nowS, (name, ahead) => {
+      this.landing.follow(table, { radiusM, land: this.land }, view, nowS, (name, ahead) => {
         if (this.whole && !waiting.some(answer => nameKey(answer.name) === nameKey(name))) this.ask(name, view.focalPx, ahead, true);
       }, slot => this.needsTerms(slot), this.picture, slot => !this.fields[slot]?.stage && !this.terms.changing(slot));
     }
@@ -292,11 +297,11 @@ export class FlatGround {
     this.wanted = chosen.length;
     this.count = this.beneath = this.sheets = this.asks = 0;
     this.late = held + this.waitsSeen;
-    const { waterKm } = this.heights, overKm = waterKm === undefined ? undefined : waterOverKm([view], radiusM / 1000, waterKm);
+    const unseen = unseenUnderWater(this.heights, [view], radiusM / 1000);
     const here = this.here(view), dry = new Set<string>();
     // source: OURS, a page can only stand under those above it, so one that is guessed to lie deep under water is wanted all the same where a page below it is guessed to show
-    const sunk = (read: Read) => overKm !== undefined && read.name.level > 0 && unseenUnderWater(here.highKm(read), overKm);
-    if (overKm !== undefined) for (let n = chosen.length - 1; n >= 0; n--) {
+    const sunk = (read: Read) => !!unseen && read.name.level > 0 && unseen(() => patchOf(radiusM / 1000, read.name.face, read.name.level, read.name.i, read.name.j), here.highKm(read));
+    if (unseen) for (let n = chosen.length - 1; n >= 0; n--) {
       const { name, slot } = chosen[n]!;
       if (slot >= 0 || sunk(chosen[n]!) && !dry.has(nameKey(name))) continue;
       for (const key of [name, aboveOf(name)]) dry.add(nameKey(key));
@@ -336,7 +341,7 @@ export class FlatGround {
       this.bytes += this.parents.bytes;
       this.lower(pages, widthKm);
     }
-    if (this.whole) this.wish(overKm === undefined ? chosen : chosen.filter(read => !drowned(read)), view, here, new Set(waiting.map(({ name }) => nameKey(name))));
+    if (this.whole) this.wish(!unseen ? chosen : chosen.filter(read => !drowned(read)), view, here, new Set(waiting.map(({ name }) => nameKey(name))));
     else this.askRoots(view.focalPx);
     this.holdsUp(waiting, chosen, drowned);
     for (const read of pages) {
@@ -462,14 +467,14 @@ export class FlatGround {
     const highKm = (read: Read) => read.slot >= 0 ? heights.high[read.slot]! : heightKm(read);
     const reliefOf = ({ slot }: Read) => {
       if (slot >= 0 && texels[slot]) return 'own' as const;
-      const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && !('warmth' in this.terms.preview) ? 'form' : undefined;
+      const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && 'form';
       return this.relief && stage !== 'form' && !(slot >= 0 && this.bare[slot]) ? 'wanted' as const : undefined;
     };
-    return { lowestKm: lowestKm(this.table, heights, 0, [view.eye], UNMADE_KM), heightKm, highKm, relief: reliefOf };
+    return { lowestKm: lowestKm(this.table, heights, 0, [view.eye], heights.unmadeKm ?? UNMADE_KM), heightKm, highKm, relief: reliefOf };
   }
 
   private wish(pages: readonly Read[], view: GroundView, here: GroundHere, answered: ReadonlySet<string>) {
-    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.terms.solving, this.terms.preview && Object.keys(this.terms.preview).length].join();
+    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.terms.solving, !!this.terms.preview].join();
     if (seenFrom === this.contentFrom) return;
     const renew = (most: number, bare: boolean) => {
       for (const { slot, name } of pages) if (slot >= 0 && this.asks < most && (this.fields[slot]?.stage === 'form') === bare && this.needsTerms(slot) && !answered.has(nameKey(name))) {
@@ -649,7 +654,7 @@ export class FlatGround {
 
   middle({ name: { face, level, i, j } }: GroundPatch): Vec3 {
     const at = (k: number) => nodeAt(level, (k + .5) * CELLS), [x, y, z] = direction(face, at(i), at(j));
-    return [x * this.radiusM, y * this.radiusM, z * this.radiusM];
+    return placedOver(this, [x, y, z], 0);
   }
 
   private readonly drawn = (slot: number) => this.under.mesh(slot, this.parents.at(slot)?.pointsM ?? this.points[slot]!);

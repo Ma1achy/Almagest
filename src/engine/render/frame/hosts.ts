@@ -3,7 +3,7 @@ import type { Channels } from '../picture/bands';
 import type { Clouded, LightScene } from '../picture/contract';
 import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import { sayFault, type Answer, type AnswerFault } from '../../../universe/address/faces';
-import type { HitTrace } from '../things/hits/trace.gpu';
+import type { DrawnMarks, HitTrace, ViewRows } from '../things/hits/trace.gpu';
 import type { PointPass } from '../debug-picture/points/pass.gpu';
 import type { SurfacePass } from '../matter/surface/picture.gpu';
 import type { LightPart } from '../matter/surface/light-parts';
@@ -18,14 +18,17 @@ import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
 import type { GroundWords } from '../views/ground/readings.gpu';
 import type { Unshaded } from '../ground/unshaded/count.gpu';
+import type { Passing } from '../../run/level/passing';
 import type { Sphere } from '../../simulate/worlds/scene';
 
-export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'ball' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
   readonly surfaceHits?: GpuSurfaceHitTarget;
   standing?: StandingShade;
+  readonly forLight?: boolean;
+  readonly passing?: Passing;
   matterFor?(pass: PicturePass['pass']): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;
@@ -78,12 +81,13 @@ export interface Host<F> {
   destroy(): void;
   state?(): HostState;
   laying?(ready: boolean): LayingNote;
-  probe?(views: GPUBuffer, at: readonly [number, number], part: number): Promise<object>;
-  readonly drawnMarks?: GPUTexture;
+  probe?(views: ViewRows, at: readonly [number, number], part: number): Promise<object>;
+  readonly drawnMarks?: DrawnMarks;
   readonly reusable?: boolean;
   readonly waiting?: boolean;
   readonly making?: boolean;
   readonly drawnRows?: number;
+  readonly counts?: Readonly<Record<string, number>>;
   readonly bytes: number;
   readonly chipMs: number | null;
 }
@@ -151,10 +155,12 @@ export class Hosts<F> {
     return succeeded(undefined);
   }
 
+  get counts(): Readonly<Record<string, number>> { return Object.assign({}, ...this.active.map(({ host }) => host.counts)); }
+
   lightStands() { for (const { host } of this.active) host.lightStands?.(); }
 
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
-  probe(name: HostName, views: GPUBuffer, at: readonly [number, number], part: number) { return this.active.find(({ host }) => host.name === name)?.host.probe?.(views, at, part); }
+  probe(name: HostName, views: ViewRows, at: readonly [number, number], part: number) { return this.active.find(({ host }) => host.name === name)?.host.probe?.(views, at, part); }
   laidRows(name: HostName) { const note = this.layings.get(name)?.filter(({ again, aside }) => !again && !aside).at(-1)?.note; return note?.laid ? note.draws ?? 0 : 0; }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
   get surfacesThere() { return this.active.map(({ host }) => host.surfaceRevision ? 1 : 0).join(''); }
@@ -198,7 +204,7 @@ export class Hosts<F> {
     const target = { ...step.target, markWritten() { preserve = true; step.target.markWritten(); } };
     for (const { host, ready } of this.active) if (host.encodeSurfaceHits && !broken.has(host)) {
       if (!ready && !host.hitsStand) continue;
-      const sent = host.encodeSurfaceHits(frame, { ...step, target, ...!again && this.trace && { note: (after: string, marks?: GPUTexture) => this.trace?.note(step, after, marks) } }, preserve);
+      const sent = host.encodeSurfaceHits(frame, { ...step, target, ...!again && this.trace && { note: (after: string, marks?: DrawnMarks) => this.trace?.note(step, after, marks) } }, preserve);
       if (!sent.ok) lacks(host, sent.error);
       else for (const says of sent.value ?? []) lack.push({ part: host.name, says });
       if (sent.ok && !again) this.trace?.note(step, host.name, host.drawnMarks);

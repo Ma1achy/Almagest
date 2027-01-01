@@ -42,6 +42,7 @@ export interface WayKnot {
   dir: Vec3;
   positionM: Vec3;
   surfaceHeightM: number;
+  figureRiseM?: number;
   offsetFromSurfaceM: number;
   layer: WayLayer;
   mode: WayMode;

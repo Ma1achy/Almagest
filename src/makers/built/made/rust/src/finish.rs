@@ -77,9 +77,30 @@ pub struct Mat {
     pub listed: bool,
     pub worn: f64,
     pub wear: Wear,
+    pub tanned: Option<[f64; 8]>,
 }
 pub const fn m(name: &'static str, rho: [f64; 8], f0: f64, metal: bool, rough: f64, pat: Pat, size: f64) -> Mat {
-    Mat { name, rho, f0, metal, rough, pat, size, temp: 0.0, glow: 0.0, kelvin: 4000.0, listed: false, worn: 0.35, wear: CLEAN }
+    Mat { name, rho, f0, metal, rough, pat, size, temp: 0.0, glow: 0.0, kelvin: 4000.0, listed: false, worn: 0.35, wear: CLEAN, tanned: None }
+}
+// source: ESTIMATE from photographs of tanks fresh from the works and some weeks on the pad
+const TANS_IN_WEEKS: f64 = 5.0;
+impl Mat {
+    pub fn in_sun(self, weeks: f64) -> Mat {
+        let Some(old) = self.tanned else { return self };
+        let share = 1.0 - (-weeks / TANS_IN_WEEKS).exp();
+        let mut rho = self.rho;
+        for k in 0..8 {
+            rho[k] = mix(rho[k], old[k], share)
+        }
+        Mat { rho, ..self }
+    }
+    pub fn under(self, over: &Mat, share: f64) -> Mat {
+        let mut rho = self.rho;
+        for k in 0..8 {
+            rho[k] = mix(rho[k], over.rho[k], share)
+        }
+        Mat { rho, f0: mix(self.f0, over.f0, share), rough: mix(self.rough, over.rough, share), ..self }
+    }
 }
 macro_rules! mats { ($($id:ident = $e:expr;)*) => { #[allow(non_camel_case_types, dead_code, clippy::upper_case_acronyms)] #[derive(Clone, Copy, PartialEq, Debug)] #[repr(u16)] pub enum K { $($id),* } pub fn table() -> Vec<Mat> { vec![$($e),*] } } }
 pub(crate) use mats;

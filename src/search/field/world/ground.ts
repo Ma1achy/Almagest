@@ -8,7 +8,7 @@ import { exitanceWm2 } from '../../../core/physics/light/stellar';
 import { density } from '../../../makers/land/planet-sites/land/craters';
 import { dryRockWarmthK, madeMatter } from '../../../kinds/land/planet/land/made/matter';
 import { steep } from '../../../kinds/land/planet/land/page/index';
-import { groundRelief, listOf, matter, sheet, type Matter } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief, listOf, matter, reliefOf, sheet, type Matter } from '../../../makers/land/planet-sites/land/ground/relief';
 import { tangentAt } from '../../../makers/land/planet-sites/land/ground/tangent';
 import {
   BIOMES, LIFE_LEVELS, biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt,
@@ -47,7 +47,7 @@ function material(s: FieldSite, of: 'page' | 'composition' = 'page') {
   const d = direction(face, nodeAt(level, x), nodeAt(level, y));
   const page = sheet(w, face, level, x - 1, y - 1, 3, 3);
   const rise = steep(w, face, level, page, 1, 1), tan = len(rise), texel = texelM(w.radiusM, level);
-  const h = page.h[4]!;
+  const h = reliefOf(page)[4]!;
   const names = listOf(w);
   const result: Material = {
     share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0],
@@ -90,7 +90,7 @@ function material(s: FieldSite, of: 'page' | 'composition' = 'page') {
 export const groundFields = withScience([
   surface('physics', 'height', 'Ground height', 'm', s => {
     const { fields, point } = at(s);
-    return fields.at('land.height', point);
+    return fields.at('land.relief', point);
   }),
   surface('physics', 'level', 'Water level', 'm', s => {
     const { fields, point } = at(s);

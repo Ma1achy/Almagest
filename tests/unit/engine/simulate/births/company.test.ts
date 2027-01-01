@@ -11,7 +11,8 @@ import {
 import { EARTH_KG, EARTH_M, SUN_KG, AU } from '../../../../../src/universe/systems/record';
 import { SUN_W } from './reference';
 import { makeSystem } from '../../../../../src/universe/systems/make';
-import { outward, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { systemFrame } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { steps, YEAR_S } from '../../../../../src/universe/time/clock';

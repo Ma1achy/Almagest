@@ -23,7 +23,8 @@ mats! {
     LAMP = crate::finish::LAMP;
     RED = crate::finish::RED;
     YELLOW = crate::finish::YELLOW;
-    TANK = crate::finish::TANK;
+    // source: ESTIMATE from NASA photographs of the STS-114 and STS-120 stacks beside their white boosters
+    TANK = Mat { worn: 0.30, tanned: Some([0.03, 0.025, 0.07, 0.34, 0.52, 0.55, 0.45, 0.1]), ..m("sprayed foam tank", [0.06, 0.12, 0.36, 0.62, 0.70, 0.6, 0.5, 0.1], 0.03, false, 0.85, Pat::Tank, 1.0) };
     TITAN = crate::finish::TITAN;
     REGO = crate::finish::REGO;
     SINTER = crate::finish::SINTER;
@@ -51,10 +52,10 @@ mats! {
     LAMPPIPE = crate::finish::LAMPPIPE;
     PIPEOFF = crate::finish::PIPEOFF;
     WTILE = m("white silica tile", [0.35, 0.72, 0.76, 0.78, 0.80, 0.7, 0.5, 0.15], 0.04, false, 0.7, Pat::Tiles, 0.20);
-    BTILE = m("black glazed silica tile", [0.035, 0.036, 0.037, 0.038, 0.045, 0.06, 0.08, 0.12], 0.045, false, 0.42, Pat::Tiles, 0.153);
+    BTILE = m("black glazed silica tile", [0.025, 0.026, 0.027, 0.028, 0.035, 0.05, 0.07, 0.12], 0.045, false, 0.48, Pat::Tiles, 0.153);
     HEXT = m("black tile, six-sided", [0.035, 0.036, 0.037, 0.038, 0.045, 0.06, 0.08, 0.12], 0.045, false, 0.45, Pat::Tiles, 0.29);
     CARBON = m("reinforced carbon", [0.075, 0.085, 0.09, 0.095, 0.11, 0.14, 0.16, 0.15], 0.05, false, 0.5, Pat::Panel, 0.8);
-    QUILT = m("quilted silica blanket", [0.35, 0.72, 0.75, 0.76, 0.78, 0.7, 0.5, 0.15], 0.03, false, 0.8, Pat::Blanket, 0.18);
+    QUILT = m("quilted silica blanket", [0.35, 0.72, 0.75, 0.76, 0.78, 0.7, 0.5, 0.15], 0.03, false, 0.8, Pat::Blanket, 0.0254);
     WELD = m("rolled stainless rings", [0.45, 0.55, 0.58, 0.61, 0.67, 0.78, 0.83, 0.88], 0.6, true, 0.27, Pat::Weld, 1.83);
     PAINT = m("white paint over barrels", [0.12, 0.74, 0.80, 0.82, 0.83, 0.70, 0.5, 0.09], 0.04, false, 0.36, Pat::Weld, 3.0);
     BLACK = m("black paint over barrels", [0.03, 0.032, 0.033, 0.035, 0.04, 0.05, 0.06, 0.08], 0.04, false, 0.36, Pat::Weld, 3.0);
@@ -85,5 +86,20 @@ mats! {
     GLOWRAD = Mat { temp: 1500.0, ..m("carbon cooler, glowing", [0.05, 0.05, 0.05, 0.055, 0.06, 0.07, 0.08, 0.10], 0.04, false, 0.6, Pat::Radiator, 0.8) };
     SPARK = Mat { glow: 3000.0, kelvin: 20000.0, listed: true, ..m("the point itself", [0.8; 8], 0.04, false, 0.5, Pat::Lamp, 1.0) };
     DOOR = Mat { glow: 9.0, kelvin: 5600.0, ..m("the sky of the other place", [0.02; 8], 0.05, false, 0.05, Pat::Water, 60.0) };
+    FOAMM = Mat { worn: 0.30, tanned: Some([0.04, 0.05, 0.19, 0.52, 0.62, 0.55, 0.45, 0.1]), ..m("foam cut to shape", [0.08, 0.17, 0.44, 0.66, 0.72, 0.6, 0.5, 0.1], 0.03, false, 0.85, Pat::Tank, 1.0) };
+    FOAMR = Mat { tanned: Some([0.04, 0.05, 0.19, 0.52, 0.62, 0.55, 0.45, 0.1]), ..m("foam over ribs", [0.08, 0.17, 0.44, 0.66, 0.72, 0.6, 0.5, 0.1], 0.03, false, 0.85, Pat::Ribs, 0.19) };
+    FELT = Mat { worn: 0.15, ..m("coated felt blanket", [0.30, 0.74, 0.77, 0.78, 0.79, 0.7, 0.5, 0.12], 0.03, false, 0.75, Pat::Weld, 1.05) };
+    // source: ESTIMATE from GPN-2000-000630, the second stage as white as the first
+    CREAM = Mat { worn: 0.35, ..m("white over sprayed insulation", [0.12, 0.72, 0.785, 0.80, 0.81, 0.69, 0.5, 0.09], 0.03, false, 0.6, Pat::Weld, 2.4) };
+    SILVER = m("bare aluminium sheet", [0.70, 0.79, 0.80, 0.80, 0.79, 0.86, 0.88, 0.6], 0.8, true, 0.34, Pat::Panel, 1.3);
+    // source: ESTIMATE from AS11-40-5927 and AS16-113-18334, amber film over aluminium, crumpled
+    FILM = m("amber film over aluminium", [0.06, 0.10, 0.32, 0.66, 0.85, 0.9, 0.9, 0.7], 0.75, true, 0.22, Pat::Foil, 0.45);
+    SHIELD = m("thermal shield, sand", [0.30, 0.36, 0.42, 0.45, 0.47, 0.45, 0.4, 0.2], 0.05, false, 0.55, Pat::Panel, 0.9);
+    PANE = m("dark window", [0.02, 0.022, 0.024, 0.024, 0.03, 0.04, 0.05, 0.1], 0.043, false, 0.05, Pat::Plain, 1.0);
+    FOAMD = m("foam aged by the sun", [0.05, 0.07, 0.11, 0.18, 0.25, 0.4, 0.4, 0.1], 0.03, false, 0.85, Pat::Plain, 1.0);
+    LAGGING = m("foil-faced lagging", [0.40, 0.44, 0.45, 0.45, 0.46, 0.55, 0.6, 0.35], 0.35, true, 0.5, Pat::Blanket, 0.6);
+    // source: ESTIMATE from photographs of STS-120 and AS-506 beside the white paint round them
+    FLAGRED = m("red paint", [0.04, 0.045, 0.05, 0.42, 0.55, 0.6, 0.5, 0.08], 0.04, false, 0.4, Pat::Plain, 1.0);
+    FLAGBLUE = m("navy paint", [0.05, 0.085, 0.04, 0.03, 0.06, 0.2, 0.2, 0.08], 0.04, false, 0.4, Pat::Plain, 1.0);
     VOID = m("nothing comes back", [0.0; 8], 0.0, false, 1.0, Pat::Plain, 1.0);
 }

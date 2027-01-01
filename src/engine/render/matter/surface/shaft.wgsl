@@ -1,12 +1,18 @@
 struct Atmosphere {
   radiusM: f32, scaleM: f32, age: f32, exposure: f32,
   first: u32, spheres: u32, stars: u32, angles: u32,
+  toBall: vec3f,
 }
 fn atmosphere(index: u32) -> Atmosphere {
-  let body = bitcast<vec4f>(sunlight[5u * index]);
-  let info = sunlight[5u * index + 1u];
-  return Atmosphere(body.x, body.y, body.z, body.w, info.x, info.y, info.z, info.w);
+  let body = bitcast<vec4f>(sunlight[6u * index]);
+  let info = sunlight[6u * index + 1u];
+  return Atmosphere(body.x, body.y, body.z, body.w, info.x, info.y, info.z, info.w, bitcast<vec4f>(sunlight[6u * index + 5u]).xyz);
 }
+// source: the radius of an ellipsoid along a direction and the normal on it, from the lengths that turn it into a ball, see toBall in datum-radius.ts
+fn figureRiseM(body: Atmosphere, way: vec3f) -> f32 {
+  return select(body.radiusM * (1.0 / length(body.toBall * way) - 1.0), 0.0, all(body.toBall == vec3f(1.0)));
+}
+fn levelUp(body: Atmosphere, way: vec3f) -> vec3f { return normalize(body.toBall * body.toBall * way); }
 struct Shaft {
   sun: vec3f, radiusRad: f32, flux: vec3f, visible: f32,
   sky: vec3f, g: f32, vertical: vec3f, spread: vec3f,
@@ -17,7 +23,7 @@ fn discAbove(height: f32, radius: f32) -> f32 {
   if (height <= -radius) { return 0.0; }
   if (height >= radius) { return 1.0; }
   let x = height / radius;
-  return (acos(-x) + x * sqrt(max(0.0, 1.0 - x * x))) / 3.14159265;
+  return (acos(clamp(-x, -1.0, 1.0)) + x * sqrt(max(0.0, 1.0 - x * x))) / 3.14159265;
 }
 
 // source: intersection of two circles as segments about their common chord

@@ -1,5 +1,6 @@
 import { packNormal } from '../../../core/math/geometry/normal';
 import { add, across, clamp, cross, len, scale, unit } from '../../../core/math/vec';
+import { placedOver, plumbUp } from '../../../makers/land/planet-sites/land/ground/datum';
 import type { MaterialRow, Quat, Vector3 } from '../../../core/physics/matter/types';
 import type { Metres } from '../../../core/units';
 import { KINDS } from '../../../engine/simulate/matter/kinds';
@@ -222,7 +223,7 @@ export function* seededTilesInCell(
   if (!body || !body.land || body.land.small || body.land.made) return;
 
   const mid = cellMiddle(cell, body.radiusM);
-  const up = unit(mid.dir);
+  const up = plumbUp(body.land.datum, unit(mid.dir));
   const east = across(up);
   const north = cross(up, east);
   const spanM = Math.max(20, mid.reachM * 1.4);
@@ -236,7 +237,7 @@ export function* seededTilesInCell(
     for (let i = 0; i < GRID_STEPS; i++) {
       const u = i / (GRID_STEPS - 1);
       const dir = inCell(cell, u, v);
-      const h = ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM });
+      const h = ctx.fields.at('land.relief', { body: body.id, dir, radiusM: body.radiusM });
       heights[j * GRID_STEPS + i] = h;
       if (h < lowM) lowM = h;
       if (h > highM) highM = h;
@@ -278,8 +279,7 @@ export function* seededTilesInCell(
   const wallHeightM = clamp(reliefM * 0.78, 12, 900);
   const wallLengthM = clamp(spanM * 0.85, 40, 2400);
   const centerDir = inCell(cell, bestI / (GRID_STEPS - 1), bestJ / (GRID_STEPS - 1));
-  const baseRadiusM = body.radiusM + lowM;
-  const footMidM = scale(centerDir, baseRadiusM);
+  const footMidM = placedOver(body, [...centerDir], lowM);
   const originM = add(footMidM, scale(tangent, -0.5 * wallLengthM));
 
   const cellHash = hash(ctx.seed, cell.at[1] * 31 + cell.at[2], cell.at[0] + 19);

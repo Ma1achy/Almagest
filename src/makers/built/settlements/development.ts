@@ -1,7 +1,7 @@
 import { powerAtKardashevW } from '../../shared/kardashev';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { draw } from '../../../core/random/chain';
-import { exp, log } from '../../../core/math/det';
+import { exp, log, whole } from '../../../core/math/det';
 import { LEAF_OXYGEN } from '../../../universe/systems/air/oxygen';
 import { ABILITIES, LEAST_PAYLOAD, MOVES_STAR_SHARE, LEAST_SHIP_C, type AbilityId, type Facts, type Pace } from './development/abilities';
 import { keptWith, solveWeb, type Web } from './development/web';
@@ -195,7 +195,7 @@ const SWARM_MOST = 0.9;
 // source: Bond & Martin 1978, Daedalus: 0.12 c; Forward 1984: light pushes a sail to 0.5 c. OURS: 1e9 kg, a two-thousandth of the power for thirty years
 const FUSION_C = 0.12, SAIL_C = 0.5, LEAST_C = LEAST_SHIP_C, SHIP_SHARE = 0.0005, SHIP_YEARS = 30;
 export const SHIP_KG = 1e9;
-const fleetPowerW = (c: number) => 0.5 * SHIP_KG * (c * SPEED_OF_LIGHT_MS) ** 2 / (SHIP_SHARE * SHIP_YEARS * YEAR_S);
+const fleetPowerW = (c: number) => 0.5 * SHIP_KG * whole(c * SPEED_OF_LIGHT_MS, 2) / (SHIP_SHARE * SHIP_YEARS * YEAR_S);
 
 const headsIn = ({ from, heads, most, perYear }: HeadsPiece, years: Years) => most / (1 + (most / heads - 1) * exp(-perYear * (years - from)));
 function livedIn(piece: HeadsPiece, years: Years): number {

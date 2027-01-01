@@ -12,6 +12,7 @@ import inclusions from '../../simulate/matter/families/inclusions.wgsl?raw';
 import terrain from '../../simulate/matter/families/terrain.wgsl?raw';
 import joints from '../../simulate/matter/families/joints.wgsl?raw';
 import section from '../../simulate/matter/families/section.wgsl?raw';
+import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
 import conchoid from '../../simulate/matter/families/conchoid.wgsl?raw';
 import fracture from '../../simulate/matter/families/fracture.wgsl?raw';
 import ripples from '../../simulate/matter/families/ripples.wgsl?raw';
@@ -436,7 +437,7 @@ ${lawsNearWgsl(hasGrains, hasCells3)}
 ${pattern}
 ${hasGrains ? ripples : ''}
 ${hasScratches ? scratches : ''}
-${hasConchoid ? conchoid : ''}
+${hasConchoid ? reachableShader(numbersWgsl, ['log_one_plus']) + conchoid : ''}
 ${hasSection ? sectionWgsl(hasLayered, hasCrystal, hasConchoid) : ''}
 ${hasInclusions ? inclusionsWgsl(hasCrystal, hasLayered, hasGrains) : ''}
 ${hasRock || hasGrains ? terrain : ''}

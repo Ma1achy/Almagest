@@ -285,6 +285,7 @@ fn pic_lamp_scatter(sigma: vec3f, g: f32, selfEmitter: u32, camRay: vec3f, midM:
 
 // source: Shannon (1949), rays that stand n pixels apart carry nothing finer than 2n: each takes the mean of the light over half of n
 var<private> pic_ray_px: f32 = 1.0;
+var<private> pic_turn: u32;
 
 // #place volume_functions
 fn pic_custom_vol_span(slot: u32, hookId: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
@@ -539,6 +540,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
     let had = radiance_buf[py * compose_cfg.width + px];
     turn = 1u + pic_round(had.samples) * u32((had.flags & FLAG_WIDE) == 0u);
   }
+  pic_turn = turn;
   let raySeed = pic_ray_seed(px, py, turn);
   pic_aside = pic_step_aside(turn, raySeed);
   let itemStart = tile_data[hdr + 1u];

@@ -13,6 +13,7 @@ import store from '../foam/store.wgsl?raw';
 import { foundWords, LACE_KEY, placesKey, seaWords, shoreWords, wavesKey } from '../part';
 import corner from './corner.wgsl?raw';
 import arc from './arc.wgsl?raw';
+import levelUp from './level-up.wgsl?raw';
 import { WATER_FOUND_ROWS } from './found';
 import find from './find.wgsl?raw';
 import found from './found.wgsl?raw';
@@ -39,6 +40,7 @@ export const findCode = (tiles = sheets) => [flat, waterRows.wgsl(), seaWords('1
   'engine/render/waters/surface/tiles/sheets.wgsl': tiles,
   'engine/render/waters/surface/corner.wgsl': corner,
   'engine/render/waters/surface/arc.wgsl': arc,
+  'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/found.wgsl': found,
   'engine/render/waters/surface/shore/noise.wgsl': noise,
   'engine/render/waters/surface/shore/map.wgsl': map,

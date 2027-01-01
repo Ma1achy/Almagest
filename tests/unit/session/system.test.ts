@@ -8,7 +8,8 @@ import { positionAt, convert, type Vec3 } from '../../../src/core/physics/frames
 import { cameraIn } from '../../../src/engine/render/camera/flight/view-axes';
 import type { BareRequest } from '../../../src/engine/render/frame/choice';
 import { systemFrames } from '../../../src/engine/simulate/worlds/scene';
-import { outward, placed, systemFrame } from '../../../src/session/star-systems/scene';
+import { placed, systemFrame } from '../../../src/session/star-systems/scene';
+import { outward } from '../../../src/universe/systems/orbits/outward';
 import { DEBUG } from '../../../src/engine/run/config/debug-overlay';
 import { FlatScene, Shape } from '../../../src/engine/render/debug-picture/scene';
 import { heatColour, planetColour } from '../../../src/engine/render/level/system';
@@ -162,6 +163,27 @@ it('reuses the map across camera moves, sends nothing on a still redraw and move
   expect(make).toHaveBeenCalledTimes(2);
   expect(line.mock.calls[0]![1]).toEqual(systemMap(system, later).orbits[0]!.points[0]);
   expect(line.mock.calls[0]![1]).not.toEqual(map.orbits[0]!.points[0]);
+});
+
+it('moves no name faster than it eases while the eye goes to the planets and back', () => {
+  const { ask, text } = picture(), names = new Map<string, { ink: number; side: string }>(), sides = new Map<string, string>();
+  let most = 0, changes = 0;
+  const look = (data: BareRequest) => {
+    ask(data);
+    const now = new Map(text.mock.calls.map(c => [c[2] + ' ' + c[1].join(), { ink: c[3] >>> 24, side: Math.sign(Math.round(c[4]! / 3)) + ' ' + Math.sign(Math.round((c[5]! + 9) / 3)) }]));
+    if (names.size) for (const name of new Set([...names.keys(), ...now.keys()])) {
+      const a = names.get(name), b = now.get(name), same = a?.side === b?.side;
+      if (b && sides.has(name) && sides.get(name) !== b.side) changes++;
+      if (b) sides.set(name, b.side);
+      most = Math.max(most, same ? Math.abs(a!.ink - b!.ink) : Math.max(a?.ink ?? 0, b?.ink ?? 0));
+    }
+    names.clear();
+    for (const [name, one] of now) names.set(name, one);
+  };
+  for (let i = 0; i < 2000; i++) look({ ...request(10 * 9 ** (Math.cos(i / 600) ** 2) * AU), nowS: 5 + i / 60 });
+  expect(names.size).toBeGreaterThan(1);
+  expect(changes).toBeGreaterThan(0);
+  expect(most / 255).toBeLessThan(.15);
 });
 
 it('keeps two neighbouring systems in their own frames without a selected body scene', () => {

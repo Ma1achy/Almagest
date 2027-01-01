@@ -15,6 +15,7 @@ import { skyStandIn } from './sky-stand-in';
 import rayStepWgsl from '../../../../src/core/math/integration/ray-step.wgsl?raw';
 import cellWgsl from '../../../../src/kinds/life/microscopic/cell.wgsl?raw';
 import srgbWgsl from '../../../../src/engine/render/shaders/srgb.wgsl?raw';
+import numbersWgsl from '../../../../src/core/math/numbers.wgsl?raw';
 import sandWgsl from '../../../../src/kinds/life/microscopic/ground/sand.wgsl?raw';
 import filmWgsl from '../../../../src/kinds/life/microscopic/view/film.wgsl?raw';
 import swarmWgsl from '../../../../src/kinds/life/microscopic/cell/swarm.wgsl?raw';
@@ -78,10 +79,10 @@ export const shaders = (): Record<string, string> => ({
 }`,
   ...Object.fromEntries((['path', 'cluster', 'flight', 'warp', 'fall', 'space'] as const).map(k => [`bent-${k}`, viewCode(k, skyStandIn)])),
   'small-cell': srgbWgsl + rayStepWgsl + zWgsl + cellWgsl,
-  'small-sand': srgbWgsl + rayStepWgsl + zWgsl + filmWgsl + fresnelWgsl + sandWgsl,
-  'small-hide': srgbWgsl + rayStepWgsl + zWgsl + filmWgsl + fresnelWgsl + radiationWgsl + ratioWgsl + hideWgsl,
+  'small-sand': srgbWgsl + rayStepWgsl + zWgsl + filmWgsl + fresnelWgsl + numbersWgsl + sandWgsl,
+  'small-hide': srgbWgsl + rayStepWgsl + zWgsl + filmWgsl + fresnelWgsl + radiationWgsl + ratioWgsl + numbersWgsl + hideWgsl,
   'small-swarm': swarmWgsl,
   'study-planetary-build': PLANETARY_BUILD_WGSL, 'study-net-build': NET_BUILD_WGSL,
   warmth: heatCode,
-  'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
+  'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + numbersWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': numbersWgsl + earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
 });

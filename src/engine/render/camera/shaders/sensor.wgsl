@@ -22,9 +22,9 @@ fn pcg_u32(v: u32) -> u32 {
 fn normal_pair(x: u32, y: u32, channel: u32, seed: u32) -> f32 {
   let h0 = pcg_u32((x * 374761393u) ^ (y * 668265263u) ^ (channel * 2246822519u) ^ seed);
   let h1 = pcg_u32(h0 ^ 0x9e3779b9u);
-  let u0 = max(1e-7, (f32(h0) + 0.5) / 4294967296.0);
+  let u0 = (f32(h0) + 0.5) / 4294967296.0;
   let u1 = (f32(h1) + 0.5) / 4294967296.0;
-  return sqrt(-2.0 * log(u0)) * cos(6.28318530718 * u1);
+  return normal_radius(u0) * cos(6.28318530718 * u1);
 }
 
 @compute @workgroup_size(8, 8)

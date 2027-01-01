@@ -17,6 +17,7 @@ describe('seeded thrown-melt volcanic vents and light-picture points', () => {
       timeS: 2,
       shutterS: 1 / 30,
       ventOriginM: [6_371_000, 0, 0],
+      upright: [1, 0, 0],
     });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error.kind).toBe('outside-law');
@@ -33,6 +34,7 @@ describe('seeded thrown-melt volcanic vents and light-picture points', () => {
       timeS: 2.5,
       shutterS: 1 / 30,
       ventOriginM: [0, 0, 6_371_000] as [number, number, number],
+      upright: [0, 0, 1] as [number, number, number],
     };
     const built = seededMeltFromVent(spec);
     const repeat = seededMeltFromVent(spec);

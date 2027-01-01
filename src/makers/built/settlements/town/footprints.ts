@@ -1,3 +1,4 @@
+import { hypot } from '../../../../core/math/det';
 import { lotRoll } from './variation';
 import type { PlotUse } from '../town';
 import type { LocalPoint2, Metres } from '../units';
@@ -32,7 +33,7 @@ export function buildingFootprintsForLot({
   const ccw = ensureCounterClockwise(ring);
   const a = ccw[frontEdgeIndex % ccw.length]!;
   const b = ccw[(frontEdgeIndex + 1) % ccw.length]!;
-  const frontLenM = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const frontLenM = hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const ux = (b[0] - a[0]) / frontLenM;
   const uy = (b[1] - a[1]) / frontLenM;
   const nx = -uy;

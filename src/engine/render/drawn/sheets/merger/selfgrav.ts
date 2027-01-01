@@ -38,6 +38,10 @@ export function selfGravityDirect(xs: Float32Array, S: SelfGravity, out: Float32
   }
 }
 
+const MOST_DEEP = 40;
+// source: OURS, the walk takes one node and leaves its eight at most, so every level adds seven
+const MOST_WAITING = 1 + 7 * MOST_DEEP;
+
 export class SelfTree {
   private cap = 0;
   private m = new Float64Array(0);
@@ -51,7 +55,7 @@ export class SelfTree {
   private kid = new Int32Array(0);
   private leaf = new Int32Array(0);
   private count = 0;
-  private readonly stack = new Int32Array(1024);
+  private readonly stack = new Int32Array(MOST_WAITING);
   private pk = new Float64Array(0);
   private q2 = new Float64Array(0);
   private w = new Float64Array(0);
@@ -154,7 +158,7 @@ export class SelfTree {
       }
       const lf = this.leaf[nd] as number;
       if (lf >= 0) {
-        if (depth >= 40) {
+        if (depth >= MOST_DEEP) {
           this.m[nd] = (this.m[nd] as number) + w;
           this.cx[nd] = (this.cx[nd] as number) + w * x;
           this.cy[nd] = (this.cy[nd] as number) + w * y;

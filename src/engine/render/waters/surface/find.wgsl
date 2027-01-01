@@ -114,7 +114,7 @@ fn water_find(pixel: vec2u) -> array<vec4f, 2> {
   var relative = spot.relative;
   var surfaceM = length(relative);
   let frameRay = relative / surfaceM;
-  let up = normalize(waterCornerRow(first, weights, WATER_HIGH).xyz);
+  let up = waterUp(first, weights);
   let below = dot(frameRay, up) > 0.0;
   // source: OURS, over the sand the sheet that marks the water is raised, and the ray goes on to the mean sea under it
   let raisedM = waterCornerRow(first, weights, WATER_SUN).w;

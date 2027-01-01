@@ -8,7 +8,7 @@ import { cometStateOf } from './comet-now';
 import type { SmallBodies } from './gives';
 import { movingBody, roundHost } from './moving';
 import { beltMember, beltNear, beltSummary, ringNear, ringPiece, ringPiecesSummary } from './population';
-import type { Near } from './population-near';
+import type { Near } from './search/near';
 
 function addressed<T extends { address: string }>(where: (member: T) => string, near: Near<T>): Near<T> {
   return { ...near, members: near.members.map(member => ({ ...member, address: where(member) })) };

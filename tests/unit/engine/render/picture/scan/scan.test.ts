@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { scannedOf } from '../../../../../../src/engine/render/picture/scan/index.gpu';
-import code from '../../../../../../src/engine/render/picture/scan/scan.wgsl?raw';
+import { scanCode, scannedOf } from '../../../../../../src/engine/render/picture/scan/index.gpu';
 import { able, drawNative } from '../../../../helpers/native';
 
 const WIDTH = 8, HEIGHT = 6, HIT = 20, LIGHT = 12;
@@ -16,7 +15,7 @@ it.runIf(able)('counts each kind of broken light in a picture and tells a pixel 
   light[9 * LIGHT + 1] = Infinity;
   new Uint32Array(hits.buffer)[7 * HIT + 3] = 41;
   const words = (values: Float32Array) => new Uint32Array(values.buffer);
-  const found = drawNative(code, [words(hits), words(light), new Uint32Array(12), Uint32Array.of(WIDTH, 0, HEIGHT, 1)], [WIDTH, HEIGHT], 1, 2);
+  const found = drawNative(scanCode, [words(hits), words(light), new Uint32Array(12), Uint32Array.of(WIDTH, 0, HEIGHT, 1)], [WIDTH, HEIGHT], 1, 2);
   expect(scannedOf(new Uint32Array(found.buffer), WIDTH)).toEqual({
     'light that is no number': { pixels: 1, at: [1, 1] },
     'solids that are no number': { pixels: 1, at: [3, 0] },

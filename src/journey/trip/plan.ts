@@ -67,7 +67,7 @@ async function groundHeight(take: Take, address: PlaceKey, latRad: number, lonRa
   const ground = await face.value.of({ address, moment });
   if (!ground.ok) return ground;
   const at = ground.value.at({ direction: directionFromLatLon(latRad, lonRad), cellM: 1 });
-  return at.ok ? succeeded(at.value.heightM) : at;
+  return at.ok ? succeeded(at.value.reliefM) : at;
 }
 
 function flown(record: StarSystem, from: ShipEndpoint, to: ShipEndpoint, moment: Moment): Answer<PlannedShipWay> {

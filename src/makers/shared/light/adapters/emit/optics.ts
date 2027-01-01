@@ -340,7 +340,7 @@ function worldSurfaceOpticsAtNu(
     else reflected = 0.08;
   } else {
     const seaShare = opt.seaShare ?? 0;
-    const surfR = surfaceReflectanceAtNu(opt.baseMaterial, nuHz, seaShare > 0 ? 0.8 : 0, 0.35).reflectance;
+    const surfR = opt.ground ? surfaceOpticsAtNu(opt.ground, nuHz).reflected : surfaceReflectanceAtNu(opt.baseMaterial, nuHz, seaShare > 0 ? 0.8 : 0, 0.35).reflectance;
     if (seaShare > 0 && um >= 0.35 && um <= 25) {
       const waterR = um > 2.5 ? 0.02 : um < 0.55 ? 0.08 : 0.04;
       const cloudShare = opt.pressurePa > 10000 ? 0.45 : 0;

@@ -1,9 +1,13 @@
 import type { GroundView } from '../../../../../src/kinds/land/planet/land/ground/ask';
+import { Passing } from '../../../../../src/engine/run/level/passing';
 import { expect, it, vi } from 'vitest';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
+import { airSteps, charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { drawnMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { groundJobs, type PageJob } from '../../../../../src/kinds/land/planet/land/page/work';
+import type { Patch } from '../../../../../src/kinds/land/planet/land/ground/patch';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { globeSoon } from '../../../../../src/session/deep-field/globe';
 import { held } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
@@ -13,52 +17,60 @@ import { landingTiles } from '../../../../../src/session/things/landing';
 
 const view: GroundView = { eye: [6000.002, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], focalPx: 400, widthPx: 600, heightPx: 400 };
 
-it('makes six faces in one job then one patch per level under the eye without waiting on any source or climate', async () => {
-  const calls: string[] = [], pages: GroundDelivery[] = [];
-  const jobs = new Jobs({ size: 4, stop() {}, ahead: () => true, async run(_, job, data) {
+it('stays a plain ball until the charter of its world is there, draws the ground of that at once, and passes to the finished world when it comes', async () => {
+  const calls: string[] = [], pages: GroundDelivery[] = [], answers = new Map<string, (made: object) => void>();
+  const jobs = new Jobs({ size: 4, stop() {}, ahead: () => true, async run<T>(_: string, job: string, data: unknown) {
     calls.push(job);
-    if (job === 'form') return groundJobs.form.run(data as PageJob);
-    if (job === 'preview') return groundJobs.preview.run(data as PageJob);
-    return new Promise<never>(() => {});
+    if (job === 'preview' || job === 'patch') return groundJobs[job].run(data as PageJob) as T;
+    return new Promise<T>(done => { answers.set(job, made => { done(made as T); }); });
   } });
   const bodies = new FlatBodies(batch => pages.push(...batch ?? []), () => drawnMaker(SIDE, jobs), () => jobs);
   const level = bodies.level();
   const planet = { ...WORLDS.wet, seed: 102949 }, radiusM = 6000000;
   const sphere = { radiusM, land: { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet } };
+  const charter = atOnce(charterSteps(planet, radiusM)), air = atOnce(airSteps(planet, radiusM, charter)), globe = atOnce(globeSteps(planet, radiusM, { ...charter, air }));
   const own = universeFrame();
-  async function draw(nowS: number) {
-    bodies.begin([], nowS);
+  let nowS = 1;
+  async function draw() {
+    bodies.begin([], new Passing(nowS += 1 / 60));
     const body = { sphere, own, view, distanceM: radiusM };
-    level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]);
+    const drawn = [...level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]) ?? []];
     bodies.end();
     await vi.dynamicImportSettled();
+    return drawn;
   }
-  await draw(1);
-  expect(calls[0]).toBe('form');
-  expect(pages.map(p => p.name.face)).toEqual([0, 1, 2, 3, 4, 5]);
-  await draw(2);
-  const path = landingTiles(radiusM, view.eye);
-  expect(calls.filter(job => job === 'preview').length, 'every level the picture needs is asked for at once').toBeGreaterThan(path.length);
-  expect(calls.filter(job => job !== 'preview').sort()).toEqual(['form', 'globe', 'season']);
-  expect(pages.slice(6, 6 + path.length).map(p => p.name), 'the ground under the eye comes first').toEqual(path);
-  for (const { page } of pages) {
-    expect(page).toMatchObject({ stage: 'form' });
-    if ('heightM' in page) for (const h of page.heightM) expect(page.lowM <= h && h <= page.highM).toBe(true);
-  }
+  const until = async (isThere: (drawn: Awaited<ReturnType<typeof draw>>) => boolean) => {
+    for (let k = 0; k < 200; k++) if (isThere(await draw())) return true;
+    return false;
+  };
+  expect(await draw()).toEqual([]);
+  expect(await draw()).toEqual([]);
+  expect(calls).toEqual(['charter']);
+  answers.get('charter')!(charter);
+  expect(await until(drawn => drawn.length > 0), 'ground from the charter alone').toBe(true);
   expect(held(planet, radiusM)).toBeUndefined();
-  await draw(3);
-  expect(bodies.landings[0]).toMatchObject({ readyOnArrival: 0, first: { 0: { frame: 2 }, 15: { frame: 3 } } });
+  expect(calls.filter(job => job === 'charter')).toHaveLength(1);
+  expect(calls).toContain('preview');
+  expect(calls).not.toContain('patch');
+  expect(calls).not.toContain('relief');
+  await vi.waitFor(() => { expect(answers.has('climate')).toBe(true); });
+  expect(calls).not.toContain('globe');
+  answers.get('climate')!(air);
+  await vi.waitFor(() => { expect(answers.has('globe')).toBe(true); });
+  answers.get('globe')!({ globe, weather: new Uint8Array() });
+  await vi.waitFor(() => { expect(held(planet, radiusM)).toBe(globe); });
+  expect(await until(() => calls.includes('patch')), 'pages of the finished world').toBe(true);
+  expect(calls.filter(job => job === 'globe')).toHaveLength(1);
   jobs.stop();
-});
+}, 100_000);
 
-it('starts the chosen body before a single frame and spends no second job when it becomes visible', async () => {
-  const calls: string[] = [], pages: GroundDelivery[] = [];
-  const jobs = new Jobs({ size: 4, stop() {}, ahead: () => true, async run(_, job, data) {
+it('starts the solve of a chosen world before a single frame and asks for it once when it becomes visible', async () => {
+  const calls: string[] = [];
+  const jobs = new Jobs({ size: 4, stop() {}, ahead: () => true, async run(_, job) {
     calls.push(job);
-    if (job === 'form') return groundJobs.form.run(data as PageJob);
     return new Promise<never>(() => {});
   } });
-  const bodies = new FlatBodies(batch => pages.push(...batch ?? []), () => drawnMaker(SIDE, jobs), () => jobs);
+  const bodies = new FlatBodies(() => {}, () => drawnMaker(SIDE, jobs), () => jobs);
   const planet = { ...WORLDS.wet, seed: 102950 }, radiusM = 6000000;
   const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
   const own = universeFrame();
@@ -66,15 +78,14 @@ it('starts the chosen body before a single frame and spends no second job when i
   bodies.preload(wish);
   bodies.preload(wish);
   await vi.dynamicImportSettled();
-  expect(pages).toHaveLength(6);
-  bodies.begin([], 1);
+  expect(calls).toEqual(['charter']);
+  bodies.begin([], new Passing(1));
   const level = bodies.level();
   const body = { sphere: { land, radiusM }, own, view, distanceM: radiusM };
   level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]);
   bodies.end();
   await vi.dynamicImportSettled();
-  expect(calls.filter(job => job === 'form')).toHaveLength(1);
-  expect(bodies.landings[0]).toMatchObject({ readyOnArrival: 6, first: { 0: { frame: 1 } } });
+  expect(calls).toEqual(['charter']);
   jobs.stop();
 });
 
@@ -86,7 +97,7 @@ it('joins the requested climate when a dated face wants the globe while landing'
   } });
   const planet = { ...WORLDS.wet, seed: 102951 };
   const answers = await Promise.all([globeSoon(planet, 6000000, jobs), globeSoon(planet, 6000000, jobs)]);
-  expect(calls).toEqual(['globe']);
+  expect(calls).toEqual(['charter']);
   for (const answer of answers) expect(answer).toMatchObject({ ok: false, error: { kind: 'not-loaded', face: 'climate' } });
   expect(held(planet, 6000000)).toBeUndefined();
   jobs.stop();
@@ -108,11 +119,10 @@ it('passes a resolved star to the hand only for the same universe, star and date
   expect(starNote({ ...ask, address: '10/35/-9/-16/0>9/0/1/1/68' })).toBeUndefined();
 });
 
-it('raises an unstarted forecast to screen priority before the globe can occupy the last hand', async () => {
+it('raises an unstarted forecast to screen priority without asking twice', async () => {
   const calls: string[] = [];
-  const jobs = new Jobs({ size: 1, stop() {}, async run(_, job, data) {
+  const jobs = new Jobs({ size: 1, stop() {}, async run(_, job) {
     calls.push(job);
-    if (job === 'form') return groundJobs.form.run(data as PageJob);
     return new Promise<never>(() => {});
   } });
   jobs.control('hidden');
@@ -121,7 +131,7 @@ it('raises an unstarted forecast to screen priority before the globe can occupy 
   const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
   const own = universeFrame();
   bodies.preload({ frame: own.id, radiusM, land, asked: { address: '10/35/-9/-16/0>9/0/1/1/69>A1', moment: 0n } });
-  bodies.begin([], 1);
+  bodies.begin([], new Passing(1));
   const level = bodies.level();
   const body = { sphere: { land, radiusM }, own, view, distanceM: radiusM };
   level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]);
@@ -129,8 +139,8 @@ it('raises an unstarted forecast to screen priority before the globe can occupy 
   await vi.dynamicImportSettled();
   jobs.control('visible');
   await vi.dynamicImportSettled();
-  expect(calls[0]).toBe('form');
-  expect(calls.filter(job => job === 'form')).toHaveLength(1);
+  expect(calls[0]).toBe('charter');
+  expect(calls.filter(job => job === 'charter')).toHaveLength(1);
   jobs.stop();
 });
 
@@ -145,9 +155,9 @@ it('predicts the entire path before adjacent pages and waits for the last height
   expect([...forecastPages(table, radiusM, { ...view, eye: [20000, 0, 0] }, [neighbour])]).toEqual([neighbour]);
   expect([...forecastPages(table, radiusM, view, [neighbour])].map(p => p.name)).toEqual([...path, neighbour.name]);
   const slots = path.map(name => table.take(name, 1));
-  landing.follow(table, radiusM, view, 1, undefined, undefined, 1, slot => slot !== slots.at(-1));
+  landing.follow(table, { radiusM: radiusM }, view, 1, undefined, undefined, 1, slot => slot !== slots.at(-1));
   expect(landing.report()).toMatchObject({ share: 1, settled: undefined });
-  landing.follow(table, radiusM, view, 1.25, undefined, undefined, 2, () => true);
+  landing.follow(table, { radiusM: radiusM }, view, 1.25, undefined, undefined, 2, () => true);
   expect(landing.report().settled).toEqual({ frame: 2, ms: 250 });
 });
 
@@ -159,7 +169,7 @@ it('counts a height move larger than a pixel and finishes on the exact settled g
   const { root } = await import('../../../../../src/kinds/land/planet/land/page/first');
   const planet = WORLDS.wet, radiusM = 6000000, tile = root(0);
   const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
-  const page = groundJobs.form.run({ land, radiusM }).pages[0]!;
+  const page = groundJobs.patch.run({ land, radiusM, ...tile, side: SIDE }).page as Patch;
   const pointsM = patchMesh(radiusM, tile, page);
   const from = { ...groundSamples(land, radiusM, tile, page, pointsM), pointsM };
   const high = { ...page, heightM: page.heightM.map(h => h + 1000) };
@@ -176,37 +186,4 @@ it('counts a height move larger than a pixel and finishes on the exact settled g
   terms.advance(FADE, (_, current) => { grid = current; });
   expect(grid).toBe(to);
   expect(terms.moving).toBe(0);
-});
-
-it('uses the visible patch budget for a whole surface gaining terms in one frame', async () => {
-  const { FlatGround } = await import('../../../../../src/session/things/ground');
-  const { FlatScene } = await import('../../../../../src/engine/render/debug-picture/scene');
-  const planet = { ...WORLDS.wet, seed: 102953 }, radiusM = 6000000;
-  const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
-  const { map, pages } = groundJobs.form.run({ land, radiusM });
-  const out = new FlatScene();
-  const looking: GroundView = { eye: [0, 0, 6020], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1512, heightPx: 945 };
-  let count = 0, budget = 0;
-  const ground = new FlatGround(land, radiusM, () => {}, {
-    stop() {},
-    ask(job, done) {
-      count++;
-      if (job.preview) done(pages[job.face]!, 0);
-    },
-  });
-  ground.terms.preview = map;
-  for (let level = 0; level <= landingTiles(radiusM, looking.eye).length; level++) {
-    count = 0;
-    ground.draw(out, 0, looking);
-    ground.end();
-    budget = Math.max(budget, count);
-    if (!ground.late) break;
-  }
-  expect(ground.count + ground.beneath).toBeGreaterThan(budget);
-  ground.terms.preview = undefined;
-  count = 0;
-  ground.draw(out, 0, looking);
-  expect(count).toBeGreaterThan(0);
-  expect(count).toBeLessThanOrEqual(budget + landingTiles(radiusM, looking.eye).length);
-  ground.close();
 });

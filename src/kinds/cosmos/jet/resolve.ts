@@ -1,47 +1,22 @@
-import { BoundedMap } from '../../../core/memory/cache';
 import { G as GRAVITY_KPC_KMS2_MSUN } from '../../../core/physics/dynamics/units';
 import { solarMassKg } from '../../../core/physics/constants';
 import { len, scale, unit } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { exposureOf, feedingAt, type Feeding } from '../../../makers/cosmos/holes/feeding';
+import { feedingPast, pasts, type PastOf } from '../../../makers/cosmos/holes/past';
 import { lobesOf } from '../../../makers/cosmos/holes/lobes';
 import { buildGalacticHeartJet } from '../../../makers/cosmos/jets/nucleus';
 import { buildYoungStarJet } from '../../../makers/cosmos/jets/pulses';
 import type { JetSystemRecord } from '../../../makers/cosmos/jets/record';
 import { drawnSeed } from '../../../universe/address';
-import type { Answer, AnswerFault, Face, PlaceAsked, Take, UniverseAsked } from '../../../universe/address/faces';
-import { placeParts, touches } from '../../../universe/address/place-key';
+import type { AnswerFault, PlaceAsked, Take, UniverseAsked } from '../../../universe/address/faces';
+import { placeParts } from '../../../universe/address/place-key';
 import { momentAtCosmicGyr } from '../../../universe/ages/cosmic-time';
-import type { AgeState } from '../../../universe/ages/face';
-import type { GalaxyRecord } from '../../../universe/interface';
 import { gravityRadius } from '../../../universe/systems/stars/hole';
-import { FIRST_STARS_GYR } from '../../../universe/time/limit';
 
-// source: universe/census/galaxy.ts, nuclear flicker sampling interval in Gyr.
-const HISTORY_STEP_GYR = 0.02;
 // source: address/index.ts, galactic centre address convention matching kinds/cosmos/black-hole/heart.ts.
 const NUCLEUS_STAR_CELL: readonly [number, number, number, number, number] = [0, 3, 1, 0, 0];
-
-interface CachedHistory {
-  readonly steps: ({ readonly feeding: Feeding; readonly fluence: number } | null)[];
-  stop?: () => void;
-}
-
-export function createJetHistoryCache() {
-  const saved = new BoundedMap<string, CachedHistory>(24, { onEvict: row => row.stop?.() });
-  return (ages: Face<AgeState>, address: string) => saved.getOrMake(address, () => {
-    const row: CachedHistory = { steps: [] };
-    row.stop = ages.moved?.(moved => {
-      if (touches(moved, address)) {
-        saved.delete(address);
-        row.stop?.();
-      }
-    });
-    return row;
-  });
-}
 
 function isNucleusStar(star: readonly number[]): boolean {
   return star.length === 5 && NUCLEUS_STAR_CELL.every((v, i) => star[i] === v);
@@ -54,69 +29,11 @@ function seededAxis(seed: number): Vec3 {
   return unit([r * Math.cos(phi), r * Math.sin(phi), z]);
 }
 
-async function sampleHeartHistory(
-  ages: Face<AgeState>,
-  galaxyAddress: string,
-  asked: PlaceAsked,
-  universe: UniverseAsked,
-  historyOf: ReturnType<typeof createJetHistoryCache>,
-): Promise<Answer<{ readonly host: NonNullable<AgeState['galaxy']>; readonly record: GalaxyRecord; readonly history: readonly Feeding[] }>> {
-  const { steps } = historyOf(ages, galaxyAddress);
-  const present = await ages.of({ address: galaxyAddress, moment: asked.moment });
-  if (!present.ok) return present;
-  const host = present.value.galaxy;
-  if (!host?.record || host.cosmicGyr < FIRST_STARS_GYR) {
-    return failed({ kind: 'nothing-there', address: asked.address, what: 'a galactic heart at this date' });
-  }
-  if (host.bornGyr === null) {
-    return failed({ kind: 'part-not-in-yet', what: 'the birth epoch of the galaxy' });
-  }
-  const history: Feeding[] = [];
-  let fluence = 0;
-  function appendSample(cosmicGyr: number, rec: GalaxyRecord): Answer<void> {
-    const g = rec.galaxy;
-    if (!(g.blackHole > 0 && g.eddington >= 0 && g.av >= 0 && Number.isFinite(g.blackHole + g.eddington + g.av))) {
-      return failed({ kind: 'outside-law', law: 'galaxy-evolution', says: 'Invalid nuclear mass, feeding or extinction at ' + cosmicGyr + ' Gyr.' });
-    }
-    const prev = history[history.length - 1];
-    if (prev) fluence += exposureOf(prev, cosmicGyr, g.eddington);
-    history.push(feedingAt(cosmicGyr, g.blackHole, g.eddington, g.av, fluence));
-    return succeeded(undefined);
-  }
-  const start = Math.max(host.bornGyr, FIRST_STARS_GYR);
-  for (let i = 0; start + i * HISTORY_STEP_GYR < host.cosmicGyr; i++) {
-    const cosmicGyr = start + i * HISTORY_STEP_GYR;
-    const cached = steps[i];
-    if (cached === null) continue;
-    if (cached && cached.feeding.cosmicGyr === cosmicGyr) {
-      history.push(cached.feeding);
-      fluence = cached.fluence;
-      continue;
-    }
-    const pastMoment = momentAtCosmicGyr(cosmicGyr, universe.how);
-    const past = await ages.of({ address: galaxyAddress, moment: pastMoment });
-    if (!past.ok) return past;
-    const pastRecord = past.value.galaxy?.record;
-    if (pastRecord) {
-      const added = appendSample(cosmicGyr, pastRecord);
-      if (!added.ok) return added;
-      steps[i] = { feeding: Object.freeze(history[history.length - 1]!), fluence };
-    } else if (past.value.phase === 'not yet') {
-      steps[i] = null;
-    } else {
-      return failed({ kind: 'part-not-in-yet', what: 'galaxy feeding history at ' + cosmicGyr + ' Gyr' });
-    }
-  }
-  const finalStep = appendSample(host.cosmicGyr, host.record);
-  if (!finalStep.ok) return finalStep;
-  return succeeded({ host, record: host.record, history });
-}
-
 export async function resolveJet(
   take: Take,
   universe: UniverseAsked,
   asked: PlaceAsked,
-  historyOf: ReturnType<typeof createJetHistoryCache> = createJetHistoryCache(),
+  historyOf: PastOf = pasts(),
 ): Promise<Result<JetSystemRecord, AnswerFault>> {
   const parts = placeParts(asked.address);
   if (!parts.ok || parts.value.ground || parts.value.thing) {
@@ -171,7 +88,7 @@ export async function resolveJet(
   if (!holeAnswer.ok) return holeAnswer;
   const hole = holeAnswer.value;
 
-  const sampled = await sampleHeartHistory(agesFace.value, galaxyAddress, asked, universe, historyOf);
+  const sampled = await feedingPast(agesFace.value, { address: galaxyAddress, moment: asked.moment }, universe, historyOf);
   if (!sampled.ok) return sampled;
   const { record: galRecord, history } = sampled.value;
   const now = history[history.length - 1]!;
@@ -243,7 +160,7 @@ export async function compareHeartEpochs(
   galaxyAddress: string,
   youngGyr: number,
   oldGyr: number,
-  historyOf: ReturnType<typeof createJetHistoryCache> = createJetHistoryCache(),
+  historyOf: PastOf = pasts(),
 ): Promise<Result<{
   readonly youngGyr: number;
   readonly oldGyr: number;

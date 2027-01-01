@@ -17,7 +17,7 @@ it('draws every piece of made-moon and all its rocks in the room that the chip h
   let frame = 0;
   do expect(store.update(drawn, () => 0, ++frame)).toBeUndefined(); while (store.waiting);
   expect(store.without).toEqual([]);
-  const made = drawn.programs.findIndex(({ id }) => id === 'made-thing'), { archetypes } = store.forms(drawn, 0), nothing: string[] = [], pieces = new Set<number>();
+  const made = drawn.programs.findIndex(({ id }) => id === 'made-thing'), { archetypes } = store.forms(drawn), nothing: string[] = [], pieces = new Set<number>();
   let placed = 0;
   for (const { key, placed: rows } of drawn.items.values()) {
     const words = new Uint32Array(rows.buffer);
@@ -29,7 +29,8 @@ it('draws every piece of made-moon and all its rocks in the room that the chip h
     }
   }
   expect(nothing).toEqual([]);
-  expect(pieces.size).toBe(273);
+  // source: 273 before the lander was made to its measurements, which gave it five pieces more
+  expect(pieces.size).toBe(278);
   expect(placed).toBeGreaterThan(2600);
   store.destroy(); jobs.stop();
 }, 120_000);

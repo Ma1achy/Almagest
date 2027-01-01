@@ -269,7 +269,8 @@ export function starRecordFromSphere(
 
   const skipCepheidScale = !!extras.preserveCepheidBeat && variability.classes.includes('Classical Cepheid');
   const radiusM = skipCepheidScale ? sphere.radiusM : sphere.radiusM * variability.radiusScale;
-  const temperatureK = skipCepheidScale ? sphere.temperatureK : sphere.temperatureK * variability.temperatureScale;
+  const drawsItsSpots = !!sphere.star;
+  const temperatureK = skipCepheidScale ? sphere.temperatureK : sphere.temperatureK * variability.temperatureScale / (drawsItsSpots ? variability.spotTemperatureScale : 1);
   const giant = sphere.star && sphere.temperatureK < 5000 && slack(sphere.star.gravity) > 0.5 ? { look: sphere.star } : undefined;
   const convective = sphere.star ? sunLike(sphere) || sunLaws(sunStar(sphere)).convective > 0.5 : false;
   const photosphere = sphere.star && !giant && !sphere.gassy && !sphere.compact && !sphere.eats

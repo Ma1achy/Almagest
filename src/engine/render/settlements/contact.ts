@@ -8,8 +8,7 @@ import { laidVertices, onPlot } from './laid';
 
 export function contactFor(building: Building): Answer<BuildingContact> {
   if (!building.site) return failed({ kind: 'part-not-in-yet', what: 'the building’s ground frame' });
-  const { centreDir, radiusM } = building.site;
-  const place = onPlot(makeBodyTangentFrame(0, centreDir, radiusM), building.placement);
+  const place = onPlot(makeBodyTangentFrame(0, building.site.centreDir, building.site), building.placement);
   return succeeded({
     at: spot => {
       const reading = building.at(spot);

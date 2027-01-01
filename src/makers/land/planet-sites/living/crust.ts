@@ -9,6 +9,7 @@ import { EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps, type CrustCauses } from '../.
 import { clamp, cross, dot, noise, smooth } from '../../terrain/noise';
 import { crustFields } from './crust-fields';
 import type { Planet } from './record';
+import { holdsSea } from '../wet';
 
 const COARSE = 64, EVERY = 10;
 export const CELLS_ACROSS = 128;
@@ -29,14 +30,17 @@ export interface Age { ago: number; turn: Float32Array; plate: Uint8Array; h: Fl
 const glow = (gyr: number) => { const t = 4.5 - gyr; return .39 * pow2(t / 4.47) + .017 * pow2(t / .704) + .413 * pow2(t / 14) + .18 * pow2(t / 1.25); };
 // source: Earth surface heat flow 0.092 W/m² scaled by gravity and radiogenic decay
 export const heatOf = (p: Pick<Planet, 'gravity' | 'age'>) => .092 * p.gravity / 9.81 * glow(p.age);
+export function iceBound(p: Planet, { zones }: Pick<InsideProfile, 'zones'>): boolean {
+  const surface = zones.at(-1)?.matter;
+  return (surface === 'ice-ih' || surface === 'high-pressure-ice') && !holdsSea(p);
+}
 export function crustCause(p: Planet, inside?: InsideProfile, dated?: WorldState): CrustCause {
   const seed = childOf(p.seed, 'land', 4);
   const grain = Number((.45 * pow(3 / .45, draw(seed, 'crust.grain'))).toPrecision(4));
   if (!inside) return { seed: seed % 1048576, heat: Number((heatOf(p) * exp(.12 * bellDraw(seed, 'crust.heat'))).toPrecision(4)), grain };
   const { surfaceFluxWm2, plateSpeedMmYr, volcanicFluxKm3Yr, tectonicRegime } = inside.heat;
-  const surface = inside.zones.at(-1)?.matter;
   return {
-    seed: seed % 1048576, grain, heat: dated?.heatWm2 ?? surfaceFluxWm2, ice: surface === 'ice-ih' || surface === 'high-pressure-ice',
+    seed: seed % 1048576, grain, heat: dated?.heatWm2 ?? surfaceFluxWm2, ice: iceBound(p, inside),
     interior: {
       plateSpeedMmYr: dated?.plateSpeedMmYr ?? plateSpeedMmYr,
       volcanicFluxKm3Yr: dated?.magmaKm3Yr ?? volcanicFluxKm3Yr,

@@ -19,14 +19,16 @@ import erf from '../../../core/math/integration/erf.wgsl?raw';
 import surfaceWgsl from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
 import arc from './surface/arc.wgsl?raw';
+import levelUp from './surface/level-up.wgsl?raw';
 import lattice from '../../../core/random/lattice.wgsl?raw';
 import pass from './pass.wgsl?raw';
 import type { FlatFrame, Host, HostState, LayingNote } from '../frame/hosts';
 import type { Lease } from '../gpu/lease.gpu';
 import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import { NEAR_M } from '../debug-picture/view';
-import { uploadRows, type FlatRows } from '../debug-picture/rows/upload.gpu';
+import { RowTable } from '../debug-picture/rows/upload.gpu';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
+import numbers from '../../../core/math/numbers.wgsl?raw';
 
 const SOURCES = {
   'core/random/lattice.wgsl': lattice,
@@ -34,6 +36,7 @@ const SOURCES = {
   'engine/render/clear/harmonic.wgsl': harmonic,
   'engine/render/clear/glitter.wgsl': glitter,
   'engine/render/clear/attenuation.wgsl': attenuation,
+  'core/math/numbers.wgsl': numbers,
   'core/math/integration/erf.wgsl': erf,
   'core/physics/light/within/beckmann.wgsl': beckmann,
   'core/physics/light/fresnel.wgsl': fresnel,
@@ -41,6 +44,7 @@ const SOURCES = {
   'engine/render/waters/pass.wgsl': pass,
   'engine/render/waters/surface/waves.wgsl': waves,
   'engine/render/waters/surface/arc.wgsl': arc,
+  'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/tiles/rows.wgsl': tileRows,
 };
 
@@ -71,9 +75,9 @@ class WaterHost implements Host<FlatFrame> {
   readonly name = 'water';
   readonly reusable = true;
   readonly chipMs = null;
-  private rows?: GPUBuffer;
+  private readonly rows: RowTable;
   private readonly lit: LitCorners;
-  private modes?: GPUBuffer;
+  private readonly modes: RowTable;
   private tiles?: { buffer: GPUBuffer; key: string; revision: number };
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
@@ -86,7 +90,11 @@ class WaterHost implements Host<FlatFrame> {
   private given?: StandingWaters;
   private standing: StandingWaters = { waters: [], laced: false };
   constructor(private readonly device: GPUDevice, private readonly ready: Ready,
-    private readonly crossing: Ready, private readonly hits: ThingHits, private readonly finder: WaterFinder) { this.lit = new LitCorners(device); }
+    private readonly crossing: Ready, private readonly hits: ThingHits, private readonly finder: WaterFinder) {
+    this.lit = new LitCorners(device);
+    this.rows = new RowTable(device, 'Water corners');
+    this.modes = new RowTable(device, 'Water waves');
+  }
 
   volumeShaderParts() { return [waterPart]; }
 
@@ -167,7 +175,7 @@ class WaterHost implements Host<FlatFrame> {
 
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
   get drawnMarks() { return this.hits.drawn; }
-  get bytes() { return this.hits.bytes + this.lit.bytes + this.finder.bytes + (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.tiles?.buffer.size ?? 0) + (this.exposure?.size ?? 0); }
+  get bytes() { return this.hits.bytes + this.lit.bytes + this.finder.bytes + this.rows.bytes + this.modes.bytes + (this.tiles?.buffer.size ?? 0) + (this.exposure?.size ?? 0); }
 
   private tell(frame: FlatFrame, text: string) {
     const faults = frame.reading?.faults;
@@ -187,17 +195,8 @@ class WaterHost implements Host<FlatFrame> {
     if (Math.max(water.bytes, waves.bytes) > Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize))
       return this.tell(frame, 'Water draw fewer corners than ' + water.count + ' on this device');
     const sent = attempt(() => {
-      const upload = (buffer: GPUBuffer | undefined, rows: FlatRows, label: string) => {
-        const fresh = !buffer || rows.bytes > buffer.size;
-        if (fresh) {
-          buffer?.destroy();
-          buffer = device.createBuffer({ label, size: rows.bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-        }
-        uploadRows(rows, device.queue, buffer!, fresh);
-        return buffer!;
-      };
-      this.rows = upload(this.rows, water, 'Water corners');
-      this.modes = upload(this.modes, waves, 'Water waves');
+      this.rows.send(water);
+      this.modes.send(waves);
       if (this.tiles?.key !== tiles.key || this.tiles.revision !== tiles.revision) {
         if (!this.tiles || this.tiles.buffer.size !== tiles.data.byteLength) {
           this.tiles?.buffer.destroy();
@@ -223,12 +222,12 @@ class WaterHost implements Host<FlatFrame> {
       this.device.queue.writeBuffer(this.exposure!, 0, this.word);
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows! } }, { binding: 5, resource: { buffer: this.exposure! } }, { binding: 6, resource: { buffer: this.modes! } }, { binding: 8, resource: { buffer: this.tiles!.buffer } },
+        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows.buffer! } }, { binding: 5, resource: { buffer: this.exposure! } }, { binding: 6, resource: { buffer: this.modes.buffer! } }, { binding: 8, resource: { buffer: this.tiles!.buffer } },
       ] }));
       pass.draw(frame.scene.water.count);
     }, deviceFault);
     return drawn.ok || this.tell(frame, 'Water device error. ' + String(drawn.error.cause));
   }
 
-  destroy() { this.hits.destroy(); this.finder.destroy(); this.lit.destroy(); this.rows?.destroy(); this.modes?.destroy(); this.tiles?.buffer.destroy(); this.exposure?.destroy(); }
+  destroy() { this.hits.destroy(); this.finder.destroy(); this.lit.destroy(); this.rows.destroy(); this.modes.destroy(); this.tiles?.buffer.destroy(); this.exposure?.destroy(); }
 }

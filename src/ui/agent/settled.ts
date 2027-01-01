@@ -24,6 +24,7 @@ export function lateness(session: BareSession, rays = Infinity) {
   const flat = session.flat;
   if (!flat?.answer) return { busy: true, late: ['the first picture'] };
   const late = [...flat.answer.reading.late];
+  if (session.travel?.stars.piecesOwed) late.push('belts with orbits still to be laid out');
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
   late.push(...flat.host?.undrawn ?? [], ...session.travel?.stars.late ?? []);

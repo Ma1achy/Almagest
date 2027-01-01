@@ -253,7 +253,7 @@ it('supplies uploaded corners, wakes a still frame, and replays only uncovered f
   flat.draw(automatic);
   expect(draw).toHaveBeenCalledWith(9);
   await awake;
-  await finishShaders(host, wake => { flat.onPicture = wake; }, () => {
+  await finishShaders(host, wake => { flat.onPicture = flat.onStir = wake; }, () => {
     expect(flat.prepare(automatic)).toBe(true);
     draw.mockClear();
     flat.draw(automatic);

@@ -1,9 +1,7 @@
-//! What a worker of the page calls: one place is made, then its ground, its rock as a solid, its colours, and what stands and lies on it are asked of it. Metres; the old camera stands over x = y = 0 and looks along y; water at height 0.
 use std::{collections::HashMap, rc::Rc};
 use crate::{contact::Bank, crag::*, lake::*, vector::*, net::*, places::*, scene::*};
 use crate::valley::{lay_within, Kinds, Spot, Within};
 pub struct Place { all: All, lake: Option<Lake>, valley: Option<crate::valley::Valley>, kind: usize, shapes: Rc<Vec<Shape>>, things: Option<Vec<Put>>, bank: Option<Bank>,   bed: Option<Bed> }
-/// How long a thing of `lay` is, m, by its matrix, and whether it stands on its own: wider than a hand on dry land. The others are in the ground's colours.
 fn long(m: &M) -> f32 { let c = |i: usize| V(m.0[i], m.0[i + 4], m.0[i + 8]).len(); c(0).max(c(1)).max(c(2)) }
 fn stands(m: &M) -> bool { let l = long(m); l > 0.04 && m.0[11] + 0.35 * l > 0.0 }
 static mut PLACE: Option<Place> = None; static mut OUT: Vec<f32> = vec![]; static mut WORDS: Vec<u32> = vec![];
@@ -37,7 +35,6 @@ fn rock(p: &Place, q: V, fp: f32) -> f32 { let a = p.all.at(q, fp); if a.v > 0.0
     if p.lake.is_none() || z >= 0.0 { return hold(vec![c.0, c.1, c.2, 0.0]) }
     let (mut c, mut z) = (c, z); if x.hypot(y) < 120.0 { if let Some(b) = small(p, x, y) { let (o, d) = (V(x, y, 3.0), V(0.0, 0.0, -1.0)); if let Some(h) = b.trace::<false>(o, d, 1e-4, 40.0) { let s = b.surf(&h, o, d); if s.p.2 > z { z = s.p.2; c = s.col; } } } } if z >= 0.0 { return hold(vec![c.0, c.1, c.2, 0.0]) }
     let sun = SUN.get(); let w = V(0.37, 0.078, 0.062); let q = (-(w * (-z + -z / sun.2.max(0.1)))).exp(); let near = net(V(x, y, z), sun); let body = V(0.0024, 0.0085, 0.0095) * 3.14159; let c = c * q * near + body * (V::all(1.0) - (-(w * -z)).exp()); hold(vec![c.0, c.1, c.2, 1.0]) }
-/// Ground of this breadth is given its small stones at one time, m, and this many such squares are held.
 const PATCH: f32 = 2.0; const HELD: usize = 64;
 const SHELTER: f32 = 70.0; const SHELTERS: f32 = 0.07;
 pub struct Bed { kinds: Kinds, held: HashMap<(i32, i32), Scene> }

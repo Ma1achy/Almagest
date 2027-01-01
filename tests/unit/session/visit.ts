@@ -17,7 +17,6 @@ import { planetPlan } from '../../../src/kinds/land/planet/requests';
 import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
 import { pluggedJobs } from '../../../src/session/plug/jobs';
-import { GLYPHS } from '../../../src/engine/render/glyphs/dots';
 import { simulated } from './device';
 import { fakeWorkerClass } from '../helpers/worker';
 import { markPositions } from '../engine/render/debug-picture/mark-positions';
@@ -134,7 +133,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   vi.stubGlobal('Worker', TestWorker);
 
   const { BareSession } = await import('../../../src/session/index');
-  const session: BareSession = new BareSession(base.canvas, destination, GLYPHS, () => {}, recovery(undefined));
+  const session: BareSession = new BareSession(base.canvas, destination, () => {}, recovery(undefined));
   Object.assign(session.camera, defaultCamera(width, height));
   if (!globalThis.requestAnimationFrame) {
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));

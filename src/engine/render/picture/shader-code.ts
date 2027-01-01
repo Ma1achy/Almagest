@@ -30,7 +30,7 @@ import type { Space, VolumeShaderPart } from './contract';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
 import type { Channels } from './bands';
 import { throughCones } from '../../../core/physics/light/filters/cones';
-import { lookMatrix, SUNLIGHT } from '../camera/graph/looks';
+import { lookMatrix, SUNLIGHT } from '../camera/graph/white';
 import { rayReading, type LightMode } from './mode';
 import { MAX_BODY_SPACES, METER_BLOCK_PX } from './work-bounds';
 
@@ -52,7 +52,7 @@ export const carryCode = () => [srgb, radiance, history, earlier, reproject, tig
 export const meanCode = () => [srgb, radiance, history, tight, apartRow, surfaceHit, lookHit, mean].join('\n');
 export const exposeCode = () => [srgb, radiance, expose].join('\n');
 export const screenCode = () => screen;
-export const shownCode = () => [radiance, earlier, shown].join('\n');
+export const shownCode = (numbers: string) => [radiance, earlier, numbers, shown].join('\n');
 
 const partKey = ({ id, hookId }: VolumeShaderPart) => `${id}:${hookId}`;
 export const partsKey = (parts: readonly VolumeShaderPart[]) => parts.map(partKey).join(',');

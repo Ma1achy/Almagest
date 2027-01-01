@@ -2,6 +2,7 @@
 // #import ./closure.wgsl
 // #import ./air.wgsl
 // #import ./steam/sends.wgsl
+// #import ./flames.wgsl
 // source: planet-clouds-4 render.rs Scene::ray_, with the two-hemisphere closure and mixed-slab weights.
 fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: vec3f,
     foot: f32, swap: f32, hz: f32, tc: f32, gone: vec3f, wAir: vec4f) -> CloudLight {
@@ -170,6 +171,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     cloudAccum4 += mix(direct * (sharp4 * al * al + loss4 * soft4) + ground * bounce4, direct * steam4, steam) * hill;
   }
 
+  cloudAccum4 += fStep4 * flameLight(region, x, d, foot, hz, al);
   var skyAboveTau = minTs;
   var skyBelowTau = minTb;
   if (!anySunLit) {
@@ -177,10 +179,8 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     skyBelowTau = 0.0;
     for (var i = 0u; i < 4u; i++) {
       let b = CL_GIVER_LAY[i];
-      if (c[b + 2u] > 0.0) {
-        skyAboveTau += c[b + 2u] * max(c[b + 1u] - max(zx, c[b]), 0.0);
-        skyBelowTau += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0);
-      }
+      skyAboveTau += c[b + 2u] * max(c[b + 1u] - max(zx, c[b]), 0.0);
+      skyBelowTau += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0);
     }
   }
   // source: ESTIMATE, the sky reaches a place past the lumps right over it, two looks up a quarter of a kilometre, and past half of what stands before the star

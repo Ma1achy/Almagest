@@ -30,7 +30,7 @@ it('draws one counted mark when multiple visible ground pages share its census t
   const take = (async name => name === 'minds' ? succeeded({
     of: async () => succeeded({ inventory: open }),
     moved: (hear: typeof moved) => { moved = hear; return () => { moved = undefined; }; },
-  }) : succeeded({ of: async () => succeeded({ at: () => succeeded({ heightM }) }) })) as Take;
+  }) : succeeded({ of: async () => succeeded({ at: () => succeeded({ reliefM: heightM, figureRiseM: 0 }) }) })) as Take;
   const wake = vi.fn(), world = censusWorld({ take, wake });
   const ask = { request: { time: 0n, debug: { system: CENSUS_VIEW } } } as WorldAsk;
   const pages = [0, 1].map(offset => ({

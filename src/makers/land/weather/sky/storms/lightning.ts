@@ -65,8 +65,6 @@ const stormsPerKm2 = (world: WeatherWorld, stormIntensity: number): number =>
 const LAND_KG = 1e8, TROPICAL_LAND_KG = 4e8, SEA_KG = 1e10;
 // source: whole-weather ground.rs, the share of flashes that reach the ground
 const TO_GROUND = 0.28;
-// source: OURS, the most that an hour of a year gives on an Earth, over 300 places
-export const MOST_FLASHES_PER_KM2_H = 0.15;
 export function flashesPerKm2H(world: WeatherWorld, stormIntensity: number, rainMmH: number, landShare: number, tropicalShare: number): number {
   const wetShare = stormsPerKm2(world, stormIntensity) * Math.PI * (STORM_RADIUS_M * clampValue(depthScaleRatio(world), 0.4, 6) / 1000) ** 2;
   const landKg = LAND_KG * (TROPICAL_LAND_KG / LAND_KG) ** tropicalShare;

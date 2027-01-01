@@ -72,7 +72,7 @@ function track(session: BareSession, steer: BareSteer, frame: Frame, inFlight?: 
 
 async function skyPage() {
   const { opened, sky, root, near } = valueOf(await openAddress(destination));
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+  const session = new BareSession({} as HTMLCanvasElement, destination, () => {}, recovery(undefined));
   selectView(session, 'bare');
   session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const { camera } = session, steer = new BareSteer(session);

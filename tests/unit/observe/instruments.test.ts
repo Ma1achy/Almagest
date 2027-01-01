@@ -3,8 +3,11 @@ import { failed, succeeded } from '../../../src/core/result';
 import { planckJs } from '../../../src/core/physics/constants';
 import { facesFor } from '../../../src/session/plug/faces';
 import type { Plug } from '../../../src/session/plug/contract';
-import type { LightOf } from '../../../src/makers/shared/light/gives';
-import type { ResolvedLightSource } from '../../../src/makers/shared/light/sources/records';
+import type { LightOf, SourceFilter } from '../../../src/makers/shared/light/gives';
+import type { CandidateLightSource, ResolvedLightSource } from '../../../src/makers/shared/light/sources/records';
+import { sourcesForPlace } from '../../../src/makers/shared/light/sources/place';
+import { buildGivesReading } from '../../../src/makers/shared/light/reading';
+import { TWELVE_BANDS } from '../../../src/core/physics/light/spectrum/bands';
 import { NONE } from '../../../src/universe/common';
 import { placeKey } from '../../../src/universe/address/place-key';
 import { answer, area, GEAR } from '../../../src/observe/gear';
@@ -17,10 +20,11 @@ const observer = placeKey({ ...location, body: 'A1' }), target = placeKey({ ...l
 const absent = failed({ kind: 'part-not-in-yet', what: 'test light' });
 const missingAir = failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
 
-function takeWithLight(hasAir: boolean, hasBackground = false) {
+function takeWithLight(hasAir: boolean, hasBackground = false, onFilter?: (filter: SourceFilter | undefined) => void) {
   const light: LightOf = {
     at: () => absent, incident: () => absent, gives: () => absent, takes: () => absent,
-    sources: (band, spot) => {
+    sources: (band, spot, _lamps, filter) => {
+      onFilter?.(filter);
       if (spot && !hasAir) return missingAir;
       if (spot) expect(spot.direction).toEqual([0, 1, 0]);
       const frequencyHz = Math.sqrt(band.nuHiHz * band.nuLoHz), transmission = spot ? .25 : 1;
@@ -95,4 +99,64 @@ it('adds aperture sky, dark and read variance and detects peak-pixel saturation'
   expect(result.value.saturated).toBe(false);
   const lowWell = { ...gear, sensor: { ...gear.sensor, gains: [{ ...gain, fullE: .001 }] as const } };
   expect(at.value.expose({ ...exposure, gear: lowWell })).toMatchObject({ ok: true, value: { saturated: true } });
+});
+
+it('requests only direct target sources and skips non-target emissions and echoes while keeping occlusion exact', async () => {
+  const seenFilters: (SourceFilter | undefined)[] = [];
+  const face = await takeWithLight(true, false, filter => seenFilters.push(filter))('instruments');
+  assert.isTrue(face.ok);
+  const at = await face.value.of({ address: observer, moment: 0n });
+  assert.isTrue(at.ok);
+  assert.isTrue(at.value.counts({ target, gear: GEAR.metre, exposureS: 1 }).ok);
+  expect(seenFilters.length).toBe(WAVES.length);
+  expect(seenFilters[0]).toEqual({ onlyAddresses: [target], includeEchoes: false });
+
+  const band = TWELVE_BANDS.find(item => item.id === 'visible')!;
+  let nonTargetEvaluations = 0;
+  const starRecord = {
+    kind: 'stars-and-corona' as const, address: target, massKg: 1.9885e30, temperatureK: 5772, radiusM: 6.96e8,
+    rotationDayS: 25 * 86400, ageGyr: 4.6, metalsDex: 0, seed: 1,
+  };
+  const blockerRecord = {
+    kind: 'stars-and-corona' as const, address: placeKey({ ...location, body: 'A2' }),
+    massKg: 1e24, temperatureK: 300, radiusM: 1e8, rotationDayS: 86400, ageGyr: 4.6, metalsDex: 0, seed: 2,
+  };
+  const reflectorRecord = {
+    id: 'A3', address: placeKey({ ...location, body: 'A3' }), family: 'worlds-day-night' as const,
+    areaM2: 4 * Math.PI * 1e14, shape: { form: 'sphere' as const },
+    takesOptics: { form: 'constant' as const, reflectance: 0.5, source: 'test' }, source: 'test',
+  };
+  const candidates: CandidateLightSource[] = [
+    { id: 'A', address: starRecord, radiusM: 6.96e8, positionAt: [1e11, 0, 0] },
+    {
+      id: 'A2', address: blockerRecord, radiusM: 2e8, positionAt: [5e10, 0, 0],
+      emission: (moment, queryBand) => {
+        nonTargetEvaluations++;
+        return buildGivesReading({
+          address: blockerRecord.address, family: 'worlds-day-night', band: queryBand,
+          moment, areaM2: 1, parts: [], darkBecause: 'Dark, because it is a cool blocker',
+        });
+      },
+    },
+  ];
+  const reflectors = [{
+    id: 'A3', address: reflectorRecord, positionAt: [0, 1e11, 0] as const, crossSectionAreaM2: Math.PI * 1e14, mode: 'reflect' as const,
+  }];
+  const full = sourcesForPlace({ moment: 0n, band, observerPositionM: [0, 0, 0], candidates, reflectors });
+  assert.isTrue(full.ok, full.ok ? '' : JSON.stringify(full.error));
+  expect(nonTargetEvaluations).toBeGreaterThan(0);
+  expect(full.value.strong.some(row => row.isEcho)).toBe(true);
+  nonTargetEvaluations = 0;
+  const filtered = sourcesForPlace({
+    moment: 0n, band, observerPositionM: [0, 0, 0], candidates, reflectors,
+    onlyAddresses: [target], includeEchoes: false,
+  });
+  assert.isTrue(filtered.ok, filtered.ok ? '' : JSON.stringify(filtered.error));
+  expect(nonTargetEvaluations).toBe(0);
+  expect(filtered.value.strong.every(row => !row.isEcho && row.address === target)).toBe(true);
+  const fullStar = full.value.strong.find(row => row.address === target && !row.isEcho)!;
+  const filteredStar = filtered.value.strong.find(row => row.address === target && !row.isEcho)!;
+  expect(filteredStar.visibleShare).toBeLessThan(1);
+  expect(filteredStar.irradianceWm2).toBe(fullStar.irradianceWm2);
+  expect(filteredStar.visibleShare).toBe(fullStar.visibleShare);
 });

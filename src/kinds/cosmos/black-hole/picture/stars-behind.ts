@@ -1,9 +1,10 @@
+import type { MassAhead } from '../../../../engine/render/light/lens/ahead';
 import { len, sub, type Vector3 } from '../../../../core/math/vec';
 import { skyBend, type SkyBend } from '../../../../core/physics/light/lens/sweep';
 import { FRAME_POINT_WORDS, type PackedFramePointBatch } from '../../../../engine/render/picture/contract';
 import type { Sight } from '../../../../engine/render/picture/projection';
 
-export interface HoleAhead { readonly wayInCamera: Vector3; readonly distanceM: number; readonly distanceRg: number }
+export type HoleAhead = Pick<MassAhead, 'wayInCamera' | 'distanceM' | 'distanceRg'>;
 
 const BASIS: readonly Vector3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 // source: contract.ts, the words of a packed point
@@ -11,7 +12,8 @@ const POWER = 4, UNIT = 8, FRAME = 9;
 // source: OURS, a second image with less of the light of its star than this is lost beside the first
 const LEAST_GAIN = 1e-3;
 
-export function starsBehind(batch: PackedFramePointBatch, { wayInCamera, distanceM, distanceRg }: HoleAhead, sightOf: (frame: number) => Sight, bend: SkyBend = skyBend(distanceRg)): PackedFramePointBatch {
+export function starsBehind(batch: PackedFramePointBatch, { wayInCamera, distanceM, distanceRg }: HoleAhead, sightOf: (frame: number) => Sight, bend: SkyBend = skyBend(distanceRg), reachRad = Math.PI): PackedFramePointBatch {
+  const nearest = Math.cos(Math.min(reachRad, Math.PI));
   const W = FRAME_POINT_WORDS, from = batch.data, words = new Uint32Array(from.buffer, from.byteOffset, from.length);
   const out = new Float32Array(2 * W * batch.count), seen = new Map<number, { eye: Vector3; hole: Vector3 }>();
   let count = 0;
@@ -26,7 +28,9 @@ export function starsBehind(batch: PackedFramePointBatch, { wayInCamera, distanc
     }
     const { eye, hole } = place, v = sub([from[row]!, from[row + 1]!, from[row + 2]!], eye), away = len(v);
     if (!(away * from[row + UNIT]! > distanceM)) { put(row); continue; }
-    const cosine = (v[0] * hole[0] + v[1] * hole[1] + v[2] * hole[2]) / away, side: Vector3 = [v[0] / away - cosine * hole[0], v[1] / away - cosine * hole[1], v[2] / away - cosine * hole[2]], sine = len(side);
+    const cosine = (v[0] * hole[0] + v[1] * hole[1] + v[2] * hole[2]) / away;
+    if (cosine < nearest) { put(row); continue; }
+    const side: Vector3 = [v[0] / away - cosine * hole[0], v[1] / away - cosine * hole[1], v[2] / away - cosine * hole[2]], sine = len(side);
     const images = sine > 1e-9 ? bend.images(Math.atan2(sine, cosine)) : [];
     images.forEach(({ turn, gain }, k) => {
       if (k && gain < LEAST_GAIN) return;

@@ -6,7 +6,7 @@ import type { System } from '../journey/worlds/system';
 import { add, angle, dot, len, scale, sub, unit, type Vector3 } from '../core/math/vec';
 import type { Moment } from '../universe/time/clock';
 import { AU, bodyOf, luminosity, type StarSystem } from '../universe/systems/record';
-import { airMass } from '../core/physics/light/air-mass';
+import { airMass } from '../core/physics/light/gas/air-mass';
 import { usualSeeing } from './sky/air';
 import { seesStar } from './eye';
 import type { Gear } from './gear';

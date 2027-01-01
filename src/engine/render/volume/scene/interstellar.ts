@@ -18,6 +18,7 @@ import { written } from '../../../../universe/time/clock';
 import { existingWork, hasWorkers, work } from '../../../run/jobs/index';
 import type { OpenWorld, WorldHost } from '../../level/open-world';
 import type { Cell, WorldLevel } from '../../level/world';
+import { webBandLuminosityW } from '../../web/spectrum';
 import type { StarHome } from '../../star-life/level';
 import { interstellarJobs, type GalaxyRegionsAsk, type GalaxyRegionsResult, type GalaxySpectrumResult } from './jobs';
 import { keepSpectrum, spectrumHeld } from '../../../../makers/shared/light/adapters/sky/galactic-light';
@@ -203,7 +204,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
             const power = entry.wattsByBands.get(bKey) ?? powerW(entry.light.value, bands.value);
             entry.wattsByBands.set(bKey, power);
             if (!power.ok) { tell(power.error); return; }
-            const light = { address, bands: bKey, watts: power.value, regions: NO_NEBULAE, parts: [] };
+            const light = { address, bands: bKey, watts: power.value, own: matters.ownShare(address, radiusPx, eye.passing), ...home.dot && { dotW: webBandLuminosityW(bands.value, home.dot.lightSun, home.dot.form, 0) }, regions: NO_NEBULAE, parts: [] };
             yield { ...home, field: regions?.ok ? { children: regions.value } : field, light };
           } else if (field) yield { address, field, frame: home.galaxy.frame, radiusM: home.radiusM, distanceM: home.distanceM };
           else if (answer?.ok) yield home;
@@ -222,6 +223,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
               if (seen) home.light.regions = seen.points;
               home.light.nebulae = seen?.drawn;
               home.light.parts = matters.partsOf(home, eye, out, tell, seen?.spheres);
+              home.light.shown = matters.shownOf(home.address, eye.passing);
+              home.light.older = matters.olderOf(home, out);
               if (home.light.parts.length) nebulae.hold(home.address, out);
             }
             drawn.set(home.address, home.light);

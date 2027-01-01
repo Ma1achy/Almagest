@@ -100,19 +100,25 @@ describe('marks hang from the scene', () => {
       let last = 0;
       for (let c = 0; c <= .92; c += .01) { const d = dotted(c, k); expect(d).toBeGreaterThanOrEqual(last); expect(d).toBeLessThan(k[0] + k[1]); last = d; }
     }
-    const v = eye(.3),
-      L = picture(v).map(x => Math.min(1, Math.max(0, 8 * (x - .3)))),
-      page = new InkPage(W, H);
-    drawPoints(page, v, 14, dotsOnly(), L, D, ask);
-    let full = 0, inked = 0;
-    for (let y = 0; y + 12 <= H; y += 12) for (let x = 0; x + 12 <= W; x += 12) {
-      let s = 0;
-      for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) s += page.ink[4 * ((y + j) * W + x + i) + 3]! / 144;
-      if (s > .04) inked++;
-      if (s > .85) full++;
+    for (const turn of [.3, .3 + Math.PI / 2]) {
+      const v = eye(turn), L = picture(v).map(x => Math.min(1, Math.max(0, 8 * (x - .3)))), page = new InkPage(W, H);
+      drawPoints(page, v, 14, dotsOnly(), L, D, ask);
+      let full = 0, inked = 0, lit = 0;
+      for (let y = 0; y + 12 <= H; y += 12) for (let x = 0; x + 12 <= W; x += 12) {
+        let s = 0, light = 0;
+        for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
+          const at = (y + j) * W + x + i;
+          s += page.ink[4 * at + 3]! / 144;
+          light = Math.max(light, L[at]!);
+        }
+        if (light > 0) lit++;
+        if (s > .04) inked++;
+        if (s > .85) full++;
+      }
+      // source: a square with light enough for a dot carries one; dots at the edge of the light hang over into dark squares and can only add to them
+      expect(inked, `inked squares against lit ones, seen from ${turn}`).toBeGreaterThanOrEqual(lit);
+      expect(full / inked, `filled squares, seen from ${turn}`).toBeLessThan(.05);
     }
-    expect(inked).toBeGreaterThan(300);
-    expect(full / inked).toBeLessThan(.05);
     const cells = drawnShader('cells'); expect(cells).toContain(`vec2f(${DOTS.ink.join(', ')}), vec2f(${DOTS.dry.join(', ')})`); expect(coverOf(1, true)).toBe(.92);
   });
   it(

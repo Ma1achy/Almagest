@@ -10,13 +10,14 @@ import type { Answer } from '../../../universe/address/faces';
 import noise from '../noise.wgsl?raw';
 import { crossing } from './crossing';
 import { RING_WORLD_CONSTANTS } from './rows';
+import schlick from '../../../core/physics/light/schlick.wgsl?raw';
 import wgsl from './ring-world.wgsl?raw';
 
 export interface SeenRingWorld { readonly address: string; readonly middle: Vector3; readonly reachM: number; readonly rows: NamedRows }
 export interface RingWorldSpace extends FlatSpace { readonly ringWorlds: SeenRingWorld[] }
 
 export const ringWorldPart: BodyShaderPart = {
-  id: 'ring-world', space: 'body', hookId: 6, modules: [noise, RING_WORLD_CONSTANTS, wgsl],
+  id: 'ring-world', space: 'body', hookId: 6, modules: [noise, schlick, RING_WORLD_CONSTANTS, wgsl],
   spanFn: 'hoop_span', goFn: 'hoop_go', beginFn: 'hoop_begin', readingFn: 'hoop_reading',
 };
 

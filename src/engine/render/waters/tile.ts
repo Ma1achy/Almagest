@@ -60,13 +60,13 @@ export function waterTile(page: Bed, waters: Waters, lightAt?: WaterLightAt): An
     if (!found.ok) return found;
     const water = found.value;
     // source: OURS, the bed that the waters themselves read stands for ground that is not made yet, or never is under deep water
-    const bedM = page.pointsM ? known : scale(way, page.radiusM + water.bedHeightM), groundRadiusM = len(bedM);
+    const figureM = page.radiusM + (water.figureRiseM ?? 0), bedM = page.pointsM ? known : scale(way, figureM + water.bedHeightM), groundRadiusM = len(bedM);
     groundM.push(bedM);
     // source: OURS, the corners give the mean sea of their place, for its waves are drawn in each pixel
-    const surfaceRadiusM = page.radiusM + water.surfaceLevelM - water.wave.oscillationM;
+    const surfaceRadiusM = figureM + water.surfaceLevelM - water.wave.oscillationM;
     const clearanceM = water.surfacePresent
       ? surfaceRadiusM - groundRadiusM
-      : Math.min(0, page.radiusM + water.stillLevelM - Math.max(groundRadiusM, page.radiusM + water.bedHeightM));
+      : Math.min(0, figureM + water.stillLevelM - Math.max(groundRadiusM, figureM + water.bedHeightM));
     const light = clearanceM > 0 && lightAt ? lightAt(spot, water) : succeeded(null);
     if (!light.ok) return light;
     corners.push({ reading: water, clearanceM, ...(light.value && { light: light.value }) });

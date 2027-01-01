@@ -11,7 +11,7 @@ import { heldFor } from './follow/held';
 import type { AsideAsk } from '../../engine/render/frame/aside';
 import type { FrameReading } from '../../engine/render/level/world';
 import { surveyed } from './survey/index';
-import { asksHere, asksJobs, asksTogether, type Asks } from '../plug/asks';
+import { asksHere, asksJobs, asksTogether, type Asks } from '../../engine/run/fields/asks';
 import type { BareSelection } from '../selection';
 
 export function askedAlone(selection: BareSelection, ask: Inquiry): ((result: BareAnswer) => Promise<unknown>) | undefined {

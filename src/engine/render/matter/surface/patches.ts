@@ -5,7 +5,6 @@ import type { GroundSamples } from '../gives';
 import { add, scale, unit } from '../../../../core/math/vec';
 import { PC_PER_KM, positionAt, separationPc } from '../../../../core/physics/frames/coordinates';
 import { rest } from '../../../../core/memory/rested';
-import { profileMs } from '../../../../core/tape/profile';
 import { Waves } from '../../../run/level/waves';
 import { attemptAsync, failed, succeeded } from '../../../../core/result';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
@@ -13,8 +12,10 @@ import { placeKey, placeParts, touches } from '../../../../universe/address/plac
 import { DatedReading, DAYLIGHT_LASTS } from '../../../../universe/address/readings';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { FlatFrame } from '../../frame/hosts';
+import { withNearLamps } from '../../light/near-lamps';
 import { vertexAt } from './vertex';
 import { atPlace, keptPages, type KeptPages, type SurfaceFaces, type SurfacePoint } from './answers';
+import { spaceAt } from '../../debug-picture/scene';
 
 export interface SurfaceRange { first: number; count: number }
 interface Ready extends SurfaceRange { points: SurfacePoint[] }
@@ -38,7 +39,7 @@ function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands
   const point = (i: number) => vertexAt(floats, i * stride);
   const points: SurfacePoint[] = [];
   for (let i = range.first; i < range.first + range.count; i += 3) {
-    const index = words[i * stride + 7]!, space = frame.scene.spaces[index];
+    const index = spaceAt(words[i * stride + 7]!), space = frame.scene.spaces[index];
     if (!space) return failed({ kind: 'part-not-in-yet', what: 'surface coordinate frame' });
     const centre = scale(add(add(point(i), point(i + 1)), point(i + 2)), 1 / 3);
     const origin = positionAt(space.frame, [0, 0, 0]);
@@ -69,7 +70,6 @@ export class SurfacePatches {
   private readonly places = new Map<string, Place>();
   private readonly stops: (() => void)[] = [];
   private readonly waves = new Waves();
-  get passes(): boolean { return this.waves.moving; }
   constructor(private readonly faces: SurfaceFaces, private readonly wake: () => void) {
     for (const face of [faces.picture, faces.light, faces.substances]) {
       const stop = face?.moved?.(moved => {
@@ -101,7 +101,7 @@ export class SurfacePatches {
 
   collect(frame: FlatFrame, bands: Bands, tell: (address: string, error: AnswerFault) => void) {
     this.waiting = this.unopened = false;
-    this.waves.frame(profileMs() / 1000);
+    this.waves.frame(frame.passing);
     const reading = frame.reading, ready: Ready[] = [];
     const above = new Map<string, string>(), lit = new Set<string>(), coming = new Set<string>();
     this.lit = lit;
@@ -141,7 +141,7 @@ export class SurfacePatches {
       else if (deposits?.value) { this.waiting = true; coming.add(address); }
       const solids = new Map<number, SolidStage>();
       if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error), solids)) this.waiting = true;
-      this.soil.push({ index, batch, solids, sky: sky.value, ...recipes.value });
+      this.soil.push({ index, batch, solids, sky: withNearLamps({ ...sky.value, centreM: [0, 0, 0] }, frame.scene.spaces[batch.frame]!.frame, frame.scene.spaces), toBall: batch.toBall, ...recipes.value });
       this.covered.push(...batch.ranges);
     }
     if (reading && (!reading.soil || reading.soil.other)) for (const [i, item] of (reading.made ?? []).entries()) {

@@ -1,3 +1,4 @@
+import type { SeaClimate } from '../../../universe/systems/air/climate/open-sea';
 import type { TidalOrbitInput } from '../../../core/physics/orbits/tides';
 import type { RadialGrid, ShapeSolution } from '../../../core/physics/dynamics/hydrostatic';
 import type { Kept } from '../magnetism/star/poles';
@@ -120,6 +121,7 @@ export interface InsideBodyInput {
   readonly surfaceWarmthK: number;
   readonly surfacePressurePa: number;
   readonly insolationWm2: number;
+  readonly belts?: Pick<SeaClimate, 'tiltRad' | 'locked' | 'starK' | 'gases'>;
   readonly ironShare: number;
   readonly waterShare: number;
   readonly gasShare: number;

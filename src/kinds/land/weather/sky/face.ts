@@ -1,3 +1,5 @@
+import { alongAxes } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
+import { unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded } from '../../../../core/result';
 import { visibleBands } from '../../../../engine/render/matter/surface/answers';
 import type { Clouds, SkySeen } from '../../../../engine/render/volume/clouds/gives';
@@ -28,12 +30,15 @@ export interface SkyCauses {
   readonly moment: Moment;
   readonly dayS: number;
   readonly gravityMS2: number;
+  readonly toBall?: Vector3;
 }
 
-export function skyOf({ weather, waters, light, moment, dayS, gravityMS2 }: SkyCauses): NonNullable<Clouds['sky']> {
+export function skyOf({ weather, waters, light, moment, dayS, gravityMS2, toBall }: SkyCauses): NonNullable<Clouds['sky']> {
+  const fromBall = toBall?.map(x => 1 / x) as Vector3 | undefined;
+  const truly = (direction: Vector3): Vector3 => fromBall ? unit(alongAxes(direction, fromBall)) : direction;
   let maker: Answer<SkyMaker> | undefined;
   const open = (): Answer<SkyMaker> => {
-    const globe = weatherGlobe(weather, waters);
+    const globe = weatherGlobe(weather, waters, truly);
     if (!globe.ok) return globe;
     const hours = FIRST_HOUR + PATTERN_HOURS * window(moment, BigInt(PATTERN_HOURS * 3600) * SECOND).share;
     return succeeded(new SkyMaker(weatherCore.own(), { globe: globe.value, hours, spinRadS: 2 * Math.PI / dayS, gravityMS2 }));
@@ -41,9 +46,9 @@ export function skyOf({ weather, waters, light, moment, dayS, gravityMS2 }: SkyC
   return (seen: SkySeen): Answer<VolumeBoundRecord | undefined> => {
     maker ??= open();
     if (!maker.ok) return maker;
-    const beam = light.incident({ direction: seen.up, cellM: LIGHT_CELL_M, heightM: 0 }, visibleBands);
+    const beam = light.incident({ direction: truly(seen.up), cellM: LIGHT_CELL_M, heightM: 0 }, visibleBands);
     if (!beam.ok) return beam;
-    const radiusM = maker.value.radiusM, sky = maker.value.make({ ...seen, sun: beam.value.sun }, skyPlan(seen, radiusM / 1000));
+    const radiusM = maker.value.radiusM, sky = maker.value.make({ ...seen, sun: toBall ? unit(alongAxes([...beam.value.sun], toBall)) : beam.value.sun }, skyPlan(seen, radiusM / 1000));
     if (!sky.sheets.length) return failed({ kind: 'part-not-in-yet', what: 'a page of clouds' });
     const halfM = radiusM + 1000 * sky.topKm;
     return succeeded(packSkyVolumeBound({ sky, leastM: [-halfM, -halfM, -halfM], sizeM: [2 * halfM, 2 * halfM, 2 * halfM], up: seen.up,

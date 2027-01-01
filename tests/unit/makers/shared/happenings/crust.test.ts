@@ -30,10 +30,12 @@ it('a world that lives quakes along its plates, erupts at its volcanoes and tell
   expect(ask('kinds')).toMatchObject({ missing: [], kinds: expect.arrayContaining(['quake', 'eruption']) });
   expect(ask('next', 'quake')).toMatchObject({ kind: 'quake', unit: 'Mw' });
   expect(vents.map(v => v.place.map(x => x.toFixed(6)).join())).toContain((ask('next', 'eruption') as unknown as { onGround: number[] }).onGround.map(x => x.toFixed(6)).join());
-  const law = quakes({ address: 'one', seed: 1, radiusM: body.radius }, quakeMapOf(crust)), list = law.between({ from: 0n, to: steps(YEAR_S / 4), least: 5 }).happenings.filter(h => !h.parent && h.strength >= 5);
+  const law = quakes({ address: 'one', seed: 1, radiusM: body.radius }, quakeMapOf(crust));
   const areaM2 = 4 * Math.PI * body.radius ** 2, mean = Array.from({ length: 20_000 }, (_, k) => { const z = 1 - (2 * k + 1) / 20_000, a = 2.399963 * k, q = Math.sqrt(1 - z * z); return readAt(crust.quakes, crust.n, [q * Math.cos(a), q * Math.sin(a), z]); }).reduce((a, b) => a + b) / 20_000;
-  const expected = mean * areaM2 / 1e10 / 4;
-  expect(expected).toBeGreaterThan(20); expect(Math.abs(list.length - expected)).toBeLessThan(5 * Math.sqrt(expected) + 0.1 * expected);
+  const yearly = mean * areaM2 / 1e10, expected = 60, told = law.between({ from: 0n, to: steps(YEAR_S * expected / yearly), least: 5 });
+  const list = told.happenings.filter(h => !h.parent && h.strength >= 5 && h.start >= 0n);
+  expect(told.tooMany).toEqual([]);
+  expect(Math.abs(list.length - expected)).toBeLessThan(5 * Math.sqrt(expected) + 0.1 * expected);
   const there = list.reduce((sum, h) => sum + smoothAt(crust.quakes, crust.n, h.onGround!, readAt), 0) / list.length;
   expect(there).toBeGreaterThan(1.5 * mean);
 });

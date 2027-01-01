@@ -16,9 +16,13 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
   if (!slow) it('has scenes', () => { if (ONLY_HEAVY.includes(id)) expect((SCENES[id] ?? []).length).toBeGreaterThan(0); else expect(items.length).toBeGreaterThan(0); });
 
   if (!slow) it('gets better level by level', () => {
-    for (const { data } of items) k.levels.forEach((l, i) => {
+    // source: run/things/kind.ts `stands`, a form that stands in until a level is made is of another row than the levels that stay
+    for (const { data } of items) for (const row of [k.levels.filter(l => l.stands), k.levels.filter(l => !l.stands)]) row.forEach((l, i) => {
       const e = l.error(data); expect(e.lengthM).toBeGreaterThan(0); expect(e.light).toBeGreaterThanOrEqual(0); expect(Number.isFinite(l.bytes(data))).toBe(true);
-      if (i) expect(e.lengthM).toBeLessThan(k.levels[i - 1]!.error(data).lengthM);
+      if (!i) return;
+      // source: built/models/world.ts `saves`, a cut that keeps more than 0.7 of the whole piece is not worth its work and tells the error of the one before, so that none asks for it
+      const before = row[i - 1]!.error(data).lengthM, spared = e.lengthM === before && l.bytes(data) >= 0.7 * row.at(-1)!.bytes(data);
+      if (!spared) expect(e.lengthM).toBeLessThan(before);
     });
   });
 

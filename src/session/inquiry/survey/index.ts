@@ -1,11 +1,10 @@
 import type { FrameReading } from '../../../engine/render/level/world';
 import { profileMs } from '../../../core/tape/profile';
 import { existingWork } from '../../../engine/run/jobs/index';
-import { held } from '../../../makers/land/planet-sites/living/ground/relief';
 import type { Patch } from '../../../kinds/land/planet/land/ground/patch';
 import type { BareSelection } from '../../selection';
 import { workOf, tileOf } from '../follow/held';
-import { kindOf } from './kinds';
+import { lateKindOf } from './kinds';
 import { standingAt, type Standing } from './caps';
 
 interface LateKind { readonly kind: string; readonly names: string[]; readonly blockedBy: Record<string, number>; longestMs: number }
@@ -17,7 +16,7 @@ const PATCH_FIELDS = [['slope', 'm/m'], ['warmthK', 'K'], ['windMS', 'm/s'], ['r
 function late(reading: FrameReading, selection: BareSelection): LateKind[] {
   const kinds = new Map<string, LateKind>(), refused = new Map((selection.ground?.retries ?? []).map(({ key, why }) => [key, why]));
   for (const name of reading.late) {
-    const kind = kindOf(name), row = kinds.get(kind) ?? { kind, names: [], blockedBy: {}, longestMs: 0 }, tile = tileOf(name);
+    const kind = lateKindOf(name), row = kinds.get(kind) ?? { kind, names: [], blockedBy: {}, longestMs: 0 }, tile = tileOf(name);
     kinds.set(kind, row);
     row.names.push(name);
     const [job] = tile ? workOf(tile, undefined) : [], why = tile && refused.get(tile);
@@ -39,8 +38,8 @@ function coarse({ choices }: FrameReading): Coarse[] {
 }
 
 function caps({ ground }: BareSelection): Cap[] {
-  return (ground?.grounds ?? []).flatMap(({ frame, planet, radiusM, fields }) => {
-    const globe = planet && held(planet, radiusM), out: Cap[] = [];
+  return (ground?.grounds ?? []).flatMap(({ frame, globe, fields }) => {
+    const out: Cap[] = [];
     const look = (field: string, unit: string, values: ArrayLike<number>) => { const found = standingAt(values); if (found) out.push({ of: frame, field, unit, ...found }); };
     if (globe) {
       look('wind of the climate', 'm/s', Float32Array.from(globe.east, (east, i) => Math.hypot(east, globe.north[i]!)));

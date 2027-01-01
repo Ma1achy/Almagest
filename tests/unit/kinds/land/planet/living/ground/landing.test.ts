@@ -12,16 +12,18 @@ import { herb } from '../../../../../../../src/kinds/life/herb/world';
 import { Fields } from '../../../../../../../src/engine/run/fields/index';
 import { placing } from '../../../../../../../src/engine/run/things/place';
 
+const catalogue = new FieldSource(1);
+
 it('shares exact crust samples and rules out submerged plants before opening growth tiles', () => {
   const galaxy = { level: 10, cell: [35, -9, -16] as [number, number, number], path: [0] };
-  const host = new FieldSource(1).host({ galaxy, star: [9, 0, 1, 1, 69], body: 'A1', ticks: '0' });
+  const host = catalogue.host({ galaxy, star: [9, 0, 1, 1, 69], body: 'A1', ticks: '0' });
   const land = host.land()!, living = host.living()!, { radiusM } = living;
   const sample = fieldNode(living, 0, 1, 16, 32);
   expect(fieldNode(living, 0, 2, 32, 64)).toBe(sample);
   // source: SHA-256 of every patch array and tally on the seed 1 A1 twin landing with eastward prograde spin.
   for (const [level, i, j, digest] of [
-    [1, 0, 0, 'fcfa076de422affb7181020306aaac91249eb5d727f08e0005889a34c5f91af6'],
-    [9, 213, 249, '1d75b5a44d64b902f40056aaa6fc8281be2def4a0014d67551dc3b42d77e8a50'],
+    [1, 0, 0, '2283a442542a91032125e21a52f6088907644fe4910fc16b20e9ed17afd948d7'],
+    [9, 213, 249, 'dd4acce9233aec064fba045075a87268fc10dd02c117c35bae14c428e346959d'],
   ] as const) {
     const job = { land, radiusM, face: 0, level, i, j, side: 4 };
     const { page } = pageOf(job);
@@ -35,7 +37,7 @@ it('shares exact crust samples and rules out submerged plants before opening gro
   const jobs = placing([farWood, tree, herb]).jobs!;
   const ready = vi.spyOn(causes, 'ready'), field = vi.spyOn(Fields.prototype, 'at');
   try {
-    for (const [kind, layer, level, x, y] of [[farWood, 0, 16, 28675, 54884], [tree, 2, 16, 28675, 54884], [herb, 2, 21, 917603, 1756316]] as const) {
+    for (const [kind, layer, level, x, y] of [[farWood, 0, 16, 25863, 31904], [tree, 2, 16, 25863, 31904], [herb, 2, 21, 827619, 1020956]] as const) {
       const cell = { frame, level, at: [0, x, y], layer };
       const data = { kind: kind.id, cell, ground, whole: true, on: ['tree'], settings: { amount: 1, sorts: 'oak' } };
       field.mockClear();
@@ -46,8 +48,8 @@ it('shares exact crust samples and rules out submerged plants before opening gro
     }
     expect(ready, 'Rule out a wholly submerged tile before preparing a forest').not.toHaveBeenCalled();
   } finally { field.mockRestore(); ready.mockRestore(); }
-  expect(deepTile(living, 0, causes.level, 7168, 13721)).toBe(true);
+  expect(deepTile(living, 0, causes.level, 6465, 7976)).toBe(true);
   const basins = living.globe.basins!;
   const shut = { ...living.globe, basins: { ...basins, at: basins.at.slice().fill(1) } };
-  expect(deepTile({ ...living, globe: shut }, 0, causes.level, 7168, 13721)).toBe(false);
+  expect(deepTile({ ...living, globe: shut }, 0, causes.level, 6465, 7976)).toBe(false);
 }, 60000);

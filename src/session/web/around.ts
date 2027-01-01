@@ -6,7 +6,9 @@ import { seenAt } from '../../universe/ages/seen';
 import { addressRow, mpcOf, placeOf } from '../../universe/catalogue';
 import type { Vec3 } from '../../universe/interface';
 import { recipeNow } from './recipe';
-import type { WebAround, WebRequest } from '../../universe/web/gives';
+import type { FarEntries } from '../../universe/interface';
+import type { GalaxyNear, WebAround, WebRequest } from '../../universe/web/gives';
+import { webMasses } from './masses';
 import { observation, outsideTime } from './observation';
 
 export function webFace(request: WebRequest): Face<WebAround> {
@@ -17,6 +19,12 @@ export function webFace(request: WebRequest): Face<WebAround> {
       if (!found.ok) return found;
       const { sky, eye, now } = found.value;
       const clock = { origin: eye.place, etaNow: now.eta, s: eye.mode === 'everywhere' ? 0 : 1 };
+      const galaxiesOf = (rows: FarEntries, most = Infinity): GalaxyNear[] => Array.from({ length: Math.min(most, rows.count) }, (_, i) => {
+        const address = addressRow(rows, i), row = sky.recordNow(address, rows.eta[i]!);
+        if (!row.ok) broken('A catalogue row has a record at its own epoch. ' + row.error.message);
+        const { galaxy, place } = row.value;
+        return { address, atMpc: mpcOf(place), haloMassSun: galaxy.halo, starMassSun: galaxy.stars };
+      });
       return succeeded({
         overdensity(atMpc: Vec3, cellMpc: number): Answer<number> {
           const tideMpc = spacing(TIDE);
@@ -32,15 +40,9 @@ export function webFace(request: WebRequest): Face<WebAround> {
         },
         flowKmS: (): Answer<Vec3> => failed({ kind: 'part-not-in-yet', what: 'Velocity of matter between galaxies' }),
         galaxies(middleMpc: Vec3, radiusMpc: number, most: number) {
-          const rows = sky.around(placeOf(middleMpc), radiusMpc, clock);
-          return Array.from({ length: Math.min(most, rows.count) }, (_, i) => {
-            const address = addressRow(rows, i);
-            const found = sky.recordNow(address, rows.eta[i]!);
-            if (!found.ok) broken('A catalogue row has a record at its own epoch. ' + found.error.message);
-            const { galaxy, place } = found.value;
-            return { address, atMpc: mpcOf(place), haloMassSun: galaxy.halo, starMassSun: galaxy.stars };
-          });
+          return galaxiesOf(sky.around(placeOf(middleMpc), radiusMpc, clock), most);
         },
+        gravityMasses: webMasses((middleMpc, radiusMpc, leastHaloSuns) => galaxiesOf(sky.around(placeOf(middleMpc), radiusMpc, clock, leastHaloSuns))),
       });
     },
   };

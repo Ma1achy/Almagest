@@ -5,8 +5,9 @@ import type { LightWatch } from '../../../picture/screen.gpu';
 import { WORKGROUP_2D } from '../../../picture/work-bounds';
 import surfaceHit from '../../../shaders/surface-hit.wgsl?raw';
 import code from './kinds.wgsl?raw';
+import { kindNumbers } from './runs.dev.mjs';
 
-export const kindsCode = surfaceHit + code;
+export const kindsCode = surfaceHit + kindNumbers + code;
 export interface GroundSeen { readonly identity: GPUTextureView; readonly sky: GPUTextureView }
 export interface KindsSeen { readonly widthPx: number; readonly heightPx: number; readonly kinds: Uint32Array }
 const trouble = (cause: unknown): Result<never, AnswerFault> => failed({ kind: 'outside-law', law: 'kinds of the picture', says: 'The chip did not say what each pixel shows. ' + String(cause) } as const);

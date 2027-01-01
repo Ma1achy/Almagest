@@ -141,7 +141,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let weights = place.weights;
   let relative = place.relative;
   var surfaceM = length(relative);
-  let up = normalize(waterCornerRow(first, weights, WATER_HIGH).xyz);
+  let up = waterUp(first, weights);
   // source: OURS, past the horizon a ray meets the water from its far side, and an eye in the air is still in the air
   let below = !crossed || (immersed.x != 0.0 && dot(frameRay, up) > 0.0);
   let location = waterCornerRow(first, weights, WATER_LOCATION);

@@ -77,6 +77,6 @@ fn lace_local(originM: vec2i, x: vec2f, life0: f32, fp: f32) -> vec2f {
   }
   let wide = sqrt(12.0 * (max(a.y - a.x * a.x, 0.0) + k * k * max(b.y - b.x * b.x, 0.0) + 2e-5)); let u = a.x + k * (b.x - 0.5); let lump = a.z + 0.6 * select(k, near, close) * b.z;
   let m = 0.6 * foam_at(originM, x, 97, 91u) + 0.6 * foam_at(originM, x, 39, 92u) + 0.4 * foam_at(originM, x, 17, 95u); let life = clamp(life0 + 2.8 * life0 * (1.0 - life0) * m, 0.0, 1.0);
-  let row = clamp(2.0 * (log2(max(fp, 1e-4)) + 8.0), 0.0, 25.999); let i = u32(row); let place = (0.5 - sin(asin(1.0 - 2.0 * life) / 3.0)) * 32.0; let j = min(u32(place), 31u); let t = place - f32(j);
+  let row = clamp(2.0 * (log2(max(fp, 1e-4)) + 8.0), 0.0, 25.999); let i = u32(row); let place = (0.5 - sin(asin(clamp(1.0 - 2.0 * life, -1.0, 1.0)) / 3.0)) * 32.0; let j = min(u32(place), 31u); let t = place - f32(j);
   let level = mix(mix(lace_level(i * 33u + j), lace_level(i * 33u + j + 1u), t), mix(lace_level(i * 33u + 33u + j), lace_level(i * 33u + 34u + j), t), row - f32(i)); return vec2f(clamp((level - u) / wide + 0.5, 0.0, 1.0), lump);
 }

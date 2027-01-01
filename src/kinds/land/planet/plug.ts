@@ -60,7 +60,7 @@ export default {
     { order: 53, id: 'part', label: 'Body path', sentence: 'Show the highest numbered part reached by the ray.', scale: ['None', 'Ball test', 'Point', 'Face', 'Land', 'Air', 'Cloud', 'Reflection'] },
   ],
   jobs: {
-    eager: ['form', 'solve', 'season', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
+    eager: ['form', 'solve', 'charter', 'climate', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
     topics: ['ground map', 'solved place'],
     open: async (group, takeFor) => {
       const [{ planetPlan }, work] = await Promise.all([import('./requests'), import('./land/page/work')]);

@@ -3,7 +3,6 @@ pub use glacial::valley::*;
 pub fn kinds() -> Kinds { Kinds { round: 0.0, tone: vec![(0.86, V(0.30, 0.282, 0.25)), (0.14, V(0.17, 0.16, 0.145))], far: 2600.0, ochre: 1.0, seed: 0 } }
 pub fn shapes() -> Vec<Shape> { let mut s = stone_shapes(&kinds()); s.extend((0..7).map(|i| Shape::new(move || crate::plant::tuft(i, 46)))); s }
 pub fn things(v: &Valley, shapes: &[Shape], full: f32, hfov: f32) -> (Vec<Put>, Bank) { let mut b = vec![]; let bank = Bank::new(&lay_within(&|x, y, f| v.at(x, y, f), &kinds(), shapes, &mut b, full, hfov, &EVERYWHERE), (0.0, -1.0)); tussocks(v, &mut b, hfov); (b, bank) }
-/// How the stones of a place are: worn round 0..1, colours by share, and how far out they are drawn.
 pub struct Kinds { pub round: f32, pub tone: Vec<(f32, V)>, pub far: f32, pub ochre: f32, pub seed: u32 }
 pub struct Within { pub x: (f32, f32), pub y: (f32, f32), pub thick: (f32, f32) }
 pub const EVERYWHERE: Within = Within { x: (-1e9, 1e9), y: (-1e9, 1e9), thick: (0.0, 1e9) };

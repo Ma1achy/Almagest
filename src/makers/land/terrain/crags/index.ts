@@ -10,7 +10,7 @@ export interface CragCore extends Exports {
   gap(x: number, y: number, z: number, fp: number): number; paint(x: number, y: number, z: number, nx: number, ny: number, nz: number, fp: number): void; tint(x: number, y: number, fp: number): void;
   settle(): void; lay(): void; mesh(k: number, share: number): number; tree(seed: number, share: number): void; ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, wide: number): void;
 }
-const core = wasmCore<CragCore>('crags', () => new URL('./crags.wasm', import.meta.url), '096861863e6a');
+const core = wasmCore<CragCore>('crags', () => new URL('./crags.wasm', import.meta.url), '0695d94fe184');
 export const CRAG_MAKER = core.version;
 export const cragSoon = () => core.soon();
 export const told = (c: CragCore): Float32Array<ArrayBuffer> => new Float32Array(c.memory.buffer.slice(c.at(), c.at() + 4 * c.size()));

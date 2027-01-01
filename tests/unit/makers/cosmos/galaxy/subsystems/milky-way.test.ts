@@ -6,6 +6,7 @@ import { galaxyInput, stellarBudget } from '../../../../../../src/makers/cosmos/
 import { params as physics } from '../../../../../../src/makers/cosmos/galaxy/physics/data/params';
 import { galaxyScale } from '../../../../../../src/makers/cosmos/galaxy/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { evalDiscWarpZ } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
 import { evalSpiralResponse } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/stellar-response';
 import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { nearInput } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
@@ -59,6 +60,17 @@ describe('Milky Way scenario', () => {
     expect(nearest(8.8)).toBeLessThan(.25);
     expect(nearest(9.85)).toBeLessThan(.25);
     expect(evalSpiralResponse(ctx, SUN_POSITION[0], 0).ridge).toBeLessThan(.05);
+  });
+
+  it('lifts the far disc on the side the Galaxy turns toward and lowers it on the other, as its Cepheids lie', () => {
+    const ctx = buildGalaxyStructureContext(p), [x90, y90] = galacticDirection(90, 0), k = MILKY_WAY_KPC_PER_UNIT;
+    for (const degrees of [0, 62, 90, 180, 242, 270]) {
+      const a = degrees * Math.PI / 180, [x, y] = [Math.cos(a) + Math.sin(a) * x90, Math.sin(a) * y90];
+      // source: Skowron et al. 2019 (arXiv:1806.10653), eq. S3, the angle counted from the Sun in the sense of the turn
+      const law = .0152 * (11 - 8) ** 2 * Math.sin(a + 28 * Math.PI / 180);
+      expect(evalDiscWarpZ(ctx, 11 / k, Math.atan2(y, x)) * k).toBeCloseTo(law, 1);
+      expect(Math.sign(evalDiscWarpZ(ctx, 11 / k, Math.atan2(y, x)))).toBe(Math.sign(law));
+    }
   });
 
   it('puts the near end of the bar at positive longitude, rotates toward l = 90 and trails its arms', () => {

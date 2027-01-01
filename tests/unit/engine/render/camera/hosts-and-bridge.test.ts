@@ -255,7 +255,6 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     const pictureHosts = new PictureHosts({
       pictures: async () => [lensPicturePart(), telescopePicturePart(), filmPicturePart('portra')],
       cameraChain: chain,
-      font: {},
       worker: () => new Worker('test'),
       learn: vi.fn(),
     });
