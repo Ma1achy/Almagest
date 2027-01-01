@@ -1,31 +1,14 @@
 // The law of a place, asked at each pixel for ground as wide as that pixel: the page gives the shape and the place.
 var<private> lawTexelM: f32;
 var<private> lawHollowOf: vec2f;
+fn lawRead(away: vec2f, wideM: f32) -> f32 { return lawBase(lawAt.x + away.x, lawAt.y + away.y, wideM); }
+// source: patterns/place.ts Broad, ground read through nodes a quarter to a half as far apart as it reaches, and none finer than the texel
+fn lawWide(reachM: f32) -> f32 { return max(lawTexelM, 0.35 * reachM); }
 fn lawHollow(reachM: f32) -> f32 {
-  if (lawHollowOf.x == reachM) { return lawHollowOf.y; }
-  // source: patterns/place.ts Broad, ground read through nodes a quarter to a half as far apart as it reaches, and none finer than the texel
-  let wideM = max(lawTexelM, 0.35 * reachM);
-  var round_ = 0.0;
-  var here = 0.0;
-  for (var i = 0u; i < LAW_WAYS; i++) {
-    let at = lawAt.xy + reachM * lawWay(i);
-    here = lawBase(at.x, at.y, wideM);
-    if (i < 8u) { round_ += here; }
-  }
-  lawHollowOf = vec2f(reachM, (round_ / 8.0 - here) / reachM);
+  if (lawHollowOf.x != reachM) { lawHollowOf = vec2f(reachM, lawRing(reachM, lawWide(reachM), false).x); }
   return lawHollowOf.y;
 }
-fn lawRise(reachM: f32) -> f32 {
-  let wideM = max(lawTexelM, 0.35 * reachM);
-  var here = 0.0;
-  var most = 0.0;
-  for (var i = 0u; i < LAW_WAYS; i++) {
-    let at = lawAt.xy + reachM * lawTurn(i);
-    let high = lawBase(at.x, at.y, wideM);
-    if (i == 0u) { here = high; } else { most = max(most, (high - here) / reachM); }
-  }
-  return most;
-}
+fn lawRise(reachM: f32) -> f32 { return lawRing(reachM, lawWide(reachM), true).y; }
 var<private> lawAt: vec3f;
 
 // source: OURS, the middle of the place is taken off in whole cells first, for the ball is too wide for a grain in 32 bits

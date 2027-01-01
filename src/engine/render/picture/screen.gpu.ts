@@ -13,6 +13,7 @@ import { FlatTime } from '../debug-picture/time.gpu';
 import type { FlatView } from '../debug-picture/view';
 import { MatterViews } from './matter-views';
 import type { FlatFrame, Hosts } from '../frame/hosts';
+import { retire } from '../gpu/memory/retired.gpu';
 import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import { bandsKey, type Channels } from './bands';
 import type { FlatScene } from '../debug-picture/scene';
@@ -860,7 +861,8 @@ export class LightScreen {
   private presents(shown: GPUBuffer): GPUBindGroup {
     const { STORAGE, UNIFORM, COPY_DST } = GPUBufferUsage;
     if (this.beforeBuf?.size !== shown.size) {
-      this.beforeBuf?.destroy();
+      // source: WebGPU, GPUQueue.submit, work that names a destroyed buffer is refused whole, and the picture before may be copied into this one in the same frame
+      retire(this.device, this.beforeBuf);
       this.beforeBuf = this.device.createBuffer({ label: 'Light screen before', size: shown.size, usage: STORAGE | COPY_DST });
       this.newHitsGroup = undefined;
       this.passFromMs = -Infinity;
@@ -1692,7 +1694,7 @@ export class LightScreen {
     } = slice;
 
     const hasSurfaceHits = matter.hasSurfaceHits || (hasGpuSurfaceHits && this.gpuSurfaceHitsWritten);
-    const { presentedBuf } = this, from = finishes && slice.passes && this.shownReady && this.beforeBuf && presentedBuf && presentedBuf.usage & GPUBufferUsage.COPY_SRC ? presentedBuf : undefined;
+    const { presentedBuf, beforeBuf: before } = this, from = finishes && slice.passes && this.shownReady && this.beforeBuf && presentedBuf && presentedBuf.usage & GPUBufferUsage.COPY_SRC ? presentedBuf : undefined;
     // source: OURS, no frame shows the light of a thing that has moved on, nor of what a thing that has come stands before: its own light needs no ray, so it does not wait for the end of a sweep
     const { hitsNew, lookNew } = this, showsHits = this.keepsEye && !reexposeOnly && (finishes ? hitsNew && !!from : hitsNew || lookNew);
     this.hitsNew = this.lookNew = false;
@@ -1832,14 +1834,14 @@ export class LightScreen {
         }
       }
 
-      if (from) encoder.copyBufferToBuffer(from, 0, this.beforeBuf!, 0, this.beforeBuf!.size);
+      if (from) encoder.copyBufferToBuffer(from, 0, before!, 0, before!.size);
       const passes = [showsHits && 'newHits', runResolve && 'resolve'] as const;
       if (showsHits || runResolve) {
         const resolveStride = exact || fills === 1 ? 1 : Math.max(LEAST_REACH_PX, fills), leftAt = raysLeftAt(geom.tileCount);
         const scratch = this.scratchFor(rowChunks.length);
         for (let i = 0; i < rowChunks.length; i++) {
           const chunk = rowChunks[i]!;
-          scratch.set(resolveUniformWords(geom.width, geom.height, resolveStride, hasSurfaceHits, chunk.rowStart, chunk.rowCount, leftAt, { pxInfoOffset: geom.binLayout.pxInfoOffset, ptSlotsOffset: geom.binLayout.ptSlotsOffset, focalPx: geom.focalPx }, geom.binLayout.metaWords, Number(hasSurfaceHits) + 2 * Number(hitsNew)), i * strideWords);
+          scratch.set(resolveUniformWords(geom.width, geom.height, resolveStride, hasSurfaceHits, chunk.rowStart, chunk.rowCount, leftAt, { pxInfoOffset: geom.binLayout.pxInfoOffset, ptSlotsOffset: geom.binLayout.ptSlotsOffset, focalPx: geom.focalPx }, geom.binLayout.metaWords, Number(hasSurfaceHits) + 2 * Number(hitsNew), this.stats.referenceWm2Sr / (NEUTRAL_FILM.grey * gain)), i * strideWords);
         }
         this.device.queue.writeBuffer(this.resolveUniform!, 0, scratch);
         if (runResolve) {
@@ -1953,7 +1955,7 @@ export class LightScreen {
         this.pendingExact = undefined;
       }
       if (!screenTarget) return;
-      this.passFromMs = from ? profileMs() : -Infinity;
+      this.passFromMs = from && before === this.beforeBuf ? profileMs() : -Infinity;
       this.shownKey = key;
       this.shownWidth = geom.width;
       this.shownHeight = geom.height;

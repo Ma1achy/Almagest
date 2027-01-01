@@ -1,4 +1,5 @@
 import { scale, type Vector3 } from '../../../core/math/vec';
+import { solarLuminosityW } from '../../../core/physics/constants';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { linesSeen } from '../../../core/physics/light/emission/seen-lines';
 import { radiationUmK } from '../../../core/physics/light/planck';
@@ -14,7 +15,7 @@ import { AU } from '../../../universe/systems/record';
 import type { Moment } from '../../../universe/time/clock';
 
 // source: arXiv:1404.2562 after Reach 1988, dust is 278 K warm at 1 au of the Sun
-const WARM_K = 278, WARM_FROM_UM = 2.5, SUN_W = 3.828e26;
+const WARM_K = 278, WARM_FROM_UM = 2.5;
 // source: Jewitt & Meech 1986 as in arXiv:2409.08133, the dust of nine comets sends back 13 per cent more for each .1 um from .35 to .65; less farther on, taken as none
 const REDDER_PER_UM = 1.3, REDDENS_UM = [.35, .65] as const, NEUTRAL_UM = .55;
 const redness = (um: number) => 1 + REDDER_PER_UM * (Math.min(Math.max(um, REDDENS_UM[0]), REDDENS_UM[1]) - NEUTRAL_UM);
@@ -38,7 +39,7 @@ export interface TailTold {
 export function tailRows({ axes, centre, bands, fromStarM, star, dust, ions, seed, time }: TailTold): Pick<NamedRows, 'data' | 'points' | 'light'> {
   const out = new Float32Array(4 * (15 + 2 * RAYS)), row = (at: number, ...values: readonly number[]) => out.set(values, 4 * at);
   const of = (kelvin: number) => [0, 1, 2].map(c => bandRadiance(bands, c, kelvin)) as Vector3, um = bands.channels.map(c => c.reduce((a, [at, w]) => a + at * w, 0) / c.reduce((a, [, w]) => a + w, 0) / (1 + bands.z));
-  const warmK = WARM_K * (star.watts / SUN_W) ** .25 * Math.sqrt(AU / fromStarM), perIon = (AU / fromStarM) ** 2 / (4 * Math.PI);
+  const warmK = WARM_K * (star.watts / solarLuminosityW) ** .25 * Math.sqrt(AU / fromStarM), perIon = (AU / fromStarM) ** 2 / (4 * Math.PI);
   const sent = ([[CARBON_MONOXIDE_ION, ions.carbonMonoxidePerS], [WATER_ION, ions.waterPerS]] as const).map(([lines, perS]) => { const all = lines.reduce((sum, [, watts]) => sum + watts, 0); return linesSeen(bands, lines.map(([at, watts]) => [at, watts / all] as const), perIon * perS * all); });
   for (let k = 0; k < 3; k++) row(k, ...axes[k]!, centre[k]!);
   row(3, dust.leastM, Math.log(dust.mostM / dust.leastM) / dust.radii, dust.mostM, fromStarM);

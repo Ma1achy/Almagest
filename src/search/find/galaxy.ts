@@ -85,7 +85,7 @@ export async function findGalaxies(
   if (found.ok) return succeeded(page);
   switch (found.error.kind) {
     case 'catalogue worker': return failed({ kind: 'not-loaded', face: 'Find', why: found.error.message });
-    case 'cell': case 'halo': case 'member': case 'merged': case 'light-cone': case 'hidden': case 'record':
+    case 'cell': case 'halo': case 'member': case 'merged': case 'light-cone': case 'hidden': case 'record': case 'no-reader':
       return failed({ kind: 'nothing-there', address: scope, what: found.error.message });
     default: return unhandled(found.error);
   }

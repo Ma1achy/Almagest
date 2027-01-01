@@ -56,12 +56,12 @@ function matchingFrame(from: Frame, kind: 'galaxy' | 'system', address: string):
 export function gravity(take: Take): Face<Gravity> {
   const galaxy = galaxyGravity(take);
   return { async of(asked): Promise<Answer<Gravity>> {
-    const around = await galaxy.of(asked), parts = placeParts(asked.address);
-    if (!around.ok || !parts.ok || !parts.value.star) return around;
+    const parts = placeParts(asked.address);
+    if (!parts.ok || !parts.value.star) return galaxy.of(asked);
+    const ofGalaxy = (): Answer<never> => failed({ kind: 'nothing-there', address: asked.address, what: `the pull of the galaxy, which is asked at ${parts.value.galaxy}` });
     const system = await datedSystemAt(take, asked);
-    if (!system.ok) return succeeded({ ...around.value, matterAlong: () => system });
-    const { place, dated } = system.value;
-    return succeeded({ ...around.value, matterAlong: matterOfSystem(dated.system, place, asked.moment) });
+    const own = system.ok ? matterOfSystem(system.value.dated.system, system.value.place, asked.moment) : () => system;
+    return succeeded({ at: ofGalaxy, pullMS2: ofGalaxy, potentialM2S2: ofGalaxy, matterAlong: own });
   } };
 }
 
@@ -152,6 +152,9 @@ export function gravityWithWeb(take: Take): Face<Gravity> {
   return { async of(asked): Promise<Answer<Gravity>> {
     const local = asked.address === WHOLE_UNIVERSE ? undefined : await galaxy.of(asked);
     if (local && !local.ok) return local;
+    // source: OURS, the web tells of the galaxies round a galaxy; the star systems in it have no web of their own
+    const parts = placeParts(asked.address);
+    if (local && parts.ok && parts.value.star) return local;
     const needGalaxy = (): Answer<never> => failed({ kind: 'nothing-there', address: asked.address, what: 'a galaxy for local gravity' });
     const localGravity: Gravity = local?.value ?? { at: needGalaxy, pullMS2: needGalaxy, potentialM2S2: needGalaxy };
     const web = await take('web');

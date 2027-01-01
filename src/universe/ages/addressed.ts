@@ -16,6 +16,7 @@ export function ageRefusal(error: AgeFault, address: string): Result<never, Answ
     case 'beyond-law': return failed({ kind: 'outside-law', law: error.law, says: timeLimitWords(error) });
     case 'not-in-yet': return failed({ kind: 'part-not-in-yet', what: error.what });
     case 'address-not-found': return failed({ kind: 'nothing-there', address, what: error.why });
+    case 'no-reader': return failed({ kind: 'not-loaded', face: 'catalogue', why: error.message });
     case 'body-not-found': return failed({ kind: 'nothing-there', address, what: `body ${error.body}` });
     default: return unhandled(error);
   }

@@ -18,6 +18,8 @@ export { hasPlants };
 export type Stands = boolean | 'may';
 // source: 144 generated locked worlds grown out: two below 0.07 had no forest or one grove, all above had forests
 const SURE_WARM_LAND = 0.08;
+// source: 3,000 generated systems grown out: the only unlocked world below 0.015 (52278 A3 at 0.009) had no woods; all four between 0.018 and 0.023 had woods
+const SURE_WOOD_LAND = 0.015;
 export function plantsOn(p: PlanetSort): { green: Stands; woods: Stands } {
   if (!hasPlants(p)) return { green: false, woods: false };
   const at = p.still ? [levelAt(p, [1, 0, 0]), levelAt(p, [.3, 0, 0])] : [0, .25, .5, .75, 1].map(z => level(p, z)), most = (f: (T: number) => number) => Math.max(...at.map(f)), top = most(T => T) - 273.15, grass = most(T => grows(T, .8, 0, true).grass), wood = most(T => grows(T, 1.5, 0, true).wood);
@@ -25,9 +27,14 @@ export function plantsOn(p: PlanetSort): { green: Stands; woods: Stands } {
   const edge = p.still ? levelAt(p, [0, 0, 0]) - 273.15 : 0;
   // source: sunlit spherical cap area 0.5*(1 - cos theta) times dry land share (1 - p.water)
   const warmLand = (needC: number) => 0.5 * (1 - p.water) * Math.min(1, Math.max(0, (top - needC) / Math.max(top - edge, 1)));
+  let woodLand = 0;
+  if (!p.still && wood > .6) {
+    for (let k = 0; k < 12; k++) woodLand += grows(level(p, (2 * k + 1) / 24), 1.5, 0, true).wood;
+    woodLand *= (1 - p.water) / 12;
+  }
   return {
     green: p.still ? top > 10 && warmLand(4) >= SURE_WARM_LAND || 'may' : grass > .1 || 'may',
-    woods: wood < .01 ? false : p.still ? top > 14 && warmLand(8) >= SURE_WARM_LAND || 'may' : wood > .6 || 'may',
+    woods: wood < .01 ? false : p.still ? top > 14 && warmLand(8) >= SURE_WARM_LAND || 'may' : wood > .6 && woodLand >= SURE_WOOD_LAND || 'may',
   };
 }
 export const drawnLiving = (b: Body, p: PlanetSort): boolean => !!p.giant || !!p.tectonics || b.make === 'sea' && wet(p) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6;

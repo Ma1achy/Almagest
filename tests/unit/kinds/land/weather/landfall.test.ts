@@ -23,15 +23,16 @@ import { seconds, steps, written } from '../../../../../src/universe/time/clock'
 import { valueOf } from '../../../names/value';
 import { stormSamples } from './storm-site';
 
-const address = '10/263/248/270/0>0/0/0/0/24222>C5';
-const universe = { seed: 11, how: NONE };
+// source: parcels.test.ts; seed 11 C5 froze to 256 K after commits e8508e25b and 5dfbb35b3, whereas this 298 K wet world has convective storms over land
+const address = '10/273/448/247/0>11/0/0/0/39>A1';
+const universe = { seed: 1, how: NONE };
 
 async function landfall(take: ReturnType<ReturnType<typeof facesFor>>) {
   const seed = byName(universe.seed, 'body', address);
   const moments = Array.from({ length: 8 }, (_, i) => steps((i + 1) * 6 * 3600));
   for await (const { moment, direction, sample: air } of stormSamples(take, address, moments)) {
     const storm = air.sky.storm;
-    if (storm.topM <= 10000 || air.sky.precipitation.groundRateMmH <= 0) continue;
+    if (storm.topM <= 10000 || storm.intensity <= 0.25 || air.sky.precipitation.kind !== 'rain' || air.sky.precipitation.groundRateMmH <= 0) continue;
     const waters = valueOf(await atPlace(take, 'waters', { address, moment }));
     const water = valueOf(waters.at({ direction, cellM: 32 }));
     const heightM = weatherSurfaceM(water), surfaceM = air.radiusM + heightM;

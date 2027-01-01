@@ -6,6 +6,7 @@ struct ResolveParams {
   width: u32, height: u32, stride: u32, hasSurfaceHits: u32,
   rowStart: u32, rowCount: u32, leftAt: u32, pxInfoOffset: u32,
   ptSlotsOffset: u32, focalPx: f32, tailAt: u32, apart: u32,
+  white: f32, pad0: u32, pad1: u32, pad2: u32,
 }
 
 @group(0) @binding(0) var<uniform> resolve_cfg: ResolveParams;
@@ -144,7 +145,7 @@ struct Gathered {
   mostRad: vec3f, mostW: f32,
   veil: f32, veilW: f32, samples: u32, count: u32,
   stops: f32, stopsW: f32, lowStops: f32, highStops: f32,
-  low: f32, high: f32,
+  low: vec3f, high: vec3f,
 }
 var<private> found: Gathered;
 var<private> renewed: bool;
@@ -153,7 +154,7 @@ fn res_forget() {
   found = Gathered();
   found.lowStops = 1e9;
   found.highStops = -1e9;
-  found.low = 1e38;
+  found.low = vec3f(1e38);
 }
 
 fn res_take(nIdx: u32, weight: f32, lone: bool) {
@@ -179,7 +180,9 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
     if ((bitcast<u32>(ns1.w) & 2u) != 0u) { wt *= pow(max(0.05, dot(asks.normal, ns1.xyz)), 4.0); }
   }
   let lum = max(rec709_luma(light), 1e-30);
-  let radWt = select(wt, wt / lum, lone);
+  let filmed = select(0.0, 1.0 / resolve_cfg.white, resolve_cfg.white > 0.0);
+  // source: Karis (2013), High Quality Temporal Supersampling, light is weighed as the film shows it: a ray of fire beside one of the sky would else whiten all between them
+  let radWt = select(wt / (1.0 + lum * filmed), wt / lum, lone);
   found.rad += light * radWt;
   found.radW += radWt;
   if (lum > found.most) {
@@ -188,6 +191,8 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
     found.mostRad = light * radWt;
     found.mostW = radWt;
   } else { found.second = max(found.second, lum); }
+  found.low = min(found.low, light);
+  found.high = max(found.high, light);
   found.trans += nb.transmission * wt;
   if ((nb.flags & FLAG_VEIL) != 0u) { found.veil += pic_own(nb.samples) * wt; found.veilW += wt; }
   found.w += wt;
@@ -195,9 +200,6 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
   found.samples += nb.samples & SAMPLES_MASK;
   found.count += 1u;
   if (own > 0.0) { return; }
-  let most = pic_most(light);
-  found.low = min(found.low, most);
-  found.high = max(found.high, most);
   if ((nb.flags >> 16u) == 0u) { return; }
   let stops = res_stops(nb.flags);
   found.stops += stops * wt;
@@ -231,7 +233,11 @@ fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
       let ny = min(clamp(k.y, 0, last.y) * step + first, h - 1);
       let nIdx = u32(ny * w + nx);
       whole = whole && (sparse_rad[nIdx].flags & FLAG_TRACED) != 0u;
-      res_take(nIdx, res_spline(at.x - f32(k.x)) * res_spline(at.y - f32(k.y)), false);
+      let off = abs(at - vec2f(k));
+      let soft = vec2f(res_spline(off.x), res_spline(off.y));
+      // source: OURS, a spline softens what it passes over and a straight line shows its corners; of rays two pixels apart half of each is laid
+      let share = select(soft, 0.5 * (soft + max(vec2f(1.0) - off, vec2f(0.0))), step == 2);
+      res_take(nIdx, share.x * share.y, false);
     }
   }
   if (found.count > 1u && found.most > LONE_LIGHT * found.second && found.radW > found.mostW) {
@@ -241,23 +247,31 @@ fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
   return whole;
 }
 
-fn res_enclosed(px: i32, py: i32, w: i32, h: i32) -> bool {
+struct Around { traced: bool, known: bool }
+fn res_around(px: i32, py: i32, w: i32, h: i32) -> Around {
+  var around = Around(true, true);
   for (var at = 0; at < 9; at++) {
     let n = vec2i(px + at % 3 - 1, py + at / 3 - 1);
     if (n.x < 0 || n.y < 0 || n.x >= w || n.y >= h) { continue; }
-    if ((sparse_rad[n.y * w + n.x].flags & FLAG_TRACED) == 0u) { return false; }
+    let flags = sparse_rad[n.y * w + n.x].flags;
+    let ray = (flags & FLAG_TRACED) != 0u;
+    around.traced = around.traced && ray;
+    around.known = around.known && (ray || history_real(flags));
   }
-  return true;
+  return around;
 }
 
 // source: OURS, less than this share of the weight on rays of the pixel's own layer is no mean of it
 const LEAST_KIN = 0.25;
+// source: OURS, of nine places two pixels apart, as many as say where an edge goes
+const NEAR_ENOUGH = 3u;
 
 fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePixel {
   let selfPix = sparse_rad[idx];
   if (resolve_cfg.stride <= 1u) { return selfPix; }
   let traced = (selfPix.flags & FLAG_TRACED) != 0u;
-  if (traced && res_enclosed(px, py, w, h)) { return selfPix; }
+  let around = res_around(px, py, w, h);
+  if (around.traced) { return selfPix; }
 
   let hasHit = (layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) != 0u;
   asks = Asker(layer, u32(hasHit), 0u, 0u, vec3f(0.0), 0u, selfPix.depthM);
@@ -272,10 +286,12 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
 
   var blockPx = 2;
   var whole = false;
+  var near: Gathered;
   loop {
     res_forget();
     whole = res_lattice(px, py, w, h, blockPx);
     whole = whole && found.w >= LEAST_KIN;
+    if (blockPx == 2) { near = found; }
     if (whole || blockPx >= 16) { break; }
     blockPx = 2 * blockPx;
   }
@@ -298,27 +314,25 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
 
   var shown = selfPix;
   shown.radiance = found.rad / found.radW;
+  // source: OURS, where the rays close by are many enough to say what lies there, one farther off does not shine over them
+  if (near.count >= NEAR_ENOUGH) { shown.radiance = clamp(shown.radiance, near.low, near.high); }
   shown.transmission = found.trans / found.w;
-  let since = select(0.0, res_stops(selfPix.flags), traced);
   let stood = pic_stood(selfPix.flags) || (traced && (selfPix.flags >> 16u) != 0u);
-  let stops = found.stops / max(found.stopsW, 1e-30);
-  let goesOn = stood && found.stopsW > 0.0 && abs(stops) <= ANOTHER;
+  let since = res_stops(selfPix.flags) * f32(traced && stood);
   if (traced && stood) {
     found.lowStops = min(found.lowStops, since);
     found.highStops = max(found.highStops, since);
   }
-  if (goesOn) {
+  let stops = found.stops / max(found.stopsW, 1e-30);
+  let sure = f32(stood && found.stopsW > 0.0) * (1.0 - smoothstep(ALIKE, UNLIKE, found.highStops - found.lowStops)) * (1.0 - smoothstep(0.75 * ANOTHER, ANOTHER, abs(stops)));
+  let keeps = sure * f32(around.known);
+  if (keeps > 0.0) {
     let changed = smoothstep(UNCHANGED, CHANGED, abs(stops));
-    if (changed == 0.0 && abs(since) <= UNCHANGED) { return selfPix; }
-    let was = pic_most(selfPix.radiance) * exp2(-since);
-    let apart = smoothstep(UNCHANGED, CHANGED, found.highStops - found.lowStops);
-    let light = was * exp2(stops * changed);
-    let within = clamp(light, min(found.low, select(was, found.low, traced)), max(found.high, select(was, found.high, traced)));
     let hue = mix(selfPix.radiance / max(pic_most(selfPix.radiance), 1e-37), shown.radiance / max(pic_most(shown.radiance), 1e-37), changed);
-    shown.radiance = hue * mix(light, within, apart);
-    shown.transmission = mix(selfPix.transmission, shown.transmission, changed);
+    shown.radiance = mix(shown.radiance, hue * pic_most(selfPix.radiance) * exp2(stops * changed - since), keeps);
+    shown.transmission = mix(shown.transmission, selfPix.transmission, keeps * (1.0 - changed));
   }
-  renewed = !traced && !goesOn;
+  renewed = !traced && sure < 0.5;
   if (traced) {
     if (rec709_luma(selfPix.radiance) >= LONE_LIGHT * max(found.second, 1e-30) && found.second > 0.0) { return selfPix; }
     shown.radiance += selfPix.radiance * pic_kept(selfPix.samples, selfPix.flags);
@@ -332,7 +346,11 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   return shown;
 }
 
-// source: OURS, rays that say as one how the light has changed carry the detail between them along; where they differ nothing brighter or darker is laid than they have met. Rays whose mean is within a thirtieth of a stop of what stood there say nothing new, those a seventh off all they say; beyond three stops it is another light
+// source: OURS, one rule for a pixel with a ray and for one without: it shows the mean of the rays round it. Where every pixel round it has had its own ray, now or in the pictures before, that mean takes the detail that stood there along, brighter or darker by as much as the rays say; the more they differ about that, the less of it. Rays whose mean is within a thirtieth of a stop of what stood there leave it as it was, those a seventh off give their own hue
 const UNCHANGED = 0.03;
 const CHANGED = 0.15;
+// source: OURS, rays of one cloud differ from round to round by a tenth of its light; an edge that has passed changes one of two rays by a stop or more
+const ALIKE = 0.25;
+const UNLIKE = 1.0;
+// source: OURS, light eight times brighter or darker is another light, and nothing of the earlier one goes along
 const ANOTHER = 3.0;

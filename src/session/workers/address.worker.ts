@@ -1,11 +1,11 @@
 import { supplyCatalogue } from '../../universe/catalogue/read';
-import { crewAges } from './ages';
+import { crewReader } from './reader';
 import { webTileJobs, type TileAnswer } from '../../engine/simulate/web/work';
-import { keepFrameOffCatalogue } from '../../universe/catalogue/access';
+import { keepOffCatalogue } from '../../universe/catalogue/access';
 import type { WorkPort } from '../../engine/run/memory/port';
 import { universeFrame } from '../../core/physics/frames/coordinates';
 import { placeOf } from '../../universe/catalogue';
-import { attemptAsync, succeeded } from '../../core/result';
+import { attemptAsync, broken, succeeded } from '../../core/result';
 import { catalogueJobs, type GalaxyAnswer } from './catalogue-plan';
 import { initialGalaxy, rememberedGalaxy } from './start-work';
 import { webPopulation } from './web-population';
@@ -38,7 +38,7 @@ import { observerPlace, visitEpoch } from '../web/visit-clock';
 
 const MAKE_MS = 4;
 const scope = self;
-keepFrameOffCatalogue();
+keepOffCatalogue(() => broken('Ask the shared crew queue for catalogue work in the frame worker'));
 
 // source: OURS, a question asked aside or a landing may come while the makers still load, and is answered once the world is open
 const early: MessageEvent[] = [];
@@ -54,15 +54,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
   const wake = (news?: unknown, behind?: boolean) => { scope.postMessage({ wake: true, news, behind } satisfies BareMessage); };
   const { pageCrew } = await untilLoaded('The makers of the page', () => import('./crew'));
   const { jobs, ground: makeGround, opened: openedStar } = pageCrew(wake);
-  supplyCatalogue({
-    async record(ask) {
-      const read = await attemptAsync(() => jobs.request<GalaxyAnswer>(catalogueJobs, 'record', ask, 'screen'), cause =>
-        ({ kind: 'record', address: ask.address, why: String(cause), message: 'Could not read the galaxy record. ' + String(cause) } as const));
-      if (!read.ok) return read;
-      return read.value.ok ? succeeded(read.value.value.record) : read.value;
-    },
-    age: crewAges(jobs, name => galaxies.shown(name)?.radiusPx ?? 0),
-  });
+  supplyCatalogue(crewReader(jobs, name => galaxies.shown(name)?.radiusPx ?? 0));
   const galaxies = new OpenGalaxies({ key: galaxyWorkKey(catalogue),
     read: (address, epoch, observer, reason) => jobs.request<GalaxyAnswer>(catalogueJobs, 'record',
       { ...catalogue, address, now: { eta: epoch.eta }, observer }, reason),

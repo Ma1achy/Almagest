@@ -11,10 +11,11 @@ import { STONES } from '../../../../../../src/makers/land/terrain/history/stone'
 import { drainedFlow } from '../../../../../../src/makers/land/terrain/landforms/water/channels/passage';
 import { deposits, type District } from '../../../../../../src/makers/land/terrain/landforms/erosion/deposits';
 
-it('walks into ten exposed tubes on seeded terrain with a basalt flow', async () => {
+// source: OURS, each seed is a land of its own, so the ten are walked in two halves, by the odd seeds and by the even ones
+it.each([1, 2])('walks into five exposed tubes on seeded terrain with a basalt flow, from seed %i on', async first => {
   const radiusM = 3_389_500;
   const entered = new Set<number>();
-  for (let seed = 1; seed <= 512 && entered.size < 10; seed++) {
+  for (let seed = first; seed <= 512 && entered.size < 5; seed += 2) {
     const site = deposits({ seed, centre: [1, 0, 0], gradient: [0, -0.5, 0], heightM: 0, hollow: 0, ageYr: 1e6,
       exposure: { state: bare(), rock: STONES.basalt, rate: { sum: 0 }, weather: {} },
       material: { minerals: STONES.basalt.of, matter: { coatShare: 0 }, formation: { nearVent: true, meltFraction: 0.8 } },
@@ -47,5 +48,5 @@ it('walks into ten exposed tubes on seeded terrain with a basalt flow', async ()
     }
   }
   console.log('Tubes entered', [...entered]);
-  expect(entered.size).toBe(10);
+  expect(entered.size).toBe(5);
 }, 120000);

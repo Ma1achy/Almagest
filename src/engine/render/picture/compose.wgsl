@@ -459,6 +459,36 @@ fn pic_laid_samples(spaceCell: u32) -> u32 {
 }
 
 const LIVE_COVER: u32 = 2u;
+const LIVE_EDGES: u32 = 3u;
+
+// source: OURS, rays beside each other that end alike and differ by half their light have an edge between them, whatever it is the edge of
+const EDGE_LIGHT: f32 = 1.5;
+// source: history.wgsl LAYER_TOLERANCE, rays to solids farther apart than this tell nothing of each other
+const SAME_WAY: f32 = 0.25;
+fn pic_edge(px: u32, py: u32, stride: u32) -> bool {
+  let w = compose_cfg.width;
+  let here = py * w + px;
+  let wayM = surface_grid[5u * here].x;
+  let solid = compose_cfg.hasSurfaceHits != 0u && pic_hit(wayM);
+  var least = 1e38;
+  var most = 0.0;
+  for (var at = 0u; at < 9u; at++) {
+    let x = px + (at % 3u) * stride;
+    let y = py + (at / 3u) * stride;
+    if (x < stride || y < stride || x - stride >= w || y - stride >= compose_cfg.height) { continue; }
+    let idx = (y - stride) * w + x - stride;
+    let ray = radiance_buf[idx];
+    if ((ray.flags & FLAG_TRACED) == 0u) { continue; }
+    if (compose_cfg.hasSurfaceHits != 0u) {
+      let otherM = surface_grid[5u * idx].x;
+      if (pic_hit(otherM) != solid || (solid && abs(otherM - wayM) > SAME_WAY * wayM)) { continue; }
+    }
+    let light = pic_most(ray.radiance);
+    least = min(least, light);
+    most = max(most, light);
+  }
+  return most > EDGE_LIGHT * least;
+}
 
 // source: Bayer (1973), the order in which the pixels of a block get their first rays: after one, four and sixteen of them the rays stand in even lattices
 fn pic_nested_rank(x: u32, y: u32) -> u32 {
@@ -505,6 +535,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
     let had = radiance_buf[py * compose_cfg.width + px].flags;
     if ((had & FLAG_TRACED) != 0u && ((had & FLAG_WIDE) == 0u || stride > LEAST_FIXED)) { return; }
   } else if (stride > 1u && live != 0u) {
+    if (live == LIVE_EDGES && !pic_edge(px, py, stride)) { return; }
     var bestScore: u32 = 0u;
     var found = false;
     let n = stride * stride;

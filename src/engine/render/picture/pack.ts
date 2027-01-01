@@ -976,7 +976,7 @@ export interface SpaceRuns {
   readonly runs: number;
 }
 
-export const LIVE_RAYS = ['all', 'next', 'missing'] as const;
+export const LIVE_RAYS = ['all', 'next', 'missing', 'edges'] as const;
 export type LiveRays = typeof LIVE_RAYS[number];
 
 export function composeUniformWords(
@@ -1090,8 +1090,9 @@ export function resolveUniformWords(
   points: PointsPlace = { pxInfoOffset: 0, ptSlotsOffset: 0, focalPx: 1 },
   tailAt = 0,
   apart = 0,
+  white = 0,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(12);
+  const words = new Uint32Array(16);
   words[10] = tailAt;
   words[0] = width;
   words[1] = height;
@@ -1103,6 +1104,7 @@ export function resolveUniformWords(
   words[7] = points.pxInfoOffset >>> 0;
   words[8] = points.ptSlotsOffset >>> 0;
   new Float32Array(words.buffer)[9] = points.focalPx;
+  new Float32Array(words.buffer)[12] = white;
   words[11] = apart;
   return words;
 }

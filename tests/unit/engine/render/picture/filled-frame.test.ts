@@ -6,7 +6,8 @@ import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/pictur
 import { FrameFill, MOST_SENDINGS, TileBatch } from '../../../../../src/engine/render/picture/work-bounds';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
-import { strictGpuDevice } from './strict-device';
+import { retire } from '../../../../../src/engine/render/gpu/memory/retired.gpu';
+import { STRICT_BUFFER_USAGE, strictGpuDevice } from './strict-device';
 
 const OPENS_MS = 60_000, SIDE = 512, BATCH_TILES = 4, BATCH_MS = 5;
 
@@ -53,5 +54,40 @@ it('sends a standing eye several batches a frame, each a submission of its own, 
   expect(Math.max(...seen.map(({ submissions }) => submissions))).toBe(MOST_SENDINGS);
   for (const { submissions, batches } of seen) expect(batches).toBeLessThanOrEqual(submissions);
   expect(show(.1).submissions).toBe(1);
+  host.destroy();
+});
+
+it('keeps the picture that stood before until the frame that copied it is sent, while the window changes its size', async () => {
+  const sim = strictGpuDevice({ timestamps: true }), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1), scene = new FlatScene();
+  scene.space(frames.scene);
+  host.lightMode = 'light';
+  const told = new Set<string>();
+  let nowMs = performance.now(), copied = 0;
+  const show = async (side: number) => {
+    nowMs += 300;
+    const camera = { ...defaultCamera(side, side), mode: 'fly' as const }, reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, scene);
+    const frame = { scene, camera, frames, reading, force: false };
+    if (host.prepare(frame)) host.draw(frame);
+    for (const text of reading.faults) told.add(text);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  await show(SIDE);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
+  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  vi.stubGlobal('performance', { now: () => nowMs });
+  const encoder = sim.device.createCommandEncoder(), copy = vi.mocked(encoder.copyBufferToBuffer);
+  for (const side of [SIDE, 2 * SIDE, SIDE, 3 * SIDE]) for (let i = 0; i < 40; i++) {
+    copy.mockClear();
+    await show(side);
+    copied += copy.mock.calls.filter(([, , to]) => (to as GPUBuffer).label === 'Light screen before').length;
+  }
+  expect(copied).toBeGreaterThan(0);
+  expect([...told]).toEqual([]);
+  const old = sim.device.createBuffer({ label: 'replaced by another', size: 16, usage: STRICT_BUFFER_USAGE.STORAGE }), gone = vi.spyOn(old, 'destroy');
+  retire(sim.device, old);
+  expect(gone).not.toHaveBeenCalled();
+  await show(2 * SIDE);
+  expect(gone).toHaveBeenCalledOnce();
   host.destroy();
 });

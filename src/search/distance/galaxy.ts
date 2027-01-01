@@ -3,6 +3,7 @@ import { attempt, failed } from '../../core/result';
 import type { DrawMessage, DrawRequest, GalaxyDraw, WorldRequest } from '../../session/galaxy/draw';
 import type { Answer } from '../../universe/address/faces';
 import type { Climate } from '../../kinds/land/planet/requests';
+import type { CatalogueAgeAsk, CatalogueRecordAsk, GalaxyAge, RecordAnswer } from '../../universe/catalogue/read';
 import type { Common } from '../../universe/common';
 import { catalogueCauses } from '../../universe/catalogue/causes';
 import { catalogueKey } from '../../universe/catalogue/key';
@@ -20,6 +21,8 @@ interface Visit {
   draw(ask: DrawRequest): DrawSource;
   hosts(): Promise<Answer<ArrayBuffer>>;
   world(ask: WorldRequest): Promise<Answer<Climate>>;
+  record(ask: CatalogueRecordAsk): Promise<Answer<RecordAnswer>>;
+  age(ask: CatalogueAgeAsk): Promise<Answer<GalaxyAge>>;
 }
 const visits = new Map<string, Visit>();
 const fault = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
@@ -58,7 +61,8 @@ export function shareDraws(worker: Worker, seed: number, how: Common) {
     };
   }
   const visit = { draw: request, star: (star: StarQuestion) => read<StarReading>({ star }), hosts: () => read<ArrayBuffer>('hosts'),
-    world: (world: WorldRequest) => read<Climate>({ world }) };
+    world: (world: WorldRequest) => read<Climate>({ world }),
+    record: (record: CatalogueRecordAsk) => read<RecordAnswer>({ record }), age: (age: CatalogueAgeAsk) => read<GalaxyAge>({ age }) };
   visits.set(key, visit);
   return () => {
     if (visits.get(key) === visit) visits.delete(key);

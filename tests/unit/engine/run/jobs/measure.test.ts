@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import type { Reason } from '../../../../../src/engine/run/jobs/priority';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { Memory } from '../../../../../src/engine/run/memory/usage';
 
@@ -48,23 +49,42 @@ it('uses worker times and the parent, date span and changed inputs of each maker
 });
 
 it('reserves the last hand and waits for a chosen destination before starting long unsliced guesses', async () => {
-  const source = { id: 'land', jobs: { deep: { estimateMs: 60000 }, page: { estimateMs: 2 } } };
-  let starts = 0;
-  const crew = { size: 2, stop() {}, async run() { starts++; return new Uint8Array(64); } };
-  const jobs = new Jobs(crew);
-  const deep = jobs.request(source, 'deep', 1, 'perhaps');
-  expect(starts).toBe(0);
-  const chosen = jobs.request(source, 'deep', 1, 'chosen');
-  expect(starts).toBe(1);
+  const source = { id: 'land', jobs: { deep: { estimateMs: 60000 }, guess: { estimateMs: 4000 }, page: { estimateMs: 2 } } };
+  const crewOf = (size: number) => {
+    const begun: string[] = [], ends: (() => void)[] = [];
+    const jobs = new Jobs({ size, stop() {}, run(_, job, data) { begun.push(job + String(data)); return new Promise<object>(done => { ends.push(() => { done(new Uint8Array(64)); }); }); } });
+    const ask = (job: string, n: number, reason: Reason) => jobs.request(source, job, n, reason);
+    return { jobs, begun, ask, async end(n: number) { ends[n]!(); await new Promise(done => { setTimeout(done, 0); }); } };
+  };
+  const two = crewOf(2), deep = two.ask('deep', 1, 'perhaps');
+  expect(two.begun).toEqual([]);
+  const chosen = two.ask('deep', 1, 'chosen');
+  expect(two.begun).toEqual(['deep1']);
+  void two.ask('guess', 2, 'nearby');
+  expect(two.begun, 'the last hand stays free for the picture').toEqual(['deep1']);
+  void two.ask('page', 3, 'screen');
+  expect(two.begun).toEqual(['deep1', 'page3']);
+  await two.end(0);
   expect(await deep).toBe(await chosen);
-  const single = new Jobs({ ...crew, size: 1 });
-  const guess = single.request(source, 'page', 2, 'nearby');
-  expect(starts).toBe(1);
-  const shown = single.request(source, 'page', 2, 'screen');
-  expect(await guess).toBe(await shown);
-  expect(starts).toBe(2);
-  jobs.stop();
-  single.stop();
+  expect(two.begun, 'no guess while the picture wants something').toEqual(['deep1', 'page3']);
+  await two.end(1);
+  expect(two.begun).toEqual(['deep1', 'page3', 'guess2']);
+  await two.end(2);
+
+  const one = crewOf(1);
+  void one.ask('page', 1, 'screen');
+  const guess = one.ask('guess', 2, 'nearby');
+  void one.ask('deep', 3, 'chosen');
+  void one.ask('page', 4, 'screen');
+  await one.end(0);
+  await one.end(1);
+  expect(one.begun, 'the picture first, then the chosen place').toEqual(['page1', 'page4', 'deep3']);
+  await one.end(2);
+  expect(one.begun, 'whoever waits for a guess is answered once nothing else is wanted').toEqual(['page1', 'page4', 'deep3', 'guess2']);
+  await one.end(3);
+  expect(await guess).toBeInstanceOf(Uint8Array);
+  two.jobs.stop();
+  one.jobs.stop();
 });
 
 it('charges a guessed page to used memory when the picture consumes it without a new request', async () => {

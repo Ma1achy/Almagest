@@ -1,48 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
-import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { LightScene } from '../../../../../src/engine/render/picture/contract';
-import { composeUniformWords, type LiveRays, HISTORY_PIXEL_BYTES, packLightScene, type PixelRect, RADIANCE_PIXEL_BYTES, reprojectUniformWords, resolveUniformWords } from '../../../../../src/engine/render/picture/pack';
-import { composeCode, reprojectCode, resolveCode } from '../../../../../src/engine/render/picture/shader-code';
-import { raySweeps, tileSpread, tilesUnder, type TileArea } from '../../../../../src/engine/render/picture/work-bounds';
-import { able, drawNative } from '../../../helpers/native';
-import { valueOf } from '../../../names/value';
-
-const TILE = 16, WORDS = RADIANCE_PIXEL_BYTES / 4, TRACED = 2, width = 90, height = 69, focalPx = 90;
-const STAR = { x: 41, y: 22 };
-
-function opened({ star = false, ball = true, sky = true, radiusM = 9, dustPerM = [.03, .05, .08] as [number, number, number] } = {}) {
-  const scene = new LightScene({ width, height, focalPx }, visibleBands, valueOf(channelsOf(visibleBands)));
-  if (ball) scene.add({ kind: 'volume', address: 'ball', shape: { type: 'sphere', centreM: [2, -1, 40], radiusM }, emissionWm3Sr: [.2, .1, .05], extinctionPerM: dustPerM, scatteringWm3Sr: [0, 0, 0] });
-  if (star) scene.add({ kind: 'point', address: 'star', centreM: [(STAR.x + .5 - width / 2) * 60 / focalPx, (STAR.y + .5 - height / 2) * 60 / focalPx, 60], radiusM: 0, irradianceWm2: [3, 2, 1] });
-  if (sky) scene.add({ kind: 'far', address: 'sky', radianceWm2Sr: [.01, .02, .03] });
-  const packed = valueOf(packLightScene(scene, undefined, 256 << 20, TILE)), { tileCount } = packed, whole = composeCode([], 'deep');
-  const walk = (sparse: Float32Array, first: number, count: number, stride: number, live: LiveRays, phase = 0, round = 0, area?: TileArea, code = whole) => {
-    const blocks = TILE / stride;
-    return drawNative(code, [composeUniformWords(packed, first, count, stride, phase, live, round, 0, undefined, live === 'all' ? 1 : tileSpread(area ? area.wide * area.high : tileCount), area), packed.views, packed.tileData, packed.primitives,
-      new Float32Array(16), packed.surfaceHits, sparse, packed.volumeStore], [count * blocks, blocks], 1, 6);
-  };
-  const filled = (sparse: Float32Array, stride: number) => drawNative(resolveCode(), [resolveUniformWords(width, height, stride, false, 0, height, 0, packed), sparse, new Float32Array(20),
-    new Float32Array(width * height * HISTORY_PIXEL_BYTES / 4), new Float32Array(sparse.length), new Uint32Array(1), packed.tileData], [width, height], 1, 4);
-  return { walk, filled, tileCount, exact: () => filled(walk(empty(), 0, tileCount, 1, 'all'), 1) };
-}
-
-const empty = (): Float32Array => {
-  const floats = new Float32Array(width * height * WORDS), words = new Uint32Array(floats.buffer);
-  for (let i = 0; i < width * height; i++) { floats[WORDS * i + 3] = 1e38; words[WORDS * i + 11] = 65535 * 65536; }
-  return floats;
-};
-const flags = (sparse: Float32Array) => new Uint32Array(sparse.buffer, sparse.byteOffset, sparse.length);
-const traced = (sparse: Float32Array, x: number, y: number) => (flags(sparse)[WORDS * (y * width + x) + 11]! & TRACED) !== 0;
-const history = (picture: Float32Array) => {
-  const out = new Float32Array(width * height * HISTORY_PIXEL_BYTES / 4), words = new Uint32Array(out.buffer);
-  for (let i = 0; i < width * height; i++) { out.set(picture.subarray(WORDS * i, WORDS * i + 7), 8 * i); words[8 * i + 7] = 4; }
-  return out;
-};
-const renew = (sparse: Float32Array, rects: readonly PixelRect[], shown = sparse) => {
-  const code = reprojectCode(), still = [0, 0, 0] as const, none = new Float32Array(20), only = code.slice(0, code.indexOf('@compute')) + code.slice(code.lastIndexOf('@compute'));
-  return drawNative(only, [reprojectUniformWords(width, height, false, false, focalPx, focalPx, 0, false, still, still, still, still, 0, height, rects), history(shown), none, none, sparse], [width, height], 1);
-};
+import type { LiveRays, PixelRect } from '../../../../../src/engine/render/picture/pack';
+import { composeCode } from '../../../../../src/engine/render/picture/shader-code';
+import { raySweeps, tilesUnder } from '../../../../../src/engine/render/picture/work-bounds';
+import { able } from '../../../helpers/native';
+import { empty, flags, focalPx, green, height, history, opened, renew, STAR, TILE, TRACED, traced, width, WORDS } from './sweeps';
 
 function farthestPx(sparse: Float32Array, stride: number) {
   let farthest = 0;
@@ -54,7 +15,6 @@ function farthestPx(sparse: Float32Array, stride: number) {
   }
   return farthest;
 }
-const green = (picture: Float32Array) => Float32Array.from({ length: width * height }, (_, i) => picture[WORDS * i + 1]!);
 
 describe.runIf(able)('a picture that grows finer in steps', () => {
   it('gives every pixel light from a ray no further than the step is wide, and in the end the picture of one ray a pixel', () => {
@@ -107,7 +67,7 @@ describe.runIf(able)('a picture that grows finer in steps', () => {
 
   it('keeps the whole picture that was shown when new matter comes before the first rays are finer', () => {
     const { walk, filled, tileCount } = opened(), first = walk(empty(), 0, tileCount, 16, 'missing'), shown = filled(first, 16);
-    expect(green(filled(renew(first, [[0, 0, width, height]], shown), 16))).toEqual(green(shown));
+    expect(green(filled(renew(first, [[0, 0, width, height]], history(shown)), 16))).toEqual(green(shown));
   });
 
   it('fills a dark frame with the light that has come from its first rays on', () => {

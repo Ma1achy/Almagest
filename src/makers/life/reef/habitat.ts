@@ -1,3 +1,4 @@
+import type { LifeStage } from '../biospheres/record';
 // source: legacy reef-life/zone.ts; Williams et al. 2013 (20-74% coral cover); Laverick et al. 2020 (depth transitions); NOAA Coral Reef Watch (MMM + 1 C, 4-12 DHW bleaching); Storlazzi et al. 2003
 import { standing, inFrame } from '../../../core/physics/frames/stand';
 import { solarTemperatureK } from '../../../core/physics/constants';
@@ -101,7 +102,7 @@ export interface SeaHabitat {
   readonly habitable: boolean;
   readonly habitabilityReason?: string;
   readonly imaginedLife: boolean;
-  readonly lifeStage?: string;
+  readonly lifeStage?: LifeStage;
   readonly shelterShare: UnitInterval;
   readonly waveEnergyFactor: UnitInterval;
   readonly stressOverrideDhw?: number;
@@ -209,7 +210,7 @@ export interface FaceHabitatInputs {
   readonly bedNormal?: Vector3;
   readonly looseM?: Metres;
   readonly rockId?: string;
-  readonly lifeStage?: string;
+  readonly lifeStage?: LifeStage;
   readonly starWarmthK?: Kelvin;
   readonly gravityMS2?: MetresPerSecond2;
   readonly directLightShare?: UnitInterval;
@@ -402,7 +403,7 @@ export async function readHabitatFromFaces(
     }
   }
 
-  let lifeStage: string | undefined;
+  let lifeStage: LifeStage | undefined;
   const lifeFace = await take('life');
   if (!lifeFace.ok) {
     missing.push({ face: 'life', reason: faultSummary(lifeFace.error) });
@@ -693,7 +694,7 @@ export function coverAtSpot(
     };
   }
   const ventCover = ventFitnessAt(habitat);
-  if (!habitat.habitable || (habitat.lifeStage && (habitat.lifeStage === 'none' || habitat.lifeStage === 'slime'))) {
+  if (!habitat.habitable || (habitat.lifeStage && (habitat.lifeStage === 'lifeless' || habitat.lifeStage === 'slime'))) {
     return {
       community: ventCover > 0.2 && habitat.habitable ? 'hydrothermal-vent' : 'barren-seafloor',
       coralCover: 0,
