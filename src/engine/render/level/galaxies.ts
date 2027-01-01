@@ -5,6 +5,7 @@ import type { FlatFirstStars, FlatStars } from '../debug-picture/points/stars';
 import type { FlatSpace } from '../debug-picture/scene';
 import { mpcToMetres } from '../../simulate/web/entries';
 import { type WebCell, type WebTree } from '../web/tree';
+import { Arrival } from '../../run/level/gives-way';
 import type { Cell, Eye, WorldLevel } from './world';
 import type { StarHome } from '../star-life/level';
 
@@ -18,6 +19,7 @@ export interface OpenGalaxy {
   readonly frame: Frame;
   readonly radiusM: number;
   first?: FlatFirstStars; stars?: FlatStars;
+  starsCome?: Arrival;
 }
 export interface Galaxies {
   open(tree: WebTree, number: number, radiusPx: number): OpenGalaxy | undefined;
@@ -40,11 +42,14 @@ export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin 
     const { cell, offset } = convert(eye.at, frame);
     return eyeMpc ??= offset.map((x, i) => ((cell[i]! - origin[i]!) * (frame.cellSize || 0) + x) * tree.unitMpc);
   };
-  const home = (galaxy: OpenGalaxy, eye: Eye): StarHome => ({
-    address: galaxy.address, galaxy,
-    standing: () => ({ is: galaxy.stars ? 'ready' : galaxy.first ? 'coarse' : 'missing', frame: galaxy.frame, position: [0, 0, 0] }), radiusM: galaxy.radiusM, camera,
-    distanceM: metresOf(galaxy.frame.unitPc) * Math.hypot(...convert(eye.at, galaxy.frame).offset),
-  });
+  const home = (galaxy: OpenGalaxy, eye: Eye): StarHome => {
+    (galaxy.starsCome ??= new Arrival()).step(!!galaxy.stars, eye.nowS);
+    return {
+      address: galaxy.address, galaxy,
+      standing: () => ({ is: galaxy.stars ? 'ready' : galaxy.first ? 'coarse' : 'missing', frame: galaxy.frame, position: [0, 0, 0] }), radiusM: galaxy.radiusM, camera,
+      distanceM: metresOf(galaxy.frame.unitPc) * Math.hypot(...convert(eye.at, galaxy.frame).offset),
+    };
+  };
   return {
     steady: true,
     *here(cell, eye) {

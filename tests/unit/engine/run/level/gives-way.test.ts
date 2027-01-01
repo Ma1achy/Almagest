@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { GivingWay } from '../../../../../src/engine/run/level/gives-way';
+import { Arrival, GivingWay } from '../../../../../src/engine/run/level/gives-way';
 import { ARRIVES_S, arrivalStep } from '../../../../../src/engine/run/level/passing';
 
 const FRAME_S = 1 / 60, MOST = FRAME_S / ARRIVES_S + 1e-9, wood = { key: 'wood' };
@@ -32,4 +32,15 @@ it('begins as things stand when it is first seen, and leaves what is on its way 
   expect(late.of('wood')).toEqual([0, 0]);
   late.step([wood], () => true, 1, () => false);
   expect(late.of('wood')).toEqual([0, 0]);
+});
+
+it('lets stand at once what is ready when it is first asked for, and passes in what comes later', () => {
+  const ready = new Arrival(), late = new Arrival();
+  expect(ready.step(true, 5)).toBe(1);
+  expect(late.step(false, 5)).toBe(0);
+  const first = late.step(true, 5 + 1 / 60);
+  expect(first).toBeGreaterThan(0);
+  expect(first).toBeLessThan(.1);
+  expect(late.step(true, 5.1)).toBeGreaterThan(first);
+  expect(late.step(true, undefined)).toBe(1);
 });

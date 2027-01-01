@@ -13,8 +13,7 @@ import type { GalaxyPart } from '../galaxies/part-colour';
 import type { Eye } from '../../level/world';
 import type { StarHome } from '../../star-life/level';
 import type { Seconds, UnitInterval } from '../../../../core/units';
-import { givingWay } from '../../../run/level/gives-way';
-import { arrivalStep } from '../../../run/level/passing';
+import { Arrival } from '../../../run/level/gives-way';
 import { TreeOnChip } from '../tree/chip';
 import { galaxyRoots } from '../tree/content';
 import type { VtTree } from '../tree';
@@ -32,8 +31,8 @@ interface Kept {
   roots?: ReturnType<typeof galaxyRoots>;
   asked?: { readonly side: number; readonly stop: AbortController };
   fault?: AnswerFault;
-  shown: UnitInterval;
-  steppedS?: Seconds;
+  older?: readonly GalaxyMatter[];
+  arrival: Arrival;
 }
 
 // source: OURS, more than the galaxies whose matter a view shows at once: with fewer each would throw out the next in every frame, and all be made for ever
@@ -74,11 +73,10 @@ export class GalaxyMatters {
   shownOf(address: string, nowS: Seconds | undefined): UnitInterval {
     const kept = this.kept.peek(address);
     if (!kept) return 1;
-    const isReady = kept.parts.length > 0;
-    kept.shown = givingWay(kept.shown, isReady, arrivalStep(nowS, kept.steppedS ?? nowS));
-    kept.steppedS = nowS;
-    if (isReady && kept.shown < 1) this.wake();
-    return kept.shown;
+    const isReady = kept.parts.length > 0, shown = kept.arrival.step(isReady, nowS);
+    if (shown === 1) kept.older = undefined;
+    else if (isReady) this.wake();
+    return shown;
   }
 
   clear(): void {
@@ -100,7 +98,11 @@ export class GalaxyMatters {
       if (stop.signal.aborted) return;
       kept.asked = undefined;
       const result: Answer<readonly GalaxyMatter[]> = made.ok ? made.value.result : made;
-      if (result.ok) { kept.parts = result.value; kept.roots = undefined; kept.fresh = true; }
+      if (result.ok) {
+        // source: OURS, a map that comes while another passes in takes the place of the one that is seen the less
+        if (kept.parts.length && !(kept.older && kept.arrival.shown < 0.5)) { kept.older = kept.parts; kept.arrival = new Arrival(0); }
+        kept.parts = result.value; kept.roots = undefined; kept.fresh = true;
+      }
       else kept.fault = result.error;
       this.wake();
     }), 'Matter of the galaxy at ' + address);
@@ -112,7 +114,7 @@ export class GalaxyMatters {
     let kept = this.kept.get(address);
     if (!kept || kept.revision !== revision || moment - kept.moment > LASTS || kept.moment - moment > LASTS) {
       kept?.asked?.stop.abort();
-      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false, shown: kept?.shown ?? 0, steppedS: kept?.steppedS };
+      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false, older: kept?.older, arrival: kept?.arrival ?? new Arrival(0) };
       this.kept.set(address, kept);
     }
     if (radiusPx !== undefined) kept.radiusPx = radiusPx;
@@ -120,10 +122,15 @@ export class GalaxyMatters {
     return kept;
   }
 
+  olderOf(home: StarHome, out: FlatScene): GalaxyPart[] | undefined {
+    const kept = this.kept.peek(home.address);
+    return kept?.older && this.drawn(home, kept, kept.older, out);
+  }
+
   partsOf(home: StarHome, eye: Eye, out: FlatScene, tell: (fault: AnswerFault) => void, nebulae?: NebulaSpheres): GalaxyPart[] {
     const { address, galaxy } = home, full = galaxy.stars?.tree;
     const kept = this.prepare(address, eye.time);
-    const { revision, radiusPx } = kept, has = kept.parts[0], finer = sideFor(radiusPx), wanted = has ? Math.max(finer, Math.min(has.side, sideFor(radiusPx / STEPS_BACK))) : finer;
+    const { radiusPx } = kept, has = kept.parts[0], finer = sideFor(radiusPx), wanted = has ? Math.max(finer, Math.min(has.side, sideFor(radiusPx / STEPS_BACK))) : finer;
     if (kept.fault) tell(kept.fault);
     else if (!kept.asked && has && (!kept.fresh || has.side !== wanted)) this.ask(address, kept, wanted, false);
     if (!kept.parts.length) return [];
@@ -137,9 +144,14 @@ export class GalaxyMatters {
       tell({ kind: 'outside-law', law: 'galaxy bounds', says: kept.roots.error.message });
       return [];
     }
-    const flat = full ?? kept.roots!.value;
-    return kept.parts.slice(0, flat.frames.length).map((matter, system) => {
-      const own = `${address}/${system}/${revision}.${kept.opened}`, name = `${own}/${matter.side}`;
+    return this.drawn(home, kept, kept.parts, out, tell, nebulae);
+  }
+
+  private drawn({ address, galaxy, distanceM, radiusM }: StarHome, { revision, radiusPx, opened, roots }: Kept, parts: readonly GalaxyMatter[], out: FlatScene, tell?: (fault: AnswerFault) => void, nebulae?: NebulaSpheres): GalaxyPart[] {
+    const full = galaxy.stars?.tree, flat = full ?? (roots?.ok ? roots.value : undefined);
+    if (!flat) return [];
+    return parts.slice(0, flat.frames.length).map((matter, system) => {
+      const own = `${address}/${system}/${revision}.${opened}`, name = `${own}/${matter.side}`;
       let held = this.trees.get(matter);
       if (held?.tree !== flat.tree) {
         const cells = new GalaxyCells(matter.peaks);
@@ -147,12 +159,12 @@ export class GalaxyMatters {
       }
       if (system === 0) held!.cells.hold(nebulae);
       held!.chip.sync();
-      if (held!.chip.lost) tell({ kind: 'outside-law', law: 'clouds in one cell of a galaxy', says: `${held!.chip.lost} clouds or nebulae found no place in the lists of ${name}` });
+      if (held!.chip.lost) tell?.({ kind: 'outside-law', law: 'clouds in one cell of a galaxy', says: `${held!.chip.lost} clouds or nebulae found no place in the lists of ${name}` });
       const frame = flat.frames[system]!;
       const { chip } = held!;
       return { galaxy: own, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
         radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept },
-        ...matter.knots && home.distanceM > home.radiusM && { knots: matter.knots } };
+        ...matter.knots && distanceM > radiusM && { knots: matter.knots } };
     });
   }
 }

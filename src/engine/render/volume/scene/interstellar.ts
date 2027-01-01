@@ -223,6 +223,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
               home.light.nebulae = seen?.drawn;
               home.light.parts = matters.partsOf(home, eye, out, tell, seen?.spheres);
               home.light.shown = matters.shownOf(home.address, eye.nowS);
+              home.light.older = matters.olderOf(home, out);
               if (home.light.parts.length) nebulae.hold(home.address, out);
             }
             drawn.set(home.address, home.light);

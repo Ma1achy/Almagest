@@ -23,3 +23,25 @@ it('shows the matter of a galaxy only once it is there, over the one fade, and a
   matters.prepare('a', 0n, 20);
   expect(matters.shownOf('a', undefined)).toBe(1);
 });
+
+it('keeps the coarse map of a galaxy until the finer one has passed in over it', async () => {
+  const answers: ((made: object) => void)[] = [], jobs = { request: () => new Promise(resolve => { answers.push(resolve); }), peek: () => undefined } as unknown as MatterQueue;
+  const matters = new GalaxyMatters({ seed: 1, how: NONE }, () => {}, () => 0, jobs), frame = { id: 'f', unitPc: 1 }, tree = {};
+  const map = (side: number) => ({ side, peaks: new Float32Array(0), rows: new Float32Array(4), radius: 1, mixture: {}, lum: 1 });
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+  const kept = matters.prepare('a', 0n, 20), older = () => kept.older?.map(({ side }) => side);
+  answers.shift()!({ result: { ok: true, value: [map(64)] } });
+  await settle();
+  matters.shownOf('a', 0);
+  matters.shownOf('a', undefined);
+  expect(older()).toBeUndefined();
+  kept.roots = { ok: true, value: { frames: [{ ...frame, parent: frame }], tree } } as unknown as typeof kept.roots;
+  Reflect.get(matters, 'ask').call(matters, 'a', kept, 256, false);
+  answers.shift()!({ result: { ok: true, value: [map(256)] } });
+  await settle();
+  expect(older()).toEqual([64]);
+  expect(kept.parts[0]!.side).toBe(256);
+  const shown = Array.from({ length: 40 }, (_, i) => { const x = matters.shownOf('a', 1 + i / 60); return [x, older()?.[0]] as const; });
+  for (const [x, side] of shown) expect(side).toBe(x < 1 ? 64 : undefined);
+  expect(shown.at(-1)![0]).toBe(1);
+});

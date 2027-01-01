@@ -14,6 +14,7 @@ export interface GalaxyLight {
   regions: NebulaPoints;
   nebulae?: DrawnNebulae;
   parts: readonly GalaxyPart[];
+  older?: readonly GalaxyPart[];
   shown?: UnitInterval;
 }
 

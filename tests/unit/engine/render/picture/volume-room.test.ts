@@ -50,3 +50,24 @@ it('hands the light of a galaxy from its disc to its matter with none lost or gi
     expect(now.matter / whole.matter).toBeCloseTo(shown, 12);
   }
 });
+
+it('passes a coarse map of a galaxy into the finer one with the same light and no more dust than one of them has', () => {
+  const block = (key: string, rows: number) => ({ key, revision: 0, data: new Float32Array(4 * rows) });
+  const part = (matter: string) => [{ matter, tree: matter + '/tree', frame: 0, unitPc: 1, radius: 1, lum: 1 }];
+  const given = (shown: number, left?: number) => {
+    const march = { observed: {}, colours: { of: () => block('colour', 20), knotsOf: () => undefined }, shelf: { get: (key: string) => block(key, 50) }, ...left && { room: { left, nebulae: 0 } } } as unknown as MarchFrom;
+    const scene = new LightScene({ width: 32, height: 32, focalPx: 32 }, visibleBands, valueOf(channelsOf(visibleBands)));
+    const field = { address: 'a', watts: [1, 2, 3], regions: { takenW: [0, 0, 0] }, shown, parts: part('fine'), ...shown < 1 && { older: part('coarse') } } as unknown as GalaxyLight;
+    valueOf(galaxyScene(scene, field, 1, 0, [0, 0, 0], march, { count: 0 } as PackedFramePointBatch));
+    return { names: scene.customVolumes.map(({ blocks }) => blocks![0]!.key), light: scene.customVolumes.reduce((sum, { params }) => sum + params![0]!, 0), dust: scene.customVolumes.map(({ params }) => 1 + params![3]!), discs: scene.framePoints.length };
+  };
+  const whole = given(1);
+  expect(whole).toMatchObject({ names: ['fine'], dust: [1], discs: 0 });
+  for (const shown of [0, .3, .8]) {
+    const now = given(shown);
+    expect(now).toMatchObject({ names: ['fine', 'coarse'], discs: 0 });
+    expect(now.light / whole.light).toBeCloseTo(1, 12);
+    expect(now.dust.reduce((sum, x) => sum + x, 0)).toBeCloseTo(1, 12);
+  }
+  expect(given(.3, 130)).toEqual(whole);
+});

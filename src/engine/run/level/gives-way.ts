@@ -1,4 +1,5 @@
-import type { UnitInterval } from '../../../core/units';
+import type { Seconds, UnitInterval } from '../../../core/units';
+import { arrivalStep } from './passing';
 
 export type Side = 'near' | 'far';
 export interface Taker { readonly kind: string; readonly layers?: readonly number[] }
@@ -7,6 +8,18 @@ export const SIDES = ['near', 'far'] as const satisfies readonly Side[];
 
 // source: OURS, distance says who is wanted and readiness says who may go: what stands for a thing goes only once that thing can be drawn, and as fast as the thing comes
 export const givingWay = (share: UnitInterval, isReady: boolean, step: number): UnitInterval => Math.min(1, Math.max(0, share + (isReady ? step : -step)));
+
+// source: OURS, what can be drawn when it is first asked for stands at once; what comes later passes in
+export class Arrival {
+  private atS?: Seconds;
+  constructor(private share?: UnitInterval) {}
+  get shown(): UnitInterval { return this.share ?? 1; }
+  step(isReady: boolean, nowS: Seconds | undefined): UnitInterval {
+    this.share = this.share === undefined ? Number(isReady) : givingWay(this.share, isReady, arrivalStep(nowS, this.atS ?? nowS));
+    this.atS = nowS;
+    return this.share;
+  }
+}
 
 interface Known { near: UnitInterval; far: UnitInterval }
 export class GivingWay {

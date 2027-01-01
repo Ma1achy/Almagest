@@ -31,7 +31,7 @@ fn galaxySpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f3
   let stop = min(hit.y, opaqueM / unitM);
   if (!(stop > hit.x)) { return vec2f(1.0, 0.0); }
   galOpen(slot, blocks.x, blocks.y, blocks.z, eyeF, frameRay, hit.x, stop, pic_ray_px / compose_cfg.focalPx, seed);
-  gal_rays[slot].dark = prim_data[primOff + 2u].w;
+  gal_rays[slot].dark = max(prim_data[primOff + 2u].w, 0.0);
   gal_rays[slot].nebulae = select(0u, blocks.w + DARK_CLOUDS_ROWS, blocks.w > 0u);
   gal_rays[slot].darkClouds = blocks.w;
   gal_rays[slot].near = bitcast<u32>(prim_data[primOff + 4u].w);
@@ -46,5 +46,7 @@ fn galaxyGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let escape = volume_store[bitcast<vec4u>(prim_data[primOff + 3u]).y + GALAXY_COLOUR_ESCAPE].xyz;
   part.light = part.light * max(vec3f(0.0), whole / escape - resolved) + gal_rays[slot].own;
   gal_rays[slot].own = vec3f(0.0);
+  // source: OURS, a galaxy that passes in is the mean of the picture with it and the one without
+  part.transmission = mix(vec3f(1.0), part.transmission, clamp(1.0 + prim_data[primOff + 2u].w, 0.0, 1.0));
   return part;
 }
