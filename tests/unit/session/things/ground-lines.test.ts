@@ -17,7 +17,7 @@ import { FlatGround } from '../../../../src/session/things/ground';
 
 // source: OURS, a step between two pages that is no wider than this on the picture shows no seam
 const MOST_PX = .25;
-const galaxy = { level: 10, cell: [273, 448, 247] as Vec3, path: [0] };
+const sky = new FieldSource(1), galaxy = { level: 10, cell: [273, 448, 247] as Vec3, path: [0] };
 // source: session/flight/shots.json, the table of generated bodies, and the recorded places of each kind of made ground
 const BODIES = Object.entries(shots).filter(([id]) => id.startsWith('body-') && id.endsWith('-globe')).map(([id, { address }]) => [id.slice(5, -6), address!] as const);
 const PLACES = ['moon-globe', 'mars-ground', 'ice-ground', 'lava-ground', 'young', 'orbit-rime', 'kind-w-europa-ridges', 'kind-w-mars-chaos'].map(id => [id, id] as const);
@@ -26,7 +26,7 @@ const STEPS_AT = [.003, .11, .25, .37, .5, .63, .81, .997];
 function surfaceOf(address: string) {
   const [, star, body] = address.split('>');
   if (!star) { const design = designNamed(address)!, { land, radiusM } = design.scene.spheres.find(({ id }) => id === design.body)!; return { land: land!, radiusM }; }
-  const host = new FieldSource(1).host({ galaxy, star: star.split('/').map(Number) as never, body: body!, ticks: '25994' });
+  const host = sky.host({ galaxy, star: star.split('/').map(Number) as never, body: body!, ticks: '25994' });
   return { land: host.land()!, radiusM: host.body()!.radius };
 }
 function landOf(address: string) {
@@ -119,11 +119,11 @@ it.each([...BODIES, ...PLACES])('joins the ground that the chip draws on %s with
   expect(parts).toBe(0);
   expect(looked).toBeGreaterThan(2000);
   for (const [key, { px, at }] of worst) expect(px, `${key}: ${at}`).toBeLessThan(MOST_PX);
-}, 900_000);
+}, 240_000);
 
 it('finds the step where a finer page does not ask the wider one beside it', () => {
   const alone = vi.spyOn(AgreedGround.prototype as unknown as { over: () => undefined }, 'over').mockReturnValue(undefined);
   const { worst } = goOver(shots['body-plates-globe'].address!, 40);
   alone.mockRestore();
   expect(Math.max(...[...worst.values()].map(({ px }) => px))).toBeGreaterThan(MOST_PX);
-}, 900_000);
+}, 240_000);

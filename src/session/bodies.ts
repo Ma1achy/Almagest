@@ -27,7 +27,7 @@ import type { Jobs, Reason } from '../engine/run/jobs/queue';
 import { WORLD_GLOBE_START_PX } from '../engine/run/level/field-levels';
 import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
-import { FlatGround, pagesIn, rowsIn, restingRowsIn, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
+import { FlatGround, pagesIn, rowsIn, RESTING_ROWS, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
 interface PatchCell extends Cell { patch: GroundPatch; readonly tile: GroundPatch['name']; readonly radiusM: number; frame: Frame; ground: FlatGround; view: GroundView }
 
@@ -212,7 +212,7 @@ export class FlatBodies {
   shownOf(address: string): UnitInterval { return this.comes.get(address)?.arrival.shown ?? 1; }
 
   begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], nowS?: number, frameMs?: number, bufferBytes?: number, rows?: FreePlaces<Float32Array>) {
-    if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = restingRowsIn(bufferBytes); this.room.lies = relief => rows.has(relief); }
+    if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = RESTING_ROWS; }
     this.mostPages = pagesIn(bufferBytes);
     this.drawnS = nowS;
     this.nowS = nowS ?? 0;

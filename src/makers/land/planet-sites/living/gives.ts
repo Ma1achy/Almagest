@@ -18,8 +18,15 @@ export interface WorldLand {
   readonly past?: SurfacePast;
   readonly meanRadiusM: number;
 }
+// source: OURS, what a whole world sends back and where its surface lies, from the shares its own ground holds
+export interface GroundMean {
+  readonly heightM: number;
+  readonly seaShare: number;
+  // of the land alone, one in all
+  readonly substances: readonly { readonly id: string; readonly share: number }[];
+}
 export interface Crust { readonly surface?: SurfaceRecipe; readonly grid?: CrustGrid; at(spot: Spot): Answer<CrustPlace> }
 
 declare module '../../../../universe/address/faces' {
-  interface Faces { readonly crust: Face<Crust>; readonly 'world-land': Face<WorldLand> }
+  interface Faces { readonly crust: Face<Crust>; readonly 'world-land': Face<WorldLand>; readonly 'ground-mean': Face<GroundMean> }
 }

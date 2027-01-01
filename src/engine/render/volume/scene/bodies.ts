@@ -1,3 +1,4 @@
+import { each } from '../../../../core/math/geometry/components';
 import { len, scale, sub, unit } from '../../../../core/math/vec';
 import { convert, PC_PER_KM, type Vec3 } from '../../../../core/physics/frames/coordinates';
 import { litBall, type LitBall } from '../../../../core/physics/light/lambert-ball';
@@ -22,7 +23,7 @@ export function attachBodyLight<T extends Cell, P extends Cell>(level: WorldLeve
   return level;
 }
 
-interface Emitter { galaxyAddress: string; address: string; positionM: Vec3; radiusM: number; watts: Vec3; readonly light?: LitBall; readonly ground?: UnitInterval }
+interface Emitter { galaxyAddress: string; address: string; positionM: Vec3; radiusM: number; watts: Vec3; readonly light?: LitBall; readonly bareShare?: Vec3; readonly ground?: UnitInterval }
 export interface BodySpace extends FlatSpace { emitters?: Emitter[] }
 // source: ESTIMATE, a flare or the beat of a star takes a minute or more
 const STAR_LIGHT_LASTS = 10n * SECOND;
@@ -60,8 +61,10 @@ export class BodyLight {
         return false;
       }
       const space: BodySpace = out.spaces[out.space(body.system)]!;
+      const bare = answer.ok && answer.value.givesUnderClouds, alone: Vec3 = [0, 0, 0];
+      if (bare) { const told = powerW({ gives: bare }, channels, alone); if (!told.ok) tell(told.error); }
       const { position, radiusM } = body.sphere;
-      (space.emitters ??= []).push({ galaxyAddress: body.place.galaxy, address, positionM: position, radiusM, ...lightOf(body, power.value, reflected, eye) });
+      (space.emitters ??= []).push({ galaxyAddress: body.place.galaxy, address, positionM: position, radiusM: radiusM + (answer.ok && answer.value.surfaceM || 0), ...lightOf(body, power.value, reflected, eye), ...bare && { bareShare: each(c => reflected[c]! > 0 ? alone[c]! / reflected[c]! : 1) } });
       return true;
     };
   }

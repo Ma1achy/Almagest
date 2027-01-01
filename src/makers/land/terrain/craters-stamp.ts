@@ -18,6 +18,8 @@ export interface CraterGround {
   cover: number[];
 }
 
+const RIM_DETAIL_TO = 2.4;
+
 export function stampDetailed(
   k: Crater,
   d: number,
@@ -33,19 +35,21 @@ export function stampDetailed(
   for (let i = 0; i < g.cover.length && w > 0; i += 2) if (g.cover[i + 1]! < k.n1) w *= 1 - g.cover[i]!;
   if (w <= 0) return;
   const f = k.left, D = k.depth, H = k.rim, cx = k.complex, I = k.id | 0;
-  const a = craterAngle(k, along, radiusOf), ca = cos(a), sa = sin(a);
   const det = shown(k.R * 0.12, texel) * (1 - k.fill), r0 = r;
   const big = smooth(130, 230, k.size), basin = smooth(300, 500, k.size);
-  const bend = 0.03 * noise(ca * 1.1, sa * 1.1, k.ph, I)
-    + 0.02 * noise(ca * 2.6, sa * 2.6, k.ph, I + 1)
-    + cx * det * (1 - 0.75 * big)
-      * (0.05 * bite(noise(ca * 5, sa * 5, k.ph, I + 2)) + 0.022 * bite(noise(ca * 12, sa * 12, k.ph, I + 3)));
-  r /= 1 + bend * (1 - smooth(1.15, 1.7, r)) * smooth(0.25, 0.7, r);
+  const told = r < RIM_DETAIL_TO || g.rubble !== undefined || k.sheets || basin > 0 || k.fill > 0 || k.fresh > 0.02;
+  const a = told ? craterAngle(k, along, radiusOf) : 0, ca = told ? cos(a) : 1, sa = told ? sin(a) : 0;
+  const bends = (1 - smooth(1.15, 1.7, r)) * smooth(0.25, 0.7, r), bitten = cx * det * (1 - 0.75 * big);
+  if (bends > 0) {
+    let bend = 0.03 * noise(ca * 1.1, sa * 1.1, k.ph, I) + 0.02 * noise(ca * 2.6, sa * 2.6, k.ph, I + 1);
+    if (bitten > 0) bend += bitten * (0.05 * bite(noise(ca * 5, sa * 5, k.ph, I + 2)) + 0.022 * bite(noise(ca * 12, sa * 12, k.ph, I + 3)));
+    r /= 1 + bend * bends;
+  }
   let z: number;
   if (r < 1) {
     const floor = 0.6 * cx + 0.12 * big, t = r <= floor ? 0 : (r - floor) / (1 - floor);
     let wall = cx > 0 ? mix(t * t, 0.72 * t + 0.28 * t * t * t, cx) : t * t;
-    if (cx > 0.02 && t > 0) {
+    if (cx > 0.02 && t > 0 && det > 0) {
       const u = t + 0.1 * noise(ca * 3.2, sa * 3.2, t * 1.6 + k.ph, I + 5)
         + 0.045 * noise(ca * 9, sa * 9, t * 3 + k.ph, I + 6);
       const n = 4, v = Math.max(u, 0) * n, i = Math.floor(v), frac = v - i;
@@ -85,9 +89,9 @@ export function stampDetailed(
     }
   } else {
     z = H * (1 / (r * r * r) - REACH_INV3) / (1 - REACH_INV3);
-    if (det > 0 && r < 2.4) {
+    if (det > 0 && r < RIM_DETAIL_TO) {
       const l = log2(r);
-      z += H * det * (1 - smooth(1.6, 2.4, r)) * smooth(1, 1.12, r)
+      z += H * det * (1 - smooth(1.6, RIM_DETAIL_TO, r)) * smooth(1, 1.12, r)
         * (0.12 * noise(ca * 9, sa * 9, l * 5 + k.ph, I + 15) + 0.08 * noise(ca * 21, sa * 21, l * 7, I + 16)) / r;
     }
     if (k.sheets && det > 0) {

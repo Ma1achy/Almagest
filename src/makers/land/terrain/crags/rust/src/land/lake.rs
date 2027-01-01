@@ -25,7 +25,6 @@ pub fn conifer_at(seed: u32, full: f32, share: f32) -> Raw { let mut r = Raw { p
 pub fn kinds() -> Kinds { Kinds { round: 0.62, tone: vec![(0.42, V(0.24, 0.225, 0.195)), (0.22, V(0.15, 0.145, 0.13)), (0.13, V(0.30, 0.275, 0.225)), (0.10, V(0.20, 0.135, 0.10)), (0.08, V(0.155, 0.17, 0.135)), (0.05, V(0.44, 0.42, 0.37))], far: 120.0, ochre: 0.12, seed: 77 } }
 const CONIFERS: u32 = STONES; const ROCKS: u32 = CONIFERS + 14; const DRIFT: u32 = ROCKS + 10; const LOGS: u32 = 170; const BUSHES: u32 = DRIFT + LOGS;
 fn driftwood(v: &Lake, i: i32) -> Raw { let h = hash(i, 3, 7, S + 82); let x = (bit(h, 1) - 0.5) * 1900.0; let y = Lake::far(x) + 3.0 * bit(h, 2); let a = 0.5 * bell(h, 3); let l = 5.0 + 11.0 * bit(h, 4); let p = V(x, y, v.at(x, y, 0.4).z + 0.35); let d = V(a.cos(), a.sin(), 0.10 * bell(h, 5)); crate::plant::log(&[(p, 0.24), (p + d * (l * 0.5), 0.18), (p + d * l, 0.07)], 6, V(0.27, 0.25, 0.215)) }
-/// A tree or a bush of the shore with this share of its needles, by the number of its shape.
 pub fn thinner(k: u32, share: f32) -> Option<Raw> { match k { CONIFERS..ROCKS => Some(conifer_at(k - CONIFERS, if k - CONIFERS < 9 { 0.3 } else { 1.0 }, share)), _ if k >= BUSHES => Some(conifer_at(40 + k - BUSHES, 1.0, share)), _ => None } }
 pub fn shapes() -> Vec<Shape> {
     let v = Rc::new(Lake::new()); let mut s = stone_shapes(&kinds());

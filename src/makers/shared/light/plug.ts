@@ -3,10 +3,10 @@ import type { ToolPlug as Plug } from '../../../session/plug/cards';
 
 export default {
   id: 'light', name: 'Light', ticket: '74',
-  reads: ['ages', 'holes', 'ground', 'crust', 'waters', 'weather', 'climate', 'life', 'magnetism', 'stars', 'star-life', 'peoples', 'networks', 'works', 'nebulae', 'light'],
+  reads: ['ages', 'holes', 'ground', 'ground-mean', 'crust', 'waters', 'weather', 'climate', 'life', 'magnetism', 'stars', 'star-life', 'peoples', 'networks', 'works', 'nebulae', 'light'],
   gives: {
     light: {
-      from: ['ages', 'holes', 'ground', 'crust', 'waters', 'weather', 'climate', 'life', 'magnetism', 'stars', 'star-life', 'peoples', 'networks', 'works', 'nebulae'],
+      from: ['ages', 'holes', 'ground', 'ground-mean', 'crust', 'waters', 'weather', 'climate', 'life', 'magnetism', 'stars', 'star-life', 'peoples', 'networks', 'works', 'nebulae'],
       open: async (take, universe) => (await import('../../../engine/simulate/light/face')).datedLight(take, universe),
     },
   },

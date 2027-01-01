@@ -44,7 +44,7 @@ export function channelsOf(bands: Bands): Answer<Channels> {
 
 export const inWatts = (channels: Channels, nmgy: ArrayLike<number>) => each(c => nmgy[c]! * channels.wm2PerNmgy[c]!);
 
-export function powerW(light: LightOf, channels: Channels, reflected?: Vec3): Answer<Vec3> {
+export function powerW(light: Pick<LightOf, 'gives'>, channels: Channels, reflected?: Vec3): Answer<Vec3> {
   const watts: Vec3 = [0, 0, 0];
   for (const { channel, band, weight } of channels.windows) {
     const read = light.gives(band);

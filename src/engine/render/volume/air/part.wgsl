@@ -110,12 +110,14 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
 fn airCameraBands(first: u32, part: AirRayResult) -> VolumePart {
   var light = vec3f(0.0);
   var through = vec3f(1.0);
+  // source: OURS, an air that comes after its world was seen passes in over it
+  let shown = volume_store[first + 3u].x;
   for (var c = 0u; c < 3u; c++) {
     let weightsUm = volume_store[first + c];
     let widthUm = dot(weightsUm, vec4f(1.0));
     if (widthUm > 0.0) {
-      light[c] = dot(weightsUm, part.radiance);
-      through[c] = dot(weightsUm, part.transmission) / widthUm;
+      light[c] = shown * dot(weightsUm, part.radiance);
+      through[c] = mix(1.0, dot(weightsUm, part.transmission) / widthUm, shown);
     }
   }
   return VolumePart(light, through, part.steps);

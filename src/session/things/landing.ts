@@ -42,7 +42,6 @@ export class Landing {
   private settled?: { frame: number; ms: number };
   readyOnArrival?: number;
   needed = 0;
-  /** Pages under the eye that are still to come. */
   lacking = 0;
 
   restart() { this.near = false; }

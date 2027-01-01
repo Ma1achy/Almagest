@@ -11,7 +11,6 @@ export interface GroundSeen { readonly identity: GPUTextureView; readonly sky: G
 export interface KindsSeen { readonly widthPx: number; readonly heightPx: number; readonly kinds: Uint32Array }
 const trouble = (cause: unknown): Result<never, AnswerFault> => failed({ kind: 'outside-law', law: 'kinds of the picture', says: 'The chip did not say what each pixel shows. ' + String(cause) } as const);
 
-/** Reads once, from the hits that the next frame is made of, what each pixel shows. */
 export class KindsReader implements LightWatch {
   private sent?: { readonly made: GPUBuffer; readonly size: GPUBuffer; readonly widthPx: number; readonly heightPx: number };
   private readonly empty: GPUTexture;

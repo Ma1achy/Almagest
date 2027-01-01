@@ -68,7 +68,7 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
     const unitM = unitPc * parsecM;
     const shores = volumes.get(shoresKey(frame)), solved = Array.from({ length: SHORES }, (_, i) => shores && volumes.get(shoreKey(frame, i))).filter(block => block !== undefined);
     const radius = radiusM / unitM, tiles = volumes.get(wavesKey(frame));
-    if (!tiles) return failed({ kind: 'part-not-in-yet', what: 'Waves' });
+    if (!tiles) { picture.comesLate(waterPart.hookId, { address: id + '>water', what: 'waves', waitsFor: [wavesKey(frame)] }); continue; }
     picture.add({
       kind: 'custom-volume', address: id + '>water', frame, hookId: waterPart.hookId, unitM,
       bySurface: true,

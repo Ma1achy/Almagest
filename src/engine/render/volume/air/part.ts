@@ -2,7 +2,8 @@ import { parsecM } from '../../../../core/physics/constants';
 import { interpolateAt } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/math/vec';
 import { rest } from '../../../../core/memory/rested';
-import { failed, succeeded } from '../../../../core/result';
+import { succeeded } from '../../../../core/result';
+import type { UnitInterval } from '../../../../core/units';
 import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatFrame, Host } from '../../frame/hosts';
@@ -22,6 +23,7 @@ export interface AirColumnBlock {
   readonly up: Vector3;
   readonly radiusM: number;
   readonly outerKm: number;
+  readonly shown?: UnitInterval;
 }
 
 export interface AirSpace extends FlatSpace {
@@ -33,8 +35,9 @@ export const airPart = { ...air, id: 'air', modules: [...airLaws, ...cloudModule
   steamy: { ...air, id: 'air with steam', modules: [...airLaws, ...steamModules, part] },
   cloudless: { ...air, id: 'air without clouds', modules: [...airModules, part] } } satisfies BodyShaderPart;
 
-function cameraBands({ windows }: Channels): VolumeBlock {
-  const data = new Float32Array(3 * skyBandsUm.length);
+function cameraBands({ windows }: Channels, shown: UnitInterval): VolumeBlock {
+  const data = new Float32Array(4 * skyBandsUm.length);
+  data[3 * skyBandsUm.length] = shown;
   for (const { channel, band, weight } of windows) {
     const um = Math.sqrt(band.umLo * band.umHi);
     const widthUm = weight * (band.umHi - band.umLo);
@@ -73,16 +76,15 @@ export function keptClouds() {
 }
 
 function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, picture: LightScene, channels: Channels, seen: (steam: boolean) => void): Answer<void> {
-  let bands: VolumeBlock | undefined;
   for (const [frame, space] of scene.spaces.entries()) {
     const columns = (space as Partial<AirSpace>).airColumns;
     if (!columns) continue;
     const unitM = space.frame.unitPc * parsecM;
-    for (const { address, key, east, up, radiusM, outerKm } of columns) {
+    for (const { address, key, east, up, radiusM, outerKm, shown = 1 } of columns) {
       const block = scene.volumes.get(key);
-      if (!block) return failed({ kind: 'part-not-in-yet', what: 'Solved air at ' + address });
+      if (!block) { picture.comesLate(airPart.hookId, { address, what: 'solved air', waitsFor: [key] }); continue; }
       const radius = (radiusM + outerKm * 1e3) / unitM;
-      bands ??= cameraBands(channels);
+      const bands = cameraBands(channels, shown);
       const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;

@@ -8,6 +8,7 @@ import { spectrumView } from '../../../../../engine/render/light/sky/spectrum';
 import type { AirColumnBlock, AirSpace } from '../../../../../engine/render/volume/air/part';
 import type { VolumeBlock } from '../../../../../engine/render/picture/volume-store';
 import { localEastNorth } from '../../../../../makers/land/weather/math';
+import { Arrival } from '../../../../../engine/run/level/gives-way';
 import { rest } from '../../../../../core/memory/rested';
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
 import { SECOND, written } from '../../../../../universe/time/clock';
@@ -29,6 +30,7 @@ interface PendingAir {
   used: boolean;
   readonly abort: AbortController;
   readonly reading: DatedReading<AirOverSpot>;
+  readonly arrival: Arrival;
   spotKey?: string;
   column?: AirColumnBlock;
   block?: VolumeBlock;
@@ -130,7 +132,7 @@ export function airWorld(host: WorldHost): OpenWorld {
           if (body.sphere.planet?.giant && !cloudsOfGiantShow(radiusM, distanceM, eye.focalPx)) return;
           const spot = airSpot(eyeM, radiusM, eye.focalPx);
           let entry = pending.get(address);
-          if (!entry) pending.set(address, entry = { address, used: true, abort: new AbortController(), reading: new DatedReading(AIR_LASTS) });
+          if (!entry) pending.set(address, entry = { address, used: true, abort: new AbortController(), reading: new DatedReading(AIR_LASTS), arrival: new Arrival() });
           const spotKey = JSON.stringify(spot), one = entry;
           if (entry.spotKey !== undefined && entry.spotKey !== spotKey) entry.reading.renew();
           entry.spotKey = spotKey;
@@ -143,7 +145,7 @@ export function airWorld(host: WorldHost): OpenWorld {
         children: () => [],
         flat({ body, entry }, _eye, out) {
           const { own } = body;
-          const { answer, fault: lost } = entry.reading;
+          const { answer, fault: lost } = entry.reading, shown = entry.arrival.step(!!entry.column, context.request.nowS);
           if (!own || !answer) return;
           if (!answer.ok) {
             const fault = answer.error;
@@ -152,12 +154,14 @@ export function airWorld(host: WorldHost): OpenWorld {
           }
           if (lost) tell(sayFault(lost));
           if (!entry.column || !entry.block) return;
+          if (shown < 1) { changed = true; host.wake(); }
+          const column = { ...entry.column, shown };
           out.volumes.hold(entry.block);
           const index = out.space(own);
           const space: Partial<AirSpace> = out.spaces[index]!;
-          if (space.airColumns) space.airColumns.push(entry.column);
+          if (space.airColumns) space.airColumns.push(column);
           else {
-            const first: AirSpace = { ...out.spaces[index]!, airColumns: [entry.column] };
+            const first: AirSpace = { ...out.spaces[index]!, airColumns: [column] };
             out.spaces[index] = first;
           }
         },

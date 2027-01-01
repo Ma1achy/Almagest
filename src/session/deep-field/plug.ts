@@ -11,6 +11,7 @@ export default {
     magnetism: { from: ['births'], open: async take => (await import('./faces')).magnetismFrom(take) },
     planet: { from: ['births'], open: async take => (await import('./faces')).planetsFrom(take) },
     'world-land': { from: ['births'], open: async (take, universe) => (await import('./land-jobs')).landFrom(take, universe) },
+    'ground-mean': { from: ['births'], open: async (_, universe) => (await import('./land-jobs')).meanFrom(universe) },
     crust: { from: ['births', 'interior', 'world-land'], open: async take => (await import('./crust')).crustFrom(take) },
   },
   fields: { open: async () => (await import('../../search/field/world/inside')).insideFields },

@@ -47,12 +47,16 @@ export interface PatternHeatRecipe {
 }
 
 export interface LightOf {
+  // the height of what sends the light over the radius of the body, where its ground is known
+  readonly surfaceM?: number;
   readonly lamps?: LocalLamps;
   gather?(feeds: readonly LampFeed[], patches?: readonly PlaceKey[], spot?: Spot): Promise<Answer<LocalLamps>>;
   glowAt?(spot: Spot, options?: GlowAskOptions): Promise<Answer<GatheredWorldGlow>>;
   matterEmission?(spot: Spot, recipe?: PatternHeatRecipe): Promise<Answer<readonly MatterEmission[]>>;
   incident(spot: Spot & { eyeM?: Vec3; horizonSine?(sun: Vec3): number }, bands: Bands): Answer<Incident>;
   gives(band: SpectralBand): Answer<GivesReading>;
+  // what it gives where its clouds are drawn by themselves
+  givesUnderClouds?(band: SpectralBand): Answer<GivesReading>;
   takes(band: SpectralBand): Answer<TakesReading>;
   sources(band: SpectralBand, spot?: Spot, lamps?: LocalLamps): Answer<PlaceSourcesReading>;
   at(spot: Spot): Answer<LightOf>;

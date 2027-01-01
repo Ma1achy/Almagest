@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { PC_PER_KM } from '../../../../../src/core/physics/frames/coordinates';
 import { litBall, phaseShare } from '../../../../../src/core/physics/light/lambert-ball';
 import { unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { ballsCode } from '../../../../../src/engine/render/balls/host.gpu';
-import { ballWords } from '../../../../../src/engine/render/balls/rows';
+import { ballsIn, ballWords } from '../../../../../src/engine/render/balls/rows';
 import { rayStartWords } from '../../../../../src/engine/render/picture/grain/ray-start';
 
 const SIDE = 64, FOCAL_PX = 20_000, WORDS = 20, R = 6e6, AWAY = 5e9, BODY = 77;
@@ -57,4 +58,12 @@ it('leaves alone what stands before a ball, and ground that came with its body',
     expect(ship.hits[WORDS * i]).toBe(Math.fround(AWAY - 3 * R));
     if (meets(R, i) > 0) expect(lying.hits[WORDS * i]).toBe(Math.fround(meets(1.01 * R, i)));
   }
+});
+
+it('gives its clouds up to the air that draws them, as far as that air has come', () => {
+  const frame = { unitPc: 1 }, floats = Object.assign(new Float32Array(20), { 8: 1, 13: 1, 18: -1 }), view = { rows: { stride: 20, floats }, eye: () => [0, 0, -AWAY * PC_PER_KM / 1000] } as never, light = litBall([0, 0, 0], [3e16, 2e16, 1e16], R, [{ toward: [0, 0, 1], share: 1 }], towardEye);
+  const sent = (shown?: number) => ballsIn({ scene: { spaces: [{ frame, emitters: [{ address: 'a', positionM: [0, 0, 0], radiusM: R, light, bareShare: [.5, .4, .2] }] }, { frame, airColumns: shown === undefined ? [] : [{ address: 'a', shown }] }] }, camera: { mode: 'fly', height: SIDE, fovYDeg: .2 } } as never, view)[0]!.light.suns[0]!.sentWm2Sr;
+  const whole = light.suns[0]!.sentWm2Sr;
+  expect(sent()).toEqual(whole);
+  for (const shown of [0, .5, 1]) sent(shown).forEach((x, c) => { expect(x / whole[c]!).toBeCloseTo(1 + shown * ([.5, .4, .2][c]! - 1), 12); });
 });

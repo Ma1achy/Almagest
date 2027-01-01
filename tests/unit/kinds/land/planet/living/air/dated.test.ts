@@ -43,3 +43,25 @@ it('shows the air it has while the air of a new date or of another spot is under
   expect(draw(3601, 3e6), 'two frames away and back').toHaveLength(1);
   expect(asked).toHaveLength(3);
 });
+
+it('passes in an air that comes after its world was seen, and asks for pictures until it is whole', async () => {
+  const own = childFrame(universeFrame(), { id: 'a world', kind: 'body', unitPc: 1 / 3.0856775814913673e16 });
+  let answer = () => {};
+  const air = { of: () => new Promise(done => { answer = () => { done(succeeded({ at: () => succeeded({ topM: 1e5, radiusM: 6e6, *opening() { return succeeded({ pack: () => succeeded(new Float32Array(4 * airHead.rows + 64)) }); } }) })); }; }) };
+  const world = airWorld({ take: async () => succeeded(air), wake: () => {}, seed: 1, how: undefined } as unknown as WorldHost), time = steps(0);
+  const body = { own, place: { galaxy: 'g', star: [0, 0, 0, 0, 0], body: 'b' }, distanceM: 7e6, sphere: { radiusM: 6e6, albedo: 0.3 } };
+  const shownAt = (nowS: number) => {
+    const request = { pictureBands: {}, debug: {}, time, nowS } as never, out = new FlatScene();
+    world.begin!(request);
+    const level = world.levels({ request } as never)['planet-air/volume']!;
+    for (const item of level.here(body as never, { at: { frame: own, offset: [7e6, 0, 0] }, time, focalPx: 800 } as never) ?? []) level.flat(item, {} as never, out, 1, 1);
+    return [(out.spaces as Partial<AirSpace>[]).flatMap(space => space.airColumns ?? [])[0]?.shown, world.news!(request)];
+  };
+  expect(shownAt(0)[0]).toBeUndefined();
+  await new Promise(done => { setTimeout(done, 5); });
+  answer();
+  await new Promise(done => { setTimeout(done, 20); });
+  const shown = [1, 2, 3, 4, 5].map(k => shownAt(k / 10));
+  expect(shown.map(([share]) => Number(share).toFixed(2))).toEqual(['0.25', '0.50', '0.75', '1.00', '1.00']);
+  expect(shown.map(([, news]) => news)).toEqual([true, true, true, false, false]);
+});

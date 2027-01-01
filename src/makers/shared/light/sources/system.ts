@@ -9,7 +9,8 @@ import { places, turnOf } from '../../../../universe/systems/orbits/orbit';
 import { stars, type Body } from '../../../../universe/systems/record';
 import { orbitSources } from './orbits';
 import { airColumn, bodyLight, isHole } from '../adapters/system';
-import { isEmitterRecord } from '../adapters/emit';
+import type { GroundMean } from '../../../land/planet-sites/living/gives';
+import { isEmitterRecord, underItsClouds } from '../adapters/emit';
 import type { FamilyId } from '../faults';
 import type { LightOf } from '../gives';
 import { aggregateChildrenGives } from '../levels';
@@ -48,12 +49,21 @@ function systemPartition(address: string, members: Member[], family: FamilyId): 
   };
 }
 
+// source: OURS, only the world that is asked for has its ground read, for the others would each open their land to light the sky of this one
+async function groundOf(take: Take, body: Body | undefined, asked: PlaceAsked): Promise<GroundMean | undefined> {
+  if (!body || body.kind === 'star' || !(['rock', 'soot', 'ice', 'sea'] satisfies Body['make'][] as readonly string[]).includes(body.make)) return;
+  const face = await take('ground-mean');
+  if (!face.ok) return;
+  const mean = await face.value.of(asked);
+  return mean.ok ? mean.value : undefined;
+}
+
 export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: SystemAgeState, take: Take, built?: BuiltLight): Promise<Result<LightOf, AnswerFault>> {
   const { system, ageGyr } = age;
   const { address, moment } = asked;
   const positions = places(system, moment);
   const primary = stars(system)[0];
-  const members: Member[] = [];
+  const members: Member[] = [], ground = await groundOf(take, system.bodies.find(body => body.id === parts.body), asked);
   for (const body of system.bodies) {
     const key = placeKey({ galaxy: parts.galaxy, star: parts.star, body: body.id });
     let hole;
@@ -64,7 +74,7 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
       if (!answer.ok) return answer;
       hole = answer.value;
     }
-    const made = bodyLight(key, body, system, ageGyr, positions, hole);
+    const made = bodyLight(key, body, system, ageGyr, positions, hole, body.id === parts.body ? ground : undefined);
     if (!made.ok) return made;
     const record = lightedWorld(made.value, body.id, built), light = recordLight(record, { address: key, moment });
     const emission = workedEmission(record, body.id, built);
@@ -106,7 +116,8 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
     if (!air) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
     return succeeded({ ...recordLight(air, asked), sources: (band, atSpot, lamps) => sources(band, atSpot ?? spot, lamps), at, ...illumination });
   };
-  if (parts.body) return succeeded({ ...light, at, sources, ...illumination });
+  const bare = isEmitterRecord(record) && underItsClouds(record), givesUnderClouds = bare ? recordLight(bare, asked).gives : undefined;
+  if (parts.body) return succeeded({ ...light, at, sources, ...illumination, ...givesUnderClouds && { givesUnderClouds }, ...ground && { surfaceM: ground.heightM } });
   const children = members.map(member => ({ address: member.record }));
   const recordFamily: FamilyId = isEmitterRecord(record) ? record.family : record.kind;
   return succeeded({

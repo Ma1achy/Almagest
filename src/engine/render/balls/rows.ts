@@ -1,4 +1,5 @@
 import type { LitBall } from '../../../core/physics/light/lambert-ball';
+import { each } from '../../../core/math/geometry/components';
 import { len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import type { Metres, UnitInterval } from '../../../core/units';
@@ -6,6 +7,7 @@ import { cameraFocalPx } from '../camera/flight/state';
 import type { FlatView } from '../debug-picture/view';
 import type { FlatFrame } from '../frame/hosts';
 import { sight } from '../picture/projection';
+import type { AirSpace } from '../volume/air/part';
 import type { BodySpace } from '../volume/scene/bodies';
 
 // source: pass.wgsl Ball and Balls
@@ -20,8 +22,11 @@ interface Stood { readonly address: string; readonly at: Vector3; readonly radiu
 
 export function ballsIn({ scene, camera }: Pick<FlatFrame, 'scene' | 'camera'>, view: FlatView): Stood[] {
   const focalPx = cameraFocalPx(camera), found: Stood[] = [];
-  for (const [index, space] of (scene.spaces as readonly BodySpace[]).entries()) for (const { address, positionM, radiusM, light, ground } of space.emitters ?? []) {
-    if (!light) continue;
+  const airs = new Map((scene.spaces as readonly Partial<AirSpace>[]).flatMap(({ airColumns = [] }) => airColumns.map(({ address, shown = 1 }) => [address, shown] as const)));
+  for (const [index, space] of (scene.spaces as readonly BodySpace[]).entries()) for (const { address, positionM, radiusM, light: whole, bareShare, ground } of space.emitters ?? []) {
+    if (!whole) continue;
+    // source: OURS, a ball gives its clouds up to the air that draws them
+    const clear = bareShare && (airs.get(address) ?? 0), light = clear ? { ...whole, suns: whole.suns.map(sun => ({ ...sun, sentWm2Sr: each(c => sun.sentWm2Sr[c]! * (1 + clear * (bareShare[c]! - 1))) })) } : whole;
     const { eye, camera: turned } = sight(view, index), at = turned(sub(positionM, scale(eye, space.frame.unitPc * 1000 / PC_PER_KM))), awayM = len(at), radiusPx = focalPx * radiusM / Math.max(awayM, radiusM);
     if (awayM > radiusM && radiusPx >= LEAST_PX) found.push({ address, at, radiusM, radiusPx, ground, light, toward: light.suns.map(({ toward }) => turned(toward)) });
   }
