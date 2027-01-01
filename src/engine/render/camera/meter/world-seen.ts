@@ -8,7 +8,7 @@ import { bandRedshift } from '../../../../makers/cosmos/galaxy/spectrum/observat
 import { channelBands } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
 import type { BodyScene } from '../../../simulate/worlds/scene';
 import { cameraPlace, type CameraState } from '../flight/state';
-import { filmOf, type Look } from '../graph/looks';
+import { filmOf, type Look } from '../graph/look';
 import { litShare } from './daylight';
 import { besideLook, cardInSun, cardLight, lookIn, shiningLook, thrownLook, worldMeter } from './scene-exposure';
 import { groundShare, worldShare } from './share';
@@ -53,8 +53,8 @@ export function worldAwaited(scene: BodyScene, camera: CameraState, frames: Flig
   return nearest && worldFills(scene, camera, frames) ? { id: nearest, groundCdM2: cardLight(scene) * mean * sunUp } : undefined;
 }
 
-export function worldSeen(scene: BodyScene | null, obs: ObsState, camera: CameraState, frames: FlightFrames): WorldSeen {
-  const bands = { channels: channelBands(obs), z: bandRedshift(obs) }, own = lookIn(scene, obs, bands), { half, high } = viewOf(camera);
+export function worldSeen(scene: BodyScene | null, obs: ObsState, camera: CameraState, frames: FlightFrames, chosen: Look | undefined): WorldSeen {
+  const bands = { channels: channelBands(obs), z: bandRedshift(obs) }, own = lookIn(scene, obs, bands, chosen), { half, high } = viewOf(camera);
   const lit = besideLook(scene, obs, bands), shining = scene ? shiningLook(scene, obs) : undefined, thrown = scene ? thrownLook(scene, obs) : undefined;
   const bodies = scene && (lit ?? shining ?? thrown) ? bodiesFromEye(scene, camera, frames) : [], worlds = lit ? bodies.filter(body => body.lit) : [];
   const ofWorlds = worldShare(worlds, half, high), ofStars = shining ? worldShare(bodies.filter(body => !body.lit && !body.flows), half, high) : 0;

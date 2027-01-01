@@ -51,9 +51,15 @@ import rowsCode from '../../../../src/engine/render/views/rows.wgsl?raw';
 import paintCode from '../../../../src/engine/render/views/paint.wgsl?raw';
 import censusCode from '../../../../src/engine/render/views/census.wgsl?raw';
 import { petrovaShaders } from '../../../../src/engine/render/star-life/shaders';
+import { hitsCode, marchCode } from '../../../../src/kinds/cosmos/black-hole/picture/code';
+import { starComposeCode, starFamilies } from '../../../../src/kinds/cosmos/star/picture/shader-code';
+import { cloudSweepCode, cloudVolumeCode } from '../../../../src/engine/render/volume/clouds/volume';
+import { sheetCode } from '../../../../src/engine/render/ground/sheet-code';
 import latticeWgsl from '../../../../src/core/random/lattice.wgsl?raw';
 import gasMaps from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl?raw';
 import acceptedGasMaps from '../../../../src/makers/cosmos/galaxy/generator/gas/maps.wgsl?raw';
+
+const laws = import.meta.glob<string>('../../../../src/makers/land/terrain/patterns/chip/*.gen.wgsl', { query: '?raw', import: 'default', eager: true });
 
 export const plainMarch = ['prims_begin', 'prim_glow', 'prim_near', 'neb_light'].map(mark => `// #place ${mark}\n\n`).join('');
 export const studies = (): Record<string, string> => ({
@@ -63,6 +69,10 @@ export const studies = (): Record<string, string> => ({
 
 export const shaders = (): Record<string, string> => ({
   ...Object.fromEntries(Object.entries(petrovaShaders()).map(([name, code]) => [`petrova-${name}`, code])),
+  ...Object.fromEntries(Object.entries(laws).map(([path, text]) => [`ground-sheet-${path.slice(path.lastIndexOf('/') + 1, -'.gen.wgsl'.length)}`, sheetCode(text)])),
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, bit) => starFamilies(1 << bit)).filter(families => families.length).map(families => [`star-of-${families.join('-')}`, starComposeCode(families)])),
+  'star-of-none': starComposeCode([]), 'hole-march': marchCode(false), 'hole-march-fed': marchCode(true), 'hole-hits': hitsCode(),
+  'volume-clouds': cloudVolumeCode(), 'volume-clouds-sweep': cloudSweepCode(), 'light-fill-galaxies': galaxyPart.fill!.modules.join('\n'),
   ...Object.fromEntries((['cells', 'marks', 'page'] as const).map(k => [`drawn-${k}`, drawnShader(k)])), 'light-compose': composeCode([]),
   'light-compose-galaxies': composeCode([galaxyPart]), 'look-gather': gatherCode(), 'look-meter': meterCode(), 'look-pyramid': pyramidCode(), 'look-tone': toneCode(), 'light-compose-air': composeCode([airPart], 'body'), 'light-compose-giants': composeCode([giantPart], 'body'), 'light-compose-waters': composeCode([airPart, waterPart], 'body'), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
   'volume-remnant': volumeCode(remnantMedium), 'volume-remnant-sweep': volumeSweepCode(remnantMedium),
@@ -87,3 +97,30 @@ export const shaders = (): Record<string, string> => ({
   warmth: heatCode,
   'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
 });
+
+/** The calls that take their shader from a variable, and the compiled texts that it can hold. */
+export const throughVariables: Readonly<Record<string, readonly string[]>> = {
+  'app/measure/capture/screen-stamp.gpu.ts stampCode(dot)': ['app/measure/capture/screen-stamp.gpu.ts stampCode'],
+  'engine/render/camera/developed/chain.gpu.ts code': ['look-gather', 'look-meter', 'look-pyramid', 'look-tone'],
+  'engine/render/camera/lens/eye/senses.gpu.ts code': ['engine/render/camera/lens/eye/shaders.ts eyeRetinaCode', 'engine/render/camera/lens/eye/shaders.ts eyeResponseCode'],
+  'engine/render/drawn/paint/pipelines.gpu.ts drawnShader(f)': ['drawn-cells', 'drawn-marks', 'drawn-page'],
+  'engine/render/ground/sheet.gpu.ts sheetCode(text.value)': Object.keys(laws).map(path => `ground-sheet-${path.slice(path.lastIndexOf('/') + 1, -'.gen.wgsl'.length)}`),
+  'engine/render/light/lens/view/layer.gpu.ts viewCode(kind, sky)': ['bent-path', 'bent-cluster', 'bent-flight', 'bent-warp', 'bent-fall', 'bent-space'],
+  'engine/render/matter/surface/picture.gpu.ts code(ground)': ['ground-far-soil', 'ground-plain', 'ground-flat', 'ground-flat-soil', 'ground-read-soil', 'ground-sky', 'ground-near-soil-metal'],
+  "engine/render/picture/screen.gpu.ts modules.join('\\n')": ['light-measure-galaxies'],
+  "engine/render/picture/screen.gpu.ts composeCode(parts, 'body')": ['light-compose-air', 'light-compose-giants', 'light-compose-waters'],
+  "engine/render/picture/volume-fills.gpu.ts fill.modules.join('\\n')": ['light-fill-galaxies'],
+  ...Object.fromEntries(Object.keys(petrovaShaders()).filter(name => name !== 'tone').map(name => [`engine/render/star-life/petrova.gpu.ts code.${name}`, [`petrova-${name}`]])),
+  'engine/render/things/hits/pass.gpu.ts code': ['thing-hits', 'thing-looks'],
+  'engine/render/things/mist/pass.gpu.ts code': ['engine/render/things/mist/pass.gpu.ts mistCode', 'mist-look'],
+  'engine/render/things/pipes.gpu.ts code': ['thing-tree', 'thing-herb'],
+  'engine/render/views/ground/readings.gpu.ts code()': ['ground-readings', 'ground-shaded-by'],
+  'engine/render/volume/march/picture.gpu.ts volumeCode(mediumWgsl, skyGiverWgsl)': ['volume-clouds', 'volume-remnant'],
+  'engine/render/volume/march/picture.gpu.ts volumeSweepCode(mediumWgsl, skyGiverWgsl)': ['volume-clouds-sweep', 'volume-remnant-sweep'],
+  'kinds/cosmos/black-hole/picture/host.gpu.ts code': ['hole-march', 'hole-march-fed', 'hole-hits'],
+  'kinds/cosmos/primordial/picture.gpu.ts spec.code()': ['slab', 'foreground', 'youngGalaxy', 'gasClouds', 'develop'].map(name => `kinds/cosmos/primordial/shaders/code.ts ${name}ShaderCode`),
+  'kinds/cosmos/primordial/web/pass.gpu.ts flat ? darkWgsl : stampWgsl': ['early-dark', 'early-stamps'],
+  'kinds/cosmos/star/picture/host.gpu.ts starComposeCode(families)': ['star-of-none', 'star-of-sun'],
+  'kinds/land/weather/columns/maps.gpu.ts code': ['cloud-window', 'cloud-columns', 'cloud-finish', 'cloud-wide'],
+  'kinds/land/weather/march/dome/maker.gpu.ts code': ['cloud-dome', 'cloud-dome-blur'],
+};

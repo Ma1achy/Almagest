@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { airMass } from '../../../../core/physics/light/air-mass';
 import { dot, unit } from '../../../../core/math/vec';
-import { cardHeld } from '../../../../engine/render/camera/meter/scene-exposure';
+import { cardHeld } from '../../../../engine/render/camera/meter/daylight';
 
 type Stops = number;
 export type MeteredAir = 'earth' | 'dusty' | 'none';

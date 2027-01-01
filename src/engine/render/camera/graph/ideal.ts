@@ -3,7 +3,8 @@ import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { hardware } from './hardware';
 import { leadBands } from '../../../../makers/cosmos/galaxy/spectrum/band-colours';
 import { REGISTERED_BANDS } from '../../../../makers/cosmos/galaxy/spectrum/bands.gen';
-import { LOOKS, type Look, type LookId } from './looks';
+import type { Look } from './look';
+import { LOOKS, type LookId } from './looks';
 
 export function installIdeal(o:ObsState) {
   Object.assign(o,{

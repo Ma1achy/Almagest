@@ -31,7 +31,7 @@ import type { Space, VolumeShaderPart } from './contract';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
 import type { Channels } from './bands';
 import { throughCones } from '../../../core/physics/light/filters/cones';
-import { lookMatrix, SUNLIGHT } from '../camera/graph/looks';
+import { lookMatrix, SUNLIGHT } from '../camera/graph/white';
 import { rayReading, type LightMode } from './mode';
 import { MAX_BODY_SPACES, METER_BLOCK_PX } from './work-bounds';
 

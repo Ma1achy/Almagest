@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { lookedAt } from '../../../../../../src/engine/render/camera/developed/numbers';
 import { defaultCamera, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
-import { LOOKS, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
+import { lookFor, LOOKS, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { worldSeen } from '../../../../../../src/engine/render/camera/meter/world-seen';
 import type { BodyScene } from '../../../../../../src/engine/simulate/worlds/scene';
 import { designNamed } from '../../../../../../src/session/worlds/design';
@@ -18,7 +18,8 @@ const { exposed: _held, ...spring } = present(designNamed('kind-spring-air') ?? 
 const from = (scene: BodyScene | null, radii: number, look: LookId = 'signature', chosen = false, behind = false) => {
   const [x, y, z] = world.position, flyQuat: CameraState['flyQuat'] = behind ? [0, 1, 0, 0] : [0, 0, 0, 1];
   const camera: CameraState = { ...defaultCamera(480, 270), mode: 'fly', place: undefined, flyPos: [x, y, z + radii * world.radiusM], flyQuat };
-  return worldSeen(scene, { ...lookedAt(undefined, look).obs, lookChosen: chosen }, camera, { scene: spring.frame, known: [spring.frame] });
+  const obs = { ...lookedAt(undefined, look).obs, lookChosen: chosen };
+  return worldSeen(scene, obs, camera, { scene: spring.frame, known: [spring.frame] }, lookFor(obs));
 };
 
 it('gives the film of the world more of the picture as the world fills the view', () => {

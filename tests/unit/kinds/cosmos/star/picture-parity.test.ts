@@ -26,7 +26,7 @@ import coronaWgsl from '../../../../../src/kinds/cosmos/star/corona/index.wgsl?r
 import { packEuvCoronaRows, packPulsarWebThreadPass } from '../../../../../src/kinds/cosmos/star/picture/corona-pack';
 import { makePulsarWebThreads, WEB_ALONG } from '../../../../../src/kinds/cosmos/star/corona/pulsar-web-threads';
 import { sunNow } from '../../../../../src/kinds/cosmos/star/sun/sunspots';
-import { lookMatrix } from '../../../../../src/engine/render/camera/graph/looks';
+import { lookMatrix } from '../../../../../src/engine/render/camera/graph/white';
 import { bandAmbientStarlight, bandExtinction, hueOf } from '../../../../../src/kinds/cosmos/star/gas/light';
 import { giantRows } from '../../../../../src/kinds/cosmos/star/giant/index';
 import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cache';

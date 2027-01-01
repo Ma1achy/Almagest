@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Bands } from '../../../../src/core/physics/light/emission/bands';
 import { CONE_PARTS, EYE_BANDS, coneSamples } from '../../../../src/core/physics/light/filters/cones';
 import { radiance } from '../../../../src/core/physics/light/planck';
-import { lookMatrix, SUNLIGHT } from '../../../../src/engine/render/camera/graph/looks';
+import { lookMatrix, SUNLIGHT } from '../../../../src/engine/render/camera/graph/white';
 import { crossing } from '../../../../src/kinds/built/ring-world/crossing';
 import { SEEN } from '../../../../src/makers/built/made/bright';
 

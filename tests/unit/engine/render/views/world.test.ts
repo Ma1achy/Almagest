@@ -5,7 +5,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import meter from '../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import { countLevel, countWorld, spread } from '../camera/meter/counted';
-import { DEFAULT_LOOK, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
+import { DEFAULT_LOOK, lookFor, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
 import { OLD_FILMS } from '../../../../../src/engine/run/config/films';
 import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/optics';
@@ -89,22 +89,22 @@ it('leaves a look alone that the visitor has chosen, in every kind of scene', ()
   for (const id of ['mars-globe', 'low-orbit', 'wet-world']) for (const look of Object.keys(LOOKS) as LookId[]) {
     const o = first(), scene = worldOf(id); installLook(o, look); o.lookChosen = true;
     expect(besideLook(scene, o, bandsOf(o))).toBeUndefined();
-    if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o))).toBe(LOOKS[look]);
+    if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o), lookFor(o))).toBe(LOOKS[look]);
   }
   const film = { ...first(), filmDevice: 'portra' as const, lookChosen: true }; expect(besideLook(worldOf('mars-globe'), film, bandsOf(film))).toBeUndefined();
-  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o)), bandsOf(o))).toEqual([16, 1, 1, 10]);
+  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o), lookFor(o)), bandsOf(o))).toEqual([16, 1, 1, 10]);
   expect(besideLook(worldOf('mars-globe'), { ...first(), whiteBalance: 'kelvin', whiteKelvin: 4000 }, bandsOf(first()))!.white).toBe(4000);
 });
 it('leaves galaxies, nebulae and holes as they were, to the bit', () => {
   const o = first(),
     bands = bandsOf(o);
   expect(besideLook(null, o, bands)).toBeUndefined();
-  expect(lookIn(null, o, bands)).toBe(LOOKS.signature);
-  expect(worldMeter(null, lookIn(null, o, bands), bands)).toEqual([0, 0, 0, 0]);
+  expect(lookIn(null, o, bands, lookFor(o))).toBe(LOOKS.signature);
+  expect(worldMeter(null, lookIn(null, o, bands, lookFor(o)), bands)).toEqual([0, 0, 0, 0]);
   const world = worldOf('two-suns'),
     hole: BodyScene = { ...world, spheres: [...world.spheres, { id: 'hole', position: [0, 0, 0], radiusM: 1e4, temperatureK: 0, hole: {} as never }] },
     sun: BodyScene = { ...world, spheres: world.spheres.filter(s => s.albedo === undefined) };
-  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands)).toBe(LOOKS.signature); }
+  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands, lookFor(o))).toBe(LOOKS.signature); }
   // source: gallery rows in b89082df1
   const u = lookUniform(LOOKS.gallery, 500, 1);
   expect([...u.subarray(20)].every(x => x === 0)).toBe(true);
