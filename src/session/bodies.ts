@@ -79,6 +79,7 @@ export class FlatBodies {
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
   get grounds() { return [...this.active].map(key => { const ground = this.ground(key); return { frame: this.keep.get(key)?.id ?? key, planet: ground.land.planet, radiusM: ground.radiusM, eyeOverM: ground.eyeOverM, stages: ground.stages.rows, fields: ground.shownFields }; }); }
+  get raised() { return [...this.active].flatMap(key => { const raised = this.ground(key).raised, frame = this.keep.get(key)?.id; return raised && frame ? [{ frame, ...raised }] : []; }); }
   get retries() { return [...this.setbacks.retries, ...[...this.active].flatMap(key => this.ground(key).retries.map(row => ({ ...row, frame: this.keep.get(key)?.id })))]; }
   get faults() { return [...this.searchFault ? [this.searchFault] : [], ...[...this.active].flatMap(key => this.ground(key).faults), ...this.setbacks.told.map(text => 'world ' + text)]; }
 

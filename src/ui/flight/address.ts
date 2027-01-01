@@ -19,7 +19,7 @@ import { commonIn } from '../../universe/common';
 import { seedOf } from '../../core/random/universe';
 import { settled, turnOf, type Waits } from '../agent/settled';
 import { facing, type Pose } from './travel';
-import { EYES } from './walk';
+import { EYES } from '../../engine/render/camera/flight/over-ground';
 
 const flight: Plug = { id: 'addressed-flight', name: 'Flight by address', ticket: 'flight',
   reads: ['ages', 'ground', 'facts', 'things', 'peoples', 'buildings', 'town-works', 'weather', 'small-bodies', 'hole-records', 'nebulae', 'star-tree'] };

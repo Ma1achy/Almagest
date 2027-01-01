@@ -1,3 +1,4 @@
+import type { Raised } from '../camera/flight/over-ground';
 import type { SoilBatch } from '../frame/soil';
 import type { GroundSamples } from '../matter/gives';
 import type { CameraState } from '../camera/flight/state';
@@ -55,6 +56,7 @@ export interface Choice extends Cell {
 
 export interface FrameReading {
   selectionId?: number;
+  raised?: readonly Raised[];
   eye: Eye;
   asked: number;
   choices: Choice[];

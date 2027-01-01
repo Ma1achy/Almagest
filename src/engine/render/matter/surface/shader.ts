@@ -237,10 +237,6 @@ export function surfaceFarCode(ground: string, target: SurfaceTarget): string {
   return reachableShader([buildSample(undefined, { detail: 'far', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, undefined, true), footprint, exposure, pass].join('\n'));
 }
 
-export function surfaceNearCode(ground: string, only: ReadonlySet<string>, target: SurfaceTarget): string {
-  return withoutUnread(reachableShader([buildSample(only, { detail: 'near', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, only), footprint, exposure, pass].join('\n')));
-}
-
 export function surfaceReadCode(ground: string, only: ReadonlySet<string> | undefined, target: SurfaceTarget): string {
   const options: MatterCodeOptions = only
     ? { detail: 'near', extras: false, mixed: false, read: true }

@@ -99,7 +99,9 @@ export function rockPages(read: NonNullable<PictureOf['rockAt']>, waves: Waves, 
           packed.set(request, shares);
         }
         const { asked, shown, next, share } = request;
-        if (asked || next || shown?.words && share < 1) waiting = true;
+        const moves = !!next || !!shown?.words && share < 1;
+        if (moves) waves.moving = true;
+        if (asked || moves) waiting = true;
         if (shown && !shown.answer.ok) tell(shown.answer.error);
         if (shares !== empty) {
           solids?.set(slot, shown!.stage!);

@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
 import { cross, len, unit } from '../../../../src/core/math/vec';
 import type { Vec3 } from '../../../../src/core/physics/frames/coordinates';
-import { CELLS, STORE, faceOf, texelM } from '../../../../src/core/math/geometry/cube';
+import { CELLS, STORE, faceOf, onFace, texelM } from '../../../../src/core/math/geometry/cube';
 import { RowRoom } from '../../../../src/engine/render/debug-picture/rows/places';
+import { EYES } from '../../../../src/engine/render/camera/flight/over-ground';
+import { ARRIVES_S } from '../../../../src/engine/run/level/passing';
 import { BOUNDS_WORDS, pageRelief } from '../../../../src/engine/render/ground/relief';
 import type { GroundView } from '../../../../src/kinds/land/planet/land/ground/ask';
 import { SIDE } from '../../../../src/kinds/land/planet/land/ground/under';
@@ -31,33 +33,64 @@ function drawnM(ground: FlatGround, patches: ReturnType<FlatGround['select']>, w
   return undefined;
 }
 
-it.each([['after a jump', 0], ['though the wide ground was on the screen a while', 3]])('lets no wide ground stand over the eye once the fine ground under it has come, %s', (_, waitsS) => {
+// source: over-ground.ts, a raised eye stands a person's height over what is drawn, and what it has too much leaves it over the time of one passing
+const LEAST_OVER_M = EYES - .01, MOST_FALL = 1 - Math.exp(-3 / FPS / ARRIVES_S) + .001;
+const eyeM = (ground: FlatGround) => ground.raised?.altitudeM ?? EYE_M;
+
+it.each([['after a jump', 0], ['though the wide ground was on the screen a while', 3]])('stands the eye over wide ground that lies above it, and lets it down with the fine ground that comes, %s', (_, waitsS) => {
   const waiting: { job: PageJob; done: () => void }[] = [];
   const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => { waiting.push({ job, done: () => { done(page(job) as never, 0); } }); } });
-  let nowS = 0, came = -1, soft = 0;
-  const frame = (view: GroundView, most: number) => {
-    const ready = waiting.filter(({ job }) => job.level < most);
+  let nowS = 0, most = 0, last = 0;
+  const first = at([.3, .2, 1]), then = at([-.7, .4, .2]), up = unit(then.eye);
+  const frame = (view: GroundView, upTo: number) => {
+    const ready = waiting.filter(({ job }) => job.level < upTo);
     for (const one of ready) { waiting.splice(waiting.indexOf(one), 1); one.done(); }
     ground.askRoots(1);
     const patches = ground.select(view, false, nowS += 1 / FPS, new RowRoom(24 * 62_656));
     ground.end();
     return patches;
   };
-  const first = at([.3, .2, 1]), then = at([-.7, .4, .2]), up = unit(then.eye);
   for (let n = 0; n < 2 * FPS; n++) frame(first, Infinity);
-  for (let n = 0; n < waitsS * FPS; n++) frame(then, FINE);
-  for (let n = 0; n < 4 * FPS && came < 60; n++) {
-    const patches = frame(then, Infinity), here = drawnM(ground, patches, up);
-    soft += Number(ground.passing);
-    if (!here || here.level < FINE) continue;
-    came++;
-    for (const [x, y] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
-      const near = drawnM(ground, patches, up.map((c, k) => c + (x * then.axes[0][k]! - y * then.axes[2][k]!) / R) as Vec3)!;
-      expect(near.m, `picture ${came}, ${x} m and ${y} m beside the eye, level ${near.level}`).toBeLessThan(EYE_M);
-    }
-    expect(here.m, `picture ${came}, under the eye`).toBeCloseTo(TRUE_M, 1);
+  for (let n = 0; n < (waitsS + 4) * FPS; n++) {
+    const patches = frame(then, n < waitsS * FPS ? FINE : Infinity), here = drawnM(ground, patches, up), nowM = eyeM(ground);
+    if (!here) continue;
+    expect(nowM - here.m, `picture ${n}, over level ${here.level}`).toBeGreaterThan(LEAST_OVER_M);
+    if (last) expect(last - nowM, `picture ${n}, down at once`).toBeLessThan(MOST_FALL * (last - EYE_M) + .01);
+    most = Math.max(most, nowM);
+    last = nowM;
   }
-  expect(came).toBeGreaterThan(10);
+  if (waitsS) expect(most).toBeGreaterThan(WIDE_M);
+  expect(last).toBe(EYE_M);
+  expect(drawnM(ground, frame(then, Infinity), up)!.m).toBeCloseTo(TRUE_M, 1);
+  ground.close();
+});
+
+it('lifts an eye that goes from fine ground into wide ground as the ground rises, and lets it down once fine ground has come there too', () => {
+  const waiting: { job: PageJob; done: () => void }[] = [], { face, u, v } = faceOf(unit([-.7, .4, .2])), wide = 2 ** FINE, from = Math.floor((u + 1) / 2 * wide);
+  const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => { waiting.push({ job, done: () => { done(page(job) as never, 0); } }); } });
+  const known = ({ face: f, level, i }: PageJob) => level < FINE || f === face && i >> level - FINE <= from;
+  let nowS = 0, last = EYE_M, most = 0, groundM = 0;
+  const frame = (pages: number, all: boolean) => {
+    for (const one of waiting.filter(({ job }) => all || known(job))) { waiting.splice(waiting.indexOf(one), 1); one.done(); }
+    ground.askRoots(1);
+    const way = unit(onFace(face, 2 * (from + .5 + pages) / wide - 1, v)), patches = ground.select(at(way), false, nowS += 1 / FPS);
+    ground.end();
+    const here = drawnM(ground, patches, way), nowM = eyeM(ground);
+    if (!here) return;
+    if (!groundM) { groundM = here.m; last = nowM; }
+    expect(nowM - here.m, `${pages} pages on, over level ${here.level}`).toBeGreaterThan(LEAST_OVER_M);
+    expect(nowM - last, `${pages} pages on, up faster than the ground`).toBeLessThan(Math.max(0, here.m - groundM) + .01);
+    expect(last - nowM, `${pages} pages on, down at once`).toBeLessThan(MOST_FALL * (last - EYE_M) + .01);
+    most = Math.max(most, nowM);
+    last = nowM;
+    groundM = here.m;
+  };
+  for (let n = 0; n < 3 * FPS; n++) frame(0, false);
+  expect(eyeM(ground)).toBe(EYE_M);
+  for (let n = 1; n <= 120; n++) frame(n / 120, false);
+  expect(most).toBeGreaterThan(WIDE_M);
+  for (let n = 0; n < 4 * FPS; n++) frame(1, true);
+  expect(last).toBe(EYE_M);
   ground.close();
 });
 

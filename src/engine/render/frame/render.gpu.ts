@@ -5,6 +5,7 @@ import type { TravelPlan, ForecastRequest } from '../../run/level/forecast';
 import type { BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation';
 import { profileMs } from '../../../core/tape/profile';
 import { makeForecast } from './foresight';
+import { overGround } from '../camera/flight/over-ground';
 import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { noteFault } from '../../../core/workers/spawn';
@@ -369,7 +370,7 @@ export class BareRenderer {
   }
 
   render(visit: Visit, force: boolean, began: number, behind = false) {
-    const { camera } = visit, frames = visit.flightFrames();
+    const { camera } = visit, frames = visit.flightFrames(), shownFrom = overGround(camera, frames, this.answer?.reading.raised);
     const start = profileMs(), { numbers, telemetry } = this;
     numbers.prepareMs = start - began;
     this.nowS = began / 1000;
@@ -381,7 +382,7 @@ export class BareRenderer {
     if (this.host.catalogueMarks) this.host.webMarks.uploadReceived();
     telemetry.activeMarkCount = (this.host.catalogueMarks ? this.host.webMarks.count : 0) + this.scene.marks.count;
     this.host.lightExact = pictureExact(visit.debug.system);
-    const seenFrom = { camera, frames, galaxy: visit.address, bodies: this.gpu.bodies, record: visit.galaxyRecord, galaxyLit: (this.scene.spaces as LuminousSpace[]).some(({ light }) => light?.address === visit.address && light.parts.length > 0), moment: visit.clock.now, viewerS: this.nowS };
+    const seenFrom = { camera: shownFrom, frames, galaxy: visit.address, bodies: this.gpu.bodies, record: visit.galaxyRecord, galaxyLit: (this.scene.spaces as LuminousSpace[]).some(({ light }) => light?.address === visit.address && light.parts.length > 0), moment: visit.clock.now, viewerS: this.nowS };
     if (this.host.see(visit.travel?.obs, pictureInstrument(visit.debug.system, camera.instrument), seenFrom)) this.host.redraw();
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
@@ -401,7 +402,7 @@ export class BareRenderer {
     telemetry.stands = shown;
     telemetry.held = !shown;
     if (answer && !left && (frames.scene.kind !== 'universe' || !this.host.lightMode || this.scene.webLight?.count)) {
-      const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
+      const done = this.draw(this.scene, shownFrom, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
       if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }
     this.undrawn = false;

@@ -44,7 +44,8 @@ it('draws the ground without the rocks that are still on their way, and calls on
   expect(bare.rock).toBe(false);
   expect([patches.waiting, patches.unopened]).toEqual([true, false]);
   await vi.waitFor(() => { expect(frame(0n)).toEqual(whole); });
-  expect([patches.waiting, patches.unopened]).toEqual([false, false]);
+  expect([patches.waiting, patches.unopened, patches.passes], 'the rock still passes in').toEqual([true, false, true]);
+  await vi.waitFor(() => { expect(frame(0n)).toEqual(whole); expect([patches.waiting, patches.unopened, patches.passes]).toEqual([false, false, false]); });
 });
 
 it('lacks nothing of the ground in any frame while the clock runs, and reads it again once a second at most', async () => {

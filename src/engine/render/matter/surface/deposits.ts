@@ -141,7 +141,7 @@ export function depositPages(sample: Sample | DepositReader, waves: Waves, kept:
       if (!page.answer.ok) { fault ??= page.answer; continue; }
       const fields = passes(page, page.answer.value, waves);
       page.atS = nowS;
-      if (page.share < 1 || page.to !== page.answer.value) waiting = true;
+      if (page.share < 1 || page.to !== page.answer.value) waiting = waves.moving = true;
       if (!fields) continue;
       if (fields.some((value, i) => i % DEPOSIT_WORDS !== 7 && value !== floats[at + i])) {
         for (let i = 0; i < fields.length; i++) if (i % DEPOSIT_WORDS !== 7) floats[at + i] = fields[i]!;

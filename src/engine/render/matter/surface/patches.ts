@@ -69,6 +69,7 @@ export class SurfacePatches {
   private readonly places = new Map<string, Place>();
   private readonly stops: (() => void)[] = [];
   private readonly waves = new Waves();
+  get passes(): boolean { return this.waves.moving; }
   constructor(private readonly faces: SurfaceFaces, private readonly wake: () => void) {
     for (const face of [faces.picture, faces.light, faces.substances]) {
       const stop = face?.moved?.(moved => {
