@@ -12,8 +12,3 @@ export function bodiesInSight(scene: BodyScene | null | undefined, camera: Camer
   const focalPx = cameraFocalPx(camera);
   return scene.spheres.filter(({ position, radiusM, ring }) => Math.max(radiusM, ring?.outer ?? 0) * focalPx >= LEAST_RADIUS_PX * Math.hypot(...position.map((x, i) => x - eye[i]!)));
 }
-
-// source: run/level/forecast.ts, the views that the eye is on its way to, so that what draws the bodies there is made before they are near
-export function bodiesOnTheWay(scene: BodyScene | null | undefined, views: readonly { readonly camera: CameraState; readonly frames: FlightFrames }[]): readonly Sphere[] {
-  return [...new Set(views.flatMap(({ camera, frames }) => bodiesInSight(scene, camera, frames)))];
-}

@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../../core/memory/cache';
 import type { LiquidRecord } from '../liquids';
 import { bandOpticsPerM, CONE_SHARES, VISIBLE_BAND_COUNT, type DissolvedMatter } from './optics';
 
@@ -35,13 +34,4 @@ export function scatteringPerM(liquid: LiquidRecord, matter: DissolvedMatter): r
     CONE_SHARES.forEach((shares, cone) => { out[cone]! += shares[i]! * each; });
   }
   return out;
-}
-
-export interface BubbleLight { readonly rows: ReturnType<typeof bubbleRows>; readonly turned: ReturnType<typeof scatteringPerM> }
-const known = new BoundedMap<string, BubbleLight>(1024);
-
-export function bubbleLight(liquid: LiquidRecord, matter: DissolvedMatter): BubbleLight {
-  const { chlorophyllMgM3, cdomPerM, siltGM3, chalkPerM, anoxicPurpleShare = 0 } = matter;
-  return known.getOrMake([liquid.id, chlorophyllMgM3, cdomPerM, siltGM3, chalkPerM, anoxicPurpleShare].join('/'),
-    () => ({ rows: bubbleRows(liquid, matter), turned: scatteringPerM(liquid, matter) }));
 }

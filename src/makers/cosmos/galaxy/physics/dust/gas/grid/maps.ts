@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../../../../core/memory/cache';
 import { measuredShare } from '../../../gas/flow/profile.twin';
 import { isAccepted } from '../../../../generator';
 import { cloudsGoBack } from '../../../../generator';
@@ -22,7 +23,6 @@ import { cloudComponents, nearClouds, NEAR_WARM } from '../../../../subsystems/l
 import { namedClouds } from '../../named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../../gas/flow/vertical';
 import { type GalaxyStructureContext } from '../../../../subsystems/galaxy-field';
-import { atOnce } from '../../../../slices';
 import { evalYoungMidplaneZ } from '../../../../subsystems/disc/warp';
 
 export { GAS_TABLE };
@@ -60,13 +60,20 @@ export function hydrogenPerDust(gas: AnalyticDiscGas, rMin: number, lnSpan: numb
   });
 }
 
+const digTables = new BoundedMap<string, Float64Array>(4);
+const digTable = (rMinKpc: number, lnSpan: number, m: number): Float64Array => digTables.getOrMake([rMinKpc, lnSpan, m].join(), () => {
+  const r = Float64Array.from({ length: m }, (_, i) => rMinKpc * Math.exp(lnSpan * (i + .5) / m)), table = new Float64Array(m ** 3);
+  for (let a = 0, o = 0; a < m; a++) for (let b = 0; b < m; b++) for (let j = 0; j < m; j++, o++)
+    table[o] = digKernel(r[a]! ** 2 + r[b]! ** 2 - 2 * r[a]! * r[b]! * Math.cos(2 * Math.PI * j / m), DIG_REACH_KPC);
+  return table;
+});
+
 function digNorms(rMinKpc: number, lnSpan: number, m: number) {
-  const r = Float64Array.from({ length: m }, (_, i) => rMinKpc * Math.exp(lnSpan * (i + .5) / m));
+  const table = digTable(rMinKpc, lnSpan, m);
   const area = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
-  return Array.from(r, (s) => {
+  return Array.from({ length: m }, (_, a) => {
     let sum = 0;
-    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++)
-      sum += area(i) * digKernel(s * s + r[i]! ** 2 - 2 * s * r[i]! * Math.cos(2 * Math.PI * j / m), DIG_REACH_KPC);
+    for (let i = 0, o = a * m * m; i < m; i++) for (let j = 0; j < m; j++, o++) sum += area(i) * table[o]!;
     return 1 / sum;
   });
 }
@@ -189,14 +196,14 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
 }
 
 // source: cloud/galaxy-real gas-maps.ts spreadDig, the photons that escape the regions ionise gas a kiloparsec round them
-export function* spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpan, leaks }: ReturnType<typeof prepareGasMaps>, nPhi: number, kpcPerUnit: number): Generator<void, void> {
+export function spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpan, leaks }: ReturnType<typeof prepareGasMaps>, nPhi: number, kpcPerUnit: number): void {
   const nR = rows.length, m = Math.min(DIG_GRID, nR, nPhi), block = nR / m, sub = Math.max(1, nPhi / m), turn = 2 * Math.PI, rMinKpc = rMin * kpcPerUnit;
-  const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m), cosine = Float64Array.from({ length: m }, (_, j) => Math.cos(turn * j / m));
+  const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m), table = digTable(rMinKpc, lnSpan, m);
   const born = (i: number, phi: number) => {
     const x = (phi - rows[i]!.offset) / turn * nPhi - .5, j = Math.floor(x), at = (k: number) => aux[4 * (i * nPhi + ((k % nPhi) + nPhi) % nPhi) + 2]!;
     return at(j) + (x - j) * (at(j + 1) - at(j));
   };
-  const radius = (i: number) => rMinKpc * Math.exp(lnSpan * (i + .5) / m), cell = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
+  const cell = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
   for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
     let sum = 0, area = 0;
     for (let i = I * block; i < (I + 1) * block; i++) {
@@ -205,11 +212,11 @@ export function* spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSp
     }
     src[I * m + J] = sum / area * cell(I) * norm[I]! * (1 - leaks.share) + (leaks.share > 0 ? leaks.grid[I * m + J]! : 0);
   }
-  for (let I = 0; I < m; I++, yield) for (let J = 0; J < m; J++) {
+  for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
     let sum = 0;
     for (let i = 0; i < m; i++) {
-      const p = radius(I) ** 2 + radius(i) ** 2, q = 2 * radius(I) * radius(i);
-      for (let j = 0; j < m; j++) sum += src[i * m + j]! * digKernel(p - q * cosine[(J - j + m) % m]!, DIG_REACH_KPC);
+      const o = (I * m + i) * m;
+      for (let j = 0; j < m; j++) sum += src[i * m + j]! * table[o + (J - j + m) % m]!;
     }
     out[I * m + J] = sum;
   }
@@ -234,10 +241,8 @@ function hasClouds(w: ReturnType<typeof catalogueWeights>): w is ReturnType<type
   return 'clumped' in w;
 }
 
-export const rasterRows = (...from: Parameters<typeof rasterSteps>): GasMaps => atOnce(rasterSteps(...from));
-
-export function* rasterSteps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
-  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number, catalogue = isAccepted(ctx.params)): Generator<void, GasMaps> {
+export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
+  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number, catalogue = isAccepted(ctx.params)): GasMaps {
   const weights = catalogue ? catalogueWeights : ringWeights;
   const nR = rows.length;
   const t = gas.tables, g = t.profiles;
@@ -267,7 +272,6 @@ export function* rasterSteps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
       aux[o + 2] = row.young * h2;
       aux[o + 3] = !clumped ? row.clumped * h2 : left * row.clumped * clumped[j]!;
     }
-    yield;
   }
   return { ...header, map, aux };
 }

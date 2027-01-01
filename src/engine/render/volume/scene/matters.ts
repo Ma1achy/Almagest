@@ -40,8 +40,6 @@ const FIRST_SIDE = 64;
 const SIDES = [128, 256, 512, 1024] as const;
 
 const sideFor = (radiusPx: number) => SIDES.find(side => 2 * radiusPx < 0.6 * side) ?? SIDES.at(-1)!;
-// source: OURS, a coarser map is taken once the galaxy is so much smaller than the largest that map is for, so that an eye which stays there does not have both made in turn
-const STEPS_BACK = .75;
 
 // source: OURS, an address may hold another galaxy after an edit or by another design, so that rows are named by the opening they were made for
 let openings = 0;
@@ -59,7 +57,7 @@ export class GalaxyMatters {
   ) {}
 
   get late(): string[] {
-    const late = [...this.kept].filter(([address, kept]) => kept.asked && kept.asked.side >= (kept.parts[0]?.side ?? 0) && this.seen.has(address)).map(([address]) => address);
+    const late = [...this.kept].filter(([address, kept]) => kept.asked && this.seen.has(address)).map(([address]) => address);
     this.seen = new Set();
     return late;
   }
@@ -108,9 +106,9 @@ export class GalaxyMatters {
   partsOf(home: StarHome, eye: Eye, out: FlatScene, tell: (fault: AnswerFault) => void, nebulae?: NebulaSpheres): GalaxyPart[] {
     const { address, galaxy } = home, full = galaxy.stars?.tree;
     const kept = this.prepare(address, eye.time);
-    const { revision, radiusPx } = kept, has = kept.parts[0], finer = sideFor(radiusPx), wanted = has ? Math.max(finer, Math.min(has.side, sideFor(radiusPx / STEPS_BACK))) : finer;
+    const { revision, radiusPx } = kept, wanted = sideFor(radiusPx), has = kept.parts[0];
     if (kept.fault) tell(kept.fault);
-    else if (!kept.asked && has && (!kept.fresh || has.side !== wanted)) this.ask(address, kept, wanted, false);
+    else if (!kept.asked && has && (!kept.fresh || has.side < wanted)) this.ask(address, kept, wanted, false);
     if (!kept.parts.length) return [];
     if (full) {
       kept.roots = undefined;

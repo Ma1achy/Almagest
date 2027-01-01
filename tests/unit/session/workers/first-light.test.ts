@@ -35,10 +35,6 @@ it('opens a lit galaxy before its star population is made', async () => {
   const waiting = await worker.ask({ ...request, inquire: { of: 'late' } });
   const told = waiting.told as Waiting;
   expect(told.late.map(row => row.what)).toContain('galaxy coarse matter');
-  worker.postMessage({ question: { of: 'late' }, inquiryId: 7 });
-  const aside = await worker.next((m): m is { inquiryId: number; told: unknown } => 'told' in m && !('reading' in m));
-  expect(aside.inquiryId).toBe(7);
-  expect((aside.told as Waiting).late, 'a held page is told what is late without a new frame').toEqual(told.late);
   const matter = told.jobs.find(row => row.job === 'matter');
   expect(matter?.askedBy).toContain('frame');
   expect(matter?.askedPx).toBeGreaterThan(0);

@@ -12,8 +12,7 @@ struct GroundHit {
   // #place placement
   let v = views[p.frame];
   let normal = inBasis(mat3x3f(v.right, v.down, v.back), sample.skin.n);
-  var leaving = sample.direct + sample.scattered + lightLeft(0u) * sample.glow;
-  // #place part
+  let leaving = sample.direct + sample.scattered + sample.glow;
   let distanceM = length(p.toEyeM) + offsetM;
   let depth = p.pos.z * (length(p.toEyeM) / distanceM);
   let geometry = vec4u(pack2x16snorm(normal.xy), bitcast<u32>(normal.z), bitcast<u32>(fp), bitcast<u32>(distanceM));

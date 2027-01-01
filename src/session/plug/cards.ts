@@ -16,9 +16,6 @@ export interface DoctorLine {
   readonly state: 'healthy' | 'late' | 'fails';
   readonly says: string;
   readonly next?: string;
-  readonly address?: string;
-  readonly value?: number;
-  readonly limit?: number;
 }
 
 export type DoctorAsk = Pick<VerbAsk, 'seed' | 'address' | 'moment' | 'how'>;

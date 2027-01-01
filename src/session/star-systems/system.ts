@@ -156,7 +156,6 @@ export class StarSystemHost {
   get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
   get address() { return this.openAddress; }
   get ready() { return this.readings.ready; }
-  get late(): readonly string[] { return [...this.readings.late ? ['star system'] : [], ...this.lands.late]; }
   private plain = false;
   asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.system) this.build(); } }
   close(): void {

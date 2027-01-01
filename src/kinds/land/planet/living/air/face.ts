@@ -2,21 +2,18 @@ import { len, unit } from '../../../../../core/math/vec';
 import { gasScaleM } from '../../../../../core/physics/matter/gas-scale';
 import { byName } from '../../../../../core/random/chain';
 import { failed, succeeded } from '../../../../../core/result';
-import { dropSizes, rainSizes } from '../../../../../engine/render/light/sky/solve';
-import { skyLighting, type Lighting } from '../../../../../engine/render/light/sky/lamps';
+import { skyLighting } from '../../../../../engine/render/light/sky/lamps';
 import { airMaterial, airTopM, skyProfile, type Boundary } from '../../../../../engine/render/volume/air/profile';
 import { vacuumView } from '../../../../../engine/render/volume/air/vacuum';
 import { atPlace } from '../../../../../engine/run/fields/addressed';
-import { atOnce } from '../../../../../makers/cosmos/galaxy/slices';
 import type { Weather } from '../../../../../makers/land/weather/gives';
 import type { Air } from '../../../../../makers/land/planet-sites/air';
 import { fromBody, type Planet } from '../../../../../makers/land/planet-sites/living/record';
 import type { Answer, Faces, Spot, Take } from '../../../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../../../universe/address/place-key';
-import type { AirColumn, AirField, AirKept, AirOptics, AirView } from '../../../../../universe/systems/air/gives';
+import type { AirColumn, AirField, AirView } from '../../../../../universe/systems/air/gives';
 import { airCells, type AirCells } from './cells';
-import { pressuresAround, steppedBoundary, steppedK } from './steps';
-import { transportSteps, transportProgram } from './transport';
+import { transport, transportProgram } from './transport';
 
 export interface AirMakings {
   readonly recipe: Planet;
@@ -48,34 +45,18 @@ export async function airOver({ recipe, seed, lighting, cells, state }: AirMakin
     const world = { ...recipe, pressure: pressurePa, warmth: temperatureK };
     const scaleM = gasScaleM(air, world.gravity);
     const topM = airTopM(scaleM, radiusM);
-    const filling = (): Answer<{ readonly filled: AirCells; readonly lit: Lighting; readonly boundary: Boundary }> => {
-      const lit = lighting(point);
-      if (!lit.ok) return lit;
-      const filled = cells(point, radiusM);
-      if (!filled.ok) return filled;
-      const { lamps, albedo, oxygenCdM2 } = lit.value;
-      return succeeded({ filled: filled.value, lit: lit.value, boundary: { ...lamps[0]!, radiusM, albedo, oxygenCdM2, dust } });
-    };
-    const optics = (): Answer<AirOptics> => {
-      const inside = filling();
-      if (!inside.ok) return inside;
-      const { filled, boundary } = inside.value, stepped = steppedBoundary(boundary), { radiusRad } = stepped, warmth = steppedK(temperatureK);
-      return succeeded({
-        solves: pressuresAround(pressurePa).map(({ pressurePa: pressure, share }) => ({ share,
-          ask: { radiusRad, profile: skyProfile({ ...world, pressure, warmth }, { ...air, pressurePa: pressure, temperatureK: warmth }, stepped) } })),
-        drop: { sizes: dropSizes(filled), radiusRad }, ...filled.rain && { rain: { sizes: rainSizes(filled), radiusRad } },
-      });
-    };
-    const opening = function* (kept?: AirKept): Generator<void, Answer<AirView>> {
-      const inside = filling();
-      if (!inside.ok) return inside;
-      const { filled, lit: { lamps, nightWm2SrUm }, boundary } = inside.value, profile = skyProfile(world, air, boundary);
-      const view = yield* transportSteps(program.value, profile, lamps, filled, heightM, seed, nightWm2SrUm, kept);
-      return view.ok ? succeeded({ ...view.value, volume: { ...view.value.volume, radiusM, topM } }) : view;
-    };
     return succeeded({ pressurePa, temperatureK, radiusM, scaleM, topM, hazeOpticalDepth: air.dust.depth,
       dustOpticalDepth: dust.opticalDepth, why: [...reasons, 'Gas scale height ' + scaleM + ' m at ' + pressurePa + ' Pa.'],
-      optics, opening, open: () => atOnce(opening()),
+      open(): Answer<AirView> {
+        const lightHere = lighting(point);
+        if (!lightHere.ok) return lightHere;
+        const filled = cells(point, radiusM);
+        if (!filled.ok) return filled;
+        const { lamps, albedo, oxygenCdM2, nightWm2SrUm } = lightHere.value;
+        const profile = skyProfile(world, air, { ...lamps[0]!, radiusM, albedo, oxygenCdM2, dust });
+        const view = transport(program.value, profile, lamps, filled.value, heightM, seed, nightWm2SrUm);
+        return view.ok ? succeeded({ ...view.value, volume: { ...view.value.volume, radiusM, topM } }) : view;
+      },
     });
   } });
 }
@@ -99,16 +80,15 @@ export function airFrom(take: Take, seed: number): Faces['air'] {
         if (!(length > 0 && heightM >= 0 && spot.cellM > 0 && Number.isFinite(length + heightM + spot.cellM)))
           return failed({ kind: 'outside-law', law: 'air', says: 'Give a direction, a positive cell width and a nonnegative height in metres.' });
         const point = { direction: unit(spot.direction, length), cellM: spot.cellM, heightM };
-        const opening = function* (): Generator<void, Answer<AirView>> {
-          const lightHere = skyLighting(light.value, point, false);
-          if (!lightHere.ok) return lightHere;
-          const { lamps, albedo, nightWm2SrUm } = lightHere.value;
-          return succeeded(vacuumView(lamps, albedo, body.radius, heightM, nightWm2SrUm));
-        };
         return succeeded({
           pressurePa: 0, temperatureK: meanK, radiusM: body.radius, scaleM: 0, topM: 0, hazeOpticalDepth: 0, dustOpticalDepth: 0,
           why: ['No atmosphere (0 Pa): starlight and ground light pass unattenuated.'],
-          opening, open: () => atOnce(opening()),
+          open(): Answer<AirView> {
+            const lightHere = skyLighting(light.value, point, false);
+            if (!lightHere.ok) return lightHere;
+            const { lamps, albedo, nightWm2SrUm } = lightHere.value;
+            return succeeded(vacuumView(lamps, albedo, body.radius, heightM, nightWm2SrUm));
+          },
         });
       } });
     }

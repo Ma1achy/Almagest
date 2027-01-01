@@ -2,9 +2,8 @@ use crate::door::Fault;
 use crate::{air::NL, phase::NT};
 use std::cell::RefCell;
 
-pub const KEPT: usize = 5;
-const TABLES: [&str; 6] =
-    ["/earth.air", "/drop.ph", "/ice.ph", "/rain.ph", "/earth.air.40-8-8-4-false-1-0.7-0.6.tab2", "/solved.kept"];
+const TABLES: [&str; 5] =
+    ["/earth.air", "/drop.ph", "/ice.ph", "/rain.ph", "/earth.air.40-8-8-4-false-1-0.7-0.6.tab2"];
 
 thread_local! {
     static DATA: RefCell<[Option<Vec<f32>>; TABLES.len()]> = const { RefCell::new([const { None }; TABLES.len()]) };
@@ -39,7 +38,6 @@ pub fn install(kind: usize, data: Vec<f32>) -> Result<(), Fault> {
             0 => {
                 dimensions(&data)?;
                 tables[4] = None;
-                tables[KEPT] = None;
             }
             1..=3 => {
                 if data.len() != 4 * (NT + 1) {
@@ -57,7 +55,6 @@ pub fn install(kind: usize, data: Vec<f32>) -> Result<(), Fault> {
                     return Err(Fault::InvalidRecord);
                 }
             }
-            KEPT => {}
             _ => return Err(Fault::InvalidIndex),
         }
         tables[kind] = Some(data);

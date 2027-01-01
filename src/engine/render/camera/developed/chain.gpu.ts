@@ -179,7 +179,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
       gather: buffer('Gather rows', rows.length * ROW_BYTES, UNIFORM), view: buffer('Look view', rows.length * 2 * ROW_BYTES, UNIFORM),
       meter: buffer('Look meter numbers', meterBytes, UNIFORM), look: buffer('Look numbers', lookBytes, UNIFORM),
       flux: buffer('Look light', pixels * FLUX_BYTES, STORAGE), bins: buffer('Look meter bins', 4 * METER_WORDS, STORAGE),
-      state: buffer('Look meter state', 4 * METER_STATE_WORDS, STORAGE | COPY_SRC), screen: buffer('Look screen', 4 * (1 + pixels), STORAGE | COPY_SRC),
+      state: buffer('Look meter state', 4 * METER_STATE_WORDS, STORAGE | COPY_SRC), screen: buffer('Look screen', 4 * (1 + pixels), STORAGE),
     };
     const viewBytes = viewNumbers(width, height, 1).byteLength;
     const pyramid = new Pyramid(device, pipes, { view: buffers.view, flux: buffers.flux, meter: buffers.state, look: buffers.look }, look, width, height);

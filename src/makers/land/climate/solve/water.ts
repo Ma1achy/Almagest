@@ -1,3 +1,4 @@
+import { pressureSlopePaK } from '../../../../core/physics/matter/vapour';
 import {
   EARTH_GRAVITY_MS2,
   EARTH_PRESSURE_PA,
@@ -9,10 +10,9 @@ import {
   sat,
   shareBelow,
   smooth,
-} from '../math';
-import { vapourShare } from '../../../../core/physics/matter/vapour';
-import { LATENT_VAPOUR_JKG } from '../heat-laws';
-import { redness } from '../record';
+} from '../../../../universe/systems/air/climate/math';
+import { LATENT_VAPOUR_JKG } from '../../../../universe/systems/air/climate/heat-laws';
+import { redness } from '../../../../universe/systems/air/climate/record';
 import { cellAlbedo } from './albedo';
 import {
   MONTHS,
@@ -87,6 +87,7 @@ export function waterMonth(
   const qsArr = st.sQs, byArr = st.sBy;
   const pm = (m + MONTHS - 1) % MONTHS;
   const prevRain = st.rain[pm]!;
+  const gam = 66 * (r.pressurePa / EARTH_PRESSURE_PA);
 
   for (let i = 0; i < c; i++) {
     const t = tm[i]!;
@@ -99,9 +100,11 @@ export function waterMonth(
     const s = sunF[i]!;
     const al = cellAlbedo(st, i, m, sunMu[i]!, red);
     const cl = st.cloud[m]![i]!;
+    // source: Priestley & Taylor 1972 equilibrium evaporation (1.26 factor)
     const netWm2 = 0.80 * s * (1 - al) - (38 + 55 * (1 - cl));
     const availableWm2 = Math.max(0, netWm2 - groundHeatWm2[i]!);
-    const e = vapourShare(t, r.pressurePa) * availableWm2 / LATENT_VAPOUR_JKG * smooth(262, 276, t);
+    const eSlope = pressureSlopePaK(t);
+    const e = 1.26 * eSlope / Math.max(eSlope + gam, 1e-6) * availableWm2 / LATENT_VAPOUR_JKG * smooth(262, 276, t);
     pet[i] = e;
     const wFrac = soil[i]! / SOIL_CAPACITY_KGM2;
     const maxLandSup = (soil[i]! / dt + 0.5 * prevRain[i]!) * 0.95;

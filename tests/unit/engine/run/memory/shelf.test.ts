@@ -76,7 +76,7 @@ it('hands back finished work that cannot be copied', async () => {
 it('is asked by jobs that say so, under the version of their maker', async () => {
   const r = room(), ran: string[] = [], crew: Crew = { size: 2, run: async (_, job) => { ran.push(job); return made(1); }, stop() {} }, source = { id: 'k', jobs: { long: { estimateMs: 90, run: () => made(1), keep: 'v1' }, short: { estimateMs: 1, run: () => made(1), keep: 'v1' } } };
   const visit = async () => { const s = new Shelf(r), j = new Jobs(crew, () => {}, s, undefined, slow()); j.ask(source, 'long', { a: 1 }, 2); j.ask(source, 'short', { a: 1 }, 1); j.begin(source); while (!j.idle(source)) { j.take(source, 1e9); await new Promise(x => setTimeout(x)); } await s.settled(); };
-  await visit(); await visit(); expect(ran.sort()).toEqual(['long', 'short', 'short']); expect([...r.all.keys()]).toEqual(['|v1|k|long|{"a":1}']);
+  await visit(); await visit(); expect(ran.sort()).toEqual(['long', 'short', 'short']); expect([...r.all.keys()]).toEqual(['v1|k|long|{"a":1}']);
 });
 
 it('reads the saved copy when asked again while that name is being written', async () => {
@@ -88,14 +88,13 @@ it('reads the saved copy when asked again while that name is being written', asy
   expect(next).toEqual(made(1));
 });
 
-it('shares a page store with separate frame queues, kept over builds until the laws of its source change', async () => {
+it('shares a page store with separate frame queues, scoped to the build', async () => {
   const { shareShelf, shelfAt } = await import('../../../../../src/engine/run/memory/port');
   const store = new Shelf(room()), run = vi.fn(async () => made(7));
   const source = { id: 'land', jobs: { globe: { estimateMs: 1000, keep: 'map' } } };
-  for (const land of ['first', 'first', 'next']) {
-    vi.stubGlobal('__ALMAGEST_LAWS__', { land, sea: 'another' });
+  for (const build of ['first', 'first', 'next']) {
     const { port1, port2 } = new MessageChannel();
-    shareShelf(port1, store);
+    shareShelf(port1, store, build);
     const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, shelfAt(port2), undefined, slow());
     try {
       const result = await jobs.request<ReturnType<typeof made>>(source, 'globe', { seed: 42 }, 'screen');
@@ -168,10 +167,10 @@ it('reads the store without holding a worker, and drops a read that nobody waits
   const left = new AbortController(), dropped = jobs.request(source, 'tile', 4, 'going', left.signal);
   left.abort();
   await expect(dropped).rejects.toMatchObject({ name: 'AbortError' });
-  answers.get('|1|web|tile|4')!(made(4));
-  answers.get('|1|web|tile|1')!(made(1));
+  answers.get('1|web|tile|4')!(made(4));
+  answers.get('1|web|tile|1')!(made(1));
   expect(await kept[0]).toEqual(made(1));
-  for (const i of [2, 3]) answers.get('|1|web|tile|' + i)!();
+  for (const i of [2, 3]) answers.get('1|web|tile|' + i)!();
   await Promise.all(kept);
   expect(run).toHaveBeenCalledTimes(3);
   expect(store.give).toHaveBeenCalledTimes(2);

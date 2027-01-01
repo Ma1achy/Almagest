@@ -1,20 +1,14 @@
 import { expect, it } from 'vitest';
-import { onFace } from '../../../../../src/core/math/geometry/cube';
-import { scale, unit } from '../../../../../src/core/math/vec';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import type { FrameReading } from '../../../../../src/engine/render/level/world';
 import { ACROSS, BORDER, DEPOSIT_WORDS, FACETS, FACET_WORDS, GROUND_SIDE, HEADER, NODE_WORDS, ROCK_AT, ROCK_WORDS, SOIL_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
 
-const radiusM = 1e6;
-const cornersOf = (face: number, level: number, i: number, j: number) => Array.from({ length: (GROUND_SIDE + 1) ** 2 }, (_, n) =>
-  scale(unit(onFace(face, 2 * (i + n % (GROUND_SIDE + 1) / GROUND_SIDE) / 2 ** level - 1, 2 * (j + Math.floor(n / (GROUND_SIDE + 1)) / GROUND_SIDE) / 2 ** level - 1)), radiusM));
-
 it('links heights across a page, a coarser neighbour and a cube seam, transferring unchanged rows only once', () => {
   const scene = new FlatScene(), received = new FlatScene();
   const made = [[0,2,3,0], [0,2,2,0], [2,2,0,3], [0,1,1,1]].map(([face, level, i, j], slot) => ({
     address: '10/273/448/247/0>8/12/3/0/17>A1>ground ' + [face, level, i, j].join('/'), level: 'ground', ends: [(slot + 1) * FACETS * 3],
-    page: { tile: { face, level, i, j }, radiusM, pointsM: cornersOf(face!, level!, i!, j!), names: ['dust'], rows: new Uint32Array(SOIL_WORDS - HEADER).fill(slot + 1) },
+    page: { tile: { face, level, i, j }, names: ['dust'], rows: new Uint32Array(SOIL_WORDS - HEADER).fill(slot + 1) },
   }));
   const reading = { made, bytes: 0 } as unknown as FrameReading;
   const send = () => {
@@ -43,7 +37,7 @@ it('links heights across a page, a coarser neighbour and a cube seam, transferri
   expect(changed.data.length).toBe(2 * HEADER);
   expect(received.soil.words[HEADER]).toBe(1);
   expect(received.soil.words[0]).toBe(FACETS * 3);
-  const fine = { tile: { face: 0, level: 3, i: 5, j: 2 }, radiusM, pointsM: cornersOf(0, 3, 5, 2), names: ['dust'], rows: new Uint32Array(SOIL_WORDS - HEADER) };
+  const fine = { tile: { face: 0, level: 3, i: 5, j: 2 }, names: ['dust'], rows: new Uint32Array(SOIL_WORDS - HEADER) };
   made.push({ ...made[0]!, page: fine, ends: [5 * FACETS * 3] });
   send();
   expect(next(-1,0)).toBe(4);
@@ -54,7 +48,7 @@ it('gives a page the corner values of a wider one on their common line, and its 
   const block = (level: number, i: number, j: number, n: number) => {
     const tile = { face: 0, level, i, j }, rows = new Uint32Array(SOIL_WORDS - HEADER), told = new Float32Array(rows.buffer);
     for (let k = 0; k < across ** 2; k++) for (const at of [FACET_WORDS * FACETS + NODE_WORDS * k + 9, ROCK_AT + ROCK_WORDS - HEADER + DEPOSIT_WORDS * k + 7]) told[at] = kelvin(tile, k % across, Math.floor(k / across));
-    return { address: '10/273/448/247/0>8/12/3/0/17>A1>ground ' + [0, level, i, j].join('/'), level: 'ground', ends: [(n + 1) * FACETS * 3], page: { tile, radiusM, pointsM: cornersOf(0, level, i, j), names: ['dust'], rows } };
+    return { address: '10/273/448/247/0>8/12/3/0/17>A1>ground ' + [0, level, i, j].join('/'), level: 'ground', ends: [(n + 1) * FACETS * 3], page: { tile, names: ['dust'], rows } };
   };
   const send = (made: ReturnType<typeof block>[]) => { scene.clear(); gatherSoil({ made, bytes: 0 } as unknown as FrameReading, scene); };
   const told = (slot: number, x: number, y: number) => [HEADER + FACET_WORDS * FACETS + NODE_WORDS * (y * across + x) + 9, ROCK_AT + ROCK_WORDS + DEPOSIT_WORDS * (y * across + x) + 7].map(at => scene.soil.floats[slot * SOIL_WORDS + at]!);

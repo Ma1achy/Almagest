@@ -9,7 +9,7 @@ import { AU, luminosity, starsUnder, worldSeed, type Body, type StarSystem } fro
 import { crustCause } from './crust';
 import { level, levelAt } from './globe';
 import { fromBody, wet, type Past, type Planet, type PlanetSort } from './record';
-import { grows } from './ground/growing';
+import { grows } from './ground/relief';
 
 export const OLD_LANDS: ReadonlySet<string> = new Set(['594 E2', '498 A1']);
 

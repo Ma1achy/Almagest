@@ -2,7 +2,7 @@ import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 import { FlatView } from '../debug-picture/view';
 import type { FlatFrame } from '../frame/hosts';
 
-export const same = (a: FlatSpace, b: FlatSpace | undefined) => a.frame.id === b?.frame.id && a.cell.every((value, axis) => value === b.cell[axis]);
+const same = (a: FlatSpace, b: FlatSpace | undefined) => a.frame.id === b?.frame.id && a.cell.every((value, axis) => value === b.cell[axis]);
 
 export class MatterViews {
   private spaces: readonly FlatSpace[] = [];

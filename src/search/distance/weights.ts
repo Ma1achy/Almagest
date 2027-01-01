@@ -4,7 +4,7 @@ import { catalogueAgeGyr, catalogueMassSun, deadBeside, held, SINGLE_STAR_LEVEL,
 import { starPlace } from '../../universe/address';
 import type { LocatedStar } from './field';
 
-export type Weight = Pick<LocatedStar, 'in' | 'at' | 'light' | 'age' | 'massSun' | 'metals' | 'dead'>;
+type Weight = Pick<LocatedStar, 'in' | 'at' | 'light' | 'age' | 'massSun' | 'metals' | 'dead'>;
 
 export function visitWeights(galaxy: number, ctx: GalaxyStructureContext, oldestGyr: number,
   block: Float32Array, add: (star: Weight) => void) {

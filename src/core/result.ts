@@ -8,9 +8,6 @@ export function unhandled(fault: never): never { return broken(`a fault nobody h
 export function attempt<T, E extends Fault>(call: () => T, fault: (thrown: unknown) => E): Result<T, E> {
   try { return succeeded(call()); } catch (thrown) { return failed(fault(thrown)); }
 }
-export function* attemptSteps<T, E extends Fault>(work: Generator<void, T>, fault: (thrown: unknown) => E): Generator<void, Result<T, E>> {
-  try { return succeeded(yield* work); } catch (thrown) { return failed(fault(thrown)); }
-}
 export async function attemptAsync<T, E extends Fault>(call: () => Promise<T>, fault: (thrown: unknown) => E): Promise<Result<T, E>> {
   try { return succeeded(await call()); } catch (thrown) { return failed(fault(thrown)); }
 }

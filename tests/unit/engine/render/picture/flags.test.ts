@@ -5,7 +5,7 @@ import radianceWgsl from '../../../../../src/engine/render/picture/radiance.wgsl
 import resolveWgsl from '../../../../../src/engine/render/picture/resolve.wgsl?raw';
 
 const bits = (code: string, start: string) => [...code.matchAll(new RegExp(`const (${start}\\w+)(?:: u32)? = (\\d+)u;`, 'g'))].map(([, name, value]) => [name!, Number(value)] as const);
-const AGE_AND_ORDER = 0xffff7f00;
+const AGE_AND_ORDER = 0xffffff00;
 
 function apart(held: readonly (readonly [string, number])[]) {
   let taken = 0;

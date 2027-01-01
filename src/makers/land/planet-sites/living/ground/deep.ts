@@ -1,18 +1,8 @@
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { ventsNear } from '../crust';
-import { smooth } from '../../../terrain/noise';
 import { cellOf } from '../globe';
 import { neighbourhood } from './neighbourhood';
 import { COARSE, fieldNode, net, nodeNear, smoothFields, type Living } from './relief';
-
-const BANK_M = -45;
-// source: relief.ts livingPlaces, lower than this no part of `high` is that of land
-const DEEPEST_LAND_M = -250;
-// source: relief.ts livingPlaces over a crust: three octave series of 0.72 high, 0.09 high + 26 and at most 0.37 m. Each sums to < 3 amplitudes and gradient noise <= sqrt(3)*5.2423 < 10.
-function roughnessM(gravity: number, baseM: number): number {
-  const high = Math.min(9.81 / gravity, 2) * 40 * smooth(-3500, 200, baseM + 400) + 40 / 3;
-  return 3 * 10 * (0.72 * high + 0.09 * high + 26 + 0.37);
-}
 
 export function deepTile(w: Living, face: number, level: number, i: number, j: number): boolean {
   const { crust, basins, start } = w.globe, stepM = texelM(w.radiusM, level);
@@ -30,8 +20,8 @@ export function deepTile(w: Living, face: number, level: number, i: number, j: n
     }
   }
   // source: Catmull-Rom negative weight t(1-t)/2 <= 1/8 per axis. Tensor negative mass <= 2(9/8)(1/8) < 1/2.
-  const mostM = highM + (highM - lowM) / 2;
-  if (!(mostM < DEEPEST_LAND_M) || !(mostM + roughnessM(w.planet.gravity, mostM) < BANK_M)) return false;
+  // source: livingPlaces below -3900 m has high = 40/3 m. Each octave series sums to < 3 amplitudes, gradient noise <= sqrt(3)*5.2423, so even 3*10*(10+28+1) m leaves bank at -45.
+  if (!(highM + (highM - lowM) / 2 < -3900)) return false;
   for (let y = top; y <= top + CELLS; y++) for (let x = left; x <= left + CELLS; x++) {
     const d = at(x, y), cell = cellOf(d);
     if (start[cell] !== start[cell + 1] || basins.at[nodeNear(d)]) return false;

@@ -1,6 +1,5 @@
 import { attemptAsync, type Result } from '../../../../core/result';
-import { rest } from '../../../../core/memory/rested';
-import { heard, noteFailure } from '../../../../core/workers/spawn';
+import { heard } from '../../../../core/workers/spawn';
 import type { VolumeBoundRecord } from '../../../../engine/render/volume/march/layout';
 import type { SkySeen } from '../../../../engine/render/volume/clouds/gives';
 import { jobKey, type Jobs } from '../../../../engine/run/jobs/queue';
@@ -11,8 +10,6 @@ import { SHARPNESS } from './plan';
 
 // source: OURS, clouds are laid afresh for every ten minutes of the world's clock
 const LAID_EVERY = 600n * SECOND;
-// source: ESTIMATE, the skies of a few worlds that the eye has turned from
-const MOST_RESTED = 4;
 
 type Made = Result<VolumeBoundRecord | undefined, AnswerFault>;
 interface Held { used: boolean; stands?: Made; sharp: number; place: string; asked?: { key: string; stop: AbortController } }
@@ -24,26 +21,22 @@ export function skiesAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>,
     const answer = await attemptAsync(() => jobs.request<{ result: Made }>(skyJobs, 'sky', request, 'screen', stop.signal, () => radiusPx),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'clouds', why: String(why) }));
     if (stop.signal.aborted) return;
-    const made = answer.ok ? answer.value.result : answer;
-    // source: OURS, a sky that could not be laid anew leaves the one before it standing
-    if (made.ok || !sky.stands?.ok) sky.stands = made;
-    else noteFailure('A sky could not be laid anew, and the one before it stands', made.error);
+    sky.stands = answer.ok ? answer.value.result : answer;
     sky.sharp = request.seen.sharp;
     sky.asked = undefined;
     wake();
   }
   return {
     begin() {
-      for (const [address, sky] of held) if (!sky.used && sky.stands?.ok === false) held.delete(address);
-      rest(held, { most: MOST_RESTED, drop: sky => { sky.asked?.stop.abort(); } });
+      for (const [address, sky] of held) {
+        if (!sky.used) { sky.asked?.stop.abort(); held.delete(address); }
+        sky.used = false;
+      }
     },
     moved() {
       revision++;
-      for (const [address, sky] of held) {
-        sky.asked?.stop.abort();
-        sky.asked = undefined;
-        if (!sky.stands?.ok) held.delete(address);
-      }
+      for (const sky of held.values()) sky.asked?.stop.abort();
+      held.clear();
     },
     get late() { return [...held].filter(([, sky]) => sky.used && (sky.asked || sky.sharp < SHARPNESS.length - 1 && sky.stands?.ok !== false)).map(([address]) => address + ' sky'); },
     get held() { return held; },

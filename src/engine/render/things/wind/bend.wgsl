@@ -10,8 +10,7 @@ fn windFelt(fromEyeM: vec3f, hz: f32, damp: f32) -> vec3f {
     let r = one.omega / (6.2831853 * hz);
     let a = 1.0 - r * r;
     let b = 2.0 * damp * r;
-    let turn = dot(one.k, fromEyeM) + one.phase;
-    felt += one.amp * ((a * cos(turn) - b * sin(turn)) / (a * a + b * b));
+    felt += one.amp * cos(dot(one.k, fromEyeM) + one.phase + atan2(b, a)) / sqrt(a * a + b * b);
   }
   return felt;
 }

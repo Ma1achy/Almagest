@@ -21,11 +21,6 @@ import { valueOf } from '../../../names/value';
 import { strictGpuDevice } from './strict-device';
 import { runGpuBinnedPicture } from './wgsl-run';
 
-// source: OURS, the programs of the picture are loaded and opened in the background, a second or more beside other tests
-const OPENS_MS = 60_000;
-// a picture passes into the next in 200 ms, so a loop of frames needs a clock that goes on
-const timePasses = () => { let nowMs = performance.now(); vi.spyOn(performance, 'now').mockImplementation(() => nowMs); return (ms: number) => { nowMs += ms; }; };
-
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function makeGalaxyFlatScene(frames: ReturnType<typeof flightFrames>, starCount: number): FlatScene {
@@ -66,8 +61,8 @@ it('shows a complete picture every moving frame in flight, settles when still, a
   host.lightMode = 'light';
   expect(host.lightExact).toBe(false);
   host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   for (let f = 0; f < 20; f++) {
@@ -90,7 +85,6 @@ it('shows a complete picture every moving frame in flight, settles when still, a
 
   const stillCamera = { ...baseCamera, flyQuat: [0, Math.sin(0.57 / 2), 0, Math.cos(0.57 / 2)] as [number, number, number, number] };
   let settleSteps = 0;
-  const passes = timePasses();
   while (host.lightWaiting && settleSteps < 20) {
     sim.dispatches.length = 0;
     expect(host.prepare({ scene, camera: stillCamera, frames, reading, force: false })).toBe(true);
@@ -98,7 +92,6 @@ it('shows a complete picture every moving frame in flight, settles when still, a
     expect(sim.dispatches.some(d => d.label === 'Project light primitives')).toBe(false);
     expect(sim.dispatches.some(d => d.label === 'Reproject light radiance')).toBe(false);
     expect(sim.dispatches.some(d => d.label === 'Develop light screen')).toBe(true);
-    passes(250);
     settleSteps++;
   }
   expect(settleSteps).toBe(15);
@@ -129,8 +122,8 @@ it('never gathers, packs or uploads a galaxy and 4000 stars again on head turns'
 
   host.lightMode = 'light';
   host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare({ scene, camera: baseCamera, frames, reading, force: false })).toBe(true);
@@ -319,12 +312,12 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, flatScene);
   host.lightMode = 'light';
   host.prepare({ scene: flatScene, camera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare({ scene: flatScene, camera, frames, reading, force: false })).toBe(true);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + 1), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + 1));
   host.draw({ scene: flatScene, camera, frames, reading, force: false });
   expect(encodedHits).toBe(1);
   expect(receivedStride).toBe(SURFACE_HIT_FLOATS);
@@ -342,7 +335,6 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
     const since = vi.spyOn(RenewedPlaces.prototype, 'since').mockReturnValueOnce(found);
     revision++;
     let early = 0;
-    const passes = timePasses();
     sim.dispatches.length = 0;
     show();
     since.mockRestore();
@@ -350,7 +342,6 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
     for (let i = 0; i < 400 && !host.lightStats!.lightRounds; i++) {
       early += sim.dispatches.filter(({ label }) => label === 'Resolve light radiance').length;
       sim.dispatches.length = 0;
-      passes(keeps ? 1 : 250);
       show();
     }
     expect(early > 0).toBe(!keeps);
@@ -397,7 +388,7 @@ it('preserves reprojected pinpoint stars without erasing them or smearing 9x9 bl
   expect(live.radianceWm2Sr[3 * emptyNearStar1]!).toBeLessThan(1e-6);
 });
 
-it('draws a standing picture whole before far tiles restart it, and takes a galaxy that comes once its coarsest whole lattice stands', async () => {
+it('draws a standing picture whole before far tiles restart it, and lets a galaxy that comes restart it at once', async () => {
   const sim = strictGpuDevice({ stats: { lit: 200, totalSamples: 800, maxSamples: 8, refWm2Sr: 0.4 } });
   const host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
   const camera = { ...defaultCamera(1280, 960), mode: 'fly' as const };
@@ -408,8 +399,8 @@ it('draws a standing picture whole before far tiles restart it, and takes a gala
   host.lightMode = 'light';
   const show = () => { host.prepare({ scene, camera, frames, reading, force: false }); host.draw({ scene, camera, frames, reading, force: false }); };
   show();
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
   show();
   const packed = vi.spyOn(packing, 'packLightMatter'), told = Collector.prototype.matterSignature;
@@ -419,15 +410,13 @@ it('draws a standing picture whole before far tiles restart it, and takes a gala
   expect(host.lightWaiting).toBe(true);
   expect(packed).not.toHaveBeenCalled();
   vi.spyOn(Collector.prototype, 'matterSignature').mockImplementation(function (this: Collector, ...given) { return told.apply(this, given) + '|H:' + ++choice + '/960/600'; });
-  for (let i = 0; i < 100 && !packed.mock.calls.length; i++) show();
-  expect(host.lightStats!.lightRounds).toBe(0);
+  show();
   packed.mockClear();
   for (let i = 3; i < 8; i++) { scene.webLight = far(i); show(); }
   expect(packed, 'the number of a choice is no new matter').not.toHaveBeenCalled();
   space.light = { ...space.light!, watts: [2e36, 2e36, 2e36] };
-  for (let i = 0; i < 100 && !packed.mock.calls.length; i++) show();
+  show();
   expect(packed).toHaveBeenCalledTimes(1);
-  expect(host.lightStats!.lightRounds, 'before each pixel has its ray').toBe(0);
   const { light } = space;
   space.light = { ...light!, bands: 'other filters', watts: [3e36, 1e36, 1e36] };
   show();
@@ -449,7 +438,7 @@ it('times the tiles it sends where the chip has a clock, and draws the same tile
     host.lightMode = 'light';
     const show = () => { host.prepare({ scene, camera, frames, reading, force: false }); host.draw({ scene, camera, frames, reading, force: false }); };
     show();
-    await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
+    await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
     await new Promise(resolve => setTimeout(resolve, 0));
     const groups: number[] = [];
     for (let i = 0; i < 40; i++) {
@@ -458,7 +447,7 @@ it('times the tiles it sends where the chip has a clock, and draws the same tile
       await new Promise(resolve => setTimeout(resolve, 0));
       groups.push(sim.dispatches.filter(({ label }) => label === 'Compose light tiles').length);
     }
-    return { groups, settled: host.lightStats!.lightSettled === 1 };
+    return { groups, settled: !host.lightWaiting };
   };
   const plain = await drawn(false), timed = await drawn(true);
   expect(plain.settled).toBe(true);
@@ -475,8 +464,8 @@ it('keeps the light it has gathered while ground and light arrive together, also
   host.picture.add(plants);
   host.lightMode = 'light';
   host.prepare({ scene, camera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
   const words = vi.spyOn(packing, 'reprojectUniformWords'), { light } = scene.spaces[0]! as LuminousSpace;
   const show = (seen: typeof camera) => {
@@ -504,8 +493,8 @@ it('reaches a ray in every pixel of a world while its ground, trees and clock ch
   host.lightMode = 'light';
   const show = () => { host.prepare({ scene, camera, frames, reading, force: true }); host.draw({ scene, camera, frames, reading, force: true }); };
   show();
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
   let rounds = 0;
   for (let i = 0; i < 400 && !rounds; i++) {
@@ -527,8 +516,8 @@ it('keeps the last whole picture where matter comes before a standing eye, until
   host.lightMode = 'light';
   const show = () => { host.prepare({ scene, camera, frames, reading, force: true }); host.draw({ scene, camera, frames, reading, force: true }); };
   show();
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
   for (let i = 0; i < 400 && !(host.lightStats?.lightRounds); i++) show();
   const reproject = vi.spyOn(packing, 'reprojectUniformWords');
@@ -542,7 +531,7 @@ it('keeps the last whole picture where matter comes before a standing eye, until
   host.destroy();
 });
 
-it('gives the frame its coarsest whole lattice before a place where matter has come gets its rays, and does not settle before that place has them', async () => {
+it('gives every pixel its first ray before a place where matter has come gets its own, and does not settle before that place has them', async () => {
   const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
   const camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = makeGalaxyFlatScene(frames, 50);
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
@@ -552,8 +541,8 @@ it('gives the frame its coarsest whole lattice before a place where matter has c
   host.lightMode = 'light';
   const show = () => { host.prepare({ scene, camera, frames, reading, force: true }); host.draw({ scene, camera, frames, reading, force: true }); };
   show();
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
-  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
   show();
   expect(host.lightStats!.lightRounds).toBe(0);
@@ -562,7 +551,8 @@ it('gives the frame its coarsest whole lattice before a place where matter has c
   ground.surfaceRevision = '2';
   show();
   since.mockRestore();
-  for (let i = 0; i < 400 && !placed(); i++) { expect(host.lightStats!.lightSettled).toBe(0); show(); }
+  for (let i = 0; i < 400 && !host.lightStats!.lightRounds; i++) { expect(placed()).toBe(false); show(); }
+  expect(host.lightStats!.lightSettled).toBe(0);
   for (let i = 0; i < 400 && !host.lightStats!.lightSettled; i++) show();
   expect(placed()).toBe(true);
   expect(host.lightStats!.lightSettled).toBe(1);

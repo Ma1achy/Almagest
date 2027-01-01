@@ -43,7 +43,6 @@ export class Faults {
   get refusal(): Refusal | undefined {
     return this.untold > 0 || this.stopped ? { frames: this.refused + this.dropped, why: this.why || this.stopped } : undefined;
   }
-  get told(): { count: number; said: readonly string[] } { return { count: this.refused + this.dropped, said: this.log }; }
   get active(): boolean { return this.careful > 0 || this.out.size > 0; }
 
   say(text: string, what = text): void { if (!this.said.has(what)) { this.said.add(what); if (this.log.length < KEPT) this.log.push(text); this.tell(text); } }

@@ -58,9 +58,8 @@ fn hii_smooth(map: HiiMap, uv: vec2f, l: u32) -> HiiSmooth {
     let a = hii_read(map, p, 0u);
     o.a += g.x * g.y * a;
     rise += (2.0 * pick - 1.0) * g.yx * a.x;
+    o.b += g.x * g.y * hii_read(map, p, 1u);
   }
-  // source: OURS, only the front itself shows a crease where texels join, 42 fronts from inside a galaxy differ by .1 to .3 % with the second layer read plainly
-  o.b = hii_read(map, org + 1.0 + uv * n, 1u);
   return HiiSmooth(o, length(rise / (hi - lo)) * n / 3.5449077);
 }
 // source: makers/cosmos/galaxy/physics/nebular/regions/stir.ts, a push followed along the flow of the eddies, so that it never folds; lengths in mean fronts

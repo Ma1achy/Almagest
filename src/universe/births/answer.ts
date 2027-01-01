@@ -2,7 +2,7 @@ import { failed, succeeded, unhandled, type Result } from '../../core/result';
 import type { AnswerFault, PlaceAsked, Take, UniverseAsked } from '../address/faces';
 import { placeKey, placeParts } from '../address/place-key';
 import { catalogueAddress } from '../catalogue/address';
-import { datedSystemAt } from '../systems/dated';
+import { datedFrom, datedSystemAt } from '../systems/dated';
 import { isDrifterCell } from './drifters';
 import { systemAt } from './face';
 import type { SystemAtMoment, SystemBirthFault } from './types';
@@ -26,7 +26,10 @@ export async function birthAt(take: Take, { seed, how }: UniverseAsked, asked: P
   const address = placeKey(place);
   const { imagined, peoples } = how;
   const made = systemAt({ kind: 'spec', address, spec: dated.system.spec }, asked.moment, { how: { imagined, peoples }, datedSystem: dated.system });
-  if (made.ok) return made;
+  if (made.ok) {
+    datedFrom(dated.system, made.value.system);
+    return made;
+  }
   return birthFault(address, made.error);
 }
 

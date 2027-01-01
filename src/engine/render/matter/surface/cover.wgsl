@@ -62,7 +62,9 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
     // #place bed
     }
     // #place transport
-    recipe.answers.w *= select(1.0, surfaceWeather.x, climate.y > 0.0 && (recipe.flags & 1u) == 1u);
+    if (climate.y > 0.0 && (recipe.flags & 1u) == 1u) {
+      recipe.answers.w *= surfaceWeather.x;
+    }
 // #place optics-begin
     reliefSlope2 = 0.0;
     var young: Matter;

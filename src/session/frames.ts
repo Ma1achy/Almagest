@@ -9,11 +9,6 @@ import type { BareSelection } from './selection';
 const APART: ReadonlySet<Inquiry['of']> = new Set(['galaxy-address', 'galaxy-near', 'nebula', 'galaxy', 'asks']);
 let told = 0;
 
-export async function answerHeld(selection: BareSelection, question: Inquiry): Promise<unknown> {
-  const { previous } = selection, { askedAlone } = await import('./inquiry');
-  return previous ? await askedAlone(selection, question)?.(previous) ?? null : null;
-}
-
 export async function answerFrame(selection: BareSelection, request: BareRequest, wake: () => void, timeFault?: DarkTime, galaxyTime?: GalaxyTime, tell?: (id: number, value: unknown) => void) {
   if (request.profile && !jobTimes.log) await import('../engine/run/profile/span-log.dev');
   if (!timeFault && !selection.overlay && (anyVectorOverlayActive(request.debug) || request.debug.markView?.axes || request.debug.overlays?.some(({ marks }) => marks.axes || marks.channel))) {

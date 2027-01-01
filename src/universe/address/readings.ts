@@ -1,12 +1,11 @@
 import { attemptAsync, type Result } from '../../core/result';
-import { rest } from '../../core/memory/rested';
-import { heard, noteFailure } from '../../core/workers/spawn';
+import { heard } from '../../core/workers/spawn';
 import { SECOND, type Moment } from '../time/clock';
 import type { Answer, AnswerFault, Face, FaceFault, PlaceAsked } from './faces';
 import { touches } from './place-key';
 
 export class DatedReading<T> {
-  private stands?: { readonly moment: Moment; readonly answer: Answer<T>; readonly fault?: AnswerFault };
+  private stands?: { readonly moment: Moment; readonly answer: Answer<T> };
   private underWay?: Promise<void>;
   private wanted?: { readonly moment: Moment; ask(): Promise<Answer<T>>; tell(answer: Answer<T>): void };
   private stale = false;
@@ -27,10 +26,7 @@ export class DatedReading<T> {
       this.stale = false;
       const answer = await next.ask();
       if (this.turn !== turn) return;
-      // source: OURS, a renewal that could not be loaded leaves the answer before it standing, and tells its fault beside it
-      const before = this.stands?.answer, lost = !answer.ok && answer.error.kind !== 'nothing-there' && before?.ok;
-      if (lost) noteFailure('A dated reading could not be renewed, and the one before it stands', answer.error);
-      this.stands = lost ? { moment: next.moment, answer: before, fault: answer.error } : { moment: next.moment, answer };
+      this.stands = { moment: next.moment, answer };
       const { moment, tell } = this.wanted!, done = this.holds(moment);
       if (done) this.underWay = undefined;
       tell(answer);
@@ -49,7 +45,6 @@ export class DatedReading<T> {
 
   get answer() { return this.stands?.answer; }
   get moment() { return this.stands?.moment; }
-  get fault(): AnswerFault | undefined { return this.stands?.fault ?? (this.stands && !this.stands.answer.ok ? this.stands.answer.error : undefined); }
   get late() { return !!this.underWay || !!this.wanted && !this.holds(this.wanted.moment); }
   get ready() { return Promise.resolve(this.underWay).then(() => this.stands?.answer); }
   renew() { this.stale = true; }
@@ -68,9 +63,6 @@ export interface ReadingLaw<T, Asked extends PlaceAsked = PlaceAsked> {
   read(asked: Asked, watch: Watch): Promise<Answer<T>>;
   wake(): void;
 }
-
-// source: ESTIMATE, the worlds of a few systems, their towns and seas, while none of them is looked at
-const MOST_RESTED = 64;
 
 export class Readings<T, Asked extends PlaceAsked = PlaceAsked> {
   private readonly held = new Map<string, { readonly reading: DatedReading<T>; readonly within: string; used: boolean }>();
@@ -98,19 +90,17 @@ export class Readings<T, Asked extends PlaceAsked = PlaceAsked> {
   }
 
   begin(shown = true) {
-    const gone = (row: { readonly reading: DatedReading<T> }) => { row.reading.clear(); };
-    for (const [address, row] of this.held) if (!shown || !row.used && row.reading.answer?.ok === false) {
-      gone(row);
-      this.held.delete(address);
+    for (const [address, row] of this.held) {
+      if (!shown || !row.used) { row.reading.clear(); this.held.delete(address); }
+      row.used = false;
     }
-    rest(this.held, { most: MOST_RESTED, drop: gone });
   }
 
   peek(address: string) { return this.held.get(address)?.reading.answer; }
   private get used() { return [...this.held].filter(([, { used }]) => used); }
   get late() { return this.used.filter(([, { reading }]) => reading.late).map(([address]) => address); }
   get faults(): (readonly [address: string, fault: AnswerFault])[] {
-    return this.used.flatMap(([address, { reading: { fault } }]) => fault && fault.kind !== 'nothing-there' ? [[address, fault] as const] : []);
+    return this.used.flatMap(([address, { reading }]) => reading.answer && !reading.answer.ok && reading.answer.error.kind !== 'nothing-there' ? [[address, reading.answer.error] as const] : []);
   }
 
   clear() {

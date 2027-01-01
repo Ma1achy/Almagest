@@ -38,11 +38,10 @@ it('asks the dated air face from the worker and publishes the same block through
   const asked: string[] = [];
   const air: Faces['air'] = { async of(place) {
     asked.push(place.address + '/' + written(place.moment));
-    const view = () => succeeded({ ...vacuumView([], [0, 0, 0, 0], radiusM, 0), pack: () => succeeded(data) });
     return succeeded({ at: () => succeeded({
       pressurePa: 100000, temperatureK: 270, radiusM, scaleM: 8000, topM: 75000,
       hazeOpticalDepth: 0, dustOpticalDepth: 0, why: [],
-      open: view, *opening() { yield; return view(); },
+      open: () => succeeded({ ...vacuumView([], [0, 0, 0, 0], radiusM, 0), pack: () => succeeded(data) }),
     }) });
   } };
   const take = facesFor([{ ...plug, gives: { air: { open: async () => air } } }], universe)(plug);

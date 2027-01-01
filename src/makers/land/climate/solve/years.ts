@@ -1,6 +1,6 @@
 import { temperatureKFromFlux } from '../../../../core/physics/light/stellar';
-import { EARTH_YEAR_S, PI, clamp, mix, pressureOpticalScale, meanShareBelow, shareBelow, smooth } from '../math';
-import { redness, spanS } from '../record';
+import { EARTH_YEAR_S, PI, clamp, mix, meanShareBelow, pressureOpticalScale, shareBelow, smooth } from '../../../../universe/systems/air/climate/math';
+import { redness, spanS } from '../../../../universe/systems/air/climate/record';
 import { solveCurrents, spreadHeat } from './currents';
 import { cellAlbedo } from './albedo';
 import {

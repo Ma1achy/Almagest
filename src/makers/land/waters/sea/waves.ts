@@ -14,7 +14,7 @@ import {
   type WaveState,
 } from '../light/spectrum';
 import { evaluateSwash, evaluateWaveFoam, stockdonSetupAndSwashM } from './swash';
-import { buildWaveModes, evaluate3DLatticeModes, latticeSizeM as latticeOf, swellsOverBed, windOverBed, type WaveMode } from './wave-modes';
+import { buildWaveModes, evaluate3DLatticeModes, latticeSizeM as latticeOf, type WaveMode } from './wave-modes';
 
 export type WaveLodLevel = 'orbit' | 'groups' | 'waves';
 export type BreakerKind = 'none' | 'spilling' | 'plunging' | 'surging';
@@ -46,7 +46,6 @@ export interface WaveQueryInput {
 export interface WaveReading {
   readonly lod: WaveLodLevel;
   readonly heightM: number;
-  readonly oscillationM: number;
   readonly setupM: number;
   readonly swashDepthM: number;
   readonly horizontalEastM: number;
@@ -79,8 +78,7 @@ export interface WaveReading {
   readonly bubblePlumeShare: number;
   readonly shoreWetnessShare: number;
   readonly modes: readonly WaveMode[];
-  readonly windSea: { readonly shape: WaveShape; readonly share: number; readonly directionRad: number };
-  readonly swells: readonly SwellTrain[];
+  readonly windSea: { readonly shape: WaveShape; readonly share: number };
   readonly seed: number;
 }
 
@@ -142,7 +140,6 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     return {
       lod: 'orbit',
       heightM: 0,
-      oscillationM: 0,
       setupM: 0,
       swashDepthM: 0,
       horizontalEastM: 0,
@@ -175,8 +172,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
       bubblePlumeShare: 0,
       shoreWetnessShare: 0,
       modes: [],
-      windSea: { shape: deepShape, share: 0, directionRad: windDirRad },
-      swells: [],
+      windSea: { shape: deepShape, share: 0 },
       seed: input.seed,
     };
   }
@@ -292,7 +288,6 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     depthBreakingEnvelope,
     effectiveDepthM,
     breakerDepthM,
-    footprintM,
     combinedDeepHsM,
     beachSlope,
     peakWavelengthM,
@@ -318,11 +313,9 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
   return {
     lod,
     modes: built.modes,
-    windSea: { shape: localShape, share: calmSq * envSq, directionRad: windOverBed(windDirRad, shoreAngleRad, refractionBlend) },
-    swells: swellsOverBed(input.swells, input.iceCoverShare, depthBreakingEnvelope, localDepthForSpectrumM, shoreAngleRad, refractionBlend),
+    windSea: { shape: localShape, share: calmSq * envSq },
     seed: input.seed,
     heightM,
-    oscillationM: oscHeightM,
     setupM,
     swashDepthM: swash.swashDepthM,
     horizontalEastM: evalNow.dispEastM * depthBreakingEnvelope,

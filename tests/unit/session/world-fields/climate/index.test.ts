@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, buildWorldClimate, buildWorldClimateSteps, gridOf, monthlySun, sampleClimateAt, sampleClimateMonth, sampleClimateMonths, sunsOfMonth, type WorldClimate } from '../../../../../src/makers/land/climate';
-import { EARTH_YEAR_S, atan2, dot3, len3, unit3 } from '../../../../../src/makers/land/climate/math';
+import { EARTH_YEAR_S, atan2, dot3, len3, unit3 } from '../../../../../src/universe/systems/air/climate/math';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
 import { CLIMATE_SIDE, broad, eastOf, finerClimate, globe, large, readAt } from '../../../../../src/makers/land/planet-sites/living/globe';

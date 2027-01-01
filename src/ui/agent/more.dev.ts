@@ -7,7 +7,6 @@ import { commonIn } from '../../universe/common';
 import { field, testCondition } from '../universe/conditions.dev';
 import { goToPlace, poseOf, until } from '../flight/moves.dev';
 import type { Waits } from './settled';
-import { lateKinds } from '../../session/inquiry/survey/kinds';
 import { nearest, usage } from '../verbs.mjs';
 
 export function lod(s: BareSession, level: string | undefined) {
@@ -15,21 +14,7 @@ export function lod(s: BareSession, level: string | undefined) {
   if (level !== undefined && !(level in chosen)) usage(`Nothing of ${level} is chosen here. There are ${Object.keys(chosen).join(', ')}`);
   const names = level === undefined ? Object.keys(chosen) : [level];
   return { groundLevels: s.flat?.answer?.groundLevels, levels: Object.fromEntries(names.map(n => [n, chosen[n]])), visitedCells: s.flat?.numbers.visited ?? 0, patches: s.flat?.numbers.patches ?? 0, things: s.flat?.numbers.things ?? 0,
-    over: reading?.over ?? 0, leftOut: reading?.leftOut ?? 0, late: late.length, lateKinds: lateKinds(late), lateNames: late };
-}
-
-export function without(s: BareSession, names: readonly string[]) {
-  const now = () => ({ without: s.debug.without ?? [], chosen: { ...s.flat?.answer?.reading.chosen } });
-  if (!names.length) return now();
-  const before = now(), left = names[0] === 'none' ? [] : [...new Set(names)];
-  if (names.length > 1 && names.includes('none')) usage('Use without none alone');
-  const carries = left.filter(name => name === 'stars' || name === 'systems');
-  if (carries.length) usage(`Every world hangs on ${carries.join(' and ')}, and so does the place where the eye stands. Leave out what stands on it instead`);
-  if (left.length) s.debug.without = left;
-  else delete s.debug.without;
-  s.markDirty();
-  const nothingOf = left.filter(name => name !== 'none' && !(name in before.chosen) && !before.without.includes(name));
-  return { before, after: s.debug.without ?? [], ...nothingOf.length && { nothingOf } };
+    over: reading?.over ?? 0, leftOut: reading?.leftOut ?? 0, late: late.length, lateNames: late.slice(0, 16) };
 }
 
 export function teleport(s: BareSession, steer: BareSteer, [x = NaN, y = 0, z = 0]: readonly number[]) {

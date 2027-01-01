@@ -1,6 +1,6 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { add, dot, scale, unit } from '../../../../makers/land/terrain/noise';
-import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt, rainAt } from '../../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt } from '../../../../makers/land/planet-sites/living/globe';
 import { wet } from '../../../../makers/land/planet-sites/living/record';
 import { atAge } from '../../../../makers/land/planet-sites/living/crust';
 import { crustAgesMyr } from './below';
@@ -32,7 +32,7 @@ export function worldMaps(w: Known): WorldMap[] {
     out.push({ id: 'temperature', group: 'Climate', name: 'Temperature', unit: 'K', read: warm, scale: { of: 'amount', low: 10 * Math.floor(a / 10), high: 10 * Math.ceil(b / 10) } });
     const speeds = g.east.map((e, i) => Math.hypot(e, g.north[i]!)), way = (d: Vector3): [number, number] => [air(g.east)(d), air(g.north)(d)];
     if (sea) {
-      out.push({ id: 'rain', group: 'Climate', name: 'Rain', unit: 'mm a year', read: d => 1000 * rainAt(g, d), scale: { of: 'amount', low: 0, high: round(1000 * ends(g.rain, .02)[1]), ramp: 'sea' } });
+      out.push({ id: 'rain', group: 'Climate', name: 'Rain', unit: 'mm a year', read: d => 1000 * air(g.rain)(d), scale: { of: 'amount', low: 0, high: round(1000 * ends(g.rain, .02)[1]), ramp: 'sea' } });
       out.push({ id: 'moisture', group: 'Air', name: 'Moisture of the air', unit: '%', read: d => 100 * air(g.moist)(d), scale: { of: 'amount', low: 0, high: 100, ramp: 'sea' } });
     }
     if (p.pressure > 0) out.push({ id: 'wind', group: 'Air', name: 'Wind', unit: 'm/s', read: d => Math.hypot(...way(d)), way, scale: { of: 'amount', low: 0, high: round(ends(speeds, .002)[1]), ramp: 'violet' } });

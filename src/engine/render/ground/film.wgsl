@@ -4,8 +4,6 @@ fn filmOver(ground: Skin, up: vec3f, wet: f32) -> Skin {
   o.coat = clamp(wet, 0.0, 1.0);
   o.coat_n = normalize(mix(ground.n, up, 0.65));
   o.coat_rough = 0.15 - 0.1 * o.coat;
-  // source: cloud/land-kinds render.ts face and gloss, ground is plain matte, and none as rough as 0.95 has a gloss of its own
-  o.front = ground.front * (1.0 - o.coat) * clamp((0.96 - ground.rough) / 0.02, 0.0, 1.0);
-  o.eon = 0.0;
+  o.front = ground.front * (1.0 - o.coat);
   return o;
 }

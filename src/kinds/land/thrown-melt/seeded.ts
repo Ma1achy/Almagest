@@ -4,12 +4,10 @@ import type { Quat, Vector3 } from '../../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Kelvin, Metres, MetresPerSecond2, Seconds, WattsPerM2 } from '../../../core/units';
 import type { Cell, PlaceContext } from '../../../engine/run/things/kind';
-import { worldFor } from '../../../engine/run/fields/near';
 import { cellMiddle } from '../../../engine/run/things/place';
 import { clots } from '../../../makers/land/terrain/lava-places/fountain';
 import { kelvinOf, LAMP, lampOf } from '../../../makers/land/terrain/lava-places/heat';
 import { bit, hash } from '../../../makers/land/terrain/patterns/lib.ts';
-import { VENT_ROW, ventsNear, type Crust } from '../../../makers/land/planet-sites/living/crust';
 import { cool, glowTable } from '../../../makers/land/terrain/planet-lava/thermal';
 
 export interface SeededVentSpec {
@@ -160,15 +158,6 @@ export function seededMeltClotPoints(melt: SeededMelt): readonly MeltClotPoint[]
   return out;
 }
 
-// source: Clague and Dalrymple 1987, a shield of Hawaii pours for about a million years
-const POURS_MYR = 1;
-function erupts(crust: Crust | undefined, { dir, reachM }: ReturnType<typeof cellMiddle>, radiusM: Metres): boolean {
-  return !!crust && ventsNear(crust, [[...dir]], 0).some(vent => {
-    const at = vent * VENT_ROW, [x, y, z, ageMyr] = crust.vents.subarray(at, at + 4);
-    return ageMyr! <= POURS_MYR && Math.hypot(x! - dir[0], y! - dir[1], z! - dir[2]) * radiusM <= reachM;
-  });
-}
-
 export function* seededMeltsInCell(
   ctx: PlaceContext,
   cell: Cell,
@@ -182,7 +171,6 @@ export function* seededMeltsInCell(
   if (bit(ventHash, 0) >= ventChance) return;
 
   const mid = cellMiddle(cell, body.radiusM);
-  if (body.land.planet && !erupts(worldFor(body.land, body.radiusM).living?.globe.crust, mid, body.radiusM)) return;
   const heightM = ctx.fields.at('land.height', { body: body.id, dir: mid.dir, radiusM: body.radiusM });
   if (body.land.planet && heightM < -2) return;
 

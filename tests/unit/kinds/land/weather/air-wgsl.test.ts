@@ -218,6 +218,7 @@ it('gives multiple atmospheric globes to the shared depth sorter with independen
   expect(picture.customVolumes[0]!.edge).toBeCloseTo(12742000);
   expect(picture.customVolumes[0]!.hookId).toBe(host.volumeShaderParts!()[0]!.hookId);
   expect(picture.customVolumes.map(v => v.emitterId)).toEqual([0, 0]);
+  expect(picture.atmospheres).toHaveLength(0);
   expect(host.draw({ scene } as FlatFrame)).toBe(false);
 });
 

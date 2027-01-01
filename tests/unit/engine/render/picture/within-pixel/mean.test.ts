@@ -117,13 +117,3 @@ it('brings what stands at a place of the pixel to its middle, for every distance
     expect(on(aside, 12) - on(row, 12)).toBeCloseTo(.4, 3);
   }
 });
-
-it.runIf(able)('keeps the sea and its light through every further look, in the hits and in the mean', () => {
-  const seen: Seen = () => ({ depthM: 50, light: 1, water: 166 }), sea = () => ({ light: .7, through: .02 }), looked = new Looked(SIDE, SIDE, sea);
-  let picture = looked.first(seen, placeInPixel(5));
-  for (let i = 1; i < LOOKS; i++) {
-    picture = looked.again(seen, placeInPixel(5 + i));
-    expect(looked.waterAt(12, 12), `look ${i}`).toBe(166);
-    expect(picture[12 * SIDE + 12]!, `look ${i}`).toBeCloseTo(.72, 3);
-  }
-}, 240000);

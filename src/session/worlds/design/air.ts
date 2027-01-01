@@ -40,7 +40,7 @@ function clearCells({ cellM }: Spot): Answer<AirCells> {
 }
 
 export async function designAir(asked: PlaceAsked, design: Design, body: string | undefined, take: Take): Promise<Answer<AirField>> {
-  const sphere = design.scene.spheres.find(({ id }) => id === body), recipe = sphere?.planet ?? sphere?.groundDesign?.airRecipe;
+  const sphere = design.scene.spheres.find(({ id }) => id === body), recipe = sphere?.planet;
   const nothing = failed({ kind: 'nothing-there', address: asked.address, what: 'a world for air' } as const);
   if (!sphere || !recipe) return nothing;
   const seed = byName(design.seed, 'body', asked.address), lighting = (point: Spot) => lightingOver(design, sphere, asked.moment, point);

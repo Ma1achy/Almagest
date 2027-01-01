@@ -2,7 +2,7 @@ import { BoundedMap } from '../../core/memory/cache';
 import { attemptAsync, broken, failed, type Result } from '../../core/result';
 import { heard } from '../../core/workers/spawn';
 import type { Face, FaceFault, FaceName, Faces, Take, UniverseAsked } from '../../universe/address/faces';
-import { heardBy } from './asks';
+import { heardBy } from '../../engine/run/fields/asks';
 import type { Plug } from './contract';
 import { designedFace } from '../worlds/design/face';
 import { circleFrom, giverOf, isOn } from './register';

@@ -19,7 +19,7 @@ it('flies 200 continuous frames in bareTwin on strict WebGPU with a whole pictur
     expect(openedStatus.stride).toBe(4);
     expect(openedStatus.binDispatches).toBeGreaterThanOrEqual(5);
     expect(openedStatus.composeDispatches).toBeGreaterThanOrEqual(1);
-    expect(openedStatus.passBounds.length).toBe(30);
+    expect(openedStatus.passBounds.length).toBe(29);
 
     let framesWithWholePicture = 0;
     let framesWithReproject = 0;

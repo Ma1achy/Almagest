@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import landWgsl from './land.wgsl?raw';
 import { DRY } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
-import { LIVE } from '../../../../../../../src/makers/land/planet-sites/living/ground/soils';
+import { LIVE } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 
 const fn = landWgsl.slice(landWgsl.indexOf('fn painted_soil('), landWgsl.indexOf('fn lie_on('));
 const asked = (many: number) => {

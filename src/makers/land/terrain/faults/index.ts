@@ -9,7 +9,6 @@ export interface FaultCore extends Exports {
   gap(x: number, y: number, z: number, fp: number): number; low(x: number, y: number): number; high(x: number, y: number): number; paint(x: number, y: number, z: number, nx: number, ny: number, nz: number, fp: number): void; ray(u: number, v: number): void; gas(): void; grid(k: number): number; about(x: number, y: number, z: number, fp: number): void;
 }
 const core = wasmCore<FaultCore>('faults', () => new URL('./faults.wasm', import.meta.url), '851a2c6da0ed');
-export const faultSoon = () => core.soon();
 export const told = (c: FaultCore): Float64Array => new Float64Array(c.memory.buffer.slice(c.at(), c.at() + 8 * c.size()));
 type V = [number, number, number];
 export interface FaultScene { R: number; eye: V; fwd: V; right: V; up: V; half: number; sun: V; water: boolean; hot: boolean; lowest: number }

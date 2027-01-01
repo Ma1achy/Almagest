@@ -42,13 +42,12 @@ export class Landing {
   private settled?: { frame: number; ms: number };
   readyOnArrival?: number;
   needed = 0;
-  lacking = 0;
 
   restart() { this.near = false; }
 
   follow(table: PageTable, radiusM: number, view: GroundView, nowS: number, ask?: (name: PageName, ahead: boolean) => void, needsTerms?: (slot: number) => boolean, picture?: number, final?: (slot: number) => boolean) {
     const distanceM = Math.hypot(...view.eye) * 1000;
-    if (!approaching(distanceM, radiusM)) { this.near = false; this.lacking = 0; return; }
+    if (!approaching(distanceM, radiusM)) { this.near = false; return; }
     const arrival = distanceM <= radiusM + WAIT_HIGH_M;
     if (!this.near || this.arrived && !arrival) {
       this.near = true;
@@ -78,7 +77,6 @@ export class Landing {
       if (slot < 0 || needsTerms?.(slot)) ask?.(name, !arrival);
     }
     this.needed = FACES.length + path.length;
-    this.lacking = this.needed - ready;
     if (complete && arrival) this.settled ??= { frame: this.frame, ms: (nowS - this.startS) * 1000 };
     if (arrival && !this.arrived) {
       this.arrived = true;

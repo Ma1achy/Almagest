@@ -2,7 +2,7 @@ import { Mesh, type Vector3, cross, len, scale, sub } from './kit';
 
 type SquareMetres = number;
 type Metres = number;
-interface Patch { faces: number[]; corners: number[]; middle: Vector3; drawnOut: boolean; slender: number; centres: Float64Array; offsets: Float64Array; index: Uint32Array }
+export interface Patch { faces: number[]; corners: number[]; middle: Vector3; drawnOut: boolean; slender: number; centres: Float64Array; offsets: Float64Array; index: Uint32Array }
 export interface Paint { areaM2: SquareMetres; tint: Vector3 }
 
 const CLOSE = 1e-4, MOST = 1e6, ROOM = 1.25;
@@ -34,7 +34,7 @@ function shaped(M: Mesh, faces: number[]): Patch {
   return { faces, corners, middle, drawnOut, centres, offsets, index, slender: area > 0 && drawnOut ? longM * longM / area : 0 };
 }
 
-function patchesOf(M: Mesh, of?: number): Map<number, Patch[]> {
+export function patchesOf(M: Mesh, of?: number): Map<number, Patch[]> {
   const parent = Int32Array.from({ length: M.nv }, (_, i) => i);
   const root = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]!]!; i = parent[i]!; } return i; };
   for (let f = 0; f < M.nt; f++) for (const k of [1, 2]) parent[root(corner(M, f, k))] = root(corner(M, f, 0));

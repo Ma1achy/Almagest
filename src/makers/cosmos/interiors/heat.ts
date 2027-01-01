@@ -1,6 +1,10 @@
 import { tidalFluxWm2 as moonHeat } from '../../../core/physics/orbits/tides';
+import { log2 } from '../../../core/math/det';
+import { smoothstep01 } from '../../../core/math/smooth';
+import { draw } from '../../../core/random/chain';
 import { interiorVolumes } from '../../../core/physics/matter/lid';
 import { pureWaterCanBeLiquid } from '../../../core/physics/matter/water-phase';
+import { openSeaShare, type SeaClimate } from '../../../universe/systems/air/climate/open-sea';
 import { solid } from '../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
@@ -21,6 +25,17 @@ export function radiogenicDecayFactor(ageGyr: number): number {
     + 0.18 * 2 ** (delta / 1.248)
   );
 }
+
+// source: Raymond et al. 2007 after Williams et al. 1997, plates are likely to last from 0.3 Earth masses on, which sends out 0.036 W/m2 here at 4.5 Gyr
+const EVEN_CHANCE_WM2 = 0.036;
+// source: ESTIMATE, no plates at half that heat and always at twice, for the models disagree (Valencia et al. 2007 against Noack and Breuer 2014)
+export const plateChance = (fluxWm2: number): number => smoothstep01(-1, 1, log2(fluxWm2 / EVEN_CHANCE_WM2));
+const lidBreaks = (seed: number, fluxWm2: number): boolean => draw(seed, 'lid.breaks') < plateChance(fluxWm2);
+
+// source: air of the Earth and its tilt where a body names none
+const EARTH_BELTS = { tiltRad: 0.409, locked: false, starK: 5772, gases: { o2: 0.21, co2: 4e-4 } };
+export const seaClimateOf = (input: InsideBodyInput): SeaClimate => ({ ...EARTH_BELTS, ...input.belts,
+  warmthK: input.surfaceWarmthK, pressurePa: input.surfacePressurePa, spinS: input.spinPeriodS, lightWm2: input.insolationWm2 });
 
 export function surfaceHeat(input: InsideBodyInput) {
   const ironShare = Math.min(1, Math.max(0, input.ironShare));
@@ -51,12 +66,12 @@ export function surfaceHeat(input: InsideBodyInput) {
 
   const hasLiquidSurfaceWater =
     waterShare > 5e-5
-    && pureWaterCanBeLiquid(input.surfaceWarmthK, input.surfacePressurePa);
+    && (pureWaterCanBeLiquid(input.surfaceWarmthK, input.surfacePressurePa) || input.surfaceWarmthK < 273.15 && openSeaShare(seaClimateOf(input)) > 0);
   const tidalFluxWm2 = tidalW / areaM2;
   let tectonicRegime: TectonicRegime = 'none';
   if (tidalFluxWm2 > 0.4) {
     tectonicRegime = 'pipe-heat';
-  } else if (hasLiquidSurfaceWater && surfaceFluxWm2 > 0.035 && massEarth > 0.15 && waterShare < 0.15) {
+  } else if (hasLiquidSurfaceWater && waterShare < 0.15 && lidBreaks(input.seed, surfaceFluxWm2)) {
     tectonicRegime = 'mobile-lid';
   } else if (!hasLiquidSurfaceWater && surfaceFluxWm2 > 0.055 && input.surfaceWarmthK > 500) {
     tectonicRegime = 'episodic';
@@ -79,6 +94,6 @@ export function surfaceHeat(input: InsideBodyInput) {
     ironShare, waterShare, massEarth, meanRadiusM, meanDensity, bodyClass,
     rCoreShare, rRockTopShare, radiogenicAtAgeW, coolingTauGyr, secularAtAgeW,
     tidalW, surfaceOutflowW, surfaceFluxWm2, surfaceG, tidalFluxWm2, tectonicRegime,
-    plateSpeedMmYr, volcanicFluxKm3Yr
+    plateSpeedMmYr, volcanicFluxKm3Yr, hasLiquidSurfaceWater
   };
 }

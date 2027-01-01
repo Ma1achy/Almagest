@@ -11,9 +11,9 @@ import {
   log,
   mix,
   smooth,
-} from '../math';
+} from '../../../../universe/systems/air/climate/math';
 import { beltMeans } from '../belts';
-import { airDensityKgM3, spinRadS } from '../record';
+import { airDensityKgM3, spinRadS } from '../../../../universe/systems/air/climate/record';
 import type { SolverState } from './state';
 
 const EARTH_TURN_S = 7.292e-5, EARTH_RADIUS_M = 6.371e6, EARTH_EDGE_RAD = hadleyEdgeRad(EARTH_TURN_S), EARTH_AIR_KG_M3 = 1.2, EARTH_WARMTH_K = 288;

@@ -1,4 +1,4 @@
-import { MOST_FLASHES_PER_KM2_H } from '../../weather/sky/storms/lightning';
+import { MOST_FLASHES_PER_KM2_H } from '../../../../core/physics/matter/fire-weather';
 import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 import type { WeatherSample } from '../../weather/sky/column';
 import {

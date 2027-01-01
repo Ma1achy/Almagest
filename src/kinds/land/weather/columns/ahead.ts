@@ -1,8 +1,7 @@
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { bandsKey } from '../../../../engine/render/picture/bands';
 import { attemptAsync } from '../../../../core/result';
-import { rest } from '../../../../core/memory/rested';
-import { heard, noteFailure } from '../../../../core/workers/spawn';
+import { heard } from '../../../../core/workers/spawn';
 import { jobKey, type Jobs } from '../../../../engine/run/jobs/queue';
 import type { UniverseAsked } from '../../../../universe/address/faces';
 import { written, type Moment } from '../../../../universe/time/clock';
@@ -16,9 +15,6 @@ interface Entry {
   stop: AbortController;
   made?: MadeBrick;
 }
-
-// source: ESTIMATE, the clouds of one sight that the eye has turned from; one that is not made yet keeps a worker and counts as many
-const MOST_RESTED = 128, UNMADE = 16;
 
 const keys = new WeakMap<Bands, string>();
 function keyOfBands(bands: Bands): string {
@@ -36,20 +32,25 @@ export function bricksAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>
     if (entry.stop.signal.aborted) return;
     entry.made = answer.ok ? answer.value : { result: answer, fillMs: 0 };
     if (entry.made.result.ok) last.set(entry.stood, entry.made);
-    else if (last.has(entry.stood)) noteFailure('A cloud could not be made anew, and the one before it stands', entry.made.result.error);
     wake();
   }
   return {
     begin() {
-      for (const [key, entry] of entries) if (!entry.used && entry.made?.result.ok === false) entries.delete(key);
-      rest(entries, { most: MOST_RESTED, sizeOf: ({ made }) => made ? 1 : UNMADE, drop: ({ stop }) => { stop.abort(); } });
-      const held = new Set([...entries.values()].map(({ stood }) => stood));
-      for (const stood of last.keys()) if (!held.has(stood)) last.delete(stood);
+      const wanted = new Set([...entries.values()].flatMap(({ used, stood }) => used ? [stood] : []));
+      for (const stood of last.keys()) if (!wanted.has(stood)) last.delete(stood);
+      for (const [key, entry] of entries) {
+        if (!entry.used) {
+          entry.stop.abort();
+          entries.delete(key);
+        }
+        entry.used = false;
+      }
     },
     moved() {
       revision++;
       for (const entry of entries.values()) entry.stop.abort();
       entries.clear();
+      last.clear();
     },
     get late() { return [...entries.values()].filter(e => e.used && !e.made).map(e => e.address); },
     get held() { return entries; },
@@ -59,8 +60,7 @@ export function bricksAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>
       const previous = entries.get(key);
       if (previous) {
         previous.used = true;
-        const { made } = previous;
-        return made?.result.ok ? made : last.get(stood) ?? made;
+        return previous.made ?? last.get(stood);
       }
       const entry = { address, stood, used: true, stop: new AbortController() };
       entries.set(key, entry);

@@ -105,7 +105,6 @@ export function evaluateWaveFoam(spec: {
   readonly depthBreakingEnvelope: number;
   readonly effectiveDepthM: number;
   readonly breakerDepthM: number;
-  readonly footprintM: number;
   readonly combinedDeepHsM: number;
   readonly beachSlope: number;
   readonly peakWavelengthM: number;
@@ -132,19 +131,16 @@ export function evaluateWaveFoam(spec: {
 } {
   const {
     lod, windSpeed, foamLifeRatio, iceCalmShare, iceCoverShare, depthBreakingEnvelope,
-    effectiveDepthM, breakerDepthM, footprintM, combinedDeepHsM, beachSlope, peakWavelengthM,
-    oscHeightM, resolvedSlopeVariance,
+    effectiveDepthM, breakerDepthM, combinedDeepHsM, beachSlope, peakWavelengthM,
+    oscHeightM, resolvedSlopeVariance, swashFoamShare, swashFreshShare,
     modes, evalNow, worldPosM, latticeSizeM, east, north, seed, at,
   } = spec;
 
   const openWhitecap = whitecapShare(windSpeed, foamLifeRatio) * iceCalmShare * depthBreakingEnvelope;
   const openStreak = streakShare(windSpeed, foamLifeRatio) * iceCalmShare * depthBreakingEnvelope;
   const iribarrenNumber = combinedDeepHsM > 1e-4 ? beachSlope / Math.sqrt(combinedDeepHsM / Math.max(peakWavelengthM, 0.5)) : 0;
-  // source: OURS, a surf zone is as wide as its depth over the slope of its bed, and a corner that stands for a wider piece of sea has only that share of it in foam
-  const surfShare = Math.min(1, 1.25 * breakerDepthM / Math.max(beachSlope, 0.005) / Math.max(footprintM, 1e-3));
-  const swashFoamShare = spec.swashFoamShare * surfShare, swashFreshShare = spec.swashFreshShare * surfShare;
   const surfZoneBreaking = effectiveDepthM > 0 && combinedDeepHsM > 0.05
-    ? surfShare * smooth(1.25 * breakerDepthM, 0.55 * breakerDepthM, effectiveDepthM) * smooth(0.01, 0.12, effectiveDepthM) * (1 - 0.85 * iceCoverShare)
+    ? smooth(1.25 * breakerDepthM, 0.55 * breakerDepthM, effectiveDepthM) * smooth(0.01, 0.12, effectiveDepthM) * (1 - 0.85 * iceCoverShare)
     : 0;
 
   let foamShare = sat(openWhitecap + (1 - openWhitecap) * 0.5 * openStreak);

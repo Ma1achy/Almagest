@@ -1,6 +1,6 @@
 import { crustOf, nutrients, phases } from '../../../makers/land/terrain/history/crust';
 import { elements } from '../../../universe/elements';
-import { CLIMATE_SIDE, rainAt, readAt } from '../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, readAt } from '../../../makers/land/planet-sites/living/globe';
 import type { FieldSite } from '../site';
 import { entries, log, withScience } from '../../field.ts';
 
@@ -13,8 +13,8 @@ function parent(s: FieldSite) {
 function supply(s: FieldSite) {
   const material = parent(s), living = s.living();
   if (!material || !living) return;
-  const { globe } = living, direction = s.point.dir!;
-  return nutrients(material.shares, readAt(globe.warmth, CLIMATE_SIDE, direction), rainAt(globe, direction));
+  const read = (values: Float32Array) => readAt(values, CLIMATE_SIDE, s.point.dir!);
+  return nutrients(material.shares, read(living.globe.warmth), read(living.globe.rain));
 }
 export const crustFields = withScience([
   rock('chemistry', 'minerals', 'Rock in identified minerals', 'mass share', s => {

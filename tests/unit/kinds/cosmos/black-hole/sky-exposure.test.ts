@@ -15,9 +15,9 @@ it('lays the stars in with their mean light 7.6 stops under middle grey, and lea
 });
 
 it('takes white from the brightest hundredth of the disc', () => {
-  const data = new Float32Array(4 * 1000);
-  for (let i = 0; i < 1000; i++) data[4 * i + 1] = i < 985 ? 1 : 80;
-  expect(whiteOf({ width: 100, height: 10, cell: 4, data })).toBe(10);
+  const data = new Float32Array(16 * 1000);
+  for (let i = 0; i < 1000; i++) data[16 * i + 5] = i < 985 ? 1 : 80;
+  expect(whiteOf({ width: 100, height: 10, data })).toBe(10);
 });
 
 it('keeps the brightest stars within a single float, in their place and as bright', () => {
@@ -29,10 +29,10 @@ it('keeps the brightest stars within a single float, in their place and as brigh
   expect(meanLight([{ ...giant, data }], view, () => sight) / (.18 * 2 ** -7.6 * white)).toBeCloseTo(1, 4);
 });
 
-it('dims a star by the gas of its own cell, and leaves one before the gas or beside it alone', () => {
-  const width = 25, height = 15, cell = 4, data = new Float32Array(4 * width * height).fill(-1);
-  data[4 * (7 * width + 14) + 3] = .25;
-  const placeOf = ([x, y, z]: Vector3) => [view.width / 2 + view.focalPx * x / z, view.height / 2 + view.focalPx * y / z] as const;
-  const [out] = throughGas([batch], { width, height, cell, data }, placeOf, 5, () => sight) as [typeof batch], [near] = throughGas([batch], { width, height, cell, data }, placeOf, 50, () => sight) as [typeof batch];
+it('dims a star by the gas of its own pixel, and leaves one before the gas alone', () => {
+  const width = 100, height = 60, data = new Float32Array(16 * width * height), at = (column: number, line: number) => 16 * (line * width + column);
+  data[at(58, 30)] = 32;
+  data[at(58, 30) + 15] = .25;
+  const [out] = throughGas([batch], { width, height, data }, 80, 5, () => sight) as [typeof batch], [near] = throughGas([batch], { width, height, data }, 80, 50, () => sight) as [typeof batch];
   expect([out.data[4], out.data[16], near.data[4]]).toEqual([.5, 2, 2]);
 });

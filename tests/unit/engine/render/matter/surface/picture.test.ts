@@ -4,7 +4,6 @@ import { universeFrame } from '../../../../../../src/core/physics/frames/coordin
 import { afterEach, expect, it, vi } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { failed, succeeded } from '../../../../../../src/core/result';
-import { SECOND } from '../../../../../../src/universe/time/clock';
 import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { valueOf } from '../../../../names/value';
 import { FlatHost } from '../../../../../../src/engine/render/debug-picture/pass.gpu';
@@ -129,7 +128,11 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
   expect(draw).toHaveBeenCalledWith(6, 1, 3, 3);
   expect(frame.surface.covered).toHaveBeenCalledWith([{ first: 3, count: 6 }]);
   const modules = (device.createShaderModule as ReturnType<typeof vi.fn>).mock.calls.map(([d]) => d as { label?: string; code: string });
-  expect(modules.filter(m => m.label?.startsWith('Surface')).map(m => m.label)).toEqual(['Surface vertex', 'Surface far triangles']);
+  const near = modules.find(m => m.label?.startsWith('Surface near'));
+  expect(near?.code).toContain('fn mat_crystal');
+  expect(near?.code).toContain('fn mat_metal');
+  expect(near?.code).not.toContain('fn mat_leaf');
+  expect(near?.code).not.toContain('fn mat_sawn');
   const sent = write.mock.calls.find(([b]) => b.label === 'Surface triangles')![2] as Float32Array;
   expect(sent[23]).toEqual(.5);
   expect(new Uint32Array(sent.buffer)[27]).toBe(1);
@@ -139,7 +142,7 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
     expect(matter.readSurface!(held, {} as GPUBuffer, matter.forPass(held)).ok).toBe(true);
   });
   expect(pipeline.mock.calls.map(([d]) => [d.label, d.depthStencil?.depthCompare])).toEqual([
-    ['Surface far triangles', 'greater-equal'], ['Surface read triangles', 'equal'],
+    ['Surface near triangles:crystal,metal', 'greater-equal'], ['Surface read triangles', 'equal'],
   ]);
   expect(sample).toHaveBeenCalledTimes(2);
   expect(held.setBindGroup).toHaveBeenCalledTimes(3);
@@ -149,7 +152,7 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
   expect(prepare()).toBe(true);
   expect(matter.readSurface).toBeUndefined();
   moved(address);
-  expect(prepare(), 'the ground stands until its new answer is there').toBe(true);
+  expect(prepare()).toBe(false);
   expect(asked).toHaveBeenCalledTimes(2);
   host.destroy();
   expect(stop).toHaveBeenCalledOnce();
@@ -186,16 +189,13 @@ it('reports an unopened frame and a rejected surface query without drawing the w
   expect(frame.surface.covered).not.toHaveBeenCalled();
 });
 
-it('shades a new date with the answer before it until its own is there, and asks for no moment that looks the same', async () => {
+it('does not shade a new date with a previous answer', async () => {
   const { prepare, frame, woke, asked } = await open(true);
   expect(prepare()).toBe(false);
   await woke;
   frame.reading.eye.time = 1n;
-  expect(prepare()).toBe(true);
-  expect(asked).toHaveBeenCalledTimes(1);
-  frame.reading.eye.time = 2n * SECOND;
-  expect(prepare()).toBe(true);
-  expect(asked).toHaveBeenLastCalledWith({ address, moment: 2n * SECOND });
+  expect(prepare()).toBe(false);
+  expect(asked).toHaveBeenLastCalledWith({ address, moment: 1n });
 });
 
 it('replays every surface card alone and as an overlay on the same stone and metal rows', async () => {
@@ -331,24 +331,6 @@ it('does one body of work for a moving eye over 92000 triangles and never visits
   host.destroy();
 });
 
-it('draws the ground by its plainest law when the device refuses its far program, and tells of the refusal', async () => {
-  const { frame, host, prepare, pipeline, woke } = await open(true, true);
-  const { FACETS, FACET_WORDS, HEADER } = await import('../../../../../../src/engine/render/matter/surface/soil');
-  Object.assign(frame.surface, { hits: true });
-  const { scene, reading } = frame, made = pipeline.getMockImplementation()!;
-  pipeline.mockImplementation(d => d.label === 'Ground far soil' ? Promise.reject(Error('unresolved call target')) : made(d));
-  const slot = scene.soil.next();
-  scene.soil.floats[slot + HEADER + FACETS * FACET_WORDS] = 1;
-  reading.soil = { other: false, batches: [{ address: address.split('>ground')[0]!, frame: 0, names: ['granite'],
-    firstPage: 0, pages: 1, vertices: 96, ranges: [{ first: 0, count: 96 }] }] };
-  expect(prepare()).toBe(false);
-  await woke;
-  await finishShaders(host, wake => frame.surface.wake.mockImplementation(wake), () => { prepare(); });
-  expect(pipeline.mock.calls.map(([d]) => d.label)).toContain('Ground plain soil');
-  expect(reading.faults.join(' ')).toContain('Ground far soil');
-  host.destroy();
-});
-
 it('draws far hits while compiling only the visible page family, then resolves geometry once', async () => {
   const { frame, host, prepare, matter, pipeline, woke, encoder, draw, device, palette } = await open(true, true);
   Object.assign(device.limits, { minUniformBufferOffsetAlignment: 256 });
@@ -384,8 +366,7 @@ it('draws far hits while compiling only the visible page family, then resolves g
   expect(host.waiting, 'a program on its way is work, no fault').toBe(true);
   expect(reading.faults.join(' ')).not.toContain('compiling');
   encoder.beginRenderPass.mockClear();
-  const first = encode();
-  expect(first.ok && first.value, 'what the ground still lacks, by name').toEqual([expect.stringMatching(/^the light of the sky/), expect.stringMatching(/^program Ground/)]);
+  expect(encode()).toEqual(succeeded(undefined));
   expect(passes()).toEqual(twice);
   expect(draw).toHaveBeenCalledWith(96, 1, 0, 0x80000000);
   expect(target.markWritten).toHaveBeenCalledOnce();
@@ -393,7 +374,7 @@ it('draws far hits while compiling only the visible page family, then resolves g
     expect(prepare()).toBe(true);
     encoder.beginRenderPass.mockClear();
     target.markWritten.mockClear();
-    expect(encode().ok).toBe(true);
+    expect(encode()).toEqual(succeeded(undefined));
   });
   expect(reading.faults).toEqual([]);
   expect(passes()).toEqual(twice);
@@ -410,7 +391,7 @@ it('draws far hits while compiling only the visible page family, then resolves g
   await finishShaders(host, wake => frame.surface.wake.mockImplementation(wake), () => {
     expect(prepare()).toBe(true);
     drawnBy.length = 0;
-    expect(encode().ok).toBe(true);
+    expect(encode()).toEqual(succeeded(undefined));
   });
   expect(reading.faults).toEqual([]);
   expect(drawnBy, 'two programs of relief and two of light, each alone in its pass').toEqual(Array(4 * strips).fill(1));

@@ -33,21 +33,15 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
     }
 // #place air-end
     open = terrain.open;
-    let sky = lightLeft(SKY_PART) * shaft.sky;
-    let back = lightLeft(GROUND_PART);
-    totalSky += terrain.open * sky + back * terrain.bounce;
-    totalGround += back * terrain.reflected;
-    reflected += mix(back * terrain.reflected, sky / 3.14159265, skyShare(view, up) * terrain.open);
-    let flux = lightLeft(SUN_PART) * shaft.flux;
+    totalSky += terrain.open * shaft.sky + terrain.bounce;
+    totalGround += terrain.reflected;
+    reflected += mix(terrain.reflected, shaft.sky / 3.14159265, skyShare(view, up) * terrain.open);
     if (i == 0u) {
-      thingsOpen = shadeShare(pages[page].frame, -p.toEyeM, face.normal);
-      terrainOpen = visible;
-      cardLight = shaft.flux / 3.14159265;
-      visible *= thingsOpen;
-      let light = Incident(shaft.sun, shaft.radiusRad, flux, 1.0 - visible, totalSky, body.exposure);
+      visible *= shadeShare(pages[page].frame, -p.toEyeM, face.normal);
+      let light = Incident(shaft.sun, shaft.radiusRad, shaft.flux, 1.0 - visible, totalSky, body.exposure);
       sample = lightMatter(skin.recipe, skin.matter, skin.optics, face.normal, eye, fp, skin.cause, f32(skin.index), light, skin.lost);
     } else {
-      sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * flux, channel);
+      sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * shaft.flux, channel);
     }
   }
   sample.incident.sky = totalSky;

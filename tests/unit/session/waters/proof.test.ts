@@ -8,7 +8,10 @@ import type { GroundSamples } from '../../../../src/engine/render/matter/gives';
 import { drawWaterTile } from '../../../../src/engine/render/waters/surface/mesh';
 import { waterTile } from '../../../../src/engine/render/waters/tile';
 import { globeOf, livingSheet } from '../../../../src/makers/land/planet-sites/living/ground/relief';
+import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
+import { wet } from '../../../../src/makers/land/planet-sites/wet';
 import interiors from '../../../../src/makers/cosmos/interiors/plug';
+import { eastNorthAt } from '../../../../src/makers/land/waters/compass';
 import { facesFor } from '../../../../src/session/plug/faces';
 import type { Plug } from '../../../../src/session/plug/contract';
 import deep from '../../../../src/session/deep-field/plug';
@@ -26,7 +29,7 @@ import { valueOf } from '../../names/value';
 const worlds = Array.from({ length: 40 }, (_, seed) => makeSystem({
   seed: seed + 1, mass: 1, age: 4.6, metals: 0, stars: 1, crowd: 8,
 })).flatMap(system => {
-  const body = system.bodies.find(candidate => candidate.make === 'sea' && candidate.air > 0);
+  const body = system.bodies.find(candidate => candidate.make === 'sea' && wet(livingPlanet(system, candidate)));
   return body ? [{ system, body, seed: system.spec.seed }] : [];
 }).slice(0, 3);
 
@@ -88,5 +91,8 @@ it.each(worlds)('samples a generated waterline across sizes for system seed $see
   drawWaterTile(scene, 0, mesh, mesh.pointsM, 'surface');
   expect(scene.patches.count).toBeGreaterThan(0);
   const crest = mesh.pointsM[0]!;
-  expect(dot(crest, directionAt) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM - fine.wave.oscillationM, 6);
+  const [east, north] = eastNorthAt(directionAt);
+  expect(dot(crest, directionAt) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM, 6);
+  expect(dot(crest, east)).toBeCloseTo(fine.wave.horizontalEastM, 6);
+  expect(dot(crest, north)).toBeCloseTo(fine.wave.horizontalNorthM, 6);
 }, 120_000);

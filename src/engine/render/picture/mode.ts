@@ -6,7 +6,6 @@ export type LightMode = 'light' | 'dark-matter' | RayReading;
 
 const MODES: Readonly<Record<string, LightMode>> = {
   'interstellar/light': 'light',
-  ...Object.fromEntries(['cracks', 'light-seams', 'shaded-by', 'ground-faults', 'ground-sun', 'ground-sky', 'ground-back', 'ground-colour', 'hill-shadow', 'thing-shadow'].map(id => [id, 'light'] as const)),
   'light-picture/exact': 'light',
   'light-picture/plain': 'light',
   'light-picture/signature': 'light',

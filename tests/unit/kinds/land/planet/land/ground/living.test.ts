@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groundEye } from '../../../../../../../src/engine/render/matter/surface/ground';
-import { LIVE } from '../../../../../../../src/makers/land/planet-sites/living/ground/soils';
+import { LIVE } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { EARTH, groundProbe, PATTERN, R } from './matter';
 import { leaves, living } from './samples';
 

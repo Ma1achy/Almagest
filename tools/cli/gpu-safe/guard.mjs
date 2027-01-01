@@ -7,7 +7,6 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { causeOf, machineAtStart, machineNow } from './cause.mjs'
 export const STOPPED = 86 // exit code: do not try again
 const code = readFileSync(new URL('paced.js', import.meta.url), 'utf8')
 // A device that the page destroyed itself. A crash never gives this reason. Only a job that does it on purpose (`own`) may go on after it.
@@ -68,7 +67,6 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   const key = [lane, job, build, commit()].join(' | '), have = passed(key), need = probing === true || probing === 0.25 ? [] : probing === 0.5 ? [0.25] : [0.25, 0.5], missing = need.filter(s => !ran(have, s))
   if (missing.length) throw Error(`GPU REFUSED: no probe at ${missing.join(' and ')} of the size on record for ${key}`)
   for (const name of allow) for (const s of need) if (!ran(have, s, name)) throw Error(`GPU REFUSED: ${name} did not run in the probe at ${s} of the size on record for ${key}`)
-  console.log('GPU START ' + JSON.stringify(machineAtStart()))
   let end; const stopped = new Promise((_, no) => { end = no }); stopped.catch(() => { })
   let finished = false
   const state = { why: '', stopped, race: p => Promise.race([p, stopped]), key,
@@ -83,7 +81,7 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
     if (state.why) return; state.why = why; const utc = new Date().toISOString()
     const line = JSON.stringify({ utc, lane, pose: job, pass, reason: why, chip }) + '\n'
     if (kind === 'lost') appendFileSync(process.env.GPU_STOP_FILE, line); if (jobFile()) appendFileSync(jobFile(), line)
-    console.log(`GPU STOP ${utc} ${lane} ${job}, ${pass}: ${why}${chip ? `; ${chip}` : ''}`); console.log('GPU WHY ' + causeOf({ pass, why, chip }, machineNow()).says); end(Error('GPU STOP ' + why)); leave()
+    console.log(`GPU STOP ${utc} ${lane} ${job}, ${pass}: ${why}${chip ? `; ${chip}` : ''}`); end(Error('GPU STOP ' + why)); leave()
   }
   const told = s => { let x; try { x = JSON.parse(s) } catch { x = { kind: 'fault', why: s } } halt(x) }
   await page.exposeFunction('gpuStop', told)

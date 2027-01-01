@@ -105,7 +105,6 @@ it('hashes IEEE-754 little-endian bits with 1-ULP and signed-zero sensitivity', 
     warm: new Float32Array(25).fill(288),
     rain: new Float32Array(25).fill(0.9),
     damp: new Float32Array(25).fill(0.2),
-    crest: new Float32Array(25),
   };
   const livingB: LivingSheet = { ...livingA, rain: new Float32Array(25).fill(0.91) };
   expect(hashSheet(livingA).fieldsCrc).not.toBe(hashSheet(livingB).fieldsCrc);
@@ -156,7 +155,7 @@ it('produces deterministic, order-independent, cross-machine golden hashes for a
     ['dry-cratered-l5', '78275b25', '371462fc', 'dd9b79d1', '13b82057'],
     ['small-body-l0', 'ee484f83', '20e52d41', '8aed0b87', '6d1655ec'],
     ['small-body-l3', 'f6857920', '150006b8', '104fc041', '535d0162'],
-    ['living-world-l0', '34164f3b', 'a5822bf5', '8e25e392', '0f24a33b'],
+    ['living-world-l0', '34164f3b', '6db8ca7e', 'bd40ff6c', '048937d4'],
   ]);
 
   const single = runGroundProbe(DEFAULT_GROUND_PROBES[0]!);

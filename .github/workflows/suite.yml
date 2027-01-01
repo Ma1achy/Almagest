@@ -35,8 +35,6 @@ jobs:
         if: always()
       - run: npm run validate:wgsl
         if: always()
-      - run: node tools/build/tables/design-homes.mjs
-        if: always()
       - run: npx vite build
         env: { NODE_OPTIONS: '--max-old-space-size=8192' }
         if: always()

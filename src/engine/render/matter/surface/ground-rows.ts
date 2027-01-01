@@ -3,7 +3,7 @@ import { byName } from '../../../../core/random/chain';
 import { broken } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { family } from '../../../simulate/matter/families/index';
-import { GRAINS_ON_SURFACE, LOOSE_GRAINS } from '../../../simulate/matter/families/grains';
+import { GRAINS_ON_SURFACE } from '../../../simulate/matter/families/grains';
 import { KINDS, isRecipe, RECIPES } from '../../../simulate/matter/kinds';
 import { isMixture } from '../../../../core/physics/matter/substances/tables/mixtures';
 import { mixtureRecipe } from '../../../simulate/matter/ground-mixtures';
@@ -76,8 +76,6 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
       'grains',
       { form: GRAINS_ON_SURFACE, of: [['basalt', .6], ['shale', .25], ['sandstone', .15], ['dust', 0]], rough: .6, relief: .006, piece: [.075, .035, .04, 0], own: [.42, dry ? .12 : .6, .5, .3, 0, 0, .04] }
     ),
-    // source: land-light.ts, a closed cover of living leaves seen from above, for ground told in texels wider than a crown
-    crowns: () => made('grains', { of: [['leaves', 1], ['leaves', 0], ['', 0], ['leaves', 0]], rough: .95, relief: .05, piece: [.062, .009, .012, 0], own: [.45, .5, .9, .42, 0, 0, .35] }),
     // source: ESTIMATE, floor of a temperate wood in autumn: dry leaves, fallen twigs, sparse moss over humus
     leaves: () => made(
       'grains',
@@ -102,9 +100,7 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     const make = Object.hasOwn(build, name) ? build[name] : isRecipe(name) ? RECIPES[name] : isMixture(name) ? () => mixtureRecipe(name) : undefined;
     if (!make) return null;
     const row = varied(lives(make()), byName(w.seed, 'land', name));
-    const ready = patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
-    if (ready.family === family('grains') && (!ready.layers?.pieces.spacingM || ready.form === LOOSE_GRAINS)) return broken(`The bed '${name}' needs layers and a ground between its pieces`);
-    return ready;
+    return patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
   });
 }
 

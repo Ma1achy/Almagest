@@ -3,10 +3,9 @@ import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import { EAST, NORTH, PLACE } from '../../../makers/land/terrain/landforms/scene';
 import { heard } from '../../../core/workers/spawn';
 import { lawShares, seesLaws } from '../../../makers/land/terrain/patterns/sight';
-import { rgbSharesAt } from '../../../core/physics/light/colour/crossing';
+import { paintIn } from '../../../core/physics/matter/substances/paint';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { GROUND_CELL_M } from '../matter/surface/soil';
-import ways from './ways.wgsl?raw';
 import skin from './law.wgsl?raw';
 import painted from './painted.wgsl?raw';
 import film from './film.wgsl?raw';
@@ -42,11 +41,11 @@ fn lawChannels(sent: vec3f) -> vec3f {
 }`;
 
 export function lawCode(text: string, { id, radiusM }: GroundLaw, bands: Bands) {
-  if (id === PAINTED) return [channelCode(lawShares(bands, rgbSharesAt)), film, text].join('\n');
+  if (id === PAINTED) return [channelCode(lawShares(bands, um => paintIn(um))), film, text].join('\n');
   const middleM = PLACE.map(x => x * radiusM), cell = middleM.map(x => Math.round(x / GROUND_CELL_M));
   return [lattice, noise, `const LAW_RADIUS_M = ${radiusM.toFixed(1)};
 const LAW_CELL = ${vec(cell, 'i')};
 const LAW_REST = ${vec(middleM.map((x, i) => x - cell[i]! * GROUND_CELL_M))};
 const LAW_EAST = ${vec(EAST)};
-const LAW_NORTH = ${vec(NORTH)};`, channelCode(lawShares(bands)), text, film, ways, skin].join('\n').replaceAll('lattice_', 'law_lattice_');
+const LAW_NORTH = ${vec(NORTH)};`, channelCode(lawShares(bands)), text, film, skin].join('\n').replaceAll('lattice_', 'law_lattice_');
 }

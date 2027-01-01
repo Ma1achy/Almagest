@@ -82,16 +82,25 @@ var<private> kept_9_g: f32;
 var<private> kept_9_b: f32;
 fn law_part_0() {
   law_icy_1();
-  let got_0 = law_eur_31(site_18_x, site_18_y, site_18_fp);
-  let fractalNoise2D_0 = law_fractalNoise2D_3(site_18_x, site_18_y, 400.0, 0.5, site_18_fp, 607.0, 7.0);
+  let was_0 = site_18_x;
+  let was_1 = site_18_y;
+  let was_2 = site_18_fp;
+  let got_0 = law_eur_33(was_0, was_1, was_2);
+  let was_3 = site_18_x;
+  let was_4 = site_18_y;
+  let was_5 = site_18_fp;
+  let fractalNoise2D_0 = law_fractalNoise2D_3(was_3, was_4, 400.0, 0.5, was_5, 607.0, 7.0);
   let got_1 = law_sat_14((got_0 * (0.8 + (0.3 * fractalNoise2D_0))));
-  law_over_32(vec3f(0.453867254, 0.236625378, 0.10024591), (0.72 * got_1), 1.0);
+  law_over_34(vec3f(0.453867254, 0.236625378, 0.10024591), (0.72 * got_1));
 }
 fn law_icy_1() {
   law_country_2();
 }
 fn law_country_2() {
-  let fractalNoise2D_0 = law_fractalNoise2D_3(site_18_x, site_18_y, 189.0, 0.55, site_18_fp, 300.0, 8.0);
+  let was_0 = site_18_x;
+  let was_1 = site_18_y;
+  let was_2 = site_18_fp;
+  let fractalNoise2D_0 = law_fractalNoise2D_3(was_0, was_1, 189.0, 0.55, was_2, 300.0, 8.0);
   let hollow_0 = lawHollow(67.5);
   let smoothstep01_0 = law_smooth(0.45, 0.65, ((site_18_slope + (0.07 * fractalNoise2D_0)) - (0.9 * hollow_0)));
   sample_0_rock = smoothstep01_0;
@@ -100,9 +109,9 @@ fn law_country_2() {
     law_part_4();
   }
   if ((smoothstep01_0 > 0.0)) {
-    law_fresh_18();
-    law_rock_20(380.0, 9.0);
-    law_lay_30(smoothstep01_0);
+    law_fresh_20();
+    law_rock_22(380.0, 9.0);
+    law_lay_32(smoothstep01_0);
   }
 }
 fn law_fractalNoise2D_3(x_0: f32, y_0: f32, L_0: f32, H_0: f32, fp_0: f32, s_0: f32, n_0: f32) -> f32 {
@@ -131,18 +140,24 @@ fn law_fractalNoise2D_3(x_0: f32, y_0: f32, L_0: f32, H_0: f32, fp_0: f32, s_0: 
   return o_0;
 }
 fn law_part_4() {
-  let fractalNoise2D_0 = law_fractalNoise2D_3(site_18_x, site_18_y, 360.0, 0.4, site_18_fp, 606.0, 7.0);
+  let was_0 = site_18_x;
+  let was_1 = site_18_y;
+  let was_2 = site_18_fp;
+  let fractalNoise2D_0 = law_fractalNoise2D_3(was_0, was_1, 360.0, 0.4, was_2, 606.0, 7.0);
   law_tint_5(vec3f(0.646162975, 0.74690225, 0.710389758), (0.96 + (0.05 * fractalNoise2D_0)));
-  let fractalNoise2D_1 = law_fractalNoise2D_3(site_18_x, site_18_y, 45.0, 0.85, site_18_fp, 607.0, 7.0);
+  let was_3 = site_18_x;
+  let was_4 = site_18_y;
+  let was_5 = site_18_fp;
+  let fractalNoise2D_1 = law_fractalNoise2D_3(was_3, was_4, 45.0, 0.85, was_5, 607.0, 7.0);
   made_19_h = (0.18 * fractalNoise2D_1);
   made_19_a = 0.9;
   law_fresh_6();
   law_rubble_8(9.0, 0.1, 0.0, 0.5, 608.0, vec3f(0.646162975, 0.74690225, 0.710389758), 0.45, 1.1);
-  law_lay_16(0.9);
+  law_lay_17(0.9);
   let was_6 = made_19_r;
   let was_7 = made_19_g;
   let was_8 = made_19_b;
-  law_tint_5(vec3f(was_6, was_7, was_8), 1.0);
+  law_tint_19(vec3f(was_6, was_7, was_8));
   made_19_soft = 0.3;
 }
 fn law_tint_5(c_0: vec3f, m_0: f32) {
@@ -168,7 +183,7 @@ fn law_reset_7() {
 }
 fn law_rubble_8(D_0: f32, cover_0: f32, round_0: f32, flat_0: f32, s_0: f32, bedC_0: vec3f, small_0: f32, grow_0: f32) {
   let fp_0 = site_18_fp;
-  law_tint_9(bedC_0, 1.0);
+  law_tint_9(bedC_0);
   let was_0 = site_18_x;
   let was_1 = site_18_y;
   let fractalNoise2D_0 = law_fractalNoise2D_3(was_0, was_1, (4.0 * D_0), 0.7, fp_0, (s_0 + 3.0), 3.0);
@@ -190,20 +205,22 @@ fn law_rubble_8(D_0: f32, cover_0: f32, round_0: f32, flat_0: f32, s_0: f32, bed
     let was_5 = site_18_y;
     let noise2D_0 = rock_noise2((was_4 / (0.2 * sample_4_D)),(was_5 / (0.6 * sample_4_D)), u32((id_0 & 1023)));
     let t_0 = ((1.0 + (0.34 * (got_1 - 0.5))) + (0.1 * noise2D_0));
-    let smoothstep01_1 = law_smooth(1.0, 0.5, sample_4_r);
-    law_tint_9(vec3f(0.50030625, 0.645274392, 0.681150066), (t_0 * (0.8 + (0.2 * smoothstep01_1))));
+    let was_6 = sample_4_r;
+    let smoothstep01_1 = law_smooth(1.0, 0.5, was_6);
+    law_tint_16(vec3f(0.50030625, 0.645274392, 0.681150066), (t_0 * (0.8 + (0.2 * smoothstep01_1))));
     let was_7 = site_18_x;
     let was_8 = site_18_y;
     let fractalNoise2D_1 = law_fractalNoise2D_3(was_7, was_8, (0.5 * sample_4_D), 0.8, fp_0, (s_0 + 9.0), 5.0);
-    let smoothstep01_2 = law_smooth(1.0, 0.6, sample_4_r);
+    let was_9 = sample_4_r;
+    let smoothstep01_2 = law_smooth(1.0, 0.6, was_9);
     kept_15_h = (kept_15_h + (((0.03 * sample_4_D) * fractalNoise2D_1) * smoothstep01_2));
     kept_15_a = 0.6;
   }
 }
-fn law_tint_9(c_0: vec3f, m_0: f32) {
-  kept_15_r = (c_0.x * m_0);
-  kept_15_g = (c_0.y * m_0);
-  kept_15_b = (c_0.z * m_0);
+fn law_tint_9(c_0: vec3f) {
+  kept_15_r = c_0.x;
+  kept_15_g = c_0.y;
+  kept_15_b = c_0.z;
 }
 fn law_pack_10(x_0: f32, y_0: f32, D_0: f32, small_0: f32, cover_0: f32, round_0: f32, flat_0: f32, fp_0: f32, s_0: f32, grow_0: f32) {
   sample_4_h = 0.0;
@@ -282,49 +299,55 @@ fn law_stone_11(x_0: f32, y_0: f32, D_0: f32, cover_0: f32, round_0: f32, flat_0
       if ((round_0 < 1.0)) {
         let hash_2 = law_hash(hash_1, 9, 0, i32(s_0));
         var t_0: f32 = 0.0;
-        {
-          let w_0 = (((u_0 * 0.955336489) + (v_0 * 0.295520207)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(0)) & 15))) / 15.0)));
-          if ((w_0 > t_0)) {
-            t_0 = w_0;
+        loop {
+          {
+            let w_0 = (((u_0 * 0.955336489) + (v_0 * 0.295520207)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(0)) & 15))) / 15.0)));
+            if ((w_0 > t_0)) {
+              t_0 = w_0;
+            }
           }
-        }
-        {
-          let w_1 = (((u_0 * 0.364593603) + (v_0 * 0.931166744)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(4)) & 15))) / 15.0)));
-          if ((w_1 > t_0)) {
-            t_0 = w_1;
+          {
+            let w_1 = (((u_0 * 0.364593603) + (v_0 * 0.931166744)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(4)) & 15))) / 15.0)));
+            if ((w_1 > t_0)) {
+              t_0 = w_1;
+            }
           }
-        }
-        {
-          let w_2 = (((u_0 * (-0.5006969)) + (v_0 * 0.865622674)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(8)) & 15))) / 15.0)));
-          if ((w_2 > t_0)) {
-            t_0 = w_2;
+          {
+            let w_2 = (((u_0 * (-0.5006969)) + (v_0 * 0.865622674)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(8)) & 15))) / 15.0)));
+            if ((w_2 > t_0)) {
+              t_0 = w_2;
+            }
           }
-        }
-        {
-          let w_3 = (((u_0 * (-0.988950781)) + (v_0 * 0.148244235)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(12)) & 15))) / 15.0)));
-          if ((w_3 > t_0)) {
-            t_0 = w_3;
+          {
+            let w_3 = (((u_0 * (-0.988950781)) + (v_0 * 0.148244235)) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(12)) & 15))) / 15.0)));
+            if ((w_3 > t_0)) {
+              t_0 = w_3;
+            }
           }
-        }
-        {
-          let w_4 = (((u_0 * (-0.732501307)) + (v_0 * (-0.680765624))) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(16)) & 15))) / 15.0)));
-          if ((w_4 > t_0)) {
-            t_0 = w_4;
+          {
+            let w_4 = (((u_0 * (-0.732501307)) + (v_0 * (-0.680765624))) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(16)) & 15))) / 15.0)));
+            if ((w_4 > t_0)) {
+              t_0 = w_4;
+            }
           }
-        }
-        {
-          let w_5 = (((u_0 * 0.0755389952) + (v_0 * (-0.997142848))) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(20)) & 15))) / 15.0)));
-          if ((w_5 > t_0)) {
-            t_0 = w_5;
+          {
+            let w_5 = (((u_0 * 0.0755389952) + (v_0 * (-0.997142848))) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(20)) & 15))) / 15.0)));
+            if ((w_5 > t_0)) {
+              t_0 = w_5;
+            }
           }
-        }
-        {
-          let w_6 = (((u_0 * 0.826696646) + (v_0 * (-0.562647897))) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(24)) & 15))) / 15.0)));
-          if ((w_6 > t_0)) {
-            t_0 = w_6;
+          {
+            let w_6 = (((u_0 * 0.826696646) + (v_0 * (-0.562647897))) / (0.74 + ((0.26 * f32((i32(bitcast<u32>(hash_2) >> u32(24)) & 15))) / 15.0)));
+            if ((w_6 > t_0)) {
+              t_0 = w_6;
+            }
           }
+          break;
         }
-        r_0 = law_mix_13(t_0, r_0, round_0);
+        let was_0 = t_0;
+        let was_1 = r_0;
+        let got_6 = law_mix_13(was_0, was_1, round_0);
+        r_0 = got_6;
       }
       if ((r_0 >= 1.0)) {
         continue;
@@ -363,43 +386,94 @@ fn law_sat_14(x_0: f32) -> f32 {
 }
 fn law_over_15(c_0: vec3f, t_0: f32, m_0: f32) {
   let was_0 = kept_15_r;
-  kept_15_r = law_mix_13(was_0, (c_0.x * m_0), t_0);
+  let got_0 = law_mix_13(was_0, (c_0.x * m_0), t_0);
+  kept_15_r = got_0;
   let was_1 = kept_15_g;
-  kept_15_g = law_mix_13(was_1, (c_0.y * m_0), t_0);
+  let got_1 = law_mix_13(was_1, (c_0.y * m_0), t_0);
+  kept_15_g = got_1;
   let was_2 = kept_15_b;
-  kept_15_b = law_mix_13(was_2, (c_0.z * m_0), t_0);
+  let got_2 = law_mix_13(was_2, (c_0.z * m_0), t_0);
+  kept_15_b = got_2;
 }
-fn law_lay_16(t_0: f32) {
+fn law_tint_16(c_0: vec3f, m_0: f32) {
+  kept_15_r = (c_0.x * m_0);
+  kept_15_g = (c_0.y * m_0);
+  kept_15_b = (c_0.z * m_0);
+}
+fn law_lay_17(t_0: f32) {
   if ((t_0 <= 0.0)) {
     return;
   }
-  made_19_r = law_mix_13(made_19_r, kept_15_r, t_0);
-  made_19_g = law_mix_13(made_19_g, kept_15_g, t_0);
-  made_19_b = law_mix_13(made_19_b, kept_15_b, t_0);
-  made_19_a = law_mix_13(made_19_a, kept_15_a, t_0);
-  made_19_f0 = law_mix_13(made_19_f0, kept_15_f0, t_0);
-  made_19_wet = law_mix_17(made_19_wet, kept_15_wet, t_0);
-  made_19_soft = law_mix_17(made_19_soft, kept_15_soft, t_0);
-  made_19_open = law_mix_17(made_19_open, kept_15_open, t_0);
-  made_19_lost = law_mix_17(made_19_lost, kept_15_lost, t_0);
-  made_19_metal = law_mix_17(made_19_metal, kept_15_metal, t_0);
+  loop {
+    break;
+  }
+  let was_0 = made_19_r;
+  let was_1 = kept_15_r;
+  let got_0 = law_mix_13(was_0, was_1, t_0);
+  made_19_r = got_0;
+  let was_2 = made_19_g;
+  let was_3 = kept_15_g;
+  let got_1 = law_mix_13(was_2, was_3, t_0);
+  made_19_g = got_1;
+  let was_4 = made_19_b;
+  let was_5 = kept_15_b;
+  let got_2 = law_mix_13(was_4, was_5, t_0);
+  made_19_b = got_2;
+  let was_6 = made_19_a;
+  let was_7 = kept_15_a;
+  let got_3 = law_mix_13(was_6, was_7, t_0);
+  made_19_a = got_3;
+  let was_8 = made_19_f0;
+  let was_9 = kept_15_f0;
+  let got_4 = law_mix_13(was_8, was_9, t_0);
+  made_19_f0 = got_4;
+  let was_10 = made_19_wet;
+  let was_11 = kept_15_wet;
+  let got_5 = law_mix_18(was_10, was_11, t_0);
+  made_19_wet = got_5;
+  let was_12 = made_19_soft;
+  let was_13 = kept_15_soft;
+  let got_6 = law_mix_18(was_12, was_13, t_0);
+  made_19_soft = got_6;
+  let was_14 = made_19_open;
+  let was_15 = kept_15_open;
+  let got_7 = law_mix_18(was_14, was_15, t_0);
+  made_19_open = got_7;
+  let was_16 = made_19_lost;
+  let was_17 = kept_15_lost;
+  let got_8 = law_mix_18(was_16, was_17, t_0);
+  made_19_lost = got_8;
+  let was_18 = made_19_metal;
+  let was_19 = kept_15_metal;
+  let got_9 = law_mix_18(was_18, was_19, t_0);
+  made_19_metal = got_9;
   var one_0: i32;
   if ((t_0 > 0.5)) {
-    one_0 = kept_15_day;
+    let was_20 = kept_15_day;
+    one_0 = was_20;
   } else {
-    one_0 = made_19_day;
+    let was_21 = made_19_day;
+    one_0 = was_21;
   }
   made_19_day = one_0;
-  made_19_h = law_mix_13(made_19_h, kept_15_h, t_0);
+  let was_22 = made_19_h;
+  let was_23 = kept_15_h;
+  let got_10 = law_mix_13(was_22, was_23, t_0);
+  made_19_h = got_10;
 }
-fn law_mix_17(a_0: f32, b_0: i32, t_0: f32) -> f32 {
+fn law_mix_18(a_0: f32, b_0: i32, t_0: f32) -> f32 {
   return (a_0 + ((f32(b_0) - a_0) * t_0));
 }
-fn law_fresh_18() {
-  law_reset_19();
+fn law_tint_19(c_0: vec3f) {
+  made_19_r = c_0.x;
+  made_19_g = c_0.y;
+  made_19_b = c_0.z;
+}
+fn law_fresh_20() {
+  law_reset_21();
   return;
 }
-fn law_reset_19() {
+fn law_reset_21() {
   kept_9_h = 0.0;
   kept_9_a = 1.0;
   kept_9_f0 = 0.04;
@@ -411,7 +485,7 @@ fn law_reset_19() {
   kept_9_day = 0;
   return;
 }
-fn law_rock_20(s_0: f32, big_0: f32) {
+fn law_rock_22(s_0: f32, big_0: f32) {
   let fp_0 = site_18_fp;
   let x_0 = site_18_x;
   let y_0 = site_18_y;
@@ -428,7 +502,7 @@ fn law_rock_20(s_0: f32, big_0: f32) {
   let L_0 = (1.2 * big_0);
   if ((L_0 > (2.5 * fp_0))) {
     let smoothstep01_0 = law_smooth(2.5, 5.0, (L_0 / fp_0));
-    law_jointed_21(x_0, y_0, z_0, L_0, 1.3, 0.5, (s_0 + 40.0));
+    law_jointed_23(x_0, y_0, z_0, L_0, 1.3, 0.5, (s_0 + 40.0));
     let id_0 = sample_6_id;
     let e_0 = sample_6_e;
     let noise3D_0 = rock_noise3((x_0 / (0.35 * L_0)),(y_0 / (0.35 * L_0)),(z_0 / (0.35 * L_0)), u32(i32((s_0 + 43.0))));
@@ -457,14 +531,18 @@ fn law_rock_20(s_0: f32, big_0: f32) {
     h_0 = (h_0 + (smoothstep01_0 * (((((0.14 * big_0) * (((got_1 - 0.5) * 1.3) + (0.8 * (((was_0 * (got_2 - 0.5)) + (was_1 * (got_3 - 0.5))) + (was_2 * (got_4 - 0.5)))))) * smoothstep01_2) - (0.7 * one_0)) - ((1.0 - gap_0) * min((0.07 * big_0), 0.125)))));
     let got_5 = law_bit_12(id_0, 5.0);
     tone_0 = (tone_0 + (0.05 * (got_5 - 0.5)));
-    age_0 = law_bit_12(id_0, 8.0);
+    let got_6 = law_bit_12(id_0, 8.0);
+    age_0 = got_6;
     let l2_0 = (0.33 * L_0);
     if ((l2_0 > (3.0 * fp_0))) {
-      law_cell3D_26((x_0 / l2_0), (y_0 / l2_0), (z_0 / l2_0), (s_0 + 44.0));
-      let got_7 = law_bit_12(sample_1_id, 0.0);
+      law_cell3D_28((x_0 / l2_0), (y_0 / l2_0), (z_0 / l2_0), (s_0 + 44.0));
+      let was_3 = sample_1_id;
+      let got_7 = law_bit_12(was_3, 0.0);
       if ((got_7 < 0.4)) {
-        let got_8 = law_bit_12(sample_1_id, 0.0);
-        let smoothstep01_3 = law_smooth(0.0, 0.12, sample_1_e);
+        let was_4 = sample_1_id;
+        let got_8 = law_bit_12(was_4, 0.0);
+        let was_5 = sample_1_e;
+        let smoothstep01_3 = law_smooth(0.0, 0.12, was_5);
         h_0 = (h_0 - (((((0.14 * big_0) * 0.3) * (0.4 - got_8)) * 2.5) * smoothstep01_3));
       }
     }
@@ -478,37 +556,43 @@ fn law_rock_20(s_0: f32, big_0: f32) {
   let vis_0 = max((fp_0 * min(((was_6 + 0.0) + 0.05), 1.0)), 0.000001);
   if ((big_0 > (1.5 * vis_0))) {
     let was_7 = zz_0;
-    law_bed_27(was_7, big_0, (s_0 + 23.0));
+    law_bed_29(was_7, big_0, (s_0 + 23.0));
     var id_1: i32 = sample_5_id;
     let smoothstep01_4 = law_smooth(1.5, 4.0, (big_0 / vis_0));
-    let got_9 = law_bit_12(id_1, 10.0);
-    let got_10 = law_bit_12(id_1, 0.0);
+    let was_8 = id_1;
+    let got_9 = law_bit_12(was_8, 10.0);
+    let was_9 = id_1;
+    let got_10 = law_bit_12(was_9, 0.0);
     tone_0 = (tone_0 + (((smoothstep01_4 * 0.05) * (got_10 - 0.5)) * 1.5));
-    let smoothstep01_5 = law_smooth(0.1, 0.0, sample_5_e);
+    let was_10 = sample_5_e;
+    let smoothstep01_5 = law_smooth(0.1, 0.0, was_10);
     let got_11 = law_sat_14((0.25 + site_18_slope));
     h_0 = (h_0 + ((((smoothstep01_4 * 0.06) * big_0) * (((got_9 - 0.5) * 1.6) - (smoothstep01_5 * 0.7))) * got_11));
     if ((site_18_slope > 0.4)) {
       let was_11 = gap_0;
-      let smoothstep01_6 = law_smooth(0.05, 0.0, sample_5_e);
+      let was_12 = sample_5_e;
+      let smoothstep01_6 = law_smooth(0.05, 0.0, was_12);
       gap_0 = min(was_11, (1.0 - ((0.35 * smoothstep01_4) * smoothstep01_6)));
     }
   }
   var one_1: f32;
   if (wall_0) {
-    one_1 = law_fractalNoise3D_28(x_0, y_0, z_0, min(big_0, 9.0), 0.8, fp_0, (s_0 + 1.0), 8.0);
+    let fractalNoise3D_0 = law_fractalNoise3D_30(x_0, y_0, z_0, min(big_0, 9.0), 0.8, fp_0, (s_0 + 1.0), 8.0);
+    one_1 = fractalNoise3D_0;
   } else {
-    one_1 = law_fractalNoise2D_3(x_0, y_0, big_0, 0.8, fp_0, (s_0 + 1.0), 8.0);
+    let fractalNoise2D_0 = law_fractalNoise2D_3(x_0, y_0, big_0, 0.8, fp_0, (s_0 + 1.0), 8.0);
+    one_1 = fractalNoise2D_0;
   }
   h_0 = (h_0 + (((0.02 * pow(max(big_0, 0.0), 0.8)) * 0.55) * one_1));
   let smoothstep01_7 = law_smooth(0.0004, 0.02, fp_0);
   lost_0 = (lost_0 + ((1.66666667 * smoothstep01_7) * 0.1));
   let noise3D_1 = rock_noise3((x_0 / (0.9 * big_0)),(y_0 / (0.9 * big_0)),(zc_0 / (0.9 * big_0)), u32(i32((s_0 + 5.0))));
-  let fractalNoise3D_1 = law_fractalNoise3D_28(x_0, y_0, zc_0, (0.22 * big_0), 0.25, fp_0, (s_0 + 15.0), 4.0);
-  law_tint_29(vec3f(0.50030625, 0.645274392, 0.681150066), max(0.3, ((1.0 + tone_0) + (0.05 * ((0.9 * noise3D_1) + (0.6 * fractalNoise3D_1))))));
+  let fractalNoise3D_1 = law_fractalNoise3D_30(x_0, y_0, zc_0, (0.22 * big_0), 0.25, fp_0, (s_0 + 15.0), 4.0);
+  law_tint_31(vec3f(0.50030625, 0.645274392, 0.681150066), max(0.3, ((1.0 + tone_0) + (0.05 * ((0.9 * noise3D_1) + (0.6 * fractalNoise3D_1))))));
   let hollow_0 = lawHollow(max(0.5, (60.0 * fp_0)));
   let got_12 = law_sat_14((0.5 + (4.0 * hollow_0)));
   let got_13 = law_sat_14((0.45 + (0.7 * site_18_nz)));
-  let fractalNoise3D_2 = law_fractalNoise3D_28(x_0, y_0, (0.75 * zc_0), (1.3 * big_0), 0.55, fp_0, (s_0 + 7.0), 5.0);
+  let fractalNoise3D_2 = law_fractalNoise3D_30(x_0, y_0, (0.75 * zc_0), (1.3 * big_0), 0.55, fp_0, (s_0 + 7.0), 5.0);
   if ((edge_0 < (0.05 * big_0))) {
     let was_13 = edge_0;
     let smoothstep01_8 = law_smooth((0.2 * big_0), (0.02 * big_0), fp_0);
@@ -521,9 +605,11 @@ fn law_rock_20(s_0: f32, big_0: f32) {
   kept_9_h = (kept_9_h + h_0);
   kept_9_a = glossy_0;
   kept_9_f0 = 0.02;
-  kept_9_lost = max(kept_9_lost, lost_0);
+  let was_14 = kept_9_lost;
+  let was_15 = lost_0;
+  kept_9_lost = max(was_14, was_15);
 }
-fn law_jointed_21(x_0: f32, y_0: f32, z_0: f32, L_0: f32, long_0: f32, way_0: f32, s_0: f32) {
+fn law_jointed_23(x_0: f32, y_0: f32, z_0: f32, L_0: f32, long_0: f32, way_0: f32, s_0: f32) {
   let ca_0 = cos(way_0);
   let sa_0 = sin(way_0);
   let w_0 = (0.09 * L_0);
@@ -536,52 +622,36 @@ fn law_jointed_21(x_0: f32, y_0: f32, z_0: f32, L_0: f32, long_0: f32, way_0: f3
   let c_0 = ((z_0 / L_0) + (0.09 * noise3D_2));
   let a_0 = (((X_0 * ca_0) + (Y_0 * sa_0)) / L_0);
   let b_0 = (((Y_0 * (ca_0 + (0.14 * sa_0))) - (X_0 * (sa_0 - (0.14 * ca_0)))) / (L_0 * long_0));
-  let got_0 = law_stretch_22(c_0, s_0, 0.7);
-  let got_1 = law_line_23(got_0, s_0, 0.7);
-  let got_2 = law_line_23((got_0 + 1.0), s_0, 0.7);
+  let got_0 = law_stretch_24(c_0, s_0, 0.7);
+  let got_1 = law_line_25(got_0, s_0, 0.7);
+  let got_2 = law_line_25((got_0 + 1.0), s_0, 0.7);
   let hash_0 = law_hash((i32(got_0) >> u32(1)), 5, 0, i32(s_0));
   let got_3 = law_bit_12(hash_0, 0.0);
   let hash_1 = law_hash((i32(got_0) >> u32(select(0, 1, (got_3 < 0.6)))), 1, 0, i32(s_0));
   let got_4 = law_bit_12(hash_1, 0.0);
   let A_0 = (a_0 + got_4);
-  let got_5 = law_stretch_24(A_0, hash_1, 0.7);
-  let got_6 = law_line_25(got_5, hash_1, 0.7);
-  let got_7 = law_line_25((got_5 + 1.0), hash_1, 0.7);
+  let got_5 = law_stretch_26(A_0, hash_1, 0.7);
+  let got_6 = law_line_27(got_5, hash_1, 0.7);
+  let got_7 = law_line_27((got_5 + 1.0), hash_1, 0.7);
   let hash_2 = law_hash(i32(got_5), i32(got_0), 0, i32(s_0));
   let got_8 = law_bit_12(hash_2, 0.0);
   let hash_3 = law_hash(hash_1, i32(select(0.0, got_5, (got_8 < 0.5))), 0, 5);
   let got_9 = law_bit_12(hash_3, 0.0);
   let B_0 = (b_0 + got_9);
-  let got_10 = law_stretch_24(B_0, hash_3, 0.7);
-  let got_11 = law_line_25(got_10, hash_3, 0.7);
-  let got_12 = law_line_25((got_10 + 1.0), hash_3, 0.7);
+  let got_10 = law_stretch_26(B_0, hash_3, 0.7);
+  let got_11 = law_line_27(got_10, hash_3, 0.7);
+  let got_12 = law_line_27((got_10 + 1.0), hash_3, 0.7);
   let ea_0 = min((A_0 - got_6), (got_7 - A_0));
   let eb_0 = (min((B_0 - got_11), (got_12 - B_0)) * long_0);
   let ec_0 = min((c_0 - got_1), (got_2 - c_0));
-  sample_6_id = law_hash(i32(got_5),i32(got_10),i32(got_0),i32((s_0 + 9.0)));
+  let hash3_0 = law_hash(i32(got_5),i32(got_10),i32(got_0),i32((s_0 + 9.0)));
+  sample_6_id = hash3_0;
   sample_6_e = (min(min(ea_0, eb_0), ec_0) * L_0);
   sample_6_a = (((A_0 - got_6) / (got_7 - got_6)) - 0.5);
   sample_6_b = (((B_0 - got_11) / (got_12 - got_11)) - 0.5);
   sample_6_c = (((c_0 - got_1) / (got_2 - got_1)) - 0.5);
 }
-fn law_stretch_22(u_0: f32, s_0: f32, j_0: f32) -> f32 {
-  let i_0 = floor(u_0);
-  let got_0 = law_line_23(i_0, s_0, j_0);
-  var one_0: f32;
-  if ((u_0 < got_0)) {
-    one_0 = (i_0 - 1.0);
-  } else {
-    let got_1 = law_line_23((i_0 + 1.0), s_0, j_0);
-    one_0 = select(i_0, (i_0 + 1.0), (u_0 >= got_1));
-  }
-  return one_0;
-}
-fn law_line_23(i_0: f32, s_0: f32, j_0: f32) -> f32 {
-  let hash_0 = law_hash(i32(i_0), 3, 0, i32(s_0));
-  let got_0 = law_bit_12(hash_0, 0.0);
-  return (i_0 + (j_0 * (got_0 - 0.5)));
-}
-fn law_stretch_24(u_0: f32, s_0: i32, j_0: f32) -> f32 {
+fn law_stretch_24(u_0: f32, s_0: f32, j_0: f32) -> f32 {
   let i_0 = floor(u_0);
   let got_0 = law_line_25(i_0, s_0, j_0);
   var one_0: f32;
@@ -593,12 +663,29 @@ fn law_stretch_24(u_0: f32, s_0: i32, j_0: f32) -> f32 {
   }
   return one_0;
 }
-fn law_line_25(i_0: f32, s_0: i32, j_0: f32) -> f32 {
+fn law_line_25(i_0: f32, s_0: f32, j_0: f32) -> f32 {
+  let hash_0 = law_hash(i32(i_0), 3, 0, i32(s_0));
+  let got_0 = law_bit_12(hash_0, 0.0);
+  return (i_0 + (j_0 * (got_0 - 0.5)));
+}
+fn law_stretch_26(u_0: f32, s_0: i32, j_0: f32) -> f32 {
+  let i_0 = floor(u_0);
+  let got_0 = law_line_27(i_0, s_0, j_0);
+  var one_0: f32;
+  if ((u_0 < got_0)) {
+    one_0 = (i_0 - 1.0);
+  } else {
+    let got_1 = law_line_27((i_0 + 1.0), s_0, j_0);
+    one_0 = select(i_0, (i_0 + 1.0), (u_0 >= got_1));
+  }
+  return one_0;
+}
+fn law_line_27(i_0: f32, s_0: i32, j_0: f32) -> f32 {
   let hash_0 = law_hash(i32(i_0), 3, 0, s_0);
   let got_0 = law_bit_12(hash_0, 0.0);
   return (i_0 + (j_0 * (got_0 - 0.5)));
 }
-fn law_cell3D_26(x_0: f32, y_0: f32, z_0: f32, s_0: f32) {
+fn law_cell3D_28(x_0: f32, y_0: f32, z_0: f32, s_0: f32) {
   let i0_0 = floor((x_0 - 0.5));
   let j0_0 = floor((y_0 - 0.5));
   let k0_0 = floor((z_0 - 0.5));
@@ -648,9 +735,11 @@ fn law_cell3D_26(x_0: f32, y_0: f32, z_0: f32, s_0: f32) {
   let was_1 = b_0;
   sample_1_d2 = sqrt(max(was_1, 0.0));
   sample_1_e = ((sample_1_d2 - sample_1_d1) * 0.5);
-  sample_1_id = law_hash(ia_0, 1, 0, 7);
+  let was_2 = ia_0;
+  let hash_0 = law_hash(was_2, 1, 0, 7);
+  sample_1_id = hash_0;
 }
-fn law_bed_27(z_0: f32, L_0: f32, s_0: f32) {
+fn law_bed_29(z_0: f32, L_0: f32, s_0: f32) {
   let u_0 = (z_0 / L_0);
   let i_0 = floor(u_0);
   let hash_0 = law_hash(i32(i_0), 3, 0, i32(s_0));
@@ -663,11 +752,12 @@ fn law_bed_27(z_0: f32, L_0: f32, s_0: f32) {
   let hash_2 = law_hash(i32((k_0 + 1.0)), 3, 0, i32(s_0));
   let got_2 = law_bit_12(hash_2, 0.0);
   let hi_0 = (((k_0 + 1.0) + (0.7 * (got_2 - 0.5))) + 0.35);
-  sample_5_id = law_hash(i32(k_0), 11, 0, i32(s_0));
+  let hash_3 = law_hash(i32(k_0), 11, 0, i32(s_0));
+  sample_5_id = hash_3;
   sample_5_t = ((u_0 - lo_0) / (hi_0 - lo_0));
   sample_5_e = min((u_0 - lo_0), (hi_0 - u_0));
 }
-fn law_fractalNoise3D_28(x_0: f32, y_0: f32, z_0: f32, L_0: f32, H_0: f32, fp_0: f32, s_0: f32, n_0: f32) -> f32 {
+fn law_fractalNoise3D_30(x_0: f32, y_0: f32, z_0: f32, L_0: f32, H_0: f32, fp_0: f32, s_0: f32, n_0: f32) -> f32 {
   var x_1: f32 = x_0;
   var z_1: f32 = z_0;
   var L_1: f32 = L_0;
@@ -692,35 +782,73 @@ fn law_fractalNoise3D_28(x_0: f32, y_0: f32, z_0: f32, L_0: f32, H_0: f32, fp_0:
   }
   return o_0;
 }
-fn law_tint_29(c_0: vec3f, m_0: f32) {
+fn law_tint_31(c_0: vec3f, m_0: f32) {
   kept_9_r = (c_0.x * m_0);
   kept_9_g = (c_0.y * m_0);
   kept_9_b = (c_0.z * m_0);
 }
-fn law_lay_30(t_0: f32) {
+fn law_lay_32(t_0: f32) {
   if ((t_0 <= 0.0)) {
     return;
   }
-  made_19_r = law_mix_13(made_19_r, kept_9_r, t_0);
-  made_19_g = law_mix_13(made_19_g, kept_9_g, t_0);
-  made_19_b = law_mix_13(made_19_b, kept_9_b, t_0);
-  made_19_a = law_mix_13(made_19_a, kept_9_a, t_0);
-  made_19_f0 = law_mix_13(made_19_f0, kept_9_f0, t_0);
-  made_19_wet = law_mix_17(made_19_wet, kept_9_wet, t_0);
-  made_19_soft = law_mix_17(made_19_soft, kept_9_soft, t_0);
-  made_19_open = law_mix_13(made_19_open, kept_9_open, t_0);
-  made_19_lost = law_mix_13(made_19_lost, kept_9_lost, t_0);
-  made_19_metal = law_mix_17(made_19_metal, kept_9_metal, t_0);
+  loop {
+    break;
+  }
+  let was_0 = made_19_r;
+  let was_1 = kept_9_r;
+  let got_0 = law_mix_13(was_0, was_1, t_0);
+  made_19_r = got_0;
+  let was_2 = made_19_g;
+  let was_3 = kept_9_g;
+  let got_1 = law_mix_13(was_2, was_3, t_0);
+  made_19_g = got_1;
+  let was_4 = made_19_b;
+  let was_5 = kept_9_b;
+  let got_2 = law_mix_13(was_4, was_5, t_0);
+  made_19_b = got_2;
+  let was_6 = made_19_a;
+  let was_7 = kept_9_a;
+  let got_3 = law_mix_13(was_6, was_7, t_0);
+  made_19_a = got_3;
+  let was_8 = made_19_f0;
+  let was_9 = kept_9_f0;
+  let got_4 = law_mix_13(was_8, was_9, t_0);
+  made_19_f0 = got_4;
+  let was_10 = made_19_wet;
+  let was_11 = kept_9_wet;
+  let got_5 = law_mix_18(was_10, was_11, t_0);
+  made_19_wet = got_5;
+  let was_12 = made_19_soft;
+  let was_13 = kept_9_soft;
+  let got_6 = law_mix_18(was_12, was_13, t_0);
+  made_19_soft = got_6;
+  let was_14 = made_19_open;
+  let was_15 = kept_9_open;
+  let got_7 = law_mix_13(was_14, was_15, t_0);
+  made_19_open = got_7;
+  let was_16 = made_19_lost;
+  let was_17 = kept_9_lost;
+  let got_8 = law_mix_13(was_16, was_17, t_0);
+  made_19_lost = got_8;
+  let was_18 = made_19_metal;
+  let was_19 = kept_9_metal;
+  let got_9 = law_mix_18(was_18, was_19, t_0);
+  made_19_metal = got_9;
   var one_0: i32;
   if ((t_0 > 0.5)) {
-    one_0 = kept_9_day;
+    let was_20 = kept_9_day;
+    one_0 = was_20;
   } else {
-    one_0 = made_19_day;
+    let was_21 = made_19_day;
+    one_0 = was_21;
   }
   made_19_day = one_0;
-  made_19_h = law_mix_13(made_19_h, kept_9_h, t_0);
+  let was_22 = made_19_h;
+  let was_23 = kept_9_h;
+  let got_10 = law_mix_13(was_22, was_23, t_0);
+  made_19_h = got_10;
 }
-fn law_eur_31(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
+fn law_eur_33(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
   var heightM_0: i32 = 0;
   var stain_0: f32 = 0.0;
   let northM_0 = (y_0 - 9000.0);
@@ -753,23 +881,26 @@ fn law_eur_31(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
   }
   return stain_0;
 }
-fn law_over_32(c_0: vec3f, t_0: f32, m_0: f32) {
+fn law_over_34(c_0: vec3f, t_0: f32) {
   let was_0 = made_19_r;
-  made_19_r = law_mix_13(was_0, (c_0.x * m_0), t_0);
+  let got_0 = law_mix_13(was_0, c_0.x, t_0);
+  made_19_r = got_0;
   let was_1 = made_19_g;
-  made_19_g = law_mix_13(was_1, (c_0.y * m_0), t_0);
+  let got_1 = law_mix_13(was_1, c_0.y, t_0);
+  made_19_g = got_1;
   let was_2 = made_19_b;
-  made_19_b = law_mix_13(was_2, (c_0.z * m_0), t_0);
+  let got_2 = law_mix_13(was_2, c_0.z, t_0);
+  made_19_b = got_2;
 }
-fn law_wetted_33(dry_0: f32, wet_0: f32) -> f32 {
-  let got_0 = law_wetter_34(dry_0);
+fn law_wetted_35(dry_0: f32, wet_0: f32) -> f32 {
+  let got_0 = law_wetter_36(dry_0);
   let got_1 = law_mix_13(dry_0, got_0, wet_0);
   return got_1;
 }
-fn law_wetter_34(r_0: f32) -> f32 {
+fn law_wetter_36(r_0: f32) -> f32 {
   return (r_0 / ((1.777 * (1.0 - r_0)) + r_0));
 }
-fn law_eur_35(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
+fn law_eur_37(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
   let fractalNoise2D_0 = law_fractalNoise2D_3(x_0, y_0, 2600.0, 0.8, fp_0, 602.0, 7.0);
   var heightM_0: f32 = (14.0 * fractalNoise2D_0);
   var stain_0: i32 = 0;
@@ -840,9 +971,9 @@ fn lawMatter(at: vec3f, slope: vec2f, fp: f32) -> LawMatter {
   made_19_metal = 0.0;
   made_19_day = 0;
   law_part_0();
-  let sent = vec3f(law_wetted_33(made_19_r, made_19_wet), law_wetted_33(made_19_g, made_19_wet), law_wetted_33(made_19_b, made_19_wet));
+  let sent = vec3f(law_wetted_35(made_19_r, made_19_wet), law_wetted_35(made_19_g, made_19_wet), law_wetted_35(made_19_b, made_19_wet));
   return LawMatter(sent, made_19_h, made_19_a, made_19_f0, made_19_wet, made_19_soft, made_19_open, made_19_lost);
 }
 const LAW_FINEST_M = 2.717192454799115;
 const LAW_LIFT_M = 0.0;
-fn lawBase(x: f32, y: f32, fp: f32) -> f32 { return law_eur_35(x, y, fp); }
+fn lawBase(x: f32, y: f32, fp: f32) -> f32 { return law_eur_37(x, y, fp); }

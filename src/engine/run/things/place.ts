@@ -5,7 +5,7 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { direction, faceOf } from '../../../core/math/geometry/cube';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import type { Fields } from '../fields/index';
-import { fieldsWith, groundOfCell } from '../fields/near';
+import { fieldsWith, groundOfCell, whenRead } from '../fields/near';
 import type { FieldId } from '../fields/index';
 import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
@@ -17,7 +17,7 @@ import { atOnce } from '../../../makers/cosmos/galaxy/slices';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellLevel, chanceIn } from './ground/strewn';
 
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; view?: GroundPicture }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; view?: GroundPicture; early?: true }
 export interface GroundPicture { axes: readonly Vector3[]; width: number; height: number }
 
 export { cellLevel };
@@ -85,7 +85,9 @@ export interface Counted extends Tally { at: Vector3 }
 
 export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource => {
   const told = (a: PlaceAsk) => {
-    const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
+    const kind = kinds.find(k => k.id === a.kind)!, { land, radiusM, body: id, gravity } = a.ground, page = () => groundOfCell(land, radiusM, a.cell);
+    const early = !!land?.planet && kind.place!.layers[a.cell.layer ?? 0]!.early?.({ id, radiusM, gravity, land }, a.cell);
+    const fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), early ? whenRead(page) : page());
     return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, a.ground, fields, a.settings), whole: a.whole } };
   };
   function* count(a: PlaceAsk): Generator<void, { tally: Counted | null }> {
@@ -214,7 +216,7 @@ export class Placer {
           g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, [...choices].map(([kind, chosen]) => [kind.id, chosen]),
         ])))].sort()
       ]);
-    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.highM, ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? []])]);
+    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.early, g.highM, ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? []])]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
       const want = new Map<string, Held>();
@@ -226,11 +228,12 @@ export class Placer {
         const reads = fieldSources(kind, [...choices.keys()]);
         const cause = JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, chosen, reads, revision]);
         kind.place!.layers.forEach((l, layer) => {
-        if (l.applies && !l.applies(g.land)) return;
+        if (l.applies && !l.applies(g.land) || g.early && !l.early) return;
+        const body = { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land };
         const eye = faceOf(g.eyeM), heightM = Math.max(0, Math.hypot(...g.eyeM) - g.radiusM - (g.highM ?? 0));
         for (const { cell: c, far } of byDistance(g, l.cellM, l.reachM)) {
           const cell: Cell = { ...c, layer }, name = `${kind.id}|${cellKey(cell)}`, had = this.held.get(name);
-          if (want.has(name)) continue;
+          if (want.has(name) || g.early && !l.early!(body, cell)) continue;
           const n = 2 ** c.level, x = (eye.u + 1) * n / 2, y = (eye.v + 1) * n / 2;
           const under = c.at[0] === eye.face && c.at[1] === Math.floor(x) && c.at[2] === Math.floor(y);
           const distanceM = Math.hypot(Math.max(l.fromM ?? 0, far, 0), heightM);
@@ -238,7 +241,7 @@ export class Placer {
           const sector = under || c.at[0] !== eye.face ? undefined : 0.5 + Math.atan2(c.at[2] + 0.5 - y, c.at[1] + 0.5 - x) / (2 * Math.PI);
           const same = had?.cause === cause, ask: PlaceAsk = same ? had!.ask : {
             kind: kind.id, cell, whole: true, ...import.meta.env.DEV && { revision },
-            ground: { ...g, eyeM: [0, 0, 0], highM: undefined, view: undefined }, settings: chosen, on: reads,
+            ground: { ...g, eyeM: [0, 0, 0], highM: undefined, view: undefined, early: undefined }, settings: chosen, on: reads,
           };
           const stood = had?.there || !!had?.some && !same;
           want.set(

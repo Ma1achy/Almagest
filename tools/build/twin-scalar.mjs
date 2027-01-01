@@ -3,8 +3,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslParser } from '../../node_modules/wgsl_reflect/wgsl_reflect.module.js';
 
-const exactMath = /\b(abs|sqrt|min|max|sign)\(/g;
-const choice = /\bselect\(([^(),]+), ([^(),]+), ([^(),]+)\)/g;
+const exactMath = /\b(abs|sqrt|min|max)\(/g;
 const inexactMath = /\b(exp|cos|tan|pow)\(/g;
 const rustMath = /\b(abs|exp|sqrt|cos|sin|tan|pow|min|max|clamp)\(/g;
 
@@ -34,9 +33,9 @@ export function scalarLaw(source, functions, _camel, _declaration, path) {
   const used = [...new Set([...source.matchAll(inexactMath)].map(m => m[1]))].sort();
   const detFrom = path ? posix.relative(posix.dirname(path), 'src/core/math/det') : '../det';
   const detImport = used.length ? `import { ${used.join(', ')} } from '${detFrom.startsWith('.') ? detFrom : './' + detFrom}';\n` : '';
-  return detImport + rewriteCalls(source, 'select', (no, yes, when) => `(${when} ? ${yes} : ${no})`).replace(/^fn (\w+)\((.*)\) -> f32/gm, (_, name, args) =>
+  return detImport + rewriteCalls(rewriteCalls(source, 'select', (no, yes, when) => `(${when} ? ${yes} : ${no})`), 'sign', x => `Math.sign(${x})`).replace(/^fn (\w+)\((.*)\) -> f32/gm, (_, name, args) =>
     (functions.includes(name) ? 'export ' : '') + 'function ' + name + '(' + args.replaceAll('f32', 'number') + '): number')
-    .replace(choice, '($3 ? $2 : $1)').replace(exactMath, 'Math.$1(').replaceAll('let ', 'const ').replaceAll('var ', 'let ').trim();
+    .replace(exactMath, 'Math.$1(').replaceAll('let ', 'const ').replaceAll('var ', 'let ').trim();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

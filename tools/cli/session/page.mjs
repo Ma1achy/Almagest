@@ -10,7 +10,6 @@ import { acquireLock } from '../../measure/perf/lib.mjs';
 import { buildId, guardPage, probe, softCanvas } from '../gpu-safe/guard.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
 import { barePage, bareGuard } from './page-guard.mjs';
-import { watchRefusals } from './refusals.mjs';
 
 const dimensions = size => {
   const [width, height] = size.split('x').map(Number);
@@ -22,11 +21,10 @@ export async function startPage(on, flags, settings) {
   if (target && chip) usage('Use software for a published build');
   const lock = chip && await acquireLock(permitted());
   const size = dimensions(flags.size ?? (chip ? '756x426' : '256x256'));
-  let server, browser, guard, refusals, closed = false;
+  let server, browser, guard, closed = false;
   const close = async () => {
     if (closed) return;
     closed = true;
-    refusals?.end();
     try { await guard?.finish(); }
     finally {
       try { await browser?.close(); await server?.close(); }
@@ -44,7 +42,6 @@ export async function startPage(on, flags, settings) {
     browser = chip ? await chipBrowser(chromium) : await softBrowser(chromium);
     const page = await browser.newPage({ serviceWorkers:'block', viewport: chip ? {width:256,height:256} : size, reducedMotion: 'reduce' });
     const errors = [];
-    refusals = watchRefusals(page);
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
     page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0,500)); });
     const job = 'almagest ' + JSON.stringify(flags);

@@ -4,8 +4,7 @@ import { LANDS as LANDS_OF_CHIP, opened, written } from '../../../../../../tools
 import { able, drawNative } from '../../../../helpers/native';
 import lattice from '../../../../../../src/core/random/lattice.wgsl?raw';
 import noise from '../../../../../../src/makers/land/terrain/rock-look/solid/noise.wgsl?raw';
-import { LANDS as KINDS } from '../../../../../../src/makers/land/terrain/patterns/scenes';
-import { LANDS as ROCKS } from '../../../../../../src/makers/land/terrain/rock-look/scenes';
+import { LANDS } from '../../../../../../src/makers/land/terrain/patterns/scenes';
 import { blank, reset, wetted, type Site } from '../../../../../../src/makers/land/terrain/patterns/tiles';
 import { reachableShader } from '../../../../../../src/engine/render/matter/surface/reachable';
 
@@ -14,7 +13,7 @@ const modules = await opened('screen');
 
 it.runIf(able).each(LANDS_OF_CHIP as string[])('gives on the chip the ground that the law of %s gives here', id => {
   const code = written(modules, id) as string;
-  const land = (KINDS[id] ?? ROCKS[id.slice('rock-'.length)])!.make(), side = 48, { cam } = land;
+  const land = LANDS[id]!.make(), side = 48, { cam } = land;
   const asked = new Float32Array(8 * side * side);
   for (let k = 0; k < side * side; k++) {
     // from the feet of the eye to thirty metres off, at the width of a pixel there

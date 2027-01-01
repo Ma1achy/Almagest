@@ -10,8 +10,7 @@ function inventory(code, settings) {
 
 const hit = new Set(['groundGeometry', 'surfaceHit', 'thingHit', 'crossingHit']);
 const paired = { readSurface: 'surfaceVertex', groundGeometry: 'surfaceVertex', surfaceHit: 'surfaceVertex',
-  thingHit: 'thingVertex', thingPassing: 'thingVertex', thingPassingPixel: 'thingVertex', shadePassing: 'shadePassingVertex', crossingHit: 'crossingVertex', readPixel: 'corner' };
-const seen = new Set(['thingPixel', 'thingPassingPixel']), shapeOnly = new Set(['thingPassing', 'shadePassing']);
+  thingHit: 'thingVertex', crossingHit: 'crossingVertex', readPixel: 'corner' };
 
 export function pipelineEntries(code, settings) {
   const { vertex, fragment, compute } = inventory(code, settings);
@@ -25,11 +24,11 @@ export function pipelineEntries(code, settings) {
     const start = points.find(v => v.name === point);
     if (!start) throw Error('Pair the fragment ' + name + ' with its vertex entry.');
     used.add(point);
-    const formats = shapeOnly.has(name) ? [] : hit.has(name) ? ['rgba32uint', 'rgba32uint']
-      : [name === 'readSurface' ? 'rgba32float' : seen.has(name) ? 'bgra8unorm-srgb' : 'bgra8unorm'];
+    const formats = hit.has(name) ? ['rgba32uint', 'rgba32uint']
+      : [name === 'readSurface' ? 'rgba32float' : name === 'thingPixel' ? 'bgra8unorm-srgb' : 'bgra8unorm'];
     list.push({ vertex: point, fragment: name, formats, vertexCode: external ? settings.vertex : undefined,
       constants: external || /override\s+nearM\b/.test(code) ? { nearM: settings.nearM } : undefined,
-      samples: seen.has(name) ? settings.samples : 1, buffers: Math.max(start.buffers, pixel.buffers) });
+      samples: name === 'thingPixel' ? settings.samples : 1, buffers: Math.max(start.buffers, pixel.buffers) });
   }
   for (const entry of vertex) if (!used.has(entry.name)) {
     list.push({ vertex: entry.name, buffers: entry.buffers });

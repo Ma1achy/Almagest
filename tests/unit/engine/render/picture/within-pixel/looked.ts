@@ -19,7 +19,7 @@ alias Whole = PictureHit;
 const FOCAL_PX = 1000, PICTURE = RADIANCE_PIXEL_BYTES / 4, LIGHT = HISTORY_PIXEL_BYTES / 4, TRACED = 2, KNOWN = 4;
 const words = (floats: Float32Array) => new Uint32Array(floats.buffer);
 
-export type Seen = (x: number, y: number) => { readonly depthM: number; readonly light: number; readonly through?: number; readonly water?: number } | undefined;
+export type Seen = (x: number, y: number) => { readonly depthM: number; readonly light: number; readonly through?: number } | undefined;
 export type Before = (solid: boolean) => { readonly light: number; readonly through: number };
 export interface Star { readonly x: number; readonly y: number; readonly wm2: number }
 
@@ -49,12 +49,10 @@ export class Looked {
       const hit = seen(x + .5 + right, y + .5 + down), at = SURFACE_HIT_FLOATS * (y * this.width + x);
       if (!hit) continue;
       const through = hit.through ?? 0;
-      grid.set([hit.depthM, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, hit.light, hit.light, hit.light, 0, through, through, through, -(hit.water ?? 0)], at);
+      grid.set([hit.depthM, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, hit.light, hit.light, hit.light, 0, through, through, through, 0], at);
     }
     return grid;
   }
-
-  waterAt(x: number, y: number): number { return -this.hits[SURFACE_HIT_FLOATS * (y * this.width + x) + 19]!; }
 
   resolved(apart: boolean): Float32Array {
     const sparse = new Float32Array(this.pixels * PICTURE), tiles = new Uint32Array(this.pixels + 8);
@@ -67,7 +65,7 @@ export class Looked {
       tiles[this.star.y * this.width + this.star.x] = 1;
       new Float32Array(tiles.buffer).set([this.star.wm2, this.star.wm2, this.star.wm2, 1e30], this.pixels);
     }
-    const uniform = resolveUniformWords(this.width, this.height, 1, true, 0, this.height, 0, { pxInfoOffset: 0, ptSlotsOffset: this.pixels, focalPx: FOCAL_PX }, 0, Number(apart));
+    const uniform = resolveUniformWords(this.width, this.height, 1, true, 0, this.height, 0, { pxInfoOffset: 0, ptSlotsOffset: this.pixels, focalPx: FOCAL_PX }, apart);
     return drawNative(resolveCode(), [uniform, sparse, this.hits, new Float32Array(this.pixels * LIGHT), new Float32Array(this.pixels * PICTURE), new Uint32Array(3), tiles], this.size, 2, 4);
   }
 

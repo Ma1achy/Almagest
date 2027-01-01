@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { compileWasmFile, loadWasm } from '../../../helpers/wasm';
 
-// source: cloud/whole-weather c5066c406 sites and samples, weather/rust/src/tell.rs with saturation from core/physics/matter/vapour.ts.
+// source: cloud/whole-weather c5066c406 sites and samples, weather/rust/src/tell.rs with saturation from core/physics/matter/vapour.ts; 54 of the 15702 numbers renewed for the storm roof whose depth follows the storm, weather/rust/src/shapes.rs since 0214f1438.
 const read = (n: string) => readFileSync(new URL(`../../../../${n}`, import.meta.url)), WORLDS = ['earth', 'thin', 'thick', 'hot', 'mars', 'titan', 'ammonia'];
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; whole_sky(w: number, s: number): void; whole_layers(w: number, s: number): void; whole_roof(w: number, s: number, x: number, y: number): void }
 const wasmUrl = new URL('../../../../../src/kinds/land/weather/weather.wasm', import.meta.url);

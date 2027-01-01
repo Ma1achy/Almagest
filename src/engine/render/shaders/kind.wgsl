@@ -7,6 +7,7 @@ struct Vertex {
 var<private> corner_sky: f32 = 1.0;
 var<private> under_leaves: bool = false;
 var<private> corner_share: f32 = 1.0;
+var<private> corner_cover: vec2f = vec2f(1.0, 0.0);
 var<private> corner_blade: vec2f = vec2f(0.0);
 var<private> corner_span: f32 = 1.0;
 var<private> corner_pane: bool = false;

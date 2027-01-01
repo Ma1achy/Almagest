@@ -40,11 +40,13 @@ it('queues each dated box once, rejects stale results and reports crew failures'
   expect(need()?.fillMs).toBe(3);
   const second = woken();
   ahead.moved();
-  expect(need()?.fillMs, 'what was made before the world moved stands meanwhile').toBe(3);
+  expect(need()).toBeUndefined();
   await second;
-  expect([...ahead.held.values()].map(({ made }) => made?.result)).toMatchObject([{ ok: false, error: { kind: 'not-loaded', why: 'Error: lost hand' } }]);
-  expect(need()?.fillMs, 'and when its successor is lost').toBe(3);
-  expect(need(moment + 1n)?.fillMs).toBe(3);
+  expect(need()?.result).toMatchObject({ ok: false, error: { kind: 'not-loaded', why: 'Error: lost hand' } });
+  expect(need(moment + 1n)).toBeUndefined();
+  ahead.begin();
+  ahead.begin();
+  expect(ahead.held.size).toBe(0);
   jobs.stop();
 });
 
@@ -59,26 +61,12 @@ it('shows the brick made before in a place until the new one there has come, and
   expect(need(1)?.fillMs).toBe(1);
   expect(need(2)?.fillMs, 'the coarse brick stands in').toBe(1);
   await done();
-  expect(need(2)?.fillMs, 'the good one stays before a failed one').toBe(1);
-  expect(need(4)?.fillMs).toBe(1);
+  expect(need(2)?.result.ok).toBe(false);
+  expect(need(4)?.fillMs, 'a failed brick is no stand-in').toBe(1);
   await done();
   expect(need(4)?.fillMs).toBe(3);
   ahead.moved();
-  expect(need(4)?.fillMs, 'a world that moved keeps its clouds until the new ones are there').toBe(3);
-  jobs.stop();
-});
-
-it('keeps the clouds that the eye has turned from, and lets the longest rested go when there are too many', async () => {
-  const jobs = new Jobs({ size: 1, stop() {}, run: async () => ({ result: { ok: true, value: undefined }, fillMs: 1 }) });
-  const ahead = bricksAhead(universe, jobs, () => {}), need = (name: string) => ahead.need(name, address, moment, { ...box, centreM: [Number(name), 0, 0] }, 2);
-  need('0');
-  await vi.waitFor(() => { expect(need('0')).toBeDefined(); });
-  for (let frame = 0; frame < 2; frame++) ahead.begin();
-  expect(need('0'), 'two frames away and back').toBeDefined();
-  for (let other = 1; other <= 300; other++) { need(String(other)); await vi.waitFor(() => { expect(need(String(other))).toBeDefined(); }); ahead.begin(); }
-  ahead.begin();
-  expect(ahead.held.size).toBe(128);
-  expect(need('0')).toBeUndefined();
+  expect(need(4), 'another world begins anew').toBeUndefined();
   jobs.stop();
 });
 

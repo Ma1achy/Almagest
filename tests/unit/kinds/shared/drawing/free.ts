@@ -16,9 +16,10 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
   if (!slow) it('has scenes', () => { if (ONLY_HEAVY.includes(id)) expect((SCENES[id] ?? []).length).toBeGreaterThan(0); else expect(items.length).toBeGreaterThan(0); });
 
   if (!slow) it('gets better level by level', () => {
-    for (const { data } of items) k.levels.forEach((l, i) => {
+    // source: run/things/kind.ts `stands`, a form that stands in until a level is made is of another row than the levels that stay
+    for (const { data } of items) for (const row of [k.levels.filter(l => l.stands), k.levels.filter(l => !l.stands)]) row.forEach((l, i) => {
       const e = l.error(data); expect(e.lengthM).toBeGreaterThan(0); expect(e.light).toBeGreaterThanOrEqual(0); expect(Number.isFinite(l.bytes(data))).toBe(true);
-      if (i) expect(e.lengthM).toBeLessThan(k.levels[i - 1]!.error(data).lengthM);
+      if (i) expect(e.lengthM).toBeLessThan(row[i - 1]!.error(data).lengthM);
     });
   });
 

@@ -17,7 +17,7 @@ const second = childFrame(root, { id: '9/2/0/0/0', kind: 'galaxy', unitPc: 8000,
 
 function page() {
   const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {}, recovery(undefined));
-  const host = { see: () => false, view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false, laidRows: () => 0 }, light: new FrameLight(), redraw: vi.fn() } as unknown as FlatHost;
+  const host = { see: () => false, view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false }, light: new FrameLight(), redraw: vi.fn() } as unknown as FlatHost;
   const prepare = vi.fn(), requests: BareRequest[] = [];
   const worker = { postMessage: (data: BareRequest) => requests.push(structuredClone(data)), terminate() {} } as unknown as Worker;
   const flat = session.hosts.flat = new BareRenderer(host, session.gpu, { worker: () => worker, learn() {}, font: {} },
@@ -26,7 +26,7 @@ function page() {
   const render = () => flat.render(session, false, 0);
   const answer = (extras: Partial<BareAnswer>) => {
     const eye = requests.at(-1)!;
-    const data = { coarse: false, spaces: [], edits: [], reading: { eye, ms: {}, faults: [] }, ...extras };
+    const data = { coarse: false, spaces: [], edits: [], reading: { eye, ms: {} }, ...extras };
     worker.onmessage!({ data } as MessageEvent);
   };
   render();

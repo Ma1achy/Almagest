@@ -73,7 +73,7 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
           const full = await ask(false);
           expect(digest(full.items)).toBe(digest((local(request(false)) as Placed).items));
           // source: full tree rows at the landing found by filmGround from the seeded sea-world sample.
-          expect(digest(full.items)).toBe('7b488a0fce71c39271fd3bf0ab542dd1331a5e2c2302085274eb40fb2c346e7d');
+          expect(digest(full.items)).toBe('f69f9c10f779ab8fe39edc5fb53da4e616cc61ca6b528a380b2278ff055606bf');
           expect(digest(positions(items as Item<Tree, object>[]))).toBe(digest(positions(full.items as Item<Tree, object>[])));
           expect(items.some(t => t.whole)).toBe(true);
         }

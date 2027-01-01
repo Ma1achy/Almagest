@@ -1,10 +1,10 @@
 import { phase, rate, type Moment, type Rate } from '../../../universe/time/clock';
-import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from './math';
+import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from '../../../universe/systems/air/climate/math';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gridOf } from './grid';
-import type { ClimateRecord } from './record';
+import type { ClimateRecord } from '../../../universe/systems/air/climate/record';
 import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';
-import { noonTurnAt, share, sunHeightAt, type ClimateSky } from './sky';
+import { noonTurnAt, share, sunHeightAt, type ClimateSky } from '../../../universe/systems/air/climate/sky';
 import { solveClimateSteps } from './solve';
 import { MONTHS, type ClimateSolution, type SolveOptions } from './solve/state';
 import { CLIMATE_ZONES, classifyClimateZone, drynessIndex, type ClimateZoneName } from './zones';

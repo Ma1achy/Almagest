@@ -19,9 +19,7 @@ fn pageCover(rows: array<u32, 9>, p: SurfaceVertex) -> GroundCover {
   var cover: GroundCover;
   cover.rows = rows;
   let soils = pageSoils(p);
-// #place told-begin
   soilTone = pageTone(p);
-// #place told-end
   let seen = seenSoils(Soils(select(soils.low, vec4f(0), vec4u(rows[0], rows[1], rows[2], rows[3]) == vec4u(NO_ROW)),
     select(soils.high, vec4f(0), vec4u(rows[4], rows[5], rows[6], rows[7]) == vec4u(NO_ROW))));
   let total = max(dot(seen.low, vec4f(1.0)) + dot(seen.high, vec4f(1.0)), 1e-6);

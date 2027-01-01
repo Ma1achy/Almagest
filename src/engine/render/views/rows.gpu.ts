@@ -7,7 +7,6 @@ import type { FlatScene } from '../debug-picture/scene';
 import { NEAR_M } from '../debug-picture/view';
 import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import type { ItemTable } from './items.dev';
-import type { GroundPaint, PaintedGround } from './ground/painted.dev';
 import { GRID, moved, rangeOf, readProbe, type LookValues } from './values.dev';
 import { cameraFocalPx, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
@@ -17,7 +16,7 @@ import censusCode from './census.wgsl?raw';
 import paintCode from './paint.wgsl?raw';
 import rowsCode from './rows.wgsl?raw';
 
-const WHATS = ['distance', 'tilt', 'count', 'tiles', 'item', 'seam', 'shape', 'matter', 'surface-level', 'ground'] as const;
+const WHATS = ['distance', 'tilt', 'count', 'tiles', 'item', 'seam', 'shape', 'matter', 'surface-level'] as const;
 export interface LookPlan {
   readonly what: typeof WHATS[number];
   readonly channel?: readonly [number, number, number, number];
@@ -26,9 +25,6 @@ export interface LookPlan {
   readonly colours: readonly string[];
   readonly stepped?: boolean;
   items?: ItemTable;
-  readonly ground?: GroundPaint;
-  readonly over?: boolean;
-  painted?: PaintedGround;
   from: number;
   to: number;
   strength: number;
@@ -55,7 +51,6 @@ export class RowsLook implements FlatLook {
   private readonly held = new Map<LookPlan, Held>();
   private rows?: GPUTexture; private depth?: GPUTexture; private counts?: GPUTexture; private tiles?: GPUTexture;
   private sample?: GPUTexture;
-  private laid?: { readonly by: PaintedGround; readonly texture: GPUTexture };
   private readonly nothing: GPUTexture;
   private groups = new WeakMap<GPUBuffer, Map<GPURenderPipeline, GPUBindGroup>>();
   private camera?: GPUBuffer;
@@ -235,7 +230,6 @@ export class RowsLook implements FlatLook {
   }
 
   private show1(encoder: GPUCommandEncoder, scene: FlatScene, plan: LookPlan, colour: GPUTextureView, width: number, height: number, focalPx: number, whole: boolean) {
-    if (plan.what === 'ground' && !this.layPainted(plan.painted, width, height)) return;
     const { device } = this, held = this.hold(plan), items = plan.items, words = items?.words ?? new Uint32Array(8);
     if (!held.items || held.items.size < words.byteLength) {
       held.items?.destroy();
@@ -243,7 +237,7 @@ export class RowsLook implements FlatLook {
     }
     device.queue.writeBuffer(held.items, 0, words);
     const params = new Float32Array(20), numbers = new Uint32Array(params.buffer), [low, high] = held.range ?? [plan.logarithmic ? 1 : 0, 2];
-    params.set([width, height, ...this.pointer, ...plan.channel ?? [Number(!!plan.over), 1, 1, 1], focalPx, NEAR_M, low, high]);
+    params.set([width, height, ...this.pointer, ...plan.channel ?? [1, 1, 1, 1], focalPx, NEAR_M, low, high]);
     numbers[12] = WHATS.indexOf(plan.what); numbers[13] = items?.count ?? 0; params[14] = TILE_PX; params[15] = plan.strength;
     numbers[16] = Number(!!plan.logarithmic); numbers[17] = plan.stepped ? plan.colours.length : 0; numbers[18] = plan.colours.length; params[19] = this.limits.fade ? this.fadeM : 0;
     const surface = plan.what === 'shape' || plan.what === 'matter';
@@ -268,7 +262,7 @@ export class RowsLook implements FlatLook {
       }, cause => ({ kind: 'surface-reading', cause } as const));
       if (!measured.ok) { noteFailure('Could not measure the surface', measured.error.cause); return; }
     }
-    const counts = (plan.what === 'ground' ? this.laid?.texture : surface ? this.sample : plan.what === 'tiles' ? this.tiles : plan.what === 'count' ? this.counts : undefined) ?? this.nothing;
+    const counts = (surface ? this.sample : plan.what === 'tiles' ? this.tiles : plan.what === 'count' ? this.counts : undefined) ?? this.nothing;
     const group = (pipe: GPURenderPipeline, colours: boolean) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: held.params } }, { binding: 1, resource: this.rows!.createView() }, { binding: 2, resource: this.depth!.createView() },
       { binding: 3, resource: counts.createView() }, { binding: 4, resource: { buffer: held.items! } }, ...colours ? [{ binding: 5, resource: { buffer: held.palette } }] : [],
@@ -290,16 +284,6 @@ export class RowsLook implements FlatLook {
     pass.end();
     encoder.copyTextureToBuffer({ texture: held.probe }, { buffer: held.read, bytesPerRow: 256 }, [GRID[0], GRID[1] + 1]);
     held.asked = true;
-  }
-
-  private layPainted(painted: PaintedGround | undefined, width: number, height: number) {
-    if (painted?.widthPx !== width || painted.heightPx !== height) return false;
-    if (this.laid?.by === painted) return true;
-    this.laid?.texture.destroy();
-    const texture = this.texture('Look ground', width, height, readingFormat, GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST);
-    this.device.queue.writeTexture({ texture }, painted.pixels, { bytesPerRow: 16 * width }, [width, height]);
-    this.laid = { by: painted, texture };
-    return true;
   }
 
   private readCensus() {
@@ -326,7 +310,7 @@ export class RowsLook implements FlatLook {
       held.asked = false;
       held.busy = true;
       held.read.mapAsync(GPUMapMode.READ).then(() => {
-        const surface = plan.what === 'shape' || plan.what === 'matter' || plan.what === 'surface-level' || plan.what === 'seam' || plan.what === 'ground';
+        const surface = plan.what === 'shape' || plan.what === 'matter' || plan.what === 'surface-level' || plan.what === 'seam';
         const values = readProbe(new Float32Array(held.read.getMappedRange()), 64, surface);
         held.read.unmap();
         held.busy = false;
@@ -352,6 +336,6 @@ export class RowsLook implements FlatLook {
     for (const buffer of [this.limitRow, this.tally.sum, this.tally.read, this.tally.slices]) buffer?.destroy();
     for (const held of this.held.values()) this.drop(held);
     this.held.clear();
-    for (const texture of [this.rows, this.depth, this.counts, this.tiles, this.sample, this.laid?.texture, this.nothing]) texture?.destroy();
+    for (const texture of [this.rows, this.depth, this.counts, this.tiles, this.sample, this.nothing]) texture?.destroy();
   }
 }

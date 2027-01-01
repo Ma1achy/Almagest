@@ -94,7 +94,7 @@ export function hashSheet(patch: Sheet, samples?: readonly Matter[]): SheetDiges
   const living = isLivingSheet(patch);
   const f32Count = patch.lost.length + patch.age.length + patch.fresh.length + patch.held.length
     + patch.wake.length + patch.rubble.length
-    + (living ? patch.water.length + patch.warm.length + patch.rain.length + patch.damp.length + patch.crest.length : 0);
+    + (living ? patch.water.length + patch.warm.length + patch.rain.length + patch.damp.length : 0);
   const fieldBytes = new Uint8Array(f32Count * 4 + patch.m.length * 8);
   const view = new DataView(fieldBytes.buffer);
   let offset = 0;
@@ -109,8 +109,7 @@ export function hashSheet(patch: Sheet, samples?: readonly Matter[]): SheetDiges
     offset = writeFloat32Into(view, offset, patch.water);
     offset = writeFloat32Into(view, offset, patch.warm);
     offset = writeFloat32Into(view, offset, patch.rain);
-    offset = writeFloat32Into(view, offset, patch.damp);
-    writeFloat32Into(view, offset, patch.crest);
+    writeFloat32Into(view, offset, patch.damp);
   }
   const fieldsCrc = formatCrc32(crc32(fieldBytes));
   const { lost, age, fresh, held, wake, rubble, m } = patch, columns = m.length / patch.h.length;

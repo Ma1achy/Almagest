@@ -2,12 +2,13 @@ import { texelM } from '../../../core/math/geometry/cube';
 import type { Frame } from '../../../core/physics/frames/coordinates';
 import type { Vector3 } from '../../../core/math/vec';
 import { groundPart } from '../../../universe/address/place-key';
-import type { Bed, WaterTile } from './tile';
+import type { GroundSamples } from '../matter/gives';
+import type { WaterTile } from './tile';
 
 export interface DrawTile {
   readonly address: string;
   readonly body: string;
-  readonly page: Bed;
+  readonly page: GroundSamples;
   readonly frame: Frame;
   readonly tile: WaterTile;
 }

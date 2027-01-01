@@ -39,7 +39,6 @@ export function swellTrain(
   const push = Math.sqrt((airDensityKgM3 / 1.22) * (1025 / Math.max(liquid.baseDensityKgM3, 100)));
   const u = belt.windMS * push;
   return {
-    sourceId: index,
     significantHeightM: open * clamp(0.011 * u * u / g, 0, 7.5),
     wavelengthM: clamp(2 * Math.PI * u * u / (0.877 ** 2 * g), 25, 480),
     directionRad: awayRad(belt.from, dir),

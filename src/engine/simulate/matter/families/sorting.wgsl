@@ -34,7 +34,7 @@ fn surfaceMaterial(r: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, base: Matte
   // #place sorting-brushed
   if (r.layers > 0u) {
     surfaceOptics.enabled = 1.0;
-    let baseWrap = select(mix(0.06, 0.35, surfaceOptics.thinShare), 0.35, r.family == CRYSTAL_ROCK || r.family == ICE_BED);
+    let baseWrap = select(0.06, 0.35, surfaceOptics.thinM > 0.0 || r.family == CRYSTAL_ROCK || r.family == ICE_BED);
     surfaceOptics.wrap = max(surfaceOptics.wrap, baseWrap);
     // #place sorting-lava
     if (m.wet > 0.0) {

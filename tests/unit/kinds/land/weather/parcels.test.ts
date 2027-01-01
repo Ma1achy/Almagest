@@ -12,12 +12,14 @@ import { stormSamples } from './storm-site';
 const address = '10/263/248/270/0>0/0/0/0/24222>C5';
 const site = { seed: 11, surfaceM: [6e6, 0, 0] as [number, number, number], cellM: 32 };
 
+// source: two wet worlds of other tests; a warm one of them has storms that rain
+const STORMY = [[1, '10/273/448/247/0>11/0/0/0/39>A1'], [11, address]] as const;
 async function weather() {
-  const take = facesFor(plugs, { seed: 11, how: NONE })(plug);
   // source: parcels.ts staggers six-hour generations by three hours, so an hour into each generation has two active parcels.
   const moments = Array.from({ length: 8 }, (_, i) => steps((1 + i * 6) * 3600));
-  for await (const { sample } of stormSamples(take, address, moments)) {
-    if (sample.sky.storm.rainRateMmH > 0) return sample;
+  for (const [seed, place] of STORMY) {
+    const take = facesFor(plugs, { seed, how: NONE })(plug);
+    for await (const { sample } of stormSamples(take, place, moments)) if (sample.sky.storm.rainRateMmH > 0) return sample;
   }
 }
 

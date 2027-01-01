@@ -3,7 +3,6 @@ import { HYDROGEN } from '../../../../core/physics/light/emission/lines';
 import { integrateBandWatts, narrowLineShare, WATTS_PER_ERG_S } from '../../../../core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
 import { embeddedStars } from '../../../../makers/cosmos/galaxy/physics/spectrum/galaxy';
-import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Channels } from '../../picture/bands';
 import { gasColours } from './colours';
@@ -31,14 +30,9 @@ export function galaxyHydrogenShare(channels: Channels): Vec3 {
   return share;
 }
 
-export const nebulaWatts = (nebulae: readonly NebulaNear[], channels: Channels): Float32Array => atOnce(nebulaWattsSteps(nebulae, channels));
-
-export function* nebulaWattsSteps(nebulae: readonly NebulaNear[], channels: Channels): Generator<void, Float32Array> {
+export function nebulaWatts(nebulae: readonly NebulaNear[], channels: Channels): Float32Array {
   const colours = gasColours(channels), watts = new Float32Array(3 * nebulae.length);
-  for (const [i, nebula] of nebulae.entries()) {
-    watts.set(colours.power(nebula), 3 * i);
-    yield;
-  }
+  nebulae.forEach((nebula, i) => watts.set(colours.power(nebula), 3 * i));
   return watts;
 }
 

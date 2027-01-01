@@ -17,8 +17,6 @@ mod render;
 mod shore;
 #[cfg(feature = "surface")]
 pub mod sky;
-#[cfg(feature = "bindings")]
-#[path = "waves/octave.rs"] mod octave;
 #[path = "waves/spectrum.rs"] pub mod spectrum;
 #[cfg(feature = "surface")]
 pub mod tiles;

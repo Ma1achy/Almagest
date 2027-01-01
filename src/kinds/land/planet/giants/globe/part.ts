@@ -1,7 +1,7 @@
 import rayStep from '../../../../../core/math/integration/ray-step.wgsl?raw';
 import type { Vector3 } from '../../../../../core/math/vec';
 import { parsecM } from '../../../../../core/physics/constants';
-import { succeeded } from '../../../../../core/result';
+import { failed, succeeded } from '../../../../../core/result';
 import type { FlatSpace } from '../../../../../engine/render/debug-picture/scene';
 import type { FlatFrame, Host } from '../../../../../engine/render/frame/hosts';
 import type { Channels } from '../../../../../engine/render/picture/bands';
@@ -40,7 +40,7 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
     for (const { address, shape: [radiusM, inverse, , thin], map: mapKey, light: lightKey, pieces, rows } of giants ?? []) {
       const unitM = space.frame.unitPc * parsecM, wide = radiusM / unitM * (1 + AIR_REACH * thin), beside = nearRows(address, pieces, rings?.sheets[0]?.rows);
       const map = scene.volumes.get(mapKey), light = scene.volumes.get(lightKey), kept = keptOf(beside, scene.volumes);
-      if (!map || !light || !kept) { picture.comesLate(giantPart.hookId, { address, what: 'its weather', waitsFor: [mapKey, lightKey, ...beside.points.map(({ key }) => key)] }); continue; }
+      if (!map || !light || !kept) return failed({ kind: 'part-not-in-yet', what: 'the weather of ' + address });
       const own = placedRows(rows, wm2PerNmgy as Vector3, () => undefined), mark = contentMark([lightKey, ...beside.points.map(({ key }) => key)]);
       picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: giantPart.hookId, unitM,
         least: [-wide, -wide, -wide], edge: 2 * wide, params: [radiusM, inverse, 0, thin], blocks: [map, { ...own, key: own.key + '/' + mark.key }, light],

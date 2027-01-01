@@ -1,6 +1,5 @@
 import { BANDS, DEG, RAYLEIGH, SUNLIGHT, WAVES, add, clamp, dex, lines, log10, ofSurface, scaled, spectrum, surfaceMagnitude, through, type Spectrum } from '../light';
-import { airMass } from '../../core/physics/light/air-mass';
-import { depths, transmission, type Air, type Depths } from './air';
+import { airMass, depths, transmission, type Air, type Depths } from './air';
 import { cos, exp, log, pow, sin } from '../../core/math/det';
 import { betweenOnSky, centuries, fromHorizontal, half, moonFor, sun, sunFor, toEcliptic, toGalactic, type Horizontal, type Place } from './ephemeris';
 import { PIONEER } from '../pioneer';

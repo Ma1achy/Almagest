@@ -38,31 +38,10 @@ function natural(x) {
   return isList(x.v) ? 'a' + x.v.length : undefined;
 }
 
-// a value that is named only to be used once is written where it is used: in a call that reads nothing but names, or in what it is put in on the line after
-function straightened(lines) {
-  const uses = new Map(), out = [];
-  for (const line of lines) for (const [name] of line.matchAll(/\b[a-z]\w*_\d+\b/g)) uses.set(name, (uses.get(name) ?? 0) + 1);
-  const named = indent => {
-    const [, at, name, value] = /^(\s*)let (\w+) = (.*);$/.exec(out.at(-1) ?? '') ?? [];
-    return name && at === indent && uses.get(name) === 2 ? { name, value } : undefined;
-  };
-  for (let line of lines) {
-    const indent = /^\s*/.exec(line)[0], put = /^\s*\w+ = (\w+);$/.exec(line);
-    if (/^\s*(?:let )?\w+ = \w+\([^()]*\);$/.test(line)) for (let last; (last = named(indent)) && /^\w+$/.test(last.value) && new RegExp(`[(,] ?${last.name}[,)]`).test(line);) {
-      line = line.replace(new RegExp(`\\b${last.name}\\b`), last.value);
-      out.pop();
-    }
-    const last = put && named(indent);
-    if (last?.name === put?.[1] && last) { out.pop(); line = line.replace(/= \w+;$/, () => `= ${last.value};`); }
-    out.push(line);
-  }
-  return out;
-}
-
 export class Law {
   /** laws: what each marked function is; chips: functions that have a form of their own on the chip, by name; dropped: objects that only count */
   constructor(laws, { chips = {}, dropped = new Set(), writers = new Set() }) {
-    Object.assign(this, { laws, chips, dropped, writers, types: new Map(), mustKnow: new Map(), sometimesGiven: new Set() });
+    Object.assign(this, { laws, chips, dropped, writers, types: new Map(), mustKnow: new Map() });
     this.begin();
   }
 
@@ -129,11 +108,7 @@ export class Law {
     if (!node) throw new Unwritable('No source at ' + id);
     const must = this.mustKnow.get(id) ?? new Set();
     const bound = node.parameters.map((p, k) => {
-      const given = args[k], name = ts.isIdentifier(p.name) ? p.name.text : undefined;
-      // where some call gives this number and another leaves it at its own, one function serves both
-      const absent = !given || isKnown(given) && given.v === undefined, stands = !!p.initializer && ts.isNumericLiteral(p.initializer), param = id + '|' + k;
-      if (!absent && stands && !this.sometimesGiven.has(param)) { this.sometimesGiven.add(param); this.changed = true; }
-      const arg = absent && stands && this.sometimesGiven.has(param) ? known(Number(p.initializer.text)) : given;
+      const arg = args[k], name = ts.isIdentifier(p.name) ? p.name.text : undefined;
       if (!arg || isKnown(arg) && arg.v === undefined) return { p, name, how: 'absent' };
       if (arg.fn || arg.props || arg.list) throw new Unwritable('is given a function or a record made on the chip');
       if (arg.items) return { p, name, how: 'chip', arg: chip(arg.items.length === 3 ? `vec3f(${arg.items.map(x => new Writer(this, {}, '').as(x, 'f')).join(', ')})` : '', 'v3'), type: 'v3' };
@@ -172,7 +147,7 @@ export class Law {
         throw why;
       }
       const back = place.returns !== 'none' ? ` -> ${wordOf(place.returns)}` : '';
-      place.text = `fn ${name}(${params.join(', ')})${back} {\n${straightened(writer.lines).map(line => '  ' + line).join('\n')}\n}`;
+      place.text = `fn ${name}(${params.join(', ')})${back} {\n${writer.lines.map(line => '  ' + line).join('\n')}\n}`;
     }
     const { name, returns, gives } = this.functions.get(key);
     return { call: `${name}(${bound.filter(b => b.how === 'chip').map(b => b.arg.e).join(', ')})`, returns, gives };
@@ -350,24 +325,6 @@ export class Writer {
       this.unrolled(s);
     } finally { Object.assign(this, { leave, skip }); }
   }
-  // turns written out one after another need a loop around them only where one of them leaves it
-  straight(first) {
-    const inner = this.lines.slice(first + 1, -2);
-    for (let n = 0; n < inner.length; n++) {
-      const [, indent, word] = /^(\s*)(\w*)/.exec(inner[n]);
-      if (word === 'loop' || word === 'for') { n = inner.indexOf(indent + '}', n); continue; }
-      if (inner[n].includes('break;')) return;
-    }
-    const bare = [];
-    for (let n = 0; n < inner.length; n++) {
-      const line = inner[n].slice(2), indent = /^\s*/.exec(inner[n])[0], end = line.trim() === '{' ? inner.indexOf(indent + '}', n) : -1, within = inner.slice(n + 1, end);
-      // names of a turn keep to it
-      if (end < 0 || within.some(x => x.startsWith(indent + '  let ') || x.startsWith(indent + '  var '))) { bare.push(line); continue; }
-      bare.push(...within.map(x => x.slice(4)));
-      n = end;
-    }
-    this.lines.splice(first, Infinity, ...bare);
-  }
   unrolled(s) {
     const { names, turn } = this, continues = /\bcontinue\b/.test(s.statement.getText());
     this.names = new Map(names);
@@ -378,7 +335,6 @@ export class Writer {
     }
     const over = continues ? this.fresh('over') : '';
     if (continues) this.say(`var ${over} = false;`);
-    const first = this.lines.length;
     this.say('loop {');
     this.depth++;
     for (let n = 0; ; n++) {
@@ -401,7 +357,6 @@ export class Writer {
     this.say('break;');
     this.depth--;
     this.say('}');
-    this.straight(first);
     Object.assign(this, { names, turn });
   }
   each(s) {
@@ -410,7 +365,6 @@ export class Writer {
     const items = over.items ?? (isKnown(over) && over.v?.[Symbol.iterator] ? Array.from(over.v, known) : this.no(s, 'goes over what only the chip knows'));
     if (items.length > 6 && items.every(isKnown) || /\bcontinue\b/.test(s.statement.getText())) return this.eachRow(s, items.map(x => x.v));
     this.leave = this.skip = undefined;
-    const first = this.lines.length;
     this.say('loop {');
     this.depth++;
     items.forEach((item, n) => {
@@ -425,7 +379,6 @@ export class Writer {
     this.say('break;');
     this.depth--;
     this.say('}');
-    this.straight(first);
     Object.assign(this, { names, leave, skip, turn });
   }
 
@@ -445,7 +398,6 @@ export class Writer {
   eachOf(s, { list, by }) {
     const { names, leave, skip, turn } = this, most = Math.max(...list.map(v => v.length)), long = this.pick(picked(list.map(v => v.length), by));
     this.leave = this.skip = undefined;
-    const first = this.lines.length;
     this.say('loop {');
     this.depth++;
     for (let n = 0; n < most; n++) {
@@ -461,7 +413,6 @@ export class Writer {
     this.say('break;');
     this.depth--;
     this.say('}');
-    this.straight(first);
     Object.assign(this, { names, leave, skip, turn });
   }
 

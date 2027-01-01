@@ -25,8 +25,6 @@ export class DatedLands {
     };
   }
 
-  get late(): string[] { return [...this.bodies.entries()].filter(([, row]) => row.late).map(([address]) => 'land ' + address); }
-
   clear() {
     for (const row of this.bodies.values()) row.clear();
     this.bodies.clear();

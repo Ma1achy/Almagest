@@ -52,14 +52,6 @@ it('rests while it lists the nebulae of a galaxy, and lists the same', async () 
   expect((await interstellarJobs.jobs.regions.run({ ...small, revision: 1 })).result).toEqual(step.value.result);
 });
 
-it('rests while it makes the matter of a galaxy, and makes the same', async () => {
-  const work = interstellarJobs.jobs.matter.steps(ask);
-  let rests = 0, step = await work.next();
-  for (; !step.done; step = await work.next()) rests++;
-  expect(rests).toBeGreaterThan(4 * ask.side);
-  expect(await interstellarJobs.jobs.matter.run({ ...ask, revision: 1 })).toEqual(step.value);
-});
-
 it('gives the hand to the ground when the list of nebulae rests', async () => {
   const order: string[] = [];
   let rest: ((slice: Slice) => void) | undefined, listed: ((made: object) => void) | undefined;

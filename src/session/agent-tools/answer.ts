@@ -17,12 +17,7 @@ export function liveIn({ live }: VerbAsk): Result<Live, VerbFault> {
   return live ? succeeded(live) : unusable('No open picture to ask. Start a session with: open --session NAME, then go or look');
 }
 
-export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn' | 'aside'>, question: Inquiry): Promise<Result<T, Usage>> {
-  if (live.aside && (question.of === 'late' || question.of === 'survey' || question.of === 'held')) {
-    const told = await live.aside(question);
-    if (!told.ok) return unusable(told.error.say);
-    return told.value === null ? unusable('The frame worker has not chosen a picture yet') : succeeded(told.value as T);
-  }
+export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn'>, question: Inquiry): Promise<Result<T, Usage>> {
   let told: PictureReply | undefined;
   void live.inquire(question).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); });
   for (let waited = 0, last = profileMs(); !told && waited < HEARD_MS;) {

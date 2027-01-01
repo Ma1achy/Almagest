@@ -47,7 +47,7 @@ it('finds actual hosts, figures, histories and weather in a dated catalogue', ()
   expect(ringPart(host).ring?.outer).toBe(moon.companion?.ring?.outer);
   expect(read(24233, 'A1').record.chemistry).toBe('rock-vapour');
   expect(read(24262, 'A1-a').record.orbitKind).toBe('double-planet');
-  expect(read(24270, 'A1').record.weather).toBe('glass-squall');
+  expect(read(24230, 'C2').record.weather).toBe('glass-squall');
   expect(read(24400, 'AB6-g').record.weather).toBe('methane-haze');
 });
 

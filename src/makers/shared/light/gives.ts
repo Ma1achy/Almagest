@@ -21,6 +21,11 @@ export interface Incident extends SunBeam {
   readonly others?: readonly SunBeam[];
 }
 
+export interface SourceFilter {
+  readonly onlyAddresses?: readonly string[];
+  readonly includeEchoes?: boolean;
+}
+
 export interface LocalLamps extends Partial<Pick<PlaceSourcesQuery, 'candidates' | 'reflectors' | 'contact' | 'sample' | 'occluders' | 'excludeIds'>> {
   readonly systemCandidates?: readonly CandidateLightSource[];
   readonly shells?: readonly CandidateLightSource[];
@@ -54,7 +59,7 @@ export interface LightOf {
   incident(spot: Spot & { eyeM?: Vec3; horizonSine?(sun: Vec3): number }, bands: Bands): Answer<Incident>;
   gives(band: SpectralBand): Answer<GivesReading>;
   takes(band: SpectralBand): Answer<TakesReading>;
-  sources(band: SpectralBand, spot?: Spot, lamps?: LocalLamps): Answer<PlaceSourcesReading>;
+  sources(band: SpectralBand, spot?: Spot, lamps?: LocalLamps, filter?: SourceFilter): Answer<PlaceSourcesReading>;
   at(spot: Spot): Answer<LightOf>;
 }
 

@@ -15,6 +15,6 @@ pub fn stone(seed: u32, axes: (f32, f32), round: f32, n: usize, edge: f32) -> Ra
         for v in 0..n { for u in 0..n { let a = b + (v * m + u) as u32; let (c, d, e) = (a + 1, a + m as u32, a + m as u32 + 1); if f % 2 == 0 { raw.idx.push([a, c, e]); raw.idx.push([a, e, d]); } else { raw.idx.push([a, c, e]); raw.idx.push([a, e, d]); } } } }
     for t in raw.idx.iter_mut() { let (a, b, c) = (raw.pos[t[0] as usize], raw.pos[t[1] as usize], raw.pos[t[2] as usize]); if (b - a).cross(c - a).dot(a + b + c) < 0.0 { t.swap(1, 2); } } raw
 }
-/// Lowest point of a body turned by the given matrix, m, by every third of its corners.
-pub fn foot(pos: &[V], m: &M) -> f32 { pos.iter().step_by(3).map(|p| m.pt(*p).2).fold(1e9, f32::min) }
+/// Lowest point of a body turned by the given matrix, m.
+pub fn foot(pos: &[V], m: &M) -> f32 { pos.iter().map(|p| m.pt(*p).2).fold(1e9, f32::min) }
 pub fn stand(at: V, n: V, a: f32, size: V) -> M { let (t, _) = basis(n); let b = n.cross(t); let (c, s) = (a.cos(), a.sin()); let x = t * c + b * s; let y = n.cross(x); let (x, y, z) = (x * size.0, y * size.1, n * size.2); M([x.0, y.0, z.0, at.0, x.1, y.1, z.1, at.1, x.2, y.2, z.2, at.2]) }

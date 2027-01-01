@@ -13,7 +13,7 @@ export interface SunSquares { readonly x: Vector3; readonly y: Vector3; readonly
 export function sunSquares(eyeM: Vector3, toSun: Vector3): SunSquares {
   const z = unit(toSun), x = unit(cross(Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], z)), y = cross(z, x);
   const middlesM = HALF_M.map((halfM): Vector3 => {
-    const wideM = 2 * halfM / TEXELS, held = (v: Vector3) => Math.round(dot(eyeM, v) / wideM) * wideM - dot(eyeM, v);
+    const texelM = 2 * halfM / TEXELS, held = (v: Vector3) => Math.round(dot(eyeM, v) / texelM) * texelM - dot(eyeM, v);
     return [held(x), held(y), 0];
   });
   return { x, y, z, eyeM, middlesM };
@@ -25,11 +25,6 @@ export function shadeWords({ x, y, z, middlesM }: SunSquares, frame: number, lea
   middlesM.forEach((middle, i) => out.set([...middle, HALF_M[i]!], 16 + 4 * i));
   return out;
 }
-
-// source: OURS, shade is told no finer than one texel, so what casts it may be as much coarser
-export const texelM = (square: number) => 2 * HALF_M[square]! / TEXELS;
-// source: shadeShare in sample.wgsl reads a square only from 0.96 of the one within it outwards, moved by two texels at most and spread over two; its middle may lie one of its texels off
-export const innerM = (square: number): number => square ? 0.96 * HALF_M[square - 1]! - 5 * texelM(square) : 0;
 
 export const squareFocalPx = (square: number): number => AWAY * DEEP_M * TEXELS / (2 * HALF_M[square]!);
 export const SQUARE_NEAR_M = (AWAY - 1) * DEEP_M;

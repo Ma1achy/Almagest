@@ -110,12 +110,8 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     let up = dot(airUp(p, r), d);
     if (h > topKm && up > 0.0) { break; }
     let foot = (dist + t) * pxRad;
-    // source: OURS, a ray that comes down steps by the thinner of the layer it is in and the one half of that under it, so that it does not pass over the haze near the ground
-    let around = airScaleKm(base, h);
-    let sc = min(around, airScaleKm(base, max(h - 0.5 * around * step(up, 0.0), 0.0)));
+    let sc = airScaleKm(base, h);
     var da = min(0.22 * sc / max(abs(up), 0.02), 0.16 * sqrt(2.0 * r * sc));
-    // source: OURS, the first step is shorter by each pixel's own share, so that the last ones do not end together and draw rings on the ground
-    da *= 1.0 - 0.6 * segment.jitter * step(f32(nStep), 0.5);
     if (hasLevel && airLevelInside(base, q) > 0.0) {
       da = min(da, 2.0 * lvlCell + 0.02 * (dist + t));
     }

@@ -1,7 +1,6 @@
 import { addressed } from '../../names';
 import { usage } from '../verbs.mjs';
 import { workerFaults } from '../../core/workers/spawn';
-import { attemptAsync } from '../../core/result';
 import { seconds } from '../../universe/time/clock';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { commonIn, type Common } from '../../universe/common';
@@ -12,10 +11,7 @@ import { addressOfVisit } from '../../session/inquiry/visit-address';
 import { isOn, listPlugs, plugFaults } from '../../session/plug/register';
 import { bodyFaults } from '../inspect/body-faults.dev';
 import { poseOf } from '../flight/moves.dev';
-import { lateness, sayRefusal, type Waits } from './settled';
-import { liveChecks } from './checks/gather.dev';
-import { worstFirst } from './checks/live.dev';
-import { knownIn } from '../../session/inquiry/known';
+import { lateness, sayRefusal } from './settled';
 import { firstLightWaiting } from '../../engine/render/frame/light-readiness';
 
 type Line = DoctorLine;
@@ -97,13 +93,12 @@ function systems(how: Common, plugs: readonly ToolPlug[]): Line {
 
 export const CORE_CHECKS = [graphics, frames, waiting, faults, choices, things, eye, clock, bodies, memory];
 
-export async function doctor(s: BareSession, where?: string, quick = false, waits: Waits = {}) {
-  const progress = waits.doctorProgress;
+export async function doctor(s: BareSession, where?: string, quick = false, progress?: import('./settled').Waits['doctorProgress']) {
   const obs = s.travel?.obs ?? s.obs, how = commonIn(obs);
   const place = where === undefined ? undefined : addressed(where);
   if (place && !place.ok) usage(place.error.say);
   const asked = { seed: obs?.universeSeed ?? USUAL_UNIVERSE, how, moment: s.clock.now, address: place?.value ?? addressOfVisit(s) };
-  const lines = [...CORE_CHECKS.map(look => look(s)), ...lightCoverage(s), systems(how, plugs), ...await liveChecks(s)];
+  const lines = [...CORE_CHECKS.map(look => look(s)), ...lightCoverage(s), systems(how, plugs)];
   const timings: { id: string; ms: number }[] = [];
   if (!quick) {
     const { cards, take } = await s.faces();
@@ -112,20 +107,17 @@ export async function doctor(s: BareSession, where?: string, quick = false, wait
       const step = { id: plug.id, index: timings.length + 1, total: own.length };
       progress?.(step);
       const start = profileMs();
-      const told = await attemptAsync(async () => plug.doctor!(asked, take(plug)), why => ({ kind: 'threw', why: String(why) } as const));
-      const check = told.ok ? told.value : line(plug.name, 'fails', `Its check broke: ${told.error.why}`, 'plugs');
+      const check = await plug.doctor!(asked, take(plug));
       const ms = profileMs() - start;
       timings.push({ id: plug.id, ms });
       progress?.({ ...step, ms });
       if (check) lines.push(check);
     }
   }
-  const sorted = worstFirst(lines), of = (state: State) => sorted.filter(l => l.state === state).map(l => l.of), fails = of('fails');
-  const known = sorted.flatMap(({ of: name, state, says }) => state === 'healthy' ? [] : knownIn(says).map(fault => ({ finding: name, ...fault })));
+  const of = (state: State) => lines.filter(l => l.state === state).map(l => l.of);
   return {
-    ...known.length && { known }, lines: sorted.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}${l.next && l.state !== 'healthy' ? `  [${l.next}]` : ''}`), checks: sorted, timings,
-    findings: sorted.filter(l => l.state !== 'healthy').map(({ of: name, state, says, next = 'frame', address, value = 1, limit }) => ({ severity: state === 'fails' ? 'error' : 'warning', text: `${name}: ${says}`, value, next, ...address !== undefined && { address }, ...limit !== undefined && { limit } })),
-    summary: { run: quick ? 'quick' : 'full', healthy: of('healthy').length, late: of('late').join(', ') || 'nothing', fails: fails.join(', ') || 'nothing' },
-    ...fails.length && { failed: true, error: `${fails.length} checks fail, ${of('late').length} are late. All of them are in lines.\n` + sorted.filter(l => l.state !== 'healthy').map(l => `${l.state} ${l.of}: ${l.says.slice(0, 240)}`).join('\n') },
+    lines: lines.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}`), checks: lines, timings,
+    findings: lines.filter(l => l.state !== 'healthy').map(l => ({ severity: l.state === 'fails' ? 'error' : 'warning', text: `${l.of}: ${l.says}`, value: 1, next: l.next ?? 'frame' })),
+    summary: { run: quick ? 'quick' : 'full', healthy: of('healthy').length, late: of('late').join(', ') || 'nothing', fails: of('fails').join(', ') || 'nothing' },
   };
 }

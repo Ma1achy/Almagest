@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { depthAt } from '../../../../../../src/core/physics/light/gas/depths';
-import { drops, soaks, takenAt } from '../../../../../../src/makers/land/planet-sites/living/gas';
+import { depthAt, drops, soaks, takenAt } from '../../../../../../src/makers/land/planet-sites/living/gas';
 import { WORLDS } from '../../../../../../src/makers/land/planet-sites/living/record';
 import { DRY, listOf } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
 void depthAt;

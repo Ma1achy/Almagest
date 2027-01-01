@@ -1,10 +1,9 @@
 import { compileWasm, heldFile, instantiateWasmModule } from '../../../../../core/loading/wasm';
-import { attempt, attemptSteps, failed, succeeded } from '../../../../../core/result';
-import { keptAirSteps, packedAir, solveAirSteps, type AirCore } from '../../../../../engine/render/light/sky/solve';
+import { attempt, failed, succeeded } from '../../../../../core/result';
+import { packedAir, solveAir, type AirCore } from '../../../../../engine/render/light/sky/solve';
 import { skyBandsUm, skyRgb } from '../../../../../engine/render/light/sky/bands';
-import { atOnce } from '../../../../../makers/cosmos/galaxy/slices';
 import type { Answer } from '../../../../../universe/address/faces';
-import type { AirKept, AirLamp, AirSurfaceLight, AirSweep, AirView, SolveAsk } from '../../../../../universe/systems/air/gives';
+import type { AirLamp, AirSurfaceLight, AirSweep, AirView } from '../../../../../universe/systems/air/gives';
 import type { AirCells } from './cells';
 
 interface Maker extends Required<AirCore> {
@@ -22,13 +21,6 @@ export async function transportProgram(): Promise<Answer<WebAssembly.Module>> {
   if (!ready.ok) return failed(fault(ready.error.message));
   const compiled = compileWasm('sky light', program.loaded());
   return compiled.ok ? compiled : failed(fault(compiled.error.message));
-}
-
-export async function* keepAirSteps(ask: SolveAsk): AsyncGenerator<void, Answer<Float32Array>> {
-  const program = await transportProgram();
-  if (!program.ok) return program;
-  const made = instantiateWasmModule<Maker>('sky light', program.value);
-  return made.ok ? yield* keptAirSteps(made.value, ask) : failed(fault(made.error.message));
 }
 
 function march(core: Maker, index: number, heightM: number, seed: number): AirView['rays'] {
@@ -55,21 +47,18 @@ function march(core: Maker, index: number, heightM: number, seed: number): AirVi
   };
 }
 
-export const transport = (...from: Parameters<typeof transportSteps>): Answer<AirView> => atOnce(transportSteps(...from));
-
-export function* transportSteps(module: WebAssembly.Module, profile: Float32Array, lamps: AirLamp[], cells: AirCells,
-  heightM: number, seed: number, nightWm2SrUm?: readonly number[], kept?: AirKept): Generator<void, Answer<AirView>> {
+export function transport(module: WebAssembly.Module, profile: Float32Array, lamps: AirLamp[], cells: AirCells,
+  heightM: number, seed: number, nightWm2SrUm?: readonly number[]): Answer<AirView> {
   const made = instantiateWasmModule<Maker>('sky light', module);
   if (!made.ok) return failed(fault(made.error.message));
   const core = made.value;
-  const result = yield* attemptSteps((function* (): Generator<void, Answer<AirView>> {
-    const solved = yield* solveAirSteps(core, {
+  const result = attempt((): Answer<AirView> => {
+    const solved = solveAir(core, {
       opticalProfile: profile, lamps, nightWm2SrUm,
       radiusUm: cells.radiusUm, variance: cells.variance, refractiveIndex: cells.refractiveIndex,
-      includeIce: cells.ice && cells.pristineIce !== false, includeRain: cells.rain, kept,
+      includeIce: cells.ice && cells.pristineIce !== false, includeRain: cells.rain,
     });
     if (!solved.ok) return solved;
-    yield;
     const { index, sky } = solved.value;
     const stats = (at: number): AirSweep => {
       const row = new Float32Array(core.memory.buffer, at, 2);
@@ -82,7 +71,6 @@ export function* transportSteps(module: WebAssembly.Module, profile: Float32Arra
     const status = core.air_cells(index, width, layers, cellM, layerM, Number(sea));
     if (status < 0) return invalid('Check the cloud, terrain and haze cells (' + status + ').');
     const cellStats = stats(at);
-    yield;
     const surfaceAt = core.air_room(12);
     const surfaceStatus = core.air_surface(index, 0);
     if (surfaceStatus < 0) return invalid('Check the surface irradiance height (' + surfaceStatus + ').');
@@ -100,6 +88,6 @@ export function* transportSteps(module: WebAssembly.Module, profile: Float32Arra
       rays: march(core, index, heightM, seed),
       pack: () => packedAir(core, index),
     });
-  })(), fault);
+  }, fault);
   return result.ok ? result.value : result;
 }

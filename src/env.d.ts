@@ -10,10 +10,6 @@ declare const __ALMAGEST_BUILD_SOURCE__:
   | { readonly mode: 'development' }
   | { readonly mode: 'build'; readonly commit: string | null; readonly dirty: boolean | null };
 
-declare const __ALMAGEST_HOME_LAWS__: string;
-
-declare const __ALMAGEST_LAWS__: Readonly<Record<string, string>>;
-
 interface Window {
   almagest?: {
     run: (line: string) => Promise<string>;

@@ -1,9 +1,13 @@
 import { WATER_VAPOUR } from '../../../../core/physics/matter/vapour';
 import { mie } from '../../../../makers/land/planet-sites/air';
-import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
-import type { DropSizes } from '../../../../universe/systems/air/gives';
 import { phaseAnglesRad, skyBandsUm } from './bands';
 
+export interface DropSizes {
+  radiusUm: number;
+  variance: number;
+  samples: number;
+  refractiveIndex: number;
+}
 
 // source: planet-air/phases.py, visible water dispersion fit at 400, 590 and 700 nm.
 function indexAt(um: number, index: number): number {
@@ -25,22 +29,19 @@ function overDisc(phase: Float64Array, angle: number, radiusRad: number): number
   return sum / weight;
 }
 
-export const dropPhase = (sizes: DropSizes, radiusRad: number): Float32Array => atOnce(dropPhaseSteps(sizes, radiusRad));
-
-export function* dropPhaseSteps(sizes: DropSizes, radiusRad: number): Generator<void, Float32Array> {
+export function dropPhase(sizes: DropSizes, radiusRad: number): Float32Array {
   const cosines = phaseAnglesRad.map(Math.cos);
   const data = new Float32Array(4 * (1 + cosines.length));
   const { samples, variance, radiusUm, refractiveIndex } = sizes;
   // source: planet-air/phases.py, gamma distribution of spherical radii. BHMIE returns intensity per geometrical cross section.
   const low = Math.max(0.3, 1 - 2.2 * Math.sqrt(variance)), high = 1 + 2.8 * Math.sqrt(variance);
-  for (const [band, um] of skyBandsUm.entries()) {
+  skyBandsUm.forEach((um, band) => {
     const phase = new Float64Array(cosines.length);
     for (let i = 0; i < samples; i++) {
       const r = low + (high - low) * i / (samples - 1);
       const weight = Math.exp((Math.log(r) + 1 - r) / variance - Math.log(r));
       const { to } = mie(2 * Math.PI * r * radiusUm / um, indexAt(um, refractiveIndex), 0, cosines);
       for (let j = 0; j < phase.length; j++) phase[j]! += weight * to[j]!;
-      yield;
     }
     if (radiusRad > 0) {
       const disc = phase.slice();
@@ -50,6 +51,6 @@ export function* dropPhaseSteps(sizes: DropSizes, radiusRad: number): Generator<
     for (let j = 1; j < phase.length; j++) mean += (phase[j]! + phase[j - 1]!) * (cosines[j - 1]! - cosines[j]!) / 4;
     data[band] = 1;
     phase.forEach((value, j) => { data[4 * (j + 1) + band] = value / mean; });
-  }
+  });
   return data;
 }

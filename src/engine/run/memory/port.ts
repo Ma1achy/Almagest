@@ -10,10 +10,11 @@ type Response = { id: number; reply: Reply };
 
 const copyFault = (cause: unknown) => ({ kind: 'copy' as const, why: String(cause) });
 
-export function shareShelf(port: MessagePort, shelf: Pick<WorkShelf, 'take' | 'give'>) {
+export function shareShelf(port: MessagePort, shelf: Pick<WorkShelf, 'take' | 'give'>, build: string) {
   port.onmessage = answering(async ({ data: { id, name, made, cost } }: MessageEvent<Request>) => {
-    if (made) shelf.give(name, made, cost);
-    const reply = succeeded(made ? undefined : await shelf.take(name));
+    const key = build + '|' + name;
+    if (made) shelf.give(key, made, cost);
+    const reply = succeeded(made ? undefined : await shelf.take(key));
     const sent = attempt(() => port.postMessage({ id, reply } satisfies Response), copyFault);
     if (!sent.ok) port.postMessage({ id, reply: failed(sent.error) } satisfies Response);
   });

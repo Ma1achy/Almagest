@@ -55,23 +55,10 @@ export function* censusAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void
   return succeeded(censuses.set(name, made));
 }
 
-export function* regionsAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void, Result<Regions | null, GalaxyLawsError>> {
-  if (laws.meeting) return failed(MEETING);
-  const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure, name = moment + '/regions';
-  if (had !== undefined) return succeeded(had);
-  if (!gas) return succeeded(null);
-  const kept = slotsOf(laws).get(name);
-  if (kept) return succeeded(kept);
-  const made = yield* censusSteps(grown(laws, moment), gas, ACTIVITY, 'regions');
-  slotsOf(laws).set(name, made);
-  return succeeded(made);
-}
-
 export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null, GalaxyLawsError>;
 export function censusAt(laws: GalaxyLaws, moment: Moment, slot: number | 'regions' | undefined): Result<Regions | null, GalaxyLawsError>;
 export function censusAt(laws: GalaxyLaws, moment: Moment, slot?: number | 'regions'): Result<Regions | null, GalaxyLawsError> {
   if (slot === undefined) return atOnce(censusAtSteps(laws, moment));
-  if (slot === 'regions') return atOnce(regionsAtSteps(laws, moment));
   if (laws.meeting) return failed(MEETING);
   const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure;
   if (had !== undefined) return succeeded(had);

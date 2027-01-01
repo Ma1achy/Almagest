@@ -67,13 +67,10 @@ fn made_light(glow: vec2f) -> vec2f { return select(vec2f(0.0), vec2f(glow.y, gl
 
 fn made_thing_matter(it: Head, seen: Hit, fp: f32) -> Matter {
   var h = seen; var eye = -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z));
-  let turns = pool[it.row + TURNS] != 0u; var k = vec2f(1.0, 0.0); var axis = vec3f(0.0);
-  if (turns) {
-    k = made_after(it); axis = made_v(it.row + TURN_AXIS); let back = vec2f(k.x, -k.y); let at = made_v(it.row + TURN_AT);
-    h.p = at + made_about(axis, back, h.p - at); h.n = made_about(axis, back, h.n); eye = at + made_about(axis, back, eye - at);
-  }
-  var m = made_built(it, h, fp, eye);
-  if (turns) { m.n = made_about(axis, k, m.n); }
+  if (pool[it.row + TURNS] == 0u) { return made_built(it, h, fp, eye); }
+  let k = made_after(it); let back = vec2f(k.x, -k.y); let axis = made_v(it.row + TURN_AXIS); let at = made_v(it.row + TURN_AT);
+  h.p = at + made_about(axis, back, h.p - at); h.n = made_about(axis, back, h.n); eye = at + made_about(axis, back, eye - at);
+  var m = made_built(it, h, fp, eye); m.n = made_about(axis, k, m.n);
   return m;
 }
 fn made_built(it: Head, h: Hit, fp: f32, eye: vec3f) -> Matter {

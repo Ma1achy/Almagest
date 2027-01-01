@@ -77,7 +77,7 @@ fn solidNormal(posM: vec3f, fp: f32) -> vec3f {
     result[o+2u] = vec4f(0);
     if (field.reachM == 0.0) {
       let row = pages[0].relief - 1u;
-      let normal = inBasis(pagePlace.basis, pages[0].facets[p.triangle].normal);
+      let normal = pagePlace.facet;
       let way = inBasis(pagePlace.basis, -normalize(p.toEyeM));
       let along = vec2f(dot(pagePlace.du, way.xy), dot(pagePlace.dv, way.xy));
       let plane = pagePlane(row, p.triangle, uv * RELIEF_CELLS);

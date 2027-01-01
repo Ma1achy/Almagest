@@ -1,3 +1,4 @@
+import { putBounded } from '../../core/memory/cache';
 import { failed, succeeded } from '../../core/result';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { insideInputFromBody, solveInside } from '../../makers/cosmos/interiors/face';
@@ -12,8 +13,9 @@ import { isSmallBody } from '../../makers/cosmos/small-bodies/population';
 import { livingPlanet, type PlanetFromBody } from '../../makers/land/planet-sites/living/of-body';
 import type { SurfaceRecipe, WorldLand } from '../../makers/land/planet-sites/living/gives';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
-import { systemWithAge } from '../../universe/systems/dated';
-import type { Body, StarSystem } from '../../universe/systems/record';
+import { lifeOfSystem } from '../../universe/ages/system';
+import { datedFrom, systemWithAge, todayOf } from '../../universe/systems/dated';
+import { bodyOf, type Body, type StarSystem } from '../../universe/systems/record';
 import { YEAR_STEPS, type Moment } from '../../universe/time/clock';
 import { elapsedGyr, momentFromDeltaGyr } from '../../universe/time/now';
 import { landAtDate } from '../star-systems/terrain';
@@ -28,7 +30,18 @@ interface DatedSurface extends WorldLand { readonly inside: InsideProfile }
 const LAND_LASTS: Moment = 1000n * YEAR_STEPS;
 export const landDate = (moment: Moment): Moment => moment - moment % LAND_LASTS;
 
-const atDate = (today: StarSystem, moment: Moment) => systemWithAge(today, today.spec.age + elapsedGyr(moment));
+const isUnchanged = (today: StarSystem, made: StarSystem) => today === made || today.bodies.length === made.bodies.length
+  && today.bodies.every(({ id, mass, radius }, k) => { const b = made.bodies[k]!; return b.id === id && b.mass === mass && b.radius === radius; });
+
+function carriedOn(today: StarSystem, then: StarSystem): StarSystem {
+  const carries = new Map(today.bodies.flatMap(body => body.carries ? [[body.id, body.carries] as const] : []));
+  return carries.size ? datedFrom(then, { ...then, bodies: then.bodies.map(body => ({ ...body, carries: carries.get(body.id) ?? body.carries })) }) : then;
+}
+
+function atDate(today: StarSystem, moment: Moment): StarSystem {
+  const ageGyr = today.spec.age + elapsedGyr(moment), life = lifeOfSystem(today.spec), then = isUnchanged(today, life.today) ? life.at(moment) : undefined;
+  return systemWithAge(then?.ok ? carriedOn(today, then.value.system) : today, ageGyr);
+}
 
 function spaceNow(today: StarSystem, body: Body, moment: Moment): Space | null {
   const environment = solveBodyEnvironment(atDate(today, moment), body.id, moment);
@@ -54,11 +67,11 @@ function keptFor(today: StarSystem, body: Body): Kept {
 }
 
 function make(held: Kept, body: Body, moment: Moment): Answer<DatedSurface> {
-  const { today } = held, system = atDate(today, moment), address = body.id;
-  const inside = solveInside(insideInputFromBody(system, body));
+  const { today } = held, system = atDate(today, moment), then = bodyOf(system, body.id) ?? body, address = body.id;
+  const inside = solveInside(insideInputFromBody(system, then));
   if (!inside.ok) return failed(insideRefusal(inside.error));
   const withRecipe = (past?: SurfacePast): Answer<DatedSurface> => {
-    const recipe = crustSurface(system, body, inside.value, past);
+    const recipe = crustSurface(system, then, inside.value, past);
     return succeeded({ inside: inside.value, meanRadiusM: inside.value.shape.meanRadiusM, past, recipe: recipe && { ...recipe, land: landAtDate(recipe.land, moment) } });
   };
   if (isSmallBody(body)) return withRecipe();
@@ -70,13 +83,11 @@ function make(held: Kept, body: Body, moment: Moment): Answer<DatedSurface> {
   return past.ok ? withRecipe(past.value) : failed(pastRefusal(past.error, address));
 }
 
-export function datedSurface(today: StarSystem, body: Body, moment: Moment): Answer<DatedSurface> {
+export function datedSurface(system: StarSystem, bodyThen: Body, moment: Moment): Answer<DatedSurface> {
+  const source = todayOf(system), found = bodyOf(source, bodyThen.id), today = found ? source : system, body = found ?? bodyThen;
   const date = landDate(moment), held = keptFor(today, body), had = held.dated.get(date);
   if (had) return had;
-  const made = make(held, body, date);
-  held.dated.set(date, made);
-  if (held.dated.size > DATES_KEPT) held.dated.delete(held.dated.keys().next().value!);
-  return made;
+  return putBounded(held.dated, date, make(held, body, date), DATES_KEPT);
 }
 
 type Surface = Pick<Sphere, 'land' | 'planet' | 'air' | 'radiusM'>;
@@ -85,7 +96,7 @@ export function surfaceWith(system: StarSystem, body: Body, recipe?: SurfaceReci
   const plain = surfaceToday(system, body);
   const { land, planet, ...rest } = plain;
   if (!land) return plain;
-  return recipe ? { ...rest, land: recipe.land, ...planet && { planet: recipe.planet ?? planet } } : rest;
+  return recipe ? { ...rest, land: recipe.land, ...planet && !recipe.land.made && { planet: recipe.planet ?? planet } } : rest;
 }
 
 export function surfaceOf(today: StarSystem, body: Body, moment: Moment): Surface {

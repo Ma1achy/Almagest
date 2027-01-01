@@ -6,7 +6,7 @@ import { succeeded } from '../../../../../src/core/result';
 import { MatterBuffers, STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
 import { PointPlaces } from '../../../../../src/engine/render/picture/point-places';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
-import { VolumeStore, type VolumeBlock, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
+import { VolumeStore, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
 import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
@@ -90,7 +90,7 @@ it('moves a large volume that changed to a free place, and writes a small one wh
   expect(place(3)[0]).toBe(gas);
 });
 
-it('gives a store of volumes that is full the room of what it holds and a step of 64 MB at most, and copies into it in small submissions', () => {
+it('makes the next store of volumes when the one in use is three quarters full, and then only copies into it', () => {
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_DST: 8, COPY_SRC: 4 });
   const made: number[] = [], submitted: number[] = [];
   const device = {
@@ -111,17 +111,13 @@ it('gives a store of volumes that is full the room of what it holds and a step o
   };
   hold(62);
   expect(made).toEqual([128]);
-  hold(62, 60);
-  expect(made).toEqual([128]);
+  hold(62, 40);
+  expect(made).toEqual([128, 256]);
   submitted.length = 0;
-  hold(62, 60, 60);
-  expect(made).toEqual([128, 192]);
+  hold(62, 40, 60);
+  expect(made).toEqual([128, 256]);
   expect(Math.max(...submitted)).toBeLessThanOrEqual(8 << 20);
   expect(submitted.reduce((sum, bytes) => sum + bytes)).toBe(128 << 20);
-  hold(62, 60, 60, 38);
-  expect(made).toEqual([128, 192, 256]);
-  hold(62, 60, 60, 38, 290);
-  expect(made).toEqual([128, 192, 256, 512]);
   limit = 128 << 20;
   store.clear();
   hold(8);
@@ -213,32 +209,3 @@ it('goes on with the hits of the matter that stands while the next is on its way
   expect(host.lightStats!.lightRestarts).toBeGreaterThan(lightRestarts);
   host.destroy();
 }, 60_000);
-
-it('keeps on the chip what the eye has turned from, up to its room, and the longest rested goes first', () => {
-  const store = new VolumeStore(), block = (key: string, vec4s: number): VolumeBlock => ({ key, revision: 0, data: new Float32Array(4 * vec4s) }), frame = (...blocks: VolumeBlock[]) => { store.begin(); for (const one of blocks) store.place(one); store.end(); store.settle(); return [...store.writes()].length; };
-  const first = block('first', 1 << 20), second = block('second', 1 << 20), third = block('third', 1 << 20);
-  expect(frame(first, second, third)).toBe(3);
-  frame(); frame();
-  expect(store.block('first')).toBeUndefined();
-  expect(frame(second, third)).toBe(0);
-});
-
-it('tells where a block lies in the table that stands until the one under way is whole, also when all places are given anew', () => {
-  const store = new VolumeStore(), data = (revision: number): VolumeBlock => ({ key: 'waves', revision, data: new Float32Array(4 * 20_000).fill(revision) });
-  store.staged = true;
-  const lay = (revision: number) => { store.begin(); store.place(data(revision)); store.end(); };
-  const sent = () => { while (store.waits) store.stage(1 << 18); store.settle(); };
-  lay(1);
-  sent();
-  const old = store.first('waves');
-  expect(store.standing('waves')).toBe(old);
-  lay(2);
-  expect(store.first('waves')).not.toBe(old);
-  store.stage(1 << 17);
-  expect(store.standing('waves')).toBe(old);
-  sent();
-  expect(store.standing('waves')).toBe(store.first('waves'));
-  const before = store.standing('waves');
-  store.clear();
-  expect(store.standing('waves')).toBe(before);
-});

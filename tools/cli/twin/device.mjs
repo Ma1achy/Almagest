@@ -1,9 +1,22 @@
 export function keepingDevice(vendor = 'twin') {
   const draws = [];
+  const info = { vendor, architecture: 'no chip' };
   const texture = (size = [1, 1], label = '') => ({ label, width: size[0], height: size[1], createView: () => ({}), destroy() {} });
-  const buffer = ({ size, label, usage }) => {
+  const buffer = ({ size, label, usage, mappedAtCreation = false }) => {
     const data = new ArrayBuffer(size);
-    return { label, size, usage, data, destroy() {}, mapAsync: async () => {}, unmap() {}, getMappedRange: () => data };
+    const created = {
+      label, size, usage, data, mapState: mappedAtCreation ? 'mapped' : 'unmapped',
+      destroy() { created.mapState = 'unmapped'; },
+      mapAsync() {
+        created.mapState = 'pending';
+        return Promise.resolve().then(() => { if (created.mapState === 'pending') created.mapState = 'mapped'; });
+      },
+      unmap() { created.mapState = 'unmapped'; },
+      getMappedRange(offset = 0, bytes = size - offset) {
+        return offset === 0 && bytes === size ? data : data.slice(offset, offset + bytes);
+      },
+    };
+    return created;
   };
   function encoder() {
     const list = [];
@@ -28,7 +41,7 @@ export function keepingDevice(vendor = 'twin') {
   const limits = { minUniformBufferOffsetAlignment: 256, minStorageBufferOffsetAlignment: 256, maxTextureDimension2D: 8192, maxBufferSize: 256 << 20, maxStorageBufferBindingSize: 128 << 20 };
   const features = new Set();
   const device = {
-    lost: new Promise(() => {}), features, limits, addEventListener() {}, removeEventListener() {}, destroy() {},
+    adapterInfo: info, lost: new Promise(() => {}), features, limits, addEventListener() {}, removeEventListener() {}, destroy() {},
     pushErrorScope() {}, popErrorScope: async () => null,
     createShaderModule: () => ({ getCompilationInfo: async () => ({ messages: [] }) }),
     createBindGroupLayout: d => d, createPipelineLayout: d => d,
@@ -51,7 +64,7 @@ export function keepingDevice(vendor = 'twin') {
   };
   const gpu = {
     getPreferredCanvasFormat: () => 'bgra8unorm',
-    requestAdapter: async () => ({ limits, features, info: { vendor, architecture: 'no chip' }, requestDevice: async () => device }),
+    requestAdapter: async () => ({ limits, features, info, requestDevice: async () => device }),
   };
   return { gpu, device, draws, context: { configure() {}, unconfigure() {}, getCurrentTexture: () => texture() } };
 }

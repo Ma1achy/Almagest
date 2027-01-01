@@ -1,5 +1,4 @@
 // #import ../shaders/srgb.wgsl
-// #import ../shaders/unsound.wgsl
 
 struct RadianceSample {
   radiance: vec3f,
@@ -42,8 +41,7 @@ fn unpack_radiance(@builtin(global_invocation_id) gid: vec3u) {
   if (x >= bridge.size.x || y >= bridge.size.y) { return; }
   let flat_idx = y * bridge.size.x + x;
   let s = samples_in[flat_idx];
-  // source: resolve.wgsl counts this light as a fault with its place; one such pixel would spoil every pixel that the lens spreads it over
-  var rad = select(max(s.radiance, vec3f(0.0)), vec3f(0.0), pic_unsound(s.radiance));
+  var rad = max(s.radiance, vec3f(0.0));
 
   if (bridge.flash.x > 0.0 && s.depth_m > 0.0 && s.depth_m < 1e20) {
     let add_cd = bridge.flash.x / (s.depth_m * s.depth_m);

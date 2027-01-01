@@ -19,8 +19,7 @@ import { bandRadiance } from '../light/planck-table';
 import type { BodySpace } from '../volume/scene/bodies';
 import type { LuminousSpace } from '../volume/scene/radiance';
 import { channelsOf, inWatts, type Channels } from './bands';
-import { LightScene, type CustomVolumeGiver, type LateBody, type PackedFramePointBatch } from './contract';
-import { GALAXY_HOOK } from '../volume/galaxies/part';
+import { LightScene, type PackedFramePointBatch } from './contract';
 import { GalaxyColours, type Observed } from '../volume/galaxies/part-colour';
 import { galaxyScene, type MarchFrom } from './galaxy';
 import { RegionPoints } from './region-points';
@@ -63,12 +62,10 @@ export class Collector {
   private lastSpectraCount = -1;
   private lastSpectraPass = -1;
   private starCacheKey = '';
-  bodyBlocks = new Map<string, number>();
-  private bodyTurn = 0;
   private starCache?: CachedStars;
   private channelRead?: { bands: FrameLight['bands']; revision: number; answer: Answer<Channels> };
   private readonly pointCache = new RegionPoints();
-  sheets?: { readonly revision: number; of(address: string): MadeMap | undefined; comes(address: string): boolean };
+  sheets?: { readonly revision: number; of(address: string): MadeMap | undefined };
   private passes = 0;
 
   private observed(): Observed {
@@ -81,7 +78,7 @@ export class Collector {
   }
 
   private marchFrom({ volumes }: FlatScene): MarchFrom {
-    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark, pass: this.passes++, sheet: address => this.sheets?.of(address), comes: address => !!this.sheets?.comes(address), pack: (points, unitPc, frame) => { const read = this.channels(); return read.ok ? this.ensurePoints(points, read.value, unitPc, frame) : undefined; } };
+    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark, pass: this.passes++, sheet: address => this.sheets?.of(address), pack: (points, unitPc, frame) => { const read = this.channels(); return read.ok ? this.ensurePoints(points, read.value, unitPc, frame) : undefined; } };
   }
 
   private ensurePoints(points: NebulaPoints, channels: Channels, unitPc: number, frameIndex: number): PackedFramePointBatch {
@@ -209,17 +206,8 @@ export class Collector {
     return this.starCache;
   }
 
-  late: readonly LateBody[] = [];
-  private stood: ReadonlyMap<string, { readonly giver: CustomVolumeGiver; readonly frameId: string }> = new Map();
-
   matterSignature(frame: FlatFrame, hosts: Hosts<FlatFrame>): string {
     const { scene } = frame;
-    for (const [key, revision] of this.bodyBlocks) {
-      const now = scene.volumes.get(key)?.revision ?? revision;
-      if (now === revision) continue;
-      this.bodyBlocks.set(key, now);
-      this.bodyTurn++;
-    }
     const { spectra } = scene;
     if (spectra.changed || spectra.count !== this.lastSpectraCount || spectra.pass !== this.lastSpectraPass) {
       this.spectraRevision++;
@@ -227,7 +215,7 @@ export class Collector {
       this.lastSpectraPass = spectra.pass;
     }
     const spaces = scene.spaces as (LuminousSpace & BodySpace)[];
-    let sig = `${this.dark}|${this.bodyTurn}|${this.light.revision}|${this.spectraRevision}|${spectra.count}|${spaces.length}`;
+    let sig = `${this.dark}|${this.light.revision}|${this.spectraRevision}|${spectra.count}|${spaces.length}`;
     for (let i = 0; i < spaces.length; i++) {
       const s = spaces[i]!;
       if (s.light) {
@@ -239,7 +227,6 @@ export class Collector {
       }
     }
     if (scene.webLight) sig += `|W:${scene.webLight.revision}`;
-    if (this.late.length) sig += `|N:${this.late.reduce((sum, { waitsFor }) => sum + waitsFor.filter(key => scene.volumes.get(key)).length, 0)}`;
     if (hosts.hasLightGivers) {
       sig += `|H:${frame.reading?.selectionId ?? 0}`;
     }
@@ -315,17 +302,8 @@ export class Collector {
     }
 
     out.webLight = scene.webLight;
-    const placeOf = (id: string) => spaces.findIndex(space => space.frame.id === id), { stood } = this;
-    out.standing = (hookId, address) => {
-      const before = stood.get(hookId + '|' + address), at = before ? placeOf(before.frameId) : -1;
-      return at < 0 ? undefined : { ...before!.giver, frame: at };
-    };
     const sent = hosts.giveLight(frame, out, channels.value);
-    if (!sent.ok) return sent;
-    this.late = out.late;
-    this.stood = new Map(out.customVolumes.filter(({ hookId }) => hookId !== GALAXY_HOOK).map(giver => [giver.hookId + '|' + giver.address, { giver, frameId: spaces[giver.frame]!.frame.id }]));
-    this.bodyBlocks = new Map(out.customVolumes.filter(({ hookId, bySurface }) => hookId !== GALAXY_HOOK && !bySurface).flatMap(({ blocks = [] }) => blocks.map(({ key, revision }) => [key, revision] as const)));
-    return succeeded(out);
+    return sent.ok ? succeeded(out) : sent;
   }
 
   collectScene(frame: FlatFrame, view: FlatView, hosts: Hosts<FlatFrame>): Answer<LightScene> {

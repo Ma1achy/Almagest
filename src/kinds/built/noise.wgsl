@@ -12,15 +12,11 @@ fn made_corner(c: vec3u, d: vec3f, s: u32) -> f32 {
 }
 fn made_noise_in(c: vec3u, t: vec3f, s: u32) -> f32 {
   let q = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-  // source: OURS, a compiler lays every call out again, and a made skin asks for this noise some two hundred times
-  var corners: array<f32, 8>;
-  for (var i = 0u; i < 8u; i++) {
-    let step = vec3u(i & 1u, (i >> 1u) & 1u, i >> 2u);
-    corners[i] = made_corner(c + step, t - vec3f(step), s);
-  }
-  let near = mix(mix(corners[0], corners[1], q.x), mix(corners[2], corners[3], q.x), q.y);
-  let far = mix(mix(corners[4], corners[5], q.x), mix(corners[6], corners[7], q.x), q.y);
-  return mix(near, far, q.z);
+  let a = mix(made_corner(c, t, s), made_corner(vec3u(c.x + 1u, c.y, c.z), t - vec3f(1.0, 0.0, 0.0), s), q.x);
+  let b = mix(made_corner(vec3u(c.x, c.y + 1u, c.z), t - vec3f(0.0, 1.0, 0.0), s), made_corner(vec3u(c.x + 1u, c.y + 1u, c.z), t - vec3f(1.0, 1.0, 0.0), s), q.x);
+  let e = mix(made_corner(vec3u(c.x, c.y, c.z + 1u), t - vec3f(0.0, 0.0, 1.0), s), made_corner(vec3u(c.x + 1u, c.y, c.z + 1u), t - vec3f(1.0, 0.0, 1.0), s), q.x);
+  let f = mix(made_corner(vec3u(c.x, c.y + 1u, c.z + 1u), t - vec3f(0.0, 1.0, 1.0), s), made_corner(vec3u(c.x + 1u, c.y + 1u, c.z + 1u), t - vec3f(1.0, 1.0, 1.0), s), q.x);
+  return mix(mix(a, b, q.y), mix(e, f, q.y), q.z);
 }
 fn made_whole(x: f32) -> u32 { return bitcast<u32>(i32(floor(x))); }
 fn made_noise(p: vec3f, s: u32) -> f32 { return made_noise_in(vec3u(made_whole(p.x), made_whole(p.y), made_whole(p.z)), p - floor(p), s); }

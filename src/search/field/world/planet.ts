@@ -3,7 +3,7 @@ import { tide } from '../../../engine/simulate/worlds/grown';
 import { solveBodyEnvironment } from '../../../makers/cosmos/magnetism/face';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../../kinds/land/planet/giants/profile';
 import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../makers/land/planet-sites/living/crust';
-import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, rainAt, readAt } from '../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, readAt } from '../../../makers/land/planet-sites/living/globe';
 import { broadGroundM, mountainsAt } from '../../../kinds/land/planet/living/ground/broad';
 import { hasPlants } from '../../../makers/land/planet-sites/living/of-body';
 import { molar, nitrogen, wet, type Gases } from '../../../makers/land/planet-sites/living/record';
@@ -136,7 +136,7 @@ export const planetFields = withScience([
   }, ['planet.range', 'planet.gravity', 'planet.ocean']),
   ...climateRows.map(([key, name, unit]) => climate('physics', key, name, unit, s => {
     const l = s.living();
-    return l && (key === 'rain' ? rainAt(l.globe, s.point.dir!) : readAt(l.globe[key], CLIMATE_SIDE, s.point.dir!));
+    return l && readAt(l.globe[key], CLIMATE_SIDE, s.point.dir!);
   }, ['planet.mean', 'planet.day', 'planet.height'])),
   solution('chemistry', 'salt', 'Dissolved sodium chloride', 'g/kg', s => s.mix()?.solution?.saltGKg,
     ['planet.crustNa', 'planet.crustCl', 'planet.water', 'system.age', 'planet.mean'], log),

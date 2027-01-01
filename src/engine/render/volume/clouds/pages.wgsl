@@ -151,20 +151,15 @@ struct PageLumps {
   nw: f32,
   u: f32,
   wd: f32,
-  fineU: f32,
-  fineLost: f32,
 }
 
-// source: ESTIMATE, extinction inside an even sheet of low cloud, a kilometre
-const PAGE_SHEET = 8.0;
 fn page_fill(l: PageLumps, k: f32, profile: f32, heap0: f32, solid: f32) -> f32 {
-  let full = k * profile;
-  let sheet = max(PAGE_SHEET, 1.25 * k);
-  let m = sheet * cl_torn(full / sheet, 1.0 - l.fineU, l.fineLost);
+  let m = k * profile;
   let heap = min(heap0, 1.0) * l.nw;
+  if (!l.near || heap < 0.02 || m <= 0.0) { return m; }
   let ks = max(solid, 1.25 * k);
-  let f = clamp((full / ks - 0.13) * 3.4 + 0.10, 0.0, 1.15);
-  return select(full, mix(m, ks * cl_sm(-l.wd, l.wd, f - l.u) * cl_sm(0.0, 0.12, f), select(0.0, heap, heap >= 0.02)), l.near && full > 0.0);
+  let f = clamp((m / ks - 0.13) * 3.4 + 0.10, 0.0, 1.15);
+  return mix(m, ks * cl_sm(-l.wd, l.wd, f - l.u) * cl_sm(0.0, 0.12, f), heap);
 }
 
 // source: OURS, up to four looks at the page in one loop: the place, the place its lumps are pushed to, the one its strands are drawn to, and the head its ice falls from. One read serves all, and only what is asked again later is carried on
@@ -178,7 +173,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
   let e_ = cl_east(base, up);
   let n_ = cross(up, e_);
   var zz = z;
-  var l = PageLumps(false, 1.0 - cl_sm(0.30, 0.90, foot), 0.0, 1.0, 0.0, 1.0);
+  var l = PageLumps(false, 1.0 - cl_sm(0.30, 0.90, foot), 0.0, 1.0);
   var c: PageRows;
   var first: PageRows;
   var high = vec4f(0.0);
@@ -199,42 +194,34 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
       var am = 0.0;
       var tot = 1e-6;
       var lost = 0.0;
-      var fine = 0.0;
-      var fineTot = 1e-6;
-      var fineLost = 0.0;
       var size = 3.4;
       var v = vec3f(0.0);
       lump = 0.0;
       b0 = 0.0;
       let rises = body - (cl_on_body(base, up) - cl_v4(base, 5u).xyz) * (3.6 * cl_gone(base));
       hs = max(c.c.z * select(1.0 - cl_sm(0.04, 0.22, foot), 1.0, c.d.w > 0.02), big) * (1.0 - cl_sm(0.35, 1.05, foot));
-      var ragged = array<f32, 10>(0.0, 0.0, 0.7, 0.6, 0.45, 0.3, 0.2, 0.1, 0.05, 0.025);
-      for (var i = 0u; i < 10u; i++) {
+      var ragged = array<f32, 8>(0.0, 0.0, 0.7, 0.6, 0.45, 0.3, 0.2, 0.1);
+      for (var i = 0u; i < 8u; i++) {
         let fit = 1.0 - cl_sm(0.45, 1.1, size / max(depth, 0.25));
         let fade = clamp((size / foot - 2.2) / 2.6, 0.0, 1.0);
         let a = fit * pow(size / 3.4, 0.55);
         tot += a * a;
         lost += a * a * (1.0 - fade * fade);
-        // source: OURS, a sheet has its own shape down to the cells of its page; under them the billows of the grown clouds tear its surface, down to the pixel
-        let under = a * (1.0 - cl_sm(1.5 * res.tx, 4.0 * res.tx, size));
-        fineTot += under * under;
-        fineLost += under * under * (1.0 - fade * fade);
         if (fade * fit > 0.0) {
-          let pf = cl_config(base + 18u + min(i, 7u)) * f32(1u << (max(i, 7u) - 7u));
+          let pf = cl_config(base + 18u + i);
           let s = cl_billow(
             base,
             pf.xyz + vec3f(0.8 * rises.x + 0.6 * rises.y, 0.8 * rises.y - 0.6 * rises.x, rises.z) * pf.w,
           );
           b0 += (s.x + 0.45 * s.y) * fade * ragged[i];
           am += s.x * fade * a;
-          fine += s.x * fade * under;
           lump += s.x * fade * fit * size * 0.95;
-          v += s.yzw * (fade * fit * size * select(0.30, select(0.22, 0.42, c.f.z > 0.01), i < 3u));
+          if (i < 7u) {
+            v += s.yzw * (fade * fit * size * select(0.30, select(0.22, 0.42, c.f.z > 0.01), i < 3u));
+          }
         }
         size /= 2.05;
       }
-      l.fineU = 1.0 - cl_cdf(fine / (0.165 * sqrt(fineTot)));
-      l.fineLost = sqrt(fineLost / fineTot);
       l.u = 1.0 - cl_cdf(am / (0.165 * sqrt(tot)));
       l.wd = 0.07 + 0.6 * sqrt(lost / tot);
       if (hs <= 0.05) { continue; }
@@ -250,7 +237,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
       let upBody = cl_on_body(base, up);
       var v = vec3f(0.0);
       var size = 5.2;
-      for (var i = 0u; i < 10u; i++) {
+      for (var i = 0u; i < 7u; i++) {
         let k = clamp((size / foot - 1.8) / 2.4, 0.0, 1.0);
         if (k > 0.0) {
           // source: OURS, strands finer than the four kept sizes halve the last of them, which the block of billows repeats without a seam
@@ -259,7 +246,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
           let s = cl_billow(base, ic.xyz + body * ic.w);
           v += s.yzw * (k * size * 0.17) + upBody * (0.10 * s.x * k * size);
         }
-        size /= 2.1;
+        size /= select(2.1, 2.0, i > 2u);
       }
       q = p + cl_off_body(base, v) * (g * (0.25 + 0.75 * firm));
     } else if (look == 3u) {
@@ -293,7 +280,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
         let rise = (cl_height(base, q) - z) * g;
         high = vec4f(r.rows.b.z - rise, r.rows.b.w - rise, r.rows.c.x, r.rows.f.w);
         wind = r.rows.f.xy;
-        mid = select(mid, vec3f(r.rows.d.xy - rise, r.rows.d.z), first.f.w < 0.01);
+        if (first.f.w < 0.01) { mid = vec3f(r.rows.d.xy - rise, r.rows.d.z); }
       }
     } else {
       fall = vec3f(r.rows.b.zw, r.rows.c.x);

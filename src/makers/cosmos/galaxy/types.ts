@@ -88,7 +88,6 @@ export interface DebugOverlayConfig {
   octreeChannel: OctreeChannel;
   hideGalaxies?: boolean;
   allFar?: boolean;
-  without?: readonly string[];
   showCriticalCaustics?: boolean;
 }
 

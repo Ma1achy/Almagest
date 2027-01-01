@@ -4,7 +4,7 @@ import { deflateSync } from 'node:zlib';
 import { beforeAll, expect, it } from 'vitest';
 import { oklabLightness } from '../../../../../../src/engine/render/camera/observe/dark-matter-look';
 import { groundHeight, world, type Land } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
-import { CLIMATE_SIDE, finerClimate, lapse, readAt } from '../../../../../../src/makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, lapse, readAt } from '../../../../../../src/makers/land/planet-sites/living/globe';
 import { globeOf } from '../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { WORLDS, landOf } from '../../../../../../src/makers/land/planet-sites/living/record';
 import { arrows, coloursOf, flat, placeOf, pointOf, stepOf, stepsOf, toward, underPoint, valueAt } from '../../../../../../src/kinds/land/planet/maps/projection';
@@ -39,7 +39,7 @@ it('lists only what is computed for a world', () => {
 it('reads the very numbers of the ground, the air and the sea', () => {
   const g = globeOf(WORLDS.wet, 6.2e6), high = groundHeight(world(wet.land!, 6.2e6), 1), p = WORLDS.wet; expect(wet.globe).toBe(g);
   for (const d of places) {
-    const h = of(wet, 'height').read(d); expect(Math.abs(h - high(d))).toBeLessThan(1); expect(of(wet, 'temperature').read(d)).toBeCloseTo(readAt(g.warmth, CLIMATE_SIDE, d) - lapse(p) * Math.max(h, 0), 6); expect(of(wet, 'rain').read(d)).toBeCloseTo(1000 * finerClimate(g, d).annualRainMYr, 6);
+    const h = of(wet, 'height').read(d); expect(Math.abs(h - high(d))).toBeLessThan(1); expect(of(wet, 'temperature').read(d)).toBeCloseTo(readAt(g.warmth, CLIMATE_SIDE, d) - lapse(p) * Math.max(h, 0), 6); expect(of(wet, 'rain').read(d)).toBeCloseTo(1000 * readAt(g.rain, CLIMATE_SIDE, d), 6);
     expect(of(wet, 'wind').way!(d)).toEqual([readAt(g.east, CLIMATE_SIDE, d), readAt(g.north, CLIMATE_SIDE, d)]); expect(Number.isNaN(of(wet, 'currents').read(d))).toBe(h >= 0); expect(Number.isNaN(of(wet, 'soil').read(d)) && Number.isNaN(of(wet, 'snow').read(d))).toBe(h < 0);
   }
   const o = 0, r = g.rivers, mid = toward(...(q => [q.lat, q.lon] as const)(placeOf([(r[o]! + r[o + 3]!) / 2, (r[o + 1]! + r[o + 4]!) / 2, (r[o + 2]! + r[o + 5]!) / 2]))); expect(of(wet, 'waters').read(mid)).toBeGreaterThan(50); expect([...of(wet, 'waters').courses!()]).toHaveLength(r.length / 10);

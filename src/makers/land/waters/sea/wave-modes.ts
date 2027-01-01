@@ -215,24 +215,6 @@ export interface BuiltWaveModes {
   readonly unresolvedSlopeVariance: number;
 }
 
-const angleDiffRad = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-
-// source: Snell refraction, waves of a depth less than their length turn toward the shore
-const WIND_TURNS = 0.75, SWELL_TURNS = 0.85;
-export const bentToShore = (directionRad: number, shoreRad: number, share: number) => directionRad + share * angleDiffRad(shoreRad, directionRad);
-
-const swellShoaling = (kd: number) => kd < 2.2
-  ? clamp(1 / Math.sqrt(Math.max(0.2, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.95, 1.8)
-  : 1;
-
-export function swellsOverBed(swells: readonly SwellTrain[], iceCoverShare: number, depthBreakingEnvelope: number, depthM: number, shoreRad: number, refractionBlend: number): SwellTrain[] {
-  return swells.map(sw => ({ ...sw,
-    significantHeightM: sw.significantHeightM * (1 - 0.55 * iceCoverShare) * depthBreakingEnvelope * swellShoaling(Math.min(2 * Math.PI / Math.max(sw.wavelengthM, 1) * depthM, 20)),
-    directionRad: bentToShore(sw.directionRad, shoreRad, SWELL_TURNS * refractionBlend) }));
-}
-
-export const windOverBed = (windRad: number, shoreRad: number, refractionBlend: number) => bentToShore(windRad, shoreRad, WIND_TURNS * refractionBlend);
-
 export function buildWaveModes(spec: {
   readonly seed: number;
   readonly deepState: WaveState;
@@ -283,7 +265,8 @@ export function buildWaveModes(spec: {
   let resolvedSlopeVariance = 0;
   let unresolvedSlopeVariance = spec.baseUnresolvedSlopeVar;
 
-  const refractedTargetWindDir = windOverBed(windDirRad, shoreAngleRad, refractionBlend);
+  const angleDiffRad = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const refractedTargetWindDir = windDirRad + refractionBlend * 0.75 * angleDiffRad(shoreAngleRad, windDirRad);
 
   let totalStretchVar = 0;
   const addRay = (
@@ -316,18 +299,6 @@ export function buildWaveModes(spec: {
     const bVal = curvatureSpectrumB(localShape, k) * calmSq;
     if (bVal <= 1e-14) continue;
 
-    const kd = Math.min(k * localDepthForSpectrumM, 20);
-    const shoaling = kd < 2.2
-      ? clamp(1 / Math.sqrt(Math.max(0.22, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.9, 1.65)
-      : 1;
-    const resWeight = smooth(1.2, 3.2, wavelengthM / footprintM);
-    if (resWeight === 0) {
-      const slopeVariance = bVal * dLnK * envSq;
-      unresolvedSlopeVariance += slopeVariance;
-      unresolvedHeightVarianceM2 += slopeVariance / (k * k) * shoaling * shoaling;
-      continue;
-    }
-
     const rotation = unitRandom(ik, WAVENUMBER_BINS, ANGLE_BINS, spec.seed);
     let dirNorm = 0;
     const dirSamples: number[] = [];
@@ -340,6 +311,11 @@ export function buildWaveModes(spec: {
     }
     const scaleNorm = dirNorm > 1e-9 ? 1 / dirNorm : 0;
 
+    const kd = Math.min(k * localDepthForSpectrumM, 20);
+    const shoaling = kd < 2.2
+      ? clamp(1 / Math.sqrt(Math.max(0.22, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.9, 1.65)
+      : 1;
+    const resWeight = smooth(1.2, 3.2, wavelengthM / footprintM);
     const omega0 = dispersionOmegaRadS(deepState, k);
     const periodS0 = omega0 > 1e-6 ? (2 * Math.PI) / omega0 : 1e6;
 
@@ -357,9 +333,11 @@ export function buildWaveModes(spec: {
     if (dampedHs <= 1e-4) continue;
     const kSw = (2 * Math.PI) / Math.max(sw.wavelengthM, 1);
     const kd = Math.min(kSw * localDepthForSpectrumM, 20);
-    const shoaling = swellShoaling(kd);
+    const shoaling = kd < 2.2
+      ? clamp(1 / Math.sqrt(Math.max(0.2, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.95, 1.8)
+      : 1;
     const resWeight = smooth(1.2, 3.2, sw.wavelengthM / footprintM);
-    const targetSwDir = bentToShore(sw.directionRad, shoreAngleRad, SWELL_TURNS * refractionBlend);
+    const targetSwDir = sw.directionRad + refractionBlend * 0.85 * angleDiffRad(shoreAngleRad, sw.directionRad);
     const spreadWidth = Math.max(sw.directionalSpreadRad, 0.28);
 
     const rotation = unitRandom(sIdx + WAVENUMBER_BINS, WAVENUMBER_BINS, ANGLE_BINS, spec.seed);

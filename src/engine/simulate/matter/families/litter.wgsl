@@ -1,4 +1,7 @@
 // source: curled dry autumn leaf lamina and interspersed fallen woodland twigs (final--wood-1600.png)
+const BLADE_SHARE = 0.82;
+const TWIG_HALF_WIDTH = 0.075;
+const TWIG_HALF_LENGTH = 0.48;
 
 fn fallenLeaf(id: u32, to: vec2f, r: MaterialRow, sizeM: f32, fp: f32) -> vec4f {
   let angle = 6.2831853 * mr(id, 0);

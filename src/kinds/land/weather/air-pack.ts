@@ -1,12 +1,11 @@
 import { attempt, failed } from '../../../core/result';
-import { packedAir, solveAirSteps, type AirPackInput } from '../../../engine/render/light/sky/solve';
-import { atOnce } from '../../../makers/cosmos/galaxy/slices';
+import { packedAir, solveAir, type AirPackInput } from '../../../engine/render/light/sky/solve';
 import type { Answer } from '../../../universe/address/faces';
 import type { AirView } from '../../../universe/systems/air/gives';
 import { weatherCore, type Core } from './core';
 
 export function packAirWithCore(core: Core, input: AirPackInput): Answer<Float32Array> {
-  const solved = atOnce(solveAirSteps(core, input));
+  const solved = solveAir(core, input);
   return solved.ok ? packedAir(core, solved.value.index) : solved;
 }
 

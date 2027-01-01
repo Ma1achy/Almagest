@@ -87,7 +87,6 @@ export async function pageVerb(name: string, ask: PageAsk): Answer {
     case 'view': return first ? tools.view(args.join(' '), flags.within ? within : undefined) : succeeded({ view: selectedView(session) });
     case 'doctor': return tools.doctor(args.join(' ') || undefined, !!flags.quick);
     case 'lod': return tools.levels(first);
-    case 'without': return tools.without(args);
     case 'debug': return tools.debug(first);
     case 'go': return tools.travel(args, within, !flags.arrive, flags);
     case 'goto': return tools.travel(args, within);

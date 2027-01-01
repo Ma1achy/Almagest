@@ -110,13 +110,16 @@ export function sourcesForPlace(
   }
 
   const excluded = query.excludeIds?.length ? new Set(query.excludeIds) : undefined;
+  const wanted = query.onlyAddresses?.length ? new Set(query.onlyAddresses) : undefined;
+  const addressOf = (cand: CandidateLightSource) => typeof cand.address === 'string' ? cand.address.trim() : cand.address.address;
   for (const cand of candidates) {
     if (cand.id === query.observerId || excluded?.has(cand.id)) continue;
+    if (wanted && !wanted.has(addressOf(cand))) continue;
     const retarded = legs.get(cand.id)!;
     const received = receive(cand, retarded, retarded, query.band);
     if (!received.ok) return received;
   }
-  for (const via of [...query.reflectors ?? []].sort(byId)) {
+  if (query.includeEchoes !== false) for (const via of [...query.reflectors ?? []].sort(byId)) {
     const leg = solveRetardedDirect(query.observerPositionM, query.moment, via.positionAt, query.observerVelocityMS);
     if (!leg.ok) return leg;
     const outgoing = leg.value;
@@ -134,6 +137,7 @@ export function sourcesForPlace(
     const covers = [...paths.value.occluders, ...query.occluders ?? []];
     for (const cand of candidates) {
       if (cand.id === via.id) continue;
+      if (wanted && !wanted.has(addressOf(cand))) continue;
       const incoming = paths.value.legs.get(cand.id)!;
       const incident = contact.visibility({
         offsetFromEyeM: sub(outgoing.sourcePosM, query.observerPositionM),

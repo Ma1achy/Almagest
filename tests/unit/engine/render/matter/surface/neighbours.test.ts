@@ -105,7 +105,7 @@ it.runIf(able)('grades shingle across measured tide levels without changing the 
   expect(values[11]).toBe(0);
   expect(values[4]).toBeGreaterThan(values[0]!);
   for (const offset of [0,4,8]) {
-    expect(Math.abs(values[offset+2]! - values[offset+1]!), 'the mean of a wide pixel against that of the drawn beach at the same level').toBeLessThan(.015);
+    expect(values[offset+2]).toBeCloseTo(values[2]!, 5);
     expect(values[offset+1]).toBeCloseTo(values[2]!, 1);
   }
 });

@@ -2,7 +2,8 @@ import { isPrimordial } from '../../../makers/cosmos/holes/primordial';
 import { stellarDisc, stellarHole, stellarLight } from '../../../makers/cosmos/holes/stellar';
 import { starsUnder } from '../../../universe/systems/record';
 import { ringOf } from './ring';
-import { heartAddress, heartAt, histories } from './heart';
+import { pasts } from '../../../makers/cosmos/holes/past';
+import { heartAddress, heartAt } from './heart';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { AnswerFault, Face, PlaceAsked, Take, UniverseAsked } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
@@ -13,7 +14,7 @@ import type { HoleRecord, Holes } from './gives';
 const missing = (what: string) => ({ kind: 'part-not-in-yet', what } as const);
 
 export function holeRecordsFace(take: Take, universe: UniverseAsked): Face<Holes> {
-  const pastOf = histories();
+  const pastOf = pasts();
   return { async of(asked: PlaceAsked): Promise<Result<Holes, AnswerFault>> {
     const parts = placeParts(asked.address);
     if (!parts.ok || parts.value.ground || parts.value.thing) {

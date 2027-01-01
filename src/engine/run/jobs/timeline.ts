@@ -18,10 +18,6 @@ export interface TimelineRow {
   firstSeenMs?: number;
 }
 
-export interface TimelineSpan { readonly maker: string; readonly level: number | null; readonly key: string; readonly askedMs: number; readonly begunMs: number; readonly doneMs: number; readonly workMs: number; readonly parent?: string }
-// source: OURS, some ten times the pieces of an arrival on the ground
-const MOST_SPANS = 32_768;
-
 interface Kept { row: TimelineRow; ms: number; seen?: true }
 
 export class WorkTimeline {
@@ -29,23 +25,12 @@ export class WorkTimeline {
   private readonly rows = new Map<string, TimelineRow>();
   private made = new WeakMap<object, Kept>();
   private readonly byKey = new Map<string, Kept>();
-  private spans?: TimelineSpan[];
-  spansDropped = 0;
 
-  restart(nowMs: number, spans = false) {
+  restart(nowMs: number) {
     this.fromMs = nowMs;
-    this.spans = spans ? [] : undefined;
-    this.spansDropped = 0;
     this.rows.clear();
     this.made = new WeakMap();
     this.byKey.clear();
-  }
-
-  ended(span: TimelineSpan) {
-    if (!this.spans) return;
-    if (this.spans.length >= MOST_SPANS) { this.spansDropped++; return; }
-    const { fromMs } = this;
-    this.spans.push({ ...span, askedMs: span.askedMs - fromMs, begunMs: span.begunMs - fromMs, doneMs: span.doneMs - fromMs });
   }
 
   private row(maker: string, level: number | null, nowMs: number) {
@@ -93,6 +78,6 @@ export class WorkTimeline {
   }
 
   report(nowMs: number) {
-    return { sinceMs: nowMs - this.fromMs, ...this.spans && { spans: this.spans, spansDropped: this.spansDropped }, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
+    return { sinceMs: nowMs - this.fromMs, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
   }
 }

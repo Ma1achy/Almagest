@@ -30,23 +30,19 @@ it('leaves a seeded ground, returns to the same vertices and makes no patch agai
     const cells = [...level.here(body, eye)];
     for (const cell of cells) level.flat(cell, eye, scene, 5, 2);
     bodies.end();
-    return new Map(cells.map(cell => [cell.address, cell.ground.page(cell.patch)?.pointsM]));
+    return cells.map(cell => cell.ground.page(cell.patch)?.pointsM);
   }
-  const settled = () => {
-    let drawn = draw();
-    for (let i = 0, quiet = 0; i < 600 && quiet < 4; i++) { quiet = bodies.late || bodies.sheets || bodies.refining || bodies.roomWaits.pages ? 0 : quiet + 1; drawn = draw(); }
-    return drawn;
-  };
-  const first = settled();
+  let first = draw();
+  for (let i = 0; i < 60 && (bodies.late || bodies.sheets || bodies.refining); i++) first = draw();
   expect(bodies.late).toBe(0);
   expect(bodies.sheets).toBe(0);
   expect(bodies.refining).toBe(false);
   expect(ask.mock.calls.some(([job]) => job.relief)).toBe(true);
-  expect(first.size).toBeGreaterThan(6);
+  expect(first.length).toBeGreaterThan(6);
   ask.mockClear();
   bodies.begin();
   bodies.end();
-  const second = settled();
+  const second = draw();
   expect(ask).not.toHaveBeenCalled();
   expect(second).toEqual(first);
 });
@@ -179,9 +175,11 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   };
   await look(500 * radiusM);
   await look(400 * radiusM);
-  expect(asked).toEqual(['globe nearby']);
+  const globes = () => asked.filter(job => job.startsWith('globe'));
+  expect(asked[0]).toBe('charter nearby');
+  expect(globes()).toEqual(['globe nearby']);
   await look(150 * radiusM);
-  expect(asked).toEqual(['globe nearby', 'globe screen']);
+  expect(globes()).toEqual(['globe nearby', 'globe screen']);
   request.mockRestore();
   jobs.stop();
 

@@ -32,7 +32,7 @@ export class GroundSky {
   view(width: number, height: number) {
     if (this.texture?.width !== width || this.texture.height !== height) {
       this.texture?.destroy();
-      this.texture = this.device.createTexture({ label: 'Ground sky', format: 'rgba32uint', size: [width, height],
+      this.texture = this.device.createTexture({ label: 'Ground sky', format: 'rg32uint', size: [width, height],
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     }
     return this.texture.createView();

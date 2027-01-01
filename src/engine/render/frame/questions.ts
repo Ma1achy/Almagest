@@ -12,7 +12,6 @@ export class BareQuestions {
   constructor(private readonly wake: () => void) {}
 
   get next() { return this.waiting.find(question => !question.sent); }
-  get last() { return this.waiting.at(-1); }
   get awaiting() { return !!this.waiting.length; }
   sent(id: number) {
     const question = this.waiting.find(one => one.id === id);

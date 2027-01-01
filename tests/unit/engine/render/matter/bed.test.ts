@@ -34,10 +34,7 @@ it.runIf(able)('packs a second course behind the gaps with outlines determined b
 it.runIf(able)('matches the unresolved contact area to the projected area of the upper course', () => {
   const table = new MatterTable();
   for (const make of [KINDS.shingle,KINDS.scree,KINDS.gravel,KINDS.soil]) table.add(make());
-  // source: grains.ts, the loop that lays the grains, after the one that reckons their mean
-  const loops = matterCode().split('level < bed.count');
-  expect(loops).toHaveLength(3);
-  const shader = loops[0] + 'level < bed.count' + loops[1] + 'level < 1u' + loops[2] + groundPhaseWgsl + `
+  const shader = matterCode().replace('level < layers', 'level < 1u') + groundPhaseWgsl + `
 @group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;
 @group(0) @binding(1) var<storage, read_write> result: array<vec2f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {

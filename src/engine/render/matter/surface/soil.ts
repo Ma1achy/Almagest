@@ -19,8 +19,7 @@ export const BORDER = GROUND_SIDE / 2;
 export const ACROSS = GROUND_SIDE + 2 * BORDER;
 // source: SoilPage in soil.wgsl, in 32-bit words
 export const RING_AT = 8 + ACROSS ** 2;
-// source: soil.wgsl, nine pages, the lowest and the highest of the page, and the share of its rock that it still lacks
-export const ROCK_LACKS_AT = RING_AT + 11;
+// source: soil.wgsl, nine pages, filled up to a whole number of 16 bytes
 export const HEADER = RING_AT + 12;
 // source: the face, level and place of a page behind its first four words, SoilPage
 export const TILE_AT = 4;
