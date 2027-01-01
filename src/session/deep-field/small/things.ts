@@ -9,6 +9,7 @@ import type { DrifterWorldRecord } from '../../../universe/births/types';
 import type { Common } from '../../../universe/common';
 import { datedSystemAt } from '../../../universe/systems/dated';
 import { bodyOf, type StarSystem } from '../../../universe/systems/record';
+import { pieceNamed } from './body';
 import { beltBlockName, ringPieceName, smallNames } from './names';
 import { wandererAt } from './wanderers';
 
@@ -21,8 +22,6 @@ export type SmallThing =
   | InSystem & { readonly kind: 'belt block'; readonly piece: BeltMember }
   | InSystem & { readonly kind: 'ring piece'; readonly piece: RingPiece; readonly host: string }
   | Thing & { readonly kind: 'free world'; readonly atGalaxyUnits: Vector3; readonly world: DrifterWorldRecord };
-
-const RING = /^ring (\d+)$/, MEMBER = /^\d+$/;
 
 export async function smallThingAt(asked: Asked): Promise<Answer<SmallThing>> {
   const { address, moment, seed, take } = asked;
@@ -44,18 +43,11 @@ export async function smallThingAt(asked: Asked): Promise<Answer<SmallThing>> {
   const read = await face.value.of({ address: placeKey(dated.value.place), moment });
   if (!read.ok) return read;
   const debris = read.value, names = smallNames(seed, galaxy, system);
-  const ring = thing === undefined ? null : RING.exec(thing);
-  if (ring) {
-    const found = debris.piece(body, Number(ring[1]));
+  const found = thing === undefined ? undefined : pieceNamed(debris, body, thing);
+  if (found) {
     if (!found.ok) return found;
-    const piece = found.value, { posM, velMs, index, small } = piece;
-    return succeeded({ kind: 'ring piece', address, name: ringPieceName(names.body(body), index), radiusM: small.radiusM, massKg: small.massKg, posM, velMs, system, piece, host: body });
-  }
-  if (thing !== undefined && MEMBER.test(thing)) {
-    const found = debris.member(body, Number(thing));
-    if (!found.ok) return found;
-    const piece = found.value, { posM, velMs, index, small } = piece;
-    return succeeded({ kind: 'belt block', address, name: beltBlockName(names.belt(body), index), radiusM: small.radiusM, massKg: small.massKg, posM, velMs, system, piece });
+    const piece = found.value, { posM, velMs, index, small } = piece, its = { address, radiusM: small.radiusM, massKg: small.massKg, posM, velMs, system };
+    return succeeded('beltId' in piece ? { ...its, kind: 'belt block', name: beltBlockName(names.belt(body), index), piece } : { ...its, kind: 'ring piece', name: ringPieceName(names.body(body), index), piece, host: body });
   }
   const comet = thing === undefined ? bodyOf(system, body) : undefined;
   if (comet?.kind !== 'comet') return absent;

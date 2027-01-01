@@ -46,7 +46,7 @@ export async function arrivingField(asked: PlaceAsked, take: Take):
     const spot = { direction: dir, cellM };
     const here = surface.value.at(spot);
     if (!here.ok) return say(here.error);
-    const reading = light.value.sources(visible.value, { ...spot, heightM: altitudeM ?? here.value.heightM }, {});
+    const reading = light.value.sources(visible.value, { ...spot, heightM: altitudeM ?? here.value.reliefM }, {});
     return reading.ok ? reading.value.totalIrradianceWm2 : say(reading.error);
   });
 }
@@ -101,10 +101,10 @@ export async function glowField(asked: PlaceAsked, take: Take):
     const here = surface.value.at(spot);
     if (!here.ok) return say(here.error);
 
-    const heightM = altitudeM ?? here.value.heightM;
+    const heightM = altitudeM ?? here.value.reliefM;
     const normal = [...here.value.normal] as [number, number, number];
     const unitDir = unit(dir);
-    const surfacePos = scale(unitDir, surface.value.radiusM + heightM);
+    const surfacePos = scale(unitDir, surface.value.radiusM + here.value.figureRiseM + heightM);
     const emitters: (EmitterRecord | PlacedEmitter)[] = [];
 
     const air = weather?.ok ? weather.value.at({ ...spot, heightM: Math.max(0, heightM) }) : undefined;

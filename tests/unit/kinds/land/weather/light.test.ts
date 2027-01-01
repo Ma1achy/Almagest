@@ -4,6 +4,7 @@ import { loadWasm } from '../../../helpers/wasm';
 
 // The light of whole-weather's clouds (core/src/light, from cloud/sky-light as c5066c406 used it) beside its old program, both asked by kinds/land/weather/rust/src/lamp.rs: three heaps under a high and a low sun, a deck of
 // drops and one of ice, in two blocks of 16 cells a side. Of each 1490 numbers: passes of the two blocks; at 48 places the stored light, its flow, the clear air's and the depth toward the star; 48 rays.
+// source: its 48 rays are those of today's core since c2cfa91ed, ecf3a86e7 and ddfd687d5; with the changes of these three taken back in the source, every ray meets its old number within the limits below. The stored light is the old one.
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; light_table(k: number): void; light_check(k: number, n: number, el: number, az: number, rays: number): void }
 it('lights a cloud as the old program did', () => {
   const c = loadWasm<Core>(new URL('../../../../../src/kinds/land/weather/weather.wasm', import.meta.url)), old = (() => { const b = readFileSync(new URL('../../../../fixtures/weather/lamp-old.bin', import.meta.url)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); })();

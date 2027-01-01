@@ -2,12 +2,13 @@ import { snCellAt } from '../../../../makers/cosmos/magnetism/star/noise.twin';
 // source: cloud/compact-look-4 donor.h, spots.h, feed2.py, feed2.cpp
 import { Chance } from '../../../../universe/systems/chance';
 import { gradient, innerPoint, potential, type Vector3 } from '../../../../core/physics/orbits/roche';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { starNoise } from '../noise';
 import { spotSet, type Draw } from '../../../../makers/cosmos/magnetism/star/sun-groups';
 
 export const SKIN = { rows: 512, cells: 1024 } as const, WARM = { rows: 128, cells: 256 } as const;
 export interface DiscShape { rd: number; hr: number; tau: number; shock: number; bulge: number; phi: number; warp: number; warpAt: number; soft: boolean; wave: boolean }
-export interface StarAsk { q: number; kelvin: number; seed: number; cover: number; spot: number; disc: DiscShape | null; point: number; ring: number }
+export interface StarAsk { q: number; kelvin: number; seed: number; cover: number; spot: number; disc: DiscShape | null; point: number; ring: number; small?: true }
 export interface StarMaps { skin: Float32Array; warm: Float32Array }
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, wrap = (a: number) => a - 2 * Math.PI * Math.floor(a / (2 * Math.PI) + .5);
 const fbm = (x: number, y: number, z: number, s: number, oct: number, gain: number) => { let a = 1, t = 0, n = 0; for (let o = 0; o < oct; o++) { t += a * starNoise(x, y, z, s + 101 * o); n += a * a; x = x * 2.03 + 17.1; y = y * 2.03 + 5.3; z = z * 2.03 + 9.7; a *= gain; } return t / Math.sqrt(n); };
@@ -21,7 +22,8 @@ export function discShape(p: DiscShape, r: number, ph: number): [z0: number, H: 
 export function skinRadius(q: number, xl: number, pot0: number, n: Vector3): number { let lo = 1e-3, hi = 1 - xl; for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2, x = 1 + n[0] * m; if (x > xl && potential(x, n[1] * m, n[2] * m, q) < pot0) lo = m; else hi = m; } return lo; }
 export const skinPotential = (q: number, xl = innerPoint(q)) => potential(xl, 0, 0, q) - 2e-3;
 const toward = (j: number, i: number): Vector3 => { const z = (j + .5) / WARM.rows * 2 - 1, f = ((i + .5) / WARM.cells - .5) * 2 * Math.PI, s = Math.sqrt(1 - z * z); return [s * Math.cos(f), s * Math.sin(f), z]; };
-export function meanPull(q: number): number { const xl = innerPoint(q), p0 = skinPotential(q, xl); let a = 0; for (let j = 0; j < 64; j++) for (let i = 0; i < 128; i++) { const z = (j + .5) / 32 - 1, f = ((i + .5) / 128 - .5) * 2 * Math.PI, s = Math.sqrt(1 - z * z), n: Vector3 = [s * Math.cos(f), s * Math.sin(f), z], r = skinRadius(q, xl, p0, n); a += Math.hypot(...gradient(1 + n[0] * r, n[1] * r, n[2] * r, q)); } return a / 8192; }
+export const meanPull = (q: number): number => atOnce(pullSteps(q));
+function* pullSteps(q: number): Generator<void, number> { const xl = innerPoint(q), p0 = skinPotential(q, xl); let a = 0; for (let j = 0; j < 64; j++, yield) for (let i = 0; i < 128; i++) { const z = (j + .5) / 32 - 1, f = ((i + .5) / 128 - .5) * 2 * Math.PI, s = Math.sqrt(1 - z * z), n: Vector3 = [s * Math.cos(f), s * Math.sin(f), z], r = skinRadius(q, xl, p0, n); a += Math.hypot(...gradient(1 + n[0] * r, n[1] * r, n[2] * r, q)); } return a / 8192; }
 
 function cells(x: number, y: number, z: number, s: number): [wall: number, own: number] {
   const cell = snCellAt([x, y, z], s, 0, Math.PI);
@@ -29,11 +31,13 @@ function cells(x: number, y: number, z: number, s: number): [wall: number, own: 
 }
 /** Umbra and penumbra over the quiet heat: the difference grows with heat (Berdyugina 2005, from the study's memory). */
 const contrast = (T: number): [number, number] => { const at = [2800, 3500, 4300, 5000, 5800, 6500], d = [250, 480, 950, 1400, 1700, 1900]; let i = 0; while (i < 4 && T > at[i + 1]!) i++; const v = d[i]! + (d[i + 1]! - d[i]!) * clamp((T - at[i]!) / (at[i + 1]! - at[i]!), 0, 1); return [1 - v / T, 1 - .26 * v / T]; };
-export function skinMap(r: StarAsk, rows: number = SKIN.rows, wide: number = SKIN.cells): Float32Array {
-  const { q, seed } = r, xl = innerPoint(q), p0 = skinPotential(q, xl), pull = meanPull(q), chance = (...a: number[]): Draw => { const c = new Chance((seed ^ Math.imul(a[0]!, 0x9e3779b1)) >>> 0, (Math.imul((a[1] ?? 0) + 1, 0x85ebca6b) ^ Math.imul((a[2] ?? 0) + 1, 0xc2b2ae35)) >>> 0); let k = 0; return { u: () => c.u(1, k++), n: () => c.n(2, k++) }; };
+export const skinMap = (r: StarAsk, rows: number = SKIN.rows, wide: number = SKIN.cells): Float32Array => atOnce(skinSteps(r, rows, wide));
+function* skinSteps(r: StarAsk, rows: number, wide: number): Generator<void, Float32Array> {
+  const { q, seed } = r, xl = innerPoint(q), p0 = skinPotential(q, xl), pull = yield* pullSteps(q), chance = (...a: number[]): Draw => { const c = new Chance((seed ^ Math.imul(a[0]!, 0x9e3779b1)) >>> 0, (Math.imul((a[1] ?? 0) + 1, 0x85ebca6b) ^ Math.imul((a[2] ?? 0) + 1, 0xc2b2ae35)) >>> 0); let k = 0; return { u: () => c.u(1, k++), n: () => c.n(2, k++) }; };
   const { poles } = r.cover > 0 ? spotSet({ cover: r.cover, belts: [10, 50], polar: .16, size: r.spot, facing: Math.PI }, 0, Math.PI + .5, chance) : { poles: [] }, count = poles.length, px = Float64Array.from(poles, p => p.at[0]), py = Float64Array.from(poles, p => p.at[1]), pz = Float64Array.from(poles, p => p.at[2]), pq = Float64Array.from(poles, p => p.strength);
   const [tu, tp] = contrast(r.kelvin), width = .022 * r.spot, k = 1 / (12 * width), out = new Float32Array(rows * wide), far = 1 - smooth(2.4 * width, width, Math.PI / rows);
   for (let j = 0; j < rows; j++) for (let i = 0; i < wide; i++) {
+    if (i % 32 === 0) yield;
     const la = ((j + .5) / rows - .5) * Math.PI, lo = ((i + .5) / wide - .5) * 2 * Math.PI, x = Math.cos(la) * Math.cos(lo), y = Math.cos(la) * Math.sin(lo), z = Math.sin(la), R = skinRadius(q, xl, p0, [x, y, z]), grav = Math.hypot(...gradient(1 + x * R, y * R, z * R, q)) / pull;
     const s1 = seed + 1, wx = starNoise(x * 14, y * 14, z * 14, s1) * .3, wy = starNoise(x * 14 + 31.7, y * 14 + 5.1, z * 14, s1 + 7) * .3, wz = starNoise(x * 14, y * 14 + 47.3, z * 14 + 11.9, s1 + 13) * .3, [wall, own] = cells(x * 26 + wx, y * 26 + wy, z * 26 + wz, seed + 2);
     const gr = (1 - Math.exp(-((Math.max(wall, 0) / .62) ** 2))) * (.55 + .8 * own) - .5 + .22 * starNoise(x * 41, y * 41, z * 41, seed + 4), tb = fbm(x * 7, y * 7, z * 7, seed + 3, 4, .6); let F = Math.pow(grav, .32) * (1 + .2 * gr + .07 * tb), dark = 0, up = 0;
@@ -49,11 +53,13 @@ export function skinMap(r: StarAsk, rows: number = SKIN.rows, wide: number = SKI
   }
   return out;
 }
-export function warmMap(r: StarAsk, rows: number = WARM.rows, wide: number = WARM.cells): Float32Array {
+export const warmMap = (r: StarAsk, rows: number = WARM.rows, wide: number = WARM.cells): Float32Array => atOnce(warmSteps(r, rows, wide));
+function* warmSteps(r: StarAsk, rows: number, wide: number): Generator<void, Float32Array> {
   const { q, disc } = r, xl = innerPoint(q), p0 = skinPotential(q, xl), fx = new Float64Array(rows * wide), NR = 160, NP = 256, from = Math.log(.004), to = Math.log(disc ? 1.3 * disc.rd : 1), z0 = new Float32Array(NR * NP), HH = new Float32Array(NR * NP);
-  if (disc) for (let a = 0; a < NR; a++) for (let b = 0; b < NP; b++) { const [z, H] = discShape(disc, Math.exp(from + (to - from) * a / (NR - 1)), 2 * Math.PI * b / NP - Math.PI); z0[a * NP + b] = z; HH[a * NP + b] = H; }
+  if (disc) for (let a = 0; a < NR; a++, yield) for (let b = 0; b < NP; b++) { const [z, H] = discShape(disc, Math.exp(from + (to - from) * a / (NR - 1)), 2 * Math.PI * b / NP - Math.PI); z0[a * NP + b] = z; HH[a * NP + b] = H; }
   const src: Vector3[] = [], tall = disc?.hr ?? .02; for (const [x, y] of [[0, 0], [.5, .3], [-.4, .5], [.1, -.6]] as const) for (const z of [-1.5, -.8, -.3, .3, .8, 1.5]) src.push([x * .1, y * .1, z * tall]);
   for (let j = 0; j < rows; j++) for (let i = 0; i < wide; i++) {
+    if (i % 16 === 0) yield;
     const n: Vector3 = rows === WARM.rows ? toward(j, i) : (() => { const z = (j + .5) / rows * 2 - 1, f = ((i + .5) / wide - .5) * 2 * Math.PI, s = Math.sqrt(1 - z * z); return [s * Math.cos(f), s * Math.sin(f), z]; })(), R = skinRadius(q, xl, p0, n), p: Vector3 = [1 + n[0] * R, n[1] * R, n[2] * R], g = gradient(...p, q), l = Math.hypot(...p), mu = -(p[0] * g[0] + p[1] * g[1] + p[2] * g[2]) / l / Math.hypot(...g);
     if (mu <= 0) continue;
     let seen = 1;
@@ -72,7 +78,18 @@ export function warmMap(r: StarAsk, rows: number = WARM.rows, wide: number = WAR
     }
     fx[j * wide + i] = (r.point + r.ring * (2 * Math.abs(p[2]) / l + .3)) * mu * seen / (l * l);
   }
-  const blur = (s: number) => { const w: number[] = [], m = Math.ceil(4 * s); for (let k = -m; k <= m; k++) w.push(Math.exp(-.5 * (k / s) ** 2)); const all = w.reduce((a, b) => a + b, 0), a = new Float64Array(fx.length), b = new Float64Array(fx.length); for (let j = 0; j < rows; j++) for (let i = 0; i < wide; i++) { let t = 0; for (let k = -m; k <= m; k++) t += w[k + m]! * fx[j * wide + ((i + k) % wide + wide) % wide]!; a[j * wide + i] = t / all; } for (let j = 0; j < rows; j++) for (let i = 0; i < wide; i++) { let t = 0; for (let k = -m; k <= m; k++) t += w[k + m]! * a[clamp(j + k, 0, rows - 1) * wide + i]!; b[j * wide + i] = t / all; } return b; };
-  const s = rows / WARM.rows, a = blur(2.5 * s), b = blur(8 * s), c = blur(22 * s); return Float32Array.from(fx, (_, i) => .8 * a[i]! + .14 * b[i]! + .06 * c[i]!);
+  const blur = function* (s: number): Generator<void, Float64Array> { const w: number[] = [], m = Math.ceil(4 * s); for (let k = -m; k <= m; k++) w.push(Math.exp(-.5 * (k / s) ** 2)); const all = w.reduce((a, b) => a + b, 0), a = new Float64Array(fx.length), b = new Float64Array(fx.length); for (let j = 0; j < rows; j++, yield) for (let i = 0; i < wide; i++) { let t = 0; for (let k = -m; k <= m; k++) t += w[k + m]! * fx[j * wide + ((i + k) % wide + wide) % wide]!; a[j * wide + i] = t / all; } for (let j = 0; j < rows; j++, yield) for (let i = 0; i < wide; i++) { let t = 0; for (let k = -m; k <= m; k++) t += w[k + m]! * a[clamp(j + k, 0, rows - 1) * wide + i]!; b[j * wide + i] = t / all; } return b; };
+  const s = rows / WARM.rows, a = yield* blur(2.5 * s), b = yield* blur(8 * s), c = yield* blur(22 * s); return Float32Array.from(fx, (_, i) => .8 * a[i]! + .14 * b[i]! + .06 * c[i]!);
 }
-export const makeStar = (r: StarAsk): StarMaps => ({ skin: skinMap(r), warm: warmMap(r) });
+export const makeStar = (r: StarAsk): StarMaps => atOnce(starSteps(r));
+export function* starSteps(r: StarAsk): Generator<void, StarMaps> {
+  const by = r.small ? COARSER : 1, skin = yield* skinSteps(r, SKIN.rows / by, SKIN.cells / by), warm = yield* warmSteps(r, WARM.rows / by, WARM.cells / by);
+  return by === 1 ? { skin, warm } : { skin: blocks(skin, SKIN.cells / by, by), warm: blocks(warm, WARM.cells / by, by) };
+}
+// source: OURS, a quarter of the cells each way costs a sixteenth
+const COARSER = 4;
+// source: a texel of the skin packs three bytes into one number, which no mean may mix
+function blocks(map: Float32Array, cells: number, by: number): Float32Array {
+  const wide = cells * by;
+  return Float32Array.from({ length: map.length * by * by }, (_, o) => map[Math.floor(Math.floor(o / wide) / by) * cells + Math.floor(o % wide / by)]!);
+}

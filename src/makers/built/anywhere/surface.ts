@@ -1,5 +1,6 @@
+import { altitudeOver, placedOver } from '../../land/planet-sites/land/ground/datum-radius';
 import { cos, log, sin } from '../../../core/math/det';
-import { dot, len, scale, TAU } from '../../../core/math/vec';
+import { dot, scale, TAU } from '../../../core/math/vec';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import { stuffById } from '../../../core/physics/matter/substances/face';
 import { draw } from '../../../core/random/chain';
@@ -17,6 +18,10 @@ export async function onWorld(take: Take, asked: PlaceAsked, body: Body, base: H
   if (!climates.ok) return climates;
   const climate = await climates.value.of(asked);
   if (!climate.ok) return climate;
+  const crusts = await take('crust');
+  if (!crusts.ok) return crusts;
+  const crust = await crusts.value.of(asked);
+  if (!crust.ok) return crust;
   const { sky } = climate.value;
   const mobile = carrier.kind === 'leg' || carrier.kind === 'wheel';
   const azimuth = TAU * (mobile ? 0.75 - sky.noonTurn0 : draw(colony.seed, 'enclosure.longitude'));
@@ -24,7 +29,7 @@ export async function onWorld(take: Take, asked: PlaceAsked, body: Body, base: H
   const air = climate.value.at(spot);
   if (!air.ok) return air;
   const { sunlightWm2: lightWm2, kelvin } = air.value;
-  const sphere = { radiusM, gravityMS2, direction: spot.direction };
+  const sphere = { radiusM, land: crust.value.surface?.land, gravityMS2, direction: spot.direction };
   if (site === 'sky') {
     const weather = await take('weather');
     if (!weather.ok) return weather;
@@ -34,9 +39,8 @@ export async function onWorld(take: Take, asked: PlaceAsked, body: Body, base: H
     const heightM = Math.max(deck.heightM, gasScaleM(surfaceGas(body), gravityMS2) * log(Math.max(1, body.air / colony.airPa)));
     const sample = column.value.at({ ...spot, heightM }, 'sustained');
     if (!sample.ok) return sample;
-    if (!('densityKgM3' in sample.value) || typeof sample.value.densityKgM3 !== 'number')
-      return missing('the measured density of this weather column');
     const { pressurePa, temperatureK, wind, densityKgM3 } = sample.value;
+    if (densityKgM3 === undefined) return missing('the measured density of this weather column');
     return succeeded({ ...sphere, pressurePa, temperatureK, heightM, velocityMS: wind.meanMS,
       lightWm2, heatWm2: 0, gasDensityKgM3: densityKgM3 });
   }
@@ -55,11 +59,7 @@ export async function onWorld(take: Take, asked: PlaceAsked, body: Body, base: H
     const { column } = sampled.value;
     let heatWm2 = 0;
     if (base.source === 'vent') {
-      const crust = await take('crust');
-      if (!crust.ok) return crust;
-      const crustHere = await crust.value.of(asked);
-      if (!crustHere.ok) return crustHere;
-      const heat = crustHere.value.at(spot);
+      const heat = crust.value.at(spot);
       if (!heat.ok) return heat;
       heatWm2 = heat.value.heatWm2;
     }
@@ -69,18 +69,14 @@ export async function onWorld(take: Take, asked: PlaceAsked, body: Body, base: H
         waveM: waveHeightM(wave) } });
   }
   if (air.value.isSea) return refuse('bearing', 'Choose exposed ground for this foundation.');
-  const crust = await take('crust');
-  if (!crust.ok) return crust;
-  const local = await crust.value.of(asked);
-  if (!local.ok) return local;
-  const support = local.value.at(spot);
+  const support = crust.value.at(spot);
   if (!support.ok) return support;
   const contacts = await take('contact');
   if (!contacts.ok) return contacts;
   const contact = await contacts.value.of(asked);
   if (!contact.ok) return contact;
   const { elevationM } = climate.value.forcing.sampleAt(spot.direction, asked.moment);
-  const startM = scale(spot.direction, radiusM + elevationM + deck.heightM);
+  const startM = placedOver(sphere, spot.direction, elevationM + deck.heightM);
   const touch = contact.value.sweep(startM, scale(spot.direction, -2 * deck.heightM), 0);
   if (!touch.ok) return touch;
   if (!touch.value) return missing('contact below the foundation');
@@ -95,7 +91,7 @@ export async function onWorld(take: Take, asked: PlaceAsked, body: Body, base: H
   const gradeTan = Math.sqrt(Math.max(0, 1 - vertical ** 2)) / vertical;
   // source: equatorial eastward speed of sunrise relative to a rotating surface, circular orbit.
   const dawnMS = TAU * radiusM * (1 / sky.yearS - sky.spinWay / sky.spinS);
-  const heightM = len(atM) - radiusM - (base.roof ? base.roof.thicknessM + deck.heightM : 0);
+  const heightM = altitudeOver(sphere, atM) - (base.roof ? base.roof.thicknessM + deck.heightM : 0);
   // source: workshop specification, driven pads require a coefficient of traction of 0.5.
   return succeeded({ ...sphere, heightM, temperatureK: kelvin, lightWm2, heatWm2: support.value.heatWm2,
     velocityMS: support.value.driftMS, pressurePa: body.air, dawnMS,

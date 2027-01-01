@@ -8,6 +8,7 @@ import seaWgsl from './sea.wgsl?raw';
 import isleWgsl from './isle.wgsl?raw';
 import reefWgsl from './reef.wgsl?raw';
 import seabedWgsl from './seabed.wgsl?raw';
+import schlickWgsl from '../../../../core/physics/light/schlick.wgsl?raw';
 import smallWgsl from './small.wgsl?raw';
 
 export const leafDressWgsl = `${noiseWgsl}\n${leafWgsl}`;
@@ -29,5 +30,5 @@ ${seaWgsl}
 ${isleWgsl}
 ${seabedWgsl}
 ${reefWgsl}
-${frontWgsl}\n${smallWgsl}
+${frontWgsl}\n${schlickWgsl}\n${smallWgsl}
 ${builtWgsl}`;

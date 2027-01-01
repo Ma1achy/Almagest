@@ -8,6 +8,7 @@ import { faded } from '../../engine/render/debug-picture/cells';
 import { Shape, type FlatScene } from '../../engine/render/debug-picture/scene';
 import { heatColour, planetColour, systemMarkPx, type ChartedBodies } from '../../engine/render/level/system';
 import type { Cell, Eye, WorldLevel } from '../../engine/render/level/world';
+import type { Passing } from '../../engine/run/level/passing';
 import type { Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
 import { systemMap } from '../map/system';
@@ -38,6 +39,8 @@ export class SystemCharts implements WorldLevel<ChartCell> {
   private readonly earlier: SystemNames[] = [];
   private layout = 0;
   private time?: Moment;
+  private passing?: Passing;
+  private eases = false;
 
   constructor(private readonly make = systemMap) {}
 
@@ -52,7 +55,9 @@ export class SystemCharts implements WorldLevel<ChartCell> {
 
   begin(data: BareRequest) {
     if (data.systemRecords) this.update(data.systemRecords);
-    if (data.systemRecords || data.viewChanged || data.bodies !== undefined || this.time !== data.time) this.layout++;
+    if (data.systemRecords || data.viewChanged || data.bodies !== undefined || this.time !== data.time || this.eases) this.layout++;
+    this.eases = false;
+    this.passing = data.passing;
     this.time = data.time;
     this.earlier.length = 0;
     for (const chart of this.byFrame.values()) {
@@ -108,15 +113,19 @@ export class SystemCharts implements WorldLevel<ChartCell> {
       const shape = star ? Shape.cross : moon ? Shape.diamond : Shape.disc;
       if (out.owners) out.by = body.id + ' ' + body.name;
       if (!resolved.has(body.id)) out.mark(space, ...body.at, faded(colour, share), 0, systemMarkPx, shape, 2 * radiusM);
-      if (letters) names.add(camera, focalPx, body.at, radiusM, body.name, colour, share, moon ? source.orbit?.a : undefined);
+      if (letters) names.add(camera, focalPx, body.id, body.at, radiusM, body.name, colour, share, moon ? source.orbit?.a : undefined);
     }
     for (const ship of ships) {
       if (out.owners) out.by = ship.id + ' ' + ship.label;
       out.mark(space, ...ship.at, faded(shipColour, share), 0, systemMarkPx, Shape.square);
-      if (letters) names.add(camera, focalPx, ship.at, 0, ship.label, shipColour, share);
+      if (letters) names.add(camera, focalPx, ship.id, ship.at, 0, ship.label, shipColour, share);
     }
     out.by = '';
-    if (letters) { names.draw(out, space, camera, this.earlier); this.earlier.push(names); }
+    if (letters) {
+      names.draw(out, space, camera, this.earlier, this.passing);
+      this.earlier.push(names);
+      this.eases ||= names.eases;
+    }
     signs.finish();
   }
 }

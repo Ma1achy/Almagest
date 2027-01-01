@@ -10,13 +10,14 @@ import type { Answer } from '../../../universe/address/faces';
 import noise from '../noise.wgsl?raw';
 import { crossing } from './crossing';
 import { RING_WORLD_CONSTANTS } from './rows';
+import schlick from '../../../core/physics/light/schlick.wgsl?raw';
 import wgsl from './ring-world.wgsl?raw';
 
 export interface SeenRingWorld { readonly address: string; readonly middle: Vector3; readonly reachM: number; readonly rows: NamedRows }
 export interface RingWorldSpace extends FlatSpace { readonly ringWorlds: SeenRingWorld[] }
 
 export const ringWorldPart: BodyShaderPart = {
-  id: 'ring-world', space: 'body', hookId: 6, modules: [noise, RING_WORLD_CONSTANTS, wgsl],
+  id: 'ring-world', space: 'body', hookId: 6, modules: [noise, schlick, RING_WORLD_CONSTANTS, wgsl],
   spanFn: 'hoop_span', goFn: 'hoop_go', beginFn: 'hoop_begin', readingFn: 'hoop_reading',
 };
 
@@ -26,7 +27,7 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { bands, wm2PerNmg
     const unitM = space.frame.unitPc * parsecM, wide = reachM / unitM;
     picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: ringWorldPart.hookId, unitM,
       least: [middle[0] / unitM - wide, middle[1] / unitM - wide, middle[2] / unitM - wide], edge: 2 * wide, params: [0, 0, 0, 0],
-      blocks: [placedRows(rows, wm2PerNmgy as Vector3, () => undefined), { key: 'ring-world/crossing/' + crossed.join(' '), revision: 1, data: crossed }] });
+      blocks: [{ ...placedRows(rows, wm2PerNmgy as Vector3, () => undefined), steady: 'turns' }, { key: 'ring-world/crossing/' + crossed.join(' '), revision: 1, data: crossed }] });
   }
   return succeeded(undefined);
 }

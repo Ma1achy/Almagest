@@ -26,7 +26,7 @@ it('queries placed solids and preserves a missing shape rather than reporting a 
   const mesh = { p: new Float32Array(), f: new Uint32Array(), cones: Float32Array.of(0, 0, 0, 0, 0, 4, 0.5, 0.5) };
   let pending = false;
   const ground = { radiusM, contactGround, at: (spot: import('../../../../../src/universe/address/faces').Spot) =>
-    succeeded({ heightM: 0, normal: spot.direction, rockId: 'rock', looseM: 0 }) };
+    succeeded({ reliefM: 0, figureRiseM: 0, normal: spot.direction, rockId: 'rock', looseM: 0 }) };
   const things: Face<Things> = { of: async () => succeeded({ ground, near: () => succeeded([]),
     solids: () => pending ? failed(missingTrunk) : succeeded([{
       name: 'tree', what: 'trunk', atM: [0, 0, radiusM], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],

@@ -137,7 +137,8 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   // source: the back pressure of Lindzen and Nigam 1987, told by Back and Bretherton 2009 as what keeps the inflow from gathering in one place: air that runs together lifts the layer near the ground and weighs against the push; ESTIMATE, for half an hour before the clouds carry it off. Solved as the pressure at which both stand, for a finer grid would else gather all in one cell
   const { sDif: spreads, sOwn: own, sB: b, sKs: across, sX: held } = st;
   const reachM2 = r.gravityMS2 * CLOUDS_TAKE_S * kk * LAYERS_HELD * heldM, gives = new Float32Array(c), pushed = p.slice(), still = new Float32Array(4 * c);
-  for (let round = 0; round < BACK_ROUNDS; round++) {
+  // source: OURS, without water the air near the ground is mixed to the same lapse as the air over it, so that lifting it costs no weight and nothing holds the inflow back
+  for (let round = 0; r.hasWater && round < BACK_ROUNDS; round++) {
     for (let i = 0; i < c; i++) {
       const f = 2 * om * g.dir[3 * i + 2]!;
       pushAt(i, gradP);

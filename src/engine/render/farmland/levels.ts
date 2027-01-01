@@ -15,7 +15,7 @@ export interface FarmPicture {
   readonly frame: Frame;
   readonly ground: {
     readonly radiusM: number;
-    at(spot: Spot): Answer<{ readonly heightM: number }>;
+    at(spot: Spot): Answer<{ readonly reliefM: number; readonly figureRiseM: number }>;
   };
   readonly surveys: readonly Survey[];
   readonly abandoned: boolean;
@@ -28,7 +28,7 @@ interface FieldCell extends PatchCell { readonly field: FieldBoundary; readonly 
 function atGround({ picture: { ground }, survey }: Pick<RegionCell, 'picture' | 'survey'>, point: LocalPoint2, cellM: number): Answer<Vec3> {
   const direction: Vec3 = [...localToSphereDir(survey.region.centre, ...point, ground.radiusM)];
   const read = ground.at({ direction, cellM });
-  return read.ok ? succeeded(scale(direction, ground.radiusM + read.value.heightM)) : read;
+  return read.ok ? succeeded(scale(direction, ground.radiusM + read.value.figureRiseM + read.value.reliefM)) : read;
 }
 
 function sizeOf(cell: RegionCell, eye: Eye, radiusM: number, errorM: number): Extent {

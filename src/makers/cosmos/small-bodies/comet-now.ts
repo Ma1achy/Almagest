@@ -12,10 +12,12 @@ export function cometNow(s: StarSystem, comet: Body, time: Moment): CometActivit
   return state && cometActivity(state);
 }
 
+const sunsOver = (s: StarSystem, comet: Body) => comet.about ? starsUnder(s, comet.about) : [];
+export const starOver = (s: StarSystem, comet: Body): Body | undefined => sunsOver(s, comet).reduce<Body | undefined>((a, b) => a && luminosity(a) >= luminosity(b) ? a : b, undefined);
+
 export function dustOrbitOf(s: StarSystem, comet: Body, time: Moment): DustOrbit | undefined {
-  const suns = comet.about ? starsUnder(s, comet.about) : [];
-  if (!suns.length) return undefined;
-  const sun = suns.reduce((a, b) => luminosity(b) > luminosity(a) ? b : a);
+  const suns = sunsOver(s, comet), sun = starOver(s, comet);
+  if (!sun) return undefined;
   const { posM, velMs } = movingBody(s, comet.id, time), at = places(s, time).get(sun.id)!;
   return { starWatts: suns.reduce((sum, b) => sum + luminosity(b), 0), starKg: sun.mass, fromStarM: sub(posM, at), velocityMs: velMs };
 }

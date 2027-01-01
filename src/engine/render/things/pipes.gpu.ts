@@ -7,9 +7,14 @@ import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import type { SolidProgram } from './scene';
 
 export const SAMPLES = 4;
-const STAGES = ['see', 'shade', 'depth', 'hit'] as const;
+const COVERS = /const COVERS_BELOW = (\d+)u;/;
+const STAGES = ['see', 'shade', 'depth', 'hit', 'see passing', 'shade passing', 'depth passing'] as const;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
 export type Stage = typeof STAGES[number];
+// source: OURS, what shows is compiled before its shade, and nothing casts a shade that does not show
+const PASSES = { see: ['see', 'shade'], hit: ['hit', 'depth', 'shade'] } as const satisfies Partial<Record<Stage, readonly Stage[]>>;
+export type Seeing = keyof typeof PASSES;
+export const PASSING = { see: 'see passing', shade: 'shade passing', depth: 'depth passing', hit: 'hit' } as const satisfies Partial<Record<Stage, Stage>>;
 
 export function thingLayouts(device: GPUDevice) {
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
@@ -21,6 +26,7 @@ export function thingLayouts(device: GPUDevice) {
     { binding: 8, visibility: V | F, buffer: { type: 'uniform' } }, storage(9, V | F),
     { binding: 10, visibility: F, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
     { binding: 11, visibility: F, sampler: { type: 'comparison' } },
+    { binding: 12, visibility: F, buffer: { type: 'uniform' } }, { binding: 13, visibility: F, buffer: { type: 'uniform' } },
   ] });
   const matter = device.createBindGroupLayout({ label: 'Things matter', entries: [storage(0, F)] });
   const foremost = device.createBindGroupLayout({ label: 'Things foremost', entries: [{ binding: 0, visibility: F, texture: { sampleType: 'depth' } }] });
@@ -31,6 +37,7 @@ export function thingLayouts(device: GPUDevice) {
 export class ProgramPipes {
   private readonly made = new Map<string, Result<GPURenderPipeline, PipelineFault> | 'coming'>();
   private readonly modules = new Map<string, Promise<Result<GPUShaderModule, PipelineFault>>>();
+  private readonly covers = new Map<string, number>();
   readonly layouts;
   waiting = 0;
   readonly seenFormat: GPUTextureFormat;
@@ -60,8 +67,24 @@ export class ProgramPipes {
     return 'coming';
   }
 
+  whole(program: SolidProgram, seen: Seeing): 'coming' | boolean {
+    const made = PASSES[seen].map(stage => this.of(program, stage));
+    if (this.coversBelow(program)) made.push(...PASSES[seen].map(stage => this.of(program, PASSING[stage])));
+    return made.includes('coming') ? 'coming' : made.every(pipe => pipe !== 'coming' && pipe.ok);
+  }
+
+  passes(program: SolidProgram, seen: Seeing): 'coming' | boolean {
+    const whole = this.whole(program, seen), made = PASSES[seen].map(stage => this.of(program, PASSING[stage]));
+    return whole === 'coming' || made.includes('coming') ? 'coming' : whole && made.every(pipe => pipe !== 'coming' && pipe.ok);
+  }
+
   faultsOf({ id }: SolidProgram): PipelineFault[] {
     return STAGES.flatMap(stage => { const made = this.made.get(`${id} ${stage}`); return !made || made === 'coming' || made.ok ? [] : [made.error]; });
+  }
+
+  coversBelow({ id }: SolidProgram): number { return this.covers.get(id) ?? 0; }
+  get states(): Record<string, 'ready' | 'coming' | { readonly why: string }> {
+    return Object.fromEntries(Array.from(this.made, ([key, made]) => [key, made === 'coming' ? made : made.ok ? 'ready' : { why: made.error.message }]));
   }
 
   private async open(program: SolidProgram): Promise<Result<GPUShaderModule, PipelineFault>> {
@@ -70,6 +93,7 @@ export class ProgramPipes {
     if (!text.ok) return text;
     if (!text.value.ok) return failed({ kind: 'pipeline', label, cause: text.value.error, message: `There is no drawing beside ${text.value.error.source}` });
     const code = text.value.value;
+    this.covers.set(id, Number(COVERS.exec(code)?.[1] ?? 0));
     return attempt(() => this.device.createShaderModule({ label, code }), (cause): PipelineFault => ({ kind: 'pipeline', label, cause, message: `Could not read the shader of '${id}'` }));
   }
 
@@ -86,6 +110,9 @@ export class ProgramPipes {
       see: { label, layout: layouts.both, primitive, depthStencil, vertex, multisample: { count: SAMPLES }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } },
       shade: { label, layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadeVertex' } },
       depth: { label, layout: layouts.alone, primitive, depthStencil, vertex },
+      'see passing': { label, layout: layouts.both, primitive, depthStencil, vertex, multisample: { count: SAMPLES }, fragment: { module, entryPoint: 'thingPassingPixel', targets: [{ format }] } },
+      'shade passing': { label, layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadePassingVertex' }, fragment: { module, entryPoint: 'shadePassing', targets: [] } },
+      'depth passing': { label, layout: layouts.alone, primitive, depthStencil, vertex, fragment: { module, entryPoint: 'thingPassing', targets: [] } },
       hit: { label, layout: layouts.hits, primitive, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'equal' }, vertex, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } },
     };
     return renderPipeline(device, label, described[stage]);

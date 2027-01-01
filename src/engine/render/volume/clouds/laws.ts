@@ -2,6 +2,7 @@ import bindings from './bindings.wgsl?raw';
 import configWgsl from './config.wgsl?raw';
 import pagesWgsl from './pages.wgsl?raw';
 import voxelsWgsl from './voxels.wgsl?raw';
+import puffsWgsl from './puffs.wgsl?raw';
 import reliefWgsl from './relief.wgsl?raw';
 import fogWgsl from './fog.wgsl?raw';
 import walkWgsl from './walk.wgsl?raw';
@@ -15,6 +16,7 @@ export function cloudGiverCode(storage = bindings) {
     storage, configWgsl,
     pagesWgsl,
     voxelsWgsl,
+    puffsWgsl,
     reliefWgsl,
     fogWgsl,
     walkWgsl,
@@ -24,4 +26,4 @@ export function cloudGiverCode(storage = bindings) {
   ].join('\n');
 }
 
-export const steamGiverCode = (storage: string) => [storage, configWgsl, voxelsWgsl, walkWgsl, steamWgsl].join('\n');
+export const steamGiverCode = (storage: string) => [storage, configWgsl, voxelsWgsl, puffsWgsl, walkWgsl, steamWgsl].join('\n');

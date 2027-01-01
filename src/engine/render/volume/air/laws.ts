@@ -1,6 +1,7 @@
 import { airOffsets } from './record';
 import rayStep from '../../../../core/math/integration/ray-step.wgsl?raw';
 import rayWork from '../../../../core/math/integration/ray-work.wgsl?raw';
+import numbers from '../../../../core/math/numbers.wgsl?raw';
 import erf from '../../../../core/math/integration/erf.wgsl?raw';
 import beckmann from '../../../../core/physics/light/within/beckmann.wgsl?raw';
 import fresnel from '../../../../core/physics/light/fresnel.wgsl?raw';
@@ -20,5 +21,5 @@ import sight from './sight.wgsl?raw';
 import closure from '../march/closure.wgsl?raw';
 import interval from '../march/air.wgsl?raw';
 
-export const airLaws = [rayStep, rayWork, closure, erf, beckmann, fresnel, lattice, gradient, srgb, airOffsets(), tables, scattering, terrain, field, density, cloud, sea, airglow, glow, sight];
+export const airLaws = [rayStep, rayWork, numbers, closure, erf, beckmann, fresnel, lattice, gradient, srgb, airOffsets(), tables, scattering, terrain, field, density, cloud, sea, airglow, glow, sight];
 export const airModules = [...airLaws, interval];

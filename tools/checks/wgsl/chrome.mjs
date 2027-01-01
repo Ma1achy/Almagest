@@ -1,14 +1,14 @@
 import { pipelineEntries, timedBuild } from './pipelines.mjs';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
-import { foundTexts } from './found.mjs';
+import { askedShaders, foundTexts, unnamedSites } from './found.mjs';
 import { chipBrowser, softBrowser } from '../../cli/browser/soft-browser.mjs';
 
 const root = resolve(import.meta.dirname, '../../..'), dir = mkdtempSync(join(tmpdir(), 'chrome-wgsl-')), metal = process.argv.includes('--metal'), only = process.argv.slice(2).find(word => word !== '--metal') ?? '';
-const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+const server = await createServer({ root, plugins: [askedShaders(root)], configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 let bad = 0, n = 0, builds = 0, browser;
 async function openCompiler() {
   browser = await (metal ? chipBrowser : softBrowser)(chromium);
@@ -24,12 +24,13 @@ async function openCompiler() {
 
 try {
   const { shaders: things } = await server.ssrLoadModule('/tests/unit/engine/render/things/codes.ts');
-  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts');
+  const { shaders, throughVariables } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts');
   const { pipelineTexts, settings } = await server.ssrLoadModule('/tests/unit/engine/render/pipelines.ts');
   const catalogue = { ...shaders(), ...await things() }, found = await foundTexts(server, root);
   const programs = pipelineTexts(catalogue);
   const texts = Object.entries({ ...catalogue, ...found.texts, ...programs }).filter(([name]) => name.includes(only));
   for (const { file, why } of found.closed) { bad++; console.log(`FAIL ${file} does not load: ${why}`); }
+  for (const says of unnamedSites(found.hidden, throughVariables, { ...catalogue, ...found.texts, ...programs })) { bad++; console.log(`FAIL ${says}`); }
   if (!texts.length) throw Error(`No shader text has "${only}" in its name`);
   let page = await openCompiler();
   for (const [name, code] of texts) {
@@ -62,8 +63,6 @@ try {
       } else console.log(label + ' ' + count + ' ' + result.ms + ' ms');
     }
   }
-  const list = readFileSync(join(root, 'tests/unit/engine/render/shaders.ts'), 'utf8'), unread = found.unreached.filter(row => !new RegExp(`\\b${row.split(' ')[1]}\\b`).test(list));
-  if (!only) for (const row of unread) console.log(`not compiled here: ${row}`);
   console.log(`${n} texts, ${builds} pipelines checked by Chrome's compiler, ${bad} refused or closed.`);
 } finally { await browser?.close(); await server.close(); rmSync(dir, { recursive: true, force: true }); }
 process.exit(bad ? 1 : 0);

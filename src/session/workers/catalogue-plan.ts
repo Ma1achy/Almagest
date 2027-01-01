@@ -39,9 +39,9 @@ export const catalogueJobs = { id: 'catalogue addresses', jobs: {
   // source: OURS, the light of a galaxy waits for its dates, and after it nothing but the drawing; slices as of a pick, so that the first relief gets in between
   ages: { estimateMs: 485, opens: 0, sliceMs: () => 4 },
   // source: seed 1 CPU profiles, root totals 4–8 s, cell paths 0.1–0.6 s, galaxy and bright catalogue several seconds.
-  stellarRoot: { estimateMs: 6000, opens: 3500, key: rootKey, shared: 'draw', remember: true, keep: 'stellar-root-2' },
+  stellarRoot: { estimateMs: 6000, sliceMs: () => 100, opens: 3500, key: rootKey, shared: 'draw', remember: true, keep: 'stellar-root-2' },
   star: { estimateMs: 400, opens: 2900, key: pointKey, shared: 'draw', remember: true },
-  stellarDraw: { estimateMs: 6000, key: ({ question }: TreeAsk) => JSON.stringify(question), shared: 'draw', remember: true },
+  stellarDraw: { estimateMs: 6000, sliceMs: () => 100, key: ({ question }: TreeAsk) => JSON.stringify(question), shared: 'draw', remember: true },
   savedHosts: { estimateMs: 40 },
   population: { estimateMs: 40, remember: true },
 } } satisfies Plan;

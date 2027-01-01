@@ -116,7 +116,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     expect(digest()).toBe(first);
     return first;
   });
-  expect(cuts).toEqual(['a39af95c', '5624976', '5c7dc766', '1a4eda76']);
+  expect(cuts).toEqual(['29950de2', '570c9068', '2895d985', 'e43a2c08']);
 });
 
 it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {

@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest';
 import { loadYoungStarFlow, sampleStoredFlow } from '../../../../../src/makers/cosmos/jets/stored-flow';
 import { flowBricks } from '../../../../../src/kinds/cosmos/jet/outflow/bricks';
+import { outflowHost, outflowPart, type FlowSpace } from '../../../../../src/kinds/cosmos/jet/outflow/part';
+import { driftAt, flowRows } from '../../../../../src/kinds/cosmos/jet/outflow/rows';
+import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
+import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
+import { channelsOf } from '../../../../../src/engine/render/picture/bands';
+import { LightScene } from '../../../../../src/engine/render/picture/contract';
+import { defaultViewRows } from '../../../../../src/engine/render/picture/pack';
+import type { Outflow } from '../../../../../src/engine/simulate/worlds/scene';
+import { steps } from '../../../../../src/universe/time/clock';
+import { drawSplit } from '../../../engine/render/picture/split';
+import { able } from '../../../helpers/native';
+import { valueOf } from '../../../names/value';
 
 it('keeps every cell of the stored flow in its bricks, and its light whole', { timeout: 60_000 }, async () => {
   const piece = await loadYoungStarFlow();
@@ -38,3 +51,41 @@ it('tells how far the next filled brick is', async () => {
     expect(clear).toBe(nearest);
   }
 });
+
+const flow: Outflow = { piece: 'young-star', spectrum: 'shock', seed: 1, axis: [1, 0, 0], lengthUnit: 768, unitM: 1e12, lineLuminosityW: 1e25, dustScale: 1, veiledTauV: 0, starLuminosityW: 1e26, starTemperatureK: 4000, speedMs: 3e5 };
+
+it('takes a flow outward at its own speed, and never lets what starts anew be seen', () => {
+  const lastsS = .1 * 384 * 1e12 / 3e5, at = (share: number) => driftAt(flow, steps(share * lastsS));
+  for (const from of [.05, .3, .55, .8]) {
+    const [a, b, weight] = at(from), [a2, b2] = at(from + .1);
+    if (from + .1 < 1) expect((a2 - a) * 768 * 1e12 / (.1 * lastsS) / 3e5).toBeCloseTo(1, 6);
+    if (from > .5) expect(b2 - b).toBeCloseTo(a2 - a, 9);
+    expect(weight).toBeCloseTo(1 - Math.abs(2 * from - 1), 9);
+  }
+  expect(at(.999)[2]).toBeLessThan(.003);
+  expect(at(.499)[2]).toBeGreaterThan(.997);
+  expect(driftAt({ ...flow, speedMs: undefined }, steps(1e9))).toEqual([0, 0, 1]);
+});
+
+it.runIf(able)('draws the same knots farther out a while later', async () => {
+  const W = 384, H = 64, bricks = flowBricks(valueOf(await loadYoungStarFlow())), frame = childFrame(universeFrame(), { id: 'flow', kind: 'system', unitPc: PC_PER_KM / 1000 }), channels = valueOf(channelsOf(visibleBands)), lastsS = .1 * 384 * 1e12 / 3e5;
+  const profile = (moment: bigint, speedMs?: number) => {
+    const flat = new FlatScene(), space = flat.spaces[flat.space(frame)]! as FlowSpace, block = { key: 'flow', revision: 1, data: bricks.data }, awayM = 1e16, focalPx = awayM / 2e12, scene = new LightScene({ width: W, height: H, focalPx }, visibleBands, channels), row = Float32Array.from(defaultViewRows(scene.view)), eyeM: [number, number, number] = [0, 0, awayM];
+    flat.volumes.hold(block);
+    space.outflows = [{ address: 'flow', centre: [0, 0, 0], halfUnits: 4.1e14, rows: { key: 'rows', revision: 1, ...flowRows({ ...flow, speedMs }, bricks, block, [0, 0, 0], flow.unitM, visibleBands, moment) } }];
+    valueOf(outflowHost().giveLight!({ scene: flat } as never, scene, channels));
+    row.set(eyeM); row.set([1, 0, 0], 8); row.set([0, -1, 0], 12); row.set([0, 0, 1], 16);
+    const out = drawSplit(scene, { rows: { floats: row, count: 1, stride: 24 }, eye: () => eyeM } as never, { deep: [], body: [outflowPart], runs: 1 });
+    return Array.from({ length: W }, (_, x) => { let sum = 0; for (let y = 0; y < H; y++) sum += out[12 * (y * W + x)]!; return sum; });
+  };
+  // source: outflow/rows.ts, half a turn in, one drift alone is seen and stands at a fortieth of the length
+  const still = profile(0n), later = profile(steps(lastsS / 2), 3e5), middle = 387 / 2, gone = 768 * .025 / 2;
+  let off = 0, unmoved = 0, all = 0;
+  for (let x = 1; x < W - 1; x++) {
+    const down = x - middle, from = x - Math.sign(down) * gone, k = Math.floor(from), was = Math.abs(down) < gone + 1 || k < 0 || k + 1 >= W ? 0 : still[k]! * (1 - from + k) + still[k + 1]! * (from - k);
+    if (Math.abs(down) < gone + 4) continue;
+    off += Math.abs(later[x]! - was); unmoved += Math.abs(later[x]! - still[x]!); all += later[x]!;
+  }
+  expect(all).toBeGreaterThan(0);
+  expect(off).toBeLessThan(.5 * unmoved);
+}, 300_000);

@@ -9,7 +9,7 @@ import type { InstrumentRecord } from './capture/records';
 import { makeDefaultObs } from './defaults';
 import { installLook } from './graph/ideal';
 import { hardware } from './graph/hardware';
-import { lookMatrix } from './graph/looks';
+import { lookMatrix } from './graph/white';
 import type { Projection3 } from './picture-layout';
 
 const inColour = ({ medium, tone }: InstrumentRecord) => medium.kind === 'eye' || (medium.kind === 'digital' && (tone.kind === 'natural' || tone.kind === 'look'));

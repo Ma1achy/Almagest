@@ -56,10 +56,10 @@ export const wanderWidth = (r: number) => Math.sqrt(1 - ARM_CORE ** 2) * armScat
 // source: cloud/galaxy-real disc-structure.ts STRUCTURE_BEND, ESTIMATE: streaming bends the pattern over a few kpc, or its long lanes run side by side like grooves
 const BEND_PERIOD = 2.6, BEND_REACH = .75;
 
-export interface DiscStructure { twist: number; offset: readonly [number, number]; sun: number; bend: number }
+export interface DiscStructure { twist: number; offset: readonly [number, number]; sun: number; bend: number; hand: 1 | -1 }
 export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
   const seed = ctx.params.seed >>> 0;
-  return { twist: -ctx.winding * STRUCTURE_TWIST,
+  return { hand: ctx.hand, twist: -ctx.winding * STRUCTURE_TWIST,
     offset: [61 * randF32(seed, STREAM_PHOTO_DUST, 0, 62), 61 * randF32(seed, STREAM_PHOTO_DUST, 1, 62)],
     sun: (ctx.params.localBubble ?? 0) > 0 ? 1 : 0, bend: (ctx.params.localBubble ?? 0) > 0 ? 0 : Math.min(1, unevenScale(ctx.params)) };
 }
@@ -80,7 +80,7 @@ function bent({ bend, offset }: DiscStructure, r: number, x: number, y: number):
 }
 
 export function structureAt(s: DiscStructure, r: number, phi: number, cell: number, shifted = true, logged = true) {
-  const angle = phi + s.twist * Math.log(r), [x, y] = bent(s, r, r * Math.cos(angle), r * Math.sin(angle));
+  const angle = phi + s.twist * Math.log(r), [x, y] = bent(s, r, r * Math.cos(angle), s.hand * r * Math.sin(angle));
   let shift = 0, log = 0, kept = 0;
   for (let k = 0; k < STRUCTURE_PERIODS.length; k++) {
     const period = STRUCTURE_PERIODS[k]!, w = gamerResolve(.5 * cell * Math.hypot(1, STRUCTURE_TWIST) / period);
@@ -94,7 +94,7 @@ export function structureAt(s: DiscStructure, r: number, phi: number, cell: numb
   log *= LOG_TOTAL / Math.sqrt(kept || 1);
   const d2 = r * r + MILKY_WAY.r0Kpc ** 2 - 2 * r * MILKY_WAY.r0Kpc * Math.cos(phi);
   const gate = 1 - s.sun * Math.exp(-.5 * d2 / STRUCTURE_LOCAL ** 2);
-  return { shift: gate * shift, log: gate * log, gate };
+  return { shift: s.hand * gate * shift + 0, log: gate * log, gate };
 }
 export const patchGain = (sigma: number, log: number, gate: number) => Math.exp(sigma * log - .5 * (sigma * gate) ** 2);
 
@@ -145,7 +145,7 @@ export function complexesAt(s: DiscStructure, r: number, phi: number, cell: numb
     const w = (1 - step(.12, .25, cell / size)) * step(.4, 1, r / size);
     if (!w) continue;
     const angle = phi + s.twist * COMPLEX_TWIST[k]! * Math.log(r), c = HOLE_CELL * size;
-    const X = r * Math.cos(angle) / c + s.offset[0] + 5 * k, Y = r * Math.sin(angle) / c + s.offset[1] + 11 * k;
+    const X = r * Math.cos(angle) / c + s.offset[0] + 5 * k, Y = s.hand * r * Math.sin(angle) / c + s.offset[1] + 11 * k;
     const x = X + 1.5 * gamerNoise(.45 * X, .45 * Y, k + 80.5), y = Y + 1.5 * gamerNoise(.45 * X, .45 * Y, k + 90.5), i = Math.floor(x), j = Math.floor(y);
     const bend = Math.exp(1.6 * gamerNoise(2 * x * HOLE_CELL, 2 * y * HOLE_CELL, k + 70.5));
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -161,7 +161,7 @@ export function complexesAt(s: DiscStructure, r: number, phi: number, cell: numb
 }
 
 export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number, cell: number, local: number, gate: number) {
-  const angle = phi + s.twist * (HOLE_TWIST / STRUCTURE_TWIST) * Math.log(r), X = r * Math.cos(angle), Y = r * Math.sin(angle);
+  const angle = phi + s.twist * (HOLE_TWIST / STRUCTURE_TWIST) * Math.log(r), X = r * Math.cos(angle), Y = s.hand * r * Math.sin(angle);
   let gain = 1;
   for (const [k, size] of HOLE_SIZES.entries()) {
     const share = h.share * local * (1 - step(1, 2, size / h.reach)), w = 1 - step(.12, .25, cell / size);

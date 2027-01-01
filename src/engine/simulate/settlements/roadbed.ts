@@ -70,7 +70,7 @@ export function roadbed(ground: Ground, route: FoundWay, options: RoadbedOptions
     }
     if (index > 0) {
       const runM = greatCircleDistanceM(previous.positionM, knot.positionM, route.radiusM);
-      if (runM > 1e-3) maxGradeTan = Math.max(maxGradeTan, Math.abs(knot.surfaceHeightM - (knot.figureRiseM ?? 0) - previous.surfaceHeightM + (previous.figureRiseM ?? 0)) / runM);
+      if (runM > 1e-3) maxGradeTan = Math.max(maxGradeTan, Math.abs(knot.surfaceHeightM - previous.surfaceHeightM) / runM);
     }
   }
   return succeeded({

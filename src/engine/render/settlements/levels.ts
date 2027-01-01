@@ -132,9 +132,8 @@ export function makeSettlementLevels(
     flat({ context }, _, scene) {
       countItem('settlements/world');
       const frameIndex = scene.space(context.bodyFrame);
-      const radiusM = context.world.causes.radiusM;
       for (const region of context.world.regions) {
-        const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, radiusM);
+        const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
         for (const site of region.settlements.sites) {
           drawSiteMark(
             scene,
@@ -188,7 +187,7 @@ export function makeSettlementLevels(
       countItem('settlements/region');
       const routed = context.routed ? context.routed(region, false) : region;
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
       for (const route of routed?.routes.routes ?? []) {
         linesEmitted += drawPolyline3(scene, tangent, route.points, route.elevationsM, routeColour(route.kind), 1.0);
       }
@@ -215,7 +214,7 @@ export function makeSettlementLevels(
     children: () => [],
     flat({ context, region }, _, scene) {
       countItem('settlements/land');
-      const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, context.world.causes);
       linesEmitted += drawLandUse(scene, tangent, region.grid, region.settlements);
     },
   };
@@ -239,7 +238,7 @@ export function makeSettlementLevels(
     },
     size({ context, region, site, town }, eye) {
       const eyePos = eyeInBodyFrame(eye, context.bodyFrame);
-      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes);
       const pos = localPointToBody3(tangent, site.centre, site.elevationM);
       return {
         distanceM: distanceToPointM(eyePos, pos),
@@ -251,7 +250,7 @@ export function makeSettlementLevels(
     flat({ context, region, town }, _, scene) {
       countItem('settlements/town');
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
       for (const street of town.streets) {
         linesEmitted += drawPolyline3(
           scene,
@@ -309,7 +308,7 @@ export function makeSettlementLevels(
     },
     size({ context, region, block }, eye) {
       const eyePos = eyeInBodyFrame(eye, context.bodyFrame);
-      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes);
       const pos = localPointToBody3(tangent, block.centre, block.baseElevationM);
       const radiusM = Math.max(18, Math.sqrt(block.totalFootprintM2));
       return {
@@ -322,7 +321,7 @@ export function makeSettlementLevels(
     flat({ context, region, block }, _, scene) {
       countItem('settlements/block');
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
       patchesEmitted += drawExtrudedBox(
         scene,
         tangent,
@@ -351,7 +350,7 @@ export function makeSettlementLevels(
     flat({ context, region, plot }, _, scene) {
       countItem('settlements/building');
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
       patchesEmitted += drawExtrudedBox(
         scene,
         tangent,

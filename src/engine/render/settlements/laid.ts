@@ -4,7 +4,7 @@ import type { LaidCopy, LaidMesh, LaidScene } from '../../../makers/shared/laid/
 import { plotPoint } from '../../../makers/built/towns/buildings/footprint';
 import type { PlotFrame } from '../../../makers/built/towns/buildings/gives';
 import type { FlatScene } from '../debug-picture/scene';
-import { localPointToBody3, type BodyTangentFrame } from './draw';
+import { risingFrom, type BodyTangentFrame } from './draw';
 
 const byte = (linear: number) => Math.round(255 * linearToSrgbScalar(linear));
 type PlaceMetres = (xM: number, yM: number, zM: number) => readonly [number, number, number];
@@ -17,7 +17,8 @@ export function laidVertices(mesh: LaidMesh, copy: LaidCopy, place: PlaceMetres)
 }
 
 export function onPlot(tangent: BodyTangentFrame, frame: PlotFrame): PlaceMetres {
-  return (xM, yM, zM) => localPointToBody3(tangent, plotPoint(frame, xM, yM), frame.originM[2] + zM);
+  const rising = risingFrom(tangent, plotPoint(frame, 0, 0), frame.originM[2]);
+  return (xM, yM, zM) => rising(plotPoint(frame, xM, yM), zM);
 }
 
 export function drawLaid(scene: FlatScene, tangent: BodyTangentFrame, frame: PlotFrame, laid: LaidScene): void {

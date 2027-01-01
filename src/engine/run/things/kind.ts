@@ -1,3 +1,4 @@
+import type { GivesWay } from '../level/gives-way';
 import type { UnitInterval } from '../../../core/units';
 import { broken } from '../../../core/result';
 import type { Item, Made, MadeParts } from '../../../makers/shared/records/things';
@@ -51,6 +52,8 @@ export interface LevelMesh {
   measuresWhole?: true;
   corners?: number;
   needs?: { job?: string; build?: string };
+  // source: OURS, what a mesh is reckoned for before it is made, or a kind whose meshes are dear would seem to cost nothing and what stands beside it would be given their room
+  triangles?(r: object): number | undefined;
 }
 export interface Level<R> extends LevelMesh {
   error(r: R): { lengthM: number; light: number };
@@ -60,7 +63,8 @@ export interface Level<R> extends LevelMesh {
   stands?: true;
 }
 
-export interface GpuPart { wgsl: string; sky?: true; panes?: true; gloss?: true; veil?: string }
+// source: OURS, `covers`: the levels below this one cover only a share of their place (crowds/cover.wgsl), and only they pay for asking the pattern
+export interface GpuPart { wgsl: string; covers?: number; sky?: true; panes?: true; gloss?: true; veil?: string }
 
 export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P extends object = object, T extends SettingsSpec = SettingsSpec> {
   id: string;
@@ -74,7 +78,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   imagined?: true;
 
   place?: {
-    layers: readonly { cellM: number; reachM: number; fromM?: number; goneM?: number; applies?(land?: Land): boolean; carried?: true; early?(body: NonNullable<PlaceContext['body']>, cell: Cell): boolean }[];
+    layers: readonly { cellM: number; reachM: number; fromM?: number; goneM?: number; givesWay?: GivesWay; applies?(land?: Land): boolean; carried?: true; early?(body: NonNullable<PlaceContext['body']>, cell: Cell): boolean }[];
     items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>>;
     steps?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P> | Share<Item<R, P>> | undefined>;
     counts?(item: Item<R, P>): number;
@@ -93,6 +97,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   levels: readonly Level<R>[];
   detailScale?(record: R): number;
   distributed?: true;
+  room?(data: R): string;
   previewLevel?(data: R): number | undefined;
 
   row: S;

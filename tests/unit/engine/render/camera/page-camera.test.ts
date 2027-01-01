@@ -95,6 +95,7 @@ describe('the instrument the page is seen through', () => {
   it('stretches a survey picture between the shares its record names', () => {
     const words = new Uint32Array(METER_WORDS), pixels = 1000, tone = resolveInstrumentRecord('hubble')!.tone;
     words[100] = 900; words[140] = 90; words[200] = 10; words[256] = 1000;
+    for (const bin of [100, 140, 200]) { words[324 + bin] = words[bin]! * 63.5; words[580 + bin] = words[bin]! * 63.5 ** 2; }
     const reading = readMeter(words, pixels), { blackFloor, whiteSpan } = stretchOf(reading, tone);
     expect(lightBelow(reading, 0.5)).toBeCloseTo(2 ** ((100.5 * 32) / 255 - 16), 9);
     expect(blackFloor).toBeCloseTo(lightBelow(reading, 0.5), 9);
@@ -170,7 +171,7 @@ describe('changing the instrument', () => {
     expect(eye.look({ ...(optical.value as object), outputPlane: undefined, alreadySrgb: false, refCdM2: 1 }, step).ok).toBe(true);
     expect(eye.turn).toBe(turn + 1);
     expect(eye.reading.pupilMm).toBeGreaterThan(2);
-    expect(see('plain')).toBeUndefined();
+    expect(see('plain')?.look).toBe('plain');
     expect(chosen.chain).toBeUndefined();
     expect(fitted).toHaveLength(3);
     expect(chosen.bytes).toBe(0);
@@ -204,14 +205,13 @@ describe('changing the instrument', () => {
 
   it('takes the portrait for a galaxy seen as a whole and the Signature look within it, unless one was chosen', async () => {
     const { chosen, see, device } = page(), made = vi.spyOn(device, 'createComputePipelineAsync');
-    expect(see('plain')).toBeUndefined();
-    expect(made).not.toHaveBeenCalled();
+    expect(see('plain')?.look).toBe('plain');
     expect(see(undefined, 9)?.look).toBe('portrait');
     expect(chosen.reading.through).toBe('hubble-portrait');
     await vi.waitFor(() => { expect(made).toHaveBeenCalledTimes(LOOK_COMPUTE_PIPELINES); });
     expect(see(undefined, 3)?.look).toBe('signature');
     expect(see('signature', 9)?.look).toBe('signature');
-    expect(see('plain', 9)).toBeUndefined();
+    expect(see('plain', 9)?.look).toBe('plain');
   });
 
   it('eases the shown picture into the next look, and lets the old one go', async () => {

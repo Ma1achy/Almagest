@@ -2,10 +2,12 @@ import type { Picture } from '../picture/target';
 import type { Channels } from '../picture/bands';
 import type { Clouded, LightScene } from '../picture/contract';
 import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
-import type { Answer } from '../../../universe/address/faces';
+import { sayFault, type Answer, type AnswerFault } from '../../../universe/address/faces';
+import type { DrawnMarks, HitTrace, ViewRows } from '../things/hits/trace.gpu';
 import type { PointPass } from '../debug-picture/points/pass.gpu';
 import type { SurfacePass } from '../matter/surface/picture.gpu';
-import { succeeded, type Result } from '../../../core/result';
+import type { LightPart } from '../matter/surface/light-parts';
+import { failed, succeeded, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
@@ -14,14 +16,19 @@ import type { PictureEncoder, PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
+import type { GroundWords } from '../views/ground/readings.gpu';
+import type { Unshaded } from '../ground/unshaded/count.gpu';
+import type { Passing } from '../../run/level/passing';
 import type { Sphere } from '../../simulate/worlds/scene';
 
-export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'ball' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
   readonly surfaceHits?: GpuSurfaceHitTarget;
   standing?: StandingShade;
+  readonly forLight?: boolean;
+  readonly passing?: Passing;
   matterFor?(pass: PicturePass['pass']): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;
@@ -33,6 +40,18 @@ export interface FlatFrame extends Partial<PicturePass> {
 
 type Need<F> = F extends unknown ? keyof F : never;
 
+export interface HostState {
+  readonly layings?: readonly Laying[];
+  readonly laid: readonly string[];
+  readonly coming: readonly string[];
+  readonly refused: readonly string[];
+  readonly shaders: Readonly<Record<string, 'ready' | 'coming' | { readonly why: string }>>;
+  readonly counts: Readonly<Record<string, number>>;
+  readonly forms?: readonly number[];
+  readonly lacking?: readonly import('../things/state').Lacking[];
+  readonly hits?: { readonly prepared: string; readonly laid?: string; readonly laidFrame?: number };
+}
+
 export interface Host<F> {
   readonly name: HostName;
   readonly needs: readonly Need<F>[];
@@ -41,22 +60,42 @@ export interface Host<F> {
   lightStands?(): void;
   readonly surfaceRevision?: string;
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
-  encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void>;
+  encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void | readonly string[]>;
+  // source: OURS, hits that belong to the table of light that stands are laid with every laying, whatever the newest scene has ready; a laying without them would wipe them out
+  readonly hitsStand?: boolean;
+  holdsHits?(frame: F): boolean;
+  // source: OURS, the commands of the last laying are thrown away: nothing of it reaches the chip
+  hitsAside?(): void;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   clouded?(): Clouded;
   expects?(body: Sphere): boolean;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
+  readonly groundSeen?: { readonly identity: GPUTextureView; readonly sky: GPUTextureView };
+  readonly unshaded?: Unshaded & { readonly behind: boolean };
+  showPart?(part?: LightPart): void;
+  openGround?(): Promise<Answer<void>>;
+  readGround?(): Promise<Answer<GroundWords>>;
   draw(frame: F): boolean;
   destroy(): void;
+  state?(): HostState;
+  laying?(ready: boolean): LayingNote;
+  probe?(views: ViewRows, at: readonly [number, number], part: number): Promise<object>;
+  readonly drawnMarks?: DrawnMarks;
   readonly reusable?: boolean;
   readonly waiting?: boolean;
   readonly making?: boolean;
   readonly drawnRows?: number;
+  readonly counts?: Readonly<Record<string, number>>;
   readonly bytes: number;
   readonly chipMs: number | null;
 }
+
+export interface HitsLack { readonly part: HostName; readonly says: string; readonly whole?: true }
+export interface LayingNote { readonly says: string; readonly laid: boolean; readonly draws?: number; counts?: Readonly<Record<string, number>> }
+export interface Laying { readonly atMs: number; readonly again: boolean; readonly ready: boolean; readonly aside?: true; readonly note: LayingNote }
+const LAYINGS_KEPT = 24;
 
 export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
 export interface Guest<F> {
@@ -67,8 +106,13 @@ export interface Guest<F> {
 
 export class Hosts<F> {
   private readonly active: { host: Host<F>; ready: boolean }[] = [];
+  private readonly layings = new Map<HostName, Laying[]>();
+  // source: OURS, the one law of the solids in light: a laying that had to leave out what the scene holds is not whole, whichever part it was, and is asked for again
+  hitsLack: readonly HitsLack[] = [];
+  lookLack: readonly HitsLack[] = [];
   readonly readings: { name: HostName; drawn: boolean; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
   private generation = 0;
+  trace?: HitTrace;
 
   add(host: Host<F>) {
     this.active.push({ host, ready: false });
@@ -111,25 +155,62 @@ export class Hosts<F> {
     return succeeded(undefined);
   }
 
+  get counts(): Readonly<Record<string, number>> { return Object.assign({}, ...this.active.map(({ host }) => host.counts)); }
+
   lightStands() { for (const { host } of this.active) host.lightStands?.(); }
 
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
+  probe(name: HostName, views: ViewRows, at: readonly [number, number], part: number) { return this.active.find(({ host }) => host.name === name)?.host.probe?.(views, at, part); }
+  laidRows(name: HostName) { const note = this.layings.get(name)?.filter(({ again, aside }) => !again && !aside).at(-1)?.note; return note?.laid ? note.draws ?? 0 : 0; }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
-  get surfaceRevision() { return this.active.map(({ host }) => host.surfaceRevision ?? 0).join(','); }
+  get surfacesThere() { return this.active.map(({ host }) => host.surfaceRevision ? 1 : 0).join(''); }
+  get surfaceRevision() { return this.active.map(({ host, ready }) => (host.surfaceRevision ?? 0) + (host.encodeSurfaceHits && !ready ? '-' : '')).join(','); }
   get hasSurfaceHitEncoders() { return this.active.some(({ host, ready }) => ready && !!host.encodeSurfaceHits); }
 
   encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep, again = false): Answer<void> {
+    const sent = this.layHits(frame, step, again), atMs = profileMs();
+    for (const { host, ready } of this.active) if (host.laying) {
+      const kept = this.layings.get(host.name) ?? [];
+      this.layings.set(host.name, kept);
+      kept.push({ atMs, again, ready, note: sent.ok ? host.laying(ready || !!host.hitsStand) : { laid: false, says: 'the laying broke off: ' + JSON.stringify(sent.error) } });
+      if (kept.length > LAYINGS_KEPT) kept.shift();
+      if (!again && !kept.at(-1)!.note.laid) this.hitsLack = this.hitsLack.map(one => one.part === host.name ? { ...one, whole: true } : one);
+    }
+    return sent;
+  }
+
+  hitsUnready(frame: F): readonly HitsLack[] {
+    return this.active.flatMap(({ host, ready }) => host.encodeSurfaceHits && !ready && !host.hitsStand && host.holdsHits?.(frame) ? [{ part: host.name, says: 'not ready', whole: true as const }] : []);
+  }
+
+  layingAside(look = false): void {
+    if (!look) this.trace?.aside();
+    for (const { host } of this.active) {
+      host.hitsAside?.();
+      const kept = this.layings.get(host.name), last = kept?.pop();
+      if (kept && last) kept.push({ ...last, aside: true });
+    }
+  }
+
+  private layHits(frame: F, step: SurfaceHitEncodeStep, again: boolean): Answer<void> {
+    const lack: HitsLack[] = [...this.hitsUnready(frame)], refused: AnswerFault[] = [], lacks = ({ name: part }: Host<F>, error: AnswerFault) => { lack.push({ part, says: sayFault(error), whole: true }); refused.push(error); };
+    const broken = new Set<Host<F>>();
     for (const { host, ready } of this.active) if (!again && ready && host.prepareSurfaceHits) {
       const sent = host.prepareSurfaceHits(frame, step);
-      if (!sent.ok) return sent;
+      if (!sent.ok) { lacks(host, sent.error); broken.add(host); }
     }
+    if (!again) this.trace?.begin();
     let preserve = 'hasPriorHits' in step.target && step.target.hasPriorHits === true;
     const target = { ...step.target, markWritten() { preserve = true; step.target.markWritten(); } };
-    for (const { host, ready } of this.active) if (ready && host.encodeSurfaceHits) {
-      const sent = host.encodeSurfaceHits(frame, { ...step, target }, preserve);
-      if (!sent.ok) return sent;
+    for (const { host, ready } of this.active) if (host.encodeSurfaceHits && !broken.has(host)) {
+      if (!ready && !host.hitsStand) continue;
+      const sent = host.encodeSurfaceHits(frame, { ...step, target, ...!again && this.trace && { note: (after: string, marks?: DrawnMarks) => this.trace?.note(step, after, marks) } }, preserve);
+      if (!sent.ok) lacks(host, sent.error);
+      else for (const says of sent.value ?? []) lack.push({ part: host.name, says });
+      if (sent.ok && !again) this.trace?.note(step, host.name, host.drawnMarks);
     }
-    return succeeded(undefined);
+    this[again ? 'lookLack' : 'hitsLack'] = lack;
+    return refused.length ? failed(refused[0]!) : succeeded(undefined);
   }
 
   volumeShaderParts(): readonly GpuVolumeShaderPart[] {
@@ -145,6 +226,16 @@ export class Hosts<F> {
 
   expectedParts(bodies: readonly Sphere[] = []): readonly GpuVolumeShaderPart[] {
     return this.active.flatMap(({ host }) => host.expects && bodies.some(body => host.expects!(body)) ? host.volumeShaderParts?.() ?? [] : []);
+  }
+
+  showPart(part?: LightPart) { for (const { host } of this.active) host.showPart?.(part); }
+  openGround(): Promise<Answer<void>> | undefined {
+    for (const { host, ready } of this.active) if (ready && host.openGround) return host.openGround();
+    return undefined;
+  }
+  readGround(): Promise<Answer<GroundWords>> | undefined {
+    for (const { host, ready } of this.active) if (ready && host.readGround) return host.readGround();
+    return undefined;
   }
 
   prepare(frame: F) {
@@ -173,8 +264,11 @@ export class Hosts<F> {
   beforePass(encoder: PictureEncoder, frame: F) {
     for (const { host, ready } of this.active) if (ready) host.beforePass?.(encoder, frame);
   }
+  get groundSeen() { return this.active.map(({ host }) => host.groundSeen).find(found => found); }
+  get unshaded() { return this.active.map(({ host }) => host.unshaded).find(found => found); }
   submitted() { for (const { host, ready } of this.active) if (ready) host.submitted?.(); }
 
+  states(): Record<string, HostState> { return Object.fromEntries(this.active.flatMap(({ host }) => host.state ? [[host.name, { ...host.state(), layings: this.layings.get(host.name) ?? [] }]] : [])); }
   get reusable() { return this.active.every(part => part.host.reusable); }
   get waiting() { return this.active.some(part => part.host.waiting); }
   get making() { return this.active.some(part => part.host.making); }
@@ -202,6 +296,8 @@ export class Hosts<F> {
 
   destroy() {
     this.generation++;
+    this.trace?.destroy();
+    this.trace = undefined;
     while (this.active.length) this.active.pop()!.host.destroy();
     this.readings.length = 0;
   }

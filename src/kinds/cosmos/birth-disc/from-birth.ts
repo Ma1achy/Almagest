@@ -1,5 +1,5 @@
-import { luminosityW } from '../../../core/physics/light/stellar';
-import { solarLuminosityW } from '../../../core/physics/constants';
+import { luminosityW, radiusMFromPower } from '../../../core/physics/light/stellar';
+import { gravityM3KgS2, solarLuminosityW } from '../../../core/physics/constants';
 import type { Belts } from '../../../universe/systems/discs/belts';
 import type { FieldDisc } from '../../../universe/systems/discs/field';
 import type { HostDiscState, SystemAtMoment } from '../../../universe/births/types';
@@ -16,6 +16,16 @@ export function birthKindOfHostDisc(disc: HostDiscState): BirthKind {
   if (giantGaps >= 2) return 'giants';
   if (disc.gaps.length >= 1) return 'main';
   return 'snow';
+}
+
+// source: Hartmann 1998, gas that falls from some five radii keeps .8 of G M / R a kilogram
+const KEPT = .8;
+function windsOf({ jet, hostMassKg, stellarLuminosityWatts, effectiveTemperatureK }: HostDiscState): Pick<Birth, 'winds'> {
+  if (!jet.active) return {};
+  // source: births/infall.ts jetStateAt, a tenth of what the star takes in goes out by the jet
+  const takenKgS = 10 * jet.massFluxKgPerS, radiusM = radiusMFromPower(stellarLuminosityWatts, effectiveTemperatureK), takenSuns = KEPT * gravityM3KgS2 * hostMassKg * takenKgS / radiusM / SUN_W;
+  // source: arXiv:1608.06992 eq. 4 for [O I]; arXiv:2410.18033, .5 to 2 e-6 suns in H2 at 2.12 um from discs that take in some 1e-8 suns a year, here with its S(9) line
+  return { winds: { oxygenSuns: 10 ** (.65 * Math.log10(Math.min(takenSuns, 1)) - 3.84), hydrogenSuns: 1.5e-6 } };
 }
 
 export function birthRecordFromHostDisc(disc: HostDiscState): Birth {
@@ -38,8 +48,8 @@ export function birthRecordFromHostDisc(disc: HostDiscState): Birth {
     rim: disc.infall.active ? 0.22 : 0.12,
     r0: Math.max(0.05, disc.innerEdgeAu),
     rmax: disc.infall.active ? Math.max(2500, disc.infall.envelopeRadiusAu * 2.5) : Math.max(600, disc.gasOuterAu * 3),
-    wind: 1,
     ...(jet ? { jet } : {}),
+    ...windsOf(disc),
   };
 }
 

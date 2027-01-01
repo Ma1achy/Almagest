@@ -2,15 +2,10 @@ import { len, sub } from '../../core/math/vec';
 import { childFrame, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import { recordSystem } from '../../engine/run/worlds/records';
 import { AU_M } from '../../engine/simulate/worlds/scene';
-import { acos, Chance } from '../../universe/systems/chance';
+import { outward } from '../../universe/systems/orbits/outward';
 import { places } from '../../universe/systems/orbits/orbit';
 import type { StarSystem, Vector3 } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
-
-export function outward(s: StarSystem): (v: readonly number[]) => Vector3 {
-  const c = new Chance(s.spec.seed >>> 0, 0x5afe), tip = acos(1 - 2 * c.u(0, 0, 0)), n = 2 * Math.PI * c.u(0, 0, 1), st = Math.sin(tip), ct = Math.cos(tip), sn = Math.sin(n), cn = Math.cos(n);
-  return v => { const x = v[0]!, y = v[1]!, z = v[2]!; return [cn * x - sn * ct * y + sn * st * z, sn * x + cn * ct * y - cn * st * z, st * y + ct * z]; };
-}
 
 export const SYSTEM_ANCHOR_AU = 200;
 

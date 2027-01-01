@@ -155,7 +155,8 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
   it('registers lens, telescope and film hosts in frame order and drives all GpuCameraChain stages', async () => {
     const sim = simulated();
     const computePass = { setPipeline: vi.fn(), setBindGroup: vi.fn(), dispatchWorkgroups: vi.fn(), dispatchWorkgroupsIndirect: vi.fn(), end: vi.fn() };
-    Object.assign(sim.encoder, { beginComputePass: vi.fn(() => computePass), clearBuffer: vi.fn(), copyBufferToBuffer: vi.fn() });
+    const beginComputePass = vi.fn((_pass: GPUComputePassDescriptor) => computePass);
+    Object.assign(sim.encoder, { beginComputePass, clearBuffer: vi.fn(), copyBufferToBuffer: vi.fn() });
     Object.assign(sim.device, {
       createBindGroupLayout: vi.fn(() => ({})),
       createPipelineLayout: vi.fn(() => ({})),
@@ -172,7 +173,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
       telescopePicturePart(builtInInstrumentRecords().hubble),
     ]);
     expect(opened.ok).toBe(true);
-    expect(hosts.readings.map(r => r.name)).toEqual(['lens', 'telescope', 'film']);
+    expect(hosts.readings.map(r => r.name)).toEqual(['ball', 'lens', 'telescope', 'film']);
 
     const frame: FlatFrame = {
       camera: defaultCamera(64, 48),
@@ -226,6 +227,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
         }
       }
     }
+    expect(beginComputePass.mock.calls.map(([pass]) => pass.label)).toEqual(['unpack radiance', 'bokeh levels', 'bokeh', 'motion', 'ray-traced glare', 'sensor', 'pack screen'].map(name => 'camera ' + name));
     expect(computePass.dispatchWorkgroups).toHaveBeenCalledTimes(7);
     expect(sim.device.createComputePipeline).toHaveBeenCalledWith(expect.objectContaining({
       compute: expect.objectContaining({ entryPoint: 'bokeh_levels' }),

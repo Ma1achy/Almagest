@@ -1,0 +1,118 @@
+import { giveUp } from '../../../../core/memory/room';
+import { WITH_ROOM } from '../../memory/room';
+
+export function keptPlaces<T>(items: readonly T[], before: (item: T) => number | undefined): T[] {
+  const placed: T[] = new Array(items.length), rest: T[] = [], taken = new Uint8Array(items.length);
+  for (const item of items) {
+    const place = before(item);
+    if (place === undefined || place < 0 || place >= items.length || taken[place]) { rest.push(item); continue; }
+    placed[place] = item;
+    taken[place] = 1;
+  }
+  let next = 0;
+  for (let i = 0; i < items.length; i++) if (!taken[i]) placed[i] = rest[next++]!;
+  return placed;
+}
+
+// source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
+export const ROWS_A_FRAME_BYTES = 3 << 20;
+
+// source: OURS, measured on jumps between made-up worlds of 330 to 2,500 pages: the pages beside a new one change with it, by up to a third of the bytes
+const PAGES_SHARE = .64;
+
+// source: OURS, 36 ms of an M3 at the same rate, a start for what a quick machine is seen to do
+const MOST_ROWS_BYTES = 12 << 20;
+const FRAME_MS = 1000 / 60;
+// source: OURS, as a line that is shared is filled: up by little while there is time, down by half when a frame is late (Jacobson 1988)
+const QUICK = .7, UP = 1.25, DOWN = .5;
+
+// source: OURS, rows and all others share one bound; rows keep half of the named number, so that ground still comes while others send much
+export const besideOthers = (boundBytes: number, othersBytes: number) => Math.max(ROWS_A_FRAME_BYTES / 2, boundBytes - othersBytes);
+
+export class RowRoom {
+  constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES) {}
+  next(frameMs?: number, othersBytes = 0) {
+    const used = PAGES_SHARE * this.wholeBytes - this.leftBytes > this.wholeBytes / 3;
+    const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1;
+    const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, factor * this.wholeBytes));
+    return new RowRoom(PAGES_SHARE * besideOthers(whole, othersBytes) + Math.min(0, this.leftBytes), whole);
+  }
+  take(bytes: number) {
+    if (this.leftBytes < bytes) return false;
+    this.leftBytes -= bytes;
+    return true;
+  }
+}
+
+interface Place<K> { readonly key: K; readonly place: number; readonly owner: string; readonly bytes: 1; wanted: number }
+
+export class FreePlaces<K> {
+  private readonly all = new Map<K, Place<K>>();
+  private free: number[] = [];
+  private now = 0;
+  most = Infinity;
+  mostResting = Infinity;
+  end = 0;
+
+  get resting() { let count = 0; for (const { wanted } of this.all.values()) count += Number(wanted < this.now); return count; }
+  begin() { this.now++; }
+
+  keep(key: K) {
+    const held = this.all.get(key);
+    if (held) held.wanted = this.now;
+    return held?.place;
+  }
+
+  release(owners: ReadonlySet<string>, coming: number) {
+    for (const one of this.all.values()) if (one.wanted < this.now && owners.has(one.owner)) this.letGo(one);
+    const resting = [...this.all.values()].filter(({ wanted }) => wanted < this.now);
+    const short = Math.max(coming - this.free.length - Math.max(0, this.most - this.end), resting.length - this.mostResting);
+    if (short > 0) {
+      const gone = giveUp(resting, short);
+      for (const one of gone.ok ? gone.value : resting) this.letGo(one);
+    }
+    this.free.sort((a, b) => b - a);
+    while (this.free.length && this.free[0] === this.end - 1) { this.free.shift(); this.end--; }
+  }
+
+  take(key: K, owner: string) {
+    const place = this.free.pop() ?? this.end++;
+    this.all.set(key, { key, place, owner, bytes: 1, wanted: this.now });
+    return place;
+  }
+
+  private letGo({ key, place }: Place<K>) {
+    this.all.delete(key);
+    this.free.push(place);
+  }
+}
+
+interface Run { first: number; room: number }
+
+export class RunPlaces {
+  private runs = new Map<string, Run>();
+
+  lay(needs: ReadonlyMap<string, number>) {
+    for (const [key, { room }] of this.runs) if ((needs.get(key) ?? 0) > room || !needs.has(key)) this.runs.delete(key);
+    let sum = 0;
+    for (const count of needs.values()) sum += Math.ceil(WITH_ROOM * count);
+    if (this.end > 2 * sum) this.runs.clear();
+    for (const [key, count] of needs) if (!this.runs.has(key)) this.runs.set(key, this.found(Math.ceil(WITH_ROOM * count)));
+    return this.runs as ReadonlyMap<string, Readonly<Run>>;
+  }
+
+  private found(room: number): Run {
+    let first = 0;
+    for (const run of [...this.runs.values()].sort((a, b) => a.first - b.first)) {
+      if (run.first - first >= room) break;
+      first = run.first + run.room;
+    }
+    return { first, room };
+  }
+
+  private get end() {
+    let end = 0;
+    for (const { first, room } of this.runs.values()) end = Math.max(end, first + room);
+    return end;
+  }
+}

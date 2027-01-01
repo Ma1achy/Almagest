@@ -1,10 +1,15 @@
+import type { Vector3 } from '../../../core/math/vec';
+import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { STORE, faceOf, onFace } from '../../../core/math/geometry/cube';
 import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
 import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
+import { len, sub } from '../../../core/math/vec';
+import { gridFaces } from '../debug-picture/surface/sphere';
 import { ACROSS, BORDER, DEPOSIT_WORDS, EDGES_AT, FACETS, FACET_WORDS, RING_AT, GROUND_SIDE as SIDE, HEADER, NODE_WORDS, RELIEF_AT, ROCK_AT, ROCK_WORDS, SHELL_AT, SOILS_AT, SOIL_WORDS, allCovered } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
+import { keptPlaces } from '../debug-picture/rows/places';
 import type { FrameReading } from '../level/world';
 
 export interface SoilBatch {
@@ -17,6 +22,7 @@ export interface SoilBatch {
   pages: number;
   vertices: number;
   frame: number;
+  toBall?: Vector3;
 }
 interface Block { page: GroundSamples; first: number; count: number }
 type Slots = Map<number, Map<number, number>>;
@@ -54,19 +60,6 @@ function besideOf(slots: Slots, { face, level, i, j }: TileAt, x: number, y: num
     if (index !== undefined) return index;
   }
   return NONE;
-}
-
-function retainSlots(blocks: Block[], first: number, previous: Map<Uint32Array, number>) {
-  const ordered: Block[] = new Array(blocks.length);
-  const newPages: Block[] = [];
-  for (const block of blocks) {
-    const slot = previous.get(block.page.rows!);
-    if (slot === undefined || slot < first || slot >= first + blocks.length || ordered[slot - first]) newPages.push(block);
-    else ordered[slot - first] = block;
-  }
-  let at = 0;
-  for (let i = 0; i < ordered.length; i++) ordered[i] ??= newPages[at++]!;
-  return ordered;
 }
 
 const present = new WeakMap<Float32Array, number>();
@@ -108,6 +101,22 @@ function joinCorners(soil: FlatScene['soil'], pages: readonly GroundSamples[], f
   }
 }
 
+interface Shell { readonly riseM: number; readonly lowM: number; readonly highM: number }
+const shells = new WeakMap<GroundSamples['pointsM'], Shell>();
+// source: the plane through three places of a ball of radius R lies d = sqrt(R^2 - c^2) from its middle, c the radius of the circle through them, which is no more than their longest side over the root of 3 where no angle is blunt; corners raised by R^2 / d - R carry the plane out to the ball
+function shellOf(points: GroundSamples['pointsM'], radiusM: number): Shell {
+  const known = shells.get(points);
+  if (known) return known;
+  let riseM = 0;
+  gridFaces(SIDE, (a, b, c) => {
+    const p = points[a]!, q = points[b]!, r = points[c]!, longest = Math.max(len(sub(q, p)), len(sub(r, p)), len(sub(r, q))), away = Math.min(len(p), len(q), len(r));
+    riseM = Math.max(riseM, away ** 2 / Math.sqrt(away ** 2 - longest ** 2 / 3) - away);
+  });
+  const altitudes = points.map(point => len(point) - radiusM), shell = { riseM, lowM: Math.min(...altitudes), highM: Math.max(...altitudes) };
+  shells.set(points, shell);
+  return shell;
+}
+
 export function gatherSoil(reading: FrameReading, scene: FlatScene) {
   const groups = new Map<string, { batch: SoilBatch; blocks: Block[] }>();
   let first = 0, other = false;
@@ -125,7 +134,8 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     const key = address + ':' + page.names.join('/') + ':' + (page.law ?? '') + (page.painted ? '*' : '');
     let group = groups.get(key);
     if (!group) {
-      group = { batch: { address, names: page.names, ...(page.law || page.painted) && { law: { id: page.law ?? '', radiusM: page.radiusM, ...page.painted && { painted: true as const } } }, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
+      const ball = page.datum && toBall({ radiusM: page.radiusM, land: { datum: page.datum } });
+      group = { batch: { address, names: page.names, ...ball && { toBall: ball }, ...(page.law || page.painted) && { law: { id: page.law ?? '', radiusM: page.radiusM, ...page.painted && { painted: true as const } } }, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
       groups.set(key, group);
     }
     const { batch, blocks } = group;
@@ -137,15 +147,28 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     else batch.ranges.push({ first: start, count });
     item.packed = true;
   }
-  const { soil, soilSlots, relief } = scene;
-  if (!groups.size) { soilSlots.clear(); return; }
+  const { soil, soilSlots, soilTiles, soilRuns, relief, reliefPlaces } = scene;
+  const tileKey = (key: string, { face, level, i, j }: TileAt) => [key, face, level, i, j].join('/'), owners = new Set<string>();
+  let coming = 0;
+  reliefPlaces.begin();
+  for (const { batch, blocks } of groups.values()) for (const { page } of blocks) if (page.relief) {
+    owners.add(tileKey(batch.address, page.tile));
+    coming += Number(reliefPlaces.keep(page.relief) === undefined);
+  }
+  reliefPlaces.release(owners, coming);
+  const runs = soilRuns.lay(new Map(Array.from(groups, ([key, { blocks }]) => [key, blocks.length])));
+  if (!groups.size) { soilSlots.clear(); soilTiles.clear(); return; }
   const previous = new Map(soilSlots);
   soilSlots.clear();
   const batches: SoilBatch[] = [];
-  const header = new Uint32Array(HEADER);
-  for (const { batch, blocks: requested } of groups.values()) {
-    const blocks = retainSlots(requested, soil.count, previous);
-    batch.firstPage = soil.count;
+  const header = new Uint32Array(HEADER), spans = new Float32Array(2), spanWords = new Uint32Array(spans.buffer);
+  const before = new Map(soilTiles);
+  soilTiles.clear();
+  const laid = Array.from(groups, ([key, group]) => ({ ...group, key, first: runs.get(key)!.first })).sort((a, b) => a.first - b.first);
+  for (const { batch, blocks: requested, first: from, key } of laid) {
+    const blocks = keptPlaces(requested, ({ page: { tile } }) => before.has(tileKey(key, tile)) ? before.get(tileKey(key, tile))! - from : undefined);
+    batch.firstPage = from;
+    soil.upTo(from + blocks.length);
     batch.pages = blocks.length;
     const slots: Slots = new Map();
     for (const [index, { page: { tile } }] of blocks.entries()) {
@@ -155,15 +178,18 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
       level.set(tile.i + tile.j * 2 ** tile.level, batch.firstPage + index);
     }
     const bounds = reliefBounds(blocks);
-    for (const { page, first, count } of blocks) {
-      const at = soil.next(), slot = soil.count - 1, { tile } = page;
+    for (const [index, { page, first, count }] of blocks.entries()) {
+      const slot = from + index, at = slot * soil.stride, { tile } = page;
       header.set([first, count, batches.length, batch.frame, tile.face, tile.level, tile.i, tile.j]);
       for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++)
         header[8 + y * ACROSS + x] = neighbour(slots, tile, x - BORDER, y - BORDER);
       for (let n = 0; n < 9; n++) header[RING_AT + n] = besideOf(slots, tile, n % 3 - 1, Math.floor(n / 3) - 1);
+      const shell = shellOf(page.pointsM, page.radiusM), part = page.detailShare ?? 1;
+      spans.set([shell.lowM + part * Math.min(0, page.relief?.[0] ?? 0), shell.highM + part * Math.max(0, page.relief?.[1] ?? 0)]);
+      header.set(spanWords, RING_AT + 9);
       soilSlots.set(page.rows!, slot);
+      soilTiles.set(tileKey(key, tile), slot);
       const refresh = previous.get(page.rows!) !== slot;
-      const oldRelief = soil.words[at + RELIEF_AT];
       const above = tile.level ? slots.get((tile.level - 1) * 6 + tile.face)?.get((tile.i >> 1) + (tile.j >> 1) * 2 ** (tile.level - 1)) : undefined;
       if (refresh) {
         soil.words.set(header, at);
@@ -180,23 +206,26 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
         soil.dirty(at + EDGES_AT, at + EDGES_AT + 1);
       }
       if (page.relief) {
-        const start = relief.next();
-        const envelope = bounds.get(slot - batch.firstPage)!;
-        if (refresh || oldRelief !== relief.count) {
+        const kept = reliefPlaces.keep(page.relief), place = kept ?? reliefPlaces.take(page.relief, tileKey(batch.address, tile)), start = place * relief.stride;
+        const envelope = bounds.get(index)!;
+        relief.upTo(reliefPlaces.end);
+        if (kept === undefined) {
           relief.floats.set(page.relief, start);
           relief.floats.set(envelope, start);
           relief.dirty(start);
-          soil.words[at + RELIEF_AT] = relief.count;
+        } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
+          relief.floats.set(envelope, start);
+          relief.dirty(start, start + BOUNDS_WORDS);
+        }
+        if (refresh || soil.words[at + RELIEF_AT] !== place + 1) {
+          soil.words[at + RELIEF_AT] = place + 1;
           soil.floats[at + RELIEF_AT + 1] = page.detailShare ?? 1;
           soil.words[at + SOILS_AT] = presentIn(page.relief);
           const share = soil.floats[at + RELIEF_AT + 1]!, raised = !allCovered(soil.words[at + EDGES_AT]!);
           const nodeM = Math.hypot(...page.pointsM[0]!);
-          soil.floats.set([raised ? share * Math.min(0, page.relief[0]!) : 0, raised ? share * Math.max(0, page.relief[1]!) : 0,
+          soil.floats.set([raised ? share * Math.min(0, page.relief[0]!) : 0, raised ? share * Math.max(0, page.relief[1]!) + shell.riseM : 0,
             nodeM - page.radiusM - page.relief[BOUNDS_WORDS + STORE + 1]!, page.radiusM], at + SHELL_AT);
           soil.dirty(at + RELIEF_AT, at + SHELL_AT + 4);
-        } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
-          relief.floats.set(envelope, start);
-          relief.dirty(start, start + BOUNDS_WORDS);
         }
       }
     }

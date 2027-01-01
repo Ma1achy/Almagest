@@ -100,14 +100,14 @@ it('sends the latest moving eye when a reply lands, without waiting for another 
   expect(sent).toHaveLength(3);
 });
 
-it('asks a standing eye for the next answer only when the matter of the last one stands on the chip, and a moved eye at once', async () => {
+it.each(['lightGathers', 'lightTableComes'] as const)('asks a standing eye for the next answer only when the last one stands whole and on the chip, and a moved eye at once: %s', async held => {
   const { visit, render, reply, sent, flat, deliver } = await flight();
   for (let known = -1; known !== sent.length;) {
     known = sent.length;
     render();
     if (sent.length > known) reply(known);
   }
-  const comes = vi.spyOn(flat.host, 'lightTableComes', 'get').mockReturnValue(true);
+  const comes = vi.spyOn(flat.host, held, 'get').mockReturnValue(true);
   render();
   const asked = sent.length;
   deliver({ wake: true } as never);

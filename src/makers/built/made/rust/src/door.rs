@@ -281,6 +281,14 @@ pub extern "C" fn fumes() -> i32 {
     })
 }
 #[no_mangle]
+pub extern "C" fn puffs() -> i32 {
+    status(|| {
+        let o = out();
+        both!(&held()?.set, s, _c => for f in &s.far { if let Some(w) = f.puffs() { for x in w { o.wide(x) } } });
+        Ok(())
+    })
+}
+#[no_mangle]
 pub extern "C" fn worlds() -> i32 {
     status(|| {
         let o = out();
@@ -309,11 +317,41 @@ pub extern "C" fn runs(each: usize) -> i32 {
         let n = both!(set, s, _c => s.meshes.len());
         let o = out();
         for i in 0..n {
-            both!(set, s, _c => { let t = &s.meshes[i].t; let mut todo = vec![(0usize, t.len())]; while let Some((a, b)) = todo.pop() { let mut has: BTreeMap<u16, f64> = BTreeMap::new(); let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]); for q in &t[a..b] { if clear[q.mat as usize] { continue } *has.entry(q.mat).or_default() += area(q.p); for p in q.p { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]) } } }
-    if has.is_empty() { continue } if b - a > each || has.len() > 24 { let m = (a + b) / 2; todo.push((m, b)); todo.push((a, m)); continue } for x in [i, a, b] { o.wide(x as f64) } for x in lo.iter().chain(&hi) { o.wide(*x as f64) } let most = has.iter().fold((0u16, -1.0), |m, (k, x)| if *x > m.1 { (*k, *x) } else { m }).0; o.wide(has.keys().position(|k| *k == most).expect("the largest area was selected from these material keys") as f64); o.wide(has.len() as f64); let l: Vec<u16> = has.into_keys().collect(); for k in 0..24 { o.wide(l.get(k).map_or(-1.0, |x| *x as f64)) } o.wide(0.0) } })
+            both!(set, s, _c => { let t = &s.meshes[i].t; let mut todo = vec![(0usize, t.len())]; while let Some((a, b)) = todo.pop() { let has = skins(t[a..b].iter().map(|q| (q.mat, q.p)), &clear); let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]); for q in &t[a..b] { if clear[q.mat as usize] { continue } for p in q.p { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]) } } }
+    if has.is_empty() { continue } if b - a > each || has.len() > 24 { let m = parted(t, a, b); todo.push((m, b)); todo.push((a, m)); continue } for x in [i, a, b] { o.wide(x as f64) } for x in lo.iter().chain(&hi) { o.wide(*x as f64) } let most = has.iter().fold((0u16, -1.0), |m, (k, x)| if *x > m.1 { (*k, *x) } else { m }).0; o.wide(has.keys().position(|k| *k == most).expect("the largest area was selected from these material keys") as f64); o.wide(has.len() as f64); let l: Vec<u16> = has.into_keys().collect(); for k in 0..24 { o.wide(l.get(k).map_or(-1.0, |x| *x as f64)) } o.wide(t[a..b].iter().fold(0.0f32, |m, q| m.max(q.near.to)) as f64) } })
         }
         Ok(())
     })
+}
+fn skins(t: impl Iterator<Item = (u16, [[f32; 3]; 3])>, clear: &[bool]) -> BTreeMap<u16, f64> {
+    let mut has = BTreeMap::new();
+    for (mat, p) in t.filter(|t| !clear[t.0 as usize]) {
+        *has.entry(mat).or_default() += area(p)
+    }
+    has
+}
+fn parted<T: Kin>(t: &[T], a: usize, b: usize) -> usize {
+    let mid = (a + b) / 2;
+    let apart = |m: usize| t[m].kin() == 0 || t[m - 1].kin() != t[m].kin();
+    let up = (mid..b).find(|m| apart(*m));
+    let down = (a + 1..mid).rev().find(|m| apart(*m));
+    match (down, up) {
+        (Some(d), Some(u)) => if mid - d < u - mid { d } else { u },
+        (d, u) => u.or(d).unwrap_or(mid),
+    }
+}
+trait Kin {
+    fn kin(&self) -> u16;
+}
+impl Kin for crate::base::mesh::Tri {
+    fn kin(&self) -> u16 {
+        self.near.kin
+    }
+}
+impl Kin for crate::craft::mesh::Tri {
+    fn kin(&self) -> u16 {
+        self.near.kin
+    }
 }
 fn panes(s: &Set) -> Vec<bool> {
     stuffs(s).iter().map(|m| m.pat == 14).collect()

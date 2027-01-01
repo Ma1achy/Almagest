@@ -5,6 +5,7 @@ import { ringReachM } from '../../engine/simulate/worlds/system/ring';
 import { turnOf } from '../../universe/systems/orbits/orbit';
 import { luminosity, type StarSystem, type Vector3 } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
+import { cometsPart } from './comets';
 import { fieldPart, sub3 } from './field';
 import type { BodyLand } from './lands';
 import type { BodyOval } from './ovals';
@@ -13,7 +14,7 @@ import { sunParts } from './sun';
 import { worksPart } from './works';
 import { worldPart } from './world';
 
-export { outward, systemFrame } from './placement';
+export { systemFrame } from './placement';
 export { airOf, landOf, lives } from './surface';
 export { surfaceOf } from '../deep-field/dated-surface';
 
@@ -54,6 +55,6 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
     if (closest?.b === b) closestSphere = world;
     spheres.push(world);
   }
-  const laid = closest ? worksPart(s, closest.b, closest.d, closestSphere, flip) : [];
-  return { frame, time, spheres, omittedBalls: all.length - first.length, omittedGrounds: 0, omittedAir: 0, detailed: 2, calm: .04, ...laid.length && { laid } };
+  const comets = cometsPart(s, orbit), laid = closest ? worksPart(s, closest.b, closest.d, closestSphere, flip) : [];
+  return { frame, time, spheres, omittedBalls: all.length - first.length, omittedGrounds: 0, omittedAir: 0, detailed: 2, calm: .04, ...laid.length && { laid }, ...comets.length && { comets } };
 }

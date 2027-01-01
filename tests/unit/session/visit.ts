@@ -55,14 +55,14 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
     end() {},
   };
   device.createCommandEncoder = () => ({ beginRenderPass: () => pass,
-    beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), finish() {}, resolveQuerySet() {}, copyBufferToBuffer() {}, copyTextureToTexture() {} });
+    beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), finish() {}, resolveQuerySet() {}, clearBuffer() {}, copyBufferToBuffer() {}, copyTextureToTexture() {} });
   device.queue.submit = () => {};
 
   const jobs: (() => unknown)[] = [];
   let tiles = 0;
   let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
-  const make = answerJobs([galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, interstellarJobs, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
+  const make = answerJobs([interstellarJobs, galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
   const contactJobs = pluggedJobs([solidContact]);
   const scopes = new WeakMap<object, { onmessage?: Handler; postMessage(data: unknown): void }>();
   const TestWorker = fakeWorkerClass<unknown, unknown>(

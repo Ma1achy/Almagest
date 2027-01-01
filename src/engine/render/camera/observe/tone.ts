@@ -1,5 +1,5 @@
 import { frequencyWeight } from '../../../../core/physics/light/planck';
-import {lookFor} from '../graph/looks';
+import { lookFor } from '../graph/looks';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import {EYE_BANDS, type Hydrogen} from '../../../../core/physics/light/filters/cones';
 import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';

@@ -26,14 +26,17 @@ fn inkAt(colour: u32, at: vec4f) -> vec4f {
   return vec4f(rgba.rgb, rgba.a * overlay.strength);
 }
 
-@fragment fn overlaySolid(s: Solid) -> @location(0) vec4f { return inkAt(s.colour, s.pos); }
+@fragment fn overlaySolid(s: Solid) -> @location(0) vec4f {
+  if (!shown_at(s.passing, s.pos)) { discard; }
+  return inkAt(s.colour, s.pos);
+}
 
 @fragment fn overlayMark(s: Sign) -> @location(0) vec4f {
-  if (outsideSign(s.shape, s.uv)) { discard; }
+  if (outsideSign(s.shape, s.uv) || !shown_at(s.passing, s.pos)) { discard; }
   return inkAt(s.colour, s.pos);
 }
 
 @fragment fn overlayLetter(g: Glyph) -> @location(0) vec4f {
-  if (emptyDot(g.bits, g.dotAt)) { discard; }
+  if (emptyDot(g.bits, g.dotAt) || !shown_at(g.passing, g.pos)) { discard; }
   return inkAt(g.colour, g.pos);
 }

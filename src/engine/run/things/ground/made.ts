@@ -14,7 +14,8 @@ import type { Vector3 } from '../../../../core/physics/matter/types';
 import { grows, onPlace, siteOf, type Lie } from '../../../../makers/land/planet-sites/site-place';
 import { recordedLie } from '../../../../makers/land/planet-sites/land/ground/relief';
 import { cellMiddle, inCell } from '../place';
-import { inFrame, standing } from '../../../../core/physics/frames/stand';
+import { placedOver } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
+import { ownFrom, standingOver } from './stand-frame';
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 type Body = NonNullable<PlaceContext['body']>;
@@ -53,19 +54,19 @@ function cellAbout(body: Body, cell: Cell, place: { maker: Maker; heading: Radia
     [mx, my] = on(middle.dir);
   if (dot(middle.dir, lie.mid) <= 0 || Math.hypot(mx, my) > lie.reachM + middle.reachM) return null;
   const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => on(inCell(cell, u!, v!))), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
-  const turn = standing(lie.mid, place.heading), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, n = 2 ** cell.level;
+  const n = 2 ** cell.level;
   const there = (x: number, y: number, z: number): Vector3 => {
-    const up = Math.sqrt(1 - (x * x + y * y) / (R * R)), k = R + zero + z;
-    return each(i => (lie.mid[i]! * up + lie.x[i]! * x / R + lie.y[i]! * y / R) * k);
-  },
-    origin = there(mx, my, 0);
+    const up = Math.sqrt(1 - (x * x + y * y) / (R * R));
+    return placedOver(body, each(i => lie.mid[i]! * up + lie.x[i]! * x / R + lie.y[i]! * y / R), zero + z);
+  };
+  const turn = standingOver(body, lie.mid, place.heading), origin = there(mx, my, 0);
   return {
     maker: place.maker, heading: place.heading, zero, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], wholeM: 0.8 * lie.reachM, origin, turn, there,
     uv: p => {
       const a = faceOf([...p]), u = (a.u + 1) / 2 * n - cell.at[1], v = (a.v + 1) / 2 * n - cell.at[2];
       return a.face !== cell.at[0] || u < 0 || u >= 1 || v < 0 || v >= 1 ? null : [u, v];
     },
-    own: p => { const q = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
+    own: ownFrom(turn, () => origin),
   };
 }
 // source: OURS, what stands wholly on a place of recorded height asks nothing of the world about it
@@ -87,25 +88,18 @@ export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & {
   const a = causes.onFace(face, 2 * i / n - 1, 2 * j / n - 1),
     b = causes.onFace(face, 2 * (i + 1) / n - 1, 2 * (j + 1) / n - 1),
     box: MadeCell['box'] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
-  const ground = new Ground(of, face, { high: (x, y) => fields.at('land.height', at(dir(x, y))), deep: (x, y) => fields.at('water.depth', at(dir(x, y))) });
+  const ground = new Ground(of, face, { high: (x, y) => fields.at('land.relief', at(dir(x, y))), deep: (x, y) => fields.at('water.depth', at(dir(x, y))) });
   const mid = cellMiddle(cell, R).dir,
     heading = causes.heading(face, [...mid]),
-    turn = standing(mid, heading),
-    axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const;
+    turn = standingOver(body, mid, heading);
   let centre: Vector3 | undefined;
-  const origin = () => {
-    if (!centre) {
-      const k = R + fields.at('land.height', at(mid));
-      centre = [mid[0] * k, mid[1] * k, mid[2] * k];
-    }
-    return centre;
-  };
+  const origin = () => centre ??= placedOver(body, [...mid], fields.at('land.relief', at(mid)));
   return {
     maker: 'grown' as Maker, grown: ground, heading, zero: 0, box, wholeM: Infinity, get origin() { return origin(); }, turn,
-    there: (x, y, z) => { const d = dir(x, y), r = R + z; return [d[0] * r, d[1] * r, d[2] * r]; },
+    there: (x, y, z) => placedOver(body, [...dir(x, y)], z),
     uv: p => { const q = faceOf([...p]), u = (q.u + 1) / 2 * n - i, v = (q.v + 1) / 2 * n - j;
     return q.face !== face || u < 0 || u >= 1 || v < 0 || v >= 1 ? null : [u, v]; },
-    own: p => { const at = origin(), q = [p[0] - at[0], p[1] - at[1], p[2] - at[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
+    own: ownFrom(turn, origin),
   };
 }
 function strewnCell(body: Body, strewn: Strewn, cell: Cell, height: (dir: Vector3) => number): MadeCell | null {
@@ -113,21 +107,22 @@ function strewnCell(body: Body, strewn: Strewn, cell: Cell, height: (dir: Vector
   if (coarser < 0) return null;
   const [face, i, j] = cell.at,
     b = blockOf(R, body.land!.seed, face, i >> coarser, j >> coarser),
-    turn = standing(b.mid, b.heading),
-    axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const,
+    turn = standingOver(body, b.mid, b.heading),
     n = 2 ** cell.level;
   const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => onBlock(b, inCell(cell, u!, v!))), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
   const dirAt = (x: number, y: number): Vector3 => {
     const p = (x - b.at[0]) / R, q = (y - b.at[1]) / R, up = Math.sqrt(1 - p * p - q * q);
     return each(c => b.mid[c]! * up + b.x[c]! * p + b.y[c]! * q);
   };
-  const there = (x: number, y: number, z: number): Vector3 => { const d = dirAt(x, y), k = R + height(d) + z - broadAt(maker, [x, y])[0]!;
-  return [d[0] * k, d[1] * k, d[2] * k]; };
-  const mid = cellMiddle(cell, R).dir, k = R + height(mid), origin: Vector3 = [mid[0] * k, mid[1] * k, mid[2] * k];
+  const there = (x: number, y: number, z: number): Vector3 => {
+    const d = dirAt(x, y);
+    return placedOver(body, [...d], height(d) + z - broadAt(maker, [x, y])[0]!);
+  };
+  const mid = cellMiddle(cell, R).dir, origin: Vector3 = placedOver(body, [...mid], height(mid));
   return {
     maker, heading: b.heading, zero: 0, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], wholeM: Infinity, origin, turn, there,
     uv: p => { const a = faceOf([...p]), u = (a.u + 1) / 2 * n - i, v = (a.v + 1) / 2 * n - j;
     return a.face !== face || u < 0 || u >= 1 || v < 0 || v >= 1 ? null : [u, v]; },
-    own: p => { const q = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
+    own: ownFrom(turn, () => origin),
   };
 }

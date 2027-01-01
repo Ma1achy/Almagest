@@ -1,6 +1,6 @@
 import { withoutBlocks } from '../gpu/wgsl-modules';
 import type { GroundStage } from './stages';
-import { TEXEL_PX, WHOLE_AT } from '../../run/level/texels';
+import { STILL_TEXEL_PX, WHOLE_AT } from '../../run/level/texels';
 import { CELLS, STORE } from '../../../core/math/geometry/cube';
 import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import helpers from '../../../makers/land/terrain/rock-look/solid/blocks/placement.wgsl?raw';
@@ -33,7 +33,7 @@ const GROUND_REFINE = ${GROUND_REFINE}u;
 const GROUND_SHADOW = ${GROUND_SHADOW}u;
 const PAGE_STEPS = ${PAGE_STEPS}u;
 const SHADOW_PAGES = ${SHADOW_PAGES}u;
-const TEXEL_PX = ${TEXEL_PX};
+const TEXEL_PX = ${STILL_TEXEL_PX.toFixed(1)};
 const WHOLE_AT = ${WHOLE_AT};
 const RELIEF_BLOCKS = ${BLOCKS_PER_PAGE}u;
 const RELIEF_NODES = ${TEXELS_PER_PAGE}u;

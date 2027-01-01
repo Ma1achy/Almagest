@@ -1,6 +1,6 @@
 import { add } from '../../core/math/vec';
 import { parsecM } from '../../core/physics/constants';
-import { outward } from '../../session/star-systems/placement';
+import { outward } from '../../universe/systems/orbits/outward';
 import { places } from '../../universe/systems/orbits/orbit';
 import { nextTurn } from '../../core/workers/turn';
 import { succeeded } from '../../core/result';

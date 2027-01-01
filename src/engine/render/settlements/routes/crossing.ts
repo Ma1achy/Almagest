@@ -23,7 +23,7 @@ export const crossings = (faults: string[]): WorldLevel<CrossingCell, PeopleRegi
     }
   },
   size({ context, region, work }, eye) {
-    const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
+    const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes);
     const position = localPointToBody3(tangent, work.at, work.deckElevationM);
     return { distanceM: distanceToPointM(eyeInBodyFrame(eye, context.bodyFrame), position), radiusM: work.spanM, errorM: 0 };
   },
@@ -48,14 +48,14 @@ export const crossings = (faults: string[]): WorldLevel<CrossingCell, PeopleRegi
     const fit = fitCrossing(work, route, ([eastM, northM]) => {
       const direction = localToSphereDir(region.centreDir, eastM, northM, radiusM);
       const height = ground.value.at({ direction: [...direction], cellM });
-      return height.ok ? succeeded(height.value.heightM) : height;
+      return height.ok ? succeeded(height.value.reliefM) : height;
     });
     if (!fit.ok) {
       faults.push(work.id + ' ' + answerWords(fit.error));
       return;
     }
     const seed = byName(eye.seed ?? context.world.causes.universeSeed, 'individual', work.id);
-    const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, radiusM);
+    const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, ground.value);
     drawLaid(scene, tangent, fit.value.frame, crossingMesh(fit.value, seed, cellM));
   },
 });

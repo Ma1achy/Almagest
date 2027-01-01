@@ -76,6 +76,8 @@ pub mod craft {
     pub mod table;
     #[cfg(test)]
     mod tests;
+    pub mod measured;
+    pub mod staging;
     #[path = "../base/trace.rs"]
     pub mod trace;
     #[path = "views/traffic.rs"] pub mod traffic;

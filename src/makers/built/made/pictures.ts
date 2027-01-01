@@ -129,5 +129,7 @@ export const PICTURES: readonly (readonly [name: string, line: string, stops: nu
   ['crew-faces', 'green seven', 1.0, 'green-engineers-images/faces.png'],
   ['crew-kin', 'green kin fine=1.2', 1.0, 'green-engineers-images/kin.png'],
   ['crew-dials', 'green dials', 1.0, 'green-engineers-images/dials.png'],
+  ['part-boosters', 'craft part id=winged-carrier at=0 t=2.5 az=32 el=14 far=1.5 lens=40 sunup=22 sunaz=60', 0.8, null],
+  ['part-tank', 'craft part id=winged-carrier at=1 t=9 az=38 el=8 far=1.5 lens=40 sunup=22 sunaz=70', 0.8, null],
 ];
 export const TOO_LARGE: readonly string[] = ['two-fell'];

@@ -3,7 +3,7 @@ import type { Answer, AnswerFault } from '../../../../universe/address/faces';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { computePipeline, type Compiled } from '../../gpu/pipelines.gpu';
 import { planRowDispatches, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
-import { groundStrips, type Strip } from './strips';
+import { groundStrips, packed, type Piece, type Strip } from './strips';
 import { channelsOf } from '../../picture/bands';
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
 import { hitCode, type HitKind } from '../../picture/within-pixel/hit-code';
@@ -15,10 +15,12 @@ const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'sol
 
 
 // source: OURS, three ground programs in one pass held an M3 for 104 ms; each has a pass of its own, which can be sent and timed alone
-export interface HitParts { readonly geometry: number; readonly hits: number; readonly strips?: (whole: readonly Strip[]) => readonly Strip[] }
+type HitPass = 'geometry' | 'hits';
+export interface HitParts { readonly geometry: number; readonly hits: number; readonly strips?: (kind: HitPass, part: number, whole: readonly Strip[]) => readonly Piece[] }
 const ONE_PART: HitParts = { geometry: 1, hits: 1 };
 
 export class ThingHits {
+  passes = 0;
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
   private contacts?: GPUTexture[];
   private weights?: GPUBuffer;
@@ -35,6 +37,8 @@ export class ThingHits {
     return new ThingHits(device, ...await Promise.all([open(thingHitsCode), open(thingLooksCode)]));
   }
 
+  get drawn() { return this.textures?.geometry; }
+
   get bytes() {
     const texture = this.textures?.depth;
     return (texture ? texture.width * texture.height * (36 + 16 * (this.contacts?.length ?? 0)) : 0) + (this.weights?.size ?? 0);
@@ -44,34 +48,45 @@ export class ThingHits {
     if (this.textures?.depth.width === width && this.textures.depth.height === height) return this.textures;
     this.destroy();
     const make = (format: GPUTextureFormat) => this.device.createTexture({
-      label: 'Solid hits', format, size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      label: 'Solid hits', format, size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (format === 'depth32float' ? 0 : GPUTextureUsage.COPY_SRC),
     });
     return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
   }
 
   encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[], part: number, strip: Strip) => number,
     source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number,
-    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number, parts: HitParts = ONE_PART): Answer<void> {
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder, part: number) => number, parts: HitParts = ONE_PART): Answer<void> {
     const kind: HitKind = target.kind ?? 'whole', made = this[kind];
     if (!made.ok) return failed(fault(made.error.message));
     const { width, height, buffer } = target, { device } = this, pipeline = made.value;
     const channels = channelsOf(bands);
     if (!channels.ok) return channels;
+    this.passes = 0;
     const sent = attempt(() => {
       const { geometry, radiance, depth } = this.resize(width, height);
       const views = [geometry.createView(), radiance.createView()];
       const slices = planRowDispatches(width, height);
-      const whole = source === 'ground' ? groundStrips(width, height) : [{ rowStart: 0, rowCount: height, left: 0, wide: width }], strips = parts.strips?.(whole) ?? whole;
-      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number, count: number, holds: { before?: boolean; after?: boolean } = {}) => {
+      const whole = source === 'ground' ? groundStrips(width, height) : [{ rowStart: 0, rowCount: height, left: 0, wide: width }];
+      const jobsOf = (kind: HitPass) => {
+        const jobs = Array.from({ length: parts[kind] }, (_, part) => (parts.strips?.(kind, part, whole) ?? whole.map(strip => ({ ...strip, share: 1 }))).map(piece => ({ ...piece, part }))).flat()
+          .sort((a, b) => a.rowStart - b.rowStart || a.part - b.part || a.left - b.left);
+        // source: OURS, a view with no ground in it still has the last one wiped
+        const passes = packed(jobs.length || !parts[kind] ? jobs : [{ ...whole[0]!, part: 0, share: 0 }]);
+        this.passes += passes.length;
+        return passes;
+      };
+      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number, passes: readonly (readonly (Strip & { readonly part: number })[])[], holds: { before?: boolean; after?: boolean } = {}) => {
         let drawn = 0;
-        for (const [i, strip] of strips.entries()) for (let part = 0; part < count; part++) {
-          const going = i + part > 0, last = i === strips.length - 1 && part === count - 1;
+        for (const [i, pieces] of passes.entries()) {
+          const going = i > 0, last = i === passes.length - 1;
           const pass = encoder.beginRenderPass({
             label, colorAttachments: targets.map(view => ({ view, loadOp: going ? 'load' : 'clear', storeOp: 'store' } as const)),
             depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: going ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
           });
-          if (strips.length > 1) pass.setScissorRect(strip.left, strip.rowStart, strip.wide, strip.rowCount);
-          drawn += draw(pass, part, strip);
+          for (const { part, ...strip } of pieces) {
+            if (pieces.length > 1 || strip.rowCount < height || strip.wide < width) pass.setScissorRect(strip.left, strip.rowStart, strip.wide, strip.rowCount);
+            drawn += draw(pass, part, strip);
+          }
           pass.end();
         }
         return drawn;
@@ -82,13 +97,13 @@ export class ThingHits {
           label, format: 'rgba32uint', size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         }));
         contacts = this.contacts.map(texture => texture.createView());
-        if (!raster('Ground geometry', contacts, trace, parts.geometry)) return false;
+        if (!raster('Ground geometry', contacts, trace, jobsOf('geometry'))) return false;
         if (light) contacts.push(light(encoder, contacts));
       }
       // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
-      if (front && !raster('Solid front', [], front, 1, { after: true })) return false;
+      if (front && !raster('Solid front', [], front, jobsOf('geometry'), { after: true })) return false;
       if (front) contacts = [depth.createView()];
-      if (!raster('Solid hits', views, (pass, part, strip) => paint(pass, contacts, part, strip), parts.hits, { before: !!front })) return false;
+      if (!raster('Solid hits', views, (pass, part, strip) => paint(pass, contacts, part, strip), jobsOf('hits'), { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(slices.length * stride / 4);
       const floats = new Float32Array(words.buffer);

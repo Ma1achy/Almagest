@@ -1,3 +1,4 @@
+import { isUnderWay } from '../../engine/run/level/passing';
 import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
 import { selectedView, selectPlugView, selectView } from '../../engine/render/views/view-choice.dev';
 import { viewByName } from '../../engine/render/views/debug/views.dev';
@@ -104,11 +105,18 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
       return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: numbers.error ? numbers.error.split('\n').length : 0,
         frame: stats.frame, seconds: session.clock.seconds, ...Object.fromEntries(chosen) };
     },
+    layings: host => flat.host.picture.states()[host]?.layings ?? [],
     failure: () => flat.numbers.error,
+    lacks: () => flat.host?.hitsLack ?? [],
+    holds: () => flat.host?.holds() ?? [],
+    passes: () => [flat.host?.passing, flat.answer?.reading.eye.passing].some(passing => !!passing && isUnderWay(passing)),
+    watchHolds: starts => flat.host?.watchHolds(starts),
     refusal: () => session.gpu.faults.refusal,
+    refused: () => session.gpu.faults.told,
     ms: () => flat.seenMs,
     turn: () => { session.markDirty(); return turnOf(waits); },
-    inquire: ask => { const told = flat.inquire(ask); session.markDirty(); return told; },
+    aside: ask => flat.askAside(ask),
+    inquire: ask => { if (session.held) return flat.inquireHeld(ask); const told = flat.inquire(ask); session.markDirty(); return told; },
   };
 }
 

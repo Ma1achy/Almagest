@@ -22,6 +22,8 @@ const columns = {
 const number = {type:'number'}, string={type:'string'}, object={type:'object'};
 const list = items => ({type:'array',items});
 const structure = properties => ({type:'object',properties,required:Object.keys(properties)});
+const found = structure({severity:{enum:['error','warning','info']},text:string,value:{type:['number','string']},next:string});
+const finding = {...found,properties:{...found.properties,address:string,limit:number}};
 const count={type:'integer',minimum:0};
 const numeric={type:['number','null','string'],description:'Non-finite numbers are NaN, Infinity or -Infinity as strings.'};
 const shape=list(count);
@@ -62,7 +64,7 @@ export function schema(name) {
       moment:{type:['number','null'],description:'seconds'},build:string,settings:object}),
     units:{...object,additionalProperties:string},summary:{...object,additionalProperties:number},
     data:{description:columns[name] ?? verb.help,properties:{...dataFields[name],artifact,omitted:count,preview:string,omittedCharacters:count}},
-    findings:list(structure({severity:{enum:['error','warning','info']},text:string,value:{type:['number','string']},next:string})),
+    findings:list(finding),
     pictures:list(structure({file:string,legend:string})),next:list(string),
   });
   return {...fields,title:name, input:verb,sidecar:{file:'file or MCP read handle',bytes:'bytes',shape:'outer to inner dimensions',

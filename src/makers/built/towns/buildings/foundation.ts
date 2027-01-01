@@ -22,7 +22,7 @@ export function surveyFoundation(plot: TownPlot, ground: Ground, centreDir: Vec3
   const heightAt = (eastM: number, northM: number): Answer<number> => {
     const direction = directionAt(centreDir, eastM, northM, ground.radiusM);
     const sample = ground.at({ direction: [...direction], cellM });
-    return sample.ok ? succeeded(sample.value.heightM) : sample;
+    return sample.ok ? succeeded(sample.value.reliefM) : sample;
   };
   let highestM = -Infinity, lowestM = Infinity;
   // source: towns/buildings/scene.ts, the existing foundation survey uses the corners, edge midpoints and centre.

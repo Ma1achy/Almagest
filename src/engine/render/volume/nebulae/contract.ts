@@ -57,6 +57,9 @@ export interface DrawnNebula {
   readonly phase: Vec3;
   readonly groupsW: GasPower;
   readonly dustToGas: number;
+  readonly share?: number;
+  // source: its number among the dots of the galaxy
+  readonly dot?: number;
   readonly shape?: FrontShape;
   readonly map?: string;
   readonly sheet?: SheetGas;

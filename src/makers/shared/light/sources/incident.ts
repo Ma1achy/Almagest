@@ -1,7 +1,9 @@
+import { figureOfBody } from '../../../cosmos/strange/of-body';
+import { altitudeOver, levelUp, placedOver, type Datum } from '../../../land/planet-sites/land/ground/datum-radius';
 import { airPath, finiteColumn } from './air-path';
 import type { AirWindowsRecord } from '../records';
 import { phaseCs } from '../../../../core/physics/light/phase.twin';
-import { dot, len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
+import { dot, len, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { W_M2_HZ_PER_NMGY } from '../../../../core/physics/light/planck';
 import { bandAroundUm } from '../../../../core/physics/light/spectrum/bands';
@@ -53,11 +55,11 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
 
   const air = body.air > 0 && body.mix ? airColumn(address, body, body.mix.gases, 0, 1) : undefined;
   return surfaceBeams(moment, body.radius, air, bands => body.air > 0 && !air
-    ? failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' }) : illuminate(bands));
+    ? failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' }) : illuminate(bands), () => figureOfBody(system, body));
 }
 
 export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: AirWindowsRecord | undefined,
-  illuminate: (bands: Bands) => Answer<Illumination>) {
+  illuminate: (bands: Bands) => Answer<Illumination>, figure: () => Datum | undefined = () => undefined) {
   const held = new WeakMap<Bands, Answer<Illumination>>();
   function field(bands: Bands) {
     const sky = held.get(bands) ?? illuminate(bands);
@@ -90,11 +92,11 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
       return failed({ kind: 'outside-law', law: 'light', says: 'Give a direction, height and positive cell width in metres' });
     const sky = field(bands);
     if (!sky.ok) return sky;
-    const normal = unit(direction), radiusM = radius + heightM, observerPositionM = scale(normal, radiusM);
+    const world = { radiusM: radius, land: { datum: figure() } }, way = unit(direction), normal = levelUp(world, way), observerPositionM = placedOver(world, way, heightM), radiusM = len(observerPositionM);
     const column = air && { ...air, observerAltitudeM: heightM, areaM2: cellM ** 2 };
     const path = column && eyeM ? {
       transmission: [0, 0, 0] as Vector3, scatteredNmgySr: [0, 0, 0] as Vector3,
-      ...airPath(observerPositionM, eyeM, airScaleM(column)),
+      ...airPath(observerPositionM, eyeM, airScaleM(column), altitudeOver(world, eyeM) - heightM),
     } : undefined;
     const thinness = column ? Math.exp(-Math.max(0, heightM) / airScaleM(column)) : 1;
     const beams: SunBeam[] = [], skyNmgy: Vector3 = [0, 0, 0];

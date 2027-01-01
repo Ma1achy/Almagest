@@ -10,7 +10,7 @@ import { ballEntry } from './ground/contact';
 import type { Put } from '../../run/things/solid';
 export type { Put } from '../../run/things/solid';
 
-export interface Body { r: number; tall: number; up: Vector3 }
+export interface Body { r: number; tall: number; up: Vector3; massKg?: number }
 export interface Touch {
     t: number; at: Vector3;
     n: Vector3;

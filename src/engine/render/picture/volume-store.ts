@@ -1,9 +1,12 @@
+import { giveUp } from '../../../core/memory/room';
 import { Ranges } from '../volume/tree/ranges';
 
 export interface VolumeBlock {
   readonly key: string;
   readonly revision: number;
   readonly data: Float32Array;
+  // source: OURS, what of a table that changes with the clock counts as another table, so that the light gathered over it stays while only time goes on
+  readonly steady?: string;
   readonly room?: number;
   learn?(answer: Float32Array): void;
 }
@@ -15,12 +18,15 @@ export interface VolumeWrite { readonly vec4: number; readonly data: Float32Arra
 export const VOLUME_BLOCKS = 4;
 // source: OURS, a smaller block goes over in one write
 const SENT_AT_ONCE_VEC4S = 1 << 14;
+// source: ESTIMATE, 32 MB on the chip for what the eye has turned from
+const RESTED_BYTES = 32 << 20;
 
 export class VolumeStore {
   private ranges = new Ranges();
   private anew = false;
   private readonly held = new Map<string, Held>();
   private leaving: { first: number; vec4s: number }[] = [];
+  private stood: ReadonlyMap<string, number> = new Map();
   staged = false;
 
   get vec4s(): number { return Math.max(1, this.ranges.end); }
@@ -30,7 +36,11 @@ export class VolumeStore {
   }
 
   begin(): void {
-    for (const held of this.held.values()) held.used = false;
+    for (const [key, held] of this.held) if (held.used) {
+      held.used = false;
+      this.held.delete(key);
+      this.held.set(key, held);
+    }
   }
 
   place(block: VolumeBlock): number {
@@ -48,15 +58,18 @@ export class VolumeStore {
     return first;
   }
 
-  refresh(latest: { get(key: string): VolumeBlock | undefined }): void {
-    for (const held of this.held.values()) if (held.sent === undefined) held.block = latest.get(held.block.key) ?? held.block;
+  refresh(latest: { get(key: string): VolumeBlock | undefined }, waits: ReadonlyMap<string, number>): void {
+    for (const held of this.held.values()) if (held.sent === undefined && !waits.has(held.block.key)) held.block = latest.get(held.block.key) ?? held.block;
   }
 
   end(): void {
-    for (const [key, held] of this.held) if (!held.used) {
-      this.leave(held);
-      this.held.delete(key);
+    const gone = (key: string, held: Held) => { this.leave(held); this.held.delete(key); }, rested: { readonly key: string; readonly held: Held; readonly bytes: number; readonly wanted: number }[] = [];
+    for (const [key, held] of [...this.held]) if (!held.used) {
+      if (held.sent !== undefined || held.revision === -1) gone(key, held);
+      else rested.push({ key, held, bytes: 16 * held.vec4s, wanted: rested.length });
     }
+    const leaves = giveUp(rested, rested.reduce((sum, { bytes }) => sum + bytes, 0) - RESTED_BYTES);
+    for (const { key, held } of leaves.ok ? leaves.value : rested) gone(key, held);
   }
 
   private leave({ first, vec4s }: Held): void {
@@ -67,7 +80,11 @@ export class VolumeStore {
   settle(): void {
     for (const { first, vec4s } of this.leaving) this.ranges.give(first, vec4s);
     this.leaving = [];
+    this.stood = new Map([...this.held].map(([key, { first }]) => [key, first]));
   }
+
+  // source: OURS, where a block lies in the table that stands, while the next one is on its way to the chip beside it
+  standing(key: string): number { return this.stood.get(key) ?? 0; }
 
   get waits(): boolean { return [...this.held.values()].some(({ sent }) => sent !== undefined); }
 

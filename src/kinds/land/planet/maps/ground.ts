@@ -3,7 +3,7 @@ import { worldFor } from '../../../../engine/run/fields/near';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import { inWorker, painted } from '../../../../makers/land/planet-sites/made';
 import { makePage, shareOf, steep } from '../land/page';
-import { listOf, matter, sheet, type Land, type Matter } from '../../../../makers/land/planet-sites/land/ground/relief';
+import { listOf, matter, reliefOf, sheet, type Land, type Matter } from '../../../../makers/land/planet-sites/land/ground/relief';
 import type { Globe } from '../../../../makers/land/planet-sites/living/globe';
 
 const LEVEL = 1;
@@ -20,7 +20,7 @@ export function groundOf(land: Land, radiusM: number): { ground: Ground; globe?:
 
 export function* groundSteps(land: Land, radiusM: number): Generator<void, { ground: Ground; globe?: Globe }> {
   const w = worldFor(land, radiusM), W = FINE + 1, n = 6 * W * W, heights = new Float32Array(n), names = listOf(land), K = names.length;
-  if (w.made && painted(w.made)) { for (let f = 0; f < 6; f++) { heights.set(sheet(w, f, LEVEL, 0, 0, W, W).h, f * W * W); yield; } return { ground: { heights } }; }
+  if (w.made && painted(w.made)) { for (let f = 0; f < 6; f++) { heights.set(reliefOf(sheet(w, f, LEVEL, 0, 0, W, W)), f * W * W); yield; } return { ground: { heights } }; }
   const shares = names.map(() => new Float32Array(n));
   if (w.made) {
     for (let f = 0; f < 6; f++) for (let j = 0; j < 2 ** LEVEL; j++) for (let i = 0; i < 2 ** LEVEL; i++) {
@@ -34,7 +34,7 @@ export function* groundSteps(land: Land, radiusM: number): Generator<void, { gro
       yield;
       const s = sheet(w, f, LEVEL, -1, -1, S, S);
       for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-        const k = (y + 1) * S + x + 1, o = (f * W + y) * W + x; heights[o] = s.h[k]!;
+        const k = (y + 1) * S + x + 1, o = (f * W + y) * W + x; heights[o] = reliefOf(s)[k]!;
         matter(w, direction(f, nodeAt(LEVEL, x), nodeAt(LEVEL, y)), s, k, steep(w, f, LEVEL, s, x + 1, y + 1), texel, one);
         for (let q = 0; q < K; q++) shares[q]![o] = one.share[q]!;
       }

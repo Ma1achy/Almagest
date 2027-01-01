@@ -11,6 +11,7 @@ import { WORLDS, airOf } from '../../makers/land/planet-sites/living/record';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/cosmos/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../universe/time/scene-frames';
 import { PICTURES } from '../../makers/built/made/pictures';
+import { plumesOfLine } from '../../makers/built/made/plumes/plume';
 import { RELATED, shipAsk, stationAsk } from './craft-asked';
 import { shipOf } from '../../kinds/built/space-ship/world';
 import { stationOf } from '../../kinds/built/space-station/world';
@@ -58,14 +59,16 @@ export function madeStage(name: string, livingSphere: (id: string, at: Vector3, 
   const fwd: Vector3 = [v.look[0]! - v.eye[0]!, v.look[1]! - v.eye[1]!, v.look[2]! - v.eye[2]!];
   const l = long(fwd);
   const laid: LaidRecord = { kind: 'made-thing', line, body: 'world', offset, turn, ...ROOM_MB[name] ? { poolWords: ROOM_MB[name] * 2 ** 18 } : {} };
-  return succeeded<BodyScene>({ frame, detailed: 1, time: 0n, laid: [laid], look: { eye: add(origin, way(v.eye)), fwd: scale(way(fwd), 1 / l), up: way(v.up), fov: 2 * Math.atan(18 / v.lensMm * 9 / 16) * 180 / Math.PI }, spheres });
+  if (ground && line.startsWith('craft launch ')) world.smoke = { line, x: way([1, 0, 0]), y: way([0, 1, 0]), up: way([0, 0, 1]) };
+  const plumes = plumesOfLine(line);
+  return succeeded<BodyScene>({ frame, detailed: 1, time: 0n, laid: [laid], ...plumes.length && { fires: [{ id: 'line', on: 'world', offset, turn, plumes }] }, look: { eye: add(origin, way(v.eye)), fwd: scale(way(fwd), 1 / l), up: way(v.up), fov: 2 * Math.atan(18 / v.lensMm * 9 / 16) * 180 / Math.PI }, spheres });
 }
 const GROUNDED: ReadonlySet<string> = new Set(['moon', 'others-2', 'pole', 'vault-1-whole', 'vault-2-dock', 'vault-3-day', 'vault-4-night', 'arches', 'far-ice']);
 export const LISTED: readonly (readonly [name: string, title: string])[] = [
   ['coast', 'Shuttle over a coast'], ['station', 'Space station'], ['station-sun', 'Space station, wings to the sun'], ['mars-spin', 'Ship with turning cabins'], ['mars-spin-push', 'Ship with turning cabins, under push'], ['dock', 'Docking'], ['moon', 'Moon landing'], ['launch-dawn', 'Launch at dawn'], ['pad-dawn', 'Rocket on its pad'], ['row-ours', 'Rockets to scale'], ['landed', 'Landed stage'], ['wreck', 'Wreck in the dunes'],
   ['sail', 'Solar sail'], ['beyond-1', 'Ship over ice'], ['long-home', 'Ship between stars'], ['city', 'City in space'], ['inside', 'Inside a turning city'], ['ring', 'Ring world'], ['belts', 'Ring world from outside'], ['swarm', 'Mirror swarm'], ['pole', 'Moon pole base'], ['sea', 'Sea base'], ['wing', 'Orbital wing'],
   ['wheel-1-whole', 'Garden wheel'], ['wheel-3-day', 'Garden wheel, inside'], ['pair-1-whole', 'Pair of cylinders'], ['pair-4-night', 'Terrace with lanterns'], ['bag-1-whole', 'Bag city'], ['bag-3-day', 'Bag city, inside'], ['raft-2-dock', 'Raft in the clouds'], ['vault-1-whole', 'Vault town'], ['cycler-1-whole', 'Ship on a round'],
-  ['yard', 'Shipyard in orbit'], ['others-1', 'Squat rocket on its pad'], ['others-2', 'Moon landing of other builders'], ['beyond-2', 'Grown ship over its world'], ['entry', 'Falling into air'], ['part', 'Stages part'], ['sea-rise', 'Rocket rising from the sea'], ['winged-up', 'Winged rocket climbs'],
+  ['yard', 'Shipyard in orbit'], ['others-1', 'Squat rocket on its pad'], ['others-2', 'Moon landing of other builders'], ['beyond-2', 'Grown ship over its world'], ['entry', 'Falling into air'], ['part', 'Stages part'], ['part-boosters', 'Boosters leaving a winged craft'], ['part-tank', 'Tank leaving a winged craft'], ['sea-rise', 'Rocket rising from the sea'], ['winged-up', 'Winged rocket climbs'],
   ['methane-dusk', 'Launch after dusk'], ['traffic', 'Traffic round a world'], ['row-ours-grey', 'Rockets to scale, grey'], ['row-theirs', 'Rockets of other builders to scale'], ['row-theirs-grey', 'Rockets of other builders to scale, grey'], ['row-space', 'Ships of open space to scale'], ['builders yard', 'Yard of a city in space'], ['span', 'Span over a world'],
   ['cold', 'Station of a cold people'], ['water', 'Station of a water people'], ['thick', 'Dense mirror swarm'], ['wheel-2-dock', 'Garden wheel, dock'], ['wheel-4-night', 'Garden wheel by night'], ['pair-2-dock', 'Pair of cylinders, dock'], ['pair-3-day', 'Inside a cylinder by day'], ['bag-2-dock', 'Bag city, dock'],
   ['bag-4-night', 'Bag city by night'], ['raft-1-whole', 'Raft in the clouds, whole'], ['raft-3-day', 'Raft in the clouds by day'], ['raft-4-night', 'Raft in the clouds by night'], ['vault-2-dock', 'Vault town, dock'], ['vault-3-day', 'Vault town by day'], ['vault-4-night', 'Vault town by night'], ['cycler-2-dock', 'Ship on a round, dock'],

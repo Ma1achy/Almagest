@@ -6,7 +6,8 @@ import { LEAF_M, substance } from '../../../core/physics/matter/substances/index
 import { plantGround } from '../../../engine/simulate/life/plant-ground';
 import { madeShare } from '../../../engine/run/things/ground/made';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
-import { inFrame, standing } from '../../../core/physics/frames/stand';
+import { groundFrame } from '../../../engine/run/things/ground/stand-frame';
+import { placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { smooth } from '../../../makers/life/flora/kit';
 import { suits } from '../../../makers/life/flora/species';
 import { FERNS, REACH, library } from './frond';
@@ -45,10 +46,10 @@ export const fern = worldKind({
     *items(ctx, cell) {
       const body = ctx.body;
       if (!body || (!body.land?.place && !plantGround(body.land))) return;
-      const made = madeShare(body), middle = cellMiddle(cell, body.radiusM).dir, height = (dir: Vector3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), here = { body: body.id, dir: middle, radiusM: body.radiusM };
+      const made = madeShare(body), middle = cellMiddle(cell, body.radiusM).dir, height = (dir: Vector3) => ctx.fields.at('land.relief', { body: body.id, dir, radiusM: body.radiusM }), here = { body: body.id, dir: middle, radiusM: body.radiusM };
       const fit = suits(NICHE, ctx.fields.at('climate', here)) * ctx.settings.amount * (0.15 + 0.85 * smooth(1, 0.55, ctx.fields.at('cover', here).light));
       if (fit < 0.02) return;
-      const base = body.radiusM + height(middle), turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: Vector3 = [middle[0] * base, middle[1] * base, middle[2] * base];
+      const { origin, turn, own } = groundFrame(body, middle, height(middle));
       const n = BLOCKS * Math.round(CELL / ROOM / BLOCKS), side = n / BLOCKS, blocks: Fern[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
       const lumps = (u: number, v: number) => { const x = u * 6, y = v * 6, i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j, at = (a: number, b: number) => ctx.chance(b * 7 + a, 9); return (at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q; };
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -57,12 +58,7 @@ export const fern = worldKind({
         const dir = inCell(cell, u, v);
         if (made(dir) >= 0.5) continue;
         if (ctx.fields.at('water.level', { body: body.id, dir, radiusM: body.radiusM }) !== null) continue;
-        const r = body.radiusM + height(dir) - 0.02, d: Vector3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], a = Math.PI * ctx.chance(k, 3);
-        const at: Vector3 = [
-          d[0] * axes[0][0] + d[1] * axes[0][1] + d[2] * axes[0][2],
-          d[0] * axes[1][0] + d[1] * axes[1][1] + d[2] * axes[1][2],
-          d[0] * axes[2][0] + d[1] * axes[2][1] + d[2] * axes[2][2],
-        ];
+        const at = own(placedOver(body, [...dir], height(dir) - 0.02)), a = Math.PI * ctx.chance(k, 3);
         blocks[Math.floor(j / side) * BLOCKS + Math.floor(i / side)]!.push({
           at,
           turn: [0, 0, Math.sin(a), Math.cos(a)],
@@ -87,5 +83,5 @@ export const fern = worldKind({
   fixed: (p: Patch) => ({ seen: p.seenM, blade: BLADE, stalk: STALK }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Fern) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
   jobs: { broad: { estimateMs: 150, keep: 'fern-3', of: () => LIBRARY_KEY, run: () => library(2) }, blades: { estimateMs: 150, keep: 'fern-3', of: () => LIBRARY_KEY, run: () => library(1) }, lobes: { estimateMs: 100, keep: 'fern-3', of: () => LIBRARY_KEY, run: () => library(0) } },
-  fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },
+  fields: { reads: ['land.relief', 'water.level', 'climate', 'cover'] },
 });

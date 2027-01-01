@@ -7,7 +7,7 @@ import { thingNamed } from '../../session/deep-field/small/ask';
 import type { SmallThing } from '../../session/deep-field/small/things';
 import { addressOfVisit } from '../../session/inquiry/visit-address';
 import type { Plug } from '../../session/plug/contract';
-import { outward } from '../../session/star-systems/scene';
+import { outward } from '../../universe/systems/orbits/outward';
 import { commonIn } from '../../universe/common';
 import { places } from '../../universe/systems/orbits/orbit';
 import { movingBody, roundHost } from '../../makers/cosmos/small-bodies/moving';

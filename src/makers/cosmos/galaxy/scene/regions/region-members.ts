@@ -10,7 +10,7 @@ export function regionMembers(ctx: GalaxyStructureContext) {
   const saved = ranks.get(ctx);
   if (saved) return saved;
   const seed = ctx.params.seed >>> 0, pc = 1000 * gas.kpcPerUnit;
-  const all = hii.clusters.flatMap(c => clusterStars(c, seed, pc).stars.map(s => ({ c, s })));
+  const all = hii.clusters.flatMap(c => clusterStars(c, seed, pc, ctx.hand).stars.map(s => ({ c, s })));
   all.sort((a, b) => a.s.key - b.s.key);
   ranks.set(ctx, all);
   return all;

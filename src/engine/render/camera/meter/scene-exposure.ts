@@ -1,6 +1,9 @@
 import type { CandelaPerM2, NanomaggiesPerArcsec2 } from '../../../../core/units';
 // source: planet-clouds develop.py
-import { DEFAULT_LOOK, LUMA, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type White } from '../graph/looks';
+import { DEFAULT_LOOK } from '../default-look';
+import { filmOf, isNeutral, looksOn, WORLD_LOOK, type Look } from '../graph/look';
+import type { LookId } from '../graph/looks';
+import { LUMA, lookMatrix, whiteAsked, type White } from '../graph/white';
 import { OLD_FILMS, type OldFilm } from '../../../run/config/films';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { luminance } from '../../../../core/physics/light/colour/luminance';
@@ -38,41 +41,46 @@ const fireIn = (scene: BodyScene) => scene.spheres.find(({ hole }) => hole)?.hol
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
 export function besideLook(scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined {
-  if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !seenIn(scene)) return undefined;
+  if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !looksOn(obs) || !seenIn(scene)) return undefined;
   const film = scene.film && 'curve' in OLD_FILMS[scene.film] ? scene.film : undefined;
-  return withWhite(sceneLook({ ...scene, seenIn: 'world', film }, LOOKS.world, 'world', bands)!, obs);
+  return withWhite(sceneLook({ ...scene, seenIn: 'world', film }, WORLD_LOOK, 'world', bands)!, obs);
 }
 // source: CIE D65, the white of daylight, by which the originals show the colour of a star
-const SHINING: Look = { ...LOOKS.world, white: 6504 };
+const SHINING: Look = { ...WORLD_LOOK, white: 6504 };
 // source: cloud/disc-volume-4 disc-volume/shots.py TONES, the film of the thick disc calls 13000 K white
 const FIRE: Look = { ...SHINING, film: 'disc-volume' }, THICK_FIRE: Look = { ...SHINING, white: 13000, film: 'disc-volume-thick' };
 // source: cloud/live-jets live-jets/picture.py WHITE, a black body of 5900 K is neutral
-const THROWN: Look = { ...LOOKS.world, white: 5900, film: 'young-jet' };
+const THROWN: Look = { ...WORLD_LOOK, white: 5900, film: 'young-jet' };
 export function thrownLook(scene: BodyScene, obs: ObsState): Look | undefined {
-  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !scene.spheres.some(({ outflow }) => outflow)) return undefined;
+  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !looksOn(obs) || !scene.spheres.some(({ outflow }) => outflow)) return undefined;
   return withWhite(THROWN, obs);
 }
 const filmFor = (state: ReturnType<typeof fireIn>): Look => state ? state === 'thick' ? THICK_FIRE : FIRE : SHINING;
 export function shiningLook(scene: BodyScene, obs: ObsState): Look | undefined {
-  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !scene.spheres.some(shines)) return undefined;
+  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !looksOn(obs) || !scene.spheres.some(shines)) return undefined;
   return withWhite(filmFor(fireIn(scene)), obs);
 }
-export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined => {
-  const own = sceneLook(scene, lookFor(obs), obs.look, bands);
+export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands, chosen: Look | undefined): Look | undefined => {
+  const own = sceneLook(scene, chosen, obs.look, bands);
   return own && obs.look === 'world' ? withWhite(own, obs) : own;
 };
 const withWhite = (look: Look, obs: ObsState): Look => { const k = whiteAsked(obs); return k ? { ...look, white: k } : look; };
 const STARLIT: NanomaggiesPerArcsec2 = 16;
+const inLook = (card: readonly number[], look: Look): NanomaggiesPerArcsec2 =>
+  lookMatrix(look.white).reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2;
+export function cardInSun(scene: BodyScene, look: Look, bands: Bands): NanomaggiesPerArcsec2 {
+  const card = cardOf(scene, bands);
+  return card && card.every(x => x > 0) ? inLook(card, look) : 0;
+}
 export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1, shining?: 'star' | 'flow'): [number, number, number, number] {
   const film = look && filmOf(look); if (!look || !film || !film.curve && !film.meter) return [0, 0, 0, 0];
   const card = scene && (shining === 'flow' ? thrownLight(scene, bands) : shining ? shineOf(scene, bands) : cardOf(scene, bands)),
-    m = lookMatrix(look.white),
-    light = card && card.every(x => x > 0) ? m.reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2 : STARLIT;
+    light = card && card.every(x => x > 0) ? inLook(card, look) : STARLIT;
   const even = look.even ? 2 : 0,
     fixed = scene && seenIn(scene) === 'world' ? scene.greyAt !== undefined ? scene.greyAt / .18 / cardLight(scene) : scene.exposed !== undefined ? 1 / (film.card * 2 ** scene.exposed) : null : null;
   if (fixed !== null) return [light, fixed, gain, 4 + even];
   const state = scene && shining === 'star' ? fireIn(scene) : undefined;
-  if (!state && !scene?.film && scene?.share === undefined && film === OLD_FILMS['planet-surfaces']) return [light, 1, gain, 8 + even];
+  if (!state && !scene?.film && scene?.share === undefined && (film === OLD_FILMS['planet-surfaces'] || isNeutral(film))) return [light, 1, gain, 8 + even];
   const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
   return [light, scene?.share ?? share, key * gain, even + Number(!all) + (shining === 'flow' ? 16 : 0)];
 }

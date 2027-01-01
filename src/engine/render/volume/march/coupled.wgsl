@@ -77,7 +77,8 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
     let near = foot < swap;
     let plan = giverStepPlan(cfg, p, up, z, am, near);
     tx = plan.tx;
-    var fine = (0.022 + 2.2 * foot) * (1.0 + 0.35 * min(tc, 8.0)) / q;
+    // source: OURS, a step is as long as two or three pixels are wide, near the eye as far from it
+    var fine = (0.006 + 2.4 * foot) * (1.0 + 0.35 * min(tc, 8.0)) / q;
     let side = max(min(0.10 + 0.012 * t, 0.6 * max(tx, 0.1)), fine);
     if (plan.inn < 1e8) {
       if (!plan.hard) {
@@ -87,7 +88,7 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
         else { fine = min(fine * 5.0, 3.0); }
       }
       let v = mix(plan.inn / 13.0 / am / q, max(denseKm, foot), small);
-      let slow = min(max(0.6 * foot, 0.012) * (1.0 + 0.45 * min(tc, 12.0)) / q, fine);
+      let slow = min(max(0.6 * foot, 0.003) * (1.0 + 0.45 * min(tc, 12.0)) / q, fine);
       if (near) { dt = min(dt, min(v, select(fine, slow, close > 0))); }
       else { dt = min(dt, min(v, tx * 1.2)); }
       if (plan.misty) {
@@ -134,7 +135,8 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
       dt = min(dt, max(min(v, select(tx * 1.5, side, near)), plan.clearLeap));
     }
     if (plan.way > 0.0 && plan.way < 1e8) {
-      dt = min(dt, max(plan.way, least.x));
+      // source: OURS, a leap ends anywhere in the last third of its clear way, or neighbours would arrive together and draw rings on the cloud
+      dt = min(dt, max(plan.way * (0.7 + 0.3 * hz), least.x));
     }
   } else if (z >= topKm && mv < 0.0) {
     dt = min(dt, max((z - topKm) / am, least.y) + least.z);

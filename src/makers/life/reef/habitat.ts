@@ -393,7 +393,7 @@ export async function readHabitatFromFaces(
         const turn = standing(spot.direction);
         const normal = place.value.normal;
         bedNormal = [dot(normal, [...inFrame(turn, [1, 0, 0])]), dot(normal, [...inFrame(turn, [0, 1, 0])]), dot(normal, [...spot.direction])];
-        floorRadiusM = place.value.surfaceRadiusM ?? groundWorld.value.radiusM + place.value.heightM;
+        floorRadiusM = groundWorld.value.radiusM + place.value.figureRiseM + place.value.reliefM;
         looseM = place.value.looseM;
         rockId = place.value.rockId;
       } else {

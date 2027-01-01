@@ -17,6 +17,7 @@ import type { FlatEdits } from '../debug-picture/rows/upload.gpu';
 import type { FlatSpace } from '../debug-picture/scene';
 import type { SolidEdit } from '../things/scene';
 import type { Cell } from '../../run/things/kind';
+import type { Passing } from '../../run/level/passing';
 import type { Item } from '../../../makers/shared/records/things';
 import type { AskedJob } from '../../run/jobs/queue';
 import type { Chosen } from '../../run/things';
@@ -41,11 +42,16 @@ export interface FlatItems {
 export const TURN_ROOM = 1 / 8;
 export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
-export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late'; readonly restart?: true } | { readonly of: 'asks' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+export interface HeldPart { readonly tile?: string; readonly place?: string; readonly body?: string }
+export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'survey' } | { readonly of: 'held'; readonly parts: readonly HeldPart[]; readonly name?: string } | { readonly of: 'late'; readonly restart?: true; readonly spans?: true } | { readonly of: 'asks' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
   | { readonly of: 'galaxy-address'; readonly address: string }
   | { readonly of: 'nebula'; readonly address: string; readonly galaxy: string; readonly moment: Moment }
   | { readonly of: 'galaxy-near'; readonly start: string; readonly fromMpc: readonly [number, number, number] };
+
+// source: session/inquiry/index.ts, what is told from the state of the worker and needs no frame made anew
+export const ASKED_ALONE: ReadonlySet<Inquiry['of']> = new Set(['late', 'galaxy-address', 'galaxy-near', 'nebula', 'asks']);
+export interface HeldQuestion { readonly question: Inquiry; readonly inquiryId: number }
 
 export interface BareRequest {
   litStars?: boolean;
@@ -62,6 +68,9 @@ export interface BareRequest {
     look?: boolean;
   viewChanged: boolean;
   nowS?: number;
+  passing?: Passing;
+  frameMs?: number;
+  othersBytes?: number;
   afresh?: boolean;
   camera: CameraState;
     room?: number;
@@ -92,6 +101,7 @@ export interface BareAnswer {
   asked?: readonly AskedJob[];
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
+  rowsBytes?: number;
   volumes?: VolumeNews;
   solids?: SolidEdit;
   stars?: CameraStarfieldStats;
@@ -123,6 +133,6 @@ export interface WebOpening {
   centre: Place;
   frames: FlightFrames;
 }
-export type BareMessage = BareAnswer | { structurePiece: StructurePiece } | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
+export type BareMessage = BareAnswer | { structurePiece: StructurePiece } | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { aside: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
 export interface BareParts { pictures?: import('./guests').PictureParts; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

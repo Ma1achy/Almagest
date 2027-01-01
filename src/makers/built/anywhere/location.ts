@@ -1,3 +1,4 @@
+import { placedOver } from '../../land/planet-sites/land/ground/datum-radius';
 import { log2 } from '../../../core/math/det';
 import { cross, len, scale, spin, TAU, unit } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
@@ -32,10 +33,10 @@ export function restAt(carrier: Carrier, copies: number, outside: Surroundings, 
 }
 
 export function locationAt(carrier: Carrier, outside: Surroundings, survey: Survey, elapsed: Moment, resting: boolean): Location {
-  const { radiusM, direction, velocityMS } = outside;
+  const { direction, velocityMS } = outside;
   const heightM = resting && carrier.kind === 'float' ? outside.heightM - outside.sea!.depthM :
     resting && carrier.kind === 'lift' ? 0 : outside.heightM;
-  const distanceM = radiusM + outside.heightM;
+  const distanceM = len(placedOver(outside, direction, outside.heightM));
   const axis = unit(cross(direction, velocityMS));
   const flowMS = len(cross(direction, velocityMS));
   const moving = carrier.kind === 'lift' || carrier.kind === 'float' && carrier.drift;
@@ -48,7 +49,7 @@ export function locationAt(carrier: Carrier, outside: Surroundings, survey: Surv
   const normal: Vec3 = moving ? axis : [0, 0, 1];
   const angle = speedMS === 0 ? 0 : TAU * phase(elapsed, rate(TAU * distanceM / speedMS));
   const here = spin(direction, normal, angle);
-  return { anchor: outside.anchor, direction: here, heightM, positionM: scale(here, radiusM + heightM), velocityMS: resting ? [0, 0, 0] : scale(cross(normal, here), speedMS) };
+  return { anchor: outside.anchor, direction: here, heightM, positionM: placedOver(outside, here, heightM), velocityMS: resting ? [0, 0, 0] : scale(cross(normal, here), speedMS) };
 }
 
 export async function atWaterline(take: Take, host: PlaceAsked, site: EnclosureSite, radiusM: number): Promise<Answer<EnclosureSite>> {
@@ -62,7 +63,7 @@ export async function atWaterline(take: Take, host: PlaceAsked, site: EnclosureS
   const spot = { direction: location.direction, cellM: survey.spanM };
   const surface = sea.value.at(spot);
   if (!surface.ok) return surface;
-  const { surfacePresent, surfaceLevelM, depthM, wave, iceThicknessM } = surface.value;
+  const { surfacePresent, surfaceLevelM, figureRiseM = 0, depthM, wave, iceThicknessM } = surface.value;
   if (!surfacePresent) return refuse('draught', 'Choose a track over open water at this date.');
   const sunk = stage === 'sunk';
   if (!sunk) {
@@ -71,7 +72,7 @@ export async function atWaterline(take: Take, host: PlaceAsked, site: EnclosureS
     if (!safe.ok) return safe;
   }
   const heightM = surfaceLevelM - (sunk ? depthM : 0);
-  const here = { ...location, heightM, positionM: scale(location.direction, radiusM + heightM) };
+  const here = { ...location, heightM, positionM: scale(location.direction, radiusM + figureRiseM + heightM) };
   const moved = { ...site, settlement: { ...settlement, location: here } };
   if (!sunk) return succeeded(moved);
   const bed = sea.value.at({ ...spot, heightM: -depthM });

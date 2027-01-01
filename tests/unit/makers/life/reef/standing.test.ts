@@ -40,7 +40,7 @@ it('places seeded sea growth and a moving school through the standing host on an
     incident: () => succeeded({ directNmgy: [1, 1, 1], skyNmgy: [1, 1, 1] }),
     at: ({ direction, cellM }: Spot) => name === 'waters'
       ? water.at({ dir: direction, footprintM: cellM }, 0n)
-      : succeeded({ normal: direction, surfaceRadiusM: radiusM - 7, looseM: 0, rockId: 'basalt',
+      : succeeded({ normal: direction, reliefM: -7, figureRiseM: 0, looseM: 0, rockId: 'basalt',
         kelvin: 299, annualMeanKelvin: 299, warmestMonthKelvin: 300, coldestMonthKelvin: 298 }),
   }) })) as Take;
   const at = async (time: bigint) => {

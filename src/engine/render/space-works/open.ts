@@ -6,6 +6,8 @@ import { Readings } from '../../../universe/address/readings';
 import { answerWords } from '../../simulate/settlements/face-fault';
 import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { SystemStar } from '../level/system';
+import { LevelPassing, passing } from '../level/passing';
+import type { Cell, WorldLevel } from '../level/world';
 import { makeSpaceWorksLevels } from './levels';
 
 const root = 'space-works/system';
@@ -28,9 +30,10 @@ export async function openSpaceWorks(host: WorldHost, orbitalFrame: (frame: Fram
     const works = answer.value, { system } = works;
     return [{ works, system, showSwarm, systemFrame: orbitalFrame(view.scene.frame, system) }];
   });
+  const levels = passing(tree.levels as Readonly<Record<string, WorldLevel<Cell>>>, new LevelPassing());
   return {
     roots: [root],
-    levels: () => tree.levels,
+    levels: () => levels,
     begin(request) {
       showSwarm = request.debug.system === 'space-works/swarm';
       readings.begin();

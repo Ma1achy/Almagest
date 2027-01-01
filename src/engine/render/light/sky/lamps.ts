@@ -1,4 +1,5 @@
-import { dot } from '../../../../core/math/vec';
+import { alongAxes } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
+import { dot, unit, type Vector3 } from '../../../../core/math/vec';
 import { cie } from '../../../../core/physics/light/cie';
 import { bandFromUm } from '../../../../core/physics/light/spectrum/bands';
 import { broken, failed, succeeded } from '../../../../core/result';
@@ -21,8 +22,9 @@ export interface Lighting {
   nightWm2SrUm: number[];
 }
 
-export function skyLighting(light: LightOf, spot: Spot, oxygen: boolean): Answer<Lighting> {
-  const { east, north } = localEastNorth(spot.direction);
+export function skyLighting(light: LightOf, spot: Spot, oxygen: boolean, toBall?: Vector3): Answer<Lighting> {
+  const onBall = (v: Readonly<Vector3>) => toBall ? unit(alongAxes([...v], toBall)) : v;
+  const up = onBall(spot.direction), { east, north } = localEastNorth([...up]);
   const lamps = new Map<string, AirLamp & { fluxWm2Um: number[] }>();
   const albedo: number[] = [];
   const nightWm2SrUm: number[] = [];
@@ -41,9 +43,9 @@ export function skyLighting(light: LightOf, spot: Spot, oxygen: boolean): Answer
     const directions = [...local.value.strong, ...local.value.hidden];
     for (const source of outside.value.strong) {
       const here = directions.find(s => s.id === source.id) ?? source;
-      const d = here.direction;
+      const d = onBall(here.direction);
       const lamp = lamps.get(source.id) ?? {
-        id: source.id, eastNorthUp: [dot(d, east), dot(d, north), dot(d, spot.direction)],
+        id: source.id, eastNorthUp: [dot(d, east), dot(d, north), dot(d, up)],
         radiusRad: here.angularHalfWidthRad, reflected: source.isEcho, fluxWm2Um: skyBandsUm.map(() => 0),
       };
       // source: inverse square dilution between the body centre and the observer. The sky march accounts for the horizon and extinction.

@@ -24,7 +24,7 @@ it.each<Land>([land, { ...land, made: 'moon' }, { ...land, planet: WORLDS.wet }]
     expect(b[0]! - a[0]!).toBeCloseTo(7.25, 8);
     expect(b[1]! - a[1]!).toBeCloseTo(level === 2 ? 7.25 / 2 : 0, 8);
   }
-  const height = (l: Land) => groundOfCell(l, radiusM, { frame: 'A1', level: 1, at: [0, 1, 1] }).height([1, 0, 0]);
+  const height = (l: Land) => groundOfCell(l, radiusM, { frame: 'A1', level: 1, at: [0, 1, 1] }).relief([1, 0, 0]);
   expect(height(changed) - height(recipe)).toBeCloseTo(7.25, 8);
 });
 

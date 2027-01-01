@@ -11,7 +11,7 @@ import { planRowDispatches, WORKGROUP_2D } from '../../picture/work-bounds';
 import { cameraViewKey } from '../flight/state';
 import { WHOLE_GALAXY_LOOK } from '../default-look';
 import { cameraIn } from '../flight/view-axes';
-import type { LookId } from '../graph/looks';
+import { lookFor, type LookId } from '../graph/looks';
 import type { Aim, Arrivals } from '../meter/arrivals';
 import { Follow } from '../meter/follow';
 import { StateWatch } from '../meter/watch.gpu';
@@ -67,7 +67,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
     if (!asked) return;
     const within = frame && cameraIn(camera, frames, frame);
     asked.subject = within && subjectOf(within, [], 1);
-    asked.seen = asked.look === WHOLE_GALAXY_LOOK ? undefined : worldSeen(bodies, chosen ? { ...asked.obs, lookChosen: true } : asked.obs, camera, frames);
+    asked.seen = asked.look === WHOLE_GALAXY_LOOK ? undefined : worldSeen(bodies, chosen ? { ...asked.obs, lookChosen: true } : asked.obs, camera, frames, lookFor(asked.obs));
   }
 
   takes({ channels }: GpuRadianceTarget): boolean {
@@ -179,7 +179,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
       gather: buffer('Gather rows', rows.length * ROW_BYTES, UNIFORM), view: buffer('Look view', rows.length * 2 * ROW_BYTES, UNIFORM),
       meter: buffer('Look meter numbers', meterBytes, UNIFORM), look: buffer('Look numbers', lookBytes, UNIFORM),
       flux: buffer('Look light', pixels * FLUX_BYTES, STORAGE), bins: buffer('Look meter bins', 4 * METER_WORDS, STORAGE),
-      state: buffer('Look meter state', 4 * METER_STATE_WORDS, STORAGE | COPY_SRC), screen: buffer('Look screen', 4 * (1 + pixels), STORAGE),
+      state: buffer('Look meter state', 4 * METER_STATE_WORDS, STORAGE | COPY_SRC), screen: buffer('Look screen', 4 * (1 + pixels), STORAGE | COPY_SRC),
     };
     const viewBytes = viewNumbers(width, height, 1).byteLength;
     const pyramid = new Pyramid(device, pipes, { view: buffers.view, flux: buffers.flux, meter: buffers.state, look: buffers.look }, look, width, height);

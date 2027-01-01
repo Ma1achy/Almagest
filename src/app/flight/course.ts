@@ -13,10 +13,10 @@ export class BareCourse {
   private shownU = -1;
   private readonly way: Flight;
 
-  constructor(private readonly travel: BareTravel, to: Pose, centre: Vector3, radius: number, readonly end?: () => void, private readonly frame?: Frame) {
+  constructor(private readonly travel: BareTravel, to: Pose, centre: Vector3, radius: number, readonly end?: () => void, private readonly frame?: Frame, surfaceM?: (way: Vector3) => number) {
     if (travel.camera.mode !== 'fly') enterFlyFromOrbit(travel.camera);
     const from = travel.place(frame);
-    this.way = flight({ at: from.at, rows: rowsOf(from.rows) }, to, { centre, radius });
+    this.way = flight({ at: from.at, rows: rowsOf(from.rows) }, to, { centre, radius, surfaceM });
   }
 
   static toGalaxy(session: BareSession, travel: BareTravel, axes: GalaxyAxes) {

@@ -64,7 +64,7 @@ fn leftOut(page: u32, facet: u32) -> bool {
     result.shoreM = deposits.shoreM;
   } else if (base >= 0x40000000u) {
     let index = base - 0x40000000u;
-    let v = views[sunlight[index * 5u + 4u].z];
+    let v = views[sunlight[index * 6u + 4u].z];
     let ndc = 4.0 * corner(i) - 1.0;
     let pixel = ndc / (pixels() * v.focalPx);
     result.pos = vec4f(ndc, 0, 1);

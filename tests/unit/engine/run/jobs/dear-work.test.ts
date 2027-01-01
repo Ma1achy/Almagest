@@ -35,7 +35,7 @@ it('takes retained ground, water, air, reef and web results without opening a wo
   const underfoot = { ...place, cell: [0, 0, 0], cellM: 1 };
   const deposits = { ...place, tile: { face: 0, level: 2, i: 0, j: 1 }, radiusM: 800, stored: new Float32Array(DEPOSIT_WORDS * SOIL_NODES) };
   const cases = [
-    ['planet', 'form', ground], ['planet-air', 'solve', ground],
+    ['planet', 'form', ground], ['planet-air', 'keep', { profile: new Float32Array([1, 2]), radiusRad: 0.005 }],
     ['reef', 'grow', ground], ['web tiles', 'stands', ground],
     ['solid-contact', 'underfoot', { ...underfoot, ticks: '0' }],
     ['solid-contact', 'underfoot', { ...underfoot, ticks: '1' }],

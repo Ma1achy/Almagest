@@ -1,6 +1,6 @@
 @group(0) @binding(11) var groundShape: texture_2d<u32>;
 @group(0) @binding(12) var groundIdentity: texture_2d<u32>;
-@group(0) @binding(13) var groundSkyOut: texture_storage_2d<rg32uint, write>;
+@group(0) @binding(13) var groundSkyOut: texture_storage_2d<rgba32uint, write>;
 struct SkySlice { rowStart: u32, rows: u32 }
 @group(0) @binding(14) var<uniform> skySlice: SkySlice;
 
@@ -12,9 +12,17 @@ fn facetAltitudeM(page: u32, uv: vec2f) -> f32 {
   let triangle = 2u * (square.y * u32(SOIL_SIDE) + square.x) + u32(within.x + within.y > 1.0);
   let nodes = facetNodes(page, triangle);
   let middle = (nodeUV(nodes.x) + nodeUV(nodes.y) + nodeUV(nodes.z)) * (RELIEF_CELLS / 3.0);
-  let normal = inBasis(pagePlace.basis, pages[page].facets[triangle].normal);
-  let wide = exp2(f32(placeLevel) - f32(pages[page].tile.y));
-  return pages[page].facets[triangle].altitudeM - wide * dot(acrossM(uv - middle), normal.xy) / max(normal.z, 0.05);
+  let facet = pages[page].facets[triangle];
+  let centreM = vec3f(facet.cell) * GROUND_CELL + facet.restM;
+  // source: a plane seen from the middle of its ball lies as far off along a way as its own distance over the cosine between the two
+  if (onGlobe(page)) { return dot(centreM, facet.normal) / max(dot(wayOver(page, uv), facet.normal), 0.05) - pages[page].shell.w; }
+  let radiusM = length(centreM);
+  let up = centreM / radiusM;
+  let rises = dot(facet.normal, up);
+  let leans = inBasis(pagePlace.basis, facet.normal - rises * up);
+  let awayM = exp2(f32(placeLevel) - f32(pages[page].tile.y)) * acrossM(uv - middle);
+  // source: the slope of a facet is that against the ball under its own middle, and a plane rises over its ball by the square of the way over twice the radius
+  return facet.altitudeM - dot(awayM, leans.xy) / max(rises, 0.05) + dot(awayM, awayM) / (2.0 * radiusM);
 }
 fn pageAltitudeM(page: u32, uv: vec2f) -> f32 {
   let relief = pages[page].relief;
@@ -28,7 +36,7 @@ const SKY_STEPS = 14u;
 const SKY_FIRST = 1.5;
 const SKY_NEXT = 1.8;
 const SKY_NARROWS = 13.0;
-// source: texels.ts TEXEL_PX, a page is drawn from 1.2 pixels a texel to twice as many
+// source: texels.ts, two texels of the widest ground that an eye at rest is given
 const SKY_PX = 2.0 * TEXEL_PX;
 // source: OURS, suns whose light is followed back from the ground around, one byte each
 const RETURN_SUNS = 4u;
@@ -115,6 +123,27 @@ fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u3
   return SkySeen(1.0 - hidden, returned);
 }
 
+// source: four doubling steps along the ground of one page and those beside it, for ground that has no heights of its own to follow
+fn facetSun(page: u32, sun: vec3f) -> f32 {
+  let land = Land(page, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0);
+  let startM = landM(land, vec2f(0.0));
+  if (!onGlobe(page)) { return step(0.5, sunReaches(land, vec2f(0.0), startM, texelWideM(page), sun)); }
+  let level = max(length(sun.xy), 1e-6);
+  let elevation = atan2(sun.z, level);
+  let radiusM = pages[page].shell.w + startM;
+  let toward = pagePlace.basis * vec3f(sun.xy / level, 0.0);
+  for (var k = 1.0; k < 16.0; k *= 2.0) {
+    let turn = 2.0 * k * texelWideM(page) / radiusM;
+    if (elevation + turn > 1.5) { return 1.0; }
+    let way = pagePlace.basis[2] * cos(turn) + toward * sin(turn);
+    let there = besideLevel(page, uvAround(page, way));
+    // source: OURS, over the edge of a face no page is named, and the nearest place of this one lies beside the way and not on it
+    if (any(clamp(there.uv, vec2f(0.0), vec2f(RELIEF_CELLS)) != there.uv)) { continue; }
+    if (pageAltitudeM(there.page, there.uv) - startM > rayRiseM(radiusM, elevation, turn)) { return 0.0; }
+  }
+  return 1.0;
+}
+
 // source: picture/within-pixel/places.ts lookAside, an eye that looks through another place of the pixel has its right and down leaning on its back by that place over the focal length
 fn wayThrough(v: View, atPx: vec2f) -> vec3f {
   let aside = vec2f(dot(v.right, v.back), dot(v.down, v.back));
@@ -122,10 +151,19 @@ fn wayThrough(v: View, atPx: vec2f) -> vec3f {
   return normalize(across.x * (v.right - aside.x * v.back) + across.y * (v.down - aside.y * v.back) - v.back);
 }
 
-// source: four doubling steps along the ground of one page and those beside it, for ground that has no heights of its own to follow
-fn facetSun(page: u32, sun: vec3f) -> f32 {
-  let land = Land(page, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0);
-  return step(0.5, sunReaches(land, vec2f(0.0), landM(land, vec2f(0.0)), texelWideM(page), sun));
+// source: OURS, ground some thirty pixels wide tells the mean of the land in sight and not the stripe that a pixel lies on
+const AROUND_PX = 32.0;
+fn landSoils(page: u32, uv: vec2f, share: f32) -> Soils {
+  let row = max(pages[page].relief, 1u) - 1u;
+  if (pagePainted(page)) { let root = paintOver(row, uv).xyz; return Soils(vec4f(share * root * root, 0.0), vec4f(0.0)); }
+  return soilsOver(row, uv, share * f32(pages[page].relief != 0u && (pages[page].soils & 255u) != 0u));
+}
+fn landAround(page: u32, wideM: f32) -> vec2u {
+  let land = landUp(Land(page, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0), wideM);
+  let here = landSoils(land.page, land.uv, 1.0 - land.part);
+  let above = landSoils(land.above, land.uvAbove, land.part);
+  let low = here.low + above.low;
+  return vec2u(pack4x8unorm(select(low, sqrt(low), pagePainted(page))), pack4x8unorm(here.high + above.high));
 }
 
 const SKY_KNOWN = 0x800000u;
@@ -134,7 +172,7 @@ const SKY_KNOWN = 0x800000u;
   let size = textureDimensions(groundIdentity);
   if (any(pixel >= size) || id.y >= skySlice.rows) { return; }
   let identity = textureLoad(groundIdentity, pixel, 0);
-  var known = vec2u(0u);
+  var known = vec4u(0u);
   if (identity.x != 0u) {
     let page = identity.x - 1u;
     if (pages[page].shell.w > 0.0) {
@@ -154,6 +192,7 @@ const SKY_KNOWN = 0x800000u;
       pagePlace.met = true;
       let middle = (nodeUV(nodes.x) + nodeUV(nodes.y) + nodeUV(nodes.z)) / 3.0;
       pagePlace.uv = clamp(middle + vec2f(dot(slopes[0], level), dot(slopes[1], level)), vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+      if (onGlobe(page)) { pagePlace.uv = uvOver(page, up); }
       standOver(page, up, face.altitudeM);
       let body = atmosphere(pages[page].body);
       var suns: array<vec3f, RETURN_SUNS>;
@@ -169,9 +208,12 @@ const SKY_KNOWN = 0x800000u;
       let sky = openSky(page, inBasis(pagePlace.basis, shape.xyz), suns, min(body.stars, RETURN_SUNS), length(offsetM) / v.focalPx);
       known.x |= SKY_KNOWN | (u32(round(255.0 * clamp(sky.open, 0.0, 1.0))) << 24u);
       known.y = pack4x8unorm(sqrt(sky.returned));
+      let around = landAround(page, AROUND_PX * length(offsetM) / v.focalPx);
+      known.z = around.x;
+      known.w = around.y;
     }
   }
-  textureStore(groundSkyOut, pixel, vec4u(known, 0u, 0u));
+  textureStore(groundSkyOut, pixel, known);
 }
 
 fn apartToEye(vertex: u32) -> vec3f {

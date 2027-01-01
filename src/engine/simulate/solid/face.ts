@@ -1,4 +1,6 @@
 import type { WalkingWater, Underfoot } from './underfoot';
+import { WALKER_KG } from '../../../core/physics/dynamics/stride';
+import { iceFloor } from './ice-floor';
 import { BoundedMap } from '../../../core/memory/cache';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../../core/result';
@@ -6,14 +8,14 @@ import type { AnswerFault, Face, PlaceAsked, Take } from '../../../universe/addr
 import { steps } from '../../../universe/time/clock';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import type { Contact, ContactGround, LandContact, Stopped } from './gives';
-import { Space, TOO_LONG, UNMADE, type Body, type Put } from './space';
+import { Space, TOO_LONG, UNMADE, type Body, type Group, type Put } from './space';
 import { along, len, sub, unit } from './geometry/vec';
 import { sorted, type Bodies } from './geometry/bodies';
 import type { Things } from '../../run/things/gives';
 import type { Faces } from '../../run/things/solid';
 import { atPlace } from '../../run/fields/addressed';
 import { placedShapes } from './placed-shape';
-import { bodyOf, step, stepOf, STEP_SECONDS, type Visitor, type Wish } from './visitor';
+import { bodyOf, step, stepOf, STEP_SECONDS, WIDE, type Visitor, type Wish } from './visitor';
 import { Ground, NOT_MADE } from './ground/triangles';
 import { changeWindow, inWindow } from './ground/changes';
 import { warmAhead } from './ground/ahead';
@@ -93,11 +95,11 @@ export async function openContact(take: Take, sample?: Underfoot): Promise<Face<
       return succeeded({ ...nearLand.value, puts });
     };
 
-    const spaceAt = (atM: Vec3, radiusM: number, walking = false): Result<Space, AnswerFault> => {
+    const spaceAt = (atM: Vec3, radiusM: number, ice: Group | undefined, walking = false): Result<Space, AnswerFault> => {
       const scenery = near(atM, radiusM, walking ? landNear : contactGround.nearby);
       if (!scenery.ok) return scenery;
       const { puts, ...land } = scenery.value;
-      const space = new Space({ ...land, relief: contactGround.relief }, ground);
+      const space = new Space({ ...land, groups: ice ? [...land.groups, ice] : land.groups, relief: contactGround.relief }, ground);
       space.puts = puts;
       if (land.movers?.length) space.at(when);
       return succeeded(space);
@@ -108,7 +110,11 @@ export async function openContact(take: Take, sample?: Underfoot): Promise<Face<
           !Number.isFinite(body.tall) || body.tall < 0 ||
           body.tall > 0 && (body.r === 0 || !body.up.every(Number.isFinite) || !(len(body.up) > 0)))
         return failed({ kind: 'outside-law', law: 'contact sweep', says: 'Supply a finite movement and body size in metres.' });
-      const region = spaceAt(along(atM, wayM, 0.5), len(wayM) / 2 + body.r + body.tall);
+      const middleM = along(atM, wayM, 0.5), reachM = len(wayM) / 2 + body.r + body.tall;
+      const wet = body.massKg === undefined ? undefined : water.value?.at({ direction: unit(atM), cellM: 2 * (body.r || WIDE) });
+      if (wet && !wet.ok) return wet;
+      const ice = wet && iceFloor(contactGround.relief, wet.value, atM, reachM, body.massKg!);
+      const region = spaceAt(middleM, reachM, ice);
       if (!region.ok) return region;
       const touch = region.value.sweep(atM, wayM, { ...body, up: unit(body.up) });
       if (!touch) return succeeded(null);
@@ -127,9 +133,10 @@ export async function openContact(take: Take, sample?: Underfoot): Promise<Face<
       const waterPlace = water.value?.at({ direction, cellM: 2 * body.r });
       if (waterPlace && !waterPlace.ok) return waterPlace;
       const liquid = sampled ?? waterPlace?.value;
-      const waterHere = liquid && { surfaceM: liquid.surfacePresent ? liquid.surfaceLevelM : undefined, flowMS: liquid.flowVectorBodyMS };
+      const waterHere = liquid && { surfaceM: liquid.surfacePresent ? liquid.surfaceLevelM + (liquid.figureRiseM ?? 0) : undefined, flowMS: liquid.flowVectorBodyMS };
       const flowMS = waterHere ? len(waterHere.flowMS) : 0;
-      const region = spaceAt(who.eye, 2 * (body.r + body.tall) + (len(who.v) + flowMS) * STEP_SECONDS, true);
+      const reachM = 2 * (body.r + body.tall) + (len(who.v) + flowMS) * STEP_SECONDS;
+      const region = spaceAt(who.eye, reachM, liquid && iceFloor(contactGround.relief, liquid, who.eye, reachM, WALKER_KG), true);
       if (!region.ok) return region;
       const next = { ...who, step: when - 1 };
       step({ space: region.value, gravity: gravityMS2, water: waterHere, eyes: eyesM }, next, wish);

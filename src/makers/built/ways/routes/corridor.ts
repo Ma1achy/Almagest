@@ -27,7 +27,7 @@ import {
 
 function position3d(dir: Vec3, radiusM: number, sample: GroundSample, layer: WayLayer, offsetM: number): Vec3 {
   const baseZ = layer === 'water' && sample.waterSurfaceM !== null ? sample.waterSurfaceM : sample.heightM;
-  const r = radiusM + baseZ + offsetM;
+  const r = radiusM + (sample.figureRiseM ?? 0) + baseZ + offsetM;
   return [dir[0] * r, dir[1] * r, dir[2] * r];
 }
 

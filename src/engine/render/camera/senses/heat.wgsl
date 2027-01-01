@@ -5,7 +5,7 @@ struct Heat { size: vec2f, focal: f32, per: f32, low: f32, high: f32, c: f32, at
 @vertex fn heat_full(@builtin(vertex_index) k: u32) -> @builtin(position) vec4f {
   return vec4f(f32((k << 1u) & 2u) * 2.0 - 1.0, 1.0 - f32(k & 2u) * 2.0, 0.0, 1.0);
 }
-fn warmth(e: f32) -> f32 { return heat.c / log(1.0 + heat.at_300 / e) - 273.15; }
+fn warmth(e: f32) -> f32 { return heat.c / log_one_plus(heat.at_300 / e) - 273.15; }
 fn heat_key(t: f32) -> vec3f {
   let x = clamp(t, 0.0, 1.0) * 6.0;
   let i = min(u32(x), 5u);

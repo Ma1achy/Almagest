@@ -13,7 +13,7 @@ if (!views.length) { console.error('Name the views to fly to'); process.exit(2);
 const began = performance.now(), nowS = () => Math.round((performance.now() - began) / 1000), rest = ms => new Promise(done => setTimeout(done, ms));
 for (const sign of ['SIGTERM', 'SIGINT', 'SIGALRM']) process.on(sign, () => process.exit(9));
 const { browser, debuggerUrl } = await listeningBrowser(chromium, { log: line => { if (/OOM|out of memory/i.test(line)) console.log(`${nowS()} s, the browser: ${line.slice(0, 200)}`); } });
-const server = wantsBuilt() ? await serveBuilt() : await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
+const server = wantsBuilt() ? await serveBuilt() : await createServer({ ...settings, esbuild: { ...settings.esbuild, sourcemap: false }, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
 if (server.listen) await server.listen();
 const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
 await softCanvas(page);

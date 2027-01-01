@@ -318,6 +318,8 @@ export class BareSession {
       this.dirty || this.later || this.uncapped && !!this.flat?.ready;
   }
 
+  private get owed(): boolean { return !!this.travel?.stars.piecesOwed; }
+
   frame(width: number, height: number) {
     const began = profileMs(), { flat, camera } = this;
     if (width !== camera.width || height !== camera.height) {
@@ -326,12 +328,13 @@ export class BareSession {
       this.dirty = true;
     }
     if (!this.workerOpened || !this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
-    if (!this.held) this.travel?.syncClock();
+    if (!this.held || this.owed) this.travel?.syncClock();
     const behind = !this.dirty && this.later;
     this.dirty = this.later = false;
     if (this.debug.fields || this.fieldWire.active) this.fieldWire.prepare(flat, this.kept?.store, commonIn(this.obs));
     const drawn = flat.render(this, this.uncapped, began, behind);
     this.fieldWire.sent();
+    if (this.owed) this.markDirty();
     if (!this.asked && flat.numbers.firstMs !== null) heard(this.keeping(), 'Changes could not be read');
     return drawn;
   }

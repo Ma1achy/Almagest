@@ -6,6 +6,7 @@ import {
   TAU,
   asin,
   clamp,
+  exp,
   qsatKgM3,
   sin,
   smooth,
@@ -118,11 +119,16 @@ export function sunsOfMonth(sky: ClimateSky, month: number): MonthSun[] {
 }
 
 // source: a companion's own round takes no whole number of years, so it is met at every longitude alike
-function companionPlaces(sky: ClimateSky): MonthSun[] {
-  return Array.from({ length: COMPANION_PLACES }, (_, k) => ({
+const companions = new WeakMap<ClimateSky, readonly MonthSun[]>();
+function companionPlaces(sky: ClimateSky): readonly MonthSun[] {
+  const had = companions.get(sky);
+  if (had) return had;
+  const places = Array.from({ length: COMPANION_PLACES }, (_, k) => ({
     sinDeclination: sin(sky.tiltRad) * sin(TAU * (k + 0.5) / COMPANION_PLACES),
     nearness: 1,
   }));
+  companions.set(sky, places);
+  return places;
 }
 
 // source: mean starlight on level ground over a day, W/m^2, and mean sunlit cosine (Milankovitch; Berger 1978)
@@ -211,6 +217,8 @@ export interface SolverState {
   olrVal: number;
   olrSlope: number;
   sDif: Float32Array;
+  overStep: Float64Array;
+  overHeight: Float64Array;
   sAdv: Float32Array;
   sOut: Float32Array;
   sFull: Float32Array;
@@ -247,6 +255,12 @@ export function makeState(
     return a;
   });
   const initCloud = record.hasWater ? initialWetCloudShare : clamp(0.02 + 0.06 * Math.min(record.pressurePa / EARTH_PRESSURE_PA, 2), 0, 0.14);
+  const overStep = new Float64Array(4 * c), overHeight = new Float64Array(4 * c);
+  for (let i = 0; i < c; i++) for (let q = 4 * i; q < 4 * i + 4; q++) {
+    const here = h[i]!, there = h[grid.nb[q]!]!;
+    overStep[q] = exp(-Math.abs(here - there) / 900);
+    overHeight[q] = exp(-Math.max(here, there) / 2500);
+  }
   return {
     record,
     greenhouse,
@@ -294,6 +308,8 @@ export function makeState(
     olrVal: 0,
     olrSlope: 0,
     sDif: new Float32Array(4 * c),
+    overStep,
+    overHeight,
     sAdv: new Float32Array(4 * c),
     sOut: new Float32Array(c),
     sFull: new Float32Array(c),

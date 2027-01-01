@@ -188,6 +188,6 @@ fn galHaloColumn(base: u32, pa: vec3f, pb: vec3f, stepLen: f32, jitter: f32) -> 
   let a = pa + seg * begin;
   let b = pa + seg * to;
   let p = mix(a, b, galHaloAt(base, a.z, b.z, jitter));
-  let wisp = clamp(1.0 + 0.35 * volNoise(p * halo.w, 911u), 0.58, 1.42);
+  let wisp = clamp(1.0 + 0.35 * volNoise(galOwnSide(base, p) * halo.w, 911u), 0.58, 1.42);
   return halo.z * exp(-min(length(p.xy) / 1.95, 40.0)) * galHaloMeanExp(base, a.z, b.z) * wisp * (to - begin) * stepLen;
 }

@@ -25,7 +25,7 @@ export function spiralArmAngleAtR(
   const shear = smoothstep01(.55, .92, ctx.params.bar) * 2.35 * d * d / (.23 + d);
   const tip = barTipAngle(ctx, armK);
   const lop = ctx.params.lopsidedM1 ?? 0;
-  const drift = lop ? .85 * lop * Math.cos(tip - .6) * smoothstep01(0, .72, u) : 0;
+  const drift = lop ? .85 * lop * Math.cos(tip - ctx.hand * .6) * smoothstep01(0, .72, u) : 0;
   return tip + phaseShiftRad + ctx.winding *
     (base + shear + ramp * (av.phase + phase - .016 * t) + drift + bentAt(av.bent, u));
 

@@ -70,8 +70,11 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
 
   for (let m = 0; m < MONTHS; m++) {
     const sf = st.sunF[m]!, sm = st.sunMu[m]!, places = sunsOfMonth(r.sky, m);
+    const byHeight = new Map<number, [number, number]>();
     for (let i = 0; i < c; i++) {
-      const [flux, mu] = monthlySun(r.sky, g.dir[3 * i]!, g.dir[3 * i + 2]!, places);
+      const dz = g.dir[3 * i + 2]!, met = r.sky.locked ? undefined : byHeight.get(dz);
+      const [flux, mu] = met ?? monthlySun(r.sky, g.dir[3 * i]!, dz, places);
+      if (!met) byHeight.set(dz, [flux, mu]);
       sf[i] = flux; sm[i] = mu;
     }
   }
@@ -159,8 +162,9 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
   const frozenAt = (sea: number, kelvin: number) => r.hasWater ? sea * shareBelow(kelvin - FREEZING_K, FREEZING_SPREAD_K) : 0;
   // source: the mean of the capacity over the way from one warmth to the other, so that a year that ends where it began has stored nothing
   const meanCapacity = (i: number, from: number, to: number) => {
+    if (!r.hasWater || st.sea[i] === 0) return hold[i]!;
     const ice = airHold + ICE_HEAT_CAPACITY_JM2K;
-    return hold[i]! + (ice - hold[i]!) * (r.hasWater ? st.sea[i]! * meanShareBelow(from - FREEZING_K, to - FREEZING_K, FREEZING_SPREAD_K) : 0);
+    return hold[i]! + (ice - hold[i]!) * (st.sea[i]! * meanShareBelow(from - FREEZING_K, to - FREEZING_K, FREEZING_SPREAD_K));
   };
   const left = new Float32Array(c), held = new Float32Array(c);
 

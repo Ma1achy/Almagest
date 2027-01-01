@@ -1,6 +1,7 @@
 // #import ../history.wgsl
 // #import ../../shaders/srgb.wgsl
 // #import ../../shaders/look-hit.wgsl
+// #import ./stood.wgsl
 
 struct MeanParams {
   width: u32, height: u32, rowStart: u32, rowCount: u32,
@@ -14,6 +15,7 @@ struct MeanParams {
 @group(0) @binding(5) var<storage, read_write> shown: array<vec2u>;
 @group(0) @binding(6) var<storage, read_write> carried: array<vec2u>;
 @group(0) @binding(7) var<storage, read> meter: array<u32>;
+@group(0) @binding(8) var<storage, read> stood: array<u32>;
 
 struct Solid { depthM: f32, layer: u32, leaving: vec3f, through: vec3f }
 
@@ -144,7 +146,7 @@ const PICTURES_KEPT = 8.0;
 
 fn mean_held(idx: u32, px: i32, py: i32) {
   let was = shown_read(carried[idx]);
-  if (was.w <= 0.0) { return; }
+  if (was.w <= 0.0 || stood_missed(stood[idx]) > 0u) { return; }
   var near: array<vec3f, 9>;
   var count = 0;
   var sum = vec3f(0.0);

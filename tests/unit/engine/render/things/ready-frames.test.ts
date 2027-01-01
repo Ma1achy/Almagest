@@ -11,6 +11,7 @@ import { openThings, type LightAt } from '../../../../../src/engine/render/thing
 import type { SurfaceHitEncodeStep } from '../../../../../src/engine/render/picture/screen.gpu';
 import type { Lease } from '../../../../../src/engine/render/gpu/context.gpu';
 import type { SolidItem } from '../../../../../src/engine/render/things/scene';
+import { SECOND } from '../../../../../src/universe/time/clock';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -22,13 +23,13 @@ const CELL_WORDS = 16, FLAGS = 9;
 const pass = new Proxy({}, { get: () => () => undefined }) as GPURenderPassEncoder;
 const encoder = { beginRenderPass: () => pass, beginComputePass: () => pass, clearBuffer() {}, copyBufferToBuffer() {} } as unknown as GPUCommandEncoder;
 
-async function standing() {
+async function standing(until: () => Promise<void> = async () => {}) {
   const { device, write } = mockGpuDevice(), { scene: galaxy } = flightFrames(1);
   Object.assign(device.limits, { minUniformBufferOffsetAlignment: 256 });
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, QUERY_RESOLVE: 8, MAP_READ: 16, UNIFORM: 32, INDIRECT: 64, INDEX: 128, VERTEX: 256 });
   const system = '10/273/448/247/0>11/0/0/0/39', ground = childFrame(galaxy, { id: system + '/A1/ground', kind: 'body', unitPc: 1e-16 });
   const daylight = succeeded({ radiusM: 1e6, scaleM: 1e4, angles: 0, lamps: [], occluders: [] });
-  const host = await openThings({ device } as unknown as Lease, (async () => succeeded({ daylight: () => daylight })) as unknown as LightAt, async () => succeeded(''));
+  const host = await openThings({ device } as unknown as Lease, (async () => { await until(); return succeeded({ daylight: () => daylight }); }) as unknown as LightAt, async () => succeeded(''));
   const scene = new FlatScene(), view = new FlatView(), camera = defaultCamera(64, 48), frames = { scene: galaxy, known: [galaxy, ground] };
   const item: SolidItem = { key: 'herb', frame: ground.id, at: [0, 0, 1e6], radiusM: 1, words: new Uint32Array(4), placed: new Float32Array(32) };
   scene.solids.apply({ programs: [{ id: 'herb', source: 'herb' }], materials: [], forms: [[0, { program: 0, slot: 0, levels: [{ level: 0, errorM: 0, needs: [], corners: 3 }] }]], meshes: [],
@@ -81,16 +82,42 @@ it('is waited for, and so laid again, after a laying that lost the things', asyn
   host.prepare(frame);
   expect(host.waiting).toBe(false);
   bound = false;
-  lay();
+  expect(lay()).toEqual(succeeded([expect.stringContaining('matter')]));
   expect(host.waiting).toBe(true);
   for (let i = 0; i < 10; i++) lay();
   expect(host.waiting).toBe(false);
   bound = true;
-  expect(lay()).toEqual(succeeded(undefined));
+  expect(lay()).toEqual(succeeded([]));
   bound = false;
   lay();
   expect(host.waiting).toBe(true);
   bound = true;
-  expect(lay()).toEqual(succeeded(undefined));
+  expect(lay()).toEqual(succeeded([]));
+  expect(host.waiting).toBe(false);
+});
+
+it('is whole while its daylight is renewed, and asks for the frame that brings the new one', async () => {
+  let held = Promise.resolve(), come = () => {};
+  const { host, scene, view, camera, frames, galaxy, ground } = await standing(() => held);
+  for (const frame of [galaxy, ground]) scene.space(frame);
+  view.update(camera, frames, scene.spaces);
+  const show = async (seconds: bigint) => {
+    const frame = { scene, camera, frames, force: false, material: () => 0, matterFor: () => () => succeeded(undefined), points: { view, light: new FrameLight(), covered() {} },
+      reading: { faults: [], late: [], made: [], eye: { time: seconds * SECOND } } } as unknown as FlatFrame;
+    host.prepare(frame);
+    const step = { target: { width: camera.width, height: camera.height, strideFloats: 20, buffer: {} as GPUBuffer, hasPriorHits: false, markWritten() {} }, encoder } as unknown as SurfaceHitEncodeStep;
+    expect(host.prepareSurfaceHits!(frame, step)).toEqual(succeeded(undefined));
+    const laid = host.encodeSurfaceHits!(frame, step, true);
+    await new Promise(done => setImmediate(done));
+    return laid;
+  };
+  for (let i = 0; i < 4; i++) await show(0n);
+  expect(host.waiting).toBe(false);
+  held = new Promise(done => { come = done; });
+  expect(await show(2n)).toEqual(succeeded([]));
+  expect(host.waiting).toBe(true);
+  come();
+  await new Promise(done => setImmediate(done));
+  expect(await show(2n)).toEqual(succeeded([]));
   expect(host.waiting).toBe(false);
 });

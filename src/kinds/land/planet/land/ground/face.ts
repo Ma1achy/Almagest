@@ -1,4 +1,4 @@
-import { figureRiseM, plumbUp } from '../../../../../makers/land/planet-sites/land/ground/datum';
+import { figureRiseM, plumbUp, standingOn } from '../../../../../makers/land/planet-sites/land/ground/datum';
 import type { PageGround } from '../page/addressed';
 import { WIDEST_STREWN_M } from '../../../../../makers/land/planet-sites/made/strewn';
 import { COVER_LENGTH_M } from '../../../../../makers/land/planet-sites/land/ground/skin';
@@ -26,7 +26,7 @@ import { hollow, openings, roofSites } from '../passages';
 import type { Ground, GroundPlace } from './gives';
 
 export interface GroundMeasurements {
-  heightAt(spot: Spot): Answer<number>;
+  reliefAt(spot: Spot): Answer<number>;
   heatAt(spot: Spot): Answer<number>;
 }
 
@@ -108,9 +108,9 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
           const passages = origin.land.passages?.filter(ready);
           return passages?.length ? { ...land, passages } : land;
         },
-        heightAt(spot) {
+        reliefAt(spot) {
           const read = measure(spot);
-          return read.ok ? succeeded(read.value.heightM) : read;
+          return read.ok ? succeeded(read.value.page.reliefM?.[4] ?? read.value.heightM) : read;
         },
         heatAt(spot) {
           const read = crust.value.at(spot);
@@ -126,9 +126,9 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
           if (!material.ok) return material;
           const cover = coverOf(weathering, material.value, reliefM, len(rise));
           if (!cover.ok) return cover;
+          const up = plumbUp(land.datum, direction);
           const river = terrain.living ? page as IncisedSheet : undefined;
-          const surfaceRadiusM = radiusM + figureRiseM(land.datum, radiusM, direction);
-          return succeeded({ surfaceRadiusM, plumbUp: plumbUp(land.datum, direction), heightM, forms: traces.forms, incisionM: river?.incisionM[4], flowM3S: river?.flowM3S[4], normal: unit(sub(direction, rise)), rockId: material.value.rockId, looseM: page.skin ? traces.looseM : get(cover.value.state, 'cover') });
+          return succeeded({ figureRiseM: figureRiseM(land.datum, radiusM, direction), plumbUp: up, reliefM, forms: traces.forms, incisionM: river?.incisionM[4], flowM3S: river?.flowM3S[4], normal: unit(sub(up, rise)), rockId: material.value.rockId, looseM: page.skin ? traces.looseM : get(cover.value.state, 'cover') });
         },
         thingGround: {
           ground: origin,
@@ -137,7 +137,7 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
         contactGround: {
           ...land.small && { dry: true as const },
           relief: {
-            radiusM, most: top, least: bottom, top: () => top,
+            radiusM, most: top, least: bottom, top: () => top, plumb: standingOn(terrain)?.plumb,
             heights(face, level, x, y, n) {
               const d = directionAt(face, nodeAt(level, x + n / 2), nodeAt(level, y + n / 2));
               const cellM = texelM(radiusM, level);

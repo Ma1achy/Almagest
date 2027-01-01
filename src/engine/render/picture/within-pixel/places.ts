@@ -2,13 +2,13 @@ import type { FlatRows } from '../../debug-picture/rows';
 
 import { LOOKS } from './looks';
 
-// source: Hammersley (1960), as many places as there are looks, each axis even. OURS, taken thirteen by thirteen: MEASURED over edges at eight slants, 8 in a row from any place
-// give their cover within .26 (.07 in the mean), all 32 within .044 (.019)
-const APART = 13;
+// source: Hammersley (1960), as many places as there are looks, each axis even. OURS, their order, found by search: with steps all alike, 13 of 32 here before, an eye that turned by that much a picture looked at one place for ever. MEASURED over speeds up to a pixel a picture,
+// eight in a row leave no gap over .57 of a pixel, and sixteen none over .44; before a standing eye eight in a row give an edge at any of eleven slants its cover within .24 (.06 in the mean)
+const ORDER = [14, 24, 7, 1, 31, 26, 6, 22, 12, 19, 11, 4, 29, 20, 5, 17, 30, 8, 15, 9, 27, 10, 28, 2, 21, 18, 13, 3, 23, 16, 25, 0] as const;
 const mirrored = (place: number) => { let out = 0; for (let half = LOOKS / 2, rest = place; rest; half /= 2, rest >>= 1) if (rest & 1) out += half; return out; };
 
 export function placeInPixel(turn: number): readonly [right: number, down: number] {
-  const place = turn * APART % LOOKS;
+  const place = ORDER[turn % LOOKS]!;
   return [(place + 0.5) / LOOKS - 0.5, (mirrored(place) + 0.5) / LOOKS - 0.5];
 }
 

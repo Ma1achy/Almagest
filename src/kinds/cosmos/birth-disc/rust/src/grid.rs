@@ -79,7 +79,7 @@ impl Scene {
             dl: (rmax / r0).ln() / shape[0] as f64,
             shape,
             octaves,
-            rout: p[RD] * if second { 7.0 } else { 5.0 },
+            rout: if second { p[RD] * 7.0 } else { ends(&p) },
             second,
             around: second || p[ENV] + p[CLOUD] > 0.0 || !st.is_empty(),
             st,
@@ -101,7 +101,7 @@ impl Scene {
                         [SNOW1, SNOW2, SNOW3]
                             .into_iter()
                             .enumerate()
-                            .map(|(i, k)| front(r, ph, s.p[k], i, 0.97, sd).powf(2.2))
+                            .map(|(i, k)| front(r, ph, s.p[k], i, dip(&s.p, i, 0.97), sd).powf(2.2))
                             .product::<f64>() as f32,
                     );
                 }

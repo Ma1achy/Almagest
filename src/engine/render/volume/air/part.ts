@@ -1,16 +1,20 @@
 import { parsecM } from '../../../../core/physics/constants';
 import { interpolateAt } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/math/vec';
-import { failed, succeeded } from '../../../../core/result';
+import { rest } from '../../../../core/memory/rested';
+import { succeeded } from '../../../../core/result';
+import type { UnitInterval } from '../../../../core/units';
 import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatFrame, Host } from '../../frame/hosts';
-import { skyBandsUm } from '../../light/sky/bands';
+import { skyBandsUm, starKelvin, starShares } from '../../light/sky/bands';
 import type { Channels } from '../../picture/bands';
 import type { Clouded, LightScene, BodyShaderPart } from '../../picture/contract';
 import type { VolumeBlock } from '../../picture/volume-store';
 import { cloudBlock, cloudModules, steamModules } from '../clouds/block';
+import { flamesIn, liveRows } from '../clouds/live';
 import type { VolumeBoundRecord, VolumeSpace } from '../march/layout';
+import { starLight } from './record';
 import { airLaws, airModules } from './laws';
 import part from './part.wgsl?raw';
 
@@ -21,32 +25,49 @@ export interface AirColumnBlock {
   readonly up: Vector3;
   readonly radiusM: number;
   readonly outerKm: number;
+  readonly toBall?: Vector3;
+  readonly shown?: UnitInterval;
 }
 
 export interface AirSpace extends FlatSpace {
   readonly airColumns: AirColumnBlock[];
 }
 
-const air = { space: 'body', hookId: 2, spanFn: 'airSpan', goFn: 'airGo', beginFn: 'airBegin', readingFn: 'airReading' } as const;
-export const airPart = { ...air, id: 'air', modules: [...airLaws, ...cloudModules, part],
-  steamy: { ...air, id: 'air with steam', modules: [...airLaws, ...steamModules, part] },
-  cloudless: { ...air, id: 'air without clouds', modules: [...airModules, part] } } satisfies BodyShaderPart;
+// source: OURS, the rows of what the picture asks of an air: its light in three colours, what it lets through in them, the share of it that has come, and the stretch in which its world is a ball
+const ROWS = { light: 0, through: 3, shown: 6, toBall: 7 } as const, ROW = skyBandsUm.length, ALL_ROWS = 8;
+const ROUND: Vector3 = [1, 1, 1];
+const text = Object.entries(ROWS).map(([name, row]) => `const AIR_ROW_${name.toUpperCase()}: u32 = ${row}u;\n`).join('') + part;
 
-function cameraBands({ windows }: Channels): VolumeBlock {
-  const data = new Float32Array(3 * skyBandsUm.length);
+const air = { space: 'body', hookId: 2, spanFn: 'airSpan', goFn: 'airGo', beginFn: 'airBegin', readingFn: 'airReading' } as const;
+export const airPart = { ...air, id: 'air', modules: [...airLaws, ...cloudModules, text],
+  steamy: { ...air, id: 'air with steam', modules: [...airLaws, ...steamModules, text] },
+  cloudless: { ...air, id: 'air without clouds', modules: [...airModules, text] } } satisfies BodyShaderPart;
+
+// source: OURS, a band as wide as a colour of the eye is read at so many places
+const PLACES = 5;
+
+export function cameraBands({ windows }: Channels, shown: UnitInterval, kelvin: number, toBall: Vector3 = ROUND): VolumeBlock {
+  const data = new Float32Array(ALL_ROWS * ROW);
+  data[ROWS.shown * ROW] = shown;
+  data.set(toBall, ROWS.toBall * ROW);
   for (const { channel, band, weight } of windows) {
-    const um = Math.sqrt(band.umLo * band.umHi);
-    const widthUm = weight * (band.umHi - band.umLo);
-    for (let b = 0; b < skyBandsUm.length; b++) {
-      const at = channel * skyBandsUm.length + b;
-      const basis = skyBandsUm.map((_, k) => Number(k === b));
-      data[at] = data[at]! + widthUm * interpolateAt(skyBandsUm, basis, um);
+    const partUm = (band.umHi - band.umLo) / PLACES;
+    for (let place = 0; place < PLACES; place++) {
+      const um = band.umLo + (place + 0.5) * partUm, light = starShares(um, kelvin), at = channel * ROW;
+      for (let b = 0; b < skyBandsUm.length; b++) {
+        data[ROWS.light * ROW + at + b]! += weight * partUm * light[b]!;
+        data[ROWS.through * ROW + at + b]! += weight * partUm * interpolateAt(skyBandsUm, skyBandsUm.map((_, k) => Number(k === b)), um);
+      }
     }
   }
   return { key: 'air-bands/' + data.join(','), revision: 0, data };
 }
 
+// source: OURS, room for eight fires, so that the block keeps its place when one is lit
+const LIVE_VEC4S = 25;
 type Detail = Extract<ReturnType<typeof cloudBlock>, { ok: true }>['value'];
+// source: ESTIMATE, the clouds of a few worlds that the eye has turned from
+const MOST_RESTED = 4;
 interface KeptClouds { readonly records: readonly VolumeBoundRecord[]; readonly detail: Detail; used: boolean }
 
 export function keptClouds() {
@@ -54,11 +75,9 @@ export function keptClouds() {
   let revision = 0;
   return {
     begin() {
-      for (const [address, clouds] of kept) {
-        if (!clouds.used) kept.delete(address);
-        clouds.used = false;
-      }
+      rest(kept, { most: MOST_RESTED });
     },
+    has: (address: string) => kept.has(address),
     of(space: FlatSpace, address: string): Answer<Detail> {
       const records = (space as Partial<VolumeSpace>).volumes ?? [], before = kept.get(address);
       if (before && before.records.length === records.length && records.every((record, i) => record === before.records[i])) {
@@ -72,17 +91,24 @@ export function keptClouds() {
   };
 }
 
-function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, picture: LightScene, channels: Channels, seen: (steam: boolean) => void): Answer<void> {
-  let bands: VolumeBlock | undefined;
+interface Lives { readonly rows: Map<string, { readonly data: Float32Array; readonly revision: number }>; revision: number }
+function liveBlock(lives: Lives, address: string, data: Float32Array): VolumeBlock {
+  let held = lives.rows.get(address);
+  if (!held || held.data.length !== data.length || held.data.some((x, i) => x !== data[i])) lives.rows.set(address, held = { data, revision: ++lives.revision });
+  // source: clouds/live.ts liveRows, its length tells how many clouds move and its first number how many flames burn
+  return { key: 'clouds/live/' + address, steady: data.length + '/' + data[0], room: Math.max(LIVE_VEC4S, data.length / 4), ...held };
+}
+
+function giveLight(held: ReturnType<typeof keptClouds>, lives: Lives, { scene, reading }: FlatFrame, picture: LightScene, channels: Channels, seen: (steam: boolean) => void): Answer<void> {
   for (const [frame, space] of scene.spaces.entries()) {
     const columns = (space as Partial<AirSpace>).airColumns;
     if (!columns) continue;
     const unitM = space.frame.unitPc * parsecM;
-    for (const { address, key, east, up, radiusM, outerKm } of columns) {
+    for (const { address, key, east, up, radiusM, outerKm, toBall = ROUND, shown = 1 } of columns) {
       const block = scene.volumes.get(key);
-      if (!block) return failed({ kind: 'part-not-in-yet', what: 'Solved air at ' + address });
-      const radius = (radiusM + outerKm * 1e3) / unitM;
-      bands ??= cameraBands(channels);
+      if (!block) { picture.comesLate(airPart.hookId, { address, what: 'solved air', waitsFor: [key] }); continue; }
+      const radius = (radiusM + outerKm * 1e3) / Math.min(...toBall) / unitM;
+      const seenBands = cameraBands(channels, shown, starKelvin(starLight(block.data)), toBall);
       const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;
@@ -90,7 +116,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
       picture.add({
         kind: 'custom-volume', address, frame, emitterId: 0, hookId: airPart.hookId, unitM,
         least: [-radius, -radius, -radius], edge: 2 * radius,
-        params: [...east, outerKm], more: [...up, detail?.count ?? 0], blocks: detail ? [block, bands, detail.block] : [block, bands],
+        params: [...east, outerKm], more: [...up, detail?.count ?? 0], blocks: detail ? [block, seenBands, detail.block, liveBlock(lives, address, liveRows(flamesIn(scene.spaces, space.frame), detail.live ? reading?.eye.time : undefined, { east, up, radiusM }, detail.live))] : [block, seenBands],
       });
     }
   }
@@ -99,13 +125,15 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
 
 export function airHost(): Host<FlatFrame> {
   const held = keptClouds();
+  const lives: Lives = { rows: new Map(), revision: 0 };
   let clouded: Clouded = 'cloudless';
   return {
-    name: 'volume', needs: ['scene'], volumeShaderParts: () => [airPart], clouded: () => clouded,
+    name: 'volume', needs: ['scene', 'reading'], volumeShaderParts: () => [airPart], clouded: () => clouded,
     expects: ({ air: thin, planet }) => !!thin || !!planet && !planet.giant && planet.pressure > 0,
     giveLight: (frame, picture, channels) => {
       held.begin();
-      return giveLight(held, frame, picture, channels, steam => { if (clouded !== 'clouded') clouded = steam ? 'steamy' : 'clouded'; });
+      for (const address of lives.rows.keys()) if (!held.has(address)) lives.rows.delete(address);
+      return giveLight(held, lives, frame, picture, channels, steam => { if (clouded !== 'clouded') clouded = steam ? 'steamy' : 'clouded'; });
     },
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null,
   };

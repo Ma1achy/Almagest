@@ -148,7 +148,7 @@ it('lights the selected ground page at low sun and holds its reading across the 
   expect(reading.faults).toEqual([]);
   expect(flat.picture.waiting).toBe(true);
   await awake;
-  await finishShaders(flat.picture, wake => { flat.onPicture = wake; }, () => {
+  await finishShaders(flat.picture, wake => { flat.onPicture = flat.onStir = wake; }, () => {
     flat.prepare(frame);
     flat.draw(frame);
     expect(reading.faults).toEqual([]);
@@ -169,6 +169,9 @@ it('lights the selected ground page at low sun and holds its reading across the 
   expect(lightRows[(header[4]! + header[5]! + 1) * 4]).toBeGreaterThan(0);
   expect(lightRows[3]).toBeGreaterThan(0);
   expect(write.mock.calls.some(([b]) => b.label === 'Surface triangles')).toBe(false);
+  // source: debug-picture/pass.gpu.ts, one frame after the last of a passing
+  expect(flat.prepare(frame)).toBe(true);
+  flat.draw(frame);
   write.mockClear();
   expect(flat.prepare(frame)).toBe(false);
   expect(write).not.toHaveBeenCalled();

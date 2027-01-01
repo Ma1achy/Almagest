@@ -604,6 +604,11 @@ export function strictGpuDevice(options: StrictDeviceOptions = {}) {
   const encoder = {
     beginComputePass,
     beginRenderPass,
+    clearBuffer: vi.fn((buffer: StrictBuffer) => {
+      if (buffer.destroyed) throw new Error(`clearBuffer: buffer '${buffer.label}' is destroyed`);
+      if (!(buffer.usage & STRICT_BUFFER_USAGE.COPY_DST)) throw new Error(`clearBuffer: buffer '${buffer.label}' lacks COPY_DST`);
+      new Uint8Array(buffer.data).fill(0);
+    }),
     copyBufferToBuffer: vi.fn((src: StrictBuffer, srcOffset: number, dst: StrictBuffer, dstOffset: number, size: number) => {
       if (src.destroyed) throw new Error(`copyBufferToBuffer: source '${src.label}' is destroyed`);
       if (dst.destroyed) throw new Error(`copyBufferToBuffer: destination '${dst.label}' is destroyed`);

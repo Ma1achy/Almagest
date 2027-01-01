@@ -12,8 +12,9 @@ import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import { birthFactor } from '../../subsystems/stars/associations';
 import { SECH2_RMS, youngHeight } from '../stellar/layers';
 import { modulation, radialPair } from '../gas/structure/columns';
-import { randF32 } from '../../../../../core/random/rng';
-import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
+import { pow, pow10, whole } from '../../../../../core/math/det';
+import { erf } from '../../../../../core/math/integration/erf.twin';
+import { atOnce } from '../../slices';
 import { memberPlace } from './member-place';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
@@ -22,11 +23,23 @@ const MOST = 40000, STREAMS = 4;
 const COMPLEX = 81, SCATTER = [.27, .13, .0625, .03] as const, DRAWN = 1.9;
 const FULL_COLUMN = 25, POOR_COLUMN = 5, HAZE = .22, PLACES = 4;
 const SPLIT = 1500, PARTS = 12, PARTS_ID = 60000;
-const birthSize = (mass: number, z: number) => BIRTH_SIZE * (mass / 1e4) ** .3 * Math.exp(.45 * z);
+const birthSize = (mass: number, z: number) => BIRTH_SIZE * pow(mass / 1e4, .3) * Math.exp(.45 * z);
 
 export function epicycle(omega: number, kappa: number, u: number, v: number, t: number): [number, number] {
   const s = Math.sin(kappa * t), c = 1 - Math.cos(kappa * t), g = 2 * omega / kappa;
   return [(u * s + g * v * c) / kappa, v * t - g * u * c / kappa - g * g * v * (t - s / kappa)];
+}
+
+// source: OURS, a nest narrower than the layer lies at one height in it: each size of nest takes the share of the layer's spread that it covers, the smallest first, and the site the rest
+function standing(nests: readonly { readonly scatter: number; readonly drawn: number }[], site: number, layerKpc: number): number {
+  const deep = layerKpc * SECH2_RMS;
+  let left = 1, sum = 0;
+  for (let l = nests.length - 1; l >= 0; l--) {
+    const { scatter, drawn } = nests[l]!, part = Math.min(left, scatter / deep * scatter / deep);
+    left -= part;
+    sum += Math.sqrt(part) * drawn;
+  }
+  return Math.atanh(Math.max(-.999, Math.min(.999, erf((sum + Math.sqrt(left) * site) * Math.SQRT1_2))));
 }
 
 export const GROUP_LIGHT = (() => {
@@ -35,7 +48,9 @@ export const GROUP_LIGHT = (() => {
   return out;
 })();
 
-export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; parts: Float32Array; stars: Float32Array; stand: Float32Array } | undefined {
+export interface YoungGroups { rows: Float32Array; parts: Float32Array; stars: Float32Array; stand: Float32Array }
+export const youngGroups = (ctx: GalaxyStructureContext): YoungGroups | undefined => atOnce(youngGroupsSteps(ctx));
+export function* youngGroupsSteps(ctx: GalaxyStructureContext): Generator<void, YoungGroups | undefined> {
   const gas = ctx.gas;
   if (!gas?.tables) return undefined;
   const seed = ctx.params.seed >>> 0, k = gas.kpcPerUnit;
@@ -47,12 +62,12 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
   const rate = ctx.potential?.table ? 20 / MYR_PER_KPC_PER_KMS : 1, speed = 20 / MYR_PER_KPC_PER_KMS / k;
   for (let i = 0; i < n; i++) {
     const id = 200000 + i;
-    if (i % COMPLEX === 0) { const q = random(seed, id, 61); nest = q < .08 ? COMPLEX : q < .3 ? COMPLEX / 3 : q < .65 ? COMPLEX / 9 : COMPLEX / 27; }
+    if (i % COMPLEX === 0) { yield; const q = random(seed, id, 61); nest = q < .08 ? COMPLEX : q < .3 ? COMPLEX / 3 : q < .65 ? COMPLEX / 9 : COMPLEX / 27; }
     if (i % nest === 0) {
       let sum = 0;
       for (let place = 0; place < PLACES; place++) {
         const at = molecularSite(gas, 200000 + PLACES * i / 3 + place, seed),
-          here = Math.max(.02, modulation(radialPair(gas.tables, at.r), 'H2', at.phi)), weight = (gathered(gas, at.r, at.phi) * here) ** 1.4 / here;
+          here = Math.max(.02, modulation(radialPair(gas.tables, at.r), 'H2', at.phi)), weight = pow(gathered(gas, at.r, at.phi) * here, 1.4) / here;
         sum += weight;
         if (random(seed, id, 50 + place) * sum <= weight) site = { r: at.r, phi: at.phi };
       }
@@ -61,11 +76,13 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
       wealth = Math.exp(.5 * normal(id, 60)) * Math.min(1, column / POOR_COLUMN);
     }
     let dx = 0, dy = 0;
+    const heights: { readonly scatter: number; readonly drawn: number }[] = [];
     SCATTER.forEach((scatter, l) => {
-      if (3 ** (SCATTER.length - l) > nest) return;
-      const own = 300000 + 1e6 * (l + 1) + Math.floor(i / 3 ** (SCATTER.length - 1 - l)), stretch = Math.sqrt(DRAWN) ** (1 / (l + 1));
+      if (whole(3, SCATTER.length - l) > nest) return;
+      const own = 300000 + 1e6 * (l + 1) + Math.floor(i / whole(3, SCATTER.length - 1 - l)), stretch = pow(Math.sqrt(DRAWN), 1 / (l + 1));
       const a = scatter * stretch * normal(own, 20), b = scatter / stretch * normal(own, 22);
       dx += a * sinPitch + b * cosPitch; dy += ctx.winding * (a * cosPitch - b * sinPitch);
+      heights.push({ scatter, drawn: normal(own, 24) });
     });
     const bornR = Math.hypot(site.r + dx, dy), bornPhi = site.phi + Math.atan2(dy, site.r + dx), r0 = bornR / k, kin = evalSpiralKinematics(ctx, r0);
     const age = (YOUNG_LIFE * random(seed, 200000 + Math.floor(i / nest), 10 + nest) + 20 * random(seed, 200000 + Math.floor(i / 9), 16) + 7 * random(seed, id, 10)) % YOUNG_LIFE, t = age / 20;
@@ -80,30 +97,31 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
       const [dr, ahead] = epicycle(om, ka, fast * Math.cos(way) + own * Math.cos(a), fast * Math.sin(way) + own * Math.sin(a), t);
       const r = Math.abs(r0 + dr), phi = phase - ctx.winding * ahead / Math.max(r0, .02), x = r * Math.cos(phi), y = r * Math.sin(phi), l = light * birthFactor(ctx, r0, x, y);
       const wide = old && part >= STREAMS / 2 ? Math.max(size, HAZE / k) : size, layer = height(r)[0];
-      const z = Math.atanh(Math.max(-.999, Math.min(.999, 2 * randF32(seed, STREAM_PHOTO_KNOTS, stars.length / 2, 90) - 1)));
+      const z = standing(heights, normal(200000 + Math.floor(i / nest), 64), layer * k);
       rows.push(x, y, wide, old ? 0 : l, old ? l : 0);
       stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + layer * z);
-      stand.push(z, z * z + Math.min(wide / layer, SECH2_RMS) ** 2);
+      const spread = Math.min(wide / layer, SECH2_RMS);
+      stand.push(z, z * z + spread * spread);
       total[old ? 1 : 0]! += l;
     }
   }
   for (let i = 0; i < rows.length; i += 5) { rows[i + 3]! /= total[0]! || 1; rows[i + 4]! /= total[1]! || 1; }
-  const whole = Float32Array.from(rows);
-  split(rows, stars, stand, seed, k);
-  return { rows: whole, parts: Float32Array.from(rows), stars: Float32Array.from(stars), stand: Float32Array.from(stand) };
+  const unsplit = Float32Array.from(rows);
+  split(rows, stars, stand, seed, k, ctx.hand);
+  return { rows: unsplit, parts: Float32Array.from(rows), stars: Float32Array.from(stars), stand: Float32Array.from(stand) };
 }
 
-function split(rows: number[], stars: number[], stand: number[], seed: number, kpc: number) {
+function split(rows: number[], stars: number[], stand: number[], seed: number, kpc: number, hand: 1 | -1) {
   const lightOf = (i: number) => rows[5 * i + 3]! + rows[5 * i + 4]!, order = Array.from({ length: rows.length / 5 }, (_, i) => i).sort((a, b) => lightOf(b) - lightOf(a));
   const at: [number, number, number] = [0, 0, 0];
   for (const i of order.slice(0, SPLIT)) {
     const [x, y, sigma, knot, skirt] = rows.slice(5 * i, 5 * i + 5) as [number, number, number, number, number],
       age = stars[2 * i]!, z = stars[2 * i + 1]!, [first, second] = [stand[2 * i]!, stand[2 * i + 1]!];
-    const w = Array.from({ length: PARTS }, (_, j) => 10 ** (1.3 * random(seed, 9e6 + i, 70 + j))), sum = w.reduce((a, b) => a + b, 0);
+    const w = Array.from({ length: PARTS }, (_, j) => pow10(1.3 * random(seed, 9e6 + i, 70 + j))), sum = w.reduce((a, b) => a + b, 0);
     for (let j = 0; j < PARTS; j++) {
-      memberPlace(seed, PARTS_ID + i, j, sigma * 1000 * kpc, 10 ** (age - 6), at);
+      memberPlace(seed, PARTS_ID + i, j, sigma * 1000 * kpc, pow10(age - 6), at);
       const o = j ? rows.length : 5 * i, q = j ? stars.length : 2 * i;
-      [x + sigma * at[0], y + sigma * at[1], sigma * (.16 + .4 * random(seed, 9e6 + i, 90 + j)), knot * w[j]! / sum, skirt * w[j]! / sum].forEach((v, c) => { rows[o + c] = v; });
+      [x + sigma * at[0], y + hand * sigma * at[1], sigma * (.16 + .4 * random(seed, 9e6 + i, 90 + j)), knot * w[j]! / sum, skirt * w[j]! / sum].forEach((v, c) => { rows[o + c] = v; });
       stars[q] = age; stars[q + 1] = z;
       stand[q] = first; stand[q + 1] = second;
     }

@@ -1,8 +1,9 @@
 import type { GroundView } from '../../../../../src/kinds/land/planet/land/ground/ask';
+import { Passing } from '../../../../../src/engine/run/level/passing';
 import { expect, it, vi } from 'vitest';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
-import { charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
+import { airSteps, charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { drawnMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { groundJobs, type PageJob } from '../../../../../src/kinds/land/planet/land/page/work';
@@ -27,11 +28,11 @@ it('stays a plain ball until the charter of its world is there, draws the ground
   const level = bodies.level();
   const planet = { ...WORLDS.wet, seed: 102949 }, radiusM = 6000000;
   const sphere = { radiusM, land: { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet } };
-  const charter = atOnce(charterSteps(planet, radiusM)), globe = atOnce(globeSteps(planet, radiusM, charter));
+  const charter = atOnce(charterSteps(planet, radiusM)), air = atOnce(airSteps(planet, radiusM, charter)), globe = atOnce(globeSteps(planet, radiusM, { ...charter, air }));
   const own = universeFrame();
   let nowS = 1;
   async function draw() {
-    bodies.begin([], nowS += 1 / 60);
+    bodies.begin([], new Passing(nowS += 1 / 60));
     const body = { sphere, own, view, distanceM: radiusM };
     const drawn = [...level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]) ?? []];
     bodies.end();
@@ -52,6 +53,9 @@ it('stays a plain ball until the charter of its world is there, draws the ground
   expect(calls).toContain('preview');
   expect(calls).not.toContain('patch');
   expect(calls).not.toContain('relief');
+  await vi.waitFor(() => { expect(answers.has('climate')).toBe(true); });
+  expect(calls).not.toContain('globe');
+  answers.get('climate')!(air);
   await vi.waitFor(() => { expect(answers.has('globe')).toBe(true); });
   answers.get('globe')!({ globe, weather: new Uint8Array() });
   await vi.waitFor(() => { expect(held(planet, radiusM)).toBe(globe); });
@@ -75,7 +79,7 @@ it('starts the solve of a chosen world before a single frame and asks for it onc
   bodies.preload(wish);
   await vi.dynamicImportSettled();
   expect(calls).toEqual(['charter']);
-  bodies.begin([], 1);
+  bodies.begin([], new Passing(1));
   const level = bodies.level();
   const body = { sphere: { land, radiusM }, own, view, distanceM: radiusM };
   level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]);
@@ -127,7 +131,7 @@ it('raises an unstarted forecast to screen priority without asking twice', async
   const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
   const own = universeFrame();
   bodies.preload({ frame: own.id, radiusM, land, asked: { address: '10/35/-9/-16/0>9/0/1/1/69>A1', moment: 0n } });
-  bodies.begin([], 1);
+  bodies.begin([], new Passing(1));
   const level = bodies.level();
   const body = { sphere: { land, radiusM }, own, view, distanceM: radiusM };
   level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]);
@@ -151,9 +155,9 @@ it('predicts the entire path before adjacent pages and waits for the last height
   expect([...forecastPages(table, radiusM, { ...view, eye: [20000, 0, 0] }, [neighbour])]).toEqual([neighbour]);
   expect([...forecastPages(table, radiusM, view, [neighbour])].map(p => p.name)).toEqual([...path, neighbour.name]);
   const slots = path.map(name => table.take(name, 1));
-  landing.follow(table, radiusM, view, 1, undefined, undefined, 1, slot => slot !== slots.at(-1));
+  landing.follow(table, { radiusM: radiusM }, view, 1, undefined, undefined, 1, slot => slot !== slots.at(-1));
   expect(landing.report()).toMatchObject({ share: 1, settled: undefined });
-  landing.follow(table, radiusM, view, 1.25, undefined, undefined, 2, () => true);
+  landing.follow(table, { radiusM: radiusM }, view, 1.25, undefined, undefined, 2, () => true);
   expect(landing.report().settled).toEqual({ frame: 2, ms: 250 });
 });
 

@@ -44,10 +44,12 @@ export const catalogueWork = { ...catalogueJobs, jobs: {
     galaxyIn(webCatalogue(seed, causes), universeFrame(), address, now, observer, how) },
   age: { ...catalogueJobs.jobs.age, run: (ask: AgeAsk) => agesOf(ask)(ask.ticks) },
   ages: { ...catalogueJobs.jobs.ages, steps: agesSteps, run: (ask: AgesAsk) => atOnce(agesSteps(ask)) },
-  stellarRoot: { ...catalogueJobs.jobs.stellarRoot, run: async (ask: RootAsk) => (await import('./stellar-work')).stellarRoot(ask) },
+  stellarRoot: { ...catalogueJobs.jobs.stellarRoot, run: async (ask: RootAsk) => atOnce((await import('./stellar-work')).stellarRootSteps(ask)),
+    async *steps(ask: RootAsk) { return yield* (await import('./stellar-work')).stellarRootSteps(ask); } },
   star: { ...catalogueJobs.jobs.star, run: async ({ question, draw, root, record }: PointAsk) =>
     (await import('../../search/distance/addressed')).starAtAddress(question, draw, { root, record }) },
-  stellarDraw: { ...catalogueJobs.jobs.stellarDraw, run: async (ask: TreeAsk) => (await import('./stellar-work')).preparedDraw(ask) },
+  stellarDraw: { ...catalogueJobs.jobs.stellarDraw, run: async (ask: TreeAsk) => atOnce((await import('./stellar-work')).preparedDrawSteps(ask)),
+    async *steps(ask: TreeAsk) { return yield* (await import('./stellar-work')).preparedDrawSteps(ask); } },
   savedHosts: { ...catalogueJobs.jobs.savedHosts, run: ({ seed, causes }: CatalogueAsk) => webCatalogue(seed, causes).save() },
   population: { ...catalogueJobs.jobs.population, run: ({ seed, causes, now }: PopulationAsk) =>
     succeeded(webCatalogue(seed, causes).standPopulation(now)) },

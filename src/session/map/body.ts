@@ -20,7 +20,7 @@ import { bodyAsked } from '../deep-field/body';
 import { planetOf } from '../deep-field/dated-surface';
 import { sceneOrbits } from '../star-systems/placement';
 import { sunParts } from '../star-systems/sun';
-import { strangeRecordOf } from '../star-systems/terrain';
+import { strangeRecordOf } from '../../makers/cosmos/strange/of-body';
 import { discMaps, ringMaps } from './annulus';
 
 export interface BodyMaps {

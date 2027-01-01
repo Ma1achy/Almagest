@@ -13,13 +13,13 @@ it('goes over the plain of a world that spins fast as over that of a round one',
   const air = { kelvin: 288, pressurePa: 101325, airDensityKgM3: 1.2, waterSurfaceM: null, waterDepthM: 0, waterFlowMps: [0, 0, 0] as Vector3 };
   const on = (direction: Vector3): GroundSample => {
     const riseM = figureRiseM(datum, radiusM, direction), up = plumbUp(datum, direction);
-    const terrain = wayTerrainFromGround({ heightM: riseM, normal: up, looseM: 0.2, plumbUp: up }, { surfacePresent: false }, 0, 0, direction, runM);
+    const terrain = wayTerrainFromGround({ reliefM: 0, normal: up, looseM: 0.2, plumbUp: up }, { surfacePresent: false }, 0, 0, direction, runM);
     expect(terrain.slopeTan).toBeLessThan(1e-6);
-    return { ...terrain, ...air, heightM: riseM, figureRiseM: riseM };
+    return { ...terrain, ...air, heightM: 0, figureRiseM: riseM };
   };
   const from = on(unit([1, 0.2, 1])), to = on(unit([1, 0.2, 1 + 2 * runM / radiusM]));
-  expect(Math.abs(to.heightM - from.heightM)).toBeGreaterThan(5);
-  const flat = { ...from, heightM: 0, figureRiseM: 0 };
+  expect(Math.abs(to.figureRiseM! - from.figureRiseM!)).toBeGreaterThan(5);
+  const flat = { ...from, figureRiseM: 0 };
   const way = (a: GroundSample, b: GroundSample) => evaluateWayStep(who, a, b, 'ground', 'ground', 0, 0, runM);
   const over = way(from, to), level = way(flat, flat);
   expect(over).toEqual({ ...level, costS: expect.closeTo(level.costS, 6), durationS: expect.closeTo(level.durationS, 6), speedMps: expect.closeTo(level.speedMps, 6) });

@@ -161,10 +161,9 @@ fn crf_knot(m: HiiMap, p: vec3f, px: f32) -> CrfKnot {
   return CrfKnot(q.x, q.y, q.z, min(c.w, 1.0), r);
 }
 
-fn crf_softplus(x: f32) -> f32 { return select(log(1.0 + exp(clamp(x, -30.0, 30.0))), x, x > 30.0); }
 fn crf_past(x0: f32, x1: f32, s: f32) -> f32 {
   if (abs(x1 - x0) < 0.05 * s) { return 1.0 / (1.0 + exp(-clamp(0.5 * (x0 + x1) / s, -40.0, 40.0))); }
-  return clamp(s * (crf_softplus(x1 / s) - crf_softplus(x0 / s)) / (x1 - x0), 0.0, 1.0);
+  return clamp(s * (softplus(x1 / s) - softplus(x0 / s)) / (x1 - x0), 0.0, 1.0);
 }
 fn crf_refill(m: HiiMap, a: f32, b: f32, rho: f32, R: f32) -> f32 {
   let gap = R - b;

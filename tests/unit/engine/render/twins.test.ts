@@ -5,7 +5,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import kind from '../../../../src/engine/render/shaders/kind.wgsl?raw';
 import * as ball from '../../../../src/engine/simulate/surface/ball.twin';
 import { TWINS, translate, write } from '../../../../tools/build/twin.mjs';
-import { scalarLaw } from '../../../../tools/build/twin-scalar.mjs';
+import { RUST_LAWS, rustFile, rustLaw, scalarLaw } from '../../../../tools/build/twin-scalar.mjs';
 
 const root = join(import.meta.dirname, '../../../..');
 
@@ -27,6 +27,7 @@ it('builds the plain matter reference only for the tests that need it', () => {
 });
 
 it.each(Object.keys(TWINS))('%s is what the tool writes now', path => { expect(readFileSync(join(root, path), 'utf8')).toBe(write(root, path)); });
+it.each(Object.keys(RUST_LAWS))('the Rust of %s is what the tool writes now', law => { expect(readFileSync(rustFile(law), 'utf8')).toBe(rustLaw(law)); });
 
 it('gives what the shader gives, corner for corner of the ball', () => {
   const names = ['BALL_A', 'BALL_B', 'BALL_POINTS', 'BALL_FACES', 'ball_corner'];

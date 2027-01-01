@@ -5,7 +5,7 @@
 struct ResolveParams {
   width: u32, height: u32, stride: u32, hasSurfaceHits: u32,
   rowStart: u32, rowCount: u32, leftAt: u32, pxInfoOffset: u32,
-  ptSlotsOffset: u32, focalPx: f32, apart: u32, pad1: u32,
+  ptSlotsOffset: u32, focalPx: f32, tailAt: u32, apart: u32,
 }
 
 @group(0) @binding(0) var<uniform> resolve_cfg: ResolveParams;
@@ -15,10 +15,9 @@ struct ResolveParams {
 @group(0) @binding(5) var<storage, read_write> left_out: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read> tile_data: array<u32>;
 
-// source: IEEE 754 binary32, infinity and what is no number have every bit of the exponent; read by the bits, since a shader may take it that neither exists
-fn res_unsound(light: vec3f) -> bool {
-  return any((bitcast<vec3u>(light) & vec3u(0x7f800000u)) == vec3u(0x7f800000u));
-}
+// source: OURS, the row goes to the mean of the pixel with its light apart; and the screen before is told which pixels have another hit
+const APART = 1u;
+const TELLS = 2u;
 
 @compute @workgroup_size(8, 8, 1)
 fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
@@ -34,9 +33,20 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
   if ((traced & FLAG_TRACED) != 0u) {
     if ((traced & FLAG_STEPS_CUT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt], 1u); }
     if ((traced & FLAG_LIGHTS_LEFT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 1u], 1u); }
-    if (res_unsound(sparse_rad[idx].radiance)) { atomicAdd(&left_out[resolve_cfg.leftAt + 2u], 1u); }
   }
-  let pixel = res_fill(idx, px, py, w, h, layer);
+  if ((traced & FLAG_UNSOUND) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 2u], 1u); }
+  var pixel = res_fill(idx, px, py, w, h, layer);
+  pixel.flags &= ~(FLAG_UNSOUND | (FLAG_WIDE * u32((traced & FLAG_TRACED) != 0u)));
+  if ((traced & FLAG_TRACED) != 0u) {
+    let marched = sparse_rad[idx].points;
+    if (resolve_cfg.tailAt != 0u && (marched & POINTS_KNOWN) == 0u) {
+      let steps = marched >> 4u;
+      let solid = 2u * u32((layer & LAYER_OPAQUE) != 0u);
+      atomicAdd(&left_out[resolve_cfg.tailAt + 2u + solid], 1u);
+      atomicAdd(&left_out[resolve_cfg.tailAt + 3u + solid], steps);
+      atomicAdd(&left_out[resolve_cfg.tailAt + 6u], (steps * (marched & 15u) + 7u) / 15u);
+    }
+  }
   let met = (traced & FLAG_TRACED) != 0u || (!renewed && history_real(traced));
   var depthM = pixel.depthM;
   if ((layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) != 0u) { depthM = surface_grid[5u * idx].x; }
@@ -76,7 +86,11 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
       finished.flags = (pixel.flags & ~FLAG_HAS_MOTION) | (bitcast<u32>(surface_grid[base + 1u].w) & FLAG_HAS_MOTION);
     }
   }
-  if (resolve_cfg.apart != 0u) {
+  if (resolve_cfg.tailAt != 0u && ((traced & FLAG_UNSOUND) != 0u || pic_unsound(finished.radiance))) {
+    atomicAdd(&left_out[resolve_cfg.tailAt], 1u);
+    atomicMax(&left_out[resolve_cfg.tailAt + 1u], idx + 1u);
+  }
+  if ((resolve_cfg.apart & APART) != 0u) {
     finished.radiance = pixel.radiance;
     finished.flags = (finished.flags & ~FLAG_FILLED) | select(FLAG_FILLED, 0u, plain);
     var through = pixel.transmission;
@@ -101,7 +115,7 @@ fn res_points(ray: RadiancePixel, idx: u32, known: u32, px: i32, py: i32, layer:
     let base = resolve_cfg.ptSlotsOffset + 8u * ((info >> 4u) + i);
     let distM = bitcast<f32>(tile_data[base + 3u]);
     var part = share;
-    if (known == 0u) {
+    if ((known & POINTS_KNOWN) == 0u) {
       part = through;
       if (depthM < 1e37) { part = pow(through, vec3f(smoothstep(0.8, 1.2, distM / depthM))); }
       if (distM > stopM) { part = vec3f(0.0); }
@@ -278,7 +292,7 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
       res_take(u32(ny * w + nx), exp(-f32(dx * dx + dy * dy) / 12.0), true);
     }
     if (found.count == 0u) { whole = res_lattice(px, py, w, h, 8); }
-    if (found.count == 0u) { whole = res_lattice(px, py, w, h, 16); }
+    for (var step = 16; found.count == 0u && step <= 256; step *= 2) { whole = res_lattice(px, py, w, h, step); }
   }
   if (found.w <= 0.0 || found.radW <= 0.0) { return selfPix; }
 

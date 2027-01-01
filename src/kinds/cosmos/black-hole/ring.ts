@@ -1,4 +1,4 @@
-import { kerrBoundary } from '../../../core/physics/dynamics/kerr';
+import { kerrBoundary } from '../../../core/physics/dynamics/holes/kerr';
 
 export function ringOf(spin: number, gravityRadiusM: number) {
   const equator = Math.PI / 2;

@@ -1,4 +1,5 @@
 // #import ../../../shaders/srgb.wgsl
+// #import ../../../../../core/math/numbers.wgsl
 struct Night {
   size: vec2f, shrink: f32, packs: f32,
   frees: vec3f, read: f32,
@@ -62,7 +63,7 @@ fn chance(p: vec2u, n: u32) -> vec2f {
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
   return (vec2f(v.xy >> vec2u(8u)) + 0.5) / 16777216.0;
 }
-fn bell(u: vec2f) -> f32 { return sqrt(-2.0 * log(u.x)) * cos(6.2831853 * u.y); }
+fn bell(u: vec2f) -> f32 { return normal_radius(u.x) * cos(6.2831853 * u.y); }
 fn counted(mean: f32, u: vec2f) -> f32 {
   if (mean > 24.0) { return max(round(mean + sqrt(mean) * bell(u)), 0.0); }
   var p = exp(-mean);

@@ -26,7 +26,7 @@ it('shows the things of a cell as they are made, each in place of one that was t
   }, 1);
   const jobs = new Jobs(crew), index = new ItemIndex(), placer = new Placer(index);
   placer.tallies = true;
-  const update = () => placer.update([row], [ground], () => ({}), () => jobs, source, 7);
+  const update = () => placer.update([row], [ground], () => ({}), () => jobs, source);
   let clock = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => clock += 1000);
   update();

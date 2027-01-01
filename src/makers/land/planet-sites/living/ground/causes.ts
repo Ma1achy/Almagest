@@ -6,12 +6,14 @@ import { tape } from '../../../../../core/tape/record';
 import { BANK_M, neighbourhood } from './neighbourhood';
 import type { Cause } from '../../../../life/flora/sites/causes/cause';
 import { stream } from '../../../../../core/stream/index';
+import { reliefOf } from '../../land/ground/relief';
 import { inFrame, standing } from '../../../../../core/physics/frames/stand';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, daylight, readAt } from '../globe';
-import { DEEP_M, growing, livingPlaces, type Living, type LivingSheet } from './relief';
+import { DEEP_M, livingPlaces, type Living, type LivingSheet } from './relief';
+import { growing, takes } from './growing';
 import { atOnce } from '../../../../cosmos/galaxy/slices';
 
 const TEXEL_M = 8;
@@ -120,13 +122,13 @@ export class Causes {
     // source: Earth sea salt reference, 35 g/kg
     const salinity = w.planet.solution ? w.planet.solution.saltGKg / 35 : 1;
     const bank = banks(s, W, (x, y) => { const u = nodeAt(level, x0 + x), v = nodeAt(level, y0 + y), l = 1 + u * u + v * v; return [texel * Math.sqrt(1 + v * v) / l, texel * Math.sqrt(1 + u * u) / l]; });
-    const h = (x: number, y: number) => s.h[y * W + x]!;
+    const relief = reliefOf(s), h = (x: number, y: number) => relief[y * W + x]!;
     yield;
     for (let b = 0; b < side; b++, yield) for (let a = 0; a < side; a++) {
       const X = a + left, Y = b + top, o = Y * W + X, k = (b * side + a) * MANY, u = nodeAt(level, x0 + X), v = nodeAt(level, y0 + Y), d = direction(face, u, v), q = scale(d, R);
       const rise = steep(w, face, level, s, X, Y);
-      const g = growing(w, d, s, o, rise, texel), ax = axesAt(d, face), near = 1 - bank.far[o]! / BANK_M, z = s.h[o]!, over = Math.max(0, z - bank.level[o]!), C = g.T - 273.15;
-      const low = (h(X - 3, Y) + h(X + 3, Y) + h(X, Y - 3) + h(X, Y + 3)) / 4 - z, dry = wetOf(C, 1e3 * g.R);
+      const g = growing(w, d, s, o, rise, texel), ax = axesAt(d, face), near = 1 - bank.far[o]! / BANK_M, z = relief[o]!, over = Math.max(0, z - bank.level[o]!), C = g.T - 273.15;
+      const low = (h(X - 3, Y) + h(X + 3, Y) + h(X, Y - 3) + h(X, Y + 3)) / 4 - z, dry = wetOf(C, 1e3 * g.R * takes(g.T) / g.losesM);
       const soaks = near > 0 ? smooth(0, 0.6, near) * exp(-over / 0.6) : 0, wide = dry + 0.22 * g.damp * (1 - dry), wet = wetter(sat(wide + 0.12 * clamp(low / 1.5, -1, 1) * smooth(0.05, 0.3, dry) - 0.1 * smooth(0.3, 0.9, g.tan)), soaks);
       t[k + F.h] = z; t[k + F.gx] = dot(rise, ax.x); t[k + F.gy] = dot(rise, ax.y); t[k + F.T] = C; t[k + F.wet] = wet; const day = daylight(w.planet, d); t[k + F.whole] = g.whole * day; t[k + F.snow] = g.snow; t[k + F.grass] = z < 0 ? 0 : Math.max(g.grass, 0.9 * smooth(0.04, 0.3, dry) * smooth(1, 8, C + 0.32 * swingAt(w, d)) * smooth(1.15, 0.55, g.tan) * (1 - g.snow) * day); t[k + F.rock] = g.rock; t[k + F.swing] = swingAt(w, d);
       t[k + F.soil] = sat((0.3 + 0.65 * smooth(0.02, 0.4, dry) * smooth(-14, 4, C + 0.32 * t[k + F.swing]!)) * smooth(1.05, 0.4, g.tan) + 0.3 * g.damp) * (z < 6 ? smooth(1.5, 6, z + (bank.sea[o] ? 0 : 6)) : 1);
@@ -146,8 +148,8 @@ function axesAt(d: Vector3, face: number): { x: Vector3; y: Vector3; heading: nu
   return { x, y: [...inFrame(standing(d, heading), [0, 1, 0])] as Vector3, heading };
 }
 function banks(s: LivingSheet, W: number, step: (x: number, y: number) => [number, number]) {
-  const n = W * W, far = new Float32Array(n).fill(BANK_M), level = new Float32Array(n).fill(-1e4), sea = new Uint8Array(n), inside = new Float32Array(n);
-  for (let o = 0; o < n; o++) { const z = s.h[o]!, v = s.water[o]!, dv = Math.max(0, 2 * v - 1), deep = z < 0 ? -z : v > 0.25 ? Math.max(0.05, DEEP_M * dv * dv) : 0; if (deep > 0) { far[o] = 0; inside[o] = deep; level[o] = Math.max(z, 0); sea[o] = Number(z < 0); } }
+  const n = W * W, relief = reliefOf(s), far = new Float32Array(n).fill(BANK_M), level = new Float32Array(n).fill(-1e4), sea = new Uint8Array(n), inside = new Float32Array(n);
+  for (let o = 0; o < n; o++) { const z = relief[o]!, v = s.water[o]!, dv = Math.max(0, 2 * v - 1), deep = z < 0 ? -z : v > 0.25 ? Math.max(0.05, DEEP_M * dv * dv) : 0; if (deep > 0) { far[o] = 0; inside[o] = deep; level[o] = Math.max(z, 0); sea[o] = Number(z < 0); } }
   const pass = (from: number, to: number, by: number) => { for (let y = from; y !== to; y += by) for (let x = from; x !== to; x += by) { const o = y * W + x, [a, b] = step(x, y), diag = hypot(a, b); for (const [p, q, m] of [[by, 0, a], [0, by, b], [by, by, diag], [-by, by, diag]] as const) { const X = x - p, Y = y - q; if (X < 0 || Y < 0 || X >= W || Y >= W) continue; const e = Y * W + X, r = far[e]! + m; if (r < far[o]!) { far[o] = r; level[o] = level[e]!; sea[o] = sea[e]!; } } } };
   pass(0, W, 1); pass(W - 1, -1, -1);
   return { far, level, sea, inside };

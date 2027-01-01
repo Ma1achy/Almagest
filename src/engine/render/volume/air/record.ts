@@ -57,6 +57,12 @@ export function airExtentKm(data: Float32Array): number {
   return topKm;
 }
 
+export function starLight(data: Float32Array): number[] {
+  const words = new Uint32Array(data.buffer, data.byteOffset, data.length), first = words[airHead.float('optics', 'offSuns')]!, count = words[airHead.float('sizes', 'sunCount')]!, light = skyBandsUm.map(() => 0);
+  for (let i = 0; i < count; i++) light.forEach((_, band) => { light[band]! += data[first + 4 * (i * sun.rows + sun.at.flux) + band]!; });
+  return light;
+}
+
 export function packVacuumAir(radiusM: number, albedo: readonly number[], night: readonly number[], lamps: readonly AirLamp[]): Float32Array {
   const out = new Float32Array(4 * (airHead.rows + lamps.length * sun.rows));
   airHead.writeSome({

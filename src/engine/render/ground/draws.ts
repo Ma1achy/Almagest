@@ -5,6 +5,7 @@ import { NONE, type MaterialRow } from '../../../core/physics/matter/types';
 import { texelM } from '../../../core/math/geometry/cube';
 import { EDGES_AT, FACET_WORDS, FACETS, HEADER, NODE_WORDS, RELIEF_AT, ROCK_AT, ROCK_WORDS, SCREE_AT, SHELL_AT, SOILS_AT, TILE_AT, SOIL_NODES, SOIL_WORDS, allCovered } from '../matter/surface/soil';
 import { largestFeature } from '../matter/feature.twin';
+import { finishForms } from '../../simulate/matter/families/skins';
 import { FAMILIES } from '../../simulate/matter/families';
 import type { GroundStage } from './stages';
 
@@ -14,8 +15,12 @@ export type GroundProgram =
   | { stage: 'law'; family?: undefined; law: NonNullable<LitGround['batch']['law']> }
   | { stage: Exclude<GroundStage, 'relief' | 'stones'>; family?: undefined; law?: undefined };
 
-const widestM = ({ family, own, film, flags, reliefM, piece: { length, height, depth, joint } }: MaterialRow) =>
-  largestFeature(film !== NONE || flags !== 0, reliefM, FAMILIES[family]!.id === 'grains' ? own[4] ?? 0 : 0, length, height, depth, joint);
+// source: unresolved.wgsl largestFeatureM, a leaf and a furrowed bark know their own mean
+const knowsMean = ({ family, form, sub }: MaterialRow) => FAMILIES[family]!.id === 'leaf' || FAMILIES[family]!.id === 'coat' && form === finishForms.split && sub[1] !== NONE;
+const widestM = (row: MaterialRow) => {
+  const { family, own, film, flags, reliefM, piece: { length, height, depth, joint } } = row;
+  return largestFeature(knowsMean(row) || film !== NONE || flags !== 0, reliefM, FAMILIES[family]!.id === 'grains' ? own[4] ?? 0 : 0, length, height, depth, joint);
+};
 // source: texels.ts, a page is drawn from 1.2 pixels a texel to twice as many; four leaves room for the last step
 const PIXELS_PER_TEXEL = 4;
 

@@ -57,7 +57,7 @@ export function windLayer(here: Around): Layer {
     const referenceM = Number(rock.heardAtM);
     return heard([{
       address: here.address + '/wind/sum', kind: 'weather', reachM: OUTER_M,
-      atM: placedM(here, directionAway(here, 0, atM), ground.value.heightM + 0.4),
+      atM: placedM(here, directionAway(here, 0, atM), ground.value.reliefM + 0.4),
       make: { law: rock.id, seed: byName(here.seed, 'part', 'wind ' + here.address), numbers: { windMs, gustShare },
         count: Math.PI * (DIVIDE_M ** 2 - INNER_M ** 2) / (FIELD * referenceM ** 2) },
       why: speed.toFixed(1) + ' m/s wind over ' + ground.value.rockId + ', before cover is resolved',

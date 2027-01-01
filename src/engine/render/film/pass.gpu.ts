@@ -19,12 +19,14 @@ import meterShader from './pass.wgsl?raw';
 import projectionShader from './shaders/projection.wgsl?raw';
 import lensShader from './shaders/lens.wgsl?raw';
 import grainShader from './shaders/grain.wgsl?raw';
+import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
 import negativeShader from './shaders/negative.wgsl?raw';
 import scanShader from './shaders/scan.wgsl?raw';
 import srgbWgsl from '../shaders/srgb.wgsl?raw';
 import reading from '../camera/meter/light-reading.wgsl?raw';
+import spreadWgsl from '../shaders/spread.wgsl?raw';
 
-export const source = srgbWgsl + reading + meterShader + projectionShader + lensShader + grainShader + negativeShader + scanShader;
+export const source = numbersWgsl + srgbWgsl + spreadWgsl + reading + meterShader + projectionShader + lensShader + grainShader + negativeShader + scanShader;
 
 const bindings = {
   compare_scene: [0,1,2,9], meter_tiles: [0,1,9], meter: [0,3,9,10],
@@ -137,7 +139,7 @@ export class FilmPass {
     const { input, result } = borrowed?.() ?? {input:allocate(),result:allocate()};
     this.workspace = { input, result };
     this.sceneInput = allocate();
-    this.state = allocate(544);
+    this.state = allocate(800);
     this.dispatch = device.createBuffer({ label: 'film dispatch',size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
     if (!deviceMemoryBudget().mobile) this.fieldNoise = allocate();
     this.instant = allocate(4*4*instantRows);

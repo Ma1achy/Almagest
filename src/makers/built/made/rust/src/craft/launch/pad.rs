@@ -428,35 +428,56 @@ pub fn clouds(
             },
         })
     }
-    let (kt, alt, grow) = match b {
-        Burn::Solid => (1.0, 0.985, 0.26),
-        Burn::Kero => (0.12, 0.93, 0.30),
-        Burn::Methane => (0.13, 0.985, 0.35),
-        Burn::Hydrogen => (0.05, 0.996, 0.3),
-        _ => (0.15, 0.96, 0.35),
-    };
-    let dt = 0.028;
-    let m = ((t - off).max(0.0) / dt).floor() as usize;
-    let from = m.saturating_sub(900);
-    for i in from..=m {
-        let mut r = R::new(hash2(seed, 78), i as u64);
-        let tb = off + (i as f64 + 0.5) * dt;
-        let age = t - tb;
-        if age <= 0.0 {
-            continue;
-        }
-        let (p, d) = path(tb);
-        let rr = tail * (1.0 + grow * age.powf(0.72) * r.r(0.75, 1.25)) * 0.9;
-        let p = p
-            + d * (tail * if b == Burn::Solid { r.r(13.0, 24.0) } else { r.r(14.0, 30.0) })
-            + r.ball() * (rr * 0.35)
-            + wind * age;
-        if p.2 < rr * 0.4 {
-            continue;
-        }
-        o.push(Puff { p, r: rr, k: kt * 2.6 / rr * step(0.05, 0.7, age), al: alt })
-    }
+    o.extend(trail(t, b, path, tail, seed, wind, off));
     o
+}
+#[derive(Clone, Copy)]
+pub struct Birth {
+    pub t: f64,
+    pub p: V,
+    pub off: V,
+    pub grow: f64,
+    pub wide: f64,
+    pub stuff: f64,
+}
+// source: OURS, a puff is born every 0.028 s and seen for 900 of them
+pub const BIRTH_S: f64 = 0.028;
+const SEEN: usize = 900;
+pub fn birth(i: usize, b: Burn, path: &dyn Fn(f64) -> (V, V), tail: f64, seed: u64, off: f64) -> Birth {
+    let (kt, grow) = match b {
+        Burn::Solid => (1.0, 0.26),
+        Burn::Kero => (0.12, 0.30),
+        Burn::Methane => (0.13, 0.35),
+        Burn::Hydrogen => (0.05, 0.3),
+        _ => (0.15, 0.35),
+    };
+    let mut r = R::new(hash2(seed, 78), i as u64);
+    let t = off + (i as f64 + 0.5) * BIRTH_S;
+    let (p, d) = path(t);
+    let grow = grow * r.r(0.75, 1.25);
+    let p = p + d * (tail * if b == Burn::Solid { r.r(13.0, 24.0) } else { r.r(14.0, 30.0) });
+    Birth { t, p, off: r.ball() * 0.35, grow, wide: tail * 0.9, stuff: kt * 2.6 }
+}
+pub fn trail(t: f64, b: Burn, path: &dyn Fn(f64) -> (V, V), tail: f64, seed: u64, wind: V, off: f64) -> Vec<Puff> {
+    let al = match b {
+        Burn::Solid | Burn::Methane => 0.985,
+        Burn::Kero => 0.93,
+        Burn::Hydrogen => 0.996,
+        _ => 0.96,
+    };
+    let m = ((t - off).max(0.0) / BIRTH_S).floor() as usize;
+    (m.saturating_sub(SEEN)..=m)
+        .filter_map(|i| {
+            let born = birth(i, b, path, tail, seed, off);
+            let age = t - born.t;
+            if age <= 0.0 {
+                return None;
+            }
+            let r = born.wide * (1.0 + born.grow * age.powf(0.72));
+            let p = born.p + born.off * r + wind * age;
+            (p.2 >= r * 0.4).then(|| Puff { p, r, k: born.stuff / r * step(0.05, 0.7, age), al })
+        })
+        .collect()
 }
 pub fn breath(c: &Craft, deck: f64, t: f64, wind: V, seed: u64) -> Vec<Puff> {
     let mut o = vec![];

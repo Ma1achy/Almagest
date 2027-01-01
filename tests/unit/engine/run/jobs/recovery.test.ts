@@ -8,7 +8,7 @@ it('keeps the frame worker across device loss, discards the old reply and asks f
   const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: (_event: unknown) => {} };
   const parts = { worker: vi.fn(() => worker), learn: vi.fn() };
   const open = () => {
-    const host = { see: () => false, aim: () => {}, picture: { needs: () => false }, view: { nowS: 0 }, light: { observe: () => false } };
+    const host = { see: () => false, aim: () => {}, picture: { needs: () => false, laidRows: () => 0 }, view: { nowS: 0 }, light: { observe: () => false } };
     return new BareRenderer(host as never, {} as never, parts as never, {} as never);
   };
   const scene = universeFrame(), visit = { camera: defaultCamera(), debug: DEBUG, address: scene.id,
@@ -27,7 +27,7 @@ it('keeps the frame worker across device loss, discards the old reply and asks f
   expect(after.answer).toBeUndefined();
   expect(parts.worker).toHaveBeenCalledOnce();
   expect(worker.postMessage).toHaveBeenCalledTimes(2);
-  expect(worker.postMessage.mock.calls[1]![0].font).toEqual({});
+  expect(worker.postMessage.mock.calls[1]![0].afresh).toBe(true);
   after.destroy();
   expect(worker.terminate).toHaveBeenCalledOnce();
 });

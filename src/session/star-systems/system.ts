@@ -12,7 +12,8 @@ import { seedOf as universeSeed } from '../../core/random/universe';
 import { compareStars, galaxyKey, isCrowd } from '../../names/place/where';
 import { BORN } from '../../universe/systems/stars/remnant';
 import { galaxyOf } from '../galaxy/scene';
-import { MOST, MOST_EVER, outward, placed } from './scene';
+import { MOST, MOST_EVER, placed } from './scene';
+import { outward } from '../../universe/systems/orbits/outward';
 import { datedReachM, datedScene, SystemScenes, type SystemDate } from './births/dated';
 import { systemAddress } from './births/address';
 import { systemAnchor } from './placement';
@@ -156,6 +157,7 @@ export class StarSystemHost {
   get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
   get address() { return this.openAddress; }
   get ready() { return this.readings.ready; }
+  get late(): readonly string[] { return [...this.readings.late ? ['star system'] : [], ...this.lands.late]; }
   private plain = false;
   asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.system) this.build(); } }
   close(): void {
@@ -231,7 +233,7 @@ export class StarSystemHost {
       }
       const answer = this.readings.at(time, () => this.session.readDate({ address, moment: time }), answer => {
         if (!answer.ok) this.session.dateFault(answer.error);
-        else if (answer.value.rings && !answer.value.rings.ok) this.session.dateFault(answer.value.rings.error);
+        else for (const part of [answer.value.rings, answer.value.debris]) if (part && !part.ok) this.session.dateFault(part.error);
         this.update();
       });
       if (!answer) return;
@@ -266,7 +268,7 @@ export class StarSystemHost {
     const scene = this.sceneAt(clock.now, eye), near = this.near(eye);
     this.scene = scene; this.shown = near;
     this.session.showSystem(scene, near);
-    this.key = JSON.stringify([String(clock.now), this.eye(), this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
+    this.key = scene.piecesOwed ? '' : JSON.stringify([String(clock.now), this.eye(), this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
   }
   sceneAt(time: Moment, eye = this.eye()) {
     const plain = this.date ? datedScene(this.date, this.frame!, eye, cameraFocalPx(this.session.camera), this.system!,
@@ -274,6 +276,7 @@ export class StarSystemHost {
       focalPx: cameraFocalPx(this.session.camera), before: this.scene?.frame === this.frame ? this.scene.spheres : [],
     });
     const scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
+    if (plain.piecesOwed) scene.piecesOwed = true;
     if (this.saved?.star) scene.of = this.saved.in;
     const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
     return scene;

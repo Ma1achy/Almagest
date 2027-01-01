@@ -17,7 +17,7 @@ it('gives a question its own answer while the picture keeps a fault', async () =
 
 it('does not take a fault of the picture for the answer to a question that nobody answered', async () => {
   const unheard = await inquired(picture(() => new Promise(() => undefined)), { of: 'late' });
-  expect(!unheard.ok && unheard.error.say).toMatch(/^The frame worker gave no answer in 10 s\. The picture itself has these faults, which need not be why: nothing-there/);
+  expect(!unheard.ok && unheard.error.say).toMatch(/^The frame worker gave no answer to '\w+', which was asked with the picture and given up after 10 s\. The picture itself has these faults, which need not be why: nothing-there/);
   const refused = await inquired(picture(async () => failed({ kind: 'picture failed', say: 'closed' })), { of: 'late' });
   expect(!refused.ok && refused.error.say).toMatch(/^The frame worker failed: closed/);
 });

@@ -6,7 +6,7 @@ export default {
   ticket: 'settlements',
   world: { under: ['systems'], open: host => import('../../../engine/render/settlements/open').then(m => m.openSettlements(host)) },
   onlyWith: 'peoples',
-  reads: ['ages', 'life', 'minerals', 'interior', 'ground', 'waters', 'climate', 'ways', 'substances', 'peoples', 'native-peoples', 'star-tree', 'civilisations', 'changes', 'buildings'],
+  reads: ['ages', 'life', 'minerals', 'interior', 'crust', 'ground', 'waters', 'climate', 'ways', 'substances', 'peoples', 'native-peoples', 'star-tree', 'civilisations', 'changes', 'buildings'],
   finders: [
     { names: ['peoples', 'people', 'inhabited'], read: async ask => (await import('./find')).findPeoples(ask, 'people') },
     { names: ['town', 'towns', 'settlement'], read: async ask => (await import('./find')).findPeoples(ask, 'town') },
@@ -53,8 +53,8 @@ export default {
     },
   }] as const,
   gives: {
-    civilisations: { from: ['star-tree', 'ages', 'native-peoples', 'life', 'minerals', 'interior'], open: (take, universe) => import('../../../engine/simulate/settlements/civilisations').then(m => m.openCivilisations(take, universe)) },
-    'native-peoples': { from: ['changes', 'ages', 'life', 'minerals', 'interior', 'waters'], open: (take, universe) => import('../../../engine/simulate/settlements/native').then(m => m.openNativePeoples(take, universe)) },
+    civilisations: { from: ['star-tree', 'ages', 'native-peoples', 'life', 'minerals', 'interior', 'crust'], open: (take, universe) => import('../../../engine/simulate/settlements/civilisations').then(m => m.openCivilisations(take, universe)) },
+    'native-peoples': { from: ['changes', 'ages', 'life', 'minerals', 'interior', 'crust', 'waters'], open: (take, universe) => import('../../../engine/simulate/settlements/native').then(m => m.openNativePeoples(take, universe)) },
     peoples: {
       from: ['changes', 'native-peoples', 'civilisations', 'ages', 'life', 'minerals', 'ground', 'waters', 'climate', 'ways', 'substances'],
       open: async (take, universe) => {

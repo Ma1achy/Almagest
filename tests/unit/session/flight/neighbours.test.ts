@@ -27,6 +27,7 @@ import { SECOND } from '../../../../src/universe/time/clock';
 import { AU } from '../../../../src/universe/systems/record';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import births from '../../../../src/universe/births/plug';
+import smallBodies from '../../../../src/makers/cosmos/small-bodies/plug';
 import { valueOf } from '../../names/value';
 
 it('gives selected catalogue systems their full place key even when seeds collide', async () => {
@@ -125,11 +126,11 @@ it('opens both neighbours from the star tree without a visit or supplied systems
     .map(({ place, atPc }) => ({ address: placeKey({ galaxy: address, star: place }), place, atPc, massSun: 1, ageGyr: 4.6 }));
   const nearStars = vi.fn(() => neighbours), clock = 12n * SECOND;
   const system = makeSystem({ seed: star.seed, mass: 1, age: 4.6, metals: 0, stars: 1 });
-  const dates = vi.fn(async ({ moment }: { moment: bigint }) => succeeded({
+  const dates = vi.fn(async ({ moment }: { address: string; moment: bigint }) => succeeded({
     phase: 'living' as const, stage: 'main sequence', ageGyr: 4.6, born: 0n, changes: [],
     system: { system, moment, ageGyr: 4.6, tracks: new Map(), water: { innerAu: 0, outerAu: 0 }, gone: new Map() },
   }));
-  const take = facesFor([births, {
+  const take = facesFor([births, smallBodies, {
     id: 'star-tree', name: 'Star tree', ticket: 'star-tree', gives: { 'star-tree': { open: async () => ({
       of: async () => succeeded({ near: nearStars, starsPerPc3: () => succeeded(0) }),
     }) } },
@@ -158,7 +159,11 @@ it('opens both neighbours from the star tree without a visit or supplied systems
   const result = picture();
   expect(result.error).toBe('');
   expect(nearStars).toHaveBeenCalledWith(flyPos.map(x => x * frames.scene.unitPc), expect.any(Number), Infinity);
-  expect(dates.mock.calls.map(([asked]) => asked)).toEqual([...neighbours, ...neighbours].map(({ address }) => ({ address, moment: clock })));
+  const asked = dates.mock.calls.map(([at]) => at);
+  expect(new Set(asked.map(({ moment }) => moment))).toEqual(new Set([clock]));
+  expect(new Set(asked.map(({ address }) => address))).toEqual(new Set(neighbours.map(({ address }) => address)));
+  // source: OURS, the system, its births and its small bodies each ask once for its age
+  expect(asked).toHaveLength(3 * neighbours.length);
   for (const { address } of neighbours) {
     expect(result.reading.choices.some(c => c.level === 'systems' && c.address.startsWith(address + '/'))).toBe(true);
     expect(result.reading.choices.some(c => c.level === 'orbits' && c.address === address)).toBe(true);

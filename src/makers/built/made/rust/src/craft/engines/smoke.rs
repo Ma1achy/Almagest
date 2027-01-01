@@ -73,6 +73,8 @@ impl Smoke {
         let mut s = Smoke {
             lo,
             hi,
+            puffs: puffs.to_vec(),
+            ground,
             n,
             cell,
             dens,
@@ -218,6 +220,10 @@ impl Smoke {
     }
 }
 impl Far for Smoke {
+    fn puffs(&self) -> Option<Vec<f64>> {
+        let head = [self.puffs.len() as f64, self.ground, self.fine];
+        Some(head.into_iter().chain(self.puffs.iter().flat_map(|p| [p.p.0, p.p.1, p.p.2, p.r, p.k])).collect())
+    }
     fn fume(&self) -> Option<Vec<u32>> {
         Some(crate::fume::smoke(self, self.n, self.cell, &self.dens, &self.pale, &self.sun, &self.sky, &self.glow))
     }

@@ -1,5 +1,5 @@
 import { broken, succeeded } from '../../core/result';
-import { outward } from '../../session/star-systems/placement';
+import { outward } from '../../universe/systems/orbits/outward';
 import type { Answer, Face, PlaceAsked, Take } from '../../universe/address/faces';
 import { placeParts } from '../../universe/address/place-key';
 import { rootOf, systemOf } from '../worlds/bodies';

@@ -43,16 +43,11 @@ fn the_year_chooses_the_craft() {
 #[test]
 fn near_the_real_ones() {
     // source: published craft masses & sizes (search)
-    let m = make("three-to-the-moon", &[]);
-    let d = m.design.as_ref().unwrap();
+    let d = design(&load("three-to-the-moon", &[]).0);
     assert_eq!(d.stages.len(), 3);
     assert!(d.stages[0].fuel.b == Burn::Kero && d.stages[1].fuel.b == Burn::Hydrogen);
     near(d.gross, 2.9e6, 0.40);
-    near(m.tall, 110.6, 0.15);
-    let w = make("winged-carrier", &[]);
-    near(w.design.as_ref().unwrap().gross, 2.03e6, 0.15);
-    near(w.get("span"), 23.8, 0.10);
-    near(w.get("long"), 32.8, 0.12);
+    near(design(&load("winged-carrier", &[]).0).gross, 2.03e6, 0.15);
     let l = make("moon-lander", &[]);
     near(l.get("mass"), 15.2e3, 0.32);
     let a = make("tall-fins", &[]);

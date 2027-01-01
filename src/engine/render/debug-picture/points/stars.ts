@@ -1,4 +1,5 @@
 import { cameraFocalPx, type CameraState } from '../../camera/flight/state';
+import type { UnitInterval } from '../../../../core/units';
 import type { Frame, Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { GalaxyMade } from '../../web/galaxy-work';
 import { USE_GAS_FIELD } from '../../../../makers/cosmos/galaxy/physics/galaxy-model';
@@ -13,7 +14,7 @@ import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../makers/cosmos/
 import { FlatScene } from '../scene';
 import { FlatTree } from '../../volume/tree/content';
 
-export function starList(out: FlatScene, frame: number, records: Float32Array, count: number, colour: number, rows?: Uint32Array, weights?: Float32Array, start = 0, visible?: ReturnType<typeof stellarFrustum>) {
+export function starList(out: FlatScene, frame: number, records: Float32Array, count: number, colour: number, rows?: Uint32Array, weights?: Float32Array, start = 0, visible?: ReturnType<typeof stellarFrustum>, shown: UnitInterval = 1) {
   const marks = out.marksLayer('marks');
   if (!marks && !out.litStars) return;
   const words = out.litStars ? new Uint32Array(records.buffer, records.byteOffset, records.length) : undefined;
@@ -30,7 +31,7 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
     if (visible && !visible(x, y, z)) continue;
     if (words) {
       position[0] = x; position[1] = y; position[2] = z;
-      out.spectra.put(frame, position, marks ? out.marks.count : 0xffffffff, weights?.[i] ?? 1, words, i * stride);
+      out.spectra.put(frame, position, marks ? out.marks.count : 0xffffffff, (weights?.[i] ?? 1) * shown, words, i * stride);
     }
     if (marks) out.mark(frame, x, y, z, colour, 2);
   }
@@ -61,12 +62,12 @@ export class FlatStars {
   private readonly reserved: number;
     readonly catalogue: number;
   private readonly order: Uint32Array;
-  private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number; shown: number; lit: boolean; marked: boolean; view: string; from: number; to: number };
+  private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number; shown: number; lit: boolean; marked: boolean; view: string; from: number; to: number; lightShown: UnitInterval };
 
   readonly near: NearShare;
   private nearWeights = new Float32Array(0);
 
-  constructor(scene: Frame, { data, discs, stars, order }: GalaxyMade, again = () => {}) {
+  constructor(scene: Frame, { data, discs, stars, order }: GalaxyMade, readonly again = () => {}) {
     const { params } = data.structureCtx;
     this.near = new NearShare(data.structureCtx, scene.id, again);
     this.data = data;
@@ -92,11 +93,11 @@ export class FlatStars {
     return stats;
   }
 
-  drawCatalogue(out: FlatScene, frame: number, most: number, camera?: CameraState) {
+  drawCatalogue(out: FlatScene, frame: number, most: number, camera?: CameraState, lightShown: UnitInterval = 1) {
     const { marks } = out, { fixed, data, base, order, catalogue } = this, shown = Math.min(most, catalogue), first = marks.count;
     const sight = camera && stellarView(camera), view = sight?.key ?? '';
     const from = out.spectra.count, marked = out.marksLayer('marks');
-    if (fixed?.out === out && fixed.view === view && fixed.lit === out.litStars && fixed.marked === marked && from === fixed.from && fixed.frame === frame && fixed.first === first && fixed.shown === shown && fixed.pass + 1 === marks.pass) {
+    if (fixed?.out === out && fixed.view === view && fixed.lightShown === lightShown && fixed.lit === out.litStars && fixed.marked === marked && from === fixed.from && fixed.frame === frame && fixed.first === first && fixed.shown === shown && fixed.pass + 1 === marks.pass) {
       marks.count = fixed.end;
       out.spectra.count = fixed.to;
       fixed.pass = marks.pass;
@@ -104,17 +105,17 @@ export class FlatStars {
     }
     const visible = sight && stellarFrustum(sight);
     if (shown < catalogue) {
-      starList(out, frame, base.baseStars, Math.min(shown, order.length), OLD_STAR, order, undefined, 0, visible);
-      if (data.foreground) starList(out, frame, data.foreground, Math.max(0, shown - order.length), 0xffffffff, undefined, undefined, 0, visible);
+      starList(out, frame, base.baseStars, Math.min(shown, order.length), OLD_STAR, order, undefined, 0, visible, lightShown);
+      if (data.foreground) starList(out, frame, data.foreground, Math.max(0, shown - order.length), 0xffffffff, undefined, undefined, 0, visible, lightShown);
     } else {
-      if (data.foreground) starList(out, frame, data.foreground, this.foregroundCount, 0xffffffff, undefined, undefined, 0, visible);
-      starList(out, frame, base.baseStars, base.baseCount, OLD_STAR, undefined, undefined, 0, visible);
+      if (data.foreground) starList(out, frame, data.foreground, this.foregroundCount, 0xffffffff, undefined, undefined, 0, visible, lightShown);
+      starList(out, frame, base.baseStars, base.baseCount, OLD_STAR, undefined, undefined, 0, visible, lightShown);
     }
-    this.fixed = { out, frame, first, end: marks.count, view, pass: marks.pass, shown, lit: out.litStars, marked, from, to: out.spectra.count };
+    this.fixed = { out, frame, first, end: marks.count, view, pass: marks.pass, shown, lit: out.litStars, marked, from, to: out.spectra.count, lightShown };
   }
 
-  drawCell(out: FlatScene, frame: number, start: number, end: number) {
-    starList(out, frame, this.dynamic, end - start, NEAR_STAR, undefined, this.weights, start);
+  drawCell(out: FlatScene, frame: number, start: number, end: number, lightShown: UnitInterval = 1) {
+    starList(out, frame, this.dynamic, end - start, NEAR_STAR, undefined, this.weights, start, undefined, lightShown);
   }
 
   drawNear(out: FlatScene, frame: number) {

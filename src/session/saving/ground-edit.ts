@@ -191,5 +191,5 @@ export async function groundHeightAt(
   const opened = await groundFace.value.of({ address, moment });
   if (!opened.ok) return opened;
   const sampled = opened.value.at({ direction: unitDir, cellM });
-  return sampled.ok ? succeeded(sampled.value.heightM) : sampled;
+  return sampled.ok ? succeeded(sampled.value.reliefM) : sampled;
 }

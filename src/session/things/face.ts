@@ -20,7 +20,7 @@ export async function openThings(take: Take, kinds: readonly AnyKind[]): Promise
     const land = await atPlace(take, 'ground', place);
     if (!land.ok) return land;
     if (!hasThingGround(land.value)) return failed({ kind: 'part-not-in-yet', what: 'ground recipes for placed things' });
-    if (!('heightAt' in land.value) || typeof land.value.heightAt !== 'function') {
+    if (!('reliefAt' in land.value) || typeof land.value.reliefAt !== 'function') {
       return failed({ kind: 'part-not-in-yet', what: 'measured terrain height for placing things' });
     }
     const changes = await atPlace(take, 'changes', place);
@@ -33,7 +33,7 @@ export async function openThings(take: Take, kinds: readonly AnyKind[]): Promise
       if (change.op !== 'remove') return failed({ kind: 'part-not-in-yet', what: `placement edit at ${target}` });
       removed.add(target);
     }
-    const ground = land.value as typeof land.value & Pick<GroundMeasurements, 'heightAt'>;
-    return succeeded({ ...placedThings(ground.thingGround, kinds, parts.value, asked.moment, removed, spot => ground.heightAt(spot)), ground });
+    const ground = land.value as typeof land.value & Pick<GroundMeasurements, 'reliefAt'>;
+    return succeeded({ ...placedThings(ground.thingGround, kinds, parts.value, asked.moment, removed, spot => ground.reliefAt(spot)), ground });
   } };
 }

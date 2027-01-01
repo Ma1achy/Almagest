@@ -55,15 +55,15 @@ type Made = { readonly stars: Awaited<ReturnType<typeof galaxy>>; readonly air: 
 let kept: Promise<Made> | undefined;
 const made = () => kept ??= Promise.all([galaxy(), earthAir()]).then(([stars, air]) => ({ stars, air }));
 
-function picture({ stars, air }: Made, bodies: readonly { readonly eye: Vector3; readonly solid: boolean }[]) {
+function picture({ stars, air }: Made, bodies: readonly { readonly eye: Vector3; readonly solid: boolean; readonly toBall?: Vector3 }[]) {
   const channels = valueOf(channelsOf(visibleBands)), scene = new LightScene({ width: W, height: H, focalPx: FOCAL }, visibleBands, channels), flat = new FlatScene();
   const root = sceneFrame(1), rows = [Object.assign(defaultViewRows(scene.view), { 0: GALAXY_EYE[0], 1: GALAXY_EYE[1], 2: GALAXY_EYE[2] })];
   flat.spaces.push({ frame: root, cell: [0, 0, 0] });
   scene.add({ kind: 'custom-volume', address: 'galaxy', emitterId: 0, frame: 0, unitM: KPC_M, hookId: GALAXY_HOOK, least: stars.least, edge: stars.edge, params: [3, 3, 3, 0], more: [0, 0, 0, 0], blocks: stars.blocks });
-  bodies.forEach(({ eye, solid }, i) => {
+  bodies.forEach(({ eye, solid, toBall }, i) => {
     const address = 'body' + i, key = flat.volumes.hold({ key: address, revision: 1, data: air });
     const space: AirSpace = { frame: childFrame(root, { id: address, kind: 'body', unitPc: PC_PER_KM / 1000 }), cell: [0, 0, 0],
-      airColumns: [{ address, key, radiusM: R, outerKm: airExtentKm(air), east: [1, 0, 0], up: [0, -1, 0] }] };
+      airColumns: [{ address, key, radiusM: R, outerKm: airExtentKm(air), east: [1, 0, 0], up: [0, -1, 0], toBall }] };
     flat.spaces.push(space);
     rows.push(Object.assign(defaultViewRows(scene.view), { 0: eye[0], 1: eye[1], 2: eye[2] }));
     const centreM = eye.map(x => -x) as unknown as Vector3;
@@ -187,4 +187,20 @@ it.runIf(able)('brings every ray through the air to its end, near a world and fa
     expect(most, far + ' radii').toBeLessThan(256);
     expect(cut).toBe(0);
   }
+}, 600000);
+
+// source: a world of the Earth's mass and size that turns once in 3.5 hours, solved by cosmos/strange/shape.ts
+const WIDE_M = 6.8417e6, LOW_M = 5.5244e6;
+it.runIf(able)('draws over the equator and the pole of a flattened world the air of a round one', async () => {
+  const stuff = await made(), frame: SplitFrame = { deep: [galaxyPart], body: [airPart], runs: 1 };
+  const light = (eye: Vector3, toBall?: Vector3, parts = frame) => {
+    const { scene, view } = picture(stuff, [{ eye, solid: false, toBall }]);
+    const seen = finish(scene, drawSplit(scene, view, parts), 1, false, view);
+    return Array.from({ length: 3 }, (_, k) => seen[12 * ((H / 4) * (k + 1) * W + W / 2) + 1]!);
+  };
+  const round = light([0, -(R + 60), 0]), over = (axisM: number, acrossM: number): number[] => light([0, -(axisM + 60), 0], [R / acrossM, R / axisM, R / WIDE_M]);
+  expect(Math.min(...round)).toBeGreaterThan(0);
+  for (const there of [over(WIDE_M, LOW_M), over(LOW_M, WIDE_M)]) for (const [i, value] of there.entries()) expect(Math.abs(value / round[i]! - 1)).toBeLessThan(0.3);
+  const high: Vector3 = [0, -(WIDE_M + 60), 0], airless = light(high, undefined, { ...frame, body: [], runs: 0 });
+  for (const [i, value] of light(high).entries()) expect(Math.abs(value - airless[i]!)).toBeLessThan(0.01 * Math.max(...round));
 }, 600000);

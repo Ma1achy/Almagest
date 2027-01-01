@@ -7,28 +7,734 @@
  "seed": 22,
  "kind": "rocket",
  "when": 1961,
- "craft": {
-  "join": "bolt",
-  "fuel": [
-   "kero",
-   "kero",
-   "kero"
-  ],
-  "side": 4,
-  "core": 0.2,
-  "fins": 0,
-  "lean": 0.12
- },
- "need": {
-  "load": 600,
-  "crew": 1,
-  "days": 1
- },
+ "craft": {"join": "bolt", "fuel": ["kero", "kero", "kero"], "side": 4, "core": 0.2, "fins": 0, "lean": 0.12},
+ "need": {"load": 600, "crew": 1, "days": 1},
  "place": {},
- "look": {
-  "tank": "grey",
-  "skirt": "ribg",
-  "nose": "white"
- },
- "state": {}
+ "look": {"tank": "grey", "skirt": "ribg", "nose": "white"},
+ "state": {},
+ "measured": {
+  "source": "russianspaceweb.com, Vostok launch vehicle: 38.36 m long, 10.3 m over the fins, core 28.75 m by 2.95 m, each strap-on 19.8 m by 2.68 m; stations read from the side drawing Vostok_rocket_drawing at 75 pixels a metre",
+  "facts": {"mass": 287000.0},
+  "joints": [19.4, 27.3],
+  "lit": 1,
+  "pieces": [
+   {
+    "name": "strap-b",
+    "parts": [
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 0},
+      "parts": [
+       {
+        "as": "body",
+        "by": [2.73, 0, 0],
+        "turn": [0, 1, 0, -3.699],
+        "parts": [
+         {
+          "as": "turned",
+          "k": "grey",
+          "sides": 96,
+          "line": [
+           [0.9, 0.02], [0.9, 1.3], [0.94, 1.34], [3.9, 1.34], [4.0, 1.31], [5.4, 1.27], [7, 1.21], [9, 1.13], [11, 1.0], [13, 0.83], [15, 0.63],
+           [17, 0.42], [19, 0.2], [19.7, 0.1], [19.86, 0.02]
+          ],
+          "source": "russianspaceweb.com, Vostok launch vehicle: 38.36 m long, 10.3 m over the fins, core 28.75 m by 2.95 m, each strap-on 19.8 m by 2.68 m; stations read from the side drawing Vostok_rocket_drawing at 75 pixels a metre"
+         },
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.055, 3.075]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 1.892, 1.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 2.992, 3.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.892, 3.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 4.992, 5.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 5.892, 5.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 6.892, 6.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 7.992, 8.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 8.992, 9.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 10.092, 10.108]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 11.192, 11.208]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 12.292, 12.308]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 13.392, 13.408]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 14.592, 14.608]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 15.792, 15.808]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[3.93, 1.34], [3.95, 1.375], [4.05, 1.36], [4.07, 1.31]]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[2.92, 1.34], [2.94, 1.37], [3.02, 1.37], [3.04, 1.34]]},
+         {"as": "mark", "k": "dark", "round": [-67, -57, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-29, -19, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [19, 29, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [57, 67, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [113, 123, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-123, -113, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [150, 160, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-160, -150, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-49, -41, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-4, 4, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [41, 49, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [131, 139, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [176, 184, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-139, -131, 2.1, 2.45]},
+         {
+          "as": "wing",
+          "k": "grey",
+          "stations": [[1.25, 1.95, 0.88, 0, 0, 0.09, 0.09], [2.42, 1.0, 0.88, 0, 0, 0.02, 0.02]],
+          "over": [[0, 1], [1, 1]],
+          "under": [[0, 1], [1, 1]],
+          "along": 4,
+          "step": 1,
+          "source": "air rudder of each strap-on: 10.3 m from tip to tip"
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [0.47, 0, 0.1],
+          "round": {"n": 4, "from": 45},
+          "thrust": 203500.0,
+          "stage": 0,
+          "source": "RD-107: four chambers, 814 kN at the sea, en.wikipedia.org; mouths of 0.72 m are an ESTIMATE",
+          "re": 0.36,
+          "rt": 0.083,
+          "long": 0.8,
+          "pc": 5850000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 0},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 72},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {"as": "tunnel", "k": "grey", "a": 150, "wide": 0.16, "high": 0.09, "line": [[4.1, 1.31], [7, 1.21], [11, 1.0], [15, 0.63]]}
+        ]
+       }
+      ]
+     }
+    ],
+    "frost": [7, 14],
+    "worn": 0.35
+   },
+   {
+    "name": "strap-v",
+    "parts": [
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 90},
+      "parts": [
+       {
+        "as": "body",
+        "by": [2.73, 0, 0],
+        "turn": [0, 1, 0, -3.699],
+        "parts": [
+         {
+          "as": "turned",
+          "k": "grey",
+          "sides": 96,
+          "line": [
+           [0.9, 0.02], [0.9, 1.3], [0.94, 1.34], [3.9, 1.34], [4.0, 1.31], [5.4, 1.27], [7, 1.21], [9, 1.13], [11, 1.0], [13, 0.83], [15, 0.63],
+           [17, 0.42], [19, 0.2], [19.7, 0.1], [19.86, 0.02]
+          ],
+          "source": "russianspaceweb.com, Vostok launch vehicle: 38.36 m long, 10.3 m over the fins, core 28.75 m by 2.95 m, each strap-on 19.8 m by 2.68 m; stations read from the side drawing Vostok_rocket_drawing at 75 pixels a metre"
+         },
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.055, 3.075]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 1.892, 1.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 2.992, 3.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.892, 3.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 4.992, 5.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 5.892, 5.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 6.892, 6.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 7.992, 8.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 8.992, 9.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 10.092, 10.108]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 11.192, 11.208]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 12.292, 12.308]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 13.392, 13.408]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 14.592, 14.608]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 15.792, 15.808]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[3.93, 1.34], [3.95, 1.375], [4.05, 1.36], [4.07, 1.31]]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[2.92, 1.34], [2.94, 1.37], [3.02, 1.37], [3.04, 1.34]]},
+         {"as": "mark", "k": "dark", "round": [-67, -57, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-29, -19, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [19, 29, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [57, 67, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [113, 123, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-123, -113, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [150, 160, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-160, -150, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-49, -41, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-4, 4, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [41, 49, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [131, 139, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [176, 184, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-139, -131, 2.1, 2.45]},
+         {
+          "as": "wing",
+          "k": "grey",
+          "stations": [[1.25, 1.95, 0.88, 0, 0, 0.09, 0.09], [2.42, 1.0, 0.88, 0, 0, 0.02, 0.02]],
+          "over": [[0, 1], [1, 1]],
+          "under": [[0, 1], [1, 1]],
+          "along": 4,
+          "step": 1,
+          "source": "air rudder of each strap-on: 10.3 m from tip to tip"
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [0.47, 0, 0.1],
+          "round": {"n": 4, "from": 45},
+          "thrust": 203500.0,
+          "stage": 0,
+          "source": "RD-107: four chambers, 814 kN at the sea, en.wikipedia.org; mouths of 0.72 m are an ESTIMATE",
+          "re": 0.36,
+          "rt": 0.083,
+          "long": 0.8,
+          "pc": 5850000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 0},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 72},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {"as": "tunnel", "k": "grey", "a": 150, "wide": 0.16, "high": 0.09, "line": [[4.1, 1.31], [7, 1.21], [11, 1.0], [15, 0.63]]}
+        ]
+       }
+      ]
+     }
+    ],
+    "frost": [7, 14],
+    "worn": 0.35
+   },
+   {
+    "name": "strap-g",
+    "parts": [
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 180},
+      "parts": [
+       {
+        "as": "body",
+        "by": [2.73, 0, 0],
+        "turn": [0, 1, 0, -3.699],
+        "parts": [
+         {
+          "as": "turned",
+          "k": "grey",
+          "sides": 96,
+          "line": [
+           [0.9, 0.02], [0.9, 1.3], [0.94, 1.34], [3.9, 1.34], [4.0, 1.31], [5.4, 1.27], [7, 1.21], [9, 1.13], [11, 1.0], [13, 0.83], [15, 0.63],
+           [17, 0.42], [19, 0.2], [19.7, 0.1], [19.86, 0.02]
+          ],
+          "source": "russianspaceweb.com, Vostok launch vehicle: 38.36 m long, 10.3 m over the fins, core 28.75 m by 2.95 m, each strap-on 19.8 m by 2.68 m; stations read from the side drawing Vostok_rocket_drawing at 75 pixels a metre"
+         },
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.055, 3.075]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 1.892, 1.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 2.992, 3.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.892, 3.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 4.992, 5.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 5.892, 5.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 6.892, 6.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 7.992, 8.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 8.992, 9.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 10.092, 10.108]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 11.192, 11.208]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 12.292, 12.308]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 13.392, 13.408]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 14.592, 14.608]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 15.792, 15.808]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[3.93, 1.34], [3.95, 1.375], [4.05, 1.36], [4.07, 1.31]]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[2.92, 1.34], [2.94, 1.37], [3.02, 1.37], [3.04, 1.34]]},
+         {"as": "mark", "k": "dark", "round": [-67, -57, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-29, -19, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [19, 29, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [57, 67, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [113, 123, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-123, -113, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [150, 160, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-160, -150, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-49, -41, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-4, 4, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [41, 49, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [131, 139, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [176, 184, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-139, -131, 2.1, 2.45]},
+         {
+          "as": "wing",
+          "k": "grey",
+          "stations": [[1.25, 1.95, 0.88, 0, 0, 0.09, 0.09], [2.42, 1.0, 0.88, 0, 0, 0.02, 0.02]],
+          "over": [[0, 1], [1, 1]],
+          "under": [[0, 1], [1, 1]],
+          "along": 4,
+          "step": 1,
+          "source": "air rudder of each strap-on: 10.3 m from tip to tip"
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [0.47, 0, 0.1],
+          "round": {"n": 4, "from": 45},
+          "thrust": 203500.0,
+          "stage": 0,
+          "source": "RD-107: four chambers, 814 kN at the sea, en.wikipedia.org; mouths of 0.72 m are an ESTIMATE",
+          "re": 0.36,
+          "rt": 0.083,
+          "long": 0.8,
+          "pc": 5850000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 0},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 72},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {"as": "tunnel", "k": "grey", "a": 150, "wide": 0.16, "high": 0.09, "line": [[4.1, 1.31], [7, 1.21], [11, 1.0], [15, 0.63]]}
+        ]
+       }
+      ]
+     }
+    ],
+    "frost": [7, 14],
+    "worn": 0.35
+   },
+   {
+    "name": "strap-d",
+    "parts": [
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 270},
+      "parts": [
+       {
+        "as": "body",
+        "by": [2.73, 0, 0],
+        "turn": [0, 1, 0, -3.699],
+        "parts": [
+         {
+          "as": "turned",
+          "k": "grey",
+          "sides": 96,
+          "line": [
+           [0.9, 0.02], [0.9, 1.3], [0.94, 1.34], [3.9, 1.34], [4.0, 1.31], [5.4, 1.27], [7, 1.21], [9, 1.13], [11, 1.0], [13, 0.83], [15, 0.63],
+           [17, 0.42], [19, 0.2], [19.7, 0.1], [19.86, 0.02]
+          ],
+          "source": "russianspaceweb.com, Vostok launch vehicle: 38.36 m long, 10.3 m over the fins, core 28.75 m by 2.95 m, each strap-on 19.8 m by 2.68 m; stations read from the side drawing Vostok_rocket_drawing at 75 pixels a metre"
+         },
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.055, 3.075]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 1.892, 1.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 2.992, 3.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 3.892, 3.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 4.992, 5.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 5.892, 5.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 6.892, 6.908]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 7.992, 8.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 8.992, 9.008]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 10.092, 10.108]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 11.192, 11.208]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 12.292, 12.308]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 13.392, 13.408]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 14.592, 14.608]},
+         {"as": "mark", "k": "dark", "round": [0, 360, 15.792, 15.808]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[3.93, 1.34], [3.95, 1.375], [4.05, 1.36], [4.07, 1.31]]},
+         {"as": "turned", "k": "grey", "sides": 96, "line": [[2.92, 1.34], [2.94, 1.37], [3.02, 1.37], [3.04, 1.34]]},
+         {"as": "mark", "k": "dark", "round": [-67, -57, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-29, -19, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [19, 29, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [57, 67, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [113, 123, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-123, -113, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [150, 160, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-160, -150, 1.35, 1.75]},
+         {"as": "mark", "k": "dark", "round": [-49, -41, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-4, 4, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [41, 49, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [131, 139, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [176, 184, 2.1, 2.45]},
+         {"as": "mark", "k": "dark", "round": [-139, -131, 2.1, 2.45]},
+         {
+          "as": "wing",
+          "k": "grey",
+          "stations": [[1.25, 1.95, 0.88, 0, 0, 0.09, 0.09], [2.42, 1.0, 0.88, 0, 0, 0.02, 0.02]],
+          "over": [[0, 1], [1, 1]],
+          "under": [[0, 1], [1, 1]],
+          "along": 4,
+          "step": 1,
+          "source": "air rudder of each strap-on: 10.3 m from tip to tip"
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [0.47, 0, 0.1],
+          "round": {"n": 4, "from": 45},
+          "thrust": 203500.0,
+          "stage": 0,
+          "source": "RD-107: four chambers, 814 kN at the sea, en.wikipedia.org; mouths of 0.72 m are an ESTIMATE",
+          "re": 0.36,
+          "rt": 0.083,
+          "long": 0.8,
+          "pc": 5850000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 0},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {
+          "as": "bell",
+          "burn": "kero",
+          "at": [1.12, 0, 0.02],
+          "round": {"n": 1, "from": 72},
+          "stage": 0,
+          "re": 0.14,
+          "rt": 0.035,
+          "long": 0.34,
+          "small": 1,
+          "thrust": 35000.0,
+          "pc": 5500000.0,
+          "year": 1961
+         },
+         {"as": "tunnel", "k": "grey", "a": 150, "wide": 0.16, "high": 0.09, "line": [[4.1, 1.31], [7, 1.21], [11, 1.0], [15, 0.63]]}
+        ]
+       }
+      ]
+     }
+    ],
+    "frost": [7, 14],
+    "worn": 0.35
+   },
+   {
+    "name": "stage1",
+    "parts": [
+     {
+      "as": "turned",
+      "k": "grey",
+      "sides": 96,
+      "line": [[0.9, 0.02], [0.9, 1.0], [0.94, 1.03], [11.5, 1.03], [12.2, 1.06], [19.0, 1.475], [19.35, 1.475], [24.3, 1.3], [26.55, 1.29], [26.66, 1.31]],
+      "source": "russianspaceweb.com, Vostok launch vehicle: 38.36 m long, 10.3 m over the fins, core 28.75 m by 2.95 m, each strap-on 19.8 m by 2.68 m; stations read from the side drawing Vostok_rocket_drawing at 75 pixels a metre"
+     },
+     {"as": "mark", "k": "dark", "round": [0, 360, 18.45, 19.2]},
+     {
+      "as": "bell",
+      "burn": "kero",
+      "at": [0.42, 0, 0.1],
+      "round": {"n": 4, "from": 45},
+      "thrust": 186000.0,
+      "stage": 1,
+      "source": "RD-108: four chambers, 745 kN at the sea, en.wikipedia.org",
+      "re": 0.36,
+      "rt": 0.083,
+      "long": 0.8,
+      "pc": 5850000.0,
+      "year": 1961
+     },
+     {
+      "as": "bell",
+      "burn": "kero",
+      "at": [0.86, 0, 0.02],
+      "round": {"n": 4, "from": 0},
+      "stage": 1,
+      "re": 0.14,
+      "rt": 0.035,
+      "long": 0.34,
+      "small": 1,
+      "thrust": 35000.0,
+      "pc": 5500000.0,
+      "year": 1961
+     },
+     {"as": "turned", "k": "dark", "sides": 64, "line": [[26.5, 0.02], [26.5, 1.2], [26.62, 1.28]]},
+     {"as": "tunnel", "k": "grey", "a": 20, "wide": 0.22, "high": 0.12, "line": [[19.4, 1.475], [24.3, 1.3], [26.5, 1.29]]},
+     {"as": "tunnel", "k": "grey", "a": 200, "wide": 0.22, "high": 0.12, "line": [[19.4, 1.475], [24.3, 1.3], [26.5, 1.29]]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 19.992, 20.008]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 21.292, 21.308]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 22.592, 22.608]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 23.592, 23.608]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 24.342, 24.358]},
+     {"as": "mark", "k": "dark", "round": [-7, 7, 25.0, 25.5]},
+     {"as": "mark", "k": "dark", "round": [38, 52, 25.0, 25.5]},
+     {"as": "mark", "k": "dark", "round": [83, 97, 25.0, 25.5]},
+     {"as": "mark", "k": "dark", "round": [128, 142, 25.0, 25.5]},
+     {"as": "mark", "k": "dark", "round": [173, 187, 25.0, 25.5]},
+     {"as": "mark", "k": "dark", "round": [218, 232, 25.0, 25.5]},
+     {"as": "mark", "k": "dark", "round": [263, 277, 25.0, 25.5]},
+     {"as": "mark", "k": "dark", "round": [308, 322, 25.0, 25.5]},
+     {
+      "as": "hull",
+      "k": "grey",
+      "whole": 1,
+      "across": 2,
+      "step": 1,
+      "crease": 0.4,
+      "rings": [
+       {"s": 24.55, "p": [[1.25, -0.18], [1.42, -0.14], [1.42, 0.14], [1.25, 0.18]]},
+       {"s": 26.2, "p": [[1.25, -0.18], [1.45, -0.14], [1.45, 0.14], [1.25, 0.18]]},
+       {"s": 26.5, "p": [[1.25, -0.1], [1.33, -0.08], [1.33, 0.08], [1.25, 0.1]]}
+      ],
+      "round": {"n": 1, "from": 22}
+     },
+     {
+      "as": "hull",
+      "k": "grey",
+      "whole": 1,
+      "across": 2,
+      "step": 1,
+      "crease": 0.4,
+      "rings": [
+       {"s": 24.55, "p": [[1.25, -0.18], [1.42, -0.14], [1.42, 0.14], [1.25, 0.18]]},
+       {"s": 26.2, "p": [[1.25, -0.18], [1.45, -0.14], [1.45, 0.14], [1.25, 0.18]]},
+       {"s": 26.5, "p": [[1.25, -0.1], [1.33, -0.08], [1.33, 0.08], [1.25, 0.1]]}
+      ],
+      "round": {"n": 1, "from": 112}
+     },
+     {
+      "as": "hull",
+      "k": "grey",
+      "whole": 1,
+      "across": 2,
+      "step": 1,
+      "crease": 0.4,
+      "rings": [
+       {"s": 24.55, "p": [[1.25, -0.18], [1.42, -0.14], [1.42, 0.14], [1.25, 0.18]]},
+       {"s": 26.2, "p": [[1.25, -0.18], [1.45, -0.14], [1.45, 0.14], [1.25, 0.18]]},
+       {"s": 26.5, "p": [[1.25, -0.1], [1.33, -0.08], [1.33, 0.08], [1.25, 0.1]]}
+      ],
+      "round": {"n": 1, "from": 202}
+     },
+     {
+      "as": "hull",
+      "k": "grey",
+      "whole": 1,
+      "across": 2,
+      "step": 1,
+      "crease": 0.4,
+      "rings": [
+       {"s": 24.55, "p": [[1.25, -0.18], [1.42, -0.14], [1.42, 0.14], [1.25, 0.18]]},
+       {"s": 26.2, "p": [[1.25, -0.18], [1.45, -0.14], [1.45, 0.14], [1.25, 0.18]]},
+       {"s": 26.5, "p": [[1.25, -0.1], [1.33, -0.08], [1.33, 0.08], [1.25, 0.1]]}
+      ],
+      "round": {"n": 1, "from": 292}
+     }
+    ],
+    "frost": [12, 23],
+    "worn": 0.35
+   },
+   {
+    "name": "truss",
+    "parts": [
+     {"as": "rod", "k": "grey", "from": [1.27, 0.0, 26.66], "to": [1.13, 0.303, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [1.13, 0.303, 27.9], "to": [1.1, 0.635, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [1.1, 0.635, 26.66], "to": [0.827, 0.827, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [0.827, 0.827, 27.9], "to": [0.635, 1.1, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [0.635, 1.1, 26.66], "to": [0.303, 1.13, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [0.303, 1.13, 27.9], "to": [0.0, 1.27, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [0.0, 1.27, 26.66], "to": [-0.303, 1.13, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-0.303, 1.13, 27.9], "to": [-0.635, 1.1, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-0.635, 1.1, 26.66], "to": [-0.827, 0.827, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-0.827, 0.827, 27.9], "to": [-1.1, 0.635, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-1.1, 0.635, 26.66], "to": [-1.13, 0.303, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-1.13, 0.303, 27.9], "to": [-1.27, 0.0, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-1.27, 0.0, 26.66], "to": [-1.13, -0.303, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-1.13, -0.303, 27.9], "to": [-1.1, -0.635, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-1.1, -0.635, 26.66], "to": [-0.827, -0.827, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-0.827, -0.827, 27.9], "to": [-0.635, -1.1, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-0.635, -1.1, 26.66], "to": [-0.303, -1.13, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-0.303, -1.13, 27.9], "to": [-0.0, -1.27, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [-0.0, -1.27, 26.66], "to": [0.303, -1.13, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [0.303, -1.13, 27.9], "to": [0.635, -1.1, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [0.635, -1.1, 26.66], "to": [0.827, -0.827, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [0.827, -0.827, 27.9], "to": [1.1, -0.635, 26.66], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [1.1, -0.635, 26.66], "to": [1.13, -0.303, 27.9], "r": 0.03},
+     {"as": "rod", "k": "grey", "from": [1.13, -0.303, 27.9], "to": [1.27, -0.0, 26.66], "r": 0.03},
+     {"as": "torus", "k": "grey", "at": [0, 0, 26.68], "r": 1.27, "r2": 0.045},
+     {"as": "torus", "k": "grey", "at": [0, 0, 27.9], "r": 1.17, "r2": 0.045}
+    ]
+   },
+   {
+    "name": "stage2",
+    "parts": [
+     {"as": "turned", "k": "dark", "sides": 64, "line": [[27.9, 0.02], [27.9, 1.18], [28.55, 1.19]]},
+     {"as": "turned", "k": "grey", "sides": 96, "line": [[28.55, 1.19], [28.57, 1.235], [29.75, 1.235]]},
+     {
+      "as": "turned",
+      "k": "grey",
+      "sides": 96,
+      "line": [[29.75, 1.3], [29.77, 1.33], [30.2, 1.33], [30.22, 1.39], [30.5, 1.25], [30.52, 1.235], [31.6, 1.235]],
+      "crease": 0.3
+     },
+     {"as": "mark", "k": "dark", "round": [0, 7, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [20, 27, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [40, 47, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [60, 67, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [80, 87, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [100, 107, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [120, 127, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [140, 147, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [160, 167, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [180, 187, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [200, 207, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [220, 227, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [240, 247, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [260, 267, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [280, 287, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [300, 307, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [320, 327, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [340, 347, 29.8, 30.18]},
+     {"as": "mark", "k": "dark", "round": [0, 12, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [30, 42, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [60, 72, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [90, 102, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [120, 132, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [150, 162, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [180, 192, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [210, 222, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [240, 252, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [270, 282, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [300, 312, 29.35, 29.6]},
+     {"as": "mark", "k": "dark", "round": [330, 342, 29.35, 29.6]},
+     {
+      "as": "bell",
+      "burn": "kero",
+      "re": 0.5,
+      "rt": 0.055,
+      "long": 1.15,
+      "at": [0, 0, 26.95],
+      "thrust": 54500.0,
+      "pc": 5000000.0,
+      "stage": 2,
+      "year": 1961,
+      "source": "RD-0109: 54.5 kN, one chamber, extract of a web search"
+     },
+     {"as": "tunnel", "k": "grey", "a": 20, "wide": 0.14, "high": 0.09, "line": [[28.6, 1.235], [31.5, 1.235]]}
+    ],
+    "worn": 0.3
+   },
+   {
+    "name": "cover",
+    "parts": [
+     {
+      "as": "turned",
+      "k": "white",
+      "sides": 96,
+      "line": [[31.6, 1.25], [31.62, 1.345], [34.9, 1.345]],
+      "source": "russianspaceweb.com, Vostok launch vehicle: 38.36 m long, 10.3 m over the fins, core 28.75 m by 2.95 m, each strap-on 19.8 m by 2.68 m; stations read from the side drawing Vostok_rocket_drawing at 75 pixels a metre"
+     },
+     {"as": "turned", "k": "white", "sides": 96, "line": [[34.9, 1.345], [37.15, 0.62], [38.3, 0.05], [38.36, 0.02]], "crease": 0.25},
+     {"as": "mark", "k": "dark", "round": [0, 360, 34.89, 34.905]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 37.14, 37.155]},
+     {"as": "gone", "k": "dark", "disc": {"at": [0, -1.345, 33.75], "n": [0, -1, 0], "r": 0.6}},
+     {"as": "ball", "k": "zinc", "at": [0, 0, 33.75], "r": 1.15},
+     {"as": "mark", "k": "dark", "disc": {"at": [0, 1.345, 33.0], "n": [0, 1, 0], "r": 0.18}},
+     {
+      "as": "hull",
+      "k": "white",
+      "whole": 1,
+      "across": 2,
+      "step": 1,
+      "crease": 0.4,
+      "rings": [
+       {"s": 31.45, "p": [[1.3, -0.11], [1.44, -0.08], [1.44, 0.08], [1.3, 0.11]]},
+       {"s": 32.35, "p": [[1.3, -0.13], [1.48, -0.1], [1.48, 0.1], [1.3, 0.13]]},
+       {"s": 32.75, "p": [[1.3, -0.03], [1.36, -0.02], [1.36, 0.02], [1.3, 0.03]]}
+      ],
+      "round": {"n": 1, "from": 0}
+     },
+     {
+      "as": "hull",
+      "k": "white",
+      "whole": 1,
+      "across": 2,
+      "step": 1,
+      "crease": 0.4,
+      "rings": [
+       {"s": 31.45, "p": [[1.3, -0.11], [1.44, -0.08], [1.44, 0.08], [1.3, 0.11]]},
+       {"s": 32.35, "p": [[1.3, -0.13], [1.48, -0.1], [1.48, 0.1], [1.3, 0.13]]},
+       {"s": 32.75, "p": [[1.3, -0.03], [1.36, -0.02], [1.36, 0.02], [1.3, 0.03]]}
+      ],
+      "round": {"n": 1, "from": 180}
+     },
+     {"as": "mark", "k": "dark", "round": [0, 7, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [40, 47, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [80, 87, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [120, 127, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [160, 167, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [200, 207, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [240, 247, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [280, 287, 31.75, 32.0]},
+     {"as": "mark", "k": "dark", "round": [320, 327, 31.75, 32.0]}
+    ],
+    "worn": 0.2
+   }
+  ]
+ }
 }

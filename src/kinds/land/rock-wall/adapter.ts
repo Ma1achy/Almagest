@@ -148,7 +148,7 @@ export async function rockWallFromFaces(
   const wallLengthM = clamp(wallHeightM * 4.5, 60, 4800);
 
   const history: WorldRockHistory = {
-    heightM: ground.heightM,
+    heightM: ground.reliefM,
     wallHeightM,
     wallLengthM,
     slopeTan,
@@ -178,7 +178,7 @@ export async function rockWallFromFaces(
   const built = rockFaceFromHistory(seed, asked.address, history);
   if (!built.ok) return failed(built.error as AnswerFault);
 
-  const frame = wallFrameOnSphere(spot.direction, ground.normal, groundFace.value.radiusM, ground.heightM);
+  const frame = wallFrameOnSphere(spot.direction, ground.normal, groundFace.value.radiusM + ground.figureRiseM, ground.reliefM);
   const apron = screeApronAt(built.value, 0, 2, spot.cellM);
   return succeeded({
     record: built.value,

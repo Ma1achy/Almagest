@@ -102,7 +102,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let p1 = oc + u * d;
     let B = hii_knot(m, p1, px);
     let ds = u - t;
-    let wide = max(px, select(0.5 * ds, 0.35 * HII_DEEP * reach, step == 0u));
+    let wide = max(px, select(neb_gas_share * ds, 0.35 * HII_DEEP * reach, step == 0u));
     var gasB: HiiGas;
     // source: OURS, one place reads the gas, before the first knot as wide as the whole front too, so that the program holds its noise once
     for (var turn = select(1u, 0u, step == 0u); turn < 2u; turn++) {

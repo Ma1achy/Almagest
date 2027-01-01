@@ -16,7 +16,7 @@ it('reads the surface and takes a stride on the generated dwarf used by the page
   const { body, gravityMS2 } = valueOf(await atPlace(take, 'planet', asked));
   expect(body.kind).toBe('dwarf');
   const ground = valueOf(await atPlace(take, 'ground', asked));
-  const heightM = valueOf(ground.heightAt!({ direction: [0, 0, 1], cellM: 1 }));
+  const heightM = valueOf(ground.reliefAt!({ direction: [0, 0, 1], cellM: 1 }));
   const contact = valueOf(await (await openContact(take)).of(asked));
   const walker = visitor([0, 0, ground.radiusM + heightM + 2], [1, 0, 0]);
   const step = valueOf(contact.step(walker, { ...STILL, ahead: 1 }, gravityMS2));

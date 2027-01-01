@@ -81,7 +81,7 @@ it('reads designed ground height from the same made surface and identifies missi
   const ground = answer.value as import('../../../../src/kinds/land/planet/land/ground/gives').Ground;
   const world = design.scene.spheres.find(sphere => sphere.id === design.body)!;
   const direction = unit(sub(design.scene.look!.eye, world.position));
-  expect(ground.heightAt!({ direction, cellM: 1 })).toMatchObject({ ok: true, value: expect.any(Number) });
+  expect(ground.reliefAt!({ direction, cellM: 1 })).toMatchObject({ ok: true, value: expect.any(Number) });
   expect(ground.at({ direction, cellM: 1 })).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
   await expect(designedFace('ages', absent, take).of(asked)).resolves.toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
 });

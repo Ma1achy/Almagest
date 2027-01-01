@@ -9,7 +9,7 @@ import { atPlace } from '../../run/fields/addressed';
 import type { Jobs, Plan } from '../../run/jobs/queue';
 import { bodyOf, type Visitor } from './visitor';
 
-export type WalkingWater = Pick<WaterReading, 'surfacePresent' | 'surfaceLevelM' | 'flowVectorBodyMS'>;
+export type WalkingWater = Pick<WaterReading, 'surfacePresent' | 'surfaceLevelM' | 'stillLevelM' | 'figureRiseM' | 'flowVectorBodyMS' | 'iceThicknessM' | 'iceCarriesKg' | 'iceGrip'>;
 export type Underfoot = (place: PlaceAsked, who: Visitor) => Promise<Answer<WalkingWater>>;
 type Query = { universe: UniverseAsked; address: string; ticks: string; cell: CartesianCell; cellM: number };
 
@@ -17,7 +17,7 @@ type Query = { universe: UniverseAsked; address: string; ticks: string; cell: Ca
 const interval = SECOND / tick(SECOND);
 const plan = { id: 'solid-contact', jobs: {
   // source: the same dated waters and weather as the ground district.
-  underfoot: { estimateMs: 1000, keep: 'walking-water-1', alone: ({ address }: Query) => 'ground ' + address },
+  underfoot: { estimateMs: 1000, keep: 'walking-water-4', alone: ({ address }: Query) => 'ground ' + address },
 } } satisfies Plan;
 
 export function waterJobs(takeFor: (universe: UniverseAsked, dated: boolean) => Take) {
@@ -28,8 +28,8 @@ export function waterJobs(takeFor: (universe: UniverseAsked, dated: boolean) => 
     if (!water.ok) return water;
     const read = water.value.at({ direction: unit(cellMiddleM(cell, cellM)), cellM });
     if (!read.ok) return read;
-    const { surfacePresent, surfaceLevelM, flowVectorBodyMS } = read.value;
-    return succeeded({ surfacePresent, surfaceLevelM, flowVectorBodyMS });
+    const { surfacePresent, surfaceLevelM, stillLevelM, figureRiseM, flowVectorBodyMS, iceThicknessM, iceCarriesKg, iceGrip } = read.value;
+    return succeeded({ surfacePresent, surfaceLevelM, stillLevelM, figureRiseM, flowVectorBodyMS, iceThicknessM, iceCarriesKg, iceGrip });
   }
   return [{ ...plan, jobs: { underfoot: { ...plan.jobs.underfoot, run } } }];
 }

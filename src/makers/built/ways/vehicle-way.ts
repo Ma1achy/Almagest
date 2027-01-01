@@ -44,7 +44,7 @@ export function checkVehicleWay(way: VehicleWay, vehicle: VehicleReading, length
     const gradeExceeded = knots.slice(1).some((to, i) => {
       const from = knots[i]!;
       const slopeRunM = greatCircleDistanceM(from.positionM, to.positionM, radiusM);
-      return Math.abs(to.surfaceHeightM - (to.figureRiseM ?? 0) - from.surfaceHeightM + (from.figureRiseM ?? 0)) > maxGradeTan * slopeRunM;
+      return Math.abs(to.surfaceHeightM - from.surfaceHeightM) > maxGradeTan * slopeRunM;
     });
     if (gradeExceeded || vehicle.maximumGradeTan === undefined || vehicle.maximumGradeTan < maxGradeTan) return blocked('gradient');
   }

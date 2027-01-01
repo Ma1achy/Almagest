@@ -58,6 +58,7 @@ export interface WeatherSample {
   readonly pressureAnomalyPa: number;
   readonly temperatureK: number;
   readonly surfaceTemperatureK: number;
+  readonly inlandShare?: number;
   readonly groundTemperatureK: number;
   readonly dewPointK: number;
   readonly mixingRatioKgKg: number;
@@ -322,6 +323,7 @@ function columnAt(
     pressureAnomalyPa: stormOut.pressureAnomalyPa,
     temperatureK: altTempK,
     surfaceTemperatureK,
+    inlandShare: climateSample.inlandShare,
     groundTemperatureK,
     dewPointK: altDewK,
     mixingRatioKgKg: altQ,

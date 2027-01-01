@@ -18,8 +18,8 @@ export async function openAround(take: Take, seed: number, asked: PlaceAsked, wa
   if (!ground.ok) return ground;
   const groundM = (direction: Vec3): Answer<number> => {
     const found = ground.value.at({ direction, cellM: 2 });
-    return found.ok ? succeeded(found.value.heightM) : found;
+    return found.ok ? succeeded(found.value.reliefM) : found;
   };
   const traffic = vehicles.ok ? await trafficAt(vehicles.value, walker, seed) : undefined;
-  return succeeded({ address, coarse, traffic, atmosphere: planet.ok ? succeeded(planet.value.airShares) : planet, moment: asked.moment, seed, walker, radiusM: ground.value.radiusM, groundM, waters, weather, life, ground, contact, peoples, vehicles, substances });
+  return succeeded({ address, coarse, traffic, atmosphere: planet.ok ? succeeded(planet.value.airShares) : planet, moment: asked.moment, seed, walker, radiusM: ground.value.radiusM, land: ground.value.land, groundM, waters, weather, life, ground, contact, peoples, vehicles, substances });
 }
