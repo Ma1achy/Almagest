@@ -38,4 +38,8 @@ it('shows the air it has while the air of a new date or of another spot is under
   asked[2]!.answer();
   await vi.waitFor(() => { expect(draw(3601, 3e6)[0]!.up[1]).toBeGreaterThan(0.3); });
   expect(asked[2]!.moment).toBe(steps(3601));
+  const turned = { pictureBands: {}, debug: {}, time: steps(3601) } as never;
+  for (let frame = 0; frame < 2; frame++) world.begin!(turned);
+  expect(draw(3601, 3e6), 'two frames away and back').toHaveLength(1);
+  expect(asked).toHaveLength(3);
 });

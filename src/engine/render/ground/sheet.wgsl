@@ -16,7 +16,9 @@ fn sheetRead(cM: f32, at: vec2f) -> f32 {
   let s = u - i;
   let near = i * cM;
   let far = (i + 1.0) * cM;
-  return mix(mix(lawBase(near.x, near.y, cM), lawBase(far.x, near.y, cM), s.x), mix(lawBase(near.x, far.y, cM), lawBase(far.x, far.y, cM), s.x), s.y);
+  var high: vec4f;
+  for (var k = 0u; k < 4u; k++) { high[k] = lawBase(select(near.x, far.x, (k & 1u) == 1u), select(near.y, far.y, k > 1u), cM); }
+  return mix(mix(high.x, high.y, s.x), mix(high.z, high.w, s.x), s.y);
 }
 // source: patterns/place.ts Broad.smooth
 fn sheetSmooth(cM: f32, at: vec2f) -> vec3f {
@@ -40,20 +42,21 @@ fn sheetSmooth(cM: f32, at: vec2f) -> vec3f {
 fn sheetBroad(reachM: f32) -> f32 { return sheetWidth(max(sheetOwn, floor(log2(reachM / place.finestM)) - 1.0)); }
 fn lawHollow(reachM: f32) -> f32 {
   let c = sheetBroad(reachM);
-  let r = reachM;
-  let d = 0.7 * r;
-  let p = sheetAt;
-  let round_ = sheetRead(c, p + vec2f(r, 0.0)) + sheetRead(c, p - vec2f(r, 0.0)) + sheetRead(c, p + vec2f(0.0, r)) + sheetRead(c, p - vec2f(0.0, r))
-    + sheetRead(c, p + vec2f(d, d)) + sheetRead(c, p + vec2f(-d, d)) + sheetRead(c, p + vec2f(d, -d)) + sheetRead(c, p - vec2f(d, d));
-  return (round_ / 8.0 - sheetRead(c, p)) / r;
+  var round_ = 0.0;
+  var here = 0.0;
+  for (var i = 0u; i < LAW_WAYS; i++) {
+    here = sheetRead(c, sheetAt + reachM * lawWay(i));
+    if (i < 8u) { round_ += here; }
+  }
+  return (round_ / 8.0 - here) / reachM;
 }
 fn lawRise(reachM: f32) -> f32 {
   let c = sheetBroad(reachM);
-  let here = sheetRead(c, sheetAt);
+  var here = 0.0;
   var most = 0.0;
-  for (var i = 0; i < 8; i++) {
-    let a = 0.7854 * f32(i);
-    most = max(most, (sheetRead(c, sheetAt + reachM * vec2f(cos(a), sin(a))) - here) / reachM);
+  for (var i = 0u; i < LAW_WAYS; i++) {
+    let high = sheetRead(c, sheetAt + reachM * lawTurn(i));
+    if (i == 0u) { here = high; } else { most = max(most, (high - here) / reachM); }
   }
   return most;
 }

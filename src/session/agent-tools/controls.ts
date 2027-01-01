@@ -19,5 +19,6 @@ export interface VisitTools {
   follow(where: { readonly at: readonly [number, number] } | { readonly name: string }): Answer;
   capture(args: readonly string[], flags: Readonly<Record<string, string>>): Answer;
   ground(args: readonly string[], flags: Readonly<Record<string, string>>): Answer;
+  kinds(): Answer;
   dump(args: readonly string[], flags: Readonly<Record<string, string>>): Answer;
 }

@@ -309,6 +309,8 @@ export class LightScene {
   readonly far: FarLightGiver[] = [];
   readonly lamps: LampGiver[] = [];
   surfaceHits?: SurfaceHitGrid;
+  // source: OURS, whom the chip itself lays as hits: their own points are not counted beside them
+  readonly hitEmitters = new Set<number>();
   private readonly ids = new Map<string, number>();
 
   constructor(readonly view: Projection, readonly bands: Bands, readonly channels: Channels) {}

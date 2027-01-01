@@ -70,7 +70,7 @@ it('checks the live frame without opening faces and reports each deep check as i
       return { cards: [{ ...plugs[0], doctor: () => { events.push('check'); } }], take: () => undefined };
     },
   };
-  const nothing = { late: [], coarse: [], caps: [], stages: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, chosen: {} };
+  const nothing = { late: [], coarse: [], caps: [], stages: [], inside: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, chosen: {} };
   Object.assign(session.flat, { askAside: async () => ({ ok: true, value: nothing }) });
   Object.assign(session.flat.host, { picture: { states: () => ({}) }, scanLight() {} });
   const waits = { turn: async () => undefined };

@@ -24,7 +24,7 @@ it.each([false, true])('keeps the parent when a child repeats it, using slots %s
   expect(reading.faults).toContain('land home — A child returned to its parent');
 });
 
-it('leaves a level out with all that stands on it, keeps the parent that it would have refined, and tells a level that is none', () => {
+it('leaves a level out with all that stands on it, keeps the parent that it would have refined, and finds no fault in a level that this view does not hold', () => {
   const chosen = (without?: string[]) => {
     const level = (children: string[], attached: string[], errorM: number) => ({
       here: (cell: { address: string }) => [{ address: cell.address + '>' }],
@@ -38,7 +38,8 @@ it('leaves a level out with all that stands on it, keeps the parent that it woul
   expect(chosen()).toEqual({ ground: 1, water: 1, faults: [] });
   expect(chosen(['water'])).toEqual({ ground: 1, faults: [] });
   expect(chosen(['ground'])).toEqual({ ball: 1, faults: [] });
-  expect(chosen(['sky'])).toMatchObject({ ground: 1, faults: [expect.stringContaining('sky')] });
+  // source: ui/agent/more.dev.ts without, which tells whoever asked that there is nothing of it here
+  expect(chosen(['sky'])).toEqual({ ground: 1, water: 1, faults: [] });
 });
 
 it.each([0, 1])('breaks equal infinite projections by address (error in metres: %s)', errorM => {

@@ -1,3 +1,4 @@
+import { rest } from '../../../../core/memory/rested';
 import { heard } from '../../../../core/workers/spawn';
 import { profileMs } from '../../../../core/tape/profile';
 import type { GroundSamples } from '../gives';
@@ -71,51 +72,60 @@ export interface DepositReader {
 
 // source: ESTIMATE, a refused page is asked for again after so long
 const AGAIN_MS = 30_000;
+// source: ESTIMATE, the pages of a few sights that the eye has turned from, 800 bytes each
+const MOST_RESTED = 2048;
 
-export function depositPages(sample: Sample | DepositReader) {
-  type Entry = { heights: Float32Array; answer?: Answer<Float32Array>; failedMs?: number };
-  const cached = new Map<string, Entry>();
+interface DepositPage { used: boolean; heights: Float32Array; stamp: string; asked: boolean; answer?: Answer<Float32Array>; failedMs?: number }
+export type DepositPages = Map<string, DepositPage>;
+
+// source: OURS, `kept` outlives the reading of its ground: a page shows what it was given last until the answer for its new date or heights is there
+export function depositPages(sample: Sample | DepositReader, kept: DepositPages = new Map(), stamp = '') {
   let running = 0;
+  const asking = ({ asked }: DepositPage) => asked;
   return (soil: FlatFrame['scene']['soil'], batch: SoilBatch, radiusM: number, wake?: () => void): Answer<boolean> => {
     const { words, floats } = soil;
     let waiting = false, fault: Answer<boolean> | undefined;
-    const active = new Set<string>();
     for (let slot = batch.firstPage; slot < batch.firstPage + batch.pages; slot++) {
-      const start = slot * SOIL_WORDS;
-      const face = words[start + 4]!, level = words[start + 5]!;
-      const x = words[start + 6]!, y = words[start + 7]!;
+      const start = slot * SOIL_WORDS, at = start + SOIL_WORDS - SOIL_NODES * DEPOSIT_WORDS;
+      const face = words[start + 4]!, level = words[start + 5]!, x = words[start + 6]!, y = words[start + 7]!;
       const key = [face, level, x, y, radiusM].join('/');
-      active.add(key);
-      const at = start + SOIL_WORDS - SOIL_NODES * DEPOSIT_WORDS;
-      let page = cached.get(key);
-      if (page?.failedMs !== undefined && profileMs() - page.failedMs >= AGAIN_MS) page = undefined;
-      if (!page || page.heights.some((value, i) => value !== floats[at + i * DEPOSIT_WORDS + 7])) {
-        const tile = { face, level, i: x, j: y };
-        if (typeof sample !== 'function' && running) { waiting = true; continue; }
-        const heights = Float32Array.from({ length: SOIL_NODES }, (_, i) => floats[at + i * DEPOSIT_WORDS + 7]!);
-        const entry: Entry = { heights };
-        cached.set(key, page = entry);
-        if (typeof sample === 'function') entry.answer = readDeposits(sample, tile, radiusM, floats.subarray(at));
-        else {
-          running++;
-          heard(sample.request(tile, radiusM, floats.slice(at, start + SOIL_WORDS)).then(answer => {
-            running--;
-            entry.answer = answer;
-            if (!answer.ok) entry.failedMs = profileMs();
-            wake?.();
-          }), 'Reading ground deposits');
+      const heightAt = (i: number) => floats[at + i * DEPOSIT_WORDS + 7]!;
+      let page = kept.get(key);
+      if (!page) kept.set(key, page = { used: true, heights: new Float32Array(0), stamp, asked: false });
+      page.used = true;
+      const tired = page.failedMs !== undefined && profileMs() - page.failedMs >= AGAIN_MS;
+      if (!page.asked && (tired || page.stamp !== stamp || !page.heights.length || page.heights.some((value, i) => value !== heightAt(i)))) {
+        const tile = { face, level, i: x, j: y }, one = page;
+        const take = (answer: Answer<Float32Array>) => {
+          one.failedMs = answer.ok ? undefined : profileMs();
+          if (answer.ok || !one.answer?.ok) one.answer = answer;
+        };
+        if (typeof sample === 'function' || !running && ![...kept.values()].some(asking)) {
+          page.heights = Float32Array.from({ length: SOIL_NODES }, (_, i) => heightAt(i));
+          page.stamp = stamp;
+          if (typeof sample === 'function') take(readDeposits(sample, tile, radiusM, floats.subarray(at)));
+          else {
+            running++;
+            page.asked = true;
+            heard(sample.request(tile, radiusM, floats.slice(at, start + SOIL_WORDS)).then(take).finally(() => {
+              running--;
+              one.asked = false;
+              wake?.();
+            }), 'Reading ground deposits');
+          }
         }
       }
-      if (!page.answer) { waiting = true; continue; }
+      if (page.asked || page.stamp !== stamp || !page.answer) waiting = true;
+      if (!page.answer) continue;
       // source: OURS, a page whose deposits are refused lies there with the soil it has, and all others get theirs
       if (!page.answer.ok) { fault ??= page.answer; continue; }
       const fields = page.answer.value;
-      if (fields.some((value, i) => value !== floats[at + i])) {
-        floats.set(fields, at);
+      if (fields.some((value, i) => i % DEPOSIT_WORDS !== 7 && value !== floats[at + i])) {
+        for (let i = 0; i < fields.length; i++) if (i % DEPOSIT_WORDS !== 7) floats[at + i] = fields[i]!;
         soil.dirty(at, start + SOIL_WORDS);
       }
     }
-    for (const key of cached.keys()) if (!active.has(key)) cached.delete(key);
+    rest(kept, { most: MOST_RESTED });
     return waiting ? succeeded(true) : fault ?? succeeded(false);
   };
 }

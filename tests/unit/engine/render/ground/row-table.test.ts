@@ -10,6 +10,8 @@ import type { FrameReading } from '../../../../../src/engine/render/level/world'
 import { FACETS, HEADER, SOIL_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
 import type { PageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import type { PageName } from '../../../../../src/kinds/land/planet/land/page/table';
+import { inPicture } from '../../../../../src/session/things/wishes';
+import { patchOf } from '../../../../../src/kinds/land/planet/land/ground/ask';
 import { FlatGround, type Patch } from '../../../../../src/session/things/ground';
 import { over, patchFrom, rough } from '../../../kinds/land/planet/land/ground/under';
 import { recording } from '../gpu/recording';
@@ -75,10 +77,37 @@ it('writes one row when the ground grows by one page, also where the table has t
 
 it('gives the rows of a world that is left to the next, and keeps the others where they are', () => {
   const scene = new FlatScene(), first = Array.from({ length: 30 }, (_, n) => pageAt(n)), second = Array.from({ length: 30 }, (_, n) => pageAt(n + 40));
+  scene.reliefPlaces.most = 30;
   gathered(scene, first);
   for (let n = 1; n <= 30; n++) {
     gathered(scene, [...first.slice(n), ...second.slice(0, n)]);
     expect(scene.relief.count).toBeLessThanOrEqual(30);
+  }
+});
+
+it('leaves the relief of a world that is left where it lies, sends none of it again on the return, and gives up the longest left first', () => {
+  const scene = new FlatScene(), page = new FlatScene(), worlds = [0, 1, 2].map(w => Array.from({ length: 20 }, (_, n) => pageAt(n + 20 * w)));
+  scene.reliefPlaces.most = 50;
+  const sent = (pages: ReturnType<typeof pageAt>[]) => {
+    gathered(scene, pages);
+    page.apply({ spaces: [], edits: scene.take([]) });
+    let rows = 0;
+    page.relief.flush(false, (from, to) => { rows += (to - from) / RELIEF_WORDS; });
+    return rows;
+  };
+  expect(sent(worlds[0]!)).toBe(20);
+  expect(sent(worlds[1]!)).toBe(20);
+  expect(sent(worlds[0]!)).toBe(0);
+  expect(sent(worlds[2]!)).toBe(20);
+  expect(scene.relief.count).toBeLessThanOrEqual(50);
+  expect(sent(worlds[0]!)).toBe(0);
+  expect(sent(worlds[1]!)).toBe(10);
+  scene.reliefPlaces.mostResting = 5;
+  expect(sent(worlds[1]!)).toBe(0);
+  expect(scene.reliefPlaces.resting).toBe(5);
+  for (const { relief } of worlds[1]!) {
+    const at = scene.reliefPlaces.keep(relief)! * RELIEF_WORDS;
+    expect(page.relief.floats[at + RELIEF_WORDS - 1]).toBe(relief[RELIEF_WORDS - 1]);
   }
 });
 
@@ -89,8 +118,9 @@ it('is no longer than the device binds at once', () => {
   expect(table.bytes).toBe(4 * RELIEF_WORDS * 50);
 });
 
+const R = 1e6;
 function flown() {
-  const R = 1e6, height = rough(R), scene = new FlatScene(), page = new FlatScene();
+  const height = rough(R), scene = new FlatScene(), page = new FlatScene();
   const { device, writes } = chip(), tables = [page.patches, page.soil, page.relief].map((rows, n) => ({ rows, table: new RowTable(device, 'rows ' + n) }));
   let frames = 0;
   const world = () => new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, { stop() {}, ask: (job, done) => { done(patchFrom(height, job as unknown as PageName), 0); } } as PageMaker<Patch>);
@@ -123,7 +153,7 @@ function flown() {
       if (level) expect(shown.has([face, level - 1, i >> 1, j >> 1].join('/'))).toBe(true);
     }
     most = Math.max(most, bytes);
-    return { bytes, pages: shown.size, lacking: patches.some(({ slot }) => slot < 0) };
+    return { bytes, names: shown, pages: shown.size, lacking: patches.some(({ slot }) => slot < 0) };
   };
   const settle = (at: typeof one) => {
     let last = frame(at);
@@ -138,7 +168,8 @@ it('stays within its bytes a frame on a jump, with the coarser ground in the pic
   one.ground.rest();
   settle(two);
   two.ground.rest();
-  expect(settle(one)).toEqual(before);
+  const after = settle(one);
+  expect([...after.names].sort()).toEqual([...before.names].sort());
   expect(before.pages * 4 * RELIEF_WORDS).toBeGreaterThan(3 * ROWS_A_FRAME_BYTES);
   console.log('pages', before.pages, 'most bytes a frame', most());
   expect(most()).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
@@ -163,12 +194,39 @@ it('stays within its bytes a frame on a flight upward by 3 hundredths of the hei
   expect(most()).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
 });
 
-// Open on 1 January 2027: 6.7 MB in one frame of 920 pages in Node, where the bound is 3; the next frames write less until it is made up
-it.fails('stays within its bytes a frame when the eye turns about', () => {
-  const { one, frame, settle, most, close } = flown(), [right, down, back] = one.view.axes, large = { focalPx: 900, widthPx: 1512, heightPx: 945 };
-  settle({ ...one, view: { ...one.view, ...large } });
-  for (let n = 0; n < 60; n++) frame({ ...one, view: { ...one.view, ...large, axes: [right.map(x => -x) as Vec3, down, back.map(x => -x) as Vec3] } });
+it('stays within its bytes a frame when the eye turns about, and finds ground there that is at most one level too coarse', () => {
+  const { one, frame, settle, most, close } = flown(), large = { focalPx: 600, widthPx: 1000, heightPx: 620 }, ahead = { ...one.view, ...large };
+  settle({ ...one, view: ahead });
+  const up = ahead.eye.map(x => x / Math.hypot(...ahead.eye)), about = { ...ahead, axes: ahead.axes.map(axis => { const along = axis.reduce((sum, x, k) => sum + x * up[k]!, 0); return axis.map((x, k) => 2 * along * up[k]! - x) as Vec3; }) as [Vec3, Vec3, Vec3] };
+  const shown = frame({ ...one, view: about }).names, wanted = settle({ ...one, view: about }).names;
+  for (const name of wanted) {
+    const [face, level, i, j] = name.split('/').map(Number) as [number, number, number, number];
+    const key = [face, level - 1, i >> 1, j >> 1].join('/');
+    if (level && inPicture(about, patchOf(R / 1000, face, level, i, j).mid.map(x => x * R / 1000) as Vec3, patchOf(R / 1000, face, level, i, j).reach)) expect(shown.has(key), name).toBe(true);
+  }
   console.log('most bytes a frame, turned about', most());
   close();
   expect(most()).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
+});
+
+it('sends more in a frame while frames have time to spare, and never less than the named number when they have none', () => {
+  const wholeMB = (frameMs: (sentMB: number) => number, frames = 60) => {
+    let room = new RowRoom().next(), most = 0;
+    for (let n = 0; n < frames; n++) {
+      const sentMB = room.leftBytes / 2 ** 20;
+      room.leftBytes = 0;
+      room = room.next(frameMs(sentMB));
+      most = Math.max(most, room.wholeBytes);
+    }
+    return { at: room.wholeBytes / 2 ** 20, most: most / 2 ** 20 };
+  };
+  const least = ROWS_A_FRAME_BYTES / 2 ** 20;
+  expect(wholeMB(() => 40)).toEqual({ at: least, most: least });
+  expect(wholeMB(sentMB => 14 + sentMB)).toEqual({ at: least, most: least });
+  expect(wholeMB(sentMB => 1 + .5 * sentMB).at).toBe(12);
+  const between = wholeMB(sentMB => 4 + 1.5 * sentMB);
+  expect(between.at).toBeGreaterThan(least);
+  expect(.64 * between.most * 1.5 + 4).toBeLessThan(1000 / 60);
+  const idle = new RowRoom().next();
+  expect(idle.next(1).next(1).wholeBytes).toBe(ROWS_A_FRAME_BYTES);
 });

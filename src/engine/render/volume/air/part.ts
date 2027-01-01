@@ -1,6 +1,7 @@
 import { parsecM } from '../../../../core/physics/constants';
 import { interpolateAt } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/math/vec';
+import { rest } from '../../../../core/memory/rested';
 import { failed, succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
@@ -47,6 +48,8 @@ function cameraBands({ windows }: Channels): VolumeBlock {
 }
 
 type Detail = Extract<ReturnType<typeof cloudBlock>, { ok: true }>['value'];
+// source: ESTIMATE, the clouds of a few worlds that the eye has turned from
+const MOST_RESTED = 4;
 interface KeptClouds { readonly records: readonly VolumeBoundRecord[]; readonly detail: Detail; used: boolean }
 
 export function keptClouds() {
@@ -54,10 +57,7 @@ export function keptClouds() {
   let revision = 0;
   return {
     begin() {
-      for (const [address, clouds] of kept) {
-        if (!clouds.used) kept.delete(address);
-        clouds.used = false;
-      }
+      rest(kept, { most: MOST_RESTED });
     },
     of(space: FlatSpace, address: string): Answer<Detail> {
       const records = (space as Partial<VolumeSpace>).volumes ?? [], before = kept.get(address);

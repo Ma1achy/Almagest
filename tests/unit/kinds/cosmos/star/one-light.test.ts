@@ -8,7 +8,8 @@ import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cache';
 import { addStarLampsAndFallback, meanDiscRadianceNmgy, packStars, RESOLVED_DISC_PX, starComposeUniformWords, type StarInput } from '../../../../../src/kinds/cosmos/star/picture/pack';
 import { starRecordFromSphere } from '../../../../../src/kinds/cosmos/star/picture/records';
-import { mergeHitGrid } from '../../../../../src/engine/render/light/hit-grids';
+import { carryCode } from '../../../../../src/engine/render/light/carried/pass.gpu';
+import { CARRIED_FLOATS, carriedRows, carryWords, type CarriedView } from '../../../../../src/engine/render/light/carried/view';
 import { starComposeCode } from '../../../../../src/kinds/cosmos/star/picture/shader-code';
 import { DAY, SUN_K, SUN_M } from '../../../../../src/universe/systems/record';
 import { runGpuPicture } from '../../../engine/render/picture/wgsl-run';
@@ -44,14 +45,17 @@ function share(radiusPx: number, atPx: readonly [number, number], drawn = true) 
     const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, new StarTableCache(), true));
     if (packed.starCount) {
       const data = drawNative(code, [starComposeUniformWords(packed), packed.headers, packed.tables, new Float32Array(16 * VIEW.width * VIEW.height)], [VIEW.width, VIEW.height]);
-      mergeHitGrid(scene, { width: VIEW.width, height: VIEW.height, data }, packed.addresses);
+      const view: CarriedView = { ...VIEW, bodies: [{ slot: 1, address: record.address, way: [centreM[0] / awayM, centreM[1] / awayM, centreM[2] / awayM], distanceM: awayM, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], solidM: SUN_M, glowWm2Sr: [0, 0, 0] }] };
+      const rows = carriedRows(view, view, () => input.emitterId), words = carryWords(view, view, rows.length / CARRIED_FLOATS, { ...VIEW, rowStart: 0, joins: false, aside: [0, 0] });
+      scene.hitEmitters.add(input.emitterId);
+      scene.surfaceHits = { width: VIEW.width, height: VIEW.height, data: drawNative(carryCode('whole'), [new Float32Array(20 * VIEW.width * VIEW.height), words, rows, data], [VIEW.width, VIEW.height], 3, 0) };
     }
   }
-  addStarLampsAndFallback([input], scene, channels, drawn);
+  addStarLampsAndFallback([input], scene, channels);
   const { radianceWm2Sr } = runGpuPicture(scene);
   for (let i = 0; scene.surfaceHits && i < VIEW.width * VIEW.height; i++) {
     const { data } = scene.surfaceHits;
-    if (data[16 * i]! > 0 && data[16 * i + 13] === 0) expect(radianceWm2Sr[3 * i + 1]! / data[16 * i + 5]!, 'the star\'s own picture, not its flat disc').toBeCloseTo(1, 4);
+    if (data[20 * i]! > 0 && data[20 * i + 17] === 0) expect(radianceWm2Sr[3 * i + 1]! / data[20 * i + 9]!, 'the star\'s own picture, not its flat disc').toBeCloseTo(1, 4);
   }
   let sumWm2 = 0;
   for (let i = 0; i < VIEW.width * VIEW.height; i++) sumWm2 += radianceWm2Sr[3 * i + 1]! * pixelSr(VIEW, i % VIEW.width, Math.floor(i / VIEW.width));

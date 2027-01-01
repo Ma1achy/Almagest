@@ -104,6 +104,8 @@ export function meanDiscRadianceNmgy(temperatureK: number, bands: Bands): Vec3 {
   });
 }
 
+export const meanDiscWm2Sr = (temperatureK: number, channels: Channels): Vec3 => inWatts(channels, meanDiscRadianceNmgy(temperatureK, channels.bands));
+
 export function daylightWhiteBalance(channels: Channels): Vec3 {
   const refNmgy = each(c => channels.bands.channels[c]!.reduce((s, [um, w]) => s + w * radiance(DAYLIGHT_K, um, channels.bands.z), 0));
   const refWm2 = inWatts(channels, refNmgy);
@@ -609,17 +611,15 @@ export function addStarLampsAndFallback(
   inputs: readonly StarInput[],
   scene: LightScene,
   channels: Channels,
-  hasSurfaceHits: boolean,
 ): void {
   const { focalPx } = scene.view;
-  const drawn = new Set([...scene.points, ...scene.framePoints].map(point => point.emitterId));
+  const drawn = new Set([...scene.hitEmitters, ...[...scene.points, ...scene.framePoints].map(point => point.emitterId)]);
   for (const input of inputs) {
     const rec = input.record;
     const centreM = input.sight.camera(sub(rec.positionM, input.sight.eye));
     const distM = len(centreM);
     if (!(distM > 0)) continue;
-    const meanNmgy = meanDiscRadianceNmgy(rec.temperatureK, channels.bands);
-    const meanWm2Sr = inWatts(channels, meanNmgy);
+    const meanWm2Sr = meanDiscWm2Sr(rec.temperatureK, channels);
     const areaM2 = 4 * Math.PI * rec.radiusM * rec.radiusM;
     const powerW: Vec3 = each(c => Math.PI * areaM2 * meanWm2Sr[c]!);
     scene.addLamp({
@@ -628,7 +628,7 @@ export function addStarLampsAndFallback(
       positionM: centreM,
       powerW,
     });
-    if (hasSurfaceHits || drawn.has(input.emitterId)) continue;
+    if (drawn.has(input.emitterId)) continue;
     const ratio = Math.min(0.999999, rec.radiusM / distM);
     const radiusPx = focalPx * (rec.radiusM / distM) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
     if (radiusPx < RESOLVED_DISC_PX) continue;

@@ -144,16 +144,21 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     item.packed = true;
   }
   const { soil, soilSlots, soilTiles, soilRuns, relief, reliefPlaces } = scene;
+  const tileKey = (key: string, { face, level, i, j }: TileAt) => [key, face, level, i, j].join('/'), owners = new Set<string>();
+  let coming = 0;
   reliefPlaces.begin();
-  for (const { blocks } of groups.values()) for (const { page } of blocks) if (page.relief) reliefPlaces.keep(page.relief);
-  reliefPlaces.release();
+  for (const { batch, blocks } of groups.values()) for (const { page } of blocks) if (page.relief) {
+    owners.add(tileKey(batch.address, page.tile));
+    coming += Number(reliefPlaces.keep(page.relief) === undefined);
+  }
+  reliefPlaces.release(owners, coming);
   const runs = soilRuns.lay(new Map(Array.from(groups, ([key, { blocks }]) => [key, blocks.length])));
   if (!groups.size) { soilSlots.clear(); soilTiles.clear(); return; }
   const previous = new Map(soilSlots);
   soilSlots.clear();
   const batches: SoilBatch[] = [];
   const header = new Uint32Array(HEADER), spans = new Float32Array(2), spanWords = new Uint32Array(spans.buffer);
-  const before = new Map(soilTiles), tileKey = (key: string, { face, level, i, j }: TileAt) => [key, face, level, i, j].join('/');
+  const before = new Map(soilTiles);
   soilTiles.clear();
   const laid = Array.from(groups, ([key, group]) => ({ ...group, key, first: runs.get(key)!.first })).sort((a, b) => a.first - b.first);
   for (const { batch, blocks: requested, first: from, key } of laid) {
@@ -197,9 +202,9 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
         soil.dirty(at + EDGES_AT, at + EDGES_AT + 1);
       }
       if (page.relief) {
-        const kept = reliefPlaces.keep(page.relief), place = kept ?? reliefPlaces.take(page.relief), start = place * relief.stride;
+        const kept = reliefPlaces.keep(page.relief), place = kept ?? reliefPlaces.take(page.relief, tileKey(batch.address, tile)), start = place * relief.stride;
         const envelope = bounds.get(index)!;
-        relief.upTo(place + 1);
+        relief.upTo(reliefPlaces.end);
         if (kept === undefined) {
           relief.floats.set(page.relief, start);
           relief.floats.set(envelope, start);

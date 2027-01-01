@@ -372,7 +372,7 @@ interface PendingExact {
 }
 
 type RayChunk = Pick<ComposeChunk, 'firstTile' | 'tileBatch'> & { readonly stride: number; readonly phase: number; readonly rays: LiveRays };
-export interface LightWatch { encode(encoder: GPUCommandEncoder, light: { readonly rays: GPUBuffer; readonly history: GPUBuffer; readonly finished: GPUBuffer; readonly widthPx: number; readonly heightPx: number }): void }
+export interface LightWatch { encode(encoder: GPUCommandEncoder, light: { readonly rays: GPUBuffer; readonly history: GPUBuffer; readonly finished: GPUBuffer; readonly hits?: GPUBuffer; readonly widthPx: number; readonly heightPx: number }): void }
 type Told = Pick<SentTiles, 'view' | 'first' | 'rays' | 'count' | 'perTile' | 'fineness' | 'passes' | 'full'>;
 
 interface ScheduledFrame {
@@ -775,6 +775,7 @@ export class LightScreen {
   }
 
   get hits(): GPUBuffer | undefined { return this.surfaceHitsBuf; }
+  get drawnScene(): LightScene | undefined { return this.packed; }
   get surfacesKey(): string { return [this.standing, this.nearMatter, this.tablesSent].join('/'); }
 
   lightAt(x: number, y: number) {
@@ -1866,7 +1867,7 @@ export class LightScreen {
       }
     }, fault);
     if (!ran.ok) return ran;
-    this.watch?.encode(encoder, { rays: this.sparseBuf!, history: this.historyBuf!, finished: this.radianceBuf!, widthPx: geom.width, heightPx: geom.height });
+    this.watch?.encode(encoder, { rays: this.sparseBuf!, history: this.historyBuf!, finished: this.radianceBuf!, hits: this.surfaceHitsBuf, widthPx: geom.width, heightPx: geom.height });
     this.stats.lightBinDispatches = binDispatches;
     this.stats.lightComposeDispatches = composeDispatches;
     if (!finishes && !showsHits) return succeeded(undefined);

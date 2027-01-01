@@ -4,6 +4,7 @@ import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 import { reachableShader } from '../matter/surface/reachable';
 import { linesOfLaw } from './sheet';
+import ways from './ways.wgsl?raw';
 import sheet from './sheet.wgsl?raw';
 
 const written = import.meta.glob<string>('../../../makers/land/terrain/patterns/chip/*.gen.wgsl', { query: '?raw', import: 'default' });
@@ -15,4 +16,4 @@ export async function sheetText(law: string): Promise<Result<string, { kind: 'no
   return succeeded(lines.join('\n'));
 }
 const NOISE = 'makers/land/terrain/rock-look/solid/noise.wgsl', LATTICE = 'core/random/lattice.wgsl';
-export const sheetCode = (law: string) => reachableShader([resolveWgslModule(NOISE, { [NOISE]: noise, [LATTICE]: lattice }), sheet, law].join('\n'), ['sheet']);
+export const sheetCode = (law: string) => reachableShader([resolveWgslModule(NOISE, { [NOISE]: noise, [LATTICE]: lattice }), ways, sheet, law].join('\n'), ['sheet']);

@@ -104,7 +104,7 @@ export class RenewedPlaces {
   }
 
   private compared(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined): readonly PixelRect[] | 'goes on' | undefined {
-    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.surfaceHits;
+    const before = this.places, struck = !!scene.surfaceHits || scene.hitEmitters.size > 0, plain = !scene.surfaces.length && balls(scene.volumes) && !struck;
     const seen = JSON.stringify(scene.view), same = seen === this.seen, { width, height } = scene.view;
     this.seen = seen;
     const found = (changed: readonly Place[]) => {
@@ -113,7 +113,7 @@ export class RenewedPlaces {
     };
     this.behindM = 0;
     const { bodies, far, near: closer } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
-    this.bodies = plain ? undefined : JSON.stringify([scene.view, !!scene.surfaceHits]);
+    this.bodies = plain ? undefined : JSON.stringify([scene.view, struck]);
     // source: Rybicki & Lightman 1.4, a galaxy far behind a world gives light to the rays that cross it and to no others
     this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).flatMap(volume => {
       const sight = sightOf(volume.frame);

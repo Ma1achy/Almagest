@@ -1,7 +1,8 @@
-import { rockPages } from '../../ground/rocks';
+import { rockPages, type RockCells } from '../../ground/rocks';
 import { placementOf } from './placement';
 import { depositReader } from './deposit-jobs';
-import { depositPages, pageReadings } from './deposits';
+import { SECOND } from '../../../../universe/time/clock';
+import { depositPages, pageReadings, type DepositPages } from './deposits';
 import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
 import { cornerShares, type CornerShares } from './corners';
 import type { WithDaylight } from '../../../../makers/shared/light/sources/daylight';
@@ -98,7 +99,13 @@ export async function catalogueFor(_picture: PictureOf, take: Take, asked: Place
 }
 
 type Sample = (spot: Spot, bands: Bands, page?: GroundSamples, eyeM?: Vec3) => Answer<SurfacePoint>;
-export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' | 'packed' = 'full'): Promise<Answer<WithDaylight & Pick<PictureOf, 'palette'> & { sample: Sample; rocks?: ReturnType<typeof rockPages>; deposits?: ReturnType<typeof depositPages> }>> {
+// source: ESTIMATE, what the wind, the water and the snow have laid on a ground changes over days
+const DEPOSITS_LAST = 86_400n * SECOND;
+// source: OURS, what the pages of a place were given last, which outlives each reading of the place; `changes` counts what was moved there
+export interface KeptPages { readonly deposits: DepositPages; readonly rocks: RockCells; changes: number }
+export const keptPages = (): KeptPages => ({ deposits: new Map(), rocks: new Map(), changes: 0 });
+
+export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' | 'packed' = 'full', kept = keptPages()): Promise<Answer<WithDaylight & Pick<PictureOf, 'palette'> & { sample: Sample; rocks?: ReturnType<typeof rockPages>; deposits?: ReturnType<typeof depositPages> }>> {
   const picture = await faces.picture.of(asked);
   if (!picture.ok) return picture;
   const light = await lightAtBody(faces.light, asked, picture.value.design);
@@ -133,7 +140,8 @@ export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'ful
     }
     return succeeded({ recipe, corners, weather: here.weather, waterReturn: here.waterReturn, heightM: here.heightM, nearby: page && here.sky?.returns, placement: here.placement, normal: here.normal, pointM: here.pointM, cause: here.cause, light: beam.value });
   };
-  const deposits = worker ? depositPages(depositReader(worker, asked)) : read ? depositPages(read) : undefined;
-  const rocks = picture.value.rockAt && rockPages(picture.value.rockAt);
+  const moment = asked.moment - asked.moment % DEPOSITS_LAST, stamp = moment + '/' + kept.changes;
+  const deposits = worker ? depositPages(depositReader(worker, { ...asked, moment }), kept.deposits, stamp) : read ? depositPages(read, kept.deposits, stamp) : undefined;
+  const rocks = picture.value.rockAt && rockPages(picture.value.rockAt, kept.rocks, String(kept.changes));
   return succeeded({ sample, palette, rocks, deposits, daylight: light.value.daylight });
 }

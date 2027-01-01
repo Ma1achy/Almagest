@@ -6,6 +6,7 @@ import { lawShares, seesLaws } from '../../../makers/land/terrain/patterns/sight
 import { rgbSharesAt } from '../../../core/physics/light/colour/crossing';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { GROUND_CELL_M } from '../matter/surface/soil';
+import ways from './ways.wgsl?raw';
 import skin from './law.wgsl?raw';
 import painted from './painted.wgsl?raw';
 import film from './film.wgsl?raw';
@@ -47,5 +48,5 @@ export function lawCode(text: string, { id, radiusM }: GroundLaw, bands: Bands) 
 const LAW_CELL = ${vec(cell, 'i')};
 const LAW_REST = ${vec(middleM.map((x, i) => x - cell[i]! * GROUND_CELL_M))};
 const LAW_EAST = ${vec(EAST)};
-const LAW_NORTH = ${vec(NORTH)};`, channelCode(lawShares(bands)), text, film, skin].join('\n').replaceAll('lattice_', 'law_lattice_');
+const LAW_NORTH = ${vec(NORTH)};`, channelCode(lawShares(bands)), text, film, ways, skin].join('\n').replaceAll('lattice_', 'law_lattice_');
 }

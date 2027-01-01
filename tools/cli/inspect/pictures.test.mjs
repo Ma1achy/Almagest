@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 import { writePng } from '../png.mjs';
-import { inStatus, judgePictures, lateNote, viewOf } from './pictures.mjs';
+import { exposureNote, inStatus, judgePictures, lateNote, viewOf } from './pictures.mjs';
+import { kindsFile, readKinds, saveKinds } from './kinds-file.mjs';
 import { saidBefore } from './visit-log.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'judge-')), W = 200, H = 160;
@@ -44,6 +45,30 @@ it('reads the log up to the picture, also where an answer is cut off', () => {
   expect(inStatus(said, {}).map(({ fault }) => fault)).not.toContain('sea is due and no pixel asked has any');
   expect(inStatus(saidBefore(log([status, '> pixel 1 1 2ms {"waterTriangle":7}', '> pixel 2 1 2ms {"waterTriangle":null}', '> pixel 3 1 2ms {"waterTriangle":null}']), 'bone-orbit-1.png'), { sea: true }).some(({ fault }) => fault.startsWith('sea'))).toBe(false);
 });
+it('tells a change of light from a change of metering', () => {
+  const shot = (exposure, referenceWm2Sr, light = 'plain') => saidBefore(`open --system light-picture/${light}\n> light-picture status 4ms ${JSON.stringify({ exposure, referenceWm2Sr })}\nlook /p/a.png true`, 'a.png');
+  expect(exposureNote(shot('held', 20), shot('held', 20))[0]).toContain("the scene's own");
+  expect(exposureNote(shot('metered', 80), shot('metered', 20))[0]).toContain('2.00 stops darker');
+  expect(exposureNote(shot('metered', 10), shot('held', 20))[0]).toContain('1.00 stops brighter');
+  expect(exposureNote(shot('metered', 10, 'portrait'), shot('held', 20))[0]).toContain('exposure not known');
+  expect(exposureNote(saidBefore('> light-picture status 4ms {"referenceWm2Sr":3}\nlook /p/a.png true', 'a.png'), shot('held', 20))[0]).toContain('does not say');
+  const told = picture => ({ status: { exposure: 'metered', picture, referenceWm2Sr: 40 } });
+  expect(exposureNote(told('plain'), told('plain'))[0]).toContain("the scene's own");
+  expect(exposureNote(told('look'), told('plain'))[0]).toContain('exposure not known');
+  expect(exposureNote(undefined, shot('held', 20))).toEqual([]);
+});
+
 it('says so when the eye did not come to the place', () => {
   expect(inStatus(saidBefore('> go bone-orbit --arrive 9ms ERROR no star\nlook /p/a.png true', 'a.png'), {})[0].fault).toBe('the eye did not come to the place');
+});
+
+it('reads the kinds beside a picture, and names a piece half behind a plant that it could not name without them', () => {
+  const leaf = (x, y) => x - y > 19 && x - y < 34, file = save('one-meadow-ddddddddd.png', (x, y) => square(x, y) || leaf(x, y), 4000);
+  const without = judgePictures([file]).rows.map(({ fault }) => fault), runs = [];
+  for (let n = 0; n < W * H; n++) runs.push(leaf(n % W, Math.floor(n / W)) ? 3 : 0, 1);
+  expect(saveKinds(file, { widthPx: W, heightPx: H, runs, pixels: {} }).out).toBe(kindsFile(file));
+  expect(readKinds(file, W, H)[0]).toBe(0);
+  expect(without).not.toContain('black piece in lit sky');
+  expect(judgePictures([file]).rows.map(({ fault }) => fault)).toContain('black piece in lit sky');
+  expect(saveKinds(file, { error: { say: 'no' } })).toEqual({ missing: 'no' });
 });

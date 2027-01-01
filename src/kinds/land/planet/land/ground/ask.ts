@@ -2,7 +2,7 @@ import { direction, directionInto, texelM } from '../../../../../core/math/geome
 import { TEXEL_PX, WHOLE_AT } from '../../../../../engine/run/level/texels';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
-export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
+export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number; roundCoarser?: number }
 // source: ESTIMATE, the least share of its face that ground seen aslant shows, a ridge standing up in it
 export const ASLANT = .05;
 const UNSEEN = 0.075, MARGIN = 1.15;
@@ -30,7 +30,7 @@ export function reads(v: GroundView, radius: number, floor: number, texelPx: num
   const off = Math.acos(Math.min(1, Math.max(-1, dot(v.eye, g.mid) / d))) - reachRad;
   if (off > Math.acos(Math.min(1, bottom / d)) + Math.acos(Math.min(1, bottom / Math.max(radius + g.high, bottom)))) return false;
   const ahead = -dot(to, v.axes[2]), wide = Math.asin(Math.min(1, r / l)), beside = (across: number, half: number) => Math.atan2(Math.abs(across), ahead) - Math.atan(MARGIN * half / v.focalPx) - wide;
-  return fine(Math.max(texelPx / v.focalPx, UNSEEN * Math.max(beside(dot(to, v.axes[0]), v.widthPx / 2), beside(dot(to, v.axes[1]), v.heightPx / 2))));
+  return fine(Math.max(texelPx / v.focalPx, Math.min((v.roundCoarser ?? Infinity) * texelPx / v.focalPx, UNSEEN * Math.max(beside(dot(to, v.axes[0]), v.widthPx / 2), beside(dot(to, v.axes[1]), v.heightPx / 2)))));
 }
 export function patchOf(radiusKm: number, face: number, level: number, i: number, j: number): Pick<Patch, 'mid' | 'reach'> {
   const wide = 2 ** level, mid = direction(face, 2 * (i + 0.5) / wide - 1, 2 * (j + 0.5) / wide - 1);

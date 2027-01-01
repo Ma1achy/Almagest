@@ -378,20 +378,23 @@ fn gloss_ab(word: u32) -> vec2f { return vec2f(f32(word & 0xffffu), f32(word >> 
 fn gloss_look(mu: f32, a: f32) -> vec3f {
   let u = sqrt(clamp(a, 0.0, 1.0)) * 23.0; let v = clamp(mu, 0.0, 1.0) * 23.0;
   let i = min(u32(u), 22u); let j = min(u32(v), 22u); let o = i * 24u + j;
-  let ab = mix(mix(gloss_ab(GLOSS_AB[o]), gloss_ab(GLOSS_AB[o + 1u]), v - f32(j)), mix(gloss_ab(GLOSS_AB[o + 24u]), gloss_ab(GLOSS_AB[o + 25u]), v - f32(j)), u - f32(i));
+  // source: OURS, some compilers copy the whole table for each place that reads it
+  var near: array<vec2f, 4>;
+  for (var n = 0u; n < 4u; n++) { near[n] = gloss_ab(GLOSS_AB[o + (n & 1u) + 24u * (n >> 1u)]); }
+  let ab = mix(mix(near[0], near[1], v - f32(j)), mix(near[2], near[3], v - f32(j)), u - f32(i));
   return vec3f(ab, mix(GLOSS_MEAN[i], GLOSS_MEAN[i + 1u], u - f32(i)));
 }
 fn gloss_again(f0: vec3f, mean: f32) -> vec3f { let f = f0 + (vec3f(1.0) - f0) / 21.0; return f * f * mean / max(vec3f(1e-6), vec3f(1.0) - f * (1.0 - mean)); }
-fn gloss_e(f0: vec3f, a: f32, mu: f32) -> vec3f { let g = gloss_look(mu, a); return f0 * g.x + vec3f(g.y) + (1.0 - g.x - g.y) * gloss_again(f0, g.z); }
+fn gloss_seen(f0: vec3f, g: vec3f) -> vec3f { return f0 * g.x + vec3f(g.y) + (1.0 - g.x - g.y) * gloss_again(f0, g.z); }
+fn gloss_e(f0: vec3f, a: f32, mu: f32) -> vec3f { return gloss_seen(f0, gloss_look(mu, a)); }
 fn gloss_hemisphere(f0: vec3f, a: f32) -> vec3f {
   let u = sqrt(clamp(a, 0.0, 1.0)) * 23.0; let i = min(u32(u), 22u); let s = u - f32(i);
   let ab = mix(gloss_ab(GLOSS_AVG[i]), gloss_ab(GLOSS_AVG[i + 1u]), s);
   return f0 * ab.x + vec3f(ab.y) + (1.0 - ab.x - ab.y) * gloss_again(f0, mix(GLOSS_MEAN[i], GLOSS_MEAN[i + 1u], s));
 }
 // source: Kelemen and Szirmay-Kalos (2001) diffuse-gloss energy coupling and Kulla and Conty (2017) multi-scatter lobe
-fn gloss_pass(f0: vec3f, a: f32, mi: f32, mo: f32) -> vec3f { return (vec3f(1.0) - gloss_e(f0, a, mi)) * (vec3f(1.0) - gloss_e(f0, a, mo)) / max(vec3f(1e-4), vec3f(1.0) - gloss_hemisphere(f0, a)); }
-fn gloss_multi(f0: vec3f, a: f32, mi: f32, mo: f32) -> vec3f {
-  let gi = gloss_look(mi, a); let go = gloss_look(mo, a);
+fn gloss_pass(f0: vec3f, a: f32, gi: vec3f, go: vec3f) -> vec3f { return (vec3f(1.0) - gloss_seen(f0, gi)) * (vec3f(1.0) - gloss_seen(f0, go)) / max(vec3f(1e-4), vec3f(1.0) - gloss_hemisphere(f0, a)); }
+fn gloss_multi(f0: vec3f, gi: vec3f, go: vec3f) -> vec3f {
   return (1.0 - gi.x - gi.y) * (1.0 - go.x - go.y) / (3.14159265 * max(1e-4, 1.0 - go.z)) * gloss_again(f0, go.z);
 }
 // source: area-weighted separation of metal and dielectric microfacet components for partially coated surfaces
@@ -400,15 +403,16 @@ fn skyParts(s: Skin, mu: f32) -> SkyParts {
   if (s.told.x > 0.5) { let mirror = told_grow(s, mu); return SkyParts(s.sent * s.clear * (vec3f(1.0) - mirror), mirror); }
   let a = max(LEAST_ROUGH, s.rough);
   let metal = 1.0 - s.clear;
+  let look = gloss_look(mu, a);
   var parts: SkyParts;
   if (s.clear > 1e-4) {
-    let ge = gloss_e(vec3f(s.front / s.clear), a, mu);
+    let ge = gloss_seen(vec3f(s.front / s.clear), look);
     var sent = s.sent;
     if (s.eon > 0.5) { sent = s.clear * eon_matte_all(s.sent / s.clear, s.rough, mu); }
     parts.diffuse = sent * (vec3f(1.0) - ge);
     parts.reflected = s.clear * ge;
   }
-  if (metal > 1e-4) { parts.reflected += metal * gloss_e(s.mirror / metal, a, mu); }
+  if (metal > 1e-4) { parts.reflected += metal * gloss_seen(s.mirror / metal, look); }
   return parts;
 }
 
@@ -458,16 +462,18 @@ fn surface_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {
   if (s.eon > 0.5) {
     let li = dot(to, towardsViewer);
     let metal = 1.0 - s.clear;
+    var looks: array<vec3f, 2>;
+    for (var n = 0u; n < 2u; n++) { looks[n] = gloss_look(select(l, v, n == 1u), a); }
     if (s.clear > 1e-4) {
       let fd = vec3f(s.front / s.clear);
       let rho = (s.sent - sub) / s.clear;
-      body = s.clear * eon_matte(rho, s.rough, l, v, li) * gloss_pass(fd, a, l, v) * (coatPass * l) + subScatter;
-      baseSpec += s.clear * gloss_multi(fd, a, l, v) * (coatPass * (1.0 - s.glint) * l);
+      body = s.clear * eon_matte(rho, s.rough, l, v, li) * gloss_pass(fd, a, looks[0], looks[1]) * (coatPass * l) + subScatter;
+      baseSpec += s.clear * gloss_multi(fd, looks[0], looks[1]) * (coatPass * (1.0 - s.glint) * l);
     } else {
       body = subScatter;
     }
     if (metal > 1e-4) {
-      baseSpec += metal * gloss_multi(s.mirror / metal, a, l, v) * (coatPass * (1.0 - s.glint) * l);
+      baseSpec += metal * gloss_multi(s.mirror / metal, looks[0], looks[1]) * (coatPass * (1.0 - s.glint) * l);
     }
   }
   let specular = baseSpec + extraSpec;

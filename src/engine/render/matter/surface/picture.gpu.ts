@@ -134,7 +134,9 @@ class SurfaceHost implements Host<Frame> {
   private draws?: GroundDraws<GPURenderPipeline>;
   private soilNearKey?: string;
   private triNearKey?: string;
-  waiting = false;
+  private pagesWait = false;
+  private programsWait = false;
+  get waiting(): boolean { return this.pagesWait || this.programsWait; }
   private skyComes = false;
   private handedOver = false;
   drawnRows = 0;
@@ -162,12 +164,12 @@ class SurfaceHost implements Host<Frame> {
   private request(key: string, entry: string, code: (ground: string) => string, wake: () => void, raised = false): CachedNear {
     const cached = this.nearPipes.get(key);
     if (cached) {
-      if (cached === 'pending') this.waiting = true;
+      if (cached === 'pending') this.programsWait = true;
       return cached;
     }
     if (!this.ready.ok) return 'pending';
     // source: OURS, the browser reads a shader's text before it does anything else, 30 to 100 ms for the ground's, so a frame hands over one
-    if (this.handedOver) { this.waiting = true; return 'pending'; }
+    if (this.handedOver) { this.programsWait = true; return 'pending'; }
     this.handedOver = true;
     const { vertex, format, ground } = this.ready.value;
     const mod = attempt(() => this.device.createShaderModule({ label: key, code: code(ground) }),
@@ -177,7 +179,7 @@ class SurfaceHost implements Host<Frame> {
       wake();
       return mod.error;
     }
-    this.waiting = true;
+    this.programsWait = true;
     this.nearPipes.set(key, 'pending');
     heard(makePipeline(this.device, vertex, mod.value, entry, format, entry === 'readSurface', key, raised).then(res => {
       this.nearPipes.set(key, res.ok ? res.value : res.error);
@@ -196,7 +198,7 @@ class SurfaceHost implements Host<Frame> {
 
   private built(frame: Frame, key: string, entry: string, code: (ground: string) => string): GPURenderPipeline | undefined {
     const pipe = this.request(key, entry, code, () => frame.surface!.wake());
-    if (pipe === 'pending') { this.waiting = true; return undefined; }
+    if (pipe === 'pending') { this.programsWait = true; return undefined; }
     if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
     return pipe;
   }
@@ -216,7 +218,7 @@ class SurfaceHost implements Host<Frame> {
   }
 
   prepare(frame: Frame) {
-    this.waiting = false;
+    this.pagesWait = this.programsWait = false;
     this.handedOver = false;
     this.drawnRows = 0;
     this.ranges.length = 0;
@@ -236,7 +238,7 @@ class SurfaceHost implements Host<Frame> {
     this.wake = surface.wake;
     this.patches ??= new SurfacePatches(this.ready.value.faces, () => { this.revision++; surface.wake(); });
     const patches = this.patches.collect(frame, surface.bands, (address, error) => this.tell(frame, error, address));
-    this.waiting = this.patches.waiting;
+    this.pagesWait = this.patches.waiting;
     if (!patches.length && !this.patches.soil.length) return false;
     const { device } = this;
     const limit = Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize);
@@ -261,7 +263,7 @@ class SurfaceHost implements Host<Frame> {
           const text = lawText(law.id, () => surface.wake());
           const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' + (part ? ', ' + part : '') : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
             ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands), part), () => surface.wake(), true);
-          if (!pipe || pipe === 'pending') { this.waiting = true; return 'coming'; }
+          if (!pipe || pipe === 'pending') { this.programsWait = true; return 'coming'; }
           if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
           return pipe;
         }
@@ -269,7 +271,7 @@ class SurfaceHost implements Host<Frame> {
           ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage, undefined, part), () => surface.wake(), stage === 'soil')
           : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil', undefined, part), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
-        if (pipe === 'pending') this.waiting = true;
+        if (pipe === 'pending') this.programsWait = true;
         else if ('kind' in pipe) this.tell(frame, pipe);
         else return pipe;
       }, error => this.tell(frame, error));
@@ -324,6 +326,7 @@ class SurfaceHost implements Host<Frame> {
   async readGround(): Promise<Answer<GroundWords>> {
     return this.readings?.ask(() => { this.revision++; this.wake?.(); }) ?? failed({ kind: 'part-not-in-yet', what: 'the reader of the ground' });
   }
+  groundSeen?: { readonly identity: GPUTextureView; readonly sky: GPUTextureView };
   private readonly counted: UnshadedGround;
   get unshaded() { return { ...this.counted.last, behind: this.counted.behind }; }
   submitted() { this.readings?.submitted(); this.counted.submitted(() => this.wake?.()); }
@@ -343,9 +346,8 @@ class SurfaceHost implements Host<Frame> {
 
   private get lacks(): readonly string[] {
     const sky = this.skyComes ? ['the light of the sky on it, whose program is on its way'] : [];
-    if (!this.waiting) return sky;
     const programs = [...this.nearPipes].flatMap(([key, pipe]) => pipe === 'pending' ? [`program ${key}`] : []);
-    return [...sky, ...programs, ...this.patches?.waiting ? ['answers about its pages'] : [], ...programs.length || this.patches?.waiting ? [] : ['a program that is not begun yet']];
+    return [...sky, ...this.pagesWait && this.patches?.unopened ? ['answers about its pages'] : [], ...!this.programsWait ? [] : programs.length ? programs : ['a program that is not begun yet']];
   }
 
   encodeSurfaceHits(frame: Frame, step: SurfaceHitEncodeStep, preserve = false): Answer<readonly string[]> {
@@ -383,6 +385,8 @@ class SurfaceHost implements Host<Frame> {
         seenBy.push(...contacts, seen);
         return seen;
       }, undefined, parts);
+    const [, identity, sky] = seenBy;
+    if (sent.ok && identity && sky) this.groundSeen = { identity, sky };
     if (sent.ok && seenBy[1] && !step.target.kind) this.counted.encode(step.encoder, seenBy[1], step.target.buffer, step.target.width, step.target.height);
     if (sent.ok && this.readings?.wanted && seenBy.length) {
       const stand = this.standNow(frame);

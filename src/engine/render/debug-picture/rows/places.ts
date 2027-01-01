@@ -1,3 +1,4 @@
+import { giveUp } from '../../../../core/memory/room';
 import { WITH_ROOM } from '../../memory/room';
 
 export function keptPlaces<T>(items: readonly T[], before: (item: T) => number | undefined): T[] {
@@ -16,12 +17,26 @@ export function keptPlaces<T>(items: readonly T[], before: (item: T) => number |
 // source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
 export const ROWS_A_FRAME_BYTES = 3 << 20;
 
-// source: OURS, measured on jumps between made-up worlds of 330 to 2,500 pages: the pages beside a new one change with it, more than three tenths of the bytes in no frame but those of the open test
-const PAGES_SHARE = .7;
+// source: OURS, measured on jumps between made-up worlds of 330 to 2,500 pages: the pages beside a new one change with it, by up to a third of the bytes
+const PAGES_SHARE = .64;
+
+// source: OURS, 36 ms of an M3 at the same rate, a start for what a quick machine is seen to do
+const MOST_ROWS_BYTES = 12 << 20;
+const FRAME_MS = 1000 / 60;
+// source: OURS, as a line that is shared is filled: up by little while there is time, down by half when a frame is late (Jacobson 1988)
+const QUICK = .7, UP = 1.25, DOWN = .5;
 
 export class RowRoom {
-  constructor(public leftBytes = Infinity) {}
-  next() { return new RowRoom(PAGES_SHARE * ROWS_A_FRAME_BYTES + Math.min(0, this.leftBytes)); }
+  lies?: (relief: Float32Array) => boolean;
+  constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES) {}
+  next(frameMs?: number) {
+    const used = PAGES_SHARE * this.wholeBytes - this.leftBytes > this.wholeBytes / 3;
+    const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1;
+    const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, factor * this.wholeBytes));
+    const next = new RowRoom(PAGES_SHARE * whole + Math.min(0, this.leftBytes), whole);
+    next.lies = this.lies;
+    return next;
+  }
   take(bytes: number) {
     if (this.leftBytes < bytes) return false;
     this.leftBytes -= bytes;
@@ -29,36 +44,47 @@ export class RowRoom {
   }
 }
 
+interface Place<K> { readonly key: K; readonly place: number; readonly owner: string; readonly bytes: 1; wanted: number }
+
 export class FreePlaces<K> {
-  private held = new Map<K, number>();
-  private last = new Map<K, number>();
+  private readonly all = new Map<K, Place<K>>();
   private free: number[] = [];
+  private now = 0;
+  most = Infinity;
+  mostResting = Infinity;
   end = 0;
 
-  begin() {
-    [this.last, this.held] = [this.held, this.last];
-    this.held.clear();
-  }
+  get resting() { let count = 0; for (const { wanted } of this.all.values()) count += Number(wanted < this.now); return count; }
+  has(key: K) { return this.all.has(key); }
+  begin() { this.now++; }
 
   keep(key: K) {
-    const place = this.last.get(key);
-    if (place === undefined) return this.held.get(key);
-    this.last.delete(key);
-    this.held.set(key, place);
-    return place;
+    const held = this.all.get(key);
+    if (held) held.wanted = this.now;
+    return held?.place;
   }
 
-  release() {
-    for (const place of this.last.values()) this.free.push(place);
-    this.last.clear();
+  release(owners: ReadonlySet<string>, coming: number) {
+    for (const one of this.all.values()) if (one.wanted < this.now && owners.has(one.owner)) this.letGo(one);
+    const resting = [...this.all.values()].filter(({ wanted }) => wanted < this.now);
+    const short = Math.max(coming - this.free.length - Math.max(0, this.most - this.end), resting.length - this.mostResting);
+    if (short > 0) {
+      const gone = giveUp(resting, short);
+      for (const one of gone.ok ? gone.value : resting) this.letGo(one);
+    }
     this.free.sort((a, b) => b - a);
     while (this.free.length && this.free[0] === this.end - 1) { this.free.shift(); this.end--; }
   }
 
-  take(key: K) {
+  take(key: K, owner: string) {
     const place = this.free.pop() ?? this.end++;
-    this.held.set(key, place);
+    this.all.set(key, { key, place, owner, bytes: 1, wanted: this.now });
     return place;
+  }
+
+  private letGo({ key, place }: Place<K>) {
+    this.all.delete(key);
+    this.free.push(place);
   }
 }
 

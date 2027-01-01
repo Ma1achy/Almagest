@@ -107,6 +107,8 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
     layings: host => flat.host.picture.states()[host]?.layings ?? [],
     failure: () => flat.numbers.error,
     lacks: () => flat.host?.hitsLack ?? [],
+    holds: () => flat.host?.holds() ?? [],
+    watchHolds: starts => flat.host?.watchHolds(starts),
     refusal: () => session.gpu.faults.refusal,
     refused: () => session.gpu.faults.told,
     ms: () => flat.seenMs,

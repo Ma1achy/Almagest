@@ -4,6 +4,7 @@ import { universeFrame } from '../../../../../../src/core/physics/frames/coordin
 import { afterEach, expect, it, vi } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { failed, succeeded } from '../../../../../../src/core/result';
+import { SECOND } from '../../../../../../src/universe/time/clock';
 import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { valueOf } from '../../../../names/value';
 import { FlatHost } from '../../../../../../src/engine/render/debug-picture/pass.gpu';
@@ -152,7 +153,7 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
   expect(prepare()).toBe(true);
   expect(matter.readSurface).toBeUndefined();
   moved(address);
-  expect(prepare()).toBe(false);
+  expect(prepare(), 'the ground stands until its new answer is there').toBe(true);
   expect(asked).toHaveBeenCalledTimes(2);
   host.destroy();
   expect(stop).toHaveBeenCalledOnce();
@@ -189,13 +190,16 @@ it('reports an unopened frame and a rejected surface query without drawing the w
   expect(frame.surface.covered).not.toHaveBeenCalled();
 });
 
-it('does not shade a new date with a previous answer', async () => {
+it('shades a new date with the answer before it until its own is there, and asks for no moment that looks the same', async () => {
   const { prepare, frame, woke, asked } = await open(true);
   expect(prepare()).toBe(false);
   await woke;
   frame.reading.eye.time = 1n;
-  expect(prepare()).toBe(false);
-  expect(asked).toHaveBeenLastCalledWith({ address, moment: 1n });
+  expect(prepare()).toBe(true);
+  expect(asked).toHaveBeenCalledTimes(1);
+  frame.reading.eye.time = 2n * SECOND;
+  expect(prepare()).toBe(true);
+  expect(asked).toHaveBeenLastCalledWith({ address, moment: 2n * SECOND });
 });
 
 it('replays every surface card alone and as an overlay on the same stone and metal rows', async () => {

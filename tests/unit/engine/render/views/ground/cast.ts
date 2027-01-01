@@ -41,7 +41,7 @@ export function pageFrom(heightM: (way: Vec3, cellM: number) => number, radiusM:
 }
 
 type Made = ReturnType<typeof pageOf>['page'];
-export function groundOf({ land, radiusM, view }: Stand, make: (job: PageJob) => Made | undefined = job => pageOf({ ...job, side: SIDE }).page, looks = 60) {
+export function groundOf({ land, radiusM, view }: Stand, make: (job: PageJob) => Made | undefined = job => pageOf({ ...job, side: SIDE }).page, looks = 200) {
   let asked = 0;
   const ground = new FlatGround(land, radiusM, () => {}, { stop() {}, ask: (job, done) => { const page = make(job); asked++; if (page) done(page, 0); } });
   ground.terms.solving = 'solved';
@@ -51,7 +51,7 @@ export function groundOf({ land, radiusM, view }: Stand, make: (job: PageJob) =>
     ground.askRoots(1);
     ground.end();
     patches = ground.select(view, false, 100 * k);
-    still = asked === before && patches.every(({ slot }) => slot >= 0) ? still + 1 : 0;
+    still = asked === before && !ground.passing && patches.every(({ slot }) => slot >= 0) ? still + 1 : 0;
   }
   const scene = new FlatScene(), parts = placeParts('10/35/-9/-16/0>9/0/1/1/69>A1');
   if (!parts.ok) throw Error('Give a body');
@@ -61,7 +61,7 @@ export function groundOf({ land, radiusM, view }: Stand, make: (job: PageJob) =>
   const reading = { made, faults: [] as string[], bytes: 0 };
   gatherSoil(reading as never, scene);
   if (reading.faults.length) throw Error(reading.faults.join());
-  return { ground, scene, patches: shown, late: patches.length - shown.length, asked };
+  return { ground, scene, patches: shown, late: patches.length - shown.length + Number(ground.passing), asked };
 }
 
 const inBasis = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;

@@ -17,7 +17,7 @@ export function groundTruth(picture: GroundPicture, ground: DrawnGround, eye: Ey
   const wide = (texelM: number, awayM: number) => TOLD * Math.max(texelM, awayM / picture.focalPx);
   function through(pixel: number) {
     const reachM = picture.page[pixel] === NO_PAGE ? Infinity : picture.awayM[pixel]!, way = wayOf(picture, eye, pixel);
-    const hit = ground.under(eye.eyeM, way, Math.min(reachM * (1 - 1e-6), 1e7), 0, ({ texelM }, awayM) => wide(texelM, awayM));
+    const hit = ground.under(eye.eyeM, way, Math.min(reachM * (1 - 1e-6), len(eye.eyeM) + ground.radiusM), 0, ({ texelM }, awayM) => wide(texelM, awayM));
     // source: OURS, a ray may dip under the last pixel before it stops, where a page passes into the next
     return hit && reachM - hit.awayM > 2 * Math.max(hit.place.texelM, hit.awayM / picture.focalPx) ? hit : undefined;
   }
@@ -35,7 +35,7 @@ export function groundTruth(picture: GroundPicture, ground: DrawnGround, eye: Ey
     const up = unit(p), place = ground.at(up);
     if (!place) return undefined;
     const from = scale(up, ground.radiusM + place.altitudeM + liftTexels * place.texelM);
-    return ground.under(from, sun, 1e7, Math.max(startM, .05 * place.texelM), () => 0);
+    return ground.under(from, sun, 2 * ground.radiusM, Math.max(startM, .05 * place.texelM), () => 0);
   }
   function litShare(pixel: number, sun: Vec3, liftTexels: number, side = 4) {
     const n = normalOf(picture, pixel), here = rayOf(picture, pixel), distanceM = picture.awayM[pixel]! * dot(n, here), { axes: [right, down, back] } = eye;
