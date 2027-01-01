@@ -1,0 +1,38 @@
+import type { Hydrogen } from '../../../../core/physics/light/filters/cones';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
+import { OLD_FILMS, type OldFilm, type OldFilmId } from '../../../run/config/films';
+import type { FilterRecipe } from './filter-recipe';
+import type { White } from './white';
+
+export interface Look {
+  name: string;
+  // source: daylight film balance at 5772 K, whole-spiral photographic balance at 5000 K
+  white: White;
+  atRest: boolean;
+  hydrogen: Hydrogen;
+  glare: number;
+  reach: number;
+  black: number;
+  margin: number;
+  key: number;
+  stretch: readonly [number, number];
+  contrast: number;
+  shoulder: number;
+  detail: number;
+  edge: number;
+  size: number;
+  span: number;
+  chroma: number;
+  chromaLimit: number;
+  rolloff: number;
+  whiten: number;
+  film?: OldFilm | OldFilmId;
+  even?: true;
+  recipe?: FilterRecipe;
+}
+
+export const WORLD_LOOK = {name:'World', white:5772, atRest:true, hydrogen:5, glare:0, reach:.75, black:0, margin:1, key:.18, stretch:[1,1],
+  contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, film:'planet-surfaces', even:true} as const satisfies Look;
+
+export const filmOf = (l: Look): OldFilm | undefined => typeof l.film === 'string' ? OLD_FILMS[l.film] : l.film;
+export const looksOn = (o: ObsState): boolean => !!o.look && o.presentMode === 1 && !o.pressProcessing && !o.tonemapMode && (!o.filmDevice || o.filmDevice === 'telescope');

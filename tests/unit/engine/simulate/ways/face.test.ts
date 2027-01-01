@@ -217,3 +217,23 @@ it('reads water currents only for drifting water travel and wind only for flight
   expect(flowReads).toBeGreaterThan(0);
   expect(windReads).toBe(beforeBoatWind);
 });
+
+it('takes ice that carries a mover as ground at the level of the water, and leaves water to one too heavy for it', async () => {
+  const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at: ({ direction }) =>
+    succeeded({ reliefM: -30, figureRiseM: 0, looseM: 0, rockId: 'basalt', normal: unitOf(direction) }) }); } };
+  const waters: Face<Waters> = { async of() { return succeeded({ at: () => succeeded({
+    surfacePresent: true, surfaceLevelM: 0, bodyKind: 'sea', iceCoverShare: 0.6, iceCarriesKg: 500, iceGrip: 0.12, flowVectorBodyMS: [0, 0, 0],
+  } as unknown as WaterReading) }); } };
+  const weather: Face<Weather> = { async of() { return succeeded({
+    at: () => succeeded({ pressurePa: 101325, temperatureK: 268, densityKgM3: 1.3 } as WayWeatherSample),
+    windMS: () => succeeded([0, 0, 0]),
+  }); } };
+  const faces = { ground: land, waters, weather };
+  const ways = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(faces[name])) as Take);
+  const opened = await ways.of(asked);
+  if (!opened.ok) expect.fail(JSON.stringify(opened.error));
+  const between = (mover: string) => opened.value.between({ from: [1, 0, 0], to: [1, 0.01, 0], mover });
+  expect(await between('walker')).toMatchObject({ ok: true });
+  expect(await between('wheeled')).toMatchObject({ ok: false });
+});
+const unitOf = (v: readonly number[]): [number, number, number] => { const l = Math.hypot(...v); return [v[0]! / l, v[1]! / l, v[2]! / l]; };

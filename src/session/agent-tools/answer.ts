@@ -1,5 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { profileMs } from '../../core/tape/profile';
+import type { AsideFault } from '../../engine/render/frame/aside';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
 import type { Live, VerbAsk, VerbFault } from '../plug/contract';
@@ -17,15 +18,18 @@ export function liveIn({ live }: VerbAsk): Result<Live, VerbFault> {
   return live ? succeeded(live) : unusable('No open picture to ask. Start a session with: open --session NAME, then go or look');
 }
 
-export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn'>, question: Inquiry): Promise<Result<T, Usage>> {
-  let told: PictureReply | undefined;
-  void live.inquire(question).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); });
+export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn' | 'aside'>, question: Inquiry): Promise<Result<T, Usage>> {
+  const aside = live.aside && (question.of === 'late' || question.of === 'survey' || question.of === 'held') ? live.aside(question) : undefined;
+  let told: PictureReply | Result<unknown, AsideFault> | undefined;
+  void (aside ?? live.inquire(question)).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); });
   for (let waited = 0, last = profileMs(); !told && waited < HEARD_MS;) {
     await live.turn();
     const now = profileMs();
     waited += Math.min(now - last, TURN_MOST_MS);
     last = now;
   }
+  if (aside && told && !told.ok) return unusable(told.error.say);
+  if (aside && told?.ok && told.value === null) return unusable('The frame worker has not chosen a picture yet');
   if (told?.ok) return succeeded(told.value as T);
   if (told) return unusable(`The frame worker failed: ${told.error.say.slice(0, 300)}. Next: mend that, then open again`);
   const faults = live.failure();

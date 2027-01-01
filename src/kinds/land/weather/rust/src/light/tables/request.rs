@@ -1,15 +1,29 @@
 #[path = "pack.rs"]
 mod pack;
-use super::{ready, Fault, TABLES};
-use crate::{air::Opt, base::*, field::*, grid::*, look::Lit, truth::trace};
+use super::{given, ready, Fault, KEPT, TABLES};
+use crate::{air::{Air, Opt, Solving}, base::*, field::*, grid::*, look::Lit, truth::trace};
 use std::cell::RefCell;
+
+// source: Air::load, 96 heights by 256 sun heights
+const FULL_ROWS: usize = 96;
 
 struct Field {
     scene: Scene,
     levels: Vec<Level>,
 }
 
+struct Opening {
+    solved: Air,
+    work: Option<Solving>,
+    kept: Option<crate::kept::Kept>,
+    opt: Opt,
+    suns: Vec<Sun>,
+    night: B,
+    plates: Vec<Option<crate::phase::ice::PlateTable>>,
+}
+
 thread_local! {
+    static OPENING: RefCell<Option<Opening>> = const { RefCell::new(None) };
     static FIELDS: RefCell<Vec<Field>> = const { RefCell::new(Vec::new()) };
     static WORDS: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
 }
@@ -37,12 +51,13 @@ fn request(f: impl FnOnce(&mut Vec<f32>) -> Result<usize, Fault>) -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn air_open(nodes: usize, angles: usize, order: usize) -> i32 {
+pub extern "C" fn air_begin(nodes: usize, angles: usize, order: usize, rows: usize) -> i32 {
     request(|words| {
         ready()?;
         if !(6..=40).contains(&nodes)
             || !(2..=8).contains(&angles)
             || !matches!(order, 2 | 4)
+            || !(12..=96).contains(&rows)
             || words.len() < 8
             || !(words.len() % 8 == 0 || words.len() % 8 == 4)
         {
@@ -81,16 +96,63 @@ pub extern "C" fn air_open(nodes: usize, angles: usize, order: usize) -> i32 {
             beta: 0.7,
             quality: 0.6,
         };
-        let sky = Sky::from_tables("", TABLES[0], "drop", opt);
-        let solved = sky.solved.as_ref().ok_or(Fault::MissingInput)?;
+        let mut solved = Air::load(TABLES[0]);
+        solved.across(rows);
+        let kept = if has(TABLES[KEPT]) {
+            solved.setup(&opt);
+            let words = given(TABLES[KEPT]).ok_or(Fault::MissingInput)?;
+            Some(crate::kept::restore(&mut solved, &words).ok_or(Fault::InvalidRecord)?)
+        } else {
+            None
+        };
+        let work = kept.is_none().then(|| Solving::begin(&mut solved, &opt));
+        OPENING.set(Some(Opening { solved, work, kept, opt, suns, night, plates: vec![] }));
+        Ok(0)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn air_step() -> i32 {
+    OPENING.with_borrow_mut(|opening| {
+        let Some(Opening { solved, work, suns, plates, .. }) = opening else {
+            return Fault::MissingInput as i32;
+        };
+        if let Some(sweeps) = work {
+            if sweeps.sweep(solved) {
+                *work = None;
+            }
+        } else if has(TABLES[2]) && plates.len() < suns.len() {
+            let s = &suns[plates.len()];
+            plates.push((s.d[2] > 0.01).then(|| {
+                crate::phase::ice::PlateTable::build(
+                    solved.lam,
+                    s.d[2].clamp(-1.0, 1.0).asin(),
+                    s.radius_rad,
+                    262_144,
+                )
+            }));
+        } else {
+            return 0;
+        }
+        1
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn air_close() -> i32 {
+    request(|words| {
+        let Opening { solved, work: None, kept, opt, suns, night, plates } =
+            OPENING.take().ok_or(Fault::MissingInput)?
+        else {
+            return Err(Fault::MissingInput);
+        };
         if !solved.residual.is_finite() || solved.sweeps > 161 {
             return Err(Fault::InvalidRecord);
         }
         words[0] = solved.sweeps as f32;
         words[1] = solved.residual as f32;
         let oxygen = solved.oxygen_cd_m2;
-        let lam = solved.lam;
-        let mut scene = Scene::new(sky, suns[0].d);
+        let mut scene = Scene::new(Sky::of_solved("", TABLES[0], "drop", opt, solved, kept), suns[0].d);
         if oxygen > 0. {
             // source: planet-air.md section 13, five airglow shells scaled with O(1S) strength
             let scale = oxygen / crate::glow::EARTH[0].up;
@@ -101,24 +163,6 @@ pub extern "C" fn air_open(nodes: usize, angles: usize, order: usize) -> i32 {
                 });
             }
         }
-        let plates = if has(TABLES[2]) {
-            suns.iter()
-                .map(|s| {
-                    if s.d[2] > 0.01 {
-                        Some(crate::phase::ice::PlateTable::build(
-                            lam,
-                            s.d[2].clamp(-1.0, 1.0).asin(),
-                            s.radius_rad,
-                            262_144,
-                        ))
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        } else {
-            vec![]
-        };
         scene.suns = suns;
         scene.plates = plates;
         scene.night = night;
@@ -130,6 +174,27 @@ pub extern "C" fn air_open(nodes: usize, angles: usize, order: usize) -> i32 {
             fields.len() - 1
         }))
     })
+}
+
+#[no_mangle]
+pub extern "C" fn air_keep(index: usize) -> i32 {
+    request(|words| {
+        FIELDS.with_borrow(|fields| {
+            let field = fields.get(index).ok_or(Fault::InvalidIndex)?;
+            *words = crate::kept::keep(&field.scene.sky).ok_or(Fault::MissingInput)?;
+            Ok(words.len())
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn air_open(nodes: usize, angles: usize, order: usize) -> i32 {
+    let begun = air_begin(nodes, angles, order, FULL_ROWS);
+    if begun < 0 {
+        return begun;
+    }
+    while air_step() > 0 {}
+    air_close()
 }
 
 #[no_mangle]

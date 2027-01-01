@@ -33,7 +33,7 @@ export default {
         if (!result.ok) return result;
         const ahead = result.value?.queue?.ahead;
         const { standing } = result.value ?? {};
-        return ahead ? { ok: true, value: { ...ahead, landings: result.value?.landings, ...standing && { standing } } }
+        return ahead ? { ok: true, value: { ...ahead, landings: result.value?.landings, grounds: result.value?.grounds, ...standing && { standing } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
     },
@@ -46,10 +46,15 @@ export default {
         if (!live.ok) return live;
         const result = await inquired<Waiting>(live.value, { of: 'late', ...ask.args[0] === 'start' && { restart: true } });
         if (!result.ok) return result;
-        const { arrival, standing, late } = result.value ?? {};
-        return arrival ? { ok: true, value: { ...arrival, standing, late, units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
+        const { arrival, standing, late, grounds } = result.value ?? {};
+        return arrival ? { ok: true, value: { ...arrival, standing, grounds, late, units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
+    },
+    {
+      name: 'timeline', example: 'timeline start', words: '[start]', inputs: 'action?', actions: { start: [0, 0] },
+      help: 'What arrived when, by kind, as a table and as bars: dots while it waited, lines while it was made. Who waited beside whose work, and the longest chain of pieces to the last one. Use timeline start, then go PLACE --arrive, then timeline.',
+      answer: async ask => (await import('../../../session/inquiry/survey/timeline')).timelineAsked(ask),
     },
     {
       name: 'pops', calculates: true, liveActions: ['landing'], words: '[way|all|planted|fields|visits|landing]', inputs: 'action?',

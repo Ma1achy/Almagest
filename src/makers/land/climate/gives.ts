@@ -9,6 +9,8 @@ export interface Climate {
   readonly referenceWarmthK?: number;
   readonly meanSeaLevelK?: number;
   at(spot: Spot): Answer<ClimateSample>;
+  yearAt?(spot: Spot): Answer<readonly ClimateSample[]>;
+  groundM?(spot: Spot): Answer<number>;
 }
 
 declare module '../../../universe/address/faces' {

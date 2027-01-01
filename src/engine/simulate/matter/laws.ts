@@ -134,8 +134,9 @@ fn patches_of(p: vec3f, size: f32, share: f32, soft: f32, fp: f32, s: u32) -> ve
   if (q < 0.004 || q > 0.996 || f <= 0.0) { return vec4f(0.0, 0.0, 0.0, q); }
   let l = max(size, 1e-5);
   let v = 0.62 * wave3(p / l, s) + vec4f(0.837, 0.837, 0.837, 0.27) * wave3(p * (3.1 / l), s + 1u) + vec4f(1.067, 1.067, 1.067, 0.11) * wave3(p * (9.7 / l), s + 2u);
-  let t = 0.172 * log((1.0 - q) / q);
   let w = soft + 0.6 * fp / l;
+  // source: v is spread as a logistic of width 0.172, and the soft border widens it by its own variance, w * w / 5, so the share stays what was asked
+  let t = sqrt(0.172 * 0.172 + 0.0608 * w * w) * log((1.0 - q) / q);
   let c = smoothstep(t - w, t + w, v.w);
   return vec4f(v.xyz * (4.0 * c * (1.0 - c) * f * (0.03 / w) / max(length(v.xyz), 1e-4)), mix(q, c, f));
 }

@@ -4,7 +4,7 @@ import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geome
 import { len } from '../../../../../makers/land/terrain/noise';
 import { exitanceWm2 } from '../../../../../core/physics/light/stellar';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';
-import { wet } from '../../../../../makers/land/planet-sites/wet';
+import { holdsSea, wet } from '../../../../../makers/land/planet-sites/wet';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
 import { lavaSoils, molten, sortOf } from '../../../../../makers/land/planet-sites/made/index';
 import { steep } from '../page/index';
@@ -125,7 +125,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
   const plateVelMmYr = crust ? new Float32Array(count * 3) : undefined;
   const floorAgeMyr = crust ? new Float32Array(count) : undefined;
   const volcanicHeatWm2 = hasVolcanic ? new Float32Array(count) : undefined;
-  const waterDepthM = isWet || w.skins?.length || w.reliefSites?.length ? new Float32Array(count) : undefined;
+  const waterDepthM = !!planet && holdsSea(planet) || w.skins?.length || w.reliefSites?.length ? new Float32Array(count) : undefined;
   const riverFlowM3S = isWet && globe!.rivers.length > 0 ? new Float32Array(count) : undefined;
   const ice = hasIce ? new Float32Array(count) : undefined;
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };

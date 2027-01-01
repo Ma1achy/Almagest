@@ -32,11 +32,17 @@ export interface Live {
   readonly build?: string;
   measureHeap?(): () => { heapChangeBytes: number; allocatedHeapBytes: number | null; reclaimedHeapBytes: number };
   numbers(): Readonly<Record<string, number>>;
+  layings?(host: string): readonly object[];
   failure(): string;
+  lacks?(): readonly { readonly part: string; readonly says: string }[];
+  holds?(): readonly string[];
+  watchHolds?(starts: boolean): object | undefined;
   refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
+  refused?(): { readonly count: number; readonly said: readonly string[] };
   ms(): number;
   turn(): Promise<void>;
   inquire(question: Inquiry): Promise<PictureReply>;
+  aside?(question: import('../../engine/render/frame/aside').AsideAsk): Promise<Result<unknown, import('../../engine/render/frame/aside').AsideFault>>;
 }
 export interface Visit {
   readonly tools?: VisitTools;

@@ -138,13 +138,15 @@ export function openEdges(table: PageTable, shown: (slot: number) => boolean, na
 
 export function walls(out: FlatScene, frame: number, { face, i, j }: PageName, mask: number,
   points: Vec3[], parent: Vec3[] | undefined, footM: number, colour: number) {
-  if (!mask) return;
   const foot: Vec3[] = [];
   const lower = (p: Vec3, ratio: number) => foot.push([p[0] / ratio, p[1] / ratio, p[2] / ratio]);
-  if (parent) projectedRadii(face, parent, points, (i & 1) + 2 * (j & 1), (p, ratio) => lower(p, Math.max(1, ratio)));
+  if (!mask) foot.push(...points);
+  else if (parent) projectedRadii(face, parent, points, (i & 1) + 2 * (j & 1), (p, ratio) => lower(p, Math.max(1, ratio)));
   else for (const p of points) lower(p, Math.max(1, radius(p) / footM));
-  for (let side = 0; side < borders.length; side++) if (mask & 1 << side) {
-    const edge = borders[side]!;
+  for (let side = 0; side < borders.length; side++) {
+    const edge = borders[side]!, open = mask & 1 << side;
+    // source: OURS, a side that is shut has its corners all the same, in one point, so that every page is as long as every other
+    if (!open) { for (let k = 2; k < 2 * edge.length; k++) out.triangle(frame, points[0]!, points[0]!, points[0]!, colour); continue; }
     for (let k = 1; k < edge.length; k++) {
       const a = edge[k - 1]!, b = edge[k]!;
       out.triangle(frame, points[a]!, points[b]!, foot[a]!, colour);

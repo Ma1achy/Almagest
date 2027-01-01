@@ -34,7 +34,8 @@ fn inBasis(m: mat3x3f, v: vec3f) -> vec3f { return vec3f(dot(m[0], v), dot(m[1],
 @group(0) @binding(1) var<storage, read_write> output: array<f32>;
 ${code.slice(code.indexOf('struct PagePlace'), code.indexOf('var<private> pagePlace: PagePlace;'))}
 var<private> pagePlace: PagePlace;
-${['pageBasis', 'acrossGround', 'acrossM', 'ballLean'].map(name => code.slice(code.indexOf(`fn ${name}(`)).split('\n}\n')[0] + '\n}').join('\n')}
+struct FacetCircle { fromM: vec2f, wide2: f32 }
+${['pageBasis', 'acrossGround', 'acrossM', 'facetCircle', 'ballLean'].map(name => code.slice(code.indexOf(`fn ${name}(`)).split('\n}\n')[0] + '\n}').join('\n')}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let a = given[4u * id.x]; let b = given[4u * id.x + 1u]; let c = given[4u * id.x + 2u]; let d = given[4u * id.x + 3u];
   pagePlace.basis = pageBasis(a.xyz);
@@ -90,7 +91,8 @@ struct Given { tile: vec4f, up: vec4f, way: vec4f }
 @group(0) @binding(1) var<storage, read_write> output: array<vec4f>;
 var<private> pages: array<Page, 1>;
 ${cut('texelsOver')}
-${cut('uvOver')}
+${cut('uvAround')}
+${page.split('\n').find(line => line.startsWith('fn uvOver('))}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let g = given[id.x];
   pages[0].tile = vec4u(g.tile);

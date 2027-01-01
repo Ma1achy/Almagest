@@ -13,7 +13,7 @@ import { cloudMarchCode, cloudSweepCode } from '../../../../../src/engine/render
 import { packRemnantVolume, remnantVolumeCode } from '../../../../../src/engine/render/volume/march/remnant';
 import { transport, transportProgram } from '../../../../../src/kinds/land/planet/living/air/transport';
 import { packAirTables, packAirView } from '../../../../../src/kinds/land/weather/air-pack';
-import { planckXyz, RGB_XYZ } from '../../../../../src/engine/render/camera/graph/looks';
+import { planckXyz, RGB_XYZ } from '../../../../../src/engine/render/camera/graph/white';
 import { valueOf } from '../../../names/value';
 
 const frame = childFrame(universeFrame(), { id: 'coupled-test', kind: 'body', unitPc: PC_PER_KM / 1000 });

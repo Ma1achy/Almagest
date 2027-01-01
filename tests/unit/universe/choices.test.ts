@@ -20,10 +20,10 @@ async function original() {
   return [systems, worlds, galaxies].map(digest);
 }
 // source: JSON records of these seeds, made with det.ts alone, renewed after ac9540f17 (8c641166c ring Roche edge), 44847668b (49b79014d natal-disc belts/rings, 8141fbc5c moon layers), 8efd98ec1 (cooling.ts), and 4ae0bbb49 (galaxy line & uneven).
-// source: compared record by record: be23ae971 gives sea worlds the albedo of their own surface and air (their warmth and what their water holds), 841c85435 turns the sky of a world the right way round
+// source: compared record by record: be23ae971 gives sea worlds the albedo of their own surface and air (their warmth and what their water holds), 841c85435 turns the sky of a world the right way round, 942fccee5 gives the crust of seven of the 65 sea worlds, all colder than 230 K, and nothing else
 const ORIGINAL = [
   '1997422943111d8f2902bb9ada8586faa804e106f5f57672146edcafb5f90f8a',
-  '1056906dbbfa40ba9b5e54c9643ed973da8c42cd85714a12022e13770f0427d7',
+  '538d6f56c64eab92d33ad4be4d737b8054709e6873e829a190feda65c0503bd8',
   '244dd52d237b5c7790ac2c266ac15d8d7a3c6b3d1c0a4daa21fcce0766711034',
 ];
 it('keeps every number of the original systems, living planets and galaxies with both shares down', async () => {

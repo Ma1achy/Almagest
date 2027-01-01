@@ -1,7 +1,8 @@
 import { parsecM } from '../../../../core/physics/constants';
 import { interpolateAt } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/math/vec';
-import { failed, succeeded } from '../../../../core/result';
+import { rest } from '../../../../core/memory/rested';
+import { succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatFrame, Host } from '../../frame/hosts';
@@ -48,6 +49,8 @@ function cameraBands({ windows }: Channels): VolumeBlock {
 }
 
 type Detail = Extract<ReturnType<typeof cloudBlock>, { ok: true }>['value'];
+// source: ESTIMATE, the clouds of a few worlds that the eye has turned from
+const MOST_RESTED = 4;
 interface KeptClouds { readonly records: readonly VolumeBoundRecord[]; readonly detail: Detail; used: boolean }
 
 export function keptClouds() {
@@ -55,10 +58,7 @@ export function keptClouds() {
   let revision = 0;
   return {
     begin() {
-      for (const [address, clouds] of kept) {
-        if (!clouds.used) kept.delete(address);
-        clouds.used = false;
-      }
+      rest(kept, { most: MOST_RESTED });
     },
     of(space: FlatSpace, address: string): Answer<Detail> {
       const records = (space as Partial<VolumeSpace>).volumes ?? [], before = kept.get(address);
@@ -81,7 +81,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
     const unitM = space.frame.unitPc * parsecM;
     for (const { address, key, east, up, radiusM, outerKm, toBall = [1, 1, 1] } of columns) {
       const block = scene.volumes.get(key);
-      if (!block) return failed({ kind: 'part-not-in-yet', what: 'Solved air at ' + address });
+      if (!block) { picture.comesLate(airPart.hookId, { address, what: 'solved air', waitsFor: [key] }); continue; }
       const radius = (radiusM + outerKm * 1e3) / Math.min(...toBall) / unitM;
       bands ??= cameraBands(channels);
       const seenBands: VolumeBlock = { ...bands, key: bands.key + '/' + toBall.join(','), data: Float32Array.of(...bands.data, ...toBall, 0) };

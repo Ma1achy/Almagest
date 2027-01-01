@@ -38,8 +38,9 @@ it('makes the ground of a view to come once nothing is lacking here, and shows i
     return names;
   };
   const settle = (at: GroundView, soon: GroundView[]) => {
-    let names: string[] = [];
-    for (let i = 0; i < 400; i++) { names = drawn(at, soon); if (!asked.length) return names; for (const { tell } of asked.splice(0)) tell(); }
+    let names: string[] = [], quiet = 0;
+    // source: session/things/ground.ts, an eye that rests asks for finer ground once all that it asked for before has come
+    for (let i = 0; i < 400; i++) { names = drawn(at, soon); quiet = asked.length ? 0 : quiet + 1; if (quiet === 3) return names; for (const { tell } of asked.splice(0)) tell(); }
     throw Error('Never whole');
   };
   const alone = settle(view(2000), []);

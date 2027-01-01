@@ -1,4 +1,4 @@
-import { altitudeOver, figureRiseM } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { altitudeOver, figureRiseM, placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { unit } from '../../../core/math/vec';
 import type { UnitInterval } from '../../../core/units';
 import { each } from '../../../core/math/geometry/components';
@@ -99,8 +99,8 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
       const step = work.next();
       if (step.done) {
         if (!step.value) return { tally: null };
-        const { dir } = cellMiddle(a.cell, a.ground.radiusM), r = a.ground.radiusM + ctx.fields.at('land.height', { body: a.ground.body, dir, radiusM: a.ground.radiusM });
-        return { tally: { ...step.value, at: [dir[0] * r, dir[1] * r, dir[2] * r] } };
+        const { dir } = cellMiddle(a.cell, a.ground.radiusM), reliefM = ctx.fields.at('land.relief', { body: a.ground.body, dir, radiusM: a.ground.radiusM });
+        return { tally: { ...step.value, at: placedOver(a.ground, [...dir], reliefM) } };
       }
       if (nowMs() - since >= REST_MS) { yield; since = nowMs(); }
     }

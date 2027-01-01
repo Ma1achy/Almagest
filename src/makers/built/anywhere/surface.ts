@@ -39,9 +39,8 @@ export async function onWorld(take: Take, asked: PlaceAsked, body: Body, base: H
     const heightM = Math.max(deck.heightM, gasScaleM(surfaceGas(body), gravityMS2) * log(Math.max(1, body.air / colony.airPa)));
     const sample = column.value.at({ ...spot, heightM }, 'sustained');
     if (!sample.ok) return sample;
-    if (!('densityKgM3' in sample.value) || typeof sample.value.densityKgM3 !== 'number')
-      return missing('the measured density of this weather column');
     const { pressurePa, temperatureK, wind, densityKgM3 } = sample.value;
+    if (densityKgM3 === undefined) return missing('the measured density of this weather column');
     return succeeded({ ...sphere, pressurePa, temperatureK, heightM, velocityMS: wind.meanMS,
       lightWm2, heatWm2: 0, gasDensityKgM3: densityKgM3 });
   }

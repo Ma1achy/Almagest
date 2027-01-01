@@ -2,7 +2,11 @@ import { expect, it } from 'vitest';
 import { add, dot, len, scale, unit, type Vector3 } from '../../../../../../src/core/math/vec';
 import { CELLS } from '../../../../../../src/core/math/geometry/cube';
 import { childFrame, PC_PER_KM, positionAt, universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
-import { cellsRound, closestGround, type NearGround } from '../../../../../../src/engine/run/things/place';
+import { turnBy } from '../../../../../../src/core/physics/frames/stand';
+import { makeBodyTangentFrame, risingFrom } from '../../../../../../src/engine/render/settlements/draw';
+import { fieldsWith, groundOfCell } from '../../../../../../src/engine/run/fields/near';
+import { cellMiddle, cellsRound, closestGround, placeContext, settingsOf, type NearGround } from '../../../../../../src/engine/run/things/place';
+import { looseStones } from '../../../../../../src/kinds/land/loose-stones/world';
 import { above } from '../../../../../../src/engine/simulate/solid/ground/contact';
 import { Feet } from '../../../../../../src/engine/simulate/solid/feet';
 import { groundOf } from '../../../../../../src/kinds/land/planet/maps/ground';
@@ -80,4 +84,31 @@ it('flies from pole to equator without a way through the bulge', () => {
     for (let i = 0; i <= 200; i++) expect(altitudeOver(body, way.at(i / 200).at)).toBeGreaterThan(29);
   }
   expect(dot(plumbUp(datum, [1, 0, 0]), [1, 0, 0])).toBeCloseTo(1, 9);
+});
+
+it.each(places)('reads the same relief under things at %s as a round world', (_, d) => {
+  const near: NearGround = { body: 'A1', frame: 'ground', radiusM, gravity, seed: 1, land: flattened, eyeM: placedOver(body, d, 10), highM: figureRiseM(datum, radiusM, d) };
+  const cell = cellsRound(near, 50, 200)[0]!, { dir } = cellMiddle(cell, radiusM);
+  expect(groundOfCell(flattened, radiusM, cell).relief(dir)).toBeCloseTo(groundOfCell(plain, radiusM, cell).relief(dir), 6);
+});
+
+it.each(places)('lays stones on the ground at %s, upright along the plumb line', (_, d) => {
+  const near: NearGround = { body: 'A1', frame: 'ground', radiusM, gravity, seed: 1, land: flattened, eyeM: placedOver(body, d, 41.7), highM: figureRiseM(datum, radiusM, d) + 40 };
+  const cell = { ...cellsRound(near, looseStones.place!.layers[0]!.cellM, 20)[0]!, layer: 0 };
+  const [patch] = [...looseStones.place!.items(placeContext(looseStones, cell, near, fieldsWith([], { relief: () => 40, broken: () => 1 }), settingsOf(looseStones)), cell)];
+  const { place, pieces } = patch!;
+  expect(dot([...turnBy(place.turn, [0, 0, 1])], plumbUp(datum, [...cellMiddle(cell, radiusM).dir]))).toBeCloseTo(1, 9);
+  expect(pieces!.length).toBeGreaterThan(0);
+  for (const stone of pieces!) {
+    const overM = altitudeOver(body, add([...turnBy(place.turn, [...stone.at])], [...place.offset])) - 40;
+    expect(Math.abs(overM)).toBeLessThan(2 * stone.sizeM);
+  }
+});
+
+it.each(places)('raises walls along the plumb line at %s from a level floor', (_, d) => {
+  const rising = risingFrom(makeBodyTangentFrame(0, d, body), [0, 0], 40), foot = rising([0, 0], 0), corner = rising([10, 0], 0);
+  const wall = add(rising([0, 0], 30), foot, -1), floor = add(corner, foot, -1);
+  expect(len(wall)).toBeCloseTo(30, 6);
+  expect(dot(unit(wall), plumbUp(datum, d))).toBeCloseTo(1, 9);
+  expect(Math.abs(dot(unit(floor), unit(wall)))).toBeLessThan(2e-3);
 });

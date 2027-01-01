@@ -1,4 +1,6 @@
 // #import ../crowds/thin.wgsl
+// #import ../crowds/passing.wgsl
+// #import ../picture/grain/ray-start.wgsl
 // #import ../matter/surface/sunlight.wgsl
 // #import ./head.wgsl
 // #import ./shade/sample.wgsl
@@ -104,7 +106,7 @@ struct ThingCorner {
   @location(7) @interpolate(perspective, centroid) blade: vec2f,
 }
 
-struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32 }
+struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32, passing: u32 }
 fn putCorner(v: u32, shown: u32) -> Put {
   let first = select(crowdCounters[bucket.firstsOffset + bucket.index], 0u, bucket.indirectFirst != 0u);
   let seen = shownItems[first + shown];
@@ -117,7 +119,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   wind_from = own.offsetM;
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
-  return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
+  return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits, seen.bucketIndex & 0xffff0000u);
 }
 
 @vertex fn thingVertex(@builtin(vertex_index) v: u32, @builtin(instance_index) shown: u32) -> ThingCorner {
@@ -127,7 +129,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let c = put.corner;
   var sent: ThingCorner;
   sent.pos = vec4f(dot(eye.right, put.offsetM) * eye.pixelX * eye.focalPx, dot(eye.down, put.offsetM) * eye.pixelY * eye.focalPx, bucket.nearM, -dot(eye.back, put.offsetM));
-  sent.item = vec4u(put.item, put.grow, c.part, 0u);
+  sent.item = vec4u(put.item, put.grow, c.part, put.passing);
   sent.p = c.p;
   sent.n = c.n;
   sent.wear = vec4f(c.uv, c.edge, c.own);
@@ -135,7 +137,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   sent.sky = corner_sky;
   sent.share = corner_share;
   sent.blade = corner_blade;
-  if (film_posed()) { sent.item.w = 1u; }
+  if (film_posed()) { sent.item.w |= 1u; }
   return sent;
 }
 
@@ -143,6 +145,23 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let put = putCorner(v, shown);
   if (film_posed()) { return vec4f(0.0, 0.0, -1.0, 1.0); }
   return shadeClip(put.offsetM, bucket.square);
+}
+
+@group(0) @binding(13) var<uniform> lookNow: vec4u;
+fn shownNow(passing: u32, pos: vec4f) -> bool { return passing_shows(passing, grain_ray_start(u32(pos.x), u32(pos.y), lookNow.x)); }
+
+@fragment fn thingPassing(c: ThingCorner) {
+  if (!shownNow(c.item.w, c.pos)) { discard; }
+}
+
+struct ShadeCorner { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) passing: u32 }
+@vertex fn shadePassingVertex(@builtin(vertex_index) v: u32, @builtin(instance_index) shown: u32) -> ShadeCorner {
+  let put = putCorner(v, shown);
+  if (film_posed()) { return ShadeCorner(vec4f(0.0, 0.0, -1.0, 1.0), 0u); }
+  return ShadeCorner(shadeClip(put.offsetM, bucket.square), put.passing);
+}
+@fragment fn shadePassing(c: ShadeCorner) {
+  if (!shownNow(c.passing, c.pos)) { discard; }
 }
 
 // source: mean reflectance of land without snow, Cess and Vulis (1989)
@@ -195,12 +214,19 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   return ThingLight(light, placedTurn(item, skin.n), body.exposure, through, between);
 }
 
-@fragment fn thingPixel(c: ThingCorner) -> @location(0) vec4f {
+fn thingSeen(c: ThingCorner) -> vec4f {
   pixelAcrossM = dpdx(c.p);
   pixelDownM = dpdy(c.p);
   corner_span = max(length(dpdx(c.blade)), length(dpdy(c.blade)));
   let s = thingLight(c, true);
   return vec4f(clamp((s.through * s.leaving + s.between) * s.exposure, vec3f(0.0), vec3f(1.0)), 1.0) * clamp(c.share, 0.0, 1.0);
+}
+
+@fragment fn thingPixel(c: ThingCorner) -> @location(0) vec4f { return thingSeen(c); }
+@fragment fn thingPassingPixel(c: ThingCorner) -> @location(0) vec4f {
+  let light = thingSeen(c);
+  if (!shownNow(c.item.w, c.pos)) { discard; }
+  return light;
 }
 
 struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }

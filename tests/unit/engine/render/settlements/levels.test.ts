@@ -108,7 +108,7 @@ describe('settlements bones', () => {
     }
 
     const fields = newFields().change(makeSettlementHeightChange(worldCiv)).seal();
-    const levelled = fields.at('land.height', { body: causes.bodyAddress, dir: firstRegion.centreDir, radiusM: causes.radiusM });
+    const levelled = fields.at('land.relief', { body: causes.bodyAddress, dir: firstRegion.centreDir, radiusM: causes.radiusM });
     expect(Number.isFinite(levelled)).toBe(true);
 
     const verbSummary = runSettlementsVerb({ action: 'summary' }, worldCiv, cost);

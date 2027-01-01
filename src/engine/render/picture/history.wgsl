@@ -15,6 +15,18 @@ const LAYER_MASK = LAYER_OPAQUE | LAYER_TRANSPARENT | LAYER_CROSSING;
 // source: picture reprojection and bilateral resolve use a quarter of the ray depth as their layer tolerance.
 const LAYER_TOLERANCE = 0.25;
 
+const SAME_DEPTH = 1e-3;
+
+// source: Rybicki & Lightman §1.4, the light and loss of an even medium along another length of the same ray; no more than sixteen times the length it is known for
+fn pic_even_air(known: LightHistory, depthM: f32) -> LightHistory {
+  let longer = min(depthM / max(known.depthM, 1e-6), 16.0);
+  if (abs(longer - 1.0) <= SAME_DEPTH) { return known; }
+  let loss = -log(clamp(known.transmission, vec3f(1e-30), vec3f(1.0)));
+  let gone = 1.0 - exp(-loss);
+  let light = select(vec3f(longer), (1.0 - exp(-longer * loss)) / max(gone, vec3f(1e-6)), gone > vec3f(1e-3));
+  return LightHistory(known.radiance * light, depthM, exp(-longer * loss), known.flags);
+}
+
 fn hit_layer(distanceM: f32, through: vec4f) -> u32 {
   var layer = select(0u, LAYER_CROSSING, through.w < 0.0);
   if (pic_hit(distanceM)) {

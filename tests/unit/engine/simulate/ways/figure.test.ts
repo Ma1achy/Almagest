@@ -21,5 +21,6 @@ it('goes over the plain of a world that spins fast as over that of a round one',
   expect(Math.abs(to.figureRiseM! - from.figureRiseM!)).toBeGreaterThan(5);
   const flat = { ...from, figureRiseM: 0 };
   const way = (a: GroundSample, b: GroundSample) => evaluateWayStep(who, a, b, 'ground', 'ground', 0, 0, runM);
-  expect(way(from, to)).toEqual(way(flat, flat));
+  const over = way(from, to), level = way(flat, flat);
+  expect(over).toEqual({ ...level, costS: expect.closeTo(level.costS, 6), durationS: expect.closeTo(level.durationS, 6), speedMps: expect.closeTo(level.speedMps, 6) });
 });

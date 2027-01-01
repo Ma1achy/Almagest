@@ -1,6 +1,8 @@
+import { figureOfBody } from '../../../cosmos/strange/of-body';
+import { levelUp, placedOver } from '../../../land/planet-sites/land/ground/datum-radius';
 import { turn, turnBack } from '../../../../core/physics/frames/coordinates';
 import { localSources } from './local';
-import { add, unit, type Vector3 } from '../../../../core/math/vec';
+import { add, len, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault, PlaceAsked, Spot, Take } from '../../../../universe/address/faces';
 import { placeKey, type PlaceParts } from '../../../../universe/address/place-key';
@@ -82,17 +84,17 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
   const sources: LightOf['sources'] = (band, spot, lamps, filter): Result<PlaceSourcesReading, AnswerFault> => {
     const airAbove = spot && column(spot);
     if (spot && body.air > 0 && !airAbove) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
-    const radiusM = body.radius + (spot?.heightM ?? 0);
+    const world = { radiusM: body.radius, land: { datum: spot && figureOfBody(system, body) } };
     orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions, built);
-    if (lamps && spot) return localSources(asked, body.radius, local, orbit, airAbove, spot, band, lamps, filter);
-    const normal = spot && unit(turnBack(axes, spot.direction));
+    if (lamps && spot) return localSources(asked, world, local, orbit, airAbove, spot, band, lamps, filter);
+    const way = spot && unit(spot.direction), normal = way && unit(turnBack(axes, levelUp(world, way))), standsM = way && placedOver(world, way, spot.heightM ?? 0);
     const answer = lightAnswer(sourcesForPlace({
       moment, band, ...orbit, airAbove, sample: lamps?.sample,
       candidates: [...orbit.candidates, ...lamps?.systemCandidates ?? [], ...lamps?.candidates ?? []],
       reflectors: [...orbit.reflectors, ...lamps?.reflectors ?? []], contact: lamps?.contact, occluders: lamps?.occluders,
       onlyAddresses: filter?.onlyAddresses, includeEchoes: filter?.includeEchoes,
-      observerPositionM: normal ? add(centre, normal, radiusM) : centre,
-      ...normal && { observerNormal: normal, observerBodyRadiusM: radiusM },
+      observerPositionM: standsM ? add(centre, turnBack(axes, standsM)) : centre,
+      ...normal && { observerNormal: normal, observerBodyRadiusM: len(standsM!) },
     }));
     if (!answer.ok || !spot) return answer;
     const { strong, hidden, background } = answer.value;

@@ -5,7 +5,7 @@ import type { MaterialRow } from '../../../core/physics/matter/types';
 
 export interface GroundPoint { body: string; dir: Vector3; radiusM: number }
 export interface FieldTypes {
-  'land.height': Metres;
+  'land.relief': Metres;
   'land.matter': { material: MaterialRow; wet: UnitInterval; broken: UnitInterval };
   'water.level': Metres | null;
   'water.depth': Metres;

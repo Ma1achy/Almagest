@@ -160,7 +160,7 @@ describe('settlements bones', () => {
     const world = groundOfCell({ planet, seed: planet.seed, gravity: planet.gravity, oldestGyr: planet.age } as Parameters<typeof groundOfCell>[0], radiusM, { frame: 'x', at: [2, 0, 0], level: 0 });
     if (!world.climate || !world.water) throw new Error('this world has no water');
     const surface = surfaceOfWorld({ ...world, climate: world.climate, water: world.water }, centre, radiusM);
-    expect(surface.elevationM(0, 0)).toBe(world.height([0, 0.6, 0.8]));
+    expect(surface.elevationM(0, 0)).toBe(world.relief([0, 0.6, 0.8]));
     expect(surface.temperatureK(0, 0)).toBe(world.climate([0, 0.6, 0.8]).kelvin);
     expect(surface.rainMYr(0, 0)).toBeCloseTo(world.climate([0, 0.6, 0.8]).rainMm * 0.365, 9);
     expect(buildRegionGrid(surface, 1, { size: 16 }).unknown).toEqual(['ore', 'wood']);

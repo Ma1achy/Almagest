@@ -9,16 +9,20 @@ import { spectrumView } from '../../../../../engine/render/light/sky/spectrum';
 import type { AirColumnBlock, AirSpace } from '../../../../../engine/render/volume/air/part';
 import type { VolumeBlock } from '../../../../../engine/render/picture/volume-store';
 import { localEastNorth } from '../../../../../makers/land/weather/math';
+import { rest } from '../../../../../core/memory/rested';
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
 import { SECOND, written } from '../../../../../universe/time/clock';
 import { sayFault, type Answer, type AnswerFault } from '../../../../../universe/address/faces';
 import { placeKey, touches } from '../../../../../universe/address/place-key';
 import { DatedReading } from '../../../../../universe/address/readings';
 import { cloudsOfGiantShow } from '../../giants/globe/near';
+import type { AirKept, AirOptics } from '../../../../../universe/systems/air/gives';
 import { airJobs, airSpot, makeAir, type AirRequest, type SolvedAir } from './jobs';
 
 // source: OURS, an air is solved in some fifteen seconds, and in one minute the Sun goes a quarter of a degree over it
 const AIR_LASTS = 60n * SECOND;
+// source: ESTIMATE, the airs of a system that the eye has turned from
+const MOST_RESTED = 8;
 
 interface AirOverSpot { readonly solved?: SolvedAir; readonly up: AirRequest['spot']['direction'] }
 interface PendingAir {
@@ -48,7 +52,6 @@ export function airWorld(host: WorldHost): OpenWorld {
   let watched = false;
 
   function forget(entry: PendingAir) {
-    pending.delete(entry.address);
     entry.abort.abort();
     entry.reading.clear();
   }
@@ -65,14 +68,28 @@ export function airWorld(host: WorldHost): OpenWorld {
       });
       watched = true;
       if (!hasWorkers()) return makeAir(request, host.take);
-      return work().request<Answer<SolvedAir | undefined>>(airJobs, 'solve', request, 'screen', abort.signal, () => radiusPx);
+      const ask = <T>(job: keyof typeof airJobs.jobs, data: object) => work().request<Answer<T>>(airJobs, job, data, 'screen', abort.signal, () => radiusPx);
+      const optics = await ask<AirOptics | undefined>('optics', request);
+      if (!optics.ok) return optics;
+      if (!optics.value) return ask<SolvedAir | undefined>('solve', request);
+      const { solves, drop, rain } = optics.value;
+      const [dropLight, rainLight, ...solved] = await Promise.all([ask<Float32Array>('phase', drop), rain && ask<Float32Array>('phase', rain),
+        ...solves.map(({ ask: { profile, radiusRad } }) => ask<Float32Array>('keep', { profile, radiusRad }))]);
+      if (!dropLight.ok) return dropLight;
+      if (rainLight && !rainLight.ok) return rainLight;
+      const words: { words: Float32Array; share: number }[] = [];
+      for (const [i, one] of solved.entries()) {
+        if (!one.ok) return one;
+        words.push({ words: one.value, share: solves[i]!.share });
+      }
+      return ask<SolvedAir | undefined>('solve', { ...request, kept: { solved: words, drop: dropLight.value, ...rainLight && { rain: rainLight.value } } satisfies AirKept });
     }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'air', why: address + ' ' + String(why) }));
     const solved = made.ok ? made.value : made;
     return solved.ok ? succeeded({ solved: solved.value, up: request.spot.direction }) : solved;
   }
 
-  function stand(entry: PendingAir, answer: Answer<AirOverSpot>) {
-    const { address, toBall } = entry, over = answer.ok ? answer.value : undefined, solved = over?.solved, up = over && unit(alongAxes([...over.up], toBall));
+  function stand(entry: PendingAir) {
+    const { address, toBall, reading: { answer } } = entry, over = answer?.ok ? answer.value : undefined, solved = over?.solved, up = over && unit(alongAxes([...over.up], toBall));
     if (solved) entry.block = { key: 'air/' + address, revision: ++revision, data: solved.data };
     entry.column = solved && { address, key: entry.block!.key, toBall, east: localEastNorth(up!).east, up: up!, radiusM: solved.radiusM, outerKm: solved.outerKm };
     changed = true;
@@ -86,10 +103,11 @@ export function airWorld(host: WorldHost): OpenWorld {
       changed = false;
       faults.clear();
       const visible = Boolean(request.pictureBands);
-      for (const entry of pending.values()) {
-        if (!visible || !entry.used) forget(entry);
-        entry.used = false;
+      for (const [address, entry] of pending) if (!visible || !entry.used && entry.reading.answer?.ok === false) {
+        forget(entry);
+        pending.delete(address);
       }
+      rest(pending, { most: MOST_RESTED, drop: forget });
     },
     news: request => changed || Boolean(column.news?.(request)),
     get late() {
@@ -120,7 +138,7 @@ export function airWorld(host: WorldHost): OpenWorld {
           if (entry.spotKey !== undefined && entry.spotKey !== spotKey) entry.reading.renew();
           entry.spotKey = spotKey;
           entry.reading.at(eye.time, () => solve(one, { address, seed: host.seed, how: host.how, ticks: written(eye.time), spot, revision: changes }, radiusM * eye.focalPx / distanceM),
-            answer => { stand(one, answer); });
+            () => { stand(one); });
           entry.used = true;
           yield { address, body, entry };
         },
@@ -128,13 +146,14 @@ export function airWorld(host: WorldHost): OpenWorld {
         children: () => [],
         flat({ body, entry }, _eye, out) {
           const { own } = body;
-          const { answer } = entry.reading;
+          const { answer, fault: lost } = entry.reading;
           if (!own || !answer) return;
           if (!answer.ok) {
             const fault = answer.error;
             if (fault.kind !== 'nothing-there' || fault.what !== 'a world for air') tell(sayFault(fault));
             return;
           }
+          if (lost) tell(sayFault(lost));
           if (!entry.column || !entry.block) return;
           out.volumes.hold(entry.block);
           const index = out.space(own);

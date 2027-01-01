@@ -18,7 +18,9 @@ import { LEAF_M, substance } from '../../../core/physics/matter/substances/index
 import { beforeLandPlants, plantGround } from '../../../engine/simulate/life/plant-ground';
 import { grownCell, madeCell, madeShare, onRecordedPlace } from '../../../engine/run/things/ground/made';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
-import { inFrame, standing, turnTo } from '../../../core/physics/frames/stand';
+import { turnTo } from '../../../core/physics/frames/stand';
+import { groundFrame } from '../../../engine/run/things/ground/stand-frame';
+import { placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { FAR, FORMS } from '../../../makers/life/flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../../makers/life/flora/herbs/wants';
 import { noise, smooth } from '../../../makers/life/flora/kit';
@@ -94,14 +96,14 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
   if (cell.layer! >= MADE) { yield* sown(ctx, cell, cell.layer! - MADE); return; }
   if (grows(body.land) || onRecordedPlace(body, cell)) return;
   const made = madeShare(body);
-  const R = body.radiusM, wide = cell.layer === 1, side = wide ? WIDE.cellM : NEAR.cellM, middle = cellMiddle(cell, R).dir, here = (dir: Vector3) => ({ body: body.id, dir, radiusM: R }), high = (dir: Vector3) => ctx.fields.at('land.height', here(dir));
+  const R = body.radiusM, wide = cell.layer === 1, side = wide ? WIDE.cellM : NEAR.cellM, middle = cellMiddle(cell, R).dir, here = (dir: Vector3) => ({ body: body.id, dir, radiusM: R }), high = (dir: Vector3) => ctx.fields.at('land.relief', here(dir));
   const year = ctx.fields.at('climate', here(middle)), kelvin = year.reduce((a, m) => a + m.kelvin, 0) / year.length, rain = year.reduce((a, m) => a + m.rainMm, 0) / year.length, C = kelvin - 273.15;
   if (C < -9) return;
   const light = ctx.fields.at('cover', here(middle)).light;
   let water: number | null = null, lowest = Infinity;
   for (const [u, v] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1], [0.5, -0.8], [0.5, 1.8], [-0.8, 0.5], [1.8, 0.5]] as const) { const d = inCell(cell, u, v), w = ctx.fields.at('water.level', here(d)); lowest = Math.min(lowest, high(d)); if (w !== null) water = water === null ? w : Math.max(water, w); }
   if (water !== null && lowest > water + 6) water = null;
-  const base = R + high(middle), turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: Vector3 = [middle[0] * base, middle[1] * base, middle[2] * base];
+  const { origin, turn, own: inGround } = groundFrame(body, middle, high(middle));
   const by = (dir: Vector3, m: number, seed: number) => noise(dir[0] * R / m, dir[1] * R / m, dir[2] * R / m, seed), over = high(middle) - (water ?? -1e9), wets = water === null ? [wetness(kelvin, rain, 1e9)] : [1, wetness(kelvin, rain, Math.max(over, 0)), wetness(kelvin, rain, 0.3), wetness(kelvin, rain, 1.2)];
   const much = (id: string) => 1 + ctx.settings.river * ((RIVER[id] ?? 1) - 1), sea = water !== null && Math.abs(water) < 0.5, sorts = NAMES.map((id, q) => ({ id, q, k: SALT.has(id) && !sea ? 0 : Math.max(...wets.map(w => fits(id, C, w, light))) * (0.35 + 0.65 * smooth(-0.8, 0.8, by(middle, 300, 5000 + q))) * (ctx.settings.river > 0 && id in RIVER ? 1 + ctx.settings.river : 1) })).filter(x => x.k > 0.03).sort((a, b) => b.k - a.k || a.q - b.q).slice(0, MOST);
   for (const { id, q } of sorts) {
@@ -120,12 +122,7 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
       const fit = fits(id, C, wetness(kelvin, rain, up), light), lumps = smooth(-0.25, 0.4, by(dir, W.patch, 6000 + q) + 0.5 * by(dir, W.patch / 3.1, 7000 + q));
       if (ctx.chance(a, 3) >= fit * (0.12 + 0.88 * lumps)) continue;
       if (lily) z = own!; else if (own !== null) z = own - deep;
-      const r = R + z - 0.004, d: Vector3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], h = Math.PI * ctx.chance(a, 4);
-      const at: Vector3 = [
-        d[0] * axes[0][0] + d[1] * axes[0][1] + d[2] * axes[0][2],
-        d[0] * axes[1][0] + d[1] * axes[1][1] + d[2] * axes[1][2],
-        d[0] * axes[2][0] + d[1] * axes[2][1] + d[2] * axes[2][2],
-      ];
+      const h = Math.PI * ctx.chance(a, 4), at = inGround(placedOver(body, [...dir], z - 0.004));
       blocks[Math.min(BLOCKS - 1, Math.floor(v * BLOCKS)) * BLOCKS + Math.min(BLOCKS - 1, Math.floor(u * BLOCKS))]!.push({
         at,
         turn: [0, 0, Math.sin(h), Math.cos(h)],
@@ -169,8 +166,7 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
         const l = Math.hypot(...p);
         const dir: Vector3 = [p[0] / l, p[1] / l, p[2] / l];
         if (share(dir) < 0.5) continue;
-        const k = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM });
-        p = [dir[0] * k, dir[1] * k, dir[2] * k];
+        p = placedOver(body, [...dir], ctx.fields.at('land.relief', { body: body.id, dir, radiusM: body.radiusM }));
       }
       blocks[Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push({ at: made!.own(p), turn: turnTo(s.up, s.turn), size: s.size, ...s.wide && { wide: s.wide }, form: s.form % FORMS, own: s.own, ...open && { open: open(s.x, s.y) } });
     }
@@ -232,5 +228,5 @@ export const herb = worldKind({
   row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', reach: 'f32', tip: 'f32', leaf_m2: 'f32', bloom_m2: 'f32', slender: 'f32', leaf: 'u32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
   fixed: (b: Bed) => { const p = PLANT[b.plant], high = hangs(b.plant) ? p.low : Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, reach: p.reach, tip: 0.8 * Math.sqrt(Math.max(0, p.reach ** 2 - high ** 2)), leaf_m2: farAreas(b.plant).leafM2, bloom_m2: farAreas(b.plant).bloomM2, slender: slenderOf(b.plant), leaf: flowerOf(b.plant) === 0 ? 1 : 0, flower: flowerOf(b.plant) + 1, ...matterOf(b.plant, b.autumn) } as never; },
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 | Math.round(255 * Math.min(1, Math.max(0, f.open ?? 1))) << 16 | wideWord(f.wide) << 24 }) },
-  fields: { reads: ['land.height', 'water.level', 'water.depth', 'climate', 'cover'] },
+  fields: { reads: ['land.relief', 'water.level', 'water.depth', 'climate', 'cover'] },
 });

@@ -16,7 +16,7 @@ export interface WeatherLampContext {
 }
 
 export interface Weather {
-  at(spot: Spot, wind?: 'sustained', events?: 'lightning'): Answer<WeatherSample>;
+  at(spot: Spot, wind?: 'sustained', events?: 'lightning'): Answer<WeatherSample & { readonly densityKgM3?: number }>;
   windMS(spot: Spot): Answer<Vec3>;
   rainAt?(spot: Spot, moment: Moment): Answer<number>;
   dated?(spot: Spot, moment: Moment): Answer<WeatherSample>;

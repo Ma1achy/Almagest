@@ -238,3 +238,29 @@ it('asks first for what is off by most pixels: the fine form of a flower at the 
   expect(most('heliconia', /mesh[34]/)).toBeGreaterThan(most('ginger', /./));
   expect(most('ginger', /./)).toBeGreaterThan(0);
 });
+
+it('gathers nothing anew while the eye and the things stand, and keeps its wishes', () => {
+  const tree = WORLD_KINDS.find(kind => kind.id === 'tree')!, index = new ItemIndex();
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, tree, [scenes[0]!.items[0]!]);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), gather = new SolidGather(jobs, sourceOfKind), sender = new SolidSender();
+  let reads = 0;
+  const show = (eye: [number, number, number], more: object = {}) => {
+    const entries = { *[Symbol.iterator]() { reads++; yield* index.all(); } };
+    const now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, -1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+    gather.show(sender, { entries, version: index.version, now, ahead: [], camera: { width: 480, height: 320 }, focalPx: 440, bands: visibleBands, ...more });
+  };
+  const wishes = () => [...jobs.wishes()].map(({ key }) => key).sort();
+  show([0, -20, 9]);
+  const first = wishes();
+  expect(first.length).toBeGreaterThan(0);
+  show([0, -20, 9]);
+  expect(reads).toBe(1);
+  expect(wishes()).toEqual(first);
+  show([0, -19, 9]);
+  expect(reads).toBe(2);
+  show([0, -19, 9], { focalPx: 500 });
+  expect(reads).toBe(3);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, tree, []);
+  show([0, -19, 9], { focalPx: 500 });
+  expect(reads).toBe(4);
+});

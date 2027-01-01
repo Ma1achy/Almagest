@@ -16,6 +16,7 @@ export interface Ground {
   readonly land?: Land;
   readonly radiusM: number;
   reliefAt?(spot: Spot): Answer<number>;
+  heatAt?(spot: Spot): Answer<number>;
   at(spot: Spot): Answer<GroundPlace>;
   passagesNear?(atM: Vec3, radiusM: number): Answer<readonly PlacedPassage[]>;
 }

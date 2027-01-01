@@ -27,7 +27,7 @@ export async function landFromOrbit(way: Way, system: StarSystem, address: Place
   if (!spot.ok) return spot;
   const landing = pieces.at(-1)!;
   if (landing.kind !== 'ground') return failed({ kind: 'outside-law', law: 'landing', says: 'The descent must end on solid ground' });
-  const height = spot.value.figureRiseM + spot.value.reliefM + eyeHeightM;
+  const height = spot.value.reliefM + eyeHeightM;
   landing.up[3] = goal.radius + height;
   const lead = { ...tail, t1: pieces[0]!.t0 };
   const to = { world: goal.id, how: 'ground' as const, lat, lon, height };

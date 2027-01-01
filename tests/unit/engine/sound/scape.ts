@@ -50,16 +50,15 @@ export function around(scene: Scene, at: Walker = walker): Around {
     wind: { velocityMS: [scene.windMps ?? 0, 0, 0], speed10mMS: scene.windMps ?? 0, unresolvedGustRmsMS: 0.4 },
     sky: { precipitation: { kind: scene.rainMmH ? 'rain' : 'none', groundRateMmH: scene.rainMmH ?? 0 } } };
   const halfM = scene.walls;
+  const sweep = (from: Vec3, way: Vec3) => succeeded(halfM ? chamber(halfM, from, way)
+    : way[2] < 0 && from[2] + way[2] <= RADIUS_M ? { atM: [from[0], from[1], RADIUS_M] as Vec3, normal: [0, 0, 1] as Vec3, what: 'ground', stuffId: 'granite', stuff: stone } : null);
   return {
     address, moment: 0n, seed: 7, walker: at, radiusM: RADIUS_M, groundM: () => succeeded(0),
     waters: succeeded({ at: spot => succeeded((scene.sea && spot.direction[0] > 1e-6 ? wet : dry) as never) }),
     weather: succeeded({ at: () => succeeded(air as never), windMS: () => succeeded([0, 0, 0] as never) }),
     life: succeeded({ web: () => succeeded(web as never), numbers: () => succeeded({} as never), fuels: () => succeeded({} as never) }),
     ground: succeeded({ radiusM: RADIUS_M, at: () => succeeded({ heightM: 0, looseM: 0, rockId: 'granite' } as never) }),
-    contact: succeeded({
-      sweep: (from: Vec3, way: Vec3) => succeeded(halfM ? chamber(halfM, from, way)
-        : way[2] < 0 && from[2] + way[2] <= RADIUS_M ? { atM: [from[0], from[1], RADIUS_M] as Vec3, normal: [0, 0, 1] as Vec3, what: 'ground', stuffId: 'granite', stuff: stone } : null),
-    } as never),
+    contact: succeeded({ sweep, sweepBody: sweep } as never),
     peoples: scene.townPeople ? succeeded({ sites: () => succeeded([{ address: `${address}/site`, tier: 'village', populationCount: scene.townPeople, urbanRadiusM: 150 }] as never) } as never) : { ok: false, error: { kind: 'off', face: 'peoples', giver: 'settlements' } },
     vehicles: { ok: false, error: { kind: 'off', face: 'vehicles', giver: 'vehicles' } },
     substances: succeeded({ material: () => succeeded(stone), at: () => succeeded({ recipe: stone, wet: 0 } as never) } as never),

@@ -2,6 +2,7 @@ import { type Space, type Body, type Touch, SKIN, TOO_LONG } from './space';
 import type { MetresPerSecond2, KgPerM3, Metres, SignedUnit, Radians, MetresPerSecond, UnitInterval } from '../../../core/units';
 import { type Vector3, unit, flat, len, along, add, sub, mul, dot, cross, outOf, into, clamp } from './geometry/vec';
 import { exp, cos, sin } from '../../../core/math/det';
+import { LEAST_STEP, stepShare } from '../../../core/physics/dynamics/stride';
 import { look, wishWay, turnWith, near, plumbed } from './steering';
 import type { Matter } from './ground/triangles';
 
@@ -217,7 +218,7 @@ function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: Vector3): voi
     const under = { t: 0, at: s.eye, n: s.floor, what: s.stands ?? 'ground' } as Touch, f = footing(w, s, under, up);
     const slope = dot(asked, s.floor) / Math.max(dot(s.floor, up), 0.2);
     const base = wish.pace ?? G.walk, fast = wish.pace !== undefined ? 3 * base : G.run;
-    const wade = clamp(deep / 1.1, 0, 1), most = (wish.run && !wish.crouch ? fast : wish.crouch ? 0.5 * base : base) * (f.m.pace ?? 1) * (1 - 0.5 * wade);
+    const wade = clamp(deep / 1.1, 0, 1), most = Math.max(LEAST_STEP, stepShare(f.m.hold)) * (wish.run && !wish.crouch ? fast : wish.crouch ? 0.5 * base : base) * (f.m.pace ?? 1) * (1 - 0.5 * wade);
     // source: Tobler (1993), 6 exp(-3.5 |tan + 0.05|) km/h
     const speed = most * exp(-3.5 * (Math.abs(-slope + 0.05) - 0.05)), to = wants ? along(asked, up, -dot(asked, s.floor) / Math.max(dot(s.floor, up), 0.2)) : [0, 0, 0] as Vector3;
     if (wish.jump && !wish.crouch && G.jump > 0) { s.v = along(s.v, up, G.jump * (1 - 0.7 * wade)); leave(space, s); fall(w, s, asked, base, g, up); return; }

@@ -101,6 +101,7 @@ export function openWaterMatter(
   hazeKind: string | undefined,
   totalDepthM: number,
   riverInfluenceShare: number,
+  upwellingMS = 0,
 ): DissolvedMatter {
   if (liquid.kind === 'lava') {
     return { chlorophyllMgM3: 0, cdomPerM: 0, siltGM3: 0, chalkPerM: 0 };
@@ -120,8 +121,10 @@ export function openWaterMatter(
   const coolUpwelling = 1 + 1.5 * smooth(18, 6, celsius);
   const dustSilt = hazeKind === 'dust' ? 0.02 * hazeDepth : 0;
 
-  const baseChl = 0.12 * aerobicAlive * coolUpwelling + 0.01;
-  const baseCdom = 0.003 * aerobicAlive * coolUpwelling;
+  // source: ESTIMATE, what grows follows what rises from the depth: a third as much where water sinks in the middle of a gyre, some ten times as much where a coast or the equator draws it up
+  const fed = 10 ** clamp(upwellingMS / 1.5e-4, -0.5, 1);
+  const baseChl = 0.12 * aerobicAlive * coolUpwelling * fed + 0.01;
+  const baseCdom = 0.003 * aerobicAlive * coolUpwelling * fed;
   const nearShore = Math.exp(-Math.max(totalDepthM, 0) / 25);
   const hasBiology = baseChl > 0.02 || anoxicPurple > 0.05 ? 1 : 0;
 

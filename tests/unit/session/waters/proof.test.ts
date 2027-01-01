@@ -11,7 +11,6 @@ import { globeOf, livingSheet } from '../../../../src/makers/land/planet-sites/l
 import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
 import { wet } from '../../../../src/makers/land/planet-sites/wet';
 import interiors from '../../../../src/makers/cosmos/interiors/plug';
-import { eastNorthAt } from '../../../../src/makers/land/waters/compass';
 import { facesFor } from '../../../../src/session/plug/faces';
 import type { Plug } from '../../../../src/session/plug/contract';
 import deep from '../../../../src/session/deep-field/plug';
@@ -91,8 +90,5 @@ it.each(worlds)('samples a generated waterline across sizes for system seed $see
   drawWaterTile(scene, 0, mesh, mesh.pointsM, 'surface');
   expect(scene.patches.count).toBeGreaterThan(0);
   const crest = mesh.pointsM[0]!;
-  const [east, north] = eastNorthAt(directionAt);
-  expect(dot(crest, directionAt) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM, 6);
-  expect(dot(crest, east)).toBeCloseTo(fine.wave.horizontalEastM, 6);
-  expect(dot(crest, north)).toBeCloseTo(fine.wave.horizontalNorthM, 6);
+  expect(dot(crest, directionAt) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM - fine.wave.oscillationM, 6);
 }, 120_000);

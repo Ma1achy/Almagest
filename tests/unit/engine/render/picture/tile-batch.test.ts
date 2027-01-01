@@ -171,6 +171,41 @@ describe('a standing eye', () => {
   });
 });
 
+describe('beside a world, where every pass waits for its slowest ray', () => {
+  /** Whole frames of 480 x 300, one ray in each pixel: the chip's milliseconds of each batch, and of its longest pass. */
+  const swept = (tileMs: (place: number) => number, waitMs: (batch: number) => number, most: number) => {
+    const batch = new TileBatch(true), tiles = 570, waiting: { sent: SentTiles; each: number[] }[] = [], ms: number[] = [];
+    batch.open('above the sea', true, true);
+    const sweeps = raySweeps(tiles, TILE_PX, 4, perTile => batch.room(perTile, ESTIMATE));
+    let phase = 0;
+    for (let first = 0; phase < sweeps.length && ms.length < most;) {
+      const perTile = raysPerTile(TILE_PX, sweeps[phase]!.stride);
+      batch.comes({ fineness: finenessOf(sweeps[phase]!, 0), tiles, stands: true });
+      const sent = batch.next(first, tiles - first, perTile, ESTIMATE), wait = waitMs(ms.length);
+      const each = sent.passes.map(pass => { let sum = wait; for (let i = pass.first; i < pass.first + pass.count; i++) sum += tileMs(i) * perTile / 16; return sum; });
+      ms.push(each.reduce((a, b) => a + b, 0));
+      waiting.push({ sent, each });
+      if (waiting.length > 2) { const done = waiting.shift()!; batch.told(done.sent, done.each); }
+      first += sent.count;
+      if (first === tiles) { first = 0; phase++; }
+    }
+    return { ms, whole: phase === sweeps.length };
+  };
+  // source: MEASURED at 480 x 300 above a sea world (31 December 2026), 8 to 15 ms however few the rays
+  const waits = (batch: number) => 8 + 7 * (batch * .618 % 1);
+
+  it('has a ray in every pixel within 1,300 batches, where a tile at a time for ever would take 9,000', () => {
+    const { ms, whole } = swept(() => .16, waits, 1300);
+    expect(whole).toBe(true);
+    expect(Math.max(...ms)).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+
+  it('stays under the guard before dear tiles, few or many, and where each pass waits forty milliseconds', () => {
+    for (const [tile, wait] of [[() => 27, () => 0], [(i: number) => i % 4 ? .01 : 27, () => 0], [(i: number) => i % 90 ? .01 : 27, () => 0], [() => .16, (n: number) => 3 * waits(n)]] as const)
+      expect(Math.max(...swept(tile, wait, 1500).ms)).toBeLessThanOrEqual(GUARD_MS * .9);
+  });
+});
+
 it('does not hear of a view that is gone', () => {
   const batch = opened();
   look(batch, sky, large);

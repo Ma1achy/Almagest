@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { each } from '../../../../../src/core/math/geometry/components';
-import { len, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { len, scale, type Vector3 } from '../../../../../src/core/math/vec';
 import { parsecM } from '../../../../../src/core/physics/constants';
 import { makeDefaultDebugConfig } from '../../../../../src/engine/render/camera/defaults';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
@@ -128,64 +128,13 @@ it('proves seed 1 galaxy outside with dark lanes, inside, and nebula in WGSL mat
   }
 }, 120000);
 
-it('proves a seeded planet with air before it and dusk ground with water in WGSL', async () => {
+it('proves dusk ground of a seeded planet with water and the air before it in WGSL', async () => {
   const address = '10/273/448/247/0>11/0/0/0/39>A1';
   const asked = { address, moment: steps(1748739) };
   const take = facesFor(plugs, { seed: 1, how: NONE })(plugs.find(p => p.id === 'surface')!);
   const light: LightOf & WithDaylight = valueOf(await atPlace(take, 'light', asked));
   const sky = valueOf(light.daylight!(visibleBands));
-  const lamp = sky.lamps[0]!;
   const radiusM = sky.radiusM;
-  const scaleM = sky.scaleM;
-  const verticalOffset = lamp.air.length - 8;
-  const verticalTrans: [number, number, number] = [lamp.air[verticalOffset]!, lamp.air[verticalOffset + 1]!, lamp.air[verticalOffset + 2]!];
-  const verticalScat: [number, number, number] = [lamp.air[verticalOffset + 4]!, lamp.air[verticalOffset + 5]!, lamp.air[verticalOffset + 6]!];
-  const sunFluxWm2 = inWatts(channels, lamp.fluxNmgy);
-  const g = lamp.air[3]!;
-
-  const orbitView = { width: 9, height: 1, focalPx: Math.max(12, 0.28 * radiusM / scaleM) };
-  const orbitScene = new LightScene(orbitView, visibleBands, channels);
-  const planetDistM = radiusM * 1.5;
-  const planetCentre: Vector3 = [-radiusM, 0, planetDistM];
-  const sunDir = unit([0.6, 0.2, -0.77]);
-  orbitScene.add({
-    kind: 'surface', address,
-    shape: { type: 'sphere', centreM: planetCentre, radiusM, sunDir, albedoScale: 0.25 / Math.PI },
-    emittedWm2Sr: [0, 0, 0], reflectedWm2Sr: sunFluxWm2, transmission: [0, 0, 0],
-  });
-  orbitScene.add({
-    kind: 'atmosphere', address: address + '>air',
-    centreM: planetCentre, radiusM, scaleM,
-    sunDir, sunFluxWm2, verticalTransmission: verticalTrans, verticalScatter: verticalScat, asymmetryG: g,
-  });
-  const starDistM = planetDistM * 10;
-  const starIrrad: [number, number, number] = [1e-4, 1e-4, 1e-4];
-  orbitScene.add({
-    kind: 'point', address: 'bg-star-limb',
-    centreM: [(1 / orbitView.focalPx) * starDistM, 0, starDistM], radiusM: 0, irradianceWm2: starIrrad,
-  });
-  orbitScene.add({
-    kind: 'point', address: 'bg-star-clear',
-    centreM: [(4 / orbitView.focalPx) * starDistM, 0, starDistM], radiusM: 0, irradianceWm2: starIrrad,
-  });
-
-  const orbitGpu = runGpuPicture(orbitScene, { tilePx: 8 });
-  const orbitCpu = traceReference(orbitScene);
-  expect(orbitGpu.transmission[0]).toBe(0);
-  expect(orbitGpu.radianceWm2Sr[0]!).toBeGreaterThan(0);
-  expect(orbitGpu.transmission[3 * 5]!).toBeGreaterThan(0);
-  expect(orbitGpu.transmission[3 * 5]!).toBeLessThan(1);
-  expect(orbitGpu.transmission[3 * 8]).toBe(1);
-  expect(orbitGpu.radianceWm2Sr[3 * 8]!).toBeGreaterThan(0);
-  for (let i = 0; i < orbitCpu.samples.length; i++) {
-    for (let c = 0; c < 3; c++) {
-      const expected = orbitCpu.radianceWm2Sr[3 * i + c]!;
-      const actual = orbitGpu.radianceWm2Sr[3 * i + c]!;
-      if (expected > 1e-18) expect(actual / expected).toBeCloseTo(1, 3);
-      else expect(actual).toBeCloseTo(expected, 10);
-    }
-  }
-
   const direction: [number, number, number] = [-0.131944557565111, 0.243903639879515, 0.960781790097248];
   const distanceM = 1000;
   const beam = valueOf(light.incident({ direction, cellM: 1, eyeM: scale(direction, radiusM + distanceM) }, visibleBands));

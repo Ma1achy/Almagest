@@ -1,4 +1,4 @@
-import { MOST_FLASHES_PER_KM2_H } from '../../core/physics/matter/fire-weather';
+import { MOST_FLASHES_PER_KM2_H } from '../../core/physics/matter/weather/fire-weather';
 import { smoothstep01 } from '../../core/math/smooth';
 import { clamp, dot, PI } from '../../core/math/vec';
 import type { Vec3 } from '../../core/physics/frames/coordinates';

@@ -28,6 +28,12 @@ export function toBall({ radiusM, land }: Figured): Vector3 | undefined {
 
 export const alongAxes = ([x, y, z]: Vector3, by: Vector3 | undefined): Vector3 => by ? [x * by[0], y * by[1], z * by[2]] : [x, y, z];
 
+// source: OURS, the normal of the figure, square to its horizon; a pair of touching lobes keeps the way from its middle
+export function levelUp(world: Figured, direction: Vector3): Vector3 {
+  const ball = toBall(world);
+  return ball ? unit(alongAxes(alongAxes(direction, ball), ball)) : direction;
+}
+
 export const placedOver = (world: Figured, direction: Vector3, heightM: number): Vector3 =>
   scale(direction, world.radiusM + figureRiseM(world.land?.datum, world.radiusM, direction) + heightM);
 

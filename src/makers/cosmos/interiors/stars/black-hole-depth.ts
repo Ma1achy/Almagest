@@ -1,4 +1,4 @@
-import { schwarzschildCurvaturePerM4 } from '../../../../core/physics/dynamics/schwarzschild';
+import { schwarzschildCurvaturePerM4 } from '../../../../core/physics/dynamics/holes/schwarzschild';
 import { emptyInventory } from '../../../../universe/elements';
 import type { DepthReading, InsideProfile } from '../records';
 

@@ -1,11 +1,11 @@
 import { BoundedMap } from '../../../core/memory/cache';
 import type { Metres, UnitInterval } from '../../../core/units';
 import { CELLS, faceOf } from '../../../core/math/geometry/cube';
-import { groundHeight, groundRelief, sheetPlaces, world, type Land, type Sheet, type World } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief, sheetPlaces, world, type Land, type Sheet, type World } from '../../../makers/land/planet-sites/land/ground/relief';
 import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { sampleClimateMonths, type ClimateMonthEntry } from '../../../makers/land/climate';
 import { DEEP_M, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
-import { wet } from '../../../makers/land/planet-sites/living/record';
+import { holdsSea } from '../../../makers/land/planet-sites/wet';
 import type { AnyKind, Cell } from '../things/kind';
 import type { Fields } from './index';
 import { materialRow, type Vector3 } from '../../../core/physics/matter/types';
@@ -13,7 +13,7 @@ import { substance } from '../../../core/physics/matter/substances/index';
 import { newFields } from './stubs';
 
 export interface GroundNow {
-  height(d: Vector3): Metres;
+  relief(d: Vector3): Metres;
   broken(d: Vector3): UnitInterval;
   water?(d: Vector3): Metres | null;
   depth?(d: Vector3): Metres;
@@ -21,11 +21,11 @@ export interface GroundNow {
   climate?(d: Vector3): { kelvin: number; rainMm: number } }
 export const GROUND_MAP = 'ground map';
 const ROCK = materialRow({ sub: [substance('basalt'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.5 });
-export const LEVEL_GROUND: GroundNow = { height: () => 0, broken: () => 0.3 };
+export const LEVEL_GROUND: GroundNow = { relief: () => 0, broken: () => 0.3 };
 
 export function fieldsWith(on: readonly AnyKind[], ground: GroundNow): Fields {
   const f = newFields(), owned = new Set(on.flatMap(k => k.fields?.owns?.map(o => o.field) ?? []));
-  if (!owned.has('land.height')) f.own({ id: 'present ground', field: 'land.height', value: p => ground.height(p.dir) });
+  if (!owned.has('land.relief')) f.own({ id: 'present ground', field: 'land.relief', value: p => ground.relief(p.dir) });
   if (!owned.has('land.matter')) f.own({ id: 'present ground', field: 'land.matter', value: p => ({ material: ROCK, wet: 0, broken: ground.broken(p.dir) }) });
   if (ground.water && !owned.has('water.level')) f.own({ id: 'present ground', field: 'water.level', value: p => ground.water!(p.dir) });
   if (ground.depth && !owned.has('water.depth')) f.own({ id: 'present ground', field: 'water.depth', value: p => ground.depth!(p.dir) });
@@ -52,7 +52,7 @@ export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell
 }
 
 export const whenRead = (page: () => GroundNow): GroundNow => ({
-  height: d => page().height(d), broken: d => page().broken(d), water: d => page().water?.(d) ?? null, depth: d => page().depth?.(d) ?? 0, seasons: d => page().seasons!(d),
+  relief: d => page().relief(d), broken: d => page().broken(d), water: d => page().water?.(d) ?? null, depth: d => page().depth?.(d) ?? 0, seasons: d => page().seasons!(d),
 });
 
 function groundPage(w: World, cell: Cell): GroundNow {
@@ -73,33 +73,31 @@ function groundPage(w: World, cell: Cell): GroundNow {
     fill(o); fill(o + 1); fill(o + side); fill(o + side + 1);
     return (v[o]! * (1 - p) + v[o + 1]! * p) * (1 - q) + (v[o + side]! * (1 - p) + v[o + side + 1]! * p) * q;
   };
-  const height = (d: Vector3) => read(d, 'h') ?? (outside ??= groundHeight(w, cell.level))([...d]), broken = (d: Vector3) => read(d, 'rubble') ?? 0;
+  const relief = (d: Vector3) => read(d, w.datum ? 'reliefM' : 'h') ?? (outside ??= groundRelief(w, cell.level))([...d]), broken = (d: Vector3) => read(d, 'rubble') ?? 0;
   const pools = w.reliefSites?.some(site => site.parts.some(part => part.profile === 'pools'));
   const pool = (d: Vector3) => pools ? read(d, 'poolsM') ?? 0 : 0;
-  const outsideRelief = w.datum && groundRelief(w, cell.level);
-  const local = outsideRelief ? (d: Vector3) => read(d, 'reliefM') ?? outsideRelief([...d]) : height;
-  const ocean = w.living && wet(w.living.planet);
+  const ocean = w.living && holdsSea(w.living.planet);
   const water = (d: Vector3) => {
     const depthM = pool(d);
-    if (depthM > 0) return height(d) + depthM;
+    if (depthM > 0) return relief(d) + depthM;
     if (!ocean) return null;
-    const h = local(d);
-    if (h < 0) return height(d) - h;
-    return (read(d, 'water') ?? 0) > 0.125 ? height(d) : null;
+    const h = relief(d);
+    if (h < 0) return 0;
+    return (read(d, 'water') ?? 0) > 0.125 ? h : null;
   };
-  if (!w.living || !ocean) return pools ? { height, broken, depth: pool, water } : { height, broken };
+  if (!w.living || !ocean) return pools ? { relief, broken, depth: pool, water } : { relief, broken };
   const depth = (d: Vector3) => {
     const depthM = pool(d);
     if (depthM > 0) return depthM;
-    const h = local(d);
+    const h = relief(d);
     if (h < 0) return -h;
     const v = read(d, 'water') ?? 0;
     return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2);
   };
-  const { globe } = w.living, seasons = (d: Vector3) => sampleClimateMonths(globe.seasonal, d, local(d), finerClimate(globe, [...d]));
+  const { globe } = w.living, seasons = (d: Vector3) => sampleClimateMonths(globe.seasonal, d, relief(d), finerClimate(globe, [...d]));
   const climate = (d: Vector3) => {
     const year = seasons(d), mean = (of: (m: ClimateMonthEntry) => number) => year.reduce((sum, m) => sum + of(m), 0) / year.length;
     return { kelvin: mean(m => m.kelvin), rainMm: mean(m => m.rainMm) };
   };
-  return { height, broken, depth, seasons, climate, water };
+  return { relief, broken, depth, seasons, climate, water };
 }

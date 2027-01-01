@@ -4,10 +4,11 @@ import type { Vector3 } from '../../../../../src/core/math/vec';
 import { groundHeight, sheet, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { eastNorth } from '../../../../../src/core/physics/frames/stand';
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
-import { charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
-import { hold, keyOf } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { airSteps, charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
+import { hold, keyOf, livingSheet, type Forming, type Living } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { LIVE, livingMatter, type LivingMatter } from '../../../../../src/makers/land/planet-sites/living/ground/soils';
 import { livingPlanet } from '../../../../../src/makers/land/planet-sites/living/of-body';
-import { CELLS, texelM } from '../../../../../src/core/math/geometry/cube';
+import { CELLS, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import { geologySoon } from '../../../../../src/makers/land/terrain/geology';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 
@@ -67,6 +68,35 @@ it.each([1, 15, 16, 33, 52])('moves no shore of a world of seed %i when its rive
     expect(first.filter((h, i) => h > 0 !== last[i]! > 0).length, `level ${level}`).toBe(0);
     expect(first.filter((h, i) => h === last[i]).length, `the same to the last bit, level ${level}`).toBeGreaterThan(0.9 * wide.length);
   }
+}, 300_000);
+
+const SAME_MATTER = 0.1, MATTER_LEVEL = 3;
+it.each([1, 52, 58])('gives a world of seed %i the matter that it keeps once its climate is told', seed => {
+  const system = makeSystem({ seed, mass: seed === 1 ? 0.9 : 1, age: 4.6, metals: 0 }), body = system.bodies.find(b => b.make === 'sea' && !livingPlanet(system, b)!.still)!;
+  const planet = livingPlanet(system, body)!, radiusM = body.radius, form = atOnce(charterSteps(planet, radiusM)), charter = { ...form, air: atOnce(airSteps(planet, radiusM, form)) }, globe = atOnce(globeSteps(planet, radiusM, charter));
+  const wide = CELLS * 2 ** MATTER_LEVEL, texel = texelM(radiusM, MATTER_LEVEL);
+  let changed = 0, places = 0;
+  for (let face = 0; face < 6; face++) for (let row = 0; row < 12; row++) {
+    const y = Math.floor((row + 0.5) / 12 * wide);
+    const [first, last, bare] = ([{ planet, radiusM, globe: charter }, { planet, radiusM, globe }, { planet, radiusM, globe: form }] satisfies [Forming, Living, Forming]).map(w => {
+      const sheet = livingSheet(w, face, MATTER_LEVEL, 0, y, wide, 1);
+      return { sheet, at: (x: number) => {
+        const out: LivingMatter = { share: new Float64Array(8), loose: 0, cover: [0, 0, 0, 0] };
+        livingMatter(w, direction(face, nodeAt(MATTER_LEVEL, x), nodeAt(MATTER_LEVEL, y)), sheet, x, [0, 0, 0], texel, out);
+        return out.share;
+      } };
+    });
+    for (let x = 3; x < wide; x += 7) {
+      if (!(last!.sheet.h[x]! > 0) || last!.sheet.water[x]! > 0.5) continue;
+      const kept = last!.at(x), rock = bare!.at(x);
+      expect([rock[LIVE.indexOf('leaves')], rock[LIVE.indexOf('snow')]]).toEqual([0, 0]);
+      expect(bare!.sheet.h[x]).toBe(first!.sheet.h[x]);
+      changed += first!.at(x).reduce((sum, share, k) => sum + Math.abs(share - kept[k]!) / 2, 0);
+      places++;
+    }
+  }
+  expect(places).toBeGreaterThan(300);
+  expect(changed / places).toBeLessThan(SAME_MATTER);
 }, 300_000);
 
 const WALL_LEVEL = 7, ROWS = 48;

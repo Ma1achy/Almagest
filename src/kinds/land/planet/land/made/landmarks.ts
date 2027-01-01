@@ -2,7 +2,7 @@ import { CELLS, direction, finestLevel, nodeAt, texelM } from '../../../../../co
 import { dot, scale, unit } from '../../../../../makers/land/terrain/noise';
 import { reliefOf, sheet, world, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { LAKE, REACH } from '../../../../../makers/land/planet-sites/living/globe';
-import { wet } from '../../../../../makers/land/planet-sites/living/record';
+import { holdsSea } from '../../../../../makers/land/planet-sites/wet';
 import { directionOfRiver } from '../../../../../makers/land/waters/rivers/inland';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
@@ -27,7 +27,7 @@ export function landmarks(land: Land, radiusM: number): Landmark[] {
     const f = Math.floor(k / N / N), u = nodeAt(LEVEL, i + .5), v = nodeAt(LEVEL, j + .5); return [[-step, 0], [step, 0], [0, -step], [0, step]].map(([a, b]) => index.get(key(direction(f, u + a!, v + b!)))!).filter(x => x !== undefined && x !== k);
   };
   const add = (kind: MarkKind, l: { d: Vector3; size: number }[]) => { for (const x of l) out.push({ kind, ...placed(x.d), size: Number(x.size.toPrecision(3)) }); };
-  const planet = land.planet, water = !!planet && !planet.giant && wet(planet), cell = (d: Vector3) => { const m = Math.max(...d.map(Math.abs)); return 4 / N / N * m ** 3 * km * km; };
+  const planet = land.planet, water = !!planet && holdsSea(planet), cell = (d: Vector3) => { const m = Math.max(...d.map(Math.abs)); return 4 / N / N * m ** 3 * km * km; };
   if (water) {
     const group = new Int32Array(n).fill(-1), all: { sea: boolean; size: number; d: Vector3; area: number }[] = [];
     for (let k = 0; k < n; k++) {

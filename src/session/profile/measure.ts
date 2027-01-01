@@ -3,6 +3,7 @@ import type { VerbAsk } from '../plug/contract';
 
 export interface Measurements {
   bench(ask: VerbAsk): Answer;
+  gate(ask: VerbAsk): Answer;
   proof(ask: VerbAsk): Answer;
   record(ask: VerbAsk): Answer;
   stamp(): Answer;

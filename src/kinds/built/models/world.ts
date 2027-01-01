@@ -8,7 +8,8 @@ import type { Vector3 } from '../../../core/physics/matter/types';
 import type { LaidRecord } from '../../../makers/shared/records/things';
 import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, roundWords, spotValues, type MadeThing, type Spot } from '../../../makers/built/made/things';
 import { lineAt, site } from '../../../engine/simulate/nods/stand';
-import { standing } from '../../../core/physics/frames/stand';
+import { standingOver } from '../../../engine/run/things/ground/stand-frame';
+import { placedOver, type Figured } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 
 // source: made-moon beside a loaded machine, the mean of its 273 pieces of 9,000 triangles; the whole piece is copied out and only the coarser cuts are worked out
 const CUTS = [{ cells: 2.5, ms: 10 }, { cells: 5, ms: 10 }, { cells: 10, ms: 10 }, { cells: 25, ms: 12 }, { cells: 60, ms: 15 }, { cells: 150, ms: 18 }, { cells: 400, ms: 19 }, { cells: 1000, ms: 19 }, { cells: 0, ms: 1 }] as const;
@@ -41,10 +42,10 @@ function cut(q: Asked, l: number): Uint32Array<ArrayBuffer> {
 const run = (l: number) => (q: Asked) => { const words = cut(q, l); return { index: new Uint32Array(0), corners: 3 * words.length / TRIANGLE, words }; };
 
 const sites = new Map<string, ReturnType<typeof site>>();
-function setDown(l: LaidRecord, radiusM: number, fields: Fields): LaidRecord | null {
+function setDown(l: LaidRecord, body: Figured, fields: Fields): LaidRecord | null {
   const { address } = l.find!; let s = sites.get(address);
-  if (s === undefined) sites.set(address, s = site(l.find!, l.body, radiusM, { height: p => fields.at('land.height', p), water: p => fields.at('water.level', p) }));
-  return s && { ...l, offset: s.dir.map(x => x * (radiusM + s.height)) as [number, number, number], turn: standing(s.dir, s.heading) };
+  if (s === undefined) sites.set(address, s = site(l.find!, l.body, body.radiusM, { height: p => fields.at('land.relief', p), water: p => fields.at('water.level', p) }));
+  return s && { ...l, offset: placedOver(body, [...s.dir], s.height), turn: standingOver(body, s.dir, s.heading) };
 }
 type RowValue = number | readonly [number, number, number] | readonly [number, number, number, number];
 type Vec4 = readonly [number, number, number, number];
@@ -76,18 +77,19 @@ function* stand({ settings, body, fields }: PlaceContext<{ laid: string }>, cell
   let first = 0;
   for (const said of JSON.parse(String(settings.laid)) as LaidRecord[]) {
     if (said.body !== body?.id) continue;
-    if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { yield* opening(said.line); const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
+    if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { yield* opening(said.line); yield; const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
     if (cell.layer === 1) continue;
-    const l = said.find ? setDown(said, body.radiusM, fields) : said;
+    const l = said.find ? setDown(said, body, fields) : said;
     if (!l || cell.at[0] !== 0) continue;
     yield* opening(l.line);
+    yield;
     const items = placedItems(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
   }
 }
 export const madeThing = worldKind({
   id: 'made-thing',
   under: ['body', 'system', 'galaxy'],
-  fields: { reads: ['land.height', 'water.level'] },
+  fields: { reads: ['land.relief', 'water.level'] },
   settings: { laid: { default: '' as string, help: 'The records of the scene shown (BodyScene.laid), in words' } },
   wanted: scene => { const mine = scene.laid?.filter(l => l.kind === 'made-thing'); return mine?.length ? { laid: JSON.stringify(mine.map(l => ({ ...l, line: lineAt(l, scene.time) }))) } : null; },
   place: { layers: [{ cellM: 1e9, reachM: FAR_M }, { cellM: 1e14, reachM: 1e13 }], items: (ctx, cell) => unrested(stand(ctx, cell)), steps: stand },

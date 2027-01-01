@@ -1,3 +1,5 @@
+import { LEAST_STEP, STRIDE_GRIP, WALKER_KG } from '../../../core/physics/dynamics/stride';
+import type { UnitInterval } from '../../../core/units';
 export type MediumKind = 'air' | 'water' | 'any' | 'vacuum';
 
 export interface BodyPart {
@@ -15,6 +17,7 @@ export interface LandGaitPart {
   readonly maxSlopeTan: number;
   readonly maxStepM: number;
   readonly minGrip: number;
+  readonly leastStep?: UnitInterval;
   readonly baseEffort: number;
 }
 
@@ -137,6 +140,7 @@ export const WAY_FIELD_SPECS: Readonly<Record<string, FieldSpec>> = {
   'land.maxSlopeTan': { unit: 'ratio', range: [0.01, 5] },
   'land.maxStepM': { unit: 'm', range: [0, 10] },
   'land.minGrip': { unit: 'ratio', range: [0, 1] },
+  'land.leastStep': { unit: 'ratio', range: [0.1, 1] },
   'land.baseEffort': { unit: 'ratio', range: [0.05, 20] },
   'water.wadeDepthM': { unit: 'm', range: [0, 20] },
   'water.wadeEffort': { unit: 'ratio', range: [1, 20] },
@@ -194,8 +198,8 @@ export const WAY_BASE_LIST = [
     id: 'walker',
     name: 'Biped walker',
     parts: {
-      body: { widthM: 0.65, heightM: 1.75, lengthM: 0.55, massKg: 72, turnRadiusM: 0.5 },
-      land: { enabled: true, speedMps: 1.4, gradeSlopeTan: 0.12, maxSlopeTan: 0.6, maxStepM: 0.45, minGrip: 0.18, baseEffort: 1 },
+      body: { widthM: 0.65, heightM: 1.75, lengthM: 0.55, massKg: WALKER_KG, turnRadiusM: 0.5 },
+      land: { enabled: true, speedMps: 1.4, gradeSlopeTan: 0.12, maxSlopeTan: 0.6, maxStepM: 0.45, minGrip: STRIDE_GRIP, leastStep: LEAST_STEP, baseEffort: 1 },
       water: { canWade: true, wadeDepthM: 0.95, wadeEffort: 2.6, canSwim: true, swimMinDepthM: 0.8, swimMaxDepthM: 8, swimSpeedMps: 0.85, swimEffort: 3.4 },
       climb: { enabled: true, maxClimbM: 3.2, treeCoverMin: 0.45, buildingWall: false, speedMps: 0.45, effort: 4.2 },
       air: { enabled: false, minClearanceM: 2, maxAltitudeM: 100, minAirDensityKgM3: 0.4, speedMps: 5, climbEffortPerM: 0.2, effort: 2 },

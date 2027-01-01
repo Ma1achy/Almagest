@@ -299,6 +299,11 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
     // A step of the mouse wheel on the picture, as the page hears it.
     const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
       clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
-    return { ...host, faults, turn, wheel, ...clock && { nowMs: clock.now, work: clock.done }, directory: resolve('.') };
+    const resize = (wide, high) => {
+      Object.assign(page.canvas, { clientWidth: wide, clientHeight: high });
+      set('innerWidth', wide); set('innerHeight', high);
+      window.dispatchEvent(new Event('resize'));
+    };
+    return { ...host, faults, turn, wheel, resize, ...clock && { nowMs: clock.now, work: clock.done }, directory: resolve('.') };
   } catch (error) { close(); throw error; }
 }

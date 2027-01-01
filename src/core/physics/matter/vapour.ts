@@ -121,6 +121,12 @@ export function pressureSlopePaK(temperatureK: number) {
   return (waterPressurePa(temperatureK + stepK) - waterPressurePa(temperatureK - stepK)) / (2 * stepK);
 }
 
+// source: Priestley & Taylor 1972 equilibrium evaporation (1.26 factor), the part of the heat of the light that goes into vapour where water is not short; 66 Pa/K at one bar
+export function vapourShare(kelvin: number, pressurePa: number): number {
+  const slope = pressureSlopePaK(kelvin);
+  return 1.26 * slope / Math.max(slope + 66 * (pressurePa / 101325), 1e-6);
+}
+
 // source: integrated Clausius–Clapeyron. Fit the effective L/R through triple and normal boiling points when both are known.
 export function vapourSlopeK(vapour: VapourRecord) {
   return vapour.normalBoilingK === undefined ? vapour.latentHeatJKg / vapour.gasConstantJKgK

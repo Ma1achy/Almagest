@@ -2,18 +2,19 @@ import { sayFault } from '../../../../universe/address/faces';
 import { scale, unit } from '../../../../core/math/vec';
 import { byName } from '../../../../core/random/chain';
 import { AS_IT_LIES } from '../../../simulate/matter/surface/solid';
+import { WALKER_KG } from '../../../../core/physics/dynamics/stride';
 import { matterAt } from '../contact-world';
 import { heard, heightOf, placedM, quiet, type Around, type Layer } from '../here';
 
-// source: PRIOR: a person's stride at a walk, and a person's weight.
-const STRIDE_M = 0.75, WALKER_KG = 70;
+// source: PRIOR: a person's stride at a walk.
+const STRIDE_M = 0.75;
 const STILL_MPS = 0.2, EARS_M = 1.7, DOWN_M = 6;
 
 export function stepLayer(here: Around): Layer {
   const { walker, contact, waters } = here, speed = walker.speedMps;
   if (speed < STILL_MPS) return quiet('steps', 'nobody is walking');
   if (!contact.ok) return quiet('steps', sayFault(contact.error));
-  const up = unit(walker.atM), hit = contact.value.sweep(walker.atM, scale(up, -DOWN_M), 0);
+  const up = unit(walker.atM), hit = contact.value.sweepBody(walker.atM, scale(up, -DOWN_M), { r: 0, tall: 0, up, massKg: WALKER_KG });
   if (!hit.ok) return quiet('steps', sayFault(hit.error));
   if (!hit.value) return quiet('steps', 'there is nothing under the feet');
   const { stuff, stuffId, what, atM } = hit.value;
@@ -28,7 +29,7 @@ export function stepLayer(here: Around): Layer {
     state.wet = at.value.wet;
   }
   const wet = waters.ok ? waters.value.at({ direction: up, cellM: 1 }) : undefined;
-  if (wet?.ok && wet.value.surfacePresent && wet.value.surfaceLevelM > heightOf(here, walker.atM) - EARS_M) {
+  if (wet?.ok && wet.value.surfacePresent && !(wet.value.iceCarriesKg >= WALKER_KG) && wet.value.surfaceLevelM > heightOf(here, walker.atM) - EARS_M) {
     return quiet('steps', 'wading has no sound law yet');
   }
   const strideS = Math.min(3, Math.max(0.2, Math.round(STRIDE_M / speed * 20) / 20));

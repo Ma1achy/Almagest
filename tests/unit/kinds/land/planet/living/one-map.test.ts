@@ -32,7 +32,7 @@ describe('the one map of a living planet', () => {
   it('says where water stands: nothing is placed on the sea floor', () => {
     const w = world(); let sea = 0, dry = 0;
     for (let i = 0; i < 64; i++) {
-      const cell = { frame: 'x', at: [i % 6, 8 + i % 16, 8 + (i * 7) % 16], level: 5 } as unknown as Cell, ground = groundOfCell(w.land, w.radiusM, cell), fields = fieldsWith([], ground), dir = cellMiddle(cell, w.radiusM).dir, at = { body: 'world', dir, radiusM: w.radiusM }, h = fields.at('land.height', at), level = fields.at('water.level', at);
+      const cell = { frame: 'x', at: [i % 6, 8 + i % 16, 8 + (i * 7) % 16], level: 5 } as unknown as Cell, ground = groundOfCell(w.land, w.radiusM, cell), fields = fieldsWith([], ground), dir = cellMiddle(cell, w.radiusM).dir, at = { body: 'world', dir, radiusM: w.radiusM }, h = fields.at('land.relief', at), level = fields.at('water.level', at);
       if (h < 0) { sea++; expect(level).toBe(0); } else if (level === null) dry++; else expect(level).toBe(h);
     }
     expect(sea).toBeGreaterThan(5); expect(dry).toBeGreaterThan(5);

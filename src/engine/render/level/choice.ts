@@ -172,6 +172,7 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
   const { eye } = reading;
   for (let n = 0; n < names.length; n++) {
     const level = names[n]!;
+    if (world.without?.includes(level)) continue;
     try {
       const source = world.levels[level];
       if (!source) { fault(reading, level, cell, 'Register this level'); continue; }

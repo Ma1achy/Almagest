@@ -5,7 +5,7 @@ import type { StarSystem } from '../../../../../universe/systems/record';
 import { FINE } from '../../maps/ground';
 import { broadGroundM } from '../ground/broad';
 import { plateNode } from '../../../../../makers/land/planet-sites/living/crust';
-import { CLIMATE_SIDE, GLOBE_SIDE, routingOf, lapse, readAt, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, GLOBE_SIDE, routingOf, lapse, readAt, type Globe, rainAt } from '../../../../../makers/land/planet-sites/living/globe';
 import { molar, type Planet } from '../../../../../makers/land/planet-sites/living/record';
 import type { RiverRouting } from '../../../../../makers/land/waters/rivers/runoff';
 
@@ -61,7 +61,7 @@ export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, b
       warmthK: readAt(g.warmth, CLIMATE_SIDE, d),
       windEastMS: readAt(g.east, CLIMATE_SIDE, d),
       windNorthMS: readAt(g.north, CLIMATE_SIDE, d),
-      rainMYr: readAt(g.rain, CLIMATE_SIDE, d),
+      rainMYr: rainAt(g, d),
       currentWarmingK: readAt(g.flows, CLIMATE_SIDE, d),
       inlandShare: readAt(g.inland, CLIMATE_SIDE, d),
     }),

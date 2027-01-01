@@ -1,40 +1,11 @@
 import { frequencyWeight } from '../../../../core/physics/light/planck';
-import type { Kelvin } from '../../../../core/units';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
-import { CONE_XYZ, type Hydrogen } from '../../../../core/physics/light/filters/cones';
-import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
-
 import { FILM, GREY, filmK, type FilmUse } from './film-curve';
 import { HUBBLE_PORTRAIT, type FilterRecipe } from './filter-recipe';
+import { filmOf, looksOn, WORLD_LOOK, type Look } from './look';
+import { lookMatrix, LUMA, rebalance, STARLIGHT, SUNLIGHT } from './white';
 import { hardware } from './hardware';
-import { OLD_FILMS, type OldFilm, type OldFilmId } from '../../../run/config/films';
-
-export interface Look {
-  name: string;
-  // source: daylight film balance at 5772 K, whole-spiral photographic balance at 5000 K
-  white: White;
-  atRest: boolean;
-  hydrogen: Hydrogen;
-  glare: number;
-  reach: number;
-  black: number;
-  margin: number;
-  key: number;
-  stretch: readonly [number, number];
-  contrast: number;
-  shoulder: number;
-  detail: number;
-  edge: number;
-  size: number;
-  span: number;
-  chroma: number;
-  chromaLimit: number;
-  rolloff: number;
-  whiten: number;
-  film?: OldFilm | OldFilmId;
-  even?: true;
-  recipe?: FilterRecipe;
-}
+import type { OldFilm } from '../../../run/config/films';
 
 export const LOOKS = {
   signature: {name:'Signature', white:5772, atRest:true, hydrogen:5, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[2.5,45],
@@ -49,66 +20,15 @@ export const LOOKS = {
     contrast:1.9, shoulder:2.2, detail:.8, edge:.4, size:3.4, span:1.8, chroma:2, chromaLimit:.17, rolloff:.85, whiten:3.5},
   bench: {name:'Laboratory bench', white:5772, atRest:true, hydrogen:5, glare:.001, reach:.85, black:.01, margin:1.02, key:.4, stretch:[.05,.3],
     contrast:1, shoulder:9, detail:0, edge:1, size:3, span:1.8, chroma:1, chromaLimit:1.6, rolloff:.05, whiten:24},
-  world: {name:'World', white:5772, atRest:true, hydrogen:5, glare:0, reach:.75, black:0, margin:1, key:.18, stretch:[1,1],
-    contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, film:'planet-surfaces', even:true},
+  world: WORLD_LOOK,
 } as const satisfies Record<string, Look>;
 export type LookId = keyof typeof LOOKS;
-export const filmOf = (l: Look): OldFilm | undefined => typeof l.film === 'string' ? OLD_FILMS[l.film] : l.film;
 
 export { DEFAULT_LOOK } from '../default-look';
 
-export function lookFor(o: ObsState): Look | undefined {
-  return o.look && o.presentMode === 1 && !o.pressProcessing && !o.tonemapMode &&
-    (!o.filmDevice || o.filmDevice === 'telescope') ? LOOKS[o.look] : undefined;
-}
+export const lookFor = (o: ObsState): Look | undefined => o.look && looksOn(o) ? LOOKS[o.look] : undefined;
 
-type Mat3 = readonly (readonly number[])[];
-const times = (a: Mat3, b: Mat3) => a.map(r => b[0]!.map((_, j) => r.reduce((s, v, k) => s + v*b[k]![j]!, 0)));
-const apply = (a: Mat3, v: readonly number[]) => a.map(r => r.reduce((s, x, i) => s + x*v[i]!, 0));
-type Triple = readonly [number, number, number];
-type Square = readonly [Triple, Triple, Triple];
-export function inverse(m: Square | Mat3): Mat3 {
-  const [[a, b, c], [d, e, f], [g, h, i]] = m as Square;
-  const A = e*i-f*h, B = f*g-d*i, C = d*h-e*g, det = a*A+b*B+c*C;
-  return [[A, c*h-b*i, b*f-c*e], [B, a*i-c*g, c*d-a*f], [C, b*g-a*h, a*e-b*d]].map(r => r.map(x => x/det));
-}
-const BRADFORD: Square = [[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]];
-export const LUMA: readonly [number, number, number] = [REC709_LUMA[0]!, REC709_LUMA[1]!, REC709_LUMA[2]!];
-export const RGB_XYZ: Square = [[.4123908, .3575843, .1804808], LUMA, [.0193308, .1191948, .9505322]];
-
-/** Planckian locus, Kim et al. (2002) cubic fit, 1667-25000 K. */
-export function planckXyz(kelvin: number) {
-  const t = 1000/kelvin;
-  const x = kelvin < 4000 ? ((-.2661239*t-.2343589)*t+.8776956)*t+.17991 : ((-3.0258469*t+2.1070379)*t+.2226347)*t+.24039;
-  const y = kelvin < 2222 ? ((-1.1063814*x-1.3481102)*x+2.18555832)*x-.20219683
-    : kelvin < 4000 ? ((-.9549476*x-1.37418593)*x+2.09137015)*x-.16748867
-    : ((3.081758*x-5.8733867)*x+3.75112997)*x-.37001483;
-  return [x/y, 1, (1-x-y)/y];
-}
-
-export type White = Kelvin | 'screen' | { card: readonly [number, number, number] };
-export function lookMatrix(white: White): number[][] {
-  const screen = apply(RGB_XYZ, [1, 1, 1]), from = apply(BRADFORD, typeof white === 'number' ? planckXyz(white) : screen), to = apply(BRADFORD, screen);
-  const gain = [0, 1, 2].map(i => [0, 1, 2].map(j => i === j ? to[i]!/from[i]! : 0));
-  const xyz = times(inverse(BRADFORD), times(gain, times(BRADFORD, CONE_XYZ)));
-  const m = times(inverse(RGB_XYZ), xyz);
-  if (typeof white === 'object') {
-    const own = m.map(r => r.reduce((t, v, c) => t + v*white.card[c]!, 0)), light = own.reduce((t, v, i) => t + v*LUMA[i]!, 0);
-    m.forEach((r, i) => r.forEach((v, c) => { r[c] = v*light/own[i]!; }));
-  }
-  const y = m.reduce((s, r, i) => s + LUMA[i]!*r.reduce((a, b) => a+b, 0), 0);
-  return m.map(r => r.map(v => v/y));
-}
-
-// source: measured on accepted galaxy look (K)
-export const SUNLIGHT = 5772, STARLIGHT = 4400;
 const CAMERA_WHITE = 5900;
-
-export const whiteAsked = (o: ObsState): Kelvin | undefined => ({
-  sunlight: SUNLIGHT,
-  starlight: STARLIGHT,
-  kelvin: Math.min(25000, Math.max(1700, o.whiteKelvin ?? SUNLIGHT)),
-  auto: undefined })[o.whiteBalance ?? 'auto'];
 
 export function whiteFor(o: ObsState): { to: number; auto: boolean; matrix: number[][] } | undefined {
   const look = lookFor(o);
@@ -125,14 +45,6 @@ function filterBalance(um: readonly number[], from: number, to: number): number[
   const planck = (k: number) => um.map(w => frequencyWeight(w, k)), a = planck(from), b = planck(to), g = a.map((v, i) => v/b[i]!);
   const y = g.reduce((s, v, i) => s + v*LUMA[i]!, 0);
   return g.map((v, i) => [0, 1, 2].map(j => i === j ? v/y : 0));
-}
-
-export function rebalance(from: number, to: number): number[][] {
-  const a = apply(BRADFORD, planckXyz(from)), b = apply(BRADFORD, planckXyz(to));
-  const gain = [0, 1, 2].map(i => [0, 1, 2].map(j => i === j ? a[i]!/b[i]! : 0));
-  const m = times(inverse(RGB_XYZ), times(inverse(BRADFORD), times(gain, times(BRADFORD, RGB_XYZ))));
-  const y = m.reduce((s, r, i) => s + LUMA[i]!*r.reduce((p, q) => p+q, 0), 0);
-  return m.map(r => r.map(v => v/y));
 }
 
 export const contrastLevels = (height: number) => Math.max(2, Math.floor(Math.log2(height/7.5)));

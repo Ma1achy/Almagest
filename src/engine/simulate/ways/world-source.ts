@@ -1,4 +1,3 @@
-import { figureRiseM } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { CELLS, faceOf } from '../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { groundSourceFromPlanet, type WayGroundSource } from '../../../makers/built/ways/ground-sample';
@@ -13,10 +12,9 @@ export function sourceOfWorld({ address, radiusM, land, pressurePa, warmthK }: G
   const madeFor = (level: number): WayGroundSource => {
     const side = 2 ** level, step = (x: number) => Math.min(side - 1, Math.floor((x + 1) * side / 2));
     const page = (dir: Vec3) => { const { face, u, v } = faceOf(dir); return groundOfCell(land, radiusM, { frame: address, level, at: [face, step(u), step(v)] }); };
-    const overFigureM = (dir: Vec3, heightM: number) => heightM - figureRiseM(land.datum, radiusM, [...dir]);
     return groundSourceFromPlanet({
-      worldAddress: address, radiusM, heightM: dir => overFigureM(dir, page(dir).height(dir)),
-      waterSurfaceM: dir => { const levelM = page(dir).water?.(dir) ?? null; return levelM === null ? null : overFigureM(dir, levelM); },
+      worldAddress: address, radiusM, heightM: dir => page(dir).relief(dir),
+      waterSurfaceM: dir => page(dir).water?.(dir) ?? null,
       loose: dir => page(dir).broken(dir), kelvin: dir => page(dir).climate?.(dir).kelvin ?? warmthK, pressurePa: () => pressurePa,
     });
   };

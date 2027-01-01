@@ -3,6 +3,8 @@ import { unrested, worldKind, type Cell, type PlaceContext } from '../../../engi
 import type { Item } from '../../../makers/shared/records/things';
 import { grownCell, madeCell, onRecordedPlace } from '../../../engine/run/things/ground/made';
 import { standing } from '../../../core/physics/frames/stand';
+import { unit } from '../../../core/math/vec';
+import { standingOver } from '../../../engine/run/things/ground/stand-frame';
 import { grownAt } from '../../../makers/life/flora/sites/all';
 import { hasBank } from '../../../makers/life/flora/sites/bank';
 import { grownFor, type Stem, type Turn } from '../../../makers/life/flora/sites/wood';
@@ -58,8 +60,8 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   if (made?.grown && made.grown.of.causes.deep(made.grown.face, ...made.box)) return;
   if (made?.grown) yield* made.grown.ready(made.box);
   if (made) for (const g of grown.logs(...made.box)) {
-    const p = made.there(g.x, g.y, g.z), l = Math.hypot(...p);
-    if (made.uv(p) && known(g.species) && (made.grown || Math.hypot(g.x, g.y) < made.wholeM)) yield treeAt(k++, { frame: cell.frame, offset: [p[0], p[1], p[2]], turn: standing([p[0] / l, p[1] / l, p[2] / l], made.heading + g.turn) }, { species: g.species, stand: 0, g: 10, log: g.log }, 1, 0.5, 0, grown.open?.(g.x, g.y));
+    const p = made.there(g.x, g.y, g.z);
+    if (made.uv(p) && known(g.species) && (made.grown || Math.hypot(g.x, g.y) < made.wholeM)) yield treeAt(k++, { frame: cell.frame, offset: [p[0], p[1], p[2]], turn: standingOver(body, unit([...p]), made.heading + g.turn) }, { species: g.species, stand: 0, g: 10, log: g.log }, 1, 0.5, 0, grown.open?.(g.x, g.y));
   }
 }
 export const tree = worldKind({
@@ -88,5 +90,5 @@ export const tree = worldKind({
   fixed: (t: Tree) => ({ crown: t.crown, thick: t.thickM, size: t.size, own: t.own, seen: t.seenM, log: Number(!!t.form.log), open: t.open ?? 1, silica: t.form.weathered?.silicaM ?? 0, veins: veinsOf(t.form.species, t.turned), ...matterIn(t.form, t.turned) }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
   solid: { estimateMs: 400, keep: 'tree-1', stuff: () => 'oak bark', of: (t: Tree) => t.form, faces: firm },
-  fields: { reads: ['land.height', 'water.level', 'climate', 'cover'], owns: [cover] },
+  fields: { reads: ['land.relief', 'water.level', 'climate', 'cover'], owns: [cover] },
 });

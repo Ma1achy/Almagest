@@ -4,7 +4,7 @@ import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/heig
 import { crustT } from '../../../../../makers/land/surfaces/heat.ts';
 import { exposure } from '../../../../../makers/land/surfaces/relief/craters.ts';
 import { exitanceWm2, temperatureKFromFlux } from '../../../../../core/physics/light/stellar';
-import { wet } from '../../../../../makers/land/planet-sites/wet';
+import { holdsSea, wet } from '../../../../../makers/land/planet-sites/wet';
 import { listOf } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { crustHeatWm2 } from '../../../../../makers/land/planet-sites/land/ground/readings';
 export { waterDepthAt, lifeIndexAt } from '../../../../../makers/land/planet-sites/land/ground/readings';
@@ -75,7 +75,7 @@ export function biomeIndexAt(
     if (k === 'ice') return BIOMES.indexOf('Ice');
     return loose > 0.45 ? BIOMES.indexOf('Desert') : BIOMES.indexOf('Bare rock');
   }
-  if (w.living && wet(w.living.planet) && (h < 0 || waterDepthM > 0.5)) {
+  if (w.living && holdsSea(w.living.planet) && (h < 0 || waterDepthM > 0.5)) {
     return warmthK < 268 ? BIOMES.indexOf('Ice') : BIOMES.indexOf('Sea');
   }
   if (iceShare > 0.45) return BIOMES.indexOf('Ice');
