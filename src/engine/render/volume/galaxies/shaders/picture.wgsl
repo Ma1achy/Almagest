@@ -30,8 +30,17 @@ fn galaxySpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f3
   let hit = pic_box_hit(frameRay, -half - eyeF, half - eyeF);
   let stop = min(hit.y, opaqueM / unitM);
   if (!(stop > hit.x)) { return vec2f(1.0, 0.0); }
-  galOpen(slot, blocks.x, blocks.y, blocks.z, eyeF, frameRay, hit.x, stop, pic_ray_px / compose_cfg.focalPx, seed);
-  gal_rays[slot].dark = max(prim_data[primOff + 2u].w, 0.0);
+  let way = prim_data[primOff + 2u].w;
+  var start = seed;
+  // source: galaxy.ts giveMarch, a ray whose number lies under the share that has come takes the finer map, any other the coarser, and its number is spread anew over its side
+  if (way < -1.5) {
+    let finer = way > -3.5;
+    let shown = select(5.0 + way, -2.0 - way, finer);
+    if (select(finer, !finer, seed < shown)) { return vec2f(1.0, 0.0); }
+    start = select((seed - shown) / (1.0 - shown), seed / shown, finer);
+  }
+  galOpen(slot, blocks.x, blocks.y, blocks.z, eyeF, frameRay, hit.x, stop, pic_ray_px / compose_cfg.focalPx, start);
+  gal_rays[slot].dark = max(way, 0.0);
   gal_rays[slot].nebulae = select(0u, blocks.w + DARK_CLOUDS_ROWS, blocks.w > 0u);
   gal_rays[slot].darkClouds = blocks.w;
   gal_rays[slot].near = bitcast<u32>(prim_data[primOff + 4u].w);
@@ -47,6 +56,7 @@ fn galaxyGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   part.light = part.light * max(vec3f(0.0), whole / escape - resolved) + gal_rays[slot].own;
   gal_rays[slot].own = vec3f(0.0);
   // source: OURS, a galaxy that passes in is the mean of the picture with it and the one without
-  part.transmission = mix(vec3f(1.0), part.transmission, clamp(1.0 + prim_data[primOff + 2u].w, 0.0, 1.0));
+  let way = prim_data[primOff + 2u].w;
+  part.transmission = mix(vec3f(1.0), part.transmission, select(clamp(1.0 + way, 0.0, 1.0), 1.0, way < -1.5));
   return part;
 }
