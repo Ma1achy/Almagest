@@ -49,7 +49,7 @@ import type { TailAsk } from '../../../makers/cosmos/small-bodies/tails/axes';
 import { waitsForMap } from '../../../makers/land/planet-sites/living/ground/relief';
 
 export interface StarLived { readonly arrival: SpreadArrival; readonly host: StarHost; readonly epoch: Moment; readonly orbitAngleAtEpochRad: number }
-export type Outflow = Omit<StoredFlowPlacement, 'centreUnit'> & { readonly unitM: number; readonly veiledTauV: number; readonly speedMs?: number };
+export type Outflow = Omit<StoredFlowPlacement, 'centreUnit'> & { readonly unitM: number; readonly veiledTauV: number; readonly speedMs?: number; readonly root?: Pick<StoredFlowPlacement, 'piece' | 'lengthUnit' | 'lineLuminosityW'> };
 export interface Sphere {
   smoke?: { readonly line: string; readonly x: Vector3; readonly y: Vector3; readonly up: Vector3 } | { readonly flight: string };
   moon?: boolean;

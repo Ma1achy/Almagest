@@ -150,8 +150,11 @@
    * runs from the begin to the end of the piece, that is read. (A small pass before and after would not do: nothing ties it to the work, and the chip runs it out of order.)
    */
   const theirs = u => (u.pass?.desc ?? u.desc)?.timestampWrites
-  /** What may go together: a copy goes alone (only so can it be sent again), one pass with a clock of the page (which is read), and all else (which is stamped). */
-  const sort = u => u.kind === 'copy' ? u : theirs(u) ? u.pass ?? u : ''
+  /**
+   * What may go together: a copy goes alone (only so can it be sent again), one pass with a clock of the page (which is read), and all else of one kind (which is stamped).
+   * Drawing and computing do not go together: with a begin stamped on the first pass and an end on the last, an M3 lost what two or more compute passes after a render pass had computed, in part or all of it, and said nothing.
+   */
+  const sort = u => u.kind === 'copy' ? u : theirs(u) ? u.pass ?? u : u.kind
   function stamps(dev, units, rec) {
     const c = clockOf(dev), a = units[0], b = units[units.length - 1], t = theirs(a)
     if (c.off) { rec.says = c.off; return null }

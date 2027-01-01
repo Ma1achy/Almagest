@@ -43,10 +43,13 @@ export interface StoredFlowPiece {
 
 export type StoredFlowFault = FileFault | JetFault;
 
-const youngStarFile = heldFile(
-  'flow-young-star',
-  () => new URL('../galaxy/physics/data/flow-young-star.flow', import.meta.url),
-);
+// source: tools/studies/birth/pack-root.py, the solved jet of planet-discs-3 within 600 au of the star
+const FILES = {
+  'young-star': heldFile('flow-young-star', () => new URL('../galaxy/physics/data/flow-young-star.flow', import.meta.url)),
+  'young-star-root': heldFile('flow-young-star-root', () => new URL('../galaxy/physics/data/flow-young-star-root.flow', import.meta.url)),
+};
+export type StoredFlowName = keyof typeof FILES;
+export const STORED_FLOWS = Object.keys(FILES) as readonly StoredFlowName[];
 
 async function inflateRaw(compressed: Uint8Array): Promise<Result<Uint8Array, JetFault>> {
   if (typeof globalThis.process?.getBuiltinModule === 'function') {
@@ -366,24 +369,26 @@ export function blockClearanceAt(
   return map[(kz * by + ky) * bx + kx]!;
 }
 
-let cachedYoungStar: Promise<Result<StoredFlowPiece, StoredFlowFault>> | null = null;
 let loadedYoungStarSync: StoredFlowPiece | null = null;
 
 export function cachedYoungStarFlow(): StoredFlowPiece | null {
   return loadedYoungStarSync;
 }
 
-export function loadYoungStarFlow(): Promise<Result<StoredFlowPiece, StoredFlowFault>> {
-  if (!cachedYoungStar) {
-    cachedYoungStar = (async () => {
-      const ready = await youngStarFile.soon();
-      if (!ready.ok) return ready;
-      const raw = youngStarFile.bytes();
-      if (!raw.ok) return raw;
-      const decoded = await decodeStoredFlow(raw.value);
-      if (decoded.ok) loadedYoungStarSync = decoded.value;
-      return decoded;
-    })();
-  }
-  return cachedYoungStar;
+const cached = new Map<StoredFlowName, Promise<Result<StoredFlowPiece, StoredFlowFault>>>();
+async function readFlow(name: StoredFlowName): Promise<Result<StoredFlowPiece, StoredFlowFault>> {
+  const ready = await FILES[name].soon();
+  if (!ready.ok) return ready;
+  const raw = FILES[name].bytes();
+  return raw.ok ? decodeStoredFlow(raw.value) : raw;
+}
+export function loadStoredFlow(name: StoredFlowName): Promise<Result<StoredFlowPiece, StoredFlowFault>> {
+  let flow = cached.get(name);
+  if (!flow) cached.set(name, flow = readFlow(name));
+  return flow;
+}
+export async function loadYoungStarFlow(): Promise<Result<StoredFlowPiece, StoredFlowFault>> {
+  const flow = await loadStoredFlow('young-star');
+  if (flow.ok) loadedYoungStarSync = flow.value;
+  return flow;
 }

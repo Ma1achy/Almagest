@@ -1,3 +1,4 @@
+import { rooted } from '../../../makers/cosmos/jets/pulses';
 import { childFrame, PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import { add, cross, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { astronomicalUnitM, parsecM, solarLuminosityW } from '../../../core/physics/constants';
@@ -47,8 +48,8 @@ const CAGE = 1.7, VIEWED = unit([-.55, -.95, .38]), JET = unit([.29, -.55, .78])
 const caged = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
   ({ name, of: { compact: 'pulsar-wind' }, in: 'parsec', eye: scale(eye, CAGE), at: scale(at, CAGE), acrossDeg, aspect: 16 / 9 });
 // source: cloud/live-jets makers/cosmos/galaxy/physics/data/flow-young-star.flow, 768 cells of 2.424e-4 parsecs, and photoreal/docs/objects/live-jets.md; makers/cosmos/jets/pulses.ts envelopeOpticalDepthV, 3.8 through the whole cloud, half of it before the flow
-const YOUNG_FLOW: Outflow = { piece: 'young-star', spectrum: 'shock', seed: 1, axis: unit([1, .22, .06]), lengthUnit: .18617, unitM: parsecM,
-  lineLuminosityW: .04 * solarLuminosityW, dustScale: 1, veiledTauV: 1.9, starLuminosityW: .15 * solarLuminosityW, starTemperatureK: 4000 };
+const YOUNG_FLOW: Outflow = rooted({ piece: 'young-star', spectrum: 'shock', seed: 1, axis: unit([1, .22, .06]), lengthUnit: .18617, unitM: parsecM,
+  lineLuminosityW: .04 * solarLuminosityW, dustScale: 1, veiledTauV: 1.9, starLuminosityW: .15 * solarLuminosityW, starTemperatureK: 4000 });
 const thrown = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
   ({ name, of: { mass: .6, age: .002 }, in: 'parsec', throws: YOUNG_FLOW, eye: scale(eye, YOUNG_FLOW.lengthUnit), at: scale(at, YOUNG_FLOW.lengthUnit), acrossDeg, aspect: 16 / 9 });
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);

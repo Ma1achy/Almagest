@@ -20,10 +20,15 @@ fn flameLight(region: CloudRegion, x: vec3f, d: vec3f, foot: f32, jitter: f32, a
     let far = max(length(way), 1e-6);
     let toward = way / far;
     let looks = 6u * u32(airBmax(free) >= FLAME_LEAST);
-    cloudWithin = max(far - start.w, 0.0);
-    let before = giverWalk(region.cfg, CloudWalk(x, toward, foot, looks, 0.15 * far, jitter, 4u, WALK_ALONG));
-    cloudWithin = 1e9;
-    let face = giverWalk(region.cfg, CloudWalk(x, -toward, foot, looks, 0.15 * far, jitter, 4u, WALK_ALONG)) * CLOUD_FIT_Q2 + 2.0 / 3.0;
+    // source: OURS, one call for the way to the flame and the way out behind, so that a chip lays the walk out once
+    var depths = vec2f(0.0);
+    for (var side = 0u; side < 2u; side++) {
+      let out = side == 1u;
+      cloudWithin = select(max(far - start.w, 0.0), 1e9, out);
+      depths[side] = giverWalk(region.cfg, CloudWalk(x, select(toward, -toward, out), foot, looks, 0.15 * far, jitter, 4u, WALK_ALONG));
+    }
+    let before = depths.x;
+    let face = depths.y * CLOUD_FIT_Q2 + 2.0 / 3.0;
     let soft = before * CLOUD_FIT_Q2;
     sent += free * (steamPhase(dot(region.axes * d, toward)) * exp(-min(before, 80.0))
       + cloudSimilarityLoss4(albedo, soft) * (3.0 * soft * face / ((soft + face) * 4.0 * CLOUD_CLOSURE_PI)));

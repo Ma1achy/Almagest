@@ -150,6 +150,15 @@ describe('capture jobs on a shared graphics chip', () => {
     const { g, open, sent } = page({ cost: () => .1 }), d = await open(), a = {}, frame = async () => { const e = d.createCommandEncoder(); for (let k = 0; k < 2; k++) { for (let i = 0; i < 3; i++) { const p = e.beginComputePass(); p.setPipeline(a); p.dispatchWorkgroups(i); p.end(); } e.copyBufferToBuffer({}, 0, {}, 0, 4); e.copyBufferToBuffer({}, 0, {}, 0, 4); } d.queue.submit([e.finish()]); await g.paced.idle(); };
     await frame(); expect(sent).toHaveLength(10); const from = sent.length; await frame(); expect(sent.slice(from).map(x => x.ops.map(o => o[0]).join())).toEqual(['dispatch,dispatch,dispatch', 'copy', 'copy', 'dispatch,dispatch,dispatch', 'copy', 'copy']);
   });
+  it('sends drawing and computing apart', async () => {
+    const { g, open, sent } = page({ cost: () => .1 }), d = await open(), a = {}, frame = async () => {
+      const e = d.createCommandEncoder(), draw = e.beginRenderPass({ colorAttachments: [] }); draw.draw(3); draw.end();
+      for (let i = 0; i < 2; i++) { const p = e.beginComputePass(); p.setPipeline(a); p.dispatchWorkgroups(i); p.end(); }
+      d.queue.submit([e.finish()]); await g.paced.idle();
+    };
+    await frame(); const from = sent.length; await frame();
+    expect(sent.slice(from).map(x => x.ops.map(o => o[0]).join())).toEqual(['draw', 'dispatch,dispatch']);
+  });
   it('keeps the history of A to B, then C to A, whichever of the two is held up and sent again', async () => {
     for (const held of [1, 2, 3, 4]) {
       // The copies are done for real, on one number a buffer. Two frames; the held-th submission runs beside a compile and takes 700 ms.
