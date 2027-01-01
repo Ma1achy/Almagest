@@ -64,7 +64,6 @@ export function shape(c: Crust, p: Planet, d: Vector3): { h: number; range: numb
 }
 
 export const REACH = 10;
-/** What is told of a world first and stays: its plates, its shore, and the ground of its shut basins raised to dry land. */
 export interface Charter { readonly shore: number; readonly crust?: Crust; readonly shut?: Uint8Array; readonly lift?: Float32Array }
 
 export interface Globe {
@@ -175,7 +174,6 @@ export function* globeSteps(p: Planet, radiusM: number, told?: Charter): Generat
     lift: lift && basins && settledLift(lift, crust!.h, crust!.n, basins, net), ms: profileMs() - t0 };
 }
 
-/** The way of every river of a globe that is made, from its own charter and climate. */
 export function routingOf(p: Planet, radiusM: number, { shore, crust, lift, shut, seasonal, warmth }: Globe): RiverRouting | undefined {
   if (!flows(p)) return undefined;
   const { net, h, basins } = atOnce(groundOf(p, radiusM, { shore, crust, lift, shut }));

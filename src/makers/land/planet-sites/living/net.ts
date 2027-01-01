@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { direction } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
@@ -16,9 +17,7 @@ export function readAt(t: Float32Array | Uint8Array, n: number, d: Vector3): num
 export interface Net {
   readonly side: number;
   readonly dirs: Float32Array;
-  /** Of the two or three nodes that lie at one place on an edge of the cube, the one that stands for all. */
   readonly same: Int32Array;
-  /** Eight places a node, and -1 behind the last neighbour. */
   readonly beside: Int32Array;
   near(i: number): Int32Array;
   dir(i: number): Vector3;
@@ -57,12 +56,9 @@ function make(side: number): Net {
   return { side, dirs, same, beside, near, dir };
 }
 
-const made = new Map<number, Net>();
-export function netOf(side: number): Net {
-  let net = made.get(side);
-  if (!net) made.set(side, net = make(side));
-  return net;
-}
+// source: OURS, the nets of the crust and of the rivers, for two sizes of each
+const made = new BoundedMap<number, Net>(4);
+export const netOf = (side: number): Net => made.getOrMake(side, () => make(side));
 
 export interface Flood { readonly to: Int32Array; readonly fill: Float32Array; readonly order: Int32Array }
 

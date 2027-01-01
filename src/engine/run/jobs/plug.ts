@@ -38,6 +38,20 @@ export default {
       },
     },
     {
+      name: 'arrival', example: 'arrival start', words: '[start]', inputs: 'action?', actions: { start: [0, 0] },
+      help: 'Read when each kind of piece was first asked, begun, done and drawn since the last start, with counts, worker ms, ms waited, and ms whose piece was never drawn. Use start, then go PLACE --arrive, then arrival. Pieces of ground and of things say when they are drawn, others leave seen at 0.',
+      answer: async ask => {
+        const { liveIn, inquired } = await import('../../../session/agent-tools/answer');
+        const live = liveIn(ask);
+        if (!live.ok) return live;
+        const result = await inquired<Waiting>(live.value, { of: 'late', ...ask.args[0] === 'start' && { restart: true } });
+        if (!result.ok) return result;
+        const { arrival, standing, late } = result.value ?? {};
+        return arrival ? { ok: true, value: { ...arrival, standing, late, units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
+          : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
+      },
+    },
+    {
       name: 'pops', calculates: true, liveActions: ['landing'], words: '[way|all|planted|fields|visits|landing]', inputs: 'action?',
       actions: {
         all: [0, 0],

@@ -244,10 +244,12 @@ export function diagnoseSky(
     }
     : { baseM: 0, depthM: 0, cover: 0, halfWidthM: 0, vigour: 0, streetAlignment: 0, torn: 0, kindName: 'Clear' };
 
+  // source: OURS, where the winds of the month run together the moist air rises by itself, by night and over the sea too, and its rain is the sign of it: from a metre a year on, in the patches where the middle of the air is moist; ESTIMATE, the bounds
+  const gathered = smoothRange(0.8, 2.2, climate.precipitationMYr) * smoothRange(0.86, 1, Math.min(col.midMoisture, col.highMoisture));
   const stormTrigger = smoothRange(110, 850, col.lift.capeJKg)
     * smoothRange(3000 * depthScale, 5500 * depthScale, col.lift.equilibriumM - lclM)
-    * smoothRange(0, 1, (12 + 0.25 * liveFlux + 130 * col.coldFrontProximity + 50 * col.tropicalWetness - col.lift.cinJKg) / 40);
-  const stormIntensity = clamp01(stormTrigger * vapourFactor * Math.max(smoothRange(20, 130, liveFlux), col.coldFrontProximity, col.tropicalWetness));
+    * smoothRange(0, 1, (12 + 0.25 * liveFlux + 130 * col.coldFrontProximity + 50 * col.tropicalWetness + 60 * gathered - col.lift.cinJKg) / 40);
+  const stormIntensity = clamp01(stormTrigger * vapourFactor * Math.max(smoothRange(20, 130, liveFlux), col.coldFrontProximity, col.tropicalWetness, gathered));
   let storm: StormCloud = {
     intensity: 0, baseM: 0, topM: 0, coreHalfWidthM: 0, updraughtMS: 0, shear6kmMS: 0,
     rotation: 0, gustFrontMS: 0, shelfCloud: 0, rollCloud: 0, mammatus: 0, wallCloud: 0,

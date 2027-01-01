@@ -10,7 +10,6 @@ import type { Planet } from '../../living/record';
 import type { Sheet, World } from './relief';
 
 const LEVEL: Vector3 = [0, 0, 0];
-/** The ground of a world whose climate is not solved yet, by the warmth and rain of its belts, on level ground. */
 export function formingReading(w: Forming, up: Vector3, page: Sheet, index: number, cellM: number, out: LivingMatter) {
   livingMatter(w, up, page as IncisedSheet, index, LEVEL, cellM, out);
 }

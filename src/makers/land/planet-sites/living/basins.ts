@@ -35,7 +35,6 @@ export function settle(h: Float32Array, thickKm: Float32Array, net: Nodes): { sh
 }
 
 const DRY_M = 150, RINGS = 2;
-/** How far the ground of a shut basin rises so that its floor is dry land: whatever stands under 150 m is pressed between a salt flat and that. */
 export function raised(h: Float32Array, low: readonly number[][], fill: Float32Array, shut: Uint8Array, { same, near }: Nodes): Float32Array {
   const lift = new Float32Array(h.length), owned = new Uint8Array(h.length), isSea = (i: number) => h[i]! <= 0 && !shut[i];
   const spill = (l: number[]) => l.reduce((least, i) => Math.min(least, fill[i]!), Infinity);
@@ -59,7 +58,6 @@ export function raised(h: Float32Array, low: readonly number[][], fill: Float32A
   return lift;
 }
 
-/** The same basins on the net of the rivers. */
 export function basinsOf(h: Float32Array, shutAt: Uint8Array, n: number, lift: Float32Array | undefined, net: Net): Basins {
   const { same } = net, shut = new Uint8Array(h.length), own = new Float32Array(h.length);
   for (let i = 0; i < h.length; i++) shut[i] = Number(h[i]! <= 0 && !!shutAt[nodeNear(n, net.dir(i))]);
@@ -68,7 +66,6 @@ export function basinsOf(h: Float32Array, shutAt: Uint8Array, n: number, lift: F
   return { shut, at: new Uint16Array(h.length), lift: own, level: [-1], salt: [false], full: [false], low: pools(h, net, i => !!shut[i]) };
 }
 
-/** Under a lake that runs over, the bed lies as deep as it was made; all other ground stays as it was told. */
 export function settledLift(lift: Float32Array, h: Float32Array, n: number, { at, full, level }: Basins, { side }: Net): Float32Array {
   const net = netOf(n);
   return lift.map((x, i) => {
@@ -77,7 +74,7 @@ export function settledLift(lift: Float32Array, h: Float32Array, n: number, { at
   });
 }
 
-export interface Ways { h: Float32Array; ground(i: number): number; fill: Float32Array; /** How high water must stand to run off to the sea over the land as it is drawn. */ spill: Float32Array; to: Int32Array; flow: Float64Array; order: ArrayLike<number> & Iterable<number>; needs(i: number): number; runs: Float64Array; keeps: Float64Array; sea(i: number): boolean; step(i: number): number }
+export interface Ways { h: Float32Array; ground(i: number): number; fill: Float32Array; spill: Float32Array; to: Int32Array; flow: Float64Array; order: ArrayLike<number> & Iterable<number>; needs(i: number): number; runs: Float64Array; keeps: Float64Array; sea(i: number): boolean; step(i: number): number }
 export function balance(b: Basins, { same, near }: Nodes, w: Ways): Uint8Array {
   const { h, fill, spill, to, flow } = w, n = h.length, wet = new Uint8Array(n), least = (l: number[]) => l.reduce((a, i) => fill[i]! < fill[a]! ? i : a, l[0]!), brim = (l: number[]) => l.reduce((a, i) => Math.min(a, spill[i]!), Infinity), owner = new Uint16Array(n);
   for (const low of [...b.low].sort((x, y) => brim(y) - brim(x))) {

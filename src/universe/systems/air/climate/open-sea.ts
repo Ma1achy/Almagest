@@ -1,6 +1,6 @@
-import { log10 } from '../../../core/math/det';
-import { pureWaterCanBeLiquid } from '../../../core/physics/matter/water-phase';
-import type { Gases } from '../../../universe/systems/air/sea';
+import { log10 } from '../../../../core/math/det';
+import { pureWaterCanBeLiquid } from '../../../../core/physics/matter/water-phase';
+import type { Gases } from '../sea';
 import { FREEZES_K, warmthAcross, warmthFromAfar } from './from-afar';
 import { EARTH_PRESSURE_PA } from './math';
 import { climateRecordFromPlanet } from './record';

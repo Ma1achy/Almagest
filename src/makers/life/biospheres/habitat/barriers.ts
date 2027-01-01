@@ -281,7 +281,6 @@ function graphFrom(dirs: Dir3[], elev: Float32Array, radiusM: number, gridN: num
   const cellStepKm = (Math.PI * 0.5 * radiusM) / gridN / 1000;
   const pairCache = new Map<number, BarrierCost>();
 
-  /** The lowest way over the side that two regions share, by the lesser of their numbers first. */
   const passes = new Map<number, number>();
   for (let c = 0; c < total; c++) for (let k = 0; k < 4; k++) {
     const nxt = nb[c * 4 + k]!, from = regionOf[c]!, to = regionOf[nxt]!;
@@ -290,7 +289,6 @@ function graphFrom(dirs: Dir3[], elev: Float32Array, radiusM: number, gridN: num
     passes.set(key, Math.min(passes.get(key) ?? Infinity, Math.max(elev[c]!, elev[nxt]!)));
   }
   const MOST_STEPS = gridN * 4, stepsKept = new Map<number, Int16Array>();
-  /** Cells of sea between one region and every other, by the shortest way. */
   function seaStepsFrom(from: number): Int16Array {
     const had = stepsKept.get(from);
     if (had) return had;

@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import type { LaidScene } from '../../shared/laid/scene';
 import { sub, unit } from '../flora/growth/kit';
 import { type Affine, type Vector3 } from '../flora/growth/kit';
@@ -14,7 +15,7 @@ export const REEF_PLACES = [
 ] as const satisfies readonly ReferenceViewName[];
 export type ReefPlace = typeof REEF_PLACES[number];
 
-const views = new Map<ReefPlace, ReefView>();
+const views = new BoundedMap<ReefPlace, ReefView>(REEF_PLACES.length);
 export function reefPlace(name: ReefPlace): ReefView {
   let view = views.get(name);
   if (!view) views.set(name, view = reefView(name));
@@ -45,7 +46,7 @@ export interface Colonies {
 
 // source: legacy reef-life/zone.ts levelOf, the forms finer than this are cups as shapes; coarser ones are cut from it by the engine at its own error
 const FINEST_SHARED = 2;
-const colonies = new Map<ReefPlace, readonly Colonies[]>();
+const colonies = new BoundedMap<ReefPlace, readonly Colonies[]>(REEF_PLACES.length);
 export function reefPlaceColonies(name: ReefPlace): readonly Colonies[] {
   const known = colonies.get(name);
   if (known) return known;

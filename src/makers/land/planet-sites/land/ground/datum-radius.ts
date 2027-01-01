@@ -12,3 +12,5 @@ export function datumRadiusM({ figure }: Datum, direction: Vector3): number {
   const radius = surfaceRadiusAlong(figure, direction);
   return radius.ok ? radius.value : broken('Give the body a finite nonzero cube direction.');
 }
+
+export const figureRiseM = (datum: Datum | undefined, meanRadiusM: number, direction: Vector3): number => datum ? datumRadiusM(datum, direction) - meanRadiusM : 0;

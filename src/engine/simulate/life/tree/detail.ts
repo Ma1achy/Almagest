@@ -34,7 +34,8 @@ export function shootForm(shoot: Shoot, level: number, bare = 0) {
   return { mesh, four };
 }
 
-const SIDE = 128, ROUNDS = 4;
+// source: OURS, a shoot that grows by less than this shows it in no pixel
+const SIDE = 128, ROUNDS = 4, SAME = 0.005;
 function coverM2(p: Float32Array, f: Uint32Array, widthM: number, stands: boolean): number {
   const axes = stands ? [0, 1] : [0, 1, 2], side = stands ? 4 * SIDE : SIDE;
   let area = 0;
@@ -52,6 +53,7 @@ export function holdCover(mesh: Mesh, full: Mesh, stands = false): void {
   for (let round = 0; round < ROUNDS; round++) {
     const grown = Math.sqrt(want / coverM2(Float32Array.from(mesh.p.get()), f, wide, stands));
     for (let i = 0; i < 3 * mesh.nv; i++) mesh.p.a[i] = middle[i % 3]! + grown * (mesh.p.a[i]! - middle[i % 3]!);
+    if (Math.abs(grown - 1) < SAME) break;
   }
 }
 

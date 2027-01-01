@@ -132,8 +132,13 @@ export function world(land: Land, radiusM: number, map?: Charter): World {
   const wide = basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900).filter(k => k.R < 2e5 || k.n1 > exposure(3.7));
   return settled({ ...land, made: undefined, small: undefined, radiusM, law, inside, low: inside.low, basins: wide, weathered: weathered(land.weathering ?? climateOf(land)) });
 }
+// source: OURS, a place whose height is recorded lies where it lies before anything of its world is known
+export function recordedLie({ place }: Pick<Land, 'place'>): { lie: Lie; level: number } | undefined {
+  const level = place && (place.level ?? (place.alien && globeLevel(place.alien.id)));
+  return level === undefined || level === null ? undefined : { lie: lieOf(place!, direction), level };
+}
 function settled(w: World): World {
-  if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: w.place.level ?? (w.place.alien && globeLevel(w.place.alien.id)) ?? groundHeight(w, Math.max(0, Math.round(log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
+  if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = recordedLie(w) ?? { lie, level: groundHeight(w, Math.max(0, Math.round(log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
   return w;
 }
 

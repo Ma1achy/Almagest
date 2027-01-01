@@ -7,7 +7,8 @@ import { across, cross, dot, unit } from '../../../../../src/core/math/vec';
 import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import blackHolesPlug from '../../../../../src/kinds/cosmos/black-hole/plug';
 import jetsPlug from '../../../../../src/kinds/cosmos/jet/plug';
-import { compareHeartEpochs, createJetHistoryCache, resolveJet } from '../../../../../src/kinds/cosmos/jet/resolve';
+import { pasts } from '../../../../../src/makers/cosmos/holes/past';
+import { compareHeartEpochs, resolveJet } from '../../../../../src/kinds/cosmos/jet/resolve';
 import galaxyPlug from '../../../../../src/makers/cosmos/galaxy/laws/plug';
 import { developLinearRgb, marchJetSystem, marchStoredFlow, marchTorusBands, marchYsoBands } from '../../../../../src/makers/cosmos/jets/march';
 import { buildGalacticHeartJet, buildTorusOpticalDepthTable } from '../../../../../src/makers/cosmos/jets/nucleus';
@@ -435,7 +436,7 @@ describe('CPU proof pictures: OLD vs NEW stored flow, YSO visible/IR, radio lobe
   it('renders the same seeded galactic heart young (active peak) and old (expanded aged relic)', async () => {
     const universe = { seed: 1, how: NONE };
     const take = facesFor(ALL_PLUGS, universe)(jetsPlug);
-    const cache = createJetHistoryCache();
+    const cache = pasts();
     const compared = valueOf(await compareHeartEpochs(take, universe, SEEDED_HEART, 12.84, 12.94, cache));
     const fadedToday = valueOf(await resolveJet(take, universe, { address: SEEDED_HEART, moment: momentAtCosmicGyr(13.78) }, cache));
 

@@ -109,7 +109,7 @@ export class CausedPlace implements Living {
       const p = L.at(t.x, t.y), chance = U(t.id, 1), unworn = 1 - 0.93 * (this.o.path?.(t.x, t.y) ?? 0), share = amount * unworn;
       const k = share > 0 ? thrive(name, W, q, L, p, t.x, t.y, () => this.stems.light(t.x, t.y), chance / share) : 0;
       if (chance > k * share) continue;
-      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), size: fat * wide * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k * unworn)), form: t.id & 3, own: U(t.id, 4) };
+      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: wide * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k * unworn)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
   *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {

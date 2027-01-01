@@ -1,6 +1,6 @@
-import { spinWay } from '../../../core/physics/orbits/period';
-import { eccentricAnomaly, meanTurnAt } from '../../../core/physics/orbits/ellipse';
-import { equator, orbitAxes } from '../../../universe/systems/orbits/orbit';
+import { spinWay } from '../../../../core/physics/orbits/period';
+import { eccentricAnomaly, meanTurnAt } from '../../../../core/physics/orbits/ellipse';
+import { equator, orbitAxes } from '../../orbits/orbit';
 import {
   bodyOf,
   luminosity,
@@ -10,7 +10,7 @@ import {
   type Body,
   type StarSystem,
   type Vector3,
-} from '../../../universe/systems/record';
+} from '../../record';
 import { HALF_PI, PI, TAU, asin, atan2, cos, dot3, sin } from './math';
 
 export interface ClimateStar {

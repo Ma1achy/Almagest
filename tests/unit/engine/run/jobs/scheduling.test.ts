@@ -45,6 +45,26 @@ describe('short jobs behind long ones', () => {
     expect(of('short')).toEqual([all]);
     jobs.stop();
   });
+  it('gives a hand as much work behind its own as whoever holds the queue was away for', async () => {
+    const sheet = { id: 'sheet', jobs: { sheet: { estimateMs: 40, run: () => ({}) } } }, sent: CrewCall[] = [];
+    let answer = (_: number, __: number) => {};
+    const jobs = new Jobs(workerCrew(() => {
+      const w = { onmessage: (_: unknown) => {}, terminate() {}, postMessage(m: CrewCall) { sent.push(m); } };
+      answer = (id, awayMs) => w.onmessage({ data: { id, made: {}, ms: 40, atMs: performance.timeOrigin + performance.now() - 40 - awayMs } });
+      return w;
+    }, 1));
+    for (let i = 0; i < 40; i++) jobs.ask(sheet, 'sheet', i, 9);
+    jobs.begin(sheet);
+    expect(sent.length).toBe(1);
+    answer(sent[0]!.id, 0);
+    await later();
+    expect(sent.length, 'one that is heard at once has one at a time').toBe(2);
+    answer(sent[1]!.id, 200);
+    await later();
+    expect(sent.length - 2, 'five of 40 ms lie before 200 ms are over, and one more after').toBeGreaterThanOrEqual(5);
+    expect(sent.length - 2).toBeLessThanOrEqual(7);
+    jobs.stop();
+  });
   it('hands a worker that alone keeps a place its next short pieces, and one long piece at a time', async () => {
     const made = async (estimateMs: number) => {
       const { jobs, sent, of } = crewed(8), place = { id: 'place', jobs: { sheet: { estimateMs, alone: () => 'fire place', run: () => ({}) } } };

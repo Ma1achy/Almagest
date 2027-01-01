@@ -1,4 +1,4 @@
-import { moistCapacityRatio, WATER_VAPOUR } from '../../../core/physics/matter/vapour';
+import { moistCapacityRatio, WATER_VAPOUR } from '../../../../core/physics/matter/vapour';
 import { EARTH_CP_JKGK, EARTH_OMEGA_RADS, EARTH_PRESSURE_PA, STEFAN_WM2K4, clamp, exp } from './math';
 import { spinRadS, type ClimateRecord } from './record';
 

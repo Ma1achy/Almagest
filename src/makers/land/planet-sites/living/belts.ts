@@ -4,10 +4,8 @@ import { mix, smooth } from '../../terrain/noise';
 import { cellEdge, levelAt } from './globe';
 import type { Planet } from './record';
 
-// source: OURS, the mean rain on land by latitude that climate/solve gives an Earth (seed 103): 2.28, 1.29, 0.45, 0.33, 0.60, 0.67, 0.46, 0.26 and 0.12 m a year from the equator
-// to the pole, by the belts of its air: much where it rises, little about the edge of the first belt, more again in the storms beyond
+// source: OURS, the mean rain on land by latitude that climate/solve gives an Earth (seed 103): 2.28, 1.29, 0.45, 0.33, 0.60, 0.67, 0.46, 0.26 and 0.12 m a year from the equator to the pole
 const RAIN_M_YR = 0.9, MORE_PER_K = 0.03, WARM_K = 288, RISING = 1.8, SINKING = 0.33, STORMS = 1.15;
-/** The rain on land that a world's belts promise before its climate is solved, in metres a year. */
 export function rainFromAfar(p: Planet, d: Vector3): number {
   const wet = RAIN_M_YR * exp(MORE_PER_K * (levelAt(p, d) - WARM_K));
   if (p.still) return wet;

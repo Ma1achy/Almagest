@@ -6,7 +6,7 @@ import { EARTH_KG, EARTH_M, STEFAN, type Make } from '../../../../universe/syste
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { escapedShare } from '../../../../universe/systems/air/escape';
 import { YEAR_S } from '../../../../universe/time/clock';
-import { seaStandsOpen } from '../../../land/climate/open-sea';
+import { seaStandsOpen } from '../../../../universe/systems/air/climate/open-sea';
 import { solveInside } from '../face';
 import { seaClimateOf } from '../heat';
 import type { InsideBodyInput, InsideProfile } from '../records';

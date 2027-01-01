@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { failed } from '../../../../src/core/result';
 import { Jobs } from '../../../../src/engine/run/jobs/queue';
 import { addressOf } from '../../../../src/session/galaxy/scene';
+import { slices } from '../../../../src/engine/run/memory/slices';
+import { catalogueWork } from '../../../../src/session/workers/catalogue-work';
 import { crewAges } from '../../../../src/session/workers/ages';
 import type { AgesAsk } from '../../../../src/session/workers/catalogue-plan';
 import { NONE } from '../../../../src/universe/common';
@@ -32,4 +34,19 @@ it('reports a cancelled batch to every reader with its address', async () => {
   for (const answer of await Promise.all(pending)) {
     expect(answer).toMatchObject({ ok: false, error: { kind: 'address-not-found', address, why: expect.stringContaining('Could not read the galaxy ages') } });
   }
+});
+
+it('lets short work onto the hand between the dates of a long past, and answers as one by one', async () => {
+  const hand = slices([catalogueWork]), ended: number[] = [];
+  const ask = { seed: 1, how: NONE, address: addressOf('10/273/448/247/0') }, ticks = Array.from({ length: 200 }, (_, i) => String(-BigInt(i) * 10n ** 24n));
+  const call = (id: number, job: string, data: object, through?: boolean) => hand({ id, source: catalogueWork.id, job, data, through }).then(answer => {
+    ended.push(id);
+    return answer!.reply as { made: unknown };
+  });
+  const long = call(1, 'ages', { ...ask, ticks }, true), short = call(2, 'age', { ...ask, ticks: ticks[7]! });
+  const [{ made }, one] = await Promise.all([long, short]);
+  expect(ended).toEqual([2, 1]);
+  expect((made as unknown[])[7]).toEqual(one.made);
+  expect(made).toEqual(catalogueWork.jobs.ages.run({ ...ask, ticks }));
+  expect(new Set((made as unknown[]).map(age => JSON.stringify(age, (_, v) => typeof v === 'bigint' ? String(v) : v))).size).toBeGreaterThan(50);
 });

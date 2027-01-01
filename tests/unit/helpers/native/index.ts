@@ -4,7 +4,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { broken } from '../../../../src/core/result';
@@ -77,7 +77,10 @@ int main(int n, char** v) {
   fwrite(buffers[output].data(), 4, buffers[output].size(), f);
   fclose(f);
 }`);
-      execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', program], { stdio: ['ignore', 'ignore', 'pipe'] });
+      execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', join(dir, 'made')], { stdio: ['ignore', 'ignore', 'pipe'] });
+      const whole = `${program}.${process.pid}`;
+      copyFileSync(join(dir, 'made'), whole);
+      renameSync(whole, program);
     }
     const files = buffers.map((b, i) => { const f = join(dir, `${i}`); writeFileSync(f, new Uint8Array(b.buffer, b.byteOffset, b.byteLength)); return f; });
     execFileSync(program, [String(across), String(down), String(threads), String(output), ...files]);

@@ -12,13 +12,15 @@ import type { Cell, PlaceContext } from '../kind';
 import type { Quat } from '../../../../core/physics/matter/types';
 import type { Vector3 } from '../../../../core/physics/matter/types';
 import { grows, onPlace, siteOf, type Lie } from '../../../../makers/land/planet-sites/site-place';
+import { recordedLie } from '../../../../makers/land/planet-sites/land/ground/relief';
 import { cellMiddle, inCell } from '../place';
 import { inFrame, standing } from '../../../../core/physics/frames/stand';
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 type Body = NonNullable<PlaceContext['body']>;
+const placedOf = (body: Body) => body.land?.place && (recordedLie(body.land) ?? worldFor(body.land, body.radiusM).placed);
 export function madeShare(body: Body): (dir: Vector3) => UnitInterval {
-  const p = body.land?.place && worldFor(body.land, body.radiusM).placed;
+  const p = placedOf(body);
   if (body.land?.strewn || grows(body.land)) return () => 1;
   return p ? dir => onPlace(p.lie, [...dir], body.radiusM).share : () => 0;
 }
@@ -41,7 +43,7 @@ export function madeCell(body: Body, cell: Cell, height?: (dir: Vector3) => numb
   if (body.land?.strewn && height) return strewnCell(body, body.land.strewn, cell, height);
   const place = body.land?.place ?? loadOn(body);
   if (!place) return null;
-  return cellAbout(body, cell, 'lie' in place ? place : { ...worldFor(body.land!, body.radiusM).placed!, maker: place.maker, heading: place.heading });
+  return cellAbout(body, cell, 'lie' in place ? place : { ...placedOf(body)!, maker: place.maker, heading: place.heading });
 }
 function cellAbout(body: Body, cell: Cell, place: { maker: Maker; heading: Radians; lie: Lie; level: Metres }): MadeCell | null {
   const { lie, level: zero } = place,
@@ -65,6 +67,13 @@ function cellAbout(body: Body, cell: Cell, place: { maker: Maker; heading: Radia
     },
     own: p => { const q = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
   };
+}
+// source: OURS, what stands wholly on a place of recorded height asks nothing of the world about it
+export function onRecordedPlace(body: Body, cell: Cell): boolean {
+  const made = body.land && recordedLie(body.land) && madeCell(body, cell);
+  if (!made) return false;
+  const [x0, y0, x1, y1] = made.box;
+  return Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(y0), Math.abs(y1))) < made.wholeM;
 }
 export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & { grown: Ground }) | null {
   const planet = grows(body.land) && worldFor(body.land!, body.radiusM).living; if (!planet) return null;

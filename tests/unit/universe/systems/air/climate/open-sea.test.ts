@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { insideInputFromBody } from '../../../../../src/makers/cosmos/interiors/face';
-import { surfaceHeat } from '../../../../../src/makers/cosmos/interiors/heat';
-import { openSeaShare, type SeaClimate } from '../../../../../src/makers/land/climate/open-sea';
-import { livingPlanet } from '../../../../../src/makers/land/planet-sites/living/of-body';
-import { wet } from '../../../../../src/makers/land/planet-sites/wet';
-import { makeSystem } from '../../../../../src/universe/systems/make';
+import { insideInputFromBody } from '../../../../../../src/makers/cosmos/interiors/face';
+import { surfaceHeat } from '../../../../../../src/makers/cosmos/interiors/heat';
+import { openSeaShare, type SeaClimate } from '../../../../../../src/universe/systems/air/climate/open-sea';
+import { livingPlanet } from '../../../../../../src/makers/land/planet-sites/living/of-body';
+import { wet } from '../../../../../../src/makers/land/planet-sites/wet';
+import { makeSystem } from '../../../../../../src/universe/systems/make';
 
 const EARTH: SeaClimate = { warmthK: 288, pressurePa: 101325, spinS: 86164, tiltRad: 0.409, locked: false, lightWm2: 1361, starK: 5772, gases: { o2: 0.21, co2: 4e-4 } };
 const share = (warmthK: number, more: Partial<SeaClimate> = {}) => openSeaShare({ ...EARTH, ...more, warmthK });

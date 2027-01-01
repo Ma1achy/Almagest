@@ -30,7 +30,7 @@ interface Recipe<R, Q> {
   scale?(record: R): number;
   featureM(record: R, level: number): number;
   bytes?(record: R, level: number): number;
-  start: readonly { corners: number[] }[];
+  start: readonly { corners: number[]; stands?: true }[];
   whole?: number;
   meshes: readonly MeshRecipe<Q>[];
 }
@@ -136,7 +136,7 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
       return { corners: start[level]?.corners[i] ?? 0, ...omission && level >= start.length && { omitted: names.at(-1)! } };
     });
     return {
-      ...parts[0], more: parts.slice(1), ...(level < (recipe.whole ?? 0) && { whole: true as const }),
+      ...parts[0], more: parts.slice(1), ...(level < (recipe.whole ?? 0) && { whole: true as const }), ...(start[level]?.stands && { stands: true as const }),
       error: r => ({ lengthM: featureM(r, level), light: 0 }), bytes: r => recipe.bytes?.(r, level) ?? 0,
     };
   });

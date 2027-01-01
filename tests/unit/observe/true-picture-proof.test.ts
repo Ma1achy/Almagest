@@ -125,50 +125,57 @@ function meanElectrons(run: ReturnType<typeof runCameraWgslChain>): number {
   return sum / Math.max(1, count);
 }
 
+function once<T>(make: () => T): () => T {
+  let made: { value: T } | undefined;
+  return () => (made ??= { value: make() }).value;
+}
+
 describe('true-picture proof: same field by eye, phone, film, garden telescope and space telescope; focus near to far (WGSL)', () => {
-  it('photographs the exact same astronomical field across eye, phone, film, garden telescope and space telescope with physical signal and noise scaling', async () => {
-    const skyMag = 21.8;
-    const baseField = makeCalibratedField({
-      width: 32,
-      height: 32,
-      pixelScaleArcsec: 1.2,
-      skyMagArcsec2: skyMag,
-      stars: [
-        { id: 'vega-like', xPx: 16, yPx: 16, vMag: 5.5, bv: 0.0 },
-        { id: 'solar-like', xPx: 23, yPx: 11, vMag: 9.5, bv: 0.65 },
-        { id: 'faint-red', xPx: 9, yPx: 21, vMag: 14.0, bv: 1.4 },
-      ],
-      nebula: { cxPx: 16, cyPx: 16, radiusPx: 5, peakMagArcsec2: 20.4, colour: [1.4, 0.7, 0.9] },
-      seed: 101,
-    });
+  const skyMag = 21.8;
+  const baseField = makeCalibratedField({
+    width: 32,
+    height: 32,
+    pixelScaleArcsec: 1.2,
+    skyMagArcsec2: skyMag,
+    stars: [
+      { id: 'vega-like', xPx: 16, yPx: 16, vMag: 5.5, bv: 0.0 },
+      { id: 'solar-like', xPx: 23, yPx: 11, vMag: 9.5, bv: 0.65 },
+      { id: 'faint-red', xPx: 9, yPx: 21, vMag: 14.0, bv: 1.4 },
+    ],
+    nebula: { cxPx: 16, cyPx: 16, radiusPx: 5, peakMagArcsec2: 20.4, colour: [1.4, 0.7, 0.9] },
+    seed: 101,
+  });
 
-    const records = builtInInstrumentRecords();
-    const mountainWeather = observingWeatherFromSample(clearMountainWeather());
-    const groundAtmo = atmosphereFromWeather(mountainWeather, DEFAULT_VISIBLE_BANDS, 1.15);
-    const groundField = { ...baseField, atmosphere: groundAtmo };
+  const records = builtInInstrumentRecords();
+  const mountainWeather = observingWeatherFromSample(clearMountainWeather());
+  const groundAtmo = atmosphereFromWeather(mountainWeather, DEFAULT_VISIBLE_BANDS, 1.15);
+  const groundField = { ...baseField, atmosphere: groundAtmo };
 
-    const phoneRec = { ...instrumentFromGear(GEAR.phone, 30, 1), exposure: { ...records.phone!.exposure, program: 'M' as const, exposureS: 30 } };
-    const gardenRec = { ...records['garden-newton']!, exposure: { ...records['garden-newton']!.exposure, exposureS: 30 } };
-    const hubbleRec = { ...instrumentFromCameraPreset('hst_acs'), exposure: { ...records.hubble!.exposure, exposureS: 30, stackCount: 1 } };
-    const webbRec = { ...instrumentFromCameraPreset('jwst_nircam'), exposure: { ...records.webb!.exposure, exposureS: 30, stackCount: 1 } };
+  const phoneRec = { ...instrumentFromGear(GEAR.phone, 30, 1), exposure: { ...records.phone!.exposure, program: 'M' as const, exposureS: 30 } };
+  const gardenRec = { ...records['garden-newton']!, exposure: { ...records['garden-newton']!.exposure, exposureS: 30 } };
+  const hubbleRec = { ...instrumentFromCameraPreset('hst_acs'), exposure: { ...records.hubble!.exposure, exposureS: 30, stackCount: 1 } };
+  const webbRec = { ...instrumentFromCameraPreset('jwst_nircam'), exposure: { ...records.webb!.exposure, exposureS: 30, stackCount: 1 } };
 
-    const eyeResult = runCameraWgslChain(groundField, records.eye!, {}, 1);
-    const phoneResult = runCameraWgslChain(groundField, phoneRec, {}, 1);
-    const filmPortra = await runFilmInstrumentWgsl(groundField, { ...records.portra400!, exposure: { ...records.portra400!.exposure, program: 'M', exposureS: 30, fNumber: 2.0 } });
-    const filmCinestill = await runFilmInstrumentWgsl(groundField, { ...records.cinestill800t!, exposure: { ...records.cinestill800t!.exposure, program: 'M', exposureS: 30, fNumber: 2.0 } });
-    const filmInstant = await runFilmInstrumentWgsl(groundField, instrumentFromFilmId('instant', { exposureS: 30, developmentMin: 15, presentation: 'image' }));
-    const filmPlate = await runFilmInstrumentWgsl(groundField, records['plate-iiia-j']!);
-    const gardenTelescope = runCameraWgslChain(groundField, gardenRec, {}, 1);
-    const hubbleSpace = runCameraWgslChain(baseField, hubbleRec, {}, 1);
-    const webbSpace = runCameraWgslChain(baseField, webbRec, {}, 1);
+  const seenByPixelArcsec2 = ({ medium, lens }: InstrumentRecord) => medium.kind === 'digital'
+    ? Math.min(baseField.pixelScaleArcsec, medium.pixelSizeUm * 1e-3 / lens.focalLengthMm * ARCSEC_PER_RADIAN) ** 2 : expect.fail('Compare the pixels of digital cameras.');
+  const eye = once(() => runCameraWgslChain(groundField, records.eye!, {}, 1));
+  const phone = once(() => runCameraWgslChain(groundField, phoneRec, {}, 1));
+  const garden = once(() => runCameraWgslChain(groundField, gardenRec, {}, 1));
+  const hubble = once(() => runCameraWgslChain(baseField, hubbleRec, {}, 1));
+  const webb = once(() => runCameraWgslChain(baseField, webbRec, {}, 1));
 
+  it('sees with the eye what its limit allows', () => {
+    const eyeResult = eye();
     expect(eyeResult.metered.eyePupilMm!).toBeGreaterThan(5.5);
     expect(eyeResult.rgb[2]!).toBeGreaterThanOrEqual(eyeResult.rgb[0]!);
     expect(eyeLimit(skyMag)).toBeGreaterThan(5.8);
     expect(eyeLimit(skyMag)).toBeLessThan(6.8);
     expect(seesStar(skyMag, 5.5).sight).not.toBe('not seen');
     expect(seesStar(skyMag, 14.0).sight).toBe('not seen');
+  }, 60000);
 
+  it('gathers light by the area of each opening, on the same field', () => {
+    const phoneResult = phone(), gardenTelescope = garden(), hubbleSpace = hubble(), webbSpace = webb();
     const phoneArea = effectiveCollectingAreaM2(phoneRec.lens, phoneResult.metered.fNumber, phoneRec.pupil);
     const gardenArea = effectiveCollectingAreaM2(gardenRec.lens, gardenTelescope.metered.fNumber, gardenRec.pupil);
     const hubbleArea = effectiveCollectingAreaM2(hubbleRec.lens, hubbleSpace.metered.fNumber, hubbleRec.pupil);
@@ -181,10 +188,10 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
     const gardenMeanE = meanElectrons(gardenTelescope);
     const hubbleMeanE = meanElectrons(hubbleSpace);
     expect(gardenMeanE).toBeGreaterThan(phoneMeanE * 100);
-    const seenByPixelArcsec2 = ({ medium, lens }: InstrumentRecord) => medium.kind === 'digital'
-      ? Math.min(baseField.pixelScaleArcsec, medium.pixelSizeUm * 1e-3 / lens.focalLengthMm * ARCSEC_PER_RADIAN) ** 2 : expect.fail('Compare the pixels of digital cameras.');
     expect(hubbleMeanE / seenByPixelArcsec2(hubbleRec)).toBeGreaterThan(8 * gardenMeanE / seenByPixelArcsec2(gardenRec));
+  }, 60000);
 
+  it('counts the electrons of an empty sky and their noise', () => {
     const skyField = makeCalibratedField({
       width: 32,
       height: 32,
@@ -209,7 +216,7 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
     const pixelSr = seenByPixelArcsec2(hstRecord) * STERADIANS_PER_ARCSEC2;
     const skyWm2SrG = skyField.radiance[1]!;
     const qeG = hstRecord.medium.kind === 'digital' ? hstRecord.medium.qeByBand[1]! : 0.7;
-    const expectedSkyE = photonsPerM2SrS(skyWm2SrG, DEFAULT_VISIBLE_BANDS[1]!.wavelengthUm) * hubbleArea * qeG * pixelSr * 5;
+    const expectedSkyE = photonsPerM2SrS(skyWm2SrG, DEFAULT_VISIBLE_BANDS[1]!.wavelengthUm) * effectiveCollectingAreaM2(hubbleRec.lens, hstShort.metered.fNumber, hubbleRec.pupil) * qeG * pixelSr * 5;
     const darkE = hstRecord.medium.kind === 'digital' ? detectorDarkCurrentEPerS(hstRecord.medium, 10) * 5 : 0;
     const readNoiseE = hstRecord.medium.kind === 'digital' ? hstRecord.medium.readNoiseElectrons : 0;
     const samplesG: number[] = [];
@@ -225,14 +232,23 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
     const expectedSigmaE = Math.sqrt((expectedSkyE + darkE + readNoiseE * readNoiseE) / photositesPerPixel);
     expect(Math.abs(meanG - expectedSkyE) / expectedSkyE).toBeLessThan(0.15);
     expect(Math.abs(Math.sqrt(varianceG) - expectedSigmaE) / expectedSigmaE).toBeLessThan(0.25);
+  }, 60000);
 
+  it('blurs by the air on the ground and draws the spikes of each telescope', () => {
+    const gardenTelescope = garden(), hubbleSpace = hubble(), webbSpace = webb();
     expect(gardenTelescope.effectiveSeeingArcsec).toBeCloseTo(mountainWeather.seeingArcsec, 2);
     expect(gardenTelescope.telescopeSpikeEnergy).toBeGreaterThan(0);
     expect(hubbleSpace.effectiveSeeingArcsec).toBe(0);
     expect(hubbleSpace.telescopeSpikeEnergy).toBeGreaterThan(0);
     expect(hubbleSpace.afterSensor[(16 * hubbleSpace.stride + 8) * 4]).toBe(0);
     expect(webbSpace.telescopeSpikeEnergy).toBeGreaterThan(0);
+  }, 60000);
 
+  it('develops the same field on four films', async () => {
+    const filmPortra = await runFilmInstrumentWgsl(groundField, { ...records.portra400!, exposure: { ...records.portra400!.exposure, program: 'M', exposureS: 30, fNumber: 2.0 } });
+    const filmCinestill = await runFilmInstrumentWgsl(groundField, { ...records.cinestill800t!, exposure: { ...records.cinestill800t!.exposure, program: 'M', exposureS: 30, fNumber: 2.0 } });
+    const filmInstant = await runFilmInstrumentWgsl(groundField, instrumentFromFilmId('instant', { exposureS: 30, developmentMin: 15, presentation: 'image' }));
+    const filmPlate = await runFilmInstrumentWgsl(groundField, records['plate-iiia-j']!);
     expect(filmCinestill.stats.halationStrength).toBeGreaterThan(filmPortra.stats.halationStrength * 3);
     expect(filmInstant.stats.effectiveSeconds).toBeLessThan(30);
     expect(filmPlate.rgb[0]).toBe(filmPlate.rgb[1]);

@@ -4,7 +4,7 @@ import { smoothstep01 } from '../../../core/math/smooth';
 import { draw } from '../../../core/random/chain';
 import { interiorVolumes } from '../../../core/physics/matter/lid';
 import { pureWaterCanBeLiquid } from '../../../core/physics/matter/water-phase';
-import { openSeaShare, type SeaClimate } from '../../land/climate/open-sea';
+import { openSeaShare, type SeaClimate } from '../../../universe/systems/air/climate/open-sea';
 import { solid } from '../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';

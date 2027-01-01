@@ -9,13 +9,13 @@ import {
   qsatKgM3,
   sin,
   smooth,
-} from '../math';
+} from '../../../../universe/systems/air/climate/math';
 import { ClimateGrid, gridOf } from '../grid';
 import { Tower, towerOf } from '../tower';
-import { hasSeasonalOrbit, type ClimateRecord } from '../record';
-import { greyDepth, lostSlope, lostWm2 } from '../heat-laws';
+import { hasSeasonalOrbit, type ClimateRecord } from '../../../../universe/systems/air/climate/record';
+import { greyDepth, lostSlope, lostWm2 } from '../../../../universe/systems/air/climate/heat-laws';
 import { oceanColumnReflectance } from './ocean';
-import { sunHeightAt, type ClimateSky } from '../sky';
+import { sunHeightAt, type ClimateSky } from '../../../../universe/systems/air/climate/sky';
 import { initialWetCloudShare } from '../../../../core/physics/light/gas/planet-albedo';
 
 export const MONTHS = 12;

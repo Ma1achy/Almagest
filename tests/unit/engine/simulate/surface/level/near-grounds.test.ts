@@ -14,7 +14,8 @@ import { holdPage } from '../../../../../../src/makers/land/planet-sites/land/gr
 it('has the plants at the feet in reach while the globe about a place is not held', () => {
   const { at, eye } = recordedPlace('l-rainforest'), R = 6.4e6, away = Math.hypot(...at);
   const land = { seed: 11, gravity: 9.6, oldestGyr: 3.85, place: { maker: 'l-rainforest' as const, at: at.map(x => x / away) as Vector3, heading: 0 } };
-  const { lie, level } = worldFor(land, R).placed!, scene = { frame: twoSuns().frame, time: 0n, spheres: [{ id: 'b', position: [0, 0, 0], radiusM: R, albedo: 0.2, land }] } as unknown as BodyScene;
+  const { lie, level } = worldFor(land, R).placed!;
+  const scene: BodyScene = { frame: twoSuns().frame, detailed: 1, time: 0n, spheres: [{ id: 'b', position: [0, 0, 0], radiusM: R, temperatureK: 0, albedo: 0.2, gravity: 9.6, land }] };
   const eyeM = lie.mid.map(x => x * (R + level + eye[2])) as [number, number, number], frame = groundOf(scene, 'b');
   const { grounds: [ground] } = nearGrounds(scene, { time: 0n, in: id => id === frame ? { eye: eyeM, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], metres: 1 } : null },
     [herb], { herb: { amount: 1 } }, () => ({ know() {} }) as unknown as Jobs);

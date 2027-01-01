@@ -1,4 +1,4 @@
-import { planetAlbedo } from '../../../core/physics/light/gas/planet-albedo';
+import { planetAlbedo } from '../../../../core/physics/light/gas/planet-albedo';
 import { cos, exp, iceAlbedo, mix, shareBelow } from './math';
 import { greyDepth, lostSlope, lostWm2, spreadWm2K } from './heat-laws';
 import { redness, type ClimateRecord } from './record';

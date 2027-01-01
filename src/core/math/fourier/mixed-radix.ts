@@ -1,6 +1,6 @@
 // source: cloud/inner-zoom, mixed-radix Stockham and Bluestein transforms.
-import { broken } from '../result';
-import { turn } from './det';
+import { broken } from '../../result';
+import { turn } from '../det';
 import { fft1, radixTwoLength } from './fft';
 
 export interface Transform {

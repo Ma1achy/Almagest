@@ -1,4 +1,4 @@
-import type { SeaClimate } from '../../land/climate/open-sea';
+import type { SeaClimate } from '../../../universe/systems/air/climate/open-sea';
 import type { TidalOrbitInput } from '../../../core/physics/orbits/tides';
 import type { RadialGrid, ShapeSolution } from '../../../core/physics/dynamics/hydrostatic';
 import type { Kept } from '../magnetism/star/poles';

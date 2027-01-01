@@ -10,7 +10,10 @@ import { asksHere, asksJobs, asksTogether, type Asks } from '../../engine/run/fi
 import type { BareSelection } from '../selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
-  if (ask.of === 'late') return async (result: BareAnswer) => waiting(selection, result);
+  if (ask.of === 'late') {
+    if (ask.restart) existingWork()?.restartTimeline();
+    return async (result: BareAnswer) => waiting(selection, result);
+  }
   if (ask.of === 'asks') return asked;
   if (ask.of === 'galaxy-address') return async () => {
     const address = catalogueAddress(ask.address);
@@ -55,6 +58,7 @@ function waiting(selection: BareSelection, { reading }: BareAnswer) {
     leftOut: reading.leftOut ?? 0,
     globesWaiting: selection.ground?.waiting ?? false,
     queue: work?.status(),
+    arrival: work?.arrival(),
     standing: standing(selection),
     landings: selection.ground?.landings,
     faults: reading.faults,

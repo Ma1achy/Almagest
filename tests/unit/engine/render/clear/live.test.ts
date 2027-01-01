@@ -27,7 +27,7 @@ it('reads real seeded light face through clear why, doctor, and field', async ()
 
 it('reports the dated column under a selected tile from the same waters face as the view', async () => {
   const take = facesFor(plugs, { seed: 1, how: NONE })(clearPlug);
-  const body = '10/273/448/247/0>11/0/0/0/39>A1', moment = steps(43200), cellM = 10;
+  const body = '10/35/-9/-16/0>9/0/1/1/69>A1', moment = steps(43200), cellM = 10;
   const read = (address: string) => measureClear({ args: ['column', address], flags: { distance: String(cellM) }, address, moment, take });
   const waters = valueOf(await atPlace(take, 'waters', { address: body, moment }));
   const middles = Array.from({ length: 24 }, (_, tile) => {
@@ -35,7 +35,7 @@ it('reports the dated column under a selected tile from the same waters face as 
     const middle = direction(face, i - 0.5, j - 0.5), surface = waters.at({ direction: middle, cellM });
     return { address: `${body}>ground ${face}/1/${i}/${j}`, middle, surface: surface.ok ? surface.value : undefined };
   });
-  const sea = middles.find(({ surface }) => surface && surface.depthM > 0), dry = middles.find(({ surface }) => !(surface && surface.depthM > 0));
+  const sea = middles.find(({ surface }) => surface?.bodyKind === 'sea'), dry = middles.find(({ surface }) => surface && !surface.surfacePresent);
   if (!sea?.surface || !dry) expect.fail('The world must have a tile with sea and a tile with land in its middle');
   expect(await read(dry.address)).toEqual({ ok: false, error: { kind: 'nothing-there', address: dry.address, what: 'water column' } });
 

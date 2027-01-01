@@ -2,7 +2,7 @@ import { woodland } from '../../../search/field/woodland';
 import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { CLIMATE_ZONES } from '../../../../../src/makers/land/climate';
-import { unit3 } from '../../../../../src/makers/land/climate/math';
+import { unit3 } from '../../../../../src/universe/systems/air/climate/math';
 import { steps } from '../../../../../src/universe/time/clock';
 import { periodOf } from '../../../../../src/universe/systems/record';
 import { CLIMATE_FIELD_IDS } from '../../../../../src/session/world-fields/climate/fields';
@@ -10,7 +10,7 @@ import { fieldList } from '../../../../../src/search/field/list.dev';
 import { fieldPage } from '../../../../../src/search/field/page';
 import { fieldAnswer, fieldOf, readField } from '../../../../../src/search/fields';
 import { fieldSite } from '../../../../../src/search/field/site';
-import { hasSeasonalOrbit } from '../../../../../src/makers/land/climate/record';
+import { hasSeasonalOrbit } from '../../../../../src/universe/systems/air/climate/record';
 
 describe('climate fields', () => {
   it('registers seasonal climate fields with units, ranges, legends, months, and dry-air worlds', () => {

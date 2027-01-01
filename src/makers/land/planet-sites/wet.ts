@@ -1,4 +1,4 @@
-import { seaStandsOpen } from '../climate/open-sea';
+import { seaStandsOpen } from '../../../universe/systems/air/climate/open-sea';
 import { LEAF_OXYGEN } from '../../../universe/systems/air/oxygen';
 import { canLift } from '../local-ground/isles';
 import type { Planet } from './living/record';

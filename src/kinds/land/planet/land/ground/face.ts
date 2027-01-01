@@ -1,4 +1,4 @@
-import { datumRadiusM, plumbUp } from '../../../../../makers/land/planet-sites/land/ground/datum';
+import { figureRiseM, plumbUp } from '../../../../../makers/land/planet-sites/land/ground/datum';
 import type { PageGround } from '../page/addressed';
 import { WIDEST_STREWN_M } from '../../../../../makers/land/planet-sites/made/strewn';
 import { COVER_LENGTH_M } from '../../../../../makers/land/planet-sites/land/ground/skin';
@@ -127,7 +127,7 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
           const cover = coverOf(weathering, material.value, reliefM, len(rise));
           if (!cover.ok) return cover;
           const river = terrain.living ? page as IncisedSheet : undefined;
-          const surfaceRadiusM = land.datum ? datumRadiusM(land.datum, direction) : radiusM;
+          const surfaceRadiusM = radiusM + figureRiseM(land.datum, radiusM, direction);
           return succeeded({ surfaceRadiusM, plumbUp: plumbUp(land.datum, direction), heightM, forms: traces.forms, incisionM: river?.incisionM[4], flowM3S: river?.flowM3S[4], normal: unit(sub(direction, rise)), rockId: material.value.rockId, looseM: page.skin ? traces.looseM : get(cover.value.state, 'cover') });
         },
         thingGround: {

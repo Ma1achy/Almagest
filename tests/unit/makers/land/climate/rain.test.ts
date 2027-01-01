@@ -15,6 +15,12 @@ it.each([['the Earth', CLIMATES.terra], ['a small light world', light]] as const
   expect(most[1]!).toBeLessThan(12);
 });
 
+// source: WMO as told by Weather Underground 2013, 11,872 mm a year at Mawsynram, the wettest place that is officially told of
+it.fails('OPEN: rains no more on a cell of a hot light world than on the wettest place of the Earth, where it has about 15 m a year now', () => {
+  const { annualRainMYr } = solveClimate({ ...light, warmth: { greenhouse: 1.4 } }, hills, { n: 32 });
+  expect(Math.max(...annualRainMYr)).toBeLessThan(11.9);
+});
+
 // source: Rodell and others 2015, 403,500 km3 of rain and 449,400 of evaporation a year over 361 million km2 of sea
 it('gives the seas of an Earth the rain and the evaporation that were measured, within a fifth', () => {
   const { cellsAFace, seaMask, rainKgM2S, evapKgM2S } = solveClimate(CLIMATES.terra, rugged), grid = gridOf(cellsAFace);

@@ -182,19 +182,29 @@ export function sheetsApartM(own: Sheet, above: Sheet, levels: number, { i, j }:
   return most;
 }
 
-interface Paint { readonly soils: Uint32Array; readonly x: { readonly near: Int32Array }; readonly y: { readonly near: Int32Array }; readonly weights?: Float64Array }
+interface Along { readonly at: Int32Array; readonly part: Float64Array }
+interface Paint { readonly soils: Uint32Array; readonly x: Along; readonly y: Along; readonly weights?: Float64Array }
+const four = new Uint32Array(4), share4 = new Float64Array(4);
+// source: painted.wgsl and cover.wgsl, the chip draws what lies between four texels by its distance from each, so a finer page takes it from a wider one in the same way; says whether the four are one
+function fourOver(words: Uint32Array, across: number, s: number, down: number, t: number, wide: number) {
+  const o = down * wide + across;
+  four[0] = words[o]!; four[1] = s ? words[o + 1]! : four[0]!; four[2] = t ? words[o + wide]! : four[0]!; four[3] = s && t ? words[o + wide + 1]! : s ? four[1]! : four[2]!;
+  share4[0] = (1 - s) * (1 - t); share4[1] = s * (1 - t); share4[2] = (1 - s) * t; share4[3] = s * t;
+  return four[1] === four[0] && four[2] === four[0] && four[3] === four[0];
+}
+const byteMean = (shift: number) => share4[0]! * (four[0]! >>> shift & 255) + share4[1]! * (four[1]! >>> shift & 255) + share4[2]! * (four[2]! >>> shift & 255) + share4[3]! * (four[3]! >>> shift & 255);
 // source: packPaint, colours are mixed as the light they send back and not as its root; a sheet of soils has no say in them, and where none that is painted stands they come from the finest of those
 function paintsMixed(paints: readonly Paint[]) {
   const out = new Uint32Array(TEXELS_PER_PAGE), last = paints.at(-1)!;
   for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
     let all = 0, r = 0, g = 0, b = 0, rough = 0;
-    for (const { soils, x: across, y: down, weights } of paints) {
-      const w = Math.max(0, weights?.[at] ?? 1), word = soils[down.near[y]! * STORE + across.near[x]!]!;
-      if (!w) continue;
-      all += w; r += w * (word & 255) ** 2; g += w * (word >>> 8 & 255) ** 2; b += w * (word >>> 16 & 255) ** 2; rough += w * (word >>> 24);
-    }
-    out[at] = all ? (Math.round(Math.sqrt(r / all)) | Math.round(Math.sqrt(g / all)) << 8 | Math.round(Math.sqrt(b / all)) << 16 | Math.max(1, Math.round(rough / all)) << 24) >>> 0
-      : last.soils[last.y.near[y]! * STORE + last.x.near[x]!]!;
+    const lay = ({ soils, x: across, y: down }: Paint, w: number) => {
+      fourOver(soils, across.at[x]!, across.part[x]!, down.at[y]!, down.part[y]!, STORE);
+      all += w; r += w * byteMean(0) ** 2; g += w * byteMean(8) ** 2; b += w * byteMean(16) ** 2; rough += w * byteMean(24);
+    };
+    for (const one of paints) { const w = Math.max(0, one.weights?.[at] ?? 1); if (w) lay(one, w); }
+    if (!all) lay(last, 1);
+    out[at] = (Math.round(Math.sqrt(r / all)) | Math.round(Math.sqrt(g / all)) << 8 | Math.round(Math.sqrt(b / all)) << 16 | Math.max(1, Math.round(rough / all)) << 24) >>> 0;
   }
   return out;
 }
@@ -205,15 +215,14 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
   const only = parts.length === 1 ? parts[0]! : undefined;
   if (only && !only.levels && !only.weights) return only.sheet;
   const read = parts.map(({ sheet, levels, weights }) => {
-    const wide = 2 ** levels, x0 = i % wide * CELLS, y0 = j % wide * CELLS, along = (from: number) => {
-      const at = new Int32Array(STORE), part = new Float64Array(STORE), near = new Int32Array(STORE);
+    const wide = 2 ** levels, x0 = i % wide * CELLS, y0 = j % wide * CELLS, along = (from: number): Along => {
+      const at = new Int32Array(STORE), part = new Float64Array(STORE);
       for (let n = 0; n < STORE; n++) {
         const u = 1 + (from + n - 1) / wide;
         at[n] = Math.min(STORE - 2, Math.floor(u));
         part[n] = u - at[n]!;
-        near[n] = Math.round(u);
       }
-      return { at, part, near };
+      return { at, part };
     };
     return { wide, x0, y0, x: along(x0), y: along(y0), heights: heightsOf(sheet.relief), soils: coverOf(sheet.relief), planes: [heatOf(sheet.relief), toneOf(sheet.relief)], fields: fieldsOf(sheet.relief), middleM: sheet.middleM, weights, painted: isPainted(sheet.relief) };
   });
@@ -234,17 +243,19 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
     height[2 * at] = sum[at]! - middleM;
     let first = -1, alike = true;
     for (let k = 0; k < read.length; k++) {
-      const one = read[k]!;
-      if (one.weights && !one.weights[at]) continue;
-      const word = one.soils[one.y.near[y]! * STORE + one.x.near[x]!]!;
-      if (first < 0) first = word;
-      else alike &&= word === first;
+      const { weights, soils, x: across, y: down } = read[k]!;
+      if (weights && !weights[at]) continue;
+      if (!fourOver(soils, across.at[x]!, across.part[x]!, down.at[y]!, down.part[y]!, STORE)) { alike = false; break; }
+      if (first < 0) first = four[0]!;
+      else if (four[0] !== first) { alike = false; break; }
     }
     if (alike) { cover[at] = first; continue; }
     mixed.fill(0);
     for (const one of read) {
-      const w = Math.max(0, one.weights?.[at] ?? 1), word = one.soils[one.y.near[y]! * STORE + one.x.near[x]!]!;
-      for (let n = 0; n < 8; n++) mixed[n]! += w * (word >>> SHARE_BITS * n & PARTS);
+      const w = Math.max(0, one.weights?.[at] ?? 1);
+      if (!w) continue;
+      fourOver(one.soils, one.x.at[x]!, one.x.part[x]!, one.y.at[y]!, one.y.part[y]!, STORE);
+      for (let k = 0; k < 4; k++) { const part = w * share4[k]!; if (part) for (let n = 0; n < 8; n++) mixed[n]! += part * (four[k]! >>> SHARE_BITS * n & PARTS); }
     }
     cover[at] = packCoverShares(mixed);
   }
@@ -253,27 +264,35 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
   else coverOf(relief).set(cover);
   [heatOf(relief), toneOf(relief)].forEach((plane, k) => {
     if (!read.some(({ planes }) => planes[k]!.some(code => code > 0))) return;
-    // source: toneCode, no tone is told at 0, so only sheets that tell one have a say
-    const told = k === 1;
+    // source: cover.wgsl pageTone, a page that tells no tone is drawn as its soils are, so beside one that does it counts as that and not as nothing, which would be the darkest tone of all
+    const untold = k === 1 ? toneOver(1) : 0;
     for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
-      let sum = 0, all = 0;
+      let sum = 0;
       for (const { planes, x: across, y: down, weights } of read) {
         const from = planes[k]!, w = Math.max(0, weights?.[at] ?? 1), o = down.at[y]! * STORE + across.at[x]!, s = across.part[x]!, t = down.part[y]!;
-        if (!w || told && !from[o]) continue;
-        sum += w * ((1 - t) * ((1 - s) * from[o]! + s * from[o + 1]!) + t * ((1 - s) * from[o + STORE]! + s * from[o + STORE + 1]!));
-        all += w;
+        if (!w) continue;
+        const code = (n: number) => from[n]! || untold;
+        sum += w * ((1 - t) * ((1 - s) * code(o) + s * code(o + 1)) + t * ((1 - s) * code(o + STORE) + s * code(o + STORE + 1)));
       }
-      plane[at] = all ? Math.round(sum / (told ? all : 1)) : 0;
+      plane[at] = Math.round(sum);
     }
   });
-  for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) {
-    let word = 0;
-    for (let shift = 0; shift < 32; shift += 8) {
-      let sum = 0;
-      for (const { wide, x0, y0, fields, weights } of read) sum += (weights?.[(2 * y + 1) * STORE + 2 * x + 1] ?? 1) * (fields[Math.round((y0 / 2 + y) / wide) * FIELD_SIDE + Math.round((x0 / 2 + x) / wide)]! >>> shift & 255);
-      word |= Math.min(255, Math.max(0, Math.round(sum))) << shift;
+  const nodes = read.map(({ wide, x0, y0 }) => [x0, y0].map(from => {
+    const u = Float64Array.from({ length: FIELD_SIDE }, (_, n) => (from / 2 + n) / wide), at = Int32Array.from(u, x => Math.min(FIELD_SIDE - 2, Math.floor(x)));
+    return { at, part: u.map((x, n) => x - at[n]!) };
+  }));
+  for (let y = 0, node = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++, node++) {
+    const at = (2 * y + 1) * STORE + 2 * x + 1;
+    let first = -1, alike = true, wet = 0, slopes = 0, pebbles = 0, water = 0;
+    for (let k = 0; k < read.length; k++) {
+      const { weights, fields } = read[k]!, w = weights ? weights[at]! : 1, [across, down] = nodes[k]!;
+      if (!w) continue;
+      const same = fourOver(fields, across!.at[x]!, across!.part[x]!, down!.at[y]!, down!.part[y]!, FIELD_SIDE);
+      if (first < 0) first = four[0]!;
+      alike &&= same && four[0] === first;
+      slopes += w * byteMean(0); wet += w * byteMean(8); pebbles += w * byteMean(16); water += w * byteMean(24);
     }
-    to[y * FIELD_SIDE + x] = word >>> 0;
+    to[node] = alike ? first : (byte(slopes / 255) | byte(wet / 255) << 8 | byte(pebbles / 255) << 16 | byte(water / 255) << 24) >>> 0;
   }
   return { relief, middleM };
 }
