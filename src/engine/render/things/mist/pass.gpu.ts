@@ -13,12 +13,11 @@ import surroundings from '../../matter/light/surroundings.wgsl?raw';
 import phase from '../../shaders/phase.wgsl?raw';
 import { hitCode, type HitKind } from '../../picture/within-pixel/hit-code';
 import type { StandingShade } from '../shade/binding.gpu';
-import faces from '../shade/faces.wgsl?raw';
 import shade from '../shade/sample.wgsl?raw';
 import march from './march.wgsl?raw';
 import { MIST_FLOATS } from './rows';
 
-const codeOf = (kind: HitKind) => reachableShader([phase, sunlight, shaft, surroundings, faces, shade, hitCode(march, kind)].join('\n'));
+const codeOf = (kind: HitKind) => reachableShader([phase, sunlight, shaft, surroundings, shade, hitCode(march, kind)].join('\n'));
 export const mistCode = codeOf('whole'), mistLookCode = codeOf('look');
 type Pipeline = Compiled<GPUComputePipeline>;
 const VIEW_BYTES = 96;

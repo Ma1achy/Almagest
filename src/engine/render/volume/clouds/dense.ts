@@ -1,7 +1,7 @@
 import { latticeWeather } from '../../../../core/random/lattice.twin';
 import type { Vector3 } from '../../../../core/math/vec';
 import type { VolumeBoundRecord } from '../march';
-import { packSkyVolumeBound, type CloudVoxInput, type Flame } from './pack';
+import { packSkyVolumeBound, type CloudVoxInput } from './pack';
 
 function grad3(h: number, x: number, y: number, z: number): number {
   const a = (h & 1023) * (2 / 1023) - 1;
@@ -10,11 +10,11 @@ function grad3(h: number, x: number, y: number, z: number): number {
   return a * x + b * y + c * z;
 }
 
-const COMPACT_BILLOW_SIDE = 32;
+export const COMPACT_BILLOW_SIDE = 32;
 let compactBillowsCache: Float32Array | undefined;
 
 // source: cloud/planet-clouds-4 noise.rs Block::get (periodic 16-cell Worley + 3D gradient noise at compact 32^3).
-function compactBillows(): Float32Array {
+export function compactBillows(): Float32Array {
   if (compactBillowsCache) return compactBillowsCache;
   const N = COMPACT_BILLOW_SIDE;
   const M = 16;
@@ -63,7 +63,6 @@ interface DenseGrid {
   readonly lowM: number;
   readonly topM: number;
   readonly cellM: number;
-  readonly flames?: readonly Flame[];
   extinctionPerKm(eastM: number, northM: number, heightM: number): number;
 }
 
@@ -114,7 +113,7 @@ export function packDenseVolume(grid: DenseGrid, radiusM: number, box: { readonl
   for (let i = 0; i < block.rawPairs.length; i += 2) most = Math.max(most, block.rawPairs[i]!);
   return { ...packSkyVolumeBound({
     sky: { radiusKm: (radiusM + grid.lowM) * 1e-3, topKm: (block.nz - 1) * block.cellKm, hours: 48, eyeDir: grid.up, flowKmH: [0, 0, 0], starDir: star, quality: 1, lean: true, drawClouds: true, shafts: false,
-      billowSide: COMPACT_BILLOW_SIDE, sheets: [], billows: compactBillows(), vox: [block], flames: grid.flames },
+      billowSide: COMPACT_BILLOW_SIDE, sheets: [], billows: compactBillows(), vox: [block] },
     ...box, up: grid.up, minStepM: 0, maxExtinctionPerM: 2 * most * 1e-3, lamps: [],
   }), sharedBillows: true, dense: true };
 }

@@ -42,13 +42,13 @@ export interface RingWorld {
 }
 
 interface Core {
-  memory: WebAssembly.Memory; room(n: number): number; waves(): number; legs(until: number): number; burners(): number; puffs(): number; trail(t: number): number; at(): number; size(): number; grown(): number; grows(points: number): number;
+  memory: WebAssembly.Memory; room(n: number): number; waves(): number; legs(until: number): number; burners(): number; puffs(): number; births(t: number, from: number, to: number): number; at(): number; size(): number; grown(): number; grows(points: number): number;
   about(): number; shapes(): number; places(): number; stuff(): number; turns(): number;
   suns(): number; lamps(): number; points(): number; worlds(): number; fumes(): number; rings(): number;
   runs(each: number): number; run(i: number, from: number, to: number, cell: number): number;
   skin(i: number, from: number, nth: number, u: number, w: number, foot: number, low: number, high: number): number;
 }
-const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '04bc90a01f75');
+const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '09e010f004a0');
 export const MADE_MAKER = core.version;
 export const madeHere = (onHere?: () => void): boolean => core.here(onHere);
 export const madeSoon = () => core.soon();
@@ -194,7 +194,7 @@ export const legsOf = (id: string, untilS: number): Legs => core.ask(c => {
   return { ...head, legs };
 });
 export const puffsOf = (line: Line): Float64Array => wide(line, c => c.puffs());
-export const trailOf = (id: string, timeS: number): Float64Array => core.ask(c => new Float64Array(output(name(c, id), id, c => c.trail(timeS))));
+export const birthsOf = (id: string, timeS: number, fromS: number, toS: number): Float64Array => core.ask(c => new Float64Array(output(name(c, id), id, c => c.births(timeS, fromS, toS))));
 export const burnersOf = (id: string): Float64Array => core.ask(c => new Float64Array(output(name(c, id), id, c => c.burners())));
 // source: src/makers/built/made/rust/src/sea
 export const wavesOf = (numbers: readonly number[]): string => core.ask(c => {

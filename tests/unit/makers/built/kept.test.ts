@@ -15,17 +15,22 @@ function digest(value: unknown) {
 }
 
 it('keeps the authored space records, fitted budgets, refusals and abandoned stages', () => {
-  const works = listAllSpaceBases().map(base => {
+  const measured: unknown[] = [], works = listAllSpaceBases().map(base => {
     const { result } = auditSpaceBase(base, true);
     const ages = result.ok ? [1, 10, 30, 1000].map(years =>
       evaluateWorkLifecycleAt({ ...result.value, abandonedAfterYears: 10 }, momentAfterYears(0n, years))) : [];
-    return [base.body, result, ages];
+    const { measured: real, ...body } = base.body as Record<string, unknown>;
+    if (real) measured.push(body.id);
+    return [body, result, ages];
   });
+  // source: the craft that were drawn anew after the real ones on 31 December 2026 bear their measured lines beside the record, which changes no budget, refusal or age
+  expect(measured).toEqual(['comes-back', 'first-round', 'moon-lander', 'tall-fins', 'three-to-the-moon', 'whole-ship', 'winged-carrier']);
   expect(digest(works)).toBe('c7257724ab8e0969e4b9fb11180695c5e6739e89e5a98806bad4defc007280ee');
 });
 
 it('keeps every boat’s lines, loads, equilibrium and fittings at seed 101', () => {
-  expect(digest(Object.values(BOATS).map(make => make(101)))).toBe('98bf36b6ed7793612710219a15b21f4cb6835b733af1873a486297c9ae0cbf16');
+  // source: counted again on 1 January 2027, when the powers in the lines of a hull went over to core/math/det, for those of a processor end in another digit on another machine
+  expect(digest(Object.values(BOATS).map(make => make(101)))).toBe('bddd04b8d039ed03b9cb1fb8d5c57a5e80b48bd7bf9a631119b23d65c5efb336');
 });
 
 it('keeps machine dimensions, masses and material changes', () => {

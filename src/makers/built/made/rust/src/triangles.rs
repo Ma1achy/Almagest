@@ -113,17 +113,18 @@ pub extern "C" fn waves() -> i32 {
     })
 }
 #[no_mangle]
-pub extern "C" fn trail(t: f64) -> i32 {
+pub extern "C" fn births(t: f64, from: f64, to: f64) -> i32 {
     status(|| {
-        if !(t >= 0.0 && t < 1e5) {
+        if ![t, from, to].iter().all(|x| x.abs() < 1e5) {
             return Err(Fault::InvalidRecord);
         }
         let id = String::from_utf8(unsafe { GIVEN.clone() }).map_err(|_| Fault::InvalidRecord)?;
         crate::request::record("craft", &id)?;
-        let puffs = crate::craft::staging::trail_of(&id, t).ok_or(Fault::InvalidRecord)?;
+        let born = crate::craft::staging::births_of(&id, t, from, to).ok_or(Fault::InvalidRecord)?;
         let o = out();
-        for p in puffs {
-            for x in [p.p.0, p.p.1, p.p.2, p.r, p.k] {
+        for l in born {
+            let b = l.born;
+            for x in [l.engine as f64, b.t, b.p.0, b.p.1, b.p.2, b.off.0, b.off.1, b.off.2, b.grow, b.wide, b.stuff, l.long] {
                 o.wide(x)
             }
         }

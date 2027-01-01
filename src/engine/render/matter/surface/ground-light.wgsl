@@ -36,12 +36,11 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
     totalSky += terrain.open * shaft.sky + terrain.bounce;
     totalGround += terrain.reflected;
     reflected += mix(terrain.reflected, shaft.sky / 3.14159265, skyShare(view, up) * terrain.open);
+    visible *= shadeShare(pages[page].frame, -p.toEyeM, face.normal, i);
     if (i == 0u) {
-      visible *= shadeShare(pages[page].frame, -p.toEyeM, face.normal);
       let light = Incident(shaft.sun, shaft.radiusRad, shaft.flux, 1.0 - visible, totalSky, body.exposure);
       sample = lightMatter(skin.recipe, skin.matter, skin.optics, face.normal, eye, fp, skin.cause, f32(skin.index), light, skin.lost);
     } else {
-      visible *= lampShare(pages[page].frame, -p.toEyeM, face.normal, i);
       sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * shaft.flux, channel);
     }
   }

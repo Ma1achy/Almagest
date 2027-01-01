@@ -60,6 +60,7 @@ export interface VolumeBoundRecord {
   readonly offsets?: readonly VolumeOffset[];
   readonly sharedBillows?: boolean;
   readonly dense?: boolean;
+  readonly live?: boolean;
 }
 
 export interface VolumeOffset {

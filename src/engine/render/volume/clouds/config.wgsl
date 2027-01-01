@@ -49,8 +49,6 @@ fn cl_quality(base: u32) -> f32 { return cl_v4(base, 0u).w; }
 fn cl_counts(base: u32) -> vec4u { return cl_u4(base, 1u); }
 fn cl_flags(base: u32) -> vec4u { return cl_u4(base, 2u); }
 fn cl_star(base: u32) -> vec3f { return cl_v4(base, 123u).xyz; }
-fn cl_flames(base: u32) -> u32 { return u32(cl_v4(base, 123u).w); }
-fn cl_flame(base: u32, i: u32, row: u32) -> vec4f { return cl_v4(base, CLOUD_CFG_STRIDE + 3u * i + row); }
 
 fn cl_sm(a: f32, b: f32, x: f32) -> f32 {
   let t = clamp((x - a) / (b - a), 0.0, 1.0);

@@ -2,7 +2,7 @@ import air from './air.wgsl?raw';
 import coupled from './coupled.wgsl?raw';
 import scatter from './scatter.wgsl?raw';
 import steamSends from './steam/sends.wgsl?raw';
-import steamFlames from './steam/flames.wgsl?raw';
+import flames from './flames.wgsl?raw';
 import steamLight from './steam/light.wgsl?raw';
 
 const cloudedAir = air
@@ -63,5 +63,5 @@ const cloudedAir = air
       return AirRayResult(lum, vec4f(0.0), 0u, dist, steps, reads.x, reads.y, reads.z);
     }`);
 
-export const cloudInterval = [coupled, steamSends, scatter, cloudedAir];
-export const steamInterval = [coupled, steamSends, steamFlames, steamLight, cloudedAir];
+export const cloudInterval = [coupled, steamSends, flames, scatter, cloudedAir];
+export const steamInterval = [coupled, steamSends, flames, steamLight, cloudedAir];

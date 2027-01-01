@@ -9,4 +9,4 @@ mod tests;
 pub use burners::{burners_of, Burner};
 pub use flight::*;
 pub use scene::part;
-pub use track::{legs_of, trail_of};
+pub use track::{births_of, legs_of};

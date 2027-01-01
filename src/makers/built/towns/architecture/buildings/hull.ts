@@ -1,4 +1,5 @@
 // source: cloud/architecture 3d05d7467 buildings/boat/hull.ts
+import { pow } from '../../../../../core/math/det';
 import { type Hands, Rand, type Vector3, add, cross, lerp, mix, noise, sat, scale, smooth, sub, tint, unit } from './solid.ts';
 import { MATTER } from './matter.ts';
 import type { Body, Mass } from '../../buildings/boat/float.ts';
@@ -10,19 +11,19 @@ export interface Lines {
 export const railZ = (h: Lines, s: number): number => h.D + (s > 0 ? h.sheer[0] * s ** 2 : h.sheer[1] * s ** 2);
 const keelZ = (h: Lines, s: number): number => {
   const m = h.mid ?? 0, q = sat((Math.abs(s) - m) / (1 - m));
-  return s > 0 ? h.rocker[0] * q ** 2.6 : h.rocker[1] * q ** 2.6;
+  return s > 0 ? h.rocker[0] * pow(q, 2.6) : h.rocker[1] * pow(q, 2.6);
 };
 const beamAt = (h: Lines, s: number): number => {
   const m = h.mid ?? 0, q = sat((Math.abs(s) - m) / (1 - m));
-  if (s > 0) return h.B / 2 * (1 - q ** (1.3 + h.full[0])) ** 0.75;
-  const e = (1 - q ** (1.3 + h.full[1])) ** 0.75;
-  return h.B / 2 * mix(e, 1 - (1 - h.transom) * q ** 2.2, h.transom > 0 ? 1 : 0);
+  if (s > 0) return h.B / 2 * pow(1 - pow(q, 1.3 + h.full[0]), 0.75);
+  const e = pow(1 - pow(q, 1.3 + h.full[1]), 0.75);
+  return h.B / 2 * mix(e, 1 - (1 - h.transom) * pow(q, 2.2), h.transom > 0 ? 1 : 0);
 };
 export function skin(h: Lines, s: number, q: number, side: number, off = 0): Vector3 {
-  const zk = keelZ(h, s), zr = railZ(h, s), b = beamAt(h, s), end = Math.abs(s) ** 3;
+  const zk = keelZ(h, s), zr = railZ(h, s), b = beamAt(h, s), end = pow(Math.abs(s), 3);
   const e = mix(h.sect[0], h.sect[1], end), fl = (h.flat ?? 0) * b * (1 - end * 0.7), z = zk + (zr - zk) * q;
   const fr = s > 0 ? (h.flare ?? 0) * smooth(0.35, 1, s) : 0;
-  const y = fl * Math.min(1, q * 60) + (b - fl) * (Math.pow(q, e) * (1 - fr) + fr * q * q);
+  const y = fl * Math.min(1, q * 60) + (b - fl) * (pow(q, e) * (1 - fr) + fr * q * q);
   const x = s * h.L / 2 + (s > 0 ? h.rake[0] : -h.rake[1]) * end * (q - 0.8) * 1.0;
   if (!off) return [x, side * y, z];
   const d = 0.01, a = skin(h, Math.min(1, s + d), q, side), a2 = skin(h, Math.max(-1, s - d), q, side);
@@ -33,8 +34,8 @@ export function skin(h: Lines, s: number, q: number, side: number, off = 0): Vec
 export const body = (h: Lines, n = 40): Body => ({
   stations: Array.from({ length: n + 1 }, (_, i) => {
     const s = 1 - 2 * i / n, p: [number, number][] = [], m = 22, x = skin(h, s, 0.5, 1)[0];
-    for (let j = m; j >= 0; j--) { const v = skin(h, s, (j / m) ** 1.6, -1); p.push([v[1], v[2]]); }
-    for (let j = 0; j <= m; j++) { const v = skin(h, s, (j / m) ** 1.6, 1); p.push([v[1], v[2]]); }
+    for (let j = m; j >= 0; j--) { const v = skin(h, s, pow(j / m, 1.6), -1); p.push([v[1], v[2]]); }
+    for (let j = 0; j <= m; j++) { const v = skin(h, s, pow(j / m, 1.6), 1); p.push([v[1], v[2]]); }
     return { x, p };
   }),
 });
@@ -55,8 +56,8 @@ export interface Skin {
 export function planked(H: Hands, h: Lines, k: Skin): void {
   const r = new Rand(H.seed ^ 0x3131), lost = k.lost ?? 0, px = H.px(skin(h, 0, 0.8, 1));
   const n = Math.max(10, Math.min(90, Math.round(h.L / Math.max(0.09, px * 14)))), S = k.strakes, sd = H.seed & 255;
-  const girth = (i: number) => (i / S) ** 1.45;
-  const qAt = (s: number, i: number): number => { const g0 = girth(i), e = mix(h.sect[0], h.sect[1], Math.abs(s) ** 3); void e; return g0; };
+  const girth = (i: number) => pow(i / S, 1.45);
+  const qAt = (s: number, i: number): number => { const g0 = girth(i), e = mix(h.sect[0], h.sect[1], pow(Math.abs(s), 3)); void e; return g0; };
   const S1 = (i: number) => -1 + 2 * i / n;
   const qz = (s: number, z: number) => sat((z - keelZ(h, s)) / (railZ(h, s) - keelZ(h, s)));
   const wreckage = H.style.wreckage;
@@ -147,7 +148,7 @@ export function planked(H: Hands, h: Lines, k: Skin): void {
           const top = lost ? Math.max(0.12, ribTop(s, side) - 0.12 * r.u() * (k.ribsLost ?? 0)) : 0.985, m = fine ? 9 : 5;
           let p = skin(h, s, 0.0, side, k.t + k.ribw * 0.5);
           for (let j = 1; j <= m; j++) {
-            const q = skin(h, s, top * (j / m) ** 1.5, side, k.t + k.ribw * 0.5);
+            const q = skin(h, s, top * pow(j / m, 1.5), side, k.t + k.ribw * 0.5);
             H.beam(p, q, k.ribw, k.ribw * 0.8, k.inside, { cap: j === m, up: [1, 0, 0] }); p = q;
           }
         }
@@ -157,7 +158,7 @@ export function planked(H: Hands, h: Lines, k: Skin): void {
         for (const side of [-1, 1]) {
           const m = fine ? 9 : 5; let p = skin(h, s, 0.0, side, k.t + k.ribw * 0.5);
           for (let j = 1; j <= m; j++) {
-            const q = skin(h, s, top * (j / m) ** 1.5, side, k.t + k.ribw * 0.5);
+            const q = skin(h, s, top * pow(j / m, 1.5), side, k.t + k.ribw * 0.5);
             H.beam(p, q, k.ribw, k.ribw * 0.8, k.inside, { cap: j === m, up: [1, 0, 0] }); p = q;
           }
         }

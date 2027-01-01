@@ -40,7 +40,8 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
     const stepM = Math.max(edgeM, awayM) / 8, snapped = each(i => centreM[i]! + Math.round((eyeM[i]! - centreM[i]!) / stepM) * stepM);
     return { leastM, mostM, centreM, radiusM, giant, edgeM, side: Math.min(VT_INTERIOR, 2 ** Math.ceil(Math.log2(Math.max(1, widePx)))), eyeM: snapped, bands };
   }
-  const made = (item: Volume, eye: Eye, errorPx: number) => ahead!.need(item.address, placeKey(item.place), eye.time, drawnBox(item, eye), errorPx);
+  const stoodFor = ({ clouds, place, address }: Volume) => clouds.holds ? placeKey(place) : address;
+  const made = (item: Volume, eye: Eye, errorPx: number) => ahead!.need(item.address, placeKey(item.place), item.clouds.moment ?? eye.time, drawnBox(item, eye), errorPx, stoodFor(item));
   // source: OURS, a box stands until all the finer ones in its place have come, so that nothing is ever missing between two levels
   function finerStand(item: Volume, eye: Eye): boolean {
     const { edgeM, clouds, centreM, own } = item;
@@ -106,7 +107,7 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       const level = tree.level(node);
       const read = (side: number, eyeM?: Vector3) => {
         const box = { leastM, mostM, centreM, radiusM, giant, edgeM, side, eyeM, ...eyeM && { bands } };
-        if (ahead) return ahead.need(address, placeKey(item.place), eye.time, outlines ? box : drawnBox(item, eye), errorPx);
+        if (ahead) return ahead.need(address, placeKey(item.place), clouds.moment ?? eye.time, outlines ? box : drawnBox(item, eye), errorPx, stoodFor(item));
         if (typeof document !== 'undefined') return broken('Supply the maker crew before drawing clouds on the page');
         return { result: fillVolume(clouds, box), fillMs: undefined };
       };

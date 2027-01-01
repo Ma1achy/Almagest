@@ -84,6 +84,7 @@ class ThingHost implements Host<FlatFrame> {
   private wind?: GPUBuffer;
   private readonly winds = new Map<string, WindWaveField>();
   private readonly standing: StandingShade;
+  private shadeLayers: number = HALF_M.length;
   private readonly noDepth: GPUTexture;
   private seen?: { readonly many: GPUTexture; readonly depth: GPUTexture; readonly one: GPUTexture };
   private prepared?: Prepared;
@@ -108,7 +109,7 @@ class ThingHost implements Host<FlatFrame> {
   get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
   get reusable(): boolean { return !this.waiting; }
   get bytes(): number {
-    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * this.standing.depth.depthOrArrayLayers;
+    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * this.shadeLayers;
     if (this.ready.ok) bytes += this.ready.value.store.store.allocatedGpuBytes;
     for (const eye of this.eyes) bytes += eye.bytes;
     return bytes + this.hits.bytes + this.mist.bytes + (this.seen ? (8 * SAMPLES + 4) * this.seen.one.width * this.seen.one.height : 0);
@@ -140,6 +141,7 @@ class ThingHost implements Host<FlatFrame> {
     if (reading) for (const text of this.told) { const at = reading.faults.indexOf(text); if (at >= 0) reading.faults.splice(at, 1); }
     this.told.clear();
     if (reading) reading.late = reading.late.filter(what => !what.startsWith(NO_ROOM));
+    if (!solids.items.size) this.give(HALF_M.length);
     if (!solids.items.size || !reading || !points || !material) return false;
     if (!this.ready.ok) return this.tell(frame, this.ready.error);
     const { store } = this.ready.value;
@@ -170,7 +172,7 @@ class ThingHost implements Host<FlatFrame> {
       plans.push(packPlaced({ ...seen, width: TEXELS, height: TEXELS, nearM, levelsBy, minSizePx: SHADE_LEAST_PX }, crowd, { rows }, focal, limit));
     }
     while (this.eyes.length < plans.length) this.eyes.push(this.ready.value.crowd.beside());
-    if (sun) this.layer(this.layersFor(sun));
+    this.give(sun ? this.layersFor(sun) : HALF_M.length);
     const crowds: PackedCrowd[] = [];
     for (const [i, plan] of plans.entries()) {
       if (!plan.ok) return this.tell(frame, plan.error);
@@ -189,8 +191,10 @@ class ThingHost implements Host<FlatFrame> {
   }
 
   private layersFor({ lamp }: { readonly lamp?: ShadeLamp }): number { return HALF_M.length + (lamp ? LAMP_FACES : 0); }
-  private layer(layers: number): void {
-    if (this.standing.depth.depthOrArrayLayers === layers) return;
+  private give(layers: number): void {
+    for (const eye of this.eyes.splice(1 + layers)) eye.destroy();
+    if (this.shadeLayers === layers) return;
+    this.shadeLayers = layers;
     this.standing.depth.destroy();
     this.standing.depth = shadeDepth(this.device, TEXELS, layers);
   }

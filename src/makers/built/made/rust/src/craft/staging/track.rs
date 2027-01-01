@@ -1,8 +1,7 @@
 use super::super::{
-    fire::Puff,
     grow::Fire,
     math::*,
-    pad,
+    pad::{self, Birth},
     scenes::{load, parted},
     size::Burn,
 };
@@ -120,24 +119,26 @@ impl Flight {
         legs
     }
 }
-struct Smoker {
-    burn: Burn,
-    centre: V,
-    dir: V,
-    wide: f64,
-    from: f64,
-    to: f64,
-    rows: Vec<Group>,
-    seed: u64,
-}
 struct Smokers {
     id: String,
-    f: Flight,
-    all: Vec<Smoker>,
+    turn: f64,
+    all: Vec<Laid>,
+}
+#[derive(Clone, Copy)]
+pub struct Laid {
+    pub engine: usize,
+    pub born: Birth,
+    pub long: f64,
 }
 thread_local! {
     static SMOKERS: RefCell<Option<Smokers>> = const { RefCell::new(None) };
 }
+// source: OURS, so many births stand for one that they are no nearer than six half widths of a young puff, for it is drawn out to touch the next and grows thirtyfold
+const NEAREST: f64 = 6.0;
+// source: ESTIMATE after photographs of the climbs of STS-135 and STS-119: in the stream past a craft the smoke widens far faster than over a pad, to some 15 m across after a second and 100 m after 25 behind a booster, and behind a wider craft by the root of its stream
+const STREAM: (f64, f64, f64) = (12.0, 1.7, 0.6);
+// source: ESTIMATE, Sutton and Biblarz (2016), Rocket Propulsion Elements, ch. 13: a third of the 4.6 t/s of a booster is alumina of 1.5 um, some 90 of optical depth across its trail at 400 m/s; nothing is seen through a tenth of that
+const SOLID_STUFF: f64 = 8.0;
 fn smokers_of(id: &str) -> Option<Smokers> {
     let (j, _) = load(id, &[]);
     let f = Flight::read(&j, World::of(&j))?;
@@ -154,6 +155,7 @@ fn smokers_of(id: &str) -> Option<Smokers> {
         let mouths: Vec<V> = fires.iter().map(|x| c.pieces[x.piece].at.ap(x.p)).collect();
         let centre = mouths.iter().fold(V::default(), |a, p| a + *p) / mouths.len() as f64;
         let wide = mouths.iter().map(|p| (*p - centre).len()).fold(0.0, f64::max) + first.re;
+        let dir = c.pieces[first.piece].at.m.ap(first.dir).norm();
         let mut rows = vec![f.start()];
         while rows[rows.len() - 1].t < to.0 {
             let last = rows[rows.len() - 1].clone();
@@ -162,36 +164,41 @@ fn smokers_of(id: &str) -> Option<Smokers> {
             let next = if parted { f.all(t).into_iter().find(|g| g.bodies.contains(&e.on))? } else { f.carry(last, t) };
             rows.push(next)
         }
-        all.push(Smoker { burn: first.burn, centre, dir: c.pieces[first.piece].at.m.ap(first.dir).norm(), wide, from: from.0, to: to.0, rows, seed: 7 + n as u64 })
+        let flown = Path { f: &f, rows: &rows };
+        let path = |t: f64| {
+            let (at, back) = (f.place(&flown.group(t)), M::rot(v(0.0, 1.0, 0.0), -f.air.turn / f.air.r * t));
+            (back.ap(at.ap(centre)), back.ap(at.m.ap(dir)))
+        };
+        let (mut i, count) = (0, ((to.0 - from.0) / pad::BIRTH_S).floor() as usize);
+        while i < count {
+            let mut b = pad::birth(i, first.burn, &path, wide, 7 + n as u64, from.0);
+            let goes = (path((b.t + pad::BIRTH_S).min(to.0)).0 - path(b.t).0).len().max(1e-6);
+            let many = ((NEAREST * b.wide / goes).max(1.0) as usize).min(64);
+            b.grow *= STREAM.0 * (STREAM.1 / b.wide).powf(STREAM.2);
+            if first.burn == Burn::Solid {
+                b.stuff = SOLID_STUFF
+            }
+            if b.p.len() > f.air.r {
+                all.push(Laid { engine: n, born: b, long: goes * many as f64 })
+            }
+            i += many
+        }
     }
-    Some(Smokers { id: id.to_string(), f, all })
+    Some(Smokers { id: id.to_string(), turn: f.air.turn / f.air.r, all })
 }
 impl Smokers {
-    fn at(&self, t: f64) -> Vec<Puff> {
-        let f = &self.f;
-        let mut puffs = vec![];
-        for s in self.all.iter().filter(|s| t > s.from) {
-            let flown = Path { f, rows: &s.rows };
-            let turn = |tb: f64| M::rot(v(0.0, 1.0, 0.0), f.air.turn / f.air.r * (t - tb));
-            let path = |tb: f64| {
-                if tb > s.to {
-                    return (V(0.0, 0.0, -f.air.r), v(0.0, 0.0, -1.0));
-                }
-                let at = f.place(&flown.group(tb));
-                (turn(tb).ap(at.ap(s.centre)), turn(tb).ap(at.m.ap(s.dir)))
-            };
-            puffs.extend(pad::trail(t, s.burn, &path, s.wide, s.seed, V::default(), s.from).into_iter().filter(|p| p.p.len() > f.air.r))
-        }
-        puffs
+    fn born(&self, t: f64, from: f64, to: f64) -> Vec<Laid> {
+        let turn = M::rot(v(0.0, 1.0, 0.0), self.turn * t);
+        self.all.iter().filter(|l| l.born.t >= from && l.born.t <= to).map(|l| Laid { born: Birth { p: turn.ap(l.born.p), off: turn.ap(l.born.off), ..l.born }, ..*l }).collect()
     }
 }
-// source: pad.rs `trail`, smoke of the last 25 s; the sea is at the radius of the world
-pub fn trail_of(id: &str, t: f64) -> Option<Vec<Puff>> {
+// source: pad.rs `birth`, the puffs born between two moments, where the turning world has them at a third
+pub fn births_of(id: &str, t: f64, from: f64, to: f64) -> Option<Vec<Laid>> {
     SMOKERS.with_borrow_mut(|held| {
         if held.as_ref().is_none_or(|s| s.id != id) {
             *held = smokers_of(id)
         }
-        held.as_ref().map(|s| s.at(t))
+        held.as_ref().map(|s| s.born(t, from, to))
     })
 }
 pub fn legs_of(id: &str, until: f64) -> Option<(Flight, Vec<Leg>)> {

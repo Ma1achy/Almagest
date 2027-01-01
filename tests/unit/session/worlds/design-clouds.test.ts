@@ -64,10 +64,6 @@ it('lets the smoke of a launch stand round its pad, thick where it rolls and gon
   const box = { leastM: middle.map(v => v - widestM / 4), mostM: middle.map(v => v + widestM / 4) } as never, volume = clouds.value.volume!(box, middle, visibleBands, 8);
   if (!volume.ok || !volume.value) throw new Error('volume');
   expect(volume.value.extras!.reduce((words, part) => words + part.length, 0) * 4 / 2 ** 20, 'megabytes of smoke').toBeLessThan(16);
-  const [config] = volume.value.extras!, lit = [...config!.slice(4 * 126, 4 * 127)];
-  expect(config![4 * 123 + 3], 'the five engines burn as one fire').toBe(1);
-  expect(lit[3]!, 'a fire is redder than daylight').toBeGreaterThan(5 * lit[0]!);
-  expect(lit[0]!).toBeGreaterThan(0);
 });
 
 it('divides the air of a design in the tree of the galaxy it stands in, down to the steam over the pool', async () => {
