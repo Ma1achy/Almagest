@@ -7,14 +7,16 @@ export interface ApartAsk { readonly id: number; readonly name: string; readonly
 
 let worker: Worker | undefined, last = 0;
 const waiting = new Map<number, (told: Told) => void>();
+function end(why: string) {
+  worker?.terminate();
+  worker = undefined;
+  for (const answer of waiting.values()) answer(failed({ kind: 'usage', say: 'The answer could not be worked out: ' + why }));
+  waiting.clear();
+}
+export const endApart = () => { end('the question before it was given up. Ask again'); };
 function helper(): Worker {
   if (worker) return worker;
-  worker = spawn('sums', () => new Worker(new URL('./apart.worker.ts', import.meta.url), { type: 'module' }), why => {
-    worker?.terminate();
-    worker = undefined;
-    for (const answer of waiting.values()) answer(failed({ kind: 'usage', say: 'The answer could not be worked out: ' + why }));
-    waiting.clear();
-  });
+  worker = spawn('sums', () => new Worker(new URL('./apart.worker.ts', import.meta.url), { type: 'module' }), end);
   worker.onmessage = ({ data }: MessageEvent<{ id: number; told: Told }>) => { waiting.get(data.id)?.(data.told); waiting.delete(data.id); };
   return worker;
 }

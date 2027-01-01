@@ -10,6 +10,7 @@ import { answerFor, engineFailure, localBuild } from './answer.mjs';
 import { encode, save } from './artifacts.mjs';
 import { readPart, maxPartBytes } from './part.mjs';
 import { start } from './session/driver.mjs';
+import { startVisit } from './session/apart.mjs';
 
 const string={type:'string'}, args={type:'array',items:string};
 /** Verbs that `do` does not take, each with why. A verb is in this list or offered (tests/unit/ui/agent/mcp.test.mjs). */
@@ -51,7 +52,7 @@ function content(answer,png) {
   return {content,structuredContent:body,isError:!body.ok};
 }
 
-export function mcp({flags={},pair,launch=start,spawnJob}={}) {
+export function mcp({flags={},pair,launch=startVisit,spawnJob}={}) {
   const files=new Map(), long=jobs(spawnJob);
   const register=(file,raw)=>files.set(file,raw);
   let engine,phase='new';

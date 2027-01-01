@@ -62,6 +62,8 @@ jobs:
         with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
       - run: cargo install naga-cli --version 30.0.0 --locked
         if: steps.naga.outputs.cache-hit != 'true'
+      # the code of the twins once, before four test processes ask for it at the same time
+      - run: node tools/cli/twin/warm.mjs
       - shell: bash
         run: |
           set +e

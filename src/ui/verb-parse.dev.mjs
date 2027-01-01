@@ -52,7 +52,7 @@ export function buildVerbSystem(plugs) {
   const onBare = Object.fromEntries(cards.filter(v => !v.notOnBare).map(v => [v.name, [v.example, ...v.needs ? [v.needs] : []]]));
   const notOnBare = Object.fromEntries(cards.filter(v => v.notOnBare).map(v => [v.name, v.notOnBare]));
   const verbs = cards.map(v => {
-    const words = v.words ?? '', optionNames = [...new Set([...v.options ?? [], ...Object.keys(v.flags ?? {})])];
+    const words = v.words ?? '', optionNames = [...new Set([...v.options ?? [], ...v.calculates ? ['within'] : [], ...Object.keys(v.flags ?? {})])];
     return {
       name: v.name, words, help: v.help, example: v.photographExample ?? v.example, on: v.on ?? all, bare: !v.notOnBare,
       ...(!v.notOnBare && { bareExample: v.example, ...v.needs && { needs: v.needs } }),

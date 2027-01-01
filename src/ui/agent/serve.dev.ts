@@ -22,7 +22,8 @@ import { addressOfVisit, placeOfVisit } from '../../session/inquiry/visit-addres
 import { commandVisit } from './visit.dev';
 import { drawsOnBare, notInYet, plugDrawsOnBare, plugNotInYet, plugViewNeeds } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
-import { askApart } from './apart.dev';
+import { askApart, endApart } from './apart.dev';
+import { inTime } from './subjects/in-time.dev';
 import { viewWords } from '../../session/views/view-words.dev';
 import { inspectVisit } from '../inspect/inspection.dev';
 import { questionLogs, type QuestionTrace } from './subjects/question-log.dev';
@@ -158,9 +159,10 @@ async function answerOfSystem(session: BareSession, ask: Request, given: Waits, 
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits, readySteer),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
-  const answering = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);
+  const apart = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined';
+  const answering = apart ? askApart(card.name, request) : card.answer(request);
   trace?.end();
-  const told = await answering;
+  const told = await (card.calculates ? inTime(card.name, answering, flags.within ? Number(flags.within) : undefined, apart ? endApart : undefined) : answering);
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
 }
 
