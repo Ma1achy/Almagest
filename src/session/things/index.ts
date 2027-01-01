@@ -127,13 +127,14 @@ export class FlatThings implements OpenWorld {
     things.placer.update([...new Set([...seen.kinds, ...ahead.kinds])], seen.grounds, (kind, ground) => {
       const chosen = (seen.choices.get(ground) ?? ahead.choices.get(ground))?.[kind.with ?? kind.id];
       return chosen ? settingsOf(kind, chosen) : undefined;
-    }, () => jobs, this.places, undefined, cameraFocalPx(camera), ahead.grounds);
+    }, () => jobs, this.places, cameraFocalPx(camera), ahead.grounds);
     return new FramesNow(camera, frames, scene.time);
   }
 
   private solid(out: FlatScene, camera: CameraState, now: FramesNow, ahead: readonly EyeThen[] = [], bands = visibleBands) {
     const later = ahead.flatMap(({ bodies, camera, frames }) => bodies ? [new FramesNow(camera, frames, bodies.time)] : []);
     this.solids.show(out.solidsOut, { entries: out.standing.length ? [...this.things.index.all(), ...out.standing] : this.things.index.all(), ...!out.standing.length && { version: this.things.index.version }, now, ahead: later, camera, focalPx: cameraFocalPx(camera), bands });
+    for (const { id } of this.things.placer.wished) { const source = sourceOfKind(id); if (source) out.solidsOut.program(id, () => source); }
     this.movesKept();
     for (const id of out.solidsOut.frames()) { const frame = now.frame(id); if (frame) out.space(frame); }
   }

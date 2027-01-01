@@ -22,7 +22,7 @@ import type { StoreFault } from '../memory/types';
 import { easedErrorPx } from './arrivals';
 import { Comings } from '../../run/level/comings';
 import { PASSING, ProgramPipes, SAMPLES, type DrawnCode, type Seeing } from './pipes.gpu';
-import { copiesOf, drawParts, hasForm } from './parts';
+import { copiesOf, drawParts, formsThatPass, hasForm } from './parts';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, innerM, texelM, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
@@ -116,6 +116,7 @@ class ThingHost implements Host<FlatFrame> {
   private misses = 0;
   private allowed?: { readonly errorPx: number; readonly atS: number };
   private easing = false;
+  private shadersWanted = 0;
   private readonly comings = new Comings<SolidItem>();
   private lit = false;
 
@@ -136,7 +137,7 @@ class ThingHost implements Host<FlatFrame> {
     attachMemoryReader(store.store.ledger);
   }
 
-  get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.misses > 0 && this.misses < MOST_MISSES || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
+  get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.misses > 0 && this.misses < MOST_MISSES || this.shadersWanted > 0 || !this.lit && !this.pipes.join || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
   get reusable(): boolean { return !this.waiting && !this.easing; }
   get bytes(): number {
     let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + this.ranks.size + this.look.size + 4 * TEXELS * TEXELS * HALF_M.length;
@@ -174,6 +175,9 @@ class ThingHost implements Host<FlatFrame> {
     this.stood = { items: solids.items };
     const missing = Object.entries({ things: solids.items.size, reading, points, material }).filter(([, there]) => !there).map(([name]) => name);
     this.unready = missing.length ? `the frame brought no ${missing.join(', no ')}` : '';
+    this.lit ||= !!frame.forLight;
+    this.shadersWanted = 0;
+    const passes = solids.programs.map(program => this.pipes.passes(program, this.lit ? 'hit' : 'see'));
     if (!solids.items.size || !reading || !points || !material) return false;
     if (!this.ready.ok) return this.tell(frame, this.ready.error);
     const { store } = this.ready.value;
@@ -193,8 +197,9 @@ class ThingHost implements Host<FlatFrame> {
     const sky = this.skies(frame, solids.items);
     this.stood = { ...this.stood, sky };
     const ready = readyFrames(crowd.items, spaces, sky);
-    const levelsPass = solids.programs.every((program, n) => !forms.buckets.some(({ form, corners }) => form.program === n && corners) || this.pipes.passes(program, this.lit ? 'hit' : 'see'));
-    const standing = forms.archetypes.map(({ lods }) => lods.some(({ resident }) => resident));
+    this.shadersWanted = passes.filter((pass, n) => pass === 'coming' && forms.buckets.some(({ form, corners }) => form.program === n && corners)).length;
+    const levelsPass = passes.every((pass, n) => pass || !forms.buckets.some(({ form, corners }) => form.program === n && corners));
+    const standing = formsThatPass(solids.forms, forms.archetypes, passes);
     const stand = new Set(Array.from(this.comings.standing(), item => item.frame));
     this.comings.step(crowd.items.flatMap(item => ready.has(item.frame) && hasForm(item, standing) ? [[item.key, item] as const] : []), item => !stand.has(item.frame), levelsPass, nowS);
     const cells = crowd.items.map(({ key, frame: id, at, radiusM }) => {
@@ -226,7 +231,7 @@ class ThingHost implements Host<FlatFrame> {
     const copies = copiesOf(crowd);
     this.prepared = { forms, crowds, parts: crowds.map((_, eye) => drawParts(forms.buckets, copies, this.eyes[eye]!.drawnCopies)), shade: !!sun, bands: points.light.bands, groups: laid.value, mist: sun && this.mistOf(frame, crowd.items, sun) };
     const resident = forms.archetypes.flatMap(form => form.lods.map(level => level.ripe)).join();
-    this.surfaceRevision = [solids.version, errorPx, switches.levelsPass, reading.eye.time, crowd.count, resident, ...this.comings.moving ? cells.map(cell => cell.shows.join('-')) : [], this.pipes.waiting, ...ready].join('/');
+    this.surfaceRevision = [solids.version, errorPx, switches.levelsPass, reading.eye.time, crowd.count, resident, ...this.comings.moving ? cells.map(cell => cell.shows.join('-')) : [], this.shadersWanted, ...ready].join('/');
     this.drawnRows = crowd.count;
     if (sun) frame.standing = this.standing;
     return true;

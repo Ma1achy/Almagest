@@ -7,6 +7,7 @@ import type { VolumeBlock } from '../../../../../src/engine/render/picture/volum
 import type { RingedSpace } from '../../../../../src/engine/render/volume/rings/gives';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
+import { ARRIVES_S } from '../../../../../src/engine/run/level/passing';
 import { ringWorld } from '../../../../../src/kinds/cosmos/ring/sheets/world';
 
 const R = 6.0268e7, FAR_M = 1.4e12;
@@ -16,17 +17,17 @@ function planet() {
   const system = childFrame(universeFrame(), { id: 'system', kind: 'system', unitPc: PC_PER_KM / 1000 }), own = childFrame(system, { id: 'planet', kind: 'body', unitPc: PC_PER_KM / 1000 });
   const sphere = { id: 'planet', position: [0, 0, 0], radiusM: R, temperatureK: 90, albedo: .5, gravity: 10, ring } as unknown as Sphere;
   const world = ringWorld({ wake() {} } as never), scene = { frame: system, time: 0n, spheres: [] as Sphere[], detailed: 0 };
-  return (eye: Vector3, sun: Vector3) => {
+  return (eye: Vector3, sun: Vector3, nowS?: number) => {
     const back = unit(eye), right = unit(cross([0, 0, 1], back)), up = cross(back, right), out = new FlatScene(), held = new Set<string>();
     out.volumes.hold = (block: VolumeBlock) => { held.add(block.key); return block.key; };
     const star = { id: 'sun', position: scale(unit(sun), FAR_M), radiusM: 7e8, temperatureK: 5772 } as unknown as Sphere;
     const body: GroundBody = { address: 'a/planet/ring', sphere, system, own, ring: true, distanceM: Math.hypot(...eye) * R,
       view: { eye: scale(eye, R / 1000) as never, axes: [right, up, back] as never, widthPx: 800, heightPx: 600, focalPx: 700 } };
-    world.begin!({} as never);
+    world.begin!({ nowS } as never);
     const level = world.levels({ request: { pictureBands: visibleBands }, bodies: { ...scene, spheres: [star, sphere] } } as never).ring!;
     level.flat({ address: 'a/planet/ring/sheets', body } as never, { time: 0n } as never, out, 800, 0);
     const rings = (out.spaces[out.space(own)] as RingedSpace).rings;
-    return { late: world.late!, held, sheets: (rings?.sheets ?? []).map(({ rows }) => ({ keys: rows.points!.map(({ key }) => key) })) };
+    return { late: world.late!, held, sheets: (rings?.sheets ?? []).map(({ rows }) => ({ come: rows.data[4 * 5 + 3]!, near: rows.data[4 * 13 + 2]! ? rows.data[4 * 14 + 3]! : 0, keys: rows.points!.map(({ key }) => key) })) };
   };
 }
 const settled = async (look: () => ReturnType<ReturnType<typeof planet>>) => {
@@ -65,4 +66,34 @@ it('keeps the old light of the rings until all of the new one is made when the s
     await new Promise(go => setTimeout(go, 1));
   }
   expect(changes).toBe(1);
+}, 120_000);
+
+const FRAME_S = 1 / 60, MOST = FRAME_S / ARRIVES_S + 1e-6;
+it('lets the rings in whole, with the light of their planet, by no more than a frame of the arrival', async () => {
+  const look = planet(), sun: Vector3 = [1, 0, .45], shares: number[] = [];
+  for (let i = 0; i < 20_000 && shares.at(-1) !== 1; i++) {
+    const { sheets } = look([0, -4, 4], sun, 10 + i * FRAME_S);
+    if (sheets.length) expect(sheets[0]!.keys.some(key => key.endsWith('shine'))).toBe(true);
+    shares.push(sheets[0]?.come ?? 0);
+    await new Promise(go => setTimeout(go, 1));
+  }
+  expect(shares.at(-1)).toBe(1);
+  expect(Math.max(...shares.slice(1).map((share, i) => Math.abs(share - shares[i]!)))).toBeLessThanOrEqual(MOST);
+}, 120_000);
+
+it('has the ringlets near the eye ready on the other side before it crosses, and lets late ones in without a jump', async () => {
+  const look = planet(), sun: Vector3 = [1, 0, .45], at = (high: number): Vector3 => [0, -1.9, high];
+  let nowS = 10, was = 0, seen = false;
+  const step = async (high: number) => {
+    const { sheets } = look(at(high), sun, nowS += FRAME_S), near = (sheets[0]?.near ?? 0) * (sheets[0]?.come ?? 0);
+    if (near > was) expect(near - was, `height ${high}`).toBeLessThanOrEqual(2 * MOST);
+    was = near;
+    seen ||= near === 1;
+    await new Promise(go => setTimeout(go, 1));
+    return near;
+  };
+  for (let i = 0; i < 20_000 && !seen; i++) await step(.02);
+  expect(seen).toBe(true);
+  for (let i = 0; i < 2000; i++) await step(.02);
+  for (const high of [.015, .01, .005, -.005, -.01, -.015]) expect(await step(high), `height ${high}`).toBe(1);
 }, 120_000);

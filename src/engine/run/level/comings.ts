@@ -1,8 +1,6 @@
 import type { Seconds, UnitInterval } from '../../../core/units';
-import { ARRIVES_S } from './passing';
+import { ARRIVES_S, LONGEST_STEP_S } from './passing';
 
-// source: the same as easedErrorPx in engine/render/things/arrivals.ts, a slow frame counts for no more than this
-const LONGEST_STEP_S: Seconds = 0.1;
 export type Shows = readonly [begins: UnitInterval, ends: UnitInterval];
 interface Known<T> { item: T; share: number; goes: boolean }
 

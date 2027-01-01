@@ -184,6 +184,7 @@ export class Placer {
   private first = true;
   omitted = 0;
   tallies = false;
+  get wished(): ReadonlySet<AnyKind> { return new Set(Array.from(this.held.values(), ({ kind }) => kind)); }
   get holding() { return this.first && !this.idle; }
   constructor(private readonly index: ItemIndex) {}
 
@@ -193,7 +194,6 @@ export class Placer {
     settings: (k: AnyKind, ground: NearGround) => Readonly<Record<string, unknown>> | undefined,
     jobs: () => Pick<Jobs, 'take' | 'hopeless' | 'begin' | 'retain' | 'ask'>,
     source: JobSource,
-    clock = -Infinity,
     focalPx = 1,
     ahead = NOWHERE
   ): boolean {
@@ -294,7 +294,7 @@ export class Placer {
         if (some && h.far < 1 && !h.there) {
           h.some ??= new Map();
           for (const item of some) h.some.set(item.n, item);
-          this.index.put(h.cell, h.kind, [...h.some.values()], this.first ? -Infinity : clock, h.ask.ground.seed);
+          this.index.put(h.cell, h.kind, [...h.some.values()], h.ask.ground.seed);
           changed = true;
         }
         if (this.tallies && !h.there && h.far < 1 && h.kind.place!.tally) {
@@ -307,7 +307,7 @@ export class Placer {
       h.failed = false;
       if (h.far >= 1) { h.made = made; continue; }
       h.made = undefined;
-      this.index.put(h.cell, h.kind, made, this.first || h.stale || h.some ? -Infinity : clock, h.ask.ground.seed);
+      this.index.put(h.cell, h.kind, made, h.ask.ground.seed);
       h.there = changed = true;
       h.stale = false;
       h.some = undefined;

@@ -15,6 +15,10 @@ export function copiesOf({ data, count }: PackedInstances): readonly number[] {
   return copies;
 }
 
+export function formsThatPass(forms: readonly Pick<SolidForm, 'program'>[], archetypes: readonly { readonly lods: readonly { readonly resident: boolean }[] }[], passes: readonly ('coming' | boolean)[]): readonly boolean[] {
+  return archetypes.map(({ lods }, at) => passes[forms[at]!.program] !== 'coming' && lods.some(({ resident }) => resident));
+}
+
 export function hasForm({ placed }: Pick<SolidItem, 'placed'>, standing: readonly boolean[]): boolean {
   const words = new Uint32Array(placed.buffer, placed.byteOffset, placed.length);
   for (let i = FORM_WORD; i < words.length; i += INSTANCE_WORDS) if (standing[words[i]!]) return true;

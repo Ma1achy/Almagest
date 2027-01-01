@@ -1,4 +1,3 @@
-import type { Seconds } from '../../../core/units';
 import { broken } from '../../../core/result';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { cellKey, type AnyKind, type Cell } from './kind';
@@ -14,23 +13,21 @@ export interface ItemFrames {
   in(id: string): { eye: Vec3; axes: Vector3[]; metres: number } | null;
 }
 
-export interface Entry { groundSeed?: number; kind: AnyKind; cell: Cell; item: Item<any, any>;   key: string; reachM: number; came: Seconds }
+export interface Entry { groundSeed?: number; kind: AnyKind; cell: Cell; item: Item<any, any>;   key: string; reachM: number }
 
 export class ItemIndex {
   private readonly cells = new Map<string, { cell: Cell; kinds: Map<string, Entry[]> }>();
   version = 0;
 
-  put(cell: Cell, kind: AnyKind, items: readonly Item<object, object>[], came = -Infinity, groundSeed?: number): void {
+  put(cell: Cell, kind: AnyKind, items: readonly Item<object, object>[], groundSeed?: number): void {
     const key = cellKey(cell), at = this.cells.get(key) ?? { cell, kinds: new Map() };
-    const stood = new Map(at.kinds.get(kind.id)?.map((e: Entry) => [e.item.n, e.came] as const));
     const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({
       kind,
       cell,
       item,
       groundSeed,
       key: `${key}|${kind.id}|${item.n}`,
-      reachM: kind.reachM(item),
-      came: stood.get(item.n) ?? came }));
+      reachM: kind.reachM(item) }));
     entries.forEach((e, i) => {
       if (i && entries[i - 1]!.item.n === e.item.n) broken(`Two things numbered ${e.item.n} in cell ${key} of '${kind.id}'`);
       if (!(e.reachM > 0 && e.reachM < Infinity)) broken(`'${e.key}' has no radius that holds it: ${e.reachM}`, RangeError);

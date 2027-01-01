@@ -26,6 +26,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   readonly surface?: SurfacePass;
   readonly surfaceHits?: GpuSurfaceHitTarget;
   standing?: StandingShade;
+  readonly forLight?: boolean;
   matterFor?(pass: PicturePass['pass']): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;

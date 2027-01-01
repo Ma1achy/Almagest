@@ -74,7 +74,7 @@ it('makes what stands where the eye will be, and keeps it back until it is there
       } },
     reachM: () => 1 };
   const source = placing([kind]), index = new ItemIndex(), placer = new Placer(index), jobs = new Jobs({ size: 2, stop() {}, run: async (_s, _j, data) => source.jobs!.cell!.run(data) as object });
-  const soon = [ground(5000)], update = (at: NearGround, ahead?: NearGround[]) => { placer.update([kind], [at], () => ({}), () => jobs, source, undefined, 1, ahead); };
+  const soon = [ground(5000)], update = (at: NearGround, ahead?: NearGround[]) => { placer.update([kind], [at], () => ({}), () => jobs, source, 1, ahead); };
   for (let i = 0; i < 100; i++) { update(ground(0), soon); await later(); }
   expect(placer.missing).toBe(0);
   const here = index.size, made = jobs.count.made;

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { INSTANCE_WORDS } from '../../../../../src/engine/render/crowds/types';
-import { copiesOf, drawParts } from '../../../../../src/engine/render/things/parts';
+import { copiesOf, drawParts, formsThatPass, hasForm } from '../../../../../src/engine/render/things/parts';
 import { HALF_M, innerM, TEXELS } from '../../../../../src/engine/render/things/shade';
 import type { SolidForm } from '../../../../../src/engine/render/things/scene';
 
@@ -20,6 +20,14 @@ it('cuts the things of a picture into passes of a counted size, each drawn once'
   expect(drawParts(buckets, copiesOf(placed([10, 5, 1])), undefined, 1e9)).toEqual([[0, 1, 2, 3, 5]]);
   expect(drawParts(buckets, copiesOf(placed([0, 0, 1])), undefined, 600)).toEqual([[5]]);
   expect(drawParts(buckets, copiesOf(placed([10, 5, 1])), { of: (form, level) => form === 1 && level === 1 ? 0 : undefined }, 600)).toEqual([[0, 1, 2, 3, 5]]);
+});
+
+it('holds back a thing that has come until the shaders are there by which it can ease, and no longer if they are refused', () => {
+  const forms = [form(0), form(1), form(2), form(3)], here = { lods: [{ resident: true }] }, late = { lods: [{ resident: false }] };
+  const standing = formsThatPass(forms, [here, here, here, late], [true, 'coming', false, true]);
+  expect(standing).toEqual([true, false, true, false]);
+  expect(hasForm({ placed: placed([0, 2]).data }, standing)).toBe(false);
+  expect(hasForm({ placed: placed([1, 2]).data }, standing)).toBe(true);
 });
 
 it('leaves out of a wide square of shade only what the square within it answers for', () => {
