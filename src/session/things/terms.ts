@@ -35,30 +35,23 @@ export class GroundTerms {
       this.preview = undefined;
       return true;
     }
-    const { first, season } = maker;
-    if (!first || !season && land.planet) return false;
-    const promote = this.preparing === 'chosen' && reason === 'screen' && !this.preview;
-    if (this.preparing && !promote || setbacks.waits('form')) return !!this.preview;
-    if (this.preview && 'warmth' in this.preview) return true;
+    const { first } = maker;
+    if (!first) return false;
+    if (this.preview) return true;
+    const promote = this.preparing === 'chosen' && reason === 'screen';
+    if (this.preparing && !promote || setbacks.waits('form')) return false;
     this.preparing = reason;
     const surface = { land, radiusM };
     const make = async () => {
-      if (!this.preview) {
-        const { map, coarse, pages } = await first(surface, reason, () => radiusPx);
-        if (this.preparing !== reason || land.planet && held(land.planet, radiusM)) return;
-        this.formed = true;
-        this.preview = map;
-        if (coarse && maker.solve) {
-          this.solving = 'coarse';
-          this.solve(maker, surface, reason, radiusPx, setbacks, wake);
-        }
-        wake(pages.map((page, face) => ({ ...surface, name: root(face), page })));
+      const { map, coarse, pages } = await first(surface, reason, () => radiusPx);
+      if (this.preparing !== reason || this.formed || land.planet && held(land.planet, radiusM)) return;
+      this.formed = true;
+      this.preview = map;
+      if (coarse && maker.solve) {
+        this.solving = 'coarse';
+        this.solve(maker, surface, reason, radiusPx, setbacks, wake);
       }
-      const form = this.preview;
-      if (form && 'h' in form && season) {
-        const climate = await season({ ...surface, form }, reason, () => radiusPx);
-        if (this.preview === form) { this.preview = climate; wake(); }
-      }
+      wake(pages.map((page, face) => ({ ...surface, name: root(face), page })));
     };
     heard(make().then(() => {
       if (this.preparing !== reason) return;
@@ -69,7 +62,7 @@ export class GroundTerms {
       this.preparing = undefined;
       setbacks.add('form', String(why), wake);
     }), 'Making the first ground');
-    return !!this.preview;
+    return false;
   }
 
   private solve(maker: PageMaker<GroundDelivery['page']>, surface: { land: GroundDelivery['land']; radiusM: number }, reason: 'screen' | 'chosen', radiusPx: number,

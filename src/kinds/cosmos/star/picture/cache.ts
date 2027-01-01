@@ -16,7 +16,7 @@ import { makePulsarWebThreads, type PulsarWebThreadsMade } from '../corona/pulsa
 import { makeShell, type ShellMade } from '../corona/shell-points';
 import { makeThreads, type ThreadAsk } from '../corona/threads/lines';
 import { fewer, followLines, ropeThreads, type LineAsk, type LinesMade, type RopeAsk } from '../corona/white';
-import { askFlow, feedingJobs } from '../feeding/index';
+import { askFlow, coarser, feedingJobs } from '../feeding/index';
 import { FLOW_TEXELS, makeFlow, type FlowMade } from '../feeding/flow';
 import { pairOf, type Pair } from '../feeding/pair';
 import { makeStar, type StarMaps } from '../feeding/star';
@@ -229,6 +229,13 @@ export class StarTableCache {
     return undefined;
   }
 
+  private coarseFirst<K extends 'feeding-star' | 'feeding-flow'>(job: K, ask: StellarAsk<K>, key: string, kept: BoundedMap<string, StellarMade<K>>): StellarMade<K> | undefined {
+    const coarseKey = key + '|coarse', coarse = kept.get(coarseKey);
+    if (coarse || this.refused.has(`${job}:${coarseKey}`)) this.make(job, ask, key, made => { kept.set(key, made); });
+    else this.make(job, coarser(ask) as StellarAsk<K>, coarseKey, made => { kept.set(coarseKey, made); });
+    return coarse;
+  }
+
   feedingFor(sphere: Sphere, immediate: boolean, withFlow = false): FeedingBuilt | undefined {
     const eats = sphere.eats;
     if (!eats) return undefined;
@@ -245,8 +252,8 @@ export class StarTableCache {
       if (!flow && withFlow) flow = this.feedFlows.getOrMake(flowKey, () => makeFlow(flowAsk));
       return { pair, star, flow: flow ?? EVEN_FLOW };
     }
-    if (!star) this.make('feeding-star', pair.ask, starKey, made => this.feedStars.set(starKey, made));
-    if (!flow) this.make('feeding-flow', flowAsk, flowKey, made => this.feedFlows.set(flowKey, made));
+    star ??= this.coarseFirst('feeding-star', pair.ask, starKey, this.feedStars);
+    flow ??= this.coarseFirst('feeding-flow', flowAsk, flowKey, this.feedFlows);
     if (!star) return undefined;
     return { pair, star, flow: flow ?? EVEN_FLOW };
   }

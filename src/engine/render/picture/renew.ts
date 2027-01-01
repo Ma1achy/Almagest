@@ -58,11 +58,13 @@ export class RenewedPlaces {
   constructor(private readonly alone: ReadonlySet<number>) {}
 
   since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string): readonly PixelRect[] | 'goes on' | undefined {
-    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.atmospheres.length && !scene.surfaceHits;
+    // source: MEASURED on the ground of spring-air (31 December 2026), its hits are written on the chip and not told here, and with its water taken for a place, 37 pages of ground each asked for the whole frame again; renewPicture finds the pixels whose hit is another
+    const world = scene.customVolumes.some(({ hookId }) => !this.alone.has(hookId));
+    const before = this.places, plain = !world && !scene.surfaces.length && balls(scene.volumes) && !scene.atmospheres.length && !scene.surfaceHits;
     const lit = JSON.stringify([scene.view, scene.far.map(({ address, radianceWm2Sr }) => [address, radianceWm2Sr])]), same = lit === this.lit;
     this.lit = lit;
     const { bodies, far } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
-    this.bodies = plain ? undefined : JSON.stringify([scene.view, scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId)).map(name).sort()]);
+    this.bodies = plain ? undefined : JSON.stringify([scene.view, !!scene.surfaceHits, scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId)).map(name).sort()]);
     // source: Rybicki & Lightman 1.4, a galaxy far behind a world gives light to the rays that cross it and to no others
     this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).map(volume => [name(volume), boxPx(sightOf(volume.frame), volume.least, volume.edge, scene.view)]));
     if (!plain) {

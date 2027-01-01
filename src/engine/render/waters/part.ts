@@ -31,7 +31,7 @@ export const waterPart = { ...water, id: 'waters', modules: under(airPart.module
 
 export const ripplesKey = (frame: number) => 'waters/ripples/' + frame;
 
-export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: number, view?: Pick<FlatView, 'eye'>): Answer<void> {
+export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: { readonly corners: number; readonly modes: number }, view?: Pick<FlatView, 'eye'>): Answer<void> {
   const immersed = new Map<number, Immersion>();
   const radii = new Map<number, number>();
   for (let i = 0; i < water.count; i++) {
@@ -47,8 +47,8 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
   }
   const laceMap = volumes.get('waters/lace');
   const blocks = [
-    { key: 'waters/corners', revision, data: water.floats.subarray(0, water.count * water.stride) },
-    { key: 'waters/modes', revision, data: waves.floats.subarray(0, waves.count * waves.stride) },
+    { key: 'waters/corners', revision: revision.corners, data: water.floats.subarray(0, water.count * water.stride) },
+    { key: 'waters/modes', revision: revision.modes, data: waves.floats.subarray(0, waves.count * waves.stride) },
   ];
   for (const [frame, radiusM] of radii) {
     const { id, unitPc } = spaces[frame]!.frame;

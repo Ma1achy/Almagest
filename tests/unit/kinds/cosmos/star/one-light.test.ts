@@ -18,6 +18,7 @@ import { valueOf } from '../../../names/value';
 
 const VIEW = { width: 24, height: 24, focalPx: 700 };
 const channels = valueOf(channelsOf(visibleBands));
+const cache = new StarTableCache();
 const sun: Sphere = {
   id: 'sol', position: [0, 0, 0], radiusM: SUN_M, temperatureK: SUN_K,
   star: { seed: 3, day: 25.38 * DAY, gravity: 274, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
@@ -42,7 +43,7 @@ function share(radiusPx: number, atPx: readonly [number, number], drawn = true) 
     irradianceWm2(4 * Math.PI * Math.PI * SUN_M ** 2 * glow[c]! * channels.wm2PerNmgy[c]!, awayM)) as [number, number, number];
   scene.add({ kind: 'point', address: record.address, emitterId: input.emitterId, centreM, radiusM: SUN_M, irradianceWm2: irradianceWm2Of });
   if (drawn) {
-    const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, new StarTableCache(), true));
+    const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, cache, true));
     if (packed.starCount) {
       const data = drawNative(code, [starComposeUniformWords(packed), packed.headers, packed.tables, new Float32Array(16 * VIEW.width * VIEW.height)], [VIEW.width, VIEW.height]);
       mergeHitGrid(scene, { width: VIEW.width, height: VIEW.height, data }, packed.addresses);

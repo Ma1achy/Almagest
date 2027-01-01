@@ -1,4 +1,5 @@
 // #import ../../../../core/math/integration/ray-step.wgsl
+// #import ../../../../core/physics/light/emission/ratio.wgsl
 // #import ../../../../engine/render/shaders/phase.wgsl
 // source: 5e7786bb6 kinds/cosmos/birth-disc/march.wgsl after planet-discs-3/light.py; astronomical units
 const BIRTH_STEPS: f32 = 768.0;
@@ -9,10 +10,10 @@ var<private> birth_rays: array<BirthRay, CUSTOM_VOLS>;
 var<private> birth_steps: u32;
 fn birth_begin() { birth_steps = 0u; }
 fn birth_reading(reading: u32) -> u32 { return select(0u, birth_steps, reading == 2u); }
-fn birth_row(primOff: u32) -> u32 { return bitcast<vec4u>(prim_data[primOff + 3u]).w; }
+fn birth_rows_at(primOff: u32) -> u32 { return bitcast<vec4u>(prim_data[primOff + 3u]).w; }
 
 fn birth_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
-  let row = birth_row(primOff);
+  let row = birth_rows_at(primOff);
   let x = volume_store[row];
   let y = volume_store[row + 1u];
   let z = volume_store[row + 2u];
@@ -93,15 +94,9 @@ fn birth_many(row: u32, r: f32, at: BirthAt) -> BirthMany {
   }
   return BirthMany(exp(log_shone), flux);
 }
-fn birth_em1(x: vec3f) -> vec3f { return select(exp(x) - 1.0, x * (1.0 + 0.5 * x), x < vec3f(1e-3)); }
-fn birth_glow(warm: vec3f, kelvin: f32) -> vec3f {
-  let x = warm * 5772.0 / kelvin;
-  let capped = min(x, vec3f(80.0));
-  return birth_em1(min(warm, vec3f(80.0))) / birth_em1(capped) * select(vec3f(1.0), vec3f(0.0), x >= vec3f(80.0));
-}
 
 fn birth_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
-  let row = birth_row(primOff);
+  let row = birth_rows_at(primOff);
   let law = volume_store[row + 3u];
   let au = volume_store[row + 12u].z;
   let small = mat3x3f(volume_store[row + 5u].xyz, volume_store[row + 6u].xyz, volume_store[row + 7u].xyz);
@@ -164,7 +159,7 @@ fn birth_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
       let skin = pow(heat.x * pow(away, -0.42), 4.0);
       let middle = pow(heat.y * pow(away, -0.41), 4.0);
       let kelvin = pow(skin * exp(-min(tau * 0.6, 60.0)) + middle * (0.55 + 0.45 * exp(-min(tau * 0.02, 50.0))) + pow(heat.z, 4.0), 0.25);
-      sent += grains * birth_glow(warm, kelvin);
+      sent += grains * radiation_ratio(warm / volume_store[row + 8u].w, warm / kelvin);
     }
     let taken = select(depth, 1.0 - exp(-depth), depth > vec3f(1e-3));
     light += through * sent * select(vec3f(1.0), taken / max(depth, vec3f(1e-30)), depth > vec3f(1e-3)) * ds;

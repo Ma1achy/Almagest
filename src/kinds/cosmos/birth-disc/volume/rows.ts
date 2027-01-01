@@ -2,6 +2,8 @@ import type { Vector3 } from '../../../../core/math/vec';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { NamedRows } from '../../../../engine/render/picture/named-rows';
 import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
+import { solarTemperatureK } from '../../../../core/physics/constants';
+import { radiationUmK } from '../../../../core/physics/light/planck';
 import { birthParameter, type Birth } from '../../../../makers/cosmos/discs/planet-forming-disc';
 import { AU } from '../../../../universe/systems/record';
 import { waves, white } from '../bands';
@@ -10,8 +12,6 @@ import type { DiscGrid, DiscLight } from './grid';
 
 // source: 4d5b5ba8e~1 src/kinds/young-disc/layer.ts, beyond this wavelength the warmth of the grains is seen
 const WARM_FROM_UM = 2.5;
-// source: h c / k over a micrometre and the 5772 K that the light is counted in
-const WARM_UM_K = 14387.769, COUNTED_K = 5772;
 const SKIN_K = 285, MIDDLE_K = 88, LEAST_K = 11;
 
 export interface DiscTold {
@@ -30,7 +30,7 @@ export function discRows({ birth, axes, centre, bands, grid, light }: DiscTold):
   for (let k = 0; k < 3; k++) row(k, ...axes.slice(3 * k, 3 * k + 3), centre[k]!);
   row(3, birth.r0, step, birth.rmax * .999, birthParameter(birth, 'rd'));
   row(4, ...grid.shape);
-  grains.forEach(([small, medium], c) => { row(5 + c, small[0], small[1], small[2], medium[0]); row(8 + c, medium[1], medium[2], WARM_UM_K / um[c]! / COUNTED_K, 0); });
+  grains.forEach(([small, medium], c) => { row(5 + c, small[0], small[1], small[2], medium[0]); row(8 + c, medium[1], medium[2], radiationUmK / um[c]!, solarTemperatureK); });
   row(11, ...starSpec(birth, um), Number(Math.max(...um) > WARM_FROM_UM));
   row(12, visible[0][0] + visible[0][1], visible[1][0] + visible[1][1], AU, 0);
   row(13, SKIN_K * power, MIDDLE_K * power, LEAST_K, 0);

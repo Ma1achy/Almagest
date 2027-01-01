@@ -18,10 +18,15 @@ import { valueOf } from '../../names/value';
 
 it('draws the addressed world oval only from the settled face at the picture date', async () => {
   const system = makeSystem({ seed: 5, mass: 1, age: 4.6, metals: 0, stars: 1 });
-  const planet = system.bodies.find(body => body.kind === 'planet' && body.air > 0)!;
+  const moment = steps(43200);
+  // source: the first two worlds of this star turn slowly under a lid that holds their heat, as Venus does, and have no field
+  const planet = system.bodies.find(body => {
+    if (body.kind !== 'planet' || !(body.air > 0)) return false;
+    const solved = valueOf(solveBodyEnvironment(system, body.id, moment));
+    return solved.kind === 'world' && solved.oval.kind === 'global-oval';
+  })!;
   const systemPlace = { galaxy: '10/297/449/222/0', star: [14, 11265, 1, 0, 2] } as const;
   const address = placeKey(systemPlace);
-  const moment = steps(43200);
   const of = vi.fn<Face<BodyEnvironment>['of']>(async ({ moment }) => {
     const environment = valueOf(solveBodyEnvironment(system, planet.id, moment));
     if (environment.kind !== 'world' || environment.oval.kind !== 'global-oval') throw new Error('Expected a global oval');

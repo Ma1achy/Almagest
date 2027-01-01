@@ -146,7 +146,7 @@ export async function openWays(take: Take): Promise<Face<Ways>> {
           if (!cover.ok) return cover;
           wayTerrain = wayTerrainFromGround(ground.value, wet.value, cover.value.share, cover.value.heightM, direction, cellM);
         }
-        const surfaceAirM = Math.max(0, wet.value.surfacePresent ? Math.max(ground.value.heightM, wet.value.surfaceLevelM) : ground.value.heightM);
+        const surfaceAirM = Math.max(0, (wet.value.surfacePresent ? Math.max(ground.value.heightM, wet.value.surfaceLevelM) : ground.value.heightM) - (wet.value.figureRiseM ?? 0));
         const airCellM = Math.max(cellM, weatherCellM);
         const wCell = cellKey(direction, radiusM, airCellM);
         const altitudeBandM = Math.max(0, Math.round(surfaceAirM / 100) * 100);

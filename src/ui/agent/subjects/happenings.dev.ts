@@ -12,7 +12,8 @@ import type { Area, Happening, HappeningLaw } from '../../../makers/shared/happe
 import { eclipses, tides } from '../../../makers/shared/happenings/sky';
 import { galaxyAt } from '../../../session/ages/verb';
 import type { BareSession } from '../../../session/index';
-import { hasGround, type BareTravel } from '../../../session/flight/travel';
+import type { BareTravel } from '../../../session/flight/travel';
+import { hasGround } from '../../../session/star-systems/surface';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
 import { systemAt } from '../../../universe/births/face';
 import { calendarOf } from '../../../universe/time/calendar';
@@ -34,7 +35,7 @@ function lawsAt(travel: BareTravel): { address: string; laws: HappeningLaw[]; mi
   laws.push(eclipses(world));
   if (own.make === 'sea') laws.push(tides(world));
   if (hasGround(system, own)) {
-    const plain = { address: world.address, seed: worldSeed(system, own), radiusM: own.radius }, { planet } = surfaceOf(system, own), globe = planet && held(planet, own.radius);
+    const plain = { address: world.address, seed: worldSeed(system, own), radiusM: own.radius }, { planet } = surfaceOf(system, own, travel.clock.now), globe = planet && held(planet, own.radius);
     laws.push(falls({ ...plain, massKg: own.mass }));
     if (globe?.crust && planet?.tectonics) laws.push(quakes(plain, quakeMapOf(globe.crust)), eruptions({ ...plain, heatWm2: planet.tectonics.heat, volcanoes: volcanoesOf(globe.crust) }));
     else missing.push(planet?.tectonics ? 'quakes and eruptions: the map of its crust is not made yet' : 'quakes and eruptions: no crust is made for this kind of world yet');

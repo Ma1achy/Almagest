@@ -12,6 +12,7 @@ import { orbitAxesInScene, sceneOrbits, systemFrame, type Axes } from '../placem
 import { outward } from '../../../universe/systems/orbits/outward';
 import { placed } from '../scene';
 import { bornDiscs } from '../disc';
+import type { BodyLand } from '../lands';
 import type { BodyOval } from '../ovals';
 import type { SmallBodies } from '../../../makers/cosmos/small-bodies/gives';
 import { piecesShown } from '../pieces';
@@ -62,14 +63,16 @@ async function debrisAt(take: Take, asked: PlaceAsked, system: StarSystem): Prom
   return read.ok ? read.value : read;
 }
 
-export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, focalPx = 1, system = date.system, oval?: BodyOval): FormationScene {
+export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, focalPx = 1, system = date.system, oval?: BodyOval, lands?: BodyLand, wanted?: string): FormationScene {
   const atDate = systemWithAge(system, date.ageGyr);
   const dressed = date.rings ? withDatedRings(atDate, date.rings) : atDate;
-  const scene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval }),
+  const scene: FormationScene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval, lands, wanted }),
     orbitAxes: orbitAxesInScene(outward(dressed)) };
   if (eyeM && date.debris?.ok) {
     const rings = dressed.bodies.flatMap(({ id, ring }) => ring ? [{ body: id, inner: ring.inner, outer: ring.outer }] : []);
-    scene.spheres.push(...piecesShown(date.debris.value, dressed, rings, sceneOrbits(dressed, date.moment), [...eyeM], focalPx));
+    const pieces = piecesShown(date.debris.value, dressed, rings, sceneOrbits(dressed, date.moment), [...eyeM], focalPx);
+    scene.spheres.push(...pieces.spheres);
+    if (pieces.owed) scene.piecesOwed = true;
   }
   if (!date.formation) return scene;
   bornDiscs(scene.spheres, date.formation, system);
@@ -96,6 +99,8 @@ export class SystemScenes {
     const date = await systemDate(take, { address, moment });
     if (!date.ok) return date;
     const frame = this.frame(date.value.system, parent, atGalaxyUnits, address, datedReachM(date.value));
-    return succeeded(datedScene(date.value, frame, eyeM));
+    let scene = datedScene(date.value, frame, eyeM);
+    while (scene.piecesOwed) scene = datedScene(date.value, frame, eyeM);
+    return succeeded(scene);
   }
 }

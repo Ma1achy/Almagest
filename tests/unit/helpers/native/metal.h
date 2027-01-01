@@ -45,6 +45,8 @@ ONE(sinh, std::sinh(x)) ONE(cosh, std::cosh(x)) ONE(asin, std::asin(x)) ONE(asin
 template <class T> static inline T abs(T x) { if constexpr (std::is_arithmetic_v<T>) return x < 0 ? -x : x; else { T o; for (int i = 0; i < N<T>; i++) o[i] = x[i] < 0 ? -x[i] : x[i]; return o; } }
 #define TWO(f, e) static inline float f(float a, float b) { return e; } static inline uint f(uint a, uint b) { return e; } static inline int f(int a, int b) { return e; } EACH static inline V f(V u, V v) { V o; for (int i = 0; i < n; i++) { auto a = u[i], b = v[i]; o[i] = e; } return o; }
 TWO(max, a > b ? a : b) TWO(min, a < b ? a : b)
+static inline float frexp(float x, int& e) { return std::frexp(x, &e); } EACH static inline V frexp(V x, typename Of<V>::I& e) { V o; for (int i = 0; i < n; i++) { int k; o[i] = std::frexp(x[i], &k); e[i] = k; } return o; }
+static inline float ldexp(float x, int e) { return std::ldexp(x, e); } EACH static inline V ldexp(V x, typename Of<V>::I e) { V o; for (int i = 0; i < n; i++) o[i] = std::ldexp(x[i], e[i]); return o; }
 static inline float pow(float a, float b) { return std::pow(a, b); } EACH static inline V pow(V a, V b) { V o; for (int i = 0; i < n; i++) o[i] = std::pow(a[i], b[i]); return o; }
 template <class T, class A, class B> static inline T clamp(T x, A a, B b) { return min(max(x, (T)a), (T)b); }
 template <class T, class S> static inline T mix(T a, T b, S t) { return a + (b - a) * t; }
@@ -73,7 +75,25 @@ static inline float2 operator*(float2 v, const float2x2& m) { return float2{dot(
 static inline float3 operator*(const float3x3& m, float3 v) { return m.c[0] * v.x + m.c[1] * v.y + m.c[2] * v.z; }
 static inline float3x3 operator*(const float3x3& m, float s) { return {m.c[0] * s, m.c[1] * s, m.c[2] * s}; }
 }
+#ifdef REFERENCE
+// a number in the shader's memory has 32 bits, whatever it is reckoned in
+template <class T, class U> static inline T as_type(U u) {
+  T t;
+  if constexpr (sizeof(T) == sizeof(U)) memcpy(&t, &u, sizeof t);
+  else {
+    using Single = decltype(0.0f);
+    constexpr int n = N<T> > 0 ? N<T> : 1;
+    for (int i = 0; i < n; i++) {
+      Single x;
+      if constexpr (sizeof(T) > sizeof(U)) { uint w; if constexpr (N<U> > 0) w = u[i]; else w = u; memcpy(&x, &w, 4); if constexpr (N<T> > 0) t[i] = x; else t = x; }
+      else { if constexpr (N<U> > 0) x = u[i]; else x = u; uint w; memcpy(&w, &x, 4); if constexpr (N<T> > 0) t[i] = w; else t = w; }
+    }
+  }
+  return t;
+}
+#else
 template <class T, class U> static inline T as_type(U u) { static_assert(sizeof(T) == sizeof(U)); T t; memcpy(&t, &u, sizeof t); return t; }
+#endif
 struct half2 { float x, y; half2(float a, float b) : x(a), y(b) {} explicit half2(float2 v) : x(v.x), y(v.y) {} operator float2() const { return float2{x, y}; } };
 static inline uint half_bits(float x) { const _Float16 h = (_Float16)x; unsigned short w; __builtin_memcpy(&w, &h, 2); return w; }
 template <> inline uint as_type<uint, half2>(half2 h) { return half_bits(h.x) | half_bits(h.y) << 16; }

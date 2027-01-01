@@ -30,7 +30,7 @@ it('never changes a body land, planet, or air with nearness order or eye distanc
   const worlds = system.bodies.filter(b => b.kind !== 'star');
 
   const expected = new Map(worlds.map(b => {
-    const rec = surfaceOf(system, b);
+    const rec = surfaceOf(system, b, 0n);
     return [b.id, { land: rec.land, planet: rec.planet, air: rec.air }];
   }));
 

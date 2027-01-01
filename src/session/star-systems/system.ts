@@ -18,6 +18,8 @@ import { datedReachM, datedScene, SystemScenes, type SystemDate } from './births
 import { systemAddress } from './births/address';
 import { systemAnchor } from './placement';
 import { DatedReading } from '../../universe/address/readings';
+import type { WorldLand } from '../../makers/land/planet-sites/living/gives';
+import { DatedLands } from './lands';
 import { DatedOvals, type magnetismAt } from './ovals';
 import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
@@ -83,6 +85,7 @@ export interface Visit {
   showSystem(scene: BodyScene, shown: boolean): void;
   readDate(asked: PlaceAsked): Promise<Answer<SystemDate>>;
   readMagnetism(asked: PlaceAsked): ReturnType<typeof magnetismAt>;
+  readLand(asked: PlaceAsked): Promise<Answer<WorldLand>>;
   dateFault(fault: AnswerFault): void;
   activeScenario: { id: string };
   changes: UniverseChanges;
@@ -106,6 +109,11 @@ export class StarSystemHost {
   private made: StarSystem | null = null;
   private readonly readings = new DatedReading<SystemDate>();
   private readonly ovals = new DatedOvals(asked => this.session.readMagnetism(asked), answer => {
+    if (!answer.ok && answer.error.kind !== 'nothing-there') this.session.dateFault(answer.error);
+    this.key = '';
+    this.update();
+  });
+  private readonly lands = new DatedLands(asked => this.session.readLand(asked), answer => {
     if (!answer.ok && answer.error.kind !== 'nothing-there') this.session.dateFault(answer.error);
     this.key = '';
     this.update();
@@ -138,6 +146,7 @@ export class StarSystemHost {
     this.parent = this.session.flightFrames().scene;
     this.readings.clear();
     this.ovals.clear();
+    this.lands.clear();
     this.date = undefined;
     const now = this.session.clock.now;
     this.saved = saved.observedAt !== undefined || now === 0n ? saved : { ...saved, observedAt: String(now) };
@@ -155,6 +164,7 @@ export class StarSystemHost {
     this.design = undefined;
     this.readings.clear();
     this.ovals.clear();
+    this.lands.clear();
     this.date = undefined;
     this.saved = this.system = this.made = this.frame = this.scene = this.openAddress = null; this.shown = false; this.plain = false; this.key = '';
     this.session.setBodies(null);
@@ -183,8 +193,9 @@ export class StarSystemHost {
     editSystem(this.session.changes, this.openAddress.galaxy, this.openAddress.star, changes, this.made!, drag);
     this.build();
   }
-  keep(id: string | undefined): void { this.kept = id; this.key = ''; this.update(); this.kept = undefined; }
+  keep(id: string | undefined): void { this.kept = id; if (id) this.wanted = id; this.key = ''; this.update(); this.kept = undefined; }
   private kept?: string;
+  private wanted?: string;
   setMost(n: number): void { this.most = Math.min(MOST_EVER, Math.max(2, Math.round(n))); if (this.saved) this.saved.most = this.most; this.key = ''; this.update(); }
 
   update(): void {
@@ -206,6 +217,7 @@ export class StarSystemHost {
       const shown = !!this.frame;
       this.readings.clear();
       this.ovals.clear();
+    this.lands.clear();
       this.date = undefined;
       this.system = this.made = this.frame = this.scene = this.openAddress = null;
       this.shown = false;
@@ -255,14 +267,15 @@ export class StarSystemHost {
     const scene = this.sceneAt(clock.now, eye), near = this.near(eye);
     this.scene = scene; this.shown = near;
     this.session.showSystem(scene, near);
-    this.key = JSON.stringify([String(clock.now), this.eye(), this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
+    this.key = scene.piecesOwed ? '' : JSON.stringify([String(clock.now), this.eye(), this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
   }
   sceneAt(time: Moment, eye = this.eye()) {
     const plain = this.date ? datedScene(this.date, this.frame!, eye, cameraFocalPx(this.session.camera), this.system!,
-      this.ovals.in(this.frame!.id, this.date.moment)) : placed(this.system!, this.frame!, time, eye, this.most, this.kept, {
+      this.ovals.in(this.frame!.id, this.date.moment), this.lands.in(this.frame!.id, this.date.moment), this.wanted) : placed(this.system!, this.frame!, time, eye, this.most, this.kept, {
       focalPx: cameraFocalPx(this.session.camera), before: this.scene?.frame === this.frame ? this.scene.spheres : [],
     });
     const scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
+    if (plain.piecesOwed) scene.piecesOwed = true;
     if (this.saved?.star) scene.of = this.saved.in;
     const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
     return scene;

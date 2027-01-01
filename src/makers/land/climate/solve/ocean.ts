@@ -4,7 +4,7 @@ import { roughInterfaceReflectance } from '../../../../core/physics/light/within
 import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { pile } from '../../../../core/physics/matter/substances/pile';
 import { makeSea, WATER, waterOptics } from '../../surfaces/sea';
-import type { ClimateSky } from '../sky';
+import type { ClimateSky } from '../../../../universe/systems/air/climate/sky';
 
 const ANGLES = 128;
 const WINDS = 48;

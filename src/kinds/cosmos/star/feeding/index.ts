@@ -42,6 +42,7 @@ export const feedingJobs: JobSource & { jobs: { flow: { estimateMs: number; keep
 };
 const FLOWS = 4;
 export const askFlow = (seed: number): FlowAsk => ({ seed: 1 + seed % FLOWS });
+export const coarser = <T extends FlowAsk | StarAsk>(ask: T): T => ({ ...ask, small: true });
 
 export function feedingRows(p: Pair, look: FeedingLook, rowOf: [number, number], view: (v: readonly number[]) => Vector3, eyeKm: readonly number[], bands: Bands, t: Moment, rays = 2, logShift = 0): Float32Array<ArrayBuffer> {
   const invShift = logShift > 0 ? Math.exp(-logShift) : 1;

@@ -4,16 +4,11 @@ import { nitrogen } from '../../universe/systems/air/sea';
 import type { PlanetNow } from '../../universe/systems/air/gives';
 import { gravity, type StarSystem } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
-import { describeFieldFault, describeInsideFault } from '../../engine/render/deep-field';
-import { insideInputFromBody, solveInside, type InsideFault } from '../../makers/cosmos/interiors/face';
+import { describeFieldFault } from '../../engine/render/deep-field';
+import { insideInputFromBody, solveInside } from '../../makers/cosmos/interiors/face';
 import { solveBodyEnvironment, type BodyEnvironment } from '../../makers/cosmos/magnetism/face';
 import { bodyAsked } from './body';
-
-function insideRefusal(fault: InsideFault): AnswerFault {
-  return fault.kind === 'material-not-in-yet'
-    ? { kind: 'part-not-in-yet', what: fault.material + ' interior' }
-    : { kind: 'outside-law', law: 'interior', says: describeInsideFault(fault) };
-}
+import { insideRefusal } from './refusal';
 
 export function interiorsFrom(take: Take): Faces['interior'] {
   return { of: async asked => {

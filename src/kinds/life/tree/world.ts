@@ -1,7 +1,7 @@
 import { noteFault } from '../../../core/workers/spawn';
 import { unrested, worldKind, type Cell, type PlaceContext } from '../../../engine/run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
-import { grownCell, madeCell } from '../../../engine/run/things/ground/made';
+import { grownCell, madeCell, onRecordedPlace } from '../../../engine/run/things/ground/made';
 import { standing } from '../../../core/physics/frames/stand';
 import { grownAt } from '../../../makers/life/flora/sites/all';
 import { hasBank } from '../../../makers/life/flora/sites/bank';
@@ -51,7 +51,7 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   };
   let k = 0;
   yield* readyTrees(ctx, cell, band.from >= 20, band.from);
-  for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to && known(t.form.species)) { yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole && grows(body.land)); yield undefined; }
+  for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to && known(t.form.species)) { yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole); yield undefined; }
   const place = body.land?.place;
   if (cell.layer !== LOGS || !place && !grows(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), grown = made?.grown ?? (place && grownAt(place.maker)); if (!grown) return;
@@ -69,7 +69,7 @@ export const tree = worldKind({
   wanted: s => s.spheres.some(x => plantGround(x.land) || !!deadTreesOf(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.alien)) ? {} : null,
   settings: { amount: { default: 1, range: [0, 1], help: 'Share of the trees that the climate would bear.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'Oaks alone; every tree where the place suits it; or the trees of a river bank.' } },
   place: {
-    layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to) })),
+    layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to), early: onRecordedPlace })),
     items: (ctx, cell) => unrested(sow(ctx, cell)),
     steps: sow,
     tally: (ctx, cell) => {

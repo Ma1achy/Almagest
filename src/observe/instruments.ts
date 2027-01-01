@@ -63,9 +63,10 @@ function checkGear(gear: Gear, exposureS: number): Answer<void> {
 
 function spectra(light: LightOf, targets: readonly string[], spot?: Spot): Answer<readonly Spectrum[]> {
   const sources = targets.map(target => ({ target, photons: spectrum(() => 0), found: false }));
+  const filter = { onlyAddresses: targets, includeEchoes: false };
   for (const [index, bin] of wavelengthBins.entries()) {
     if (!bin.ok) return failed({ kind: 'outside-law', law: 'wavelength bin', says: 'Use bins in the light face’s wavelength range.' });
-    const reading = light.sources(bin.value, spot);
+    const reading = light.sources(bin.value, spot, undefined, filter);
     if (!reading.ok) return reading;
     const { strong, hidden, background } = reading.value;
     for (const entry of sources) {

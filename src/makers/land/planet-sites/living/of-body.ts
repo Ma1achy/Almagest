@@ -1,5 +1,6 @@
 import { skyOf } from '../../climate';
 import { hasPlants } from '../wet';
+import { broken } from '../../../../core/result';
 import { draw } from '../../../../core/random/chain';
 import type { Magnet } from '../../../cosmos/magnetism/records';
 import type { InsideProfile } from '../../../cosmos/interiors/records';
@@ -7,7 +8,7 @@ import type { WorldState } from '../../../cosmos/interiors/past/record';
 import { AU, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../../universe/systems/record';
 import { crustCause } from './crust';
 import { level, levelAt } from './globe';
-import { fromBody, wet, type Past, type Planet } from './record';
+import { fromBody, wet, type Past, type Planet, type PlanetSort } from './record';
 import { grows } from './ground/relief';
 
 export const OLD_LANDS: ReadonlySet<string> = new Set(['594 E2', '498 A1']);
@@ -17,7 +18,7 @@ export { hasPlants };
 export type Stands = boolean | 'may';
 // source: 144 generated locked worlds grown out: two below 0.07 had no forest or one grove, all above had forests
 const SURE_WARM_LAND = 0.08;
-export function plantsOn(p: Planet): { green: Stands; woods: Stands } {
+export function plantsOn(p: PlanetSort): { green: Stands; woods: Stands } {
   if (!hasPlants(p)) return { green: false, woods: false };
   const at = p.still ? [levelAt(p, [1, 0, 0]), levelAt(p, [.3, 0, 0])] : [0, .25, .5, .75, 1].map(z => level(p, z)), most = (f: (T: number) => number) => Math.max(...at.map(f)), top = most(T => T) - 273.15, grass = most(T => grows(T, .8, 0, true).grass), wood = most(T => grows(T, 1.5, 0, true).wood);
   if (Math.min(...at) > 273 + 48 || grass <= .001) return { green: false, woods: false };
@@ -29,7 +30,7 @@ export function plantsOn(p: Planet): { green: Stands; woods: Stands } {
     woods: wood < .01 ? false : p.still ? top > 14 && warmLand(8) >= SURE_WARM_LAND || 'may' : wood > .6 || 'may',
   };
 }
-export const drawnLiving = (b: Body, p: Planet): boolean => !!p.giant || !!p.tectonics || b.make === 'sea' && wet(p) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6;
+export const drawnLiving = (b: Body, p: PlanetSort): boolean => !!p.giant || !!p.tectonics || b.make === 'sea' && wet(p) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6;
 export interface PlanetFromBody extends Planet {
   readonly radiusM?: number;
   readonly internalFluxWm2?: number;
@@ -47,6 +48,15 @@ export function livingPlanet(s: StarSystem, b: Body, inside?: InsideProfile, dat
   if (imagined === undefined) return p;
   const suns = b.orbit ? sunsOf(s, b) : 1;
   return { ...p, imagined, ...suns > 1 && { suns } };
+}
+export function giantPlanet(system: StarSystem, body: Body, inside?: InsideProfile): PlanetFromBody {
+  const planet = livingPlanet(system, body, inside);
+  return planet.giant ? planet : broken(`${body.id} is no giant. Ask datedSurface for a world with ground`);
+}
+export type PlanetFacts = PlanetSort;
+export function planetFacts(system: StarSystem, body: Body): PlanetFacts {
+  const { seed: _seed, tectonics: _tectonics, ...facts } = livingPlanet(system, body);
+  return facts;
 }
 function sunsOf(s: StarSystem, b: Body): number { const host = b.kind === 'moon' ? s.bodies.find(x => x.id === b.about) : b, l = host?.about ? starsUnder(s, host.about).map(luminosity) : []; return l.filter(x => x > 0.1 * Math.max(...l)).length; }
 function pastOf(s: StarSystem, b: Body): Past {

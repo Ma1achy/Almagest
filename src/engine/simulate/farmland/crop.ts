@@ -3,7 +3,7 @@ import type { CultivatedLife, FarmRegion, FieldSeason } from '../../../makers/bu
 import { cropCalendar, cropStage } from '../../../makers/built/farmland/season';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { localToSphereDir } from '../../../makers/built/settlements/world';
-import { aboveZero } from '../../../makers/land/climate/math';
+import { aboveZero } from '../../../universe/systems/air/climate/math';
 import { seasonStateAt } from '../../../makers/land/climate/sample';
 import { WEATHER_SPREAD_K } from '../../../makers/land/climate/solve/state';
 import type { Life } from '../../../makers/life/biospheres/gives';

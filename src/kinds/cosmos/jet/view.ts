@@ -10,7 +10,8 @@ import type { JetSystemRecord } from '../../../makers/cosmos/jets/record';
 import { Readings } from '../../../universe/address/readings';
 import { SECOND } from '../../../universe/time/clock';
 import { OUTFLOW_LEVEL, Outflows } from './outflow/level';
-import { createJetHistoryCache, resolveJet } from './resolve';
+import { pasts } from '../../../makers/cosmos/holes/past';
+import { resolveJet } from './resolve';
 
 const VIEW_ID = 'jets/flow';
 const COLOUR_FRESH = 0xffffeecc;
@@ -118,7 +119,7 @@ function drawJetOverlay(out: FlatScene, space: number, record: JetSystemRecord, 
 
 export function jetWorld(host: WorldHost): OpenWorld {
   const outflows = new Outflows(host);
-  const historyOf = createJetHistoryCache();
+  const historyOf = pasts();
   let changed = false;
   const readings = new Readings<JetSystemRecord>({ face: 'holes', lasts: JET_LASTS, wake() { changed = true; host.wake(); },
     async read(asked, watch) {

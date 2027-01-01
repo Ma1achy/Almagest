@@ -6,4 +6,5 @@ export interface Look { star?: number; autumn?: number;   turf?: Pigment }
 export class Palette {
   names: string[] = []; paints: Paint[] = [];
   material(name: string, make: () => Paint): number { let i = this.names.indexOf(name); if (i < 0) { i = this.names.length; this.names.push(name); this.paints.push(make()); } return i; }
+  copy(): Palette { return Object.assign(new Palette(), { names: [...this.names], paints: [...this.paints] }); }
 }

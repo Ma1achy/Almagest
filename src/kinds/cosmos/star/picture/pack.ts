@@ -46,6 +46,8 @@ import { sphereFromRecord, type StarPictureRecord } from './records';
 export const STAR_HEADER_VEC4S = 16;
 export const MAX_RESOLVED_STARS = 16;
 export const RESOLVED_DISC_PX = 1.5;
+// source: OURS, the maps of a fed star are asked for from sixteen times as far as they are seen
+const FEEDING_SHOWN_PX = 4, FEEDING_AHEAD_PX = FEEDING_SHOWN_PX / 16;
 
 export const STAR_FLAG_SUN = 1 << 0;
 export const STAR_FLAG_HALPHA = 1 << 1;
@@ -234,9 +236,10 @@ export function packStars(
     const distM = len(starCam(sub(input.record.positionM, input.sight.eye)));
     if (!(distM > 0)) continue;
     const sepM = apart(feeding.look.feeds);
-    if ((sepM / distM) * focalPx < 4) continue;
+    const apartPx = (sepM / distM) * focalPx;
+    if (apartPx < (immediate ? FEEDING_SHOWN_PX : FEEDING_AHEAD_PX)) continue;
     const sphere = sphereFromRecord(input.record);
-    if (cache.feedingFor(sphere, immediate)) {
+    if (cache.feedingFor(sphere, immediate) && apartPx >= FEEDING_SHOWN_PX) {
       suppressedDonors.add(`${input.record.galaxyAddress}|${feeding.companion.id}`);
     }
   }
@@ -315,7 +318,7 @@ export function packStars(
       if (built) {
         const { pair, star, flow } = built;
         const sepM = apart(rec.traits.feeding.look.feeds);
-        if ((sepM / Math.max(distM, 1)) * focalPx >= 4) {
+        if ((sepM / Math.max(distM, 1)) * focalPx >= FEEDING_SHOWN_PX) {
           const glow = cache.glowScaled(bands);
           const eyeKm = [posStarCam[0] / 1e3, posStarCam[1] / 1e3, posStarCam[2] / 1e3];
           const rows = feedingRows(pair, rec.traits.feeding.look, [slot, slot + 100], viewDir, eyeKm, bands, rec.moment, 2, glow.logShift);

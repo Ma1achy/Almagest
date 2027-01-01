@@ -8,7 +8,7 @@ import { spotSet, type Draw } from '../../../../makers/cosmos/magnetism/star/sun
 
 export const SKIN = { rows: 512, cells: 1024 } as const, WARM = { rows: 128, cells: 256 } as const;
 export interface DiscShape { rd: number; hr: number; tau: number; shock: number; bulge: number; phi: number; warp: number; warpAt: number; soft: boolean; wave: boolean }
-export interface StarAsk { q: number; kelvin: number; seed: number; cover: number; spot: number; disc: DiscShape | null; point: number; ring: number }
+export interface StarAsk { q: number; kelvin: number; seed: number; cover: number; spot: number; disc: DiscShape | null; point: number; ring: number; small?: true }
 export interface StarMaps { skin: Float32Array; warm: Float32Array }
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, wrap = (a: number) => a - 2 * Math.PI * Math.floor(a / (2 * Math.PI) + .5);
 const fbm = (x: number, y: number, z: number, s: number, oct: number, gain: number) => { let a = 1, t = 0, n = 0; for (let o = 0; o < oct; o++) { t += a * starNoise(x, y, z, s + 101 * o); n += a * a; x = x * 2.03 + 17.1; y = y * 2.03 + 5.3; z = z * 2.03 + 9.7; a *= gain; } return t / Math.sqrt(n); };
@@ -83,5 +83,13 @@ function* warmSteps(r: StarAsk, rows: number, wide: number): Generator<void, Flo
 }
 export const makeStar = (r: StarAsk): StarMaps => atOnce(starSteps(r));
 export function* starSteps(r: StarAsk): Generator<void, StarMaps> {
-  return { skin: yield* skinSteps(r, SKIN.rows, SKIN.cells), warm: yield* warmSteps(r, WARM.rows, WARM.cells) };
+  const by = r.small ? COARSER : 1, skin = yield* skinSteps(r, SKIN.rows / by, SKIN.cells / by), warm = yield* warmSteps(r, WARM.rows / by, WARM.cells / by);
+  return by === 1 ? { skin, warm } : { skin: blocks(skin, SKIN.cells / by, by), warm: blocks(warm, WARM.cells / by, by) };
+}
+// source: OURS, a quarter of the cells each way costs a sixteenth
+const COARSER = 4;
+// source: a texel of the skin packs three bytes into one number, which no mean may mix
+function blocks(map: Float32Array, cells: number, by: number): Float32Array {
+  const wide = cells * by;
+  return Float32Array.from({ length: map.length * by * by }, (_, o) => map[Math.floor(Math.floor(o / wide) / by) * cells + Math.floor(o % wide / by)]!);
 }

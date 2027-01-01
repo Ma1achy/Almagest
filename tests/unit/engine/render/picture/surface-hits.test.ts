@@ -14,15 +14,17 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const SIDE = 32, CPU_M = 77, GPU_M = 5;
 
-async function open(also: Partial<Host<FlatFrame>>) {
+async function open(also: Partial<Host<FlatFrame>>, cpuHits = true) {
   const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1), scene = new FlatScene();
   scene.space(frames.scene);
   const camera = { ...defaultCamera(SIDE, SIDE), mode: 'fly' as const };
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, scene);
   const idle = { needs: ['scene'] as const, bytes: 0, chipMs: null, prepare: () => false, draw: () => false, destroy() {} };
-  const hits = createSurfaceHitGrid(SIDE, SIDE);
-  writeSurfaceHit(hits, 0, 0, { distanceM: CPU_M, normal: [0, 0, 1], emittedWm2Sr: [1, 1, 1], reflectedWm2Sr: [0, 0, 0], transmission: [0, 0, 0], emitterId: 1 });
-  host.picture.add({ ...idle, name: 'surface', giveLight(_, picture) { picture.surfaceHits = hits; return succeeded(undefined); } });
+  if (cpuHits) {
+    const hits = createSurfaceHitGrid(SIDE, SIDE);
+    writeSurfaceHit(hits, 0, 0, { distanceM: CPU_M, normal: [0, 0, 1], emittedWm2Sr: [1, 1, 1], reflectedWm2Sr: [0, 0, 0], transmission: [0, 0, 0], emitterId: 1 });
+    host.picture.add({ ...idle, name: 'surface', giveLight(_, picture) { picture.surfaceHits = hits; return succeeded(undefined); } });
+  }
   const writer: { -readonly [K in keyof Host<FlatFrame>]: Host<FlatFrame>[K] } = { ...idle, name: 'volume', ...also };
   host.picture.add(writer);
   host.lightMode = 'light';
@@ -66,5 +68,26 @@ it('draws a settled picture again when things arrive before a camera that stands
   expect(show(0)).toBe(false);
   writer.surfaceRevision = 'one more';
   expect(show(0)).toBe(true);
+  host.destroy();
+});
+
+it('keeps stirring after live rays settle until all pixel looks finish', async () => {
+  const { host, show } = await open({
+    prepare: () => true,
+    encodeSurfaceHits(_, { target }) {
+      target.markWritten();
+      return succeeded(undefined);
+    },
+  }, false);
+  let woke = 1;
+  host.onPicture = () => { woke++; };
+  host.onStir = () => { woke++; };
+  for (let frames = 0; woke > 0 && frames < 200; frames++) {
+    woke = 0;
+    show(0);
+  }
+  expect(host.lightStats!.lightSettled).toBe(1);
+  expect(host.lightStats!.lightLooks).toBe(32);
+  expect(host.lightWaiting).toBe(false);
   host.destroy();
 });

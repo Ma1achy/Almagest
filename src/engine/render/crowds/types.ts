@@ -28,7 +28,7 @@ export const INSTANCE_BIT = {
 
 // source: 64k instances per compute slice keeps dispatch well under the 100 ms GPU guard.
 export const MAX_INSTANCES_PER_SLICE = 65_536;
-export const MAX_LOD_LEVELS = 8;
+export const MAX_LOD_LEVELS = 16;
 export const DEFAULT_SORT_BINS = 16;
 export const CELL_WORDS = 16;
 export const INSTANCE_WORDS = 32;

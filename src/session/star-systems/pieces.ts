@@ -11,7 +11,6 @@ import { turnOf } from '../../universe/systems/orbits/orbit';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { pieceBody } from '../deep-field/small/body';
 import type { SceneOrbits } from './placement';
-import { landAtDate } from './terrain';
 import { worldPart } from './world';
 
 // source: OURS, a piece narrower than this is a part of the light of its belt or ring, and so many are the most that stand apart at once
@@ -38,16 +37,16 @@ function sphereOf(system: StarSystem, piece: Piece, { flip, basisInScene, moment
   const { radiusM, massKg } = piece.small, seen = { reflects: piece.reflects, albedo: Number(bond(piece.reflects).toFixed(3)) };
   if (radiusPx < GROUND_RADIUS_PX) return { id: idOf(piece), position: flip(piece.posM), radiusM, temperatureK: 0, ...seen, gravity: gravityM3KgS2 * massKg / radiusM ** 2, inertia: STUFF[piece.stuff].inertia };
   const body = bodyOf(piece, 'hostId' in piece ? piece.hostId : system.belts.find(({ id }) => id === piece.beltId)!.about);
-  const { land, ...world } = worldPart(system, body, flip(piece.posM), basisInScene(turnOf(system, body, moment)));
-  return { ...world, ...seen, ...land && { land: landAtDate(land, moment) } };
+  return { ...worldPart(system, body, flip(piece.posM), basisInScene(turnOf(system, body, moment)), moment), ...seen };
 }
 
 // source: triangle inequality, from the plane circle that a belt or ring fills to the eye
 const leastDistanceM = (fromHostM: number, inner: number, outer: number) => Math.max(0, inner - fromHostM, fromHostM - outer);
 
-export function piecesShown(debris: SmallBodies, system: StarSystem, rings: readonly { readonly body: string; readonly inner: number; readonly outer: number }[], orbit: SceneOrbits, eyeM: Vector3, focalPx: number): Sphere[] {
+export function piecesShown(debris: SmallBodies, system: StarSystem, rings: readonly { readonly body: string; readonly inner: number; readonly outer: number }[], orbit: SceneOrbits, eyeM: Vector3, focalPx: number): { readonly spheres: Sphere[]; readonly owed: boolean } {
   // source: placement.ts outward, a turn; its columns are what the axes of the orbits become, and the way back is its transpose
   const axes = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const).map(axis => orbit.flip(axis)), eye = axes.map(([x, y, z]) => x * eyeM[0] + y * eyeM[1] + z * eyeM[2]) as Vector3;
+  let owed = false;
   const shown: Piece[] = [], leastRad = LEAST_RADIUS_PX / focalPx, search = { most: MOST, leastRad, newRails: NEW_RAILS }, near = (about: string, inner: number, outer: number, largestM: number) =>
     largestM / leastRad >= leastDistanceM(len(sub(eye, orbit.where.get(about)!)), inner, outer);
   for (const belt of system.belts) {
@@ -55,6 +54,7 @@ export function piecesShown(debris: SmallBodies, system: StarSystem, rings: read
     if (!summary || !near(belt.about, belt.inner * (1 - .28), belt.outer * (1 + .28), summary.largestM)) continue;
     const found = debris.nearBelt(belt.id, eye, search);
     if (!found.ok) return broken('What the small bodies count they can also place: ' + found.error.kind);
+    owed ||= !!found.value.partial;
     shown.push(...found.value.members);
   }
   for (const ring of rings) {
@@ -62,7 +62,9 @@ export function piecesShown(debris: SmallBodies, system: StarSystem, rings: read
     if (!summary || !near(ring.body, ring.inner, ring.outer, summary.largestM)) continue;
     const found = debris.nearRing(ring.body, eye, search);
     if (!found.ok) return broken('What the small bodies count they can also place: ' + found.error.kind);
+    owed ||= !!found.value.partial;
     shown.push(...found.value.members);
   }
-  return shown.filter(({ angularRad }) => angularRad >= leastRad).sort((a, b) => b.angularRad - a.angularRad).slice(0, MOST).map(piece => sphereOf(system, piece, orbit, piece.angularRad * focalPx));
+  const spheres = shown.filter(({ angularRad }) => angularRad >= leastRad).sort((a, b) => b.angularRad - a.angularRad).slice(0, MOST).map(piece => sphereOf(system, piece, orbit, piece.angularRad * focalPx));
+  return { spheres, owed };
 }

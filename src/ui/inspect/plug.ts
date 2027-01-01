@@ -5,8 +5,8 @@ export default {
   id: 'joining-inspection', name: 'Joining inspection', ticket: '113',
   verbs: [{
     name: 'joined', words: '[MATCH]', inputs: 'match?', example: 'joined --full',
-    flags: { full: 'flag' },
-    help: 'List registered systems and face readers. Use --full for every system and face.',
+    flags: { full: 'flag', live: 'flag' },
+    help: 'List registered systems and face readers. Use --full for every system and face, or --live for who has asked whom on this page so far.',
     answer: async (ask): Promise<Result<unknown, VerbFault>> => ask.visit?.inspection?.joined(ask)
       ?? { ok: false, error: { kind: 'usage', say: 'Open a visit and ask joined again.' } },
   }, {

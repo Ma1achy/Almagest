@@ -92,11 +92,11 @@ const LIST: readonly SoundRecord[] = [
     { name: 'bed', pulse: 'stride', law: 'tread', on: 'step', struck: 'ground', numbers: { footM: 0.07, jitter: 0.09 }, follows: { loadKg: as('weightKg'), footM: byPower('weightKg', 75, 0.33), periodS: as('strideS'), stanceS: as('strideS', 1.1) } },
   ] },
   { id: 'footstep-boards', kind: 'animals', summary: 'Steps on a floor of boards that swings', medium: 'earth-air', heardAtM: 1, stuffs: { floor: 'planks', sole: 'grey rubber' }, causes: { weightKg: range(75, 2, 5000, 'kg'), strideS: range(0.55, 0.2, 3, 's') }, source: FROM_CAUSES, parts: [
-    { name: 'heel', pulse: 'stride', law: 'strike', on: 'step', shape: 'plate', struck: 'floor', striker: 'sole', numbers: { sizeM: 0.6, thicknessM: 0.022, beddingLoss: 0.08, strikerRadiusM: 0.03, speedMs: 0.35, jitter: 0.09 }, follows: { strikerKg: as('weightKg', 0.0349), strikerRadiusM: byPower('weightKg', 75, 0.33), periodS: as('strideS') } },
-    // source: ESTIMATE, a 0.4–0.6 m plank span between joists, 22 mm thick. The leading 7.5 g of rubber tread contacts locally before the bulk of the heel.
-    { name: 'plank', pulse: 'stride', law: 'strike', on: 'step', shape: 'bar', struck: 'floor', striker: 'sole',
-      numbers: { sizeM: 0.5, thicknessM: 0.022, strikerRadiusM: 0.01, speedMs: 0.35, jitter: 0.09, modeCount: 8 },
-      follows: { strikerKg: as('weightKg', 0.0001), periodS: as('strideS') } },
+    { name: 'heel', pulse: 'stride', law: 'strike', on: 'step', shape: 'plate', struck: 'floor', striker: 'sole', numbers: { sizeM: 0.6, thicknessM: 0.022, beddingLoss: 0.08, strikerRadiusM: 0.03, speedMs: 0.35, jitter: 0.09 }, follows: { strikerKg: as('weightKg', 0.0345), strikerRadiusM: byPower('weightKg', 75, 0.33), periodS: as('strideS') } },
+    // source: ESTIMATE, a 0.15 by 0.6 m board span between joists (radius 0.17 m, 22 mm thick) with the floor's bedding loss, struck by the 0.05% leading edge of the heel.
+    { name: 'plank', pulse: 'stride', law: 'strike', on: 'step', shape: 'plate', struck: 'floor', striker: 'sole',
+      numbers: { sizeM: 0.17, thicknessM: 0.022, beddingLoss: 0.08, strikerRadiusM: 0.01, speedMs: 0.35, jitter: 0.09, modeCount: 6 },
+      follows: { strikerKg: as('weightKg', 0.0005), strikerRadiusM: byPower('weightKg', 75, 0.33), periodS: as('strideS') } },
   ] },
   { id: 'ice-crack', kind: 'world', summary: 'A sheet fracturing and ringing', medium: 'earth-air', heardAtM: 1,
     stuffs: { sheet: 'clear ice' }, source: 'Kirchhoff plate dispersion. PRIOR: rupture energy, rate and coupling.',

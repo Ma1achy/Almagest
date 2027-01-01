@@ -6,7 +6,7 @@ import { ovalOf } from '../../kinds/cosmos/aurora/magnetism';
 import type { CatalogueCraft } from './craft';
 import { starKind, worldKind, type WorldKind } from '../../names/place/where';
 import { groundLaw } from '../../engine/simulate/worlds/grown';
-import { livingPlanet, magnetOf, mayShine } from '../../makers/land/planet-sites/living/of-body';
+import { planetFacts, magnetOf, mayShine } from '../../makers/land/planet-sites/living/of-body';
 import { wet } from '../../makers/land/planet-sites/living/record';
 import type { StarKind } from '../../search/ask';
 import type { Common, Kind as Setting } from '../../universe/common';
@@ -66,7 +66,7 @@ export const TAGS: readonly Tag[] = [
   worlds('icy', 'Icy', ['ice world'], ['ice world', 'ice', 'frozen world']), worlds('lava', 'Lava world', ['lava world'], ['lava', 'molten']), worlds('cloud-world', 'Cloud world', ['cloud world']), world('double-planet', 'Double planet', 'form', x => !!x.body.twin || x.system.bodies.some(b => b.twin && b.about === x.body.id), ['twin planet']),
 
   world('rings', 'Rings', 'has', x => !!x.body.ring && x.body.ring.depth > 1e-5, ['ringed', 'ring']), world('bright-rings', 'Bright rings', 'has', x => !!x.body.ring && x.body.ring.depth > .1), world('moons', 'Moons', 'has', x => moonsOf(x) > 0, ['with moons']), world('many-moons', 'Many moons', 'has', x => moonsOf(x) >= 5),
-  world('seas', 'Seas', 'has', x => x.body.make === 'sea' && wet(livingPlanet(x.system, x.body)), ['sea', 'water']), world('volcanoes', 'Volcanoes', 'has', x => law(x) === 'io', ['volcanic', 'volcano']), world('aurora', 'Aurora', 'has', aurora, ['northern lights']),
+  world('seas', 'Seas', 'has', x => x.body.make === 'sea' && wet(planetFacts(x.system, x.body)), ['sea', 'water']), world('volcanoes', 'Volcanoes', 'has', x => law(x) === 'io', ['volcanic', 'volcano']), world('aurora', 'Aurora', 'has', aurora, ['northern lights']),
   around('planets', 'Planets', 'has', ['system', 'star'], s => s.bodies.some(b => b.kind === 'planet'), ['with planets']), galaxyTag('active-nucleus', 'Active centre', 'has', ['quasar', 'active galaxy']), galaxyTag('newborn-stars', 'Many new stars', 'has', ['starburst']),
 
   suns('red-dwarf', 'Red dwarf', ['red dwarf']), suns('sunlike', 'Sun-like', ['sunlike star'], ['sunlike star', 'sunlike']), suns('white-star', 'White star', ['white star']), suns('blue-star', 'Blue star', ['blue star']), suns('giant-star', 'Giant star', ['giant star'], ['red giant', 'giant']), suns('white-dwarf', 'White dwarf', ['white dwarf']),

@@ -20,10 +20,12 @@ export interface SolidLevel {
   readonly needs: readonly string[];
   readonly mesh?: string;
   readonly corners: number;
+  readonly stands?: true;
 }
 export interface SolidForm {
   readonly program: number;
   readonly slot: number;
+  readonly settled?: true;
   readonly levels: readonly SolidLevel[];
 }
 export interface SolidView { readonly errorPx: number; readonly leastPx: number }
@@ -85,9 +87,9 @@ export class SolidSender {
     if (at === undefined) { this.rows.set(key, at = this.rows.size); this.next.materials.push(row()); }
     return at;
   }
-  program(id: string, source: string): number {
+  program(id: string, source: () => string): number {
     let at = this.programs.get(id);
-    if (at === undefined) { this.programs.set(id, at = this.programs.size); this.next.programs.push({ id, source }); }
+    if (at === undefined) { this.programs.set(id, at = this.programs.size); this.next.programs.push({ id, source: source() }); }
     return at;
   }
   form(key: string, form: SolidForm): number {

@@ -1,3 +1,5 @@
+import type { BodyScene } from '../../../src/engine/simulate/worlds/scene';
+import { lateness } from '../../../src/ui/agent/settled';
 import { formOf } from '../../../src/makers/cosmos/small-bodies/form';
 import { expect, it } from 'vitest';
 import { len, sub, type Vector3 } from '../../../src/core/math/vec';
@@ -59,6 +61,22 @@ it('shows the pieces of a belt and a ring beside the eye as bodies of the scene,
   const world = system.bodies.find(({ kind }) => kind === 'planet')!, by = flip(places(system, moment).get(world.id)!);
   const far = datedScene(date, frame, [by[0], by[1], by[2] + 1e12], FOCAL).spheres;
   expect(far.filter(({ id }) => id.includes('>thing'))).toEqual([]);
+}, 120_000);
+
+it('owes the picture a belt until its orbits are laid out, and shows the same pieces from then on', async () => {
+  const { date } = await dateWith(), [belt, ...others] = date.system.belts, system = { ...date.system, belts: [{ ...belt!, thick: belt!.thick * 1.01 }, ...others] };
+  const ages = (async () => succeeded({ of: async () => succeeded({ system: { ...date, system } }) })) as unknown as Take, debris = await smallBodyFace(ages).of({ address, moment });
+  const at = outward(system)(valueOf(valueOf(debris).member(belt!.id, 300)).posM), late = (scene: BodyScene) => lateness({ flat: { answer: { reading: { late: [] } }, numbers: {} }, gpu: { faults: {} }, travel: { stars: scene } } as never).late;
+  const look = () => datedScene({ ...date, system, debris }, frame, [at[0] + 2e4, at[1], at[2] + 2e6], FOCAL), pieces = ({ spheres }: BodyScene) => spheres.filter(({ id }) => id.includes('>thing')).map(({ id, position }) => [id, ...position]);
+  let scene = look(), frames = 1;
+  expect(scene.piecesOwed).toBe(true);
+  expect(late(scene)).toHaveLength(1);
+  for (; scene.piecesOwed && frames < 1000; frames++) scene = look();
+  const settled = pieces(scene);
+  expect(settled.length).toBeGreaterThan(0);
+  expect(late(scene)).toEqual([]);
+  for (let i = 0; i < 200; i++) scene = look();
+  expect(pieces(scene)).toEqual(settled);
 }, 120_000);
 
 it('leaves the pieces out when the face is not in, and passes the reason on', async () => {

@@ -94,7 +94,21 @@ function* packSteps(maps: Uint8Array): Generator<void, Float32Array> {
   return out;
 }
 export const makeFlow = (r: FlowAsk): FlowMade => atOnce(flowSteps(r));
-export function* flowSteps({ seed }: FlowAsk): Generator<void, FlowMade> {
-  const { maps } = yield* solveSteps(seed, FLOW.solved, FLOW.cells, FLOW.frames);
-  return { flow: yield* packSteps(maps) };
+// source: OURS, a quarter of the cells each way costs a sixteenth a step, and its steps are four times as long
+const COARSER = 4;
+export function* flowSteps({ seed, small }: FlowAsk): Generator<void, FlowMade> {
+  const { frames, solved, cells } = FLOW, by = small ? COARSER : 1, { maps } = yield* solveSteps(seed, solved / by, cells / by, frames);
+  return { flow: yield* packSteps(small ? yield* spread(maps, solved / by, cells / by, by) : maps) };
+}
+function* spread(maps: Uint8Array, rows: number, cells: number, by: number): Generator<void, Uint8Array> {
+  const out = new Uint8Array(maps.length * by * by), frames = maps.length / (2 * rows * cells), wide = cells * by;
+  for (let k = 0; k < frames; k++) for (let j = 0; j < rows * by; j++) {
+    yield;
+    const y = Math.min(Math.max((j + .5) / by - .5, 0), rows - 1), low = Math.min(Math.floor(y), rows - 2), fy = y - low;
+    for (let i = 0; i < wide; i++) {
+      const x = (i + .5) / by - .5 + cells, left = Math.floor(x), fx = x - left, at = (row: number, cell: number) => 2 * ((k * rows + row) * cells + cell % cells);
+      for (let c = 0; c < 2; c++) out[2 * ((k * rows * by + j) * wide + i) + c] = Math.round((maps[at(low, left) + c]! * (1 - fx) + maps[at(low, left + 1) + c]! * fx) * (1 - fy) + (maps[at(low + 1, left) + c]! * (1 - fx) + maps[at(low + 1, left + 1) + c]! * fx) * fy);
+    }
+  }
+  return out;
 }

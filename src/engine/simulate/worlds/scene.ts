@@ -92,6 +92,7 @@ export interface BodyScene {
   look?: { eye: Vector3; fwd: Vector3; up: Vector3; fov: Degrees };
   bent?: Bent;
   small?: SmallThing[];
+  piecesOwed?: true;
   seenIn?: LookId;
   sensed?: SenseObs;
   exposed?: number;

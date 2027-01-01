@@ -10,12 +10,11 @@ import { Reframed } from '../../core/physics/frames/reframe';
 import { type FlightFrames } from '../../core/physics/frames/flight';
 import { positionAt, convert, convertVector, settle, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import { drawnOf, type BodyScene } from '../../engine/simulate/worlds/scene';
-import { surfaceOf } from '../star-systems/scene';
+import { hasGround } from '../star-systems/surface';
 import { STELLAR_POINT_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { systemReachM } from '../../engine/simulate/worlds/system/reach';
 import { groundOf } from '../../engine/simulate/surface/frame';
 import { cross, dot, len, spin, unit } from '../../core/math/vec';
-import type { Body, StarSystem } from '../../universe/systems/record';
 import { commonIn } from '../../universe/common';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { makeDefaultObs } from '../../engine/render/camera/defaults';
@@ -32,6 +31,7 @@ import { placeKey } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
 import { systemFaces } from '../star-systems/births/reader';
 import { systemDate } from '../star-systems/births/dated';
+import { atPlace } from '../../engine/run/fields/addressed';
 import { magnetismAt } from '../star-systems/ovals';
 import type { BareSession } from '../index';
 
@@ -39,12 +39,6 @@ type BodyFault = { kind: 'body'; id: string; message: string };
 const missingBody = (id: string): Result<never, BodyFault> => failed({ kind: 'body', id, message: 'Choose a body in this system' });
 
 export interface Place { at: Vec3; rows: number[] }
-
-export function hasGround(system: StarSystem, body: Body) {
-  if (body.kind === 'star' || body.make === 'giant' || body.make === 'neptune') return false;
-  const { land, planet } = surfaceOf(system, body);
-  return !!land && !planet?.giant;
-}
 
 // source: nearest star systems looked through for a world with ground
 const STARS_SEARCHED = 200;
@@ -78,7 +72,7 @@ export class BareTravel {
     const system = this.stars.system, body = system?.bodies.find(b => b.id === this.target);
     if (!system || !body || body.kind === 'star') return undefined;
     const rotation = orbitRotationMatrix(this.camera);
-    return causeChainAt(system, body, [rotation[6]!, rotation[7]!, rotation[8]!], { depthBar });
+    return causeChainAt(system, body, [rotation[6]!, rotation[7]!, rotation[8]!], this.clock.now, { depthBar });
   }
 
   constructor(private readonly session: BareSession, private readonly seed: number, outside = session.flightFrames()) {
@@ -97,6 +91,7 @@ export class BareTravel {
   }
   readDate(asked: PlaceAsked) { return systemDate(this.faces(), asked); }
   readMagnetism(asked: PlaceAsked) { return magnetismAt(this.faces(), asked); }
+  readLand(asked: PlaceAsked) { return atPlace(this.faces(), 'world-land', asked); }
   dateFault(fault: AnswerFault) { this.session.notice(sayFault(fault)); }
 
   learn(news: unknown) { groundHeld.learn(news); }
@@ -121,7 +116,7 @@ export class BareTravel {
   private checkedTime?: BodyScene['time'];
   syncClock() {
     const time = this.clock.now;
-    if (this.checkedTime === time) return;
+    if (this.checkedTime === time && !this.stars.piecesOwed) return;
     this.checkedTime = time;
     this.advancing = true;
     this.stars.advance();

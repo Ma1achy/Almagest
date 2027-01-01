@@ -4,6 +4,7 @@ import { benchWorld, sample } from '../../../../../tools/measure/kinds/example';
 import { template } from '../../../../../src/kinds/shared/template';
 import { scenes } from '../../../../../src/kinds/shared/template/scenes';
 import { tree } from '../../../../../src/kinds/life/tree';
+import { SPRAYS } from '../../../../../src/kinds/life/tree/levels';
 import { treeAt } from '../../../../../src/engine/simulate/life/tree/record';
 import { treeErrorM } from '../../../../../src/engine/simulate/life/tree/detail';
 import { choose, inPixels } from '../../../../../src/engine/run/level/choose';
@@ -39,10 +40,12 @@ it('previews each tree level while the same tree outside the bench uses measured
   const off = inPixels(10, 1000, 1);
   const measured = (i: number) => ({ lengthM: i < 4 ? 1 : 0, light: 0 });
   const draw = (data: typeof oak.data) => choose(shown, data, off, () => true, measured, 7).draw;
-  expect(pose(0).items.map(item => draw(item.data))).toEqual(treeErrorM.map((_, i) => i));
+  expect(pose(0).items.map(item => draw(item.data))).toEqual(tree.levels.map((_, i) => i));
+  // source: kinds/life/tree/levels.ts, the sprays without a mesh come before the first mesh, whose own number is one
+  const mesh4 = SPRAYS.length + 3;
   expect(draw(oak.data)).toBe(4);
-  expect(tree.levels[4]!.error(oak.data).lengthM).toBe(treeErrorM[4]);
-  expect(tree.levels[4]!.bytes(oak.data)).toBeGreaterThan(0);
+  expect(tree.levels[mesh4]!.error(oak.data).lengthM).toBe(treeErrorM[4]);
+  expect(tree.levels[mesh4]!.bytes(oak.data)).toBeGreaterThan(0);
 });
 
 it('keeps the chosen seed and rejects missing addresses', () => {

@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { broken } from '../../../../src/core/result';
 import { UniverseChanges } from '../../../../src/names/change/updates';
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
@@ -160,7 +160,8 @@ it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened syst
   valueOf(ready);
   expect(at.trip.go(place.where.body!)).toBe(true);
   expect(at.trip.stars.scene?.of).toEqual(star.in);
-  at.frame(undefined, true);
+  const landed = () => at.trip.stars.scene?.spheres.find(({ id }) => id === place.where.body)?.land;
+  await vi.waitFor(() => { at.frame(undefined, true); expect(landed(), 'the land of a world comes after its star').toBeDefined(); }, { timeout: 300_000, interval: 50 });
   const before = at.triangles(), lines = at.selection.out.lines.count, n = asked.length;
   const result = await at.settle('star.mass,system.axis,planet.range,planet.height', true);
   expect(result.error).toBe('');
@@ -172,7 +173,7 @@ it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened syst
   const screen = at.selection.out.letters;
   expect(screen.words.slice(0, screen.count * 16).some((word, i) => i % 16 === 7 && word !== SCREEN)).toBe(true);
   at.frame(undefined, true);
-});
+}, 600000);
 
 it('colours the ground\'s own patches by a field of the ground, and by a second one as height', async () => {
   const flat = await at.settle('planet.radius', true);

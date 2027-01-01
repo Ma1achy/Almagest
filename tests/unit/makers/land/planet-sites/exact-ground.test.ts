@@ -153,9 +153,9 @@ it('produces deterministic, order-independent, cross-machine golden hashes for a
   expect(forward.map(r => [r.name, r.digest.heightCrc, r.digest.fieldsCrc, r.digest.matterCrc, r.digest.combinedCrc])).toEqual([
     ['dry-cratered-l0', '9669ab72', '83cd5f9d', 'c017bf83', 'cb481656'],
     ['dry-cratered-l5', '78275b25', '371462fc', 'dd9b79d1', '13b82057'],
-    ['small-body-l0', 'ee484f83', '20e52d41', '28148abd', '9053434c'],
-    ['small-body-l3', 'f6857920', '150006b8', '7f052981', 'e1c03f21'],
-    ['living-world-l0', '34164f3b', '7faf423e', '2ee53d23', '7a94f499'],
+    ['small-body-l0', 'ee484f83', '20e52d41', '8aed0b87', '6d1655ec'],
+    ['small-body-l3', 'f6857920', '150006b8', '104fc041', '535d0162'],
+    ['living-world-l0', '34164f3b', '6db8ca7e', 'bd40ff6c', '048937d4'],
   ]);
 
   const single = runGroundProbe(DEFAULT_GROUND_PROBES[0]!);

@@ -1,3 +1,6 @@
+import { pageBoxes, pagesIn, runsIn } from '../../ground/strip-pages';
+import type { PageRun } from '../../ground/draws';
+import { cutByPages, type Strip } from '../../things/hits/strips';
 import { heard } from '../../../../core/workers/spawn';
 import { groundDraws, programName, type GroundDraws } from '../../ground/draws';
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
@@ -245,10 +248,8 @@ class SurfaceHost implements Host<Frame> {
           ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage), () => surface.wake(), stage === 'soil')
           : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil'), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
-        if (pipe === 'pending') {
-          this.waiting = true;
-          this.report(frame, key + ' is compiling. Drawing far triangles.');
-        } else if ('kind' in pipe) this.tell(frame, pipe);
+        if (pipe === 'pending') this.waiting = true;
+        else if ('kind' in pipe) this.tell(frame, pipe);
         else return pipe;
       }, error => this.tell(frame, error));
     } else if (this.patches.soil.length > 0) {
@@ -299,11 +300,13 @@ class SurfaceHost implements Host<Frame> {
     const soil = !!shading.size || !!far.length && !!this.whole(frame, 'coarse', 'soil');
     const other = !!this.ranges.length && (!!triangles.length || !!this.whole(frame, 'coarse', 'triangles'));
     if (!soil && !other) return succeeded(undefined);
-    const draw = (pass: GPURenderPassEncoder, contacts: GPUTextureView[] | 'geometry', part: number) =>
-      Number(this.draw({ ...frame, pass, bindMatter: matterFor(pass) }, contacts, part));
-    const parts = { geometry: this.draws.geometry.size, hits: shading.size + Number(far.length > 0) + (this.ranges.length ? Math.max(1, triangles.length) : 0) };
+    const seen = frame.points && pageBoxes(frame.scene, frame.points.view, [step.target.width, step.target.height]);
+    const draw = (pass: GPURenderPassEncoder, contacts: GPUTextureView[] | 'geometry', part: number, strip: Strip) =>
+      Number(this.draw({ ...frame, pass, bindMatter: matterFor(pass) }, contacts, part, seen && (runs => runsIn(runs, seen, strip))));
+    const parts = { geometry: this.draws.geometry.size, hits: shading.size + Number(far.length > 0) + (this.ranges.length ? Math.max(1, triangles.length) : 0),
+      ...seen && { strips: (whole: readonly Strip[]) => whole.flatMap(strip => cutByPages(strip, one => pagesIn(seen, one))) } };
     return this.hits.encode(step, preserve, surface.bands, draw, 'ground',
-      this.draws.geometry.size ? (pass, part) => draw(pass, 'geometry', part) : undefined,
+      this.draws.geometry.size ? (pass, part, strip) => draw(pass, 'geometry', part, strip) : undefined,
       (encoder, contacts) => {
         const { width, height } = step.target, seen = this.sky.view(width, height);
         const opened = this.sky.open(() => { this.revision++; surface.wake(); });
@@ -314,7 +317,7 @@ class SurfaceHost implements Host<Frame> {
       }, undefined, parts);
   }
 
-  draw(frame: Frame, hit?: GPUTextureView[] | 'geometry', part?: number) {
+  draw(frame: Frame, hit?: GPUTextureView[] | 'geometry', part?: number, touching: (runs: readonly PageRun[]) => readonly PageRun[] = runs => runs) {
     const { pass, views, surface, bindMatter } = frame;
     if (!this.ready.ok || !surface || !pass || !views || !bindMatter) return this.tell(frame, { kind: 'part-not-in-yet', what: 'surface bindings' });
     const readyPipe = (key: string | undefined) => {
@@ -386,7 +389,7 @@ class SurfaceHost implements Host<Frame> {
           if (!asked()) continue;
           const bound = use(pipe, true, pipe !== this.draws!.laid);
           if (!bound.ok) return bound;
-          const drawn = attempt(() => this.pages.drawSoil(pass, runs), deviceFault);
+          const drawn = attempt(() => this.pages.drawSoil(pass, touching(runs)), deviceFault);
           if (!drawn.ok) return drawn;
         }
         if (hit === 'geometry') return succeeded(undefined);
@@ -394,7 +397,7 @@ class SurfaceHost implements Host<Frame> {
         if (pipe) {
           const bound = use(pipe, true, true);
           if (!bound.ok) return bound;
-          const drawn = attempt(() => this.pages.drawSoil(pass, far), deviceFault);
+          const drawn = attempt(() => this.pages.drawSoil(pass, touching(far)), deviceFault);
           if (!drawn.ok) return drawn;
         }
       } else if (this.patches!.soil.length > 0) {

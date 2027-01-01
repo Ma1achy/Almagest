@@ -8,6 +8,7 @@ import type { RainForRunoff } from '../../makers/land/waters/rivers/runoff';
 import { sayWatersFault } from '../../makers/land/waters/verb';
 import { swellTracks } from './storms';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Spot, Take } from '../../universe/address/faces';
+import { figureRiseM } from '../../makers/land/planet-sites/land/ground/datum-radius';
 import { YEAR_S } from '../../universe/time/clock';
 import { wet } from '../../makers/land/planet-sites/wet';
 import { waterAccess, waterSupply, type WaterSupply } from './supply';
@@ -18,6 +19,7 @@ export const watersFault = (fault: WatersFault): AnswerFault => fault.kind === '
 const rainMmHToMetresPerYear = (rainMmH: number): number => rainMmH * YEAR_S / (3600 * 1000);
 
 interface DatedWaters extends WatersFace {
+  readonly riseM: (direction: Spot['direction']) => number;
   readonly hasRainCycle: boolean;
 }
 
@@ -78,7 +80,7 @@ export async function watersAtDate(take: Take, asked: PlaceAsked): Promise<Answe
       });
     },
   });
-  return opened.ok ? succeeded({ ...opened.value, hasRainCycle: wet(planet) }) : failed(watersFault(opened.error));
+  return opened.ok ? succeeded({ ...opened.value, hasRainCycle: wet(planet), riseM: direction => figureRiseM(surface.land?.datum, radiusM, direction) }) : failed(watersFault(opened.error));
 }
 
 async function weatherAtDate(take: Take, asked: PlaceAsked) {
@@ -90,9 +92,16 @@ export function watersFrom(take: Take): Faces['waters'] {
   return { of: async asked => {
     const waters = await watersAtDate(take, asked);
     if (!waters.ok) return waters;
-    const at = ({ direction, cellM, heightM = 0 }: Spot): Answer<WaterReading> => {
-      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: Math.max(0, -heightM) }, asked.moment);
+    const overFigure = ({ direction, cellM, heightM }: Spot, riseM: number): Answer<WaterReading> => {
+      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: heightM === undefined ? 0 : Math.max(0, riseM - heightM) }, asked.moment);
       return sample.ok ? sample : failed(watersFault(sample.error));
+    };
+    // source: OURS, the ground and the waters tell their heights from the same round ball of the mean radius; the sea of a world that spins fast lies on the world's own figure
+    const at = (spot: Spot): Answer<WaterReading> => {
+      const riseM = waters.value.riseM(spot.direction), sample = overFigure(spot, riseM);
+      if (!sample.ok || riseM === 0) return sample;
+      const { bedHeightM, stillLevelM, surfaceLevelM, waterTableM } = sample.value;
+      return succeeded({ ...sample.value, figureRiseM: riseM, bedHeightM: bedHeightM + riseM, stillLevelM: stillLevelM + riseM, surfaceLevelM: surfaceLevelM + riseM, waterTableM: waterTableM + riseM });
     };
     return succeeded({
       at,
@@ -111,7 +120,7 @@ export function watersFrom(take: Take): Faces['waters'] {
         return floating.ok ? floating : failed(watersFault(floating.error));
       },
       channelAt(spot) {
-        const sample = at(spot);
+        const sample = overFigure(spot, waters.value.riseM(spot.direction));
         if (!sample.ok) return sample;
         const { liquidRecord, warmthK, saltGKg, bedHeightM } = sample.value, world = waters.value.world;
         const found = liquidRecord && channelAt(world, {

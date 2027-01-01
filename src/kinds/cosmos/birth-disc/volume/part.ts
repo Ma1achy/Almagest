@@ -1,3 +1,4 @@
+import radiationRatio from '../../../../core/physics/light/emission/ratio.wgsl?raw';
 import rayStep from '../../../../core/math/integration/ray-step.wgsl?raw';
 import type { Vector3 } from '../../../../core/math/vec';
 import { parsecM } from '../../../../core/physics/constants';
@@ -16,7 +17,7 @@ export interface DiscSpace extends FlatSpace {
 }
 
 export const birthPart: BodyShaderPart = {
-  id: 'birth-discs', space: 'body', hookId: 8, modules: [rayStep, disc],
+  id: 'birth-discs', space: 'body', hookId: 8, modules: [rayStep, radiationRatio, disc],
   spanFn: 'birth_span', goFn: 'birth_go', beginFn: 'birth_begin', readingFn: 'birth_reading',
 };
 

@@ -24,10 +24,11 @@ export function lateness(session: BareSession, rays = Infinity) {
   const flat = session.flat;
   if (!flat?.answer) return { busy: true, late: ['the first picture'] };
   const late = [...flat.answer.reading.late];
+  if (session.travel?.stars.piecesOwed) late.push('belts with orbits still to be laid out');
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
   // source: OURS, light that refines itself keeps the page late and changed to its last round, and a change of the eye starts the rounds again
-  if (flat.numbers.lightRounds >= rays) return { busy: flat.choosing || flat.adapting, late };
+  if (flat.numbers.lightRounds >= rays) return { busy: flat.choosing || flat.adapting || flat.numbers.lightLooksOwed > 0, late };
   if (flat.numbers.late && !late.length) late.push('picture work');
   return { busy: flat.waiting || session.changed && !session.uncapped, late };
 }
