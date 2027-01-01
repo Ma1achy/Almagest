@@ -80,7 +80,8 @@ function throughFilter({ filters }: BandObservation, channel: number, z: number)
   const grid = SED_TABLE.scrubber.wavelength_um, weights = new Float64Array(grid.length), even = windows.reduce((sum, { band, weight }) => sum + weight * bandWidthHz(band), 0);
   let restUm = 0;
   for (const { band, weight } of windows) {
-    const share = weight * bandWidthHz(band) / even, um = Math.sqrt(band.umLo * band.umHi) / (1 + z), j = Math.min(grid.length - 1, Math.max(1, grid.findIndex(x => x >= um))), part = Math.min(1, Math.max(0, (um - grid[j - 1]!) / (grid[j]! - grid[j - 1]!)));
+    const share = weight * bandWidthHz(band) / even, um = Math.sqrt(band.umLo * band.umHi) / (1 + z);
+    const j = Math.min(grid.length - 1, Math.max(1, grid.findIndex(x => x >= um))), part = Math.min(1, Math.max(0, (um - grid[j - 1]!) / (grid[j]! - grid[j - 1]!)));
     weights[j - 1]! += (1 - part) * share;
     weights[j]! += part * share;
     restUm += share * um;

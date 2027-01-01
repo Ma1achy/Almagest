@@ -54,7 +54,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
       refGreyCdM2: 300,
     });
     const fParams = new Float32Array(paramsBuf, 16, 12);
-    fParams.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+    for (const [layer, row] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]].entries()) fParams.set(row, 4 * layer);
 
     const plane = new Float32Array(stride * height * 4);
     const aux = new Float32Array(stride * height * 4);

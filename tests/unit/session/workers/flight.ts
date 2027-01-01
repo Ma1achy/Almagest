@@ -19,7 +19,8 @@ export function localWorkers(use?: (call: CrewCall) => Promise<CrewReply | undef
   observe?: (worker: object, message: CrewCall | CrewNews | CrewStep) => void) {
   searchCatalogueHere(webCatalogue);
   const calls = new Map<number, CrewCall>();
-  const run = slices([interstellarJobs, ...thingJobs(WORLD_KINDS), galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs }]);
+  const run = slices([interstellarJobs, ...thingJobs(WORLD_KINDS), galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs },
+    { id: 'code of the makers', jobs: { load: { estimateMs: 0, run: () => ({ systems: [] }) } } }]);
   vi.stubGlobal('navigator', { hardwareConcurrency });
   vi.stubGlobal('Worker', class {
     private readonly accept = sharedInput();

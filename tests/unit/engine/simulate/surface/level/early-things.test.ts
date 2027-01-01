@@ -99,10 +99,13 @@ it.each([11, 20261])('places generated coast, lowland and upland from seed %i wh
     const finished = terrainOf(jobs, planet, radiusM, 'screen', undefined, undefined, () => {});
     await vi.waitFor(() => expect(placeTerrain(planet, radiusM)).toHaveProperty('settled', true));
     const terrain = placeTerrain(planet, radiusM)!;
+    const told = new Set<number>();
     const probes = locations(land, terrain).map(({ name, up, heightM }) => {
       const placement = placingAt(land, up, heightM);
-      expect(placement.update()).toHaveLength(0);
-      const { face } = faceOf([...up]), tile = { face, level: 0, i: 0, j: 0 };
+      const { face } = faceOf([...up]);
+      if (!told.has(face)) expect(placement.update()).toHaveLength(0);
+      told.add(face);
+      const tile = { face, level: 0, i: 0, j: 0 };
       holdPage(land, radiusM, tile, pageOf({ ...tile, land, radiusM, side: 4, preview: charter }).page);
       const asks = placement.update();
       expect(new Set(asks.map(({ ask }) => ask.kind))).toEqual(new Set(['loose-stones']));

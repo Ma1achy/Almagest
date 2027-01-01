@@ -27,9 +27,9 @@ async function hand() {
   };
 }
 
-it('makes in the page\'s own workers the globe of a world and its weather', async () => {
+it('makes in the page\'s own workers the globe of a world', async () => {
   const answer = await (await hand())('globe', { planet: WORLDS.wet, radiusM: 6.2e6 });
-  expect('made' in answer && Object.keys(answer.made)).toEqual(['globe', 'weather']);
+  expect('made' in answer && Object.keys(answer.made)).toEqual(['globe']);
 });
 
 it.each(['charter', 'page', 'patch', 'deep', 'held', 'globe', 'weather', 'crust', 'dry-climate'])('knows in the page\'s own workers the job %s that the ground of a world needs', async job => {

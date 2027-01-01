@@ -97,6 +97,7 @@ export const shaders = (): Record<string, string> => ({
 
 /** The calls that take their shader from a variable, and the compiled texts that it can hold. */
 export const throughVariables: Readonly<Record<string, readonly string[]>> = {
+  'engine/render/waters/surface/find.gpu.ts code()': ['sea-find', 'sea-even'],
   'app/measure/capture/screen-stamp.gpu.ts stampCode(dot)': ['app/measure/capture/screen-stamp.gpu.ts stampCode'],
   'engine/render/balls/host.gpu.ts text': ['engine/render/balls/host.gpu.ts ballsCode', 'engine/render/balls/host.gpu.ts ballsLookCode'],
   'engine/render/camera/developed/chain.gpu.ts code': ['look-gather', 'look-meter', 'look-pyramid', 'look-tone'],

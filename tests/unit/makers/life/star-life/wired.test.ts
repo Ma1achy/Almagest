@@ -10,7 +10,7 @@ const sessionAt = (seed: number | null, imagined = 1): BareSession => {
   const session = sessionFor(1, defaultCamera(1, 1));
   if (seed !== null) {
     const stars = { focus: { system: systemOf(spec(seed)) }, get system() { return this.focus.system; } };
-    session.travel = { obs: { imagined }, stars } as unknown as BareSession['travel'];
+    session.travel = { obs: { imagined }, stars, place: () => ({ at: [0, 0, 0] }) } as unknown as BareSession['travel'];
   }
   return session;
 };

@@ -116,10 +116,9 @@ export function spectrumView(host: WorldHost, source: 'light' | 'air' = 'light',
     roots: [], levels: () => ({}),
     begin(request) {
       const view = request.debug.system?.split('/');
-      const bodyKey = bodyKeyOf(request.address);
-      const spotResult = view?.[0] === systemId && view[1] === 'glow-sources'
-        ? eyeSpotOnBody(request, bodyKey)
-        : undefined;
+      const asksSpot = view?.[0] === systemId && view[1] === 'glow-sources';
+      const bodyKey = asksSpot ? bodyKeyOf(request.address) : undefined;
+      const spotResult = asksSpot ? eyeSpotOnBody(request, bodyKey) : undefined;
       const nextSpot = spotResult?.ok ? spotResult.value : undefined;
       if (shown && (
         request.debug.system !== systemId + '/' + shown.view

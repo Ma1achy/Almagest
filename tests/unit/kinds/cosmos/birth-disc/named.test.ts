@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { sub } from '../../../../../src/core/math/vec';
 import { youngDisc } from '../../../../../src/engine/simulate/worlds/scene';
 import { places as placesOf } from '../../../../../src/universe/systems/orbits/orbit';
@@ -36,7 +36,7 @@ async function standsAt(birth: string) {
     const level = world.levels({ request: { pictureBands: visibleBands } } as never)['birth-disc/volume'] as WorldLevel<never>, out = new FlatScene();
     for (const cell of level.here(parent as never, eye as never)) level.flat(cell, eye as never, out, 1, 0);
     discs = (out.spaces.find(space => space.frame.id === frame.id) as DiscSpace | undefined)?.birthDiscs;
-    await new Promise(done => setTimeout(done, 5));
+    await vi.dynamicImportSettled();
   }
   return { asked, discs: discs ?? [], waits: world.late ?? [] };
 }

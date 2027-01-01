@@ -3,6 +3,8 @@ import { wgslName, type AnyDrawnKind } from '../../run/things/kind';
 import { FAMILIES } from '../../simulate/matter/families/index';
 import { matterCode } from '../matter/compose';
 import coverWgsl from '../crowds/cover.wgsl?raw';
+import coveredWgsl from './covered.wgsl?raw';
+import wholeWgsl from './whole.wgsl?raw';
 import thinWgsl from '../crowds/thin.wgsl?raw';
 import { SAMPLES } from './pipes.gpu';
 import { rayStartCode } from '../picture/grain/ray-start';
@@ -27,7 +29,7 @@ const PLACE = /\bKIND_/g;
 
 export function programCode(kind: AnyDrawnKind): string {
   const { row, piece } = layoutsOf(kind), name = wgslName(kind.id), films = /\bposed_film\b/.test(kind.gpu.wgsl);
-  return reachableShader([apart, srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, passingWgsl, rayStartCode.replace('@binding(8)', '@binding(12)'), `const SEEN_SAMPLES = ${SAMPLES}u;\nconst COVERS_BELOW = ${kind.gpu.covers ?? 0}u;`, coverWgsl, SWAY, windWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
+  return reachableShader([apart, srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, passingWgsl, rayStartCode.replace('@binding(8)', '@binding(12)'), `const SEEN_SAMPLES = ${SAMPLES}u;\nconst COVERS_BELOW = ${kind.gpu.covers ?? 0}u;`, ...(kind.gpu.covers ? [coverWgsl, coveredWgsl] : [wholeWgsl]), SWAY, windWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
     matterCode(FAMILIES, new Set(kind.matter ?? ROCKS)), row.wgsl(name), piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl,
     shadeWgsl, `fn film_posed() -> bool { return ${films ? 'posed_film' : 'false'}; }`, drawWgsl.replace(PLACE, name + '_')].join('\n'));
 }

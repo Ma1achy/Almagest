@@ -44,6 +44,7 @@ export class Causes {
   private readonly blocks = new BoundedMap<string, Float32Array>(24 * BLOCKS_PER_SIDE * BLOCKS_PER_SIDE);
   private get side() { return tape ? CELLS : BLOCK; }
   private readonly sides: readonly number[];
+  private readonly spots = new BoundedMap<string, { X: number; Y: number; values: Float32Array }>(24);
   private readonly samples: { face: number; value: Here }[] = [];
   private last?: { face: number; x: number; y: number; side: number; values: Float32Array };
   private here?: Here; private on = 0;
@@ -87,8 +88,7 @@ export class Causes {
   private read(face: number, x: number, y: number, takes?: (warmth: number, water: number, years: number) => boolean): Here | null {
     const [u, v] = this.uv(face, x, y), n = CELLS / 2 * two(this.level), X = (u + 1) * n, Y = (v + 1) * n, i = Math.floor(X / CELLS), j = Math.floor(Y / CELLS);
     const fx = X - i * CELLS, fy = Y - j * CELLS, a = Math.min(CELLS - 1, Math.floor(fx)), b = Math.min(CELLS - 1, Math.floor(fy)), p = fx - a, q = fy - b;
-    const side = this.side, t = this.block(face, i * CELLS + a, j * CELLS + b);
-    const A = ((b % side) * (side + 1) + a % side) * MANY, B = A + (side + 1) * MANY;
+    const { t, A, row } = this.corners(face, i * CELLS + a, j * CELLS + b), B = A + row;
     const w0 = (1 - p) * (1 - q), w1 = p * (1 - q), w2 = (1 - p) * q, w3 = p * q, r = (k: number) => t[A + k]! * w0 + t[A + MANY + k]! * w1 + t[B + k]! * w2 + t[B + MANY + k]! * w3;
     const warmth = r(13), water = r(14), years = r(15);
     if (takes && !takes(warmth, water, years)) return null;
@@ -103,6 +103,21 @@ export class Causes {
       fields.forEach((f, k) => { const v = t[o + F[f]]!; if (v < low[k]!) low[k] = v; if (v > high[k]!) high[k] = v; });
     }
     return { low, high };
+  }
+  // source: OURS, a place that is asked alone takes its own four corners; the second place in a block takes the whole block
+  private corners(face: number, X: number, Y: number): { t: Float32Array; A: number; row: number } {
+    const side = this.side, x = Math.floor(X / side) * side, y = Math.floor(Y / side) * side, { last } = this;
+    const held = last?.face === face && last.x === x && last.y === y && last.side === side;
+    if (!held && !tape) {
+      const key = `${face},${x},${y},${side}`, spot = this.blocks.has(key) ? undefined : this.spots.get(key);
+      if (spot?.X === X && spot.Y === Y) return { t: spot.values, A: 0, row: 2 * MANY };
+      if (!spot && !this.blocks.has(key)) {
+        const values = atOnce(this.making(face, X, Y, 1));
+        this.spots.set(key, { X, Y, values });
+        return { t: values, A: 0, row: 2 * MANY };
+      }
+    }
+    return { t: this.block(face, X, Y), A: ((Y - y) * (side + 1) + X - x) * MANY, row: (side + 1) * MANY };
   }
   private block(face: number, X: number, Y: number): Float32Array {
     const side = this.side, x = Math.floor(X / side) * side, y = Math.floor(Y / side) * side;
@@ -136,11 +151,11 @@ export class Causes {
       }
     }
   }
-  private *making(face: number, x: number, y: number): Generator<undefined, Float32Array> {
+  private *making(face: number, x: number, y: number, cells = this.side): Generator<undefined, Float32Array> {
     const w = this.living, R = w.radiusM, level = this.level, texel = texelM(R, level);
     const i = Math.floor(x / CELLS), j = Math.floor(y / CELLS);
     const { page, x0, y0, width: W, left, top, side } = neighbourhood(i, j, level, texel,
-      tape ? undefined : [x - i * CELLS, y - j * CELLS, this.side + 1]);
+      tape ? undefined : [x - i * CELLS, y - j * CELLS, cells + 1]);
     const { sheet: s, fill, record } = livingPlaces(w, face, level, x0, y0, W, W, page);
     for (let o = 0; o < W * W; o++) { fill(o); if (o % W === W - 1) yield; }
     record();

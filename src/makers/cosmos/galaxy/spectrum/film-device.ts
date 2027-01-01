@@ -195,7 +195,8 @@ export function sample(rows: number[][], x: number, column = 1) {
 // source: a sensitivity is the response to energy, and dE = nu f_nu d ln(wavelength), so the response to even light per hertz is divided by the wavelength once
 export function layerResponse(stock: Medium, channel: number) {
   const curve = stock.logSensitivity[channel] ?? stock.logSensitivity[0]!, fourth = channel === 0 && stock.logSensitivity.length === 3 ? stock.fourthLayer : undefined;
-  const at = (rows: number[][], nm: number) => nm >= rows[0]![0]! && nm <= rows.at(-1)![0]! ? det.pow(10, sample(rows, nm)) : 0, through = (nm: number) => stock.transmission?.length ? sample(stock.transmission, nm) : 1;
+  const at = (rows: number[][], nm: number) => nm >= rows[0]![0]! && nm <= rows.at(-1)![0]! ? det.pow(10, sample(rows, nm)) : 0;
+  const through = (nm: number) => stock.transmission?.length ? sample(stock.transmission, nm) : 1;
   const ends = [curve, ...fourth ? [fourth.logSensitivity] : []], from = Math.ceil(Math.min(...ends.map(rows => rows[0]![0]!))), to = Math.floor(Math.max(...ends.map(rows => rows.at(-1)![0]!)));
   const um: number[] = [], t: number[] = [];
   for (let nm = from; nm <= to; nm += 2) { um.push(nm / 1000); t.push((at(curve, nm) - (fourth ? fourth.k * at(fourth.logSensitivity, nm) : 0)) * through(nm) / nm); }

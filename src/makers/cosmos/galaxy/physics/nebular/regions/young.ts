@@ -137,7 +137,8 @@ export function youngRay(b: YoungBody, o: readonly number[], v: readonly number[
   const P = [e, f, g].map(w => n[0]! * w[0]! + n[1]! * w[1]! + n[2]! * w[2]!), D = [e, f, g].map(w => v[0]! * w[0]! + v[1]! * w[1]! + v[2]! * w[2]!);
   let a = -Math.sqrt(h2), z = -a;
   if (b.kind !== YoungKind.BUBBLE) {
-    const r = b.kind === YoungKind.JET ? 0.2 : 1.7, A = det.whole(D[1]!, 2) + det.whole(D[2]!, 2), B = P[1]! * D[1]! + P[2]! * D[2]!, C = det.whole(P[1]!, 2) + det.whole(P[2]!, 2) - r * r, q = B * B - A * C;
+    const r = b.kind === YoungKind.JET ? 0.2 : 1.7, A = det.whole(D[1]!, 2) + det.whole(D[2]!, 2);
+    const B = P[1]! * D[1]! + P[2]! * D[2]!, C = det.whole(P[1]!, 2) + det.whole(P[2]!, 2) - r * r, q = B * B - A * C;
     if (q <= 0) return NaN;
     if (A > 1e-9) { a = Math.max(a, (-B - Math.sqrt(q)) / A); z = Math.min(z, (-B + Math.sqrt(q)) / A); }
     if (z <= a) return NaN;

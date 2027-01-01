@@ -63,7 +63,7 @@ it('matches WASM through clear sky and ground', async () => {
   const probe = (records: VolumeBoundRecord[], depthM?: number, packed = noonPacked) => {
     const frame = givenAir(['noon'], packed, records);
     expect(frame.picture.customVolumes).toHaveLength(1);
-    expect(frame.picture.customVolumes[0]!.blocks).toHaveLength(3);
+    expect(frame.picture.customVolumes[0]!.blocks, 'its columns, the bands that are seen, its cloud and the smoke in it').toHaveLength(4);
     return airDepth(frame.picture, frame.host.volumeShaderParts!()[0]!, depthM);
   };
   const mist = probe([fog]);

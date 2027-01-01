@@ -85,7 +85,8 @@ function sweptMolecular(mH2: number, l: number, bar: Bar): Swept {
   return s;
 }
 const coreColumn = (s: Swept, r: number) => s.core * ((1 - NUCLEAR_RING.share) * det.exp(-r / s.coreScale) / (area * det.whole(s.coreScale, 2))
-  + NUCLEAR_RING.share * det.exp(-.5 * det.whole(((r / s.length - NUCLEAR_RING.radius) / NUCLEAR_RING.width), 2)) / (det.whole(s.length, 2) * area * Math.sqrt(2 * Math.PI) * NUCLEAR_RING.radius * NUCLEAR_RING.width));
+  + NUCLEAR_RING.share * det.exp(-.5 * det.whole(((r / s.length - NUCLEAR_RING.radius) / NUCLEAR_RING.width), 2))
+    / (det.whole(s.length, 2) * area * Math.sqrt(2 * Math.PI) * NUCLEAR_RING.radius * NUCLEAR_RING.width));
 function sweptColumn(s: Swept, l: number, r: number) {
   const disc = det.exp(-r / l), u = r / s.length;
   const kept = u < 1 ? disc + s.share * (det.exp(-s.length / l - .5 * det.whole(((1 - u) / SWEEP_WIDTH), 2)) - disc) : disc;

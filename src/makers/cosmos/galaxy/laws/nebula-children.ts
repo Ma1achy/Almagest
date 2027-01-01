@@ -18,7 +18,8 @@ type More = Omit<NebulaChildRecord, 'address' | 'parentAddress' | 'parentKind' |
 export const planetaryPositionKpc = ([x, y, z]: readonly [number, number, number], kpcPerUnit: number): Vec3Kpc =>
   [x * kpcPerUnit, y * kpcPerUnit, z * kpcPerUnit];
 
-export function nebulaChildren(laws: GalaxyLaws, moment: Moment, wanted: ReadonlySet<NebulaChildKind>, c: NebulaBirths | null, fronts: Omit<Regions, 'scale'> & Partial<Pick<Regions, 'scale'>> | null): NebulaChildRecord[] {
+export function nebulaChildren(laws: GalaxyLaws, moment: Moment, wanted: ReadonlySet<NebulaChildKind>, c: NebulaBirths | null,
+  fronts: Omit<Regions, 'scale'> & Partial<Pick<Regions, 'scale'>> | null): NebulaChildRecord[] {
   const out: NebulaChildRecord[] = [], galaxy = laws.record.address;
   const make = (
     complex: Complex, tail: string, kind: NebulaChildKind, parentKind: 'young-cluster'

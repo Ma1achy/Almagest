@@ -266,7 +266,8 @@ export const censusSteps = (ctx: GalaxyStructureContext, gas: AnalyticDiscGas, a
 function* drawSteps(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number, wanted?: Wanted): Generator<void, Census> {
   const sfr = gas.tables?.mH2 ? censusSfr(gas, activity) : 0, seed = gas.frame.params.seed >>> 0, pc = 1 / (1000 * gas.kpcPerUnit);
   const { list, slots } = yield* complexSteps(ctx, gas, sfr, typeof wanted === 'number' ? wanted + 1 : Infinity, wanted), budget = stellarBudget(ctx.params);
-  const out: Census = { complexes: list, regions: [], blasts: [], clouds: [], holes: [], wolfRayet: [], sfr, q: 0, qOf: new Array<number>(list.length).fill(0), scale: 1, leaked: 0, faintQ: 0, faintCount: 0,
+  const out: Census = { complexes: list, regions: [], blasts: [], clouds: [], holes: [], wolfRayet: [],
+    sfr, q: 0, qOf: new Array<number>(list.length).fill(0), scale: 1, leaked: 0, faintQ: 0, faintCount: 0,
     ccRate: 0, iaRate: L.iaPerCentury(budget.stellarMass, budget.bulgeFraction, sfr), slots, stars: 0 };
   const selected = isSelection(wanted) ? wanted : undefined;
   let leaked = 0;

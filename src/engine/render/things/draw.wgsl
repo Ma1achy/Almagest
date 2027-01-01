@@ -1,4 +1,5 @@
-// #import ../crowds/cover.wgsl
+// #import ./covered.wgsl
+// #import ./whole.wgsl
 // #import ../crowds/thin.wgsl
 // #import ../crowds/passing.wgsl
 // #import ../picture/grain/ray-start.wgsl
@@ -127,7 +128,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   wind_from = own.offsetM;
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
-  return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), own.swell * placedTurn(item, swayed_back), seen.instanceIndex, seen.growBits, (seen.bucketIndex & 0xffff0000u) | cover_word(corner_cover.x, corner_cover.y));
+  return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), own.swell * placedTurn(item, swayed_back), seen.instanceIndex, seen.growBits, (seen.bucketIndex & 0xffff0000u) | covered_word());
 }
 
 @vertex fn thingVertex(@builtin(vertex_index) v: u32, @builtin(instance_index) shown: u32) -> ThingCorner {
@@ -158,11 +159,9 @@ fn putCorner(v: u32, shown: u32) -> Put {
 
 fn shownNow(passing: u32, pos: vec4f) -> bool { return passing_shows(passing, grain_ray_start(u32(pos.x), u32(pos.y), lookNow.x)); }
 
-fn coverStart(shares: u32, blade: vec2f) -> f32 { return cover_start(shares, blade, max(length(dpdx(blade)), length(dpdy(blade))), lookNow.x); }
-
 @fragment fn thingPassing(c: ThingCorner) {
-  let start = coverStart(c.item.w, c.blade);
-  if (!shownNow(c.item.w, c.pos) || !cover_shows(c.item.w, start)) { discard; }
+  let covered = covered_shows(c.item.w, c.blade);
+  if (!shownNow(c.item.w, c.pos) || !covered) { discard; }
 }
 
 struct ShadeCorner { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) shares: u32, @location(1) blade: vec2f }
@@ -172,8 +171,8 @@ struct ShadeCorner { @builtin(position) pos: vec4f, @location(0) @interpolate(fl
   return ShadeCorner(shadeClip(put.offsetM, bucket.square), put.shares, corner_blade);
 }
 @fragment fn shadePassing(c: ShadeCorner) {
-  let start = coverStart(c.shares, c.blade);
-  if (!shownNow(c.shares, c.pos) || !cover_shows(c.shares, start)) { discard; }
+  let covered = covered_shows(c.shares, c.blade);
+  if (!shownNow(c.shares, c.pos) || !covered) { discard; }
 }
 
 // source: mean reflectance of land without snow, Cess and Vulis (1989)
@@ -238,7 +237,7 @@ fn thingSeen(c: ThingCorner) -> vec4f {
 struct SharedPixel { @location(0) light: vec4f, @builtin(sample_mask) mask: u32 }
 @fragment fn thingPassingPixel(c: ThingCorner) -> SharedPixel {
   let light = thingSeen(c);
-  let covers = cover_mask(c.item.w, coverStart(c.item.w, c.blade), SEEN_SAMPLES);
+  let covers = covered_mask(c.item.w, c.blade);
   return SharedPixel(light, select(0u, covers, shownNow(c.item.w, c.pos)));
 }
 

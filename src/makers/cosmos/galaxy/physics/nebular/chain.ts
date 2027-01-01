@@ -163,7 +163,10 @@ export function iaPerCentury(stars: number, bulge: number, sfr: number, living =
   for (let i = 0; i < 50; i++) { const k = (lo + hi) / 2, m = Math.abs(k) < 1e-6 ? 10 * now : now * det.expm1(10 * k) / k; if (m < disc) lo = k; else hi = k; }
   const k = (lo + hi) / 2;
   let young = 0;
-  for (let i = 0; i < 400; i++) { const a = IA_FROM * det.pow((10 / IA_FROM), (i / 400)), b = IA_FROM * det.pow((10 / IA_FROM), ((i + 1) / 400)); young += now * det.exp(k * Math.sqrt(a * b)) * iaMean(a, b); }
+  for (let i = 0; i < 400; i++) {
+    const a = IA_FROM * det.pow((10 / IA_FROM), (i / 400)), b = IA_FROM * det.pow((10 / IA_FROM), ((i + 1) / 400));
+    young += now * det.exp(k * Math.sqrt(a * b)) * iaMean(a, b);
+  }
   if (now * det.expm1(10 * 3) / 3 < disc) young = disc * iaNorm * det.pow(8, -IA_SLOPE);
   return (old + young) / 1e7;
 }

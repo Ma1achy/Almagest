@@ -28,7 +28,8 @@ export function starHistory(stars: number, sfr: number, bulge: number): StarHist
   const known = kept.get(key);
   if (known) return known;
   const all = bakedPool(), n = all.length / FIELDS;
-  const far = Float64Array.from({ length: n }, (_, i) => det.whole(((all[i * FIELDS]! - x) / .12), 2) + det.whole(((all[i * FIELDS + 1]! - y) / .15), 2) + det.whole(((all[i * FIELDS + 2]! - bulge) / .2), 2));
+  const far = Float64Array.from({ length: n }, (_, i) => det.whole(((all[i * FIELDS]! - x) / .12), 2)
+    + det.whole(((all[i * FIELDS + 1]! - y) / .15), 2) + det.whole(((all[i * FIELDS + 2]! - bulge) / .2), 2));
   const least = far.reduce((a, b) => Math.min(a, b), Infinity), mean = new Float64Array(FIELDS);
   let sum = 0, squares = 0;
   for (let i = 0; i < n; i++) {

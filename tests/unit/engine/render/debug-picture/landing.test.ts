@@ -171,7 +171,7 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   const jobs = new Jobs({ size: 4, stop() {}, run: () => new Promise(() => {}) });
   const asked: string[] = [], request = vi.spyOn(jobs, 'request').mockImplementation((_plan, job, _data, reason) => {
     asked.push(job + ' ' + reason);
-    return new Promise<never>(() => {});
+    return job === 'charter' || job === 'climate' ? Promise.resolve({} as never) : new Promise<never>(() => {});
   });
   const ground = new FlatBodies(() => {}, () => ({ ask: vi.fn(), stop() {} }), () => jobs);
   const look = async (distanceM: number, nowS = 0) => {

@@ -1,5 +1,6 @@
 import { f16BitsToF32 } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/half';
 import { describe, expect, test } from 'vitest';
+import * as det from '../../../../../../../src/core/math/det';
 import { gamerFormula, gamerLutR16 } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer/lut';
 import { defaultDustFieldParams, dustField, type DustFieldParams } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/field';
 import {
@@ -124,7 +125,7 @@ test('ships the means of the filter as they are measured, and makes a row as gam
   for (let b = 0; b < GAMER_BANDS; b++) {
     const g = gamerBandOf(GAMER_DEFAULTS, b), table = gamerTable(g, 2, b);
     expect(baked.of[b]).toBe(gamerMeanKey(g, 2));
-    table.measured().forEach((m, j) => { expect(baked.mean[b]![j]! / m).toBeCloseTo(1, 9); expect(table.lnMean[j]).toBe(Math.log(baked.mean[b]![j]!)); });
+    table.measured().forEach((m, j) => { expect(baked.mean[b]![j]! / m).toBeCloseTo(1, 9); expect(table.lnMean[j]).toBe(det.log(baked.mean[b]![j]!)); });
     for (const su of [0, .1, .6, 1]) { const row = gamerRow(g, su); for (const i of [0, 9, 80, 300, 600]) expect(row[i]).toBeCloseTo(Math.log(gamerG(i * i * RADIAL_SCALE, su, g)), 10); }
   }
 });
