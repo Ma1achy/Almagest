@@ -252,7 +252,7 @@ export const BIN_TOTAL_WORDS = 8;
 export const raysLeftAt = (tileCount: number) => 4 * tileCount + 5;
 // source: resolve.wgsl, after the counters of the tiles and pixels: how many pixels are infinite or no number, and the last of them; the rays that pass on and their steps through galaxies; those that end on a solid and theirs; all steps behind the air or water of a body
 export const TAIL_WORDS = 7;
-export interface LightLost { readonly entries: number; readonly points: number; readonly cutRays: number; readonly fullRays: number; readonly unsound?: { readonly pixels: number; readonly x: number; readonly y: number } }
+export interface LightLost { readonly entries: number; readonly points: number; readonly cutRays: number; readonly fullRays: number; readonly unsound?: { readonly pixels: number; readonly x: number; readonly y: number; readonly asked?: string } }
 export function lightLost(totals: ArrayLike<number>, { maxWidePrims }: Pick<BinLayout, 'maxWidePrims'>): LightLost {
   return { entries: totals[3]! + Math.max(0, totals[2]! - maxWidePrims), points: totals[4]!, cutRays: totals[5]!, fullRays: totals[6]! };
 }
@@ -263,7 +263,7 @@ export const sayLost = ({ entries, points, cutRays, fullRays }: LightLost) => en
 const UNSOUND = 'Light that is infinite or no number: ';
 export function tellLost(faults: string[], lost: LightLost): void {
   const { unsound } = lost;
-  for (const [start, now] of [[LEFT_OUT, sayLost(lost)], [UNSOUND, unsound ? `${UNSOUND}${unsound.pixels} pixels, one at ${unsound.x} ${unsound.y}` : '']] as const) {
+  for (const [start, now] of [[LEFT_OUT, sayLost(lost)], [UNSOUND, unsound ? `${UNSOUND}${unsound.pixels} pixels, one at ${unsound.x} ${unsound.y}${unsound.asked ? `, asked for in ${unsound.asked}` : ''}` : '']] as const) {
     const at = faults.findIndex(fault => fault.startsWith(start));
     if (at >= 0) faults.splice(at, 1);
     if (now) faults.push(now);

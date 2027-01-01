@@ -3,6 +3,7 @@ import { toBall } from '../../../../../makers/cosmos/strange/radius';
 import { len, unit, type Vector3 } from '../../../../../core/math/vec';
 import { convert } from '../../../../../core/physics/frames/coordinates';
 import { attemptAsync, succeeded } from '../../../../../core/result';
+import { mark } from '../../../../../core/tape/start';
 import type { OpenWorld, WorldHost } from '../../../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../../engine/render/level/world';
@@ -60,6 +61,7 @@ export function airWorld(host: WorldHost): OpenWorld {
   }
 
   async function solve({ address, abort }: PendingAir, request: AirRequest, radiusPx: number): Promise<Answer<AirOverSpot>> {
+    mark('air asked');
     const made = await attemptAsync(async (): Promise<Answer<SolvedAir | undefined>> => {
       const face = await host.take('air');
       if (!face.ok) return face;
@@ -99,6 +101,7 @@ export function airWorld(host: WorldHost): OpenWorld {
   function stand(entry: PendingAir) {
     const { address, toBall, reading: { answer } } = entry, over = answer?.ok ? answer.value : undefined, solved = over?.solved, up = over && unit(alongAxes([...over.up], toBall));
     if (solved) entry.block = { key: 'air/' + address, revision: ++revision, data: solved.data };
+    if (solved) mark('air solved');
     entry.column = solved && { address, key: entry.block!.key, toBall, east: localEastNorth(up!).east, up: up!, radiusM: solved.radiusM, outerKm: solved.outerKm };
     changed = true;
     host.wake();

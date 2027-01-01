@@ -5,6 +5,7 @@ import type { FlatSpace } from '../../../engine/render/debug-picture/scene';
 import type { FlatFrame, Host } from '../../../engine/render/frame/hosts';
 import type { Channels } from '../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../engine/render/picture/contract';
+import { litBodies } from '../../../engine/render/picture/lit-bodies';
 import { placedRows, type NamedRows } from '../../../engine/render/picture/named-rows';
 import type { Answer } from '../../../universe/address/faces';
 import noise from '../noise.wgsl?raw';
@@ -33,6 +34,6 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { bands, wm2PerNmg
 }
 
 export function ringWorldHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [ringWorldPart], giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [ringWorldPart], wouldLight: litBodies<RingWorldSpace>(ringWorldPart.hookId, ({ ringWorlds }) => ringWorlds), giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

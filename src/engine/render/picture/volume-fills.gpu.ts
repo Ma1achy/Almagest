@@ -26,6 +26,8 @@ export class VolumeFills {
 
   done(colour: string): boolean { return !!this.filled.get(colour)?.whole; }
 
+  get steps(): number { return [...this.filled.values()].reduce((sum, { step }) => sum + step, 0); }
+
   get bytes(): number { return (this.uniform?.size ?? 0) + (this.work?.size ?? 0); }
 
   private next(matter: PackedMatter, volumes: VolumeStore, store: GPUBuffer) {

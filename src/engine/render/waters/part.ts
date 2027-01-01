@@ -45,6 +45,11 @@ export const placesKey = (frame: number) => 'waters/places/' + frame;
 export const LACE_KEY = 'waters/lace';
 const NOTHING = new Float32Array(0);
 
+export const waterFrames = ({ water }: Pick<FlatScene, 'water'>): ReadonlySet<number> =>
+  new Set(Array.from({ length: water.count }, (_, i) => water.words[i * water.stride + waterRows.float('low') + 3]!));
+
+export const waterOf = (id: string) => id + '>water';
+
 export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: { readonly corners: number; readonly modes: number; readonly given: number }, view?: Pick<FlatView, 'eye'>): Answer<void> {
   const immersed = new Map<number, Immersion>();
   const radii = new Map<number, number>();
@@ -69,9 +74,9 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
     const unitM = unitPc * parsecM;
     const shores = volumes.get(shoresKey(frame)), solved = Array.from({ length: SHORES }, (_, i) => shores && volumes.get(shoreKey(frame, i))).filter(block => block !== undefined);
     const radius = radiusM / unitM, tiles = volumes.get(wavesKey(frame));
-    if (!tiles) { picture.comesLate(waterPart.hookId, { address: id + '>water', what: 'waves', waitsFor: [wavesKey(frame)] }); continue; }
+    if (!tiles) { picture.comesLate(waterPart.hookId, { address: waterOf(id), what: 'waves', waitsFor: [wavesKey(frame)] }); continue; }
     picture.add({
-      kind: 'custom-volume', address: id + '>water', frame, hookId: waterPart.hookId, unitM,
+      kind: 'custom-volume', address: waterOf(id), frame, hookId: waterPart.hookId, unitM,
       bySurface: true,
       least: [-radius, -radius, -radius], edge: 2 * radius, blocks: [...blocks, tiles],
       kept: [{ key: seenKey(frame), revision: 1, room: WATER_FOUND_ROWS * picture.view.width * picture.view.height, data: NOTHING }, ...laceMap ? [laceMap] : [], ...solved],

@@ -10,6 +10,7 @@ import type { FlatFrame, Host } from '../../frame/hosts';
 import { skyBandsUm, starKelvin, starShares } from '../../light/sky/bands';
 import type { Channels } from '../../picture/bands';
 import type { Clouded, LightScene, BodyShaderPart } from '../../picture/contract';
+import type { LitBody } from '../../picture/lit-bodies';
 import type { VolumeBlock } from '../../picture/volume-store';
 import { cloudBlock, cloudModules, steamModules } from '../clouds/block';
 import { flamesIn, liveRows } from '../clouds/live';
@@ -97,6 +98,22 @@ export function keptClouds() {
   };
 }
 
+// source: OURS, an air that passes in is laid anew so many times on the way, and whole at its end
+const SHOWN_STEPS = 8;
+const marks = new WeakMap<object, number>();
+let marked = 0;
+function markOf(record: VolumeBoundRecord): number {
+  const known = marks.get(record) ?? ++marked;
+  marks.set(record, known);
+  return known;
+}
+
+const airs = ({ scene }: FlatFrame): readonly LitBody[] => scene.spaces.flatMap(space => {
+  const { airColumns = [], volumes = [] } = space as Partial<AirSpace & VolumeSpace>;
+  const clouds = volumes.length + '/' + volumes.filter(({ live }) => !live).map(markOf).join(',');
+  return airColumns.map(({ address, shown = 1 }) => ({ hookId: airPart.hookId, address, turn: Math.floor(SHOWN_STEPS * shown) + '/' + clouds }));
+});
+
 interface Lives { readonly rows: Map<string, { readonly data: Float32Array; readonly revision: number }>; revision: number }
 function liveBlock(lives: Lives, address: string, data: Float32Array): VolumeBlock {
   let held = lives.rows.get(address);
@@ -134,7 +151,7 @@ export function airHost(): Host<FlatFrame> {
   const lives: Lives = { rows: new Map(), revision: 0 };
   let clouded: Clouded = 'cloudless';
   return {
-    name: 'volume', needs: ['scene', 'reading'], volumeShaderParts: () => [airPart], clouded: () => clouded,
+    name: 'volume', needs: ['scene', 'reading'], volumeShaderParts: () => [airPart], wouldLight: airs, clouded: () => clouded,
     expects: ({ air: thin, planet }) => !!thin || !!planet && !planet.giant && planet.pressure > 0,
     giveLight: (frame, picture, channels) => {
       held.begin();

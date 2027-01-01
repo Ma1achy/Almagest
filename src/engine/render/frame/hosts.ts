@@ -1,6 +1,7 @@
 import type { Picture } from '../picture/target';
 import type { Channels } from '../picture/bands';
 import type { Clouded, LightScene } from '../picture/contract';
+import type { LitBody } from '../picture/lit-bodies';
 import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import { sayFault, type Answer, type AnswerFault } from '../../../universe/address/faces';
 import type { DrawnMarks, HitTrace, ViewRows } from '../things/hits/trace.gpu';
@@ -57,6 +58,8 @@ export interface Host<F> {
   readonly needs: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
+  // source: OURS, what this part would give were the picture laid now: the picture is laid anew when it changes, and what is not laid yet is told as late
+  wouldLight?(frame: F): readonly LitBody[];
   lightStands?(): void;
   readonly surfaceRevision?: string;
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
@@ -162,6 +165,7 @@ export class Hosts<F> {
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
   probe(name: HostName, views: ViewRows, at: readonly [number, number], part: number) { return this.active.find(({ host }) => host.name === name)?.host.probe?.(views, at, part); }
   laidRows(name: HostName) { const note = this.layings.get(name)?.filter(({ again, aside }) => !again && !aside).at(-1)?.note; return note?.laid ? note.draws ?? 0 : 0; }
+  wouldLight(frame: F): readonly LitBody[] { return this.active.flatMap(({ host }) => host.wouldLight?.(frame) ?? []); }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
   get surfacesThere() { return this.active.map(({ host }) => host.surfaceRevision ? 1 : 0).join(''); }
   get surfaceRevision() { return this.active.map(({ host, ready }) => (host.surfaceRevision ?? 0) + (host.encodeSurfaceHits && !ready ? '-' : '')).join(','); }

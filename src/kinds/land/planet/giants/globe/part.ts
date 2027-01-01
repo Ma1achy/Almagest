@@ -7,6 +7,7 @@ import type { FlatSpace } from '../../../../../engine/render/debug-picture/scene
 import type { FlatFrame, Host } from '../../../../../engine/render/frame/hosts';
 import type { Channels } from '../../../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../../../engine/render/picture/contract';
+import { litBodies } from '../../../../../engine/render/picture/lit-bodies';
 import { contentMark } from '../../../../../engine/render/picture/steady-blocks';
 import { keptOf, placedRows, type NamedRows } from '../../../../../engine/render/picture/named-rows';
 import type { Answer } from '../../../../../universe/address/faces';
@@ -52,6 +53,6 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
 }
 
 export function giantHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [giantPart], expects: ({ planet }) => !!planet?.giant, giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [giantPart], wouldLight: litBodies<GiantSpace>(giantPart.hookId, ({ giants }) => giants), expects: ({ planet }) => !!planet?.giant, giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

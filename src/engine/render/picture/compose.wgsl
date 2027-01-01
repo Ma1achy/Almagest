@@ -465,28 +465,24 @@ const LIVE_EDGES: u32 = 3u;
 const EDGE_LIGHT: f32 = 1.5;
 // source: history.wgsl LAYER_TOLERANCE, rays to solids farther apart than this tell nothing of each other
 const SAME_WAY: f32 = 0.25;
+// source: OURS, a picture without solids reads its first row for every pixel, so that all are alike
+fn pic_way(x: u32, y: u32) -> f32 { return surface_grid[5u * (y * compose_cfg.width + x) * compose_cfg.hasSurfaceHits].x; }
 fn pic_edge(px: u32, py: u32, stride: u32) -> bool {
-  let w = compose_cfg.width;
-  if (px >= w || py >= compose_cfg.height) { return false; }
-  var wayM = FAR_DEPTH_M;
-  if (compose_cfg.hasSurfaceHits != 0u) { wayM = surface_grid[5u * (py * w + px)].x; }
+  let last = vec2u(compose_cfg.width, compose_cfg.height) - vec2u(1u);
+  let wayM = pic_way(min(px, last.x), min(py, last.y));
   let solid = pic_hit(wayM);
   var least = 1e38;
   var most = 0.0;
   for (var at = 0u; at < 9u; at++) {
-    let x = px + (at % 3u) * stride;
-    let y = py + (at / 3u) * stride;
-    if (x < stride || y < stride || x - stride >= w || y - stride >= compose_cfg.height) { continue; }
-    let idx = (y - stride) * w + x - stride;
-    let ray = radiance_buf[idx];
-    if ((ray.flags & FLAG_TRACED) == 0u) { continue; }
-    if (compose_cfg.hasSurfaceHits != 0u) {
-      let otherM = surface_grid[5u * idx].x;
-      if (pic_hit(otherM) != solid || (solid && abs(otherM - wayM) > SAME_WAY * wayM)) { continue; }
-    }
+    // source: OURS, at the rim of the picture the nearest pixel stands for the one beyond it: it has a ray of the lattice or none
+    let x = min(max(px + (at % 3u) * stride, stride) - stride, last.x);
+    let y = min(max(py + (at / 3u) * stride, stride) - stride, last.y);
+    let ray = radiance_buf[y * compose_cfg.width + x];
+    let otherM = pic_way(x, y);
+    let apart = ((ray.flags & FLAG_TRACED) == 0u) | (pic_hit(otherM) != solid) | (solid & (abs(otherM - wayM) > SAME_WAY * wayM));
     let light = pic_most(ray.radiance);
-    least = min(least, light);
-    most = max(most, light);
+    least = min(least, light + 1e38 * f32(apart));
+    most = max(most, light * f32(!apart));
   }
   return most > EDGE_LIGHT * least;
 }

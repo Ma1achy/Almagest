@@ -37,6 +37,8 @@ it('draws no complex of a galaxy in the worker of the frame, and has the same cl
   expect(asks).toContain('young-stars');
   expect(inCrew.mock.calls.length).toBeGreaterThan(4096);
   expect(inFrame.mock.calls.length).toBe(0);
+  // the crew is stopped, and with it the reader of the page: whoever draws the clusters alone searches the catalogue alone
+  (await import('../../../../src/universe/catalogue/here')).searchCatalogueHere();
   const { catalogueGalaxyLaws } = await import('../../../../src/makers/cosmos/galaxy/laws/catalogue'), { families } = await import('../../../../src/makers/cosmos/galaxy/physics/nebular/families');
   const { groupsOf } = await import('../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/groups');
   const { nebulaeAt } = await import('../../../../src/makers/cosmos/galaxy/laws/nebulae'), laws = valueOf(await catalogueGalaxyLaws(universe).of(asked));

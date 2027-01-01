@@ -6,6 +6,7 @@ import type { FlatSpace } from '../../../engine/render/debug-picture/scene';
 import type { FlatFrame, Host } from '../../../engine/render/frame/hosts';
 import type { Channels } from '../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../engine/render/picture/contract';
+import { litBodies } from '../../../engine/render/picture/lit-bodies';
 import { placedRows, type NamedRows } from '../../../engine/render/picture/named-rows';
 import type { Answer } from '../../../universe/address/faces';
 import wgsl from './studio.wgsl?raw';
@@ -28,6 +29,6 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
 }
 
 export function studioHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [studioPart], giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [studioPart], wouldLight: litBodies<StudioSpace>(studioPart.hookId, ({ studios }) => studios), giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

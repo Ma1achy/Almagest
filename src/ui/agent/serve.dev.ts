@@ -3,6 +3,7 @@ import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
 import { selectedView, selectPlugView, selectView } from '../../engine/render/views/view-choice.dev';
 import { viewByName } from '../../engine/render/views/debug/views.dev';
 import { attemptAsync } from '../../core/result';
+import { startTimes } from '../../core/tape/start';
 import { commonIn, NONE } from '../../universe/common';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
@@ -46,7 +47,7 @@ function state(session: BareSession) {
 export function frameCounts(session: BareSession) {
   const flat = session.flat;
   if (!flat) usage('The graphics device is not open yet. Ask again');
-  return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, host: { ...flat.host.stats }, bytes: flat.host.bytes,
+  return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, marks: startTimes(), host: { ...flat.host.stats }, bytes: flat.host.bytes,
     chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, leftOut: flat.answer?.reading.leftOut ?? 0, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
 }
 

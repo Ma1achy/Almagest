@@ -20,6 +20,7 @@ import type { BodySpace } from '../volume/scene/bodies';
 import type { LuminousSpace } from '../volume/scene/radiance';
 import { channelsOf, inWatts, type Channels } from './bands';
 import { LightScene, type CustomVolumeGiver, type LateBody, type PackedFramePointBatch } from './contract';
+import type { LitBody } from './lit-bodies';
 import { GALAXY_HOOK } from '../volume/galaxies/part';
 import { GalaxyColours, type Observed } from '../volume/galaxies/part-colour';
 import { galaxyScene, type MarchFrom } from './galaxy';
@@ -210,6 +211,7 @@ export class Collector {
   }
 
   late: readonly LateBody[] = [];
+  lights: readonly LitBody[] = [];
   private stood: ReadonlyMap<string, { readonly giver: CustomVolumeGiver; readonly frameId: string }> = new Map();
 
   matterSignature(frame: FlatFrame, hosts: Hosts<FlatFrame>): string {
@@ -242,6 +244,8 @@ export class Collector {
     }
     if (scene.webLight) sig += `|W:${scene.webLight.revision}`;
     if (this.late.length) sig += `|N:${this.late.reduce((sum, { waitsFor }) => sum + waitsFor.filter(key => scene.volumes.get(key)).length, 0)}`;
+    this.lights = hosts.wouldLight(frame);
+    for (const { hookId, address, turn = '' } of this.lights) sig += `|B:${hookId}:${address}:${turn}`;
     if (hosts.hasLightGivers) {
       sig += `|H:${frame.reading?.selectionId ?? 0}`;
     }

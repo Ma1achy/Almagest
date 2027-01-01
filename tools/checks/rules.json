@@ -1,5 +1,4 @@
 [
- {"rule":"asked-name","key":"design/branches.ts: asks for 'designedSystem' in cell"},
  {"rule":"asked-name","key":"distance/service.ts: asks for 'importScripts' in globalThis"},
  {"rule":"asked-name","key":"exact/hash.ts: asks for 'damp' in patch"},
  {"rule":"asked-name","key":"exact/hash.ts: asks for 'rain' in patch"},

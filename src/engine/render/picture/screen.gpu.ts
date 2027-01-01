@@ -4,6 +4,7 @@ import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { drawsByProcessor, makesOnChip } from '../gpu/processor';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { profileMs } from '../../../core/tape/profile';
+import { mark } from '../../../core/tape/start';
 import { heard } from '../../../core/workers/spawn';
 import type { Answer } from '../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../universe/web/lattice';
@@ -11,6 +12,7 @@ import { cameraFocalPx, cameraViewKey } from '../camera/flight/state';
 import type { FrameLight } from '../debug-picture/light';
 import { FlatTime } from '../debug-picture/time.gpu';
 import type { FlatView } from '../debug-picture/view';
+import { BatchLog, tileOrder, unsoundOf, wholeNumbers } from './batch-log';
 import { MatterViews } from './matter-views';
 import type { FlatFrame, Hosts } from '../frame/hosts';
 import { retire } from '../gpu/memory/retired.gpu';
@@ -395,6 +397,7 @@ interface ScheduledFrame {
   readonly renew?: readonly PixelRect[];
   readonly spread?: number;
   readonly area?: TileArea;
+  readonly tileAt?: (place: number) => number;
   readonly fills?: number;
   readonly composeChunks?: readonly RayChunk[];
   readonly stride: number;
@@ -570,6 +573,10 @@ export class LightScreen {
   private hitsOf?: string;
   private matterStep?: string;
   private tablesSent = 0;
+  private volumeWrites = 0;
+  private viewsWhole = true;
+  private unsoundThings: readonly string[] = [];
+  private readonly asked = new BatchLog();
   private outOfStep = false;
   private lastEye = '';
   private standsStill = false;
@@ -723,7 +730,10 @@ export class LightScreen {
   // source: OURS, matter that is in the scene and not in the picture, for its program is not made yet or was refused
   get undrawn(): readonly string[] {
     const asked = new Set(this.uploadedMatter?.customBlocks.map(({ hookId }) => hookId)), refused = !!this.refusedKey && this.refusedKey === partsKey(this.wantedParts);
-    return [...this.collector.late.map(({ address, what }) => `${address}: ${what}`), ...this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
+    const { late, lights } = this.collector, laid = new Set(this.packed?.customVolumes.map(({ hookId, address }) => hookId + '|' + address));
+    const unlaid = lights.filter(({ hookId, address }) => !laid.has(hookId + '|' + address) && !late.some(body => body.address === address));
+    return [...late.map(({ address, what }) => `${address}: ${what}`), ...unlaid.map(({ hookId, address }) => `${address}: ${this.wantedParts.find(part => part.hookId === hookId)?.id ?? 'light'}: not laid in the picture yet`),
+      ...this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
       .map(({ id }) => id + (refused ? ': the device refused its program' : ': its program is being made'))];
   }
 
@@ -732,6 +742,8 @@ export class LightScreen {
     this.wantedParts = parts;
     if (key === this.volumeKey || key === this.refusedKey || this.recompilingVolume) return;
     this.recompilingVolume = true;
+    const named = parts.map(({ id }) => id).join(' + ');
+    mark('program asked: ' + named);
     const label = 'Compose body space';
     const layout = this.device.createPipelineLayout({ label, bindGroupLayouts: [this.pipes.layouts.compose] });
     const module = this.device.createShaderModule({ label, code: composeCode(parts, 'body') });
@@ -747,6 +759,7 @@ export class LightScreen {
       const held = this.uploadedMatter?.customBlocks ?? [], before = partsKey(partsHeld(this.bodyParts, held, ''));
       this.bodyCompose = built.value;
       this.bodyParts = parts;
+      mark('program ready: ' + named);
       this.volumeKey = key;
       if (partsKey(partsHeld(parts, held, '')) !== before) {
         this.liveSceneKey = '';
@@ -933,6 +946,7 @@ export class LightScreen {
     this.staging = undefined;
     this.uploadedMatter = staging.matter;
     this.packed = staging.scene;
+    this.unsoundThings = unsoundOf(staging.scene);
     this.uploadedBands = staging.scene.bands;
     this.uploadedChannels = staging.scene.channels;
     this.uploadedMatterKey = staging.key;
@@ -1023,10 +1037,12 @@ export class LightScreen {
       this.screenBuf = sc.buffer; exposeDirty ||= sc.changed; presentDirty ||= sc.changed;
 
       this.device.queue.writeBuffer(this.viewsBuf, 0, uploadViews);
+      this.viewsWhole = wholeNumbers(uploadViews);
       let matterBytes = 0;
       if (!this.staging) for (const { vec4, data } of volumes.writes()) {
         this.device.queue.writeBuffer(this.buffers.volumes!, 16 * vec4, data as Float32Array<ArrayBuffer>);
         matterBytes += data.byteLength;
+        this.volumeWrites++;
       }
       if (uploadMatter) {
         this.device.queue.writeBuffer(this.buffers.prims!, 0, matter.primitives);
@@ -1425,10 +1441,7 @@ export class LightScreen {
     const { lists, costView } = this, spread = tileSpread(tiles), waits = !!lists && !lists.ready(costView, geom.tileCount);
     const idle = this.liveSettled, firstTile = catching ? catching.cursor : this.liveTileCursor, sweepStart = catching ? 0 : this.liveSweepStart;
     const roundNow = catching ? 0 : this.liveRound, phaseNow = catching ? 0 : this.livePhase;
-    const tileAt = (place: number) => {
-      const slot = place * spread % tiles;
-      return area ? (area.top + Math.floor(slot / area.wide)) * geom.tilesX + area.left + slot % area.wide : slot;
-    };
+    const tileAt = tileOrder(tiles, spread, geom.tilesX, area);
     const filling = this.roundsToFill > 0;
     const weight = lists && ((place: number) => lists.weight(costView, tileAt(place)));
     let sent: SentTiles[] = [];
@@ -1511,6 +1524,7 @@ export class LightScreen {
     if (rested && !idle) this.unsettledMs = startMs;
     const heldMs = startMs - Math.max(this.shownMs, this.stood.atMs, this.unsettledMs), first = this.shownMs < this.stood.atMs;
     const shows = !this.liveBlank && (!stands || whole && due || settledAfter) || raysAsked > 0 && (!this.shownReady || whole) && heldMs >= (first ? FIRST_HELD_MS : HELD_MS);
+    if (shows && spaceRuns) mark('shown: ' + partsHeld(this.bodyParts, matter.customBlocks, '').map(({ id }) => id).join(' + '));
     if (shows) { this.shownMs = startMs; this.shownScene = this.liveSceneKey; }
     if (isNewScene && sameView && !stays) this.coverFromMs ||= startMs;
     if (!stands) this.coverFromMs = 0;
@@ -1547,6 +1561,7 @@ export class LightScreen {
       composeChunks,
       spread,
       area,
+      tileAt,
       fills: idle || !filling && (endsRound || roundNow > 0) ? 1 : Math.max(activeStride, stillCoarse),
       stride: activeStride,
       phase: phaseNow,
@@ -1718,6 +1733,10 @@ export class LightScreen {
       const store = this.staging ? undefined : this.buffers.volumes;
       if (store && this.fills.waiting(matter, this.arenas.volumes, store)) this.fills.encode(encoder, matter, this.arenas.volumes, store);
       else if (store) this.measures.encode(encoder, matter, this.arenas.volumes, store);
+      if (slice.composeChunks && slice.tileAt) {
+        const unsound = [...this.viewsWhole ? [] : ['the views'], ...wholeNumbers(matter.farRadianceWm2Sr) ? [] : ['the light beyond'], ...this.unsoundThings];
+        this.asked.add(slice.composeChunks, slice.tileAt, { table: this.tablesSent, volumes: [this.volumeWrites, this.fills.steps, this.measures.steps].join('/'), unsound });
+      }
       if (runBin) {
         binDispatches = this.encodeBin(encoder, geom, matter.webSpan);
       }
@@ -1995,7 +2014,7 @@ export class LightScreen {
       this.stats.maxRaySamples = words[2]!;
       this.stats.referenceWm2Sr = floats[3]!;
       const at = 4 + BIN_TOTAL_WORDS, place = words[at + 1]! - 1, bad = words[at]!;
-      const lost: LightLost = { ...lightLost(words.subarray(4), layout), ...bad && { unsound: { pixels: bad, x: place % wide, y: Math.floor(place / wide) } } };
+      const lost: LightLost = { ...lightLost(words.subarray(4), layout), ...bad && { unsound: this.unsoundAt(bad, place % wide, Math.floor(place / wide), Math.ceil(wide / VT_INTERIOR)) } };
       this.stats.lightEntries = words[4]! - 4 * layout.tileCount;
       this.stats.lightEntriesLost = lost.entries;
       this.stats.lightPointsLost = lost.points;
@@ -2008,6 +2027,12 @@ export class LightScreen {
     }).finally(() => {
       this.mapping = false;
     }), 'Could not read light ray statistics');
+  }
+
+  private unsoundAt(pixels: number, x: number, y: number, tilesX: number): LightLost['unsound'] {
+    const { unsound } = this.lost;
+    if (unsound?.x === x && unsound.y === y) return { ...unsound, pixels };
+    return { pixels, x, y, asked: this.asked.of(x, y, Math.floor(y / VT_INTERIOR) * tilesX + Math.floor(x / VT_INTERIOR)) };
   }
 
   draw(pass: GPURenderPassEncoder): boolean {
