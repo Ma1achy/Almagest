@@ -5,7 +5,6 @@ import type { Vector3 } from '../solid/geometry/vec';
 import { distance } from '../../../makers/land/terrain/relief/shape';
 import { distanceTo } from './partition';
 
-/** `share`: how much of its place each pair of triangles covers. */
 export interface Surface extends Faces { light?: Float32Array; mark?: Float32Array; share?: number }
 // source: crowds/cover.wgsl, a part shows at a place where its own lot there lies under its share
 export const coverLot = (part: number, place: number): number => { let h = Math.imul(part + 1, 374761393) ^ Math.imul(place + 7, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };

@@ -91,7 +91,7 @@ fn outflow_gather(row: u32, begun: OutflowRay, to: f32, drift: f32) -> OutflowSu
     let size = exp2(f32(level));
     let place = ray.from_cells + ray.at * ray.way;
     let down = place.x - star_x;
-    let lobe = select(-1.0, 1.0, down == 0.0 && ray.way.x > 0.0 || down > 0.0);
+    let lobe = select(-1.0, 1.0, (down == 0.0 && ray.way.x > 0.0) || down > 0.0);
     let leaves = select(1e9, (-down) * inverse.x, down * ray.way.x < 0.0);
     if (drift > 0.0 && abs(down) < drift) {
       let out = (select(-drift, drift, inverse.x > 0.0) - down) * inverse.x;

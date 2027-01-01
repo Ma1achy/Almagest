@@ -15,7 +15,7 @@ export interface SeenPlume { readonly address: string; readonly middleM: Vector3
 export interface PlumeSpace extends FlatSpace { readonly plumes: SeenPlume[] }
 
 export const plumePart: BodyShaderPart = {
-  id: 'plume', space: 'body', hookId: 8, modules: [noise, PLUME_CONSTANTS, wgsl],
+  id: 'plume', space: 'body', hookId: 11, modules: [noise, PLUME_CONSTANTS, wgsl],
   spanFn: 'plume_span', goFn: 'plume_go', beginFn: 'plume_begin', readingFn: 'plume_reading',
 };
 

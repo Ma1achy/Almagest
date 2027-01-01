@@ -189,7 +189,6 @@ export interface WoodForm {
 }
 export type Skinned = (radiusM: Metres, at: { angleRad: number; heightM: Metres; tubeM: Metres; corner: number }) => Metres;
 const swells = (diameters: number): number => Math.exp(-diameters * 2.6);
-/** How much wider than its bare stem a trunk is so many of its diameters above the ground, in the mean of all sides: its flare, its toes, its folds and its belly as in wood(). */
 export function flareAt(S: Species, K: Skel, diameters: number): number {
   const share = Math.sqrt(Math.PI) / TAU, toes = K.toes.reduce((sum, { k }) => sum + k * share * (0.24 * 1.05 * Math.exp(-diameters * 3.2) + 0.42 * 0.22 * Math.exp(-diameters * 1.1)), 0);
   const up = diameters * K.D / Math.max(0.01, K.base), belly = S.bottle ? 1 + S.bottle * Math.sin(Math.PI * sat(up / 1.1)) ** 0.8 - 0.30 * smooth(0.55, 1.15, up) : 1;

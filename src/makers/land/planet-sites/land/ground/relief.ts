@@ -262,7 +262,7 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
     for (const [a, b] of [[0, 0], [wx, 0], [0, wy], [wx, wy]]) r = Math.max(r, len(add(scale(at(x + a!, y + b!), R), scale(c, -1))));
     return { c, r: 1.02 * r };
   };
-  // a small body's ground lies at its own distance from the middle at each place, so the corners do not bound a block of it
+  // source: OURS, a small body's ground lies at its own distance from the middle at each place, so the corners do not bound a block of it
   const around = (x: number, y: number, wx: number, wy: number): { c: Vector3; r: number; farM?: number[] } => {
     const points: Vector3[] = [], farM: number[] = [];
     for (let b = 0; b < wy; b++) for (let a = 0; a < wx; a++) { const d = at(x + a, y + b), m = body!.shape.far(d); farM.push(m); points.push(scale(d, m)); }

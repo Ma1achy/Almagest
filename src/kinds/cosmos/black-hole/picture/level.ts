@@ -3,7 +3,7 @@ import { convert, type Frame } from '../../../../core/physics/frames/coordinates
 import type { FlatSpace } from '../../../../engine/render/debug-picture/scene';
 import type { Bending } from '../../../../engine/render/light/lens/ahead';
 import type { OpenWorld, WorldAsk } from '../../../../engine/render/level/open-world';
-import type { SystemStar } from '../../../../engine/render/level/system';
+import { isSystemStar } from '../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { placeKey } from '../../../../universe/address/place-key';
@@ -26,8 +26,8 @@ const LEVEL = 'hole-picture/bodies', BENDING = 'hole-picture/bending';
 const level: WorldLevel<HoleCell> = {
   steady: true,
   *here(parent) {
-    if (!('materialize' in parent)) return;
-    const scene = (parent as SystemStar).materialize()?.scene;
+    if (!isSystemStar(parent)) return;
+    const scene = parent.materialize()?.scene;
     for (const sphere of scene?.spheres ?? []) {
       if (!sphere.hole) continue;
       const galaxy = scene!.frame.parent?.id, address = galaxy && scene!.of ? placeKey({ galaxy, star: scene!.of, body: sphere.id }) : [parent.address, sphere.id].join('/');
@@ -47,8 +47,8 @@ const level: WorldLevel<HoleCell> = {
 const bending: WorldLevel<BendingCell> = {
   steady: true,
   *here(parent) {
-    if (!('materialize' in parent)) return;
-    const scene = (parent as SystemStar).materialize()?.scene, galaxy = scene?.frame.parent?.id;
+    if (!isSystemStar(parent)) return;
+    const scene = parent.materialize()?.scene, galaxy = scene?.frame.parent?.id;
     if (!scene?.of || !galaxy) return;
     yield { address: parent.address + '/bending', reachM: scene.frame.radius, bending: { system: placeKey({ galaxy, star: scene.of }), frame: scene.frame, moment: scene.time } };
   },

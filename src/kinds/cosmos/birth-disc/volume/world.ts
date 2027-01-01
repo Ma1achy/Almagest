@@ -3,7 +3,7 @@ import { parsecM } from '../../../../core/physics/constants';
 import { convert, type Frame } from '../../../../core/physics/frames/coordinates';
 import { keptWorld } from '../../../../engine/render/level/kept';
 import type { OpenWorld, WorldAsk, WorldHost } from '../../../../engine/render/level/open-world';
-import type { SystemStar } from '../../../../engine/render/level/system';
+import { isSystemStar } from '../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import { steadyBlocks } from '../../../../engine/render/picture/steady-blocks';
 import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
@@ -60,7 +60,7 @@ export function discWorld(host: WorldHost, laid = { grid: gridLaid, light: light
       const um = waves(bands) as [number, number, number];
       const level: WorldLevel<DiscCell> = {
         *here(parent, eye) {
-          const scene = 'materialize' in parent ? (parent as SystemStar).materialize()?.scene : undefined;
+          const scene = isSystemStar(parent) ? parent.materialize()?.scene : undefined;
           if (!scene) return;
           const at = convert(eye.at, scene.frame).offset;
           for (const star of scene.spheres) {

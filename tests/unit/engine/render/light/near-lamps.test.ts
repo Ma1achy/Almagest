@@ -26,6 +26,19 @@ it('lights a body in flight by the day of the world under it, on its own axes', 
   expect(len(own.occluders[0]!.positionM as Vector3)).toBeCloseTo(len(SUN), -3);
 });
 
+it('counts the height of a craft from the sea level under it on a flattened world, in the turned frame of the craft', () => {
+  // source: WGS 84, the half axes of the Earth
+  const axes: Vector3 = [6378137, 6378137, 6356752.314], ball = axes.map(x => day.radiusM / x) as Vector3, unitM = ground.unitPc * parsecM;
+  for (const atM of [[0, 0, 0], [3, -40, 12]] as Vector3[]) {
+    const own = daylightIn(day, ground, ride, atM, ball), at = convert(positionAt(ride, atM.map(x => x / (ride.unitPc * parsecM)) as Vector3), ground).offset.map(x => x * unitM) as Vector3;
+    const levelM = 1 / Math.hypot(...unit(at).map((x, k) => x / axes[k]!)), inOwn = len(sub(atM, own.centreM));
+    expect(Math.abs(levelM - day.radiusM)).toBeGreaterThan(1000);
+    expect(inOwn - own.radiusM).toBeCloseTo(len(at) - levelM, 1);
+    expect(own.occluders[0]!.radiusM).toBe(day.occluders[0]!.radiusM);
+  }
+  expect(daylightIn(day, ground, ground, [0, 0, 0], ball).radiusM).toBe(day.radiusM);
+});
+
 it('lets a flame light what is near by the square of its distance, in each frame', () => {
   const unitM = ride.unitPc * parsecM, lamp = { positionM: [0, 0, -30] as Vector3, radiusM: 2, nmgyAt1M: [900, 400, 100] as Vector3 }, spaces = [{ frame: ride, cell: [0, 0, 0], nearLamps: [lamp] } as unknown as LampSpace];
   for (const frame of [ride, known.get(`${scene.frame.id}/world/orbiter/turned`)!]) {

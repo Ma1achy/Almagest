@@ -57,6 +57,8 @@ function say(fault: Fault): string {
   }
 }
 
+const ballsOf = ({ reading }: FlatFrame) => new Map(reading!.soil?.batches.map(({ address, toBall }) => [address, toBall]));
+
 export type LightAt = (asked: PlaceAsked) => ReturnType<typeof lightAtBody>;
 
 type Lit = Extract<Awaited<ReturnType<LightAt>>, { ok: true }>['value'];
@@ -281,7 +283,8 @@ class ThingHost implements Host<FlatFrame> {
     const out = new Map<string, DaylightIn>(), moment = reading!.eye.time, known = new Map(scene.spaces.flatMap(({ frame, cell }) => cell.some(Boolean) ? [] : [[frame.id, frame] as const]));
     // source: OURS, what is only passing out may have lost its space already
     const asked = new Set([...scene.solids.items.values()].map(item => item.frame));
-    for (const id of new Set([...items.values()].map(item => item.frame))) {
+    const balls = ballsOf(frame);
+    for (const [id, { at }] of new Map([...items.values()].map(item => [item.frame, item] as const))) {
       const place = litPlace(id, known, places);
       if (!place.ok) { if (asked.has(id)) this.tell(frame, place.error.message); continue; }
       const { own, ground, address } = place.value;
@@ -290,7 +293,7 @@ class ThingHost implements Host<FlatFrame> {
       if (!lit.ok) { this.tell(frame, lit.error); continue; }
       const day = lit.value.daylight?.(points!.light.bands);
       if (!day) this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight at ' + address });
-      else if (day.ok) out.set(id, withNearLamps(daylightIn(day.value, ground, own), own, scene.spaces)); else this.tell(frame, day.error);
+      else if (day.ok) out.set(id, withNearLamps(daylightIn(day.value, ground, own, at, balls.get(address)), own, scene.spaces)); else this.tell(frame, day.error);
     }
     return out;
   }
@@ -327,7 +330,7 @@ class ThingHost implements Host<FlatFrame> {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
-    const balls = new Map(frame.reading!.soil?.batches.map(({ address, toBall }) => [address, toBall]));
+    const balls = ballsOf(frame);
     const groups = [...sky].map(([id, day]) => ({ toBall: balls.get(bodyOfFrame(id) ?? id), batch: { address: id, names: [], ranges: [], firstPage: 0, pages: 0, vertices: 0, frame: 0 }, index: this.lightOf(id), rows: [], age: 0, sky: day }));
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
     for (const [id, { centreM }] of sky) lit.set(centreM, 24 * this.lightOf(id) + 8);

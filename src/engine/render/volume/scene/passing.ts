@@ -1,7 +1,6 @@
 import type { Seconds } from '../../../../core/units';
 import { passes, type Passing } from '../../../run/level/passing';
 
-/** The share of the light that each look of each thing carries; what is missing to one is still in its dot. */
 // source: OURS, one look gives its light over to the next in the time of every arrival, whichever way, and both together always hold all of it
 export class Looks {
   private readonly shares = new Map<string, Map<string, number>>();

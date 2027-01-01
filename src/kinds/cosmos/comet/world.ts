@@ -4,7 +4,7 @@ import { convert, type Frame } from '../../../core/physics/frames/coordinates';
 import { succeeded } from '../../../core/result';
 import { keptWorld } from '../../../engine/render/level/kept';
 import type { OpenWorld, WorldAsk, WorldHost } from '../../../engine/render/level/open-world';
-import type { SystemStar } from '../../../engine/render/level/system';
+import { isSystemStar } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import { steadyBlocks } from '../../../engine/render/picture/steady-blocks';
 import type { CometInScene } from '../../../engine/simulate/worlds/scene';
@@ -44,7 +44,7 @@ export function tailWorld(host: WorldHost, laid: (ask: CometInScene['tail']) => 
       if (!bands) return {};
       const level: WorldLevel<TailCell> = {
         *here(parent, eye) {
-          const scene = 'materialize' in parent ? (parent as SystemStar).materialize()?.scene : undefined;
+          const scene = isSystemStar(parent) ? parent.materialize()?.scene : undefined;
           if (!scene?.comets) return;
           const at = convert(eye.at, scene.frame).offset, day = window(scene.time, LASTS).number;
           for (const comet of scene.comets) {

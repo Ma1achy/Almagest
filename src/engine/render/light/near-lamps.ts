@@ -1,6 +1,7 @@
-import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
+import { add, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
 import { convert, convertVector, positionAt, type Frame } from '../../../core/physics/frames/coordinates';
+import { alongAxes } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { FlatSpace } from '../debug-picture/scene';
 
@@ -13,10 +14,11 @@ export const pointIn = (from: Frame, positionM: Readonly<Vector3>, to: Frame): V
   scale(convert(positionAt(from, scale(positionM, 1 / metresOf(from))), to).offset as Vector3, metresOf(to)) as Vector3;
 
 // source: sunlight.ts packSunlight, places of suns and balls count from the middle of the body, on the axes of the frame that is lit
-export function daylightIn(day: Daylight, ground: Frame, own: Frame): DaylightIn {
+// A frame of its own is turned against the axes of a flattened body, so the sea level under the thing stands for the whole figure there
+export function daylightIn(day: Daylight, ground: Frame, own: Frame, atM: Readonly<Vector3> = [0, 0, 0], toBall?: Vector3): DaylightIn {
   if (ground === own) return { ...day, centreM: [0, 0, 0] };
   const turned = (v: Readonly<Vector3>) => convertVector(v, ground, own) as Vector3;
-  return { ...day, centreM: pointIn(ground, [0, 0, 0], own),
+  return { ...day, centreM: pointIn(ground, [0, 0, 0], own), radiusM: day.radiusM / (toBall ? len(alongAxes(unit(pointIn(own, atM, ground)), toBall)) : 1),
     occluders: day.occluders.map(ball => ({ ...ball, positionM: turned(ball.positionM) })),
     lamps: day.lamps.map(lamp => ({ ...lamp, disc: { ...lamp.disc, positionM: turned(lamp.disc.positionM) } })) };
 }
