@@ -318,5 +318,6 @@
   "young-jet": {"seed": 1, "settings": {}, "address": "star-jet", "date": 0, "eye": {}, "lensDeg": null, "old": "live-jets--beside-reference.png"},
   "young-jet-head": {"seed": 1, "settings": {}, "address": "star-jet-head", "date": 0, "eye": {}, "lensDeg": null, "old": "live-jets--rounds/r3-close.png"},
   "young-jet-root": {"seed": 1, "settings": {}, "address": "star-jet-root", "date": 0, "eye": {}, "lensDeg": null, "old": "jets-2--youngstar-4.png"},
-  "nebula-pillars": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>1/143/0/2/2147483684>hii-region", "date": 0, "eye": {"distanceM": 1400000000000000000}, "lensDeg": 50, "view": "light-picture/signature", "old": "pillars--03-close-views.png", "size": "1000x1000"}
+  "nebula-pillars": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>1/143/0/2/2147483684>hii-region", "date": 0, "eye": {"distanceM": 1400000000000000000}, "lensDeg": 50, "view": "light-picture/signature", "old": "pillars--03-close-views.png", "size": "1000x1000"},
+  "bone-shore": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>11/0/0/0/39>A1", "date": 25994, "eye": {"spotDeg": [-37.44, 45.269], "heightM": 1.7, "aimDeg": [240, -0.59]}, "lensDeg": 46.4, "old": "None. A generated place, for the bones.", "notes": "Eighth offer of good-views: ground 5 m above the sea, a storm front, low sun."}
 }

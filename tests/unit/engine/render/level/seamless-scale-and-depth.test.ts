@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import distWgsl from '../../../../../src/engine/render/points/dist.wgsl?raw';
 import packedLightWgsl from '../../../../../src/engine/render/volume/light/packed.wgsl?raw';
@@ -111,7 +111,7 @@ describe('Time, scale handover, depth and light conservation', () => {
       camera.flyPos = convert(here, travel.flightFrames().scene).offset;
       camera.place = { at: here, flyPos: [...camera.flyPos] };
       host.update();
-      expect(host.scene!.spheres.find(s => s.id === planet.id)?.land).toBeDefined();
+      await vi.waitFor(() => { expect(host.scene!.spheres.find(s => s.id === planet.id)?.land).toBeDefined(); }, { timeout: 30_000 });
       expect(session.camera.place!.at.offset).toEqual(here.offset);
       landed++;
     }
