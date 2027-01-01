@@ -1,4 +1,4 @@
-import { pageBoxes, pagesIn, runsIn, walksIn } from '../../ground/strip-pages';
+import { pageBoxes, pagesIn, runsIn, unboundedIn, walksIn } from '../../ground/strip-pages';
 import type { PageRun } from '../../ground/draws';
 import { cutToPass, GROUND_PIXELS_PER_PASS, PAGES_PER_PASS, type Strip, WALKS_PER_PASS } from '../../things/hits/strips';
 import { heard } from '../../../../core/workers/spawn';
@@ -133,6 +133,8 @@ class SurfaceHost implements Host<Frame> {
   waiting = false;
   private handedOver = false;
   drawnRows = 0;
+  private laid = { groundPages: 0, groundPagesUnbounded: 0, groundStripPagesUncut: 0, groundStripPages: 0, groundPieces: 0, groundPasses: 0 };
+  get counts() { return this.laid; }
   private readonly pages: SurfacePages;
   private readonly sky: GroundSky;
   private readonly shade: ShadeBinding;
@@ -302,20 +304,26 @@ class SurfaceHost implements Host<Frame> {
     const soil = !!shading.size || !!far.length && !!this.whole(frame, 'coarse', 'soil');
     const other = !!this.ranges.length && (!!triangles.length || !!this.whole(frame, 'coarse', 'triangles'));
     if (!soil && !other) return succeeded(undefined);
-    const seen = frame.points && pageBoxes(frame.scene, frame.points.view, [step.target.width, step.target.height]);
+    const seen = frame.points && pageBoxes(frame.scene.soil, frame.points.view, [step.target.width, step.target.height]);
     const draw = (pass: GPURenderPassEncoder, contacts: GPUTextureView[] | 'geometry', part: number, strip: Strip) =>
       Number(this.draw({ ...frame, pass, bindMatter: matterFor(pass) }, contacts, part, seen && (runs => runsIn(runs, seen, strip))));
     const geometries = [...this.draws.geometry.values()], shades = [...shading.values(), ...far.length ? [far] : []];
+    const batches = frame.reading?.soil?.batches ?? [], pages = batches.reduce((sum, batch) => sum + batch.pages, 0);
+    const laid = { groundPages: pages, groundPagesUnbounded: seen ? unboundedIn(batches, seen) : pages, groundStripPagesUncut: 0, groundStripPages: 0, groundPieces: 0, groundPasses: 0 };
     const parts = { geometry: this.draws.geometry.size, hits: shading.size + Number(far.length > 0) + (this.ranges.length ? Math.max(1, triangles.length) : 0),
       ...seen && { strips: (kind: 'geometry' | 'hits', part: number, whole: readonly Strip[]) => {
         const runs = kind === 'geometry' ? geometries[part]! : shades[part];
         if (!runs) return whole.map(strip => ({ ...strip, share: 1 }));
-        return whole.flatMap(strip => cutToPass(strip, one => {
+        const pieces = whole.flatMap(strip => cutToPass(strip, one => {
           const walks = walksIn(runs, seen, one);
           return Math.max(pagesIn(runs, seen, one) / PAGES_PER_PASS, kind === 'geometry' ? walks / WALKS_PER_PASS : Math.min(one.wide * one.rowCount, 2 * walks) / GROUND_PIXELS_PER_PASS);
         }));
+        laid.groundPieces += pieces.length;
+        laid.groundStripPagesUncut += whole.length * runs.reduce((sum, { pages }) => sum + pages, 0);
+        laid.groundStripPages += pieces.reduce((sum, piece) => sum + pagesIn(runs, seen, piece), 0);
+        return pieces;
       } } };
-    return this.hits.encode(step, preserve, surface.bands, draw, 'ground',
+    const sent = this.hits.encode(step, preserve, surface.bands, draw, 'ground',
       this.draws.geometry.size ? (pass, part, strip) => draw(pass, 'geometry', part, strip) : undefined,
       (encoder, contacts) => {
         const { width, height } = step.target, seen = this.sky.view(width, height);
@@ -325,6 +333,8 @@ class SurfaceHost implements Host<Frame> {
           ...this.pages.bindings, this.pages.reliefBinding], [...contacts, seen], width, height);
         return seen;
       }, undefined, parts);
+    this.laid = { ...laid, groundPasses: this.hits.passes };
+    return sent;
   }
 
   draw(frame: Frame, hit?: GPUTextureView[] | 'geometry', part?: number, touching: (runs: readonly PageRun[]) => readonly PageRun[] = runs => runs) {

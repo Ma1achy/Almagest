@@ -20,6 +20,7 @@ export interface HitParts { readonly geometry: number; readonly hits: number; re
 const ONE_PART: HitParts = { geometry: 1, hits: 1 };
 
 export class ThingHits {
+  passes = 0;
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
   private contacts?: GPUTexture[];
   private weights?: GPUBuffer;
@@ -58,15 +59,19 @@ export class ThingHits {
     const { width, height, buffer } = target, { device } = this, pipeline = made.value;
     const channels = channelsOf(bands);
     if (!channels.ok) return channels;
+    this.passes = 0;
     const sent = attempt(() => {
       const { geometry, radiance, depth } = this.resize(width, height);
       const views = [geometry.createView(), radiance.createView()];
       const slices = planRowDispatches(width, height);
       const whole = source === 'ground' ? groundStrips(width, height) : [{ rowStart: 0, rowCount: height, left: 0, wide: width }];
       const jobsOf = (kind: HitPass) => {
-        const jobs = Array.from({ length: parts[kind] }, (_, part) => (parts.strips?.(kind, part, whole) ?? whole.map(strip => ({ ...strip, share: 1 }))).map(piece => ({ ...piece, part }))).flat();
+        const jobs = Array.from({ length: parts[kind] }, (_, part) => (parts.strips?.(kind, part, whole) ?? whole.map(strip => ({ ...strip, share: 1 }))).map(piece => ({ ...piece, part }))).flat()
+          .sort((a, b) => a.rowStart - b.rowStart || a.part - b.part || a.left - b.left);
         // source: OURS, a view with no ground in it still has the last one wiped
-        return packed(jobs.length || !parts[kind] ? jobs : [{ ...whole[0]!, part: 0, share: 0 }]);
+        const passes = packed(jobs.length || !parts[kind] ? jobs : [{ ...whole[0]!, part: 0, share: 0 }]);
+        this.passes += passes.length;
+        return passes;
       };
       const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number, passes: readonly (readonly (Strip & { readonly part: number })[])[], holds: { before?: boolean; after?: boolean } = {}) => {
         let drawn = 0;

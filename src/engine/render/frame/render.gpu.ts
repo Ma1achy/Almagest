@@ -52,7 +52,8 @@ export class BareRenderer {
     visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
     lightPixels: 0, lightEntries: 0, lightEntriesLost: 0, lightPointsLost: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
-    lightStride: 1, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightLooks: 0, lightLooksOwed: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
+    lightStride: 1, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightLooks: 0, lightLooksOwed: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0,
+    groundPages: 0, groundPagesUnbounded: 0, groundStripPagesUncut: 0, groundStripPages: 0, groundPieces: 0, groundPasses: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0, firstLightMs: undefined as number | undefined };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseStarCount: 0, activeMarkCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -125,7 +126,7 @@ export class BareRenderer {
   answer?: BareAnswer;
 
   constructor(readonly host: FlatHost, private readonly gpu: GpuContext, private readonly parts: BareParts,
-    private readonly hosts: Pick<Hosts<FlatFrame>, 'prepare' | 'draw' | 'readings'>) {
+    private readonly hosts: Pick<Hosts<FlatFrame>, 'prepare' | 'draw' | 'readings'> & { readonly counts?: Readonly<Record<string, number>> }) {
     host.onPicture = () => this.gpu.onOpticsReady?.();
     host.onStir = () => this.gpu.onOpticsReady?.(true);
     this.telemetry.hasTimestampQuery = !!host.time;
@@ -379,6 +380,7 @@ export class BareRenderer {
       if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }
     this.undrawn = false;
+    Object.assign(numbers, this.hosts.counts);
     const lightStats = this.host.lightMode ? this.host.lightStats : undefined;
     numbers.lightPixels = lightStats?.lightPixels ?? 0;
     numbers.raySamples = lightStats?.raySamples ?? 0;

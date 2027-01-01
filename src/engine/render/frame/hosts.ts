@@ -54,6 +54,7 @@ export interface Host<F> {
   readonly waiting?: boolean;
   readonly making?: boolean;
   readonly drawnRows?: number;
+  readonly counts?: Readonly<Record<string, number>>;
   readonly bytes: number;
   readonly chipMs: number | null;
 }
@@ -110,6 +111,8 @@ export class Hosts<F> {
     }
     return succeeded(undefined);
   }
+
+  get counts(): Readonly<Record<string, number>> { return Object.assign({}, ...this.active.map(({ host }) => host.counts)); }
 
   lightStands() { for (const { host } of this.active) host.lightStands?.(); }
 
