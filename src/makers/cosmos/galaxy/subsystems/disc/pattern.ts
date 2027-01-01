@@ -35,6 +35,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     ? Math.max(0, Math.ceil(params.arms))
     : Math.min(Math.max(0, Math.ceil(params.arms)), 8);
   const winding: 1 | -1 = (params.winding ?? 1) < 0 ? -1 : 1;
+  const hand = params.hand ?? 1;
   const model = discPotential(params);
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const requested = Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
@@ -161,7 +162,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
       const r0 = 0.24 + 2.95 * Math.pow(uR, 0.78);
       flocWavelets.push({
         r0,
-        phi0: 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, idx, 1) - winding * time * .023 / (.35 + r0),
+        phi0: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, idx, 1) - winding * time * .023 / (.35 + r0),
         dPhiHalf: (0.16 + 0.36 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 2)) / Math.sqrt(Math.max(r0, 0.35)),
         sigR: 0.052 + 0.036 * r0,
         tanPitchLocal: Math.max(0.14, tanPitch * (0.75 + 0.55 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 3))),
@@ -183,6 +184,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     params,
     armsEff,
     winding,
+    hand,
     tanPitch,
     barAngleRad: (params.barAngleDeg * Math.PI) / 180,
     warpAngleRad: ((params.warpAngleDeg ?? 25) * Math.PI) / 180,
@@ -199,7 +201,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     flocWavelets,
     sfComplexes: [],
     superbubbles: [],
-    corrugation: corrugation(seed, model.profiles ? gasPriors.corrugationPc : 0, gasPriors.corrugationKpc),
+    corrugation: corrugation(seed, model.profiles ? gasPriors.corrugationPc : 0, gasPriors.corrugationKpc, hand),
     anchors: [],
   };
 
@@ -233,7 +235,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
         const radius = r + mix * (fragment.r0 - r);
         const capture = strength * kin.shockGate * (1 - .65 * smoothstep01(1, 2.1, r));
         const locked = forming ? smoothstep01(0, .35, capture - .85 * u(14)) : strength;
-        const phi = (1 - locked) * 2 * Math.PI * u(forming ? 15 : 0) +
+        const phi = (1 - locked) * hand * 2 * Math.PI * u(forming ? 15 : 0) +
           locked * ((1 - mix) * (target + kin.dustPhaseRad) + mix * fragment.phi0);
         const tang = phi + winding * (Math.PI / 2 - pitchRad);
         const width = (.026 + .032 * radius) * (.6 + .8 * u(5));
@@ -272,9 +274,9 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
         y: tc.r * Math.sin(phiB),
         radius: Math.min(Math.max(tc.r2 * (0.85 + 1.15 * uAge), 0.034), 0.13),
         harmA2: 0.16 + 0.14 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 1),
-        harmP2: 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 2),
+        harmP2: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 2),
         harmA3: 0.10 + 0.12 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 3),
-        harmP3: 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 4),
+        harmP3: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 4),
         aspect: 1.15 + 0.45 * uAge,
         angleRad: tc.tang,
       });
@@ -282,15 +284,15 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     for (let b = 0; b < 22; b++) {
       const bId = 3200 + b;
       const rRel = 0.36 + 2.05 * Math.pow(randF32(seed, STREAM_PHOTO_VARIATION, bId, 0), 0.85);
-      const phiRel = 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 1);
+      const phiRel = hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 1);
       bubbles.push({
         x: rRel * Math.cos(phiRel),
         y: rRel * Math.sin(phiRel),
         radius: 0.062 + 0.115 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 2),
         harmA2: 0.20 + 0.14 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 3),
-        harmP2: 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 4),
+        harmP2: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 4),
         harmA3: 0.12 + 0.10 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 5),
-        harmP3: 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 6),
+        harmP3: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 6),
         aspect: 1.45 + 0.45 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 7),
         angleRad: phiRel + winding * (Math.PI * 0.5 - 0.55),
       });

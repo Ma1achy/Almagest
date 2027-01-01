@@ -14,7 +14,7 @@ export function fastField(p: SceneDust) {
     for (let i = 0; i < 9; i++) M[12 * k + i] = GAMER_ROTATIONS[k]![i]! * scale[k]!;
     for (let i = 0; i < 3; i++) M[12 * k + 9 + i] = 17 * GAMER_OFFSETS[k]![i]! + 31 * p.phase[i]!;
   }
-  const c2 = p.core * p.core, turn = (r: number, k: 0 | 1) => (p.turn ? p.turn(r)[k] : k ? r * r / (r * r + c2) : 0.5 * Math.log((r * r + c2) / c2)) * p.shear;
+  const hand = p.hand ?? 1, c2 = p.core * p.core, turn = (r: number, k: 0 | 1) => (p.turn ? p.turn(r)[k] : k ? r * r / (r * r + c2) : 0.5 * Math.log((r * r + c2) / c2)) * p.shear * (k ? 1 : hand);
   const noise = (k: number, x: number, y: number, z: number) => {
     const o = 12 * k;
     return gamerNoise(M[o]! * x + M[o + 1]! * y + M[o + 2]! * z + M[o + 9]!, M[o + 3]! * x + M[o + 4]! * y + M[o + 5]! * z + M[o + 10]!, M[o + 6]! * x + M[o + 7]! * y + M[o + 8]! * z + M[o + 11]!);
@@ -25,8 +25,8 @@ export function fastField(p: SceneDust) {
     const i = Math.min(LUT_N - 2, Math.floor(u)), j = Math.min(LUT_N - 2, Math.floor(v)), fu = u - i, fv = v - j, o = LUT_N * (j + LUT_N * b) + i;
     return (1 - fv) * (lut[o]! + fu * (lut[o + 1]! - lut[o]!)) + fv * (lut[o + LUT_N]! + fu * (lut[o + LUT_N + 1]! - lut[o + LUT_N]!));
   };
-  const lanes = (wx: number, wy: number, up: number, footprint: number, ln?: Float64Array) => {
-    const wz = (up - (p.flat ? 0 : p.plane(wx, wy))) * p.vertical, radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), strain = turn(radius, 1);
+  const lanes = (wx: number, given: number, up: number, footprint: number, ln?: Float64Array) => {
+    const wy = hand * given, wz = (up - (p.flat ? 0 : p.plane(wx, given))) * p.vertical, radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), strain = turn(radius, 1);
     let moved: readonly [number, number, number] = [0, 0, 0], log = 0;
     came.fill(1);
     for (let b = 0; b < GAMER_BANDS; b++) {
@@ -55,15 +55,15 @@ export function fastField(p: SceneDust) {
     }
     return Math.exp(log);
   };
-  const one = (wx: number, wy: number, up: number, footprint: number, ln?: Float64Array, drawn?: Drawn) => {
-    if (p.lanes) return lanes(wx, wy, up, footprint, ln);
-    const wz = up - (p.flat ? 0 : p.plane(wx, wy)), radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), strain = turn(radius, 1), ca = Math.cos(a), sa = Math.sin(a);
+  const one = (wx: number, given: number, up: number, footprint: number, ln?: Float64Array, drawn?: Drawn) => {
+    if (p.lanes) return lanes(wx, given, up, footprint, ln);
+    const wy = hand * given, wz = up - (p.flat ? 0 : p.plane(wx, given)), radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), strain = turn(radius, 1), ca = Math.cos(a), sa = Math.sin(a);
     const x = ca * wx - sa * wy, y = sa * wx + ca * wy, z = wz * p.vertical, stretch = Math.max(0.5 * (Math.abs(strain) + Math.sqrt(4 + strain * strain)), p.vertical);
     const here = drawn && drawn.inner > 0 ? drawn : undefined;
     let hx = x, hy = y, hz = z, apart = 0;
     if (here) {
       const [u, v, w] = here.at, b = turn(Math.sqrt(u * u + v * v), 0), cb = Math.cos(b), sb = Math.sin(b);
-      hx = cb * u - sb * v; hy = sb * u + cb * v; hz = (w - up + wz) * p.vertical;
+      hx = cb * u - sb * hand * v; hy = sb * u + cb * hand * v; hz = (w - up + wz) * p.vertical;
       apart = (x - hx) ** 2 + (y - hy) ** 2 + (z - hz) ** 2;
     }
     came.fill(1);

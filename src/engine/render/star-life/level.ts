@@ -7,7 +7,7 @@ import type { TreeCell } from '../../../universe/web/octree';
 import type { BareAnswer, BareRequest } from '../frame/choice';
 import type { FlatScene } from '../debug-picture/scene';
 import { FlatStars, type FlatFirstStars } from '../debug-picture/points/stars';
-import { marksFor, type OpenGalaxy } from '../level/galaxies';
+import { marksFor, type GalaxyDot, type OpenGalaxy } from '../level/galaxies';
 import { treePicture } from '../volume/scene/look';
 import { treeBudget } from '../volume/tree/budget';
 import type { Cell, WorldLevel } from '../level/world';
@@ -15,7 +15,7 @@ import type { Cell, WorldLevel } from '../level/world';
 const MARKS_PER_PX2 = 0.1;
 const MOST_MARKS = 60_000;
 
-export interface StarHome extends Cell { galaxy: OpenGalaxy; radiusM: number; distanceM: number; camera: CameraState; heart?(out: FlatScene): void }
+export interface StarHome extends Cell { galaxy: OpenGalaxy; radiusM: number; distanceM: number; camera: CameraState; dot?: GalaxyDot; heart?(out: FlatScene): void }
 
 interface OneGalaxy { galaxy: OpenGalaxy; stars: FlatStars | FlatFirstStars; home: StarHome; radiusPx: number; eye: Vec3; camera: CameraState; stats?: BareAnswer['stars']; tree?: BareAnswer['tree']; marks: number }
 export class StarSelection {

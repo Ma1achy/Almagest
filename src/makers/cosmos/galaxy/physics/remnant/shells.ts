@@ -23,20 +23,22 @@ export interface Shell {
 
 const normal = (seed: number, i: number, l: number) =>
   Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, i, l)))) * Math.cos(2 * Math.PI * random(seed, i, l + 1));
-const unit = (seed: number, i: number, l: number): V3 => {
+const toward = (seed: number, i: number, l: number, hand: 1 | -1): V3 => {
   const z = 2 * random(seed, i, l) - 1, a = 2 * Math.PI * random(seed, i, l + 1), r = Math.sqrt(1 - z * z);
-  return [r * Math.cos(a), r * Math.sin(a), z];
+  return [r * Math.cos(a), hand * r * Math.sin(a), z];
 };
 
 export interface ShellPlace {
   readonly seed: number;
   readonly pc: number;
+  readonly hand?: 1 | -1;
   around(at: V3): number;
   nitrogenAt(at: V3): number;
 }
 export interface Ended { readonly radius: number; readonly shells: Shell[]; readonly seen: 'spent' | 'hidden' | 'faint' | 'optical' }
 
-export function shellLaws({ seed, pc, around, nitrogenAt }: ShellPlace) {
+export function shellLaws({ seed, pc, hand = 1, around, nitrogenAt }: ShellPlace) {
+  const unit = (seed: number, i: number, l: number) => toward(seed, i, l, hand);
   const logn = (key: number, l: number, mid: number, sigma: number) => mid * Math.exp(sigma * Math.max(-2.2, Math.min(2.2, normal(seed, key, l))));
   const times = (v: V3, s: number) => v.map(x => x * s) as V3;
   const plain = (centre: V3): Surroundings => ({ layer: { z: centre[2] / pc, height: 120 }, grain: 1 });

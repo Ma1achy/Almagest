@@ -64,7 +64,7 @@ interface Group {
   lf: ReturnType<typeof clusterLuminosityFunction>
 }
 
-export interface NearInput { rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput;   short?: number }
+export interface NearInput { rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; hand?: 1 | -1; kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput;   short?: number }
 
 export interface NearView { eye: number[]; ahead: number[]; half: number; limit: number }
 export const wholeSky = (eye: readonly number[], limit = LIMIT): NearView => ({ eye: [...eye], ahead: [1, 0, 0], half: Math.PI, limit });
@@ -77,7 +77,7 @@ export function nearInput(ctx?: GalaxyStructureContext, includeOlder?: boolean):
   const rate = t.mH2 / t.depletion / 1e6, { births } = historyOf(ctx.params);
   const how = nearStars(ctx.params);
   return { rows: ctx.young, stars: ctx.youngStars, light: [rate * births[0] * GROUP_LIGHT[0], rate * births[1] * GROUP_LIGHT[1]],
-    seed: ctx.params.seed, kpcPerUnit: ctx.gas!.kpcPerUnit, reach: REACH / ctx.gas!.kpcPerUnit, real: !!ctx.params.solarNeighbourhood,
+    seed: ctx.params.seed, hand: ctx.hand, kpcPerUnit: ctx.gas!.kpcPerUnit, reach: REACH / ctx.gas!.kpcPerUnit, real: !!ctx.params.solarNeighbourhood,
     short: how.short, field: how.older && includeOlder ? fieldInput(ctx) : undefined };
 }
 
@@ -157,7 +157,7 @@ export class NearStars {
     const at: [number, number, number] = [0, 0, 0], w = this.writer;
     memberPlace(seed, id, j, g.sigma * 1000 * this.n.kpcPerUnit, 10 ** (g.logAge - 6), at);
     w.count = 0;
-    w.emit({ x: g.x + g.sigma * at[0], y: g.y + g.sigma * at[1], z: g.z + .7 * g.sigma * at[2], sx: 1e-4, sy: 1e-4, sz: 1e-4,
+    w.emit({ x: g.x + g.sigma * at[0], y: g.y + (this.n.hand ?? 1) * g.sigma * at[1], z: g.z + .7 * g.sigma * at[2], sx: 1e-4, sy: 1e-4, sz: 1e-4,
       qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: raw, u0: g.logAge, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 1,
       component: GalacticComponent.CLUMP, archetype: SourceShape.POINT_STAR, seedId: (Math.imul(id, 0x9e3779b1) + j) >>> 0 });
     g.records.set(w.buf.subarray(0, STRIDE), j * STRIDE);

@@ -195,7 +195,7 @@ export function* hiiClustersSteps(gas: AnalyticDiscGas, dust: SceneDust, donors:
     onShare?.(GATHERING * done++ / active.length);
     if (!sources.some(source => source.now >= HII_MIN_Q)) continue;
     const site = placeOf(d),
-      g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, birthColumn(layers.pressure(site), Math.min(2.5, Math.max(-2.5, normal(seed, 2e8 + key, 0)))), pcs, scene, cloudThere(d.ageMyr));
+      g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, birthColumn(layers.pressure(site), Math.min(2.5, Math.max(-2.5, normal(seed, 2e8 + key, 0)))), pcs, scene, cloudThere(d.ageMyr), dust.hand);
     if (g.pull > 0) clouds.set(d, g);
     yield;
   }
@@ -238,7 +238,7 @@ export function* hiiClustersSteps(gas: AnalyticDiscGas, dust: SceneDust, donors:
       return base * fast(fromScratch[0], fromScratch[1], fromScratch[2], width, undefined, drawnScratch);
     };
     const therePlaces = (p: V3, width: number, minNeeded = 0) => evalDrawn(p, width, minNeeded, placeFastCap);
-    const here: HiiCluster[] = [], places = cloud ? starPlaces(cloud, seed, 3e8 + key, pc, placeWidth, therePlaces, sources.length) : [];
+    const here: HiiCluster[] = [], places = cloud ? starPlaces(cloud, seed, 3e8 + key, pc, placeWidth, therePlaces, sources.length, dust.hand) : [];
     for (const { k, m, i, age, now, nPeak } of sources) {
       let place: V3;
       let found: { at: V3; n: number } | undefined;
@@ -247,7 +247,7 @@ export function* hiiClustersSteps(gas: AnalyticDiscGas, dust: SceneDust, donors:
         const settleFastCap = fastCapFor(wide * pc);
         const dense = (p: V3, width: number, minNeeded = 0) =>
           apart(p, site) * pcs > cloud.radius ? 0 : evalDrawn(p, width, minNeeded, settleFastCap);
-        found = settle(places[here.length % PLACES]!, seed, i, pc, wide, dense);
+        found = settle(places[here.length % PLACES]!, seed, i, pc, wide, dense, dust.hand);
         place = found.at;
       } else {
         const p = clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
@@ -290,7 +290,7 @@ export function* hiiClustersSteps(gas: AnalyticDiscGas, dust: SceneDust, donors:
 export const CLUSTER_PC = 1;
 const CLUSTER_STARS = 24;
 // source: Kroupa IMF; ESTIMATE Ekstroem+2012 recalled (<20%) and L(m)
-function starsOf(c: Cluster, massMsun: number, seed: number) {
+function starsOf(c: Cluster, massMsun: number, seed: number, hand: 1 | -1) {
   const above8 = massMsun / 100, dead = oldestMass(c.ageMyr), rank = ranks(c);
   const stars: { at: V3; light: number }[] = [];
   let sum = 0, total = 22.8 * above8;
@@ -302,16 +302,16 @@ function starsOf(c: Cluster, massMsun: number, seed: number) {
     total += light;
     if (stars.length >= CLUSTER_STARS) continue;
     sum += light;
-    stars.push({ light, at: [0, 1, 2].map(a => CLUSTER_PC * normal(seed, c.key, 10 + 8 * k + 2 * a)) as V3 });
+    stars.push({ light, at: [0, 1, 2].map(a => (a === 1 ? hand : 1) * CLUSTER_PC * normal(seed, c.key, 10 + 8 * k + 2 * a)) as V3 });
   }
   return { stars: stars.map(s => ({ at: s.at, light: s.light / total })), share: total > 0 ? sum / total : 0 };
 }
-export function clusterStars(c: HiiCluster, seed: number, pcPerUnit: number) {
+export function clusterStars(c: HiiCluster, seed: number, pcPerUnit: number, hand: 1 | -1 = 1) {
   const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0), stars: { at: V3; light: number; key: number }[] = [];
   let share = 0;
   for (const [o, mass] of [[c, own] as const, ...c.others.map(o => [o, o.massMsun] as const)]) {
     if (clusterQ(mass, o.ageMyr) < HII_MIN_Q) continue;
-    const part = starsOf(o, mass, seed), w = mass / c.massMsun;
+    const part = starsOf(o, mass, seed, hand), w = mass / c.massMsun;
     share += w * part.share;
     for (const s of part.stars) stars.push({ key: o.key, light: w * s.light, at: s.at.map((x, a) => x + (o.centre[a]! - c.centre[a]!) * pcPerUnit) as V3 });
   }

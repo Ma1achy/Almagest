@@ -78,10 +78,10 @@ const DENSE = 1200;
 const WIDE_TRIES = 12, NEAR_TRIES = 8, NEAR_KPC = 0.12;
 const WIDE_MOST = 5;
 interface Birth { surge: number; share: number; settle: () => { x: number; y: number } }
-function birthOf(seed: number, slot: number, r: number, phi: number, w: number): Birth {
+function birthOf(seed: number, slot: number, r: number, phi: number, w: number, hand: 1 | -1): Birth {
   const next = stream(seed, slot), wide = L.armSpread(r), myr = -w * L.CYCLE;
-  const at = pick(seed, next, r * Math.cos(phi), r * Math.sin(phi), myr, WIDE_TRIES, wide, 0, WIDE);
-  return { surge: at.high, share: at.mean, settle: () => pick(seed, next, at.x, at.y, myr, NEAR_TRIES, NEAR_KPC, WIDE, PATCHES.length) };
+  const at = pick(seed, next, r * Math.cos(phi), hand * r * Math.sin(phi), myr, WIDE_TRIES, wide, 0, WIDE);
+  return { surge: at.high, share: at.mean, settle: () => { const { x, y } = pick(seed, next, at.x, at.y, myr, NEAR_TRIES, NEAR_KPC, WIDE, PATCHES.length); return { x, y: hand * y }; } };
 }
 function pick(seed: number, next: () => number, x: number, y: number, myr: number, tries: number, scatter: number, from: number, to: number) {
   let all = 0, sx = 0, sy = 0, sv = 0, sum = 0;
@@ -111,7 +111,7 @@ export function* complexSteps(ctx: GalaxyStructureContext, gas: AnalyticDiscGas,
   const chance = (i: number, least = 0) => {
     const site = molecularSite(gas, i, seed), column = Math.max(0, gas.sigma('H2', site.r, site.phi)), base = birthChance(ctx, column, site.r / k);
     if (base * WIDE_MOST < least) return null;
-    const w = four(seed, i, 1)[2], born = birthOf(seed, i, site.r, site.phi, w);
+    const w = four(seed, i, 1)[2], born = birthOf(seed, i, site.r, site.phi, w, ctx.hand);
     const top = L.clusterTop(column * 1e6 * sfr / t.mH2 * born.surge), hi = Math.max(4 * L.COMPLEX_MIN, L.COMPLEX_OVER_CLUSTER * top);
     return { site, born, column, top, hi, chance: born.share * base * least0 / L.meanMass(L.COMPLEX_MIN, hi) };
   };
@@ -143,7 +143,7 @@ export function* complexSteps(ctx: GalaxyStructureContext, gas: AnalyticDiscGas,
     const free = ageMyr * smoothstep01(3, L.CLOUD_ALL, ageMyr), turn = drift(rKpc) * free;
     const [e, f, g, h] = four(seed, slot, 3 + 8 * generation), speed = (.007 + .014 * x) * free / k;
     const z0 = evalYoungMidplaneZ(ctx, radius, phi) + zPc * pc, y0 = radius * Math.sin(phi), x0 = radius * Math.cos(phi);
-    const at: V3 = [radius * Math.cos(phi + turn) + gauss(c, d) * speed, radius * Math.sin(phi + turn) + gauss(e, f) * speed, z0 + gauss(g, h) * speed * .32];
+    const at: V3 = [radius * Math.cos(phi + turn) + gauss(c, d) * speed, radius * Math.sin(phi + turn) + ctx.hand * gauss(e, f) * speed, z0 + gauss(g, h) * speed * .32];
     list.push({ slot, generation, msun, rank: 100 / (1 + slot), ageMyr, r: rKpc, phi: phi, zPc, at,
       moved: [at[0] - x0, at[1] - y0, at[2] - z0],
       wanderPc: speed / pc * Math.hypot(gauss(c, d), gauss(e, f), .32 * gauss(g, h)), cloudMsun, cloudPc,
@@ -261,7 +261,7 @@ export function* censusSteps(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, 
       if (age <= 0) continue;
       const [a, b, g] = four(seed, c.slot, 17 + 8 * (c.generation & 1023) + 8192 * (k + 1));
       const far = k ? c.cloudPc * a * pc : 0, z = 2 * b - 1, across = far * Math.sqrt(1 - z * z);
-      const at: V3 = [c.at[0] + across * Math.cos(2 * Math.PI * g), c.at[1] + across * Math.sin(2 * Math.PI * g), c.at[2] + 0.6 * far * z];
+      const at: V3 = [c.at[0] + across * Math.cos(2 * Math.PI * g), c.at[1] + ctx.hand * across * Math.sin(2 * Math.PI * g), c.at[2] + 0.6 * far * z];
       let q = 0, star = 0, primaryRank = -1;
       eachHeavyStar(seed, c, k, m, (M, j) => {
         const life = L.starLife(M);
@@ -277,7 +277,7 @@ export function* censusSteps(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, 
           if (1e3 * (age - life) < BLAST_WINDOW) {
             const [d, e, f2, i] = four(seed ^ 0x3b1a, c.slot, 131072 * k + j), go = (i < 0.1 ? 25 : 4.5) * life * pc;
             const [p2, r2] = four(seed ^ 0x3b1b, c.slot, 131072 * k + j);
-            out.blasts.push({ complex: index, ageKyr: 1e3 * (age - life), msun: M, at: [at[0] + gauss(d, e) * go, at[1] + gauss(f2, p2) * go, at[2] + 0.5 * gauss(p2, r2) * go] });
+            out.blasts.push({ complex: index, ageKyr: 1e3 * (age - life), msun: M, at: [at[0] + gauss(d, e) * go, at[1] + ctx.hand * gauss(f2, p2) * go, at[2] + 0.5 * gauss(p2, r2) * go] });
           }
         }
       });

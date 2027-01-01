@@ -192,7 +192,7 @@ export function galaxyAt(
   const baseDepletionYr = discGas?.tables.depletion ?? 2e9;
   const depletionGyr = baseDepletionYr / 1e9;
   const effChance = birthChance(laws.structure, gas.molecularMsunPc3 * 120 * 1000, sR);
-  const burstVal = clamp(burst(laws.record.seed, patXKpc, patYKpc, deltaMyr), 0.15, 12);
+  const burstVal = clamp(burst(laws.record.seed, patXKpc, laws.structure.hand * patYKpc, deltaMyr), 0.15, 12);
   const sfrMsunPerYrKpc3 = (gas.molecularMsunPc3 * 1e9) / Math.max(1e8, baseDepletionYr) * (0.25 + 0.75 * effChance) * (0.5 + 0.5 * burstVal);
   const molSigmaMsunPc2 = discGas
     ? Math.max(0, discGas.sigma('H2', rKpc, patternPhi)) * gasTimeScale

@@ -10,7 +10,7 @@ import { unevenScale } from '../flow/uneven';
 import { gamerNoise } from '../../dust/gamer';
 import { smoothstep01, type GalaxyStructureContext } from '../../../subsystems/disc-pattern';
 import { NUCLEAR_RING } from '../profiles';
-import { turn, normalise } from './azimuth';
+import { ringAngle, turn, normalise } from './azimuth';
 
 /**
  * Dust lanes of a bar. Their course is the flow's crowding ridge (bar-flow.ts)
@@ -111,7 +111,7 @@ export function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, scene
   const lanes = new Float64Array(n), pair = barFront(ctx, flow, sceneR, ringed), front = pair[0].front + pair[1].front;
   if (!front) return { front, lanes };
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n + offset;
+    const phi = ringAngle(i, n, offset, ctx.hand);
     for (const c of pair) {
       const d = phi - c.centre;
       lanes[i]! += patchy[i]! * c.front / c.width * gaussian(r * (d - turn * Math.round(d / turn)) / c.width);

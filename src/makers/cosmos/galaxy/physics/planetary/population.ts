@@ -52,12 +52,12 @@ export function planetaryNebulae(ctx: GalaxyStructureContext): PnPopulation {
     if (u(0) < bulgeFraction) {
       bulge[i] = 1;
       // source: ESTIMATE, 0.7 flattened Hernquist bulge
-      const q = Math.sqrt(u(1) * 0.694), r = 0.2 * SCENE_RD * q / (1 - q), c = 2 * u(2) - 1, f = 2 * Math.PI * u(3), h = r * Math.sqrt(1 - c * c);
+      const q = Math.sqrt(u(1) * 0.694), r = 0.2 * SCENE_RD * q / (1 - q), c = 2 * u(2) - 1, f = ctx.hand * 2 * Math.PI * u(3), h = r * Math.sqrt(1 - c * c);
       x = h * Math.cos(f); y = h * Math.sin(f); z = 0.7 * r * c;
     } else {
       let r = 0;
       for (let k = 0; k < 8; k++) { r = -Math.log(u(10 + 2 * k) * u(11 + 2 * k)); if (r < 5.5) break; r = 1.7; }
-      r *= SCENE_RD; const f = 2 * Math.PI * u(3); x = r * Math.cos(f); y = r * Math.sin(f);
+      r *= SCENE_RD; const f = ctx.hand * 2 * Math.PI * u(3); x = r * Math.cos(f); y = r * Math.sin(f);
       z = evalDiscWarpZ(ctx, r, f) + (u(4) < 0.5 ? -1 : 1) * -Math.log(u(5)) * PN_HEIGHT[kind] / kpc;
     }
     const off = normal(s, 30) * HA_SCATTER, ha = haLum(radiusPc, off), old = radiusPc / PN_MAX_PC;
