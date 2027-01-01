@@ -3,7 +3,7 @@ import type { MarkLayer } from '../../../core/plugs/views';
 import type { Entry } from '../../run/things/items';
 import { Table } from '../../../core/memory/table';
 import { VolumeShelf, type VolumeNews } from '../picture/volume-shelf';
-import { RELIEF_WORDS } from '../ground/relief';
+import { RELIEF_WORDS } from '../ground/relief-layout';
 import { SOIL_WORDS } from '../matter/surface/soil-layout';
 import { Spectra } from './light/spectra';
 import { broken } from '../../../core/result';

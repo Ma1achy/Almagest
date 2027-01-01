@@ -21,8 +21,8 @@ export interface DesignBranch extends Cell {
   readonly distanceM: number;
 }
 
-export function isDesignBranch(cell: Cell): cell is DesignBranch {
-  return 'designedSystem' in cell;
+export function isDesignBranch(cell: Cell & { readonly designedSystem?: BodyScene }): cell is DesignBranch {
+  return !!cell.designedSystem;
 }
 
 export function starBranches(request: BareRequest, selection: StarSelection, delivered: ReadonlyMap<string, BodyScene>,

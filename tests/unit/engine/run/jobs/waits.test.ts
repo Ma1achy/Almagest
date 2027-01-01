@@ -48,17 +48,25 @@ it.each([false, true])('does not stop a hand whose job waits for longer than its
   crew.stop();
 });
 
-it('still stops a hand whose job works for longer than its deadline once the wait is over', async () => {
+it('still stops a hand whose job works for longer than its deadline once the wait is over, and tells it after the third', async () => {
   const { crew, ask, pass, terminate, open, ports } = bench(), air = ask('opens').catch(String);
-  await settled();
-  const port = present(ports[0] ?? null), hear = present(port.onmessage ?? null);
-  port.onmessage = (event: MessageEvent<CrewMessage>) => { if ('waits' in event.data) hear.call(port, event); };
-  open();
-  await settled();
-  for (let i = 0; i < 4; i++) { pass(31); await settled(); }
-  expect(terminate).toHaveBeenCalled();
-  crew.stop();
+  for (let lost = 0; lost < 3; lost++) {
+    await settled();
+    expect(ports).toHaveLength(lost + 1);
+    const port = present(ports[lost] ?? null), hear = present(port.onmessage ?? null);
+    port.onmessage = (event: MessageEvent<CrewMessage>) => { if ('waits' in event.data) hear.call(port, event); };
+    pass(1000);
+    await settled();
+    expect(terminate).toHaveBeenCalledTimes(lost);
+    open();
+    await settled();
+    pass(31);
+    await settled();
+    expect(terminate).toHaveBeenCalledTimes(lost + 1);
+  }
   expect(await air).toContain('no answer after 30 ms');
+  expect(ports).toHaveLength(3);
+  crew.stop();
 });
 
 it('gives up a wait that never ends by name, and keeps the hand', async () => {

@@ -42,23 +42,32 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
           const fromMs = nowMs();
           going.add(id);
           tell({ id, waits: true });
-          await next.value.end.then(() => {}, () => {});
+          await Promise.allSettled([next.value.end]);
           if (!through) going.delete(id);
           tell({ id, waits: false });
           startMs += nowMs() - fromMs;
-          if (stopped.delete(id)) { await work.return({}); throw new Error('Work cancelled'); }
+          if (stopped.delete(id)) return;
         }
       };
+      const dropped = async (): Promise<Result> => {
+        going.delete(id);
+        await work.return({});
+        return { reply: { id, error: 'Work cancelled' }, move: [] };
+      };
       let next = await step();
-      while (!next.done && !next.value && sliceMs > 0 && nowMs() - startMs < sliceMs) next = await step();
+      while (next && !next.done && !next.value && sliceMs > 0 && nowMs() - startMs < sliceMs) next = await step();
+      if (!next) return await dropped();
       ms += nowMs() - startMs;
       if (through) {
         going.add(id);
         while (!next.done && !next.value) {
           await nextTurn();
-          if (stopped.delete(id)) { going.delete(id); await work.return({}); return { reply: { id, error: 'Work cancelled' }, move: [] }; }
+          if (stopped.delete(id)) return await dropped();
           startMs = nowMs();
-          do next = await step(); while (!next.done && !next.value && nowMs() - startMs < (sliceMs || THROUGH_MS));
+          do {
+            next = await step();
+            if (!next) return await dropped();
+          } while (!next.done && !next.value && nowMs() - startMs < (sliceMs || THROUGH_MS));
           ms += nowMs() - startMs;
         }
         going.delete(id);
