@@ -149,11 +149,11 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     }
     if (coarseShare != airHeld.share || t >= airHeld.nextT || t - airHeld.lastT > da || (t + 0.5 * ds > airHeld.nextT && ds > 1.6 * (airHeld.nextT - airHeld.lastT))) {
       let overlap = coarseShare > 0.0 && coarseShare < 1.0;
-      let reach = select(min(max(ds, 0.5 * da), farKm - t), ds, overlap);
+      let reach = select(min(max(ds, 0.5 * da), endKm - t), ds, overlap);
       let c = p + d * (0.5 * reach);
       var shade = 1.0;
       // #place cloud_shadow
-      airHeld = AirHeld(airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare), coarseShare, t + 0.7 * da, t);
+      airHeld = AirHeld(airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare), coarseShare, min(endKm, t + 0.7 * da), t);
     }
     let a = airHeld.sample.radiance;
     let ea = airHeld.sample.ext;

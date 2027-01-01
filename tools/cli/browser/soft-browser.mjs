@@ -13,13 +13,106 @@ import { freePort } from './free-port.mjs';
 import { mayStart } from '../gpu-safe/guard.mjs';
 
 export const STOPPED = 86;
-const SOFT_ARGS = ['--disable-gpu', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--disable-crash-reporter', '--enable-logging=stderr'];
+export const SOFTWARE_DRIVERS = ['swiftshader', 'lavapipe'];
+// source: Ubuntu 24.04 mesa-vulkan-drivers package file layout (/usr/share/vulkan/icd.d/lvp_icd*.json)
+export const LAVAPIPE_ICDS = [
+  '/usr/share/vulkan/icd.d/lvp_icd.x86_64.json',
+  '/usr/share/vulkan/icd.d/lvp_icd.aarch64.json',
+  '/usr/share/vulkan/icd.d/lvp_icd.json',
+];
+const COMMON_SOFT_ARGS = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--disable-crash-reporter', '--enable-logging=stderr'];
+const SOFT_ARGS = ['--disable-gpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', ...COMMON_SOFT_ARGS];
+// source: Chromium gpu/command_buffer/service/gpu_switches.cc (kUseVulkan="native"), gpu/vulkan/init/vulkan_factory.cc (Vulkan),
+// gpu/vulkan/vulkan_surface.cc (--disable-vulkan-surface), gpu/config/gpu_preferences.h & webgpu_decoder_impl.cc (WebGPUAdapterName::kDefault, CanUseAdapter with --enable-unsafe-webgpu).
+const LAVAPIPE_ARGS = [...COMMON_SOFT_ARGS, '--enable-features=Vulkan', '--use-vulkan=native', '--use-angle=vulkan', '--disable-vulkan-surface', '--use-webgpu-adapter=default'];
 const PROFILE = '(version 1)(allow default)(deny iokit-open (iokit-user-client-class "AGXDeviceUserClient") (iokit-user-client-class "IOGPUDeviceUserClient") (iokit-user-client-class "IOAccelDevice2"))';
 const files = dir => readdirSync(dir, { recursive: true }).map(f => join(dir, String(f)));
+const verifiedAdapters = new WeakMap();
+
+const faultError = fault => Object.assign(Error(fault.message), { kind: fault.kind, fault });
+
+/** The chosen software driver: swiftshader (default) or lavapipe. */
+export function softwareDriver(asked, env = process.env) {
+  const driver = String(asked ?? env.SOFT_DRIVER ?? 'swiftshader').trim().toLowerCase();
+  if (!SOFTWARE_DRIVERS.includes(driver)) {
+    return { ok: false, error: { kind: 'unknown-driver', driver, message: `Unknown software driver '${driver}'. Choose ${SOFTWARE_DRIVERS.join(' or ')}` } };
+  }
+  return { ok: true, value: driver };
+}
+
+/** Mesa's lavapipe Vulkan ICD manifest file on Linux. */
+export function findLavapipeIcd(env = process.env, exists = existsSync) {
+  const given = env.VK_DRIVER_FILES || env.VK_ICD_FILENAMES;
+  if (given) {
+    const entries = given.split(':').filter(Boolean);
+    if (entries.length && entries.every(entry => exists(entry))) return { ok: true, value: given };
+    return { ok: false, error: { kind: 'missing-icd', tried: entries, message: `Vulkan ICD file does not exist: ${given}` } };
+  }
+  const found = LAVAPIPE_ICDS.find(path => exists(path));
+  if (found) return { ok: true, value: found };
+  return { ok: false, error: { kind: 'missing-icd', tried: [...LAVAPIPE_ICDS], message: `No Mesa lavapipe ICD found in ${LAVAPIPE_ICDS.join(', ')} (install mesa-vulkan-drivers or set VK_DRIVER_FILES)` } };
+}
+
+/** Launch arguments and environment for a software WebGPU driver. */
+export function softwareLaunch(asked, { platform = process.platform, env = process.env, exists = existsSync, args = [] } = {}) {
+  const resolved = softwareDriver(asked, env);
+  if (!resolved.ok) return resolved;
+  const driver = resolved.value;
+  if (driver === 'swiftshader') {
+    return {
+      ok: true,
+      value: {
+        driver,
+        args: [...SOFT_ARGS, ...(platform === 'linux' ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader'] : []), ...args],
+        ignoreDefaultArgs: [],
+      },
+    };
+  }
+  if (platform !== 'linux') {
+    return { ok: false, error: { kind: 'unsupported-platform', driver, platform, message: `Software driver '${driver}' is only supported on Linux (running on ${platform})` } };
+  }
+  const icd = findLavapipeIcd(env, exists);
+  if (!icd.ok) return icd;
+  // source: Khronos Vulkan-Loader docs/LoaderInterfaceArchitecture.md: VK_DRIVER_FILES (>= 1.3.207) and VK_ICD_FILENAMES (older loaders).
+  return {
+    ok: true,
+    value: {
+      driver,
+      args: [...LAVAPIPE_ARGS, ...args],
+      // source: playwright-core chromiumSwitches.ts enables SwiftShader by default; drop it so lavapipe cannot silently fall back.
+      ignoreDefaultArgs: ['--enable-unsafe-swiftshader'],
+      env: { ...env, VK_DRIVER_FILES: icd.value, VK_ICD_FILENAMES: icd.value },
+    },
+  };
+}
+
+/** Checks that the WebGPU adapter actually reported by the browser matches the requested software driver. */
+export function checkSoftwareAdapter(asked, found) {
+  const resolved = softwareDriver(asked, {});
+  if (!resolved.ok) return resolved;
+  const driver = resolved.value;
+  const info = typeof found === 'string' ? undefined : found;
+  const adapter = (typeof found === 'string' ? found : [found?.vendor, found?.architecture, found?.device, found?.description].filter(Boolean).join(' ')).trim();
+  if (!adapter || /^none$/i.test(adapter)) {
+    return { ok: false, error: { kind: 'no-adapter', driver, adapter: 'none', message: `Asked for ${driver}, got no WebGPU adapter` } };
+  }
+  // source: Dawn src/dawn/gpu_info.json maps Vulkan VK_VENDOR_ID_MESA (0x10005) to vendor "mesa" and architecture "software" (or "llvmpipe").
+  const matches = driver === 'swiftshader'
+    ? /swiftshader/i.test(adapter)
+    : !/swiftshader/i.test(adapter) && (/llvmpipe|lavapipe/i.test(adapter) || /\bmesa\b/i.test(adapter) && (/\bsoftware\b/i.test(adapter) || info?.isFallbackAdapter === true));
+  if (!matches) {
+    return { ok: false, error: { kind: 'wrong-adapter', driver, adapter, message: `Asked for ${driver}, got ${adapter}` } };
+  }
+  return { ok: true, value: { driver, adapter, ...(info ? { info } : {}) } };
+}
+
+/** The verified software adapter that drew with `browser`, if opened by `softBrowser`. */
+export const softwareAdapterOf = browser => verifiedAdapters.get(browser);
+
 /** The adapter a line of the browser's log names, if it is a real one. */
 export function realAdapter(line) {
   const m = /Selected adapter: (.*)/.exec(line);
-  return m && !/swiftshader|llvmpipe|adapterType=CPU/i.test(m[1]) ? m[1].trim() : null;
+  return m && !/swiftshader|llvmpipe|lavapipe|adapterType=CPU/i.test(m[1]) ? m[1].trim() : null;
 }
 /** SOFT_CHROME, or the newest headless shell in Playwright's own folder. */
 export function findShell(env = process.env, platform = process.platform) {
@@ -68,9 +161,15 @@ export function guarded(shell, dir) {
     const clock = setInterval(read, 500); clock.unref(); return { heard: () => { read(); return lines > 0; }, end: () => { read(); clearInterval(clock); } };
   } };
 }
-/** `args` are added to those that keep the chip shut; `log` gets every line the browser writes. */
-export async function softBrowser(chromium, { args = [], log = () => {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'soft-browser-')), g = guarded(process.env.SOFT_CHROME ? findShell() : withLlvm(findShell()), dir); let browser;
+/** `args` are added to those that keep the chip shut; `log` gets every line the browser writes; `driver` chooses swiftshader or lavapipe. */
+export async function softBrowser(chromium, { args = [], log = () => {}, driver } = {}) {
+  const plan = softwareLaunch(driver, { args });
+  if (!plan.ok) throw faultError(plan.error);
+  const { driver: chosen, args: launchArgs, ignoreDefaultArgs, env } = plan.value;
+  const dir = mkdtempSync(join(tmpdir(), 'soft-browser-'));
+  const shell = chosen === 'swiftshader' && !process.env.SOFT_CHROME ? withLlvm(findShell()) : findShell();
+  const g = guarded(shell, dir);
+  let browser;
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
   const ear = g.watch(line => {
     const real = realAdapter(line); log(line);
@@ -79,19 +178,29 @@ export async function softBrowser(chromium, { args = [], log = () => {} } = {}) 
     setTimeout(() => process.exit(STOPPED), 3000);
     void Promise.resolve(browser?.close()).catch(() => {}).finally(() => process.exit(STOPPED));
   });
-  browser = await chromium.launch({ executablePath: g.run, args: [...SOFT_ARGS,
-    ...(process.platform === 'linux' ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader'] : []), ...args] });
+  browser = await chromium.launch({
+    executablePath: g.run,
+    args: launchArgs,
+    ...(ignoreDefaultArgs.length ? { ignoreDefaultArgs } : {}),
+    ...(env ? { env } : {}),
+  });
   browser.on('disconnected', () => ear.end());
   if (!ear.heard()) { await browser.close(); throw Error('Nothing is heard of the browser\'s log'); }
-  try {
-    const found = await adapterOf(browser);
-    if (!/swiftshader/i.test(found)) throw Error(`The adapter is not SwiftShader: ${found}`);
-    console.log(`software adapter: ${found.trim()}`);
-  } catch (e) { await browser.close(); throw e; }
+  const checked = await verifySoftwareAdapter(browser, chosen);
+  if (!checked.ok) { await browser.close(); throw faultError(checked.error); }
+  verifiedAdapters.set(browser, checked.value);
+  console.log(`software adapter (${chosen}): ${checked.value.adapter}`);
   return browser;
 }
+/** Reads the browser's WebGPU adapter and verifies that it matches `driver`, returning a named fault if not. */
+export async function verifySoftwareAdapter(browser, driver) {
+  return checkSoftwareAdapter(driver, await adapterDetails(browser));
+}
 /** The software browser with a door for a tool that listens to every worker, which Playwright's own line does not reach. */
-export async function listeningBrowser(chromium, { log = () => {} } = {}) {
+export async function listeningBrowser(chromium, { log = () => {}, driver } = {}) {
+  const plan = softwareLaunch(driver);
+  if (!plan.ok) throw faultError(plan.error);
+  const { driver: chosen, args: launchArgs, env } = plan.value;
   const dir = mkdtempSync(join(tmpdir(), 'soft-browser-')), g = guarded(findShell(), dir), port = await freePort(), root = `http://127.0.0.1:${port}`;
   g.watch(line => {
     log(line);
@@ -99,7 +208,7 @@ export async function listeningBrowser(chromium, { log = () => {} } = {}) {
     console.error(`STOP: a software run took the real graphics chip: ${line}`);
     process.exit(STOPPED);
   });
-  const shell = spawn(g.run, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(dir, 'data')}`, ...SOFT_ARGS, '--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'], { stdio: 'ignore' });
+  const shell = spawn(g.run, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(dir, 'data')}`, ...launchArgs, '--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'], { stdio: 'ignore', ...(env ? { env } : {}) });
   process.once('exit', () => { shell.kill(); rmSync(dir, { recursive: true, force: true }); });
   let version;
   for (let i = 0; i < 120 && !version; i++) {
@@ -107,17 +216,35 @@ export async function listeningBrowser(chromium, { log = () => {} } = {}) {
     if (!version) await new Promise(done => setTimeout(done, 500));
   }
   if (!version) throw Error('The software browser did not open its door');
-  const browser = await chromium.connectOverCDP(root, { timeout: 120_000 }), found = await adapterOf(browser);
-  if (!/swiftshader/i.test(found)) { await browser.close(); shell.kill(); throw Error(`The adapter is not SwiftShader: ${found}`); }
+  const browser = await chromium.connectOverCDP(root, { timeout: 120_000 });
+  const checked = await verifySoftwareAdapter(browser, chosen);
+  if (!checked.ok) { await browser.close(); shell.kill(); throw faultError(checked.error); }
+  verifiedAdapters.set(browser, checked.value);
   return { browser, debuggerUrl: version.webSocketDebuggerUrl };
 }
-async function adapterOf(browser) {
+export async function adapterDetails(browser) {
   const page = await browser.newPage(), url = 'http://localhost/adapter';
-  await page.route(url, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
-  await page.goto(url);
-  const found = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.architecture} ${a.info.device} ${a.info.description}` : 'none'; });
-  await page.close();
-  return found;
+  try {
+    await page.route(url, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await page.goto(url);
+    return await page.evaluate(async () => {
+      const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+      if (!a) return 'none';
+      const info = a.info ?? {};
+      return {
+        vendor: String(info.vendor ?? ''),
+        architecture: String(info.architecture ?? ''),
+        device: String(info.device ?? ''),
+        description: String(info.description ?? ''),
+        isFallbackAdapter: Boolean(info.isFallbackAdapter ?? a.isFallbackAdapter),
+      };
+    });
+  } finally { await page.close(); }
+}
+async function adapterOf(browser) {
+  const found = await adapterDetails(browser);
+  if (typeof found === 'string') return found;
+  return [found.vendor, found.architecture, found.device, found.description].filter(Boolean).join(' ').trim() || 'none';
 }
 /** Launch options for the real chip. NOT YET TRIED on it: whether this build takes the chip shows at the first start. */
 export const chipOptions = (args = []) => ({ executablePath: findShell(), args: [...new Set(['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter',
@@ -129,7 +256,7 @@ export async function chipBrowser(type, { args = [] } = {}) {
   const browser = await type.launch(chipOptions(args));
   try {
     const found = await adapterOf(browser);
-    if (/^none$|swiftshader|llvmpipe|warp|basic render/i.test(found)) throw Error(`Asked for the graphics chip, got ${found}`);
+    if (/^none$|swiftshader|llvmpipe|lavapipe|mesa\s+software|warp|basic render/i.test(found)) throw Error(`Asked for the graphics chip, got ${found}`);
   } catch (e) { await browser.close(); throw e; }
   return browser;
 }

@@ -54,7 +54,7 @@ it('lays the hits again when the frame of the things gets its row, and has the t
   };
   await laying([ground]);
   const without = await laying([]), withRow = await laying([ground]), again = await laying([ground]);
-  expect([without.faults, withRow.faults]).toEqual([[], []]);
+  expect([without.faults, withRow.faults]).toEqual([[`Things. Supply a space for frame ${ground.id}; nothing in it is drawn`], []]);
   expect([without.ready, withRow.ready]).toEqual([0, 1]);
   expect(withRow.key).not.toBe(without.key);
   expect(again.key).toBe(withRow.key);

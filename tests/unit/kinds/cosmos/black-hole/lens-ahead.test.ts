@@ -45,8 +45,10 @@ const at = outward(system)(places(system, moment).get(hole.id)!);
 const eye = [at[0], at[1], at[2] - distanceM] as const;
 const einsteinRad = Math.sqrt(4 * gravityM3KgS2 * hole.mass / (lightSpeedMS ** 2 * distanceM));
 
+const galaxyAsked = vi.fn();
+
 async function starsSeen(bending: Bending | undefined, given = true) {
-  const galaxy: Plug = { id: 'galaxy-here', name: 'Galaxy', ticket: 'test', gives: { galaxy: { open: async () => ({ of: async () => succeeded({ record: { address: place.galaxy } } as never) }) } } };
+  const galaxy: Plug = { id: 'galaxy-here', name: 'Galaxy', ticket: 'test', gives: { galaxy: { open: async () => ({ of: async () => { galaxyAsked(); return succeeded({ record: { address: place.galaxy } } as never); } }) } } };
   const take = facesFor([ages, galaxy, gravityHere(given), lensPlug, picturePlug as Plug], { seed: 1, how: NONE })(picturePlug as Plug);
   const asked: string[] = [], host = await openHoles({ device: { adapterInfo: {}, limits: {}, createTexture: () => ({ createView: () => ({}), destroy() {} }), createSampler: () => ({}) } } as never,
     face => { asked.push(face); return take(face); });
@@ -73,6 +75,7 @@ it('bends the stars behind a dark hole of a system by the masses the lens face g
   const { turns, asked, faults } = await starsSeen({ system: address, frame, moment });
   expect(faults).toEqual([]);
   expect(asked).toEqual(['lens']);
+  expect(galaxyAsked, 'the bodies of a system bend without the record of its galaxy').not.toHaveBeenCalled();
   expect(turns).toHaveLength(3);
   // source: Schneider, Ehlers & Falco 1992, the point lens, (β ± √(β² + 4 θE²)) / 2
   const root = Math.sqrt(.25 + 4);

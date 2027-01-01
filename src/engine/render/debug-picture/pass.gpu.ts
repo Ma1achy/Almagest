@@ -15,6 +15,7 @@ import { isUnderWay, Passing } from '../../run/level/passing';
 import { cameraRotationMatrix, cameraViewKey, type CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { Hosts, type FlatFrame, type HitsLack, type Host } from '../frame/hosts';
+import { freeRetired } from '../gpu/memory/retired.gpu';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
@@ -519,6 +520,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.look?.encode(encoder, colour, scene, width, height, this.seen!.camera, this.seen!.frames, true);
     this.commands[0] = encoder.finish();
     device.queue.submit(this.commands);
+    freeRetired(device);
     if (this.screenMode && this.screen) {
       this.screen.submitted();
       if (this.screen.waiting && this.screen.stats.lightSettled && this.screen.stats.lightLooks > 0 && this.screen.stats.lightLooks < LOOKS) this.stir();

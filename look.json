@@ -1,0 +1,13 @@
+{
+  "driver": "lavapipe",
+  "views": [
+    { "place": "meadow", "size": "480x300", "seconds": 2400, "picture": "meadow.png" },
+    { "place": "craft-launch", "size": "480x300", "seconds": 2400, "picture": "craft-launch.png" },
+    { "place": "bone-orbit", "size": "480x300", "seconds": 2400, "picture": "bone-orbit.png" },
+    { "place": "bone-shore", "size": "480x300", "seconds": 2400, "picture": "bone-shore.png" },
+    { "place": "moon-globe", "size": "480x300", "seconds": 2400, "picture": "moon-globe.png" },
+    { "place": "mars-ground", "size": "480x300", "seconds": 2400, "picture": "mars-ground.png" },
+    { "place": "giant-saturn-edge", "size": "480x300", "seconds": 2400, "picture": "giant-saturn-edge.png" },
+    { "place": "young-disc", "size": "480x300", "seconds": 2400, "picture": "young-disc.png" }
+  ]
+}

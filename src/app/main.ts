@@ -18,8 +18,13 @@ import { firstLightWaiting } from '../engine/render/frame/light-readiness';
 import { barePlace } from './place-reading';
 import { addressedVisit } from './flight/addressed-visit';
 import { installJobPort } from '../session/workers/job-port';
+import { pageReader } from '../session/workers/reader';
+import { keepOffCatalogue } from '../universe/catalogue/access';
+import { supplyCatalogue } from '../universe/catalogue/read';
 
 installJobPort();
+supplyCatalogue(pageReader());
+keepOffCatalogue(() => { noteFault('The page searches the catalogue itself and stands still meanwhile', Error().stack); });
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
 const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', cause } as const));
 if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));

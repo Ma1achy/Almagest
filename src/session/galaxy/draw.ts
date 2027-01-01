@@ -1,5 +1,6 @@
 import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer } from '../workers/catalogue-plan';
 import type { StarQuestion } from '../../search/distance/addressed';
+import { readCatalogueRecord, readGalaxyAge, type CatalogueAgeAsk, type CatalogueRecordAsk } from '../../universe/catalogue/read';
 import { catalogueKey } from '../../universe/catalogue/key';
 import { attempt, attemptAsync, failed, succeeded } from '../../core/result';
 import { galaxyJobs, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
@@ -16,7 +17,7 @@ import { galaxyScene } from './scene';
 export interface DrawRequest { address: string; etaMpc: number }
 export interface GalaxyDraw extends StellarDraw { record: GalaxyRecord }
 export interface WorldRequest { planet: Planet; radiusM: number }
-export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { world: WorldRequest }; port: MessagePort }
+export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { world: WorldRequest } | { record: CatalogueRecordAsk } | { age: CatalogueAgeAsk }; port: MessagePort }
 const unavailable = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
 
 export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: DrawRequest): Promise<Answer<GalaxyDraw>> {
@@ -46,6 +47,8 @@ export async function sendDraw(catalogue: CatalogueAsk, jobs: Jobs, { draw, port
     ? await attemptAsync(() => jobs.request<ArrayBuffer>(catalogueJobs, 'savedHosts', catalogue, 'screen'), unavailable)
     : 'star' in draw ? await sendStar(jobs, draw.star)
     : 'world' in draw ? await sendWorld(jobs, draw.world)
+    : 'record' in draw ? succeeded(await readCatalogueRecord(draw.record))
+    : 'age' in draw ? succeeded(await readGalaxyAge(draw.age))
     : await queuedDraw(catalogue, jobs, draw);
   const sent = attempt(() => port.postMessage(reply, reply.ok && reply.value instanceof ArrayBuffer ? [reply.value] : []), unavailable);
   if (!sent.ok) port.postMessage(sent);

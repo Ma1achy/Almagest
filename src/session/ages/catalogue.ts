@@ -1,7 +1,6 @@
 import { BoundedMap } from '../../core/memory/cache';
 import { placeKey } from '../../universe/address/place-key';
 import { failed, succeeded, type Result } from '../../core/result';
-import { skyAt } from '../../search/distance/addressed';
 import { catalogueStar } from '../../search/distance/reading';
 import { keyOf } from '../../universe/rows';
 import { referenceAt, STELLAR_REFERENCES } from '../../search/distance/notes';
@@ -56,5 +55,5 @@ export function catalogueAges({ seed, how }: UniverseAsked) {
     } });
   }
   return agesFace((address, moment) =>
-    readGalaxyAge({ seed, causes: galaxiesOf(how), address, how, moment }, () => skyAt(seed, how)), how, resolveStar);
+    readGalaxyAge({ seed, causes: galaxiesOf(how), address, how, moment }), how, resolveStar);
 }

@@ -2,34 +2,149 @@ name: Software views
 on:
   workflow_dispatch:
     inputs:
-      commands:
-        description: JSON list of argument arrays
-        required: true
-        default: '[["look","spiral","--size","256x256","--out","spiral.png"]]'
+      driver:
+        description: Software graphics driver (lavapipe or swiftshader)
+        type: choice
+        options:
+          - lavapipe
+          - swiftshader
+        default: lavapipe
+      views:
+        description: Optional JSON list of views (defaults to look.json)
+        required: false
+        default: ''
   push:
     branches: ['look/**']
 permissions:
   contents: read
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  look:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      driver: ${{ steps.plan.outputs.driver }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
-      - name: Take views in software
         env:
-          COMMANDS: ${{ inputs.commands }}
-        run: node --input-type=module -e "import {runSoftware} from './tools/cli/batch.mjs'; runSoftware()"
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Plan views from look.json
+        id: plan
+        env:
+          VIEWS: ${{ inputs.views }}
+          DRIVER: ${{ inputs.driver }}
+        run: node tools/cli/batch.mjs plan
+      - run: node tools/build/tables/design-homes.mjs
+      - name: Build page once
+        env:
+          # Every worker is bundled with all it uses, side by side: more than Node's own 4 GB.
+          NODE_OPTIONS: --max-old-space-size=8192
+          # Development mode keeps window.almagest on the built page so views can ask why-late and portrait views.
+          NODE_ENV: development
+        run: npx vite build --mode development
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-page
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  view:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        include: ${{ fromJson(needs.build.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - uses: actions/download-artifact@v4
+        with:
+          name: built-page
+          path: dist
+      - name: Install Mesa lavapipe driver
+        if: matrix.driver == 'lavapipe'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers vulkan-tools
+          icd=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n 1)
+          if [ -z "$icd" ]; then
+            echo "No Mesa lavapipe ICD found in /usr/share/vulkan/icd.d/" >&2
+            ls -la /usr/share/vulkan/icd.d/ >&2 || true
+            exit 1
+          fi
+          echo "VK_DRIVER_FILES=$icd" >> "$GITHUB_ENV"
+          echo "VK_ICD_FILENAMES=$icd" >> "$GITHUB_ENV"
+          VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd" vulkaninfo --summary
+      - name: Install Playwright headless shell
+        run: npx playwright install --with-deps chromium-headless-shell
+      - name: Restore Mesa shader cache
+        id: mesa-cache
+        if: matrix.driver == 'lavapipe'
+        uses: actions/cache/restore@v4
+        with:
+          path: .mesa-shader-cache
+          key: mesa-shader-ubuntu-24.04-${{ matrix.name }}-${{ hashFiles('src/**/*.wgsl') }}
+          restore-keys: |
+            mesa-shader-ubuntu-24.04-${{ matrix.name }}-
+            mesa-shader-ubuntu-24.04-
+      - name: Take view ${{ matrix.name }} (${{ matrix.driver }})
+        env:
+          SOFT_DRIVER: ${{ matrix.driver }}
+          MESA_SHADER_CACHE_DIR: ${{ github.workspace }}/.mesa-shader-cache
+          MESA_SHADER_CACHE_MAX_SIZE: 2G
+        run: |
+          mkdir -p "$MESA_SHADER_CACHE_DIR" "out/${{ matrix.name }}"
+          node tools/cli/look-view.mjs \
+            --dist dist \
+            --place "${{ matrix.place }}" \
+            --size "${{ matrix.size }}" \
+            --seconds "${{ matrix.seconds }}" \
+            --picture "${{ matrix.picture }}" \
+            --driver "${{ matrix.driver }}" \
+            --out-dir "out/${{ matrix.name }}"
+      - name: Report Mesa shader cache contents
+        id: mesa-report
+        if: always() && matrix.driver == 'lavapipe'
+        run: |
+          du -sh .mesa-shader-cache 2>/dev/null || true
+          count=$(find .mesa-shader-cache -type f 2>/dev/null | wc -l)
+          echo "Mesa shader cache files: $count"
+          find .mesa-shader-cache -maxdepth 3 2>/dev/null | head -n 40 || true
+          if [ "$count" -gt 0 ]; then echo "has_files=true" >> "$GITHUB_OUTPUT"; else echo "has_files=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Save Mesa shader cache
+        if: always() && matrix.driver == 'lavapipe' && steps.mesa-cache.outputs.cache-hit != 'true' && steps.mesa-report.outputs.has_files == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .mesa-shader-cache
+          key: ${{ steps.mesa-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: software-views
-          path: pictures/
+          name: view-${{ matrix.name }}
+          path: out/${{ matrix.name }}/
+          if-no-files-found: error

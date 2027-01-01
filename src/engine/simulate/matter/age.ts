@@ -17,13 +17,13 @@ export const filmMeanWgsl = `fn filmMeanUm(r: MaterialRow, cover: f32) -> f32 {
 }`;
 export const filmRoughWgsl = (metal: boolean): string => `
 // source: OURS, the mirrored light of a place is spread as what mirrors it, each part by the light it sends; dull rust on a fifth of a bright metal dulls a fifth of the area and hardly any of its light
-fn filmRough(r: MaterialRow, m: Matter, cover: f32) -> f32 {
+fn filmRough(r: MaterialRow, m: Matter, cover: f32, filmRoughness: f32) -> f32 {
   var part = min(cover, 1.0);
   ${metal ? `let first = matter_table[0].x;
   let under = bitcast<vec4f>(matter_table[first + 4u * m.sub.x + 1u]);
   // source: mean of Schlick's front over the half sphere, as gloss_again in light/pass.wgsl has it
   if (under.w > 0.5) { let seen = mix(vec2f(bitcast<f32>(matter_table[first + 4u * r.film].w), under.y), vec2f(1.0), 1.0 / 21.0) * vec2f(part, 1.0 - part); part = seen.x / max(seen.x + seen.y, 1e-6); }` : ''}
-  return mix_rough(m.rough, max(m.rough, 0.75), part);
+  return mix_rough(m.rough, max(m.rough, filmRoughness), part);
 }`;
 
 export function ageWgslFor(options: AgeWgslOptions = {}): string {
@@ -159,14 +159,20 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
     let even = 1.0 - (1.0 - dust) * (1.0 - years);
     var cover = (1.0 - (1.0 - spots) * (1.0 - even)) * (1.0 - touch) * clamp(1.5 - 0.5 * young.open, 0.0, 1.5);
     ${sedimentCover}
+    var filmVar = 0.0;
     if ((r.flags & 1u) == 1u && cover > 0.01) {
       let f = shows(0.012, fp);
       if (f > 0.0) {
+        let fb = shows(0.0037, fp);
         let a = wave3(p * 80.0, r.seed + 33u);
-        let b = wave3(p * 270.0, r.seed + 34u) * shows(0.0037, fp);
+        let b = wave3(p * 270.0, r.seed + 34u) * fb;
         if (r.layers > 0u && life > 0.0) { m.film_um *= 1.0 + stains.sizeSpread * f * (a.w + b.w); }
-        m.shade *= 1.0 + f * min(cover, 1.0) * (0.25 * a.w + 0.2 * b.w);
-        g += (a.xyz * 0.22 + b.xyz * 0.25) * (f * min(cover, 1.0));
+        let filmShare = min(cover, 1.0);
+        m.shade *= 1.0 + f * filmShare * (0.25 * a.w + 0.2 * b.w);
+        g += (a.xyz * 0.22 + b.xyz * 0.25) * (f * filmShare);
+        // source: laws.ts bumps, tangent-plane slope variance of wave3 is 1.18 per unit amplitude squared
+        let bumpScale = f * filmShare * (1.0 - touch);
+        filmVar = 1.18 * (0.22 * 0.22 + 0.25 * 0.25 * fb * fb) * bumpScale * bumpScale;
       }
       ${mossBlock}
       m.n = bend(m.n, g * (1.0 - touch));
@@ -188,7 +194,7 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
       ${sedimentGlint}
     }
     heightM += m.film_um * 1e-6;
-    m.rough = filmRough(r, m, cover);
+    m.rough = filmRough(r, m, cover, sqrt(max(0.75 * 0.75 - filmVar, 0.0)));
   }
   let pitted = r.ages.z * age;
   m.shade *= (1.0 + 0.18 * touch) * (1.0 - 0.15 * pitted);

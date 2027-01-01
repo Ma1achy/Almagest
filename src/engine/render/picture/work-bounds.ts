@@ -388,7 +388,7 @@ export interface SentTiles extends TileRun { readonly view: number; readonly ray
 
 // source: MEASURED natively in the disc of a galaxy (31 December 2026), a ray 8 pixels wide reads the gas 1.7 times as often as one of 16, one of a pixel 1.9 times as often as one of 8; the rays of the rounds take steps half as long
 const FINER_COST = 2;
-export const finenessOf = ({ stride, rays }: Pick<RaySweep, 'stride' | 'rays'>, round: number) => round ? 4 : rays === 'next' ? 3 : Math.min(3, 4 - Math.log2(stride));
+export const finenessOf = ({ stride, rays }: Pick<RaySweep, 'stride' | 'rays'>, round: number) => round ? 4 : rays !== 'missing' ? 3 : Math.min(3, 4 - Math.log2(stride));
 
 // source: ESTIMATE, of each turn of the display this share may go to the chip while things move or the eye may turn; before an eye and a scene that both stand nothing else needs it, and 30 ms are given back in the first frame after an input
 const FILLED_SHARE = .72, STILL_FILL_MS = 30, STILL_AFTER_MS = 500, SLOWEST_TURN_MS = 1000 / 60, FASTEST_TURN_MS = 1000 / 144;
@@ -436,13 +436,17 @@ export function passesOf({ first, count }: TileRun, raysPerTile: number, weight 
 export const raysPerTile = (tilePx: number, stride: number) => Math.max(1, Math.floor(tilePx / stride)) ** 2;
 
 export type LiveStride = 16 | 8 | 4 | 2 | 1;
-export interface RaySweep { readonly stride: LiveStride; readonly rays: 'missing' | 'next'; readonly share: number }
+export interface RaySweep { readonly stride: LiveStride; readonly rays: 'missing' | 'edges' | 'next'; readonly share: number }
+
+// source: OURS, where rays beside each other have met another light, their block has three more before any other has a second, so that the edge there is drawn on a lattice of two pixels
+const EDGE_SWEEPS = 3, EDGE_SHARE = 0.1;
 
 export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays: (perTile: number) => number): RaySweep[] {
   const fits = ([1, 2, 4, 8, 16] as const).find(stride => stride >= finest && tiles * raysPerTile(tilePx, stride) <= rays(raysPerTile(tilePx, stride))) ?? 16;
   const last = Math.min(fits, 4) as 4 | 2 | 1;
   const covers = ([16, 8, 4, 2, 1] as const).filter(stride => stride <= fits && stride >= last).map((stride, i): RaySweep => ({ stride, rays: 'missing', share: i ? 0.75 : 1 }));
-  return [...covers, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
+  const edges = Array.from({ length: last === 4 ? EDGE_SWEEPS : 0 }, (): RaySweep => ({ stride: last, rays: 'edges', share: EDGE_SHARE }));
+  return [...covers, ...edges, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
 }
 
 export const coverSweeps = (sweeps: readonly RaySweep[]) => sweeps.filter(({ rays }) => rays === 'missing').length;

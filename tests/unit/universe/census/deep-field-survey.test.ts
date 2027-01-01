@@ -122,20 +122,28 @@ it('uses the detector above the forecast and reports an expired time budget with
 });
 
 it('takes the surroundings of every guest from the catalogue at its address, even with the sky hidden', async () => {
-  const asked: Call[] = [];
-  for (const seed of [1,7]) {
-    const params = ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams);
-    const h = { params: { ...params, seed }, camera: defaultCamera(), obs: { ...makeDefaultObs(), enableDeepField: false },
-      renderer: { universe: null }, markDirty() {} } as unknown as Host;
-    const u = new Universe(h, () => fake(asked), 1);
-    await u.open();
-    for (let j = 0; j < 10 && !u.companions().length; j++) await Promise.resolve();
-    const cone = asked.filter(c => c.method === 'look').at(-1)!.args[0] as Cone;
-    expect(cone.apex).toEqual(at);
-    expect(cone.cut.magnitude).toBe(Infinity);
-    expect(u.companions().map(s=>s.key).sort()).toEqual([keyOf(KEPT[1]!.at), keyOf(KEPT[3]!.at)].sort());
-    expect(u.catalogue().list.map(s=>s.key).sort()).toEqual(KEPT.map(s=>keyOf(s.at)).sort());
-    u.close();
+  for (const slow of [false, true]) {
+    let ms = 0;
+    const clock = slow ? vi.spyOn(performance, 'now').mockImplementation(() => ms += 1) : undefined;
+    try {
+      const asked: Call[] = [];
+      for (const seed of [1,7]) {
+        const params = ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams);
+        const h: Host = { params: { ...params, seed }, camera: defaultCamera(), obs: { ...makeDefaultObs(), enableDeepField: false },
+          qualityTier: 'desktop_96k', renderer: { universe: null, canPrepare: false, sceneState: () => 'shown' },
+          markDirty() {}, markModelDirty() {}, setCameraMode() {} };
+        const u = new Universe(h, () => fake(asked), 1);
+        await u.open();
+        for (let j = 0; j < 10 && !u.companions().length; j++) { u.tick(0); await Promise.resolve(); }
+        const cone = asked.filter(c => c.method === 'look').at(-1)!.args[0] as Cone;
+        expect(cone.apex).toEqual(at);
+        expect(cone.cut.magnitude).toBe(Infinity);
+        expect(asked.filter(c => c.method === 'stream')).toEqual([]);
+        expect(u.companions().map(s=>s.key).sort()).toEqual([keyOf(KEPT[1]!.at), keyOf(KEPT[3]!.at)].sort());
+        expect(u.catalogue().list.map(s=>s.key).sort()).toEqual(KEPT.map(s=>keyOf(s.at)).sort());
+        u.close();
+      }
+    } finally { clock?.mockRestore(); }
   }
 });
 

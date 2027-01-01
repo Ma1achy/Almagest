@@ -59,7 +59,8 @@ it('reserves the last hand and waits for a chosen destination before starting lo
   expect(await deep).toBe(await chosen);
   const single = new Jobs({ ...crew, size: 1 });
   const guess = single.request(source, 'page', 2, 'nearby');
-  expect(starts).toBe(1);
+  // source: queue.ts mayStart, somebody waits for this answer and nothing else is wanted, so the only hand makes it; it waited for ever before
+  expect(starts).toBe(2);
   const shown = single.request(source, 'page', 2, 'screen');
   expect(await guess).toBe(await shown);
   expect(starts).toBe(2);

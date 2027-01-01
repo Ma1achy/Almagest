@@ -37,6 +37,7 @@ function saysOf(error: AgeFault): string {
     case 'beyond-law': return timeLimitWords(error);
     case 'not-in-yet': return `Not in yet: ${error.what}`;
     case 'address-not-found': return error.why;
+    case 'no-reader': return error.message;
     case 'body-not-found': return `There is no body ${error.body} here`;
     default: return unhandled(error);
   }

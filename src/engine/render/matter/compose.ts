@@ -180,7 +180,7 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
   if (r.film != NO_ROW && r.answers.w + r.answers.y + r.answers.z + r.ages.y > 0.0) {
     let cover = clamp((1.0 - (1.0 - life) * (1.0 - water) * (1.0 - dust) * (1.0 - years)) * (1.0 - touch), 0.0, 1.0);
     m.film_um = filmMeanUm(r, cover);
-    m.rough = filmRough(r, m, cover);
+    m.rough = filmRough(r, m, cover, 0.75);
   }
   let pitted = r.ages.z * age;
   m.shade *= (1.0 + 0.18 * touch) * (1.0 - 0.15 * pitted);

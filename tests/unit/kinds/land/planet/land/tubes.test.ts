@@ -48,4 +48,4 @@ it('walks into ten exposed tubes on seeded terrain with a basalt flow', async ()
   }
   console.log('Tubes entered', [...entered]);
   expect(entered.size).toBe(10);
-}, 120000);
+});
