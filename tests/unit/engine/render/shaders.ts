@@ -50,6 +50,7 @@ import { flat } from '../../../../src/engine/render/debug-picture/code';
 import rowsCode from '../../../../src/engine/render/views/rows.wgsl?raw';
 import paintCode from '../../../../src/engine/render/views/paint.wgsl?raw';
 import censusCode from '../../../../src/engine/render/views/census.wgsl?raw';
+import { petrovaShaders } from '../../../../src/engine/render/star-life/shaders';
 import latticeWgsl from '../../../../src/core/random/lattice.wgsl?raw';
 import gasMaps from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl?raw';
 import acceptedGasMaps from '../../../../src/makers/cosmos/galaxy/generator/gas/maps.wgsl?raw';
@@ -61,6 +62,7 @@ export const studies = (): Record<string, string> => ({
 });
 
 export const shaders = (): Record<string, string> => ({
+  ...Object.fromEntries(Object.entries(petrovaShaders()).map(([name, code]) => [`petrova-${name}`, code])),
   ...Object.fromEntries((['cells', 'marks', 'page'] as const).map(k => [`drawn-${k}`, drawnShader(k)])), 'light-compose': composeCode([]),
   'light-compose-galaxies': composeCode([galaxyPart]), 'look-gather': gatherCode(), 'look-meter': meterCode(), 'look-pyramid': pyramidCode(), 'look-tone': toneCode(), 'light-compose-air': composeCode([airPart], 'body'), 'light-compose-giants': composeCode([giantPart], 'body'), 'light-compose-waters': composeCode([airPart, waterPart], 'body'), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
   'volume-remnant': volumeCode(remnantMedium), 'volume-remnant-sweep': volumeSweepCode(remnantMedium),

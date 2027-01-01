@@ -52,6 +52,9 @@ export const TWINS = {
   'src/engine/run/level/share.twin.ts': {
     from: 'src/engine/run/level/share.wgsl', functions: ['coarser_share'], emit: scalarLaw,
   },
+  'src/engine/render/shaders/spread.twin.ts': {
+    from: 'src/engine/render/shaders/spread.wgsl', functions: ['spread_reach', 'spread_place', 'spread_halvings'],
+  },
   'src/engine/render/crowds/passing.twin.ts': {
     from: 'src/engine/render/crowds/passing.wgsl', functions: ['passing_most', 'passing_step'],
   },
@@ -238,7 +241,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
       `((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(${x}, ${y}, ${t})`);
     if (name === 'smoothstep') return each(a, widest, (lo, hi, x) =>
       `((t: number) => Math.fround(Math.fround(t * t) * Math.fround(3 - Math.fround(2 * t))))(Math.min(1, Math.max(0, Math.fround(Math.fround(${x} - ${lo}) / Math.fround(${hi} - ${lo})))))`);
-    if (['sin', 'cos', 'cosh', 'exp', 'log'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
+    if (['sin', 'cos', 'cosh', 'exp', 'log', 'log2'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
     if (name === 'pow') return each(a, widest, (x, y) => `Math.fround(Math.pow(${x}, ${y}))`);
     if (name === 'fract') return each(a, widest, x => `Math.fround(${x} - Math.floor(${x}))`);
     if (name === 'sqrt') return each(a, widest, x => `Math.fround(Math.sqrt(${x}))`);

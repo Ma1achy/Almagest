@@ -95,6 +95,7 @@ describe('the instrument the page is seen through', () => {
   it('stretches a survey picture between the shares its record names', () => {
     const words = new Uint32Array(METER_WORDS), pixels = 1000, tone = resolveInstrumentRecord('hubble')!.tone;
     words[100] = 900; words[140] = 90; words[200] = 10; words[256] = 1000;
+    for (const bin of [100, 140, 200]) { words[324 + bin] = words[bin]! * 63.5; words[580 + bin] = words[bin]! * 63.5 ** 2; }
     const reading = readMeter(words, pixels), { blackFloor, whiteSpan } = stretchOf(reading, tone);
     expect(lightBelow(reading, 0.5)).toBeCloseTo(2 ** ((100.5 * 32) / 255 - 16), 9);
     expect(blackFloor).toBeCloseTo(lightBelow(reading, 0.5), 9);

@@ -1,5 +1,6 @@
 import erfWgsl from '../../../core/math/integration/erf.wgsl?raw';
 import hashWgsl from '../light/sky/hash.wgsl?raw';
+import spreadWgsl from '../shaders/spread.wgsl?raw';
 import srgbWgsl from '../shaders/srgb.wgsl?raw';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 import hueWgsl from './petrova/hue.wgsl?raw';
@@ -18,6 +19,7 @@ import veilWgsl from './petrova/veil/field.wgsl?raw';
 const WGSL_SOURCES = {
   'core/math/integration/erf.wgsl': erfWgsl,
   'engine/render/light/sky/hash.wgsl': hashWgsl,
+  'engine/render/shaders/spread.wgsl': spreadWgsl,
   'engine/render/shaders/srgb.wgsl': srgbWgsl,
   'engine/render/star-life/petrova/hue.wgsl': hueWgsl,
   'engine/render/star-life/petrova/points.wgsl': pointsWgsl,
