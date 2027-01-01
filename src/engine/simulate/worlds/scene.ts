@@ -1,6 +1,7 @@
 import { temperatureKFromPower } from '../../../core/physics/light/stellar';
 import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
 import type { CandelaPerM2, Degrees, Kelvin, Metres, MetresPerSecond2, ThermalInertiaJPerM2KRootS } from '../../../core/units';
+import type { StoredFlowPlacement } from '../../../makers/cosmos/jets/record';
 import type { AuroraOver } from '../../../makers/cosmos/aurora/curtains';
 import type { LaidRecord } from '../../../makers/shared/records/things';
 import type { Fell } from '../../../makers/land/planet-sites/ejecta';
@@ -40,9 +41,11 @@ import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../../makers/
 import { inWorker } from '../../../makers/land/planet-sites/made';
 import { endsOf, groundHeight, unevenOf, world, type Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import { airOf, landOf, type Planet } from '../../../makers/land/planet-sites/living/record';
+import type { TailAsk } from '../../../makers/cosmos/small-bodies/tails/axes';
 import { waitsForMap } from '../../../makers/land/planet-sites/living/ground/relief';
 
 export interface StarLived { readonly arrival: SpreadArrival; readonly host: StarHost; readonly epoch: Moment; readonly orbitAngleAtEpochRad: number }
+export type Outflow = Omit<StoredFlowPlacement, 'centreUnit'> & { readonly unitM: number; readonly veiledTauV: number; readonly speedMs?: number };
 export interface Sphere {
   moon?: boolean;
   id: string;
@@ -72,10 +75,20 @@ export interface Sphere {
   ringWorld?: RingWorld & { axes: readonly [Vector3, Vector3, Vector3] };
   tilted?: Tilted;
   aurora?: AuroraOver;
+  outflow?: Outflow;
   thrown?: 'plumes' | 'disc' | Fell;
   spin?: { pole: Vector3; periodS: number; axes?: number[];   way?: 1 | -1 };
 }
+export interface CometInScene {
+  readonly id: string;
+  readonly position: Vector3;
+  readonly tail: TailAsk;
+  readonly axes: readonly Readonly<Vector3>[];
+  readonly star: { readonly kelvin: Kelvin; readonly radiusM: number; readonly watts: number };
+  readonly brightM: number;
+}
 export interface BodyScene {
+  comets?: readonly CometInScene[];
   of?: StarPlace;
   omittedBalls?: number;
   omittedGrounds?: number;
@@ -89,6 +102,7 @@ export interface BodyScene {
   look?: { eye: Vector3; fwd: Vector3; up: Vector3; fov: Degrees };
   bent?: Bent;
   small?: SmallThing[];
+  piecesOwed?: true;
   seenIn?: LookId;
   sensed?: SenseObs;
   exposed?: number;

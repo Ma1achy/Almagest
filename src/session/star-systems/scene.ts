@@ -5,20 +5,22 @@ import { ringReachM } from '../../engine/simulate/worlds/system/ring';
 import { turnOf } from '../../universe/systems/orbits/orbit';
 import { luminosity, type StarSystem, type Vector3 } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
+import { cometsPart } from './comets';
 import { fieldPart, sub3 } from './field';
+import type { BodyLand } from './lands';
 import type { BodyOval } from './ovals';
 import { sceneOrbits } from './placement';
 import { sunParts } from './sun';
-import { landAtDate } from './terrain';
 import { worksPart } from './works';
 import { worldPart } from './world';
 
-export { outward, systemFrame } from './placement';
-export { airOf, landOf, lives, surfaceOf } from './surface';
+export { systemFrame } from './placement';
+export { airOf, landOf, lives } from './surface';
+export { surfaceOf } from '../deep-field/dated-surface';
 
 export const MOST = 16, MOST_EVER = 32;
 
-type Detail = { focalPx: number; before: readonly Sphere[]; all?: true; dated?: true; oval?: BodyOval };
+type Detail = { focalPx: number; before: readonly Sphere[]; all?: true; dated?: true; oval?: BodyOval; lands?: BodyLand; wanted?: string };
 
 export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 | null, most = MOST, kept?: string, view?: Detail): BodyScene {
   const orbit = sceneOrbits(s, time), { where, positionM, basisInScene, flip } = orbit;
@@ -44,8 +46,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
   let closestSphere: Sphere | undefined;
   for (const { b, d } of first) {
     const axes = basisInScene(turnOf(s, b, time));
-    const world = worldPart(s, b, positionM(b.id), axes);
-    if (view?.dated && world.land) world.land = landAtDate(world.land, time);
+    const world = worldPart(s, b, positionM(b.id), axes, time, view?.lands && { recipe: b.id === view.wanted || d < view.focalPx * b.radius ? view.lands(b.id) : undefined });
     if (view?.oval && d < view.focalPx * b.radius && b.air > 0) {
       world.aurora = view.oval(b.id, axes, flip);
     } else if (!view?.dated && (view?.all || closest?.b === b) && d < 30 * b.radius) {
@@ -54,6 +55,6 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
     if (closest?.b === b) closestSphere = world;
     spheres.push(world);
   }
-  const laid = closest ? worksPart(s, closest.b, closest.d, closestSphere, flip) : [];
-  return { frame, time, spheres, omittedBalls: all.length - first.length, omittedGrounds: 0, omittedAir: 0, detailed: 2, calm: .04, ...laid.length && { laid } };
+  const comets = cometsPart(s, orbit), laid = closest ? worksPart(s, closest.b, closest.d, closestSphere, flip) : [];
+  return { frame, time, spheres, omittedBalls: all.length - first.length, omittedGrounds: 0, omittedAir: 0, detailed: 2, calm: .04, ...laid.length && { laid }, ...comets.length && { comets } };
 }

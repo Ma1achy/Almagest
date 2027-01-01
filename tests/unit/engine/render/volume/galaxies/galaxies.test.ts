@@ -75,7 +75,7 @@ describe('a galaxy marched through the tree', () => {
     const points = new Float32Array([
       SUN_POSITION[0] - 0.036, 0.002, 0.006, 0.0008, SUN_POSITION[0] - 0.048, -0.005, 0.012, 0.0010, 0.12, -0.05, 0, 0.0030,
     ]);
-    const drawn = withGenerator(MILKY_WAY_RECORD.drawn!, 'accepted'), turned = madeGalaxy({ ...drawn, winding: -1, barAngleDeg: -drawn.barAngleDeg, warpAngleDeg: -drawn.warpAngleDeg! }).data.structureCtx;
+    const drawn = withGenerator(MILKY_WAY_RECORD.drawn!, 'accepted'), turned = madeGalaxy({ ...drawn, hand: 1, winding: -1, barAngleDeg: -drawn.barAngleDeg, warpAngleDeg: -drawn.warpAngleDeg! }).data.structureCtx;
     const read = askPoints(openGalaxy(turned, 64), '  let t = galThreads(base, q.xyz, q.w, max(q.w, galCavity(base, q.xyz).wall));\n  told[id.x] = vec4f(t.fine, t.coarse, t.first, 0.0);', points);
     // source: 23 December good march, dust-field.wgsl at the same points, for a disc that turned the other way, NOTES.md section 5
     for (const [i, value] of [[0, 0.0606], [1, 0.0680], [4, 0.0411], [5, 0.0690], [8, 1.4905]] as const) expect(read[i]!).toBeCloseTo(value, 2);
@@ -216,6 +216,42 @@ describe('a galaxy marched through the tree', () => {
     expect(steps.at(-1)).toBeLessThan(1024);
     expect(steps[steps.length >> 1]).toBeLessThan(600);
     now.mean.forEach((light, c) => expect(Math.abs(light / fine.mean[c]! - 1)).toBeLessThan(0.02));
+  }, 120000);
+
+  it.runIf(able)('keeps the dust of every cloud that a ray meets, however many stand in one cell', () => {
+    const open = milkyWay(), points = new Float32Array(Array.from({ length: 64 }, (_, i) => { const z = .3 * Math.sin(1.7 * i), a = 2.4 * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z, 0]; }).flat()), { at } = store(open);
+    const read = askPoints(open, `  let o = vec3f(${SUN_POSITION.map(x => x.toFixed(9)).join()});
+  galOpen(0u, base, ${at[1]}u, ${at[2]}u, o, q.xyz, 0.0, 1.0, 1e-3, 0.5);
+  gal_rays[0].nebulae = 0u;
+  gal_rays[0].darkClouds = 0u;
+  var kept = 0.0;
+  var most = 0.0;
+  for (var cell = 0u; cell < 400u && gal_rays[0].at < 1.0; cell++) {
+    galEnter(0u);
+    for (var k = 0u; k < gal_rays[0].cloudCount; k++) { kept += gal_rays[0].clouds[k].depth; }
+    most = max(most, f32(gal_rays[0].cloudCount));
+    gal_rays[0].at = gal_rays[0].leaveAt;
+  }
+  var met = 0.0;
+  var count = 0.0;
+  for (var c = 0u; c < galHeadU(base, GALAXY_HEAD_GAS_MISC).w; c++) {
+    let one = galCloudScreen(base, base + galHeadU(base, GALAXY_HEAD_PARTS).y + GAL_CLOUD_ROWS * c, o, q.xyz, 0.0, 0.0, gal_rays[0].at, 1e-3);
+    if (one.at >= 0.0) { met += one.depth; count += 1.0; }
+  }
+  told[id.x] = vec4f(kept, met, most, count);`, points);
+    const rows = Array.from({ length: 64 }, (_, i) => [...read.slice(4 * i, 4 * i + 4)] as [number, number, number, number]);
+    expect(Math.max(...rows.map(([, , most]) => most)), 'a cell with a full list').toBe(12);
+    for (const [kept, met, , count] of rows) { expect(count).toBeGreaterThan(0); expect(Math.abs(kept / met - 1)).toBeLessThan(1e-4); }
+  }, 120000);
+
+  // source: WGSL 15.7.4.1, a log of a number from .5 to 2 may be wrong by 2^-21
+  it.runIf(able)('gives every ray a number with the roughest logarithm that a chip may have', async () => {
+    const rough = (code: string) => code.replace(/\blog\(vec3f/g, 'rough_log3(vec3f').replace(/\blog\(/g, 'rough_log(') + `
+fn rough_log(x: f32) -> f32 { return log(x) - select(0.0, 4.76837158e-7, x >= 0.5 && x <= 2.0); }
+fn rough_log3(x: vec3f) -> vec3f { return vec3f(rough_log(x.x), rough_log(x.y), rough_log(x.z)); }`;
+    const w = 64, h = 40, open = await seedOne(), lost = ({ light }: Picture) => Array.from({ length: w * h }, (_, i) => light(i % w, Math.floor(i / w))).filter(seen => !seen.every(Number.isFinite)).length;
+    expect(lost(draw(open, SHOTS.inside, w, h, code => rough(code.replace('log_one_plus3(spread /', 'log(vec3f(1.0) + spread /')))), 'a plain log of one and a little more').toBeGreaterThan(0);
+    for (const shot of Object.values(SHOTS)) expect(lost(draw(open, shot, w, h, rough))).toBe(0);
   }, 120000);
 
   it.runIf(able)('breaks when one line of its shader is broken', async () => {

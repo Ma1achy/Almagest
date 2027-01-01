@@ -30,10 +30,12 @@ interface Recipe<R, Q> {
   scale?(record: R): number;
   featureM(record: R, level: number): number;
   bytes?(record: R, level: number): number;
-  start: readonly { corners: number[] }[];
+  start: readonly { corners: number[]; stands?: true }[];
   whole?: number;
   meshes: readonly MeshRecipe<Q>[];
 }
+// source: ESTIMATE, the nearest leaves of a large tree take two seconds of a free core, and fifty times that beside a picture drawn by the processor
+const HUNG_MS = 300_000;
 const copyMesh = (m: Made): Made => ({ ...m, index: m.index.slice(), words: m.words.slice() });
 // source: at most a quarter of the surface pool (pool.ts) per worker.
 const MAX_BYTES = 32 * 2 ** 20;
@@ -85,7 +87,7 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
       if (jobs[name]) broken('Use a distinct job name for each mesh');
       const level = start.length + i;
       jobs[name] = {
-        of, estimateMs: mesh.estimateMs, keep: version,
+        of, estimateMs: mesh.estimateMs, hungMs: HUNG_MS, keep: version,
         alone: record => hand(version + recordText(record)),
         run(record) {
           const reference = (index: number) => shared(version + '|' + index + '|' + recordText(record), () => {
@@ -134,7 +136,7 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
       return { corners: start[level]?.corners[i] ?? 0, ...omission && level >= start.length && { omitted: names.at(-1)! } };
     });
     return {
-      ...parts[0], more: parts.slice(1), ...(level < (recipe.whole ?? 0) && { whole: true as const }),
+      ...parts[0], more: parts.slice(1), ...(level < (recipe.whole ?? 0) && { whole: true as const }), ...(start[level]?.stands && { stands: true as const }),
       error: r => ({ lengthM: featureM(r, level), light: 0 }), bytes: r => recipe.bytes?.(r, level) ?? 0,
     };
   });

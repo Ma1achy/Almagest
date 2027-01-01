@@ -10,6 +10,7 @@ import bins from '../meter/bins.wgsl?raw';
 import reading from '../meter/light-reading.wgsl?raw';
 import gather from './gather.wgsl?raw';
 import lattice from '../../../../core/random/lattice.wgsl?raw';
+import numbers from '../../../../core/math/numbers.wgsl?raw';
 import recipe from './recipe.wgsl?raw';
 import tone from './tone.wgsl?raw';
 import world from './world.wgsl?raw';
@@ -23,6 +24,7 @@ const files: Readonly<Record<string, string>> = {
   'engine/render/camera/developed/tone.wgsl': tone,
   'engine/render/camera/developed/recipe.wgsl': recipe,
   'engine/render/camera/developed/world.wgsl': world,
+  'core/math/numbers.wgsl': numbers,
   'core/random/lattice.wgsl': lattice,
   'engine/render/points/point-types.wgsl': pointTypes,
   'engine/render/shaders/srgb.wgsl': srgb,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
-import { outward, placed, systemFrame } from '../../../../../../src/session/star-systems/scene';
+import { placed, systemFrame } from '../../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../../src/universe/systems/orbits/outward';
 import { places } from '../../../../../../src/universe/systems/orbits/orbit';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { wet } from '../../../../../../src/makers/land/planet-sites/living/record';

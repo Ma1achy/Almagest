@@ -3,9 +3,8 @@ import type { World } from './growth/history.ts';
 import { type Point2, Index, along, area, box, centre, dist, inside, length, overlap, resample, toLine } from './land/geo.ts';
 import { hash as H, type Piece, contour } from './land/fields.ts';
 import { Coast } from './land/coast.ts';
-import { CELL_WIDTH_M, noise, sat, smooth } from './land/index.ts';
+import { noise, sat, smooth } from './land/index.ts';
 import type { Use } from '../../../life/alien/town-plans/plot.ts';
-import type { Way } from './land/ways.ts';
 import type { Place } from './places.ts';
 import { type Era, ERAS, developBlock, developPiece, renewTown, spreadTown } from './growth/develop.ts';
 export interface Lot {
@@ -293,4 +292,3 @@ export class Towns {
     }
   }
 }
-export { CELL_WIDTH_M, type Way };

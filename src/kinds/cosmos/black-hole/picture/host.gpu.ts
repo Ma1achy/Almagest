@@ -15,10 +15,13 @@ import { bandRadiance } from '../../../../engine/render/light/planck-table';
 import { channelsOf, type Channels } from '../../../../engine/render/picture/bands';
 import type { LightScene, PackedFramePointBatch, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
 import { frameSight, sight, type Sight } from '../../../../engine/render/picture/projection';
-import { skyBend, type SkyBend } from '../../../../core/physics/light/lens/sweep';
+import { catchAngle, skyBend, type SkyBend } from '../../../../core/physics/light/lens/sweep';
 import { paths } from '../../../../core/physics/light/lens/bent-paths';
-import type { Answer } from '../../../../universe/address/faces';
-import { seconds } from '../../../../universe/time/clock';
+import { strongestAhead, type MassAhead } from '../../../../engine/render/light/lens/ahead';
+import type { Lens } from '../../../../engine/simulate/light/lens/gives';
+import { sayFault, type Answer, type Take } from '../../../../universe/address/faces';
+import { readFace, Readings } from '../../../../universe/address/readings';
+import { SECOND, seconds } from '../../../../universe/time/clock';
 import type { DiscTables } from '../core';
 import { tableDistance, turned } from '../disc/distance';
 import { FEED_ROWS, feedRows, feedTime, TORN_STAR } from '../disc/feed';
@@ -26,8 +29,8 @@ import { HEAD, hottest, ROW } from '../disc/rows';
 import { gravityM, makeTables, reachRg, type HoleDisc } from '../index';
 import { hitsCode, marchCode } from './code';
 import type { HoleSpace, SeenHole } from './level';
-import { laidIn, whiteOf } from './sky-exposure';
-import { starsBehind, type HoleAhead } from './stars-behind';
+import { laidIn, throughGas, whiteOf } from './sky-exposure';
+import { starsBehind } from './stars-behind';
 import { eyeOf, windowOf } from './window';
 
 const HoleRows = new Table('HOLE', { unit: ['r', 'g', 'b', 'ball'], place: ['x', 'y', 'texel', 'km'], used: ['width', 'height', 'ready'] } as const);
@@ -40,6 +43,8 @@ const HitRows = new Table('HOLE_HITS', { size: ['width:u32', 'height:u32', 'slot
 const PATHS = 256;
 // source: bent-host.wgsl, the rows of a workgroup
 const BAND_ROWS = 4;
+// source: ../bent-host.wgsl, twelve rays a pixel on the ring of light against four beside it at most, and gas that they go round in: a guess on the dear side
+const RING_WIDE = 1.15, RING_DEARER = 5;
 // source: OURS, each march sends its rays through other places of a pixel and begins its steps elsewhere, so that the grain of thin gas averages out
 const ROUNDS = 6;
 // source: Roberts (2018), the R2 sequence, from the middle of the pixel
@@ -51,6 +56,8 @@ const LEAST_DISC_PX = 1.5;
 // source: a half float ends at 2^16, so gas coming at the eye may outshine the hottest at rest sixteen times
 const HEADROOM_STOPS = 12;
 const HIT_BYTES = 64;
+// source: OURS, a star at 30 km/s moves 300 km in ten seconds, a quarter of a pixel at a million kilometres
+const BENDING_LASTS = 10n * SECOND;
 const xyz = ([x, y, z]: Vector3) => ({ x, y, z });
 const rgb = ([r, g, b]: Vector3) => ({ r, g, b });
 
@@ -60,7 +67,7 @@ interface Chosen { readonly hole: SeenHole; readonly sight: Sight; readonly cent
 interface Job { readonly key: string; readonly sight: GridSight; readonly address: string; readonly strip: Float32Array; readonly wide: number; readonly high: number; readonly body: Round; readonly paths: Readonly<Record<number, Bound>>; readonly hits: Readonly<Record<number, Bound>>; cell: number; round: number }
 type Bound = GPUBuffer | GPUBindingResource;
 
-export const openHoles = ({ device }: Lease): Promise<Host<FlatFrame>> => Promise.resolve(new HolePicture(device));
+export const openHoles = ({ device }: Lease, take: Take): Promise<Host<FlatFrame>> => Promise.resolve(new HolePicture(device, take));
 
 class HolePicture implements Host<FlatFrame> {
   readonly name = 'body';
@@ -80,7 +87,8 @@ class HolePicture implements Host<FlatFrame> {
   private grid?: { readonly key: string; readonly sight: GridSight; readonly address: string; readonly grid: SurfaceHitGrid };
   private standing?: GridSight;
   private job?: Job;
-  private ahead?: HoleAhead;
+  private ahead?: MassAhead & { readonly sight: GridSight };
+  private readonly lenses: Readings<Lens>;
   private shown = 0;
   private bend?: { readonly r: number; readonly sky: SkyBend };
   private bent?: { readonly key: string; readonly batches: readonly PackedFramePointBatch[] };
@@ -91,14 +99,15 @@ class HolePicture implements Host<FlatFrame> {
   private gone = false;
   private wake?: () => void;
 
-  constructor(private readonly device: GPUDevice) {
+  constructor(private readonly device: GPUDevice, take: Take) {
+    this.lenses = new Readings<Lens>({ face: 'lens', lasts: BENDING_LASTS, wake: () => this.wake?.(), read: (asked, watch) => readFace(take('lens'), asked, watch) });
     this.clock = new BandClock(device);
     // source: disc.wgsl hd_disc_at, the whole pattern is read at every step and the stored gas stays unread, but its bindings stand
     this.gas = device.createTexture({ label: 'Hole gas unread', dimension: '3d', format: 'rg16float', size: [1, 1, 1], usage: GPUTextureUsage.TEXTURE_BINDING });
     this.unread = { gas: this.gas.createView(), sampler: device.createSampler({ label: 'Hole gas' }) };
   }
 
-  get waiting(): boolean { return !!this.compiling || !!this.job || this.mapping || [...this.pipes.values()].includes(undefined); }
+  get waiting(): boolean { return this.lenses.late.length > 0 || !!this.compiling || !!this.job || this.mapping || [...this.pipes.values()].includes(undefined); }
   get surfaceRevision(): string { return this.grid?.key ?? ''; }
   get bytes(): number {
     const seen = this.seen ? 16 * this.seen.width * this.seen.height : 0;
@@ -173,12 +182,31 @@ class HolePicture implements Host<FlatFrame> {
     return nearest;
   }
 
+  private bendingAhead(frame: FlatFrame): void {
+    const { camera, points, scene } = frame, { width, height } = camera, focalPx = cameraFocalPx(camera);
+    this.lenses.begin();
+    this.ahead = undefined;
+    if (!points) return;
+    scene.spaces.forEach((space, i) => {
+      const { bending } = space as HoleSpace;
+      const lens = bending && this.lenses.at({ address: bending.system, moment: bending.moment });
+      if (!bending || !lens?.ok) return;
+      const seenFrom = sight(points.view, i), found = strongestAhead(lens.value, bending.frame, seenFrom, focalPx);
+      if (!found.ok) { this.fault(frame, 'Bent starlight: ' + sayFault(found.error)); return; }
+      if (!found.value || this.ahead && this.ahead.einsteinRad >= found.value.einsteinRad) return;
+      const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap(axis => seenFrom.camera(axis as Vector3));
+      this.ahead = { ...found.value, sight: { width, height, focalPx, ways: [...found.value.wayInCamera, ...axes], distancesM: [found.value.distanceM] } };
+    });
+    for (const [address, why] of this.lenses.faults) this.fault(frame, `Bent starlight at ${address}: ${sayFault(why)}`);
+  }
+
   prepare(frame: FlatFrame): boolean {
     this.drawnRows = 0;
     this.standing = undefined;
+    if (frame.surface?.wake) this.wake = () => frame.surface!.wake();
+    this.bendingAhead(frame);
     const { camera, points } = frame, chosen = this.nearest(frame);
     if (!points || !chosen) return false;
-    if (frame.surface?.wake) this.wake = () => frame.surface!.wake();
     const { hole, centreM, sight: seenFrom } = chosen, { disc } = hole, { width, height } = camera, focalPx = cameraFocalPx(camera), unitM = gravityM(disc.massSun);
     const r = len(centreM) / unitM, window = windowOf(centreM, reachRg(disc) * unitM, focalPx, width, height);
     if (r < 3 || !window || reachRg(disc) / r * focalPx < LEAST_DISC_PX) return false;
@@ -192,7 +220,6 @@ class HolePicture implements Host<FlatFrame> {
     this.standing = sightNow;
     const { half, high } = viewOf(camera);
     this.shown = worldShare([{ eyeKm: [centreM[0], centreM[1], centreM[2]], radiusKm: reachRg(disc) * unitM }], half, high);
-    this.ahead = { wayInCamera: [centreM[0] / len(centreM), centreM[1] / len(centreM), -centreM[2] / len(centreM)], distanceM: len(centreM), distanceRg: r };
     this.drawnRows = 1;
     if (this.computed?.key === key && sameSight(this.computed.sight, sightNow)) { this.job = undefined; return true; }
     if (this.mapping || !this.clock.free) return false;
@@ -239,7 +266,8 @@ class HolePicture implements Host<FlatFrame> {
     const size = this.filled('Hole hit size', HitRows.write({ size: { width, height, slot: 1, round: 0 }, wm2: rgb(channels.wm2PerNmgy as Vector3) }), UNIFORM);
     const hits = this.buffer('Hole hits', width * height * HIT_BYTES, STORAGE | GPUBufferUsage.COPY_SRC);
     this.buffer('Hole hits read', width * height * HIT_BYTES, GPUBufferUsage.MAP_READ);
-    return { strip: view, wide, high, body: { columnPx: (width / 2 + centreM[0] / -centreM[2] * focalPx - window.x) / texel, rowPx: (height / 2 - centreM[1] / -centreM[2] * focalPx - window.y) / texel, reachPx: reachRg(hole.disc) / r * focalPx / texel }, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
+    return { strip: view, wide, high, body: { columnPx: (width / 2 + centreM[0] / -centreM[2] * focalPx - window.x) / texel, rowPx: (height / 2 - centreM[1] / -centreM[2] * focalPx - window.y) / texel, reachPx: reachRg(hole.disc) / r * focalPx / texel,
+      core: { reachPx: RING_WIDE * Math.tan(catchAngle(r)) * focalPx / texel, times: RING_DEARER } }, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
       paths: { 0: made.rows, 1: this.unread.gas, 2: this.unread.gas, 3: this.unread.sampler, 4: table, 5: swept, 6: this.buffer('Hole strip', view.byteLength, UNIFORM), 7: this.seen.createView(), 10: heats, 11: ages } };
   }
 
@@ -289,19 +317,20 @@ class HolePicture implements Host<FlatFrame> {
   }
 
   giveLight({ points }: FlatFrame, scene: LightScene): Answer<void> {
-    const { grid, standing, ahead } = this;
-    if (!grid || !standing || !sameSight(grid.sight, standing)) return succeeded(undefined);
-    mergeHitGrid(scene, grid.grid, [grid.address]);
-    if (points && ahead) this.bendStars(scene, ahead, grid, frameSight(points.view));
+    const { standing, ahead } = this, grid = this.grid && standing && sameSight(this.grid.sight, standing) ? this.grid : undefined;
+    if (grid) mergeHitGrid(scene, grid.grid, [grid.address]);
+    if (points && ahead && (grid || !standing)) this.bendStars(scene, ahead, grid, frameSight(points.view), points.light.revision);
     return succeeded(undefined);
   }
 
-  private bendStars(scene: LightScene, ahead: HoleAhead, { key, grid }: NonNullable<HolePicture['grid']>, sightOf: (frame: number) => Sight): void {
+  private bendStars(scene: LightScene, ahead: NonNullable<HolePicture['ahead']>, disc: HolePicture['grid'], sightOf: (frame: number) => Sight, light: string | number): void {
     if (this.bend?.r !== ahead.distanceRg) this.bend = { r: ahead.distanceRg, sky: skyBend(ahead.distanceRg) };
-    const { sky } = this.bend, own = [key, this.shown, ...scene.framePointBatches.map(({ count }) => count)].join('/');
+    const { sky } = this.bend, own = [disc ? disc.key + '/' + this.shown : JSON.stringify([ahead.address, light, ahead.sight]), ...scene.framePointBatches.map(({ count }) => count)].join('/');
     if (this.bent?.key !== own) {
-      const batches = scene.framePointBatches.map(batch => starsBehind(batch, ahead, sightOf, sky));
-      this.bent = { key: own, batches: laidIn(batches, scene.view, whiteOf(grid), this.shown, ahead.distanceM, sightOf) };
+      // source: far from the ring a star moves by the square of the ring's angle over its own, here less than a quarter of a pixel
+      const reachRad = 4 * ahead.einsteinRad ** 2 * scene.view.focalPx;
+      const batches = scene.framePointBatches.map(batch => starsBehind(batch, ahead, sightOf, sky, reachRad)), grid = disc?.grid;
+      this.bent = { key: own, batches: !grid ? batches : throughGas(laidIn(batches, scene.view, whiteOf(grid), this.shown, ahead.distanceM, sightOf), grid, scene.view.focalPx, ahead.distanceM, sightOf) };
     }
     scene.framePointBatches.splice(0, Infinity, ...this.bent.batches);
   }
@@ -310,6 +339,7 @@ class HolePicture implements Host<FlatFrame> {
 
   destroy(): void {
     this.gone = true;
+    this.lenses.clear();
     this.clock.destroy();
     this.compiling = '';
     this.made?.tables.free();

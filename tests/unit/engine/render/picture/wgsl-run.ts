@@ -34,6 +34,7 @@ import {
 import type { Exposure, LightScene, NeutralFilmRecord, VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
 import { NEUTRAL_FILM } from '../../../../../src/engine/render/picture/camera';
 import { VT_INTERIOR } from '../../../../../src/universe/web/lattice';
+import { able, drawNative } from '../../../helpers/native';
 import { valueOf } from '../../../names/value';
 
 let cachedBin: WgslExec | undefined;
@@ -95,34 +96,50 @@ export function runGpuPicture(
   const pixels = packed.width * packed.height;
   const radianceBuf = new Float32Array((pixels * RADIANCE_PIXEL_BYTES) / 4);
   const walked = new Float32Array(radianceBuf.length);
-  const compose = composeExec();
+  const nonEmptyF32 = (a: Float32Array) => a.length ? a : new Float32Array(4);
+  const nonEmptyU32 = (a: Uint32Array) => a.length ? a : new Uint32Array(4);
+  const compose = able ? undefined : composeExec();
   const batchSize = tilesPerBatch ?? packed.tileCount;
   const groupsPerTileSide = Math.ceil(packed.tilePx / WORKGROUP_2D);
 
   for (let first = 0; first < packed.tileCount; first += batchSize) {
     const count = Math.min(batchSize, packed.tileCount - first);
     const uniform = composeUniformWords(packed, first, count);
-    const gxTiles = count === 1 && packed.width <= WORKGROUP_2D ? 1 : count * groupsPerTileSide;
-    const gyTiles = count === 1 && packed.height <= WORKGROUP_2D ? 1 : groupsPerTileSide;
-    compose.dispatchWorkgroups('composeTile', [gxTiles, gyTiles, 1], {
-      0: {
-        0: { uniform },
-        1: packed.views,
-        2: packed.tileData,
-        3: packed.primitives,
-        4: new Float32Array(16),
-        5: packed.surfaceHits,
-        6: walked,
-        7: packed.volumeStore,
-      },
-    });
+    if (able) {
+      walked.set(drawNative(
+        composeCode(),
+        [uniform, nonEmptyF32(packed.views), nonEmptyU32(packed.tileData), nonEmptyF32(packed.primitives), new Float32Array(16), nonEmptyF32(packed.surfaceHits), walked, nonEmptyF32(packed.volumeStore)],
+        [count * packed.tilePx, packed.tilePx],
+        2,
+        6,
+      ));
+    } else {
+      const gxTiles = count === 1 && packed.width <= WORKGROUP_2D ? 1 : count * groupsPerTileSide;
+      const gyTiles = count === 1 && packed.height <= WORKGROUP_2D ? 1 : groupsPerTileSide;
+      compose!.dispatchWorkgroups('composeTile', [gxTiles, gyTiles, 1], {
+        0: {
+          0: { uniform },
+          1: packed.views,
+          2: packed.tileData,
+          3: packed.primitives,
+          4: new Float32Array(16),
+          5: packed.surfaceHits,
+          6: walked,
+          7: packed.volumeStore,
+        },
+      });
+    }
   }
 
   const { width, height, surfaceHits, hasSurfaceHits } = packed;
   const uniform = resolveUniformWords(width, height, 1, hasSurfaceHits, 0, height, 0, packed);
-  resolveExec().dispatchWorkgroups('resolvePicture', [Math.ceil(width / WORKGROUP_2D), Math.ceil(height / WORKGROUP_2D), 1], {
-    0: { 0: { uniform }, 1: walked, 2: surfaceHits, 3: new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), 4: radianceBuf, 5: new Uint32Array(3), 6: packed.tileData },
-  });
+  if (able) {
+    radianceBuf.set(drawNative(resolveCode(), [uniform, walked, surfaceHits, new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), radianceBuf, new Uint32Array(3), packed.tileData], [width, height], 2, 4));
+  } else {
+    resolveExec().dispatchWorkgroups('resolvePicture', [Math.ceil(width / WORKGROUP_2D), Math.ceil(height / WORKGROUP_2D), 1], {
+      0: { 0: { uniform }, 1: walked, 2: surfaceHits, 3: new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), 4: radianceBuf, 5: new Uint32Array(3), 6: packed.tileData },
+    });
+  }
   const meterBuf = new Uint32Array(METER_WORDS);
   const screenBuf = new Uint32Array(1 + pixels);
   runExpose(packed.width, packed.height, mode, exposure, film, radianceBuf, meterBuf, screenBuf);

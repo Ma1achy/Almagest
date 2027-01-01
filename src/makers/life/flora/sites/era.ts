@@ -1,9 +1,11 @@
 import { lifeStageAt } from '../../biospheres/habitat/world';
-import { wet, type Planet } from '../../../land/planet-sites/living/record';
+import { wet, type Planet, type PlanetSort } from '../../../land/planet-sites/living/record';
 
-export function landPlantEra(planet: Planet): boolean {
+export function landPlantEra(planet: PlanetSort & Partial<Pick<Planet, 'seed'>>): boolean {
+  const worldSeed = planet.past?.world ?? planet.seed;
+  if (worldSeed === undefined) return false;
   const { stage } = lifeStageAt({
-    worldSeed: planet.past?.world ?? planet.seed,
+    worldSeed,
     ageGyr: planet.age,
     oxygenShare: planet.gases.o2 ?? 0,
     liquidSea: wet(planet),

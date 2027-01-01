@@ -171,12 +171,12 @@ export function jetStateAt(
   const emissionLines = ysoClass === 'class-0' ? 'molecular-H2-CO-SiO' : 'atomic-Halpha-SII-OI';
 
   // source: Ray et al. 2023 (PMC10550818, HH 211) & Frank et al. 2014, ballistic knots every ~4 yr inner and ~60 yr outer with S-precession
-  const knots: JetKnot[] = [];
+  const OUTER_KNOTS = 5, OUTER_CADENCE_YR = 55, knots: JetKnot[] = [];
   const precessionPeriodYr = 420 + 600 * draw(seed, 'birth.jet.prec');
   const wiggleAngle = 0.035 + 0.04 * draw(seed, 'birth.jet.wig');
   const kmPerYrToAu = ( YEAR_S * 1000 ) / AU;
   for (let i = 0; i < 10; i++) {
-    const cadenceYr = i < 5 ? 4 : 55;
+    const cadenceYr = i < 5 ? 4 : OUTER_CADENCE_YR;
     const slotSteps = BigInt(cadenceYr) * BigInt(YEAR_S) * SECOND;
     const win = window(moment, slotSteps);
     const back = i < 5 ? i : i - 4;
@@ -201,7 +201,8 @@ export function jetStateAt(
       });
     }
   }
-  const lengthAu = Math.max(...knots.map(k => Math.abs(k.distanceAu)), 300);
+  // source: OURS, as far as the oldest knot comes before the next takes its place, so that a flow keeps its length from knot to knot
+  const lengthAu = Math.max(300, 1.08 * launchSpeedKmPerS * (OUTER_KNOTS * OUTER_CADENCE_YR) * kmPerYrToAu);
   return {
     active: true,
     massFluxKgPerS,

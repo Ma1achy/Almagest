@@ -134,7 +134,7 @@ function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMat
     solar2: { wallScale: wall, blendRadius: cavity[3]!, winding: ctx.winding, shearMaxR: shear ? shear.maxR / k : 1 },
     gamerScale: { topPeriod: field[0]!, ratio: field[1]!, shear: field[2]!, vertical: field[3]! },
     gamerShape: { strengthOn: field[4]!, coreRadius: field[5]!, driveFull: field[6]!, driveSmall: field[7]! },
-    gamerPhase: { phaseX: field[8]!, phaseY: field[9]!, phaseZ: field[10]!, flatMode: field[11]! },
+    gamerPhase: { phaseX: field[8]!, phaseY: field[9]!, phaseZ: field[10]!, hand: ctx.hand },
     gamerAmp: field.subarray(12, 28),
     gamerMeta: { alpha: field[28]!, octaveRms: field[29]!, decay: field[30]!, filamentBands: field[31]! },
     shearTurn: turn,

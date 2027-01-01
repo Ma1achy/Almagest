@@ -52,16 +52,16 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
       base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
   }
   const { HI, H2, W, cold } = base;
-  if (catalogue) accepted.scatterRing(HI, H2, first.ctx.params.seed, index);
+  if (catalogue) accepted.scatterRing(HI, H2, first.ctx.params.seed, index, first.ctx.hand);
   function cumulative(a: Float64Array) {
     let sum = 0;
-    const values = a.map(x => sum += x);
+    const values = (first.ctx.hand < 0 ? a.slice().reverse() : a).map(x => sum += x);
     const shift = values.reduce((s, x, i) => s + x - i - 1, 0) / bins;
     return { values, shift };
   }
   const carrying = cold.map(carrier);
   const coldMean = HI.reduce((sum, x, j) => sum + x * carrying[j]!, 0) / bins;
-  return { HI, H2, W, cold, carrying, coldMean, peak: Math.max(...W), atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
+  return { HI, H2, W, cold, carrying, coldMean, peak: Math.max(...W), hand: first.ctx.hand, atomicCDF: cumulative(HI), molecularCDF: cumulative(H2) };
 }
 
 export const SHEAR_SAMPLES = 16;

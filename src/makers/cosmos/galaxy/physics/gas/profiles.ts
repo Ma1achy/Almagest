@@ -58,7 +58,8 @@ function milkyWayMolecular(mH2: number) {
  * 0.26 bar lengths, and a twentieth of the gas in the nucleus. That one
  * galaxy's shape holds for others is assumed.
  */
-// source: cloud/galaxy-real profiles.ts, a ring where the gas that a bar drives inwards stops and its dust lanes end. Measured rings reach a quarter of the bar; the middle of that range, the width (1 sigma) and the share of the core's gas are assumed.
+// source: cloud/galaxy-real profiles.ts, a ring where the gas that a bar drives inwards stops and its dust lanes end;
+// measured rings reach a quarter of the bar, and the middle of that range, the width (1 sigma) and the share of the core's gas are assumed.
 export const NUCLEAR_RING = { radius: .12, width: .034, share: .7 } as const;
 export interface Bar { length: number; strength: number; ageGyr: number }
 const SWEEP_GYR = 1 / Math.LN10, SWEEP_WIDTH = 1.3 / 5, SWEPT_CORE = .05;
@@ -69,8 +70,12 @@ function sweptMolecular(mH2: number, l: number, bar: Bar): Swept {
   const s: Swept = { step, outside: new Float64Array(n + 1), share, length: bar.length, scale: 1, core: 0, coreScale: MW_CMZ_SCALE * bar.length / 5 };
   let disc = 0;
   for (let i = 0; i < n; i++) disc += sweptColumn(s, l, (i + .5) * step) * area * (i + .5) * step * step;
-  s.core = SWEPT_CORE * share * mH2;
-  s.scale = (mH2 - s.core) / disc;
+  s.core = 1;
+  let core = 0;
+  for (let i = 0; i < n; i++) core += coreColumn(s, (i + .5) * step) * area * (i + .5) * step * step;
+  const coreMsun = SWEPT_CORE * share * mH2;
+  s.core = coreMsun / core;
+  s.scale = (mH2 - coreMsun) / disc;
   let sum = 0;
   for (let i = n - 1; i >= 0; i--) {
     sum += sweptColumn(s, l, (i + .5) * step) * area * (i + .5) * step * step;

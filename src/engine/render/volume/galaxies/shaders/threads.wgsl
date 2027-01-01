@@ -124,6 +124,8 @@ fn galGamerDrive(r: f32, reach: vec2f, freq: f32) -> f32 {
   return 1.0 - smoothstep(0.0, 1.0, 1.0 / (max(reach.y + (1.0 - reach.y) * r / reach.x, 0.25) * freq) - 1.0);
 }
 
+fn galOwnSide(base: u32, p: vec3f) -> vec3f { return vec3f(p.x, galHead(base, GALAXY_HEAD_GAMER_PHASE).w * p.y, p.z); }
+
 fn galThreads(base: u32, world: vec3f, footFine: f32, footCoarse: f32) -> GalThreads {
   let lutStart = base + galHeadU(base, GALAXY_HEAD_PARTS).x;
   let shape = galHead(base, GALAXY_HEAD_GAMER_SHAPE);
@@ -131,14 +133,15 @@ fn galThreads(base: u32, world: vec3f, footFine: f32, footCoarse: f32) -> GalThr
     return GalThreads(1.0, 1.0, 1.0);
   }
   let gScale = galHead(base, GALAXY_HEAD_GAMER_SCALE);
-  let phase = galHead(base, GALAXY_HEAD_GAMER_PHASE).xyz;
+  let phased = galHead(base, GALAXY_HEAD_GAMER_PHASE);
+  let phase = phased.xyz;
   let gamerMeta = galHead(base, GALAXY_HEAD_GAMER_META);
   let r = length(world.xy);
-  let sh = galShear(base, r) * gScale.z;
+  let sh = galShear(base, r) * gScale.z * vec2f(phased.w, 1.0);
   let sheets = u32(gamerMeta.w);
   let lanes = sheets > 0u;
   let top = max(gScale.x, 1e-6);
-  let own = vec3f(world.xy, world.z * gScale.w) / top;
+  let own = vec3f(world.x, phased.w * world.y, world.z * gScale.w) / top;
   let whole = GalOctaveFrame(galTurned(own, sh.x), max(galStretch(sh.y), gScale.w));
   let fpF = max(footFine, 0.0) / top;
   let fpC = max(footCoarse, max(footFine, 0.0)) / top;

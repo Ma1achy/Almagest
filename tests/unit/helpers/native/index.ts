@@ -4,9 +4,10 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { broken } from '../../../../src/core/result';
 
 const naga = [process.env.NAGA, join(homedir(), '.cargo/bin/naga')].find(p => p && existsSync(p)), clang = ['/usr/bin/clang++', '/usr/local/bin/clang++'].find(existsSync), HEAD = join(import.meta.dirname, 'metal.h');
 export const able = !!naga && !!clang;
@@ -35,6 +36,9 @@ function referenceLiterals(code: string) {
 
 function execute(code: string, buffers: readonly (Uint32Array | Float32Array | Float64Array)[], [across, down]: readonly [number, number], precision: 'float' | 'double', threads: number, output = buffers.length - 1): ArrayBuffer {
   const kept = join(tmpdir(), 'made-native'), key = createHash('sha256').update(code).update(precision).update(readFileSync(HEAD)).update(readFileSync(join(import.meta.dirname, 'packed.h'))).update(readFileSync(import.meta.filename)).digest('hex').slice(0, 16), program = join(kept, key), dir = mkdtempSync(join(tmpdir(), 'native-'));
+  // source: Clang's vector extensions, the lanes of a true comparison are all ones, which a number reads as -1
+  const truths = /vec[234][fiu]\([\w.]+ (?:[=!]=|[<>]=?) .*/.exec(code);
+  if (truths) broken(`Choose between two rows with select, for this stand-in reads a true comparison as -1: ${truths[0]}`);
   try {
     mkdirSync(kept, { recursive: true });
     if (!existsSync(program)) {
@@ -73,7 +77,10 @@ int main(int n, char** v) {
   fwrite(buffers[output].data(), 4, buffers[output].size(), f);
   fclose(f);
 }`);
-      execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', program], { stdio: ['ignore', 'ignore', 'pipe'] });
+      execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', join(dir, 'made')], { stdio: ['ignore', 'ignore', 'pipe'] });
+      const whole = `${program}.${process.pid}`;
+      copyFileSync(join(dir, 'made'), whole);
+      renameSync(whole, program);
     }
     const files = buffers.map((b, i) => { const f = join(dir, `${i}`); writeFileSync(f, new Uint8Array(b.buffer, b.byteOffset, b.byteLength)); return f; });
     execFileSync(program, [String(across), String(down), String(threads), String(output), ...files]);

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { outward, placed, surfaceOf, systemFrame } from '../../../../../../src/session/star-systems/scene';
+import { placed, surfaceOf, systemFrame } from '../../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../../src/universe/systems/orbits/outward';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
 import { places } from '../../../../../../src/universe/systems/orbits/orbit';
@@ -29,7 +30,7 @@ it('never changes a body land, planet, or air with nearness order or eye distanc
   const worlds = system.bodies.filter(b => b.kind !== 'star');
 
   const expected = new Map(worlds.map(b => {
-    const rec = surfaceOf(system, b);
+    const rec = surfaceOf(system, b, 0n);
     return [b.id, { land: rec.land, planet: rec.planet, air: rec.air }];
   }));
 

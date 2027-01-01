@@ -108,17 +108,18 @@ export function* atmosphereSteps(teff: number, logg: number, input: number | Inv
   const z = mix.iron, g = 10 ** logg, cool = .03 + .17 * clamp((5200 - teff) / 1500, 0, 1), cloud = clamp((teff - 1150) / 250, 0, 1) * clamp((2500 - teff) / 300, 0, 1);
   const t = TAU.map(x => { let v = teff * (.75 * (x + hopf(x))) ** .25; if (teff < 8500) { if (x > 1.5) v = teff * (.75 * (1.5 + hopf(1.5))) ** .25 * max(x / 1.5, 1e-9) ** .12; v *= 1 - cool * min(z, 2) ** .3 * clamp(-Math.log10(x / .1) / 4, 0, 1); } return v; });
   let p = TAU.map(x => sqrt(g * x) * 30); const k = new Float64Array(NL * ND), kr = new Float64Array(ND);
-  const db = new Float64Array(NL * ND); for (let i = 0; i < NL; i++) for (let j = 0; j < ND; j++) db[i * ND + j] = WIDE[i]! * max(planck(NU[i]!, t[j]! * 1.005) - planck(NU[i]!, t[j]! * .995), 1e-300);
-  const depths = t.map(thermal);
+  const db = new Float64Array(NL * ND); for (let i = 0; i < NL; i++) { yield; for (let j = 0; j < ND; j++) db[i * ND + j] = WIDE[i]! * max(planck(NU[i]!, t[j]! * 1.005) - planck(NU[i]!, t[j]! * .995), 1e-300); }
+  yield; sections ??= LAM.map(crossSections);
+  const depths: ReturnType<typeof thermal>[] = []; for (const kelvin of t) { yield; depths.push(thermal(kelvin)); }
   for (let it = 0; it < 14; it++) {
-    yield;
-    for (let j = 0; j < ND; j++) { opacity(t[j]!, p[j]!, mix, cloud, k, j, depths[j]!); let a = 0, b = 0; for (let i = 0; i < NL; i++) { const w = db[i * ND + j]!; a += w; b += w / k[i * ND + j]!; } kr[j] = a / b / MASS; }
+    for (let j = 0; j < ND; j++) { yield; opacity(t[j]!, p[j]!, mix, cloud, k, j, depths[j]!); let a = 0, b = 0; for (let i = 0; i < NL; i++) { const w = db[i * ND + j]!; a += w; b += w / k[i * ND + j]!; } kr[j] = a / b / MASS; }
     const y = TAU.map((x, j) => g * x / kr[j]!); let s = 0; const next = y.map((v, j) => { if (j) s += .5 * (v + y[j - 1]!) * (LT[j]! - LT[j - 1]!); return y[0]! + s; });
     if (max(...next.map((v, j) => abs(log(v / p[j]!)))) < 2e-3) { p = next; break; }
     p = p.map((v, j) => exp(.35 * log(v) + .65 * log(next[j]!)));
   }
   const light = new Float64Array(NL * ANGLE_COSINES.length), tl = new Float64Array(ND), s = new Float64Array(ND), flux: number[] = [];
   for (let i = 0; i < NL; i++) {
+    yield;
     let sum = 0, was = 0; for (let j = 0; j < ND; j++) { const y = k[i * ND + j]! / MASS / kr[j]! * TAU[j]!; if (j) sum += .5 * (y + was) * (LT[j]! - LT[j - 1]!); else sum = y; was = y; tl[j] = sum; s[j] = planck(NU[i]!, t[j]!); }
     ANGLE_COSINES.forEach((mu, m) => {
       let v = s[0]! * -expm1(-tl[0]! / mu); const e = (j: number) => exp(-min(tl[j]! / mu, 700));

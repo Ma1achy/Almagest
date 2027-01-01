@@ -12,14 +12,15 @@ const BANDS = 18, MOMENTS = 24, PLACES = 6;
 const SPREAD = 0.6180339887498949;
 
 type WeatherAt = typeof weatherAt;
-interface Shares { readonly climate: ClimateMean; readonly bands: (number | undefined)[]; readonly storms: (readonly StormRecord[] | undefined)[] }
+interface BandRain { readonly due: number; readonly fell: number }
+interface Shares { readonly climate: ClimateMean; readonly bands: (BandRain | undefined)[]; readonly storms: (readonly StormRecord[] | undefined)[] }
 const kept = new WeakMap<WeatherWorld['sky'], Shares>();
 
 const momentOf = (world: WeatherWorld, k: number) =>
   steps(world.sky.yearS * (k + 0.5) / MOMENTS + Math.abs(world.sky.spinS) * (k * SPREAD % 1));
 
 // source: what falls unscaled along a circle of latitude in a year over the rain of the climate there
-function bandExcess(world: WeatherWorld, shares: Shares, band: number, weather: WeatherAt): Result<number, WeatherError> {
+function bandRain(world: WeatherWorld, shares: Shares, band: number, weather: WeatherAt): Result<BandRain, WeatherError> {
   const known = shares.bands[band];
   if (known !== undefined) return succeeded(known);
   const sinLat = (band + 0.5) / BANDS * 2 - 1, cosLat = Math.sqrt(1 - sinLat * sinLat);
@@ -41,9 +42,21 @@ function bandExcess(world: WeatherWorld, shares: Shares, band: number, weather: 
       fell += now.value.sky.precipitation.groundRateMmH;
     }
   }
-  const excess = due > 0 ? fell / due : 1;
-  shares.bands[band] = excess;
-  return succeeded(excess);
+  const rain = { due, fell };
+  shares.bands[band] = rain;
+  return succeeded(rain);
+}
+
+// source: OURS, rain comes in few hours, so a band is judged together with half of each neighbour: the share is the inverse of a mean, and a mean of few samples makes it too great
+function bandExcess(world: WeatherWorld, shares: Shares, band: number, weather: WeatherAt): Result<number, WeatherError> {
+  let due = 0, fell = 0;
+  for (let near = -1; near <= 1; near++) {
+    const rain = bandRain(world, shares, Math.min(BANDS - 1, Math.max(0, band + near)), weather), weight = near ? 1 : 2;
+    if (!rain.ok) return rain;
+    due += weight * rain.value.due;
+    fell += weight * rain.value.fell;
+  }
+  return succeeded(due > 0 ? fell / due : 1);
 }
 
 export function rainShareAt(world: WeatherWorld, climate: ClimateMean, sinLat: number, weather: WeatherAt): Result<number, WeatherError> {

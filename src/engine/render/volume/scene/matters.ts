@@ -15,6 +15,8 @@ import type { StarHome } from '../../star-life/level';
 import { TreeOnChip } from '../tree/chip';
 import { galaxyRoots } from '../tree/content';
 import type { VtTree } from '../tree';
+import { opening, ownShare } from './opening';
+import { profileMs } from '../../../../core/tape/profile';
 import { interstellarJobs, type GalaxyMatterAsk, type GalaxyMatterResult } from './jobs';
 
 export type MatterQueue = Pick<Jobs, 'request' | 'peek'>;
@@ -29,6 +31,7 @@ interface Kept {
   roots?: ReturnType<typeof galaxyRoots>;
   asked?: { readonly side: number; readonly stop: AbortController };
   fault?: AnswerFault;
+  cameMs?: number;
 }
 
 // source: OURS, more than the galaxies whose matter a view shows at once: with fewer each would throw out the next in every frame, and all be made for ever
@@ -54,15 +57,28 @@ export class GalaxyMatters {
     private readonly wake: () => void,
     private readonly revisionOf: (address: string) => number,
     private readonly jobs?: MatterQueue,
+    private readonly nowMs = profileMs,
   ) {}
 
   get late(): string[] {
-    const late = [...this.kept].filter(([address, kept]) => kept.asked && this.seen.has(address)).map(([address]) => address);
+    const late = [...this.kept].filter(([address, kept]) => (kept.asked || this.opens(kept)) && this.seen.has(address)).map(([address]) => address);
     this.seen = new Set();
     return late;
   }
 
   get held() { return this.kept; }
+
+  private get queue(): MatterQueue | undefined { return this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined); }
+
+  private opens({ cameMs }: Kept) { return cameMs !== undefined && opening(this.nowMs() - cameMs); }
+
+  ownShare(address: string, radiusPx: number): number {
+    const kept = this.kept.peek(address);
+    if (kept?.fault || !this.queue) return 1;
+    if (!kept?.parts.length || kept.cameMs === undefined) return 0;
+    if (this.opens(kept)) this.wake();
+    return ownShare(radiusPx, this.nowMs() - kept.cameMs);
+  }
 
   clear(): void {
     for (const kept of this.kept.values()) kept.asked?.stop.abort();
@@ -70,7 +86,7 @@ export class GalaxyMatters {
   }
 
   private ask(address: string, kept: Kept, side: number, first: boolean): void {
-    const queue = this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined);
+    const { queue } = this;
     if (!queue) return;
     const stop = new AbortController();
     kept.asked = { side, stop };
@@ -83,7 +99,7 @@ export class GalaxyMatters {
       if (stop.signal.aborted) return;
       kept.asked = undefined;
       const result: Answer<readonly GalaxyMatter[]> = made.ok ? made.value.result : made;
-      if (result.ok) { kept.parts = result.value; kept.roots = undefined; kept.fresh = true; }
+      if (result.ok) { kept.parts = result.value; kept.roots = undefined; kept.fresh = true; kept.cameMs ??= this.nowMs(); }
       else kept.fault = result.error;
       this.wake();
     }), 'Matter of the galaxy at ' + address);
@@ -95,7 +111,7 @@ export class GalaxyMatters {
     let kept = this.kept.get(address);
     if (!kept || kept.revision !== revision || moment - kept.moment > LASTS || kept.moment - moment > LASTS) {
       kept?.asked?.stop.abort();
-      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false };
+      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], cameMs: kept?.cameMs, fresh: false };
       this.kept.set(address, kept);
     }
     if (radiusPx !== undefined) kept.radiusPx = radiusPx;
@@ -130,6 +146,7 @@ export class GalaxyMatters {
       }
       if (system === 0) held!.cells.hold(nebulae);
       held!.chip.sync();
+      if (held!.chip.lost) tell({ kind: 'outside-law', law: 'clouds in one cell of a galaxy', says: `${held!.chip.lost} clouds or nebulae found no place in the lists of ${name}` });
       const frame = flat.frames[system]!;
       const { chip } = held!;
       return { galaxy: own, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,

@@ -32,13 +32,15 @@ const rootKey = ({ question, draw }: RootAsk) => questionKey({ ...question, addr
 export const catalogueJobs = { id: 'catalogue addresses', jobs: {
   // source: cold seed 21 catalogue search and frame worker profile
   pick: { estimateMs: 25_000, sliceMs: () => 4 },
-  record: { estimateMs: 40, remember: true },
+  // source: the arrival at bone-shore in the twin (31 December 2026), ms behind each: the galaxy 6000, its root 8500, the star 600, the world's globe 2700
+  record: { estimateMs: 40, opens: 18_000, remember: true },
   age: { estimateMs: 40, remember: true },
   // source: 680 historical dates of seed 1 took 485 ms in the frame worker test.
-  ages: { estimateMs: 485 },
+  // source: OURS, the light of a galaxy waits for its dates, and after it nothing but the drawing; slices as of a pick, so that the first relief gets in between
+  ages: { estimateMs: 485, opens: 0, sliceMs: () => 4 },
   // source: seed 1 CPU profiles, root totals 4–8 s, cell paths 0.1–0.6 s, galaxy and bright catalogue several seconds.
-  stellarRoot: { estimateMs: 6000, key: rootKey, shared: 'draw', remember: true, keep: 'stellar-root-2' },
-  star: { estimateMs: 400, key: pointKey, shared: 'draw', remember: true },
+  stellarRoot: { estimateMs: 6000, opens: 3500, key: rootKey, shared: 'draw', remember: true, keep: 'stellar-root-2' },
+  star: { estimateMs: 400, opens: 2900, key: pointKey, shared: 'draw', remember: true },
   stellarDraw: { estimateMs: 6000, key: ({ question }: TreeAsk) => JSON.stringify(question), shared: 'draw', remember: true },
   savedHosts: { estimateMs: 40 },
   population: { estimateMs: 40, remember: true },

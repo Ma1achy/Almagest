@@ -1,4 +1,5 @@
 // #import ../../../../engine/render/shaders/srgb.wgsl
+// #import ../../../../core/math/numbers.wgsl
 // source: cloud/early-universe web_view.py, scenes.py, flight.py; cMpc
 struct Block {
   corner: vec4f,
@@ -124,7 +125,7 @@ fn hue(T: f32) -> vec3f {
   let raw = mix(matter(pos.xy / t.image.zw) / t.film.w, vec2f(20., .6), t.mean.w);
   var col = raw.x / t.mean.x; let heat = raw.y / t.mean.x / max(col, 1e-9);
   if (t.mean.y > 1.) { col = max(1. + (col - 1.) * t.mean.y, .02); }
-  let lift = t.mean.z * pow(log(1. + .9 * max(col - .45, 0.)), 1.25) + t.film.z * col;
+  let lift = t.mean.z * pow(log_one_plus(.9 * max(col - .45, 0.)), 1.25) + t.film.z * col;
   var rgb = hue(heat) * lift;
   rgb = max(rgb + textureLoad(stars, vec2u(pos.xy), 0).rgb, vec3f(0.));
   // source: cloud/early-universe film.py (develop)

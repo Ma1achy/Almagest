@@ -6,7 +6,7 @@ export function pageUrl(name) {
   if (name==='live' || name===livePage) return livePage;
   if (name==='local') return name;
   let url;
-  try { url=new URL(name); } catch { usage('Use --page live, local or a loopback URL'); }
+  try { url=new URL(name); } catch { usage('Use --page live, local, built or a loopback URL'); }
   if (!['http:','https:'].includes(url.protocol) || !['127.0.0.1','localhost','[::1]'].includes(url.hostname) ||
       url.username || url.password || url.search || url.hash) usage('Choose the published engine or a local build on loopback');
   return url.href;

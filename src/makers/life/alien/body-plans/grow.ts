@@ -1,6 +1,6 @@
 import { broken } from '../../../../core/result';
 // source: cloud/studio-life d31d98f8d studio-life/grow.ts
-import { Mesh, type Vector3, add, basis, cross, dot, fbm, len, mad, mix, noise, scale, smooth, sub, unit } from '../biochemistry/bodies.ts';
+import { Mesh, type Vector3, add, basis, cross, dot, len, mad, mix, noise, scale, smooth, sub, unit } from '../biochemistry/bodies.ts';
 import { net } from '../island-ecology/net.ts';
 import { type Law, type Stuff, World, brown, dip, mist, steps, sum } from '../biochemistry/matter.ts';
 import { type Ask, type Attachment, type LawRec, type PartRec, type Path, type StuffRec, type Thing, TAU, cos, curve, draw, hash, num, sin } from './record.ts';
@@ -125,4 +125,3 @@ export function grow(w: World, th: Thing, o: Opt = {}): Grown {
   if (a.stray > 0) { const d = (k: number) => (2 * draw(seed, 900 + k) - 1) * a.stray, sx = 1 + 0.09 * d(0), sy = 1 + 0.09 * d(1), sz = 1 + 0.11 * d(2), lx = 0.05 * d(3), ly = 0.05 * d(4), P = M.p.a, Q = M.q.a; for (let i = 0; i < 3 * M.nv; i += 3) { const x = P[i]!, y = P[i + 1]!, z = P[i + 2]!, n = unit([Q[i]! / sx, Q[i + 1]! / sy, (Q[i + 2]! - lx / sx * Q[i]! - ly / sy * Q[i + 1]!) / sz]); P[i] = sx * x + lx * z; P[i + 1] = sy * y + ly * z; P[i + 2] = sz * z; Q[i] = n[0]; Q[i + 1] = n[1]; Q[i + 2] = n[2]; } const mv = (p: Vector3): Vector3 => [sx * p[0] + lx * p[2], sy * p[1] + ly * p[2], sz * p[2]]; for (const L of c.spots.values()) for (const f of L) f.o = mv(f.o); for (const f of c.feet) f.p = mv(f.p); go = num(th.go, a, 'go') * sx; }
   const lo: Vector3 = [1e9, 1e9, 1e9], hi: Vector3 = [-1e9, -1e9, -1e9]; for (let i = 0; i < M.nv; i++) { const p = M.at(i); for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, p[k]!); hi[k] = Math.max(hi[k]!, p[k]!); } } return { mesh: M, lo, hi, spots: c.spots, feet: c.feet, go, size };
 }
-export { fbm };

@@ -168,7 +168,7 @@ describe('R5 and R6 · detail, work queues and residency', () => {
     expect(batch1).toHaveLength(1);
     const batch2 = jobs.take(srcA, 1_000_000);
     const allKeys = [...batch1, ...batch2].map(d => d.key);
-    expect(allKeys).toEqual([5, 6, 8, 99].map(id => `trees|mesh|${JSON.stringify({ id })}`));
+    expect(allKeys).toEqual([8, 6, 5, 99].map(id => `trees|mesh|${JSON.stringify({ id })}`));
     expect(jobs.take(srcB, Infinity)).toHaveLength(1);
     expect(allKeys.some(k => /"id":[1234]\b/.test(k))).toBe(false);
   });

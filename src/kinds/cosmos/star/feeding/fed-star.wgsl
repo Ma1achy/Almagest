@@ -60,7 +60,7 @@ fn fs_flame(n: vec3f, t0: f32) -> f32 {
 fn fs_skin(q: vec3f, v: vec3f) -> vec3f {
   let n = normalize(q); let ca = clamp(-dot(n, normalize(v)), 0.0, 1.0); let p = fs_turned(n, -fs.turn); let axis = vec3f(sin(fs.tilt), 0.0, cos(fs.tilt)); let mu = dot(p, axis); let c2 = 4.0 * mu * mu / (1.0 + 3.0 * mu * mu); var t4 = fs.pole4 * c2 + fs.belt4 * (1.0 - c2);
   if (fs.high > 0.0 && fs.back > 0.0) {
-    let co = asin(min(sqrt(1.0 / fs.rin), 1.0));
+    let co = asin(clamp(sqrt(1.0 / fs.rin), 0.0, 1.0));
     for (var sd = -1.0; sd < 2.0; sd += 2.0) { for (var i = -2.0; i < 3.0; i += 1.0) {
       let a = i * 0.88 * fs.arc; let from_ = (axis * sd * cos(co) + (vec3f(cos(fs.tilt), 0.0, -sin(fs.tilt)) * (sd * cos(a)) + vec3f(0.0, sin(a), 0.0)) * sin(co)) * (1.0 + 0.4 * fs.high); let e = from_ - p; let e2 = dot(e, e) + sn_sq(fs.wide);
       t4 += sn_sq(sn_sq(fs.wall)) * fs.back * max(dot(e, p) / sqrt(e2) + 0.10, 0.0) * sn_sq(fs.wide) / e2 * 0.2;

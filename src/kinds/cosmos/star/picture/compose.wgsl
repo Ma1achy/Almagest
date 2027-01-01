@@ -11,6 +11,7 @@ struct StarComposeConfig {
   round: u32,
   rounds: u32,
   firstColumn: u32,
+  comes_share: f32,
 }
 
 struct Ball {
@@ -72,6 +73,8 @@ const SC_FLAG_PULSAR_WEB: u32 = 512u;
 const SC_FLAG_STAR_LIFE: u32 = 1024u;
 const SC_FLAG_SIMPLE_CORONA: u32 = 2048u;
 const SC_FLAG_THREADS: u32 = 4096u;
+const SC_FLAG_GOES: u32 = 8192u;
+const SC_FLAG_COMES: u32 = 16384u;
 const SC_STRIDE: u32 = 16u;
 
 fn sc_simple_corona(b: Ball, d: vec3f, sinT: f32, cosT: f32, ax0: vec3f, ax1: vec3f, ax2: vec3f, seed: u32) -> vec3f {
@@ -144,12 +147,15 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
 
   var accLight = vec3f(0.0);
   var accTrans = vec3f(1.0);
+  var comeLight = vec3f(0.0);
+  var comeTrans = vec3f(1.0);
+  var comeLimb = false;
   var firstDist = 0.0;
   var firstEmitter: u32 = 0u;
   var limb = false;
 
   for (var sIdx = 0u; sIdx < sc_cfg.starCount; sIdx++) {
-    if (!any(accTrans > vec3f(0.001))) { break; }
+    if (!any(max(accTrans, comeTrans) > vec3f(0.001))) { break; }
     let hb = sIdx * SC_STRIDE;
     let h0 = star_headers[hb + 0u];
     let h1 = star_headers[hb + 1u];
@@ -169,6 +175,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     let h15 = star_headers[hb + 15u];
 
     let flags = bitcast<u32>(h2.w);
+    if ((flags & SC_FLAG_COMES) != 0u && sc_cfg.comes_share <= 0.0) { continue; }
     let emitterId = bitcast<u32>(h1.w);
     let radiusPx = h4.w;
     let b = Ball(h0.xyz, h0.w, h1.x, h2.xyz, h1.z, sIdx, 1.0, vec2f(h5.w, h6.x), h6.y);
@@ -306,7 +313,8 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
         }
         if (discCov > 0.0) {
           showsDisc = true;
-          limb = true;
+          limb = limb || (flags & SC_FLAG_COMES) == 0u;
+          comeLimb = comeLimb || (flags & SC_FLAG_GOES) == 0u;
           if ((flags & SC_FLAG_STAR_LIFE) != 0u) {
             discLight = sc_apply_star_life(discLight, b, d, hitNormal, hitMu, flags, h3.xyz, h4.xyz, h5.xyz, h8, h9, h10, h11, h12);
           }
@@ -323,7 +331,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
         }
       }
       if ((flags & SC_FLAG_SIMPLE_CORONA) != 0u && any(starTrans > vec3f(0.001))) {
-        let glow = sc_simple_corona(b, d, sinT, cosT, h3.xyz, h4.xyz, h5.xyz, sIdx * 97u + 13u);
+        let glow = sc_simple_corona(b, d, sinT, cosT, h3.xyz, h4.xyz, h5.xyz, u32(h3.w));
         if (any(glow > vec3f(0.0))) {
           starLight += starTrans * glow;
           if (starDist == 0.0) { starDist = max(b.dist - b.radius, 1.0); }
@@ -379,14 +387,27 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
       } else if (blocksCore && firstEmitter == 0u) {
         firstEmitter = emitterId;
       }
-      accLight += accTrans * (starLight * starWm2);
-      accTrans *= starTrans;
+      if ((flags & SC_FLAG_COMES) == 0u) {
+        accLight += accTrans * (starLight * starWm2);
+        accTrans *= starTrans;
+      }
+      if ((flags & SC_FLAG_GOES) == 0u) {
+        comeLight += comeTrans * (starLight * starWm2);
+        comeTrans *= starTrans;
+      }
     }
   }
 
   // source: OURS, the picture gives an opaque hit its own light in its own pixel at once and gathers the rest from the rays round it, so a limb and gas that takes most of the light behind it keep their own light and hide the faint sky
   limb = limb || all(accTrans < vec3f(0.5));
   if (limb) { accTrans = vec3f(0.0); }
+  if (sc_cfg.comes_share > 0.0) {
+    comeLimb = comeLimb || all(comeTrans < vec3f(0.5));
+    if (comeLimb) { comeTrans = vec3f(0.0); }
+    limb = limb && comeLimb;
+    accLight = mix(accLight, comeLight, sc_cfg.comes_share);
+    accTrans = mix(accTrans, comeTrans, sc_cfg.comes_share);
+  }
 
   let outBase = 4u * pixelIdx;
   let share = 1.0 / f32(sc_cfg.round + 1u);

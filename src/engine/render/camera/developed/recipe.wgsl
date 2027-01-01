@@ -1,11 +1,12 @@
 // #import ../look-common.wgsl
 // #import ../../../../core/random/lattice.wgsl
+// #import ../../../../core/math/numbers.wgsl
 
 // source: Box and Muller (1958)
 fn recipe_normal(pixel: vec2u, channel: u32) -> f32 {
   let a = (f32(lattice_weather(pixel.x, pixel.y, channel, 11u) >> 8u) + 0.5) / 16777216.0;
   let b = f32(lattice_weather(pixel.x, pixel.y, channel, 12u) >> 8u) / 16777216.0;
-  return sqrt(-2.0 * log(a)) * cos(6.283185307 * b);
+  return normal_radius(a) * cos(6.283185307 * b);
 }
 
 // source: branch cloud/galaxy-real, develop.py expose: the counts of light, sky and reading, with the sky taken off

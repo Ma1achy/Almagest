@@ -7,6 +7,7 @@ import { pixelSr } from '../../../../../src/engine/render/picture/target';
 import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cache';
 import { addStarLampsAndFallback, meanDiscRadianceNmgy, packStars, RESOLVED_DISC_PX, starComposeUniformWords, type StarInput } from '../../../../../src/kinds/cosmos/star/picture/pack';
+import { sunNow } from '../../../../../src/kinds/cosmos/star/sun/sunspots';
 import { starRecordFromSphere } from '../../../../../src/kinds/cosmos/star/picture/records';
 import { mergeHitGrid } from '../../../../../src/engine/render/light/hit-grids';
 import { starComposeCode } from '../../../../../src/kinds/cosmos/star/picture/shader-code';
@@ -17,6 +18,7 @@ import { valueOf } from '../../../names/value';
 
 const VIEW = { width: 24, height: 24, focalPx: 700 };
 const channels = valueOf(channelsOf(visibleBands));
+const cache = new StarTableCache();
 const sun: Sphere = {
   id: 'sol', position: [0, 0, 0], radiusM: SUN_M, temperatureK: SUN_K,
   star: { seed: 3, day: 25.38 * DAY, gravity: 274, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
@@ -34,14 +36,14 @@ function share(radiusPx: number, atPx: readonly [number, number], drawn = true) 
   const scene = new LightScene(VIEW, visibleBands, channels);
   const record = starRecordFromSphere(sun, 'g>s>sol', 'g', 0n);
   const sight = { eye: [-centreM[0], -centreM[1], -centreM[2]], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'];
-  const input = { record, sight, emitterId: scene.emitterId(record.address) };
+  const input = { record, sight, emitterId: scene.emitterId(record.address), laid: sunNow(sun, 0n) };
   const glow = meanDiscRadianceNmgy(record.temperatureK, visibleBands);
   const awayM = Math.hypot(...centreM);
   const irradianceWm2Of = [0, 1, 2].map(c =>
     irradianceWm2(4 * Math.PI * Math.PI * SUN_M ** 2 * glow[c]! * channels.wm2PerNmgy[c]!, awayM)) as [number, number, number];
   scene.add({ kind: 'point', address: record.address, emitterId: input.emitterId, centreM, radiusM: SUN_M, irradianceWm2: irradianceWm2Of });
   if (drawn) {
-    const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, new StarTableCache(), true));
+    const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, cache, true));
     if (packed.starCount) {
       const data = drawNative(code, [starComposeUniformWords(packed), packed.headers, packed.tables, new Float32Array(16 * VIEW.width * VIEW.height)], [VIEW.width, VIEW.height]);
       mergeHitGrid(scene, { width: VIEW.width, height: VIEW.height, data }, packed.addresses);

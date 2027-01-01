@@ -9,7 +9,7 @@ import type { StarSystem } from '../../../universe/systems/record';
 import { SECOND, steps, type Moment } from '../../../universe/time/clock';
 import { rootOf, systemOf } from '../../worlds/bodies';
 import { turningWith } from '../../worlds/turning';
-import { outward } from '../../../session/star-systems/placement';
+import { outward } from '../../../universe/systems/orbits/outward';
 import type { Leg, TripPass } from '../leg';
 import type { Spot } from '../order';
 

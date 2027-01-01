@@ -316,7 +316,7 @@ export class Ground implements Living {
       if (k <= 0 || draw > of.held(face, p, light)(k) * patch * amount * area || !of.stays(face, t.x, t.y, t.id)) continue;
       const deep = p.bank < 12 ? this.level.deep(t.x, t.y) : 0, lily = name === 'water-lily'; if (!stands(name, deep)) continue;
       const z = this.level.high(t.x, t.y) - (lily || !deep ? 0 : deep);
-      yield { x: t.x, y: t.y, z: z - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), size: fat * (W.s ?? 1) * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };
+      yield { x: t.x, y: t.y, z: z - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: (W.s ?? 1) * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
   *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {

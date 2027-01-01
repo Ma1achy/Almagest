@@ -193,12 +193,15 @@ impl Globe {
 }
 /// source: ESTIMATE, ksn 100-500 active belts, <20 cratons
 pub fn uplift(s: &Struct, d: V) -> f32 {
-    let st = s.rd(&s.strain, d);
-    let b = s.rd(&s.built, d);
+    uplift_at(s, &Spot::at(s.n, d))
+}
+pub fn uplift_at(s: &Struct, at: &Spot) -> f32 {
+    let st = at.of(&s.strain);
+    let b = at.of(&s.built);
     let live = exp(-b.max(0.0) / 60.0);
-    let f = s.rd(&s.fold, d);
-    let r = s.rd(&s.rift, d).abs();
-    let sh = s.rd(&s.open, d) * 5.0 * bell((r - 4.0e4) / 2.5e4);
+    let f = at.of(&s.fold);
+    let r = at.of(&s.rift).abs();
+    let sh = at.of(&s.open) * 5.0 * bell((r - 4.0e4) / 2.5e4);
     2.2 + (st.min(30.0) * 5.2 * live + st.min(30.0) * 0.8) * smooth(6e4, -1.2e5, f) + sh
 }
 
@@ -218,6 +221,7 @@ impl Struct {
 
 mod network;
 pub use network::cubic;
+pub use network::Spot;
 pub use network::dirs;
 pub use network::nearest;
 pub use network::net;

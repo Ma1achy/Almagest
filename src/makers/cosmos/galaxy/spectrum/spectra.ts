@@ -27,7 +27,7 @@ export * from './observation';
 export * from './emission/red-glow';
 export { NEBULA_LOG_AGE } from './emission/nebular';
 export { channelGrainOptics } from './photometry';
-export { attenuationKLambda, haPerMillionLsunR, visualContinuum } from './emission/stellar-spectra';
+export { attenuationKLambda, haPerMillionLsunR } from './emission/stellar-spectra';
 export { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, BAND_LUT_TOTAL_VEC4S, REGISTERED_BANDS, SURVEY_PRESETS };
 
 type BuiltinSurveyId = Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>;

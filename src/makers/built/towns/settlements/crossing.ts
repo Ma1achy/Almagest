@@ -8,7 +8,7 @@ import { BUILDING } from '../architecture/buildings/practice';
 import { Hands } from '../architecture/buildings/solid';
 import type { PlotFrame } from '../buildings/gives';
 import { Scene } from '../ground/kit';
-import { worksLaid } from '../scenes';
+import { worksLaid } from '../scenes/laid';
 
 export interface Crossing {
   readonly frame: PlotFrame;

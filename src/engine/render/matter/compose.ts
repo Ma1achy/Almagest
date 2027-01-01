@@ -1,4 +1,5 @@
 import { substance } from '../../../core/physics/matter/substances/index';
+import feature from './feature.wgsl?raw';
 import unresolved from './unresolved.wgsl?raw';
 import { withoutBlocks } from '../gpu/wgsl-modules';
 import { reachableShader } from './surface/reachable';
@@ -9,6 +10,7 @@ import inclusions from '../../simulate/matter/families/inclusions.wgsl?raw';
 import terrain from '../../simulate/matter/families/terrain.wgsl?raw';
 import joints from '../../simulate/matter/families/joints.wgsl?raw';
 import section from '../../simulate/matter/families/section.wgsl?raw';
+import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
 import conchoid from '../../simulate/matter/families/conchoid.wgsl?raw';
 import fracture from '../../simulate/matter/families/fracture.wgsl?raw';
 import ripples from '../../simulate/matter/families/ripples.wgsl?raw';
@@ -343,6 +345,7 @@ ${extras ? lightWrapper(true) : surfaceLightWgsl(false, true)}
 ${surroundings}
 ${contactFarWgsl()}
 ${coat}
+${feature}
 ${unresolved}
 ${farMatterBody}`;
   }
@@ -376,7 +379,7 @@ ${lawsNearWgsl(hasGrains, hasCells3)}
 ${pattern}
 ${hasGrains ? ripples : ''}
 ${hasScratches ? scratches : ''}
-${hasConchoid ? conchoid : ''}
+${hasConchoid ? reachableShader(numbersWgsl, ['log_one_plus']) + conchoid : ''}
 ${hasSection ? sectionWgsl(hasLayered, hasCrystal, hasConchoid) : ''}
 ${hasInclusions ? inclusionsWgsl(hasCrystal, hasLayered, hasGrains) : ''}
 ${hasRock || hasGrains ? terrain : ''}
@@ -408,7 +411,7 @@ fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
   return mat_aged(r, mat_young(r, p, n, fp, cause), p, fp, cause);
 }
 ${contactNearWgsl(mixed, hasGrainContact)}
-${options.unresolved ? hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
+${options.unresolved ? feature + '\n' : ''}${options.unresolved ? hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
 ${lightWrapper(extras, hasThin)}
 ${surroundings}
 ${reliefNearWgsl(extras || mixed, hasGrains, hasBrushed)}

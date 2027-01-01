@@ -9,7 +9,7 @@ import { raise, type Kind } from '../architecture/buildings/kinds';
 import { BUILDING } from '../architecture/buildings/practice';
 import { Hands } from '../architecture/buildings/solid';
 import { Scene, UNIT } from '../ground/kit';
-import { worksLaid } from '../scenes';
+import { worksLaid } from '../scenes/laid';
 import { layYard, type Backyard } from './backyard';
 import type { Stone } from './rubble';
 import type { Foundation } from './foundation';

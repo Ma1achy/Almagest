@@ -79,17 +79,18 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
   const onGround = (source: ResolvedLightSource) => ({ ...source, direction: local(source.direction) });
   let orbit: ReturnType<typeof orbitSources> | undefined;
   const column = (spot: Spot) => body.mix && airColumn(address, body, body.mix.gases, spot.heightM ?? 0, spot.cellM ** 2);
-  const sources: LightOf['sources'] = (band, spot, lamps): Result<PlaceSourcesReading, AnswerFault> => {
+  const sources: LightOf['sources'] = (band, spot, lamps, filter): Result<PlaceSourcesReading, AnswerFault> => {
     const airAbove = spot && column(spot);
     if (spot && body.air > 0 && !airAbove) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
     const radiusM = body.radius + (spot?.heightM ?? 0);
     orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions, built);
-    if (lamps && spot) return localSources(asked, body.radius, local, orbit, airAbove, spot, band, lamps);
+    if (lamps && spot) return localSources(asked, body.radius, local, orbit, airAbove, spot, band, lamps, filter);
     const normal = spot && unit(turnBack(axes, spot.direction));
     const answer = lightAnswer(sourcesForPlace({
       moment, band, ...orbit, airAbove, sample: lamps?.sample,
       candidates: [...orbit.candidates, ...lamps?.systemCandidates ?? [], ...lamps?.candidates ?? []],
       reflectors: [...orbit.reflectors, ...lamps?.reflectors ?? []], contact: lamps?.contact, occluders: lamps?.occluders,
+      onlyAddresses: filter?.onlyAddresses, includeEchoes: filter?.includeEchoes,
       observerPositionM: normal ? add(centre, normal, radiusM) : centre,
       ...normal && { observerNormal: normal, observerBodyRadiusM: radiusM },
     }));
@@ -104,7 +105,7 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
   const at: LightOf['at'] = (spot): Result<LightOf, AnswerFault> => {
     const air = column(spot);
     if (!air) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
-    return succeeded({ ...recordLight(air, asked), sources: (band, atSpot, lamps) => sources(band, atSpot ?? spot, lamps), at, ...illumination });
+    return succeeded({ ...recordLight(air, asked), sources: (band, atSpot, lamps, filter) => sources(band, atSpot ?? spot, lamps, filter), at, ...illumination });
   };
   if (parts.body) return succeeded({ ...light, at, sources, ...illumination });
   const children = members.map(member => ({ address: member.record }));

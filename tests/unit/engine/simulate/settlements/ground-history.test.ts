@@ -16,10 +16,10 @@ import { settlementReaders } from './catalogue';
 
 it('keeps the same ground under a town through its lifetime and across page levels', async () => {
   const take = settlementReaders(14, 1);
-  const address = '10/-6/-17/16/0>12/0/-1/-1/16399>A1';
+  const address = '10/-6/-17/16/0>10/-2/2/0/35>A1';
   const parts = valueOf(placeParts(address));
-  // source: issue 288, the two reported visits to seed 14.
-  const early = -377505075332948547343402805n, late = -377501485582156883846678325n;
+  // source: issue 288, two visits as far apart as the reported ones, the first in the middle of this people's time
+  const early = -60660453571515550997301040n, late = early + 3589750791663496724480n;
   const people = valueOf(await atPlace(take, 'peoples', { address, moment: early }));
   const survey = valueOf(await people.world!());
   const region = survey.regions.find(row => row.settlements.sites.some(site => site.foundedMoment < early));

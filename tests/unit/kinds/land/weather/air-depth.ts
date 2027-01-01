@@ -10,8 +10,9 @@ export function airDepth(picture: LightScene, part: VolumeShaderPart, depthM = 2
   const source = composeCode([galaxyPart, part]);
   const count = rays ? rays.length / 2 : 3;
   const probe = source.slice(0, source.indexOf('fn pic_ray_seed')) + `
-@group(0) @binding(9) var<storage, read> rays: array<vec2f>;
-@group(0) @binding(10) var<storage, read_write> result: array<vec4f>;
+var<private> pic_ray_px: f32 = 1.0;
+@group(0) @binding(8) var<storage, read> rays: array<vec2f>;
+@group(0) @binding(9) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn probeDepth(@builtin(global_invocation_id) id: vec3u) {
   let hook = bitcast<u32>(prim_data[1].z);
   let eye = vec3f(rays[id.x].x, 0.0, 6371060.0);

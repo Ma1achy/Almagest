@@ -6,7 +6,7 @@ import { LONE, lonely, numbered, walk, hostOf, laidOn, lineAt, nodOn, site, type
 import { all, fits } from '../../../../src/engine/simulate/nods/rule';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
-import { outward } from '../../../../src/session/star-systems/scene';
+import { outward } from '../../../../src/universe/systems/orbits/outward';
 
 const systems = Array.from({ length: 1500 }, (_, i) => makeSystem({ seed: 1000 + 7919 * i, mass: 0.7 + (i % 7) / 10, age: 4.6, metals: 0 }));
 it('are few, fit their world, and are the same when asked again', () => {

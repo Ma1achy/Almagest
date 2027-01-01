@@ -22,11 +22,20 @@ export interface WebTile { rows: FarEntries; places: Float32Array<ArrayBuffer> }
 
 export type TileAnswer = Result<WebTile, CellFault>;
 
-export function catalogueTile(sky: Sky, tile: LatticeCell, now: Now): TileAnswer {
+export function* catalogueTileSteps(sky: Sky, tile: LatticeCell, now: Now): Generator<void, TileAnswer> {
   requireCatalogueWork();
   const checked = checkTile(tile.cell, spacing(tile.level));
   if (!checked.ok) return checked;
-  return succeeded({ rows: sky.tileRows(tile, now), places: sky.tileStands(tile, now) });
+  const rows = yield* sky.tileRowsSteps(tile, now);
+  yield;
+  return succeeded({ rows, places: sky.tileStands(tile, now) });
+}
+
+export function catalogueTile(sky: Sky, tile: LatticeCell, now: Now): TileAnswer {
+  for (const steps = catalogueTileSteps(sky, tile, now);;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
 }
 
 export function webCatalogue(seed: number, causes?: CatalogueCauses) {
@@ -38,6 +47,7 @@ export function webCatalogue(seed: number, causes?: CatalogueCauses) {
 export function webTile({ seed, level, cell, now = TODAY, causes }: WebTileAsk): TileAnswer {
   return catalogueTile(webCatalogue(seed, causes), { level, cell }, now);
 }
+const webTileSteps = ({ seed, level, cell, now = TODAY, causes }: WebTileAsk) => catalogueTileSteps(webCatalogue(seed, causes), { level, cell }, now);
 
 export function webRegion({ level, cell }: LatticeCell) {
   const [x, y, z] = cell.map(c => Math.floor(c * 2 ** (FINEST - level))) as Vec3;
@@ -46,8 +56,11 @@ export function webRegion({ level, cell }: LatticeCell) {
 
 export const webTileName = ({ seed, level, cell, now = TODAY, causes }: WebTileAsk) => `${catalogueKey(seed, causes)}${now.eta === TODAY.eta ? '' : '@' + now.eta}/${tileName({ level, cell })}`;
 
+// source: a landing from cold in the twin, a hand's first tile makes the fields above it, up to 3 s, while the ground at the feet waits; it asks after each of so many ms whether something nearer waits
+const SLICE_MS = 20;
 // source: 93 tiles in 3.3 s on an M3 under load, once their fields have room
 export const webTileJobs = { id: 'web tiles', jobs: {
   stands: { estimateMs: 40, keep: 'stands-1', run: sampleStands },
-  tile: { estimateMs: 40, keep: 'tile-1', remember: true, key: webTileName, sector: (ask: WebTileAsk) => webRegion(ask) / 2 ** 32, run: webTile },
+  tile: { estimateMs: 40, keep: 'tile-1', remember: true, key: webTileName, sector: (ask: WebTileAsk) => webRegion(ask) / 2 ** 32, run: webTile,
+    steps: webTileSteps, sliceMs: () => SLICE_MS },
 } } satisfies JobSource;

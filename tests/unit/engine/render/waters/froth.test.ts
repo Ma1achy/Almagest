@@ -10,7 +10,7 @@ import { openWaters } from '../../../../../src/makers/land/waters/face';
 import type { Waters } from '../../../../../src/makers/land/waters/gives';
 import { valueOf } from '../../../names/value';
 
-const SIDE = 48;
+const SIDE = 72;
 const radiusM = 6.371e6;
 
 function table(windMS: number) {
@@ -39,13 +39,14 @@ ${froth}
   let near = froth_of(broken.recent, broken.recent.xxyz, BROKE_RECENT_S, BROKE_RECENT_S.xxyz, level);
   let far = froth_of(broken.older, vec4f(broken.recent.w, broken.older.xyz), BROKE_OLDER_S, vec4f(BROKE_RECENT_S.w, BROKE_OLDER_S.xyz), level);
   answer[id.x] = vec4f(max(near.life, far.life), broken.recent.x, broken.drawn, max(near.plume, far.plume));
+  answer[id.x + arrayLength(&answer) / 2u] = vec4f(near.fresh);
 }`;
-  const count = SIDE * SIDE, answer = new Float32Array(4 * count);
+  const count = SIDE * SIDE, answer = new Float32Array(8 * count);
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [count, 1, 1], { 0: { 0: table(windMS), 1: answer } });
   let life = 0, folded = 0, foamed = 0;
   for (let i = 0; i < count; i++) {
     life += answer[4 * i]! / count;
-    if (answer[4 * i]! > 0.8) { folded += answer[4 * i + 1]!; foamed++; }
+    if (answer[4 * (i + count)]! > 0.8) { folded += answer[4 * i + 1]!; foamed++; }
     expect(answer[4 * i + 2]).toBeCloseTo(1, 3);
     expect(answer[4 * i + 3]!).toBeLessThanOrEqual(1);
   }

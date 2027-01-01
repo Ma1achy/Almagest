@@ -38,7 +38,7 @@ export interface SightMass extends GravityMass {
 
 export interface SightMasses {
   readonly records: readonly SightMass[];
-  readonly scope: 'web' | 'galaxy';
+  readonly scope: 'web' | 'galaxy' | 'system';
   readonly coverageErrorRad?: Radians;
 }
 

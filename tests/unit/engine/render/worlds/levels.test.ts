@@ -38,7 +38,7 @@ it('widens a picture without a change of its detail, for every kind of camera', 
 it('shows the galaxies about the first place at once, then their stars, and the same again from the same place', async () => {
   await expect(openAddress({ at: null, seed: 0 })).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('seed') } });
   await expect(openAddress({ at: 'bad', seed: 1 })).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('galaxy') } });
-  const { opened: { frames, address }, ask } = await pageWorker({ seed: 1, at: null });
+  const { opened: { frames, address }, ask, structures } = await pageWorker({ seed: 1, at: null });
   expect(address).toBe(keyOf(HOME));
   expect(frames.scene.id).toBe(address);
   const camera = defaultCamera(320, 240);
@@ -47,16 +47,13 @@ it('shows the galaxies about the first place at once, then their stars, and the 
   expect(first.standsFor).toBeGreaterThan(5);
   expect(first.reading).toMatchObject({ faults: [], late: expect.arrayContaining(['galaxies']), eye: { address, time: SECOND } });
   expect(first.web!.words!.length).toBe(12 * first.galaxies);
-  expect(first.structure).toBeUndefined();
-  let last = first, models = 0;
-  while (last.reading.late.length) {
-    last = await ask({ ...request, wake: true });
-    if (last.structure) models++;
-  }
+  expect(structures).toEqual([]);
+  let last = first;
+  while (last.reading.late.length) last = await ask({ ...request, wake: true });
   expect(last.reading.faults).toEqual([]);
   expect(last.reading.choices.filter(c => c.level === 'stars').map(c => c.address)).toContain(address + '/stars');
   expect(last.reading.bytes).toBeGreaterThan(500 * 48);
-  expect(models).toBe(1);
+  expect(structures).toHaveLength(1);
   const there = await ask(request);
   await ask({ ...request, camera: { ...camera, azDeg: camera.azDeg + 75 } });
   let back = await ask(request);
@@ -74,10 +71,13 @@ it('has the stars of an eye that turned on while the answer was made', async () 
   const outside = (deg: number): CameraState => ({ ...around, zoom: 16 * around.zoom, azDeg: around.azDeg + deg });
   const inside = (deg: number): CameraState => ({ ...around, mode: 'fly', fovYDeg: 60, flyPos: [1, 0, .02],
     flyQuat: [Math.cos(deg * half), Math.cos(deg * half), Math.sin(deg * half), Math.sin(deg * half)].map(x => x * Math.SQRT1_2) as [number, number, number, number] });
-  const choose = (camera: CameraState, room: number) => {
+  const choose = async (camera: CameraState, room: number) => {
     const request = { address: opened.address, frames: opened.frames, camera, room, debug: MARKS, time: SECOND, viewChanged: true };
     let { reading } = world.answer(request).result;
-    while (galaxies.make(Infinity)) ({ reading } = world.answer(request).result);
+    while (galaxies.make(Infinity) || galaxies.sought.length) {
+      await new Promise(done => setTimeout(done, 0));
+      ({ reading } = world.answer(request).result);
+    }
     expect(reading.faults).toEqual([]);
     expect(reading.late).toEqual([]);
   };
@@ -95,18 +95,18 @@ it('has the stars of an eye that turned on while the answer was made', async () 
     }
     return found;
   };
-  const lacking = (eye: (deg: number) => CameraState, deg: number, room: number) => {
-    choose(eye(deg), 0);
+  const lacking = async (eye: (deg: number) => CameraState, deg: number, room: number) => {
+    await choose(eye(deg), 0);
     const whole = seen(eye(deg));
-    choose(eye(0), room);
+    await choose(eye(0), room);
     const before = seen(eye(deg));
     const lost = [...whole].filter(p => !before.has(p)), wide = widened(eye(0), room);
     return { lost: lost.length, whole: whole.size, within: lost.filter(p => sees(wide, p.split('/').map(Number))).length };
   };
-  expect(lacking(inside, 5, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
-  expect(lacking(outside, 2, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
-  expect(lacking(outside, 10, TURN_ROOM).within).toBe(0);
-  const cut = lacking(outside, 2, 0);
+  expect(await lacking(inside, 5, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
+  expect(await lacking(outside, 2, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
+  expect((await lacking(outside, 10, TURN_ROOM)).within).toBe(0);
+  const cut = await lacking(outside, 2, 0);
   expect(cut.whole).toBeGreaterThan(1000);
   expect(cut.lost).toBeGreaterThan(0);
 });

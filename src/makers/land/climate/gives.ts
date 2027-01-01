@@ -1,5 +1,5 @@
 import type { ClimateSample } from './sample';
-import type { ClimateSky } from './sky';
+import type { ClimateSky } from '../../../universe/systems/air/climate/sky';
 import type { ClimateMean } from '../weather/records';
 import type { Answer, Spot } from '../../../universe/address/faces';
 

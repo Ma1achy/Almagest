@@ -7,7 +7,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 // moment the record gains its stars. Before it falls in, it is a galaxy of its own on
 // the shell of early matter that comes in at that moment. Nothing appears or vanishes
 // but by merging.
-import { child, uniform, type Name } from '../census/chance';
+import { uniform, type Name } from '../census/chance';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { arrivalAt, arrivals, type Arrival, type Path } from '../census/galaxy';
 import { pathOf } from '../census/population';
@@ -84,4 +84,4 @@ export function memberAt(name: Name, path: Path, slots: readonly number[], m: Mo
   }
   return succeeded({ name: n, path: p, slots: reached, from, into, at });
 }
-export { child, exp, log };
+export { exp, log };

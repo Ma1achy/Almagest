@@ -6,7 +6,8 @@ import { FramesNow } from '../../../../../src/engine/render/camera/flight/frames
 import { seen } from '../../../../../src/engine/run/things/items';
 import { template, greyBall } from '../../../../../src/kinds/shared/template/index';
 import { Things } from '../../../../../src/engine/run/things';
-import { outward, placed } from '../../../../../src/session/star-systems/scene';
+import { placed } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { SECOND, steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { periodOf } from '../../../../../src/universe/systems/record';

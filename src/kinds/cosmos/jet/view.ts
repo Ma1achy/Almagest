@@ -9,7 +9,9 @@ import type { StarHome } from '../../../engine/render/star-life/level';
 import type { JetSystemRecord } from '../../../makers/cosmos/jets/record';
 import { Readings } from '../../../universe/address/readings';
 import { SECOND } from '../../../universe/time/clock';
-import { createJetHistoryCache, resolveJet } from './resolve';
+import { OUTFLOW_LEVEL, Outflows } from './outflow/level';
+import { pasts } from '../../../makers/cosmos/holes/past';
+import { resolveJet } from './resolve';
 
 const VIEW_ID = 'jets/flow';
 const COLOUR_FRESH = 0xffffeecc;
@@ -116,7 +118,8 @@ function drawJetOverlay(out: FlatScene, space: number, record: JetSystemRecord, 
 }
 
 export function jetWorld(host: WorldHost): OpenWorld {
-  const historyOf = createJetHistoryCache();
+  const outflows = new Outflows(host);
+  const historyOf = pasts();
   let changed = false;
   const readings = new Readings<JetSystemRecord>({ face: 'holes', lasts: JET_LASTS, wake() { changed = true; host.wake(); },
     async read(asked, watch) {
@@ -165,17 +168,19 @@ export function jetWorld(host: WorldHost): OpenWorld {
   };
 
   return {
-    roots: [VIEW_ID],
+    roots: [VIEW_ID, OUTFLOW_LEVEL],
     begin(request) {
       changed = false;
+      outflows.begin();
       readings.begin(request.debug.system === VIEW_ID);
     },
-    get late() { return readings.late; },
-    get faults() { return readings.faults.map(([, fault]) => JSON.stringify(fault)); },
+    get late() { return [...outflows.late, ...readings.late]; },
+    get faults() { return [...outflows.faults, ...readings.faults.map(([, fault]) => JSON.stringify(fault))]; },
     about: key => readings.peek(key),
-    news: () => changed,
-    levels({ request }): Record<string, WorldLevel<Cell>> {
-      return request.debug.system === VIEW_ID ? { [VIEW_ID]: level } : {};
+    news: () => changed || outflows.news,
+    levels({ request }): Readonly<Record<string, WorldLevel<Cell>>> {
+      if (request.debug.system === VIEW_ID) return { [VIEW_ID]: level };
+      return request.pictureBands ? { [OUTFLOW_LEVEL]: outflows.level(request.pictureBands) } : {};
     },
   };
 }

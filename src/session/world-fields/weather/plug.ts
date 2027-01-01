@@ -16,7 +16,7 @@ export default {
   verbs: [{
     name: 'weather', calculates: true, words: 'LAT LON', inputs: 'latitude:number:deg longitude:number:deg', example: 'weather 10 20', needs: 'a visited star (go star)', options: ['kind', 'height'],
     help: 'Say the weather at a place now, and why. --height in metres, --kind names the body',
-    answer: ask => import('../../../search/place-asked').then(m => m.weatherAsked(ask, ask.moment)),
+    answer: ask => import('./asked').then(m => m.weatherAsked(ask)),
   }, {
     name: 'storm', calculates: true, words: 'ADDRESS LAT LON [ID]', inputs: 'address:string latitude:number:deg longitude:number:deg id?',
     // source: Hala’s centre at the epoch, seed 1, on UnS 27M W14-6012S-A1-V.

@@ -11,6 +11,7 @@ import suspension from './suspension.wgsl?raw';
 import ambient from './ambient.wgsl?raw';
 import diffusion from './diffusion.wgsl?raw';
 import falloff from '../../../core/physics/light/falloff.wgsl?raw';
+import schlick from '../../../core/physics/light/schlick.wgsl?raw';
 import fresnel from '../../../core/physics/light/fresnel.wgsl?raw';
 import front from '../../../core/physics/light/front.wgsl?raw';
 import gradient from '../../../core/random/gradient.wgsl?raw';
@@ -46,6 +47,7 @@ const modules = {
   'core/physics/light/within/beckmann.wgsl': beckmann,
   'core/physics/light/falloff.wgsl': falloff,
   'core/physics/light/fresnel.wgsl': fresnel,
+  'core/physics/light/schlick.wgsl': schlick,
   'core/physics/light/front.wgsl': front,
   'core/random/gradient.wgsl': gradient,
   'core/random/lattice.wgsl': lattice,

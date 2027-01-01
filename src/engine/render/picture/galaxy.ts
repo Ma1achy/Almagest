@@ -22,7 +22,7 @@ export interface Inventory {
   pointsW: Vector3;
 }
 
-export function packNebulaPoints({ count, rows: given, dark = [] }: NebulaPoints, channels: Channels, unitPc: number, galaxyFrameIndex: number): PackedFramePointBatch {
+export function packNebulaPoints({ count, rows: given, dark = [], left }: NebulaPoints, channels: Channels, unitPc: number, galaxyFrameIndex: number): PackedFramePointBatch {
   // source: isotropic volume emissivity per steradian and Tolman surface brightness dimming.
   const perSr = 1 / (4 * Math.PI * (1 + channels.bands.z) ** 4), unitM = unitPc * parsecM;
   const data = new Float32Array(count * 12), words = new Uint32Array(data.buffer);
@@ -35,11 +35,13 @@ export function packNebulaPoints({ count, rows: given, dark = [] }: NebulaPoints
     words[o + 10] = 1 | 2;
     data[o + 11] = perSr;
   }
-  for (const i of dark) emptyPoint(data, words, 12 * i);
+  dark.forEach((i, k) => { const share = left?.[k] ?? 0; if (share > 0) data[12 * i + 11] = share * perSr; else emptyPoint(data, words, 12 * i); });
   return { count, data, hasOpaque: false, generalCandidates: count };
 }
 
 const FALLBACK_RADIUS = 0.5;
+// source: OURS, a place whose light passes from one look to the next is looked at anew so many times on the way
+const SHARE_STEPS = 8;
 
 export function seenNebulae(spaces: readonly LuminousSpace[], view: FlatView, focalPx: number): SeenNebula[] {
   return spaces.flatMap(({ light }) => {
@@ -72,8 +74,20 @@ function fits(block: VolumeBlock, room: MarchFrom['room']): boolean {
   return true;
 }
 
-function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room, pack }: MarchFrom): number {
-  const { address, parts, watts, nebulae } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
+// source: OURS, a nebula whose map finds no room among the volumes is its dot again, for its light must not be lost
+function giveBack(scene: LightScene, { regions, nebulae }: GalaxyLight, held: ReadonlySet<string> | undefined, shown: number, unitPc: number, frame: number): void {
+  const lost = nebulae?.list.filter(({ dot, map }) => dot !== undefined && (!held || map && !held.has(map)));
+  if (!lost?.length) return;
+  const rows = new Float32Array(NEBULA_POINT_FLOATS * lost.length);
+  lost.forEach(({ dot, share = 1 }, i) => {
+    rows.set(regions.rows.subarray(NEBULA_POINT_FLOATS * dot!, NEBULA_POINT_FLOATS * (dot! + 1)), NEBULA_POINT_FLOATS * i);
+    for (let c = 4; c < NEBULA_POINT_FLOATS; c++) rows[NEBULA_POINT_FLOATS * i + c]! *= share * shown;
+  });
+  scene.addFramePointBatch(packNebulaPoints({ key: '', count: lost.length, rows, takenW: [0, 0, 0] }, scene.channels, unitPc, frame));
+}
+
+function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, held: Set<string>, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room, pack }: MarchFrom): number {
+  const { address, parts, nebulae, own: shown = 1 } = field, watts = scale(field.watts, shown), whole = parts.reduce((sum, part) => sum + part.lum, 0);
   if (room) {
     const wanted = parts.reduce((sum, part) => sum + rowsOf([shelf.get(part.matter), colours.of(part, observed), shelf.get(part.tree), part.near]), 0);
     if (wanted > room.left) return 0;
@@ -89,6 +103,7 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
       return found && fits(found, room) ? [found] : [];
     });
     given++;
+    if (kept) for (const { key } of kept) held.add(key);
     const own = whole > 0 ? part.lum / whole : 0, share = perSr * own / unitM / unitM, knots = colours.knotsOf(part, observed, scale(watts, own));
     if (knots) scene.addFramePointBatch(pack?.(knots, unitPc, frame) ?? packNebulaPoints(knots, scene.channels, unitPc, frame));
     scene.add({
@@ -96,11 +111,18 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
       least: [-radius, -radius, -radius], edge: 2 * radius,
       params: [...scale(watts, share), dark ? 1 : 0], more: [...scale(resolvedW, share), 0], beside: part.near,
       blocks: [matter, colour, tree],
-      ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide }) => ({ key: name + (map ? '+' : ''), at, radius: wide })) },
-      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, perSr / unitM / unitM, { first, sheet }) },
+      ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide, share = 1 }) => ({ key: [name, map ?? '', Math.round(SHARE_STEPS * share)].join('+'), at, radius: wide })) },
+      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, shown * perSr / unitM / unitM, { first, sheet }) },
     });
   }
   return given;
+}
+
+const atLeastNone = (watts: Vector3) => watts.map(w => Math.max(0, w)) as Vector3;
+function dimmed({ count, data: given, hasOpaque, generalCandidates }: PackedFramePointBatch, share: number): PackedFramePointBatch {
+  const data = given.slice();
+  for (let at = 11; at < data.length; at += 12) data[at]! *= share;
+  return { count, data, hasOpaque, generalCandidates };
 }
 
 export function galaxyScene(
@@ -112,19 +134,23 @@ export function galaxyScene(
   march: MarchFrom,
   points = packNebulaPoints(field.regions, scene.channels, unitPc, galaxyFrameIndex),
 ): Answer<Inventory> {
-  const { channels } = scene, { address, watts, regions } = field, regionsW = regions.takenW;
-  const diffuseW = sub(sub(watts, pointsW), regionsW);
+  const { channels } = scene, { address, watts, regions, own: shown = 1, dotW = watts } = field, regionsW = scale(regions.takenW, shown);
+  const whole = scale(watts, shown), left = sub(sub(whole, pointsW), regionsW), diffuseW = shown < 1 ? atLeastNone(left) : left;
+  // source: OURS, stars that are drawn one by one before the map has come take their light from the dot too
+  const stillW = atLeastNone(sub(scale(dotW, 1 - shown), sub(diffuseW, left)));
   if (diffuseW.some(w => w < 0)) return failed({ kind: 'outside-law', law: 'light',
     says: 'Reconcile the point and line power with the parent spectrum at ' + address });
   // source: isotropic volume emissivity per steradian and Tolman surface brightness dimming.
   const perSr = 1 / (4 * Math.PI * (1 + channels.bands.z) ** 4);
-  if (!giveMarch(scene, field, add(pointsW, regionsW), perSr, march) && diffuseW.some(w => w > 0)) {
+  const held = new Set<string>(), given = giveMarch(scene, field, add(pointsW, regionsW), perSr, held, march), powerW = given ? stillW : add(stillW, diffuseW);
+  giveBack(scene, field, given ? held : undefined, shown, unitPc, galaxyFrameIndex);
+  if (powerW.some(w => w > 0)) {
     const unitM = unitPc * parsecM;
     scene.add({
       kind: 'frame-point', address, emitterId: scene.emitterId(address), frame: galaxyFrameIndex, position: [0, 0, 0],
-      unitM, radiusM: FALLBACK_RADIUS * unitM, powerW: diffuseW, perSr, transparent: true, volumeWhenResolved: true,
+      unitM, radiusM: FALLBACK_RADIUS * unitM, powerW, perSr, transparent: true, volumeWhenResolved: true,
     });
   }
-  scene.addFramePointBatch(points);
+  scene.addFramePointBatch(shown < 1 ? dimmed(points, shown) : points);
   return succeeded({ watts, diffuseW, regionsW, pointsW });
 }

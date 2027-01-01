@@ -41,5 +41,5 @@ export function barTipRadius(ctx: GalaxyStructureContext): number {
 export function barTipAngle(ctx: GalaxyStructureContext, armK: number): number {
   const m = Math.max(1, Math.min(ctx.armsEff, ctx.params.arms));
   const hookPhi = ctx.wBar * ctx.winding * BAR_TIP_PHASE;
-  return ctx.barAngleRad + (2.0 * Math.PI * (armK % m)) / m + hookPhi;
+  return ctx.barAngleRad + ctx.hand * (2.0 * Math.PI * (armK % m)) / m + hookPhi;
 }

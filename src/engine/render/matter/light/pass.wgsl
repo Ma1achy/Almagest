@@ -169,8 +169,8 @@ fn fur_light(fibre: TissueLight, to: vec3f, towardsViewer: vec3f) -> vec3f {
   let st = so / 1.55;
   let ct = sqrt(1.0 - st * st);
   let bent = sqrt(2.4025 - so * so) / co;
-  let sg = clamp(fibre.film.z / bent, -1.0, 1.0);
-  let gt = asin(sg);
+  let sg = fibre.film.z / bent;
+  let gt = asin(clamp(sg, -1.0, 1.0));
   let f0 = fur_front(co * cos(go));
   let f = f0 + (1.0 - f0) * 0.12 * wet;
   let k = min(fibre.spread.z, 0.95);
@@ -250,11 +250,14 @@ fn surface_skin(m: Matter) -> Skin {
     scatterRatio = mix(f.wetScatterRatio, scatterRatio, bare);
   }
   // #place leaf-begin
-  let unmarked = sent + through;
-  let rgb = rgb_columns();
-  sent = leaf_sent(sent, leaf_marks, rgb);
-  through = leaf_through(through, leaf_marks, rgb);
-  warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  // source: MatterTable.words compact, the table of a ground holds its own stuffs alone, and not the three colours of a screen
+  if (leaf_is_marked(leaf_marks)) {
+    let unmarked = sent + through;
+    let rgb = rgb_columns();
+    sent = leaf_sent(sent, leaf_marks, rgb);
+    through = leaf_through(through, leaf_marks, rgb);
+    warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  }
   // #place leaf-end
   // #place maker-begin
   through += maker_through;

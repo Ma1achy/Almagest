@@ -7,7 +7,7 @@
  */
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../../../../generated/hipparcos-data.gen';
 import { inReach } from './near-light';
-import { SUN_POSITION } from '../../catalogue/milky-way';
+import { SUN_POSITION, fromTable } from '../../catalogue/milky-way';
 import { attenuationKLambda, visualContinuum } from '../../spectrum/emission/stellar-spectra';
 
 export const CATALOGUE_V = 6.5;
@@ -95,16 +95,16 @@ export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
   return Array.from({length: HIPPARCOS_COUNT}, (_, i) => {
     const o = 5 * i;
     // source: tools/build/tables/hipparcos.py
-    const pc = Math.hypot(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!);
-    const av = meanExtinctionV(pc / 1000, decoded![o + 2]! / pc);
+    const [x, y, z] = fromTable(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!), pc = Math.hypot(x, y, z);
+    const av = meanExtinctionV(pc / 1000, z / pc);
     const v = decoded![o + 3]! + 5 * Math.log10(pc / 10) + .41 * decoded![o + 4]! - .01 + av;
     const age = ageForColour(decoded![o + 4]!);
     const visualScale = 10 ** (.4 * (22.5 - v)) / visualContinuum(age, CATALOGUE_LOG_Z);
     return {
       visualScale, av,
-      x: SUN_POSITION[0] + decoded![o]! * unit,
-      y: SUN_POSITION[1] + decoded![o + 1]! * unit,
-      z: SUN_POSITION[2] + decoded![o + 2]! * unit,
+      x: SUN_POSITION[0] + x * unit,
+      y: SUN_POSITION[1] + y * unit,
+      z: SUN_POSITION[2] + z * unit,
       lum1e6LsunR: 10 ** (-.4 * (decoded![o + 3]! - M_R_SUN)) * 1e-6,
       age,
       gr: decoded![o + 4]!,

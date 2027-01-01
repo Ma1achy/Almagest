@@ -19,12 +19,13 @@ import meterShader from './pass.wgsl?raw';
 import projectionShader from './shaders/projection.wgsl?raw';
 import lensShader from './shaders/lens.wgsl?raw';
 import grainShader from './shaders/grain.wgsl?raw';
+import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
 import negativeShader from './shaders/negative.wgsl?raw';
 import scanShader from './shaders/scan.wgsl?raw';
 import srgbWgsl from '../shaders/srgb.wgsl?raw';
 import reading from '../camera/meter/light-reading.wgsl?raw';
 
-export const source = srgbWgsl + reading + meterShader + projectionShader + lensShader + grainShader + negativeShader + scanShader;
+export const source = numbersWgsl + srgbWgsl + reading + meterShader + projectionShader + lensShader + grainShader + negativeShader + scanShader;
 
 const bindings = {
   compare_scene: [0,1,2,9], meter_tiles: [0,1,9], meter: [0,3,9,10],

@@ -1,6 +1,6 @@
 // source: cloud/settlements d2f53bc62 settlements/coast.ts
 import { arm } from '../../../settlements/town/exposure';
-import { CELL_WIDTH_M, Heap, GRID_SIDE, type Region, WIDE, sat, smooth } from './index.ts';
+import { CELL_WIDTH_M, Heap, GRID_SIDE, type Region, smooth } from './index.ts';
 import { type Point2, along, dist, length, relax, resample, toLine } from './geo.ts';
 import type { World } from '../growth/history.ts';
 import type { Towns } from '../towns.ts';
@@ -252,4 +252,3 @@ export class Coast {
     }
   }
 }
-export { WIDE, sat };

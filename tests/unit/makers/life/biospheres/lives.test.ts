@@ -8,7 +8,7 @@ import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import * as common from '../../../../../src/universe/common';
 import { NONE, withLife, type Common } from '../../../../../src/universe/common';
 import { GROUPS, LIFE_KEYS, LIFE_WORDS, lifeOn, needs } from '../../../../../src/search/catalogue/lives';
-import { outward } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import type { Body, StarSystem, Vector3 } from '../../../../../src/universe/systems/record';
 import { craftAt } from '../../../../../src/search/catalogue/craft';

@@ -23,7 +23,7 @@ export function library(id: PlantId, far: number, most = Infinity): Made {
   const own = PLANT[id].slots, veins = new Uint32Array(1), forms = Array.from({ length: FORMS }, (_, form) => {
     const { mesh: grown, paints } = made(id, form, far), mesh = most < Infinity ? outlined(grown, most) : grown;
     paints.paints.forEach((p, i) => { const s = own.findIndex(o => o.name === plain(paints.names[i]!)); if (s >= 0 && s < SLOTS) veins[0]! |= (p.vein ?? 0) << 8 * s | Math.min(p.nv ?? 8, 31) << 8 * s + 3; });
-    if (far > 1) holdCover(mesh, made(id, form, 1).mesh, true);
+    if (mesh !== grown) holdCover(mesh, made(id, form, 1).mesh, true);
     const q = split(mesh, m => Math.max(0, own.findIndex(s => s.name === plain(paints.names[m]!)))), c = q.mesh.c.a;
     return { mesh: q.mesh, four: (i: number) => { const t = [c[3 * i]!, c[3 * i + 1]!, c[3 * i + 2]!]; return [q.slots[i]! / 255, sat((t[0]! + t[1]! + t[2]!) / 6), gone(t, own[q.slots[i]!]!.tint), sat(q.mesh.t.a[3 * i + 2]!)] as const; } };
   });

@@ -37,7 +37,6 @@ function boxPx({ camera, eye }: Sight, least: Vector3, edgeM: number, { width, h
   return rect[2] > rect[0] && rect[3] > rect[1] ? rect : undefined;
 }
 
-// not by the number of its frame, which is another whenever a space comes or goes
 const volumeKey = ({ address, hookId, unitM, edge, blocks }: CustomVolumeGiver, filled: (colour: string) => string) =>
   [address, hookId, unitM, edge, blocks?.[0]?.key, blocks?.[1]?.key, blocks?.[1] && filled(blocks[1].key)].join('|');
 
@@ -50,7 +49,6 @@ export const covers = (a: PixelRect, b: PixelRect) => a[0] <= b[0] && a[1] <= b[
 
 export const sharePx = (rects: readonly PixelRect[], width: number, height: number) => rects.reduce((sum, [left, top, right, bottom]) => sum + (right - left) * (bottom - top), 0) / (width * height);
 
-/** Where in the frame the volumes have come, gone or changed, so that a standing eye keeps all other rays. */
 export class RenewedPlaces {
   private places?: ReadonlyMap<string, Place>;
   private lit = '';
@@ -59,13 +57,14 @@ export class RenewedPlaces {
 
   constructor(private readonly alone: ReadonlySet<number>) {}
 
-  /** Nothing when the light of the frame hangs together and all of it must be asked for again: bodies, air and what they light. A lone ball of gas is a place of its own. */
   since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string): readonly PixelRect[] | 'goes on' | undefined {
-    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.atmospheres.length && !scene.surfaceHits;
+    // source: MEASURED on the ground of spring-air (31 December 2026), its hits are written on the chip and not told here, and with its water taken for a place, 37 pages of ground each asked for the whole frame again; renewPicture finds the pixels whose hit is another
+    const world = scene.customVolumes.some(({ hookId }) => !this.alone.has(hookId));
+    const before = this.places, plain = !world && !scene.surfaces.length && balls(scene.volumes) && !scene.surfaceHits;
     const lit = JSON.stringify([scene.view, scene.far.map(({ address, radianceWm2Sr }) => [address, radianceWm2Sr])]), same = lit === this.lit;
     this.lit = lit;
     const { bodies, far } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
-    this.bodies = plain ? undefined : JSON.stringify([scene.view, scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId)).map(name).sort()]);
+    this.bodies = plain ? undefined : JSON.stringify([scene.view, !!scene.surfaceHits, scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId)).map(name).sort()]);
     // source: Rybicki & Lightman 1.4, a galaxy far behind a world gives light to the rays that cross it and to no others
     this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).map(volume => [name(volume), boxPx(sightOf(volume.frame), volume.least, volume.edge, scene.view)]));
     if (!plain) {
@@ -88,7 +87,6 @@ export class RenewedPlaces {
       const { address, shape, emissionWm3Sr, extinctionPerM, scatteringWm3Sr } = volume, { centreM: at, radiusM: r } = shape as Ball;
       set(address, boxPx(HERE, [at[0] - r, at[1] - r, at[2] - r], 2 * r, scene.view), [...at, r, ...emissionWm3Sr, ...extinctionPerM, ...scatteringWm3Sr]);
     }
-    // a galaxy that has no matter yet stands as an even ball
     for (const { address, frame, position: at, unitM, radiusM, powerW, volumeWhenResolved } of scene.framePoints) {
       const r = radiusM / unitM;
       if (volumeWhenResolved && r > 0) set('ball|' + address, boxPx(sightOf(frame), [at[0] - r, at[1] - r, at[2] - r], 2 * r, scene.view), [r, ...powerW]);

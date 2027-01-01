@@ -1,7 +1,7 @@
 import { childFrame, PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import { add, cross, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
-import { astronomicalUnitM, parsecM } from '../../../core/physics/constants';
-import type { BodyScene, Sphere } from '../../../engine/simulate/worlds/scene';
+import { astronomicalUnitM, parsecM, solarLuminosityW } from '../../../core/physics/constants';
+import type { BodyScene, Outflow, Sphere } from '../../../engine/simulate/worlds/scene';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../../makers/cosmos/galaxy/catalogue/milky-way';
 import { formSystem } from '../../../universe/systems/make';
 import type { Spec, StarSystem } from '../../../universe/systems/record';
@@ -14,12 +14,13 @@ import { sunNow } from '../../../kinds/cosmos/star/sun/sunspots';
 import { placed } from '../../star-systems/scene';
 
 type Ruler = 'radius' | 'apart' | 'gravity' | 'parsec';
-type Made = Pick<Spec, 'compact'> | Required<Pick<Spec, 'fed' | 'disc' | 'mass'>>;
+type Made = Pick<Spec, 'compact'> | Pick<Spec, 'mass' | 'age'> | Required<Pick<Spec, 'fed' | 'disc' | 'mass'>>;
 interface StarDesign {
   readonly name: string;
   readonly of: Made & { readonly seed?: number };
   readonly in: Ruler;
   readonly over?: 'spots';
+  readonly throws?: Outflow;
   readonly eye: Vector3;
   readonly at?: Vector3;
   readonly up?: Vector3;
@@ -45,6 +46,11 @@ const EDGE = unit([1, -.02, -.016]);
 const CAGE = 1.7, VIEWED = unit([-.55, -.95, .38]), JET = unit([.29, -.55, .78]), BESIDE = unit(cross(VIEWED, JET));
 const caged = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
   ({ name, of: { compact: 'pulsar-wind' }, in: 'parsec', eye: scale(eye, CAGE), at: scale(at, CAGE), acrossDeg, aspect: 16 / 9 });
+// source: cloud/live-jets makers/cosmos/galaxy/physics/data/flow-young-star.flow, 768 cells of 2.424e-4 parsecs, and photoreal/docs/objects/live-jets.md; makers/cosmos/jets/pulses.ts envelopeOpticalDepthV, 3.8 through the whole cloud, half of it before the flow
+const YOUNG_FLOW: Outflow = { piece: 'young-star', spectrum: 'shock', seed: 1, axis: unit([1, .22, .06]), lengthUnit: .18617, unitM: parsecM,
+  lineLuminosityW: .04 * solarLuminosityW, dustScale: 1, veiledTauV: 1.9, starLuminosityW: .15 * solarLuminosityW, starTemperatureK: 4000 };
+const thrown = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
+  ({ name, of: { mass: .6, age: .002 }, in: 'parsec', throws: YOUNG_FLOW, eye: scale(eye, YOUNG_FLOW.lengthUnit), at: scale(at, YOUNG_FLOW.lengthUnit), acrossDeg, aspect: 16 / 9 });
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);
 
 // source: cloud/stars-look-3 stars-look/scenes.py, cloud/disc-volume-4 disc-volume/shots.py (VIEWS), cloud/compact-look-4 compact-look/scenes3.py (VIEWS3) and star3.py
@@ -70,6 +76,9 @@ const STARS: Readonly<Record<string, StarDesign>> = {
   'star-pulsar-nebula': caged('Pulsar nebula', scale(VIEWED, 4.2), [0, 0, 0], 43),
   'star-pulsar-nebula-edge': caged('Pulsar nebula from its edge', add(scale(BESIDE, 1.02), JET, .25), add(scale(JET, .62), VIEWED, -.12), 68),
   'star-pulsar-nebula-inside': caged('Inside a pulsar nebula', add(add(scale(VIEWED, -.3), BESIDE, .42), JET, .1), add(scale(BESIDE, -.5), JET, .18), 84),
+  'star-jet': thrown('Jets of a young star', [0, -1.45, .1], [0, 0, 0], 43),
+  'star-jet-head': thrown('Head of a young star\'s jet', [.42, -.32, .08], [.4, .08, .02], 50),
+  'star-jet-root': thrown('Root of a young star\'s jets', [-.05, -.3, .09], [0, 0, 0], 50),
   'star-neutron': { name: 'Neutron star with a hot spot and a crescent', of: { compact: 'pulsar-j0030' }, in: 'radius', eye: orbit(6.2, 54, 0), acrossDeg: 48, aspect: 16 / 9 },
   'star-neutron-crust': { name: 'Neutron star with a wound-up field', of: { compact: 'neutron-star-crust' }, in: 'radius', eye: orbit(6.2, 78, 38), acrossDeg: 48, aspect: 16 / 9 },
   'star-magnetar-flare': { name: 'Magnetar after a giant flare', of: { compact: 'magnetar-flare' }, in: 'radius', eye: orbit(9.5, 72, 100), at: [0, 0, .15], acrossDeg: 62, aspect: 16 / 9 },
@@ -125,7 +134,10 @@ export function designedStar(id: string) {
   const pole = turned(own(design.up ?? [0, 0, 1])), up = unit(cross(cross(fwd, pole), fwd));
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [...SUN_POSITION] as Vector3,
     radius: Math.max(40 * astronomicalUnitM, 400 * unitM) });
-  const at = (time: Moment, inFrame = frame): BodyScene => placed(system, inFrame, time, null);
-  return { name: design.name, seed: system.spec.seed, body: sphere.id, at,
+  const at = (time: Moment, inFrame = frame): BodyScene => {
+    const scene = placed(system, inFrame, time, null);
+    return design.throws ? { ...scene, spheres: scene.spheres.map(one => one.id === sphere.id ? { ...one, outflow: { ...design.throws!, axis: turned(design.throws!.axis as Vector3) } } : one) } : scene;
+  };
+  return { name: design.name, seed: system.spec.seed, body: sphere.id, at, system,
     scene: { ...at(0n), look: { eye, fwd, up, fov: uprightDeg(design) } } };
 }

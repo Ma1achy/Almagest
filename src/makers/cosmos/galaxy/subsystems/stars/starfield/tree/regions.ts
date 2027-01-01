@@ -14,7 +14,7 @@ export function glowingRegions(galaxy: string, parts: readonly Family[], cluster
   let next = 0;
   for (const family of parts) {
     const { laws, moment } = family;
-    const census = reading(censusAt(laws, moment));
+    const census = reading(censusAt(laws, moment, 'regions'));
     if (!census.ok) return census;
     if (!census.value) continue;
     const fronts = reading(nebulaeAt(laws, moment, ['hii-region']));

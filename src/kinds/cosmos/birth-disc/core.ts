@@ -9,7 +9,7 @@ interface Core {
   field(): number; field_row(nr: number, nt: number, nf: number, ns: number, i: number): number; field_columns(n: number, m: number, nf: number, seg: number, j: number): number; field_cells(nr: number, nt: number, nf: number): number; field_light(packets: number): number;
   field_heat(n: number): number; field_warm(packets: number, seed: number): number; field_warmed(packets: number, least: number): number; field_soft(nr: number, nt: number): number; field_at(): number;
 }
-export const CORE = wasmCore<Core>('planet-disc', () => new URL('./planet-disc.wasm', import.meta.url), 'fc6b60e15ad2');
+export const CORE = wasmCore<Core>('planet-disc', () => new URL('./planet-disc.wasm', import.meta.url), '9f46f56deec1');
 const put = (c: Core, v: ArrayLike<number>) => { const p = c.room(v.length); new Float64Array(c.memory.buffer, p, v.length).set(v); };
 const out = (c: Core) => { const p = c.at(); return c.memory.buffer.slice(p, p + c.size()); };
 

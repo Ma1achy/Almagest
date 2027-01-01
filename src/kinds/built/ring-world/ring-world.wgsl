@@ -236,7 +236,7 @@ fn hoop_ground(p: vec3f, d: vec3f, footM: f32, part: u32) -> vec3f {
       let nh = max(dot(up, between), 1e-3);
       let nh2 = nh * nh;
       let rough = 0.022;
-      let bounce = 0.02 + 0.98 * pow(1.0 - max(dot(between, -d), 0.0), 5.0);
+      let bounce = schlick(0.02, dot(between, -d));
       c += direct * min(exp(-(1.0 - nh2) / (nh2 * rough)) / (HOOP_PI * rough * nh2 * nh2) * bounce / (4.0 * max(dot(up, -d), 0.04)), 60.0);
       c += sky * (0.3 / HOOP_PI);
     }

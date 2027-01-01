@@ -15,7 +15,7 @@ import type { PageJob } from '../page/work';
 
 export interface Patch {
   relief?: Float32Array;
-  stage?: 'form' | 'climate' | 'coarse';
+  stage?: 'form' | 'coarse';
   missing?: string;
   painted?: true;
   heightM: Float64Array;
@@ -142,7 +142,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     lowM = Math.min(lowM, h);
     highM = Math.max(highM, h);
     if (w.forming) {
-      formingReading(w.forming, up, soil.share);
+      formingReading(w.forming, up, page, 4, texel, soil);
       shares.set(soil.share, n * names.length);
       continue;
     }
@@ -201,7 +201,6 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
 
   if (w.forming) return { stage: 'form', heightM, lowM, highM, names, shares, waters };
   return {
-    ...globe?.climateSide && { stage: 'climate' as const },
     heightM, lowM, highM, names, shares, waters, slope, warmthK, rainMYear,
     craterAge, plate, ...(crust ? { plateCount } : {}),
     plateSpeedMmYr, plateVelMmYr, floorAgeMyr, volcanicHeatWm2,

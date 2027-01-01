@@ -61,6 +61,10 @@ function choices({ flat }: BareSession): Line {
   const reading = flat?.answer?.reading;
   return reading?.over ? line('levels', 'late', `${reading.over} more wanted than the budget holds, so they stay coarse`, 'lod') : line('levels', 'healthy', Object.entries(reading?.chosen ?? {}).map(([k, n]) => `${n} ${k}`).join(', ') || 'none chosen');
 }
+function things({ flat }: BareSession): Line {
+  const left = flat?.answer?.reading.leftOut ?? 0;
+  return left ? line('things', 'fails', `${left} in the picture are left out: there are more than it can hold`, 'why-late') : line('things', 'healthy', 'none is left out');
+}
 function eye(s: BareSession): Line {
   const bad = notFinite(poseOf(s), '');
   return bad.length ? line('the eye', 'fails', `no number in ${some(bad)}`, 'where') : line('the eye', 'healthy', `${s.flat?.answer?.reading.eye.address ?? 'no address yet'}, ${poseOf(s).mode}`);
@@ -87,7 +91,7 @@ function systems(how: Common, plugs: readonly ToolPlug[]): Line {
   return line('systems', waits.length ? 'late' : 'healthy', [`${plugs.length} on the plug`, ...off.length ? [`off here: ${off.join(', ')}`] : [], ...waits].join('; '), waits.length ? 'plugs' : undefined);
 }
 
-export const CORE_CHECKS = [graphics, frames, waiting, faults, choices, eye, clock, bodies, memory];
+export const CORE_CHECKS = [graphics, frames, waiting, faults, choices, things, eye, clock, bodies, memory];
 
 export async function doctor(s: BareSession, where?: string, quick = false, progress?: import('./settled').Waits['doctorProgress']) {
   const obs = s.travel?.obs ?? s.obs, how = commonIn(obs);

@@ -1,5 +1,6 @@
 // #import ../../../../../core/math/integration/ray-step.wgsl
 // #import ../../../../../core/math/integration/ray-work.wgsl
+// #import ../../../../../core/math/numbers.wgsl
 // #import ../../tree/walk.wgsl
 // #import ./record.wgsl
 // #import ./profile.wgsl
@@ -17,8 +18,9 @@ const GAL_THIN: f32 = 1e-4;
 const GAL_DARK: f32 = 5.545177;
 const GAL_LONG_UP: f32 = 0.35;
 const GAL_STEP_ACROSS: f32 = 0.35;
-// source: OURS, inside the Milky Way .002 took 735 steps and 5400 reads of the noise a ray, this 433 and 2200, a fifth of its light apart in one ray and .028 brighter over a wide field; a still picture takes the mean of 65 rays a pixel
-const GAL_READ_SHARE: f32 = 0.006;
+// source: OURS, natively from the Sun a step share of .002 takes 735 steps a ray and .006 takes 433, .028 brighter in the mean, for the exponential of a depth drawn at random lies high. So the first round and a moving eye take the wide share, and a standing eye settles on the fine one
+const GAL_READ_SHARE: f32 = 0.002;
+const GAL_FIRST_READ_SHARE: f32 = 0.006;
 const GAL_MOST_READS: f32 = 256.0;
 const GAL_STAR_STEPS: f32 = 2.0;
 // source: OURS, the end of the discs of young stars; cloud/galaxy-real gives grain to galaxies seen from outside only, and nearer than a whole disc the brightest stars are drawn one by one
@@ -85,6 +87,17 @@ fn galOpen(slot: u32, base: u32, colour: u32, tree: u32, o: vec3f, d: vec3f, beg
   gal_rays[slot] = ray;
 }
 
+// source: e0d9805e3 sample/screens.wgsl screen_add: past the length of the list the nearest one takes it in, so no dust is lost
+fn galScreenTaken(slot: u32, added: GalScreen) {
+  var nearest = 0u;
+  for (var i = 1u; i < GAL_CLOUDS_A_CELL; i++) {
+    if (abs(gal_rays[slot].clouds[i].at - added.at) < abs(gal_rays[slot].clouds[nearest].at - added.at)) { nearest = i; }
+  }
+  let held = gal_rays[slot].clouds[nearest];
+  let sum = held.depth + added.depth;
+  gal_rays[slot].clouds[nearest] = GalScreen(mix(held.at, added.at, added.depth / max(sum, 1e-30)), sum);
+}
+
 fn galEnter(slot: u32) {
   let ray = gal_rays[slot];
   let cell = tree_cell(ray.tree, ray.o, ray.d, ray.at);
@@ -111,10 +124,10 @@ fn galEnter(slot: u32) {
       if (ray.nebulae > 0u) { neb_meet(slot, ray.nebulae + NEBULA_ROWS * (item - clouds), ray.o, ray.d, ray.start, vec2f(ray.at, cell.leaveAt), ray.pixel); }
       continue;
     }
-    if (held >= GAL_CLOUDS_A_CELL) { continue; }
-    let screen = galCloudScreen(ray.base, row, ray.o, ray.d, ray.at, cell.leaveAt, ray.pixel);
+    let screen = galCloudScreen(ray.base, row, ray.o, ray.d, ray.start, ray.at, cell.leaveAt, ray.pixel);
     gal_rays[slot].screens += 1u;
     if (screen.at < 0.0) { continue; }
+    if (held >= GAL_CLOUDS_A_CELL) { galScreenTaken(slot, screen); continue; }
     var j = held;
     while (j > 0u && gal_rays[slot].clouds[j - 1u].at > screen.at) {
       gal_rays[slot].clouds[j] = gal_rays[slot].clouds[j - 1u];
@@ -156,6 +169,7 @@ fn galLevel(base: u32, p: vec3f) -> f32 {
 
 // source: OURS, the share of a usual step that a ray takes; the rounds of a still picture take half.
 var<private> gal_share: f32 = 1.0;
+var<private> gal_read_share: f32 = GAL_READ_SHARE;
 
 // source: e0d9805e3 march/dense.wgsl and m_sheet_step: 1.4 cells of that grid, or .35 of the thinnest layer across it, but never less than a pixel.
 fn galPlainStep(ray: GalRay) -> f32 {
@@ -176,7 +190,7 @@ fn galLongStep(ray: GalRay) -> f32 {
 fn galReads(ray: GalRay, step: f32, rate: f32) -> f32 {
   let k = volume_store[ray.colour + GALAXY_COLOUR_EXTINCTION].w;
   let shows = k * exp(-min(k * ray.smooth_depth, 40.0)) * rate * step;
-  return exp2(round(log2(clamp(min(shows / GAL_READ_SHARE, step / max(ray.pixel * ray.at, 1e-9)), 1.0, GAL_MOST_READS))));
+  return exp2(round(log2(clamp(min(shows / gal_read_share, step / max(ray.pixel * ray.at, 1e-9)), 1.0, GAL_MOST_READS))));
 }
 
 fn galShortStep(ray: GalRay, step: f32, rate: f32) -> f32 {
@@ -214,7 +228,7 @@ fn galGrainCell(p: vec3f, level: f32) -> f32 {
   let cell = vec3i(floor(p * exp2(-level)));
   let u = volHash(cell, 401u + bitcast<u32>(i32(level)));
   let v = volHash(cell, 7919u + bitcast<u32>(i32(level)));
-  return sqrt(-2.0 * log((f32(u >> 8u) + 0.5) / 16777216.0)) * cos(GAL_TWO_PI * f32(v >> 8u) / 16777216.0);
+  return normal_radius((f32(u >> 8u) + 0.5) / 16777216.0) * cos(GAL_TWO_PI * f32(v >> 8u) / 16777216.0);
 }
 
 // source: cloud/galaxy-real develop.py grain: the light of finitely many stars. Each place holds a draw about its mean with the scatter of its stars, the same in every band, for the same stars shine in all; a lognormal here instead of its gamma. The draw stands in the galaxy, where the ray passes nearest its middle, in cells of a pixel there.
@@ -230,9 +244,9 @@ fn galGrain(slot: u32) -> vec3f {
   let level = log2(at * gal_rays[slot].pixel);
   let low = floor(level);
   let f = level - low;
-  let p = o + d * at;
+  let p = galOwnSide(gal_rays[slot].base, o + d * at);
   let draw = ((1.0 - f) * galGrainCell(p, low) + f * galGrainCell(p, low + 1.0)) / sqrt((1.0 - f) * (1.0 - f) + f * f);
-  let variance = min(log(vec3f(1.0) + spread / max(mean * mean, vec3f(1e-30))), vec3f(1.0));
+  let variance = min(log_one_plus3(spread / max(mean * mean, vec3f(1e-30))), vec3f(1.0));
   return mean * (exp(sqrt(variance) * draw - 0.5 * variance) - vec3f(1.0));
 }
 

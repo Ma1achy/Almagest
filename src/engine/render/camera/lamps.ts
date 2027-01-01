@@ -74,8 +74,7 @@ export function lampsInScene({ lampCount, primIndex, primitives, pointLists, own
       const atM = vector(at), radiusM = primitives[at + 3]!, sr = Math.PI * (radiusM / len(atM)) ** 2;
       if (primitives[at + 4]! > 0) add(`row ${offset}`, atM, scale(vector(at + 4), sr), radiusM);
       balls.push({ atM, radiusM });
-    } else if (kind === PRIM_KIND.atmosphere) balls.push({ atM: vector(at), radiusM: primitives[at + 3]! });
-    else if (kind === PRIM_KIND.customVolume && words[at + 6] === airPart.hookId) {
+    } else if (kind === PRIM_KIND.customVolume && words[at + 6] === airPart.hookId) {
       const edge = primitives[at + 3]!, unitM = primitives[at + 4]!;
       balls.push({ atM: inFrame(words[at + 5]!, each(k => primitives[at + k]! + edge / 2), unitM), radiusM: (edge / 2) * unitM - primitives[at + 11]! * 1e3 });
     }

@@ -3,7 +3,7 @@ import { dustLane } from '../lanes';
 import { galaxyScale } from '../../scene/units';
 import * as clouds from '../../physics/gas/clouds';
 import type { showcaseClusters } from '../../generator/star-clusters';
-import { molecularBirthSite } from '../../physics/gas/structure/births';
+import { birthSite } from '../../physics/gas/structure/births';
 import { birthplace, sceneDust } from '../../physics/gas/birthplace';
 import { carried, placeContext } from '../../physics/gas/flow/place-disc';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../../physics/galaxy-model';
@@ -110,7 +110,7 @@ export function emitStarClustersSubsystem(
       const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       if (ctx.gas && typeof ctx.gas.sigma === 'function') {
         const gas = ctx.gas;
-        const { r, phi } = molecularBirthSite(gas, i, seed);
+        const { r, phi } = birthSite(gas, i, seed);
         const radius = r / gas.kpcPerUnit;
         const kin = evalSpiralKinematics(ctx, radius);
         const local: readonly [number, number, number] = donorCapture?.unplaced ? [radius * Math.cos(phi), radius * Math.sin(phi), 0] : showcase
@@ -123,7 +123,7 @@ export function emitStarClustersSubsystem(
         const ct = Math.cos(turn), st = Math.sin(turn);
         const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
         x = ct * born[0] - st * born[1] + g1 * dispersion;
-        y = st * born[0] + ct * born[1] + g2 * dispersion;
+        y = st * born[0] + ct * born[1] + ctx.hand * g2 * dispersion;
         z = born[2] + g3 * dispersion * .32;
         moved = [x - born[0], y - born[1], z - born[2]];
         if (showcase) {

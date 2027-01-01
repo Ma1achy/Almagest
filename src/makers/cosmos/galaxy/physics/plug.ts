@@ -4,9 +4,9 @@ export default {
   id: 'gravity',
   name: 'Galactic gravity',
   ticket: '10',
-  reads: ['galaxy', 'gravity'],
+  reads: ['ages', 'galaxy', 'gravity', 'web'],
   gives: {
-    gravity: { from: ['galaxy'], open: async take => (await import('./gravity')).gravity(take) },
+    gravity: { from: ['ages', 'galaxy', 'web'], open: async take => (await import('./gravity')).gravityWithWeb(take) },
   },
   verbs: [{
     name: 'gravity', calculates: true, words: 'GALAXY X Y Z', inputs: 'galaxy:place-key x:number:pc y:number:pc z:number:pc',

@@ -8,7 +8,8 @@ import type { AnswerFault, Take } from '../../../universe/address/faces';
 import type { Common } from '../../../universe/common';
 import type { Moment } from '../../../universe/time/clock';
 import { jetLightPicture, packStoredFlowGpu } from './picture';
-import { compareHeartEpochs, createJetHistoryCache, resolveJet } from './resolve';
+import { pasts } from '../../../makers/cosmos/holes/past';
+import { compareHeartEpochs, resolveJet } from './resolve';
 
 export type JetVerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 
@@ -125,7 +126,7 @@ export async function jetsAsked(ask: JetVerbAsk): Promise<Result<unknown, JetVer
   const place = ask.args[1] ?? ask.address;
   if (!place) return failed({ kind: 'usage', say: 'Choose a galaxy or star address.' });
   const universe = { seed: ask.seed, how: ask.how };
-  const historyOf = createJetHistoryCache();
+  const historyOf = pasts();
 
   if (action === 'history') {
     const youngGyr = ask.flags.young !== undefined ? Number(ask.flags.young) : 3.5;

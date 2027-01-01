@@ -2,6 +2,7 @@ import { attemptAsync, succeeded } from '../../../core/result';
 import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
 import type { SystemAgeState } from '../../../universe/ages/system';
 import type { RingOriginRecord } from '../../../universe/births/gives';
+import { datedFrom } from '../../../universe/systems/dated';
 import type { StarSystem } from '../../../universe/systems/record';
 
 export async function ringsAt(take: Take, asked: PlaceAsked, date: SystemAgeState): Promise<Answer<readonly RingOriginRecord[]> | undefined> {
@@ -25,5 +26,5 @@ export function withDatedRings(system: StarSystem, found: Answer<readonly RingOr
       depth: origin.opticalDepth, ice: origin.matter.waterIceShare, origin };
     return { ...body, ring };
   });
-  return { ...system, bodies };
+  return datedFrom(system, { ...system, bodies });
 }

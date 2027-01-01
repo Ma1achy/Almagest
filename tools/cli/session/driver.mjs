@@ -21,6 +21,10 @@ export async function start(ask, connected) {
     return { on: 'twin', close() {}, run: request => runShots(request) };
   }
   if (!connected && name === 'look' && flags.shot) return shotVisit(ask);
+  if (!connected && name === 'proof' && ask.args[0] === 'bones') {
+    const on = flags.on ?? 'twin';
+    return { on, close() {}, run: async (request, progress) => (await import('./bones.mjs')).proveBones({ ...request, flags: { ...request.flags, on } }, start, progress) };
+  }
   if (name === 'record') {
     const { readyToRecord, routeOf } = await import('../inspect/screen-record.mjs');
     readyToRecord(flags);

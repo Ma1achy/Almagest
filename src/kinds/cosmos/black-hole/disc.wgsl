@@ -134,7 +134,7 @@ fn hd_disc_at(row: u32, w: Way, fp: f32) -> Medium {
   }
   let x = got.x;
   if (x < 6e-5) { return m; } let k = x * exp(g.k); let u = hd_velocity(h, r, n.z); let nu = max(u.x + w.spin * u.z + dot(w.d, n) * r / (r - 2.0) * u.y, 1e-3);
-  let s = hd_source(row, h, g, lr, select(k * hd_over(abs(q), g.skin), over * exp(g.k), over >= 0.0) * H, hd_landed(row, g.t + got.y + select(0.0, log(1.0 + 0.2 * stir.y), HD_FED), Rc, stir.z)); let ext = k * nu;
+  let s = hd_source(row, h, g, lr, select(k * hd_over(abs(q), g.skin), over * exp(g.k), over >= 0.0) * H, hd_landed(row, g.t + got.y + select(0.0, log_one_plus(0.2 * stir.y), HD_FED), Rc, stir.z)); let ext = k * nu;
   m.ext = vec3f(ext); m.glow = ext * s.y * planck(s.x - log(nu * w.energy)); return m;
 }
 fn hole_disc_most(row: u32, mid: vec3f, half: vec3f) -> vec2f {

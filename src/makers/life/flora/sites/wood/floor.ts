@@ -23,12 +23,14 @@ export interface Sprout {
   up: Vector3;
   turn: Radians;
   size: number;
+  // source: OURS, one plant stands for several of its kind far off: as high as one, and as much wider as it covers
+  wide?: number;
   form: number;
   own: UnitShare;
 }
 
 export function* floor(site: Site, o: Company, light: (x: number, y: number) => number, eye: readonly [number, number], q: number, band: number, x0: number, y0: number, x1: number, y1: number, amount = 1): Iterable<Sprout> {
-  const name = o.herbs[q]!, W = WANTS[name]!, few = W.n < 1.2, f = BANDS[band]!.thin, size = few ? 1 : Math.min(2.4, f ** 0.55), much = (o.more ?? 1) * (o.much?.[name] ?? 1), n = W.n * much / (few ? 1 : size * size), d = 1 / Math.sqrt(n * 1.6), seed = site.seed;
+  const name = o.herbs[q]!, W = WANTS[name]!, few = W.n < 1.2, f = BANDS[band]!.thin, wide = few ? 1 : Math.min(2.4, f ** 0.55) ** 2, much = (o.more ?? 1) * (o.much?.[name] ?? 1), n = W.n * much / wide, d = 1 / Math.sqrt(n * 1.6), seed = site.seed;
   for (let j = Math.floor(y0 / d) - 1; j <= Math.ceil(y1 / d) + 1; j++) for (let i = Math.floor(x0 / d) - 1; i <= Math.ceil(x1 / d) + 1; i++) {
     const h = hash4(i, j, 300 + q * 7 + f, seed), x = (i + 1.2 * ((h & 1023) / 1023 - 0.5)) * d, y = (j + 1.2 * (((h >>> 10) & 1023) / 1023 - 0.5)) * d;
     if (x < x0 || x >= x1 || y < y0 || y >= y1 || Math.hypot(x - eye[0], y - eye[1]) < (o.clear ?? 0) * (W.n > 20 ? 0.6 : 1)) continue;
@@ -39,7 +41,7 @@ export function* floor(site: Site, o: Company, light: (x: number, y: number) => 
     const pt = smooth(-0.25, 0.4, noise(x / W.patch + q * 7.7, y / W.patch, q * 1.3, seed + 5) + 0.5 * noise(x / W.patch * 3.1, y / W.patch * 3.1 + q, q, seed + 6));
     if ((u & 65535) / 65535 > 0.625 * 1.6 * k * (0.12 + 0.88 * pt) * amount) continue;
     const nz = 1 / Math.sqrt(1 + sl * sl);
-    yield { x, y, z: p.z - 0.004, up: unit([-p.gx * nz * 0.5, -p.gy * nz * 0.5, 1]), turn: (u >>> 8 & 4095) / 4095 * TAU, size: size * (W.s ?? 1) * (0.7 + 0.6 * ((u >>> 16) & 255) / 255) * (0.6 + 0.4 * smooth(0.05, 0.5, k)), form: h >>> 21 & 3, own: ((h >>> 23) & 255) / 255 };
+    yield { x, y, z: p.z - 0.004, up: unit([-p.gx * nz * 0.5, -p.gy * nz * 0.5, 1]), turn: (u >>> 8 & 4095) / 4095 * TAU, ...wide > 1 && { wide }, size: (W.s ?? 1) * (0.7 + 0.6 * ((u >>> 16) & 255) / 255) * (0.6 + 0.4 * smooth(0.05, 0.5, k)), form: h >>> 21 & 3, own: ((h >>> 23) & 255) / 255 };
   }
 }
 

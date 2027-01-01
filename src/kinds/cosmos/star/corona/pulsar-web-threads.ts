@@ -1,4 +1,5 @@
 // source: cloud/compact-look-4 compact-look/web.py (crab 3-scale Voronoi filament web and inward Rayleigh-Taylor fingers)
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { noise, SIX, walls } from './shell-points';
 import { dice } from './threads/lines';
@@ -71,7 +72,8 @@ const NETS: readonly NetSpec[] = [
   { cells: 1300, wide: 0.005, strands: 2, width: 0.0014, keep: 0.35, bright: 0.08, deep: 0.015, fingers: 0, fingerStrands: 0, fingerLen: 0, fingerSpread: 0, fingerBright: 0 },
 ];
 
-export function makePulsarWebThreads(ask: PulsarWebThreadAsk): PulsarWebThreadsMade {
+export const makePulsarWebThreads = (ask: PulsarWebThreadAsk): PulsarWebThreadsMade => atOnce(pulsarWebSteps(ask));
+export function* pulsarWebSteps(ask: PulsarWebThreadAsk): Generator<void, PulsarWebThreadsMade> {
   const density = Math.min(1, Math.max(0.2, ask.density ?? 1));
   const seed = (ask.seed >>> 0) % 4096;
   const stretch = Math.max(0.5, ask.stretch);
@@ -106,8 +108,8 @@ export function makePulsarWebThreads(ask: PulsarWebThreadAsk): PulsarWebThreadsM
     totalFlux += (meanFlux / pts.length) * length;
   };
 
-  NETS.forEach((spec, netIdx) => {
-    const edges = walls(Math.max(16, Math.round(spec.cells * density)), d);
+  for (const [netIdx, spec] of NETS.entries()) {
+    const edges = yield* walls(Math.max(16, Math.round(spec.cells * density)), d);
     const vertDepths = new Map<string, number>();
     const uniqueVerts: { dir: Vector3; depth: number }[] = [];
     const depthOf = (v: Vector3): number => {
@@ -140,6 +142,7 @@ export function makePulsarWebThreads(ask: PulsarWebThreadAsk): PulsarWebThreadsM
       const key = 7.13 * d.u() * 40;
 
       for (let k = 0; k < spec.strands; k++) {
+        yield;
         const corePts: { x: Vector3; w: number; red: number; green: number }[] = [];
         const sheathPts: { x: Vector3; w: number; red: number; green: number }[] = [];
         const wantSheath = netIdx < 2 && k < 2;
@@ -204,6 +207,7 @@ export function makePulsarWebThreads(ask: PulsarWebThreadAsk): PulsarWebThreadsM
         const fb = spec.fingerBright * Math.exp(0.55 * d.n());
 
         for (let j = 0; j < spec.fingerStrands; j++) {
+          yield;
           const corePts: { x: Vector3; w: number; red: number; green: number }[] = [];
           const sheathPts: { x: Vector3; w: number; red: number; green: number }[] = [];
           const wantSheath = j === 0;
@@ -242,7 +246,7 @@ export function makePulsarWebThreads(ask: PulsarWebThreadAsk): PulsarWebThreadsM
         }
       }
     }
-  });
+  }
 
   const norm = Math.max(totalFlux, 1e-30);
   const out = room.data.slice(0, room.n);

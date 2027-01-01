@@ -267,8 +267,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     const cache = new StarTableCache();
     const packed = packStars(
       [
-        { record: eaterRec, sight, emitterId: 1 },
-        { record: donorRec, sight, emitterId: 2 },
+        { record: eaterRec, sight, emitterId: 1, laid: undefined },
+        { record: donorRec, sight, emitterId: 2, laid: undefined },
       ],
       { width: 320, height: 200, focalPx: 400 },
       channels.value,
@@ -290,7 +290,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     // In hard X-rays where logShift > 0, innerLight is scaled down by exp(-logShift) so composeStars exp(+logShift) restores exact physical radiance
     const hxChannels = channelsOf(HARD_XRAY_BANDS);
     if (!hxChannels.ok) throw new Error('HARD_XRAY_BANDS invalid');
-    const packedX = packStars([{ record: eaterRec, sight, emitterId: 1 }], { width: 320, height: 200, focalPx: 400 }, hxChannels.value, cache, true);
+    const packedX = packStars([{ record: eaterRec, sight, emitterId: 1, laid: undefined }], { width: 320, height: 200, focalPx: 400 }, hxChannels.value, cache, true);
     expect(packedX.ok).toBe(true);
     if (packedX.ok) {
       const feedOffX = new Uint32Array(packedX.value.headers.buffer)[31]!;
@@ -331,7 +331,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     const rec = starRecordFromSphere(magSphere, 'g>s>mag', 'g', 0n);
     const sight = lookSight([nsRadiusM * 9.5 * Math.sin(1.26) * Math.cos(1.75), nsRadiusM * 9.5 * Math.sin(1.26) * Math.sin(1.75), nsRadiusM * 9.5 * Math.cos(1.26)]);
     const w = 24, h = 16;
-    const packed = packStars([{ record: rec, sight, emitterId: 1 }], { width: w, height: h, focalPx: 20 }, channels.value, new StarTableCache(), true);
+    const packed = packStars([{ record: rec, sight, emitterId: 1, laid: undefined }], { width: w, height: h, focalPx: 20 }, channels.value, new StarTableCache(), true);
     expect(packed.ok).toBe(true);
     if (!packed.ok) return;
     const hdrU32 = new Uint32Array(packed.value.headers.buffer);
@@ -449,7 +449,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     });
     expect(rec.traits.starLife).toBeDefined();
     expect(rec.reachRadii).toBeGreaterThan(0.72 * astronomicalUnitM / SUN_M);
-    const input: StarInput = { record: rec, sight: lookSight([0, -SUN_M * 9, SUN_M * 2]), emitterId: 1 };
+    const input: StarInput = { record: rec, sight: lookSight([0, -SUN_M * 9, SUN_M * 2]), emitterId: 1, laid: sunNow(sunSphere, steps(100 * DAY)) };
     const packed = packStars([input], { width: 160, height: 100, focalPx: 250 }, channels.value, new StarTableCache(), true);
     expect(packed.ok).toBe(true);
     if (!packed.ok) return;

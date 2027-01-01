@@ -20,9 +20,10 @@ const forcings = new WeakMap<WorldClimate, ClimateMean>();
 
 export interface SeasonalClimate extends Climate {
   yearAt(spot: Spot): Answer<readonly ClimateSample[]>;
+  groundM(spot: Spot): Answer<number>;
 }
 
-export type WorkedClimate = Pick<SeasonalClimate, 'sky' | 'at' | 'yearAt'>;
+export type WorkedClimate = Pick<SeasonalClimate, 'sky' | 'at' | 'yearAt' | 'groundM'>;
 
 declare module '../../../universe/address/faces' {
   interface Faces { readonly 'worked-climate': Face<WorkedClimate> }
@@ -115,6 +116,7 @@ function seasonAtDate(climate: WorldClimate, groundM: (direction: Vec3) => numbe
   }
   return {
     sky: climate.record.sky,
+    groundM: spot => atSpot(spot, groundM),
     at(spot) {
       return atSpot(spot, direction => sampleClimateAt(climate, direction, groundM(direction), moment, globe && finerClimate(globe, direction)));
     },

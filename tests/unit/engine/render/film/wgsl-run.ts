@@ -22,6 +22,7 @@ import readingWgsl from '../../../../../src/engine/render/camera/meter/light-rea
 import meterShader from '../../../../../src/engine/render/film/pass.wgsl?raw';
 import projectionShader from '../../../../../src/engine/render/film/shaders/projection.wgsl?raw';
 import lensShader from '../../../../../src/engine/render/film/shaders/lens.wgsl?raw';
+import numbersWgsl from '../../../../../src/core/math/numbers.wgsl?raw';
 import grainShader from '../../../../../src/engine/render/film/shaders/grain.wgsl?raw';
 import negativeShader from '../../../../../src/engine/render/film/shaders/negative.wgsl?raw';
 import scanShader from '../../../../../src/engine/render/film/shaders/scan.wgsl?raw';
@@ -75,7 +76,7 @@ const lensProfileFns = sliceBetween(lensShader, 'struct LensProfile', 'var<workg
 const lensPupilFns = sliceBetween(lensShader, 'fn disc(');
 const grainHashAndDose = sliceBetween(grainShader, 'fn hash(', '// Grain coordinates');
 const grainWhiteNoise = sliceBetween(grainShader, 'fn whiteNoise(', '@compute @workgroup_size(8,8)\nfn grain_field');
-const grainDevelop = sliceBetween(grainShader, 'fn shoulder(').replace(
+const grainDevelop = numbersWgsl + sliceBetween(grainShader, 'fn shoulder(').replace(
   '  if (cfg[1006].w>0.) { noise = dst[idx(p)].rgb; }\n  else { noise = fieldNoise[idx(p)].rgb; }',
   '  noise = fieldNoise[idx(p)].rgb;',
 );
@@ -417,6 +418,7 @@ const KERNEL_SCAN_BUFFER = `
 @group(0) @binding(1) var<storage,read> src: array<vec4f>;
 @group(0) @binding(2) var<storage,read> exposure: vec4f;
 @group(0) @binding(3) var<storage,read_write> dst: array<vec4f>;
+${numbersWgsl}
 ${srgbWgsl}
 ${commonSizeAndRadiance}
 ${grainHashAndDose}

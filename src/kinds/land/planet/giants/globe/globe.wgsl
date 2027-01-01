@@ -71,14 +71,14 @@ fn gas_map(map: u32, info: u32, n: vec3f, layer: u32, level: f32) -> vec4f {
 
 struct GasSeen { row: f32, part: f32, at: vec2f }
 fn gas_between(m0: f32, m1: f32, between: f32) -> GasSeen {
-  let ca = clamp(between, -1.0, 1.0);
+  let ca = between;
   let u = (m0 - m1 * ca) / sqrt(max(1.0 - ca * ca, 1e-12));
   let v = sqrt(max(1.0 - u * u - m1 * m1, 0.0));
-  let a = degrees(acos(ca));
+  let a = degrees(acos(clamp(ca, -1.0, 1.0)));
   var phases = array<f32, 15>(0.0, 6.0, 16.0, 30.0, 48.0, 66.0, 84.0, 102.0, 120.0, 135.0, 150.0, 162.0, 171.0, 177.0, 180.0);
   var k = 0u;
   while (k < 13u && phases[k + 1u] < a) { k++; }
-  return GasSeen(f32(k), (a - phases[k]) / (phases[k + 1u] - phases[k]), vec2f((asin(clamp(u, -1.0, 1.0)) / GAS_PI + 0.5) * 79.0, asin(min(v, 1.0)) / (0.5 * GAS_PI) * 31.0));
+  return GasSeen(f32(k), (a - phases[k]) / (phases[k + 1u] - phases[k]), vec2f((asin(clamp(u, -1.0, 1.0)) / GAS_PI + 0.5) * 79.0, asin(clamp(v, 0.0, 1.0)) / (0.5 * GAS_PI) * 31.0));
 }
 fn gas_lit_texel(light: u32, at: u32) -> vec3f {
   let pair = bitcast<vec4u>(volume_store[light + (at >> 1u)]);
@@ -110,7 +110,7 @@ fn gas_column(light: u32, info: u32, s: GasSeen, cloud: f32, dye: f32) -> vec3f 
   }
   return mix(seen[0], seen[1], s.part);
 }
-fn gas_day(m0: f32) -> f32 { let x = m0 / 0.025; return 0.025 * (log(1.0 + exp(-abs(x))) + max(x, 0.0)); }
+fn gas_day(m0: f32) -> f32 { return 0.025 * softplus(m0 / 0.025); }
 fn gas_heat(info: u32, kelvin: f32) -> vec3f {
   let ends = gas_row(info, 6u).xy;
   let at = clamp((kelvin - ends.x) / (ends.y - ends.x), 0.0, 1.0) * 63.0;
@@ -168,7 +168,7 @@ fn gas_far_light(info: u32, map: u32, rings: u32, hit: GasHit, m1: f32, level: f
     let lamp = gas_row(info, GAS_LAMPS + 2u * i);
     let s = lamp.xyz;
     let x = dot(n, s) / sand.z;
-    let m0 = sand.z * (log(1.0 + exp(-abs(x))) + max(x, 0.0));
+    let m0 = sand.z * softplus(x);
     let back = dot(v, s);
     o += gas_row(info, GAS_LAMPS + 2u * i + 1u).xyz * gas_ringed(rings, i, hit, m1, lamp) * gas_both(info, m1, m0, 0.75 * (1.0 + back * back), f);
   }
