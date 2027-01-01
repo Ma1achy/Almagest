@@ -85,8 +85,14 @@ export function keptClouds() {
         return succeeded(before.detail);
       }
       const made = cloudBlock(space, address, ++revision);
-      if (made.ok) kept.set(address, { records: [...records], detail: made.value, used: true });
-      return made;
+      if (!made.ok) return made;
+      // source: OURS, smoke that moves is made again as it goes on, and the rays that look at it forget soon by themselves: only clouds that stand, or smoke that comes or goes, ask for the place of the air anew
+      const standing = records.filter(({ live }) => !live), moves = standing.length < records.length, was = before?.records.filter(({ live }) => !live) ?? [];
+      const goesOn = before?.records.length === records.length && was.length === standing.length && standing.every((record, i) => record === was[i]);
+      const steady = moves ? goesOn ? before.detail?.block.steady : 'moves since ' + revision : undefined;
+      const detail = made.value && { ...made.value, block: { ...made.value.block, steady } };
+      kept.set(address, { records: [...records], detail, used: true });
+      return succeeded(detail);
     },
   };
 }

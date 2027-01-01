@@ -438,15 +438,15 @@ export const raysPerTile = (tilePx: number, stride: number) => Math.max(1, Math.
 export type LiveStride = 16 | 8 | 4 | 2 | 1;
 export interface RaySweep { readonly stride: LiveStride; readonly rays: 'missing' | 'edges' | 'next'; readonly share: number }
 
-// source: OURS, where rays beside each other have met another light, their block has three more before any other has a second, so that the edge there is drawn on a lattice of two pixels
-const EDGE_SWEEPS = 3, EDGE_SHARE = 0.1;
+// source: OURS, where rays beside each other have met another light, their block has three more before any other has a second, so that the edge there is drawn on a lattice of two pixels. ESTIMATE, a thirteenth of the blocks, and the sweeps after them have so many fewer left: each pixel still has one ray
+const EDGE_SWEEPS = 3, EDGE_SHARE = 5 / 64;
 
 export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays: (perTile: number) => number): RaySweep[] {
   const fits = ([1, 2, 4, 8, 16] as const).find(stride => stride >= finest && tiles * raysPerTile(tilePx, stride) <= rays(raysPerTile(tilePx, stride))) ?? 16;
   const last = Math.min(fits, 4) as 4 | 2 | 1;
   const covers = ([16, 8, 4, 2, 1] as const).filter(stride => stride <= fits && stride >= last).map((stride, i): RaySweep => ({ stride, rays: 'missing', share: i ? 0.75 : 1 }));
-  const edges = Array.from({ length: last === 4 ? EDGE_SWEEPS : 0 }, (): RaySweep => ({ stride: last, rays: 'edges', share: EDGE_SHARE }));
-  return [...covers, ...edges, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
+  const edges = last === 4 ? EDGE_SWEEPS : 0, next = last * last - 1;
+  return [...covers, ...Array.from({ length: edges }, (): RaySweep => ({ stride: last, rays: 'edges', share: EDGE_SHARE })), ...Array.from({ length: next }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 - edges * EDGE_SHARE / next }))];
 }
 
 export const coverSweeps = (sweeps: readonly RaySweep[]) => sweeps.filter(({ rays }) => rays === 'missing').length;

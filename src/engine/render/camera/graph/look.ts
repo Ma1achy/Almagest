@@ -11,8 +11,6 @@ export interface Look {
   white: White;
   atRest: boolean;
   hydrogen: Hydrogen;
-  glare: number;
-  reach: number;
   black: number;
   margin: number;
   key: number;
@@ -29,11 +27,13 @@ export interface Look {
   whiten: number;
   film?: OldFilm | OldFilmId;
   even?: true;
+  // source: e0d9805e3 src/engine/camera/graph/looks.ts bench, straight light as the instrument hands it over, with nothing scattered
+  lens?: false;
   sunlitStops: number;
   recipe?: FilterRecipe;
 }
 
-export const WORLD_LOOK = {name:'World', white:5772, atRest:true, hydrogen:5, glare:0, reach:.75, black:0, margin:1, key:.18, stretch:[1,1],
+export const WORLD_LOOK = {name:'World', white:5772, atRest:true, hydrogen:5, black:0, margin:1, key:.18, stretch:[1,1],
   contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, sunlitStops:0, film:'planet-surfaces', even:true} as const satisfies Look;
 
 // source: auto-exposure-hist.wgsl KEEPS_DETAIL, the light of a white card in the sun lies 1.7 times over the unit of the meter

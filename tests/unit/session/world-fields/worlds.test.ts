@@ -19,7 +19,7 @@ import { SIDE } from '../../../../src/session/things/ground';
 import { faceOf } from '../../../../src/core/math/geometry/cube';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/run/fields/near';
-import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/slope-warmth';
 import { growthOf } from '../../../../src/makers/life/flora/sites/grown';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { fieldPage } from '../../../../src/search/field/page';

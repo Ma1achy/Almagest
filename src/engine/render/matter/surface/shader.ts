@@ -154,8 +154,8 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   // source: ground/sky.wgsl, where the way to a sun was followed over the ground itself, that and not the horizon of a smooth ball says whether it is up
   const overlooks = seen ? 'max(aboveM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(aboveM, 0.0)';
   const around = 'if (any(landHere != vec2u(0u))) { ';
-  const land = !seen ? 'readSoils(index);' : law ? `var around = skin.optics.sent;\n  ${around}${law.includes('fn paintOver(') ? 'let root = unpack4x8unorm(landHere.x).xyz; around = lawChannels(root * root);' : 'around = sentBack(index, mat2x4f(unpack4x8unorm(landHere.x), unpack4x8unorm(landHere.y)));'} }`
-    : `${around}lying = mat2x4f(unpack4x8unorm(landHere.x), unpack4x8unorm(landHere.y)); }\n  let around = sentBack(index, lying);`;
+  const land = !seen ? 'readSoils(index);' : law ? `var around = skin.optics.sent;\n  ${around}${law.includes('fn paintOver(') ? 'let root = unpack4x8unorm(landHere.x).xyz; around = lawChannels(root * root);' : 'around = sentBack(index, array<vec4f, 2>(unpack4x8unorm(landHere.x), unpack4x8unorm(landHere.y)));'} }`
+    : `${around}lying = array<vec4f, 2>(unpack4x8unorm(landHere.x), unpack4x8unorm(landHere.y)); }\n  let around = sentBack(index, lying);`;
   const lit = fillSlot(fillSlot(fillSlot(fillSlot(groundLight, 'land', land), 'shaft', `let shaft = shaftAt(body, i, pointM, up, aboveM, ${overlooks});`), 'lying', seen && !law ? 'var lying = ownSoils(cover.weights);' : ''), 'around',
     seen ? `let terrain = seenLight(i, around, shaft, max(dot(up, shaft.sun), 0.0) * f32((identityAtPixel.w & (1u << i)) == 0u));` : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',

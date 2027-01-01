@@ -20,7 +20,6 @@ export function instrumentFromLookId(id: LookId): InstrumentRecord {
       kind: 'look',
       name: look.name,
       whiteKelvin: typeof look.white === 'number' ? look.white : 5772,
-      glare: look.glare,
       black: look.black,
       margin: look.margin,
       key: look.key,

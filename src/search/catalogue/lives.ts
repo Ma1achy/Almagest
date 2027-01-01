@@ -2,7 +2,7 @@ import { landNameOf } from '../../makers/life/alien/vegetation/claim';
 import type { LandName } from '../../makers/life/alien/vegetation/needs';
 import { landPlantEra } from '../../makers/life/flora/sites/era';
 import type { CatalogueCraft } from './craft';
-import { drawnLiving, planetFacts, plantsOn } from '../../makers/land/planet-sites/living/of-body';
+import { drawnLiving, livingPlanet, plantsOn } from '../../makers/land/planet-sites/living/of-body';
 import { bearsLife } from '../../makers/land/planet-sites/living/record';
 import { withLife, type Common, type Kind } from '../../universe/common';
 import type { Body, StarSystem } from '../../universe/systems/record';
@@ -41,7 +41,7 @@ function carriers(s: StarSystem, how: Common): StarSystem {
 export function lifeOn(s: StarSystem, b: Body, how: Common, craft: readonly CatalogueCraft[] = []): Life | null {
   const own = carriers(s, how), at = own === s ? b : own.bodies.find(x => x.id === b.id) ?? b, out: { -readonly [G in Group]?: LifeWord[] } & { land?: LandName; may?: (LifeWord | 'imagined')[] } = {};
   if (at.make === 'sea' || at.make === 'rock' && at.carries?.imagined !== undefined) {
-    const p = planetFacts(own, at), may: (LifeWord | 'imagined')[] = [];
+    const p = livingPlanet(own, at), may: (LifeWord | 'imagined')[] = [];
     if (at.make === 'sea' && landPlantEra(p)) {
       const { green, woods } = plantsOn(p);
       if (green) {

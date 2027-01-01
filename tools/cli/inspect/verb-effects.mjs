@@ -1,4 +1,5 @@
 import { builtEffects } from './built-effects.mjs';
+import { diagnosticEffects } from './diagnostic-effects.mjs';
 import { landEffects } from './land-effects.mjs';
 import { skyEffects } from './sky-effects.mjs';
 import { count, finite, positive, ticks } from './effect-numbers.mjs';
@@ -15,6 +16,7 @@ const overlayRows = d => list(d?.overlays) && new Set(d.overlays.map(row => row.
 export const effects = {
   ...builtEffects,
   ...landEffects,
+  ...diagnosticEffects,
   ...skyEffects,
   mcp: d => d.serverInfo.name === 'almagest' && ['open','do','look','read','help','job','close'].every(t => d.tools.some(x => x.name === t)) && d.tools.length + ' MCP tools',
   open: (d, c) => d.opened && c.width > 0 && c.width + ' px read from visit',

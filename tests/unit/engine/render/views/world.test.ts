@@ -6,6 +6,7 @@ import bins from '../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import meter from '../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import { countLevel, countWorld, spread } from '../camera/meter/counted';
 import { DEFAULT_LOOK, lookFor, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
+import { SCATTERED } from '../../../../../src/engine/render/camera/graph/glare';
 import { OLD_FILMS } from '../../../../../src/engine/run/config/films';
 import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/optics';
@@ -105,10 +106,10 @@ it('leaves galaxies, nebulae and holes as they were, to the bit', () => {
     hole: BodyScene = { ...world, spheres: [...world.spheres, { id: 'hole', position: [0, 0, 0], radiusM: 1e4, temperatureK: 0, hole: {} as never }] },
     sun: BodyScene = { ...world, spheres: world.spheres.filter(s => s.albedo === undefined) };
   for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands, lookFor(o))).toBe(LOOKS.signature); }
-  // source: gallery rows in b89082df1
+  // source: gallery rows in b89082df1, and graph/glare.ts for the share that the lens scatters
   const u = lookUniform(LOOKS.gallery, 500, 1);
   expect([...u.subarray(20)].every(x => x === 0)).toBe(true);
-  expect([u[3], u[11], ...u.subarray(12, 19)].map(x => +x!.toFixed(6))).toEqual([1.75, .1, 1.5, 3, 2.4, .2, .7, .35, 5]);
+  expect([u[3], u[11], ...u.subarray(12, 19)].map(x => +x!.toFixed(6))).toEqual([1.75, +SCATTERED.toFixed(6), 1.5, 3, 2.4, .2, .7, .35, 5]);
   expect(lookLevel(o)).toEqual([.9, .072 ** (1 / 1.6), 2.5, 45]); expect(lookUniform(LOOKS.gallery, 500, 1, undefined, undefined)).toEqual(u);
 });
 it('goes over without a step from the galaxy to a world, and stays there on its ground', () => {

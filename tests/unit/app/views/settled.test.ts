@@ -67,7 +67,7 @@ it('puts a field away when any view is chosen, the plain one too', async () => {
 });
 
 it('has a handler for every verb of the bare engine that the tool does not answer itself', () => {
-  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'shader', 'join-check'];
+  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'shader', 'join-check', 'first-bad', 'replay'];
   const handled = plugs.flatMap(p => (p.verbs ?? []).filter(v => !v.notOnBare && !v.byTool).map(v => v.name)).sort();
   expect(handled).toEqual(Object.keys(onBare).filter(name => !byTool.includes(name)).sort());
 });

@@ -156,7 +156,7 @@ it('produces deterministic, order-independent, cross-machine golden hashes for a
     ['dry-cratered-l5', '78275b25', '371462fc', 'dd9b79d1', '13b82057'],
     ['small-body-l0', 'ee484f83', '20e52d41', '8aed0b87', '6d1655ec'],
     ['small-body-l3', 'f6857920', '150006b8', '104fc041', '535d0162'],
-    ['living-world-l0', '34164f3b', 'a5822bf5', '8e25e392', '0f24a33b'],
+    ['living-world-l0', '34164f3b', 'a5822bf5', '365fec01', '06b20da7'],
   ]);
 
   const single = runGroundProbe(DEFAULT_GROUND_PROBES[0]!);

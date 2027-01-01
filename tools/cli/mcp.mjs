@@ -137,7 +137,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (ask.flags.schema) return content(await answerFor(ask,words));
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
-      if (!engine && (ask.name === 'shots' || ask.name === 'look' && ask.flags.shot)) {
+      if (ask.name === 'first-bad' || !engine && (ask.name === 'shots' || ask.name === 'look' && ask.flags.shot)) {
         const standalone = await launch(ask);
         try {
           const answer = await answerFor(ask, words, standalone, register);

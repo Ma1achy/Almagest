@@ -227,7 +227,6 @@ export type ToneRecipeRecord =
       readonly kind: 'look';
       readonly name: string;
       readonly whiteKelvin: Kelvin;
-      readonly glare: number;
       readonly black: number;
       readonly margin: number;
       readonly key: number;

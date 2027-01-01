@@ -45,10 +45,17 @@ it('says of a place what each plant lacks there, by the laws that sow it', () =>
     for (const need of ['warmth', 'water', 'slope', 'soil', 'dry ground'] as const) expect(own.needs[need], `${s.S.name} ${need}`).toBeGreaterThan(0);
   }
   const why = whyAt(growth, f.face, x, y);
-  for (const all of [why.trees, why.plants]) {
+  const stem = stems[0]!;
+  const beneath = whyAt(growth, f.face, stem.x, stem.y);
+  for (const at of [why, beneath]) for (const all of [at.trees, at.plants]) {
     expect(all.length).toBeGreaterThan(20);
-    for (const r of all) { expect(r.needs[r.least]).toBe(Math.min(...Object.values(r.needs))); expect(r.all).toBeLessThanOrEqual(r.needs[r.least]!); }
+    for (const r of all) {
+      const shares = Object.values(r.needs);
+      expect(r.needs[r.least]).toBe(Math.min(...shares));
+      expect(r.all).toBeLessThanOrEqual(r.needs[r.least]!);
+      expect(r.all).toBeCloseTo(shares.reduce((product, share) => product * share, 1), 12);
+    }
   }
-  expect(new Set(why.trees.map(t => t.least)).size).toBeGreaterThan(1);
+  expect(new Set(beneath.trees.map(t => t.least)).size).toBeGreaterThan(1);
   console.log(JSON.stringify({ ...why, trees: why.trees.slice(0, 3), plants: why.plants.slice(0, 2) }));
 });

@@ -14,7 +14,7 @@ export function toneRun(code: string, entry: string): string {
 @group(0) @binding(3) var<storage, read> given: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> told: array<vec4f>;
 var<private> seen_: vec3f;
-${code.replace(/textureSampleLevel\(look_sum[^)]*\)/g, flat).replace(/textureSampleLevel\(look_blur[^)]*\)/g, `vec4f(look_log(${flat}.xyz, levels[5] / levels[6], look))`)}
+${code.replace(/fn look_place[^\n]*/, 'fn look_place(p: vec2f) -> vec2f { return p; }').replace(/textureSampleLevel\(look_sum[^)]*\)/g, flat).replace(/textureSampleLevel\(look_blur[^)]*\)/g, `vec4f(look_log(${flat}.xyz, levels[5] / levels[6], look))`)}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   seen_ = given[2u * id.x].xyz;
   told[id.x] = vec4f(${entry}(seen_, given[2u * id.x + 1u].xy).xyz, 1.0);
@@ -30,7 +30,7 @@ export function screenOf(code: string, entry: string, look: Float32Array, state:
 
 export function newTone(): string {
   const code = toneCode();
-  const luma = code.slice(code.indexOf('const REC709_LUMA'), code.indexOf('fn srgb_to_linear_scalar'));
+  const luma = code.slice(code.indexOf('const REC709_LUMA'), code.indexOf('struct LookUniform'));
   const body = code.slice(code.indexOf('struct LookUniform'), code.indexOf('@group(0) @binding(0) var<uniform> obs')) + code.slice(code.indexOf('fn look_colour'), code.indexOf('@compute'));
   return (numbers + luma + body).replace(/\bmeter\[/g, 'levels[');
 }

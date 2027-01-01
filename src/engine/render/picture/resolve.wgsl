@@ -146,6 +146,7 @@ struct Gathered {
   veil: f32, veilW: f32, samples: u32, count: u32,
   stops: f32, stopsW: f32, lowStops: f32, highStops: f32,
   low: vec3f, high: vec3f,
+  bright: vec3f, brightW: f32,
 }
 var<private> found: Gathered;
 var<private> renewed: bool;
@@ -185,6 +186,10 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
   let radWt = select(wt / (1.0 + lum * filmed), wt / lum, lone);
   found.rad += light * radWt;
   found.radW += radWt;
+  if (lum * filmed > 1.0) {
+    found.bright += light * wt;
+    found.brightW += wt;
+  }
   if (lum > found.most) {
     found.second = found.most;
     found.most = lum;
@@ -314,6 +319,9 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
 
   var shown = selfPix;
   shown.radiance = found.rad / found.radW;
+  // source: OURS, above the film's white the mean of the bright rays looks the same and keeps their light, which the glow reads; it begins a little under white, so that no step shows
+  let over = smoothstep(0.7, 2.0, rec709_luma(shown.radiance) / max(resolve_cfg.white, 1e-30)) * f32(resolve_cfg.white > 0.0 && found.brightW > 0.0);
+  shown.radiance = mix(shown.radiance, found.bright / max(found.brightW, 1e-30), over);
   // source: OURS, where the rays close by are many enough to say what lies there, one farther off does not shine over them
   if (near.count >= NEAR_ENOUGH) { shown.radiance = clamp(shown.radiance, near.low, near.high); }
   shown.transmission = found.trans / found.w;
