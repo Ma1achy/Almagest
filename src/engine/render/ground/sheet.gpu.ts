@@ -1,3 +1,4 @@
+import { heard } from '../../../core/workers/spawn';
 import { broken } from '../../../core/result';
 import type { ChipHand } from '../../run/jobs/chip';
 import { computePipeline } from '../gpu/pipelines.gpu';
@@ -56,7 +57,7 @@ export class GroundSheets implements ChipHand {
   make(program: string, ask: object, errorPx: number): Promise<ArrayBuffer> {
     return new Promise((done, fail) => {
       this.waiting.push({ program, ask: ask as SheetAsk, errorPx, done, fail });
-      if (!this.busy) void this.run();
+      if (!this.busy) heard(this.run(), 'Laying the sheets of the ground');
     });
   }
 

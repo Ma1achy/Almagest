@@ -32,6 +32,7 @@ export function starPlaces(
   width: number,
   n: (p: V3, width: number, minNeeded?: number) => number,
   need = PLACES,
+  hand: 1 | -1 = 1,
 ) {
   const limit = Math.min(PLACES, need);
   if (limit <= 0) return [];
@@ -39,7 +40,7 @@ export function starPlaces(
   if (limit >= PLACES) {
     const out: { at: V3; order: number }[] = [];
     for (let i = 0; i < PLACES; i++) {
-      const u = (a: number) => random(seed, key, 4 * i + a), z = 2 * u(0) - 1, f = 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z), r = cloud.radius * Math.cbrt(u(2)) * pc;
+      const u = (a: number) => random(seed, key, 4 * i + a), z = 2 * u(0) - 1, f = hand * 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z), r = cloud.radius * Math.cbrt(u(2)) * pc;
       const at: V3 = [cloud.at[0] + r * s * Math.cos(f), cloud.at[1] + r * s * Math.sin(f), cloud.at[2] + r * z];
       out.push({ at, order: Math.log(Math.max(1e-300, u(3))) / Math.max(1e-30, n(at, widthPc) ** 1.5) });
     }
@@ -53,7 +54,7 @@ export function starPlaces(
   const cx = cloud.at[0], cy = cloud.at[1], cz = cloud.at[2];
   for (let i = 0; i < PLACES; i++) {
     const z = 2 * random(seed, key, 4 * i) - 1;
-    const f = 2 * Math.PI * random(seed, key, 4 * i + 1);
+    const f = hand * 2 * Math.PI * random(seed, key, 4 * i + 1);
     const s = Math.sqrt(1 - z * z);
     const r = cloud.radius * Math.cbrt(random(seed, key, 4 * i + 2)) * pc;
     xs[i] = cx + r * s * Math.cos(f);
@@ -90,13 +91,14 @@ export function settle(
   pc: number,
   width: number,
   n: (p: V3, width: number, minNeeded?: number) => number,
+  hand: 1 | -1 = 1,
 ): { at: V3; n: number } {
   const widthPc = width * pc;
   let best = at, was = n(at, widthPc, 0);
   const probe: V3 = [0, 0, 0];
   for (let i = 0; i < WALK.n; i++) {
     const z = 2 * random(seed, key, 600 + 4 * i) - 1;
-    const f = 2 * Math.PI * random(seed, key, 600 + 4 * i + 1);
+    const f = hand * 2 * Math.PI * random(seed, key, 600 + 4 * i + 1);
     const s = Math.sqrt(1 - z * z);
     const r = WALK.from * (WALK.to / WALK.from) ** (i / (WALK.n - 1)) * 2 * random(seed, key, 600 + 4 * i + 2) * pc;
     const u3 = random(seed, key, 600 + 4 * i + 3);

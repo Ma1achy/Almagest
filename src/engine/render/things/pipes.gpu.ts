@@ -7,6 +7,7 @@ import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import type { SolidProgram } from './scene';
 
 export const SAMPLES = 4;
+const COVERS = /const COVERS_BELOW = (\d+)u;/;
 const STAGES = ['see', 'shade', 'depth', 'hit', 'see passing', 'shade passing', 'depth passing'] as const;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
 export type Stage = typeof STAGES[number];
@@ -36,6 +37,7 @@ export function thingLayouts(device: GPUDevice) {
 export class ProgramPipes {
   private readonly made = new Map<string, Result<GPURenderPipeline, PipelineFault> | 'coming'>();
   private readonly modules = new Map<string, Promise<Result<GPUShaderModule, PipelineFault>>>();
+  private readonly covers = new Map<string, number>();
   readonly layouts;
   waiting = 0;
   readonly seenFormat: GPUTextureFormat;
@@ -67,18 +69,20 @@ export class ProgramPipes {
 
   whole(program: SolidProgram, seen: Seeing): 'coming' | boolean {
     const made = PASSES[seen].map(stage => this.of(program, stage));
+    if (this.coversBelow(program)) made.push(...PASSES[seen].map(stage => this.of(program, PASSING[stage])));
     return made.includes('coming') ? 'coming' : made.every(pipe => pipe !== 'coming' && pipe.ok);
   }
 
-  passes(program: SolidProgram, seen: Seeing): boolean {
-    if (this.whole(program, seen) !== true) return false;
-    return PASSES[seen].map(stage => this.of(program, PASSING[stage])).every(made => made !== 'coming' && made.ok);
+  passes(program: SolidProgram, seen: Seeing): 'coming' | boolean {
+    const whole = this.whole(program, seen), made = PASSES[seen].map(stage => this.of(program, PASSING[stage]));
+    return whole === 'coming' || made.includes('coming') ? 'coming' : whole && made.every(pipe => pipe !== 'coming' && pipe.ok);
   }
 
   faultsOf({ id }: SolidProgram): PipelineFault[] {
     return STAGES.flatMap(stage => { const made = this.made.get(`${id} ${stage}`); return !made || made === 'coming' || made.ok ? [] : [made.error]; });
   }
 
+  coversBelow({ id }: SolidProgram): number { return this.covers.get(id) ?? 0; }
   get states(): Record<string, 'ready' | 'coming' | { readonly why: string }> {
     return Object.fromEntries(Array.from(this.made, ([key, made]) => [key, made === 'coming' ? made : made.ok ? 'ready' : { why: made.error.message }]));
   }
@@ -89,6 +93,7 @@ export class ProgramPipes {
     if (!text.ok) return text;
     if (!text.value.ok) return failed({ kind: 'pipeline', label, cause: text.value.error, message: `There is no drawing beside ${text.value.error.source}` });
     const code = text.value.value;
+    this.covers.set(id, Number(COVERS.exec(code)?.[1] ?? 0));
     return attempt(() => this.device.createShaderModule({ label, code }), (cause): PipelineFault => ({ kind: 'pipeline', label, cause, message: `Could not read the shader of '${id}'` }));
   }
 

@@ -3,7 +3,7 @@ import type { MetresPerSecond2, KgPerM3, Metres, SignedUnit, Radians, MetresPerS
 import { type Vector3, unit, flat, len, along, add, sub, mul, dot, cross, outOf, into, clamp } from './geometry/vec';
 import { exp, cos, sin } from '../../../core/math/det';
 import { LEAST_STEP, stepShare } from '../../../core/physics/dynamics/stride';
-import { look, wishWay, turnWith, near, plumbed } from './steering';
+import { look, wishWay, turnWith, near, plumbed, upOf } from './steering';
 import type { Matter } from './ground/triangles';
 
 export const STEPS = 120, STEP_SECONDS = 1 / STEPS;
@@ -78,7 +78,6 @@ export function visitor(eye: Vector3, ahead: Vector3, mode: Visitor['mode'] = 'w
     dipV: 0,
     room: 1 };
 }
-export const upOf = (s: Visitor, eye = s.eye): Vector3 => s.plumb ?? unit(eye);
 export function bodyOf(s: Visitor, eye = s.eye, high = s.high): { p: Vector3; body: Body } {
   const up = upOf(s, eye);
   if (s.mode === 'fly') return { p: eye, body: { r: BALL, tall: 0, up } };

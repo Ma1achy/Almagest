@@ -44,7 +44,7 @@ fn option(maker: &str, k: &str, v: &str) -> Result<(), Fault> {
     }
     Ok(())
 }
-fn record(folder: &str, id: &str) -> Result<String, Fault> {
+pub fn record(folder: &str, id: &str) -> Result<String, Fault> {
     if id.contains('/') || matches!(id, "index" | "kinds") {
         return Err(Fault::UnknownDesign);
     }

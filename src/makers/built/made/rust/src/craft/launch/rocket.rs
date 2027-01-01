@@ -33,6 +33,7 @@ pub fn rocket(j: &J, r: &Rec, d: &Design) -> Craft {
     for i in first..n {
         let s = sth(i);
         let mut m = Mesh::new();
+        let mut bells = vec![];
         let f0 = c.fires.len();
         let bare = ext && i == 1;
         let l = if bare {
@@ -71,7 +72,7 @@ pub fn rocket(j: &J, r: &Rec, d: &Design) -> Craft {
             race(&mut m, &t, PI * 0.5 - 0.5, z + s.r * 0.6, zm + s.top * 0.4, s.r, 0.3, st.tank);
             Laid { z1: ztop, frost: (0.0, 0.0), he: 0.0, tank0: z + s.r * 0.6, mid: (zl, zm) }
         } else {
-            stage(&mut m, &mut c.fires, s, z, V::default(), s.n, s.thrust, &st, d, i, seed + i as u64 * 7, false)
+            stage(&mut m, &mut bells, &mut c.fires, s, z, V::default(), s.n, s.thrust, &st, d, i, seed + i as u64 * 7, false)
         };
         wide = wide.max(s.r);
         if i == 0 && d.level < 1962.0 && j.n("craft.fins", 4.0) > 0.0 {
@@ -135,7 +136,7 @@ pub fn rocket(j: &J, r: &Rec, d: &Design) -> Craft {
         }
         let mut w = wear(l.frost);
         if i == 0 && flights > 0.0 {
-            w.soot = (0.35 + 0.09 * flights).min(0.95);
+            w.soot = soot_after(flights);
             w.sz = (0.0, l.mid.1 + 0.6 * (l.z1 - l.mid.1));
             if w.frost > 0.0 {
                 w.soot *= 0.8
@@ -145,6 +146,7 @@ pub fn rocket(j: &J, r: &Rec, d: &Design) -> Craft {
             w.soot *= 0.4
         }
         let id = c.piece(&format!("stage{i}"), m, w);
+        c.pieces[id].same = bells;
         for f in &mut c.fires[f0..] {
             f.piece = id
         }
@@ -227,13 +229,15 @@ pub fn rocket(j: &J, r: &Rec, d: &Design) -> Craft {
         let core = sth(1);
         let cl = &laid[0];
         let k = s.side;
+        let mut first_side: Option<usize> = None;
         for q in 0..k {
             let a = if k == 2 { PI * q as f64 } else { TAU * (q as f64 + 0.5) / k as f64 };
             let mut m = Mesh::new();
             let at = round(a) * (core.r + s.r * 1.12);
             let z0 = if ext { 0.0 } else { z_core0 };
             let f0 = c.fires.len();
-            let l = stage(&mut m, &mut c.fires, s, z0, at, s.n / k, s.thrust / k as f64, &st, d, 0, seed + 70, true);
+            let mut bells = vec![];
+            let l = stage(&mut m, &mut bells, &mut c.fires, s, z0, at, s.n / k, s.thrust / k as f64, &st, d, 0, seed + 70, true);
             let nl = s.r * 2.6;
             let g: Vec<(f64, f64)> = (0..=20)
                 .map(|i| {
@@ -264,6 +268,17 @@ pub fn rocket(j: &J, r: &Rec, d: &Design) -> Craft {
                 )
             }
             let id = c.piece(&format!("side{q}"), m, wear(l.frost));
+            match first_side {
+                Some(whole) => {
+                    for (all, own) in c.pieces[whole].same.iter_mut().zip(bells) {
+                        all.at.extend(own.at)
+                    }
+                }
+                None => {
+                    c.pieces[id].same = bells;
+                    first_side = Some(id)
+                }
+            }
             for f in &mut c.fires[f0..] {
                 f.piece = id
             }

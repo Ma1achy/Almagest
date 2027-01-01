@@ -1,7 +1,7 @@
 import { len, sub, unit } from '../../../core/math/vec';
 import type { StarSystem } from '../../../universe/systems/record';
 import { steps, type Moment } from '../../../universe/time/clock';
-import { outward } from '../../../session/star-systems/placement';
+import { outward } from '../../../universe/systems/orbits/outward';
 import { aboardAt } from '../../ship/clock';
 import { span, type AnyPiece } from '../../ship/record';
 import { events } from '../../telling/events';

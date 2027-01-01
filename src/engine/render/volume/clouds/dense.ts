@@ -10,11 +10,11 @@ function grad3(h: number, x: number, y: number, z: number): number {
   return a * x + b * y + c * z;
 }
 
-const COMPACT_BILLOW_SIDE = 32;
+export const COMPACT_BILLOW_SIDE = 32;
 let compactBillowsCache: Float32Array | undefined;
 
 // source: cloud/planet-clouds-4 noise.rs Block::get (periodic 16-cell Worley + 3D gradient noise at compact 32^3).
-function compactBillows(): Float32Array {
+export function compactBillows(): Float32Array {
   if (compactBillowsCache) return compactBillowsCache;
   const N = COMPACT_BILLOW_SIDE;
   const M = 16;
@@ -66,21 +66,32 @@ interface DenseGrid {
   extinctionPerKm(eastM: number, northM: number, heightM: number): number;
 }
 
+const FAR_CELLS = 1e3;
 function freeWays(filled: Uint8Array, nx: number, nz: number): Float32Array {
-  const ways = Float32Array.from(filled, full => full ? 0 : 1e3), at = (i: number, j: number, k: number) => (k * nx + j) * nx + i;
+  const side = nx + 2, ways = new Float32Array(side * side * (nz + 2)).fill(FAR_CELLS), out = new Float32Array(filled.length);
+  const rows = (each: (wide: number, own: number) => void) => { for (let k = 0; k < nz; k++) for (let j = 0; j < nx; j++) each(((k + 1) * side + j + 1) * side + 1, (k * nx + j) * nx); };
+  rows((wide, own) => { for (let i = 0; i < nx; i++) if (filled[own + i]) ways[wide + i] = 0; });
   // source: Borgefors (1986), two sweeps over the cells already passed give the way to the nearest full one along sides and corners
-  for (const way of [1, -1]) {
-    const order = (n: number) => Array.from({ length: n }, (_, i) => way > 0 ? i : n - 1 - i), across = order(nx);
-    for (const k of order(nz)) for (const j of across) for (const i of across) {
-      let least = ways[at(i, j, k)]!;
-      for (let step = 0; step < 13 && least > 0; step++) {
-        const x = i + way * (step % 3 - 1), y = j + way * (Math.floor(step / 3) % 3 - 1), z = k + way * (Math.floor(step / 9) - 1);
-        if (x >= 0 && y >= 0 && z >= 0 && x < nx && y < nx && z < nz) least = Math.min(least, 1 + ways[at(x, y, z)]!);
-      }
-      ways[at(i, j, k)] = least;
+  const row = side, layer = side * side, last = ways.length - 1;
+  for (const way of [1, -1]) rows((wide, _) => {
+    const from = way > 0 ? wide : last - wide, r = way * row, l = way * layer;
+    let before = FAR_CELLS;
+    for (let i = 0; i < nx; i++) {
+      const at = from + way * i, own = ways[at]!;
+      if (own > 0) {
+        for (let n = 0; n < 4; n++) {
+          const o = n ? at - l + (n - 2) * r : at - r, one = ways[o - way]!, two = ways[o]!, three = ways[o + way]!;
+          if (one < before) before = one;
+          if (two < before) before = two;
+          if (three < before) before = three;
+        }
+        before = Math.min(own, before + 1);
+        ways[at] = before;
+      } else before = 0;
     }
-  }
-  return ways;
+  });
+  rows((wide, own) => { out.set(ways.subarray(wide, wide + nx), own); });
+  return out;
 }
 
 function denseBlock({ up, halfM, lowM, topM, cellM, extinctionPerKm }: DenseGrid): CloudVoxInput {
@@ -97,7 +108,9 @@ function denseBlock({ up, halfM, lowM, topM, cellM, extinctionPerKm }: DenseGrid
 
 // source: OURS, every box that cuts a small cloud reads one block of all of it, so that no joint can show
 export function packDenseVolume(grid: DenseGrid, radiusM: number, box: { readonly leastM: Vector3; readonly sizeM: Vector3 }, star: Vector3): VolumeBoundRecord {
-  const block = denseBlock(grid), most = block.rawPairs.reduce((top, x, i) => i % 2 ? top : Math.max(top, x), 0);
+  const block = denseBlock(grid);
+  let most = 0;
+  for (let i = 0; i < block.rawPairs.length; i += 2) most = Math.max(most, block.rawPairs[i]!);
   return { ...packSkyVolumeBound({
     sky: { radiusKm: (radiusM + grid.lowM) * 1e-3, topKm: (block.nz - 1) * block.cellKm, hours: 48, eyeDir: grid.up, flowKmH: [0, 0, 0], starDir: star, quality: 1, lean: true, drawClouds: true, shafts: false,
       billowSide: COMPACT_BILLOW_SIDE, sheets: [], billows: compactBillows(), vox: [block] },

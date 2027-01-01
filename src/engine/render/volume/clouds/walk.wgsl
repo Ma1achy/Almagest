@@ -6,6 +6,7 @@ const WALK_STAR: u32 = 1u;
 const WALK_SOFT: u32 = 2u;
 
 var<private> cloudWalked: u32;
+var<private> cloudWithin: f32 = 1e9;
 
 struct CloudWalk {
   at: vec3f,
@@ -32,7 +33,7 @@ fn walk_along(base: u32, w: CloudWalk) -> WalkSteps {
   var l = max(cl_crosses(base, w.at, w.toward, top, true), 0.0);
   let gnd = cl_crosses(base, w.at, w.toward, 0.0, false);
   if (gnd > 0.0) { l = min(l, gnd); }
-  l = min(l, 420.0 * top / 19.0);
+  l = min(min(l, 420.0 * top / 19.0), min(cloudWithin, vox_reach(base, w.at)));
   if (l < 1e-4) { return steps; }
   for (var i = 0; i < 14; i++) {
     let s = w.first * (pow(steps.growth, f32(w.count)) - 1.0) / (steps.growth - 1.0);

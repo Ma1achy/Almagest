@@ -20,6 +20,7 @@ import { groundSamples } from '../../kinds/land/planet/land/page/samples';
 import type { GroundSamples } from '../../engine/render/matter/gives';
 import { CELLS, DEEPEST, STORE, direction, faceOf, nodeAt, texelM } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
+import { EyeOverGround } from '../../engine/render/camera/flight/over-ground';
 import { STILL_TEXEL_PX, TEXEL_PX } from '../../engine/run/level/texels';
 import { shownShare } from '../../kinds/land/planet/land/ground/aslant';
 import { detailShare, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
@@ -159,6 +160,8 @@ export class FlatGround {
   private arriving = true;
   private seenFrom = '';
   private readonly looks: { readonly view: GroundView; readonly nowS: number }[] = [];
+  private readonly eye = new EyeOverGround();
+  private trueEye?: Vec3;
   private rests = false;
   private wanted = 0;
   private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean; ms: number; bare?: boolean }[] = [];
@@ -310,7 +313,7 @@ export class FlatGround {
       return inPicture(from, mid.map(x => x * atKm) as Vec3, reaches * reach);
     };
     const seen = (read: Read) => room.leftBytes === Infinity || seenFrom(read, view, 1);
-    const was = this.lookedFrom(view, nowS);
+    const share = 1 + this.eye.raisedM / (1000 * Math.hypot(...view.eye)), shownTo = { ...view, eye: view.eye.map(x => x * share) as Vec3 }, was = this.lookedFrom(shownTo, nowS);
     for (const read of pages) {
       const { slot } = read;
       if (slot < 0) this.late += Number(!this.waits.has(nameKey(read.name)) && !drowned(read) && seen(read));
@@ -324,12 +327,12 @@ export class FlatGround {
     if (this.agreed) {
       const stood = pages.filter(({ slot }) => slot >= 0);
       under.cover(stood, slot => table.above(slot), slot => { const { i, j } = table.nameOf(slot); return (i & 1) + 2 * (j & 1); });
-      this.agreed.settle(stood.map(({ slot, name }) => ({ slot, name, covered: under.covered[slot]! })), view, nowS, (slot, sheet) => {
+      this.agreed.settle(stood.map(({ slot, name }) => ({ slot, name, covered: under.covered[slot]! })), shownTo, nowS, (slot, sheet) => {
         if (this.places.has(slot)) room.leftBytes -= PAGE_BYTES;
         this.lay(slot, sheet);
       }, this.arriving || this.waitingPx > ARRIVING_PX, Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed), (slot, reaches) => {
         const read = { slot, name: table.nameOf(slot), when: 0 };
-        return !!was && seenFrom(read, view, reaches) && seenFrom(read, was, reaches);
+        return !!was && seenFrom(read, shownTo, reaches) && seenFrom(read, was, reaches);
       });
     } else {
       this.blend(pages, view, blended ? texelPx : 0);
@@ -351,6 +354,7 @@ export class FlatGround {
       if (slot >= 0) edges |= under.covered[slot]! << COVERED_AT;
       (slot < 0 ? lacking : shown).push({ name, slot, edges, ...slot < 0 && drowned(read) && { drowned: true as const }, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
     }
+    this.standEye(view, pages, nowS);
     if (!this.late && !this.passing && (this.waits.size || this.asks >= MOST_ASKED)) this.wake();
     if (same && !this.rests && this.whole && !this.late && !this.passing) {
       this.rests = true;
@@ -515,9 +519,12 @@ export class FlatGround {
   }
 
   private guessKm(slot: number, below: PageName) {
-    const from = this.table.nameOf(slot), wide = 2 ** (below.level - from.level), row = SIDE + 1;
-    const x = SIDE * ((below.i + .5) / wide - from.i), y = SIDE * ((below.j + .5) / wide - from.j);
-    const a = Math.min(SIDE - 1, Math.floor(x)), b = Math.min(SIDE - 1, Math.floor(y)), s = x - a, t = y - b;
+    const from = this.table.nameOf(slot), wide = 2 ** (below.level - from.level);
+    return this.meshKm(slot, SIDE * ((below.i + .5) / wide - from.i), SIDE * ((below.j + .5) / wide - from.j));
+  }
+
+  private meshKm(slot: number, x: number, y: number) {
+    const row = SIDE + 1, a = Math.min(SIDE - 1, Math.floor(x)), b = Math.min(SIDE - 1, Math.floor(y)), s = x - a, t = y - b;
     const at = (n: number) => Math.hypot(...this.points[slot]![n]!), k = b * row + a;
     return ((1 - t) * ((1 - s) * at(k) + s * at(k + 1)) + t * ((1 - s) * at(k + row) + s * at(k + row + 1)) - this.radiusM) / 1000;
   }
@@ -531,7 +538,7 @@ export class FlatGround {
     return looks[0]!.nowS <= nowS - FADE ? looks[0]!.view : undefined;
   }
 
-  get passing() { return !!this.terms.moving || !!this.agreed?.moving; }
+  get passing() { return !!this.terms.moving || !!this.agreed?.moving || this.eye.raisedM > 0; }
 
   standingFrom() {
     const pages: Record<string, number> = {};
@@ -539,22 +546,37 @@ export class FlatGround {
       const from = this.fields[slot]?.stage ?? 'solved';
       pages[from] = (pages[from] ?? 0) + 1;
     }
-    return { pages, late: this.late, passing: this.passing, eyeOverM: this.eyeOverM, map: this.terms.preview ? 'warmth' in this.terms.preview ? 'climate' : 'form' : undefined, solving: this.terms.solving };
+    return { pages, late: this.late, passing: this.passing, eyeOverM: this.eyeOverM, raisedM: this.eye.raisedM, map: this.terms.preview ? this.terms.preview.air ? 'climate' : 'form' : undefined, solving: this.terms.solving };
   }
 
-  // source: OURS, how far the eye stands over the ground that is drawn under it, less than nothing where it stands inside
-  get eyeOverM() {
-    const eye = this.looks.at(-1)?.view.eye;
-    if (!eye) return undefined;
+  private drawnUnder(eye: Vec3) {
     const { face, u, v } = faceOf(eye);
     for (let level = DEEPEST; level >= 0; level--) {
       const wide = 2 ** level, x = (u + 1) / 2 * wide, y = (v + 1) / 2 * wide, i = Math.min(wide - 1, Math.floor(x)), j = Math.min(wide - 1, Math.floor(y));
       const slot = this.table.find({ ball: 0, face, level, i, j }), page = slot >= 0 && this.isShown(slot) ? this.samples[slot] : undefined;
-      if (!page?.relief) continue;
-      const overM = 1000 * Math.hypot(...eye) - Math.hypot(...page.pointsM[0]!);
-      return overM + sheetAtM({ relief: page.relief, middleM: 0 }, 0, 0) - sheetAtM({ relief: page.relief, middleM: 0 }, (x - i) * CELLS, (y - j) * CELLS);
+      if (!page) continue;
+      if (!page.relief) return { slot, heightM: 1000 * this.meshKm(slot, SIDE * (x - i), SIDE * (y - j)) };
+      const sheet = { relief: page.relief, middleM: 0 };
+      return { slot, heightM: Math.hypot(...page.pointsM[0]!) - this.radiusM - sheetAtM(sheet, 0, 0) + sheetAtM(sheet, (x - i) * CELLS, (y - j) * CELLS) };
     }
     return undefined;
+  }
+
+  private standEye(view: GroundView, pages: readonly Read[], nowS: number) {
+    this.trueEye = view.eye;
+    if (!this.agreed) return;
+    const under = this.drawnUnder(view.eye), { face, u, v } = faceOf(view.eye);
+    const finer = ({ name, slot }: Read) => slot < 0 && name.face === face && Math.floor((u + 1) / 2 * 2 ** name.level) === name.i && Math.floor((v + 1) / 2 * 2 ** name.level) === name.j;
+    const whole = !!under && this.agreed.settled(under.slot) && !this.needsTerms(under.slot) && !pages.some(finer);
+    this.eye.follow(view.eye.map(x => 1000 * x), this.altitudeM(view.eye), under?.heightM, whole, nowS);
+  }
+  private altitudeM(eye: Vec3) { return 1000 * Math.hypot(...eye) - this.radiusM; }
+
+  get raised() { return this.trueEye && this.eye.raisedM ? { radiusM: this.radiusM, altitudeM: this.altitudeM(this.trueEye) + this.eye.raisedM } : undefined; }
+  // source: OURS, how far the eye of the picture stands over the ground that is drawn under it, less than nothing where it stands inside
+  get eyeOverM() {
+    const under = this.trueEye && this.drawnUnder(this.trueEye);
+    return under && this.altitudeM(this.trueEye!) + this.eye.raisedM - under.heightM;
   }
 
   get whole() { return FACES.every(face => this.table.find(root(face)) >= 0); }
@@ -612,8 +634,10 @@ export class FlatGround {
 
   // source: OURS, ground all about the eye stands one level coarser than in the picture, so that an eye that turns finds it there; when the pages do not fit it is the first to become coarser, and then to go
   private around(view: GroundView, most: number) {
+    // source: OURS, an eye that has turned comes to rest and then asks by the finer rule, so the ground round it is measured by that one from the first
+    const still = this.rests ? 1 : STILL_TEXEL_PX / TEXEL_PX;
     for (let roundCoarser = ROUND_COARSER; roundCoarser <= ROUND_MOST; roundCoarser *= 2) {
-      const read = this.read({ ...view, roundCoarser }, Infinity);
+      const read = this.read({ ...view, roundCoarser: still * roundCoarser }, Infinity);
       if (read.pages.length <= most) return read;
     }
     return this.read(view, most);
@@ -732,11 +756,12 @@ export class FlatGround {
       asked.drop?.();
     }
   }
-  rest() {
+  letGo() { this.places.clear(); }
+  rest(stays = false) {
     for (const [slot, fine] of this.blending) this.mesh(slot, fine);
     this.blending.clear();
     this.shares.fill(1);
-    this.places.clear();
+    if (!stays) this.letGo();
     this.waits.clear();
     this.before = undefined;
     for (const { drop } of this.pending.values()) drop?.();

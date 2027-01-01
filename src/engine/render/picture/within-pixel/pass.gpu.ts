@@ -1,6 +1,6 @@
 import type { GpuFrameBuffers, MeanPipes } from './pipes.gpu';
 import { Looks, type LooksAsked } from './looks';
-import { LOOK_PIXEL_BYTES, MEAN_PIXEL_BYTES, meanUniformWords, SHOWN_PIXEL_BYTES } from './words';
+import { LOOK_PIXEL_BYTES, MEAN_PIXEL_BYTES, meanUniformWords, SHOWN_PIXEL_BYTES, STOOD_PIXEL_BYTES } from './words';
 import { planRowDispatches, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../work-bounds';
 
 type Laid = 'first' | 'again';
@@ -8,7 +8,7 @@ type Laid = 'first' | 'again';
 export class PixelMeans {
   readonly looks = new Looks();
   private laid?: Laid;
-  private held: { size: string; buffers: { look?: GPUBuffer; means: GPUBuffer; shown: GPUBuffer; carried: GPUBuffer; uniform: GPUBuffer } } | undefined;
+  private held: { size: string; buffers: { look?: GPUBuffer; means: GPUBuffer; shown: GPUBuffer; carried: GPUBuffer; stood: GPUBuffer; stoodBefore: GPUBuffer; uniform: GPUBuffer } } | undefined;
   private known = false;
 
   constructor(private readonly device: GPUDevice, private readonly pipes: MeanPipes) {}
@@ -22,6 +22,7 @@ export class PixelMeans {
     const pixels = width * height, make = (label: string, bytes: number, usage: GPUBufferUsageFlags = GPUBufferUsage.STORAGE) => this.device.createBuffer({ label, size: bytes, usage: usage | GPUBufferUsage.COPY_DST });
     this.held = { size, buffers: {
       means: make('Mean in the pixels', pixels * MEAN_PIXEL_BYTES), shown: make('Picture without points', pixels * SHOWN_PIXEL_BYTES),
+      stood: make('What stands in the pixels', pixels * STOOD_PIXEL_BYTES), stoodBefore: make('What stood in the pixels', pixels * STOOD_PIXEL_BYTES),
       carried: make('Picture carried on', pixels * SHOWN_PIXEL_BYTES), uniform: make('Mean uniform', planRowDispatches(width, height).length * UNIFORM_ALIGN_BYTES, GPUBufferUsage.UNIFORM),
     } };
     return this.held.buffers;
@@ -49,13 +50,15 @@ export class PixelMeans {
     const group = (layout: GPUBindGroupLayout, uniform: GPUBuffer, entries: readonly (readonly [number, GPUBuffer])[]) => device.createBindGroup({ layout, entries: [
       { binding: 0, resource: { buffer: uniform, offset: 0, size: UNIFORM_ALIGN_BYTES } }, ...entries.map(([binding, buffer]) => ({ binding, resource: { buffer } })),
     ] });
+    if (begins && !this.known) for (const unknown of [buffers.stood, buffers.carried]) encoder.clearBuffer(unknown);
+    if (begins && this.known) [buffers.stood, buffers.stoodBefore] = [buffers.stoodBefore, buffers.stood];
     const pass = encoder.beginComputePass({ label: 'Mean in the pixels' });
     const run = (pipe: GPUComputePipeline, bound: GPUBindGroup) => {
       pass.setPipeline(pipe);
       rows.forEach(({ rowCount }, i) => { pass.setBindGroup(0, bound, [i * UNIFORM_ALIGN_BYTES]); pass.dispatchWorkgroups(across, Math.ceil(rowCount / WORKGROUP_2D), 1); });
     };
-    if (begins && this.known) run(pipes.carry, group(pipes.layouts.carry, reproject, [[2, hits], [5, buffers.shown], [6, buffers.carried]]));
-    const mean = group(pipes.layouts.mean, buffers.uniform, [[1, picture], [2, hits], [3, buffers.look ?? hits], [4, buffers.means], [5, buffers.shown], [6, buffers.carried], [7, meter]]);
+    if (begins && this.known) run(pipes.carry, group(pipes.layouts.carry, reproject, [[2, hits], [5, buffers.shown], [6, buffers.carried], [7, buffers.stoodBefore], [8, buffers.stood]]));
+    const mean = group(pipes.layouts.mean, buffers.uniform, [[1, picture], [2, hits], [3, buffers.look ?? hits], [4, buffers.means], [5, buffers.shown], [6, buffers.carried], [7, meter], [8, buffers.stood]]);
     if (begins || takes) run(pipes.take, mean);
     run(pipes.show, mean);
     pass.end();

@@ -6,6 +6,7 @@ import { scenes } from '../../../../../src/kinds/shared/template/scenes';
 import { tree } from '../../../../../src/kinds/life/tree';
 import { SPRAYS } from '../../../../../src/kinds/life/tree/levels';
 import { treeAt } from '../../../../../src/engine/simulate/life/tree/record';
+import { TREES } from '../../../../../src/makers/life/flora/trees/all';
 import { treeErrorM } from '../../../../../src/engine/simulate/life/tree/detail';
 import { choose, inPixels } from '../../../../../src/engine/run/level/choose';
 import { ballMesh } from '../../../../../src/engine/simulate/surface/ball';
@@ -42,9 +43,9 @@ it('previews each tree level while the same tree outside the bench uses measured
   const draw = (data: typeof oak.data) => choose(shown, data, off, () => true, measured, 7).draw;
   expect(pose(0).items.map(item => draw(item.data))).toEqual(tree.levels.map((_, i) => i));
   // source: kinds/life/tree/levels.ts, the sprays without a mesh come before the first mesh, whose own number is one
-  const mesh4 = SPRAYS.length + 3;
+  const mesh4 = SPRAYS.length;
   expect(draw(oak.data)).toBe(4);
-  expect(tree.levels[mesh4]!.error(oak.data).lengthM).toBe(treeErrorM[4]);
+  expect(tree.levels[mesh4]!.error(oak.data).lengthM).toBe(treeErrorM(TREES.oak!.leaf)[0]);
   expect(tree.levels[mesh4]!.bytes(oak.data)).toBeGreaterThan(0);
 });
 

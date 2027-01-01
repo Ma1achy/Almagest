@@ -20,7 +20,9 @@ export interface LightPatch {
 const minerals: Readonly<Partial<Record<string, Material>>> = {
   'oceanic-basalt': 'basalt', 'continental-granite': 'granite', 'old-basalt': 'basalt', 'young-basalt': 'basalt',
   'volcanic-plain': 'basalt', 'mare-low-ti': 'mare', 'mare-high-ti': 'mare', 'evaporite-basin': 'salt',
-  'polar-ice': 'blueIce', 'silicate-lava': 'lavaRock',
+  'polar-ice': 'blueIce', 'silicate-lava': 'lavaRock', 'carbonate-rock': 'limestone',
+  // source: ESTIMATE, clastic beds are sandstone and shale, and most of them by volume is shale
+  'clastic-sediment': 'shale',
 };
 
 export async function surfaceLight(take: Take, world: PlaceAsked, tile: TileAt, address: string, canopy: boolean): Promise<Answer<LightPatch>> {

@@ -56,7 +56,7 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
 struct FilmState {
   dirty: atomic<u32>,
   measured: vec3f,
-  bins: array<atomic<u32>,128>,
+  bins: array<atomic<u32>,192>,
 }
 @group(0) @binding(9) var<storage,read_write> state: FilmState;
 @group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,21>;
@@ -73,9 +73,13 @@ fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
 }
 
 const METER_FROM = -24.;
-var<workgroup> group_bins: array<atomic<u32>,128>;
-var<workgroup> sh_counts: array<u32,128>;
+var<workgroup> group_bins: array<atomic<u32>,192>;
+var<workgroup> sh_counts: array<u32,192>;
 fn meter_ev(i: f32) -> f32 { return METER_FROM+i; }
+fn metric_place(i: u32, rank: f32) -> f32 {
+  let all = 255.*max(1.,f32(sh_counts[i]));
+  return spread_place(f32(sh_counts[64u+i])/all,f32(sh_counts[128u+i])/all,rank,1.);
+}
 fn bin_light(i: u32) -> f32 { return METER_FROM+f32(i)-1.+f32(sh_counts[64u+i])/(255.*max(1.,f32(sh_counts[i]))); }
 
 @compute @workgroup_size(256)
@@ -111,11 +115,14 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
       let at = clamp(log2(max(1e-15,lum))-METER_FROM,-1.,62.999);
       let bin = u32(max(0.,1.+floor(at)));
       atomicAdd(&group_bins[bin],blockWeight);
-      if (bin>0u) { atomicAdd(&group_bins[64u+bin],u32(round(255.*fract(at)*f32(blockWeight)))); }
+      if (bin>0u) {
+        atomicAdd(&group_bins[64u+bin],u32(round(255.*fract(at)*f32(blockWeight))));
+        atomicAdd(&group_bins[128u+bin],u32(round(255.*fract(at)*fract(at)*f32(blockWeight))));
+      }
     }
   }
   workgroupBarrier();
-  if (lane<128u) {
+  if (lane<192u) {
     let n = atomicLoad(&group_bins[lane]);
     if (n>0u) { atomicAdd(&state.bins[lane],n); }
   }
@@ -219,7 +226,7 @@ fn subject_light(mean: f32) -> vec2f {
 @compute @workgroup_size(256)
 fn meter(@builtin(local_invocation_index) lane: u32) {
   let changed = atomicLoad(&state.dirty)!=0u;
-  if (lane<128u) { sh_counts[lane] = atomicExchange(&state.bins[lane],0u); }
+  if (lane<192u) { sh_counts[lane] = atomicExchange(&state.bins[lane],0u); }
   workgroupBarrier();
   if (lane==0u) {
     var lit = 0u;

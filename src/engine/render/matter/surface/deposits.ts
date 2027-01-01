@@ -1,5 +1,5 @@
 import { rest } from '../../../../core/memory/rested';
-import { arrivalStep, shareAfter } from '../../../run/level/passing';
+import { passes } from '../../../run/level/passing';
 import type { Waves } from '../../../run/level/waves';
 import { heard } from '../../../../core/workers/spawn';
 import { profileMs } from '../../../../core/tape/profile';
@@ -77,18 +77,18 @@ const AGAIN_MS = 30_000;
 // source: ESTIMATE, the pages of a few sights that the eye has turned from, 800 bytes each
 const MOST_RESTED = 2048;
 
-interface DepositPage { used: boolean; heights: Float32Array; stamp: string; asked: boolean; answer?: Answer<Float32Array>; failedMs?: number; bare?: true; from?: Float32Array; to?: Float32Array; share: number; atS: number }
+interface DepositPage { used: boolean; heights: Float32Array; stamp: string; asked: boolean; answer?: Answer<Float32Array>; failedMs?: number; bare?: true; from?: Float32Array; to?: Float32Array; share: number; atS?: number }
 // source: answers.ts, the sixth number of a node is its temperature, and nought is none
 const KELVIN = 5, HEIGHT = 7;
 
 // source: OURS, what is laid on ground that is shown already comes by the fade of everything that arrives
-function passes(page: DepositPage, to: Float32Array, waves: Waves): Float32Array | undefined {
-  const step = arrivalStep(waves.nowS, page.atS);
+function goesOn(page: DepositPage, to: Float32Array, waves: Waves): Float32Array | undefined {
+  const { passing } = waves, comes = () => passes(passing, page.share, 1, page.atS);
   if (page.to !== to) {
     const from = page.to ? laidNow(page) : page.bare && new Float32Array(to.length), moves = !!from && from.some((value, i) => i % DEPOSIT_WORDS !== HEIGHT && value !== to[i]);
-    if (moves && !waves.takes()) page.share = shareAfter(page.share, step);
-    else Object.assign(page, { from, to, share: moves ? 0 : 1 });
-  } else page.share = shareAfter(page.share, step);
+    if (moves && !waves.takes()) page.share = comes();
+    else Object.assign(page, { from, to, share: moves ? passes(passing, 0, 1, passing?.nowS) : 1 });
+  } else page.share = comes();
   return page.to && laidNow(page);
 }
 function laidNow({ from, to, share }: DepositPage): Float32Array {
@@ -103,7 +103,7 @@ export function depositPages(sample: Sample | DepositReader, waves: Waves, kept:
   return (soil: FlatFrame['scene']['soil'], batch: SoilBatch, radiusM: number, wake?: () => void): Answer<boolean> => {
     const { words, floats } = soil;
     let waiting = false, fault: Answer<boolean> | undefined;
-    const { nowS } = waves;
+    const nowS = waves.passing?.nowS;
     for (let slot = batch.firstPage; slot < batch.firstPage + batch.pages; slot++) {
       const start = slot * SOIL_WORDS, at = start + SOIL_WORDS - SOIL_NODES * DEPOSIT_WORDS;
       const face = words[start + 4]!, level = words[start + 5]!, x = words[start + 6]!, y = words[start + 7]!;
@@ -139,7 +139,7 @@ export function depositPages(sample: Sample | DepositReader, waves: Waves, kept:
       if (!page.answer) continue;
       // source: OURS, a page whose deposits are refused lies there with the soil it has, and all others get theirs
       if (!page.answer.ok) { fault ??= page.answer; continue; }
-      const fields = passes(page, page.answer.value, waves);
+      const fields = goesOn(page, page.answer.value, waves);
       page.atS = nowS;
       if (page.share < 1 || page.to !== page.answer.value) waiting = true;
       if (!fields) continue;

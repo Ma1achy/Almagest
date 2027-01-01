@@ -1,6 +1,7 @@
 interface CoupledCurve { gain: number; contrast: number; deep: number }
+export interface NeutralCurve { gain: number; grey: number; contrast: number; latitude: number; toe: number }
 export interface OldFilm { mix: readonly (readonly [number, number, number])[]; card: number;
-  power: number; curve?: { gain: number; a: number; b: number; c: number; d: number; e: number; wide?: true } | CoupledCurve;
+  power: number; curve?: { gain: number; a: number; b: number; c: number; d: number; e: number; wide?: true } | CoupledCurve | NeutralCurve;
   glare?: number;
   meter?: { key: number; share: number; all?: true } }
 const PLAIN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const, ACES = { a: 2.51, b: .03, c: 2.43, d: .59, e: .14 } as const;

@@ -6,9 +6,6 @@ import type { Put } from '../../engine/simulate/solid/space';
 import { wet } from '../../makers/land/planet-sites/living/record';
 import { unit, upright, type Pose, type Rows, type Vector3 } from './travel';
 
-// source: standing eye height, m
-export const EYES = 1.7;
-
 export const footing = (s: Sphere, height: Footing['height'], waves: () => number, version: () => number): Footing =>
   // source: ESTIMATE, rocky body density 3300 kg/m^3
   ({ radiusM: s.radiusM, figure: standingOn(s), gravity: s.gravity ?? 9.2e-7 * s.radiusM, height, ...s.planet && wet(s.planet) && { sea: true, waves }, version });

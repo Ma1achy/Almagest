@@ -20,7 +20,7 @@ import { commonIn } from '../../universe/common';
 import { seedOf } from '../../core/random/universe';
 import { settled, turnOf, type Waits } from '../agent/settled';
 import { facing, type Pose } from './travel';
-import { EYES } from './walk';
+import { EYES } from '../../engine/render/camera/flight/over-ground';
 
 const flight: Plug = { id: 'addressed-flight', name: 'Flight by address', ticket: 'flight',
   reads: ['ages', 'ground', 'facts', 'things', 'peoples', 'buildings', 'town-works', 'weather', 'small-bodies', 'hole-records', 'nebulae', 'star-tree'] };
@@ -124,7 +124,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
         rows: [unit(convertVector(look[0], ground, frame)), unit(convertVector(look[1], ground, frame)), unit(convertVector(look[2], ground, frame))] };
       radius += reliefM;
     } else if (design?.scene.look && body === design.body && eye.distanceM === undefined && !eye.aimDeg) {
-      const look = design.scene.look;
+      const look = design.at?.(moment, frame).look ?? design.scene.look;
       pose = { at: look.eye, rows: facing(look.fwd, look.up) };
       lensDeg ??= look.fov;
       const ground = travel.ground(body), parts = placeParts(target.address);

@@ -1,3 +1,4 @@
+import { hypot, pow } from '../../../../core/math/det';
 import { clampUnit, smoothStep, type LocalPoint2, type Metres } from '../units';
 import type { RiverStream } from './terrain';
 
@@ -165,7 +166,7 @@ export function traceRegionStreams(
       const iy = (c / size) | 0;
       points.push([(ix + 0.5) * stepM - halfExtentM, (iy + 0.5) * stepM - halfExtentM]);
       // source: Leopold & Maddock (1953) hydraulic geometry w ~ a * Q^b approximated via drainage area.
-      const widthM = 2.4 * Math.pow(Math.max(0.4, drainageKm2[c]!), 0.42);
+      const widthM = 2.4 * pow(Math.max(0.4, drainageKm2[c]!), 0.42);
       widthsM.push(widthM);
       streamWidthAtCellM[c] = Math.max(streamWidthAtCellM[c]!, widthM);
       const z = Math.min(prevElev, Math.max(0, filledElevationM[c]!));
@@ -199,7 +200,7 @@ export function traceRegionStreams(
           if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
           const nIdx = ny * size + nx;
           if (!isSea[nIdx]) {
-            crossingWorth[nIdx] = Math.max(crossingWorth[nIdx]!, firm * smoothStep(3, 0.5, Math.hypot(dx, dy)));
+            crossingWorth[nIdx] = Math.max(crossingWorth[nIdx]!, firm * smoothStep(3, 0.5, hypot(dx, dy)));
           }
         }
       }

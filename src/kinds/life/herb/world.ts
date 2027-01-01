@@ -21,16 +21,19 @@ import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { turnTo } from '../../../core/physics/frames/stand';
 import { groundFrame } from '../../../engine/run/things/ground/stand-frame';
 import { placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
-import { FAR, FORMS } from '../../../makers/life/flora/herbs/slots';
+import { FORMS } from '../../../makers/life/flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../../makers/life/flora/herbs/wants';
 import { noise, smooth } from '../../../makers/life/flora/kit';
 import { wetness } from '../../../makers/life/flora/wet';
-import { library } from './library';
+import { library, trianglesOf } from './library';
+import { heldStrokes } from './pack';
 import { skeletonOf, type HerbForm } from './skeleton';
 import { PLANT, type PlantId } from '../../../makers/life/flora/herbs/records';
 import boundsM from './bounds.json';
+import { identical } from '../../../engine/simulate/surface/measure';
+import { MESHES, STALK_M, meshErrorM, stepsOf } from './steps';
 
-export interface Bed { largest?: number; plant: PlantId;   autumn?: boolean; reachM: number;   seenM: number; fromM: number }
+export interface Bed { largest?: number; plant: PlantId;   autumn?: boolean; reachM: number;   seenM: number; fromM: number; endsM: number }
 export interface Herb { at: Vector3; turn: Quat; size: number; form: number; own: number;   open?: number; wide?: number }
 
 const NEAR = { cellM: 6, reachM: 16 }, WIDE = { cellM: 24, reachM: 60 }, BLOCKS = 3, MOST = 14;
@@ -49,13 +52,20 @@ function matterOf(id: PlantId, late = false): Record<string, MaterialRow> {
 type UnitInterval = number;
 
 const flowerOf = (id: PlantId) => PLANT[id].slots.reduce((best, s, i, all) => /petal|skin/.test(s.name) && all.length > 1 && (best < 0 || s.area > all[best]!.area) ? i : best, -1);
-// source: OURS, a plant without a mesh; the first two stand in until a mesh as fine is here, the third is for afar
-export const BLADES = [64, 512, 8] as const;
-const FIRST = BLADES.length, STANDS = 2, FAR_BLOOMS = 3 / 8, BLADE = /grass|straw|stalk|seta|spine|tuft/;
+// source: OURS, a plant without a mesh by halves of leaves, the first by its record alone until its strokes are here, the others by its strokes
+export const BLADES = [64, 8, 24, 64, 192, 512] as const, BARE = 1;
+const FIRST = BLADES.length, STANDS = 1, FAR_BLOOMS = 3 / 8, BLADE = /grass|straw|stalk|seta|spine|tuft/;
 const slenderOf = (id: PlantId) => BLADE.test(PLANT[id].slots[flowerOf(id) === 0 ? 1 : 0]!.name) ? 14 : 1.8;
 export function farAreas(id: PlantId): { leafM2: number; bloomM2: number } {
   const flower = flowerOf(id), area = (of: (i: number) => boolean) => PLANT[id].slots.reduce((sum, s, i) => sum + (of(i) ? s.area * (s.thin ? 1 : 0.5) / FORMS : 0), 0);
   return flower >= 0 ? { leafM2: area(i => i !== flower) / (1 - FAR_BLOOMS), bloomM2: area(i => i === flower) / FAR_BLOOMS } : { leafM2: area(() => true), bloomM2: 0 };
+}
+// source: ESTIMATE, a plant by its record alone is no nearer to the full one than by so many of its strokes
+const WORSE_THAN = 12;
+const meshesOf = (id: PlantId) => stepsOf(id).meshes;
+function errorOf(id: PlantId, at: number): number {
+  const told = (strokes: number) => stepsOf(id).strokesMm.get(strokes)! / 1e3;
+  return at < BARE ? Math.max(0.5 * Math.sqrt(farAreas(id).leafM2 / BLADES[at]!), told(WORSE_THAN)) : at >= FIRST ? meshesOf(id)[at - FIRST]!.errorM : told(BLADES[at]! / 2);
 }
 const KEYS = new Map<PlantId, { plant: PlantId }>();
 const keyOf = (b: Bed) => { let k = KEYS.get(b.plant); if (!k) KEYS.set(b.plant, k = { plant: b.plant }); return k; };
@@ -65,7 +75,7 @@ const LEAST_ROUNDED_SHARE = 1 - 2 ** -24;
 // source: herb/draw.wgsl herb_wide, a sixteenth to each step
 const wideWord = (wide = 1) => Math.min(255, Math.max(0, Math.round(16 * (wide - 1))));
 
-export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks: readonly (readonly Herb[])[], seenM: number = NEAR.reachM, fromM = 0, autumn = false): Item<Bed, Herb> | null {
+export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks: readonly (readonly Herb[])[], seenM: number = NEAR.reachM, fromM = 0, autumn = false, endsM = 0): Item<Bed, Herb> | null {
   const full = blocks.filter(b => b.length), pieces = full.flat(), reachM = Math.max(PLANT[plant].reach, boundsM[plant] / LEAST_ROUNDED_SHARE);
   if (!pieces.length) return null;
   const groups = full.map((b): PieceGroup => {
@@ -76,7 +86,7 @@ export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks
     const at: Vector3 = [mid(0), mid(1), mid(2)];
     return { count: b.length, at, reachM: Math.max(...b.map(f => reachM * f.size * (f.wide ?? 1) + Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
   });
-  return { n, place, data: { plant, largest: Math.max(...pieces.map(p => p.size)), ...autumn && { autumn }, seenM, fromM, reachM: Math.max(...pieces.map(f => reachM * f.size * (f.wide ?? 1) + Math.hypot(...f.at))) }, pieces, groups };
+  return { n, place, data: { plant, largest: Math.max(...pieces.map(p => p.size)), ...autumn && { autumn }, seenM, fromM, endsM, reachM: Math.max(...pieces.map(f => reachM * f.size * (f.wide ?? 1) + Math.hypot(...f.at))) }, pieces, groups };
 }
 
 export const fits = (id: string, C: number, wet: number, light: number): UnitInterval => {
@@ -131,7 +141,7 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
         own: ctx.chance(a, 7),
       });
     }
-    const item = bed(q, id, { frame: cell.frame, offset: [...origin], turn }, blocks, wide ? WIDE.reachM : NEAR.reachM, wide ? NEAR.reachM * 0.8 : 0);
+    const item = bed(q, id, { frame: cell.frame, offset: [...origin], turn }, blocks, WIDE.reachM, wide ? NEAR.reachM : 0, false, wide ? 0 : NEAR.reachM);
     if (item) yield item;
   }
 }
@@ -170,7 +180,7 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
       }
       blocks[Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push({ at: made!.own(p), turn: turnTo(s.up, s.turn), size: s.size, ...s.wide && { wide: s.wide }, form: s.form % FORMS, own: s.own, ...open && { open: open(s.x, s.y) } });
     }
-    const item = bed(q, id, { frame: cell.frame, offset: [...made!.origin], turn: made!.turn }, blocks, to, from, late);
+    const item = bed(q, id, { frame: cell.frame, offset: [...made!.origin], turn: made!.turn }, blocks, BANDS.at(-1)!.to, from, late, band < BANDS.length - 1 ? to : 0);
     if (item) yield item;
   }
   if (!place && isStony(maker)) { const all = [...tufts(maker, made.box, thin, ctx.settings.amount)]; for (const [q, id] of HILL.entries()) yield* put(q, id, all.filter(t => t.shade === q)); return; }
@@ -189,7 +199,6 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
   for (const [q, tree] of place.sheds.entries()) yield* put(LITTER + q, `${place.autumn > 0.3 ? 'fallen' : 'litter'}-${tree}` as PlantId, fallen.filter(s => s.tree === tree), late);
 }
 
-const OUTLINE = 72;
 const hangs = (id: PlantId) => PLANT[id].low < -1;
 const OUTLINES = new Map<string, HerbForm>();
 const outlineOf = (plant: PlantId, form: number): HerbForm => { const key = plant + form; let one = OUTLINES.get(key); if (!one) OUTLINES.set(key, one = { plant, form }); return one; };
@@ -218,15 +227,19 @@ export const herb = worldKind({
   heightM: (b, one) => PLANT[b.plant].high * (one?.size ?? b.largest ?? 1),
   grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },
   distributed: true,
+  // source: OURS, each layer of plants takes its room apart, or what the near ones need would be given to all of their kind as far as they are seen
+  room: b => String(b.fromM),
   ...meshLevels<Bed, { plant: PlantId }>({
-    version: 'herb-4', of: keyOf, scale: b => b.largest ?? 1, start: BLADES.map((n, at) => ({ corners: [3 * n], ...at < STANDS && { stands: true as const } })),
-    // source: OURS, eight triangles stand for a plant within a fifth of its reach, its leaves by their outlines within a tenth
-    featureM: (b, at, l = at - FIRST + 1) => at < STANDS ? 0.5 * Math.sqrt(farAreas(b.plant).leafM2 / BLADES[at]!) : PLANT[b.plant].reach * (l ? 0.4 / 4 ** l : 0.2),
-    meshes: [{ names: ['outline', ...FAR.map((_, i) => 'mesh' + (i + 1))], estimateMs: 200,
-      make: (b, at) => at === FIRST ? library(b.plant, FAR[0], OUTLINE) : library(b.plant, FAR[at - FIRST - 1]!), compare: (a, b) => compareShoots(a, b, true) }],
+    version: 'herb-8', of: keyOf, scale: b => b.largest ?? 1, start: BLADES.map((n, at) => ({ corners: [3 * n], ...at >= BARE && { needs: 'strokes' }, ...at < STANDS && { stands: true as const } })),
+    featureM: (b, at) => errorOf(b.plant, at),
+    // source: BYTES_PER_CORNER in engine/render/things/levels.ts, three corners, in every form of a plant
+    bytes: (b, at) => at < FIRST ? 0 : 160 * meshesOf(b.plant)[at - FIRST]!.triangles!,
+    early: { strokes: { estimateMs: 1, run: b => heldStrokes(b.plant) } },
+    meshes: [{ names: Array.from({ length: MESHES }, (_, i) => 'mesh' + (i + 1)), estimateMs: 200, triangles: ({ plant }, at) => meshesOf(plant)[at - FIRST]!.triangles,
+      make: (b, at) => library(b.plant, meshesOf(b.plant)[at - FIRST]!.offM), compare: (a, b, { plant }) => { const known = meshErrorM(plant, trianglesOf(b)); return known === undefined ? compareShoots(a, b, true, STALK_M) : { ...identical, projectedM: known, lengthM: known }; } }],
   }),
-  row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', reach: 'f32', tip: 'f32', leaf_m2: 'f32', bloom_m2: 'f32', slender: 'f32', leaf: 'u32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
-  fixed: (b: Bed) => { const p = PLANT[b.plant], high = hangs(b.plant) ? p.low : Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, reach: p.reach, tip: 0.8 * Math.sqrt(Math.max(0, p.reach ** 2 - high ** 2)), leaf_m2: farAreas(b.plant).leafM2, bloom_m2: farAreas(b.plant).bloomM2, slender: slenderOf(b.plant), leaf: flowerOf(b.plant) === 0 ? 1 : 0, flower: flowerOf(b.plant) + 1, ...matterOf(b.plant, b.autumn) } as never; },
+  row: { fixed: { seen: 'f32', begins: 'f32', ends: 'f32', high: 'f32', reach: 'f32', tip: 'f32', leaf_m2: 'f32', bloom_m2: 'f32', slender: 'f32', leaf: 'u32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
+  fixed: (b: Bed) => { const p = PLANT[b.plant], high = hangs(b.plant) ? p.low : Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, ends: b.endsM, high, reach: p.reach, tip: 0.8 * Math.sqrt(Math.max(0, p.reach ** 2 - high ** 2)), leaf_m2: farAreas(b.plant).leafM2, bloom_m2: farAreas(b.plant).bloomM2, slender: slenderOf(b.plant), leaf: flowerOf(b.plant) === 0 ? 1 : 0, flower: flowerOf(b.plant) + 1, ...matterOf(b.plant, b.autumn) } as never; },
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 | Math.round(255 * Math.min(1, Math.max(0, f.open ?? 1))) << 16 | wideWord(f.wide) << 24 }) },
   fields: { reads: ['land.relief', 'water.level', 'water.depth', 'climate', 'cover'] },
 });

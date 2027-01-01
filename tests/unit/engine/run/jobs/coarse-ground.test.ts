@@ -1,4 +1,5 @@
 import type { GroundView } from '../../../../../src/kinds/land/planet/land/ground/ask';
+import { Passing } from '../../../../../src/engine/run/level/passing';
 import { expect, it, vi } from 'vitest';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
@@ -31,7 +32,7 @@ it('stays a plain ball until the charter of its world is there, draws the ground
   const own = universeFrame();
   let nowS = 1;
   async function draw() {
-    bodies.begin([], nowS += 1 / 60);
+    bodies.begin([], new Passing(nowS += 1 / 60));
     const body = { sphere, own, view, distanceM: radiusM };
     const drawn = [...level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]) ?? []];
     bodies.end();
@@ -78,7 +79,7 @@ it('starts the solve of a chosen world before a single frame and asks for it onc
   bodies.preload(wish);
   await vi.dynamicImportSettled();
   expect(calls).toEqual(['charter']);
-  bodies.begin([], 1);
+  bodies.begin([], new Passing(1));
   const level = bodies.level();
   const body = { sphere: { land, radiusM }, own, view, distanceM: radiusM };
   level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]);
@@ -130,7 +131,7 @@ it('raises an unstarted forecast to screen priority without asking twice', async
   const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
   const own = universeFrame();
   bodies.preload({ frame: own.id, radiusM, land, asked: { address: '10/35/-9/-16/0>9/0/1/1/69>A1', moment: 0n } });
-  bodies.begin([], 1);
+  bodies.begin([], new Passing(1));
   const level = bodies.level();
   const body = { sphere: { land, radiusM }, own, view, distanceM: radiusM };
   level.here(body as Parameters<typeof level.here>[0], {} as Parameters<typeof level.here>[1]);

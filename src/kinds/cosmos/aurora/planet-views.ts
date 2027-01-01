@@ -21,8 +21,8 @@ export function auroraWorlds(WORLDS: Record<'wet' | 'dry' | 'giant', Planet>) {
     earth: { shown: 30, name: 'Earth in a storm of aurora', planet: { ...WORLDS.wet, ...upright }, au: 1 },
     flare: { shown: 5, name: 'Aurora by a flaring red dwarf', planet: { ...WORLDS.wet, ...upright }, au: 0.067, star: [3000, 0.2] },
     jupiter: { shown: 22, name: 'Aurora of Jupiter', planet: { ...JUPITER, ...upright }, au: 5.2 },
-    'uranus-north': { shown: 120, name: 'Aurora of Uranus', planet: { ...WORLDS.giant, ...upright, like: 'uranus', seed: 6, gravity: 8.87, warmth: 59, day: 62064 }, au: 19.2 },
-    'uranus-south': { shown: 120, name: 'Aurora of Uranus, the small oval', planet: { ...WORLDS.giant, ...upright, like: 'uranus', seed: 6, gravity: 8.87, warmth: 59, day: 62064 }, au: 19.2 },
+    'uranus-north': { shown: 120, name: 'Aurora of Uranus', planet: { ...WORLDS.giant, ...upright, like: 'uranus', seed: 6, gravity: 8.87, warmth: 59, day: 62064, flattening: 0.02293 }, au: 19.2 },
+    'uranus-south': { shown: 120, name: 'Aurora of Uranus, the small oval', planet: { ...WORLDS.giant, ...upright, like: 'uranus', seed: 6, gravity: 8.87, warmth: 59, day: 62064, flattening: 0.02293 }, au: 19.2 },
     mars: { shown: 170, name: 'Aurora of Mars', planet: { ...WORLDS.dry, ...upright }, au: 1.52 },
   };
   const groundOf = (scene: BodyScene) => systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!.ground;

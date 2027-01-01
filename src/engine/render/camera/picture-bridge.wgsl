@@ -1,5 +1,6 @@
 // #import ../shaders/srgb.wgsl
 // #import ../shaders/unsound.wgsl
+// #import ../shaders/spread.wgsl
 
 struct RadianceSample {
   radiance: vec3f,
@@ -31,6 +32,20 @@ struct BridgeParams {
 @group(0) @binding(2) var<storage, read_write> plane_out: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> meter_out: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> aux_out: array<vec4f>;
+
+// source: OURS, beside the count of each bin of light and of distance stand the sums of the places in it and of their squares
+const BRIDGE_DEPTHS = 260u;
+const BRIDGE_SUMS = 324u;
+const BRIDGE_SQUARES = 580u;
+const BRIDGE_DEPTH_SUMS = 836u;
+const BRIDGE_DEPTH_SQUARES = 900u;
+// source: OURS, 127 steps for each of the 33 million pixels of an 8K picture fill a word and no more
+const BRIDGE_STEPS = 127.0;
+
+fn bridge_step(place: f32, bin: u32) -> u32 { return u32(round(BRIDGE_STEPS * clamp(place - f32(bin), 0.0, 1.0))); }
+fn bridge_squared(step: u32) -> u32 {
+  return spread_halved(step * step, spread_halvings(f32(bridge.size.x) * f32(bridge.size.y), BRIDGE_STEPS));
+}
 
 @compute @workgroup_size(8, 8)
 fn unpack_radiance(@builtin(global_invocation_id) gid: vec3u) {
@@ -73,7 +88,12 @@ fn unpack_radiance(@builtin(global_invocation_id) gid: vec3u) {
 
   let off_middle = vec2f(f32(x), f32(y)) - 0.5 * vec2f(bridge.size);
   if (dot(off_middle, off_middle) < 0.0144 * f32(bridge.size.y) * f32(bridge.size.y) && s.depth_m > 0.0) {
-    atomicAdd(&meter_out[260u + u32(clamp(floor(2.0 * (log2(s.depth_m) + 6.0)), 0.0, 63.0))], 1u);
+    let place = clamp(2.0 * (log2(s.depth_m) + 6.0), 0.0, 64.0);
+    let bin = min(u32(place), 63u);
+    let step = bridge_step(place, bin);
+    atomicAdd(&meter_out[BRIDGE_DEPTHS + bin], 1u);
+    atomicAdd(&meter_out[BRIDGE_DEPTH_SUMS + bin], step);
+    atomicAdd(&meter_out[BRIDGE_DEPTH_SQUARES + bin], bridge_squared(step));
   }
 
   let luma = rec709_luma(projected);
@@ -84,7 +104,11 @@ fn unpack_radiance(@builtin(global_invocation_id) gid: vec3u) {
   if (luma > 0.0 && luma < 1e37) {
     atomicAdd(&meter_out[256], 1u);
     let log2_l = clamp(log2(max(luma, 1e-12)), -16.0, 16.0);
-    let bin = u32(clamp(floor((log2_l + 16.0) * (255.0 / 32.0)), 0.0, 255.0));
+    let place = (log2_l + 16.0) * (255.0 / 32.0);
+    let bin = u32(clamp(floor(place), 0.0, 255.0));
+    let step = bridge_step(place, bin);
     atomicAdd(&meter_out[bin], 1u);
+    atomicAdd(&meter_out[BRIDGE_SUMS + bin], step);
+    atomicAdd(&meter_out[BRIDGE_SQUARES + bin], bridge_squared(step));
   }
 }

@@ -4,6 +4,7 @@ import type { Vector3 } from '../../../../../../src/core/math/vec';
 import type { DrawnNebula, FilledShape, FrontShape, GasPower, SheetShape, Words } from '../../../../../../src/engine/render/volume/nebulae/contract';
 import type { MadeMap } from '../../../../../../src/engine/render/volume/nebulae/maps.gpu';
 import { nebulaRows } from '../../../../../../src/engine/render/volume/nebulae/rows';
+import numbers from '../../../../../../src/core/math/numbers.wgsl?raw';
 import { nebulaShaders } from '../../../../../../src/engine/render/volume/nebulae/shaders';
 import { GalaxyColour } from '../../../../../../src/engine/render/volume/galaxies/layout';
 import { runNative } from '../../../../helpers/native';
@@ -34,7 +35,7 @@ export function walkRays(nebula: DrawnNebula, texels: Words, rays: readonly { re
 @group(0) @binding(1) var<storage, read> ask: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> told: array<vec4f>;
 ${gas}
-`, erf, ...nebulaShaders].join('\n').replace(/^\/\/\s*#import\s+.+$/gm, '')) + `
+`, numbers, erf, ...nebulaShaders].join('\n').replace(/^\/\/\s*#import\s+.+$/gm, '')) + `
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let ray = neb_ray(${first}u, ask[2u * id.x].xyz, ask[2u * id.x + 1u].xyz, ${pixel.toExponential()});
   var sum = vec4f(0.0);

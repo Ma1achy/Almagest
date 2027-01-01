@@ -14,6 +14,7 @@ export default {
       open: async take => (await import('./surface-reading')).stellarSurfaces(take),
     },
   },
+  jobs: async () => [(await import('./jobs')).stellarJobs],
   picture: {
     host: 'body',
     open: async (lease, take) => (await import('./picture/host.gpu')).openStars(lease, take),

@@ -17,8 +17,8 @@ export function keptPlaces<T>(items: readonly T[], before: (item: T) => number |
 // source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
 export const ROWS_A_FRAME_BYTES = 3 << 20;
 
-// source: OURS, measured on jumps between made-up worlds of 330 to 2,500 pages: the pages beside a new one change with it, by up to a third of the bytes
-const PAGES_SHARE = .64;
+// source: OURS, measured on jumps between made-up worlds of 330 to 2,500 pages and on an eye that turns about: the pages beside a new one change with it, by up to two fifths of the bytes
+export const PAGES_SHARE = .6;
 
 // source: OURS, 36 ms of an M3 at the same rate, a start for what a quick machine is seen to do
 const MOST_ROWS_BYTES = 12 << 20;
@@ -26,13 +26,16 @@ const FRAME_MS = 1000 / 60;
 // source: OURS, as a line that is shared is filled: up by little while there is time, down by half when a frame is late (Jacobson 1988)
 const QUICK = .7, UP = 1.25, DOWN = .5;
 
+// source: OURS, rows and all others share one bound; rows keep half of the named number, so that ground still comes while others send much
+export const besideOthers = (boundBytes: number, othersBytes: number) => Math.max(ROWS_A_FRAME_BYTES / 2, boundBytes - othersBytes);
+
 export class RowRoom {
   constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES) {}
-  next(frameMs?: number) {
+  next(frameMs?: number, othersBytes = 0) {
     const used = PAGES_SHARE * this.wholeBytes - this.leftBytes > this.wholeBytes / 3;
     const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1;
     const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, factor * this.wholeBytes));
-    return new RowRoom(PAGES_SHARE * whole + Math.min(0, this.leftBytes), whole);
+    return new RowRoom(PAGES_SHARE * besideOthers(whole, othersBytes) + Math.min(0, this.leftBytes), whole);
   }
   take(bytes: number) {
     if (this.leftBytes < bytes) return false;

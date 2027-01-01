@@ -82,7 +82,7 @@ impl Skin {
                 [p.1 + 0.7 * p.0, p.2]
             };
             let k = if grey && !matches!(k, P::WHITE_EYE | P::PUPIL | P::TOOTH | P::MOUTH | P::TONGUE) { P::GREY } else { *k };
-            m.t.push(Tri { p: [g(0), g(1), g(2)], n: [e(0), e(1), e(2)], uv: [u(0), u(1), u(2)], mat: super::paint::id(k) });
+            m.t.push(Tri { p: [g(0), g(1), g(2)], n: [e(0), e(1), e(2)], uv: [u(0), u(1), u(2)], mat: super::paint::id(k), near: Default::default() });
         }
     }
 }

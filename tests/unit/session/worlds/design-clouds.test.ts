@@ -9,7 +9,7 @@ import { VT_BUDGET } from '../../../../src/engine/render/volume/scene/index';
 import { VtTree } from '../../../../src/engine/render/volume/tree';
 import { VtResidency } from '../../../../src/engine/render/volume/tree/residency';
 import { VtSlots } from '../../../../src/engine/render/volume/tree/slots';
-import { CloudSlots } from '../../../../src/engine/render/volume/clouds/store';
+import { CloudTrees } from '../../../../src/engine/render/volume/clouds/store';
 import { cloudLevels } from '../../../../src/kinds/land/weather/columns/levels';
 import { placeParts } from '../../../../src/universe/address/place-key';
 import { there } from '../../../../src/makers/land/planet-sites/site-place';
@@ -48,6 +48,24 @@ it('lets steam rise over the pool of a hot spring as its land drew it, and nowhe
   expect(columnAt(400, 400).topM).toBe(0);
 });
 
+it('lets the smoke of a launch stand round its pad, thick where it rolls and gone a little way off', async () => {
+  const design = designNamed('made-launch-dawn')!, { radiusM, smoke } = design.scene.spheres.find(s => s.id === design.body)!;
+  const clouds = await designClouds({ address: design.address, moment: steps(0) }, design, design.body, take as never);
+  if (!clouds.ok) throw new Error(JSON.stringify(clouds.error));
+  if (!smoke || !('line' in smoke)) throw new Error('smoke');
+  const pad = smoke;
+  const toward = (x: number, y: number) => unit([0, 1, 2].map(k => pad.up[k]! + pad.x[k]! * x / radiusM + pad.y[k]! * y / radiusM) as [number, number, number]);
+  const perKm = (x: number, y: number, z: number) => { const c = clouds.value.column({ direction: toward(x, y), cellM: 4 }); if (!c.ok) throw new Error('column'); return c.value.sample(z - 2, z + 2, toward(x, y), 4).extinctionPerKm; };
+  const across = Array.from({ length: 101 }, (_, i) => perKm(-400 + 8 * i, 0, 20));
+  expect(Math.max(...across), 'one sees some metres into it').toBeGreaterThan(50);
+  expect(perKm(3000, 0, 20)).toBe(0);
+  expect(perKm(0, 0, 900)).toBe(0);
+  const widestM = clouds.value.widestM!, up = toward(0, 0), middle = up.map(v => v * (radiusM + 60)) as [number, number, number];
+  const box = { leastM: middle.map(v => v - widestM / 4), mostM: middle.map(v => v + widestM / 4) } as never, volume = clouds.value.volume!(box, middle, visibleBands, 8);
+  if (!volume.ok || !volume.value) throw new Error('volume');
+  expect(volume.value.extras!.reduce((words, part) => words + part.length, 0) * 4 / 2 ** 20, 'megabytes of smoke').toBeLessThan(16);
+});
+
 it('divides the air of a design in the tree of the galaxy it stands in, down to the steam over the pool', async () => {
   const design = designNamed('kind-spring-air')!, { scene, body } = design, { radiusM } = scene.spheres.find(s => s.id === body)!;
   const clouds = await designClouds({ address: design.address, moment: steps(0) }, design, body, take as never);
@@ -55,7 +73,7 @@ it('divides the air of a design in the tree of the galaxy it stands in, down to 
   const place = placeParts(design.address);
   if (!place.ok) throw new Error('address');
   const tree = new VtTree(), galaxy = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
-  const slots = new CloudSlots(), said: string[] = [], drawn = new Map<string, object>(), own = childFrame(scene.frame, { id: 'steam ground', kind: 'body', unitPc: PC_PER_KM / 1000 });
+  const slots = new CloudTrees(), said: string[] = [], drawn = new Map<string, object>(), own = childFrame(scene.frame, { id: 'steam ground', kind: 'body', unitPc: PC_PER_KM / 1000 });
   const levels = cloudLevels(drawn, text => said.push(text), slots, false, undefined, visibleBands), eyeM = there({ R: radiusM, from: [0, 0] }, 0, -62, 122);
   const eye = { at: { frame: own, offset: eyeM }, time: steps(0) } as never, out = new FlatScene();
   let seen = 0;
@@ -97,7 +115,7 @@ it('divides the air of a design in the tree of the galaxy it stands in, down to 
 }, 60000);
 
 it('gives a body the tree of its galaxy when the body is asked first', () => {
-  const slots = new CloudSlots(), tree = new VtTree(), store = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
+  const slots = new CloudTrees(), tree = new VtTree(), store = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
   const galaxy = childFrame(universeFrame(), { id: '10/1/2/3/0', kind: 'galaxy', unitPc: 1000 }), system = childFrame(galaxy, { id: 'a system', kind: 'system', unitPc: 1 });
   expect(slots.over(system)).toBeUndefined();
   expect(slots.join(galaxy.id, store)).toBe(true);

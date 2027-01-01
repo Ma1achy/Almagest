@@ -2,6 +2,7 @@ import { HomeMoves } from './inquiry/survey/homes';
 import { timeLimitWords, type DarkTime } from '../universe/time/now';
 import { sayFault } from '../universe/address/faces';
 import type { ForecastRequest } from '../engine/run/level/forecast';
+import { ARRIVES_S, Passing } from '../engine/run/level/passing';
 import type { WorkPort } from '../engine/run/memory/port';
 import { connectWork, existingWork } from '../engine/run/jobs/index';
 import { profileMs } from '../core/tape/profile';
@@ -24,6 +25,7 @@ import type { OpenUniverse } from './world';
 import { withoutRows } from '../engine/render/volume/nebulae/sent';
 import type { ByKind } from '../engine/render/level/open-world';
 import { frameMarks, vectorMarks } from './views/mark-selection';
+import { GLYPHS } from '../engine/render/glyphs/dots';
 import type { OpenWorlds } from './plug/worlds';
 
 // source: the ground's room of 3,072 patches (ground.ts), and as many cells of stars, balls and rings beside them
@@ -40,6 +42,7 @@ export class BareSelection {
   private changeMarks: readonly ChangeMark[] = [];
   previous?: BareAnswer;
   private selectionId = 0;
+  private readonly passing = new Passing();
   readonly homes = new HomeMoves();
   private told?: FlatStars;
 
@@ -56,10 +59,11 @@ export class BareSelection {
   }
 
   select(data: BareRequest & ForecastRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
-    const { camera, debug, frames, address, time } = data;
+    const { camera, debug, frames, address, time } = data, passing = data.nowS === undefined ? undefined : this.passing.frame(data.nowS);
+    data = { ...data, passing };
     this.homes.see(address);
-    if (data.font) {
-      this.out = new FlatScene(data.font);
+    if (data.afresh) {
+      this.out = new FlatScene(GLYPHS);
       this.around.resetLight();
       this.told = undefined;
       if (this.previous) for (const held of this.around.held) {
@@ -99,10 +103,11 @@ export class BareSelection {
     views?.begin(data);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
-    ground?.begin(data.ahead, data.nowS, data.frameMs, data.volumeBytes, out.reliefPlaces);
-    const reading = makeFrame(world, { seed: data.seed, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items || marks.rows.some(({ marks }) => marks.world));
+    ground?.begin(data.ahead, passing, data.frameMs, data.volumeBytes, out.reliefPlaces, data.othersBytes);
+    this.rowsBytes = ground?.rowsBytes;
+    const reading = makeFrame(world, { seed: data.seed, passing: coarse ? undefined : passing, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items || marks.rows.some(({ marks }) => marks.world));
     ground?.end(this.scenes.values(), reading.eye.at, data.depthBar, data.search, reading.eye.focalPx);
-    if (ground) reading.faults.push(...ground.faults);
+    if (ground) { reading.faults.push(...ground.faults); reading.raised = ground.raised; }
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); reading.leftOut = worlds.leftOut; }
     const { widest, visited } = selection, { tree, stats } = widest ?? {};
     reading.late.push(...around.late);
@@ -110,8 +115,9 @@ export class BareSelection {
     reading.faults.push(...around.faults);
     if (ground?.sheets) for (let i = 1; i <= ground.sheets; i++) reading.late.push('ground detail ' + i);
     else if (ground?.refining) reading.late.push('ground detail');
-    if (ground?.passing) reading.late.push('ground passing to finer');
+    if (ground?.passing) { reading.late.push('ground passing to finer'); passing?.until(passing.nowS + ARRIVES_S); }
     if (ground?.loading) reading.late.push('globes');
+    if (ground?.arriving) reading.late.push('ground that comes');
     for (const address of ground?.balls ?? []) reading.late.push('ground ' + address);
     const finish = () => {
       out.markLayers = marks.layersAt('');
@@ -128,10 +134,11 @@ export class BareSelection {
   }
 
   private stands(data: BareRequest, last: BareAnswer) {
-    return !(last.coarse || data.picture && !last.reading.made || last.error || last.late || data.font || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
+    return !(last.coarse || data.picture && !last.reading.made || last.error || last.late || data.afresh || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
       data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 
+  private rowsBytes?: number;
   answer(data: BareRequest & WorkPort, coarse = false, timeFault?: DarkTime) {
     connectWork(data);
     const start = profileMs(), last = this.previous;
@@ -168,7 +175,7 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces, edits, volumes, solids,
+    const result: BareAnswer & { workMs?: number } = { workMs, coarse, rowsBytes: this.rowsBytes, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces, edits, volumes, solids,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, webLight, patches, things: count, late: reading.late.length, coming: reading.coming, error: reading.faults.join('\n'),
       workerMs: profileMs() - start };

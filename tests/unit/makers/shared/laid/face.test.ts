@@ -11,6 +11,7 @@ import { plugFaults } from '../../../../../src/session/plug/register';
 import { NONE, type Common } from '../../../../../src/universe/common';
 
 const withSystems = (systems: Record<string, number>): Common => ({ ...NONE, systems });
+const realOn = withSystems({ 'laid-records.realSky': 1 });
 
 describe('laid records over addresses', () => {
   it('registers the laid-records plug cleanly and gives the laid face', async () => {
@@ -22,7 +23,7 @@ describe('laid records over addresses', () => {
   });
 
   it('gives the home sky with its 8,785 real Hipparcos stars blending smoothly into generated stars', async () => {
-    const face = laidFace({ seed: USUAL_UNIVERSE, how: NONE });
+    const face = laidFace({ seed: USUAL_UNIVERSE, how: realOn });
     const home = await face.of({ address: HOME_GALAXY_KEY, moment: 0n });
     expect(home.ok).toBe(true);
     if (!home.ok) return;
@@ -52,7 +53,9 @@ describe('laid records over addresses', () => {
     expect((await offFace.of({ address: HOME_SYSTEM_KEY, moment: 0n })).ok).toBe(false);
     expect((await offFace.of({ address: 'kept:little-system', moment: 0n })).ok).toBe(false);
 
-    const otherSeed = laidFace({ seed: 12345, how: NONE });
+    const generated = laidFace({ seed: USUAL_UNIVERSE, how: NONE });
+    expect((await generated.of({ address: HOME_GALAXY_KEY, moment: 0n })).ok).toBe(false);
+    const otherSeed = laidFace({ seed: 12345, how: realOn });
     expect((await otherSeed.of({ address: HOME_GALAXY_KEY, moment: 0n })).ok).toBe(false);
   });
 

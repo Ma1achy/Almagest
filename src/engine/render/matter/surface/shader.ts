@@ -72,7 +72,7 @@ const STANDING = `${shade}
 @group(2) @binding(0) var<uniform> shadeView: ShadeView;
 @group(2) @binding(1) var shadeDepth: texture_depth_2d_array;
 @group(2) @binding(2) var shadeNear: sampler_comparison;`;
-const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 { return 1.0; }';
+const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f, light: u32, bare: bool) -> f32 { return 1.0; }';
 
 const view = reachableShader(flat, ['vertices', 'clip', 'corner']);
 const views = [`const GROUND_CELL = ${GROUND_CELL_M}.0;`, view, debug, sunlight, sizes, weights, soil, facing, corners, varyings, vertex];
@@ -93,7 +93,7 @@ function buildSample(only: ReadonlySet<string> | undefined, options: MatterCodeO
   const matter = matterCode(FAMILIES, only, { ...options, unresolved: true, layered: target === 'soil', columnar: only?.has('columnar') }).replace(/\bout\b/g, 'towardsViewer');
   const measured = matter
     .replace(/(fn lose\([^{]+\{)/, '$1 reliefSlope2 += slope2;')
-    .replaceAll('return body + specular;', 'reflectedSun = specular; return body + specular;');
+    .replaceAll('return body + subScatter + (baseSpec + extraSpec);', 'reflectedSun = baseSpec + extraSpec; return body + subScatter + reflectedSun;');
   if (!measured.includes('reflectedSun =') || !measured.includes('reliefSlope2 +='))
     broken('Expose the shine in matter_sun and the slope variance in lose to surface readings');
   const familyConsts = [
@@ -235,10 +235,6 @@ export function groundSkyCode(): string {
 
 export function surfaceFarCode(ground: string, target: SurfaceTarget): string {
   return reachableShader([buildSample(undefined, { detail: 'far', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, undefined, true), footprint, exposure, pass].join('\n'));
-}
-
-export function surfaceNearCode(ground: string, only: ReadonlySet<string>, target: SurfaceTarget): string {
-  return withoutUnread(reachableShader([buildSample(only, { detail: 'near', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, only), footprint, exposure, pass].join('\n')));
 }
 
 export function surfaceReadCode(ground: string, only: ReadonlySet<string> | undefined, target: SurfaceTarget): string {

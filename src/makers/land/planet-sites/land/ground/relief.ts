@@ -17,7 +17,7 @@ import { FIELDS, RELIEF_FIELDS, plateRelief } from '../../../terrain/landforms/p
 import { heightForms } from '../../../terrain/landforms/causes';
 import type { HeightForm } from '../../../terrain/landforms/gives';
 import type { Skin, Surface } from './skin';
-import { datumBoundsM, type Datum } from './datum';
+import { datumBoundsM, figureRiseM, type Datum } from './datum';
 import { compose } from './compose';
 import type { PlacedPassage } from '../../../terrain/landforms/water/channels/passage';
 import type { Edits } from './edits';
@@ -156,7 +156,7 @@ export interface Sheet {
   held: Float32Array; wake: Float32Array;
   rubble: Float32Array;
 }
-export const reliefOf = (s: Pick<Sheet, 'h' | 'reliefM'>): Float64Array => s.reliefM ?? s.h;
+export { reliefOf } from './tangent';
 export { FIELDS, RELIEF_FIELDS };
 
 function wind(d: Vector3, seed: number): Vector3 {
@@ -211,9 +211,15 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
 }
 export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
   const planet = w.living ?? w.forming;
-  if (w.datum || !planet || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny, true), fill() {} };
-  const lazy = livingPlaces(planet, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
-  return { sheet: lazy.sheet, fill: i => { if (!done[i]) { done[i] = 1; lazy.fill(i); } } };
+  if (!planet || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny, true), fill() {} };
+  const lazy = livingPlaces(planet, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny), { datum } = w, { h: reliefM } = lazy.sheet;
+  const h = datum ? new Float64Array(nx * ny) : reliefM;
+  return { sheet: datum ? { ...lazy.sheet, reliefM, h } : lazy.sheet, fill: i => {
+    if (done[i]) return;
+    done[i] = 1;
+    lazy.fill(i);
+    if (datum) h[i] = reliefM[i]! + figureRiseM(datum, w.radiusM, direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))));
+  } };
 }
 function onShape(w: World, s: SmallWorldState, texel: number, at: (x: number, y: number) => Vector3,
   { x0, y0, nx, ny }: Sheet) {
@@ -250,11 +256,18 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
   const R = w.radiusM, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
   const body = w.small && onShape(w, w.small, texel, at, out);
   if (!body) plateRelief(w, out, texel, at, trace);
-  const reach = (x: number, y: number, wx: number, wy: number) => {
+  const reach = (x: number, y: number, wx: number, wy: number): { c: Vector3; r: number; farM?: number[] } => {
     const c = scale(at(x + wx / 2, y + wy / 2), R);
     let r = 0;
     for (const [a, b] of [[0, 0], [wx, 0], [0, wy], [wx, wy]]) r = Math.max(r, len(add(scale(at(x + a!, y + b!), R), scale(c, -1))));
     return { c, r: 1.02 * r };
+  };
+  // source: OURS, a small body's ground lies at its own distance from the middle at each place, so the corners do not bound a block of it
+  const around = (x: number, y: number, wx: number, wy: number): { c: Vector3; r: number; farM?: number[] } => {
+    const points: Vector3[] = [], farM: number[] = [];
+    for (let b = 0; b < wy; b++) for (let a = 0; a < wx; a++) { const d = at(x + a, y + b), m = body!.shape.far(d); farM.push(m); points.push(scale(d, m)); }
+    const c = points[points.length >> 1]!;
+    return { c, farM, r: 1.0001 * Math.max(...points.map(p => len(add(p, scale(c, -1))))) };
   };
   const all = reach(x0, y0, nx - 1, ny - 1), { craters, behind } = body ? { craters: body.craters, behind: [] } : cratersOf(w, texel, all.c, all.r);
   const tails: { k: Crater; to: Vector3; side: Vector3; long: number }[] = [];
@@ -265,10 +278,10 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
   tails.sort((a, b) => b.k.R - a.k.R || a.k.id - b.k.id);
   const broadly = tape && new Float64Array(n), cratered = tape && new Float64Array(n);
   for (let by = 0; by < ny; by += BLOCK) for (let bx = 0; bx < nx; bx += BLOCK) {
-    const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = body ? craters : craters.filter(k => near(k, c.c, c.r)), blown = tails.filter(t => len(add(t.k.c, scale(c.c, -1))) < c.r + WAKE * t.k.R);
+    const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = body ? around(x0 + bx, y0 + by, wx, wy) : reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = craters.filter(k => near(k, c.c, c.r)), blown = tails.filter(t => len(add(t.k.c, scale(c.c, -1))) < c.r + WAKE * t.k.R);
     for (let y = by; y < by + wy; y++) for (let x = bx; x < bx + wx; x++) {
       const i = y * nx + x, o = i * FIELDS, d = at(x0 + x, y0 + y);
-      const radiusM = body ? body.shape.far(d) : R;
+      const radiusM = c.farM?.[(y - by) * wx + x - bx] ?? R;
       if (body) {
         out.m[o] = radiusM - R;
         out.m[o + RELIEF_FIELDS.relief] = 0.4 + body.shape.form.blocks;

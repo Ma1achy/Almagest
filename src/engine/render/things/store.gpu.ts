@@ -5,6 +5,7 @@ import { INSTANCE_WORDS, type CrowdArchetypeSpec, type PackedInstances } from '.
 import { ChipStore } from '../memory/arena.gpu';
 import { defaultStoreBudget } from '../memory/ledger';
 import type { AllocationHandle, StoreFault } from '../memory/types';
+import type { Passing } from '../../run/level/passing';
 import { Arrivals } from './arrivals';
 import { outdone } from './levels';
 import type { SolidForm, SolidItem, SolidScene } from './scene';
@@ -97,21 +98,21 @@ export class ThingStore {
   get materials(): number { return (this.store.ledger.get('mesh', this.tableKey)?.offset ?? 0) / 4; }
   private ready(key: string): boolean { return this.store.ledger.isReady('mesh', key); }
 
-  forms(scene: SolidScene, nowS: number): LaidForms {
+  forms(scene: SolidScene, passing?: Passing): LaidForms {
     const { arrivals } = this;
-    arrivals.begin();
     const { ledger } = this.store, counting = (ledger.get('mesh', 'counting/' + this.counting)?.secondaryOffset ?? 0) / 4;
     const buckets: LaidForms['buckets'][number][] = [];
     const archetypes = scene.forms.map((form, at): CrowdArchetypeSpec => {
-      const here = form.levels.filter(({ needs }) => needs.every(key => this.ready(key))).map(({ level }) => level).sort((a, b) => a - b), ripe = arrivals.ripe(at, here, nowS);
+      const here = form.levels.filter(({ needs }) => needs.every(key => this.ready(key))).sort((a, b) => a.level - b.level), ripe = arrivals.ripe(at, here, passing);
       // source: OURS, a stand-in goes only when the mesh that outdoes it has come in whole
-      const made = form.levels.filter(({ needs }) => needs.length), meshes = made.filter(({ level }) => ripe[here.indexOf(level)] === 1);
+      const made = form.levels.filter(({ needs }) => needs.length), meshes = made.filter(one => ripe[here.indexOf(one)] === 1);
       const levels = form.levels.filter(one => !outdone(one, meshes, form.settled && meshes.length === made.length));
       return {
       key: String(at), emittedWm2Sr: [0, 0, 0], transmission: 0, pointRadiusM: 0,
-      lods: levels.map(({ level, errorM, mesh, corners }) => {
+      lods: levels.map(one => {
+        const { level, errorM, mesh, corners } = one;
         const handle = mesh ? ledger.get('mesh', mesh) : undefined, made = mesh ? scene.meshes.get(mesh) : undefined;
-        const share = ripe[here.indexOf(level)] ?? 0, resident = share > 0, listed = !!made?.index.length;
+        const share = ripe[here.indexOf(one)] ?? 0, resident = share > 0, listed = !!made?.index.length;
         buckets.push({ form, level, made: (handle?.offset ?? 0) / 4, corners });
         return { key: at + '/' + level, indexCount: resident ? corners : 0, firstIndex: listed ? (handle?.secondaryOffset ?? 0) / 4 : counting, baseVertex: 0, resident, ripe: share, errorM, lowerM: 0 };
       }),

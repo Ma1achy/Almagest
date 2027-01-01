@@ -29,14 +29,14 @@ fn sheetSmooth(cM: f32, at: vec2f) -> vec3f {
   let high = 0.5 * (0.5 + a) * (0.5 + a);
   let weight = array<vec2f, 3>(low, 0.75 - a * a, high);
   let turn = array<vec2f, 3>(a - 0.5, -2.0 * a, a + 0.5);
-  var out = vec3f(0.0);
+  var laid = vec3f(0.0);
   for (var q = 0; q < 3; q++) {
     for (var p = 0; p < 3; p++) {
       let node = (i + vec2f(f32(p - 1), f32(q - 1))) * cM;
-      out += lawBase(node.x, node.y, cM) * vec3f(weight[p].x * weight[q].y, turn[p].x * weight[q].y / cM, weight[p].x * turn[q].y / cM);
+      laid += lawBase(node.x, node.y, cM) * vec3f(weight[p].x * weight[q].y, turn[p].x * weight[q].y / cM, weight[p].x * turn[q].y / cM);
     }
   }
-  return out;
+  return laid;
 }
 // source: patterns/place.ts Place.hollow and Place.rise
 fn sheetBroad(reachM: f32) -> f32 { return sheetWidth(max(sheetOwn, floor(log2(reachM / place.finestM)) - 1.0)); }
@@ -70,9 +70,9 @@ fn sheetSpot(cell: vec2f) -> vec2f {
     for (var m = 0; m < 5; m++) { if (m != k) { part *= (t - f32(m)) / f32(k - m); } }
     along[k] = part;
   }
-  var out = vec2f(0.0);
-  for (var k = 0; k < 25; k++) { out += along[k % 5].x * along[k / 5].y * place.nodes[k].xy; }
-  return out;
+  var laid = vec2f(0.0);
+  for (var k = 0; k < 25; k++) { laid += along[k % 5].x * along[k / 5].y * place.nodes[k].xy; }
+  return laid;
 }
 // source: engine/render/ground/relief.ts packPaint
 fn sheetByte(x: f32) -> u32 { return u32(floor(255.0 * clamp(x, 0.0, 1.0) + 0.5)); }

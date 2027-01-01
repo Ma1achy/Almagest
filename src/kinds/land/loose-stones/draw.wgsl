@@ -27,7 +27,7 @@ fn loose_stones_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let shape = one.shape & 7u;
   let own = f32(one.shape >> 8u) / 255.0;
   let middle = it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z;
-  let size = one.size * arrived(it, middle, one.size, all.reach, own);
+  let size = one.size * arrived(middle, all.reach, own);
   var p: vec3f;
   var n: vec3f;
   var edge = 0.0;

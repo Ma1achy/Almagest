@@ -23,10 +23,13 @@ const FLAG_LIGHTS_LEFT: u32 = 512u;
 const FLAG_UNSOUND: u32 = 32768u;
 // source: OURS, a ray of a pixel that has taken the mean of a wider place than its own: the next finer lattice and the next round ask it again
 const FLAG_WIDE: u32 = 1024u;
+// source: OURS, bits 11 and 12 of a pixel with a ray: it looks at fire or moving smoke, or at what only turns with the day; 13 and 14 count how long no ray of it has met that
+const LIVES_BIT: u32 = 11u;
+const ABSENT_BIT: u32 = 13u;
 // source: OURS, bits 8 to 14 of a pixel without a ray count the pictures since it had one
 const AGE_MOST: u32 = 127u;
 fn pic_age(flags: u32) -> u32 { return (flags >> 8u) & AGE_MOST; }
-const FLAGS_COUNTED: u32 = FLAG_STEPS_CUT | FLAG_LIGHTS_LEFT | FLAG_WIDE;
+const FLAGS_COUNTED: u32 = FLAG_STEPS_CUT | FLAG_LIGHTS_LEFT | FLAG_WIDE | (15u << LIVES_BIT);
 const FAR_DEPTH_M: f32 = 1e38;
 fn history_real(flags: u32) -> bool { return (flags & (FLAG_HISTORY_VALID | FLAG_FILLED)) == FLAG_HISTORY_VALID; }
 

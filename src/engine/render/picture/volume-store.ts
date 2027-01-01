@@ -5,6 +5,8 @@ export interface VolumeBlock {
   readonly key: string;
   readonly revision: number;
   readonly data: Float32Array;
+  // source: OURS, what of a table that changes with the clock counts as another table, so that the light gathered over it stays while only time goes on
+  readonly steady?: string;
   readonly room?: number;
   learn?(answer: Float32Array): void;
 }

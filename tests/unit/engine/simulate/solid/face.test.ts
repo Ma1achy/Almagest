@@ -34,7 +34,7 @@ it('queries placed solids and preserves a missing shape rather than reporting a 
     }]),
   }) };
   const changes: import('../../../../../src/universe/address/faces').Faces['changes'] = {
-    of: async () => succeeded({ version: 0, records: [], value: () => undefined, tile: () => undefined }),
+    of: async () => succeeded({ state: 'as made', version: 0, records: [], value: () => undefined, tile: () => undefined }),
   };
   const faces = { changes, things, waters };
   const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;

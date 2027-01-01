@@ -282,7 +282,7 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= crowd_cfg.sliceCount) { return; }
   let instIdx = crowd_cfg.sliceFirst + gid.x;
   if (instIdx >= crowd_cfg.instanceCount) { return; }
-  let pickBase = crowd_cfg.pickOffset + instIdx * 7u;
+  let pickBase = crowd_cfg.pickOffset + instIdx * 8u;
   for (var k = 0u; k < MOST_PICKED; k++) { cull_scratch[pickBase + k] = NO_BUCKET; }
 
   let inst = crowd_instances[instIdx];
@@ -361,10 +361,14 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
   atomicAdd(&crowd_counters[1u], 1u);
   atomicAdd(&crowd_counters[8u + lodIdx], 1u);
   var ends = 0u;
-  let first = select(0u, crowd_cfg.lodBuckets, picked.count > 1u);
+  let passes = (crowd_cfg.flags & 128u) != 0u;
+  let begin = select(0u, (cell.cellFlags >> 8u) & 0xffu, passes);
+  let end = select(255u, 255u - ((cell.cellFlags >> 16u) & 0xffu), passes);
+  let first = select(0u, crowd_cfg.lodBuckets, picked.count > 1u || begin > 0u || end < 255u);
   for (var k = 0u; k < picked.count; k++) {
     cull_scratch[pickBase + k] = cr_send(picked.buckets[k] + first, bin);
-    if (k + 1u < MOST_PICKED) { ends |= passing_step(picked.ends[k]) << (8u * k); }
+    ends |= passing_within(picked.ends[k], begin, end) << (8u * k);
   }
   cull_scratch[pickBase + 6u] = ends;
+  cull_scratch[pickBase + 7u] = begin;
 }

@@ -9,6 +9,9 @@
 // #import ../air/glow.wgsl
 // #import ../air/sight.wgsl
 
+// source: OURS, this ray met a cloud that moves with the clock, or one that a flame lights
+var<private> airMoves: bool;
+
 // source: OURS, the light of the air as last asked along this ray, so that the next interval asks again only where it has changed
 struct AirHeld {
   sample: AirLocalSample,

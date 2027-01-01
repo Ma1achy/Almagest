@@ -19,17 +19,22 @@ export function liveIn({ live }: VerbAsk): Result<Live, VerbFault> {
 }
 
 export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn' | 'aside'>, question: Inquiry): Promise<Result<T, Usage>> {
-  const aside = live.aside && (question.of === 'late' || question.of === 'survey' || question.of === 'held') ? live.aside(question) : undefined;
+  const aside = live.aside && (question.of === 'late' || question.of === 'survey' || question.of === 'held') ? question : undefined;
   let told: PictureReply | Result<unknown, AsideFault> | undefined;
-  void (aside ?? live.inquire(question)).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); });
-  for (let waited = 0, last = profileMs(); !told && waited < HEARD_MS;) {
+  const ask = () => { void (aside ? live.aside!(aside) : live.inquire(question)).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); }); };
+  // source: OURS, the worker answers with nothing until it has chosen its first picture, so it is asked again
+  const nothingYet = () => !!aside && !!told?.ok && told.value === null;
+  let empty = false;
+  ask();
+  for (let waited = 0, last = profileMs(); (!told || nothingYet()) && waited < HEARD_MS;) {
+    if (nothingYet()) { empty = true; told = undefined; ask(); }
     await live.turn();
     const now = profileMs();
     waited += Math.min(now - last, TURN_MOST_MS);
     last = now;
   }
   if (aside && told && !told.ok) return unusable(told.error.say);
-  if (aside && told?.ok && told.value === null) return unusable('The frame worker has not chosen a picture yet');
+  if (nothingYet() || empty && !told) return unusable('The frame worker has not chosen a picture yet');
   if (told?.ok) return succeeded(told.value as T);
   if (told) return unusable(`The frame worker failed: ${told.error.say.slice(0, 300)}. Next: mend that, then open again`);
   const faults = live.failure();

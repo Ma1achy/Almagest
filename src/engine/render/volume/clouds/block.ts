@@ -33,7 +33,7 @@ export function joinedFaces(boxes: readonly Pick<VolumeBoundRecord, 'leastM' | '
 export const cloudModules = [box, cell.wgsl(), cloudGiverCode(region), ...cloudInterval];
 export const steamModules = [box, cell.wgsl(), steamGiverCode(region), ...steamInterval];
 
-export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number; steam: boolean } | undefined> {
+export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number; steam: boolean; live?: readonly Pick<VolumeBoundRecord, 'up' | 'surfaceM' | 'dense'>[] } | undefined> {
   const records = (space as Partial<VolumeSpace>).volumes?.filter(v => v.flags & VOLUME_FLAG_PORTED_SKY);
   if (!records?.length) return succeeded(undefined);
   const count = records.length;
@@ -72,5 +72,5 @@ export function cloudBlock(space: FlatSpace, address: string, revision: number):
     placed.add(config);
     placeVolumeOffsets(record, at, data.subarray(at[0]!));
   }
-  return succeeded({ count, steam: records.every(record => record.dense), block: { key: 'clouds/' + address, revision, data } });
+  return succeeded({ count, steam: records.every(record => record.dense), ...records.some(record => record.live) && { live: records }, block: { key: 'clouds/' + address, revision, data } });
 }

@@ -125,6 +125,8 @@ export interface GalaxyStructureContext {
   params: ProceduralGalaxyParams;
   armsEff: number;
   winding: 1 | -1;
+  // source: OURS, the way round in which chance turns; -1 draws the mirror image of a design whose winding, bar and warp are turned over
+  hand: 1 | -1;
   tanPitch: number;
   barAngleRad: number;
   warpAngleRad: number;

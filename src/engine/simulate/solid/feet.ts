@@ -4,7 +4,8 @@ import { CELLS, direction } from '../../../core/math/geometry/cube';
 import { NOT_MADE, type Matter, type Relief } from './ground/triangles';
 import { Space, type Put } from './space';
 import { along, cross, dot, len, mul, sub, unit, type Vector3 } from './geometry/vec';
-import { AFLOAT, STEP_SECONDS, FLOAT, STILL, between, freeSpot, step, upOf, viewOf, visitor, type Visitor, type Wish, type World } from './visitor';
+import { AFLOAT, STEP_SECONDS, FLOAT, STILL, between, freeSpot, step, viewOf, visitor, type Visitor, type Wish, type World } from './visitor';
+import { upOf } from './steering';
 
 export interface Footing {
   radiusM: number;

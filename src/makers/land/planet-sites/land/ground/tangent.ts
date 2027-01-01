@@ -1,6 +1,8 @@
 import { direction, nodeAt } from '../../../../../core/math/geometry/cube';
 import { add, clamp, dot, len, scale, sub, unit, type Vector3 } from '../../../../../core/math/vec';
-import { reliefOf, type Sheet } from './relief';
+import type { Sheet } from './relief';
+
+export const reliefOf = (s: Pick<Sheet, 'h' | 'reliefM'>): Float64Array => s.reliefM ?? s.h;
 
 export function steep(w: { radiusM: number }, face: number, level: number, s: Pick<Sheet, 'h' | 'reliefM' | 'nx' | 'x0' | 'y0'>, x: number, y: number): Vector3 {
   const at = (a: number, b: number) => direction(face, nodeAt(level, s.x0 + a), nodeAt(level, s.y0 + b));

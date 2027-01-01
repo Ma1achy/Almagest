@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import type { Mesh } from '../../../../../src/makers/life/flora/kit';
 import { PLANTS } from '../../../../../src/makers/life/flora/herbs/plants';
-import { FAR, FORMS, made } from '../../../../../src/makers/life/flora/herbs/slots';
+import { FORMS, THIN, made } from '../../../../../src/makers/life/flora/herbs/slots';
 import type { Palette } from '../../../../../src/makers/life/flora/herbs/palette';
 
 // source: views/levels.test.ts, a far form may be off by this share of what the whole plant sends
@@ -30,7 +30,7 @@ const SHORT = ['sea-lettuce', 'table-coral'];
 afterEach(() => new Promise<void>(done => { setImmediate(done); }));
 function sameLight(name: string, form: number): void {
   const near = sentBy(made(name, form, 1)), whole = [0, 1, 2].map(k => [...near.sent.values()].reduce((n, sum) => n + sum[k]!, 0));
-  for (const thin of FAR) if (thin > 1) {
+  for (const thin of [THIN]) {
     const far = sentBy(made(name, form, thin));
     for (const paint of new Set([...near.sent.keys(), ...far.sent.keys()])) for (let k = 0; k < 3; k++)
       expect(Math.abs((far.sent.get(paint)?.[k] ?? 0) - (near.sent.get(paint)?.[k] ?? 0)) / whole[k]!, `${paint}, colour ${k}, thinned ${thin} times`).toBeLessThan(HELD);

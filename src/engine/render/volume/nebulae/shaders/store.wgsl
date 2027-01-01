@@ -30,6 +30,7 @@ struct NebPieces { from_m: f32, to_m: f32, count: u32, lit: u32, emission: array
 
 // source: cloud/pillars tools/nebular/craft/march.ts, each ray begins with a step of its own length, so that steps draw no lines
 var<private> neb_draw: f32 = 0.5;
+var<private> neb_gas_share: f32 = 0.1;
 fn neb_row(off: u32, row: u32) -> vec4f { return volume_store[off + row]; }
 fn neb_group(off: u32, group: u32) -> vec3f { return volume_store[off + NEBULA_GROUPS + group].xyz; }
 fn neb_colour(off: u32, light: vec4f) -> vec3f {

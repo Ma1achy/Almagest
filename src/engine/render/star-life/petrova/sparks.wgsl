@@ -19,7 +19,7 @@ fn sp_three(h: u32) -> vec3f {
 
 fn sp_bell(h: u32) -> f32 {
   let a = sp_hash(h);
-  return sqrt(-2.0 * log(1.0 - u32_to_u01(a))) * cos(SPARK_TAU * u32_to_u01(sp_hash(a)));
+  return normal_radius(1.0 - u32_to_u01(a)) * cos(SPARK_TAU * u32_to_u01(sp_hash(a)));
 }
 
 fn sp_way(h: u32) -> vec3f {

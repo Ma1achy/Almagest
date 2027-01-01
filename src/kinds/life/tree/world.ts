@@ -14,6 +14,7 @@ import { grows } from '../../../makers/land/planet-sites/site-place';
 import { treeLevels } from './levels';
 import { formOf, grownOf, type FormKey, speciesOf } from '../../../engine/simulate/life/tree/form';
 import { partsOf, type Part } from '../../../engine/simulate/life/tree/parts';
+import { barkMeans } from '../../../engine/simulate/life/tree/bark';
 import { matterIn, treeAt, veinsOf, type Tree } from '../../../engine/simulate/life/tree/record';
 import { skeletonOf } from '../../../makers/life/flora/axes';
 import { deadTreesOf } from '../../../engine/simulate/life/tree/dead';
@@ -86,8 +87,8 @@ export const tree = worldKind({
   grows: { of: t => t.form.log ? null : { from: t.form, size: t.size, turn: UPRIGHT }, grow: (k: FormKey) => skeletonOf(grownOf(k)) },
   mean: t => ({ halfM: [0.85 * t.size * t.crown[0], 0.85 * t.size * t.crown[0], 0.5 * t.size * (t.crown[2] - t.crown[1])], at: [0, 0, 0.5 * t.size * (t.crown[1] + t.crown[2])], material: matterIn(t.form, t.turned).leaf, filled: 0.8 }),
   ...treeLevels, distributed: true,
-  row: { fixed: { crown: 'vec3f', thick: 'f32', size: 'f32', own: 'f32', seen: 'f32', log: 'f32', open: 'f32', silica: 'f32', veins: 'vec3f', leaf: 'material', twig: 'material', ridge: 'material', furrow: 'material', crust: 'material', moss: 'material', tip: 'material' } },
-  fixed: (t: Tree) => ({ crown: t.crown, thick: t.thickM, size: t.size, own: t.own, seen: t.seenM, log: Number(!!t.form.log), open: t.open ?? 1, silica: t.form.weathered?.silicaM ?? 0, veins: veinsOf(t.form.species, t.turned), ...matterIn(t.form, t.turned) }),
+  row: { fixed: { crown: 'vec3f', thick: 'f32', size: 'f32', own: 'f32', seen: 'f32', log: 'f32', open: 'f32', silica: 'f32', veins: 'vec3f', bark: 'vec3f', leaf: 'material', twig: 'material', ridge: 'material', furrow: 'material', crust: 'material', moss: 'material', tip: 'material' } },
+  fixed: (t: Tree) => ({ crown: t.crown, thick: t.thickM, size: t.size, own: t.own, seen: t.seenM, log: Number(!!t.form.log), open: t.open ?? 1, silica: t.form.weathered?.silicaM ?? 0, veins: veinsOf(t.form.species, t.turned), bark: barkMeans(t.form.species, t.form.weathered), ...matterIn(t.form, t.turned) }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
   solid: { estimateMs: 400, keep: 'tree-1', stuff: () => 'oak bark', of: (t: Tree) => t.form, faces: firm },
   fields: { reads: ['land.relief', 'water.level', 'climate', 'cover'], owns: [cover] },

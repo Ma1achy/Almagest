@@ -6,8 +6,8 @@ import { thinAir, type Air } from '../../makers/land/planet-sites/air';
 import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
 import { drawnLiving, hasPlants, landSeed, livingPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { airOf as livingAir, landOf as livingLand, molar, rayleigh, wet, type Planet } from '../../makers/land/planet-sites/living/record';
-import { isSmallBody, smallBodyOf } from '../../makers/cosmos/small-bodies/population';
-import { gravity, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
+import { smallBodyOf } from '../../makers/cosmos/small-bodies/population';
+import { isSmallBody, gravity, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
 
 const AIRLESS_PA = 50;
 const STREWN_LANDINGS: boolean = false;

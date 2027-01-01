@@ -7,6 +7,8 @@ export const WORKGROUP_1D = 64;
 export const WORKGROUP_2D = 8;
 export const ALLOC_STRIP = 8;
 export const METER_BLOCK_PX = 4;
+// source: ./expose.wgsl METER_ALL
+export const METER_WORDS = 772;
 export const METER_GROUP_PX = WORKGROUP_2D * METER_BLOCK_PX;
 export const UNIFORM_ALIGN_BYTES = 256;
 export const MAX_PIXEL_POINT_SLOTS = 8;
@@ -27,8 +29,8 @@ export const MAX_BODY_SPACES = 4;
 export const SPACE_PIXEL_BYTES = 64;
 // source: galaxies/shaders/march.wgsl, a hundred and fifty steps of a usual ray through a galaxy, each some twenty reads of the store; on the chip a dispatch of four times this work took 7 ms.
 export const CUSTOM_VOLUME_WORK = 3_072;
-// source: nebulae/shaders/ray.wgsl NEB_MOST and front.wgsl HII_KNOTS, the longest walk of the three forms.
-export const NEBULA_STEPS = 24 * 96;
+// source: nebulae/shaders/ray.wgsl NEB_MOST and NEB_LATE_KNOTS, front.wgsl HII_KNOTS, the longest walk of the three forms, and nebulae/layout.ts NEBULAE_MOST
+export const NEBULA_STEPS = 24 * 128 + 176 * 24;
 // source: galaxies/shaders/march.wgsl GAL_RAY_STEPS, and march/air.wgsl AIR_RAY_STEPS for the air
 export const CUSTOM_VOLUME_STEPS = 1024;
 export const MEASURE_STEPS = CUSTOM_VOLUME_STEPS;
@@ -135,7 +137,7 @@ export const PASS_WORK_BOUNDS: readonly PassWorkBound[] = [
   { pass: 'carryPicture', maxWorkPerInvocation: '9 hits and 16 pixels of the last picture', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'takeLook', maxWorkPerInvocation: '9 neighbours for the look and 9 for the picture carried on', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'showMean', maxWorkPerInvocation: '1 pixel', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
-  { pass: 'meterClear', maxWorkPerInvocation: '1 atomic store', maxWorkPerDispatch: '260 words' },
+  { pass: 'meterClear', maxWorkPerInvocation: '1 atomic store', maxWorkPerDispatch: `${METER_WORDS} words` },
   { pass: 'meterBins', maxWorkPerInvocation: `<=${METER_BLOCK_PX * METER_BLOCK_PX} pixel reads + run-length coalesced bin atomics`, maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'meterSolve', maxWorkPerInvocation: '256 histogram bins', maxWorkPerDispatch: '1 workgroup' },
   { pass: 'developScreen', maxWorkPerInvocation: '1 tone-map + sRGB conversion', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },

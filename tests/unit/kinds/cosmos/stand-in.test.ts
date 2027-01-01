@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { failed } from '../../../../src/core/result';
+import { failed, succeeded } from '../../../../src/core/result';
+import { parsecM } from '../../../../src/core/physics/constants';
 import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
 import { cameraFocalPx, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import type { FlatFrame, Host } from '../../../../src/engine/render/frame/hosts';
@@ -37,15 +38,16 @@ function framed(space: object, distanceM: number, { yaw, nearer = 1, moment = 0n
 
 const sun = { id: 'sol', position: [0, 0, 0] as [number, number, number], radiusM: SUN_M, temperatureK: SUN_K, star: { seed: 3, day: 25.38 * DAY, gravity: 274, axes: AXES } };
 const none: Take = () => Promise.resolve(failed({ kind: 'not-loaded', face: 'ages', why: 'no face in this test' } as never));
+const unspotted = (name => name === 'stars' ? Promise.resolve(succeeded({ of: async () => succeeded({}) })) : none(name)) as Take;
 const kinds: Readonly<Record<string, () => { open(lease: Lease): Promise<Host<FlatFrame>>; frame(look: Look): FlatFrame }>> = {
   hole() {
     const bytes = readFileSync(new URL('../../../../src/kinds/cosmos/black-hole/hole-disc.wasm', import.meta.url));
     useCore(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
     const { disc, axes } = designNamed('hole-thin-5')!.scene.spheres[0]!.hole!, distanceM = reachRg(disc) * gravityM(disc.massSun) * focalPx / 12;
-    return { open: openHoles, frame: look => framed({ holes: [{ address: 'body', positionM: [0, 0, 0], disc, axes, moment: look.moment ?? 0n }] }, distanceM, look) };
+    return { open: lease => openHoles(lease, none), frame: look => framed({ holes: [{ address: 'body', positionM: [0, 0, 0], disc, axes, moment: look.moment ?? 0n }] }, distanceM, look) };
   },
   star() {
-    return { open: lease => openStars(lease, none), frame: look => framed({ stars: [starRecordFromSphere(sun, 'body', 'g', look.moment ?? 0n)] }, SUN_M * focalPx / 10, look) };
+    return { open: lease => openStars(lease, unspotted), frame: look => framed({ frame: { unitPc: 1 / parsecM }, stars: [starRecordFromSphere(sun, 'body', 'g', look.moment ?? 0n)] }, SUN_M * focalPx / 10, look) };
   },
 };
 

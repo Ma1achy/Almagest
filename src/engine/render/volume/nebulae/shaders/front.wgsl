@@ -7,6 +7,7 @@ const HII_FADE: f32 = 0.35;
 const HII_STRIDE: f32 = 0.4;
 const HII_STEP_PX: f32 = 0.4;
 const HII_KNOTS: u32 = 128u;
+var<private> neb_knots: u32 = HII_KNOTS;
 // source: cloud/pillars tools/nebular/craft/march.ts, no step longer than .15 of what is lit; here half, since the light carries the gas's own detail
 const HII_DEEP: f32 = 0.03;
 const HII_KNOT_WALL: f32 = 6.0;
@@ -91,18 +92,18 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
   var A: HiiKnot;
   var gasA: HiiGas;
   var around = 1.0;
-  for (var step = 0u; step <= HII_KNOTS && t < to_t; step++) {
+  for (var step = 0u; step <= neb_knots && t < to_t; step++) {
     let px = max(t, 0.0) * pixel;
     let p0 = oc + t * d;
     var go = 0.0;
     if (step > 0u) { go = hii_far(m, A.r, dot(p0, d), A, true, px); }
     if (crf_at.ids != 0u) { go = min(go, crf_limit(m, p0, px)); }
-    go = max(go, (to_t - t) / f32(HII_KNOTS + 1u - step) * clamp((f32(step) - HII_KNOT_WALL) / (f32(HII_KNOTS) - HII_KNOT_WALL), 0.0, 1.0));
+    go = max(go, (to_t - t) / f32(neb_knots + 1u - step) * clamp((f32(step) - HII_KNOT_WALL) / (f32(neb_knots) - HII_KNOT_WALL), 0.0, 1.0));
     let u = min(to_t, t + go * select(1.0, 0.1 + 0.9 * neb_draw, step == 1u));
     let p1 = oc + u * d;
     let B = hii_knot(m, p1, px);
     let ds = u - t;
-    let wide = max(px, select(0.5 * ds, 0.35 * HII_DEEP * reach, step == 0u));
+    let wide = max(px, select(neb_gas_share * ds, 0.35 * HII_DEEP * reach, step == 0u));
     var gasB: HiiGas;
     // source: OURS, one place reads the gas, before the first knot as wide as the whole front too, so that the program holds its noise once
     for (var turn = select(1u, 0u, step == 0u); turn < 2u; turn++) {

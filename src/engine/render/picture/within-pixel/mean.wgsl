@@ -1,6 +1,7 @@
 // #import ../history.wgsl
 // #import ../../shaders/srgb.wgsl
 // #import ../../shaders/look-hit.wgsl
+// #import ./stood.wgsl
 
 struct MeanParams {
   width: u32, height: u32, rowStart: u32, rowCount: u32,
@@ -14,6 +15,7 @@ struct MeanParams {
 @group(0) @binding(5) var<storage, read_write> shown: array<vec2u>;
 @group(0) @binding(6) var<storage, read_write> carried: array<vec2u>;
 @group(0) @binding(7) var<storage, read> meter: array<u32>;
+@group(0) @binding(8) var<storage, read> stood: array<u32>;
 
 struct Solid { depthM: f32, layer: u32, leaving: vec3f, through: vec3f }
 
@@ -117,12 +119,12 @@ fn mean_write(idx: u32, mean: PixelMean) {
   means[idx] = vec4u(tight(mean.elsewhere / max(mean.weight, 1e-30), weight_word(mean.weight)), tight(mean.leaving / max(mean.own, 1e-30), weight_word(mean.own)));
 }
 
-// source: OURS, a pixel at an edge falls now on one solid and now on the other, and its ray is asked for again each time; until it comes the light that a neighbour's ray met on the way to the same solid serves
+// source: OURS, a look on the solid of the first one keeps only what leaves the solid, for the light before it changes with the rays: kept as it was met by a neighbour, it stood round each new ray as a grid of the old light. A look on another solid takes the light that a neighbour's ray met on the way to it
 fn mean_take(idx: u32, px: i32, py: i32, before: PixelMean, solid: Solid) -> PixelMean {
   let held = mean_light(idx);
   let same = mean_same(solid, mean_known(idx));
   var mean = before;
-  if (same && held.met) {
+  if (same) {
     let weight = mean_weight(held.radiance + held.through * solid.leaving);
     mean.leaving += weight * solid.leaving;
     mean.own += weight;
@@ -133,7 +135,7 @@ fn mean_take(idx: u32, px: i32, py: i32, before: PixelMean, solid: Solid) -> Pix
     let weight = mean_weight(other.radiance);
     mean.elsewhere += weight * other.radiance;
     mean.weight += weight;
-  } else if (same) { mean.leaving += solid.leaving; mean.own += 1.0; }
+  }
   return mean;
 }
 
@@ -144,7 +146,7 @@ const PICTURES_KEPT = 8.0;
 
 fn mean_held(idx: u32, px: i32, py: i32) {
   let was = shown_read(carried[idx]);
-  if (was.w <= 0.0) { return; }
+  if (was.w <= 0.0 || stood_missed(stood[idx]) > 0u) { return; }
   var near: array<vec3f, 9>;
   var count = 0;
   var sum = vec3f(0.0);
@@ -213,7 +215,9 @@ fn showMean(@builtin(global_invocation_id) gid: vec3u) {
   let old = kept * mean_weight(was.xyz);
   let seen = (fresh * now + old * was.xyz) / (fresh + old);
   let count = select(min(kept + looks, PICTURES_KEPT), PICTURES_KEPT, was.w < 0.0);
-  shown[idx] = shown_write(seen, count * f32(held.met || mean.own <= 0.0));
+  // source: OURS, an edge whose ray is asked for again goes on where a ray beside it has met the same light
+  let met = held.met || mean.own <= 0.0 || mean_elsewhere(i32(gid.x), i32(py), known).found;
+  shown[idx] = shown_write(seen, count * f32(met));
   picture[idx].radiance = seen + own * points;
   picture[idx].transmission = held.through * f32((known.layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) == 0u);
   picture[idx].flags &= 0xffffu;

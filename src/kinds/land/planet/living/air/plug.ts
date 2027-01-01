@@ -4,7 +4,7 @@ export default {
   id: 'planet-air',
   name: 'Air and sky',
   ticket: '159',
-  reads: ['planet', 'weather', 'clouds', 'ground', 'waters', 'light', 'air'],
+  reads: ['planet', 'weather', 'clouds', 'ground', 'waters', 'light', 'air', 'changes'],
   jobs: async takeFor => [(await import('./jobs')).openAirJobs(takeFor)],
   picture: { host: 'volume', open: async () => (await import('../../../../../engine/render/volume/air/part')).airHost() },
   world: { under: ['galaxies', 'systems'], open: async host => (await import('./world')).airWorld(host) },

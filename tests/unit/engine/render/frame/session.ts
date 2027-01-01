@@ -11,7 +11,7 @@ export function visitCanvas() {
 }
 
 export function sessionFor(seed: number, camera: CameraState, opening?: Pick<Opening, 'address' | 'params'>, canvas = visitCanvas()) {
-  const session = new BareSession(canvas, { seed, at: null }, {}, message => broken(message), {
+  const session = new BareSession(canvas, { seed, at: null }, message => broken(message), {
     store: null, tab: null, unixMs: () => 0, nowMs: () => 0,
   });
   if (opening) session.orbitIn({ params: opening.params, frame: { ...flightFrames(1).scene, id: opening.address } }, false);

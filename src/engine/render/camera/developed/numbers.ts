@@ -2,15 +2,17 @@ import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import type { BandObservation } from '../../../../makers/cosmos/galaxy/spectrum/observation-key';
 import { makeDefaultObs } from '../defaults';
 import { installLook } from '../graph/ideal';
-import { LOOKS, lookUniform, type LookId } from '../graph/looks';
+import { CARD_OVER_UNIT, filmOf } from '../graph/look';
+import { lookFor, LOOKS, lookUniform, type LookId } from '../graph/looks';
 import type { Subject } from '../meter/subject';
 import type { WorldSeen } from '../meter/world-seen';
 import { displayLevels, lookLevel, meterWeights } from '../observe/tone';
 
-export const METER_WORDS = 256;
+// source: ../meter/bins.wgsl METER_ALL
+export const METER_WORDS = 640;
 export const METER_STATE_WORDS = 156;
 const METER_BLOCK_PX = 4;
-const METER_FLOATS = 72;
+const METER_FLOATS = 80;
 const VIEW_FLOATS = 80;
 const NO_SUBJECT: Subject = [0, 0, 0, 1];
 
@@ -23,6 +25,8 @@ export interface MeterAsked { readonly subject?: Subject; readonly seen?: WorldS
 export function meterNumbers(obs: ObsState, width: number, height: number, { subject = NO_SUBJECT, seen, share = 1, awaited }: MeterAsked = {}): Float32Array<ArrayBuffer> {
   const out = new Float32Array(METER_FLOATS);
   out.set([1, 0, .48, .985, share, 0, 0, .012, .94, 1.06, 1, 1, ...subject]);
+  const own = lookFor(obs), film = own && filmOf(own);
+  if (film?.curve && 'latitude' in film.curve) out.set([film.curve.latitude, film.curve.grey * CARD_OVER_UNIT * (obs.displayGainMult ?? 1)], 5);
   out.set(displayLevels(obs), 36);
   out[39] = METER_BLOCK_PX * meterCells(width) * meterCells(height);
   out.set(lookLevel(obs), 40);
@@ -32,6 +36,7 @@ export function meterNumbers(obs: ObsState, width: number, height: number, { sub
     out.set(seen.meter, 52);
     out[56] = seen.share;
     out[57] = seen.ground;
+    if (seen.daylight) out.set(seen.daylight, 72);
   }
   if (awaited) out.set([awaited.white, awaited.ground], 58);
   return out;

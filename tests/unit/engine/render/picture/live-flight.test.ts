@@ -17,6 +17,9 @@ import { traceReference } from '../../../../../src/engine/render/picture/referen
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
+import { steps } from '../../../../../src/universe/time/clock';
+import { airHost } from '../../../../../src/engine/render/volume/air/part';
+import { packPuffVolume } from '../../../../../src/engine/render/volume/clouds/puffs';
 import { valueOf } from '../../../names/value';
 import { strictGpuDevice } from './strict-device';
 import { runGpuBinnedPicture } from './wgsl-run';
@@ -514,6 +517,33 @@ it('reaches a ray in every pixel of a world while its ground, trees and clock ch
     rounds = host.lightStats?.lightRounds ?? 0;
   }
   expect(rounds).toBeGreaterThan(0);
+  host.destroy();
+});
+
+it('gathers round after round for a standing eye in the air of a launch while the clock of its smoke runs', async () => {
+  const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1), R = 1e24, up: [number, number, number] = [0, 0, 1];
+  const camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = makeGalaxyFlatScene(frames, 50);
+  const born = [{ bornS: 1, atM: [0, 0, 6.3712e6] as [number, number, number], drift: [1, 0, 2] as [number, number, number], grow: 3, wideM: 20, covers: 1e5, longM: 0, until: -768, burnt: 0, windMS: [0, 0, 0] as [number, number, number] }];
+  Object.assign(scene.spaces[0]!, { airColumns: [{ address: 'pad', key: 'air', radiusM: R, outerKm: 60, east: [1, 0, 0], up }], volumes: [packPuffVolume({ born, up, cellM: 10, untilS: 20 }, 6.371e6, up)] });
+  vi.spyOn(scene.volumes, 'get').mockReturnValue({ key: 'air', revision: 1, data: new Float32Array(1024) });
+  const ground = { name: 'solid', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '1',
+    encodeSurfaceHits: () => ({ ok: true as const, value: undefined }) } satisfies Host<FlatFrame>;
+  host.picture.add(ground);
+  host.picture.add(airHost());
+  host.lightMode = 'light';
+  let second = 0;
+  const show = () => {
+    const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: steps(++second / 60) }, { budget: 1, errorPx: 1 }, new FlatScene());
+    host.prepare({ scene, camera, frames, reading, force: true });
+    host.draw({ scene, camera, frames, reading, force: true });
+    return host.lightStats!;
+  };
+  show();
+  await vi.waitFor(() => { show(); expect(host.instrument).toBeDefined(); expect(host.lightStats?.lightRounds ?? 0).toBeGreaterThan(0); }, OPENS_MS);
+  const restarts = host.lightStats!.lightRestarts, rounds = host.lightStats!.lightRounds;
+  for (let i = 0; i < 400 && host.lightStats!.lightRounds <= rounds; i++) show();
+  expect(host.lightStats!.lightRounds).toBeGreaterThan(rounds);
+  expect(host.lightStats!.lightRestarts).toBe(restarts);
   host.destroy();
 });
 

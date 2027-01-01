@@ -52,9 +52,16 @@ pub enum K {
     CUTW,
     RAG,
     CELL,
+    TAPER,
+    GAPW1,
+    GAPW2,
+    GAPW3,
+    GAPD1,
+    GAPD2,
+    GAPD3,
 }
 use K::*;
-pub const COUNT: usize = CELL as usize + 1;
+pub const COUNT: usize = GAPD3 as usize + 1;
 pub struct Rec(pub [f64; COUNT]);
 impl std::ops::Index<K> for Rec {
     type Output = f64;
@@ -66,6 +73,10 @@ impl std::ops::Index<K> for Rec {
 
 pub type Stream = Vec<[f64; 4]>;
 
+// source: Lynden-Bell & Pringle 1974, a disc that spreads thins as exp(-(r/rd)^(2-gam)); 2.2 is the edge of planet-discs-2/volume.py. Past a hundred-millionth of it nothing is left
+pub fn ends(p: &Rec) -> f64 {
+    p[RD] * f64::max(5.0, 18.42f64.powf(1.0 / p[TAPER]))
+}
 fn smooth(u: f64) -> f64 {
     u * u * (3.0 - 2.0 * u)
 }
@@ -133,15 +144,25 @@ pub fn puffs(lr: f64, phi: f64, ze: f64, h: f64, t: f64, o0: i64, o1: i64, seed:
     }
     out / f64::max(w1, 1e-6)
 }
-pub fn front(r: f64, phi: f64, c: f64, i: usize, depth: f64, sd: i64) -> f64 {
+// source: disc.py, three fronts where ices freeze, each wider and deeper than the last; a gap of a planet brings its own width and depth
+pub fn dip(p: &Rec, i: usize, depth: f64) -> [f64; 3] {
+    let (q, w) = (i as f64, p[[GAPW1, GAPW2, GAPW3][i]]);
+    if w > 0.0 {
+        let deep = p[[GAPD1, GAPD2, GAPD3][i]];
+        [w, deep, deep]
+    } else {
+        [0.10 + 0.045 * q, depth * (0.86 + 0.07 * q), depth]
+    }
+}
+pub fn front(r: f64, phi: f64, c: f64, i: usize, [wide, deep, ring]: [f64; 3], sd: i64) -> f64 {
     let q = i as f64;
     let w = 1.0
         + 0.012 * (phi - 2.0 * q).cos()
         + 0.030 * gnoise(3.3 * q, phi / 6.2831853 * 5.0, 0.5, 5, sd + 300)
         + 0.016 * gnoise(3.3 * q + 9.0, phi / 6.2831853 * 17.0, 0.5, 17, sd + 301);
-    let u = (r * w / c - 1.0) / (0.10 + 0.045 * q);
-    let v = 1.0 - depth * (0.86 + 0.07 * q) * (-0.5 * u.abs().powf(2.6)).exp();
-    v * v + 0.5 * depth * (-0.5 * ((u - 2.3) / 0.9).powi(2)).exp()
+    let u = (r * w / c - 1.0) / wide;
+    let v = 1.0 - deep * (-0.5 * u.abs().powf(2.6)).exp();
+    v * v + 0.5 * ring * (-0.5 * ((u - 2.3) / 0.9).powi(2)).exp()
 }
 pub fn tilted(p: &Rec, r: f64, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
     let mut a = 0.0;
@@ -163,7 +184,7 @@ pub fn tilted(p: &Rec, r: f64, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
 pub fn disc_at(p: &Rec, m: &Map, ht: &Map, x: f64, y: f64, z: f64, r: f64, o0: i64, o1: i64) -> (f64, f64) {
     let (x, y, z) = tilted(p, r, x, y, z);
     let rr = (x * x + y * y).sqrt() + 1e-9;
-    if rr < p[RIN] * 0.9 || rr > p[RD] * 5.0 {
+    if rr < p[RIN] * 0.9 || rr > ends(p) {
         return (0.0, 0.0);
     }
     let hh = p[H100] / 100.0;
@@ -203,7 +224,7 @@ pub fn disc_at(p: &Rec, m: &Map, ht: &Map, x: f64, y: f64, z: f64, r: f64, o0: i
     if p[SNOWD] > 0.0 {
         for (i, c) in [p[SNOW1], p[SNOW2], p[SNOW3]].into_iter().enumerate() {
             if c > 0.0 {
-                q *= front(rr, phi, c, i, p[SNOWD], sd);
+                q *= front(rr, phi, c, i, dip(p, i, p[SNOWD]), sd);
             }
         }
     }
@@ -213,7 +234,7 @@ pub fn disc_at(p: &Rec, m: &Map, ht: &Map, x: f64, y: f64, z: f64, r: f64, o0: i
     let e = gnoise(lr * 2.1, ph / tp * 3.0 + lr, 0.0, 3, sd + 900)
         + 0.5 * gnoise(lr * 5.1, ph / tp * 9.0 + lr * 3.0, 0.0, 9, sd + 901);
     let xx = rr / p[RD] * (1.0 + p[EDGEW] * e);
-    let mut s = (rr / p[RS]).powf(-p[GAM]) * (-xx.powf(2.2)).exp()
+    let mut s = (rr / p[RS]).powf(-p[GAM]) * (-xx.powf(p[TAPER])).exp()
         + p[HALO] * (rr / p[RS]).powf(-2.2) * (-(rr / (p[RD] * 2.5)).powi(2)).exp();
     s *= q / (1.0 + (-(rr / p[RIN] - 1.25) / 0.09).exp());
     if p[DCROP] > 0.0 {

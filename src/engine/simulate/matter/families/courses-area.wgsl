@@ -10,17 +10,17 @@ fn clastDensity(density: f32, below: bool) -> f32 {
   // source: Golombek et al. (2021) R2 / ground-history/ground.ts multi-decade clast cascade filling pores from cobbles down to coarse grit
   return select(density, density * (0.72 + 0.28 * density), below);
 }
-fn clastFootprint(many: f32, packed: bool) -> f32 {
+fn clastFootprint(many: f32, bedded: bool) -> f32 {
   // source: bed.test.ts upper course and fragment probe, 39.4% at 97% density and 20.7% uncovered after three classes at 96%.
   // source: pairwise occlusion scales with density squared.
-  return select(ISOLATED_AREA, mix(ISOLATED_AREA, 0.41, many), packed);
+  return select(ISOLATED_AREA, mix(ISOLATED_AREA, 0.41, many), bedded);
 }
-struct Courses { fallen: bool, packed: bool, count: u32, sedimentM: f32 }
+struct Courses { fallen: bool, bedded: bool, count: u32, sedimentM: f32 }
 fn coursesOf(r: MaterialRow) -> Courses {
   let fallen = r.own[7] > 0.0 && r.own[8] > 0.0 && r.piece.y > 0.0;
-  let packed = r.form != 5u && !fallen && repeatLayer(r, 0u).spacingM > 0.0 && r.piece.z > 0.0;
+  let bedded = r.form != 5u && !fallen && repeatLayer(r, 0u).spacingM > 0.0 && r.piece.z > 0.0;
   // source: the supporting sizes start one grade finer, down to the smallest pieces that fill pores.
-  return Courses(fallen, packed, select(3u, 5u, packed), select(0.0, rockFabric(r).grainM, packed));
+  return Courses(fallen, bedded, select(3u, 5u, bedded), select(0.0, rockFabric(r).grainM, bedded));
 }
 fn courseArea(r: MaterialRow, bed: Courses, density: f32, level: u32, s: f32) -> vec2f {
   // source: projected diameter is twice the mean radius. A pixel spanning several clasts retains their area-averaged variance.
@@ -30,7 +30,7 @@ fn courseArea(r: MaterialRow, bed: Courses, density: f32, level: u32, s: f32) ->
   // source: integral of the parabolic blade and rectangular twig over the unit cell, weighted by frequency; area between the two parabolic margins integrated over the length
   let twig = 4.0 * TWIG_HALF_LENGTH * TWIG_HALF_WIDTH;
   let litterArea = r.own[7] * select(2.0 / 3.0, mix(twig, 2.0 / 3.0, BLADE_SHARE), r.layers > 0u);
-  return vec2f(many, many * select(clastFootprint(many, bed.packed), litterArea, bed.fallen));
+  return vec2f(many, many * select(clastFootprint(many, bed.bedded), litterArea, bed.fallen));
 }
 fn courseSky(r: MaterialRow, bed: Courses, many: f32) -> vec2f {
   let spaced = repeatLayer(r, 0u).spacingM > 0.0 && !bed.fallen;
@@ -53,7 +53,7 @@ fn coursesFar(r: MaterialRow) -> vec2f {
     let course = courseArea(r, bed, density, level, s);
     let sky = courseSky(r, bed, course.x);
     open += course.y * sky.x * under;
-    held += left * course.y * buriedShare(bed.packed && r.form != 4u, level);
+    held += left * course.y * buriedShare(bed.bedded && r.form != 4u, level);
     left *= 1.0 - course.y;
     under *= (1.0 - course.y) * sky.y;
     s *= clamp(r.own[0], 0.05, 0.9);

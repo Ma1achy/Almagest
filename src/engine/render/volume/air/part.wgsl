@@ -38,7 +38,7 @@ fn airBegin() {
 }
 
 fn airReading(reading: u32) -> u32 {
-  return select(0u, airSteps, reading == 2u);
+  return select(select(0u, airSteps, reading == 2u), u32(airMoves), reading == 254u);
 }
 
 fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
@@ -64,7 +64,7 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
 }
 
 // source: OURS, the air of a flattened world is marched in the space where its figure is a ball, see toBall in datum-radius.ts
-fn airToBall(primOff: u32) -> vec3f { return volume_store[bitcast<u32>(prim_data[primOff + 3u].y) + 3u].xyz; }
+fn airToBall(primOff: u32) -> vec3f { return volume_store[bitcast<u32>(prim_data[primOff + 3u].y) + AIR_ROW_TOBALL].xyz; }
 
 fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let path = airPaths[slot];
@@ -117,12 +117,14 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
 fn airCameraBands(first: u32, part: AirRayResult) -> VolumePart {
   var light = vec3f(0.0);
   var through = vec3f(1.0);
+  // source: OURS, an air that comes after its world was seen passes in over it
+  let shown = volume_store[first + AIR_ROW_SHOWN].x;
   for (var c = 0u; c < 3u; c++) {
-    let weightsUm = volume_store[first + c];
-    let widthUm = dot(weightsUm, vec4f(1.0));
+    let letsUm = volume_store[first + AIR_ROW_THROUGH + c];
+    let widthUm = dot(letsUm, vec4f(1.0));
     if (widthUm > 0.0) {
-      light[c] = dot(weightsUm, part.radiance);
-      through[c] = dot(weightsUm, part.transmission) / widthUm;
+      light[c] = shown * max(0.0, dot(volume_store[first + AIR_ROW_LIGHT + c], part.radiance));
+      through[c] = mix(1.0, dot(letsUm, part.transmission) / widthUm, shown);
     }
   }
   return VolumePart(light, through, part.steps);

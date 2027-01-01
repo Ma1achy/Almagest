@@ -1,3 +1,4 @@
+import type { UnitInterval } from '../../core/units';
 import { convert } from '../../core/physics/frames/coordinates';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { Cell, Eye, WorldLevel } from '../../engine/render/level/world';
@@ -18,7 +19,7 @@ interface ChartStar extends SystemStar { orbit: Orbit; charts: SystemCharts; cat
 type Star = ChartStar | SystemStar & { scene: BodyScene };
 
 export function starBranches(request: BareRequest, selection: StarSelection, delivered: ReadonlyMap<string, BodyScene>,
-  scenes: Map<string, SystemView>, charts: SystemCharts | undefined, nearby: NearbySystems | undefined, designs: StandingDesigns, shot: boolean, ground: boolean) {
+  scenes: Map<string, SystemView>, charts: SystemCharts | undefined, nearby: NearbySystems | undefined, designs: StandingDesigns, shot: boolean, ground?: { shownOf(body: string): UnitInterval }) {
   const field = stars(request, selection, shot);
   const known = charts?.byFrame;
   function* chartStars(source: SystemCharts, eye: Eye, placeNearby?: () => SystemView, radiusM?: number): Generator<ChartStar> {
@@ -85,5 +86,5 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
     children: () => [],
     flat: (item, eye, out, radiusPx) => item.charts.flat(item.orbit, eye, out, radiusPx),
   };
-  return { stars: layer, systems: systems(shot ? sun => sun ? 9 : 6 : undefined, ground), ...((known?.size || nearby) && { orbits }) };
+  return { stars: layer, systems: systems(shot ? sun => sun ? 9 : 6 : undefined, !!ground, ground && (body => ground.shownOf(body))), ...((known?.size || nearby) && { orbits }) };
 }

@@ -3,6 +3,7 @@ use crate::craft::{
     math::*,
     scenes::Torch,
     size::Burn,
+    staging::Burner,
 };
 pub const JET: u32 = 4;
 pub const SMOKE: u32 = 5;
@@ -25,8 +26,8 @@ impl Words {
 fn wide(j: &Jet) -> f64 {
     (0..=40).map(|i| j.edge(j.long * i as f64 / 40.0)).fold(0.0, f64::max) * 1.35
 }
-pub fn jet(j: &Jet) -> Vec<u32> {
-    let burn = match j.b {
+fn kind(b: Burn) -> usize {
+    match b {
         Burn::Solid => 0,
         Burn::Hydrogen => 1,
         Burn::Methane => 2,
@@ -35,7 +36,10 @@ pub fn jet(j: &Jet) -> Vec<u32> {
         Burn::Storable => 5,
         Burn::Nuclear => 6,
         _ => 7,
-    };
+    }
+}
+pub fn jet(j: &Jet) -> Vec<u32> {
+    let burn = kind(j.b);
     let mut w = Words(vec![JET]);
     w.v(j.p)
         .v(j.dir)
@@ -110,4 +114,18 @@ pub fn torch(t: &Torch) -> Vec<u32> {
     let vol = PI * t.r * t.r * t.long * 0.10;
     w.v(t.p).v(t.dir).f(t.r).f(t.long).f((light / vol / (4.0 * PI)).min(4e3 / t.r));
     w.0
+}
+pub fn burner(b: &Burner) -> Vec<f64> {
+    let j = &b.pressed[0].jet;
+    let mut o = vec![b.body as f64, kind(j.b) as f64, j.at.len() as f64];
+    for q in [j.p, j.dir, j.x, j.y] {
+        o.extend([q.0, q.1, q.2])
+    }
+    o.extend([j.re, j.all, j.t0, j.rho, j.grit, j.speed, j.film]);
+    o.extend(j.at.iter().flat_map(|a| [a.0, a.1]));
+    o.push(b.pressed.len() as f64);
+    o.extend(b.pressed.iter().flat_map(|p| [p.pa, p.jet.over, p.jet.mach, p.jet.theta, p.jet.long, wide(&p.jet), p.klm, p.middle]));
+    o.push(b.burns.len() as f64);
+    o.extend(b.burns.iter().flatten());
+    o
 }

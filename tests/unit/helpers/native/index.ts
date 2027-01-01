@@ -4,7 +4,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { broken } from '../../../../src/core/result';
@@ -34,6 +34,19 @@ function referenceLiterals(code: string) {
   return (text: string) => values.get(Math.fround(Number(text))) ?? text;
 }
 
+function bindings(code: string, list: string): (number | undefined)[] {
+  execFileSync(naga!, [code, list], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const all = /^ {4}global_variables: \{\n([\s\S]*?)^ {4}\},/m.exec(readFileSync(list, 'utf8'))![1]!;
+  return all.split(/^ {8}\},/m).slice(0, -1).map(one => { const place = /^ {20}binding: (\d+)/m.exec(one)?.[1]; return place === undefined ? undefined : Number(place); });
+}
+
+/** Puts a file in its place only when it is whole and closed, so that a neighbour who finds it there can start it. */
+export function madeOnce(place: string, own: string, make: (own: string) => void): void {
+  if (existsSync(place)) return;
+  make(own);
+  renameSync(own, place);
+}
+
 function execute(code: string, buffers: readonly (Uint32Array | Float32Array | Float64Array)[], [across, down]: readonly [number, number], precision: 'float' | 'double', threads: number, output = buffers.length - 1): ArrayBuffer {
   const kept = join(tmpdir(), 'made-native'), key = createHash('sha256').update(code).update(precision).update(readFileSync(HEAD)).update(readFileSync(join(import.meta.dirname, 'packed.h'))).update(readFileSync(import.meta.filename)).digest('hex').slice(0, 16), program = join(kept, key), dir = mkdtempSync(join(tmpdir(), 'native-'));
   // source: Clang's vector extensions, the lanes of a true comparison are all ones, which a number reads as -1
@@ -41,13 +54,15 @@ function execute(code: string, buffers: readonly (Uint32Array | Float32Array | F
   if (truths) broken(`Choose between two rows with select, for this stand-in reads a true comparison as -1: ${truths[0]}`);
   try {
     mkdirSync(kept, { recursive: true });
-    if (!existsSync(program)) {
+    madeOnce(program, join(dir, 'program'), made => {
       writeFileSync(join(dir, 'a.wgsl'), code);
       execFileSync(naga!, ['--metal-version', '2.4', join(dir, 'a.wgsl'), join(dir, 'a.metal')], { stdio: ['ignore', 'ignore', 'pipe'] });
       const metal = readFileSync(join(dir, 'a.metal'), 'utf8').replace(/#include <[\w./]+>/g, '').replace(/^using metal::.*$/gm, '').replace(/\[\[[^\]]*\]\]/g, '')
         .replace(/(?<![\w:])uint2\(/g, 'metal::uint2(').replace(/metal::((?:float|u?int|bool)[234])\(/g, 'metal::make<$1>(').replace(/static_cast<metal::((?:float|u?int|bool)[234])>\(/g, 'metal::make<$1>(').replace(decimal, precision === 'float' ? (text => text + 'f') : referenceLiterals(code)), entry = /kernel void (\w+)\(([\s\S]*?)\)\s*\{/.exec(metal)!;
       const given = entry[2]!.split(/,(?![^<]*>)/).map(p => { const type = p.trim().replace(/\s+\w+$/, ''), name = /(\w+)$/.exec(p.trim())![1]!.replace(/_\d*$/, ''), k = new RegExp(`@binding\\((\\d+)\\)\\s+var<[^>]*>\\s+${name}\\b`).exec(code)?.[1]; return /uint3$/.test(type) ? 'metal::make<metal::uint3>(i, j, 0u)' : /_mslBufferSizes/.test(type) ? 'sizes' : `*(std::remove_reference_t<${type}>*)b[${k}].data()`; });
-      const sizes = /_mslBufferSizes/.test(entry[2]!) ? ', sizes = _mslBufferSizes{}' : '';
+      // source: naga back/msl, a field is named after the place of its variable in naga's own list, which puts a variable where it is first needed and not where it is written, and holds bytes
+      const fields = [...new Set(metal.match(/(?<=\buint size)\d+(?=;)/g) ?? [])], globals = fields.length ? bindings(join(dir, 'a.wgsl'), join(dir, 'a.txt')) : [];
+      const sizes = /_mslBufferSizes/.test(entry[2]!) ? ', sizes = _mslBufferSizes{' + fields.map(k => `.size${k} = ::uint32_t(4 * b[${globals[Number(k)] ?? broken('No buffer stands at place ' + k)}].size())`).join(', ') + '}' : '';
       writeFileSync(join(dir, 'a.cpp'), `${precision === 'double' ? '#define REFERENCE\n' : ''}#include <atomic>
 #include <thread>
 #include "${HEAD}"
@@ -77,11 +92,8 @@ int main(int n, char** v) {
   fwrite(buffers[output].data(), 4, buffers[output].size(), f);
   fclose(f);
 }`);
-      execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', join(dir, 'made')], { stdio: ['ignore', 'ignore', 'pipe'] });
-      const whole = `${program}.${process.pid}`;
-      copyFileSync(join(dir, 'made'), whole);
-      renameSync(whole, program);
-    }
+      execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', made], { stdio: ['ignore', 'ignore', 'pipe'] });
+    });
     const files = buffers.map((b, i) => { const f = join(dir, `${i}`); writeFileSync(f, new Uint8Array(b.buffer, b.byteOffset, b.byteLength)); return f; });
     execFileSync(program, [String(across), String(down), String(threads), String(output), ...files]);
     const out = readFileSync(files[output]!); return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;

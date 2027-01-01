@@ -1,6 +1,7 @@
 // #import ../../shaders/srgb.wgsl
 // #import ../../light/sky/hash.wgsl
 // #import ./hue.wgsl
+// #import ../../shaders/spread.wgsl
 // source: cloud/star-life petrova-look.wgsl (stars-look/develop.py glare and film; glow2.py pink-red filter look).
 struct Petrova {
   right: vec4f,
@@ -27,18 +28,24 @@ struct Petrova {
 
 @group(0) @binding(0) var<uniform> v: Petrova;
 @group(0) @binding(1) var seen: texture_2d<f32>;
-@group(0) @binding(2) var<storage, read_write> bins: array<atomic<u32>, 513>;
+@group(0) @binding(2) var<storage, read_write> bins: array<atomic<u32>, 1537>;
 @group(0) @binding(3) var into: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var coarse: texture_2d<f32>;
 @group(0) @binding(5) var even: sampler;
 @group(0) @binding(6) var veiled: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(7) var<storage, read> metered: array<u32, 513>;
+@group(0) @binding(7) var<storage, read> metered: array<u32, 1537>;
 @group(0) @binding(8) var veil: texture_2d<f32>;
 @group(0) @binding(9) var veils: texture_2d<f32>;
 @group(0) @binding(10) var sparks: texture_2d<f32>;
 
 const METER_LOW = -20.0;
 const METER_FINE = 12.8;
+// source: OURS, beside the count of each bin stand the sums of the places of its light in it and of their squares
+const METER_ALL = 512u;
+const METER_SUMS = 513u;
+const METER_SQUARES = 1025u;
+// source: OURS, 127 steps for each of the 33 million pixels of an 8K picture fill a word and no more
+const METER_STEPS = 127.0;
 const FILM_FOOT = 0.0039802258;
 const FILM_HEAD = 0.9559580494;
 const FILM_BEND = 1.9744829244;
@@ -85,20 +92,40 @@ fn petrova_scene(p: vec2u) -> vec3f {
   return petrova_scene_sample(vec2f(p) + 0.5, drawn, veilLight);
 }
 
+fn petrova_halvings() -> u32 { return spread_halvings(v.size.x * v.size.y, METER_STEPS); }
+
+fn petrova_count(run: vec4u, halvings: u32) {
+  if (run.y == 0u) { return; }
+  atomicAdd(&bins[run.x], run.y);
+  atomicAdd(&bins[METER_SUMS + run.x], run.z);
+  atomicAdd(&bins[METER_SQUARES + run.x], spread_halved(run.w, halvings));
+  atomicAdd(&bins[METER_ALL], run.y);
+}
+
+fn petrova_metered(run: vec4u, light: f32, halvings: u32) -> vec4u {
+  let place = clamp((log2(max(light, 1e-9)) - METER_LOW) * METER_FINE, 0.0, 512.0);
+  let bin = min(u32(place), 511u);
+  let step = u32(round(METER_STEPS * (place - f32(bin))));
+  let one = vec4u(bin, 1u, step, step * step);
+  if (bin == run.x) { return vec4u(bin, run.yzw + one.yzw); }
+  petrova_count(run, halvings);
+  return one;
+}
+
 @compute @workgroup_size(8, 8)
 fn petrova_first(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= textureDimensions(into))) { return; }
   var acc = vec2f(0.0);
+  let halvings = petrova_halvings();
+  var run = vec4u(0u);
   for (var k = 0u; k < 4u; k++) {
     let p = 2u * id.xy + vec2u(k & 1u, k >> 1u);
     if (any(p >= vec2u(v.size.xy))) { continue; }
     let s = petrova_scene(p);
     acc += 0.25 * s.xy;
-    if (s.z < 0.5) {
-      atomicAdd(&bins[u32(clamp((log2(max(s.x, 1e-9)) - METER_LOW) * METER_FINE, 0.0, 511.0))], 1u);
-      atomicAdd(&bins[512], 1u);
-    }
+    if (s.z < 0.5) { run = petrova_metered(run, s.x, halvings); }
   }
+  petrova_count(run, halvings);
   textureStore(into, id.xy, vec4f(acc, 0.0, 0.0));
 }
 
@@ -116,13 +143,15 @@ fn petrova_half(@builtin(global_invocation_id) id: vec3u) {
 }
 
 fn petrova_exposure(share: f32, key: f32, least: f32) -> f32 {
-  let most = f32(metered[512]) * share;
+  let most = f32(metered[METER_ALL]) * share;
   if (most < 1.0) { return key / least; }
   var sum = 0.0;
   for (var i = 511; i >= 0; i--) {
     let n = f32(metered[i]);
     if (sum + n >= most) {
-      return key / max(exp2(METER_LOW + (f32(i) + 1.0 - (most - sum) / max(n, 1.0)) / METER_FINE), least);
+      let square = f32(metered[METER_SQUARES + u32(i)]) * exp2(f32(petrova_halvings())) / max(n, 1.0);
+      let place = spread_place(f32(metered[METER_SUMS + u32(i)]) / max(n, 1.0), square, 1.0 - (most - sum) / max(n, 1.0), METER_STEPS);
+      return key / max(exp2(METER_LOW + (f32(i) + place) / METER_FINE), least);
     }
     sum += n;
   }

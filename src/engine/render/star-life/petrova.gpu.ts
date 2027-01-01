@@ -103,7 +103,8 @@ export interface PetrovaFrameInput {
 
 const uniformUsage = (): GPUBufferUsageFlags => GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
 const storageUsage = (): GPUBufferUsageFlags => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
-const ZERO_BINS = new Uint32Array(513);
+// source: petrova/look.wgsl, 512 counts and their sum, then the places and their squares
+const BIN_WORDS = 3 * 512 + 1, ZERO_BINS = new Uint32Array(BIN_WORDS);
 
 interface PreparedToneDraw {
   readonly viewRes: GPUBufferBinding;
@@ -197,7 +198,7 @@ export class PetrovaPass {
     this.arcBuf = makeBuf('arc view', 16 * ArcRows.rows, uUse);
     this.strandBuf = makeBuf('strand view', 16 * StrandRows.rows, uUse);
     this.viewBuf = makeBuf('look view', 16 * PetrovaRows.rows, uUse);
-    this.binsBuf = makeBuf('meter bins', 4 * 513, sUse);
+    this.binsBuf = makeBuf('meter bins', 4 * BIN_WORDS, sUse);
     this.emptyTex = device.createTexture({
       label: 'petrova empty',
       size: [1, 1],

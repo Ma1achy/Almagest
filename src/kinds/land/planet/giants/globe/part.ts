@@ -1,4 +1,5 @@
 import rayStep from '../../../../../core/math/integration/ray-step.wgsl?raw';
+import numbers from '../../../../../core/math/numbers.wgsl?raw';
 import type { Vector3 } from '../../../../../core/math/vec';
 import { parsecM } from '../../../../../core/physics/constants';
 import { succeeded } from '../../../../../core/result';
@@ -30,7 +31,7 @@ export interface GiantSpace extends FlatSpace { readonly giants: GiantGlobe[] }
 const AIR_REACH = 12;
 
 export const giantPart: BodyShaderPart = {
-  id: 'giants', space: 'body', hookId: 4, modules: [rayStep, ringCast, GLOBE_CONSTANTS, piece, night, globe],
+  id: 'giants', space: 'body', hookId: 4, modules: [rayStep, numbers, ringCast, GLOBE_CONSTANTS, piece, night, globe],
   spanFn: 'gas_span', goFn: 'gas_go', beginFn: 'gas_begin', readingFn: 'gas_reading',
 };
 

@@ -30,6 +30,7 @@ import lineWgsl from './line.wgsl?raw';
 import mattedStarWgsl from './matted-star.wgsl?raw';
 import pulsarWebWgsl from './pulsar-web.wgsl?raw';
 import overWgsl from './over.wgsl?raw';
+import numbersWgsl from '../../../../core/math/numbers.wgsl?raw';
 import presentWgsl from './present.wgsl?raw';
 import starLifeWgsl from './star-life.wgsl?raw';
 
@@ -114,5 +115,5 @@ export function starNetBuildCode(): string {
 }
 
 export function starPresentCode(): string {
-  return [srgbWgsl, presentWgsl].join('\n');
+  return [numbersWgsl, srgbWgsl, presentWgsl].join('\n');
 }

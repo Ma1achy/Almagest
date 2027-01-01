@@ -4,6 +4,7 @@ import type { CustomVolumeGiver, LightScene, VolumeGiver } from './contract';
 import { RENEW_RECTS, type PixelRect } from './pack';
 import { frameSight, type Sight } from './projection';
 import { profileMs } from '../../../core/tape/profile';
+import type { VolumeBlock } from './volume-store';
 
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i): Vector3 => [i & 1, (i >> 1) & 1, i >> 2]);
 // source: OURS, the stars that a galaxy gives away one by one change its glow by less than this, a fortieth of a stop, which no eye sees
@@ -39,6 +40,8 @@ export function apart(all: readonly (PixelRect | undefined)[], most = RENEW_RECT
 export interface Change { readonly atMs: number; readonly address: string; readonly block: string; readonly revision: string; readonly rect: PixelRect; readonly renewed: boolean }
 // source: OURS, the last changes that a tool is told
 const CHANGES_KEPT = 32;
+// source: OURS, tables that follow the clock come with every few frames; where none has changed for so long the clock stands
+const CLOCK_STANDS_MS = 250;
 interface Place { readonly rect: PixelRect | undefined; readonly numbers: readonly number[]; readonly wideM: number; readonly tables?: string }
 // source: OURS, of matter so many times wider than the way to a body, what lies before the body adds less than a millionth of its light
 const BEHIND = 1e-6;
@@ -59,7 +62,8 @@ function boxPx({ camera, eye }: Sight, least: Vector3, edgeM: number, { width, h
   return rect[2] > rect[0] && rect[3] > rect[1] ? rect : undefined;
 }
 
-const tablesOf = ({ blocks = [] }: CustomVolumeGiver) => blocks.map(({ key, revision }) => key + '@' + revision).join('|');
+const turnOf = ({ steady, revision }: VolumeBlock) => steady ?? String(revision);
+const tablesOf = ({ blocks = [] }: CustomVolumeGiver) => blocks.map(block => block.key + '@' + turnOf(block)).join('|');
 const volumeKey = ({ address, hookId, unitM, edge, blocks }: CustomVolumeGiver, filled: (colour: string) => string) =>
   [address, hookId, unitM, edge, blocks?.[0]?.key, blocks?.[1]?.key, blocks?.[1] && filled(blocks[1].key)].join('|');
 
@@ -83,6 +87,11 @@ export class RenewedPlaces {
   constructor(private readonly alone: ReadonlySet<number>) {}
 
   private seenTables = new Map<string, string>();
+  private steady = new Map<string, number>();
+  private turnedMs = -Infinity;
+
+  clockRuns(atMs: number): boolean { return atMs - this.turnedMs < CLOCK_STANDS_MS; }
+
   private changes: Change[] = [];
 
   recent(): readonly Change[] { return this.changes; }
@@ -90,9 +99,12 @@ export class RenewedPlaces {
   // source: OURS, `drawnBy` names the program that draws the volumes of a kind: one that is still being compiled draws none, and its bodies are not there yet
   since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined = () => ''): readonly PixelRect[] | 'goes on' | undefined {
     const found = this.compared(scene, view, filled, drawnBy), sightOf = frameSight(view), before = this.seenTables, atMs = profileMs();
-    this.seenTables = new Map(scene.customVolumes.flatMap(({ address, blocks = [] }) => blocks.map(({ key, revision }) => [address + '\n' + key, String(revision)] as const)));
-    for (const volume of scene.customVolumes) for (const { key: block, revision: turn } of volume.blocks ?? []) {
-      const { address, frame, least, edge } = volume, revision = String(turn);
+    this.seenTables = new Map(scene.customVolumes.flatMap(({ address, blocks = [] }) => blocks.map(block => [address + '\n' + block.key, turnOf(block)] as const)));
+    const steady = new Map(scene.customVolumes.flatMap(({ blocks = [] }) => blocks.flatMap(({ key, steady, revision }) => steady === undefined ? [] : [[key, revision] as const])));
+    if ([...steady].some(([key, revision]) => (this.steady.get(key) ?? revision) !== revision)) this.turnedMs = atMs;
+    this.steady = steady;
+    for (const volume of scene.customVolumes) for (const table of volume.blocks ?? []) {
+      const { address, frame, least, edge } = volume, { key: block } = table, revision = turnOf(table);
       if (before.get(address + '\n' + block) === revision) continue;
       const rect = boxPx(sightOf(frame), least, edge, scene.view) ?? [0, 0, 0, 0] as const, last = this.changes.at(-1);
       const change = { atMs, address, block, revision, rect, renewed: !found || found !== 'goes on' && found.some(one => covers(one, rect)) };

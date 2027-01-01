@@ -1,3 +1,4 @@
+import { isUnderWay } from '../../engine/run/level/passing';
 import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
 import { selectedView, selectPlugView, selectView } from '../../engine/render/views/view-choice.dev';
 import { viewByName } from '../../engine/render/views/debug/views.dev';
@@ -108,6 +109,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
     failure: () => flat.numbers.error,
     lacks: () => flat.host?.hitsLack ?? [],
     holds: () => flat.host?.holds() ?? [],
+    passes: () => [flat.host?.passing, flat.answer?.reading.eye.passing].some(passing => !!passing && isUnderWay(passing)),
     watchHolds: starts => flat.host?.watchHolds(starts),
     refusal: () => session.gpu.faults.refusal,
     refused: () => session.gpu.faults.told,

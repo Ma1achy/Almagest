@@ -7,8 +7,8 @@ export interface PageInstrument { readonly id: string; readonly name: string; re
 
 const idOf = (name: string) => name.toLowerCase().replaceAll(' ', '-');
 const developed: readonly PageInstrument[] = [
-  { id: PLAIN, name: 'Plain light' },
-  ...(Object.keys(LOOKS) as LookId[]).map(look => ({ id: idOf(LOOKS[look].name), name: LOOKS[look].name, look })),
+  { id: PLAIN, name: LOOKS.plain.name, look: 'plain' },
+  ...(Object.keys(LOOKS) as LookId[]).filter(look => look !== 'plain').map(look => ({ id: idOf(LOOKS[look].name), name: LOOKS[look].name, look })),
 ];
 
 export const instrumentByItself = (wholeGalaxy: boolean) => idOf(LOOKS[wholeGalaxy ? WHOLE_GALAXY_LOOK : DEFAULT_LOOK].name);

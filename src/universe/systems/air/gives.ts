@@ -88,7 +88,7 @@ export interface AirColumn {
   readonly hazeOpticalDepth: number;
   readonly dustOpticalDepth: number;
   readonly why: readonly string[];
-  optics?(): Answer<AirOptics>;
+  optics?(): Generator<void, Answer<AirOptics>>;
   opening(kept?: AirKept): Generator<void, Answer<AirView>>;
   open(): Answer<AirView>;
 }

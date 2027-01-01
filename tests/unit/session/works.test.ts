@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { roundsOf } from '../../../src/makers/built/craft/round';
-import { outward } from '../../../src/session/star-systems/placement';
+import { outward } from '../../../src/universe/systems/orbits/outward';
 import { worksPart } from '../../../src/session/star-systems/works';
 import { withLife } from '../../../src/universe/common';
 import { makeSystem } from '../../../src/universe/systems/make';

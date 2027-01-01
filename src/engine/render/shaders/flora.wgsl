@@ -58,11 +58,11 @@ fn flora_crown(number: u32, count: u32, own: f32) -> CrownSpray {
   return CrownSpray(far * way, along, tip, clamp(0.2 + 0.7 * far * far + 0.15 * way.z, 0.0, 1.0), lot.z, floor(3.0 * lot.y));
 }
 
-// source: OURS, a leaf of the area one as two halves folded on its rib, widest at two fifths of its length
+// source: OURS, a leaf of the area one as two halves folded on its rib, widest at two fifths of its length; the fold goes by the width, or a blade of grass would be all fold
 fn flora_leaf(corner: u32, slender: f32) -> vec3f {
   let long = sqrt(2.0 * slender);
   let side = select(-1.0, 1.0, corner >= 3u);
-  let at = array<vec3f, 3>(vec3f(0.0), vec3f(0.12, 0.5 * side / slender, 0.4), vec3f(0.0, 0.0, 1.0))[corner % 3u];
+  let at = array<vec3f, 3>(vec3f(0.0), vec3f(0.24 / slender, 0.5 * side / slender, 0.4), vec3f(0.0, 0.0, 1.0))[corner % 3u];
   return long * at;
 }
 // source: OURS, the leaves of a crown gather in the boughs that its coarsest form shows whole, each a flat round spray, thickest in its middle

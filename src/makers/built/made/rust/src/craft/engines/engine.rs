@@ -1,6 +1,9 @@
 pub fn engine(m: &mut Mesh, t: &T, re: f64, rt: f64, b: Burn, level: f64, st: &Style, seed: u64) -> f64 {
+    engine_of(m, t, re, rt, 2.75 * (re - rt), b, level, st, seed)
+}
+#[allow(clippy::too_many_arguments)]
+pub fn engine_of(m: &mut Mesh, t: &T, re: f64, rt: f64, l: f64, b: Burn, level: f64, st: &Style, seed: u64) -> f64 {
     let mut q = R::new(seed, 11);
-    let l = 2.75 * (re - rt);
     let vac = re / rt > 6.2;
     let wild = st.join == "grown" || st.join == "cast";
     let seg = if re < 0.12 { 24 } else { 64 };

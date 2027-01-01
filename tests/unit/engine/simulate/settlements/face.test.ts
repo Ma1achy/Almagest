@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { inWordsOf } from '../../../names/stand-in';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { runSettlementsVerb } from '../../../../../src/engine/simulate/settlements/verb';
 import { routedRegions, worldRoutes } from '../../../../../src/engine/simulate/settlements/world/routes';
@@ -35,7 +36,7 @@ function fixture(polar = false, toolUsers: LifeEvolution['toolUsers'] = succeede
   const oreBank = ({ direction: [x, y, z] }: Spot) => Math.sin(9000 * x + 7000 * y + 4000 * z);
   const counts = new Map<string, { field: string; op: 'set'; value: string; since: string }>();
   const reliefAt = vi.fn((spot: Spot) => succeeded(onLand(spot) ? 25 : -25));
-  const readers = {
+  const readers = inWordsOf({
     changes: (address: string) => ({ version: counts.size, records: counts.has(address) ? [counts.get(address)!] : [] }),
     ages: () => ({ ageGyr: born.spec.age, body, system: { system } }),
     life: () => ({
@@ -48,6 +49,7 @@ function fixture(polar = false, toolUsers: LifeEvolution['toolUsers'] = succeede
       profile: { airSea: { gases: { o2: 0.21 } } },
       at: (spot: Spot) => succeeded({ ores: { gradeShare: oreBank(spot) > 0.7 ? 0.9 : 0 }, soil: { fertility: 0.85 } }),
     }),
+    crust: () => ({}),
     interior: () => ({ heat: { surfaceFluxWm2: 0.087 } }),
     ground: () => ({ radiusM: body.radius, reliefAt, at: (spot: Spot) => succeeded({ reliefM: onLand(spot) ? 25 : -25, figureRiseM: 0 }) }),
     waters: () => ({ at: (spot: Spot) => succeeded(!onLand(spot) ? { surfacePresent: true, bodyKind: 'sea', liquid: 'water', depthM: 25 }
@@ -55,7 +57,7 @@ function fixture(polar = false, toolUsers: LifeEvolution['toolUsers'] = succeede
         : { surfacePresent: false, bodyKind: 'none', liquid: null }) }),
     ways: () => ({ between: way }),
     climate: () => ({ at: () => succeeded({ annualMeanKelvin: 287, annualRainMYr: 1 }) }),
-  };
+  });
   const dates: bigint[] = [];
   const take = vi.fn(async (name: FaceName) => {
     if (name === 'native-peoples') return succeeded(await settlementPlug.gives['native-peoples'].open(take as unknown as Take, universe));

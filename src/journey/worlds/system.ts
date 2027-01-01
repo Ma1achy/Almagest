@@ -31,6 +31,7 @@ export interface World {
   rings?: Ring[];
   relief?: Metres;
   datum?: Datum;
+  middle?: Vector3;
   light?: number;
   aurora?: boolean;
   storm?: { lat: Radians; lon: Radians; size: number; name: string };
@@ -72,9 +73,15 @@ export class System {
     return { x, y: cross(z, x), z, w: scale(z, TAU / day) };
   }
   spot(id: string, latRad: Radians, lonRad: Radians, heightM: Metres, tS: Seconds): State {
-    const g = this.ground(id, tS), R = this.get(id).radius + heightM, c = cos(latRad);
-    const r = add(add(scale(g.x, R * c * cos(lonRad)), g.y, R * c * sin(lonRad)), g.z, R * sin(latRad));
-    return { r, v: cross(g.w, r) };
+    const g = this.ground(id, tS), c = cos(latRad), way: Vector3 = [c * cos(lonRad), c * sin(lonRad), sin(latRad)], R = this.get(id).radius + this.riseM(id, way) + heightM;
+    const r = add(add(scale(g.x, R * way[0]), g.y, R * way[1]), g.z, R * way[2]);
+    const from = this.middle(id, g), at = from ? add(r, from) : r;
+    return { r: at, v: cross(g.w, at) };
+  }
+  // source: OURS, where the shape of a world has its middle, seen from the middle of its mass
+  middle(id: string, g: Pick<ReturnType<System['ground']>, 'x' | 'y' | 'z'>): Vector3 | undefined {
+    const { middle } = this.get(id);
+    return middle && add(add(scale(g.x, middle[0]), g.y, middle[1]), g.z, middle[2]);
   }
   riseM(id: string, direction: Vector3): Metres { const w = this.get(id); return figureRiseM(w.datum, w.radius, direction); }
   farthestM(id: string): Metres { const w = this.get(id); return w.datum ? datumBoundsM(w.datum).high : w.radius; }

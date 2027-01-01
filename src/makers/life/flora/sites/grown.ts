@@ -16,6 +16,7 @@ import '../growth/flora';
 import '../forest/more-places';
 import { BUSHES, SPECIES } from '../growth/species';
 import { WANTS } from '../places/place';
+import { patchMean, patchShare } from './patch';
 import type { Species } from '../growth/grow';
 import { INVENTED, TREES } from '../trees/all';
 import { homeOf, isWild, kindsNear, type Home } from '../trees/wild';
@@ -75,7 +76,7 @@ interface Load { all: number;   best: number; chief: { q: number; k: number }[] 
 const CHIEF = 7;
 const takes = SMALL.map(name => {
   const W = WANTS[name]!, plant = PLANT[name as keyof typeof PLANT];
-  return Math.min(1, 0.55 * W.n * (W.s ?? 1) ** 2 * Math.min(0.3, plant.reach * plant.reach));
+  return Math.min(1, patchMean(W) * W.n * (W.s ?? 1) ** 2 * Math.min(0.3, plant.reach * plant.reach));
 });
 const SQUARE_M = 8, WOOD_PAD_M = 26, ASKED_PAST_M = 24, CAUSES_OF_LAND = ['warmth', 'water', 'years', 'floraA', 'floraB', 'floraC', 'bank'] as const;
 const unsalted = (h: Here) => 1 - 0.9 * smooth(0.1, 0.5, h.salt);
@@ -249,17 +250,12 @@ export class Growth {
   }
   patch(q: number, x: Metres, y: Metres): UnitShare {
     const W = WANTS[SMALL[q]!]!, s = this.s.carpet;
-    return 0.1 + 0.9 * smooth(
-      -0.25,
-      0.4,
-      noise(x / W.patch + q * 7.7, y / W.patch, q * 1.3, s + 5)
-        + 0.5 * noise(x / W.patch * 3.1, y / W.patch * 3.1 + q, q, s + 6),
-    );
+    return patchShare(W, q, x, y, s);
   }
   carpet(face: number, x: number, y: number, light: number, sample: number): { cover: number; sent: Vector3 } {
     const l = sat(light), by = new Map<number, number>(), sent: Vector3 = [0, 0, 0], held = this.held(face, this.causes.at(face, x, y), light); let leaf = 0;
     for (const { i, j, w } of this.round(x, y)) for (const [o, m] of [[1, l], [0, 1 - l]] as const) if (w * m > 0.01) for (const c of this.loadAt(face, i, j, o).chief) by.set(c.q, (by.get(c.q) ?? 0) + w * m * c.k);
-    for (const [q, k] of by) { const W = WANTS[SMALL[q]!]!, m = meanOf(SMALL[q]!), shown = smooth(1.2 * W.patch, 0.4 * W.patch, sample), a = held(k) * W.n * (W.s ?? 1) ** 2 * m.leafM2 * (shown > 0 ? mix(0.55, this.patch(q, x, y), shown) : 0.55); leaf += a; for (let c = 0; c < 3; c++) sent[c]! += a * m.sent[c]!; }
+    for (const [q, k] of by) { const W = WANTS[SMALL[q]!]!, m = meanOf(SMALL[q]!), shown = smooth(1.2 * W.patch, 0.4 * W.patch, sample), a = held(k) * W.n * (W.s ?? 1) ** 2 * m.leafM2 * (shown > 0 ? mix(patchMean(W), this.patch(q, x, y), shown) : patchMean(W)); leaf += a; for (let c = 0; c < 3; c++) sent[c]! += a * m.sent[c]!; }
     return leaf > 0 ? { cover: 1 - Math.exp(-1.3 * leaf), sent: scale(sent, 1 / leaf) } : { cover: 0, sent };
   }
 }

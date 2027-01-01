@@ -1,3 +1,4 @@
+import { whole } from '../../../../../core/math/det';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
 
@@ -14,7 +15,7 @@ export function memberPlace(seed: number, id: number, j: number, sigmaPc: number
   for (let level = 0; level < 5; level++) {
     const u = draw(level), branch = u < .45 ? 0 : u < .75 ? 1 : u < .92 ? 2 : 3;
     key = (Math.imul(key ^ 0x5bd1e995, 0x9e3779b1) + 97 * level + branch + 1) >>> 0;
-    const own = .621 * .379 ** level, last = own * Math.exp(-ageMyr / (1.02 * sigmaPc * Math.sqrt(own)));
+    const own = .621 * whole(.379, level), last = own * Math.exp(-ageMyr / (1.02 * sigmaPc * Math.sqrt(own)));
     smooth -= last;
     for (let k = 0; k < 3; k++) out[k]! += Math.sqrt(last) * normal(key, k);
   }

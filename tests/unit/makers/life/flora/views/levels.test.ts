@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { Scene } from '../../../../../../src/makers/life/flora/growth/kit';
-import { FAR, FORMS, made } from '../../../../../../src/makers/life/flora/herbs/slots';
+import { FORMS, OFF_M, made, simplified, THIN } from '../../../../../../src/makers/life/flora/herbs/slots';
 import { ready, tree } from '../../../../../../src/makers/life/flora/growth/tree';
 import { TREES } from '../../../../../../src/makers/life/flora/trees/all';
 import { alone, measure, type Measured } from './measure';
@@ -15,9 +15,10 @@ const herbs = [...new Set(Object.keys(old.herbs).map(k => k.split('/')[0]!))], t
 
 afterEach(() => new Promise<void>(done => { setImmediate(done); }));
 it.each(herbs.map((name, i) => [name, i % FORMS] as const))('%s covers as much, in the same colours, at every level', (name, form) => {
-  const at = (thin: number) => { const { mesh, paints } = made(name, form, thin); return measure(alone(mesh, paints.paints), 0); };
-  const near = at(1);
-  for (const thin of FAR) if (thin > 1) held(near, at(thin), `thinned ${thin} times`);
+  const drawn = ({ mesh, paints }: ReturnType<typeof made>) => measure(alone(mesh, paints.paints), 0);
+  const near = drawn(made(name, form, 1));
+  held(near, drawn(made(name, form, THIN)), `thinned ${THIN} times`);
+  for (const offM of OFF_M) held(near, drawn(simplified(name, form, offM)), `${offM} m off`);
 }, 60_000);
 
 const young = { age: 0.3, seed: 40, crowd: 0.4 };

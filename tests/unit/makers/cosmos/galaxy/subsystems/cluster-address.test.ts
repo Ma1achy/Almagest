@@ -11,7 +11,7 @@ import { NONE } from '../../../../../../src/universe/common';
 
 const universe = { seed: 1, how: NONE };
 const take = facesFor([galaxy, stars], universe)(stars);
-for (const address of ['10/273/448/247/0', '10/203/436/210/0']) {
+for (const address of ['10/273/448/247/0', '10/224/428/290/0']) {
   it('groups glowing regions without counting their clusters twice in ' + address, async () => {
     const face = valueOf(await take('star-tree'));
     const tree = valueOf(await face.of({ address, moment: 0n })).branches!;
@@ -41,7 +41,7 @@ for (const address of ['10/273/448/247/0', '10/203/436/210/0']) {
 
 it('moves merger clusters and glowing regions by address and date while conserving sums', async () => {
   const face = valueOf(await take('star-tree'));
-  const address = '10/203/436/210/0';
+  const address = '10/224/428/290/0';
   const now = valueOf(await face.of({ address, moment: 0n })).branches!;
   const later = valueOf(await face.of({ address, moment: momentFromDeltaGyr(0.05) })).branches!;
   const firstNow = now.clusters[0]!;

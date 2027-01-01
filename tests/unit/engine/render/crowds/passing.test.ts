@@ -54,6 +54,23 @@ it('draws on the chip the two levels of the reference, each with its share', () 
   }
 });
 
+it('draws on the chip the part of a thing that comes or goes, at one level and at two, and two that change places leave no pixel out', () => {
+  const lods = [0.02, 0.1, 0.5].map(errorM => lod(errorM)), shares = [0, 0.02, 0.4, 1];
+  const cells = shares.flatMap(s => [[0, s], [s, 1]] as const).map((shows, i) => ({ key: 'c' + i, owner: 't', frameIndex: 0, center: [0, 0, 300], radiusM: 1000, parentIndex: NO_PARENT_CELL, ready: true, replaced: false, shows, bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 }));
+  const input = { width: 640, height: 360, nearM: 0.1, targetErrorPx: 1, minSizePx: 1, switches: { ...ALL_CROWD_SWITCHES, occlusionCull: false, levelsPass: true },
+    archetypes: [{ key: 'a', emittedWm2Sr: [0, 0, 0], transmission: 0, pointRadiusM: 0, lods }], cells,
+    instances: Array.from({ length: 320 }, (_, i) => ({ cellIndex: i % 8, archetypeIndex: 0, position: [0, 0, 6 * 1.1 ** (i >> 3)], radiusM: 2, scaleM: 1, rotation: [0, 0, 0, 1], reflectance: [0, 0, 0] })),
+  } as unknown as CrowdSceneInput;
+  const told = (from: { visible: readonly { instanceIndex: number; bucketIndex: number; passing?: { begins: number; ends: number } }[] }) => from.visible.map(v => [v.instanceIndex, v.bucketIndex, v.passing?.begins ?? 0, v.passing?.ends ?? 255].join('/')).sort();
+  const chip = runGpuCrowd(input, undefined, 400, {}), slow = evaluateReferenceCrowd(input, undefined, 400);
+  expect(told(chip)).toEqual(told(slow));
+  for (let at = 0; at < 320; at += 2) {
+    const steps = new Uint8Array(255);
+    for (const { instanceIndex, passing: p } of chip.visible) if (instanceIndex >> 1 === at >> 1) for (let k = p?.begins ?? 0; k < (p?.ends ?? 255); k++) steps[k]!++;
+    expect(steps.every(x => x === 1), `pair ${at}`).toBe(true);
+  }
+});
+
 it.runIf(able)('gives each pixel to one of two levels at every look, and in the mean of eight looks the share that is asked', () => {
   const side = 64, looks = 8;
   const code = passing + rayStartCode.replace('@binding(8)', '@binding(0)') + `

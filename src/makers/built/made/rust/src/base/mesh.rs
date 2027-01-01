@@ -5,10 +5,23 @@ pub struct Tri {
     pub n: [[f32; 3]; 3],
     pub uv: [[f32; 2]; 3],
     pub mat: u16,
+    pub near: Near,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Near {
+    pub from: f32,
+    pub to: f32,
+    pub over: Option<(u16, f32)>,
+    pub kin: u16,
 }
 #[derive(Default)]
 pub struct Mesh {
     pub t: Vec<Tri>,
+}
+impl Tri {
+    pub fn shows(&self, cell: f64) -> bool {
+        cell >= self.near.from as f64 && (self.near.to == 0.0 || cell < self.near.to as f64)
+    }
 }
 type Bounds = ([f32; 3], [f32; 3]);
 // source: Morton (1966), the bits of three coordinates laid in turn
@@ -63,7 +76,7 @@ impl Mesh {
         }
         let g = g.norm();
         let n = n.unwrap_or([g; 3]);
-        self.t.push(Tri { p: p.map(f), n: n.map(f), uv: uv.map(|q| [q.0 as f32, q.1 as f32]), mat: k as u16 })
+        self.t.push(Tri { p: p.map(f), n: n.map(f), uv: uv.map(|q| [q.0 as f32, q.1 as f32]), mat: k as u16, near: Near::default() })
     }
     pub fn tri(&mut self, a: V, b: V, c: V, n: Option<[V; 3]>, k: K) {
         let g = (b - a).cross(c - a).norm();
@@ -304,7 +317,7 @@ impl Mesh {
     pub fn add(&mut self, o: &Mesh, t: &T) {
         let s = |n: [f32; 3]| f(t.m.ap(v(n[0] as f64, n[1] as f64, n[2] as f64)).norm());
         let q = |p: [f32; 3]| f(t.ap(v(p[0] as f64, p[1] as f64, p[2] as f64)));
-        self.t.extend(o.t.iter().map(|x| Tri { p: x.p.map(q), n: x.n.map(s), uv: x.uv, mat: x.mat }))
+        self.t.extend(o.t.iter().map(|x| Tri { p: x.p.map(q), n: x.n.map(s), uv: x.uv, mat: x.mat, near: x.near }))
     }
     pub fn area(&self, k: K) -> f64 {
         self.t
@@ -320,7 +333,17 @@ impl Mesh {
         if crate::rest::in_vain() {
             return Blas { tree: Tree { nodes: vec![], order: vec![] }, t: vec![], lo: V::default(), hi: V::default() };
         }
-        let bx = boxes(&self.t);
+        let mut bx = boxes(&self.t);
+        let mut kin: std::collections::BTreeMap<u16, Bounds> = std::collections::BTreeMap::new();
+        for (t, b) in self.t.iter().zip(&bx).filter(|(t, _)| t.near.kin > 0) {
+            let k = kin.entry(t.near.kin).or_insert(*b);
+            *k = ([0, 1, 2].map(|i| k.0[i].min(b.0[i])), [0, 1, 2].map(|i| k.1[i].max(b.1[i])))
+        }
+        for (t, b) in self.t.iter().zip(&mut bx) {
+            if let Some(k) = kin.get(&t.near.kin) {
+                *b = *k
+            }
+        }
         let (lo, hi) = bx.iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), b| {
             ([0, 1, 2].map(|k| lo[k].min(b.0[k])), [0, 1, 2].map(|k| hi[k].max(b.1[k])))
         });

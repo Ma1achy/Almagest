@@ -11,6 +11,7 @@ import { FrameLight } from './light';
 import { heard, noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
+import { isUnderWay, Passing } from '../../run/level/passing';
 import { cameraRotationMatrix, cameraViewKey, type CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { Hosts, type FlatFrame, type HitsLack, type Host } from '../frame/hosts';
@@ -87,6 +88,8 @@ export class FlatHost implements Host<FlatFrame> {
   matter?: PictureMatter;
   readonly light = new FrameLight();
   onPicture?: () => void;
+  readonly passing = new Passing();
+  private passed = false;
   private prepared?: FlatFrame;
   private revision = -1;
   private refresh = false;
@@ -144,6 +147,8 @@ export class FlatHost implements Host<FlatFrame> {
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
   get volumeBytes() { return Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize); }
   get lightMode() { return this.screenMode; }
+  // source: FlatScene.take, the places of the tables that the picture shown now brings to the chip: in light the corners, the soil, the two of the water and the relief, else the plain rows
+  get laidTables(): readonly number[] { return this.screenMode ? [0, 5, 6, 7, 8] : [0, 1, 2, 3]; }
   set lightMode(mode: LightMode | undefined) {
     if (this.screenMode === mode) return;
     this.screenMode = mode;
@@ -169,7 +174,7 @@ export class FlatHost implements Host<FlatFrame> {
   }
   get hitsLack() { return this.screenMode ? this.laid?.lack ?? [] : []; }
   get lightOlder() { return !!this.screenMode && !!this.screen?.showsOlder; }
-  get lightWaiting() { return this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
+  get lightWaiting() { return isUnderWay(this.passing) || this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightGathers() { return !!this.screenMode && !!this.screen?.gathers; }
   get lightTableComes() { return !!this.screenMode && !!this.screen?.tableComes; }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
@@ -307,7 +312,18 @@ export class FlatHost implements Host<FlatFrame> {
     if (!reading || !prepared?.reading || prepared.reading === reading) return;
     for (const text of prepared.reading.faults) if (!this.saidBefore.has(text) && !reading.faults.includes(text)) reading.faults.push(text);
   }
+  // source: OURS, the one place that asks for frames while something passes, whoever it is; the frame after the last lets go of what has passed out
   prepare(frame: FlatFrame) {
+    const { passing } = this, moves = isUnderWay(passing), goesOn = moves || this.passed;
+    this.passed = moves;
+    passing.frame(profileMs() / 1000);
+    if (moves) this.view.nowS = passing.nowS;
+    const draws = this.lay({ ...frame, passing }, goesOn);
+    if (moves || isUnderWay(passing)) this.onStir?.();
+    return draws;
+  }
+
+  private lay(frame: FlatFrame, goesOn: boolean) {
     const { scene, camera, frames, force } = frame;
     const start = profileMs(), stats = this.stats, { device, canvas } = this;
     const { width, height } = camera;
@@ -329,7 +345,7 @@ export class FlatHost implements Host<FlatFrame> {
     const catalogueChanged = this.webMarks.revision !== this.seenWebRevision;
     const overlay = this.visible.update(frame.reading) || catalogueChanged || catalogueCount + (rowsForPicture(2) ? scene.marks.count : 0) !== stats.marks
       || force || resize || this.redirected;
-    let changed = views.changed || this.refresh;
+    let changed = views.changed || this.refresh || goesOn;
     for (let i = 0; i < scene.groups.length; i++) changed ||= rowsForPicture(i) && scene.groups[i]!.changed;
     changed ||= scene.spectra.changed || scene.water.changed || scene.waves.changed;
     const guests = this.picture.readings.length > 0;
@@ -379,7 +395,7 @@ export class FlatHost implements Host<FlatFrame> {
       const surface = frame.surface ?? ((!lightOnly || this.picture.hasSurfaceLight) && scene.patches.count && vertices && this.picture.needs('surface')
         ? surfacePass(this.light, vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view, lightOnly) : undefined);
       const points = { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
-      frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
+      frame = { ...frame, forLight: lightOnly, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
       this.saidBefore = new Set(frame.reading === previousReading ? this.saidBefore : frame.reading?.faults);
       if (lightOnly) this.picture.prepareForLight(frame);
       else this.picture.prepare(frame);

@@ -231,11 +231,13 @@ export class Collector {
     for (let i = 0; i < spaces.length; i++) {
       const s = spaces[i]!;
       if (s.light) {
-        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.nebulae ? this.sheets?.revision : ''}`;
+        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.own ?? 1}:${s.light.shown ?? 1}:${s.light.nebulae ? this.sheets?.revision : ''}`;
         for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}:${part.near?.revision ?? 0}:${part.knots ? 1 : 0}`;
       }
       if (s.emitters?.length) {
         sig += `|E:${i}:${s.emitters.length}`;
+        // source: OURS, steps of a fiftieth, so that a world that turns its phase does not have the light laid anew in every picture
+        for (const { light, watts } of s.emitters) if (light) sig += ':' + Math.round(50 * Math.log(Math.max(watts[1], 1e-30)));
       }
     }
     if (scene.webLight) sig += `|W:${scene.webLight.revision}`;

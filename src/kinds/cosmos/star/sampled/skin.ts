@@ -7,9 +7,10 @@ import type { Moment } from '../../../../universe/time/clock';
 import { clamp, smooth } from '../../../../universe/systems/chance';
 import { starSurfaceAt, type BodyEnvironment } from '../../../../makers/cosmos/magnetism/face';
 import { fieldOnGround } from '../../../../makers/cosmos/magnetism/sample';
-import { sunLaws } from '../../../../makers/cosmos/magnetism/star/sun-rows';
-import { studyStarOf } from '../../../../makers/cosmos/magnetism/star/model';
+import type { SunNow } from '../../../../makers/cosmos/magnetism/star/sun-rows';
+import { studyStarAt } from '../../../../makers/cosmos/magnetism/star/model';
 import type { StarSkin } from '../../../../makers/cosmos/magnetism/star/gives';
+import { spotsOf } from '../sun/sunspots';
 import { coronaK, FLARE_K, flaresAt, type Flare } from '../flare-law';
 import { capPoints, capShare } from './cap';
 import { cellHere, type Cells, type CellHere } from './granules';
@@ -31,6 +32,7 @@ export interface Covered { readonly umbra: number; readonly penumbra: number }
 
 export type Loop = ReturnType<typeof starSurfaceAt>['loop'] & { readonly windFootSpeedKmS: number | null; readonly feature: string };
 export interface StarSurface {
+  readonly laid: SunNow | null;
   skin(spot: Place): Answer<StarSkin>;
   cellAt(direction: Vector3): Answer<CellHere & Cells>;
   loopAt(direction: Vector3): Answer<Loop>;
@@ -39,14 +41,14 @@ export interface StarSurface {
 
 export function starSurface(environment: StarEnvironment, moment: Moment): StarSurface {
   const { inside, field, activity } = environment, radiusM = inside.shape.meanRadiusM, warmthK = activity.quietTemperatureK;
-  const laws = field.star ? sunLaws(studyStarOf(inside)) : null;
+  const laid = field.star ? studyStarAt(inside, moment).now : null, laws = laid?.laws ?? null;
   const cells: Cells | null = laws && laws.granRms > 0 ? { sizeM: laws.gran * radiusM, lifeS: laws.granLife * 3600, contrastShare: laws.granRms, superSizeM: laws.super * radiusM } : null;
   const flowMS = inside.grid.flowMs[inside.grid.count - 1] ?? 0;
   const gravityMS2 = gravityM3KgS2 * inside.massKg / (radiusM * radiusM);
   const scaleHeightM = boltzmannJK * Math.max(warmthK, 1) / (PHOTOSPHERE_MU * protonKg * gravityMS2);
   let flares: readonly Flare[] | undefined;
-  const flaresNow = () => flares ??= laws ? flaresAt({ seed: inside.faceSeed, day: Math.abs(inside.spinPeriodS), gravity: gravityMS2, axes: [] }, warmthK,
-    activity.spots.map(spot => ({ at: spot.centerDir, radius: spot.angularRadiusRad })), moment) : [];
+  const flaresNow = () => flares ??= laid ? flaresAt({ seed: inside.faceSeed, day: Math.abs(inside.spinPeriodS), gravity: gravityMS2, axes: [] }, warmthK,
+    spotsOf(laid), moment) : [];
   const nothing = (): Result<never, AnswerFault> => failed({ kind: 'nothing-there', address: inside.id, what: 'a shining stellar surface' } as const);
 
   const covered = (at: Vector3, cellRad: number): Covered => {
@@ -62,6 +64,7 @@ export function starSurface(environment: StarEnvironment, moment: Moment): StarS
   };
 
   return {
+    laid,
     skin(spot): Result<StarSkin, AnswerFault> {
       if (!(warmthK > 0)) return nothing();
       const heightM = spot.heightM ?? 0;

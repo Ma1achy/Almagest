@@ -6,7 +6,7 @@ export type LightPictureFault = AnswerFault | { readonly kind: 'usage'; readonly
 
 export interface LightPictureAsk {
   readonly args: readonly string[];
-  readonly live?: { numbers(): Readonly<Record<string, number>>; failure?(): string; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; holds?(): readonly string[]; watchHolds?(starts: boolean): object | undefined; refused?(): { readonly count: number; readonly said: readonly string[] } };
+  readonly live?: { passes?(): boolean; numbers(): Readonly<Record<string, number>>; failure?(): string; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; holds?(): readonly string[]; watchHolds?(starts: boolean): object | undefined; refused?(): { readonly count: number; readonly said: readonly string[] } };
 }
 
 // source: OURS, a standing eye is judged after so long, and its chip must be at rays for at least this share of the time in which pixels lack their first ray
@@ -32,7 +32,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     if (also !== 'watch' && also !== 'watched') return failed({ kind: 'usage', say: 'Use light-picture holds, holds watch to begin to count the frames that lack something, or holds watched to read the count.' });
     return succeeded(ask.live?.watchHolds?.(also === 'watch') ?? 'nothing is watched');
   }
-  if (action === 'holds') return succeeded({ frame: n.frame ?? 0, holds: ask.live?.holds?.() ?? [], lacks: ask.live?.lacks?.() ?? [], failure: ask.live?.failure?.() ?? '' });
+  if (action === 'holds') return succeeded({ frame: n.frame ?? 0, holds: ask.live?.holds?.() ?? [], lacks: ask.live?.lacks?.() ?? [], failure: ask.live?.failure?.() ?? '', passes: ask.live?.passes?.() ?? false });
   if (action === 'waits') {
     const waited = chipWaits(n);
     if (waited.ok) return waited;
@@ -91,6 +91,10 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     uploadMs: n.lightUploadMs ?? 0,
     matterUploadedBytes: n.lightMatterUploadedBytes ?? 0,
     primitiveCount: n.lightPrimitiveCount ?? 0,
+    ground: {
+      pages: n.groundPages ?? 0, pagesUnbounded: n.groundPagesUnbounded ?? 0, pieces: n.groundPieces ?? 0, passes: n.groundPasses ?? 0,
+      pagesOverPieces: n.groundStripPages ?? 0, pagesOverStripsUncut: n.groundStripPagesUncut ?? 0,
+    },
     passBounds: PASS_WORK_BOUNDS,
     units: {
       lacks: 'parts of the scene that the solids shown were laid without, and why; they are laid again until none is left out',
@@ -105,6 +109,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
       everyPixelMs: 'ms from when the eye came to stand here until the last ray of the first visit to each pixel was sent, nothing while pixels wait',
       everyPixelRayMs: 'ms of the chip for rays within everyPixelMs',
       settledMs: 'ms from when the eye came to stand here until the last ray was sent, nothing while rays go on',
+      ground: 'of the last frame that laid the ground: pages drawn, summed over its pieces, against every page of a program in every strip; a page unbounded is drawn everywhere',
       pageLightMs: 'ms',
       gatherMs: 'ms',
       packMs: 'ms',

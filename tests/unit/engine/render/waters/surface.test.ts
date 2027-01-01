@@ -21,6 +21,7 @@ import beckmann from '../../../../../src/core/physics/light/within/beckmann.wgsl
 import erf from '../../../../../src/core/math/integration/erf.wgsl?raw';
 import fresnelWgsl from '../../../../../src/core/physics/light/fresnel.wgsl?raw';
 import mirror from '../../../../../src/engine/render/waters/surface/mirror.wgsl?raw';
+import numbers from '../../../../../src/core/math/numbers.wgsl?raw';
 import surface from '../../../../../src/engine/render/waters/surface/shade.wgsl?raw';
 import { valueOf } from '../../../names/value';
 
@@ -63,7 +64,7 @@ const sources = {
   'engine/render/waters/foam/froth.wgsl': froth,
   'engine/render/clear/harmonic.wgsl': harmonic,
   'engine/render/clear/glitter.wgsl': glitter,
-  'engine/render/clear/attenuation.wgsl': attenuation, 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/surface/mirror.wgsl': mirror, 'engine/render/waters/surface/shade.wgsl': surface };
+  'engine/render/clear/attenuation.wgsl': attenuation, 'core/math/numbers.wgsl': numbers, 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/surface/mirror.wgsl': mirror, 'engine/render/waters/surface/shade.wgsl': surface };
 const LOOKS = 8;
 // Looks from 8 deg to 80 deg above the water, toward and across the sun; under water, up from below at the same slopes.
 function shade(words: readonly number[], under: boolean) {

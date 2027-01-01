@@ -281,8 +281,8 @@ fn rasterMotionHits(@builtin(global_invocation_id) gid: vec3u) {
     f0 = mix(0.02, 0.24, g2);
     specScale = mix(0.06, 1.35, gloss);
   }
-  let cosV = max(0.0, dot(nUse, viewWorld));
-  let fresnel = f0 + (1.0 - f0) * pow(1.0 - cosV, 5.0);
+  let cosV = clamp(dot(nUse, viewWorld), 0.0, 1.0);
+  let fresnel = schlick(f0, cosV);
   let spec = pow(max(0.0, dot(nUse, halfV)), shininess) * fresnel * specScale;
   let skyShare = 0.5 + 0.5 * nUse.z;
   let ambient = mix(ras_cfg.groundBounce, ras_cfg.skyRadiance, skyShare);

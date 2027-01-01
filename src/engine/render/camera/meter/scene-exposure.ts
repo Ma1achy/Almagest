@@ -1,7 +1,7 @@
 import type { CandelaPerM2, NanomaggiesPerArcsec2 } from '../../../../core/units';
 // source: planet-clouds develop.py
 import { DEFAULT_LOOK } from '../default-look';
-import { filmOf, looksOn, WORLD_LOOK, type Look } from '../graph/look';
+import { filmOf, isNeutral, looksOn, WORLD_LOOK, type Look } from '../graph/look';
 import type { LookId } from '../graph/looks';
 import { LUMA, lookMatrix, whiteAsked, type White } from '../graph/white';
 import { OLD_FILMS, type OldFilm } from '../../../run/config/films';
@@ -66,16 +66,21 @@ export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands, cho
 };
 const withWhite = (look: Look, obs: ObsState): Look => { const k = whiteAsked(obs); return k ? { ...look, white: k } : look; };
 const STARLIT: NanomaggiesPerArcsec2 = 16;
+const inLook = (card: readonly number[], look: Look): NanomaggiesPerArcsec2 =>
+  lookMatrix(look.white).reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2;
+export function cardInSun(scene: BodyScene, look: Look, bands: Bands): NanomaggiesPerArcsec2 {
+  const card = cardOf(scene, bands);
+  return card && card.every(x => x > 0) ? inLook(card, look) : 0;
+}
 export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1, shining?: 'star' | 'flow'): [number, number, number, number] {
   const film = look && filmOf(look); if (!look || !film || !film.curve && !film.meter) return [0, 0, 0, 0];
   const card = scene && (shining === 'flow' ? thrownLight(scene, bands) : shining ? shineOf(scene, bands) : cardOf(scene, bands)),
-    m = lookMatrix(look.white),
-    light = card && card.every(x => x > 0) ? m.reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2 : STARLIT;
+    light = card && card.every(x => x > 0) ? inLook(card, look) : STARLIT;
   const even = look.even ? 2 : 0,
     fixed = scene && seenIn(scene) === 'world' ? scene.greyAt !== undefined ? scene.greyAt / .18 / cardLight(scene) : scene.exposed !== undefined ? 1 / (film.card * 2 ** scene.exposed) : null : null;
   if (fixed !== null) return [light, fixed, gain, 4 + even];
   const state = scene && shining === 'star' ? fireIn(scene) : undefined;
-  if (!state && !scene?.film && scene?.share === undefined && film === OLD_FILMS['planet-surfaces']) return [light, 1, gain, 8 + even];
+  if (!state && !scene?.film && scene?.share === undefined && (film === OLD_FILMS['planet-surfaces'] || isNeutral(film))) return [light, 1, gain, 8 + even];
   const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
   return [light, scene?.share ?? share, key * gain, even + Number(!all) + (shining === 'flow' ? 16 : 0)];
 }

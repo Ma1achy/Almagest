@@ -77,10 +77,13 @@ function picture({ stars, air }: Made, bodies: readonly { readonly eye: Vector3;
 const lamp = (scene: LightScene, address: string, at: Vector3, watts: number) =>
   scene.add({ kind: 'point', address, centreM: at, radiusM: 0, irradianceWm2: [1, 1, 1].map(x => x * watts / (4 * Math.PI * at.reduce((sum, m) => sum + m * m, 0))) as Vector3 });
 
-function apart(a: Float32Array, b: Float32Array, drawn: (x: number, y: number) => boolean = () => true) {
+function apart(a: Float32Array, b: Float32Array, drawn: (x: number, y: number) => boolean = () => true, before?: Float32Array) {
   const most = [0, 0], peak = [0, 1, 2].map(c => Math.max(...Array.from({ length: W * H }, (_, i) => b[12 * i + c]!)));
   for (let i = 0; i < W * H; i++) if (drawn(i % W, Math.floor(i / W))) for (let c = 0; c < 3; c++) {
-    most[0] = Math.max(most[0]!, Math.abs(a[12 * i + c]! - b[12 * i + c]!) / (Math.abs(b[12 * i + c]!) + 1e-4 * peak[c]!));
+    const light = Math.abs(b[12 * i + c]!);
+    // source: the share of a point is kept as its root in ten bits, so half a step of it is the root of the share in 1023 parts of the light before the air (radiance.wgsl)
+    const dimmed = before && light ? Math.max(1, Math.sqrt(before[12 * i + c]! / light)) : 1;
+    most[0] = Math.max(most[0]!, Math.abs(a[12 * i + c]! - b[12 * i + c]!) / (dimmed * light + 1e-4 * peak[c]!));
     most[1] = Math.max(most[1]!, Math.abs(a[12 * i + 4 + c]! - b[12 * i + 4 + c]!));
   }
   return { light: most[0]!, through: most[1]! };
@@ -110,9 +113,16 @@ it.runIf(able).each(Object.entries(views))('gives the split march the light of t
   const split = seen({ deep: [galaxyPart], body: [airPart], runs: bodies.length });
   const without = seen({ deep: [galaxyPart], body: [], runs: 0 });
   expect(apart(without, single).light).toBeGreaterThan(0.1);
-  const { light, through } = apart(split, single);
-  // source: ten bits for the root of the share of a point
+  const { light, through } = apart(split, single, undefined, without);
+  const plain = apart(split, single).light;
+  let seenApart = 0;
+  for (let i = 0; i < W * H; i++) {
+    const total = (from: Float32Array) => from[12 * i]! + from[12 * i + 1]! + from[12 * i + 2]!, whole = total(single);
+    if (whole > 0) seenApart = Math.max(seenApart, Math.abs(total(split) - whole) / whole);
+  }
+  console.log(name, 'of its rounding', light, 'of each band of the pixel', plain, 'of the whole pixel', seenApart);
   expect(light).toBeLessThan(1e-3);
+  expect(seenApart).toBeLessThan(1e-3);
   expect(through).toBeLessThan(1e-6);
 }, 600000);
 
@@ -193,13 +203,14 @@ it.runIf(able)('brings every ray through the air to its end, near a world and fa
 const WIDE_M = 6.8417e6, LOW_M = 5.5244e6;
 it.runIf(able)('draws over the equator and the pole of a flattened world the air of a round one', async () => {
   const stuff = await made(), frame: SplitFrame = { deep: [galaxyPart], body: [airPart], runs: 1 };
-  const light = (eye: Vector3, toBall?: Vector3) => {
+  const light = (eye: Vector3, toBall?: Vector3, parts = frame) => {
     const { scene, view } = picture(stuff, [{ eye, solid: false, toBall }]);
-    const seen = finish(scene, drawSplit(scene, view, frame), 1, false, view);
+    const seen = finish(scene, drawSplit(scene, view, parts), 1, false, view);
     return Array.from({ length: 3 }, (_, k) => seen[12 * ((H / 4) * (k + 1) * W + W / 2) + 1]!);
   };
   const round = light([0, -(R + 60), 0]), over = (axisM: number, acrossM: number): number[] => light([0, -(axisM + 60), 0], [R / acrossM, R / axisM, R / WIDE_M]);
   expect(Math.min(...round)).toBeGreaterThan(0);
   for (const there of [over(WIDE_M, LOW_M), over(LOW_M, WIDE_M)]) for (const [i, value] of there.entries()) expect(Math.abs(value / round[i]! - 1)).toBeLessThan(0.3);
-  expect(Math.max(...light([0, -(WIDE_M + 60), 0]))).toBeLessThan(0.01 * Math.max(...round));
+  const high: Vector3 = [0, -(WIDE_M + 60), 0], airless = light(high, undefined, { ...frame, body: [], runs: 0 });
+  for (const [i, value] of light(high).entries()) expect(Math.abs(value - airless[i]!)).toBeLessThan(0.01 * Math.max(...round));
 }, 600000);

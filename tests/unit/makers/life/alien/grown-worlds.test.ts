@@ -25,7 +25,7 @@ const spots = new Map<string, Place>(), like = new Map<string, Place[]>(), LIKE 
 beforeAll(() => {
   living = { planet, radiusM: R, globe: globeOf(planet, R) }; one = new Growth(living);
   const want: Record<string, (h: Here) => boolean> = { mild: h => h.T > 7 && h.T < 14 && h.wet > 0.42 && h.wet < 0.65 && h.whole > 0.8 && Math.hypot(h.gx, h.gy) < 0.2, dry: h => h.T > 14 && h.wet > 0.1 && h.wet < 0.16, cold: h => h.T < -2 && h.T > -12 && h.snow < 0.6, hot: h => h.T > 22 && h.wet > 0.6 };
-  for (let k = 0; k < 900 && !(like.size === 4 && [...like.values()].every(all => all.length === LIKE)); k++) { const face = k % 6, h = one.causes.at(face, ((k * 0.61803) % 1 - 0.5) * 1.5 * R, ((k * 0.41421) % 1 - 0.5) * 1.5 * R); if (h.h < 10 || h.bank < 30) continue; for (const [n, is] of Object.entries(want)) { const all = like.get(n) ?? []; if (all.length === LIKE || !is(h)) continue; like.set(n, all); all.push({ face, h }); if (!spots.has(n)) spots.set(n, { face, h }); } }
+  for (let k = 0; k < 2000 && !(like.size === 4 && [...like.values()].every(all => all.length === LIKE)); k++) { const face = k % 6, h = one.causes.at(face, ((k * 0.61803) % 1 - 0.5) * 1.5 * R, ((k * 0.41421) % 1 - 0.5) * 1.5 * R); if (h.h < 10 || h.bank < 30) continue; for (const [n, is] of Object.entries(want)) { const all = like.get(n) ?? []; if (all.length === LIKE || !is(h)) continue; like.set(n, all); all.push({ face, h }); if (!spots.has(n)) spots.set(n, { face, h }); } }
 });
 const level = { high: () => 0, deep: () => 0 }, key = (t: { x: number; y: number; stem: { id: number; S: { name: string } } }) => `${t.x.toFixed(3)},${t.y.toFixed(3)},${t.stem.id},${t.stem.S.name}`;
 

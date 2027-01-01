@@ -34,11 +34,11 @@ fn watchShown(@builtin(global_invocation_id) id: vec3u) {
   if (shown_cfg.sample != NO_SAMPLE) {
     let across = (shown_cfg.width + BLOCK_PX - 1u) / BLOCK_PX;
     let down = (shown_cfg.height + BLOCK_PX - 1u) / BLOCK_PX;
-    let block = BLOCK_WORDS * (shown_cfg.sample * across * down + (y / BLOCK_PX) * across + id.x / BLOCK_PX);
+    let tally = BLOCK_WORDS * (shown_cfg.sample * across * down + (y / BLOCK_PX) * across + id.x / BLOCK_PX);
     let light8 = vec3u(round(255.0 * here));
-    atomicAdd(&samples[block], light8.x | (light8.y << 16u));
-    atomicAdd(&samples[block + 1u], light8.z | (select(0u, 1u, solid) << 16u));
-    if (solid) { atomicAdd(&samples[block + 2u], u32(256.0 * clamp(log2(depthM) + 16.0, 0.0, 200.0))); }
+    atomicAdd(&samples[tally], light8.x | (light8.y << 16u));
+    atomicAdd(&samples[tally + 1u], light8.z | (select(0u, 1u, solid) << 16u));
+    if (solid) { atomicAdd(&samples[tally + 2u], u32(256.0 * clamp(log2(depthM) + 16.0, 0.0, 200.0))); }
   }
 
   if (shown_cfg.compares == 0u) { return; }

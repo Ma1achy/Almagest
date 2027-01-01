@@ -4,7 +4,7 @@ import type { Answer, Face, FaceName, PlaceAsked, Take } from '../../../universe
 import { catalogueAddress } from '../../../universe/catalogue/address';
 
 export function designedFace(face: FaceName, base: Face<unknown>, take: Take): Face<unknown> {
-  if (face !== 'ground' && face !== 'ages' && face !== 'waters' && face !== 'clouds' && face !== 'weather' && face !== 'air') return base;
+  if (face !== 'ground' && face !== 'ages' && face !== 'waters' && face !== 'clouds' && face !== 'weather' && face !== 'air' && face !== 'magnetism' && face !== 'gravity') return base;
   return {
     moved: base.moved,
     async of(asked: PlaceAsked): Promise<Answer<unknown>> {
@@ -27,8 +27,14 @@ export function designedFace(face: FaceName, base: Face<unknown>, take: Take): F
       }
       if (face === 'clouds') return (await import('./clouds')).designClouds(asked, design, body, take);
       if (face === 'air') return (await import('./air')).designAir(asked, design, body, take);
+      if (face === 'gravity' || face === 'magnetism') {
+        if (!design.system || !star || !body && face === 'magnetism') return failed({ kind: 'nothing-there', address: asked.address, what: 'a star system behind this design' });
+        if (face === 'gravity') return (await import('./gravity')).designGravity(asked, design, design.system);
+        return (await import('../../deep-field/faces')).bodyEnvironment(design.system, body!, asked.moment);
+      }
       if (face === 'waters') return (await import('./waters')).designWaters(asked, design, body);
-      return failed({ kind: 'part-not-in-yet', what: 'dated formation and orbital records for ' + design.name });
+      // source: OURS, a design is made for one day and tells no age; that is nothing owed, so whoever asks goes on without
+      return failed({ kind: 'nothing-there', address: asked.address, what: 'age told of ' + design.name });
     },
   };
 }

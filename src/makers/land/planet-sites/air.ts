@@ -65,10 +65,15 @@ const RING = ANGLE.map((_, i) => 2 * Math.PI * (Math.cos((ANGLE[Math.max(i - 1, 
 
 // source: measured (<0.5% ring artefacts at 400 grain sizes)
 const SIZES = 400;
-export function grains(d: Air['dust'], um: number): { extinction: number; scatter: number; phase: Float64Array } {
+// source: OURS, some 2 ms of them on an M3
+const TURN = 32;
+type Grained = { extinction: number; scatter: number; phase: Float64Array };
+export const grains = (d: Air['dust'], um: number): Grained => atOnce(grainSteps(d, um));
+function* grainSteps(d: Air['dust'], um: number): Generator<void, Grained> {
   const k = mixed(d.absorbs, um), phase = new Float64Array(ANGLES), a = d.radiusUm, b = d.variance, N = SIZES;
   let ext = 0, sca = 0, area = 0;
   for (let i = 0; i < N; i++) {
+    if (i % TURN === 0) yield;
     const r = a * 0.04 * 125 ** (i / (N - 1)), w = r ** ((1 - 3 * b) / b + 3) * Math.exp(-r / (a * b)), one = mie(2 * Math.PI * r / um, d.index, k, COS);
     ext += w * one.extinction; sca += w * one.scatter; area += w;
     one.to.forEach((v, q) => { phase[q]! += w * v; });
@@ -82,8 +87,8 @@ export interface Channel { gas: number; dust: number; scatter: number; phase: Fl
 export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 * (1 - Math.exp(Math.max(h, 0) / scale)));
 
 export const channelsOf = (a: Air, gravity: number, bands: Bands, longest?: number): Channel[] => atOnce(channelSteps(a, gravity, bands, longest));
-function* channelSteps(a: Air, gravity: number, bands: Bands, longest = LONGEST_UM): Generator<void, Channel[]> {
-  const H = gasScaleM(a, gravity), base = grains(a.dust, 0.55).extinction, n = a.pressurePa / (boltzmannJK * a.temperatureK);
+export function* channelSteps(a: Air, gravity: number, bands: Bands, longest = LONGEST_UM): Generator<void, Channel[]> {
+  const H = gasScaleM(a, gravity), base = (yield* grainSteps(a.dust, 0.55)).extinction, n = a.pressurePa / (boltzmannJK * a.temperatureK);
   let column = 0;
   for (let h = 50; h < 12 * H; h += 100) column += 100 * dustAt(h, H);
   const made: Channel[] = [];
@@ -94,8 +99,7 @@ function* channelSteps(a: Air, gravity: number, bands: Bands, longest = LONGEST_
       const um = seen / (1 + bands.z);
       all += w;
       if (um > longest || !(w > 0)) continue;
-      yield;
-      const g = grains(a.dust, um), e = a.dust.depth / column / base;
+      const g = yield* grainSteps(a.dust, um), e = a.dust.depth / column / base;
       out.gas += w * n * a.rayleighM2 * (0.55 / um) ** 4.08; out.dust += w * e * g.extinction; out.scatter += w * e * g.scatter;
       g.phase.forEach((v, q) => { out.phase[q]! += w * e * g.scatter * v; });
     }

@@ -18,14 +18,17 @@ import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
 import type { GroundWords } from '../views/ground/readings.gpu';
 import type { Unshaded } from '../ground/unshaded/count.gpu';
+import type { Passing } from '../../run/level/passing';
 import type { Sphere } from '../../simulate/worlds/scene';
 
-export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'ball' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
   readonly surfaceHits?: GpuSurfaceHitTarget;
   standing?: StandingShade;
+  readonly forLight?: boolean;
+  readonly passing?: Passing;
   matterFor?(pass: PicturePass['pass']): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;
@@ -84,6 +87,7 @@ export interface Host<F> {
   readonly waiting?: boolean;
   readonly making?: boolean;
   readonly drawnRows?: number;
+  readonly counts?: Readonly<Record<string, number>>;
   readonly bytes: number;
   readonly chipMs: number | null;
 }
@@ -150,6 +154,8 @@ export class Hosts<F> {
     }
     return succeeded(undefined);
   }
+
+  get counts(): Readonly<Record<string, number>> { return Object.assign({}, ...this.active.map(({ host }) => host.counts)); }
 
   lightStands() { for (const { host } of this.active) host.lightStands?.(); }
 

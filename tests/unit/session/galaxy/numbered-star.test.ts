@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { BareSteer } from '../../../../src/app/flight/steer';
 import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { scale } from '../../../../src/core/math/vec';
@@ -13,7 +13,12 @@ import { keyOf } from '../../../../src/universe/catalogue';
 import { sessionFor } from '../../engine/render/frame/session';
 import { valueOf } from '../../names/value';
 
+// source: OURS, the time that this process itself has worked, so that the seconds of a flight are not those of the tests beside it
+const workedMs = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
+
 it('flies by number to the catalogue world and reports an absent rank without moving the eye', async () => {
+  vi.spyOn(performance, 'now').mockImplementation(workedMs);
+  onTestFinished(() => { vi.restoreAllMocks(); });
   const { galaxy, star, body } = valueOf(findPlace('ground')).where;
   const at = keyOf(galaxy);
   const opening = valueOf(await openAddress({ seed: USUAL_UNIVERSE, at })).opened;
@@ -35,8 +40,9 @@ it('flies by number to the catalogue world and reports an absent rank without mo
   const dated = valueOf(await ages.of({ address, moment: session.clock.now }));
   expect(dated.catalogue?.address).toBe(address);
   const number = numberOf({ galaxy, star, body })!;
-  const flown = await goToPlace(session, steer, waits, [number], 15);
+  const fromMs = workedMs(), flown = await goToPlace(session, steer, waits, [number], 15);
+  console.log('own work of the flight', Math.round(workedMs() - fromMs), 'ms');
   expect(flown.after.star?.number).toBe(number);
   expect(flown.after.body).toBe(body);
   expect(session.travel?.stars.saved?.at).toEqual(scale(dated.catalogue!.atPc, 1 / opening.frames.scene.unitPc));
-}, 60_000);
+}, 300_000);

@@ -253,6 +253,7 @@ export function emitterGives(
             mechanism: layer.reflectionMechanism ?? 'Surface reflectance and scatter of incident light',
             ...dir,
             watts: refl.watts,
+            reflected: true,
             basis: layer.reflectionBasis ?? 'extrapolated',
             source: layer.reflectionSource ?? layer.source,
           });

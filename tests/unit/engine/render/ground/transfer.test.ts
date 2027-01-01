@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { Passing } from '../../../../../src/engine/run/level/passing';
 import { mockGpuDevice } from '../../../helpers/gpu';
 import { able, runNative } from '../../../helpers/native';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
@@ -97,7 +98,7 @@ it('keeps independent soil palettes pending until the rock faces answer and reus
   await Promise.all(batches.map(batch => new Promise<void>(wake => {
     expect(apply(soil, batch, wake, tell)).toBe(true);
   })));
-  for (let i = 1; i <= 4; i++) { waves.frame(i / 10); for (const batch of batches) apply(soil, batch, vi.fn(), tell); }
+  for (let i = 1; i <= 4; i++) { waves.frame(new Passing(i / 10)); for (const batch of batches) apply(soil, batch, vi.fn(), tell); }
   for (const batch of batches) {
     expect(apply(soil, batch, vi.fn(), tell)).toBe(false);
     const start = batch.firstPage * SOIL_WORDS + ROCK_AT;
@@ -122,7 +123,7 @@ it('lets late rock grow out of the plain ground, and another rock in its place o
   soil.floats[start + HEADER + 11] = 10;
   const batch = { address, names: ['dust'], frame: 0, firstPage: 0, pages: 1, vertices: 96, ranges: [] }, read = async () => succeeded(face);
   const shown = (stamp: string) => {
-    waves.frame(nowS += .1);
+    waves.frame(new Passing(nowS += .1));
     const waits = rockPages(read, waves, cells, stamp)(soil, batch, () => {}, vi.fn()), words = soil.floats.slice(start + ROCK_AT, start + ROCK_AT + ROCK_WORDS), cover = SCREE_AT - ROCK_AT + 6;
     const whole = words.some(Boolean) ? [first!, second!].findIndex(rock => rock.every((value, i) => i === cover || value === words[i])) : -1;
     return [whole, +(1 - soil.floats[start + ROCK_LACKS_AT]!).toFixed(2), waits];

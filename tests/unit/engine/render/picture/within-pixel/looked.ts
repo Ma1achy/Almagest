@@ -8,7 +8,7 @@ import { drawNative } from '../../../../helpers/native';
 const code = meanCode(), show = code.lastIndexOf('@compute'), take = code.indexOf('@compute');
 const TAKE = code.slice(0, show), SHOW = code.slice(0, take) + code.slice(show);
 const carry = carryCode(), entries = [...carry.matchAll(/@compute/g)].map(({ index }) => index);
-const CARRY = carry.slice(0, entries[0]) + carry.slice(carry.indexOf('// source: Ward'));
+export const CARRY = carry.slice(0, entries[0]) + carry.slice(carry.indexOf('// source: Ward'));
 const LOOK = hitCode(`
 alias Whole = PictureHit;
 @group(0) @binding(0) var<storage, read> whole: array<Whole>;
@@ -16,7 +16,7 @@ alias Whole = PictureHit;
 // #place hits
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { putHit(id.x, whole[id.x]); }`, 'look');
 
-const FOCAL_PX = 1000, PICTURE = RADIANCE_PIXEL_BYTES / 4, LIGHT = HISTORY_PIXEL_BYTES / 4, TRACED = 2, KNOWN = 4;
+export const FOCAL_PX = 1000, PICTURE = RADIANCE_PIXEL_BYTES / 4, LIGHT = HISTORY_PIXEL_BYTES / 4, TRACED = 2, KNOWN = 4;
 const words = (floats: Float32Array) => new Uint32Array(floats.buffer);
 
 export type Seen = (x: number, y: number) => { readonly depthM: number; readonly light: number; readonly through?: number; readonly water?: number } | undefined;
@@ -25,11 +25,13 @@ export interface Star { readonly x: number; readonly y: number; readonly wm2: nu
 
 export class Looked {
   readonly pixels: number;
+  carry = CARRY;
   private hits = new Float32Array(0);
   private picture = new Float32Array(0);
   private means: Float32Array;
   private shown: Float32Array;
   private carried: Float32Array;
+  private stood: Float32Array;
   private count = 0;
   private readonly meter = new Uint32Array(260);
 
@@ -38,6 +40,7 @@ export class Looked {
     this.means = new Float32Array(this.pixels * MEAN_PIXEL_BYTES / 4);
     this.shown = new Float32Array(this.pixels * SHOWN_PIXEL_BYTES / 4);
     this.carried = new Float32Array(this.pixels * SHOWN_PIXEL_BYTES / 4);
+    this.stood = new Float32Array(this.pixels);
     new Float32Array(this.meter.buffer)[259] = whiteWm2Sr;
   }
 
@@ -74,7 +77,7 @@ export class Looked {
   private step(begins: boolean, look: Float32Array): Float32Array {
     const { width, height } = this, uniform = meanUniformWords(width, height, { rowStart: 0, rowCount: height }, { begins, takes: !begins, looks: this.count, whitePerRef: 1 });
     this.picture = this.resolved(true) as typeof this.picture;
-    const bound = () => [uniform, this.picture, this.hits, look, this.means, this.shown, this.carried, this.meter];
+    const bound = () => [uniform, this.picture, this.hits, look, this.means, this.shown, this.carried, this.meter, this.stood];
     const carried = drawNative(TAKE, bound(), this.size, 2, 6);
     this.means = drawNative(TAKE, bound(), this.size, 2, 4);
     this.carried = carried;
@@ -83,13 +86,16 @@ export class Looked {
     return seen.filter((_, i) => i % PICTURE === 0);
   }
 
-  first(seen: Seen, place: readonly [number, number], movedPx?: number): Float32Array {
+  first(seen: Seen, place: readonly [number, number], movedPx?: number, asideM = 0): Float32Array {
     const { width, height } = this;
     this.hits = this.solids(seen, place);
     if (movedPx !== undefined) {
       const c = Math.cos(movedPx / FOCAL_PX), s = Math.sin(movedPx / FOCAL_PX);
-      const uniform = reprojectUniformWords(width, height, movedPx !== 0, false, FOCAL_PX, FOCAL_PX, 0, true, [c, 0, s], [0, 1, 0], [-s, 0, c], [0, 0, 0], 0, height);
-      this.carried = drawNative(CARRY, [uniform, new Float32Array(this.pixels * LIGHT), this.hits, new Float32Array(PICTURE * this.pixels), new Float32Array(PICTURE * this.pixels), this.shown, this.carried], this.size, 2, 6);
+      const uniform = reprojectUniformWords(width, height, movedPx !== 0 || asideM !== 0, false, FOCAL_PX, FOCAL_PX, 0, true, [c, 0, s], [0, 1, 0], [-s, 0, c], [asideM, 0, 0], 0, height);
+      const bound = () => [uniform, new Float32Array(this.pixels * LIGHT), this.hits, new Float32Array(PICTURE * this.pixels), new Float32Array(PICTURE * this.pixels), this.shown, this.carried, this.stood, new Float32Array(this.pixels)];
+      const carried = drawNative(this.carry, bound(), this.size, 2, 6);
+      this.stood = drawNative(this.carry, bound(), this.size, 2, 8);
+      this.carried = carried;
     }
     this.count = 1;
     return this.step(true, new Float32Array(this.pixels * LOOK_PIXEL_BYTES / 4));

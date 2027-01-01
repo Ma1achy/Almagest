@@ -81,6 +81,7 @@ export class FlightSystems {
     }
   }
 
+  get piecesOwed(): boolean { return [...this.hosts.values()].some(({ scene }) => !!scene?.piecesOwed); }
   update() { this.focus.update(); }
   advance() { for (const host of this.hosts.values()) host.update(); }
   refresh() { for (const host of this.hosts.values()) host.refresh(); }

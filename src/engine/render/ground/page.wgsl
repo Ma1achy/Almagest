@@ -211,7 +211,8 @@ fn meetGlobe(vertex: SurfaceVertex, toward: vec3f, row: u32) -> f32 {
   let high = length(origin);
   let along = dot(origin, toward);
   let topM = pages[page].shell.w + bitcast<f32>(pages[page].ring[10]);
-  let lowM = pages[page].shell.w + bitcast<f32>(pages[page].ring[9]);
+  // source: OURS, a tenth of a texel below the lowest ground, for on flat ground the balls of the highest and the lowest are one and leave the ray no way between them
+  let lowM = pages[page].shell.w + bitcast<f32>(pages[page].ring[9]) - 0.1 * reliefPages[row].bounds.w;
   let within = along * along - (high - topM) * (high + topM);
   if (within <= 0.0) { return 1e30; }
   var begin = max(-along - sqrt(within), -length(vertex.toEyeM));

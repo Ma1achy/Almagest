@@ -98,7 +98,8 @@ describe('young discs, <5 Myr rule, published disc fractions, grains, boiled pro
       expect(d.grainsAtSnowLine.smallDustScaleHeightAu).toBeLessThanOrEqual(d.grainsAtSnowLine.gasScaleHeightAu);
 
       const birthRec = birthRecordFromHostDisc(d);
-      expect(recordOf(birthRec)).toHaveLength(47);
+      expect(recordOf(birthRec)).toHaveLength(54);
+      expect(recordOf(birthRec).every(Number.isFinite)).toBe(true);
       expect(birthRec.flow).toBeUndefined();
       const fieldRec = fieldDiscFromHostDisc(d);
       expect(fieldNumbers(fieldRec).length).toBe(41 + 4 * fieldRec.gaps.length);

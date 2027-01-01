@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { groupsPlaced, isAccepted, showcaseRegions } from '../../../../../src/makers/cosmos/galaxy/generator';
+import { birthSites, groupsPlaced, isAccepted, showcaseRegions } from '../../../../../src/makers/cosmos/galaxy/generator';
 import { namedClouds } from '../../../../../src/makers/cosmos/galaxy/generator/gas/named-clouds';
 import { ALL_SCENARIOS, findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import { MILKY_WAY_SCENARIO_ID } from '../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
+import { BASE_GALAXY_RECORDS, proceduralParamsFromRecord } from '../../../../../src/makers/cosmos/galaxy/laws/records';
+import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { stellarPattern } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { youngFace } from '../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';
@@ -49,4 +52,11 @@ describe('the groups of young stars of an accepted galaxy', () => {
     expect(groupsPlaced(mergerProgenitorParams(merging, 0, [one, one]))).toBe(false);
     expect(stellarPattern(undefined)[9]).toBe(0);
   });
+});
+
+it('lets young clusters be born where the gas lies in every galaxy but the accepted Milky Way', () => {
+  expect(ALL_SCENARIOS.filter(({ params }) => birthSites(params) === 'ridge').map(({ id }) => id)).toEqual([MILKY_WAY_SCENARIO_ID]);
+  const others = [...Object.values(PRESETS), ...BASE_GALAXY_RECORDS.map(proceduralParamsFromRecord)];
+  expect(others.length).toBeGreaterThan(20);
+  for (const params of others) expect(birthSites(params)).toBe('column');
 });

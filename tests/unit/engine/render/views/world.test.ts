@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import meter from '../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
+import { countLevel, countWorld, spread } from '../camera/meter/counted';
 import { DEFAULT_LOOK, lookFor, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
 import { OLD_FILMS } from '../../../../../src/engine/run/config/films';
 import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
@@ -27,14 +28,19 @@ const worldSystems = [{ id: 'two-suns', make: twoSuns }, ...WORLD_NAMES.map(w =>
 const worldOf = (id: string) => worldSystems.find(s => s.id === id)?.make() ?? landScene(LAND_VIEWS.find(v => v.id === id)!);
 function read(light: number[], world: readonly number[], share = 1) {
   const out = new Float32Array(2),
-    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 256>;
+    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f, tone: vec4f, cfg3: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 640>;
+${spread}
 fn wide_meter() -> bool { return true; }
-${['level_width', 'level_bin', 'world_bin', 'world_start'].map(f => take(bins, f)).join('\n')}
+${['level_bin', 'level_place', 'world_bin', 'world_start', 'world_wide', 'world_place'].map(f => take(bins, f)).join('\n')}
+${bins.slice(bins.indexOf('fn level_width'), bins.indexOf('fn level_bin'))}
+${countLevel}
+${countWorld}
+${take(meter, 'place_in')}
 ${take(meter, 'level_percentile')}
-${take(meter, 'world_light')}
+${take(meter, 'light_sent_back')}
 @compute @workgroup_size(1) fn main() { u_ae.world = vec4f(given[0], given[1], given[2], given[3]); u_ae.world_ = vec4f(given[4], 0.0, 0.0, 0.0);
-  for (var i = 5u; i < ${light.length + 5}u; i++) { sh_counts[64u + level_bin(given[i])] += 4u; sh_counts[192u + world_bin(given[i] / u_ae.world.x)] += 1u; }
-  let got = world_light(); out[0] = got.x; out[1] = got.y; }`;
+  for (var i = 5u; i < ${light.length + 5}u; i++) { count_level(given[i], 4u); count_world(given[i] / u_ae.world.x, 1u); }
+  let got = light_sent_back(); out[0] = got.x; out[1] = got.y; }`;
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [new Float32Array([...world, share, ...light]), out] });
   return { share: out[0]!, level: out[1]! };
 }

@@ -41,7 +41,7 @@ async function standing() {
   await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), 60_000);
   await vi.waitFor(() => expect(host.instrument).toBeDefined(), 60_000);
   await new Promise(resolve => setTimeout(resolve, 0));
-  return { sim, host, show, comes, solid, scene, frame: scene.space(frames.scene) };
+  return { sim, host, show, comes, solid, camera, scene, frame: scene.space(frames.scene) };
 }
 
 const tilesOf = ([left, top, right, bottom]: PixelRect) => {
@@ -134,6 +134,62 @@ it('shows the pieces of a craft that come one after another in a still room, and
   expect(asksHeld, 'frames in which the next pieces are not asked for').toBe(0);
   host.destroy();
 }, 60_000);
+
+it('ends its picture, and brings each piece at most a picture later, while ground and matter come in every frame', async () => {
+  const { sim, host, show, comes, solid } = await standing(), taken = vi.spyOn(packing, 'packLightMatter'), tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16), frameMs = 16, aFrame = 90;
+  let nowMs = 1e6, n = 1, since = nowMs, longestMs = 0, cuts = 0, cutsInARow = 0, rounds = 0, ended = true, before = 0, restarts = 0, shownMs = nowMs, stayMs = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { nowMs += frameMs; show(); }
+  slow(aFrame);
+  // new matter changes all of the picture, and ground alone none of its rays
+  vi.spyOn(RenewedPlaces.prototype, 'since').mockImplementation(() => taken.mock.calls.length ? [[0, 0, WIDE, HIGH]] : 'goes on');
+  since = shownMs = nowMs;
+  restarts = host.lightStats!.lightRestarts!;
+  for (let frame = 0; frame < 10_000 / frameMs; frame++) {
+    nowMs += frameMs;
+    comes(++n); solid.surfaceRevision = String(n);
+    taken.mockClear(); sim.dispatches.length = 0;
+    show();
+    const { lightRestarts, lightEveryPixelMs } = host.lightStats!;
+    if (taken.mock.calls.length) { longestMs = Math.max(longestMs, nowMs - since); since = nowMs; }
+    if (lightRestarts !== restarts) { cuts = ended ? 0 : cuts + 1; cutsInARow = Math.max(cutsInARow, cuts); ended = false; }
+    restarts = lightRestarts!;
+    if (lightEveryPixelMs && lightEveryPixelMs !== before) { rounds++; ended = true; }
+    before = lightEveryPixelMs!;
+    if (sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) { stayMs = Math.max(stayMs, nowMs - shownMs); shownMs = nowMs; }
+  }
+  // source: OURS, sixteen sweeps give each pixel its ray, two fifths more go before them coarsely, and each takes turns with a sweep over what the ground has changed
+  const pictureMs = 2 * 1.4 * 16 * tiles / aFrame * frameMs;
+  expect(cutsInARow, 'pictures cut short one after another').toBeLessThan(2);
+  expect(rounds).toBeGreaterThanOrEqual(Math.floor(10_000 / pictureMs));
+  expect(longestMs).toBeLessThan(pictureMs);
+  host.destroy();
+}, 120_000);
+
+it('shows what it has by a time that is set, in a turn, at a new place and before a slow chip', async () => {
+  const { sim, host, show, comes, camera } = await standing(), frameMs = 16, aFrame = 20, tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16), sweepMs = Math.ceil(tiles / aFrame) * frameMs;
+  let nowMs = 1e6, n = 1;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { nowMs += frameMs; show(); }
+  slow(aFrame);
+  const longest = (seconds: number, each: (frame: number) => void) => {
+    let shownMs = nowMs, most = 0;
+    for (let frame = 0; frame < 1000 * seconds / frameMs; frame++) {
+      nowMs += frameMs; each(frame); sim.dispatches.length = 0; show();
+      if (sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) shownMs = nowMs;
+      most = Math.max(most, nowMs - shownMs);
+    }
+    return most;
+  };
+  const turning = longest(3, frame => { const a = frame * .004; camera.flyQuat = [0, 0, Math.sin(a / 2), Math.cos(a / 2)]; });
+  const flying = longest(3, frame => { camera.flyPos = [1e-3 * frame, -5.2, 4.2]; });
+  camera.flyPos = [40, 3, 9];
+  const arrived = longest(12, () => { comes(++n); });
+  expect(turning, 'in a turn').toBeLessThanOrEqual(2 * frameMs);
+  expect(flying, 'in a flight').toBeLessThanOrEqual(2 * frameMs);
+  expect(arrived, 'at a new place').toBeLessThanOrEqual(5000 + 2 * sweepMs);
+  host.destroy();
+}, 120_000);
 
 it('passes an air that is solved finer over as one, under a still eye, and never shows its rays beside those of the coarser one', async () => {
   const { sim, host, show, solid, scene, frame } = await standing(), tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16);

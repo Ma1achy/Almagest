@@ -5,7 +5,7 @@ export default {
   name: 'Laid records and real sky',
   ticket: '72',
   causes: {
-    realSky: { name: 'Real sky', unit: '0 off, 1 over universe 1, 2 over any', usual: 1, least: 0, most: 2, step: 1 },
+    realSky: { name: 'Real sky', unit: '0 off, 1 over universe 1, 2 over any', usual: 0, least: 0, most: 2, step: 1 },
     keptPlaces: { name: 'Kept places', unit: 'on/off', usual: 1, least: 0, most: 1, step: 1 },
   },
   gives: {
@@ -24,7 +24,7 @@ export default {
     scale: 'Cyan for catalogue share 1 fading to slate for generated stars',
   }],
   doctor: ({ seed, how }) => {
-    const sky = how.systems?.['laid-records.realSky'] ?? 1, realOn = sky >= 2 || sky === 1 && seed === 1;
+    const sky = how.systems?.['laid-records.realSky'] ?? 0, realOn = sky >= 2 || sky === 1 && seed === 1;
     const keptOn = (how.systems?.['laid-records.keptPlaces'] ?? 1) > 0;
     return {
       of: 'laid records',

@@ -2,7 +2,7 @@ import type { BeltMember, BeltSummary, RingPiece, RingPiecesSummary } from './po
 import type { CometActivity, CometState } from './comet';
 import type { Answer } from '../../../universe/address/faces';
 import type { Vector3 } from '../../../core/math/vec';
-import type { Near } from './population-near';
+import type { Near, Search } from './search/near';
 import type { Moving } from './moving';
 
 export interface SmallBodies {
@@ -11,8 +11,8 @@ export interface SmallBodies {
   readonly comets: readonly string[];
   member(belt: string, index: number): Answer<BeltMember & Moving>;
   piece(body: string, index: number): Answer<RingPiece & Moving>;
-  nearBelt(belt: string, eyeM: Vector3, most?: number): Answer<Near<BeltMember>>;
-  nearRing(body: string, eyeM: Vector3, most?: number): Answer<Near<RingPiece>>;
+  nearBelt(belt: string, eyeM: Vector3, most?: number | Search): Answer<Near<BeltMember>>;
+  nearRing(body: string, eyeM: Vector3, most?: number | Search): Answer<Near<RingPiece>>;
   comet(id: string): Answer<CometState>;
   cometAt(id: string): Answer<Moving>;
   activity(id: string): Answer<CometActivity>;

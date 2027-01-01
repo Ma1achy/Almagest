@@ -1,9 +1,9 @@
 import { HALF_M, SHADE_FLOATS } from './index';
 
-export interface StandingShade { readonly uniform: GPUBuffer; readonly depth: GPUTexture; readonly sampler: GPUSampler }
+export interface StandingShade { readonly uniform: GPUBuffer; depth: GPUTexture; readonly sampler: GPUSampler }
 
-export function shadeDepth(device: GPUDevice, side: number): GPUTexture {
-  return device.createTexture({ label: 'Things shade', format: 'depth32float', size: [side, side, HALF_M.length], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+export function shadeDepth(device: GPUDevice, side: number, layers: number = HALF_M.length): GPUTexture {
+  return device.createTexture({ label: 'Things shade', format: 'depth32float', size: [side, side, layers], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
 }
 export function makeShade(device: GPUDevice, side: number): StandingShade {
   return {

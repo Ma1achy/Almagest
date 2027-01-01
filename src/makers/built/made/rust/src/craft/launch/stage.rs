@@ -1,6 +1,7 @@
 #[allow(clippy::too_many_arguments)]
 fn stage(
     m: &mut Mesh,
+    same: &mut Vec<Same>,
     fires: &mut Vec<Fire>,
     s: &Stage,
     z0: f64,
@@ -20,9 +21,11 @@ fn stage(
     let mut he = 0.0f64;
     let pos = spots(count, s.re, r);
     let solid = s.fuel.b == Burn::Solid;
-    for (k, p) in pos.iter().enumerate() {
+    let mut bell = Mesh::new();
+    he = he.max(engine(&mut bell, &T::ONE, s.re, s.rt, s.fuel.b, lev, st, seed));
+    same.push(Same { m: std::rc::Rc::new(bell), at: pos.iter().map(|p| tt(at + *p + v(0., 0., z0))).collect() });
+    for p in pos.iter() {
         let e = tt(at + *p + v(0., 0., z0));
-        he = he.max(engine(m, &e, s.re, s.rt, s.fuel.b, lev, st, seed + if lev > 2005.0 { 0 } else { k as u64 * 0 }));
         fires.push(Fire {
             p: e.p,
             dir: v(0., 0., -1.),

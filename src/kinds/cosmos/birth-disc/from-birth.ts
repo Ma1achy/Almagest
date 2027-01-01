@@ -4,6 +4,8 @@ import type { Belts } from '../../../universe/systems/discs/belts';
 import type { FieldDisc } from '../../../universe/systems/discs/field';
 import type { HostDiscState, SystemAtMoment } from '../../../universe/births/types';
 import { BASE, streamer, type Birth, type BirthKind } from '../../../makers/cosmos/discs/planet-forming-disc';
+import { WITHIN_300_AU } from '../../../makers/cosmos/jets/pulses';
+import { slowWinds } from '../../../makers/cosmos/discs/slow-winds';
 
 const SUN_W = solarLuminosityW;
 
@@ -26,7 +28,7 @@ export function birthRecordFromHostDisc(disc: HostDiscState): Birth {
     streamer(s.landAu, s.phaseRad, s.tiltRad, s.widthShare, s.densityShare),
   );
   const jet = disc.jet.active
-    ? { lum: disc.jet.lineLuminositySuns, unit: Math.max(10, Math.round(disc.scaleAu * 0.25)) }
+    ? { within300AuSuns: WITHIN_300_AU * disc.jet.lineLuminositySuns, speedKmPerS: disc.jet.launchSpeedKmPerS, lengthAu: disc.jet.lengthAu }
     : undefined;
   return {
     kind,
@@ -38,8 +40,7 @@ export function birthRecordFromHostDisc(disc: HostDiscState): Birth {
     rim: disc.infall.active ? 0.22 : 0.12,
     r0: Math.max(0.05, disc.innerEdgeAu),
     rmax: disc.infall.active ? Math.max(2500, disc.infall.envelopeRadiusAu * 2.5) : Math.max(600, disc.gasOuterAu * 3),
-    wind: 1,
-    ...(jet ? { jet } : {}),
+    ...(jet ? { jet, winds: slowWinds(disc.jet.lineLuminositySuns) } : {}),
   };
 }
 

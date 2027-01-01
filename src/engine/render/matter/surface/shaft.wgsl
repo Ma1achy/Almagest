@@ -1,18 +1,25 @@
 struct Atmosphere {
   radiusM: f32, scaleM: f32, age: f32, exposure: f32,
   first: u32, spheres: u32, stars: u32, angles: u32,
-  toBall: vec3f,
+  swell: vec3f, shear: vec3f,
 }
 fn atmosphere(index: u32) -> Atmosphere {
-  let body = bitcast<vec4f>(sunlight[6u * index]);
-  let info = sunlight[6u * index + 1u];
-  return Atmosphere(body.x, body.y, body.z, body.w, info.x, info.y, info.z, info.w, bitcast<vec4f>(sunlight[6u * index + 5u]).xyz);
+  let body = bitcast<vec4f>(sunlight[7u * index]);
+  let info = sunlight[7u * index + 1u];
+  return Atmosphere(body.x, body.y, body.z, body.w, info.x, info.y, info.z, info.w,
+    bitcast<vec4f>(sunlight[7u * index + 5u]).xyz, bitcast<vec4f>(sunlight[7u * index + 6u]).xyz);
 }
-// source: the radius of an ellipsoid along a direction and the normal on it, from the lengths that turn it into a ball, see toBall in datum-radius.ts
+// source: swellOf in datum-radius.ts, what a place gains where the figure is a ball
+fn swollen(body: Atmosphere, v: vec3f) -> vec3f { return body.swell * v + body.shear.zzy * v.yxx + body.shear.yxx * v.zzy; }
+fn onBall(body: Atmosphere, v: vec3f) -> vec3f { return v + swollen(body, v); }
+// source: the radius of an ellipsoid along a direction and the normal on it; 1/sqrt(1+e) - 1 without the difference of two near numbers
 fn figureRiseM(body: Atmosphere, way: vec3f) -> f32 {
-  return select(body.radiusM * (1.0 / length(body.toBall * way) - 1.0), 0.0, all(body.toBall == vec3f(1.0)));
+  let gain = swollen(body, way);
+  let e = dot(gain, 2.0 * way + gain);
+  let s = sqrt(1.0 + e);
+  return -body.radiusM * e / (s * (1.0 + s));
 }
-fn levelUp(body: Atmosphere, way: vec3f) -> vec3f { return normalize(body.toBall * body.toBall * way); }
+fn levelUp(body: Atmosphere, way: vec3f) -> vec3f { return normalize(onBall(body, onBall(body, way))); }
 struct Shaft {
   sun: vec3f, radiusRad: f32, flux: vec3f, visible: f32,
   sky: vec3f, g: f32, vertical: vec3f, spread: vec3f,
@@ -23,7 +30,7 @@ fn discAbove(height: f32, radius: f32) -> f32 {
   if (height <= -radius) { return 0.0; }
   if (height >= radius) { return 1.0; }
   let x = height / radius;
-  return (acos(-x) + x * sqrt(max(0.0, 1.0 - x * x))) / 3.14159265;
+  return (acos(clamp(-x, -1.0, 1.0)) + x * sqrt(max(0.0, 1.0 - x * x))) / 3.14159265;
 }
 
 // source: intersection of two circles as segments about their common chord
@@ -33,6 +40,9 @@ fn visibleDisc(r: f32, other: f32, gap: f32) -> f32 {
   let x = (gap * gap + r * r - other * other) / (2.0 * gap);
   return clamp(discAbove(x, r) - discAbove(x - gap, other) * (other * other / (r * r)), 0.0, 1.0);
 }
+
+// source: drawnOut in makers/shared/light/sources.ts, where a flattened body is a ball
+fn drawnOut(v: vec3f, stretch: vec3f) -> vec3f { return v + stretch * dot(stretch, v); }
 
 // source: uniform stellar radiance, projected area integration over the union of foreground silhouettes and the horizon.
 // source: Vogel equal-area disc sequence, 256 rays for overlapping partial silhouettes, checked against circle segments.
@@ -47,10 +57,10 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, dip: f32,
     var clear = dot(up, ray) > -dip;
     for (var i = 0u; i < body.spheres && clear; i++) {
       if (i == source) { continue; }
-      let sphere = bitcast<vec4f>(sunlight[body.first + i]);
+      let sphere = bitcast<vec4f>(sunlight[body.first + 2u * i]);
+      let stretch = bitcast<vec4f>(sunlight[body.first + 2u * i + 1u]).xyz;
       let d = sphere.xyz - pointM;
-      let along = dot(d, ray);
-      clear = along <= 0.0 || length(d) >= distanceM || length(cross(d, ray)) >= sphere.w;
+      clear = dot(d, ray) <= 0.0 || length(d) >= distanceM || length(cross(drawnOut(d, stretch), normalize(drawnOut(ray, stretch)))) >= sphere.w;
     }
     visible += f32(clear);
   }
@@ -58,7 +68,7 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, dip: f32,
 }
 
 fn starStart(body: Atmosphere, star: u32) -> u32 {
-  return body.first + body.spheres + star * (2u + 2u * body.angles + select(0u, 1u, body.angles > 0u));
+  return body.first + 2u * body.spheres + star * (2u + 2u * body.angles + select(0u, 1u, body.angles > 0u));
 }
 fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32, overlooksM: f32) -> Shaft {
   let start = starStart(body, star);
@@ -73,11 +83,13 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   var visible = discAbove(elevation + dip, sin(radius));
   var clear = 1.0;
   for (var i = 0u; i < body.spheres && clear > 0.0; i++) {
-    let blocker = bitcast<vec4f>(sunlight[body.first + i]);
+    let blocker = bitcast<vec4f>(sunlight[body.first + 2u * i]);
+    let stretch = bitcast<vec4f>(sunlight[body.first + 2u * i + 1u]).xyz;
     let offset = blocker.xyz - pointM;
     if (i == power.w || dot(offset, sun) <= 0.0 || length(offset) >= length(toSun)) { continue; }
-    let other = asin(clamp(blocker.w / length(offset), 0.0, 1.0));
-    let gap = 2.0 * asin(clamp(0.5 * length(normalize(offset) - sun), 0.0, 1.0));
+    let toward = drawnOut(offset, stretch);
+    let other = asin(clamp(blocker.w / length(toward), 0.0, 1.0));
+    let gap = 2.0 * asin(clamp(0.5 * length(normalize(toward) - normalize(drawnOut(sun, stretch))), 0.0, 1.0));
     let part = visibleDisc(radius, other, gap);
     clear = min(clear, part);
     if (visible > 0.0 && visible < 1.0 && part > 0.0 && part < 1.0) {

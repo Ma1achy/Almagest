@@ -1,3 +1,4 @@
+import type { GivesWay } from '../../../engine/run/level/gives-way';
 import { unrested, worldKind, type Cell, type PlaceContext, type Share } from '../../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../../makers/shared/records/things';
 import type { MaterialRow, Vector3 } from '../../../core/physics/matter/types';
@@ -25,7 +26,7 @@ export { HAND } from '../../../engine/simulate/life/tree/sown';
 
 export const BLADES = 600, SOME = [6, 160, 40, 200, BLADES] as const, GROWN = 2;
 const TRUNK = 12;
-export const FORMS_VERSION = '495afe6b91d0';
+export const FORMS_VERSION = 'db6a5459064d';
 const HEAD = 4, FORM = 8, BLADE = 6, LEAVES = 5;
 
 type Radians = number;
@@ -36,7 +37,8 @@ export interface Wood { set: FarSet; bare: number; turned: readonly number[]; ta
 export const OWN_M = 300, OWN_HEIGHTS = 14, SQUARE = 10, MOST_MORE = 4;
 export const gatherM = (tallM: number): number => Math.max(OWN_M, OWN_HEIGHTS * tallM);
 const TALL = OWN_M / OWN_HEIGHTS, TALLEST = 45, FAR_M = 1400,   AFLOAT_M = 9000;
-const LAYERS = [{ cellM: 130, reachM: OWN_M }, { cellM: 130, reachM: OWN_HEIGHTS * TALLEST, fromM: 0.75 * handOverM(TALL) }, { cellM: 260, reachM: FAR_M, fromM: 0.75 * OWN_M }, { cellM: 1040, reachM: AFLOAT_M, applies: (land?: NonNullable<PlaceContext['body']>['land']) => !!land?.place?.alien }] as const;
+const TREES_NEAR: GivesWay = { near: [{ kind: 'tree' }], far: [{ kind: 'far-wood', layers: [2] }] }, WOOD_NEAR: GivesWay = { near: [{ kind: 'far-wood', layers: [0, 1] }] };
+const LAYERS = [{ cellM: 130, reachM: OWN_M, givesWay: TREES_NEAR }, { cellM: 130, reachM: OWN_HEIGHTS * TALLEST, fromM: 0.75 * handOverM(TALL), givesWay: TREES_NEAR }, { cellM: 260, reachM: FAR_M, fromM: 0.75 * OWN_M, givesWay: WOOD_NEAR }, { cellM: 1040, reachM: AFLOAT_M, givesWay: WOOD_NEAR, applies: (land?: NonNullable<PlaceContext['body']>['land']) => !!land?.place?.alien }] as const;
 const HEIGHTS_M = [0, 4, 7, 12, 1e9] as const;
 const RUN_M = 32;
 

@@ -14,8 +14,9 @@ it('opens individual town blocks in any order and preserves the 331-building pla
   const town = buildTownAt(region.sites[0]!, grid, record, snapshot);
   const blocks = [...town.blocks].reverse().map(block => [block, town.plotsInBlock(block.id)] as const);
   expect(town.plots).toHaveLength(331);
+  // source: the plan of 375849db with core/math/det, every one of its 18,323 numbers the same to 1e-9
   expect(createHash('sha256').update(JSON.stringify(town.plots)).digest('hex'))
-    .toBe('375849dbc9b85e4ebc128dea4e14952ddf2c504aaa46762eb3f9d7f6c172f50d');
+    .toBe('dfd560d631535d12c03f912029250964cfc05889da81eef1375f6ac10bce9ad5');
   for (const [block, plots] of blocks) {
     expect(town.plotsInBlock(block.id)).toBe(plots);
     expect(plots).toEqual(town.plots.filter(plot => plot.blockId === block.id));

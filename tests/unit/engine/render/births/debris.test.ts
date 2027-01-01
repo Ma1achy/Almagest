@@ -9,7 +9,8 @@ import { roundHost } from '../../../../../src/makers/cosmos/small-bodies/moving'
 import bodies from '../../../../../src/makers/cosmos/small-bodies/plug';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import reader from '../../../../../src/session/star-systems/plug';
-import { orbitAxesInScene, orbitFrame, outward, systemFrame } from '../../../../../src/session/star-systems/placement';
+import { orbitAxesInScene, orbitFrame, systemFrame } from '../../../../../src/session/star-systems/placement';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { placed } from '../../../../../src/session/star-systems/scene';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { NONE } from '../../../../../src/universe/common';

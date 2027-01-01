@@ -1,3 +1,4 @@
+import type { ContactGround } from '../../../../../engine/simulate/solid/gives';
 import type { WayTerrain } from '../../../../../makers/built/ways/gives';
 import type { LandformHere } from '../../../../../makers/land/terrain/landforms/gives';
 import type { Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
@@ -15,6 +16,7 @@ export interface GroundPlace {
 export interface Ground {
   readonly land?: Land;
   readonly radiusM: number;
+  readonly contactGround?: ContactGround;
   reliefAt?(spot: Spot): Answer<number>;
   heatAt?(spot: Spot): Answer<number>;
   at(spot: Spot): Answer<GroundPlace>;

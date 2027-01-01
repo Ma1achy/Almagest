@@ -37,10 +37,10 @@ export function nebulaRows({ list, stir }: DrawnNebulae, colour: Float32Array, p
   const rows = new Float32Array(4 * NebulaRow.rows * list.length), stirred = stir === undefined ? undefined : places.first(stir);
   const albedo = GalaxyColour.float('albedo'), phase = GalaxyColour.float('phase'), asymmetry = (colour[phase]! + colour[phase + 1]! + colour[phase + 2]!) / 3;
   list.forEach((nebula, i) => {
-    const { at, radius, groupsW, dustToGas, sheet, filled, map } = nebula, made = sheet || filled ? places.sheet(nebula.address) : undefined;
+    const { at, radius, groupsW, dustToGas, share = 1, sheet, filled, map } = nebula, made = sheet || filled ? places.sheet(nebula.address) : undefined;
     const first = places.first(made?.block.key ?? map ?? ''), shape = nebula.shape ?? made?.shape, missing = first === undefined && (!sheet && !filled || !!places.comes?.(nebula.address));
-    const { unit, least, most, behind, own, shape: held } = laid(nebula, first === undefined ? undefined : made), perVolume = perArea / unit ** 3;
-    const clouds = shape?.form === NEBULA_FORM.front ? shape.clouds : undefined, groups = new Float32Array(4 * groupsW.length), depth = DEPTH_PER_H * dustToGas;
+    const { unit, least, most, behind, own, shape: held } = laid(nebula, first === undefined ? undefined : made), perVolume = share * perArea / unit ** 3;
+    const clouds = shape?.form === NEBULA_FORM.front ? shape.clouds : undefined, groups = new Float32Array(4 * groupsW.length), depth = share * DEPTH_PER_H * dustToGas;
     // source: OURS, the census counts the light of every photon that ionises, so gas that catches a part of them holds the whole of it
     const caught = shape?.form === NEBULA_FORM.front ? Math.max(LEAST_HELD, shape.holds) : 1;
     // source: shaders/filled-build.wgsl fb_whole; the last lines of a ball are its helium, given for as much of it as of hydrogen

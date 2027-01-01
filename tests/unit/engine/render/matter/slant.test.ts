@@ -25,12 +25,13 @@ it.runIf(able)('answers stuff slant through the bare verb and counts hashes with
   expect(valueOf(answer)).toMatchObject({ view: 'granite-face', widthPx: 960, heightPx: 600 });
   expect(slantAsked('unknown-view')).toMatchObject({ ok: false, error: { kind: 'usage' } });
 
-  const plain = renderSlant('beach-pebbles-dry', 16, 10, false);
-  const counted = renderSlant('beach-pebbles-dry', 16, 10, true);
+  // source: since 4ba477855 a stone narrower than its pixel is not looked for; at 32 pixels across, those at the foot of the picture are wider
+  const plain = renderSlant('beach-pebbles-dry', 32, 20, false);
+  const counted = renderSlant('beach-pebbles-dry', 32, 20, true);
   expect(plain.rgb.every(Number.isFinite)).toBe(true);
   expect(counted.rgb).toEqual(plain.rgb);
-  expect(counted.work).toHaveLength(160);
-  expect(counted.work[150]).toBeGreaterThan(0);
+  expect(counted.work).toHaveLength(640);
+  expect(counted.work[19 * 32 + 16]).toBeGreaterThan(0);
 });
 
 it.runIf(able)('keeps seabed sand wave ripples at 1 m dry and wet and restores porphyry groundmass contrast', () => {

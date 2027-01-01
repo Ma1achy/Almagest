@@ -12,6 +12,7 @@ import inclusions from '../../simulate/matter/families/inclusions.wgsl?raw';
 import terrain from '../../simulate/matter/families/terrain.wgsl?raw';
 import joints from '../../simulate/matter/families/joints.wgsl?raw';
 import section from '../../simulate/matter/families/section.wgsl?raw';
+import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
 import conchoid from '../../simulate/matter/families/conchoid.wgsl?raw';
 import fracture from '../../simulate/matter/families/fracture.wgsl?raw';
 import ripples from '../../simulate/matter/families/ripples.wgsl?raw';
@@ -26,7 +27,7 @@ import matterWgsl from './base.wgsl?raw';
 import leafLightWgsl from './light/leaf.wgsl?raw';
 import lightWgsl from './light/pass.wgsl?raw';
 import airlessWgsl from './airless-law.wgsl?raw';
-import { ageWgslFor, filmMeanWgsl } from '../../simulate/matter/age';
+import { ageWgslFor, filmMeanWgsl, filmRoughWgsl } from '../../simulate/matter/age';
 import { lawsWgsl } from '../../simulate/matter/laws';
 import contact from './contact.wgsl?raw';
 import relief from './relief.wgsl?raw';
@@ -160,7 +161,7 @@ fn recipeSun(recipe: MaterialRow, pointM: vec3f, shape: vec3f, cellM: f32, cause
 }`;
 }
 
-const farMatterBody = /* wgsl */`${filmMeanWgsl}
+const farMatterBody = /* wgsl */`${filmMeanWgsl}${filmRoughWgsl(true)}
 var<private> surfaceWeather: vec2f;
 var<private> heightM: f32;
 var<private> rippleSorting: f32;
@@ -179,7 +180,7 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
   if (r.film != NO_ROW && r.answers.w + r.answers.y + r.answers.z + r.ages.y > 0.0) {
     let cover = clamp((1.0 - (1.0 - life) * (1.0 - water) * (1.0 - dust) * (1.0 - years)) * (1.0 - touch), 0.0, 1.0);
     m.film_um = filmMeanUm(r, cover);
-    m.rough = mix_rough(m.rough, max(m.rough, 0.75), cover);
+    m.rough = filmRough(r, m, cover);
   }
   let pitted = r.ages.z * age;
   m.shade *= (1.0 + 0.18 * touch) * (1.0 - 0.15 * pitted);
@@ -436,7 +437,7 @@ ${lawsNearWgsl(hasGrains, hasCells3)}
 ${pattern}
 ${hasGrains ? ripples : ''}
 ${hasScratches ? scratches : ''}
-${hasConchoid ? conchoid : ''}
+${hasConchoid ? reachableShader(numbersWgsl, ['log_one_plus']) + conchoid : ''}
 ${hasSection ? sectionWgsl(hasLayered, hasCrystal, hasConchoid) : ''}
 ${hasInclusions ? inclusionsWgsl(hasCrystal, hasLayered, hasGrains) : ''}
 ${hasRock || hasGrains ? terrain : ''}
@@ -445,7 +446,7 @@ ${hasRock ? joints.replace('// #place cooling-joints',
 ${hasGrains ? fracture : ''}
 ${hasCracks ? cracks : ''}
 ${families.filter(takes).map(f => { const own = options.layered && f.id === 'grains' ? withoutBlocks(f.wgsl, 'unvaried-if', 'unvaried', 'unspaced') : f.wgsl; return hasRock ? own.trim() : own.trim().replace('throughRock(section, m, at, n, fp, c)', 'm'); }).join('\n')}
-${ageWgslFor({ moss: !only || hasGrains, sediment: !only || hasGrains || hasPlain, streaks: !only || hasLayered || hasCrystal || hasCourses || hasCoat || hasMetal, pattern: !only || hasCourses || hasCoat || hasMetal || hasSawn })}
+${ageWgslFor({ moss: !only || hasGrains, sediment: !only || hasGrains || hasPlain, streaks: !only || hasLayered || hasCrystal || hasCourses || hasCoat || hasMetal, pattern: !only || hasCourses || hasCoat || hasMetal || hasSawn, metal: hasMetal || hasSawn || hasCoat })}
 ${hasGrains || mixed || extras ? 'var<private> rippleSorting: f32;' : ''}
 fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cause) -> Matter {
   let r = arranged(source, pointM, fp);

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { Passing } from '../../../../../../src/engine/run/level/passing';
 import { failed, succeeded } from '../../../../../../src/core/result';
 import { FlatScene } from '../../../../../../src/engine/render/debug-picture/scene';
 import { depositPages, pageReadings, type DepositPages } from '../../../../../../src/engine/render/matter/surface/deposits';
@@ -14,7 +15,7 @@ const FRAME_MS = 100;
 function clock() {
   let nowMs = 1000;
   vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
-  const waves = new Waves(), tick = (ms = FRAME_MS) => { nowMs += ms; waves.frame(nowMs / 1000); };
+  const waves = new Waves(), tick = (ms = FRAME_MS) => { nowMs += ms; waves.frame(new Passing(nowMs / 1000)); };
   return { waves, tick };
 }
 

@@ -1,4 +1,5 @@
 // source: cloud/buildings 18d744f11 buildings/boat/float.ts
+import { cos, sin, tan } from '../../../core/math/det';
 import type { Vector3 } from '../../../core/physics/matter/types';
 export const RHO = 1025, GRAVITY_M_S2 = 9.81;
 export interface Mass { m: number; at: Vector3; name: string }
@@ -20,15 +21,15 @@ const cut = (p: [number, number][], h: (y: number) => number): [number, number, 
   return Math.abs(a) < 1e-12 ? [0, 0, 0] : [Math.abs(a), cy / a, cz / a];
 };
 function waterPlane(o: Pose): (xM: number, yM: number) => number {
-  const trim = Math.tan(o.trim), heel = Math.tan(o.heel);
-  const middleM = -o.z / Math.cos(o.trim) / Math.cos(o.heel);
+  const trim = tan(o.trim), heel = tan(o.heel);
+  const middleM = -o.z / cos(o.trim) / cos(o.heel);
   return (xM, yM) => middleM - xM * trim - yM * heel;
 }
 
 export function draughtOf(body: Body, pose: Pose): number {
   const plane = waterPlane(pose);
   const deepestM = Math.max(...body.stations.map(({ x, p }) => Math.max(...p.map(([y, z]) => plane(x, y) - z))));
-  return deepestM * Math.cos(pose.trim) * Math.cos(pose.heel);
+  return deepestM * cos(pose.trim) * cos(pose.heel);
 }
 
 export function wetted(b: Body, o: Pose): { V: number; at: Vector3 } {
@@ -46,7 +47,7 @@ export const total = (m: Mass[]): { m: number; at: Vector3 } => {
   return { m: M, at: [centreM(0), centreM(1), centreM(2)] };
 };
 function off(b: Body, w: { m: number; at: Vector3 }, o: Pose, push: number, bath: Bath): [number, number, number] {
-  const u = wetted(b, o), ct = Math.cos(o.trim), st = Math.sin(o.trim), ch = Math.cos(o.heel), sh = Math.sin(o.heel);
+  const u = wetted(b, o), ct = cos(o.trim), st = sin(o.trim), ch = cos(o.heel), sh = sin(o.heel);
   const d: Vector3 = [u.at[0] - w.at[0], u.at[1] - w.at[1], u.at[2] - w.at[2]];
   const along = d[0] * ct - d[2] * st, across = d[1] * ch - d[2] * sh;
   return [(u.V * bath.densityKgM3 - w.m) / w.m, along, across + push / (w.m * bath.gravityMS2)];

@@ -1,3 +1,4 @@
+import { heard } from '../../../core/workers/spawn';
 import { BoundedMap } from '../../../core/memory/cache';
 import { len, scale } from '../../../core/math/vec';
 import { shoreTile, SHORE_HALF_M, SHORE_NODES } from '../../../makers/land/waters/shore/frame';
@@ -44,11 +45,11 @@ export class Shores {
     if (square.from !== waters && !square.asking) {
       square.asking = true;
       square.from = waters;
-      void waters.shoreAt(own).then((answer: Answer<ShoreMap | undefined>) => {
+      heard(waters.shoreAt(own).then((answer: Answer<ShoreMap | undefined>) => {
         square.asking = false;
         if (answer.ok) { square.map = answer.value; square.sea = undefined; } else this.faults.add(name + ' ' + answerWords(answer.error));
         this.wake();
-      });
+      }), 'The shore ' + name);
     }
     if (square.asking && !square.map) this.asking++;
     const all = this.wanted.get(space) ?? new Map<string, Wanted>();

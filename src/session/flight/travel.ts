@@ -31,7 +31,7 @@ import { designSystem, seatOf, type Design } from '../worlds/design';
 import { placeKey } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
 import { systemFaces } from '../star-systems/births/reader';
-import { systemDate } from '../star-systems/births/dated';
+import { systemDateWithPieces } from '../star-systems/births/dated';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { magnetismAt } from '../star-systems/ovals';
 import type { BareSession } from '../index';
@@ -90,7 +90,7 @@ export class BareTravel {
     if (this.reader?.key !== key) this.reader = { key, take: systemFaces({ seed: this.seed, how }) };
     return this.reader.take;
   }
-  readDate(asked: PlaceAsked) { return systemDate(this.faces(), asked); }
+  readDate(asked: PlaceAsked) { return systemDateWithPieces(this.faces(), asked); }
   readMagnetism(asked: PlaceAsked) { return magnetismAt(this.faces(), asked); }
   readLand(asked: PlaceAsked) { return atPlace(this.faces(), 'world-land', asked); }
   dateFault(fault: AnswerFault) { this.session.notice(sayFault(fault)); }
@@ -117,7 +117,7 @@ export class BareTravel {
   private checkedTime?: BodyScene['time'];
   syncClock() {
     const time = this.clock.now;
-    if (this.checkedTime === time) return;
+    if (this.checkedTime === time && !this.stars.piecesOwed) return;
     this.checkedTime = time;
     this.advancing = true;
     this.stars.advance();

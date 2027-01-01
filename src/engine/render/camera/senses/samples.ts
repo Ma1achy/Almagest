@@ -2,12 +2,13 @@ import type { BodyFrame } from '../../../simulate/worlds/frame';
 import { SECOND, window as cut, type Moment } from '../../../../universe/time/clock';
 import packedWgsl from '../../volume/light/packed.wgsl?raw';
 import heatWgsl from './heat.wgsl?raw';
+import numbersWgsl from '../../../../core/math/numbers.wgsl?raw';
 import { EVERY, FRONT, KNOCKS, MEMORY, PITCH, SKINS, blurOf, reach, type Medium } from './sense';
 
 // source: first sound pictures, about 1600 samples across
 export const eachPx = (width: number) => Math.max(1, Math.round(width / 1600));
 export const momentOf = (clock: Moment, at = 0.12) => cut(clock, BigInt(EVERY) * SECOND).share * EVERY + at;
-export const heatCode = `${packedWgsl}\n${heatWgsl}`;
+export const heatCode = `${packedWgsl}\n${numbersWgsl}\n${heatWgsl}`;
 export const SENSE_BYTES = 336, TONE_BYTES = 192;
 
 // source: Sense layout in camera/shaders/senses.wgsl
