@@ -4,7 +4,7 @@
 // source: OURS, W/m2/um, a hundredth of the light of a full moon, which is 2.5e-6 of that of the Sun (Allen 1973)
 const FLAME_LEAST: f32 = 4e-5;
 
-// source: the light of an even rod without sides, the integral of 1 / r^2 along it; Ishimaru (1978), Wave Propagation and Scattering in Random Media, ch. 9, a point of light in a medium that only scatters gives 3 (1 - g) tau times its free light at tau, down to none 2/3 of a mean way past the face
+// source: the light of an even rod without sides, the integral of 1 / r^2 along it; the diffusion of a point of light in a medium that only scatters, extract, page cs.dartmouth.edu/wjarosz/publications/habel13cid.pdf in a web search, gives 3 (1 - g) tau times its free light at tau, down to none 2/3 of a mean way past the face
 fn flameLight(region: CloudRegion, x: vec3f, d: vec3f, foot: f32, jitter: f32, albedo: vec4f) -> vec4f {
   var sent = vec4f(0.0);
   let flames = u32(cl_live(0u).x);

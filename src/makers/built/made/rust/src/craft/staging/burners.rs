@@ -24,7 +24,7 @@ const FROM_PA: f64 = 1.05e5;
 const TENTHS: usize = 4;
 const TENFOLDS: usize = 9;
 const EVERY_S: f64 = 2.0;
-// source: ESTIMATE from the separation motors of the Shuttle's boosters, 97 kN each from a mouth some 0.19 m across
+// source: ESTIMATE, from memory, not yet looked up: the separation motors of the Shuttle's boosters, 97 kN each from a mouth some 0.19 m across
 const MOUTH_PA: f64 = 3.4e6;
 
 fn lit(jet: &Jet) -> (f64, f64) {

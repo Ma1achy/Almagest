@@ -1,6 +1,6 @@
 use super::super::math::*;
 
-// source: Catmull & Rom (1974); Barry & Goldman (1988), knots at the square root of the chord; Yuksel, Schaefer & Keyser (2011), no loops within a span
+// source: Catmull & Rom (1974), from memory; extract of a web search for centripetal Catmull-Rom curves: knots at the square root of the chord, no loops within a span
 fn between(p: [V; 4], u: f64) -> V {
     let gap = |a: V, b: V| (b - a).len().sqrt().max(1e-9);
     let (d0, d1, d2) = (gap(p[0], p[1]), gap(p[1], p[2]), gap(p[2], p[3]));

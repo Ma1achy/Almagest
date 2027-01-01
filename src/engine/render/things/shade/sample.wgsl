@@ -1,5 +1,5 @@
 struct ShadeSquare { clip: mat4x4f, texelM: f32, wide: f32, edge: f32, fades: f32 }
-// source: shade/index.ts shadeWords, `at` is the way to a sun, or with one in its fourth number the place of a lamp lit the eye
+// source: shade/index.ts shadeWords, `at` is the way to a sun, or with one in its fourth number the place of a lamp from the eye
 struct ShadeLight { at: vec4f, row: u32, first: u32, end: u32, looks: u32 }
 struct ShadeView { leaf: vec3f, frame: u32, lights: array<ShadeLight, 2>, square: array<ShadeSquare, 9> }
 

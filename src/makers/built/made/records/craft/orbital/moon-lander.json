@@ -13,7 +13,7 @@
  "look": {},
  "state": {},
  "measured": {
-  "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334",
+  "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334",
   "facts": {"mass": 15103, "tall": 7.0, "wide": 4.7},
   "joints": [3.12],
   "pieces": [
@@ -37,7 +37,7 @@
         "p": [[-0.795, -2.145], [0.795, -2.145], [2.145, -0.795], [2.145, 0.795], [0.795, 2.145], [-0.795, 2.145], [-2.145, 0.795], [-2.145, -0.795]]
        }
       ],
-      "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
+      "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
      },
      {
       "as": "hull",
@@ -92,7 +92,7 @@
       "pc": 710000.0,
       "stage": 0,
       "year": 1969,
-      "source": "descent engine: mouth 59 in, 45.04 kN, Apollo News Reference"
+      "source": "descent engine: mouth 59 in, 45.04 kN, en.wikipedia.org; throat and pressure ESTIMATE, from memory, not yet looked up"
      },
      {"as": "turned", "k": "foil", "line": [[1.16, 0.8], [1.26, 0.95], [1.46, 1.0]], "sides": 48},
      {
@@ -192,7 +192,7 @@
           ]
          }
         ],
-        "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
+        "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
        },
        {"as": "mark", "k": "dark", "view": "side", "ring": [[0.7, 4.72], [0.7, 6.2], [1.72, 6.2], [1.72, 4.72]]},
        {"as": "inlay", "k": "pane", "rim": "dark", "deep": 0.05, "view": "front", "ring": [[-0.6, 5.12], [-0.6, 5.62], [-1.02, 5.45]]},
@@ -213,7 +213,7 @@
        {"s": 6.08, "p": [[-0.5, -1.0], [0.5, -1.0], [0.5, -2.31], [-0.5, -2.31]]},
        {"s": 6.24, "p": [[-0.46, -1.0], [0.46, -1.0], [0.46, -2.18], [-0.46, -2.18]]}
       ],
-      "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
+      "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
      },
      {"as": "mark", "k": "dark", "view": "top", "ring": [[4.62, -0.52], [4.635, -0.52], [4.635, 0.52], [4.62, 0.52]], "facing": [0, -1, 0]},
      {
@@ -243,7 +243,7 @@
        {"s": 5.75, "p": [[-1.335, -0.84], [1.335, -0.84], [1.335, 0.84], [-1.335, 0.84]]},
        {"s": 6.17, "p": [[-0.852, -0.84], [0.852, -0.84], [0.852, 0.84], [-0.852, 0.84]]}
       ],
-      "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
+      "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
      },
      {"as": "mark", "k": "shield", "facing": [0, 0, 1], "within": {"s": [6.1, 6.3]}},
      {"as": "cone", "k": "shield", "from": [0, 0.05, 6.12], "to": [0, 0.05, 6.36], "r": 0.46, "r2": 0.42},
@@ -264,7 +264,7 @@
          {"s": -1.8, "p": [[-1.02, 4.16], [-1.02, 5.16], [-0.72, 5.46], [0.72, 5.46], [1.02, 5.16], [1.02, 4.16], [0.72, 3.86], [-0.72, 3.86]]},
          {"s": -0.82, "p": [[-1.1, 4.22], [-1.1, 5.38], [-0.68, 5.8], [0.68, 5.8], [1.1, 5.38], [1.1, 4.22], [0.68, 3.8], [-0.68, 3.8]]}
         ],
-        "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
+        "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
        },
        {
         "as": "hull",
@@ -316,7 +316,7 @@
             "p": [[0.413, 4.259], [0.171, 4.47], [-0.171, 4.47], [-0.413, 4.259], [-0.413, 3.961], [-0.171, 3.75], [0.171, 3.75], [0.413, 3.961]]
            }
           ],
-          "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
+          "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
          }
         ]
        }
@@ -355,7 +355,7 @@
             "p": [[0.636, 4.34], [0.263, 4.664], [-0.263, 4.664], [-0.636, 4.34], [-0.636, 3.88], [-0.263, 3.556], [0.263, 3.556], [0.636, 3.88]]
            }
           ],
-          "source": "NASA Apollo News Reference: 6.99 m high with its legs out, 9.45 m across them, 4.29 m wide, upper stage 3.76 m, descent stage 3.23 m; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
+          "source": "en.wikipedia.org (Apollo Lunar Module): 9.45 m across the legs, 4.29 m wide, descent stage 3.23 m; 6.99 m high with its legs out, extract of a web search; so 3.76 m are left for the upper stage; scale drawing of the lander by its stations; NASA photographs AS11-40-5927 and AS16-113-18334"
          }
         ]
        }
@@ -465,7 +465,7 @@
       "pc": 830000.0,
       "stage": 1,
       "year": 1969,
-      "source": "ascent engine 15.6 kN, Apollo News Reference; its mouth is an ESTIMATE"
+      "source": "ascent engine some 16 kN, en.wikipedia.org; its mouth, throat and pressure are ESTIMATE, from memory, not yet looked up"
      }
     ]
    }

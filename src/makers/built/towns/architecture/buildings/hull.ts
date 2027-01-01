@@ -1,5 +1,5 @@
 // source: cloud/architecture 3d05d7467 buildings/boat/hull.ts
-import { pow } from '../../../../../core/math/det';
+import { hypot, pow } from '../../../../../core/math/det';
 import { type Hands, Rand, type Vector3, add, cross, lerp, mix, noise, sat, scale, smooth, sub, tint, unit } from './solid.ts';
 import { MATTER } from './matter.ts';
 import type { Body, Mass } from '../../buildings/boat/float.ts';
@@ -8,7 +8,7 @@ export interface Lines {
   full: [number, number]; transom: number; sect: [number, number]; rake: [number, number];
   mid?: number; flat?: number; flare?: number;
 }
-export const railZ = (h: Lines, s: number): number => h.D + (s > 0 ? h.sheer[0] * s ** 2 : h.sheer[1] * s ** 2);
+export const railZ = (h: Lines, s: number): number => h.D + (s > 0 ? h.sheer[0] * s * s : h.sheer[1] * s * s);
 const keelZ = (h: Lines, s: number): number => {
   const m = h.mid ?? 0, q = sat((Math.abs(s) - m) / (1 - m));
   return s > 0 ? h.rocker[0] * pow(q, 2.6) : h.rocker[1] * pow(q, 2.6);
@@ -43,7 +43,7 @@ export function shell(h: Lines, t: number, name: string, frames = 1.5): Mass {
   let A = 0, X = 0, Z = 0; const n = 40, m = 12;
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const a = skin(h, -1 + 2 * i / n, j / m, 1), b = skin(h, -1 + 2 * (i + 1) / n, j / m, 1);
-    const c = skin(h, -1 + 2 * i / n, (j + 1) / m, 1), q = Math.hypot(...cross(sub(b, a), sub(c, a)));
+    const c = skin(h, -1 + 2 * i / n, (j + 1) / m, 1), q = hypot(...cross(sub(b, a), sub(c, a)));
     A += q; X += q * a[0]; Z += q * a[2];
   }
   return { m: 2 * A * t * MATTER[name]!.weight * 1000 / 9.81 * frames, at: [X / A, 0, Z / A], name: 'skin' };

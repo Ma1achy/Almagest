@@ -135,9 +135,9 @@ thread_local! {
 }
 // source: OURS, so many births stand for one that they are no nearer than six half widths of a young puff, for it is drawn out to touch the next and grows thirtyfold
 const NEAREST: f64 = 6.0;
-// source: ESTIMATE after photographs of the climbs of STS-135 and STS-119: in the stream past a craft the smoke widens far faster than over a pad, to some 15 m across after a second and 100 m after 25 behind a booster, and behind a wider craft by the root of its stream
+// source: ESTIMATE, from memory, not yet measured: in the stream past a craft the smoke widens far faster than over a pad, to some 15 m across after a second and 100 m after 25 behind a booster, and behind a wider craft by the root of its stream
 const STREAM: (f64, f64, f64) = (12.0, 1.7, 0.6);
-// source: ESTIMATE, Sutton and Biblarz (2016), Rocket Propulsion Elements, ch. 13: a third of the 4.6 t/s of a booster is alumina of 1.5 um, some 90 of optical depth across its trail at 400 m/s; nothing is seen through a tenth of that
+// source: ESTIMATE, from memory, not yet looked up: a third of the 4.6 t/s of a booster is alumina of 1.5 um, some 90 of optical depth across its trail at 400 m/s; nothing is seen through a tenth of that
 const SOLID_STUFF: f64 = 8.0;
 fn smokers_of(id: &str) -> Option<Smokers> {
     let (j, _) = load(id, &[]);

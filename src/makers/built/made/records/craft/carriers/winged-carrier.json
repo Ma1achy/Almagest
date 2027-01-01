@@ -266,7 +266,7 @@
      {
       "as": "turned",
       "k": "foamr",
-      "source": "HAER TX-116-J sheet 3; 108 stringers, NASA External Tank fact sheet; both thrust panels carry 26 lower ribs, not in yet",
+      "source": "HAER TX-116-J sheet 3; 108 stringers, ESTIMATE, from memory, not yet looked up; both thrust panels carry lower ribs, not in yet",
       "line": [[13.2, 4.21], [13.24, 4.235], [20.08, 4.235], [20.12, 4.21]],
       "ribs": {"n": 108, "high": 0.085, "share": 0.42}
      },
@@ -1451,7 +1451,7 @@
      {
       "as": "bell",
       "burn": "hydrogen",
-      "source": "SSME: exit 2.30 m, throat 0.262 m, HAER TX-116-I; Pratt & Whitney Rocketdyne RS-25",
+      "source": "RS-25, en.wikipedia.org: exit 90.7 in, throat 10.3 in; HAER TX-116-A sheet 5, aft elevation: 2.39 m across with the rim, the lower two 3.01 m apart and as far below the upper; the pressure is an ESTIMATE, from memory, not yet looked up",
       "at": [0, 2.19, 34.53],
       "dir": [0, 0.273, 1],
       "re": 1.17,
@@ -1466,7 +1466,7 @@
      {
       "as": "bell",
       "burn": "hydrogen",
-      "source": "SSME: exit 2.30 m, throat 0.262 m, HAER TX-116-I; Pratt & Whitney Rocketdyne RS-25",
+      "source": "RS-25, en.wikipedia.org: exit 90.7 in, throat 10.3 in; HAER TX-116-A sheet 5, aft elevation: 2.39 m across with the rim, the lower two 3.01 m apart and as far below the upper; the pressure is an ESTIMATE, from memory, not yet looked up",
       "at": [1.53, -0.78, 35.2],
       "dir": [0.061, 0.176, 1],
       "re": 1.17,
@@ -1520,7 +1520,7 @@
    }
   ],
   "flight": {
-   "source": "NTRS 20060055387 and the Shuttle booster figures: boosters off after 2 min 5 s at some 47 km and 1.34 km/s; engines off after 8.5 min; the speed then, ESTIMATE, is what carries it up to the 220 km where its own engines round the orbit; the way of the nose between them is fitted to these, ESTIMATE",
+   "source": "extract, page ntrs.nasa.gov/api/citations/20060055387 in a web search, not opened: boosters off after 2 min 5 s at some 47 km and 1.34 km/s; engines off after 8.5 min, ESTIMATE, from memory, not yet looked up; the speed then, ESTIMATE, is what carries it up to the 220 km where its own engines round the orbit; the way of the nose between them is fitted to these, ESTIMATE",
    "roll": 90,
    "nose": [
     [0, 90], [8, 86.93], [20, 81.72], [40, 71.13], [60, 60.02], [90, 47.06], [125, 38.82], [180, 30.96], [260, 27.08], [340, 18.39], [420, 6.85],
@@ -1535,7 +1535,7 @@
     {
      "name": "orbiter",
      "pieces": ["orbiter"],
-     "source": "STS-114 orbiter with its load, some 121 t, ESTIMATE",
+     "source": "orbiter with its load, some 121 t, ESTIMATE, from memory, not yet looked up",
      "dry": 111000.0,
      "fuel": 10000.0,
      "at": [0, 8.4, 18.5],
@@ -1590,7 +1590,7 @@
      "on": "orbiter",
      "from": "tank",
      "stage": 1,
-     "source": "three RS-25 at 104.5 percent: 2.18 MN each in vacuum, 1.75 MN at the sea, 452 s, NASA; throttled for the thick air and to 3 g",
+     "source": "three RS-25 at 104.5 percent: 2.17 MN each in vacuum, 1.75 MN at the sea, 452.3 s, en.wikipedia.org (RS-25); when they are throttled is an ESTIMATE, from memory, not yet looked up",
      "thrust": 6540000.0,
      "sea": 5250000.0,
      "isp": 452.3,
@@ -1599,7 +1599,7 @@
     {
      "on": "orbiter",
      "stage": 2,
-     "source": "two engines of 26.7 kN, 316 s; lit near the top of the way, ESTIMATE",
+     "source": "two engines of 26.7 kN, 316 s, en.wikipedia.org (Orbital Maneuvering System); lit near the top of the way, ESTIMATE",
      "thrust": 53400.0,
      "isp": 316,
      "share": [[2580, 1], [2660, 1]]
@@ -1632,7 +1632,7 @@
     {
      "at": 528,
      "why": "fuel gone",
-     "source": "NSTS 1988 News Reference Manual from memory, ESTIMATE: 18 s after the engines stop the orbiter moves off at 1.2 m/s",
+     "source": "ESTIMATE, from memory, not yet looked up: 18 s after the engines stop the orbiter moves off at 1.2 m/s",
      "leaves": [{"bodies": ["tank"], "way": [0, -1, 0], "speed": 1.22}]
     }
    ]
