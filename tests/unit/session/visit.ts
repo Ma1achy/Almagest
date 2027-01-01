@@ -8,7 +8,8 @@ import { heard } from '../../../src/core/workers/spawn';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { answerJobs, READY, type CrewCall } from '../../../src/engine/run/jobs/crew';
 import { galaxyJobs } from '../../../src/engine/render/web/galaxy-work';
-import { webTileJobs } from '../../../src/engine/simulate/web/work';
+import { webCatalogue, webTileJobs } from '../../../src/engine/simulate/web/work';
+import { searchCatalogueHere } from '../../../src/universe/catalogue/here';
 import solidContact from '../../../src/engine/simulate/solid/plug';
 import { thingJobs } from '../../../src/kinds/shared/registry/thing-jobs';
 import { WORLD_KINDS } from '../../../src/kinds/shared/registry/world';
@@ -63,6 +64,8 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
   const make = answerJobs([interstellarJobs, galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
+  // source: session/workers/crew.worker.ts, the crew searches in its own copy of the modules; one that is loaded after the frame worker's would bear its mark and refuse
+  searchCatalogueHere(webCatalogue);
   const contactJobs = pluggedJobs([solidContact]);
   const scopes = new WeakMap<object, { onmessage?: Handler; postMessage(data: unknown): void }>();
   const TestWorker = fakeWorkerClass<unknown, unknown>(

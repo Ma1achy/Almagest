@@ -1,9 +1,10 @@
 import constants from '../../../../generated/shaders/constants.gen.wgsl?raw';
-import { BEYOND_TEXELS } from '../graph/glare';
+import { RIM_TEXELS } from '../graph/glare';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import pointTypes from '../../points/point-types.wgsl?raw';
 import neutralFilm from '../../shaders/neutral-film.wgsl?raw';
 import spread from '../../shaders/spread.wgsl?raw';
+import unsound from '../../shaders/unsound.wgsl?raw';
 import srgb from '../../shaders/srgb.wgsl?raw';
 import packed from '../../volume/light/packed.wgsl?raw';
 import lookCommon from '../look-common.wgsl?raw';
@@ -24,6 +25,7 @@ const files: Readonly<Record<string, string>> = {
   'engine/render/camera/meter/auto-exposure-hist.wgsl': histogram,
   'engine/render/camera/meter/bins.wgsl': bins,
   'engine/render/camera/meter/light-reading.wgsl': reading,
+  'engine/render/camera/developed/gather.wgsl': gather,
   'engine/render/camera/developed/tone.wgsl': tone,
   'engine/render/camera/developed/recipe.wgsl': recipe,
   'engine/render/camera/developed/world.wgsl': world,
@@ -33,13 +35,14 @@ const files: Readonly<Record<string, string>> = {
   'engine/render/shaders/neutral-film.wgsl': neutralFilm,
   'engine/render/shaders/spread.wgsl': spread,
   'engine/render/shaders/srgb.wgsl': srgb,
+  'engine/render/shaders/unsound.wgsl': unsound,
   'engine/render/volume/light/packed.wgsl': packed,
   'generated/shaders/constants.gen.wgsl': constants,
 };
 const joined = (entry: string) => resolveWgslModule('engine/render/' + entry, files);
 
-const pyramidWords = `const LOOK_BEYOND = ${BEYOND_TEXELS};\n`;
-export const gatherCode = () => gather;
+const pyramidWords = `const LOOK_BEYOND = ${RIM_TEXELS};\n`;
+export const gatherCode = () => joined('camera/developed/gather.wgsl');
 export const meterCode = () => joined('camera/meter/auto-exposure-hist.wgsl');
 export const pyramidCode = () => pyramidWords + joined('camera/look.wgsl');
 export const toneCode = () => pyramidWords + joined('camera/developed/tone.wgsl');

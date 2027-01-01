@@ -467,9 +467,10 @@ const EDGE_LIGHT: f32 = 1.5;
 const SAME_WAY: f32 = 0.25;
 fn pic_edge(px: u32, py: u32, stride: u32) -> bool {
   let w = compose_cfg.width;
-  let here = py * w + px;
-  let wayM = surface_grid[5u * here].x;
-  let solid = compose_cfg.hasSurfaceHits != 0u && pic_hit(wayM);
+  if (px >= w || py >= compose_cfg.height) { return false; }
+  var wayM = FAR_DEPTH_M;
+  if (compose_cfg.hasSurfaceHits != 0u) { wayM = surface_grid[5u * (py * w + px)].x; }
+  let solid = pic_hit(wayM);
   var least = 1e38;
   var most = 0.0;
   for (var at = 0u; at < 9u; at++) {

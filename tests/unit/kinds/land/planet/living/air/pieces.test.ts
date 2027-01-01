@@ -8,18 +8,18 @@ import { airOver } from '../../../../../../../src/kinds/land/planet/living/air/f
 import { openAirJobs, type AirRequest } from '../../../../../../../src/kinds/land/planet/living/air/jobs';
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
 import { UniverseChanges } from '../../../../../../../src/names/change/updates';
-import type { Take } from '../../../../../../../src/universe/address/faces';
 import type { AirOptics } from '../../../../../../../src/universe/systems/air/gives';
 import { NONE } from '../../../../../../../src/universe/common';
 import { succeeded } from '../../../../../../../src/core/result';
+import { standIns } from '../../../../../names/stand-in';
 import { valueOf } from '../../../../../names/value';
 
 const world = WORLDS.wet, width = 8, clear = { data: new Float32Array(64 * 9), width, layers: 2, cellM: 500, layerM: 500, sea: false, ice: false, rain: false };
-const take = (async () => succeeded({ of: () => airOver({
+const take = standIns({ air: valueOf(await airOver({
   recipe: world, seed: 1, state: () => succeeded({ air: airMaterial(world)!, radiusM: 6.371e6, dust: { opticalDepth: .1, mixedDepthM: 800 }, reasons: [], inland: .5 }),
   lighting: () => succeeded({ lamps: [{ id: 'sun', eastNorthUp: [0, .8, .6], radiusRad: .00465, reflected: false, fluxWm2Um: skyBandsUm.map(() => 1500) }], albedo: [.1, .1, .1, .1], oxygenCdM2: 0, nightWm2SrUm: [0, 0, 0, 0] }),
   cells: function* () { yield; return succeeded(clear); },
-}) })) as unknown as Take;
+})) });
 const ask: AirRequest = { seed: 1, how: NONE, address: '10/273/448/247/0>11/0/0/0/39>A1', ticks: '0', revision: 0, spot: { direction: [0, 0, 1], cellM: 500 }, changes: 'as made' };
 
 async function inPieces(job: 'optics' | 'solve') {

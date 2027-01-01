@@ -65,11 +65,17 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
   }, root, jobs, () => { wake(); }, undefined, now, how);
   const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
   const worlds = openPlugs(plugs, clock, () => { wake(); });
+  let designs: Promise<void> | undefined;
+  const openDesigns = () => designs ??= untilLoaded('Designed places', () => import('../worlds/design/standing')).then(({ StandingDesigns }) => {
+    universe.designs = new StandingDesigns(wish => galaxies.placeOfWish(wish));
+    wake();
+  });
   let crew: Promise<void> | undefined;
   const startCrew = async () => {
     const [ground, { NearbySystems }] = await Promise.all([
       untilLoaded('The ground makers', makeGround),
       untilLoaded('Nearby star systems', () => import('../worlds/nearby')),
+      openDesigns(),
     ]);
     selection.ground = ground;
     universe.nearby = new NearbySystems(systemFaces(clock), how, () => { wake(); });
@@ -142,6 +148,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     const observer = data.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
     galaxies.useEpoch(epoch.value, observer);
+    if (request.bodies) await openDesigns();
     const bodies = request.bodies === undefined ? selection.scene : request.bodies, picture = galaxyPicture(galaxies, request, bodies);
     const { camera, frames } = picture.request;
     const first = firstFrame;

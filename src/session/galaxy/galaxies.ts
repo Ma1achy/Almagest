@@ -345,13 +345,15 @@ export class OpenGalaxies implements Galaxies {
 
   private askOf(g: Held): GalaxyAsk { return { address: g.address, params: g.params, epoch: this.sky.key + '@' + g.epoch }; }
 
-  private ask(g: Held, job: GalaxyJob, jobs: Jobs, reason: Reason = this.before.get(g.address)?.seen === this.picture ? 'screen' : 'going') {
+  private ask(g: Held, job: GalaxyJob, jobs: Jobs, reason: Reason = this.before.get(g.address)?.seen === this.picture ? 'going' : 'screen') {
     const ahead = reason === 'nearby', before = g.asked[job];
     if (before && (ahead || !before.ahead)) return;
     const abort = new AbortController();
     g.asked[job] = { abort, ahead };
-    const made = jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, this.askOf(g), reason, abort.signal,
-      () => pictureErrorPx(this.lacks(g) ? g.radiusPx : Math.min(1, g.radiusPx), shareOfWhite(DISC_WM2SR, this.shows)));
+    const made = jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, this.askOf(g), reason, abort.signal, () => {
+      const radiusPx = g.address === this.own ? Math.max(g.radiusPx, WHOLE_PX) : g.radiusPx;
+      return pictureErrorPx(this.lacks(g) ? radiusPx : Math.min(1, radiusPx), shareOfWhite(DISC_WM2SR, this.shows));
+    });
     before?.abort.abort();
     made.then(made => {
       if (abort.signal.aborted) return;

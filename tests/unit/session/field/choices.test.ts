@@ -99,12 +99,17 @@ function world(asked: FieldRequest[], failures: string[] = []) {
     return result;
   };
   const settle = async (text: string, bodies = false) => {
-    let result = frame(text, bodies);
+    let result = frame(text, bodies), still = 0, lastPatches = selection.out.patches.count;
     for (let turn = 0; turn < 400; turn++) {
       await new Promise(resolve => setTimeout(resolve, 0));
       const before = asked.length;
       result = frame(text, bodies);
-      if (!views.waiting && asked.length === before) return result;
+      const groundLate = bodies && result.reading.late.some(what => what.startsWith('ground') || what === 'globes');
+      const count = selection.out.patches.count;
+      if (!views.waiting && asked.length === before && !groundLate && count === lastPatches) {
+        if (++still >= 2) return result;
+      } else still = 0;
+      lastPatches = count;
     }
     throw Error('Pages did not stop coming');
   };

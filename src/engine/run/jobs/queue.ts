@@ -36,6 +36,7 @@ export interface JobPlan<R = unknown> {
   shared?: string;
   move?(r: R): ArrayBuffer[];
 }
+export class Until { constructor(readonly end: Promise<unknown>) {} }
 export type Steps<M> = Generator<void | object, M> | AsyncGenerator<void | object, M>;
 export interface Job<R = unknown, M extends object = object> extends JobPlan<R> { run(r: R): M; steps?(r: R): Steps<M> }
 export interface Plan { id: string; revision?: number; jobs?: Readonly<Record<string, JobPlan>>;

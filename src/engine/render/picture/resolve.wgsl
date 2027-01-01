@@ -252,16 +252,16 @@ fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
   return whole;
 }
 
-struct Around { traced: bool, known: bool }
+struct Around { traced: u32, known: u32 }
 fn res_around(px: i32, py: i32, w: i32, h: i32) -> Around {
-  var around = Around(true, true);
+  var around = Around(1u, 1u);
   for (var at = 0; at < 9; at++) {
     let n = vec2i(px + at % 3 - 1, py + at / 3 - 1);
     if (n.x < 0 || n.y < 0 || n.x >= w || n.y >= h) { continue; }
     let flags = sparse_rad[n.y * w + n.x].flags;
     let ray = (flags & FLAG_TRACED) != 0u;
-    around.traced = around.traced && ray;
-    around.known = around.known && (ray || history_real(flags));
+    around.traced *= u32(ray);
+    around.known *= u32(ray || history_real(flags));
   }
   return around;
 }
@@ -276,7 +276,7 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   if (resolve_cfg.stride <= 1u) { return selfPix; }
   let traced = (selfPix.flags & FLAG_TRACED) != 0u;
   let around = res_around(px, py, w, h);
-  if (around.traced) { return selfPix; }
+  if (around.traced != 0u) { return selfPix; }
 
   let hasHit = (layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) != 0u;
   asks = Asker(layer, u32(hasHit), 0u, 0u, vec3f(0.0), 0u, selfPix.depthM);

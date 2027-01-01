@@ -1,8 +1,9 @@
 import { valueOf } from '../../../names/value';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { ofBunches, ofSprays, ofTimber, ofWood, offFrom, seenBySize, seenFrom } from '../../../../../tools/measure/trees/shows';
-import { sprays } from '../../../../../src/engine/simulate/life/tree/boughs';
+import { boughs, sprays } from '../../../../../src/engine/simulate/life/tree/boughs';
 import { limbSurface, spraySurface } from '../../../../../src/engine/simulate/life/tree/drawn';
+import * as sprayLaw from '../../../../../src/engine/simulate/life/tree/spray.twin';
 import { partsOf } from '../../../../../src/engine/simulate/life/tree/parts';
 import { sprayShare, SPRAY_STEPS, spraySizes } from '../../../../../src/engine/simulate/life/tree/sprays';
 import { STANDS, formOf, leaves, standingLeaves, timber, placeOf, speciesOf } from '../../../../../src/engine/simulate/life/tree/form';
@@ -46,6 +47,16 @@ it('a crown of sprays covers as much of the sky as the grown one, from the side 
       for (const share of [sides, top]) expect(Math.abs(share - 1), said).toBeLessThan(.12);
     }
   }
+});
+it('evaluates the basis once for the six corners of each spray', () => {
+  const key = keys[0]!, made = boughs(key), { crown } = partsOf(key);
+  const count = SPRAY_STEPS[0], basis = vi.spyOn(sprayLaw, 'treeSprayBasis');
+  try {
+    const surface = spraySurface(made, crown, count).held(1);
+    expect(surface.p).toHaveLength(18 * count);
+    expect(surface.f).toHaveLength(6 * count);
+    expect(basis).toHaveBeenCalledTimes(count);
+  } finally { basis.mockRestore(); }
 });
 it('an oak likes a mild wet year, and neither desert nor frost', () => {
   const year = (C: number, mm: number) => Array.from({ length: 12 }, () => ({ kelvin: C + 273.15, rainMm: mm })), n = SPECIES.oak.niche; expect(suits(n, year(10, 2))).toBeGreaterThan(.8); expect(suits(n, year(25, .3))).toBeLessThan(.01); expect(suits(n, year(-10, 2))).toBe(0); expect(suits(n, year(-60, 0))).toBe(0);

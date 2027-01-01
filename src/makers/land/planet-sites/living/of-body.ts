@@ -62,7 +62,7 @@ export function giantPlanet(system: StarSystem, body: Body, inside?: InsideProfi
 }
 export type PlanetFacts = PlanetSort;
 export function planetFacts(system: StarSystem, body: Body): PlanetFacts {
-  const { seed: _seed, tectonics: _tectonics, ...facts } = livingPlanet(system, body);
+  const { seed: _seed, ...facts } = livingPlanet(system, body);
   return facts;
 }
 function sunsOf(s: StarSystem, b: Body): number { const host = b.kind === 'moon' ? s.bodies.find(x => x.id === b.about) : b, l = host?.about ? starsUnder(s, host.about).map(luminosity) : []; return l.filter(x => x > 0.1 * Math.max(...l)).length; }

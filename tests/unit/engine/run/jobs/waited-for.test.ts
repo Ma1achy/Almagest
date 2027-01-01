@@ -22,7 +22,8 @@ it.each([1, 2])('does every job that somebody waits for, whatever it is for, wit
     waits.add(name);
     return jobs.request(source, job, { name }, reason).then(() => waits.delete(name));
   }));
-  await Promise.race([Promise.all(asked), new Promise(done => { setTimeout(done, 5000); })]);
+  // source: OURS, two turns for each piece of work, and as many again for the hands to begin
+  for (let turn = 0; turn < 4 * asked.length && waits.size; turn++) await new Promise(done => { setTimeout(done, 0); });
   expect([...waits]).toEqual([]);
   expect(made).toBeLessThanOrEqual(hands);
   jobs.stop();

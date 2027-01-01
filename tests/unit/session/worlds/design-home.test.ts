@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { parsecM } from '../../../../src/core/physics/constants';
 import { childFrame, positionAt, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import type { Eye } from '../../../../src/engine/render/level/world';
 import type { StarHome } from '../../../../src/engine/render/star-life/level';
@@ -18,6 +19,7 @@ if (process.env.DESIGN_PLACES) writeFileSync(FILE, written);
 
 it('keeps the place of every design as its maker gives it', () => {
   expect(readFileSync(FILE, 'utf8')).toBe(written);
+  for (const name of ['star-pulsar-nebula', 'star-jet', 'star-nova-shell']) expect(designNamed(name)!.place.reachM, name).toBeLessThan(10 * parsecM);
 });
 
 it('stands an unvisited design at its home, in the galaxy that the search gives and in no other', () => {

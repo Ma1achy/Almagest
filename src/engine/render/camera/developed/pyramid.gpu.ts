@@ -1,4 +1,4 @@
-import { BEYOND_TEXELS } from '../graph/glare';
+import { RIM_TEXELS } from '../graph/glare';
 import { LOOKS, lookLevels, lookWeights, type LookId } from '../graph/looks';
 
 const STEP_BYTES = 256;
@@ -15,7 +15,7 @@ export class Pyramid {
   private readonly passes: readonly { pipe: GPUComputePipeline; group: GPUBindGroup; x: number; y: number }[];
 
   constructor(device: GPUDevice, pipes: Pipes, given: Given, id: LookId, width: number, height: number) {
-    const levels = lookLevels(height), sizes = Array.from({ length: levels }, (_, i) => [width, height].map(n => Math.ceil(n / 2 ** (i + 1)) + 2 * BEYOND_TEXELS)), weights = lookWeights(LOOKS[id], height);
+    const levels = lookLevels(height), sizes = Array.from({ length: levels }, (_, i) => [width, height].map(n => Math.ceil(n / 2 ** (i + 1)) + 2 * RIM_TEXELS)), weights = lookWeights(LOOKS[id], height);
     const make = (label: string, count: number) => sizes.slice(0, count).map(size => device.createTexture({ label, size, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING }));
     this.sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'nearest' });
     this.blur = make('Look blur', levels);

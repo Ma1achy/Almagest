@@ -1,15 +1,15 @@
 import { profileMs } from '../../../core/tape/profile';
 import { broken } from '../../../core/result';
 import { nextTurn } from '../../../core/workers/turn';
-import { answerJobs, type answer, type CrewCall, type CrewReply, type CrewStep, type Paused } from '../jobs/crew';
-import { arraysOf, type JobSource, type Steps } from '../jobs/queue';
+import { answerJobs, type answer, type CrewCall, type CrewReply, type CrewStep, type Paused, type Waiting } from '../jobs/crew';
+import { arraysOf, Until, type JobSource, type Steps } from '../jobs/queue';
 
 type Result = { reply: CrewReply | Paused; move: Transferable[] };
 
 // source: OURS, a job that no one may put off still lets short work in after so long
 const THROUGH_MS = 20;
 
-export function slices(sources: readonly JobSource[], prepared?: Parameters<typeof answer>[1], nowMs = profileMs) {
+export function slices(sources: readonly JobSource[], prepared?: Parameters<typeof answer>[1], nowMs = profileMs, tell: (news: Waiting) => void = () => {}) {
   const run = answerJobs(sources, prepared);
   const going = new Set<number>(), stopped = new Set<number>();
   const waiting = new Map<number, { work: Steps<object>; ms: number; sliceMs: number; through?: boolean }>();
@@ -35,7 +35,20 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
       }
       if ('job' in call) through = call.through;
       let startMs = nowMs();
-      const step = async () => { const next = work.next(); return next instanceof Promise ? await next : next; };
+      const step = async () => {
+        for (;;) {
+          const made = work.next(), next = made instanceof Promise ? await made : made;
+          if (next.done || !(next.value instanceof Until)) return next;
+          const fromMs = nowMs();
+          going.add(id);
+          tell({ id, waits: true });
+          await next.value.end.then(() => {}, () => {});
+          if (!through) going.delete(id);
+          tell({ id, waits: false });
+          startMs += nowMs() - fromMs;
+          if (stopped.delete(id)) { await work.return({}); throw new Error('Work cancelled'); }
+        }
+      };
       let next = await step();
       while (!next.done && !next.value && sliceMs > 0 && nowMs() - startMs < sliceMs) next = await step();
       ms += nowMs() - startMs;

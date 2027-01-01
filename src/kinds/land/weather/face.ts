@@ -1,4 +1,4 @@
-import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { toBall } from '../../../makers/cosmos/strange/radius';
 import { sampledRelief } from './columns/wave-samples';
 import { BoundedMap } from '../../../core/memory/cache';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';

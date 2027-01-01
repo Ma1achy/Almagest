@@ -4,6 +4,7 @@ import { failed, succeeded } from '../../../../../core/result';
 import { airExtentKm } from '../../../../../engine/render/volume/air/record';
 import { dropPhaseSteps } from '../../../../../engine/render/light/sky/drops';
 import { atPlace } from '../../../../../engine/run/fields/addressed';
+import { Until } from '../../../../../engine/run/jobs/queue';
 import type { AirColumn, AirKept, AirOptics, PhaseAsk, SolveAsk } from '../../../../../universe/systems/air/gives';
 import type { Answer, Spot, Take, UniverseAsked } from '../../../../../universe/address/faces';
 import { read } from '../../../../../universe/time/clock';
@@ -14,7 +15,6 @@ export interface AirRequest extends UniverseAsked {
   readonly address: string;
   readonly ticks: string;
   readonly revision: number;
-  /** What people have changed, by name: the weather and the ground of a place hang on it. */
   readonly changes?: string;
   readonly spot: Spot;
 }
@@ -37,32 +37,23 @@ export function airSpot(eyeM: Vector3, radiusM: number, focalPx: number): Spot {
 
 // source: OURS, a hand that solves an air is free for the ground after so long
 const SLICE_MS = 20;
-// source: OURS, while a world opens its faces one after another the hand is free for others at every turn, and the watch hears from it
-async function* meanwhile<T>(work: Promise<T>): AsyncGenerator<void, T> {
-  let under = true;
-  const end = work.finally(() => { under = false; });
-  for (;;) {
-    await Promise.race([end, new Promise<void>(done => { setTimeout(done, SLICE_MS); })]);
-    if (!under) return end;
-    yield;
-  }
-}
-
-async function* columnOf(request: AirRequest, take: Take): AsyncGenerator<void, Answer<AirColumn>> {
+async function* columnOf(request: AirRequest, take: Take): AsyncGenerator<void | Until, Answer<AirColumn>> {
   const moment = read(request.ticks);
   if (!moment.ok) return failed({ kind: 'outside-law', law: 'air clock', says: moment.error.message });
-  const field = yield* meanwhile(atPlace(take, 'air', { address: request.address, moment: moment.value }));
+  const opening = atPlace(take, 'air', { address: request.address, moment: moment.value });
+  yield new Until(opening);
+  const field = await opening;
   if (!field.ok) return field;
   return field.value.at(request.spot);
 }
 
-export async function* opticsSteps(request: AirRequest, take: Take): AsyncGenerator<void, Answer<AirOptics | undefined>> {
+export async function* opticsSteps(request: AirRequest, take: Take): AsyncGenerator<void | Until, Answer<AirOptics | undefined>> {
   const column = yield* columnOf(request, take);
   if (!column.ok) return column;
   return column.value.topM > 0 && column.value.optics ? yield* column.value.optics() : succeeded(undefined);
 }
 
-export async function* airSteps(request: AirRequest, take: Take, kept?: AirKept): AsyncGenerator<void, Answer<SolvedAir | undefined>> {
+export async function* airSteps(request: AirRequest, take: Take, kept?: AirKept): AsyncGenerator<void | Until, Answer<SolvedAir | undefined>> {
   const column = yield* columnOf(request, take);
   if (!column.ok) return column;
   if (column.value.topM === 0) return succeeded(undefined);
@@ -77,7 +68,7 @@ export async function* airSteps(request: AirRequest, take: Take, kept?: AirKept)
 
 export const makeAir = (request: AirRequest, take: Take, kept?: AirKept) => atTheEnd(airSteps(request, take, kept));
 
-async function atTheEnd<T>(work: Generator<void, T> | AsyncGenerator<void, T>): Promise<T> {
+async function atTheEnd<T>(work: Generator<void | Until, T> | AsyncGenerator<void | Until, T>): Promise<T> {
   for (;;) { const step = await work.next(); if (step.done) return step.value; }
 }
 

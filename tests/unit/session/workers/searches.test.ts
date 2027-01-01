@@ -29,7 +29,13 @@ it('tells where the web searches on the page, and answers the same', async () =>
 });
 
 it('tells where the ages of a galaxy are searched for on the page, and answers the same', async () => {
-  expect(await bothWays(() => galaxyAt(1, address))).not.toBeNull();
+  // source: census/galaxy.ts, a path is two functions made anew for each answer, so what they tell is compared and not they themselves
+  const redshifts = [0, .5, 2, 8];
+  const grown = await bothWays(() => {
+    const { address: at, name, path: { mass, slope, ...path }, from } = galaxyAt(1, address)!;
+    return { at, name, from, path, masses: redshifts.map(z => mass(z)), slopes: redshifts.map(z => slope(z)) };
+  });
+  expect(grown.masses[0]).toBeGreaterThan(grown.masses[3]!);
 });
 
 it('tells where the light of a galaxy is searched for on the page, and answers the same', async () => {

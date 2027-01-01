@@ -26,7 +26,7 @@ import type { LuminousSpace } from '../volume/scene/radiance';
 import type { FlatHost } from '../debug-picture/pass.gpu';
 import type { FlatFrame, Hosts } from './hosts';
 import { ownerBytes } from '../../run/memory/owner-bytes';
-import { jobTimes } from '../../run/jobs/crew';
+import { jobTimes } from '../../run/jobs/measure';
 import { showFrame } from './show';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';

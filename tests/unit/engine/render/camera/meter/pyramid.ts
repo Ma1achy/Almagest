@@ -1,4 +1,4 @@
-import { BEYOND_TEXELS } from '../../../../../../src/engine/render/camera/graph/glare';
+import { RIM_TEXELS } from '../../../../../../src/engine/render/camera/graph/glare';
 
 interface Level { w: number; h: number; v: Float64Array }
 
@@ -18,11 +18,11 @@ const four = (t: Level, x: number, y: number, d: number) => .25 * (tap(t, x - d,
 
 /** What look.wgsl spreads of the light of each pixel, as it reaches the middle of a pixel. */
 export function spreadOf(width: number, height: number, weights: readonly number[], light: (x: number, y: number) => number) {
-  const k = [.125, .375, .375, .125], n = weights.length, size = (i: number) => [width, height].map(s => Math.ceil(s / 2 ** (i + 1)) + 2 * BEYOND_TEXELS) as [number, number];
+  const k = [.125, .375, .375, .125], n = weights.length, size = (i: number) => [width, height].map(s => Math.ceil(s / 2 ** (i + 1)) + 2 * RIM_TEXELS) as [number, number];
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height ? light(x, y) : 0;
-  const down = [level(...size(0), (x, y) => { let s = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += k[i]! * k[j]! * inside(2 * (x - BEYOND_TEXELS) + i - 1, 2 * (y - BEYOND_TEXELS) + j - 1); return s; })];
-  for (let i = 1; i < n; i++) { const s = down[i - 1]!; down.push(level(...size(i), (x, y) => four(s, 2 * (x + .5) - BEYOND_TEXELS, 2 * (y + .5) - BEYOND_TEXELS, .75))); }
+  const down = [level(...size(0), (x, y) => { let s = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += k[i]! * k[j]! * inside(2 * (x - RIM_TEXELS) + i - 1, 2 * (y - RIM_TEXELS) + j - 1); return s; })];
+  for (let i = 1; i < n; i++) { const s = down[i - 1]!; down.push(level(...size(i), (x, y) => four(s, 2 * (x + .5) - RIM_TEXELS, 2 * (y + .5) - RIM_TEXELS, .75))); }
   let sum: Level = { ...down[n - 1]!, v: down[n - 1]!.v.map(v => v * weights[n - 1]!) };
-  for (let i = n - 2; i >= 0; i--) { const here = down[i]!, above = sum; sum = level(here.w, here.h, (x, y) => four(above, .5 * (x + .5 + BEYOND_TEXELS), .5 * (y + .5 + BEYOND_TEXELS), .5) + weights[i]! * here.v[y * here.w + x]!); }
-  return (x: number, y: number) => tap(sum, .5 * (x + .5) + BEYOND_TEXELS, .5 * (y + .5) + BEYOND_TEXELS);
+  for (let i = n - 2; i >= 0; i--) { const here = down[i]!, above = sum; sum = level(here.w, here.h, (x, y) => four(above, .5 * (x + .5 + RIM_TEXELS), .5 * (y + .5 + RIM_TEXELS), .5) + weights[i]! * here.v[y * here.w + x]!); }
+  return (x: number, y: number) => tap(sum, .5 * (x + .5) + RIM_TEXELS, .5 * (y + .5) + RIM_TEXELS);
 }

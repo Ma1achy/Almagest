@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import * as structure from '../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import * as procedural from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import * as population from '../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
-import { starAtAddress } from '../../../../src/search/distance/addressed';
+import { starAtAddress, starHere } from '../../../../src/search/distance/addressed';
 import * as catalogue from '../../../../src/universe/catalogue';
 import { catalogueAges } from '../../../../src/session/ages/catalogue';
 import { NONE } from '../../../../src/universe/common';
@@ -59,11 +60,17 @@ it('finds a star of a cell of its own at three clock ticks without a census, on 
   const ages = catalogueAges({ seed, how: NONE });
   const count = vi.spyOn(population, 'census');
   const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
+  const context = vi.spyOn(structure, 'buildGalaxyStructureContext');
   for (const moment of [0n, 1n, 2n]) {
     expect(valueOf(await ages.of({ address, moment })).catalogue?.address).toBe(address);
-    expect(valueOf(starAtAddress({ seed, how: NONE, address, moment })).star.in).toEqual(where.star!.in);
+    expect(valueOf(starHere({ seed, how: NONE, address, moment })).star.in).toEqual(where.star!.in);
   }
   expect(count).not.toHaveBeenCalled();
+  expect(build).not.toHaveBeenCalled();
+  expect(context).toHaveBeenCalledTimes(1);
+  for (const moment of [0n, 1n, 2n]) {
+    expect(valueOf(starAtAddress({ seed, how: NONE, address, moment })).star.in).toEqual(where.star!.in);
+  }
   expect(build).toHaveBeenCalledTimes(1);
 });
 

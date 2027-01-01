@@ -1,5 +1,5 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import common from '../../../../../../src/engine/render/camera/look-common.wgsl?raw';
+import world from '../../../../../../src/engine/render/camera/developed/world.wgsl?raw';
 import rays from '../../../../../fixtures/old-film/rays.json';
 import { sharesOf } from '../../../../../../src/kinds/land/planet/living/air/earth';
 import { expect, it } from 'vitest';
@@ -45,29 +45,23 @@ it('gives the light of the old rays the old program\'s own red, green and blue',
 it('shows brightness where the old program drew it, and a pixel\'s light elsewhere', () => {
   const f = 200 / Math.tan(Math.PI / 8),
     area = (206264.806 / f) ** 2,
-    struct = common.slice(common.indexOf('struct LookUniform'), common.indexOf('\n}', common.indexOf('struct LookUniform')) + 2),
-    i = common.indexOf('fn look_even(');
-  const code = `${struct}\n@group(0) @binding(0) var<uniform> look: LookUniform; @group(0) @binding(1) var<storage, read_write> out: array<f32>;\n${common.slice(
-    i, common.indexOf('\n}', i)
-      + 2)}
+    i = world.indexOf('fn film_even(');
+  const code = `@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n${world.slice(i, world.indexOf('\n}', i) + 2)}
       @compute @workgroup_size(1) fn main() {
         let s = vec2f(400.0, 250.0);
-        out[0] = look_even(s * 0.5, s, ${area}, look);
-        out[1] = look_even(vec2f(0.0, 125.0), s, ${area}, look);
-        out[2] = look_even(vec2f(400.0, 0.0), s, ${area}, look);
+        out[0] = film_even(s * 0.5, s, ${area});
+        out[1] = film_even(vec2f(0.0, 125.0), s, ${area});
+        out[2] = film_even(vec2f(400.0, 0.0), s, ${area});
       }`;
-  const at = (look: Parameters<typeof lookUniform>[0]) => {
-    const out = new Float32Array(3);
-    new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [1, 1, 1], { 0: { 0: lookUniform(look, 250, 1), 1: out } });
-    return out;
-  };
-  for (const look of [sceneLook(worldOf('low-orbit'), LOOKS.eye, 'eye', eye)!, { ...LOOKS.eye, even: true as const }]) {
-    const out = at(look);
-    expect(out[0]).toBeCloseTo(1, 6);
-    expect(out[1]).toBeCloseTo((1 + Math.tan(Math.PI / 8) ** 2) ** 1.5, 4);
-    expect(out[2]).toBeCloseTo((1 + (200 ** 2 + 125 ** 2) / f ** 2) ** 1.5, 4);
-  }
-  expect([...at(LOOKS.eye)]).toEqual([1, 1, 1]); expect(worldOf('mars-orbit').drew).toBeUndefined();
+  const out = new Float32Array(3);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [1, 1, 1], { 0: { 0: out } });
+  expect(out[0]).toBeCloseTo(1, 6);
+  expect(out[1]).toBeCloseTo((1 + Math.tan(Math.PI / 8) ** 2) ** 1.5, 4);
+  expect(out[2]).toBeCloseTo((1 + (200 ** 2 + 125 ** 2) / f ** 2) ** 1.5, 4);
+  // source: tone.wgsl film_light, which takes film_even where the look's mix0.w is set
+  const even = (look: Parameters<typeof lookUniform>[0]) => lookUniform(look, 250, 1)[35];
+  for (const look of [sceneLook(worldOf('low-orbit'), LOOKS.eye, 'eye', eye)!, { ...LOOKS.eye, even: true as const }]) expect(even(look)).toBe(1);
+  expect(even(LOOKS.eye)).toBe(0); expect(worldOf('mars-orbit').drew).toBeUndefined();
 });
 it('develops an old picture by its own film', () => {
   const s = worldOf('low-orbit');

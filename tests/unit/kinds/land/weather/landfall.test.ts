@@ -94,10 +94,9 @@ it('opens the live cloud tree and particle frames during a generated storm over 
       gravity: gravity(planet) as GroundBody['sphere']['gravity'], position: [0, 0, 0] } };
   const eye = { time: moment, at: positionAt(own, scale(direction, surfaceM + 50)), focalPx: 800 } as Eye;
   const ask = { request: { debug: { system: 'cloud-volumes/cells' }, time: moment } } as WorldAsk;
-  let woke = 0;
-  let done: () => void;
-  const ready = new Promise<void>(resolve => { done = resolve; });
-  const world = await plug.world.open({ ...universe, take, cause: () => 0, wake: () => { if (++woke === 3) done(); } });
+  let woke: (() => void) | undefined;
+  const nextWake = () => new Promise<void>(resolve => { woke = resolve; });
+  const world = await plug.world.open({ ...universe, take, cause: () => 0, wake: () => woke?.() });
   world.begin!(ask.request);
   const levels = world.levels(ask);
   const layer = levels['cloud-volumes']!, cells = levels['cloud-volumes/cells']!;
@@ -105,18 +104,22 @@ it('opens the live cloud tree and particle frames during a generated storm over 
   const store = { tree, res: new VtResidency(tree, new VtSlots({ dustSlots: 1 }), 10), frames: [] };
   const home = { address: place.galaxy, galaxy: { address: place.galaxy, stars: { tree: store } } };
   expect([...layer.here(home, eye)]).toEqual([]);
+  let ready = nextWake();
   expect([...layer.here(body, eye)]).toHaveLength(1);
   expect(world.late).toContain(address);
-  await ready;
+  while (world.late?.includes(address)) {
+    await ready;
+    ready = nextWake();
+  }
   const opened = [...layer.here(body, eye)][0]!;
   const out = new FlatScene();
   layer.flat(opened, eye, out, 1, 1);
   expect(out.spaces[out.marks.words[7]!]!.frame.parent).toBe(own);
   expect(out.spaces[out.lines.words[7]!]!.frame.parent).toBe(own);
   const roots = [...cells.here(opened, eye)];
+  expect(roots.length, world.faults?.join('\n')).toBeGreaterThan(0);
   const distant = { ...eye, at: positionAt(own, [0, 0, radiusM * 100]) };
   expect(cells.size(roots[0]!, distant).errorM).toBe(cells.size(roots[0]!, eye).errorM);
-  expect(roots.length).toBeGreaterThan(0);
   expect([...tree.nodesOf(0)]).toHaveLength(roots.length);
   for (const root of roots) cells.flat(root, eye, out, 1, 1);
   expect(roots.some(item => world.about!(item.address))).toBe(true);

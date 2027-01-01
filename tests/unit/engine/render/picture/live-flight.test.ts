@@ -104,7 +104,8 @@ it('shows a complete picture every moving frame in flight, settles when still, a
     passes(250);
     settleSteps++;
   }
-  expect(settleSteps).toBe(15);
+  // source: work-bounds.ts raySweeps, fifteen sweeps for the pixels beside the lattice and three before them for the blocks with an edge, one a frame here
+  expect(settleSteps).toBe(18);
   expect(host.lightWaiting).toBe(false);
   expect(host.lightStats!.lightSettled).toBe(1);
 

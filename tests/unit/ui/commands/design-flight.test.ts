@@ -88,9 +88,10 @@ it('reads designed ground height from the same made surface and identifies missi
 });
 
 it('opens a visited design under the galaxy level, and makes none of the others for it', async () => {
-  const [{ designBranches, isDesignBranch }, { designNamed }, { positionAt }, { bareCamera }] = await Promise.all([
+  const [{ designBranches }, { designNamed }, { positionAt }, { bareCamera }, { isDesignBranch }] = await Promise.all([
     import('../../../../src/session/worlds/design/branches'), import('../../../../src/session/worlds/design'),
     import('../../../../src/core/physics/frames/coordinates'), import('../../../../src/session/flight/galaxy-eye'),
+    import('../../../../src/session/worlds/branches'),
   ]);
   const design = designNamed('mars-ground')!;
   const { frame } = design.scene;

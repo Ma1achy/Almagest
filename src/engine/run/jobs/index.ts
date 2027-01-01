@@ -1,20 +1,14 @@
 import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
-import { workerCrew, type CrewPort } from './crew';
+import { workerCrew } from './crew';
 import { Jobs } from './queue';
 import { KEPT_MS, Memory, memoryBytes } from '../memory/usage';
 import { connectChip } from './chip';
 import { hearPage, shelfAt, type WorkPort, type WorkState } from '../memory/port';
 import { browserShelf } from '../memory/shelf';
+import { workerSupply } from './supply';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
-
-let make: () => CrewPort;
-let replay: ReadonlyMap<string, number> | undefined;
-export const hasWorkers = () => typeof make === 'function' && typeof Worker !== 'undefined';
-export function supplyWorkers(factory: () => CrewPort, retained?: ReadonlyMap<string, number>): void {
-  make = factory;
-  replay = retained;
-}
+export { hasWorkers, supplyWorkers } from './supply';
 
 let current: Jobs | undefined;
 let shared: ReturnType<typeof shelfAt> | undefined;
@@ -37,7 +31,7 @@ export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), KEPT_MS,
 
 export function work(): Jobs {
   if (!current) {
-    current = new Jobs(workerCrew(make, undefined, undefined, replay), undefined, shared ?? browserShelf(), makeWorkMemory());
+    current = new Jobs(workerCrew(workerSupply.make, undefined, undefined, workerSupply.replay), undefined, shared ?? browserShelf(), makeWorkMemory());
     current.control(state);
   }
   return current;

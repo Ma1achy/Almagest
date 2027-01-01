@@ -52,7 +52,7 @@ export const TWINS = {
   },
   'src/core/random/lattice.twin.rs': { from: lattice, functions: ['lattice_star', 'lattice_weather', 'lattice_water', 'lattice_skin', 'lattice_flight'], emit: rustWords },
   'src/engine/simulate/surface/skin.twin.ts': { from: 'src/kinds/life/herb/skin.wgsl', functions: ['herb_even'], wide: true },
-  'src/engine/simulate/life/tree/spray.twin.ts': { from: 'src/kinds/life/tree/spray.wgsl', common: 'src/engine/render/shaders/flora.wgsl', functions: ['LIMB_SIDES', 'tree_limb_corner', 'tree_strewn', 'tree_spray_corner'], wide: true },
+  'src/engine/simulate/life/tree/spray.twin.ts': { from: 'src/kinds/life/tree/spray.wgsl', common: 'src/engine/render/shaders/flora.wgsl', functions: ['LIMB_SIDES', 'tree_limb_corner', 'tree_strewn', 'tree_spray_basis', 'tree_spray_vertex', 'tree_spray_corner'], wide: true },
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
   },

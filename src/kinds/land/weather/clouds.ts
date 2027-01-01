@@ -1,4 +1,4 @@
-import { toBall } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { toBall } from '../../../makers/cosmos/strange/radius';
 import type { StarHome } from '../../../engine/render/star-life/level';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';
 import { CloudTrees } from '../../../engine/render/volume/clouds/store';

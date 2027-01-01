@@ -375,7 +375,7 @@ export function cachedYoungStarFlow(): StoredFlowPiece | null {
   return loadedYoungStarSync;
 }
 
-const cached = new Map<StoredFlowName, Promise<Result<StoredFlowPiece, StoredFlowFault>>>();
+const cached: { [name in StoredFlowName]?: Promise<Result<StoredFlowPiece, StoredFlowFault>> } = {};
 async function readFlow(name: StoredFlowName): Promise<Result<StoredFlowPiece, StoredFlowFault>> {
   const ready = await FILES[name].soon();
   if (!ready.ok) return ready;
@@ -383,9 +383,7 @@ async function readFlow(name: StoredFlowName): Promise<Result<StoredFlowPiece, S
   return raw.ok ? decodeStoredFlow(raw.value) : raw;
 }
 export function loadStoredFlow(name: StoredFlowName): Promise<Result<StoredFlowPiece, StoredFlowFault>> {
-  let flow = cached.get(name);
-  if (!flow) cached.set(name, flow = readFlow(name));
-  return flow;
+  return cached[name] ??= readFlow(name);
 }
 export async function loadYoungStarFlow(): Promise<Result<StoredFlowPiece, StoredFlowFault>> {
   const flow = await loadStoredFlow('young-star');

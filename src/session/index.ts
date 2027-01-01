@@ -10,7 +10,7 @@ import { GalaxyRide } from '../engine/render/camera/flight/follow';
 import { bareCamera } from './flight/galaxy-eye';
 import { cameraIn } from '../engine/render/camera/flight/view-axes';
 import { enterOrbitFromFly } from '../engine/render/camera/flight/state';
-import { BareRenderer } from '../engine/render/frame/render.gpu';
+import type { BareRenderer } from '../engine/render/frame/render.gpu';
 import type { ChangeMark, GalaxyAxes } from '../engine/render/frame/choice';
 import { fieldWire, type FieldDebug } from './field/wire';
 import { DEBUG } from '../engine/run/config/debug-overlay';
@@ -20,7 +20,6 @@ import { PictureHosts } from '../engine/render/frame/picture-hosts';
 import type { ChangeShelf } from '../names/change/shelf';
 import type { UniverseChanges } from '../names/change/updates';
 import { UniverseClock } from '../universe/time/clock';
-import { work } from '../engine/run/jobs/index';
 import { attempt, failed, succeeded, type Result } from '../core/result';
 import type { RecordFault } from '../universe/interface';
 import { timeLimitWords } from '../universe/time/now';
@@ -67,7 +66,11 @@ export class BareSession {
     if (worker && this.workerOpened && plan?.search) {
       const landing = this.travel?.landingWish(plan.search.address);
       if (landing) {
-        if (landing.star) rememberStar(landing.star, work());
+        if (landing.star) {
+          const star = landing.star;
+          rememberStar(star);
+          heard(import('../engine/run/jobs').then(({ work }) => { rememberStar(star, work()); }), 'The crew could not keep the star');
+        }
         const sent = attempt(() => worker.postMessage({ landing }), why => ({ kind: 'preparation' as const, why }));
         if (!sent.ok) this.notice('Could not prepare the landing. ' + String(sent.error.why));
       }

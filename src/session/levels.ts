@@ -5,7 +5,6 @@ import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { changeLevel } from './saving/change-level';
 import type { OpenUniverse } from './world';
 import type { StarSelection } from '../engine/render/star-life/level';
-import { designBranches } from './worlds/design/branches';
 import { starBranches } from './worlds/branches';
 import type { WebSelection } from '../engine/render/level/web';
 import type { Cell, World, WorldLevel } from '../engine/render/level/world';
@@ -38,10 +37,11 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
   const known = bodies || supplied?.size || around.charts?.byFrame.size;
   const surroundings = around.levels(request, camera, webSelection);
   const { without } = request.debug, designsAlone = !!without?.includes('galaxies');
+  const delivered = supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []);
   const levels: Record<string, WorldLevel<Cell>> = {
     ...surroundings,
-    galaxies: designBranches(surroundings.galaxies, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), designsAlone),
-    ...starBranches(request, selection, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), scenes, around.charts, around.nearby, around.designs, !!shot, ground),
+    galaxies: around.designs?.branches(surroundings.galaxies, delivered, designsAlone) ?? surroundings.galaxies,
+    ...starBranches(request, selection, delivered, scenes, around.charts, around.nearby, around.designs, !!shot, ground),
     ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { universe: worlds.universe, take: worlds.groundTake, moment: request.time }, request.debug) },
     ...plugged?.levels,
     ...changeMarks?.length && { changes: changeLevel(changeMarks) },
@@ -52,6 +52,6 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
     spaces: [...around.spaces, ...plugged?.spaces ?? [], { frame: request.frames.scene, cell: [0, 0, 0] }],
     levels,
     // source: design/branches.ts, a designed place hangs on the level of the galaxies, which without them holds the designs alone
-    without: without?.filter(level => level !== 'galaxies'),
+    without: around.designs ? without?.filter(level => level !== 'galaxies') : without,
   };
 }

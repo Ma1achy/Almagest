@@ -1,4 +1,4 @@
-import { keepWork } from '../engine/run/jobs/index';
+import { keepWork } from '../engine/run/memory/shelf';
 import { ENGINE_EVENT, type EngineNews } from '../engine/render/gpu/recovery/state';
 import { recordBuild } from '../core/runtime/build';
 import { linkedStore } from './storage/work/link';
@@ -18,7 +18,7 @@ import { firstLightWaiting } from '../engine/render/frame/light-readiness';
 import { barePlace } from './place-reading';
 import { addressedVisit } from './flight/addressed-visit';
 import { installJobPort } from '../session/workers/job-port';
-import { pageReader } from '../session/workers/reader';
+import { pageReader } from '../session/workers/page-reader';
 import { keepOffCatalogue } from '../universe/catalogue/access';
 import { supplyCatalogue } from '../universe/catalogue/read';
 
