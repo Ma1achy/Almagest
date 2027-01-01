@@ -6,7 +6,7 @@ import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
 
 it('keeps the frame worker across device loss, discards the old reply and asks for complete rows', () => {
   const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: (_event: unknown) => {} };
-  const parts = { font: {}, worker: vi.fn(() => worker), learn: vi.fn() };
+  const parts = { worker: vi.fn(() => worker), learn: vi.fn() };
   const open = () => {
     const host = { see: () => false, aim: () => {}, picture: { needs: () => false }, view: { nowS: 0 }, light: { observe: () => false } };
     return new BareRenderer(host as never, {} as never, parts as never, {} as never);

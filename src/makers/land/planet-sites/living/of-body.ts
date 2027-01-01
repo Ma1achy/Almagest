@@ -1,5 +1,5 @@
 import { skyOf } from '../../climate';
-import { hasPlants } from '../wet';
+import { hasPlants, holdsSea } from '../wet';
 import { broken } from '../../../../core/result';
 import { draw } from '../../../../core/random/chain';
 import type { Magnet } from '../../../cosmos/magnetism/records';
@@ -41,8 +41,8 @@ export function livingPlanet(s: StarSystem, b: Body, inside?: InsideProfile, dat
   const still = b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0);
   const made = fromBody({ ...body, still }, landSeed(s, b), dated?.ageGyr ?? s.spec.age, pastOf(s, b));
   const internalFluxWm2 = dated?.heatWm2 ?? inside?.heat.surfaceFluxWm2;
-  const base: PlanetFromBody = { ...made, ...dated && dated.sea !== 'liquid' && { water: 0 }, radiusM: b.radius, ...sky && { sky }, internalFluxWm2 };
-  const crust = !base.giant && (inside ? inside.bodyClass === 'rocky' || inside.bodyClass === 'icy' : b.make === 'sea' && base.water > 0);
+  const base: PlanetFromBody = { ...made, ...dated && dated.sea !== 'liquid' && !(dated.sea === 'ice' && dated.surface === 'sea') && { water: 0 }, radiusM: b.radius, ...sky && { sky }, internalFluxWm2 };
+  const crust = !base.giant && (inside ? inside.bodyClass === 'rocky' || inside.bodyClass === 'icy' : b.make === 'sea' && holdsSea(base));
   const p = crust && !OLD_LANDS.has(`${s.spec.seed} ${b.id}`) ? { ...base, tectonics: crustCause(base, inside, dated) } : base;
   const imagined = b.carries?.imagined;
   if (imagined === undefined) return p;

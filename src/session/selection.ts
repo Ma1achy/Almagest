@@ -23,6 +23,7 @@ import type { OpenUniverse } from './world';
 import { withoutRows } from '../engine/render/volume/nebulae/sent';
 import type { ByKind } from '../engine/render/level/open-world';
 import { frameMarks, vectorMarks } from './views/mark-selection';
+import { GLYPHS } from '../engine/render/glyphs/dots';
 import type { OpenWorlds } from './plug/worlds';
 
 // source: the ground's room of 3,072 patches (ground.ts), and as many cells of stars, balls and rings beside them
@@ -54,8 +55,8 @@ export class BareSelection {
 
   select(data: BareRequest & ForecastRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
     const { camera, debug, frames, address, time } = data;
-    if (data.font) {
-      this.out = new FlatScene(data.font);
+    if (data.afresh) {
+      this.out = new FlatScene(GLYPHS);
       this.around.resetLight();
       this.told = undefined;
       if (this.previous) for (const held of this.around.held) {
@@ -123,7 +124,7 @@ export class BareSelection {
   }
 
   private stands(data: BareRequest, last: BareAnswer) {
-    return !(last.coarse || data.picture && !last.reading.made || last.error || last.late || data.font || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
+    return !(last.coarse || data.picture && !last.reading.made || last.error || last.late || data.afresh || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
       data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 

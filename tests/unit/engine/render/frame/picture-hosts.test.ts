@@ -20,7 +20,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function visit(parts: () => readonly PicturePart[] = () => picturesOf(planned, { seed: 1, how: NONE })) {
   const sim = simulated(), lease = new Lease(sim.device, 0, vi.fn());
   const gpu = { lease, submitted: vi.fn() } as unknown as GpuContext;
-  const pictures = new PictureHosts({ pictures: async () => parts(), font: {}, worker: () => new Worker('test'), learn: vi.fn() });
+  const pictures = new PictureHosts({ pictures: async () => parts(), worker: () => new Worker('test'), learn: vi.fn() });
   const frames = flightFrames(1), camera = defaultCamera(320, 240), scene = new FlatScene();
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n },
     { budget: 1, errorPx: 1 }, scene);

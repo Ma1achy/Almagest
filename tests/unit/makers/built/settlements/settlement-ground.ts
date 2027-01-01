@@ -1,13 +1,14 @@
+import { cos, sin } from '../../../../../src/core/math/det';
 import { failed, succeeded } from '../../../../../src/core/result';
 import type { WayFinder } from '../../../../../src/makers/built/settlements/routes';
 import type { SurfaceQuery } from '../../../../../src/makers/built/settlements/siting/terrain';
 import type { LocalPoint2 } from '../../../../../src/makers/built/settlements/units';
 
 const RIVER_HALF_M = 220;
-const riverNorthAt = (eastM: number) => 900 * Math.sin(eastM / 2600);
+const riverNorthAt = (eastM: number) => 900 * sin(eastM / 2600);
 
 export function plainGround(turn = 0): SurfaceQuery {
-  const elevationM = (e: number, n: number) => (e + 5200) / 60 + 26 * Math.cos(e / 1500 + turn) * Math.sin(n / 1900) + Math.min(60, Math.abs(n - riverNorthAt(e)) / 45);
+  const elevationM = (e: number, n: number) => (e + 5200) / 60 + 26 * cos(e / 1500 + turn) * sin(n / 1900) + Math.min(60, Math.abs(n - riverNorthAt(e)) / 45);
   return {
     elevationM,
     waterDepthM: (e, n) => Math.max(0, -elevationM(e, n)),

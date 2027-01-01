@@ -5,7 +5,6 @@ import type { BareAnswer, BareRequest } from '../../../../src/engine/render/fram
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
-import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import { simulated } from '../../session/device';
 import { pageWorker } from '../../session/workers/worker';
 
@@ -23,7 +22,7 @@ it('sends the galaxies as marks before any stars, and on a turn no row that the 
   };
   const camera = defaultCamera(1512, 945), debug = { ...DEBUG, system: 'bare' };
   const next: BareRequest = { address: opened.address, frames: opened.frames, camera, debug, time: 0n, viewChanged: true };
-  const first = show(await ask({ ...next, font: GLYPHS }));
+  const first = show(await ask({ ...next, afresh: true }));
   expect(first.error).toBe('');
   expect(first.stars).toBeUndefined();
   expect(host.stats.marks).toBeGreaterThan(5);

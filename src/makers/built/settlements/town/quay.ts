@@ -1,3 +1,4 @@
+import { atan2, hypot } from '../../../../core/math/det';
 import { succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import type { MoverKey } from '../records';
@@ -74,7 +75,7 @@ export function* surveyQuay(
   let land = crossing.value;
   const slopeE = grid.elevationAtM(land[0] - lengthM / 2, land[1]) - grid.elevationAtM(land[0] + lengthM / 2, land[1]);
   const slopeN = grid.elevationAtM(land[0], land[1] - lengthM / 2) - grid.elevationAtM(land[0], land[1] + lengthM / 2);
-  const fall = Math.hypot(slopeE, slopeN);
+  const fall = hypot(slopeE, slopeN);
   if (fall === 0) return succeeded(undefined);
   const outE = slopeE / fall, outN = slopeN / fall;
   const [eastM, northM] = site.centre;
@@ -108,7 +109,7 @@ export function* surveyQuay(
   const halfM = lengthM / 2;
   const frontM = [at(-halfM, advanceM), at(halfM, advanceM)] as const;
   const yardM = ensureCounterClockwise([at(-halfM, -backM), at(halfM, -backM), frontM[1], frontM[0]]);
-  const turnRad = Math.atan2(-outE, outN);
+  const turnRad = atan2(-outE, outN);
   const berths = [];
   let highWaterM = -Infinity, lowWaterM = Infinity, bedM = Infinity;
   for (let offsetM = hullM * 0.7; offsetM < lengthM - hullM * 0.5; offsetM += hullM + gapM) {

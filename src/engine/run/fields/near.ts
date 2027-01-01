@@ -5,7 +5,7 @@ import { groundHeight, groundRelief, sheetPlaces, world, type Land, type Sheet, 
 import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { sampleClimateMonths, type ClimateMonthEntry } from '../../../makers/land/climate';
 import { DEEP_M, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
-import { wet } from '../../../makers/land/planet-sites/living/record';
+import { holdsSea } from '../../../makers/land/planet-sites/wet';
 import type { AnyKind, Cell } from '../things/kind';
 import type { Fields } from './index';
 import { materialRow, type Vector3 } from '../../../core/physics/matter/types';
@@ -78,7 +78,7 @@ function groundPage(w: World, cell: Cell): GroundNow {
   const pool = (d: Vector3) => pools ? read(d, 'poolsM') ?? 0 : 0;
   const outsideRelief = w.datum && groundRelief(w, cell.level);
   const local = outsideRelief ? (d: Vector3) => read(d, 'reliefM') ?? outsideRelief([...d]) : height;
-  const ocean = w.living && wet(w.living.planet);
+  const ocean = w.living && holdsSea(w.living.planet);
   const water = (d: Vector3) => {
     const depthM = pool(d);
     if (depthM > 0) return height(d) + depthM;

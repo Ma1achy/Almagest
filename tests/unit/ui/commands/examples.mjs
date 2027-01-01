@@ -51,16 +51,18 @@ export function checkExamples(part) {
     it.each(examples.filter(entry => group(entry) === part))('%s', async (name, [example, needs = '']) => {
       if (needs.includes('(stop)')) await run('stop');
       if (needs.includes('(tp)')) await run('tp 1 2 3');
+      if (name === 'goto') await run('go 10/273/448/247/0 --arrive');
       try {
         if (WAITING[name]) await waits(example, WAITING[name]); else await run(example);
       } finally {
         if (needs.includes('(stop)')) await run('run');
         if (name === 'go') await run('go galaxy');
       }
-    });
+    // source: suite/trunk of 1 January, the slowest good example took 157 s; sixteen of the imagined ones ran on past the hour of their runner
+    }, part === 'imagined' ? 120_000 : 240_000);
     if (part === 'tools') it('tells the bare example in its help and holds its proofs', async () => {
       const help = await agent.tool('help', { verb: 'go' });
-      expect(JSON.stringify(help.data)).toContain('"bareExample":"go star"');
+      expect(JSON.stringify(help.data)).toContain(`"bareExample":${JSON.stringify(onBare.go[0])}`);
       const proof = await agent.tool('do', { verb: 'proof', args: ['seam'] });
       expect(proof.ok, proof.error).toBe(true);
       expect(proof.data.rows).toMatchObject([{ name: 'seam', verdict: 'holds', evidence: { distanceM: 2 } }]);

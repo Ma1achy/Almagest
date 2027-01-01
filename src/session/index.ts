@@ -15,7 +15,6 @@ import type { ChangeMark, GalaxyAxes } from '../engine/render/frame/choice';
 import { fieldWire, type FieldDebug } from './field/wire';
 import { DEBUG } from '../engine/run/config/debug-overlay';
 import type { ViewHost } from '../engine/render/views/view-choice.dev';
-import type { BitmapFont } from '../engine/render/debug-picture/scene';
 import { GpuContext } from '../engine/render/gpu/context.gpu';
 import { PictureHosts } from '../engine/render/frame/picture-hosts';
 import type { ChangeShelf } from '../names/change/shelf';
@@ -230,13 +229,12 @@ export class BareSession {
   get flat(): BareRenderer | undefined { return this.hosts.flat; }
   get ready() { return this.gpu.phase === 'ready' && !this.gpu.paused; }
 
-  constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, readonly notice: (why: string) => void, recovery: Recovery) {
+  constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, readonly notice: (why: string) => void, recovery: Recovery) {
     const start = profileMs();
     this.clock = new UniverseClock(destination.time);
     this.obs.universeSeed = destination.seed;
     Object.assign(this.obs, destination.how);
     this.hosts = new PictureHosts({
-      font,
       pictures: async () => {
         const [{ cards, take }, { picturesOf }] = await Promise.all([this.faces(), import('./plug/pictures')]);
         return picturesOf(cards, { seed: destination.seed, how: destination.how }, take);

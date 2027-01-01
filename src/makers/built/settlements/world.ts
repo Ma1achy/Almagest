@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from '../../../core/math/det';
 import { succeeded, unhandled, type Fault, type Result } from '../../../core/result';
 import { settlementPart } from './address';
 import { childOf, draw } from '../../../core/random/chain';
@@ -73,7 +74,7 @@ function fibonacciSphereDir(index: number, count: number, seed: number): UnitDir
   const clampedZ = Math.max(-0.82, Math.min(0.82, z));
   const r = Math.sqrt(Math.max(0, 1 - clampedZ * clampedZ));
   const theta = index * goldenAngle + draw(seed, 'world.region.phase') * 2 * Math.PI;
-  return [r * Math.cos(theta), r * Math.sin(theta), clampedZ];
+  return [r * cos(theta), r * sin(theta), clampedZ];
 }
 
 function latticeRegions(peopleSeed: number, count: number): readonly RegionCentre[] {
@@ -197,7 +198,7 @@ export function* readWorldCivilisation<E extends Fault>(
       regionAddress: settlements.regionAddress,
       regionSeed: settlements.regionSeed,
       centreDir: centres[i]!.direction,
-      angularRadiusRad: Math.atan2(Math.SQRT2 * halfExtentM, causes.radiusM),
+      angularRadiusRad: atan2(Math.SQRT2 * halfExtentM, causes.radiusM),
       grid: rawGrids[i]!,
       maxSites: maxSitesPerRegion,
       populationShare: centres[i]!.weight / weightSum,
@@ -263,12 +264,12 @@ export function tangentBasisAt(dir: UnitDir3): { readonly east: UnitDir3; readon
   const ex = up[1] * dir[2] - up[2] * dir[1];
   const ey = up[2] * dir[0] - up[0] * dir[2];
   const ez = up[0] * dir[1] - up[1] * dir[0];
-  const eLen = Math.hypot(ex, ey, ez) || 1;
+  const eLen = hypot(ex, ey, ez) || 1;
   const east: UnitDir3 = [ex / eLen, ey / eLen, ez / eLen];
   const nx = dir[1] * east[2] - dir[2] * east[1];
   const ny = dir[2] * east[0] - dir[0] * east[2];
   const nz = dir[0] * east[1] - dir[1] * east[0];
-  const nLen = Math.hypot(nx, ny, nz) || 1;
+  const nLen = hypot(nx, ny, nz) || 1;
   return { east, north: [nx / nLen, ny / nLen, nz / nLen] };
 }
 
@@ -283,7 +284,7 @@ export function localToSphereDir(
   const x = centreDir[0] + (east[0] * eastM + north[0] * northM) * scale;
   const y = centreDir[1] + (east[1] * eastM + north[1] * northM) * scale;
   const z = centreDir[2] + (east[2] * eastM + north[2] * northM) * scale;
-  const len = Math.hypot(x, y, z) || 1;
+  const len = hypot(x, y, z) || 1;
   return [x / len, y / len, z / len];
 }
 

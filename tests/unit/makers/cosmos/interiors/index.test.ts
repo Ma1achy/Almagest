@@ -10,14 +10,15 @@ import { neutronStarInside } from '../../../../../src/makers/cosmos/interiors/st
 import { whiteDwarfInside } from '../../../../../src/makers/cosmos/interiors/stars/white-dwarf';
 import { SUN_KG } from '../../../../../src/universe/systems/record';
 
-it('opens the water-assisted lid only where surface water can be liquid', () => {
+it('opens the water-assisted lid only over an ocean, open or under its ice', () => {
   const earth = SOLAR_SYSTEM_PRESETS.earth;
   assert.isDefined(earth);
   const regimeAt = (surfaceWarmthK: number, surfacePressurePa: number) =>
     surfaceHeat({ ...earth, surfaceWarmthK, surfacePressurePa }).tectonicRegime;
 
   // source: IAPWS saturation and melting curves, pure water at 1 atm and under compression.
-  expect(regimeAt(250, 101325)).toBe('stagnant-lid');
+  expect(regimeAt(40, 101325)).toBe('stagnant-lid');
+  expect(regimeAt(250, 101325)).toBe('mobile-lid');
   expect(regimeAt(273.16, 101325)).toBe('mobile-lid');
   expect(regimeAt(430, 101325)).toBe('stagnant-lid');
   expect(regimeAt(430, 1e6)).toBe('mobile-lid');

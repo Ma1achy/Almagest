@@ -14,7 +14,7 @@ import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers
 import type { BodyScene } from '../../simulate/worlds/scene';
 import type { VolumeNews } from '../picture/volume-shelf';
 import type { FlatEdits } from '../debug-picture/rows/upload.gpu';
-import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
+import type { FlatSpace } from '../debug-picture/scene';
 import type { SolidEdit } from '../things/scene';
 import type { Cell } from '../../run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
@@ -62,7 +62,7 @@ export interface BareRequest {
     look?: boolean;
   viewChanged: boolean;
   nowS?: number;
-  font?: BitmapFont;
+  afresh?: boolean;
   camera: CameraState;
     room?: number;
   frames: FlightFrames;
@@ -124,5 +124,5 @@ export interface WebOpening {
   frames: FlightFrames;
 }
 export type BareMessage = BareAnswer | { structurePiece: StructurePiece } | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
-export interface BareParts { pictures?: import('./guests').PictureParts; font: BitmapFont; worker(): Worker; learn(news: unknown): void;
+export interface BareParts { pictures?: import('./guests').PictureParts; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

@@ -23,13 +23,22 @@ function* decoded(galaxy: number, ctx: GalaxyStructureContext, oldest: number, b
 
 const matching = (place: StarPlace) => (star: LocatedStar) => star.in.every((v, i) => v === place[i]);
 
-export function starOfCell(params: ProceduralGalaxyParams, galaxy: number, oldest: number, place: StarPlace) {
-  const ctx = buildGalaxyStructureContext(params), cells = new CameraStarfieldRefiner(), [level, x, y, z] = place;
-  cells.setWorkerContext('one cell', ctx);
-  for (const star of decoded(galaxy, ctx, oldest, cells.candidates(level, x, y, z))) {
-    if (matching(place)(star)) return { star, unitPc: ctx.units.kpcPerUnit * PC_PER_KPC };
+export class CellStars {
+  private readonly ctx: GalaxyStructureContext;
+  private readonly cells = new CameraStarfieldRefiner();
+
+  constructor(params: ProceduralGalaxyParams, private readonly galaxy: number, private readonly oldest: number) {
+    this.ctx = buildGalaxyStructureContext(params);
+    this.cells.setWorkerContext('one cell', this.ctx);
   }
-  return undefined;
+
+  star(place: StarPlace) {
+    const [level, x, y, z] = place;
+    for (const star of decoded(this.galaxy, this.ctx, this.oldest, this.cells.candidates(level, x, y, z))) {
+      if (matching(place)(star)) return { star, unitPc: this.ctx.units.kpcPerUnit * PC_PER_KPC };
+    }
+    return undefined;
+  }
 }
 
 export class StarField {

@@ -322,7 +322,7 @@ export class BareRenderer {
     if (this.wake) request.wake = true;
     if (look) request.look = true;
     if (query) { request.inquire = query.ask; request.inquiryId = query.id; }
-    if (!this.begun) request.font = this.parts.font;
+    if (!this.begun) request.afresh = true;
     if (this.bodies !== bodies) request.bodies = bodies;
     if (newMarks) request.changeMarks = marks ? [...marks] : [];
     if (things && this.edits !== edits) request.items = { override: things.override,

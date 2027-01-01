@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { add, dot, scale, unit } from '../../../../makers/land/terrain/noise';
 import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt } from '../../../../makers/land/planet-sites/living/globe';
-import { wet } from '../../../../makers/land/planet-sites/living/record';
+import { holdsSea } from '../../../../makers/land/planet-sites/wet';
 import { atAge } from '../../../../makers/land/planet-sites/living/crust';
 import { crustAgesMyr } from './below';
 import { derived } from './derived';
@@ -18,7 +18,7 @@ const OVER = new Set(['leaves', 'snow', 'shade']);
 const BESIDE_RAD = .012;
 
 export function worldMaps(w: Known): WorldMap[] {
-  const { planet: p, globe: g, ground } = w, out: WorldMap[] = [], sea = !!p && !!g && wet(p);
+  const { planet: p, globe: g, ground } = w, out: WorldMap[] = [], sea = !!p && !!g && holdsSea(p);
   if (!ground) return out;
   const high = (d: Vector3) => readAt(ground.heights, FINE, d), air = (t: Float32Array) => (d: Vector3) => readAt(t, CLIMATE_SIDE, d), dry = (f: (d: Vector3) => number) => (d: Vector3) => sea && high(d) < 0 ? NaN : f(d);
   const [low, top] = ends(ground.heights), least = Math.max((top - low) / 20, 1e-3), p10 = 10 ** Math.floor(Math.log10(least)), steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(s => s * p10), step = steps.find(s => Math.floor(low / s) * s + 20 * s >= top) ?? 20 * p10, foot = Math.floor(low / step) * step;

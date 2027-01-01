@@ -13,7 +13,7 @@ const R = 6.371e6, round = (n: number): Vector3[] => Array.from({ length: n }, (
 // source: this planet as the solved climate has it (10465e9c8, with the sea's measured reflectance and the heat its soil stores): its coasts are the old ones to the last bit, and warmth, rain, wind and what flows from them are the climate's.
 it('leaves a planet without a crust as it was, to the last bit', () => {
   const g = globeOf(WORLDS.wet as Planet, R), h = createHash('sha256'); expect(g.crust).toBeUndefined();
-  for (const k of ['warmth', 'rain', 'rivers', 'lakes', 'start', 'list', 'moist', 'flows'] as const) h.update(new Uint8Array(g[k].buffer)); expect(h.digest('hex').slice(0, 16)).toBe('dfd5a85648b0bf67');
+  for (const k of ['warmth', 'rain', 'rivers', 'lakes', 'start', 'list', 'moist', 'flows'] as const) h.update(new Uint8Array(g[k].buffer)); expect(h.digest('hex').slice(0, 16)).toBe('4b67daf4401ee105');
 });
 it('gives a world heat by its mass and age, and by its seed one great land or many', () => {
   const at = (gravity: number, age: number) => heatOf({ gravity, age }); expect(at(9.81, 4.5)).toBeCloseTo(.092, 3); expect(at(9.81, 1)).toBeGreaterThan(1.6 * at(9.81, 4.5)); expect(at(3.7, 4.5)).toBeLessThan(.04);

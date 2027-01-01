@@ -104,6 +104,9 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   const solid = () => trip.flightFrames().solid!.find(s => s.frame.id.endsWith('/' + trip.target))!;
   const eye = () => trip.place(solid().ground).at;
   const up = () => { const at = eye(), length = Math.hypot(...at); return at.map(x => x / length) as Vec3; };
+  // source: since 991b9c697 the land of a body is made on a hand when it is asked for, and the body stands without it until then
+  for (const until = performance.now() + 60000; !trip.land && performance.now() < until;) await page.turn();
+  expect(trip.land, 'the land of the world landed on').toBeDefined();
   for (const face of new Set([faceOf(up()).face, 0, 1, 2, 3, 4, 5])) {
     const land = trip.land!, radiusM = solid().radius;
     trip.learn({ pages: [{ land, radiusM, name: { face, level: 0, i: 0, j: 0, ball: 0 }, page: makePage(landWorld(land, radiusM), face, 0, 0, 0) }] });

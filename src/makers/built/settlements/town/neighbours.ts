@@ -1,3 +1,4 @@
+import { hypot } from '../../../../core/math/det';
 import { sampleGridField, type RegionGrid } from '../siting/terrain';
 import type { TownPlot } from '../town';
 import type { LocalPoint2 } from '../units';
@@ -26,7 +27,7 @@ export function townBuildings(plots: readonly TownPlot[], blocks: ReadonlyMap<st
       const dx = right![0] - left![0], dy = right![1] - left![1];
       const ex = b![0] - a![0], ey = b![1] - a![1];
       // source: scalar product of two parallel frontage vectors pointing the same way.
-      return dx * ex + dy * ey >= Math.hypot(dx, dy) * Math.hypot(ex, ey) * (1 - 8 * Number.EPSILON);
+      return dx * ex + dy * ey >= hypot(dx, dy) * hypot(ex, ey) * (1 - 8 * Number.EPSILON);
     });
     const timber = grid.unknown.includes('wood') ? undefined : sampleGridField(grid, grid.woodWorth, ...plot.centre);
     return { ...plot, building: { ...plot.building, timber, cart, party: [touches(left!, 1), touches(right!, 0)] } };

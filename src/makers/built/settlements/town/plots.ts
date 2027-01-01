@@ -1,3 +1,4 @@
+import { atan2, cos, exp, sin } from '../../../../core/math/det';
 import { childOf, draw } from '../../../../core/random/chain';
 import type { ArchitectureWaySummary } from '../architecture-ways';
 import type { CivilisationSnapshot, WorldPeopleRecord } from '../people';
@@ -105,7 +106,7 @@ function buildSnugTownWall(
     for (const corner of plot.ring) {
       const distM = distance2M(corner, site.centre);
       if (distM > 480) continue;
-      const angle = Math.atan2(corner[1] - site.centre[1], corner[0] - site.centre[0]);
+      const angle = atan2(corner[1] - site.centre[1], corner[0] - site.centre[0]);
       const sector = Math.floor(((angle / (2 * Math.PI)) + 1) * sectors) % sectors;
       if (distM > radii[sector]!) radii[sector] = distM;
     }
@@ -119,10 +120,10 @@ function buildSnugTownWall(
   const ring: LocalPoint2[] = radii.map((r, i) => {
     const angle = (2 * Math.PI * (i + 0.5)) / sectors;
     for (let span = r + 16; span > 55; span -= 8) {
-      const pt: LocalPoint2 = [site.centre[0] + Math.cos(angle) * span, site.centre[1] + Math.sin(angle) * span];
+      const pt: LocalPoint2 = [site.centre[0] + cos(angle) * span, site.centre[1] + sin(angle) * span];
       if (!grid.isSea[gridCellOf(grid, pt[0], pt[1])]) return pt;
     }
-    return [site.centre[0] + Math.cos(angle) * 55, site.centre[1] + Math.sin(angle) * 55];
+    return [site.centre[0] + cos(angle) * 55, site.centre[1] + sin(angle) * 55];
   });
   const gateIndices: number[] = [];
   for (let i = 0; i < ring.length; i++) {
@@ -279,7 +280,7 @@ export function buildTownPlotsAndBlocks(
       farm: !isUrban && site.arableHa > 0 && use === 'home' && draw(plotSeed, 'town.lot.farm') < 0.4,
       parityIndex: idNum,
     });
-    const repair = snapshot.alive ? clampUnit(0.55 + 0.45 * wealth) : clampUnit(0.15 + 0.25 * Math.exp(-townAgeYears / 400));
+    const repair = snapshot.alive ? clampUnit(0.55 + 0.45 * wealth) : clampUnit(0.15 + 0.25 * exp(-townAgeYears / 400));
     const plotId = `${site.address}/plot/p${phaseYear}-${idNum}`;
     lotIndex.insert(polygonBounds(ccw), { ring: ccw, streetId });
     rawPlots.push({
@@ -396,7 +397,7 @@ export function buildTownPlotsAndBlocks(
       let segStart = -1;
       for (let i = 0; i <= samples + 1; i++) {
         const pt = i <= samples ? sampleAlongPolyline(street.points, (totalLenM * i) / samples).point : null;
-        const wobble = pt ? 0.85 + 0.3 * Math.sin(pt[0] / 75 + pt[1] / 85 + p) : 0;
+        const wobble = pt ? 0.85 + 0.3 * sin(pt[0] / 75 + pt[1] / 85 + p) : 0;
         const within = pt !== null && distance2M(pt, site.centre) < phaseRadiusM * wobble;
         if (within && segStart < 0) segStart = i;
         if (!within && segStart >= 0) {
@@ -437,8 +438,8 @@ export function buildTownPlotsAndBlocks(
   if (hasPoweredIndustry && townAgeYears >= 100 && isUrban) {
     const quarterYear = Math.max(0, powerYear - (snapshot.elapsedYears - townAgeYears));
     const maxIndustrialPlots = 210;
-    const windCos = Math.cos(grid.windDirRad);
-    const windSin = Math.sin(grid.windDirRad);
+    const windCos = cos(grid.windDirRad);
+    const windSin = sin(grid.windDirRad);
     const nearRadiusM = Math.min(220, Math.max(135, currentRadiusM * 0.28));
     const midRadiusM = Math.min(285, Math.max(175, currentRadiusM * 0.36));
     const quarterSpecs: readonly { readonly sectorAngle: number; readonly radiusM: Metres; readonly eraKey: keyof typeof quarters }[] = [
@@ -446,7 +447,7 @@ export function buildTownPlotsAndBlocks(
       { sectorAngle: axisAngleRad + Math.PI + 0.52, radiusM: nearRadiusM + 20, eraKey: 'terrace' },
       { sectorAngle: axisAngleRad - 0.78, radiusM: midRadiusM, eraKey: 'shed' },
       { sectorAngle: axisAngleRad + Math.PI - 0.68, radiusM: midRadiusM, eraKey: 'terrace' },
-      { sectorAngle: Math.atan2(windSin, windCos), radiusM: midRadiusM + 20, eraKey: canHighRise ? 'court' : 'villa' },
+      { sectorAngle: atan2(windSin, windCos), radiusM: midRadiusM + 20, eraKey: canHighRise ? 'court' : 'villa' },
       ...(canHighRise ? [{ sectorAngle: axisAngleRad + 2.1, radiusM: nearRadiusM, eraKey: 'tower' as const }] : []),
     ];
 
@@ -455,13 +456,13 @@ export function buildTownPlotsAndBlocks(
       const spec = quarterSpecs[q]!;
       const era = quarters[spec.eraKey];
       const qCentre: LocalPoint2 = [
-        site.centre[0] + Math.cos(spec.sectorAngle) * spec.radiusM,
-        site.centre[1] + Math.sin(spec.sectorAngle) * spec.radiusM,
+        site.centre[0] + cos(spec.sectorAngle) * spec.radiusM,
+        site.centre[1] + sin(spec.sectorAngle) * spec.radiusM,
       ];
       if (grid.isSea[gridCellOf(grid, qCentre[0], qCentre[1])]) continue;
       const dirAngle = axisAngleRad + (q % 2 === 0 ? 0 : Math.PI * 0.5) + 0.14 * (draw(seed, 'town.q.ang', q) - 0.5);
-      const cosQ = Math.cos(dirAngle);
-      const sinQ = Math.sin(dirAngle);
+      const cosQ = cos(dirAngle);
+      const sinQ = sin(dirAngle);
       const nxQ = -sinQ;
       const nyQ = cosQ;
       const pitchM = 2 * era.depthM + era.streetWidthM + era.alleyWidthM;
