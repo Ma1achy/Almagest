@@ -196,8 +196,8 @@ describe('star world, verbs, H-alpha layers, and multi-star isolation', () => {
     const cache = new StarTableCache();
     const packed = packStars(
       [
-        { record: recA, sight, frame: 0, unitM: 1, emitterId: 1 },
-        { record: recB, sight, frame: 0, unitM: 1, emitterId: 2 },
+        { record: recA, sight, emitterId: 1 },
+        { record: recB, sight, emitterId: 2 },
       ],
       { width: 320, height: 200, focalPx: 900 },
       haCh.value,
@@ -240,7 +240,7 @@ describe('star world, verbs, H-alpha layers, and multi-star isolation', () => {
 
     const radiiPx: number[] = [];
     for (const distR of [120, 30, 8, 2]) {
-      const input: StarInput = { record: rec, sight: lookAt([0, -distR * SUN_M, 0]), frame: 0, unitM: 1, emitterId: 1 };
+      const input: StarInput = { record: rec, sight: lookAt([0, -distR * SUN_M, 0]), emitterId: 1 };
       const packed = packStars([input], { width: 640, height: 640, focalPx: 1400 }, eyeCh.value, cache, true);
       expect(packed.ok).toBe(true);
       if (packed.ok) {

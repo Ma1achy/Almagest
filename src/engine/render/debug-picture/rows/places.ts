@@ -27,12 +27,15 @@ const FRAME_MS = 1000 / 60;
 const QUICK = .7, UP = 1.25, DOWN = .5;
 
 export class RowRoom {
+  lies?: (relief: Float32Array) => boolean;
   constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES) {}
   next(frameMs?: number) {
     const used = PAGES_SHARE * this.wholeBytes - this.leftBytes > this.wholeBytes / 3;
     const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1;
     const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, factor * this.wholeBytes));
-    return new RowRoom(PAGES_SHARE * whole + Math.min(0, this.leftBytes), whole);
+    const next = new RowRoom(PAGES_SHARE * whole + Math.min(0, this.leftBytes), whole);
+    next.lies = this.lies;
+    return next;
   }
   take(bytes: number) {
     if (this.leftBytes < bytes) return false;
@@ -52,6 +55,7 @@ export class FreePlaces<K> {
   end = 0;
 
   get resting() { let count = 0; for (const { wanted } of this.all.values()) count += Number(wanted < this.now); return count; }
+  has(key: K) { return this.all.has(key); }
   begin() { this.now++; }
 
   keep(key: K) {

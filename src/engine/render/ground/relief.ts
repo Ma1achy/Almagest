@@ -182,6 +182,7 @@ export function sheetsApartM(own: Sheet, above: Sheet, levels: number, { i, j }:
   return most;
 }
 
+/** The height a sheet tells at a place on it, in texels from its corner. */
 export function sheetAtM({ relief, middleM }: Sheet, x: number, y: number) {
   const a = Math.min(CELLS - 1, Math.max(0, Math.floor(x))), b = Math.min(CELLS - 1, Math.max(0, Math.floor(y))), s = x - a, t = y - b, o = BOUNDS_WORDS + (b + 1) * STORE + a + 1;
   return middleM + (1 - t) * ((1 - s) * relief[o]! + s * relief[o + 1]!) + t * ((1 - s) * relief[o + STORE]! + s * relief[o + STORE + 1]!);

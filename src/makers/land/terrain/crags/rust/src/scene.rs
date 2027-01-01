@@ -4,11 +4,13 @@ use std::{cell::OnceCell, rc::Rc};
 pub struct Raw { pub pos: Vec<V>, pub nrm: Vec<V>, pub col: Vec<[u8; 4]>, pub idx: Vec<[u32; 3]>, pub kind: Kind }
 pub struct Mesh { pub pos: Vec<V>, pub nrm: Vec<V>, pub col: Vec<[u8; 4]>, pub idx: Vec<[u32; 3]>, pub kind: Kind, b: Bvh }
 pub struct Inst { pub mesh: u32, inv: M, pub tint: V }
+/// A shape a place may lay, cut when it is first asked for.
 pub struct Shape { cut: Box<dyn Fn() -> Raw>, made: OnceCell<Mesh> }
 impl Shape {
     pub fn new(cut: impl Fn() -> Raw + 'static) -> Shape { Shape { cut: Box::new(cut), made: OnceCell::new() } }
     pub fn mesh(&self) -> &Mesh { self.made.get_or_init(|| Mesh::new((self.cut)())) }
 }
+/// Where one of them lies: its number, its turn and place, its tint.
 pub type Put = (u32, M, V);
 pub struct Scene { pub shapes: Rc<Vec<Shape>>, pub inst: Vec<Inst>, b: Bvh }
 #[derive(Clone, Copy)] pub struct Hit { pub t: f32, pub inst: u32, pub tri: u32, pub u: f32, pub v: f32 }

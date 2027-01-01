@@ -59,6 +59,7 @@ const CELL_SPACING_M = 24000, GENERATIONS = 2, LEAST_INTENSE = 0.6, MORE_INTENSE
 const cellChance = (activity: number): number => 0.12 + 0.45 * activity;
 const spacingOf = (world: WeatherWorld): number => CELL_SPACING_M * clampValue(depthScaleRatio(world), 0.4, 6);
 const ALIVE = GROWN_AT / 2 + (FADES_AT - GROWN_AT) + (1 - FADES_AT) / 2, MEAN_STRENGTH = LEAST_INTENSE + MORE_INTENSE / 2, STORM_RADIUS_M = 3200;
+/** Grown storms on a square kilometre, on the mean over their lives: what convectiveCellsAt places. */
 const stormsPerKm2 = (world: WeatherWorld, stormIntensity: number): number =>
   GENERATIONS * cellChance(stormIntensity) / (spacingOf(world) / 1000) ** 2 * ALIVE;
 // source: Petersen and Rutledge 1998, J. Geophys. Res. 103, 14025, abstract: the rain that comes with one flash to the ground, 1e8 kg over the middle of a continent, 4e8 over tropical land, 1e10 over the tropical ocean
@@ -67,6 +68,7 @@ const LAND_KG = 1e8, TROPICAL_LAND_KG = 4e8, SEA_KG = 1e10;
 const TO_GROUND = 0.28;
 // source: OURS, the most that an hour of a year gives on an Earth, over 300 places
 export const MOST_FLASHES_PER_KM2_H = 0.15;
+/** Flashes of every kind on a square kilometre in an hour, by the water that its storms bring down. */
 export function flashesPerKm2H(world: WeatherWorld, stormIntensity: number, rainMmH: number, landShare: number, tropicalShare: number): number {
   const wetShare = stormsPerKm2(world, stormIntensity) * Math.PI * (STORM_RADIUS_M * clampValue(depthScaleRatio(world), 0.4, 6) / 1000) ** 2;
   const landKg = LAND_KG * (TROPICAL_LAND_KG / LAND_KG) ** tropicalShare;

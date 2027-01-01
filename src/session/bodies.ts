@@ -25,7 +25,7 @@ import type { Jobs, Reason } from '../engine/run/jobs/queue';
 import { WORLD_GLOBE_START_PX } from '../engine/run/level/field-levels';
 import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
-import { FlatGround, pagesIn, rowsIn, RESTING_ROWS, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
+import { FlatGround, pagesIn, rowsIn, restingRowsIn, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
 interface PatchCell extends Cell { patch: GroundPatch; readonly tile: GroundPatch['name']; readonly radiusM: number; frame: Frame; ground: FlatGround; view: GroundView }
 
@@ -194,7 +194,7 @@ export class FlatBodies {
   }
 
   begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], nowS = 0, frameMs?: number, bufferBytes?: number, rows?: FreePlaces<Float32Array>) {
-    if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = RESTING_ROWS; }
+    if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = restingRowsIn(bufferBytes); this.room.lies = relief => rows.has(relief); }
     this.mostPages = pagesIn(bufferBytes);
     this.nowS = nowS;
     this.room = this.room.next(frameMs);

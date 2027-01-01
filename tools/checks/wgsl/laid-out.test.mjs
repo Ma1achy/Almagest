@@ -17,7 +17,28 @@ it('counts every call as often as it is laid out, with the words of its own vari
   expect(mostLaid(program)).toBe('law, 6 times 4 instructions');
 });
 
-it('refuses a program that grew or is new, and lets the list only shrink', () => {
-  const size = (instructions, words) => ({ instructions, words }), known = { grown: size(10, 5), wider: size(10, 5), less: size(10, 5), gone: size(1, 1) }, now = { grown: size(11, 5), wider: size(9, 6), less: size(8, 5), new: size(3, 0) };
-  expect(judged(known, now)).toEqual({ larger: ['grown', 'wider'], fresh: ['new'], smaller: ['less'], next: { grown: size(10, 5), wider: size(10, 5), less: size(8, 5), new: size(3, 0) } });
+it('counts a loop as often as it is laid out', () => {
+  const looped = Buffer.from(Uint32Array.from([0x07230203, 0x10600, 0, 99, 0, ...op(15, 5, 30, ...text('main')), ...op(22, 1, 32),
+    ...op(54, 1, 10, 0, 6), ...op(246, 15, 16, 0), ...op(56), ...op(54, 1, 30, 0, 6), ...op(246, 17, 18, 0), ...op(57, 1, 31, 10), ...op(57, 1, 32, 10), ...op(56)]).buffer);
+  expect(laidOut(looped)[0]).toMatchObject({ loops: 3, instructions: 5 });
+});
+
+const size = (instructions, words = 0, loops = 0) => ({ instructions, words, loops });
+
+it('refuses a program that grew by instructions, words or loops, and lets the list only shrink', () => {
+  const known = { 'a-grown x': size(10, 5, 2), 'a-wider x': size(10, 5, 2), 'a-looped x': size(10, 5, 2), 'a-less x': size(10, 5, 2), 'a-gone x': size(1, 1, 1) };
+  const now = { 'a-grown x': size(11, 5, 2), 'a-wider x': size(9, 6, 2), 'a-looped x': size(9, 5, 3), 'a-less x': size(8, 5, 2) };
+  const { larger, smaller, next } = judged(known, now);
+  expect(larger).toEqual(['a-grown x', 'a-wider x', 'a-looped x']);
+  expect(smaller).toEqual(['a-less x']);
+  expect(next).toEqual({ 'a-grown x': size(10, 5, 2), 'a-wider x': size(10, 5, 2), 'a-looped x': size(10, 5, 2), 'a-less x': size(8, 5, 2) });
+});
+
+it('gives a new program the limit of the largest of its kind, never one of its own', () => {
+  const known = { 'light-air tile': size(100, 9, 4), 'light-water tile': size(60, 12, 3), 'ground-air tile': size(900, 90, 90) };
+  const { above, within, alone, next } = judged(known, { ...known, 'light-new tile': size(90, 2, 1), 'light-great tile': size(101, 2, 1), 'moon tile': size(5) });
+  expect([within, above, alone]).toEqual([['light-new tile'], ['light-great tile'], ['moon tile']]);
+  expect(next['light-new tile']).toEqual(size(100, 12, 4));
+  expect(next).not.toHaveProperty('light-great tile');
+  expect(next['moon tile']).toEqual(size(5));
 });

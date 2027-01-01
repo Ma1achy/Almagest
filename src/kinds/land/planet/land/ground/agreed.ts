@@ -20,8 +20,8 @@ const MOST_FADING = 3;
 const MOST_APART = 300;
 // source: OURS, how far before it an eye that walks is to see the ground it treads
 const STEP_M = 2, EYE_STEPS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const;
-// source: a line changes the ground on both its sides as far as the ramp of a page reaches, a quarter of its width; a wider page beside it does not change
-const LINE_REACHES = 1 + 2 * RAMP / CELLS;
+// source: OURS, a page whose neighbour is in the picture changes a line that shows: three times its own reach holds all beside it
+const BESIDE = 3;
 type Seen = (slot: number, reaches: number) => boolean;
 const EDGE = 1e-9, NODES = CELLS + 1, FINEST = two(26);
 
@@ -301,7 +301,7 @@ export class AgreedGround {
       if (held.ripe === 1 && held.joint === 1) continue;
       // source: OURS, over as many steps as it moves half pixels, and at once on ground that has only just come itself
       const stepsOver = (is: 'ripe' | 'joint') => {
-        if (seen && !seen(slot, is === 'joint' ? LINE_REACHES : 1)) return 0;
+        if (seen && !seen(slot, is === 'joint' ? BESIDE : 1)) return 0;
         const under = this.chain(slot).filter(({ content }) => content < held.content);
         if (under.some(one => one[is] && this.overEye({ face, level, i, j }, one, eyeM))) { urgent.add(slot); return 0; }
         if (!under.some(({ wholeS }) => nowS - wholeS >= fadeS)) return 0;
@@ -345,7 +345,7 @@ export class AgreedGround {
     }
   }
 
-  // source: OURS, a ground passes further only in a frame that has room for all pages it touches, so that every line is told alike by both its pages; the widest first, for finer ones wait for it, then the longest waiting. One that finds no room keeps none from those elsewhere that do
+  // source: OURS, a ground passes further only in a frame that has room for all pages it touches, so that every line is told alike by both its pages; the widest first, for finer ones wait for it, then the longest waiting
   private inTurn(passing: ReadonlyMap<number, readonly { readonly kept: Kept }[]>, most: number, urgent: ReadonlySet<number>) {
     if (most === Infinity) return [...passing.keys()];
     const first = [...passing.keys()].filter(slot => urgent.has(slot));
@@ -355,9 +355,8 @@ export class AgreedGround {
     const turn = [...passing.keys()].filter(slot => !urgent.has(slot)).sort((a, b) => levelOf(a) - levelOf(b) || waited.get(a)! - waited.get(b)!), touched = new Set(first.flatMap(slot => this.beside(slot))), out = first;
     for (const slot of turn) {
       // source: OURS, a wider page beside it does not hold this ground, so nothing of it changes there
-      const more = this.beside(slot).filter(other => !touched.has(other) && levelOf(other) >= levelOf(slot));
-      if (touched.size + more.length > most && out.length) continue;
-      for (const other of more) touched.add(other);
+      for (const other of this.beside(slot)) if (levelOf(other) >= levelOf(slot)) touched.add(other);
+      if (touched.size > most && out.length) break;
       out.push(slot);
     }
     return out;

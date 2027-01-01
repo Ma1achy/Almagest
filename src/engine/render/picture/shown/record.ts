@@ -10,7 +10,7 @@ export const blocksOf = (widthPx: number, heightPx: number) => Math.ceil(widthPx
 export const spacingMs = (elapsedMs: number, samples: number) => Math.max(33, elapsedMs * 5.6 / samples);
 
 export function changedIn({ changes, widthPx }: Pick<ShownRecord, 'changes' | 'widthPx'>, turn: number): Changed {
-  const from = TURN_WORDS * turn, most = changes[from]!, jumped = changes[from + 1]!, uncovered = changes[from + 2]!, compared = changes[from + 3]!, pixel = most & (1 << PIXEL_BITS) - 1;
+  const [most, jumped, uncovered, compared] = changes.subarray(TURN_WORDS * turn, TURN_WORDS * (turn + 1)) as unknown as [number, number, number, number], pixel = most & (1 << PIXEL_BITS) - 1;
   return { change: (most >>> PIXEL_BITS) / 1023, at: [pixel % widthPx, Math.floor(pixel / widthPx)], jumped, uncovered, compared };
 }
 

@@ -37,6 +37,7 @@ export const DEEP_M = 60;
 const CREST = 0.5;
 const SLOPE = 0.6, RISE_M = 190, RISE_OVER_M = 1500, RISE_POWER = 1.35;
 const plainM = (halfWidthM: number) => 260 + 5 * halfWidthM;
+/** From brim to brim of the valley that a river has cut to this depth. */
 const valleyWidthM = (halfWidthM: number, deepM: number) => 2 * (halfWidthM + plainM(halfWidthM) + RISE_OVER_M * positivePower(Math.max(deepM, 0) / RISE_M, 1 / RISE_POWER));
 
 const F = 5;

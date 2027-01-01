@@ -1,7 +1,7 @@
 import rayStep from '../../../../core/math/integration/ray-step.wgsl?raw';
 import type { Vector3 } from '../../../../core/math/vec';
 import { parsecM } from '../../../../core/physics/constants';
-import { succeeded } from '../../../../core/result';
+import { failed, succeeded } from '../../../../core/result';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
 import type { Channels } from '../../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../../engine/render/picture/contract';
@@ -24,7 +24,7 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
     const { rings } = space as RingedSpace;
     for (const { address, innerRadii, outerRadii, rows } of rings?.sheets ?? []) {
       const unitM = space.frame.unitPc * parsecM, radius = rings!.radiusM * outerRadii / unitM, kept = keptOf(rows, scene.volumes);
-      if (!kept) { picture.comesLate(sheetPart.hookId, { address, what: 'its light', waitsFor: rows.points.map(({ key }) => key) }); continue; }
+      if (!kept) return failed({ kind: 'part-not-in-yet', what: 'the light of ' + address });
       picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: sheetPart.hookId, unitM,
         least: [-radius, -radius, -radius], edge: 2 * radius, params: [rings!.radiusM, innerRadii, outerRadii, 0],
         blocks: [contentMark(rows.points.map(({ key }) => key))], kept, rows: first => placedRows(rows, wm2PerNmgy as Vector3, first) });

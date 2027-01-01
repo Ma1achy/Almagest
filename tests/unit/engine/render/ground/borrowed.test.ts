@@ -7,9 +7,7 @@ import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import { BOUNDS_WORDS, pageRelief } from '../../../../../src/engine/render/ground/relief';
 import { RELIEF_AT, SHELL_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
-import { patchOf } from '../../../../../src/kinds/land/planet/land/ground/ask';
 import { FlatGround } from '../../../../../src/session/things/ground';
-import { inPicture } from '../../../../../src/session/things/wishes';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 
 const R = 1e6, FINEST = 9;
@@ -102,9 +100,6 @@ it.each([['the last pages', 14, 1, 1.3], ['pages of an arrival', FINEST, 11, 2]]
     nowS += 1 / 60;
     const now = surfaces();
     for (const [key, { name, px, h }] of now) {
-      // source: agreed.ts ripen, ground outside the picture takes its own heights at once
-      const { mid, reach } = patchOf(R / 1000, name.face, name.level, name.i, name.j);
-      if (!inPicture(view, mid.map(x => x * R / 1000) as Vec3, reach)) continue;
       const start = above(name), was = before.get(key)?.h ?? start;
       most = Math.max(most, ...h.map((x, n) => Math.abs(x - was[n]!) * px));
       all = Math.max(all, ...h.map((x, n) => Math.abs(x - start[n]!) * px));

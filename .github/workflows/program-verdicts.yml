@@ -1,0 +1,49 @@
+# Old and new verdict on every program side by side, once, for the commit that changed the check. It judges nothing; take it out when the table has been read.
+name: Program verdicts
+on:
+  push:
+    branches: ['suite/**']
+permissions:
+  contents: read
+jobs:
+  made:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: node tools/checks/wgsl/chrome.mjs --part=${{ matrix.part }}/6 > made.txt 2>&1 || true
+      - run: cat made.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'made-${{ matrix.part }}', path: made.txt }
+  beside:
+    needs: made
+    if: always()
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - uses: actions/cache@v4
+        id: naga
+        with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
+      - run: cargo install naga-cli --version 30.0.0 --locked
+        if: steps.naga.outputs.cache-hit != 'true'
+      - uses: actions/download-artifact@v4
+        with: { path: made }
+      - run: node tools/checks/wgsl/laid-out.mjs > laid.txt 2>&1 || true
+      - shell: bash
+        run: |
+          cat made/*/made.txt > made.txt
+          node tools/checks/wgsl/both-verdicts.mjs made.txt laid.txt | tee -a "$GITHUB_STEP_SUMMARY"

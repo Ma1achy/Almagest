@@ -32,6 +32,7 @@ struct SurfaceOptics {
   glintN: vec3f,
   macroN: vec3f,
   enabled: f32,
+  // the share of the pixel that the thin piece takes
   thinShare: f32,
 }
 var<private> surfaceOptics: SurfaceOptics;

@@ -48,6 +48,7 @@ export function fitted(texelPx: number, read: number, room: number): number {
   if (read > room) return texelPx * Math.min(Math.sqrt(read / (0.9 * room)), 1.5);
   return Math.max(TEXEL_PX, read < 0.75 * room ? texelPx * Math.max(Math.sqrt(Math.max(read, 1) / (0.85 * room)), 0.9) : texelPx);
 }
+/** How much of its own detail a part of this page shows: none as it is first read, all before its own parts are. */
 export function detailShare(v: GroundView, radiusKm: number, parent: Patch, voxelKm: number, texelPx: number, uneven = false): number {
   const { near, stretch } = standing(v, radiusKm, parent, uneven, 0);
   const size = near > 0 ? 2 * voxelKm * stretch * v.focalPx / (texelPx * near) : Infinity;

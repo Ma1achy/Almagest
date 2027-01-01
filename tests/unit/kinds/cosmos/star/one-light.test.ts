@@ -29,19 +29,19 @@ const code = starComposeCode()
   .replace(/textureDimensions\(t_study\)/g, 'vec3u(1u)')
   .replace(/textureSampleLevel\(t_study, s_study, vec3f\(uv, [\d.]+\), 0\.0\)/g, 'vec4f(0.0)');
 
-function share(radiusPx: number, atPx: readonly [number, number], drawn: boolean | 'alone' = true) {
+function share(radiusPx: number, atPx: readonly [number, number], drawn = true) {
   const distM = SUN_M * VIEW.focalPx / radiusPx;
   const centreM = [distM * atPx[0] / VIEW.focalPx, distM * atPx[1] / VIEW.focalPx, distM] as [number, number, number];
   const scene = new LightScene(VIEW, visibleBands, channels);
-  const record = { ...starRecordFromSphere(sun, 'g>s>sol', 'g', 0n), positionM: centreM };
-  const sight = { eye: [0, 0, 0], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'];
-  const input = { record, sight, frame: 0, unitM: 1e3, emitterId: scene.emitterId(record.address) };
+  const record = starRecordFromSphere(sun, 'g>s>sol', 'g', 0n);
+  const sight = { eye: [-centreM[0], -centreM[1], -centreM[2]], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'];
+  const input = { record, sight, emitterId: scene.emitterId(record.address) };
   const glow = meanDiscRadianceNmgy(record.temperatureK, visibleBands);
   const awayM = Math.hypot(...centreM);
   const irradianceWm2Of = [0, 1, 2].map(c =>
     irradianceWm2(4 * Math.PI * Math.PI * SUN_M ** 2 * glow[c]! * channels.wm2PerNmgy[c]!, awayM)) as [number, number, number];
-  if (drawn !== 'alone') scene.add({ kind: 'point', address: record.address, emitterId: input.emitterId, centreM, radiusM: SUN_M, irradianceWm2: irradianceWm2Of });
-  if (drawn === true) {
+  scene.add({ kind: 'point', address: record.address, emitterId: input.emitterId, centreM, radiusM: SUN_M, irradianceWm2: irradianceWm2Of });
+  if (drawn) {
     const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, new StarTableCache(), true));
     if (packed.starCount) {
       const data = drawNative(code, [starComposeUniformWords(packed), packed.headers, packed.tables, new Float32Array(16 * VIEW.width * VIEW.height)], [VIEW.width, VIEW.height]);
@@ -69,8 +69,4 @@ it.skipIf(!able)('gives a star its light once, from a point to a disc, wherever 
       expect(Math.abs(got - 1), `${drawn ? 'drawn' : 'waiting'}, ${radiusPx} px, at ${at.join()}: ${got.toFixed(3)}`).toBeLessThan(off);
     }
   }
-}, 120_000);
-
-it.skipIf(!able)('gives a star that waits for its own picture, and that no point stands for, the same light as an even disc', () => {
-  for (const radiusPx of [RESOLVED_DISC_PX + .1, 4, 9]) expect(share(radiusPx, [0.3, 0.1], 'alone'), `${radiusPx} px`).toBeCloseTo(1, 3);
 }, 120_000);

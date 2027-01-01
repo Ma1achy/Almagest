@@ -42,6 +42,14 @@ jobs:
         if: always()
       - run: npx playwright install --with-deps chromium-headless-shell
         if: always()
+      - uses: actions/cache@v4
+        if: always()
+        id: naga
+        with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
+      - run: cargo install naga-cli --version 30.0.0 --locked
+        if: always() && steps.naga.outputs.cache-hit != 'true'
+      - run: npm run laid:out
+        if: always()
       - run: npm run chrome:wgsl
         if: always()
   tests:

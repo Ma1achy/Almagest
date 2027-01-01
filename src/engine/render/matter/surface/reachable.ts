@@ -1,5 +1,6 @@
 import { broken } from '../../../../core/result';
 
+// a function is reached where it is called, and not where a field or a value has its name
 const named = (text: string) => Array.from(text.matchAll(/(\w+)\s*(\()?/g)).flatMap(([, word, calls]) => calls ? [word!, word! + '('] : [word!]);
 
 export function reachableShader(code: string, roots?: readonly string[]): string {
@@ -50,6 +51,7 @@ export function reachableShader(code: string, roots?: readonly string[]): string
   return (result + retained.slice(cursor)).replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n');
 }
 
+// a value kept outside every function that one shader writes and never reads is left out with what writes it, unless the writing calls a function of the shader
 export function withoutUnread(code: string): string {
   const called = new Set(Array.from(code.matchAll(/\bfn (\w+)/g), ([, name]) => name!));
   for (let text = code; ;) {

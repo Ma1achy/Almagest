@@ -54,8 +54,8 @@ const SHARES = 16;
 export { SIDE };
 // source: OURS, so many rows of relief lie on the chip at most, those of worlds that were left among them
 export const rowsIn = (bufferBytes = Infinity) => Math.min(KEPT, Math.floor(bufferBytes / (4 * RELIEF_WORDS) / 1.1));
-// source: MEASURED, 1 January 2027: a return took 51 frames with and without the relief that stayed, for its lines are agreed anew
-export const RESTING_ROWS = 0;
+// source: OURS, what nothing wants takes no more than an eighth of what the device holds in one buffer
+export const restingRowsIn = (bufferBytes = Infinity) => Math.floor(bufferBytes / 8 / (4 * RELIEF_WORDS));
 // source: OURS, what the widest table of the rows holds in one buffer, with what a turn holds beside it and a tenth to spare
 export const pagesIn = (bufferBytes = Infinity) => Math.min(ROOM, Math.floor(bufferBytes / (4 * RELIEF_WORDS) / (MOST_HELD + .1)));
 // source: tools/perf/filling.test.ts, pages of 1.7 ms from six makers in the 45 ms that a slow frame takes, and half as many again
@@ -113,6 +113,7 @@ function seen(squares: Float64Array, covered: number) {
   return squares;
 }
 
+const LEFT_S = 2;
 export class FlatGround {
   private readonly table = new PageTable(KEPT);
   private readonly uneven: boolean;
@@ -403,10 +404,10 @@ export class FlatGround {
     // source: OURS, ground that was whole before it left tells its own on every line at once, so those beside it change in the same frame
     const beside = new Set<number>(), roomFor = (slot: number) => {
       const whole = agreed?.whole(slot), more = whole ? agreed!.beside(slot).filter(other => places.has(other) && !beside.has(other) && table.nameOf(other).level === table.nameOf(slot).level) : [];
-      // source: OURS, a page that comes back is laid anew where the lines beside it have changed, so its relief counts too, though it may still lie on the chip
-      if (room.leftBytes - PAGE_BYTES * (1 + beside.size + more.length) < (whole && !agreed!.moving ? 0 : forPassing) && places.size) return false;
+      const { relief } = this.samples[slot] ?? {}, bytes = relief && room.lies?.(relief) ? PAGE_BYTES - 4 * RELIEF_WORDS : PAGE_BYTES;
+      if (room.leftBytes - bytes - PAGE_BYTES * (beside.size + more.length) < (whole && !agreed!.moving ? 0 : forPassing) && places.size) return false;
       for (const other of more) beside.add(other);
-      return room.take(PAGE_BYTES);
+      return room.take(bytes);
     };
     const later = soon && new Set(this.read(soon).pages.map(({ name }) => nameKey(name)));
     for (const { read, key, needPx } of come.sort((a, b) => b.needPx - a.needPx || a.read.name.level - b.read.name.level))
@@ -520,7 +521,8 @@ export class FlatGround {
   // source: OURS, a ground passes softly only from one that has been on the screen, so after a jump what comes takes its true heights at once: the eye as it stood one passing ago, and none before that
   private lookedFrom(view: GroundView, nowS: number) {
     const { looks } = this;
-    if (looks.length && nowS < looks.at(-1)!.nowS) looks.length = 0;
+    // source: OURS, a world that no picture has shown for two seconds was left and is come back to
+    if (looks.length && !(nowS - looks.at(-1)!.nowS < LEFT_S && nowS >= looks.at(-1)!.nowS)) looks.length = 0;
     looks.push({ view, nowS });
     while (looks.length > 1 && looks[1]!.nowS <= nowS - FADE) looks.shift();
     return looks[0]!.nowS <= nowS - FADE ? looks[0]!.view : undefined;

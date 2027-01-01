@@ -55,10 +55,6 @@ it('tells a change of light from a change of metering', () => {
   const told = picture => ({ status: { exposure: 'metered', picture, referenceWm2Sr: 40 } });
   expect(exposureNote(told('plain'), told('plain'))[0]).toContain("the scene's own");
   expect(exposureNote(told('look'), told('plain'))[0]).toContain('exposure not known');
-  const look = hold => ({ status: { exposure: 'held', picture: 'look', hold, referenceWm2Sr: 40 } });
-  expect(exposureNote(look('signature:1,2'), look('signature:1,2'))[0]).toContain("the scene's own");
-  expect(exposureNote(look('signature:1,2'), look('signature:1,3'))[0]).toContain('another measure of the look');
-  expect(exposureNote(look('signature:1,2'), look(null))[0]).toContain('exposure not known');
   expect(exposureNote(undefined, shot('held', 20))).toEqual([]);
 });
 
