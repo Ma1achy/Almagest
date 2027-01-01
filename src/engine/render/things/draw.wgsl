@@ -207,7 +207,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
     let shaft = shaftAt(body, i, pointM, up, altitudeM, altitudeM);
     let sun = vec3f(dot(ax, shaft.sun), dot(ay, shaft.sun), dot(az, shaft.sun));
     var clear = shaft.visible;
-    if (clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n), i); }
+    if (clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n), i, false); }
     light += shaft.flux * clear * matter_sun(skin, sun, shaft.radiusRad, eyeOwn);
     let open = clamp(c.sky, 0.0, 1.0);
     let level = shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0);

@@ -87,7 +87,7 @@ export interface CloudSurfInput {
 // source: puffs.wgsl puff_read: where the chord of a trail starts, its way, the length of its bins, then the words of its bins and births
 export interface CloudPuffInput {
   readonly start: Vector3; readonly along: Vector3; readonly binKm: number; readonly bins: number;
-  readonly rowsAt: number; readonly cellKm: number; readonly fields: Float32Array;
+  readonly rowsAt: number; readonly cellKm: number; readonly albedo: readonly [number, number, number, number]; readonly fields: Float32Array;
 }
 
 export interface CloudSkyInput {
@@ -378,12 +378,14 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     }
   };
   if (puffs) {
-    const base = voxSlot(0, voxList.length), { start, along, binKm, cellKm } = puffs;
+    const base = voxSlot(0, voxList.length), { start, along, binKm, cellKm, albedo } = puffs;
     v4(base, ...start, 0);
     v4(base + 1, ...along, binKm);
     u4(base + 2, 0, puffs.bins, 0, puffs.rowsAt, [4, 0, 0, 4]);
     v4(base + 3, cellKm, 0, input.topKm, 2);
-    wisps(base, cellKm);
+    v4(base + 4, ...albedo);
+    // source: puffs.wgsl LUMP_KM, its largest form
+    wisps(base, 0.1 / 3.4);
   }
   for (let i = 0; i < voxList.length; i++) {
     const v = voxList[i]!;

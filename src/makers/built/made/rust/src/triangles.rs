@@ -124,7 +124,7 @@ pub extern "C" fn births(t: f64, from: f64, to: f64) -> i32 {
         let o = out();
         for l in born {
             let b = l.born;
-            for x in [l.engine as f64, b.t, b.p.0, b.p.1, b.p.2, b.off.0, b.off.1, b.off.2, b.grow, b.wide, b.stuff, l.long] {
+            for x in [l.engine as f64, b.t, b.p.0, b.p.1, b.p.2, b.off.0, b.off.1, b.off.2, b.grow, b.wide, b.stuff, l.long, l.until, l.burnt] {
                 o.wide(x)
             }
         }

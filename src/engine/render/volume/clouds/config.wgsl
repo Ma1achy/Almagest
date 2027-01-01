@@ -152,7 +152,7 @@ fn cl_billow_at(bOff: u32, side: u32, mask: i32, i: vec3i) -> vec4f {
 fn cl_billow(base: u32, p: vec3f) -> vec4f {
   let bOff = cl_flags(base).w;
   let rawSide = cl_u4(base, 6u).w;
-  let side = select(rawSide, 128u, rawSide == 0u);
+  let side = rawSide + 128u * u32(rawSide == 0u);
   let mask = i32(side - 1u);
   let q = p * (f32(side) / 16.0);
   let f = floor(q);

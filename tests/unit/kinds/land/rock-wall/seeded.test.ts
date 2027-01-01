@@ -1,3 +1,4 @@
+import { standIns } from '../../../names/stand-in';
 import { describe, expect, it } from 'vitest';
 import { TWELVE_BANDS } from '../../../../../src/core/physics/light/spectrum/bands';
 import { substance } from '../../../../../src/core/physics/matter/substances';
@@ -19,74 +20,61 @@ import { groundEmitter } from '../../../../../src/makers/shared/light/adapters/e
 import type { Take } from '../../../../../src/universe/address/faces';
 
 function makeMockTake(missingFace?: string): Take {
-  return (async (face: string) => {
-    if (face === missingFace) {
-      return failed({ kind: 'not-in-yet', face, asker: 'rock-wall' });
-    }
-    const wrap = <T>(value: T) => succeeded({ of: async () => succeeded(value) });
-    if (face === 'ground') {
-      return wrap({
-        radiusM: 6_371_000,
-        at: () => succeeded({
-          heightM: 120,
-          normal: [0.65, 0.25, 0.7176] as [number, number, number],
-          rockId: 'sandstone',
-          looseM: 0.4,
-          incisionM: 180,
-          flowM3S: 12,
-        }),
-      });
-    }
-    if (face === 'crust') {
-      return wrap({
-        at: () => succeeded({
-          edge: 'meeting',
-          edgeM: 25_000,
-          heatWm2: 0.075,
-          crustMyr: 220,
-          continental: true,
-          driftMS: [0.01, 0, 0] as [number, number, number],
-          nearVent: false,
-        }),
-      });
-    }
-    if (face === 'substances') {
-      return wrap({
-        at: () => succeeded({
-          recipe: {} as never,
-          sound: {} as never,
-          wet: 0.35,
-          kelvin: 282,
-          age: 0.4,
-          why: 'exposed cliff bedrock',
-          minerals: { sandstone: 0.7, quartz: 0.2, haematite: 0.1 },
-        }),
-      });
-    }
-    if (face === 'climate') {
-      return wrap({
-        sky: {} as never,
-        forcing: {} as never,
-        at: () => succeeded({
-          kelvin: 282,
-          annualRainMYr: 0.95,
-          snowCover: 0.1,
-          isSea: false,
-          windSpeedMS: 7,
-          soilWetness: 0.3,
-        }),
-      });
-    }
-    if (face === 'weather') {
-      return wrap({
-        at: () => succeeded({
-          relativeHumidity: 0.65,
-          sky: { precipitation: { groundRateMmH: 0.5, kind: 'rain' } },
-        }),
-      });
-    }
-    return failed({ kind: 'not-in-yet', face, asker: 'rock-wall' });
-  }) as unknown as Take;
+  const take = standIns({
+    ground: {
+      radiusM: 6_371_000,
+      at: () => succeeded({
+        reliefM: 120,
+        figureRiseM: 0,
+        normal: [0.65, 0.25, 0.7176] as [number, number, number],
+        rockId: 'sandstone',
+        looseM: 0.4,
+        incisionM: 180,
+        flowM3S: 12,
+      }),
+    },
+    crust: {
+      at: () => succeeded({
+        edge: 'meeting',
+        edgeM: 25_000,
+        heatWm2: 0.075,
+        crustMyr: 220,
+        continental: true,
+        driftMS: [0.01, 0, 0] as [number, number, number],
+        nearVent: false,
+      }),
+    },
+    substances: {
+      at: () => succeeded({
+        recipe: {} as never,
+        sound: {} as never,
+        wet: 0.35,
+        kelvin: 282,
+        age: 0.4,
+        why: 'exposed cliff bedrock',
+        minerals: { sandstone: 0.7, quartz: 0.2, haematite: 0.1 },
+      }),
+    },
+    climate: {
+      sky: {} as never,
+      forcing: {} as never,
+      at: () => succeeded({
+        kelvin: 282,
+        annualRainMYr: 0.95,
+        snowCover: 0.1,
+        isSea: false,
+        windSpeedMS: 7,
+        soilWetness: 0.3,
+      }),
+    },
+    weather: {
+      at: () => succeeded({
+        relativeHumidity: 0.65,
+        sky: { precipitation: { groundRateMmH: 0.5, kind: 'rain' } },
+      }),
+    },
+  }, face => ({ kind: 'not-in-yet', face, asker: 'rock-wall' }));
+  return async face => face === missingFace ? failed({ kind: 'not-in-yet', face, asker: 'rock-wall' }) : take(face);
 }
 
 describe('seeded rock-wall kind and light-picture adapter', () => {

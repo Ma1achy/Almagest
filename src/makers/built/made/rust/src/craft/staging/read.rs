@@ -74,6 +74,7 @@ impl Flight {
             parts,
             nose: pairs(j, "measured.flight.nose"),
             roll: j.n("measured.flight.roll", 0.0).to_radians(),
+            lit: j.n("measured.flight.lit.at", 0.0),
             low: row(j, "measured.flight.low").first().copied().unwrap_or(0.0),
         })
     }

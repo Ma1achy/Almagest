@@ -9,7 +9,7 @@ const points: Vector3[] = [[30, 4, 5], [-28, 9, -3], [2, 40, 11], [-7, -33, 20],
 it('sees each side of a lamp as the crowd is sorted for it: the same place, the same way to it', () => {
   const words = shadeWords(squares, 4, [1, 1, 1], lamp);
   points.forEach((p, face) => {
-    const at = 20 + 20 * (HALF_M.length + face), fromEyeM = add(p, lamp.fromEyeM), view = lampView(squares, lamp, face, 1, 0, 1);
+    const at = 20 + 28 * (HALF_M.length + face), fromEyeM = add(p, lamp.fromEyeM), view = lampView(squares, lamp, face, 1, 0, 1);
     const clip = [0, 1, 2, 3].map(row => words[at + row]! * fromEyeM[0]! + words[at + 4 + row]! * fromEyeM[1]! + words[at + 8 + row]! * fromEyeM[2]! + words[at + 12 + row]!) as [number, number, number, number], [x, y, near, far] = clip;
     const from = [0, 1, 2].map(k => p[k]! + eyeM[k]! + lamp.fromEyeM[k]! - view[k]! - view[4 + k]!) as Vector3, row = (start: number) => [...view.slice(start, start + 3)] as Vector3;
     expect(far).toBeCloseTo(-dot(from, row(16)), 4);
@@ -22,7 +22,7 @@ it('sees each side of a lamp as the crowd is sorted for it: the same place, the 
 });
 
 it('sees a square of the sun from as far above as it is deep, its middle in the middle', () => {
-  const words = shadeWords(squares, 4, [1, 1, 1]), clip = (i: number, fromEyeM: Vector3) => [0, 1, 2, 3].map(row => [...fromEyeM, 1].reduce((sum, v, column) => sum + v * words[20 + 20 * i + 4 * column + row]!, 0));
+  const words = shadeWords(squares, 4, [1, 1, 1]), clip = (i: number, fromEyeM: Vector3) => [0, 1, 2, 3].map(row => [...fromEyeM, 1].reduce((sum, v, column) => sum + v * words[20 + 28 * i + 4 * column + row]!, 0));
   HALF_M.forEach((halfM, i) => {
     const [x, y, depth, far] = clip(i, add(scale(squares.x, halfM / 2), squares.z, 100)) as [number, number, number, number];
     expect(x).toBeCloseTo(0.5, 2);

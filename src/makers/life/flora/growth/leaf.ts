@@ -103,7 +103,8 @@ export function shoot(S: ShootSpec, l: LeafSpec, seed: number): Shoot {
 export interface Alike { readonly most?: number; readonly keep?: number; readonly leaflets?: number }
 export const FLAT: ReadonlySet<string> = new Set(['umbel', 'rose', 'posy', 'blossom']);
 // source: measure.py (level 3 area reduced 20%)
-interface ShootPaints { leaf: number; wood: number; extra?: number }
+// source: OURS, the stalk and the midrib of a leaf are green and bend with it, so they are leaf and not wood where no paint of their own is given
+interface ShootPaints { leaf: number; wood: number; extra?: number; rib?: number }
 export function drawShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), sent: Sent = () => [1, 1, 1], alike?: Alike): Mesh {
   if (!level) return thinnedShoot(s, mat, 0, bare, M);
   M.add(holdingCover(thinnedShoot(s, mat, level, bare, new Mesh(), alike), thinnedShoot(s, mat, 0, bare), { sharedOutBy: sent }), UNIT);
@@ -113,8 +114,7 @@ export function thinnedShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0
   const keep = alike?.keep ?? (s.leaf.shape === 'needle' ? [1, 1, 0.07, 0.014] : [1, 1, 0.25, 0.07])[level]!, L = s.spec.len, full = s.leaves.filter(l => l.rank * 0.999 >= bare), want = Math.max(Math.min(3, full.length), Math.min(alike?.most ?? Infinity, Math.round(full.length * keep))), left = keep === 1 ? full : Array.from({ length: want }, (_, i) => full[Math.floor((i + 0.5) / want * full.length)]!), sq = (a: LeafAt[]) => a.reduce((q, l) => q + l.k * l.k, 0), few = level === 3 && s.leaf.shape !== 'needle' ? 0.89 : 1, grow = few * Math.sqrt(sq(s.leaves) * (1 - bare) / Math.max(1e-6, sq(left)));
   s.stems.forEach((t, i) => { if (level === 3 || (level === 2 && i > 1)) return; tube(M, level ? [t.p[0]!, t.p[t.p.length >> 1]!, t.p[t.p.length - 1]!] : t.p, level ? [t.r[0]!, t.r[t.r.length >> 1]!, t.r[t.r.length - 1]!] : t.r, level ? 3 : 5, mat.wood, { per: 0.3, open: 0.8 }); });
     const as: LeafSpec = alike?.leaflets === 0 && (s.leaf.shape === 'feather' || s.leaf.shape === 'fan') ? { shape: 'ovate', L: s.leaf.L, W: s.leaf.W, stalk: s.leaf.stalk, curl: s.leaf.curl } : s.leaf;
-  // source: OURS, the stalk and the midrib of a leaf are green and bend with it, so they are leaf and not wood
-  for (const l of left) { const z = sat(l.m[11]! / L); leaf(M, as, l.m, mat.leaf, l.k * grow, level === 3 ? scale(l.col, 0.9) : l.col, level === 0 ? 0 : level === 1 ? 1 : 2, mat.leaf, 0.6 + 0.4 * z, alike?.leaflets); }
+  for (const l of left) { const z = sat(l.m[11]! / L); leaf(M, as, l.m, mat.leaf, l.k * grow, level === 3 ? scale(l.col, 0.9) : l.col, level === 0 ? 0 : level === 1 ? 1 : 2, mat.rib ?? mat.leaf, 0.6 + 0.4 * z, alike?.leaflets); }
   // source: ESTIMATE, blossom and fruit stand all year on every tree, near and far; they are to come by the clock and the year of the place, from a season in the record of each species
   // source: OURS, a shoot told by few leaves tells each of its blossoms and fruits by one flat blade of the same width, or its largest leaves would take their colour
   if (alike && level > 1 && s.spec.extra) { const { kind, share, size } = s.spec.extra, R = new Rand(99), flat = FLAT.has(kind), wide = flat ? 2 * size : size; for (const t of s.ends) { if (R.u() > share) continue; const [a] = basis(t.d); leaf(M, { shape: 'round', L: wide, W: flat ? wide : 0.3 * wide, curl: 0 }, flat ? along(a, t.d, mad(t.p, a, -wide / 2)) : along(t.d, a, t.p), mat.extra ?? mat.wood, 1, [1, 1, 1], 2); } }

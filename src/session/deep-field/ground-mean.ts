@@ -3,9 +3,10 @@ import { failed, succeeded } from '../../core/result';
 import { NONE } from '../../core/physics/matter/types';
 import { SUBSTANCES } from '../../core/physics/matter/substances';
 import { groundRows } from '../../engine/render/matter/surface/ground-rows';
-import { samplePatch, type Patch } from '../../kinds/land/planet/land/ground/patch';
+import { samplePatchSteps, type Patch } from '../../kinds/land/planet/land/ground/patch';
 import { FACES, root } from '../../kinds/land/planet/land/page/first';
 import { placeOf } from '../../kinds/land/planet/land/placement';
+import { atOnce } from '../../makers/cosmos/galaxy/slices';
 import { world, type Land } from '../../makers/land/planet-sites/land/ground/relief';
 import type { GroundMean } from '../../makers/land/planet-sites/living/gives';
 import type { Answer } from '../../universe/address/faces';
@@ -41,7 +42,10 @@ export function meanOfPages(land: Land, pages: readonly Pick<Patch, 'heightM' | 
   return succeeded({ heightM: height / all, seaShare: sea / all, substances: [...substances].map(([id, share]) => ({ id, share: share / dry })) });
 }
 
-export const meanOf = (land: Land, radiusM: number, map?: Parameters<typeof world>[2], side = SIDE): Answer<GroundMean> => {
-  const made = world(land, radiusM, map);
-  return meanOfPages(land, FACES.map(face => samplePatch(made, root(face), side)));
-};
+// source: OURS, a world of ice takes some 220 ms, so the hand can be taken back after each row of a page
+export function* meanSteps(land: Land, radiusM: number, map?: Parameters<typeof world>[2], side = SIDE): Generator<void, Answer<GroundMean>> {
+  const made = world(land, radiusM, map), pages: Patch[] = [];
+  for (const face of FACES) { yield; pages.push(yield* samplePatchSteps(made, root(face), side)); }
+  return meanOfPages(land, pages);
+}
+export const meanOf = (...asked: Parameters<typeof meanSteps>): Answer<GroundMean> => atOnce(meanSteps(...asked));

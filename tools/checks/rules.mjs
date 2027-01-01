@@ -24,6 +24,7 @@ import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './slop/comments.mjs';
 import { treeOf } from './parsed.mjs';
 import { ASKED_NAME_SAYS, askedNames } from './code/asked-names.mjs';
+import { CAST_TAKE_SAYS, castTakes } from './code/cast-takes.mjs';
 import { HOARD_SAYS, hoardPlaces } from './code/hoards.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
@@ -90,7 +91,7 @@ export const SAYS = {
   ...ENGINE_SAYS,
   ...COSMOLOGY_SAYS,
   ...LIMIT_SAYS,
-  ...HOARD_SAYS, ...ASKED_NAME_SAYS,
+  ...HOARD_SAYS, ...ASKED_NAME_SAYS, ...CAST_TAKE_SAYS,
   ...MACHINERY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
   ...MATH_SAYS,
   ...LIGHT_LAW_SAYS,
@@ -309,7 +310,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), path = join(root, 'tools/checks/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files), program = programOf(root);
   const paths = trackedPaths(root), tree = trackedFiles(root, undefined, paths), nonSrc = new Map([...tree].filter(([path]) => !files.has(path)));
-  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(program, root), ...askedNames(program, root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(program, root), ...askedNames(program, root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree), ...castTakes(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));

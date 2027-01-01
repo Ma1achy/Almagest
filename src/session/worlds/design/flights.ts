@@ -20,6 +20,8 @@ const VIEWS: Readonly<Record<string, View>> = {
   'flight-moon-rocket-first': { title: 'First stage of Saturn V, flown by the clock', craft: 'three-to-the-moon', beside: 'stage0', eyeM: [-40, 110, 30], fovDeg: 45 },
   'flight-shuttle-fire': { title: 'Shuttle on its way up, with its fire', craft: 'winged-carrier', beside: 'orbiter', eyeM: [70, -210, -35], fovDeg: 45 },
   'flight-moon-rocket-fire': { title: 'Saturn V on its way up, with its fire', craft: 'three-to-the-moon', beside: 'stage1', eyeM: [-110, -430, -70], fovDeg: 45 },
+  'flight-shuttle-trail': { title: 'Shuttle on its way up, with its smoke', craft: 'winged-carrier', beside: 'orbiter', eyeM: [750, 500, 10], fovDeg: 30 },
+  'flight-moon-rocket-trail': { title: 'Saturn V on its way up, with its smoke', craft: 'three-to-the-moon', beside: 'stage1', eyeM: [750, 500, 10], fovDeg: 30 },
 };
 export const flightNames = Object.keys(VIEWS);
 

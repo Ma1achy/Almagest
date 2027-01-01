@@ -34,6 +34,12 @@ function referenceLiterals(code: string) {
   return (text: string) => values.get(Math.fround(Number(text))) ?? text;
 }
 
+function bindings(code: string, list: string): (number | undefined)[] {
+  execFileSync(naga!, [code, list], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const all = /^ {4}global_variables: \{\n([\s\S]*?)^ {4}\},/m.exec(readFileSync(list, 'utf8'))![1]!;
+  return all.split(/^ {8}\},/m).slice(0, -1).map(one => { const place = /^ {20}binding: (\d+)/m.exec(one)?.[1]; return place === undefined ? undefined : Number(place); });
+}
+
 /** Puts a file in its place only when it is whole and closed, so that a neighbour who finds it there can start it. */
 export function madeOnce(place: string, own: string, make: (own: string) => void): void {
   if (existsSync(place)) return;
@@ -54,9 +60,9 @@ function execute(code: string, buffers: readonly (Uint32Array | Float32Array | F
       const metal = readFileSync(join(dir, 'a.metal'), 'utf8').replace(/#include <[\w./]+>/g, '').replace(/^using metal::.*$/gm, '').replace(/\[\[[^\]]*\]\]/g, '')
         .replace(/(?<![\w:])uint2\(/g, 'metal::uint2(').replace(/metal::((?:float|u?int|bool)[234])\(/g, 'metal::make<$1>(').replace(/static_cast<metal::((?:float|u?int|bool)[234])>\(/g, 'metal::make<$1>(').replace(decimal, precision === 'float' ? (text => text + 'f') : referenceLiterals(code)), entry = /kernel void (\w+)\(([\s\S]*?)\)\s*\{/.exec(metal)!;
       const given = entry[2]!.split(/,(?![^<]*>)/).map(p => { const type = p.trim().replace(/\s+\w+$/, ''), name = /(\w+)$/.exec(p.trim())![1]!.replace(/_\d*$/, ''), k = new RegExp(`@binding\\((\\d+)\\)\\s+var<[^>]*>\\s+${name}\\b`).exec(code)?.[1]; return /uint3$/.test(type) ? 'metal::make<metal::uint3>(i, j, 0u)' : /_mslBufferSizes/.test(type) ? 'sizes' : `*(std::remove_reference_t<${type}>*)b[${k}].data()`; });
-      // source: naga back/msl, a field is named after the place of its variable among all of the module, and holds bytes
-      const outer = (text: string): string => { const less = text.replace(/\{[^{}]*\}/g, ''); return less === text ? text : outer(less); }, globals = [...outer(code.replace(/\/\/[^\n]*/g, '')).matchAll(/^\s*(?:@group\(\d+\)\s*@binding\((\d+)\)\s*)?var(?:<[^>]*>)?\s+\w+\s*:/gm)], fields = [...new Set(metal.match(/(?<=\buint size)\d+(?=;)/g) ?? [])];
-      const sizes = /_mslBufferSizes/.test(entry[2]!) ? ', sizes = _mslBufferSizes{' + fields.map(k => `.size${k} = ::uint32_t(4 * b[${globals[Number(k)]?.[1] ?? broken('No buffer stands at place ' + k)}].size())`).join(', ') + '}' : '';
+      // source: naga back/msl, a field is named after the place of its variable in naga's own list, which puts a variable where it is first needed and not where it is written, and holds bytes
+      const fields = [...new Set(metal.match(/(?<=\buint size)\d+(?=;)/g) ?? [])], globals = fields.length ? bindings(join(dir, 'a.wgsl'), join(dir, 'a.txt')) : [];
+      const sizes = /_mslBufferSizes/.test(entry[2]!) ? ', sizes = _mslBufferSizes{' + fields.map(k => `.size${k} = ::uint32_t(4 * b[${globals[Number(k)] ?? broken('No buffer stands at place ' + k)}].size())`).join(', ') + '}' : '';
       writeFileSync(join(dir, 'a.cpp'), `${precision === 'double' ? '#define REFERENCE\n' : ''}#include <atomic>
 #include <thread>
 #include "${HEAD}"

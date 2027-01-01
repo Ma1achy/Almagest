@@ -1,6 +1,7 @@
 use super::super::{
     grow::Fire,
     math::*,
+    measured::along,
     pad::{self, Birth},
     scenes::{load, parted},
     size::Burn,
@@ -122,28 +123,71 @@ impl Flight {
 struct Smokers {
     id: String,
     turn: f64,
-    all: Vec<Laid>,
+    pad: Vec<Laid>,
+    levels: Vec<Vec<Laid>>,
 }
 #[derive(Clone, Copy)]
 pub struct Laid {
     pub engine: usize,
     pub born: Birth,
     pub long: f64,
+    pub until: f64,
+    pub burnt: f64,
 }
 thread_local! {
     static SMOKERS: RefCell<Option<Smokers>> = const { RefCell::new(None) };
 }
 // source: OURS, so many births stand for one that they are no nearer than six half widths of a young puff, for it is drawn out to touch the next and grows thirtyfold
 const NEAREST: f64 = 6.0;
-// source: ESTIMATE, from memory, not yet measured: in the stream past a craft the smoke widens far faster than over a pad, to some 15 m across after a second and 100 m after 25 behind a booster, and behind a wider craft by the root of its stream
-const STREAM: (f64, f64, f64) = (12.0, 1.7, 0.6);
-// source: ESTIMATE, from memory, not yet looked up: a third of the 4.6 t/s of a booster is alumina of 1.5 um, some 90 of optical depth across its trail at 400 m/s; nothing is seen through a tenth of that
-const SOLID_STUFF: f64 = 8.0;
+// source: MEASURED in two photographs of NASA. STS-121, KSC-06pp1467, by the 56.4 m of its stack: the smoke and flame behind both boosters is 28, 40 and 49 m across at 60, 93 and 135 m behind the nozzles, some 8 s after lift-off. STS-100, KSC01pp0824, by the hydrogen sphere of the pad, 18.3 m for its 3218 m3: 41, 74, 84, 95 and 128 m across at 92, 280, 400, 640 and 800 m, some 21 s after lift-off.
+// source: fitted to these in the mean: how much faster than over a pad it widens, and behind a slow craft less, for there the gas still runs on, ESTIMATE, at 300 m/s; held within a tenth by design-trail.test.ts; the single ones scatter, for the lumps differ in size. That a wider craft follows the root of its stream is an ESTIMATE, not measured
+const STREAM: (f64, f64, f64, f64) = (48.0, 1.7, 0.6, 300.0);
+// source: en.wikipedia.org, Space Shuttle Solid Rocket Booster: 16 % of the propellant is aluminium, so 30 % of what a booster burns leaves as alumina; grains of 2 to 3 um behind a small motor, extract, page re.public.polimi.it/bitstream/11311/1180489 in a web search, and 3970 kg/m3, ESTIMATE, from memory: each kilogram burnt covers 90 m2
+const SOLID_M2_KG: f64 = 90.0;
+// source: ESTIMATE from an extract, page elib.dlr.de/220272 in a web search: engines on kerosene and oxygen send out 0.2 to 0.4 % of soot, in grains of some 1 um; at 1800 kg/m3, from memory, each kilogram burnt covers 5 m2. Nothing of the F-1 itself was found
+const KERO_M2_KG: f64 = 5.0;
+// source: OURS, how much of what a puff shows was burnt, the rest is water; above nought it is alumina, below it soot
+const ALUMINA: f64 = 1.0;
+const SOOT: f64 = -1.0;
+// source: ESTIMATE, a fifth of what the cloud of the pad of a booster shows, and for kerosene less by what its soot covers: 300 000 gallons of water fall there, extract of a web search for the sound suppression of the Shuttle, and how much of it flies as drops is not known
+const PAD_BURNT: f64 = 0.2;
+// source: ESTIMATE, what lies round the pad first is the steam of the hydrogen engines and of the water; the boosters burn from nought on and have filled the trench after so many seconds
+const PAD_BURNS_S: f64 = 4.0;
+// source: OURS, seconds after which two neighbours of a trail become one with the mass of both, and each doubling of that age again, as long as the one is shorter than it is wide; the end of the last is only a bound on their number, for puffs.wgsl lets each go when it is too thin to be seen
+const MERGES_S: f64 = 6.0;
+const LEVELS: usize = 8;
+const LASTS_S: f64 = 768.0;
+fn whole_of(a: &Laid, b: &Laid, until: f64) -> Laid {
+    let (x, y) = (a.born, b.born);
+    let half = |p: f64, q: f64| 0.5 * (p + q);
+    let born = Birth { t: half(x.t, y.t), p: (x.p + y.p) * 0.5, off: (x.off + y.off) * std::f64::consts::FRAC_1_SQRT_2, grow: half(x.grow, y.grow), wide: half(x.wide, y.wide), stuff: x.stuff + y.stuff };
+    Laid { engine: a.engine, born, long: a.long + b.long, until, burnt: a.burnt }
+}
+fn merged(below: &[Laid], until: f64) -> Vec<Laid> {
+    let mut out = vec![];
+    let mut i = 0;
+    while i < below.len() {
+        let a = &below[i];
+        let wide = a.born.wide * (1.0 + a.born.grow * (0.5 * until).sqrt());
+        match below.get(i + 1) {
+            Some(b) if b.engine == a.engine && a.long + b.long < 0.8 * wide => {
+                out.push(whole_of(a, b, until));
+                i += 2
+            }
+            _ => {
+                out.push(Laid { until, ..*a });
+                i += 1
+            }
+        }
+    }
+    out
+}
 fn smokers_of(id: &str) -> Option<Smokers> {
     let (j, _) = load(id, &[]);
     let f = Flight::read(&j, World::of(&j))?;
     let c = parted(id, &[]).ok()?;
-    let mut all = vec![];
+    let mut burnt = SOOT;
+    let (mut all, mut push, mut across): (Vec<Laid>, f64, f64) = (vec![], 0.0, 0.0);
     for (n, e) in f.engines.iter().enumerate() {
         let pieces = &f.bodies[e.on].pieces;
         let fires: Vec<Fire> = c.fires.iter().filter(|x| x.stage == e.stage && !x.small && pieces.contains(&c.pieces[x.piece].name)).copied().collect();
@@ -169,30 +213,62 @@ fn smokers_of(id: &str) -> Option<Smokers> {
             let (at, back) = (f.place(&flown.group(t)), M::rot(v(0.0, 1.0, 0.0), -f.air.turn / f.air.r * t));
             (back.ap(at.ap(centre)), back.ap(at.m.ap(dir)))
         };
+        if from.0 <= 0.0 {
+            push += e.sea;
+            if first.burn == Burn::Solid {
+                burnt = ALUMINA
+            }
+            across = across.max(centre.1.hypot(centre.0) + wide)
+        }
         let (mut i, count) = (0, ((to.0 - from.0) / pad::BIRTH_S).floor() as usize);
         while i < count {
             let mut b = pad::birth(i, first.burn, &path, wide, 7 + n as u64, from.0);
             let goes = (path((b.t + pad::BIRTH_S).min(to.0)).0 - path(b.t).0).len().max(1e-6);
             let many = ((NEAREST * b.wide / goes).max(1.0) as usize).min(64);
-            b.grow *= STREAM.0 * (STREAM.1 / b.wide).powf(STREAM.2);
-            if first.burn == Burn::Solid {
-                b.stuff = SOLID_STUFF
-            }
+            // source: OURS, smoke in flight begins at the mean of the places of pad.rs `birth`, so that a fast trail has no gaps
+            let (mouth, way) = path(b.t);
+            b.p = mouth + way * (wide * 20.0);
+            // source: MEASURED by eye in NASA KSC01pp0824, the lumps of a trail differ by three to one in size
+            b.grow *= 3f64.powf(R::new(hash2(7 + n as u64, 79), i as u64).u() - 0.5);
+            let speed = goes / pad::BIRTH_S;
+            b.grow *= STREAM.0 * (STREAM.1 / b.wide).powf(STREAM.2) * (speed / (speed + STREAM.3)).sqrt();
+            let covers = if first.burn == Burn::Solid { SOLID_M2_KG } else { KERO_M2_KG };
+            b.stuff = covers * e.thrust / (e.isp * super::super::size::G0) * along(&e.share, b.t) * pad::BIRTH_S * many as f64;
             if b.p.len() > f.air.r {
-                all.push(Laid { engine: n, born: b, long: goes * many as f64 })
+                all.push(Laid { engine: n, born: b, long: goes * many as f64, until: -MERGES_S, burnt: if first.burn == Burn::Solid { ALUMINA } else { SOOT } })
             }
             i += many
         }
     }
-    Some(Smokers { id: id.to_string(), turn: f.air.turn / f.air.r, all })
+    let pad = if push > 0.0 {
+        let up = f.place(&f.start()).p.norm();
+        let east = v(0.0, 1.0, 0.0).cross(up).norm();
+        let start = (up * f.air.r, up, east, up.cross(east));
+        let births = (0..pad::PAD_BIRTHS).map(|i| pad::pad_birth(i, push, across, 7, f.lit, start));
+        births.map(|born| Laid { engine: f.engines.len(), born, long: born.wide, until: -LASTS_S, burnt: if burnt > 0.0 { ALUMINA * PAD_BURNT * (born.t / PAD_BURNS_S).clamp(0.0, 1.0) } else { SOOT * PAD_BURNT * KERO_M2_KG / SOLID_M2_KG } }).collect()
+    } else {
+        vec![]
+    };
+    let mut levels = vec![all];
+    for level in 1..LEVELS {
+        let next = merged(&levels[level - 1], MERGES_S * f64::from(1u32 << level));
+        levels.push(next)
+    }
+    Some(Smokers { id: id.to_string(), turn: f.air.turn / f.air.r, pad, levels })
 }
 impl Smokers {
     fn born(&self, t: f64, from: f64, to: f64) -> Vec<Laid> {
         let turn = M::rot(v(0.0, 1.0, 0.0), self.turn * t);
-        self.all.iter().filter(|l| l.born.t >= from && l.born.t <= to).map(|l| Laid { born: Birth { p: turn.ap(l.born.p), off: turn.ap(l.born.off), ..l.born }, ..*l }).collect()
+        let on = |l: &Laid| Laid { born: Birth { p: turn.ap(l.born.p), off: turn.ap(l.born.off), ..l.born }, ..*l };
+        let seen = |l: &&Laid| {
+            let oldest = l.until.abs() * 1.2;
+            let youngest = l.until.max(0.0) * 0.5;
+            l.born.t >= from.max(t - oldest) && l.born.t <= to && (youngest == 0.0 || l.born.t <= to - youngest)
+        };
+        self.pad.iter().chain(self.levels.iter().flatten()).filter(seen).map(on).collect()
     }
 }
-// source: pad.rs `birth`, the puffs born between two moments, where the turning world has them at a third
+// source: pad.rs `birth`, the puffs born between two moments that are seen at a third or soon after it, where the turning world has them then
 pub fn births_of(id: &str, t: f64, from: f64, to: f64) -> Option<Vec<Laid>> {
     SMOKERS.with_borrow_mut(|held| {
         if held.as_ref().is_none_or(|s| s.id != id) {

@@ -14,9 +14,9 @@ export async function designSurface(asked: PlaceAsked, design: Design, body: str
   const { radiusM } = sphere;
   const opened = await groundPicture(take).of(asked);
   if (!opened.ok) return opened;
-  return succeeded({
+  const ground: Ground & ThingGround = {
     land, radiusM,
-    heightAt(spot: Spot) {
+    reliefAt(spot: Spot) {
       const sample = opened.value.surface(spot);
       if (!sample.ok) return sample;
       const { heightM } = sample.value;
@@ -25,5 +25,6 @@ export async function designSurface(asked: PlaceAsked, design: Design, body: str
     at: (): Answer<GroundPlace> => failed({ kind: 'part-not-in-yet', what: 'ground history and loose material on ' + design.name }),
     thingGround: { ground: { body, frame: groundOf(scene, body), gravity: land.gravity, seed: land.seed, radiusM, land },
       metresPerUnit: 1, scene },
-  });
+  };
+  return succeeded(ground);
 }

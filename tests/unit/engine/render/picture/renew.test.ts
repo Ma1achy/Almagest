@@ -128,7 +128,7 @@ it('goes on while pages of ground add corners to the water round the eye, and as
 
 it('keeps the light round the eye while smoke only grows older, and asks again for a new birth and for a flame that comes or goes', () => {
   const R = 6.371e6, up: Vector3 = [0, 0, 1], frame = childFrame(universeFrame(), { id: 'pad', kind: 'body', unitPc: PC_PER_KM / 1000 });
-  const puff = (bornS: number): Born => ({ bornS, atM: [0, 0, R + 200], drift: [1, 0, 2], grow: 3, wideM: 20, stuff: 1, longM: 0 });
+  const puff = (bornS: number): Born => ({ bornS, atM: [0, 0, R + 200], drift: [1, 0, 2], grow: 3, wideM: 20, covers: 1e5, longM: 0, until: -768, burnt: 0, windMS: [0, 0, 0] });
   const trail = (...births: number[]) => packPuffVolume({ born: births.map(puff), up, cellM: 10, untilS: 20 }, R, up);
   const flame = { fromM: [-150, 0, R + 100] as Vector3, toM: [-150, 0, R + 104] as Vector3, radiusM: 1, wSrUm: [1, 2, 3, 4] };
   const air = airHost(), places = new RenewedPlaces(new Set([1])), block = { key: 'air', revision: 1, data: new Float32Array(16) };

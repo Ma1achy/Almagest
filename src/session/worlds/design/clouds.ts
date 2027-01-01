@@ -5,7 +5,7 @@ import type { Bands } from '../../../core/physics/light/emission/bands';
 import { failed, succeeded } from '../../../core/result';
 import { convertVector } from '../../../core/physics/frames/coordinates';
 import { turnedFrame, type Sphere } from '../../../engine/simulate/worlds/scene';
-import { cloudClock, packPuffVolume, puffAt, type Born } from '../../../engine/render/volume/clouds/puffs';
+import { cloudClock, packPuffVolume, puffAt, puffGone, type Born } from '../../../engine/render/volume/clouds/puffs';
 import { packDenseVolume } from '../../../engine/render/volume/clouds/dense';
 import type { VolumeBoundRecord } from '../../../engine/render/volume/march/layout';
 import type { AtmosphericBox, CloudBrick, CloudColumn, Clouds, Medium } from '../../../engine/render/volume/clouds/gives';
@@ -37,15 +37,17 @@ function near({ middle: [x, y], halfM }: RisingSteam, atX: number, atY: number, 
 }
 
 interface Rising { readonly steam: RisingSteam; readonly born?: readonly Born[]; readonly untilS?: number; readonly middle: Vector3; at(direction: Vector3): readonly [x: number, y: number, here: boolean] }
-const BIRTH_WORDS = 12;
+const BIRTH_WORDS = 14;
+// source: OURS, the air of a design stands still, for it has no weather of its own yet
+const STILL: Vector3 = [0, 0, 0];
 async function trailBehind(craft: string, design: Design, sphere: Sphere, moment: Moment): Promise<Answer<Rising | undefined>> {
   const [{ AHEAD_S, trailSoon }, { smokeFrom }, { flightSeconds, fromFlight }] = await Promise.all([import('../../../kinds/built/plume/jobs'), import('../../../makers/built/made/plumes/smoke'), import('./flights')]);
   const timeS = flightSeconds(moment), nowS = cloudClock(moment), made = await trailSoon(craft, timeS);
   if (!made.ok) return made;
   const scene = { ...design.scene, time: moment }, ground = turnedFrame(scene, sphere), all = made.value, { radiusM } = sphere;
   const onGround = (i: number) => convertVector(fromFlight([all[i]!, all[i + 1]!, all[i + 2]!]), ground.parent!, ground) as Vector3;
-  const born = Array.from({ length: all.length / BIRTH_WORDS }, (_, n): Born => { const i = BIRTH_WORDS * n;
-    return { bornS: nowS + all[i + 1]! - timeS, atM: onGround(i + 2), drift: onGround(i + 5), grow: all[i + 8]!, wideM: all[i + 9]!, stuff: all[i + 10]!, longM: all[i + 11]! }; });
+  const born = Array.from({ length: all.length / BIRTH_WORDS }, (_, n): Born => { const i = BIRTH_WORDS * n, atM = onGround(i + 2);
+    return { bornS: nowS + all[i + 1]! - timeS, atM, drift: onGround(i + 5), grow: all[i + 8]!, wideM: all[i + 9]!, covers: all[i + 10]!, longM: all[i + 11]!, until: all[i + 12]!, burnt: all[i + 13]!, windMS: STILL }; }).filter(one => !puffGone(one, nowS)).sort((a, b) => a.bornS - b.bornS);
   if (!born.length) return succeeded(undefined);
   const up = unit(born.at(-1)!.atM), [x, y] = eastNorth(up);
   const puffsAt = (timeOf: (one: Born) => number) => smokeFrom(born.flatMap(one => { const puff = puffAt(one, timeOf(one)); return puff ? [dot(puff.atM, x), dot(puff.atM, y), len(puff.atM) - radiusM, puff.radiusM, puff.lossPerM] : []; }), 0);

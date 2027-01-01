@@ -39,7 +39,8 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let grown = sample.grown;
   let tx = sample.tx;
   let wd = max(1.0 - wi - wr, 0.0);
-  let al = wd * omDrop + wi * omIce + wr * omRain;
+  let steam = f32(vox_dense_km(cfg) > 0.0);
+  let al = mix(wd * omDrop + wi * omIce + wr * omRain, mix(omDrop, puff_albedo(cfg), wi), steam);
   let first = min(0.03 + 0.4 * foot, 0.6) * tall;
   let far = foot > swap;
   var ownBase = vec2f(0.0);
@@ -68,7 +69,6 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let q2i = q2 * mix(1.0, 1.35, wi);
   let fStep4 = (tcl * dd) * cloudMeanTrans4(wAir + vec4f(dd));
 
-  let steam = f32(vox_dense_km(cfg) > 0.0);
   var cloudAccum4 = vec4f(0.0);
   var minTs = 300.0;
   var minTb = 0.0;
@@ -103,7 +103,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     var ts = 300.0;
     var tb = 0.0;
     var fg = 0.0;
-    var walk = CloudWalk(x, s, foot, nl, first, hz, select(4u, 2u, lean && tc > 1.2), WALK_STAR);
+    var walk = CloudWalk(x, s, foot, nl, first, hz, 4u - 2u * u32(lean && tc > 1.2), WALK_STAR);
     for (var leg = 0u; leg < 2u; leg++) {
       if (leg == 0u && ms > -0.13) {
         anySunLit = true;
@@ -167,7 +167,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     let msp = max(ms, 0.0);
     let loss4 = cloudSimilarityLoss4(al, ts * m0 * q2);
     let bounce4 = fStep4 * cloudGroundBounce4(td, tt, msp, groundAlbedo, mv) * loss4;
-    let steam4 = fStep4 * steamSends(cs, ts);
+    let steam4 = fStep4 * steamSends(cs, ts, tb, al);
     cloudAccum4 += mix(direct * (sharp4 * al * al + loss4 * soft4) + ground * bounce4, direct * steam4, steam) * hill;
   }
 

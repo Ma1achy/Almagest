@@ -58,6 +58,14 @@ describe('what shines by itself', () => {
     expect(shown(6) - shown(2.5)).toBeGreaterThan(.03);
   });
 
+  // source: MEASURED in the solved sky of a sun one degree up, over haze of .05, .1 and .2; on a photograph of that height the sky away from it stands at .41 to .54 of white
+  it('shows the sky of a sun on the horizon as light through clear air as through haze', () => {
+    const parts = [.001, .004, .01, .03, .08, .2, .25, .18, .245], skies = [[8199, 3158, 1194, 577, 372, 225, 127, 78, 5], [3751, 1724, 843, 472, 318, 205, 125, 79, 5], [878, 590, 415, 304, 230, 164, 109, 72, 5]];
+    const away = skies.map(sky => inSun(sky.map((light, k) => [parts[k]!, light] as const), 2.07e-4, 5.92e-3).shown(75));
+    away.forEach(light => { expect(light).toBeGreaterThan(.38); expect(light).toBeLessThan(.62); });
+    expect(Math.max(...away) - Math.min(...away)).toBeLessThan(.12);
+  });
+
   // source: MEASURED in the drawing of a Shuttle 3.7 s after lift-off, sun 21.5 degrees up: .6 % of it over four white cards, 2.5 % over two, 5.9 % over 1.5, 11.8 % over one; on the photograph of that moment, STS-41-D 41d-3087, the day stays a day
   it('leaves the day a day round the lit smoke of a launch', () => {
     const level = Math.sin(21.5 * Math.PI / 180), { shown } = inSun([[.001, 30], [.005, 8], [.019, 2.8], [.034, 1.7], [.059, 1.2], [.45, .3], [.432, .1]], .62 * level, .62 * .5);

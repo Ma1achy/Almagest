@@ -34,7 +34,7 @@ it('leaves out of a wide square of shade only what the square within it answers 
   expect(innerM(0)).toBe(0);
   for (let i = 1; i < HALF_M.length; i++) {
     const texelM = 2 * HALF_M[i]! / TEXELS;
-    expect(innerM(i)).toBeLessThan(0.96 * HALF_M[i - 1]! - 4 * texelM);
-    expect(innerM(i)).toBeGreaterThan(0.8 * HALF_M[i - 1]!);
+    expect(innerM(i)).toBeLessThan(0.8 * HALF_M[i - 1]! - 4 * texelM);
+    expect(innerM(i)).toBeGreaterThan(0.7 * HALF_M[i - 1]!);
   }
 });

@@ -55,14 +55,14 @@ ${tileRows}
 ${froth}
 ${body}`;
 
-export function readSea(made: ReturnType<typeof seaTables>, spots: readonly (readonly [triangle: number, u: number, v: number, footM: number])[], asks = 'WAVE_SLOPES | WAVE_HEIGHTS | WAVE_FINE') {
+export function readSea(made: ReturnType<typeof seaTables>, spots: readonly (readonly [triangle: number, u: number, v: number, footM: number])[], asks = 'WAVE_SLOPES | WAVE_HEIGHTS | WAVE_FINE', carriedM: readonly [along: number, across: number] = [0, 0]) {
   const code = seaCode(`@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.y * 512u + id.x;
   if (i >= ${spots.length}u) { return; }
   let s = spots[i];
   let first = u32(s.x) * 3u * ${made.drives[0]!.rows.length}u;
   sea_place(0u, vec3u(first, first + ${made.drives[0]!.rows.length}u, first + 2u * ${made.drives[0]!.rows.length}u), vec3f(1.0 - s.y - s.z, s.y, s.z), vec2f(0.0));
-  let sea = sea_read(0u, vec2f(0.0), water_round_foot(s.w), ${asks});
+  let sea = sea_read(0u, vec2f(${carriedM.map(x => x.toFixed(6)).join(', ')}), water_round_foot(s.w), ${asks});
   let slope = seaPlaces[0].along * sea.slope.x + seaPlaces[0].across * sea.slope.y;
   answer[2u * i] = vec4f(slope, sea.spread);
   answer[2u * i + 1u] = vec4f(sea.heightM, sea.fold, sea.leanM);

@@ -72,7 +72,7 @@ const STANDING = `${shade}
 @group(2) @binding(0) var<uniform> shadeView: ShadeView;
 @group(2) @binding(1) var shadeDepth: texture_depth_2d_array;
 @group(2) @binding(2) var shadeNear: sampler_comparison;`;
-const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f, light: u32) -> f32 { return 1.0; }';
+const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f, light: u32, bare: bool) -> f32 { return 1.0; }';
 
 const view = reachableShader(flat, ['vertices', 'clip', 'corner']);
 const views = [`const GROUND_CELL = ${GROUND_CELL_M}.0;`, view, debug, sunlight, sizes, weights, soil, facing, corners, varyings, vertex];

@@ -72,7 +72,7 @@ it('reads galaxy, star, body, ground, region, settlement, building, nebula, clus
     await expect(flightTarget(take, universe, { address: address!, moment })).resolves.toMatchObject({ ok: true, value: { address, kind } });
   }
   await expect(flightTarget(take, universe, { address: item, moment })).resolves.toMatchObject({
-    ok: true, value: { site: { spot: { direction: [0, 1, 0] }, heightM: 8 } },
+    ok: true, value: { site: { spot: { direction: [0, 1, 0] }, reliefM: 8, figureRiseM: 0 } },
   });
   await expect(flightTarget(take, universe, { address: star + '>X', moment })).resolves.toMatchObject({ ok: false, error: { what: 'body X at this date' } });
   await expect(flightTarget(take, universe, { address: galaxy + '>0/3/0/0/37>planetary-nebula', moment })).resolves.toMatchObject({

@@ -6,8 +6,8 @@ export type SpraySize = readonly [side: number, above: number];
 interface Row { readonly size: readonly (readonly (readonly number[])[])[]; readonly off: readonly number[]; readonly unfit?: readonly number[]; readonly first: readonly number[]; readonly share?: number; readonly lit?: readonly number[]; readonly blossom?: number }
 // source: MEASURED by tools/build/tables/tree-sprays.ts beside grown trees of four ages: how much larger than its share of the leaves a spray must be for the crown to hide as much from the side and from above, how far its shape and cover are off, in radii of the crown, which steps do not keep the look of the grown tree, what share of its place a spray covers, how much brighter it is for the crown to send as much light, and how much of what is seen of leaves and blossom is blossom
 const known: Readonly<Record<string, Row>> = rows, sizeOf = ([side = 1, above = 1]: readonly number[] = []): SpraySize => [side, above];
-// source: MEASURED on twelve kinds of tree (1 January 2027), a tree that is not in the table yet has the middle of their sizes and tells the error of the worst of them, so that it keeps its finer steps
-const MIDDLE: Row = { size: STANDS.map(() => [[1.08, 1.08], [1.17, 1.18], [1.23, 1.26], [1.35, 1.39]] as const), off: [0.087, 0.03, 0.025, 0.022], first: [1.41, 1.5], share: 0.5 };
+// source: MEASURED on 146 kinds of tree (1 January 2027), a tree that is not in the table yet has the middle of their sizes and tells the error of the worst of them, so that it keeps its finer steps
+const MIDDLE: Row = { size: STANDS.map(() => [[0.976, 0.939], [1.06, 1.03], [1.11, 1.08], [1.25, 1.25]] as const), off: [0.118, 0.0644, 0.0551, 0.0528], first: [1.28, 1.34], share: 0.5 };
 export const sprayLight = (species: string): readonly number[] => SPRAY_STEPS.map((_, i) => known[species]?.lit?.[i] ?? 1);
 export const blossomOf = (species: string): number | undefined => known[species]?.blossom;
 export const isMeasured = (species: string): boolean => species in known;

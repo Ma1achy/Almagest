@@ -133,7 +133,7 @@ fn display_levels() {
     }
   } else if (u_ae.look.y > 0.) { aim[6] = max(white,STARLIGHT); }
   if (u_ae.cfg0.x < 1.5 && u_ae.cfg1.y > 0.) { aim[6] = middle_light(total)/u_ae.cfg1.z; }
-  if (wide && u_ae.daylight.z > 0.) { aim[6] = no_brighter(aim[6],u_ae.daylight.z,sunlit(real_brightest().light)); }
+  if (wide && u_ae.daylight.z > 0.) { aim[6] = no_brighter(aim[6],u_ae.daylight.z,sunlit(real_brightest(0.).light)); }
   if (u_ae.look.y > 0.) {
     // source: ESTIMATE, the log mean of a disc of stars under its white, before its light has come
     let mean = max(lit_log_mean(total,aim[5],white-aim[5]),select(0.,.1,held));
@@ -193,7 +193,7 @@ fn as_surface(light: f32) -> f32 {
 }
 // source: Bonato & Gilchrist (1999), Percept. Psychophys. 61, 786, the light at which a patch seems to shine rises with its size. ESTIMATE, half of what is lit in the view leads the exposure whole, and a flame, a lamp or the sun hardly at all
 const LEADS = .5;
-fn shining_leads(base: u32) -> f32 {
+fn shining_cells(base: u32) -> vec2f {
   let least = white_there()-DIM_STOPS;
   var lit = 0.;
   var shines = 0.;
@@ -206,16 +206,20 @@ fn shining_leads(base: u32) -> f32 {
       shines += c*shining(light)/f32(READINGS);
     }
   }
-  return smoothstep(0.,LEADS,min(LEADS,shines/max(lit,1.)));
+  return vec2f(shines,lit);
 }
 
+// source: ESTIMATE, of light that shines and leads, such as the sky round a sun on the horizon, a photograph lets the brightest tenth burn into its shoulder
+const BURNS = .1;
+
 struct Brightest { base: u32, light: f32, cells: f32, surface: f32 }
-fn real_brightest() -> Brightest {
-  let base = select(192u,64u,sh_counts[255] > 0u || !(u_ae.world.x > 0.));
+fn lit_base() -> u32 { return select(192u,64u,sh_counts[255] > 0u || !(u_ae.world.x > 0.)); }
+fn real_brightest(least: f32) -> Brightest {
+  let base = lit_base();
   var all = 0.;
   var lit = 0.;
   for (var i=0u; i<64u; i++) { let c = f32(sh_counts[base+i]); all += c; if (i > 0u) { lit += c; } }
-  let part = max(1.,min(REAL_PART*all,.25*lit));
+  let part = max(max(1.,least),min(REAL_PART*all,.25*lit));
   var above = 0.;
   var sum = 0.;
   var surface = 0.;
@@ -246,10 +250,11 @@ fn no_brighter(light: f32, least: f32, sun: f32) -> f32 {
 // source: OURS, only a look that shows the card at white takes snow there: one that opens a stop or more beyond the card keeps the light of its old picture
 const WHITE_CARD = .42;
 fn careful_light() -> vec2f {
-  let found = real_brightest();
-  let leads = shining_leads(found.base);
+  let cells = shining_cells(lit_base());
+  let leads = smoothstep(0.,LEADS,min(LEADS,cells.x/max(cells.y,1.)));
+  let found = real_brightest(0.);
   let small = careful_of(found.base,found.surface,found.cells,true);
-  let whole = careful_of(found.base,found.light,found.cells,false);
+  let whole = careful_of(found.base,real_brightest(BURNS*cells.x).light,found.cells,false);
   return exp2(mix(log2(small),log2(whole),leads));
 }
 // source: OURS, over one stop, so that nothing leaves the body at a blow
@@ -316,7 +321,7 @@ fn world_light() -> vec2f {
   var light = light_sent_back();
   if (u_ae.daylight.y > 0. && (u32(u_ae.world.w)&(4u|OWN_NIGHT)) == 0u) {
     let asked = light.y;
-    light.y = no_brighter(asked,u_ae.daylight.y/u_ae.daylight.w,sunlit(real_brightest().light));
+    light.y = no_brighter(asked,u_ae.daylight.y/u_ae.daylight.w,sunlit(real_brightest(0.).light));
     aim_held = max(1.,aim_held*asked/light.y);
   }
   return light;

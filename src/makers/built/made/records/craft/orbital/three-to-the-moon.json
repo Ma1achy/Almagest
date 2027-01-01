@@ -900,6 +900,7 @@
   ],
   "flight": {
    "source": "NASA SP-4029, ascent phase of Apollo 11: heights and speeds at each event; weights from the same book; the way of the nose is fitted to them, ESTIMATE",
+   "lit": {"at": -6.4, "source": "NASA SP-4029, timeline of Apollo 11, extract of a web search: ignition 6.4 s before lift-off"},
    "nose": [
     [0, 90.0], [12, 86.68], [40, 77.28], [66, 65.15], [90, 51.05], [135, 26.67], [162, 22.04], [200, 24.94], [300, 28.34], [400, 17.9], [460, 13.54],
     [549, 9.68], [699, 0.69]

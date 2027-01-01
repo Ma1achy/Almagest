@@ -24,6 +24,8 @@ export interface WorldEmitterInput extends Illuminant {
   readonly address: string;
   readonly seed: number;
   readonly worldMake: WorldMakeId;
+  readonly size?: 'small' | 'dwarf';
+  readonly waterShare?: number;
   readonly massKg: number;
   readonly radiusM: number;
   readonly warmthK: number;
@@ -77,13 +79,36 @@ const WORLD_SURFACE_DEFAULTS: Readonly<Record<WorldMakeId, WorldSurfaceDefaults>
 const giantCoolingW = (r: Pick<WorldEmitterInput, 'massKg' | 'ageGyr'>) =>
   3.35e17 * Math.pow(r.massKg / JUPITER_KG, 1.6) * Math.pow(4.5 / Math.max(r.ageGyr, 0.1), 1.2);
 
+// source: ESTIMATE, the mean ground of 106 icy, 198 small and sooty, 45 dwarf, 28 aired and 16 airless rocky worlds and 3 of lava, weighed by session/deep-field/ground-mean.ts; within a class most send back within a tenth of this
+const USUAL_GROUND = {
+  ice: { 'old ice': .74, 'ice stain': .26 },
+  soot: { basalt: .37, 'dark sand': .25, dust: .24, 'stained soil': .14 },
+  small: { 'dark sand': .33, dust: .32, 'stained soil': .18, basalt: .17 },
+  dwarf: { 'dark sand': .5, 'stained soil': .38, basalt: .12 },
+  aired: { dust: .54, 'dark sand': .22, basalt: .19, 'stained soil': .05 },
+  airless: { highland: .81, 'lunar plain': .17, 'fresh rock': .02 },
+  lava: { 'lava rock': .61, 'hot basalt': .22, 'black lava crust': .13, basalt: .02, 'sulphur ash': .02 },
+} as const satisfies Readonly<Record<string, Readonly<Record<string, number>>>>;
+// source: engine/simulate/worlds/grown.ts groundLaw, airless ground stays as the impacts left it
+const AIRLESS_PA = 50, MOLTEN_K = 1000;
+// source: measured, of 263 rocky worlds without a sea of their own 255 are told right whether a shell of ice covers them
+const SHELL_WATER = .001, SHELL_BELOW_K = 260;
+function usualGround({ worldMake, size, waterShare = 0, warmthK, pressurePa }: WorldEmitterInput): Readonly<Record<string, number>> | undefined {
+  if (worldMake === 'soot') return USUAL_GROUND.soot;
+  if (worldMake !== 'rock' && worldMake !== 'ice') return undefined;
+  if (size === 'small') return USUAL_GROUND.small;
+  if (worldMake === 'ice' || waterShare > SHELL_WATER && warmthK < SHELL_BELOW_K) return USUAL_GROUND.ice;
+  return USUAL_GROUND[size === 'dwarf' ? 'dwarf' : warmthK > MOLTEN_K ? 'lava' : pressurePa < AIRLESS_PA ? 'airless' : 'aired'];
+}
+
 function worldOpticsOf(r: WorldEmitterInput): SurfaceOptics {
   const def = WORLD_SURFACE_DEFAULTS[r.worldMake];
-  const ch4 = r.gases?.ch4 ?? def.defaultCh4 ?? 0;
+  const ch4 = r.gases?.ch4 ?? def.defaultCh4 ?? 0, usual = usualGround(r);
+  const shares = r.ground ? r.ground.substances.map(({ id, share }) => [id, share] as const) : usual && Object.entries(usual);
   return {
     form: 'world-surface',
     baseMaterial: def.baseMaterial(r.warmthK),
-    ground: r.ground && { form: 'blend', source: 'The shares of the ground of this world', parts: r.ground.substances.map(({ id, share }) => ({ weight: share, optics: { form: 'substance', substanceId: id } })) },
+    ground: shares && { form: 'blend', source: r.ground ? 'The shares of the ground of this world' : 'The usual ground of worlds of this kind', parts: shares.map(([substanceId, weight]) => ({ weight, optics: { form: 'substance', substanceId } })) },
     giantLike: def.giantLike,
     cloudReflectance: def.cloudReflectance,
     seaShare: r.ground?.seaShare ?? def.seaShare,

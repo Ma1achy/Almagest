@@ -52,6 +52,7 @@ pub struct Flight {
     pub parts: Vec<Parting>,
     pub nose: Vec<(f64, f64)>,
     pub roll: f64,
+    pub lit: f64,
     pub low: f64,
 }
 #[derive(Clone, Debug, PartialEq)]
