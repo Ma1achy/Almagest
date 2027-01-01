@@ -13,7 +13,7 @@ export class SentBytes {
     const sent = new SentBytes(), { writeBuffer, writeTexture } = queue;
     counted.set(queue, sent);
     queue.writeBuffer = (...to: Parameters<GPUQueue['writeBuffer']>) => {
-      const [, , data, from = 0, size] = to, unit = ArrayBuffer.isView(data) && 'BYTES_PER_ELEMENT' in data ? data.BYTES_PER_ELEMENT as number : 1;
+      const [, , data, from = 0, size] = to, { BYTES_PER_ELEMENT: unit = 1 } = data as { readonly BYTES_PER_ELEMENT?: number };
       sent.total += size === undefined ? data.byteLength - unit * from : unit * size;
       writeBuffer.apply(queue, to);
     };

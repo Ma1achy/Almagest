@@ -1,4 +1,5 @@
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
+import { each } from '../../../../core/math/geometry/components';
 import { HYDROGEN } from '../../../../core/physics/light/emission/lines';
 import { integrateBandWatts, narrowLineShare, WATTS_PER_ERG_S } from '../../../../core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
@@ -72,11 +73,10 @@ export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts:
   return { key, base: key, count: nebulae.length, rows, takenW: [hydrogen[0]! * erg + stars[0], hydrogen[1]! * erg + stars[1], hydrogen[2]! * erg + stars[2]] };
 }
 
-/** Two lists of the same galaxy at once, each with its share of its own light. */
 export function betweenPoints(key: string, from: NebulaPoints, to: NebulaPoints, share: number): NebulaPoints {
   const rows = new Float32Array(from.rows.length + to.rows.length);
   rows.set(from.rows);
   rows.set(to.rows, from.rows.length);
   for (let i = 0; i < from.count + to.count; i++) for (let c = 4; c < NEBULA_POINT_FLOATS; c++) rows[NEBULA_POINT_FLOATS * i + c]! *= i < from.count ? 1 - share : share;
-  return { key, base: key, count: from.count + to.count, rows, takenW: from.takenW.map((w, c) => (1 - share) * w + share * to.takenW[c]!) as unknown as Vec3 };
+  return { key, base: key, count: from.count + to.count, rows, takenW: each(c => (1 - share) * from.takenW[c]! + share * to.takenW[c]!) };
 }

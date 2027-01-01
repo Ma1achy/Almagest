@@ -1,6 +1,6 @@
-import { dot, scale, type Vector3 } from '../../math/vec';
-import { each } from '../../math/geometry/components';
-import type { Metres, Radians, UnitInterval } from '../../units';
+import { dot, scale, type Vector3 } from '../../../math/vec';
+import { each } from '../../../math/geometry/components';
+import type { Metres, Radians, UnitInterval } from '../../../units';
 
 // source: Lambert (1760), the light of an evenly white ball at the angle between its sun and the eye, over that of the full ball
 export const phaseShare = (angle: Radians): UnitInterval => (Math.sin(angle) + (Math.PI - angle) * Math.cos(angle)) / Math.PI;

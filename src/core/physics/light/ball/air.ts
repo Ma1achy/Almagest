@@ -1,7 +1,7 @@
 // source: Hillaire 2020 (ESTIMATE)
-import { type Vector3, add as mad, clamp, dot, magnitude as len } from '../../math/vec';
-import { smoothstep01 as smooth } from '../../math/smooth';
-import { phaseCs } from './phase.twin';
+import { type Vector3, add as mad, clamp, dot, magnitude as len } from '../../../math/vec';
+import { smoothstep01 as smooth } from '../../../math/smooth';
+import { phaseCs } from '../phase.twin';
 
 const sat = (x: number) => clamp(x, 0, 1);
 export interface AirKind { top: number; ray: number; hr: number; mie: number; hm: number; mieSlope: number; ssa: (um: number) => number; g: number; ozone: number; ground: number; refr?: number }

@@ -64,7 +64,7 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
 }
 
 // source: OURS, the air of a flattened world is marched in the space where its figure is a ball, see toBall in datum-radius.ts
-fn airToBall(primOff: u32) -> vec3f { return volume_store[bitcast<u32>(prim_data[primOff + 3u].y) + 3u].xyz; }
+fn airToBall(primOff: u32) -> vec3f { return volume_store[bitcast<u32>(prim_data[primOff + 3u].y) + 4u].xyz; }
 
 fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let path = airPaths[slot];

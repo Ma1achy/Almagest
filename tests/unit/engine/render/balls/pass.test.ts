@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { PC_PER_KM } from '../../../../../src/core/physics/frames/coordinates';
-import { litBall, phaseShare } from '../../../../../src/core/physics/light/lambert-ball';
+import { litBall, phaseShare } from '../../../../../src/core/physics/light/ball/lambert';
 import { unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { ballsCode } from '../../../../../src/engine/render/balls/host.gpu';
 import { ballsIn, ballWords } from '../../../../../src/engine/render/balls/rows';

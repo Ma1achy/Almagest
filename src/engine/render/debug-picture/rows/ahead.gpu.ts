@@ -1,8 +1,9 @@
 import { roomyBuffer } from '../../memory/grown.gpu';
 import { SentBytes } from '../../memory/sent.gpu';
-import type { Ahead, FlatEdits, Run } from './index';
+import type { FlatEdits, Run } from './index';
 import { ROWS_A_FRAME_BYTES, besideOthers } from './places';
 
+export interface Ahead { readonly buffer: GPUBuffer; readonly runs: readonly Run[]; readonly done: () => void }
 type Edits = readonly (FlatEdits | undefined)[];
 interface Brought { edits?: Edits; rowsBytes?: number; structurePiece?: unknown }
 export interface LaterRows { readonly laterRows: true; readonly edits: Edits; readonly rowsBytes?: number }

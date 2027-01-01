@@ -2,7 +2,7 @@ export const HOOK_SAYS = {
   'hook-twice': 'Two volumes on one number: the shader draws the first in the place of the second. Give this one a hookId no other volume has.',
 };
 
-const HOOK = /(?:\bhookId: |\b[A-Z_]*HOOK = )(\d+)\b/g;
+const HOOK = /(?:\bhookId\s*[:=]\s*|\b[A-Z_]*HOOK(?:_ID)?\s*=\s*)(\d+)\b/g;
 
 export function hookPlaces(files) {
   const out = [], first = new Map();

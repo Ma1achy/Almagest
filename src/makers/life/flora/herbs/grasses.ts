@@ -46,7 +46,7 @@ function spikelet(M: Mesh, R: Rand, at: Vector3, way: Vector3, side: Vector3, { 
 
 function head(M: Mesh, R: Rand, culm: readonly { p: Vector3; d: Vector3 }[], fromShare: number, grass: Head, mat: number, stem: number): void {
   const one = basis(culm.at(-1)!.d)[0], face = R.u() * TAU;
-  const at = (t: number) => { const x = Math.min((fromShare + (1 - fromShare) * t) * (culm.length - 1), culm.length - 1.001), i = Math.floor(x); return { p: mad(culm[i]!.p, [0, 1, 2].map(k => culm[i + 1]!.p[k]! - culm[i]!.p[k]!) as unknown as Vector3, x - i), d: culm[i]!.d }; };
+  const at = (t: number) => { const x = Math.min((fromShare + (1 - fromShare) * t) * (culm.length - 1), culm.length - 1.001), i = Math.floor(x); return { p: mad(culm[i]!.p, add(culm[i + 1]!.p, scale(culm[i]!.p, -1)), x - i), d: culm[i]!.d }; };
   const out = (d: Vector3, turn: number) => { const [a, b] = basis(d); return mad(scale(a, Math.cos(turn)), b, Math.sin(turn)); };
   const branch = (p: Vector3, way: Vector3, reachM: Metres, droop: number): Vector3 => { const tip = add(mad(p, way, reachM), [0, 0, -droop * reachM]); blade(M, { shape: 'linear', L: Math.hypot(...[0, 1, 2].map(k => tip[k]! - p[k]!)), W: 0.0005 }, along(unit([tip[0] - p[0], tip[1] - p[1], tip[2] - p[2]]), one, p), stem, [1, 1, 1], 1); return tip; };
   const { form, wideM, spikelets } = grass;

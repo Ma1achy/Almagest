@@ -49,7 +49,11 @@ fn tree_spray_corner(mark: vec4f, axis: vec3f, faces: vec3f, grown: bool, number
   let many = 1.0 + 3.0 * (held.z + select(held.w, 0.0, grown));
   let twigs = 4.0 * held.z / many;
   let stands = fract(0.754877666 * f32(number % marks) + 0.381966 * f32(number / marks) + 0.569840291 * own);
-  let blooms = select(stands < twigs + 4.0 * held.w / many, head, grown) && headM > 0.0;
+  // source: ESTIMATE, a head of blossom is loose and shows as some four flat parts, and it is never told by smaller ones: there are the fewer of them, and the rest are leaves
+  let partM = 0.5 * headM;
+  let headed = 0.5 * sideM * sqrt(many);
+  let whole = select(1.0, min(1.0, pow(headed / max(partM, 1e-6), 2.0)), headM > 0.0);
+  let blooms = select(stands < twigs + 4.0 * held.w / many * whole, head, grown) && headM > 0.0;
   let stuff = select(select(1.0, 3.0, blooms), 2.0, stands < twigs);
   // source: OURS, a spray on a grown twig lies in the plane of the leaf there and goes the way of its twig, and a twig goes that way itself
   let twig = normalize(axis + 0.15 * way);
@@ -60,7 +64,7 @@ fn tree_spray_corner(mark: vec4f, axis: vec3f, faces: vec3f, grown: bool, number
   // source: OURS, sprays are small at the edge of a crown, where they stand against the sky, and large within; the mean of their areas stays one
   let wanted = sideM * select(1.0, 0.5, select(stuff > 1.5, stuff == 2.0, grown)) * sqrt(many) * select(mix(1.3, 0.7, mark.w * mark.w), 1.0, grown) * (0.75 + 0.5 * lot.x);
   // source: OURS, a spray that stands for blossom or fruit is no wider than one head of it, and covers the more of its own place, until it covers all of it
-  let side = select(wanted, min(wanted, max(headM, wanted * sqrt(min(1.0, share)))), stuff == 3.0);
+  let side = select(wanted, select(partM, min(wanted, max(headM, wanted * sqrt(min(1.0, share)))), grown || headed > partM), stuff == 3.0);
   // source: ESTIMATE, a twig is some sixteen times as long as it is wide
   // source: OURS, a grown spray or twig is as long as the shoot or the strand that it stands for, and no longer, unless it must cover more than that
   let reaches = 0.5 * pow(longM / max(side, 1e-6), 2.0);
@@ -69,5 +73,5 @@ fn tree_spray_corner(mark: vec4f, axis: vec3f, faces: vec3f, grown: bool, number
   // source: OURS, a grown twig ends at the leaves that it bears
   let q = vec3f(leaf.x, leaf.y, leaf.z - select(0.5, 1.0, grown && stuff == 2.0) * sqrt(2.0 * slender));
   let p = at + side * (up * q.x + cross(along, up) * q.y + along * q.z);
-  return array<vec4f, 3>(vec4f(p, stuff), vec4f(up, 0.25 + 0.5 * lot.z), vec4f(side * q.y, side * q.z, pow(wanted / max(side, 1e-6), 2.0), 0.0));
+  return array<vec4f, 3>(vec4f(p, stuff), vec4f(up, 0.25 + 0.5 * lot.z), vec4f(side * q.y, side * q.z, max(1.0, pow(wanted / max(side, 1e-6), 2.0)), 0.0));
 }

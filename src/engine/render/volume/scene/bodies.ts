@@ -1,7 +1,7 @@
 import { each } from '../../../../core/math/geometry/components';
 import { len, scale, sub, unit } from '../../../../core/math/vec';
 import { convert, PC_PER_KM, type Vec3 } from '../../../../core/physics/frames/coordinates';
-import { litBall, type LitBall } from '../../../../core/physics/light/lambert-ball';
+import { litBall, type LitBall } from '../../../../core/physics/light/ball/lambert';
 import { starIrradianceWm2 } from '../../../../core/physics/light/stellar';
 import type { UnitInterval } from '../../../../core/units';
 import type { AnswerFault } from '../../../../universe/address/faces';

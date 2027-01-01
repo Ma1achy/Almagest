@@ -94,8 +94,8 @@ fn outflow_gather(row: u32, begun: OutflowRay, to: f32, drift: f32) -> OutflowSu
     let lobe = select(-1.0, 1.0, (down == 0.0 && ray.way.x > 0.0) || down > 0.0);
     let leaves = select(1e9, (-down) * inverse.x, down * ray.way.x < 0.0);
     if (drift > 0.0 && abs(down) < drift) {
-      let out = (select(-drift, drift, inverse.x > 0.0) - down) * inverse.x;
-      ray.at += ray_step(ray.at, min(out, to - ray.at) + 0.02, 0.05);
+      let beyond = (select(-drift, drift, inverse.x > 0.0) - down) * inverse.x;
+      ray.at += ray_step(ray.at, min(beyond, to - ray.at) + 0.02, 0.05);
       continue;
     }
     let here = place - vec3f(lobe * drift, 0.0, 0.0);

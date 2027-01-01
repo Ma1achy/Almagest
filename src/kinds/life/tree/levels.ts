@@ -17,7 +17,7 @@ export const SPRAYS = [600, 2400, 9600, 48000, 96, 600, 2400, 9600] as const, BA
 const BESIDE_LEAVES = 4, NEAR_WOOD = 5;
 const FIRST = SPRAYS.length, STANDS = 4, step = (level: number) => level - FIRST + LEAVES.first;
 export const treeLevels = meshLevels<Tree, FormKey>({
-  version: 'tree-20', of: t => t.form, scale: t => t.size,
+  version: 'tree-21', of: t => t.form, scale: t => t.size,
   start: SPRAYS.map((n, at) => ({ corners: [at < BARE ? 24 : 6 * SIDES * LIMBS, 0, 6 * n], ...at >= BARE && { needs: at < STANDS ? 'boughs' : 'sprays' }, ...at < STANDS && { stands: true as const } })), whole: FIRST,
   // source: detail.ts treeErrorM and sprays.ts, before a form is made; sprays that stand in for a mesh tell only their own size, or coarser ones that stay would take their place while the mesh is made
   featureM: (t, at) => at < BARE ? ballError(SPRAYS[at]!) * t.crown[0] : at < STANDS ? halfSide(SPRAYS[at]!) * t.crown[0] : at < FIRST ? sprayError(t.form.species, SPRAYS[at]!) * t.crown[0]

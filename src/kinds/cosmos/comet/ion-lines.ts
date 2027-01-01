@@ -15,7 +15,7 @@ const at = ({ per, less }: { readonly per: number; readonly less: number }, v: n
 const ERG_J = 1e-7;
 
 export const CARBON_MONOXIDE_ION: Lines = BANDS.flatMap((row, upper) => row.map((sent, lower) => [1e4 / (UPPER.from + at(UPPER, upper) - at(LOWER, lower)), sent * 1e-16 * ERG_J] as const));
-// source: arXiv:2507.21707 section 3.2.3 after Lutz et al. 1993, its (0-8-0) band alone; the others are left out
+// source: arXiv:2507.21707 section 3.2.3 after Lutz et al. 1993, its (0-8-0) band alone; arXiv:1901.00657 has 1.35e-14 after the same; the other bands, from .55 to .75 um, are left out
 export const WATER_ION: Lines = [[.6199, 2.1e-14 * ERG_J]];
 
 export interface Radical { readonly lines: Lines; readonly watts: number; readonly perWater: number; readonly bornM: number; readonly livesM: number }

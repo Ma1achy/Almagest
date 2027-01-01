@@ -9,9 +9,15 @@ import { add, cross, dot, fbm, len, scale, smooth, unit } from '../../land/terra
 import { AU } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { reach, waysRound, type Form } from './form';
+import type { GrainMake } from './tails/makes';
 
-// source: Rosetta 67P dust-to-gas mass ratio (0.7 to 4; midpoint 2) and Halley grain law a^-3.5 (0.5 um to 1 mm)
-const PER_GAS = 2;
+// source: arXiv:1703.00928 table 26, Hale-Bopp gave 7.5 to 8.6 times as much dust as gas; arXiv:2409.13005, by the light of its dust beside its OH it stands in the highest 5 per cent of some 200 comets, which span more than two powers of ten: ESTIMATE, a normal draw of the logarithm whose middle and spread are fitted to both, held within .1 and 15; Rosetta, 67P gave .7 to 4
+const DUST_TO_GAS = { middle: 1.45, spread: 1.04, least: .1, most: 15 } as const;
+export const dustToGas = (seed: number) => Math.min(DUST_TO_GAS.most, Math.max(DUST_TO_GAS.least, DUST_TO_GAS.middle * exp(DUST_TO_GAS.spread * bellDraw(seed, 'small.dust'))));
+// source: A'Hearn et al. 1984, A f rho, the light of dust beside that of a white disc; arXiv:1210.1228, at no phase it is 10^-25.43 cm for each OH a second in the mean of all comets; arXiv:2409.13005, 10^-24.2 in Hale-Bopp, in the highest 5 per cent, and the whole range is over two powers of ten; ESTIMATE of the spread between those two. The dustier by weight are the brighter
+const DUST_LIGHT = { middle: -25.43, spread: .6, least: -27, most: -23.5 } as const;
+export const dustLight = (seed: number) => .01 * pow10(Math.min(DUST_LIGHT.most, Math.max(DUST_LIGHT.least, DUST_LIGHT.middle + DUST_LIGHT.spread * bellDraw(seed, 'small.dust'))));
+// source: the grains of Halley, a^-3.5 from .5 um to 1 mm
 export const SPEED_MS = 80;
 export const DUST_DENSITY = 800, GRAINS_M = [0.5e-6, 1e-3] as const;
 const C_LIGHT = lightSpeedMS;
@@ -28,6 +34,10 @@ export function iceGives(watts: number): { kg: number; kelvin: number } {
 const MONOXIDE = { middle: .033, spread: 1.15, least: .003, most: .26 } as const;
 export const monoxideToWater = (seed: number) => Math.min(MONOXIDE.most, Math.max(MONOXIDE.least, MONOXIDE.middle * exp(MONOXIDE.spread * bellDraw(seed, 'small.monoxide'))));
 
+// source: the same survey, CO2 to H2O within 2.5 au: 12 per cent in the middle; ESTIMATE of the spread, said there to be tighter than that of CO
+const DIOXIDE = { middle: .12, spread: .6, least: .02, most: .4 } as const;
+export const dioxideToWater = (seed: number) => Math.min(DIOXIDE.most, Math.max(DIOXIDE.least, DIOXIDE.middle * exp(DIOXIDE.spread * bellDraw(seed, 'small.dioxide'))));
+
 // source: the same survey, the share is told of a comet near 1 au; so much open ice of CO beside that of water gives it there
 let bare: number | undefined;
 function monoxideArea(toWater: number): number {
@@ -42,7 +52,7 @@ function coFlow(watts: number, toWater: number) {
 
 const totalFlow = (watts: number, toWater: number) => iceGives(watts).kg + coFlow(watts, toWater).kgM2S;
 
-export const depthOver = (kg: number, radiusM: number) => PER_GAS * kg / SPEED_MS * THIN * radiusM;
+export const depthOver = (dustKg: number, radiusM: number) => dustKg / SPEED_MS * THIN * radiusM;
 
 export const WIDE = 96;
 export const TALL = 48;
@@ -222,6 +232,10 @@ export interface CometState {
   velocityMs: Vector3;
   bodyAxes: readonly [Vector3, Vector3, Vector3];
   monoxideToWater?: number;
+  dioxideToWater?: number;
+  dustToGas?: number;
+  dustLight?: number;
+  grains?: GrainMake;
 }
 
 export interface CometActivity {
@@ -268,14 +282,14 @@ export function dustTail({ fromStarM, velocityMs, starWatts, starKg }: DustOrbit
 
 const SPREAD_DIRS = waysRound(600);
 
-export function comesOff({ seed, radiusM, starWatts, monoxideToWater: toWater = monoxideToWater(seed) }: Pick<CometState, 'seed' | 'radiusM' | 'starWatts' | 'monoxideToWater'>, distanceM: number) {
+export function comesOff({ seed, radiusM, starWatts, monoxideToWater: toWater = monoxideToWater(seed), dustToGas: perGas = dustToGas(seed) }: Pick<CometState, 'seed' | 'radiusM' | 'starWatts' | 'monoxideToWater' | 'dustToGas'>, distanceM: number) {
   const watts = irradianceWm2(starWatts, distanceM), share = openIce(seed), areaM2 = Math.PI * radiusM * radiusM * share;
   const { kg: waterKgM2S, kelvin: iceK } = iceGives(0.96 * watts), co = coFlow(0.96 * watts, toWater), gasKgM2S = waterKgM2S + co.kgM2S, gasKgS = gasKgM2S * areaM2;
   const composition = { h2o: gasKgM2S > 0 ? waterKgM2S / gasKgM2S : 0, co: gasKgM2S > 0 ? co.kgM2S / gasKgM2S : 0 };
   // source: mean speed of a gas let out into nothing, sqrt(8 k T / (pi m))
   const gasSpeedMs = (temperatureK: number, moleculeKg: number) => Math.sqrt(8 * boltzmannJK * temperatureK / (Math.PI * moleculeKg));
   const waterSpeedMs = composition.h2o * gasSpeedMs(iceK, waterIce.moleculeKg), coSpeedMs = composition.co * gasSpeedMs(co.temperatureK, carbonMonoxideIce.moleculeKg);
-  return { toWater, watts, share, waterKgM2S, iceK, gasKgM2S, gasKgS, dustKgS: PER_GAS * gasKgS, waterKgS: waterKgM2S * areaM2, carbonMonoxideKgS: co.kgM2S * areaM2, composition,
+  return { toWater, watts, share, waterKgM2S, iceK, gasKgM2S, gasKgS, perGas, dustKgS: perGas * gasKgS, waterKgS: waterKgM2S * areaM2, carbonMonoxideKgS: co.kgM2S * areaM2, composition,
     gasMs: waterSpeedMs + coSpeedMs, gasLivesM: (waterSpeedMs * WATER_LIFETIME_1AU_S + coSpeedMs * CO_LIFETIME_1AU_S) * whole(distanceM / AU, 2) };
 }
 
@@ -290,7 +304,7 @@ export function cometActivity(state: CometState): CometActivity {
   const { address, seed, form, radiusM, dayS, way, fromStarM, bodyAxes: [x, y, z] } = state;
   const onBody = (v: Vector3): Vector3 => [dot(x, v), dot(y, v), dot(z, v)];
   const systemSun = scale(unit(fromStarM), -1), sun = onBody(systemSun);
-  const distanceM = len(fromStarM), { toWater, watts, share, waterKgM2S, iceK, gasKgM2S, gasKgS, dustKgS, composition, gasMs, gasLivesM } = comesOff(state, distanceM);
+  const distanceM = len(fromStarM), { toWater, watts, share, waterKgM2S, iceK, gasKgM2S, gasKgS, perGas, dustKgS, composition, gasMs, gasLivesM } = comesOff(state, distanceM);
   const tails = tailsOf(state, watts);
   const turn = way * 2 * Math.PI * radiusM / (Math.abs(dayS) * SPEED_MS);
 
@@ -320,7 +334,7 @@ export function cometActivity(state: CometState): CometActivity {
 
   return {
     address, distanceAu: distanceM / AU, wattsWm2: watts, iceK, openIceShare: share, waterKgM2S, gasKgS, dustKgS,
-    composition, gasMs, dustMs: SPEED_MS, gasLivesM, opticalDepth: depthOver(gasKgM2S, radiusM), tails,
+    composition, gasMs, dustMs: SPEED_MS, gasLivesM, opticalDepth: depthOver(perGas * gasKgM2S, radiusM), tails,
     gasDensityAt: offsetM => densityAt(offsetM, gasKgS, gasMs, gasLivesM),
     dustDensityAt: offsetM => {
       if (!(dustKgS > 0)) return 0;

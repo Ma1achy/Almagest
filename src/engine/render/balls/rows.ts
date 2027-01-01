@@ -1,4 +1,4 @@
-import type { LitBall } from '../../../core/physics/light/lambert-ball';
+import type { LitBall } from '../../../core/physics/light/ball/lambert';
 import { each } from '../../../core/math/geometry/components';
 import { len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { PC_PER_KM } from '../../../core/physics/frames/coordinates';

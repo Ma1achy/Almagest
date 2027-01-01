@@ -1,5 +1,5 @@
-// npx vite-node tools/build/tables/tree-sprays.ts [species...]: for the trees that are not in the table, or for those named, how large its sprays must be to hide as much as the grown tree at four ages, how far each step is off, and what each keeps of the grown tree
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// npx vite-node tools/build/tables/tree-sprays.ts [species...]: for the trees that are not in the table, or for those named, how large its sprays must be to hide as much as the grown tree at four ages, how far each step is off, and what each keeps of the grown tree; with --slice 3/20 only every twentieth of them, from the third on, and with --join DIR it lays the two files of every slice in DIR into the table
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Vector3 } from '../../../src/core/physics/matter/types';
 import type { Skel } from '../../../src/makers/life/flora/grow';
 import { TREES } from '../../../src/makers/life/flora/trees/all';
@@ -10,7 +10,8 @@ import { formOf, STANDS, standingLeaves, timber } from '../../../src/engine/simu
 import { partsOf } from '../../../src/engine/simulate/life/tree/parts';
 import { blossomSeen, coverBeside, keeps, overLimit, ofBunches, ofSprays, ofTimber, ofWood, offFrom, seenBySize, seenFrom, widths, type Look, type Seen, type Shows } from '../../measure/trees/shows';
 
-const FILE = 'src/engine/simulate/life/tree/sprays.json', CHECK = 'tests/unit/engine/simulate/life/tree/shows.json', some = process.argv.slice(2).filter(id => id in TREES);
+const FILE = 'src/engine/simulate/life/tree/sprays.json', CHECK = 'tests/unit/engine/simulate/life/tree/shows.json', some = process.argv.slice(2).filter(id => id in TREES), said = (flag: string) => { const at = process.argv.indexOf(flag); return at < 0 ? undefined : process.argv[at + 1]; };
+const [slice = 1, slices = 1] = said('--slice')?.split('/').map(Number) ?? [], JOIN = said('--join');
 const read = <T>(file: string) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}) as Record<string, T>, rows = read<{ size: (readonly SpraySize[])[]; off: number[]; unfit?: number[]; first: SpraySize; share: number; lit: number[]; blossom?: number }>(FILE), checks = read<{ steps: Shows[]; trunk: number }>(CHECK);
 const short = (x: number) => Number(x.toPrecision(3)), FULL = 6, ROUNDS = 6, COARSE = 600, SHARES = [0.5, 0.35, 0.25], EVEN = 1.1, AT = 2400, SIDE = 600;
 const MOST = 4, STEPS = SPRAY_STEPS.slice(0, 4);
@@ -53,8 +54,14 @@ function measured(species: string) {
 }
 const save = (file: string, all: Record<string, unknown>) => writeFileSync(file, '{\n' + Object.entries(all).sort(([a], [b]) => a < b ? -1 : 1).map(([id, one]) => `  ${JSON.stringify(id)}: ${JSON.stringify(one, (_, x: unknown) => typeof x === 'number' ? short(x) : x)}`).join(',\n') + '\n}\n');
 // source: OURS, a run takes so long at the most and the next goes on where it ended, for others wait on the same Mac
-const LONGEST_MS = 420_000, began = performance.now();
-for (const species of some.length ? some : Object.keys(TREES).filter(id => !(id in rows && id in checks)).sort()) {
+const LONGEST_MS = slices > 1 ? Infinity : 420_000, began = performance.now();
+if (JOIN) {
+  for (const name of readdirSync(JOIN, { recursive: true }).map(String)) if (name.endsWith('sprays.json')) Object.assign(rows, read(`${JOIN}/${name}`)); else if (name.endsWith('shows.json')) Object.assign(checks, read(`${JOIN}/${name}`));
+  save(FILE, rows); save(CHECK, checks);
+}
+const waiting = Object.keys(TREES).filter(id => !(id in rows && id in checks)).sort().filter((_, i) => i % slices === slice - 1);
+if (JOIN) console.log(Object.keys(rows).length, 'kinds in the table,', waiting.length, 'without a row');
+for (const species of JOIN ? [] : some.length ? some : waiting) {
   if (performance.now() - began > LONGEST_MS) { console.log('not through yet: run it again'); break; }
   const from = performance.now(), { first, share, blossom, lit, all, off, steps, trunk } = measured(species);
   const unfit = STEPS.filter((_, i) => overLimit(JSON.parse(JSON.stringify(steps[i], (_, x: unknown) => typeof x === 'number' ? short(x) : x)) as Shows, i).length);

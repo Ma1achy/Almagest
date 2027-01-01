@@ -11,14 +11,17 @@ import type { BodyShaderPart, LightScene } from '../../../engine/render/picture/
 import { keptOf, placedRows, type NamedRows } from '../../../engine/render/picture/named-rows';
 import { contentMark } from '../../../engine/render/picture/steady-blocks';
 import type { Answer } from '../../../universe/address/faces';
+import { inRays, RAYS, waveM } from '../../../makers/cosmos/small-bodies/tails/rays';
 import tail from './tail.wgsl?raw';
+
+const RAY_CONSTANTS = `const TAIL_RAYS: u32 = ${RAYS}u;\nconst TAIL_IN_RAYS: f32 = ${inRays.toFixed(4)};\nconst TAIL_WAVE_M: f32 = ${waveM.toFixed(1)};`;
 
 export interface TailSpace extends FlatSpace {
   cometTails?: { readonly address: string; readonly centre: Vector3; readonly halfUnits: number; readonly rows: NamedRows }[];
 }
 
 export const tailPart: BodyShaderPart = {
-  id: 'comet-tails', space: 'body', hookId: 10, modules: [rayStep, crowded, radiationRatio, tail],
+  id: 'comet-tails', space: 'body', hookId: 10, modules: [rayStep, crowded, radiationRatio, RAY_CONSTANTS, tail],
   spanFn: 'tail_span', goFn: 'tail_go', beginFn: 'tail_begin', readingFn: 'tail_reading',
 };
 

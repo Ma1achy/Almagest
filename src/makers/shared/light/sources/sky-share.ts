@@ -1,4 +1,4 @@
-import { Air } from '../../../../core/physics/light/ball-air';
+import { Air } from '../../../../core/physics/light/ball/air';
 import type { SpectralBand } from '../../../../core/physics/light/spectrum/bands';
 import { succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';

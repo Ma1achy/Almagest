@@ -3,9 +3,9 @@ import rows from './sprays.json';
 
 export const SPRAY_STEPS = [96, 600, 2400, 9600, 48000] as const;
 export type SpraySize = readonly [side: number, above: number];
-interface Row { readonly size: readonly (readonly SpraySize[])[]; readonly off: readonly number[]; readonly unfit?: readonly number[]; readonly first: SpraySize; readonly share?: number; readonly lit?: readonly number[]; readonly blossom?: number }
+interface Row { readonly size: readonly (readonly (readonly number[])[])[]; readonly off: readonly number[]; readonly unfit?: readonly number[]; readonly first: readonly number[]; readonly share?: number; readonly lit?: readonly number[]; readonly blossom?: number }
 // source: MEASURED by tools/build/tables/tree-sprays.ts beside grown trees of four ages: how much larger than its share of the leaves a spray must be for the crown to hide as much from the side and from above, how far its shape and cover are off, in radii of the crown, which steps do not keep the look of the grown tree, what share of its place a spray covers, how much brighter it is for the crown to send as much light, and how much of what is seen of leaves and blossom is blossom
-const known = rows as unknown as Readonly<Record<string, Row>>;
+const known: Readonly<Record<string, Row>> = rows, sizeOf = ([side = 1, above = 1]: readonly number[] = []): SpraySize => [side, above];
 // source: MEASURED on twelve kinds of tree (1 January 2027), a tree that is not in the table yet has the middle of their sizes and tells the error of the worst of them, so that it keeps its finer steps
 const MIDDLE: Row = { size: STANDS.map(() => [[1.08, 1.08], [1.17, 1.18], [1.23, 1.26], [1.35, 1.39]] as const), off: [0.087, 0.03, 0.025, 0.022], first: [1.41, 1.5], share: 0.5 };
 export const sprayLight = (species: string): readonly number[] => SPRAY_STEPS.map((_, i) => known[species]?.lit?.[i] ?? 1);
@@ -14,11 +14,11 @@ export const isMeasured = (species: string): boolean => species in known;
 const rowOf = (species: string): Row => known[species] ?? MIDDLE;
 const AGES = STANDS.map(({ age }) => age);
 export const sprayShare = (species: string): number => rowOf(species).share ?? 1;
-export const markSize = (species: string): SpraySize => rowOf(species).first;
+export const markSize = (species: string): SpraySize => sizeOf(rowOf(species).first);
 export function spraySizes(species: string, age: number): readonly SpraySize[] {
   const row = rowOf(species);
   const k = Math.max(1, AGES.findIndex(one => one <= age)), [old, young] = age <= AGES.at(-1)! ? [AGES.length - 2, AGES.length - 1] : [k - 1, k], t = Math.min(1, Math.max(0, (AGES[old]! - age) / (AGES[old]! - AGES[young]!)));
-  return SPRAY_STEPS.map((_, i) => { const a = row.size[old]![i] ?? [1, 1], b = row.size[young]![i] ?? [1, 1]; return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; });
+  return SPRAY_STEPS.map((_, i) => { const a = sizeOf(row.size[old]![i]), b = sizeOf(row.size[young]![i]); return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; });
 }
 // source: OURS, a spray stands for many leaves, so a crown is off by half its side, where the sprays lay the ground of the crown four times over, beside what its outline is off; the two are not alike and add as squares
 export const halfSide = (sprays: number): number => Math.sqrt(Math.PI / sprays);

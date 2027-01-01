@@ -1,4 +1,4 @@
-import { pick, type AirKind } from '../../../core/physics/light/ball-air';
+import { pick, type AirKind } from '../../../core/physics/light/ball/air';
 
 // source: ESTIMATE, 1/m at ground, 0.55 um
 export const AIR: Record<string, AirKind> = {

@@ -1,4 +1,5 @@
 import { WITH_ROOM } from '../../memory/room';
+import type { Ahead } from './ahead.gpu';
 
 export interface FlatEdits {
   count: number;
@@ -8,7 +9,6 @@ export interface FlatEdits {
 
 // source: OURS, words of a table that lie beside it on the chip already, and where
 export interface Run { readonly from: number; readonly to: number; readonly at: number }
-export interface Ahead { readonly buffer: GPUBuffer; readonly runs: readonly Run[]; readonly done: () => void }
 
 // source: OURS, 4 KB, less than a row of ground; copying what lies between two changes costs less than one more write
 const JOINED_WORDS = 1_024;

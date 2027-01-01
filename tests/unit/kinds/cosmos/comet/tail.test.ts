@@ -30,11 +30,11 @@ const frame = childFrame(universeFrame(), { id: 'tail', kind: 'system', unitPc: 
 let made: ReturnType<typeof make> | undefined;
 function make() { const { cells, ...grid } = atOnce(dustSteps(ask)); return { cells, dust: { ...grid, block: { key: 'dust', revision: 1, data: cells } } }; }
 
-function drawn(way: Vector3, aimM: Vector3, awayM: number, focalPx: number, hasIons: boolean) {
+function drawn(way: Vector3, aimM: Vector3, awayM: number, focalPx: number, hasGas: boolean) {
   const { dust } = made ??= make(), flat = new FlatScene(), space = flat.spaces[flat.space(frame)]! as TailSpace, ions = ionTail(ask);
   flat.volumes.hold(dust.block);
   space.cometTails = [{ address: 'tail', centre: [0, 0, 0], halfUnits: dust.mostM, rows: { key: 'rows', revision: 1,
-    ...tailRows({ axes: tailAxes(ask), centre: [0, 0, 0], bands: visibleBands, fromStarM: AU, star, dust, ions: hasIons ? ions : { ...ions, carbonMonoxidePerS: 0, waterPerS: 0 } }) } }];
+    ...tailRows({ seed: ask.seed, time: 0n, axes: tailAxes(ask), centre: [0, 0, 0], bands: visibleBands, fromStarM: AU, star, dust, ions: hasGas ? ions : { ...ions, carbonMonoxidePerS: 0, waterPerS: 0, waterMoleculesPerS: 0 } }) } }];
   const scene = new LightScene({ width: W, height: H, focalPx }, visibleBands, channels);
   valueOf(tailHost().giveLight!({ scene: flat } as never, scene, channels));
   const row = Float32Array.from(defaultViewRows(scene.view)), eye = unit(way), eyeM = scale(eye, awayM).map((x, k) => x + aimM[k]!) as Vector3, side = Math.hypot(eye[0], eye[1]);
@@ -56,7 +56,7 @@ it.runIf(able)('sends as much sunlight as the cross-section of its dust gives', 
     }
   }
   const { cells, dust } = made!;
-  const step = Math.log(dust.mostM / dust.leastM) / dust.radii, { data } = tailRows({ axes: tailAxes(ask), centre: [0, 0, 0], bands: visibleBands, fromStarM: AU, star, dust, ions: ionTail(ask) }), lit = data[4 * 5 + 1]! * channels.wm2PerNmgy[1]!;
+  const step = Math.log(dust.mostM / dust.leastM) / dust.radii, { data } = tailRows({ seed: ask.seed, time: 0n, axes: tailAxes(ask), centre: [0, 0, 0], bands: visibleBands, fromStarM: AU, star, dust, ions: ionTail(ask) }), lit = data[4 * 5 + 1]! * channels.wm2PerNmgy[1]!;
   for (let a = 0; a < dust.radii; a++) for (let b = 0; b < dust.turns; b++) {
     const k = a * dust.turns + b, dense = Math.exp(cells[2 * k]!), falls = Math.expm1(cells[2 * k + 1]!), r = dust.leastM * Math.exp((a + .5) * step), turn = turnAt((b + .5) / dust.turns * 2 - 1);
     let high = 0;

@@ -1,6 +1,6 @@
 import { eastNorth } from '../../../../core/physics/frames/stand';
 import { type Vector3, noise, unit } from '../../surfaces/core.ts';
-import type { AirKind } from '../../../../core/physics/light/ball-air';
+import type { AirKind } from '../../../../core/physics/light/ball/air';
 import { AIR } from '../../surfaces/air.ts';
 import { type Material } from '../../surfaces/materials.ts';
 import { type Floor, floorAt, floorMost, top as T0 } from '../cover/floor.ts';
