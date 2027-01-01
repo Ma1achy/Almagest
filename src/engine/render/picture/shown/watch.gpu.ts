@@ -14,6 +14,8 @@ const MOST_TURNS = 16_384, MOST_SAMPLES = 280, SAMPLE_BYTES = 1 << 26, NONE = 0x
 const same = (a: CameraSnap, b: CameraSnap) => a.focalPx === b.focalPx && a.place.frame.id === b.place.frame.id && (['right', 'down', 'forward', 'eyeUnits'] as const).every(key => a[key].every((x, i) => x === b[key][i]));
 const fault = (cause: unknown): ShownFault => ({ kind: 'watch', message: 'The shown picture could not be watched. ' + String(cause) });
 
+export const shownWgsl = () => shownCode(shownNumbers);
+
 export class ShownWatch {
   private readonly shown: readonly [GPUBuffer, GPUBuffer];
   private readonly turnBuf: GPUBuffer;
@@ -38,7 +40,7 @@ export class ShownWatch {
   }
 
   static async open(device: GPUDevice, clockMs: () => number, widthPx: number, heightPx: number): Promise<Result<ShownWatch, ShownFault>> {
-    const label = 'Shown picture', pipe = await computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code: shownCode(shownNumbers) }), entryPoint: 'watchShown' } });
+    const label = 'Shown picture', pipe = await computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code: shownWgsl() }), entryPoint: 'watchShown' } });
     return pipe.ok ? succeeded(new ShownWatch(device, pipe.value, clockMs, widthPx, heightPx)) : failed(fault(pipe.error.message));
   }
 

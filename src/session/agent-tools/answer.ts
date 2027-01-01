@@ -33,5 +33,5 @@ export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn
   if (told?.ok) return succeeded(told.value as T);
   if (told) return unusable(`The frame worker failed: ${told.error.say.slice(0, 300)}. Next: mend that, then open again`);
   const faults = live.failure();
-  return unusable(`The frame worker gave no answer in ${HEARD_MS / 1000} s. ${faults && `The picture itself has these faults, which need not be why: ${faults.slice(0, 300)}. `}Next: stop, then passes to see what still runs`);
+  return unusable(`The frame worker gave no answer to '${question.of}', which was asked ${aside ? 'aside' : 'with the picture'} and given up after ${HEARD_MS / 1000} s. ${faults && `The picture itself has these faults, which need not be why: ${faults.slice(0, 300)}. `}Next: stop, then passes to see what still runs`);
 }

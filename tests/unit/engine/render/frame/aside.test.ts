@@ -21,6 +21,6 @@ it('asks aside where it can, and never calls a standing fault of the picture the
   expect(live.inquire).not.toHaveBeenCalled();
   vi.useFakeTimers({ toFake: ['performance'] });
   const silent = await inquired({ ...live, inquire: () => new Promise(() => {}), turn: async () => { vi.advanceTimersByTime(1000); } }, { of: 'what' });
-  expect(await inquired({ ...live, aside: () => new Promise(() => {}), turn: async () => { vi.advanceTimersByTime(1000); } }, { of: 'late' })).toMatchObject({ ok: false, error: { say: expect.stringContaining('gave no answer in 10 s') } });
-  expect(silent).toMatchObject({ ok: false, error: { say: expect.stringMatching(/gave no answer in 10 s\..*need not be why: There is no galaxy/) } });
+  expect(await inquired({ ...live, aside: () => new Promise(() => {}), turn: async () => { vi.advanceTimersByTime(1000); } }, { of: 'late' })).toMatchObject({ ok: false, error: { say: expect.stringContaining("gave no answer to 'late', which was asked aside and given up after 10 s") } });
+  expect(silent).toMatchObject({ ok: false, error: { say: expect.stringMatching(/gave no answer to 'what', which was asked with the picture and given up after 10 s\..*need not be why: There is no galaxy/) } });
 });
