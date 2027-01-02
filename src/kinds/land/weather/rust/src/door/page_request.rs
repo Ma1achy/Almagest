@@ -1,3 +1,4 @@
+use crate::clouds::quantize::{byte, half};
 use super::*;
 
 #[no_mangle]
@@ -36,19 +37,6 @@ fn make_flow(cx: f64, cy: f64, cz: f64) -> Result<(), Fault> {
     now().out = k.flow.iter().map(|x| *x as f32).collect();
     Ok(())
 }
-fn half(x: f32) -> u32 {
-    if x == 0.0 || !x.is_finite() {
-        return 0;
-    }
-    let s = if x < 0.0 { 0x8000 } else { 0 };
-    let a = x.abs().min(65504.0);
-    let e = a.log2().floor().max(-14.0);
-    let m = (a / (e - 10.0).exp2()).round() as u32;
-    s | if m < 1024 { m } else { (((e as i32 + 15) as u32) << 10) + (m - 1024) }
-}
-fn byte(x: f32, lo: f32, hi: f32) -> u32 {
-    (((x - lo) / (hi - lo)).clamp(0.0, 1.0) * 255.0).round() as u32
-}
 #[no_mangle]
 pub extern "C" fn packed(i: usize, j0: usize, j1: usize) -> i32 {
     make_packed(i, j0, j1).map_or_else(|fault| fault as i32, |()| 0)
@@ -59,9 +47,14 @@ fn make_packed(i: usize, j0: usize, j1: usize) -> Result<(), Fault> {
     if j0 > j1 || j1 > p.size {
         return Err(Fault::InvalidIndex);
     }
-    let four = |v: [u32; 4]| v[0] | v[1] << 8 | v[2] << 16 | v[3] << 24;
-    let mut o: Vec<f32> = Vec::with_capacity((j1 - j0) * p.size * 8);
-    for c in p.raw().0[j0 * p.size * K..j1 * p.size * K].chunks_exact(K) {
+    s.out = packed_words(&p.raw().0[j0 * p.size * K..j1 * p.size * K]);
+    Ok(())
+}
+
+fn packed_words(columns: &[f32]) -> Vec<f32> {
+    let four = |values: [f32; 4]| u32::from_le_bytes(values.map(|v| v as u8));
+    let mut o: Vec<f32> = Vec::with_capacity(columns.len() / K * 8);
+    for c in columns.chunks_exact(K) {
         let root = |k: usize| byte(c[k].max(0.0).sqrt().sqrt(), 0.0, 4.47);
         let on = [2, 5, 14, 8].iter().enumerate().fold(0u32, |a, (b, k)| a | ((c[*k] > 0.0) as u32) << b);
         for w in [
@@ -87,8 +80,7 @@ fn make_packed(i: usize, j0: usize, j1: usize) -> Result<(), Fault> {
             o.push(f32::from_bits(w))
         }
     }
-    s.out = o;
-    Ok(())
+    o
 }
 #[no_mangle]
 pub extern "C" fn spans(i: usize) -> i32 {
@@ -96,19 +88,60 @@ pub extern "C" fn spans(i: usize) -> i32 {
 }
 fn make_spans(i: usize) -> Result<(), Fault> {
     let s = now();
-    s.out = s
+    let page = s
         .sky
         .as_ref()
         .ok_or(Fault::MissingInput)?
         .pages
         .get(i)
-        .ok_or(Fault::InvalidIndex)?
-        .raw()
-        .1
-        .iter()
-        .flatten()
-        .flatten()
-        .cloned()
-        .collect();
+        .ok_or(Fault::InvalidIndex)?;
+    s.out = page.spans();
     Ok(())
+}
+#[no_mangle]
+pub extern "C" fn begin_page(cx: f64, cy: f64, cz: f64, half_km: f64, size: usize) -> i32 {
+    let s = now();
+    let Some(sky) = &s.sky else { return Fault::MissingInput as i32 };
+    if size < 4 || !(half_km > 0.0) {
+        return Fault::InvalidRecord as i32;
+    }
+    s.bands = Some(Bands::new([cx, cy, cz], sky.r, half_km, size));
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn page_rows(rows: usize) -> i32 {
+    let s = now();
+    let (Some(sky), Some(bands)) = (&s.sky, &mut s.bands) else { return Fault::MissingInput as i32 };
+    if rows == 0 || rows > bands.remaining() {
+        return Fault::InvalidIndex as i32;
+    }
+    s.out = packed_words(bands.next(sky, rows));
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn end_page() -> i32 {
+    let s = now();
+    let Some(bands) = s.bands.take() else { return Fault::MissingInput as i32 };
+    if bands.remaining() != 0 {
+        return Fault::InvalidIndex as i32;
+    }
+    s.out = bands.finish();
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn fine_page(cx: f64, cy: f64, cz: f64, half_km: f64, size: usize, dx: f64, dy: f64, dz: f64) -> i32 {
+    make_fine_page([cx, cy, cz], half_km, size, [dx, dy, dz]).map_or_else(|fault| fault as i32, |count| count)
+}
+
+fn make_fine_page(c: V, half_km: f64, size: usize, drift: V) -> Result<i32, Fault> {
+    if size < 4 || !(half_km > 0.0) {
+        return Err(Fault::InvalidRecord);
+    }
+    let sky = now().sky.as_mut().ok_or(Fault::MissingInput)?;
+    let needed = Footprint::new(c, sky.r, half_km, size).weather(&sky.fine, drift);
+    sky.fine = Fine::build(&sky.model, sky.fine.w, sky.hours, |cell, _| needed[cell]);
+    Ok(needed.into_iter().filter(|&used| used).count() as i32)
 }

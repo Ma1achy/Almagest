@@ -3,7 +3,8 @@ import { hasWorkers, work } from '../../engine/run/jobs/index';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import { visitFor } from '../../search/distance/galaxy';
 import type { Answer, UniverseAsked } from '../../universe/address/faces';
-import { knowsPast, lifeOfSystem, takePast, type SystemPast } from '../../universe/ages/system';
+import { knowsPast, lifeOfSystem, type SystemPast } from '../../universe/ages/system';
+import { takePast } from '../../universe/ages/told';
 import type { Spec } from '../../universe/systems/record';
 import { catalogueJobs, pastNote, type PastAsk } from '../workers/catalogue-plan';
 

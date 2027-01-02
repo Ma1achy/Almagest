@@ -90,7 +90,7 @@ type EyeFault = { kind: 'saved star' | 'saved frame' | 'body'; message: string }
 export async function visitEye(session: BareSession, eye: Eye): Promise<Result<void, EyeFault>> {
   if (eye.star) {
     const travel = await session.visit(), { system, body, at, rows } = eye.star;
-    if (system === undefined || !travel.visitSaved(system)) return failed({ kind: 'saved star', message: 'The saved star does not stand at this time' });
+    if (system === undefined || !await travel.visitSaved(system)) return failed({ kind: 'saved star', message: 'The saved star does not stand at this time' });
     const dated = await travel.stars.ready;
     if (dated && !dated.ok) return failed({ kind: 'saved star', message: 'The saved star does not stand at this time' });
     if (body) {

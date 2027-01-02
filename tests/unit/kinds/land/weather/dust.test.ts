@@ -20,7 +20,7 @@ const shader = [...airModules, `
     result[8192] = node.ext - node.sca0 - node.sca1;
     result[8193] = node.sca1;
     result[8195] = airV4(dust + 8u);
-    result[8194] = airLocalExtPerKm(0u, 0.0) - node.sca0;
+    result[8194] = airMixAt(0u, 0.0).ext - node.sca0;
   }
 }`].join('\n');
 

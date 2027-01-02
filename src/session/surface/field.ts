@@ -1,7 +1,7 @@
 import { texelM } from '../../core/math/geometry/cube';
 import { succeeded } from '../../core/result';
 import type { Field, Sample } from '../../search/field';
-import { surfaceFault } from '../../engine/render/matter/surface/answers';
+import { mappedPicture, surfaceFault } from '../../engine/render/matter/surface/answers';
 
 export const surfaceField: Field = {
   id: 'ground.surface', name: 'Surface recipe', unit: 'name', scale: 'ground', shape: 'ground',
@@ -10,7 +10,7 @@ export const surfaceField: Field = {
   async from(asked, take) {
     const face = await take('picture');
     if (!face.ok) return face;
-    const opened = await face.value.of(asked);
+    const opened = await mappedPicture(face.value, asked);
     if (!opened.ok) return opened;
     const sample: Sample = ({ body, point }) => {
       const world = body();

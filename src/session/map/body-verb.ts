@@ -6,6 +6,7 @@ import { bodyFields, mapOfField } from '../../search/field/map';
 import { placeParts } from '../../universe/address/place-key';
 import { tileSpot } from '../../universe/address/tile-spot';
 import type { VerbAsk, VerbFault } from '../plug/contract';
+import { plateHistorySoon } from '../deep-field/globe';
 import { bodyMaps } from './body';
 import { mapSheet } from './sheet';
 
@@ -44,6 +45,8 @@ export async function bodyMapVerb(ask: VerbAsk, list: boolean): Promise<Result<u
   if (agoGyr > 0) {
     const agoMyr = agoGyr * 1000, history = map.history;
     if (!history || agoMyr > (history.agesMyr.at(-1) ?? 0)) return failed({ kind: 'part-not-in-yet', what: `${map.name} at ${agoGyr} billion years ago` } as const);
+    const past = await plateHistorySoon(history.crust);
+    if (!past.ok) return past;
     const land = map.landAt;
     before = { ...map, name: `${Number(agoMyr.toPrecision(6))} million years ago`, read: d => history.read(d, agoMyr),
       landAt: land && (d => land(d, agoMyr)), way: undefined, edges: undefined, spots: undefined, says: undefined };

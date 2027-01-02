@@ -10,7 +10,7 @@ struct Skin {
   coat_n: vec3f, wrap: f32,
   subsurface: vec3f, glint: f32,
   glint_n: vec3f, glint_rough: f32,
-  eon: f32,
+  eon: f32, loose: f32,
 }
 
 var<private> maker_through: vec3f;
@@ -19,7 +19,7 @@ var<private> maker_mirror: vec3f;
 var<private> maker_told: vec4f;
 var<private> maker_front: vec3f;
 var<private> maker_way: vec3f;
-var<private> maker_airless: bool;
+var<private> maker_loose: f32;
 
 struct SurfaceOptics {
   coat: f32,
@@ -84,7 +84,7 @@ fn told_skin(m: Matter) -> Skin {
   return Skin(m.n, clamp(m.rough, LEAST_ROUGH, 1.0), sent * (1.0 - maker_way.y), front * (1.0 - metal), maker_told.xyz * metal, clamp(m.open, 0.0, 1.0),
     clamp(vec3f(1.0) - maker_told.xyz, vec3f(0.0), vec3f(1.0)),
     1.0 - metal, sent * maker_way.y, vec2f(1.0, maker_way.z), mix(maker_front, maker_told.xyz, metal),
-    0.0, 0.0, m.n, 0.0, vec3f(0.0), 0.0, m.n, 0.0, 0.0);
+    0.0, 0.0, m.n, 0.0, vec3f(0.0), 0.0, m.n, 0.0, 0.0, 0.0);
 }
 fn told_grow(s: Skin, c: f32) -> vec3f { return s.told_front + (vec3f(1.0) - s.told_front) * (pow(max(1.0 - c, 0.0), 5.0) * (1.0 - s.rough * 0.7)); }
 fn told_hidden(a2: f32, c: f32) -> f32 { return 2.0 * c / (c + sqrt(a2 + (1.0 - a2) * c * c)); }
@@ -203,7 +203,9 @@ fn fur_light(fibre: TissueLight, to: vec3f, towardsViewer: vec3f) -> vec3f {
 
 fn matter_skin(m: Matter) -> Skin {
   if (maker_told.w > 0.5) { return told_skin(m); }
-  return surface_skin(m);
+  var s = surface_skin(m);
+  s.loose = maker_loose;
+  return s;
 }
 
 fn surface_skin(m: Matter) -> Skin {
@@ -273,7 +275,7 @@ fn surface_skin(m: Matter) -> Skin {
     front = mix(front, clear * WATER_FRONT, wet);
     return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
       clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0)
-        - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), 0.0, 0.0, m.n, 0.0, vec3f(0.0), 0.0, m.n, 0.0, 0.0);
+        - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), 0.0, 0.0, m.n, 0.0, vec3f(0.0), 0.0, m.n, 0.0, 0.0, 0.0);
   }
   // #place plain-end
   // source: Fresnel at normal incidence, expressed in terms of the dry and water reflection amplitudes
@@ -314,7 +316,7 @@ fn surface_skin(m: Matter) -> Skin {
   // #place glint-normal-end
   return Skin(m.n, baseRough, seen, front,
     clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0)
-      - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), coat, coatRough, coatN, wrap, subsurface, glint, glintN, glintRough, 1.0);
+      - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), coat, coatRough, coatN, wrap, subsurface, glint, glintN, glintRough, 1.0, 0.0);
 }
 
 fn mirror_grow(cosine: f32) -> f32 { let q = 1.0 - clamp(cosine, 0.0, 1.0); let q2 = q * q; return q2 * q2 * q; }
@@ -488,8 +490,7 @@ fn matter_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {
     let inside = s.sent * past_front(s, max(dot(tissue.plain, to), 1e-3)) * past_front(s, v) / 3.14159265 * max(leaves, vec3f(0.0));
     return inside + select(0.0, mirror_glass(s, dot(normalize(to + towardsViewer), towardsViewer)) * glint(s, to, width, towardsViewer, l, v), l > 0.0);
   }
-  if (l > 0.0 && maker_airless) { return airless_law(s.n, to, towardsViewer, s.sent) / 3.14159265; }
-  return surface_sun(s, to, width, towardsViewer);
+  return ground_sun(s, to, width, towardsViewer);
 }
 
 fn matter_sky(s: Skin, light: vec3f, towardsViewer: vec3f) -> vec3f {

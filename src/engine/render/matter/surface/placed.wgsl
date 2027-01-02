@@ -1,5 +1,6 @@
 fn surfaceSample(row: u32, pointM: vec3f, shape: vec3f, eye: vec3f, footprintM: f32, cause: Cause, placement: f32, light: Incident) -> SurfaceSample {
-  return surfaceIn(unpack_material(row), pointM, shape, eye, footprintM, cause, placement, light, mat3x3f(vec3f(1,0,0), vec3f(0,1,0), vec3f(0,0,1)));
+  let s = surfaceIn(unpack_material(row), pointM, shape, eye, footprintM, cause, placement, light, mat3x3f(vec3f(1,0,0), vec3f(0,1,0), vec3f(0,0,1)));
+  return sunOn(s, light.sun, light.angularRadiusRad, light.direct * (1.0 - light.shadow), 0u);
 }
 fn surfaceIn(recipe: MaterialRow, pointM: vec3f, shape: vec3f, eye: vec3f, footprintM: f32, cause: Cause, placement: f32, light: Incident, basis: mat3x3f) -> SurfaceSample {
   reliefSlope2 = 0.0;
@@ -11,5 +12,7 @@ fn surfaceIn(recipe: MaterialRow, pointM: vec3f, shape: vec3f, eye: vec3f, footp
   surfaceOptics.coatN = basis * surfaceOptics.coatN;
   surfaceOptics.glintN = basis * surfaceOptics.glintN;
   surfaceOptics.macroN = basis * surfaceOptics.macroN;
-  return lightMatter(recipe, matter, matter_skin(matter), shape, eye, footprintM, cause, placement, light, lost);
+  var skin = matter_skin(matter);
+  skin.loose = recipe.loose;
+  return lightMatter(recipe, matter, skin, shape, eye, footprintM, cause, placement, light, lost);
 }

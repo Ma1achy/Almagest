@@ -5,6 +5,7 @@
 // #import ../air/field.wgsl
 // #import ../air/density.wgsl
 // #import ../air/cloud.wgsl
+// #import ../air/along.wgsl
 // #import ../air/sea.wgsl
 // #import ../air/glow.wgsl
 // #import ../air/sight.wgsl
@@ -100,6 +101,7 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
   var t = max(0.0, segment.beginKm - dist);
   var hz = segment.jitter;
   if (!segment.resumes) { airHeld = AIR_UNASKED; }
+  airAskedAny = false;
   let lvlOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let hasLevel = airHeadU32(base, AIR_H_HAS_LEVEL) != 0u;
   let lvlCell = select(1.0, airWord(lvlOff + 3u), hasLevel);
@@ -157,7 +159,10 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
       let c = p + d * (0.5 * reach);
       var shade = 1.0;
       // #place cloud_shadow
-      airHeld = AirHeld(airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare), coarseShare, min(endKm, t + 0.7 * da), t);
+      var seen: AirLocalSample;
+      if (hasLevel && coarseShare * airLevelInside(base, airArc(c, r)) > 0.0) { seen = airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare); }
+      else { seen = airAlong(AirWay(base, p0, d, r, endKm, segment.jitter), t + 0.5 * reach, shade); }
+      airHeld = AirHeld(seen, coarseShare, min(endKm, t + 0.7 * da), t);
     }
     let a = airHeld.sample.radiance;
     let ea = airHeld.sample.ext;

@@ -21,12 +21,13 @@ import pattern from '../../simulate/matter/families/pattern.wgsl?raw';
 import { arrangements } from '../../simulate/matter/patterns';
 import { exposureForms } from '../../simulate/matter/mixture';
 import sorting from '../../simulate/matter/families/sorting.wgsl?raw';
-import { DEPTH_BIT, MIN_LAYER_M, LAYER_LOG_RANGE } from './row';
+import { DEPTH_BIT, LOOSE_STEP, MIN_LAYER_M, LAYER_LOG_RANGE } from './row';
 import latticeWgsl from '../../../core/random/lattice.wgsl?raw';
 import matterWgsl from './base.wgsl?raw';
 import leafLightWgsl from './light/leaf.wgsl?raw';
 import lightWgsl from './light/pass.wgsl?raw';
-import airlessWgsl from './airless-law.wgsl?raw';
+import hapkeWgsl from '../../../core/physics/matter/hapke.wgsl?raw';
+import soilLaw from './soil-law.wgsl?raw';
 import { ageWgslFor, filmMeanWgsl, filmRoughWgsl } from '../../simulate/matter/age';
 import { lawsWgsl } from '../../simulate/matter/laws';
 import contact from './contact.wgsl?raw';
@@ -45,6 +46,7 @@ export interface MatterCodeOptions {
   readonly columnar?: boolean;
   readonly groundTrace?: boolean;
   readonly layered?: boolean;
+  readonly soil?: boolean | 'alone';
 }
 
 const leanMatterOver = `fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
@@ -72,23 +74,24 @@ const baseWgsl = (read: boolean, extras: boolean) => {
   return read ? withoutTissue : withoutTissue.slice(0, withoutTissue.indexOf('fn matter_over')) + leanMatterOver;
 };
 
-function surfaceLightWgsl(hasThin: boolean, far = false, hasPieces = true): string {
+function surfaceLightWgsl(hasThin: boolean, far = false, hasPieces = true, soil = true): string {
   let code = lightWgsl;
   const omit = ['maker', 'plain', 'leaf'];
   if (!hasThin) omit.push('slab');
   if (far) omit.push('glints', 'wrap', 'chord', 'glint-normal');
   else if (!hasPieces) omit.push('chord');
   code = withoutBlocks(code, ...omit);
-  code = reachableShader(code.replace(/^ +\/\/ #place .+$/gm, ''), [
-    'surface_skin', 'surface_sun', 'matter_sky', 'matter_sky_behind', 'matter_warm', 'matter_lamp',
+  const sun = soil ? 'ground_sun' : 'surface_sun';
+  code = reachableShader((soil ? hapkeWgsl : '') + code.replace(/^ +\/\/ #place .+$/gm, '') + (soil ? soilLaw : ''), [
+    'surface_skin', sun, 'matter_sky', 'matter_sky_behind', 'matter_warm', 'matter_lamp',
     'maker_glow',
   ]);
-  return `${code}\nfn matter_skin(m: Matter) -> Skin { return surface_skin(m); }\nfn matter_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f { return surface_sun(s, to, width, towardsViewer); }`;
+  return `${code}\nfn matter_skin(m: Matter) -> Skin { return surface_skin(m); }\nfn matter_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f { return ${sun}(s, to, width, towardsViewer); }`;
 }
 
-const lightWrapper = (extras: boolean, hasThin = true, hasPieces = true) => extras
-  ? `${airlessWgsl}${leafLightWgsl}${lightWgsl}`
-  : surfaceLightWgsl(hasThin, false, hasPieces);
+const lightWrapper = (extras: boolean, hasThin = true, hasPieces = true, soil = true) => extras
+  ? soil ? `${hapkeWgsl}${leafLightWgsl}${lightWgsl}${soilLaw}` : leafLightWgsl + lightWgsl.replace('return ground_sun(', 'return surface_sun(').replace('  s.loose = maker_loose;\n', '')
+  : surfaceLightWgsl(hasThin, false, hasPieces, soil);
 
 const lawsFarWgsl = () =>
   lawsWgsl.slice(0, lawsWgsl.indexOf('fn ripplePhase')) +
@@ -379,6 +382,7 @@ export function matterCode(families: readonly SurfaceFamily[] = FAMILIES, only?:
   const { detail = 'near', extras = true, mixed = true, read = true } = options;
   const header = `${rgbStuffsWgsl()}
 const DEPTH_BIT = ${DEPTH_BIT}u;
+const LOOSE_STEP = ${LOOSE_STEP}u;
 const LAYER_COUNT = ${LAYER_WORDS / 4}u;
 const MIN_LAYER_M = ${MIN_LAYER_M};
 const LAYER_LOG_RANGE = ${LAYER_LOG_RANGE};
@@ -398,7 +402,7 @@ ${baseWgsl(read, extras)}
 ${reachableShader(latticeWgsl, ['lattice_material'])}
 ${lawsFarWgsl()}
 ${patternFarWgsl()}
-${extras ? lightWrapper(true) : surfaceLightWgsl(false, true)}
+${extras ? lightWrapper(true, true, true, !!(options.soil ?? true)) : surfaceLightWgsl(false, true, true, !!(options.soil ?? true))}
 ${surroundings}
 ${contactFarWgsl()}
 ${coat}
@@ -445,7 +449,7 @@ ${hasRock ? joints.replace('// #place cooling-joints',
   options.columnar === false ? '' : 'if (columnar) { hit = hexColumns(p, jL, 1.0 - abs(n.z), r.seed + 40u, 0.72); } else') : ''}
 ${hasGrains ? fracture : ''}
 ${hasCracks ? cracks : ''}
-${families.filter(takes).map(f => { const own = options.layered && f.id === 'grains' ? withoutBlocks(f.wgsl, 'unvaried-if', 'unvaried', 'unspaced') : f.wgsl; return hasRock ? own.trim() : own.trim().replace('throughRock(section, m, at, n, fp, c)', 'm'); }).join('\n')}
+${families.filter(takes).map(f => { const own = options.layered && f.id === 'grains' ? withoutBlocks(f.wgsl, 'unvaried-if', 'unvaried', 'unspaced', ...options.soil === 'alone' ? ['fallen-pieces', 'fallen-made', 'fallen-slopes'] : []) : f.wgsl; return hasRock ? own.trim() : own.trim().replace('throughRock(section, m, at, n, fp, c)', 'm'); }).join('\n')}
 ${ageWgslFor({ moss: !only || hasGrains, sediment: !only || hasGrains || hasPlain, streaks: !only || hasLayered || hasCrystal || hasCourses || hasCoat || hasMetal, pattern: !only || hasCourses || hasCoat || hasMetal || hasSawn, metal: hasMetal || hasSawn || hasCoat })}
 ${hasGrains || mixed || extras ? 'var<private> rippleSorting: f32;' : ''}
 fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cause) -> Matter {
@@ -470,7 +474,7 @@ fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
 }
 ${contactNearWgsl(mixed, hasGrainContact)}
 ${options.unresolved ? feature + '\n' : ''}${options.unresolved ? hasGrains ? withGrains : hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
-${lightWrapper(extras, hasThin, hasGrains)}
+${lightWrapper(extras, hasThin, hasGrains, !!(options.soil ?? true))}
 ${surroundings}
 ${reliefNearWgsl(extras || mixed, hasGrains, hasBrushed)}
 ${coat}

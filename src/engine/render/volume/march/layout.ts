@@ -1,5 +1,6 @@
 import type { Vector3 } from '../../../../core/math/vec';
 import type { FlatSpace } from '../../debug-picture/scene';
+import type { StoredTable } from '../../picture/stored-table';
 
 export const VOLUME_NO_GRID = 0xffffffff;
 export const VOLUME_NO_AIR = 0xffffffff;
@@ -55,7 +56,7 @@ export interface VolumeBoundRecord {
   readonly airData?: Float32Array;
   readonly flags: number;
   readonly maxSteps: number;
-  readonly extras?: readonly Float32Array[];
+  readonly extras?: readonly (Float32Array | StoredTable)[];
   readonly offsets?: readonly VolumeOffset[];
   readonly sharedBillows?: boolean;
   readonly dense?: boolean;

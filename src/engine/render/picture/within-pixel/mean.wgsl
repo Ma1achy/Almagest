@@ -61,6 +61,7 @@ fn mean_weight(radiance: vec3f) -> f32 {
   return select(1.0, white / max(rec709_luma(radiance), 1e-37), white > 0.0 && rec709_luma(radiance) > white);
 }
 
+// source: OURS, the light of rays alone: what was laid between them fills its own picture and no later one
 struct Elsewhere { radiance: vec3f, found: bool }
 
 fn mean_elsewhere(px: i32, py: i32, solid: Solid) -> Elsewhere {
@@ -215,9 +216,17 @@ fn showMean(@builtin(global_invocation_id) gid: vec3u) {
   let old = kept * mean_weight(was.xyz);
   let seen = (fresh * now + old * was.xyz) / (fresh + old);
   let count = select(min(kept + looks, PICTURES_KEPT), PICTURES_KEPT, was.w < 0.0);
-  // source: OURS, an edge whose ray is asked for again goes on where a ray beside it has met the same light
-  let met = held.met || mean.own <= 0.0 || mean_elsewhere(i32(gid.x), i32(py), known).found;
-  shown[idx] = shown_write(seen, count * f32(met));
+  // source: OURS, a pixel without a ray goes on by the ray beside it that met the same light; with none beside it the pictures before go on as they were, and nothing of this one joins them
+  var traced = now;
+  var met = held.met || mean.own <= 0.0;
+  if (!met) {
+    let beside = mean_elsewhere(i32(gid.x), i32(py), known);
+    met = beside.found;
+    if (met) { traced += mean.own / all * (beside.radiance - plain); }
+  }
+  let share = looks * mean_weight(traced);
+  let lasting = (share * traced + old * was.xyz) / (share + old);
+  shown[idx] = select(shown_write(was.xyz, kept), shown_write(lasting, count), met);
   picture[idx].radiance = seen + own * points;
   picture[idx].transmission = held.through * f32((known.layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) == 0u);
   picture[idx].flags &= 0xffffu;

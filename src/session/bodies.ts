@@ -179,6 +179,8 @@ export class FlatBodies {
     const saved = this.ledger.get(key, false);
     if (saved instanceof FlatGround) saved.landing.restart();
     else this.newGround(key, { ...wish, land }, take, universe);
+    // source: a low jump to the Moon on the chip (2 January 2027), its first pages were asked for .2 s after its land had come, with the next picture
+    if (view) queueMicrotask(() => { this.openGoal(); });
   }
 
   private newGround(key: string, { land, radiusM, asked }: LandingWish & { land: Land }, take?: Take, universe?: UniverseAsked) {

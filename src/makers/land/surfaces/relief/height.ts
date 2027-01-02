@@ -1,8 +1,13 @@
+import { atOnce } from '../../../../core/workers/steps';
 import { stampPatchCraters } from '../../terrain/craters-stamp';
 import { type Vector3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, sat, scale, shown, sector, smooth, faceU, sub, faceV, unit } from '../core.ts';
-import { type Crater, type Ground, basins, gather, lostCraterSlope, secondaries, stamp } from './craters.ts';
+import { type Crater, type Ground, basins, gatherSteps, lostCraterSlope, stamp } from './craters.ts';
+import { findLava, lava, titaniumAt, raysAt, raysNear, raySteps, lavaShort, LEAST_WAY } from './mare.ts';
+import { ventSteps, ventsNear, type Vents } from './vents.ts';
+import { fallenBlocks, thrownBlocks, track, tracksAt } from './tracks.ts';
+import { Highland, broadHighland, highlandAt, type HighlandPoint } from './highland';
 import { type Node } from '../network.ts';
-import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, warpLinks } from './height-parts.ts';
+import { type Arc, type Bump, type Round, LEVELS, patchCraterSteps, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, warpLinks } from './height-parts.ts';
 import { type Ground as MapGround, ground } from '../../terrain/relief/sample.ts';
 import { Land } from '../../terrain/relief/surface.ts';
 import { earthSource } from '../../terrain/relief/sources.ts';
@@ -35,12 +40,31 @@ const RIDGE_AXES: Vector3[] = Array.from({ length: 9 }, (_, i) => { const r = ne
 const wind = { x: 0, y: 0 };
 const downwind = (d: Vector3, R: number, east: number) => { const lat = Math.asin(clamp(d[2], -1, 1)); wind.x = R * east * Math.atan2(d[1], d[0]) * Math.cos(lat); wind.y = R * lat; };
 export const PEBBLES: Record<string, Floor> = { mars: { stone: 0.07, cover: 0.3, sharp: 0.75, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.012, seed: 40 }, earth: { stone: 0.09, cover: 0.3, sharp: 0.5, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.05, seed: 41 } };
+function* patchGround(w: World, centre: Vector3, rad: number, texel: number, page?: Round) {
+  prepare(w);
+  const c = scale(centre, w.R / len(centre)), craters: Crater[] = [];
+  yield* patchCraterSteps(w, c, rad, texel, big, basins, gatherSteps, craters, page);
+  const vents = w.kind === 'moon' ? yield* ventSteps(w, texel) : undefined;
+  const rays = vents ? raysNear(yield* raySteps(w), c, rad) : [];
+  return { c, craters, vents, rays };
+}
+
+export function* patchSteps(...args: Parameters<typeof patchGround>): Generator<void, Patch> {
+  const opened = yield* patchGround(...args);
+  const [w, centre, rad, texel, page] = args;
+  const patch = new Patch(w, centre, rad, texel, page, opened);
+  if (opened.vents && typeof document === 'undefined') patch.highland = new Highland(patch);
+  return patch;
+}
+
 export class Patch {
-  w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
-  constructor(w: World, centre: Vector3, rad: number, texel: number) {
-    prepare(w); this.w = w; this.texel = texel;
-    const c = scale(centre, w.R / len(centre));
-    collectPatchCraters(w, c, rad, texel, big, basins, gather, this.craters, secondaries);
+  w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; rays: ReturnType<typeof raysNear> = []; vents: Vents | null = null; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
+  highland?: Highland;
+  constructor(w: World, centre: Vector3, rad: number, texel: number, page?: Round, opened = atOnce(patchGround(w, centre, rad, texel, page))) {
+    this.w = w; this.texel = texel;
+    const { c, craters } = opened;
+    this.craters = craters;
+    if (opened.vents) { this.rays = opened.rays; this.vents = ventsNear(w, c, rad, texel, opened.vents); this.fill(); }
     if (w.kind === 'mars') {
       const r = riverOf(w), top = 4; void LEVELS;
       for (let n = 0; n < top; n++) this.links.push(r.spacing(n) > 2.5 * texel ? r.near(n, c, rad * 1.1 + r.spacing(n) * 0.3) : []);
@@ -49,6 +73,27 @@ export class Patch {
     if (w.kind === 'earth') this.cones = volcanoes(w).filter(k => len(sub(k.c, c)) < rad + 1.2 * k.r);
     const o = new Float64Array(FIELDS); macro(w, unit(c), o);
     this.stones(c, rad, o);
+  }
+
+  ponds: { k: Crater; level: number }[] = [];
+  fill(): void {
+    const { w } = this, m = new Float64Array(FIELDS);
+    for (let i = 0; i < this.craters.length; i++) {
+      const source = this.craters[i]!;
+      if (source.R < Math.max(2500, this.texel)) break;
+      const k = this.craters[i] = { ...source };
+      const d = unit(k.c), p = scale(d, w.R);
+      macro(w, d, m); findLava(this.craters, p, m[WORLD_FIELDS.flood]!, m[WORLD_FIELDS.aux]!, w.seed);
+      k.lavaN1 = lava.way > LEAST_WAY ? lava.n1 : 0;
+      const level = m[WORLD_FIELDS.sand]! + lavaShort(this.over(p, m));
+      const round = this.ponds.find(q => len(sub(p, q.k.c)) < q.k.R);
+      this.ponds.push({ k, level: round ? round.level : level });
+    }
+  }
+  over(p: Vector3, m: Float64Array): number {
+    const was = lost.v, land = m[WORLD_FIELDS.h]! + broadHighland(p, this.texel, this.w.seed);
+    lost.v = was;
+    return m[WORLD_FIELDS.sand]! - land;
   }
 
   cracks(c: Vector3, rad: number): void {
@@ -62,28 +107,32 @@ export class Patch {
     const { w, texel } = this; if (texel > 3 || w.kind === 'ocean') return;
     void o; if (w.kind === 'ice' && o[WORLD_FIELDS.aux]! < 0.02) return;
     for (let D = 4; D > Math.max(0.014, 2.5 * texel); D /= 2) lattice(w.kind, w.R, w.seed, D, c, rad + (D >= 0.25 ? 4 : 1) * D, s => this.bumps.push(s));
+    if (w.kind === 'moon') { thrownBlocks(w, this.craters, c, rad, texel, this.bumps); fallenBlocks(this.craters, c, rad, texel, this.bumps); }
   }
 
   all: { craters: Crater[]; links: Node[][]; arcs: Arc[]; bumps: Bump[] } | null = null;
   focus(d: Vector3, rad: number): void {
     const a = this.all ??= { craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps };
-    const f = focusPatch(this.w, a, d, rad, k => (k.r > 0.05 ? 8 : 1.8) * k.r, riverOf);
+    const f = focusPatch(this.w, a, d, rad, k => (k.r > 0.05 ? 8 : 1.8) * k.r, riverOf, this.texel);
     this.craters = f.craters; this.links = f.links; this.arcs = f.arcs; this.bumps = f.bumps;
   }
 
   known: number | null = null;
   broad(d: Vector3, m: Float64Array, ask = false): number | null {
-    const { w, texel } = this; if (w.kind !== 'mars' || texel > 0.7) return null; if (ask) return 0; const p = scale(d, w.R), rel = m[WORLD_FIELDS.relief]!;
+    const { w, texel } = this;
+    // source: OURS, the finest patches of rays are four hundred metres wide: on fine pages they are asked for on the coarse grid
+    if (w.kind === 'moon') return texel > 4 ? null : ask ? 0 : raysAt(this.rays, scale(d, w.R), w.seed);
+    if (w.kind !== 'mars' || texel > 0.7) return null; if (ask) return 0; const p = scale(d, w.R), rel = m[WORLD_FIELDS.relief]!;
     return ridges(p, 12000, 260 * Math.max(rel, 0.03), 0.9, texel, w.seed + 100, 40);
   }
-  at(d: Vector3, m: Float64Array, out: Out): void {
-    const { w, texel } = this, p = scale(d, w.R), s = w.seed, c = out.c, G = relief(w.g);
+  at(d: Vector3, m: Float64Array, out: Out, horizon = false, ready?: HighlandPoint): void {
+    const { w, texel } = this, p = ready?.p ?? scale(d, w.R), s = w.seed, c = out.c, G = relief(w.g);
     let h = m[WORLD_FIELDS.h]!; const rel = m[WORLD_FIELDS.relief]!; lost.v = 0; c.fill(0);
     const V: Vector3 = this.links.length ? warpLinks(p, texel, s) : [0, 0, 0];
-    const g: Ground = { h: 0, n1: m[WORLD_FIELDS.n1]!, fresh: 0, cover: [] };
-    const plainAge = w.kind === 'moon' && m[WORLD_FIELDS.flood]! > 0.001 ? m[WORLD_FIELDS.aux]! : 0;
-    const hit = (from: number, to: number) => stampPatchCraters(this.craters, p, texel, g, m[WORLD_FIELDS.n1]!, stamp, from, to);
-    hit(plainAge, 1e30);
+    const heightAlone = horizon && !this.bumps.length;
+    const surface = ready ?? (this.vents ? highlandAt(this, p, m, heightAlone) : undefined);
+    const g: Ground = surface?.g ?? { h: 0, n1: m[WORLD_FIELDS.n1]!, fresh: 0, cover: [] };
+    if (!surface) stampPatchCraters(this.craters, p, texel, g, m[WORLD_FIELDS.n1]!, stamp, 0);
     let stone = 0;
     switch (w.kind) {
       case 'earth': {
@@ -133,15 +182,20 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         c[HEIGHT_CHANNELS.a] = cap; c[HEIGHT_CHANNELS.b] = sat(g.fresh); c[HEIGHT_CHANNELS.d] = Math.max(erg, 0.3 * sand); c[HEIGHT_CHANNELS.e] = g.n1; break;
       }
       case 'moon': case 'rock': {
-        let mare = 0; h += g.h;
-        if (plainAge > 0) {
-          const lv = m[WORLD_FIELDS.sand]!, soft = Math.max(12, texel * 0.05); mare = smooth(-soft, soft, lv - h) * smooth(0.02, 0.1, m[WORLD_FIELDS.flood]!); const sunk = 45 * (1 - Math.exp(-Math.max(0, lv - h) / 900)) * mare;
-          h = mix(h, lv - sunk, mare); if (mare > 0) h += mare * 120 * smooth(0.5, 0, Math.abs(noise(p[0] / 1.6e5, p[1] / 1.6e5, p[2] / 1.6e5, s + 70)) * 4) * (1 + 0.4 * noise(p[0] / 9000, p[1] / 9000, p[2] / 9000, s + 72)) * shown(2e4, texel);
-          g.h = 0; g.fresh *= 1 - mare; g.cover.length = 0; g.n1 = mix(g.n1, plainAge, mare); hit(-1, plainAge); h += g.h;
+        const mare = surface?.mare ?? 0, dark = surface?.dark ?? 0;
+        if (surface) {
+          h = surface.h;
+          lost.v = surface.slope;
+        } else {
+          h += g.h + fbm(p, 900, 14, 0.92, texel, s + 100, 1);
+          h += fbm(p, 1, 0.012, 0.75, texel, s + 130, 0.004);
         }
-        h += fbm(p, w.kind === 'rock' ? 900 : 9000, w.kind === 'rock' ? 14 : mix(60, 7, mare), 0.92, texel, s + 100, 1) + fbm(p, 1, 0.012, 0.75, texel, s + 130, 0.004);
+        if (w.kind === 'moon') { tracksAt(this.craters, p, texel); h += track.h + track.block; }
+        if (heightAlone) break;
         lost.v += lostCraterSlope(texel, g.n1, w.craters!);
-        stone = w.kind === 'rock' ? 0.64 : 0.07 + 0.9 * sat(g.fresh); c[HEIGHT_CHANNELS.a] = mare; c[HEIGHT_CHANNELS.b] = sat(g.fresh); c[HEIGHT_CHANNELS.e] = g.n1; break;
+        stone = w.kind === 'rock' ? 0.64 : 0.07 + 0.9 * sat(g.rubble!); c[HEIGHT_CHANNELS.a] = dark; c[HEIGHT_CHANNELS.b] = sat(g.fresh); c[HEIGHT_CHANNELS.d] = w.kind === 'moon' ? sat(this.known ?? raysAt(this.rays, p, s)) : 0; c[HEIGHT_CHANNELS.tint] = mare > 0 ? titaniumAt(p, s) : 0; c[HEIGHT_CHANNELS.e] = g.n1;
+        if (w.kind === 'moon') { c[HEIGHT_CHANNELS.crystal] = sat(g.bared!); c[HEIGHT_CHANNELS.d] = Math.max(c[HEIGHT_CHANNELS.d]!, 0.1 * track.dug); c[HEIGHT_CHANNELS.c] = smooth(0, 0.5, track.block); }
+        break;
       }
       case 'ice': {
         let chaos = m[WORLD_FIELDS.aux]!; if (chaos > 0 && chaos < 1) {
@@ -199,22 +253,23 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
       case 'ocean': c[HEIGHT_CHANNELS.a] = m[WORLD_FIELDS.T]!; c[HEIGHT_CHANNELS.b] = m[WORLD_FIELDS.rain]!; break;
     }
     if (this.bumps.length && stone > 0.02) {
-      let top = 0, bank = 0; const tails = w.kind === 'mars' || w.kind === 'earth' && c[HEIGHT_CHANNELS.d]! > 0.1, ex = -d[1] / Math.hypot(d[0], d[1]), ey = d[0] / Math.hypot(d[0], d[1]);
+      let top = 0, bank = 0, thrown = 0; const tails = w.kind === 'mars' || w.kind === 'earth' && c[HEIGHT_CHANNELS.d]! > 0.1, ex = -d[1] / Math.hypot(d[0], d[1]), ey = d[0] / Math.hypot(d[0], d[1]);
       for (const b of this.bumps) {
         const dx = p[0] - b.p[0], dy = p[1] - b.p[1], dz = p[2] - b.p[2], q = dx * dx + dy * dy + dz * dz, R2 = b.r * 1.75;
         if (tails && b.r > 0.05 && q < 60 * b.r * b.r && stands(w.kind, b, stone)) {
           const a = (dx * ex + dy * ey) / b.r, l = Math.sqrt(Math.max(0, q / (b.r * b.r) - a * a)), L = 3 + 4.5 * ((b.id >>> 3) & 255) / 255; if (a > -0.3 && a < L) { const t = Math.max(0, a - 0.5) / (L - 0.5), v = Math.exp(-((l / (0.85 * (1 - 0.65 * t))) ** 2)) * (1 - t) ** 1.3 * smooth(-0.3, 0.7, a); bank = Math.max(bank, 0.5 * b.h * v); } else if (a <= -0.3 && a > -2.2) h -= 0.09 * b.h * Math.exp(-((l / 0.9) ** 2)) * smooth(-2.2, -1.3, a);
         }
         if (q > R2 * R2) continue;
-        if (!stands(w.kind, b, stone)) continue;
+        const great = b.thrown; if (!great && !stands(w.kind, b, stone)) continue;
         const f = 1 / b.r, X = dx * f, Y = dy * f, Z = dz * f, r = new Rand(b.id), ax = r.dir(), lng = 0.55 + 0.4 * r.u(), k0 = X * ax[0] + Y * ax[1] + Z * ax[2], wob = shown(b.r * 1.1, texel) * 0.13 * noise(X * 1.6, Y * 1.6, Z * 1.6, b.id), t = Math.sqrt(Math.max(0, q * f * f + (1 / (lng * lng) - 1) * (q * f * f - k0 * k0))) * (1 + wob);
-        if (t < 1.75) bank = Math.max(bank, 0.16 * b.h * smooth(1.75, 0.9, t)); if (t >= 1.02) continue; const far = 1 - smooth(3.5, 6.5, 2 * b.r / texel); if (far <= 0) continue;
+        if (t < 1.75) bank = Math.max(bank, 0.16 * b.h * smooth(1.75, 0.9, t)); if (t >= 1.02) continue; const far = great ? shown(2 * b.r, texel) : 1 - smooth(3.5, 6.5, 2 * b.r / texel); if (far <= 0) continue;
         const K = 11; let e = Math.exp(-K * Math.max(0, 1 - t ** 5) ** 0.45); const faces = 4 + (b.id & 3), worn = 0.7 + 0.25 * r.u();
         for (let i = 0; i < faces; i++) { const v = r.dir(), steep = 0.25 + 1.15 * r.u() ** 1.5; e += Math.exp(-K * (worn + 0.25 * r.u() + steep * (0.22 - (X * v[0] + Y * v[1] + Z * v[2])))); }
         const skin = 0.05 * noise(X * 3.1, Y * 3.1, Z * 3.1, b.id + 1) * shown(b.r * 0.6, texel) + 0.028 * noise(X * 7.3, Y * 7.3, Z * 7.3, b.id + 2) * shown(b.r * 0.27, texel) + 0.014 * noise(X * 17, Y * 17, Z * 17, b.id + 3) * shown(b.r * 0.12, texel);
-        const z = far * b.h * (Math.max(0, -Math.log(e) / K) + skin * smooth(1.02, 0.8, t)); if (z > top) top = z;
+        const z = far * b.h * (Math.max(0, -Math.log(e) / K) + skin * smooth(1.02, 0.8, t)); if (great) thrown = Math.max(thrown, z); else if (z > top) top = z;
       }
       const on = shown(0.12, texel * 0.8); if (top > bank || bank > 0) { h += Math.max(top, bank) * on; const i = w.kind === 'earth' ? HEIGHT_CHANNELS.e : HEIGHT_CHANNELS.c; if (w.kind !== 'ice' && w.kind !== 'lava' && top > bank) c[i] = Math.max(c[i]!, smooth(0, 0.012, top - bank) * on); }
+      if (thrown > 0) { h += thrown; c[HEIGHT_CHANNELS.c] = Math.max(c[HEIGHT_CHANNELS.c]!, smooth(0, 0.5, thrown)); }
     }
     c[HEIGHT_CHANNELS.stone] = stone; c[HEIGHT_CHANNELS.slope] = Math.min(lost.v, 0.6); out.h = clamp(h, w.bottom, w.top);
   }

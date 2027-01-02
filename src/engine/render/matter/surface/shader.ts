@@ -17,7 +17,6 @@ import corners from './corners.wgsl?raw';
 import varyings from './varyings.wgsl?raw';
 import triangles from './triangles.wgsl?raw';
 import read from './read.wgsl?raw';
-import additional from './additional.wgsl?raw';
 import grey from './grey.wgsl?raw';
 import placed from './placed.wgsl?raw';
 import readings from './readings.wgsl?raw';
@@ -30,6 +29,7 @@ import terrainLight from './terrain-light.wgsl?raw';
 import shaft from './shaft.wgsl?raw';
 import sky from './sky.wgsl?raw';
 import passage from './passage.wgsl?raw';
+import seenSoils from '../../ground/seen.wgsl?raw';
 import bed from './bed.wgsl?raw';
 import transport from './transport.wgsl?raw';
 import { reachableShader, withoutUnread } from './reachable';
@@ -105,7 +105,7 @@ function buildSample(only: ReadonlySet<string> | undefined, options: MatterCodeO
   const head = includeReading ? [debug] : [];
   if (exportChannels) for (const [name, value] of channelIds) head.push('const ' + name + ' = ' + value + ';');
   return [srgb, ...head, ...familyConsts, 'var<private> reflectedSun: vec3f;', 'var<private> reliefSlope2: f32;',
-    measured, sample, includeReading ? exposure : '', target === 'soil' ? '' : placed, includeReading ? channelValues(readings) : ''].join('\n');
+    measured, fillSlot(sample, 'grey', includeReading ? channelValues(grey) : ''), includeReading ? exposure : '', target === 'soil' ? '' : placed, includeReading ? channelValues(readings) : ''].join('\n');
 }
 
 export function sampleCode() {
@@ -139,13 +139,23 @@ function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
   return fillSlot(fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'height', height), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
 }
 
-function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
+const asking = (text: string, target: Sampled) => target === 'both' ? text
+  : text.replace(/sampleVertex\(p, (\w+), fp\)/, target === 'soil' ? 'sampleGround(p, fp, $1)' : 'sampleTriangle(p, $1, fp)');
+
+const unasked = (text: string) => text.replace(/select\(channel, 0u, [^)]*\)/g, '0u');
+// source: ground-rows.ts looseOf, no soil under air lies loose in empty space
+const underAir = (text: string) => text.replace(/^ *(?:skin\.)?optics\.loose = .*\n/gm, '');
+
+function fragmentPass(ground: string, target: Sampled, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
   const rock = !only || only.has('crystal') || only.has('layered');
   const grains = !far && (!only || only.has('grains'));
-  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'tone') : cover;
+  // source: compose.ts farMatterBody, far ground draws no piece of a recipe, only its mean
+  const coarse = far && target === 'soil', seenAs = coarse ? withoutBlocks(cover, 'fine-pixel', 'fine', 'fine-turned', 'fine-seen') : cover;
+  const layers = mode === 'geometry' ? withoutBlocks(seenAs, 'optics', 'response', 'mix', 'finish', 'tone') : seenAs;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
-  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, lightParts, deposits, varyings, withoutBlocks(passage, ...law ? ['told'] : [], ...target === 'triangles' ? ['under'] : []), fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
-  modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
+  const fromPages = mode && mode !== 'hit' && target !== 'triangles';
+  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, lightParts, deposits, varyings, seenSoils, withoutBlocks(passage, ...law || !fromPages ? ['told'] : [], ...target === 'triangles' ? ['under'] : [])];
+  modules.push(fromPages ? reliefCover() : nodeCover);
   const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
     : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
@@ -158,7 +168,7 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
     : `${around}lying = array<vec4f, 2>(unpack4x8unorm(landHere.x), unpack4x8unorm(landHere.y)); }\n  let around = sentBack(index, lying);`;
   const lit = fillSlot(fillSlot(fillSlot(fillSlot(groundLight, 'land', land), 'shaft', `let shaft = shaftAt(body, i, pointM, up, aboveM, ${overlooks});`), 'lying', seen && !law ? 'var lying = ownSoils(cover.weights);' : ''), 'around',
     seen ? `let terrain = seenLight(i, around, shaft, max(dot(up, shaft.sun), 0.0) * f32((identityAtPixel.w & (1u << i)) == 0u));` : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
-  const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
+  const asked = fillSlot(withoutBlocks(lit, ...law ? ['soils', 'bumps'] : coarse ? ['bumps'] : []), 'law',
     law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
   const body = fillSlot(asked, 'base', groundPlaces(mode));
   if (law) modules.push('var<private> pixelOnPage: SurfaceVertex;', law);
@@ -175,18 +185,16 @@ ${intersection}
   if (mode === 'resolve' || mode === 'geometry') modules.push(groundPixel);
   if (target !== 'triangles') modules.push(phase, sunlight, shaft, soil, terrainLight, probe ? groundTrace() : '', light);
   if (target !== 'soil') modules.push(corners, triangles);
-  const soilCall = 'return sampleGround(p, footprintM, channel);';
-  const triangleCall = 'return sampleTriangle(p, channel, footprintM);';
-  modules.push(`fn sampleVertex(p: SurfaceVertex, channel: u32, footprintM: f32) -> SurfaceSample {
-  ${target === 'both' ? 'if (p.page != NO_ROW) { ' + soilCall + ' }' : ''}
-  ${target === 'soil' ? soilCall : triangleCall}
+  if (target === 'both') modules.push(`fn sampleVertex(p: SurfaceVertex, channel: u32, footprintM: f32) -> SurfaceSample {
+  if (p.page != NO_ROW) { return sampleGround(p, footprintM, channel); }
+  return sampleTriangle(p, channel, footprintM);
 }`);
   return modules.join('\n');
 }
 
 export function groundHitSampling(ground: string, standing: boolean) {
   const sample = buildSample(undefined, { groundTrace: true, detail: 'near', extras: false, mixed: false, read: false }, false, 'both');
-  return [sample, fragmentPass(ground, 'both', false, undefined, false, standing, 'probe'), footprint].join('\n');
+  return [sample, fragmentPass(ground, 'both', undefined, false, standing, 'probe'), footprint].join('\n');
 }
 
 export const surfacePlainCode = (ground: string): string => surfaceHitCode(ground, undefined, 'soil', plainLaw);
@@ -199,15 +207,15 @@ export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: str
   const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; return GroundGeometry(); }' : '';
   const entry = fillSlot(fillSlot(fillSlot(geometry, 'base', groundPlaces('geometry')), 'family', reject), 'cliff',
     'if (field.cliff == ' + Boolean(id) + ') { discard; return GroundGeometry(); }');
-  const code = [reachableShader(flat, ['views']), sample, fragmentPass(ground, 'soil', false, only, false, false, 'geometry'), footprint, groundTrace(stage), identity, entry];
+  const code = [reachableShader(flat, ['views']), sample, fragmentPass(ground, 'soil', only, false, false, 'geometry'), footprint, groundTrace(stage), identity, entry];
   return reachableShader(code.join('\n'), ['groundGeometry']);
 }
 
-export function surfaceHitCode(ground: string, id: string | undefined, target: SurfaceTarget, law?: string, part?: LightPart): string {
+export function surfaceHitCode(ground: string, id: string | undefined, target: SurfaceTarget, law?: string, part?: LightPart, soil: MatterCodeOptions['soil'] = true): string {
   const only = id ? new Set([id, 'columnar']) : undefined;
-  const sample = buildSample(only, { detail: id ? 'near' : 'far', extras: false, mixed: false, read: false }, false, target);
+  const sample = buildSample(only, { detail: id ? 'near' : 'far', extras: false, mixed: false, read: false, soil }, false, target);
   const deferred = target === 'soil';
-  const modules = fragmentPass(ground, target, false, only, !id, true, deferred ? 'resolve' : 'hit', law);
+  const whole = unasked(fragmentPass(ground, target, only, !id, true, deferred ? 'resolve' : 'hit', law)), modules = soil ? whole : underAir(whole);
   const traced = deferred ? `
   identityAtPixel = textureLoad(groundIdentity, vec2i(p.pos.xy), 0);
   if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; return GroundHit(); }
@@ -223,7 +231,7 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   var row: u32;
   if (p.page == NO_ROW) { row = triangles[p.triangle].row; }`;
   const reject = id ? 'if (unpack_material(row).family != ' + family(id) + 'u) { discard; return GroundHit(); }' : '';
-  const entry = fillSlot(fillSlot(hit, 'identity', traced + '\n  ' + reject), 'placement', target !== 'triangles' && !id
+  const entry = fillSlot(fillSlot(asking(hit, target), 'identity', traced + '\n  ' + reject), 'placement', target !== 'triangles' && !id
     ? 'if (p.page != NO_ROW) { row = soilRow(pages[p.page].body, u32(sample.placement)); }' : '');
   const parted = fillSlot(entry, 'part', part ? LIGHT_PARTS[part].leaving : '');
   const text = withoutUnread(reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '',
@@ -236,20 +244,20 @@ export function groundSkyCode(): string {
 }
 
 export function surfaceFarCode(ground: string, target: SurfaceTarget): string {
-  return reachableShader([buildSample(undefined, { detail: 'far', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, undefined, true), footprint, exposure, pass].join('\n'));
+  return reachableShader([buildSample(undefined, { detail: 'far', extras: false, mixed: false, read: false }, false, target), unasked(fragmentPass(ground, target, undefined, true)), footprint, exposure, asking(pass, target)].join('\n'));
 }
 
 export function surfaceReadCode(ground: string, only: ReadonlySet<string> | undefined, target: SurfaceTarget): string {
   const options: MatterCodeOptions = only
     ? { detail: 'near', extras: false, mixed: false, read: true }
     : { detail: 'far', extras: false, mixed: false, read: true };
-  const whole = fragmentPass(ground, target, true, only, !only), seen = target === 'soil' ? withoutBlocks(whole, 'air', 'transmission') : whole;
-  return withoutUnread(reachableShader([buildSample(only, options, true, target), seen, footprint, read].join('\n')));
+  const whole = fragmentPass(ground, target, only, !only), seen = target === 'soil' ? withoutBlocks(whole, 'air', 'transmission') : whole;
+  return withoutUnread(reachableShader([buildSample(only, options, true, target), seen, footprint, asking(read, target)].join('\n')));
 }
 
 export function surfaceSamplingCode(ground: string, standing = false): string {
   return [buildSample(undefined, { detail: 'near', extras: false, mixed: false, read: true }, true, 'both', true),
-    fragmentPass(ground, 'both', true, undefined, false, standing), sky, reachableShader(footprint, ['surfacePixelSizeM'])].join('\n');
+    fragmentPass(ground, 'both', undefined, false, standing), sky, reachableShader(footprint, ['surfacePixelSizeM'])].join('\n');
 }
 
 export const surfaceCode = (ground: string) =>

@@ -10,6 +10,7 @@ import { SHORE_HEAD_FLOATS, shoreKey, shoresKey } from '../../../../../src/engin
 import { answer, seaCore } from '../../../../../src/makers/land/sea/core';
 import { valueOf } from '../../../names/value';
 import { smallSea } from './sea';
+import { waterVertex, waveTable } from '../../../helpers/water';
 
 // source: coast/shots.rs strand, whose seed is 4; land_surf answers 29 numbers a node
 const NODES = 160, GIVEN = 29, SEED = 4, R = 1e5;
@@ -28,7 +29,7 @@ export async function strand() {
     waterRows.writeSome({ location: [0, 0, 0, 5], sun: [0.6, 0, -0.8, 0], beam: [1, 1, 1, 0.1], sky: [1, 1, 1, 0.2], spectrum: [0.01, 0, 0, 0], foam: [0.2, 0.1, 0.1, 0.1] }, words);
     const side = halfM!, corners = [[-side, -side, -R], [3 * side, -side, -R], [-side, 3 * side, -R]] as [number, number, number][], { drives, tiles } = smallSea(windMS, corners, R);
     flat.volumes.hold({ key: wavesKey(body), revision: 1, data: tiles });
-    corners.forEach((corner, i) => { waterRows.writeSome({ location: [flat.waveTable(drives[i]!.rows), 0, 0, 5], sun: [0.6, 0, -0.8, raised ? 0.5 : 0], boundary: [0.00465, 1, R, windMS ? drives[i]!.longestM : 50] }, words); flat.waterVertex(body, corner, words.subarray(8)); });
+    corners.forEach((corner, i) => { waterRows.writeSome({ location: [waveTable(flat, drives[i]!.rows), 0, 0, 5], sun: [0.6, 0, -0.8, raised ? 0.5 : 0], boundary: [0.00465, 1, R, windMS ? drives[i]!.longestM : 50] }, words); waterVertex(flat, body, corner, words.subarray(8)); });
     for (let s = 0; s < shores; s++) flat.volumes.hold({ key: shoreKey(body, s), revision: 1, data: rows });
     const head = new Float32Array(SHORE_HEAD_FLOATS * shores);
     for (let s = 0; s < shores; s++) head.set([30 * s, 0, -R, s, 0, 0, 0, halfM!, 1, 0, 0, heightM!, 0, 1, 0, periodS!, Math.cos(way!), Math.sin(way!), 9.81, SEED, (seconds / periodS!) % 1, Math.floor(seconds / periodS!), seconds, NODES, middleX!, middleY!, R, 0], SHORE_HEAD_FLOATS * s);

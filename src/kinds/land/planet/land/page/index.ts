@@ -1,7 +1,7 @@
 import { steep } from '../../../../../makers/land/planet-sites/land/ground/tangent';
 import { cos, hypot, log2, sin, two } from '../../../../../core/math/det';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import { listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { listOf, matter, sheet, sheetSteps, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { add, cross, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import { PAINTED, PAINT_UM, type paint } from '../../../../../makers/land/planet-sites/made/placed';
 import { reflectance, type Substance } from '../../../../../makers/land/planet-sites/land/spectra';
@@ -26,10 +26,11 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
 }
 
 export function* makePageSteps(w: World, face: number, level: number, i: number, j: number): Generator<void, Page> {
-  const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
+  const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2;
+  const s = yield* sheetSteps(w, face, level, x0, y0, W, W);
   yield;
   const page = packHeight(s, R, face, level, i, j, listOf(w).length);
-  if (w.made && !w.placed) return dressMade(page, s, w.made, face, level, i, j, w);
+  if (w.made && !w.placed) return yield* dressMade(page, s, w.made, face, level, i, j, w);
   yield* horizonSteps(w, face, level, i, j, s, page.horizon);
   const by = s.paint ?? grownOn(w, texel, s, face, level) ?? s.skin;
   if (by?.share.some(x => x > 0)) return painted(page, w, face, level, i, j, s, by);

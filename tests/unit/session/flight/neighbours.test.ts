@@ -164,7 +164,8 @@ it('opens both neighbours from the star tree without a visit or supplied systems
   expect(new Set(asked.map(({ address }) => address))).toEqual(new Set(neighbours.map(({ address }) => address)));
   // source: OURS, the system, its births and its small bodies each ask once for its age
   expect(asked).toHaveLength(3 * neighbours.length);
-  for (const { address } of neighbours) {
+  for (const { address, place } of neighbours) {
+    expect(selection.scenes.get(address)?.scene.of).toEqual(place);
     expect(result.reading.choices.some(c => c.level === 'systems' && c.address.startsWith(address + '/'))).toBe(true);
     expect(result.reading.choices.some(c => c.level === 'orbits' && c.address === address)).toBe(true);
     expect(selection.scenes.get(address)?.scene.time).toBe(clock);

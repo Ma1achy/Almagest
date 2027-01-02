@@ -7,6 +7,7 @@ import {
   ENV_BUILT,
   ENV_BUILT_COMMIT,
   choosePageSource,
+  pageSays,
   serveBuiltFolder,
   verifyBuiltFolder,
 } from './built.mjs';
@@ -56,6 +57,11 @@ it('chooses between the built static folder and Vite by flag, environment word a
   expect(parse(['look', '--built', 'dist']).flags).toMatchObject({ on: 'soft', built: 'dist' });
   expect(() => parse(['open', '--on', 'twin', '--built', 'dist'])).toThrow('Use --built with --on soft, chip or screen');
   expect(pageWords(parse(['where', '--built', 'dist']))).toEqual(['where']);
+});
+
+it('says which page it opened before anything is timed on it', () => {
+  expect(pageSays(choosePageSource({}, {}), {})).toContain("developers' page");
+  expect(pageSays(choosePageSource({ page: 'built' }, {}), { build: { commit: 'a1b2c3d4e5f6a1b2', dirty: true } })).toBe('Opened the built page, commit a1b2c3d4e5f6 and changes');
 });
 
 it('refuses a built folder whose commit differs or lacks a valid build record, and serves a matching one', async () => {

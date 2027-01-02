@@ -32,7 +32,7 @@ export interface WorldMap {
     edges?: { names: readonly string[]; all(at?: number): Iterable<Edge> };
     spots?: { names: readonly string[]; all(at?: number): Iterable<Spot> };
     along?: { of: 'depth' | 'month' | 'age'; names: readonly string[]; first: number };
-    history?: { readonly agesMyr: readonly number[]; read(d: Vector3, agoMyr: number): number };
+    history?: { readonly crust: Crust; readonly agesMyr: readonly number[]; read(d: Vector3, agoMyr: number): number };
     landAt?(d: Vector3, agoMyr: number): boolean;
     on?: 'ring';
     annulus?: { readonly innerM: number; readonly outerM: number; readonly axisymmetric?: true; read(radiusM: number, angleRad: number): number };

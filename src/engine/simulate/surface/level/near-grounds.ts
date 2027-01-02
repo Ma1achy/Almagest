@@ -42,7 +42,7 @@ export function nearGrounds(scene: BodyScene, now: ItemFrames, kinds: readonly A
   const grounds = scene.spheres.flatMap((b): NearGround[] => {
     const frame = groundOf(scene, b.id), at = now.in(frame);
     if (!at || b.albedo === undefined || altitudeOver(b, scale([...at.eye], at.metres)) > most + 3e4) return [];
-    const own = { body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number] };
+    const own = { body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, air: !!b.air, eyeM: at.eye.map(x => x * at.metres) as [number, number, number] };
     if (b.land?.planet) {
       if (waitsForMap(b.land, b.radiusM)) {
         const up = at.eye.map(x => x / Math.hypot(...at.eye)) as Vector3;

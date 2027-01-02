@@ -112,6 +112,32 @@ export function ghosting(before: Picture, now: Picture, after: Picture, shown: P
   return succeeded(good.length && Number.isFinite(share) ? { share: round(share), worst: round(quantile(each, .9)), parts: good.length } : null);
 }
 
+// source: OURS, how smooth the edges of things are against black: of the places where light of some pixels ends at black of some pixels, the share with a pixel between the two. Coverage puts one there on nine of ten; a picture of one look on none.
+export function blackEdges({ width: w, height: h, data }: Picture): { edges: number; smooth: number | null } {
+  const run = 4, light = (k: number) => LUMA[0] * linear[data[k]!]! + LUMA[1] * linear[data[k + 1]!]! + LUMA[2] * linear[data[k + 2]!]!;
+  let edges = 0, smooth = 0;
+  const along = (lines: number, length: number, step: number, next: number) => {
+    const line = new Float64Array(length);
+    for (let l = 0; l < lines; l++) {
+      for (let i = 0; i < length; i++) line[i] = light(4 * (l * next + i * step));
+      for (let i = run; i + run + 1 < length; i++) for (const way of [1, -1]) {
+        const at = (k: number) => line[i + way * k]!, body = at(-1);
+        // source: OURS, a body of even light of at least a hundredth of white, and black of under a fiftieth of it
+        if (body < 0.01 || at(0) > 0.92 * body) continue;
+        let even = true;
+        for (let k = 2; k <= run; k++) even &&= Math.abs(at(-k) / body - 1) < 0.25;
+        for (let k = 1; k <= run; k++) even &&= at(k) < 0.02 * body;
+        if (!even) continue;
+        edges++;
+        if (at(0) > 0.08 * body) smooth++;
+      }
+    }
+  };
+  along(h, w, 1, w);
+  along(w, h, w, 1);
+  return { edges, smooth: edges < 50 ? null : round(smooth / edges, 3) };
+}
+
 export function differencePicture(reference: Picture, shown: Picture, gain = 16): Result<Picture, SizeFault> {
   const size = same(reference, shown);
   if (!size.ok) return size;

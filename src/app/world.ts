@@ -13,6 +13,7 @@ import { commonIn, NONE, type Common } from '../universe/common';
 import { startOf, type Start } from '../universe/starts';
 import { howOf, howText } from './settings';
 import { universeOf } from '../core/random/universe';
+import { realSkyOver } from '../universe/address/home';
 
 const DRIFT_DEG_PER_S = 2;
 
@@ -101,6 +102,7 @@ export class BareWorld implements PageWorld {
   begin(seed: number): Promise<void> {
     const query = new URLSearchParams({ seed: String(seed) }), made = this.shelf.of(this.entered);
     if (made?.seed === seed) this.recipe(query, commonIn(made), made.start);
+    if (made?.start === 'spiral' && made.seed === seed && realSkyOver({ seed, how: commonIn(made) })) query.set('home', '1');
     this.open(query);
     return Promise.resolve();
   }

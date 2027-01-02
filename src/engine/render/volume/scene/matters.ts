@@ -1,3 +1,4 @@
+import { onceIfLarge } from '../../picture/stored-table';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { attemptAsync } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
@@ -38,6 +39,7 @@ interface Kept {
   arrival: Arrival;
   readonly opening: Arrival;
   lights?: true;
+  seenIn?: number;
 }
 
 // source: OURS, more than the galaxies whose matter a view shows at once: with fewer each would throw out the next in every frame, and all be made for ever
@@ -63,6 +65,7 @@ export class GalaxyMatters {
   // source: OURS, each answer to the page carries the stars of both maps while one passes into the other. Every map of one opening has the same stars, so they go out once
   private readonly mixtures = new WeakMap<GalaxyMatter, GalaxyMatter['mixture']>();
   private seen = new Set<string>();
+  private picture = 0;
 
   constructor(
     private readonly universe: UniverseAsked,
@@ -75,6 +78,12 @@ export class GalaxyMatters {
     const late = [...this.kept].filter(([address, kept]) => (kept.asked && kept.asked.side >= (kept.parts[0]?.side ?? 0) || this.opens(kept)) && this.seen.has(address)).map(([address]) => address);
     this.seen = new Set();
     return late;
+  }
+
+  // source: an arrival at the Moon on the chip (2 January 2027), 11 s of matter for nine galaxies of the view that was left went on beside the land of the world. What was asked for ahead of any view stays
+  begin(): void {
+    for (const kept of this.kept.values()) if (kept.asked && kept.seenIn !== undefined && kept.seenIn < this.picture) { kept.asked.stop.abort(); kept.asked = undefined; }
+    this.picture++;
   }
 
   get held() { return this.kept; }
@@ -162,7 +171,7 @@ export class GalaxyMatters {
       kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false, older: kept?.older, arrival: kept?.arrival ?? new Arrival(0), opening: kept?.opening ?? new Arrival(0) };
       this.kept.set(address, kept);
     }
-    if (radiusPx !== undefined) kept.radiusPx = radiusPx;
+    if (radiusPx !== undefined) { kept.radiusPx = radiusPx; kept.seenIn = this.picture; }
     if (!kept.fault && !kept.asked && !kept.parts.length) this.ask(address, kept, FIRST_SIDE, true);
     return kept;
   }
@@ -207,7 +216,7 @@ export class GalaxyMatters {
       if (held!.chip.lost) tell?.({ kind: 'outside-law', law: 'clouds in one cell of a galaxy', says: `${held!.chip.lost} clouds or nebulae found no place in the lists of ${name}` });
       const frame = flat.frames[system]!;
       const { chip } = held!;
-      return { galaxy: own, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
+      return { galaxy: own, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows, ...onceIfLarge(matter.rows) }), tree: out.volumes.hold(chip), treeRoom: chip.room,
         radius: matter.radius, mixture: this.mixtureOf(matter), frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept },
         ...matter.knots && distanceM > radiusM && { knots: matter.knots } };
     });

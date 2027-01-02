@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { failed } from '../../../../src/core/result';
 import { Jobs } from '../../../../src/engine/run/jobs/queue';
-import { addressOf } from '../../../../src/session/galaxy/scene';
+import { addressOf } from '../../../../src/session/galaxy/address';
 import { slices } from '../../../../src/engine/run/memory/slices';
 import { catalogueWork } from '../../../../src/session/workers/catalogue-work';
 import { crewAges } from '../../../../src/session/workers/ages';

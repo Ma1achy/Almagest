@@ -5,10 +5,13 @@ import law from './scan.wgsl?raw';
 
 // source: OURS, a solid that lets so much of the light behind it through is not to be seen
 export const CLEAR = 0.98;
+// source: OURS, air, cloud and water all send light of their own where the sun lights the solid under them, so less than this share of what it sends is a pixel without light
+export const BLACK = 1e-3;
 export const scanCode = `const CLEAR = ${CLEAR};
+const BLACK = ${BLACK};
 ${law}`;
 
-export const SCANNED = ['light that is no number', 'solids that are no number', 'solids', 'solids known to depth but not to be seen', 'solids that send no light', 'things'] as const;
+export const SCANNED = ['light that is no number', 'solids that are no number', 'solids', 'solids known to depth but not to be seen', 'solids that send no light', 'things', 'water', 'water that no ray has met', 'solids in light shown black'] as const;
 export type Scanned = Readonly<Record<typeof SCANNED[number], { readonly pixels: number; readonly at?: readonly [number, number] }>>;
 type ScanFault = { readonly kind: 'scan'; readonly message: string };
 

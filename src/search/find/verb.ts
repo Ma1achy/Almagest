@@ -4,6 +4,8 @@ import { isNumber } from '../../names/number';
 import type { FactPreview, MissingFact } from '../../session/inquiry/gives';
 import type { VerbAsk, VerbFault } from '../../session/plug/contract';
 import { placeParts, WHOLE_UNIVERSE } from '../../universe/address/place-key';
+import { realSkyOver } from '../../universe/address/home';
+import { laidPlace } from '../../universe/systems/laid';
 import type { Moment } from '../../universe/time/clock';
 import { peopleAt } from './people';
 import { findGalaxies, galaxyWords } from './galaxy';
@@ -84,16 +86,19 @@ export async function findPlaces(ask: VerbAsk): Promise<Result<FindPage, VerbFau
     : census && !exact && body ? succeeded({ previews: [{ address: at.address, name: { name: body, full: at.address }, tags: [], numbers: [] }], unavailable: [] })
     : await scopeFacts(ask.take, at, exact);
   if (!found.ok) return found;
+  const laid = !exact && realSkyOver(ask) ? laidPlace(words) : undefined;
+  const known = laid && laid !== at.address ? await scopeFacts(ask.take, { address: laid, moment: ask.moment }, true) : undefined;
+  if (known && !known.ok) return known;
   const checked = census && !exact ? await peopleAt(ask.take, ask.moment, found.value) : found;
   if (!checked.ok) return checked;
-  const unique = new Map(checked.value.previews.map(preview => [preview.address, preview]));
+  const unique = new Map([...known?.value.previews ?? [], ...checked.value.previews].map(preview => [preview.address, preview]));
   const matches = [...unique.values()].filter(preview => {
     if (exact) return true;
     if (ask.flags.nearby && preview.address === at.address) return false;
     const kinds = preview.tags.map(normal);
     if (!tags.every(tag => kinds.includes(tag))) return false;
     const name = normal(preview.name.name);
-    if (!query || kinds.includes(query) || name.includes(query)) return true;
+    if (preview.address === laid || !query || kinds.includes(query) || name.includes(query)) return true;
     return said.length > 0 && said.every(tag => !tag.not && kinds.includes(normal(tag.id))) && (!rest || name.includes(normal(rest)));
   }).slice(0, most);
   const marks = matches.map(({ address, name }) => ({ address, label: name.name, moment: ask.moment }));

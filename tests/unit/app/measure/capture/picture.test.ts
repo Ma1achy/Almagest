@@ -1,6 +1,6 @@
 import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
-import { difference, flicker, ghosting } from '../../../../../src/app/measure/capture/picture.dev';
+import { blackEdges, difference, flicker, ghosting } from '../../../../../src/app/measure/capture/picture.dev';
 import type { Picture } from '../../../../../src/app/measure/capture/picture-data.dev';
 import { chance } from '../../../../../src/app/measure/frame/stats.dev';
 
@@ -60,4 +60,19 @@ describe('ghosting', () => {
     const ball = (dx: number): Field => (x, y) => Math.hypot(x - 60 + dx, y - 80) < 14 ? 200 : 60, [p, r, q] = [-8, 0, 8].map(dx => draw(ball(dx))) as [Picture, Picture, Picture];
     expect(valueOf(ghosting(p, r, q, mix(r, p, .25)))!.share).toBeCloseTo(.25, 1);
   });
+});
+
+it('tells an edge against black that one look gave from one that has its cover', () => {
+  const side = 200, disc = (looks: number): Picture => {
+    const data = new Uint8ClampedArray(4 * side * side);
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      let cover = 0;
+      for (let k = 0; k < looks ** 2; k++) cover += Number(Math.hypot(x + (k % looks + .5) / looks - 99.7, y + (Math.floor(k / looks) + .5) / looks - 100.2) < 80) / looks ** 2;
+      data.set([...Array<number>(3).fill(Math.max(1, 255 * (.25 * cover) ** (1 / 2.2))), 255], 4 * (y * side + x));
+    }
+    return { width: side, height: side, data };
+  };
+  expect(blackEdges(disc(1)).smooth).toBeLessThan(.05);
+  expect(blackEdges(disc(8)).smooth).toBeGreaterThan(.8);
+  expect(blackEdges({ width: 64, height: 64, data: new Uint8ClampedArray(4 * 64 * 64) }).smooth, 'a picture without edges').toBeNull();
 });

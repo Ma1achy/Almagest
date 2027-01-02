@@ -2,15 +2,13 @@ import { convert, type Frame } from '../../../core/physics/frames/coordinates';
 import { magnitude, sub } from '../../../core/math/vec';
 import type { BareRequest } from '../../../engine/render/frame/choice';
 import type { OpenWorld, WorldAsk, WorldHost } from '../../../engine/render/level/open-world';
-import { designPlace, type SystemStar } from '../../../engine/render/level/system';
+import { designPlace, galaxyOfSystem, starOfSystem, type SystemStar } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { faceOfLived, STAR_LIFE_LASTS } from '../../../engine/render/star-life/record';
 import type { StarLifeFace } from '../../../makers/life/star-life/face';
-import { galaxySeed, placeOf } from '../../../universe/address';
 import { placeKey } from '../../../universe/address/place-key';
 import { readFace, Readings } from '../../../universe/address/readings';
-import { catalogueAddress } from '../../../universe/catalogue/address';
 import type { Moment } from '../../../universe/time/clock';
 import { accretionView } from './accretion-view';
 import { starRecordFromSphere, type FeedingCompanion, type StarSpace } from './picture/records';
@@ -47,12 +45,7 @@ export function starWorld(host?: WorldHost): OpenWorld {
       const made = systemStar.materialize();
       if (!made) return;
       const { scene } = made;
-      const parentId = scene.frame.parent?.id;
-      const galaxy = parentId === eye.frames.scene.id ? eye.address : parentId;
-      const parentKey = galaxy && catalogueAddress(galaxy);
-      const star = scene.of ?? (parentKey && parentKey.ok && systemStar.chart?.record && eye.seed !== undefined
-        ? placeOf(galaxySeed(eye.seed, parentKey.value), systemStar.chart.record.spec.seed, scene.frame.offset)
-        : undefined);
+      const galaxy = galaxyOfSystem(scene, eye), star = starOfSystem(scene);
       for (const sphere of scene.spheres) {
         if (sphere.albedo !== undefined || sphere.hole) continue;
         const place = galaxy && star ? { galaxy, star, body: sphere.id } : designPlace(scene.frame, sphere);

@@ -16,7 +16,8 @@ import { there } from '../../../../src/makers/land/planet-sites/site-place';
 import { landKind } from '../../../../src/makers/land/terrain/patterns/place';
 import { cloudWorld } from '../../../../src/kinds/land/weather/clouds';
 import cloudPlug from '../../../../src/kinds/land/weather/plug';
-import { designNamed, seatOf } from '../../../../src/session/worlds/design';
+import { designNamed } from '../../../../src/session/worlds/design';
+import { seatOf } from '../../../../src/session/worlds/design/scene';
 import { designClouds } from '../../../../src/session/worlds/design/clouds';
 import { steps } from '../../../../src/universe/time/clock';
 

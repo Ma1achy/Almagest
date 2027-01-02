@@ -5,7 +5,7 @@ export default {
   name: 'Clouds and fog',
   ticket: '161',
   causes: { grow: { name: 'Grow cloud parcels', unit: 'on', usual: 1, least: 0, most: 1, step: 1 } },
-  reads: ['weather', 'waters', 'crust', 'light', 'clouds', 'particles', 'contact', 'ages', 'star-tree'],
+  reads: ['weather', 'waters', 'crust', 'light', 'clouds', 'particles', 'contact', 'changes', 'ages', 'star-tree'],
   finders: [{ names: ['rainbow cloud', 'nacreous cloud'], read: async ask => (await import('./find')).findRainbowCloud(ask) }],
   jobs: {
     // source: sky/layer.ts, and sky/jobs.ts, which lays every sky in the same hand

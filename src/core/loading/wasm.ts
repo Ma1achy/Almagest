@@ -40,6 +40,7 @@ export interface WasmCore<E extends Exports> {
   own(): E;
   drop(): void;
 }
+export interface TwinCore<E extends Exports> extends WasmCore<E> { twin(of: E): E }
 
 export function compileWasm(name: string, bytes: BufferSource): Result<WebAssembly.Module, FileFault> {
   return attempt(() => new WebAssembly.Module(bytes), unreadable(name, 'program'));
@@ -78,18 +79,34 @@ export async function instantiateWasmAsync<E extends Exports>(
   return succeeded(api as WebAssembly.Exports & E);
 }
 
-export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): WasmCore<E> {
+const PAGE_BYTES = 65536;
+// source: the WebAssembly specification, the state of an instance is its memory, its tables and its globals; a maker of ours that is at rest has only its memory
+export function sameState<E extends Exports>(fresh: E, of: E): E {
+  const wantBytes = of.memory.buffer.byteLength - fresh.memory.buffer.byteLength;
+  if (wantBytes > 0) fresh.memory.grow(Math.ceil(wantBytes / PAGE_BYTES));
+  new Uint8Array(fresh.memory.buffer).set(new Uint8Array(of.memory.buffer));
+  return fresh;
+}
+
+export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): TwinCore<E> {
   let core: E | undefined;
   const file = heldFile(name, url);
+  let module: WebAssembly.Module | undefined;
   const create = (): Result<E, FileFault> => {
-    const bytes = file.bytes();
-    if (!bytes.ok) return bytes;
-    return instantiateWasm<E>(name, bytes.value, imports);
+    if (!module) {
+      const bytes = file.bytes();
+      if (!bytes.ok) return bytes;
+      const compiled = compileWasm(name, bytes.value);
+      if (!compiled.ok) return compiled;
+      module = compiled.value;
+    }
+    return instantiateWasmModule<E>(name, module, imports);
   };
   const own = () => {
     const made = create();
     return made.ok ? made.value : broken(made.error.message);
   };
+  const twin = (of: E) => sameState(own(), of);
   const prepare = () => {
     if (!core) {
       const made = create();
@@ -103,7 +120,7 @@ export function wasmCore<E extends Exports>(name: string, url: () => URL, versio
     if (!result.ok) noteFault(`Could not start the maker "${name}"`, result.error.message);
     return result.ok;
   };
-  return { version, own, drop: () => { core = undefined; },
+  return { version, own, twin, drop: () => { core = undefined; },
     here: onHere => !!core || (file.here(() => { if (ready()) onHere?.(); }) && ready()),
     soon: async () => {
       const loaded = await file.soon();

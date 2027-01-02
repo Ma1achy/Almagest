@@ -11,14 +11,15 @@ import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { cameraFocalPx, cameraFovYDeg } from '../../engine/render/camera/flight/state';
 import { flightTarget } from '../../session/flight/address';
 import { flightOptions, type FlightOptions } from '../../session/flight/options';
+import { firstSight } from '../../session/flight/first-sight';
 import { galaxyDistance } from '../../session/flight/galaxy-eye';
 import type { BareSession } from '../../session/index';
 import type { NebulaAsk } from '../../session/inquiry/nebula';
 import type { Plug, VerbFault } from '../../session/plug/contract';
-import { coarseHeightM } from '../../session/flight/coarse-height';
 import { addressSite, type SiteSoon } from '../../session/flight/site';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
-import { placeParts } from '../../universe/address/place-key';
+import { placeKey, placeParts } from '../../universe/address/place-key';
+import { referenceAt, starNote } from '../../search/distance/notes';
 import type { AnswerFault } from '../../universe/address/faces';
 import { commonIn } from '../../universe/common';
 import { seedOf } from '../../core/random/universe';
@@ -87,6 +88,11 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   const target = found.value;
   if (eye.heightM !== undefined && (target.kind !== 'system' || !target.site)) return use('Use --height with a ground, region or placed thing address');
   if (eye.standKpc && target.kind !== 'galaxy') return use('Use --stand with the address of a galaxy');
+  const goal = placeParts(target.address);
+  if (goal.ok && goal.value.star && goal.value.body && !('design' in target)) {
+    const { galaxy, star, body } = goal.value;
+    session.landAhead({ address: placeKey({ galaxy, star, body }), moment }, starNote({ seed: seedOf(session.obs), how: commonIn(session.obs), address: placeKey({ galaxy, star }), moment: referenceAt(star, moment) }));
+  }
   const before = session.clock.now;
   if (eye.moment !== undefined) { session.clock.now = moment; session.markDirty(); }
   const design = target.kind === 'system' && 'design' in target ? target.design : undefined;
@@ -104,7 +110,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
 
   let lensDeg = eye.lensDeg;
   let frame: Frame = galaxyFrame, centre: Vector3 = [0, 0, 0], radius = 0, pose: Pose;
-  let clearanceFault: AnswerFault | undefined, over: string | undefined;
+  let clearanceFault: AnswerFault | undefined, over: string | undefined, about: string | undefined;
   let checkGround = async () => {};
   let stands: { clearanceM: number; up: Vector3; plumb: Vector3; sphere: Sphere; sizeM: number; exact: SiteSoon['exact'] } | undefined;
   let groundCheck: { frame: Frame; radiusM: number; terrainM: number } | undefined;
@@ -176,7 +182,10 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
       if (!berth.ok) return use(berth.error.message);
       const half = cameraFovYDeg(flightLens(session.camera, eye.lensDeg)) * Math.PI / 360;
       const distance = target.piece ? eye.distanceM ?? radius / Math.sin(half) : len(add(berth.value.at, centre, -1));
-      pose = posed(centre, from, eye, distance);
+      const sight = len(from) > frame.radius && !eye.aimDeg && sphere && !target.piece ? firstSight(sphere, host.scene?.spheres ?? []) : undefined;
+      // source: OURS, whoever arrives before a whole body turns round it, as after a choice from the list
+      if (!target.piece && !eye.aimDeg) about = body;
+      pose = sight ? { at: add(centre, sight.side, distance), rows: facing(scale(sight.side, -1), sight.up) } : posed(centre, from, eye, distance);
     }
   }
 
@@ -201,12 +210,12 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   }
 
   const readyMs = performance.now();
-  const plannedS = steer.flyAddress(pose, centre, radius, frame, lensDeg, over);
+  const plannedS = steer.flyAddress(pose, centre, radius, frame, lensDeg, over, about);
   if (!settles) steer.finishCourse();
   if (stands && groundCheck) {
     const { clearanceM, up, sphere, exact } = stands, check = groundCheck;
     steer.standOn(check.frame, check.radiusM, clearanceM, up, firstM);
-    if (sphere.land && firstM === undefined) heard(coarseHeightM(sphere.land, sphere.radiusM, up).then(height => {
+    if (sphere.land && firstM === undefined) heard(import('../../session/flight/coarse-height').then(({ coarseHeightM }) => coarseHeightM(sphere.land!, sphere.radiusM, up)).then(height => {
       passed('coarse height');
       if (height.ok) steer.follow(height.value);
     }), 'The height of the goal by the charter');

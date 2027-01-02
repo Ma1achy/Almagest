@@ -10,6 +10,9 @@ fn greyCard(shape: vec3f) -> Skin {
   var grey: Skin; grey.n = shape; grey.sent = vec3f(0.18); grey.clear = 1.0; grey.rough = 1.0; grey.open = 1.0;
   return grey;
 }
+fn greySent(s: SurfaceSample, skin: Skin, direct: vec3f, sky: vec3f) -> vec3f {
+  return s.moreGrey + direct * (1.0 - s.incident.shadow) * matter_sun(skin, s.incident.sun, s.incident.angularRadiusRad, s.eye) + matter_sky(skin, sky, s.eye);
+}
 fn materialReading(s: SurfaceSample, channel: u32) -> vec4f {
   let r = s.recipe; let m = s.matter; let skin = s.skin; let light = s.incident;
   let grainM = select(r.piece.x, r.own[7], r.family == METAL_FAMILY);
@@ -41,14 +44,8 @@ fn materialReading(s: SurfaceSample, channel: u32) -> vec4f {
     case SHINE: { return lightReading(s, s.shine); }
     case SCATTERING: { return lightReading(s, s.scattered); }
     case SHADOW: { return numberReading(light.shadow); }
-    case GREY_LIGHT: {
-      let grey = vec3f(rec709_luma(light.direct));
-      return lightReading(s, s.moreGrey + grey * (1.0 - light.shadow) * matter_sun(skin, light.sun, light.angularRadiusRad, s.eye) + matter_sky(skin, vec3f(rec709_luma(light.sky)), s.eye) + s.glow);
-    }
-    case GREY_MATERIAL: {
-      let grey = greyCard(s.shape);
-      return lightReading(s, s.moreGrey + light.direct * (1.0 - light.shadow) * matter_sun(grey, light.sun, light.angularRadiusRad, s.eye) + matter_sky(grey, light.sky, s.eye));
-    }
+    case GREY_LIGHT: { return lightReading(s, greySent(s, skin, vec3f(rec709_luma(light.direct)), vec3f(rec709_luma(light.sky))) + s.glow); }
+    case GREY_MATERIAL: { return lightReading(s, greySent(s, greyCard(s.shape), light.direct, light.sky)); }
     default: { return numberReading(-1.0); }
   }
 }

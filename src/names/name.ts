@@ -3,6 +3,7 @@ import { unhandled } from '../core/result';
 import type { Address, Vec3 } from '../universe/interface';
 import { TILE } from '../universe/interface';
 import type { Sky } from '../universe/catalogue';
+import { LAID_TITLES } from '../universe/systems/laid';
 import type { Body, StarSystem } from '../universe/systems/record';
 import { cellOf, shellOf } from './saving/pack';
 import { realOf } from './saving/real';
@@ -107,7 +108,9 @@ export class Namer {
     const lex = this.lexicon(g), room = lex.steps[0]! + lex.steps[1]!, a = star.seed % 4294967296, b = high(star.seed);
     for (let q = 0; ; q++) { const w = lex.word(mix(a, b, q) % room); if (w) return w; if (q > 40) return `Star ${a % 100000}`; }
   }
+  systemWord(g: GalaxyAt, star: Pick<StarAt, 'seed'>, s?: StarSystem): string { return s?.spec.laid ? LAID_TITLES[s.spec.laid] : this.starWord(g, star); }
   bodyNames(g: GalaxyAt, star: Pick<StarAt, 'seed'>, s: StarSystem): Map<string, string> {
+    if (s.spec.laid) return new Map(s.bodies.map(body => [body.id, body.name]));
     const word = this.starWord(g, star), a = star.seed % 4294967296, b = high(star.seed), u = (lane: number, id = 0) => mix(a, b, lane, id) / 4294967296, out = new Map<string, string>(), used = new Set<string>([word]);
     const lex = this.lexicon(g).as(mix(a, b, 7)), room = lex.steps[0]!, kin = u(1), lead = word[0]!.toLowerCase(), like = kin < .4 ? (w: string) => w[0]!.toLowerCase() === lead : kin < .75 ? (w: string) => w.endsWith(word.slice(-1)) : () => true;
     let n = 1;
@@ -137,7 +140,7 @@ export class Namer {
       own = real ?? this.lexicon(w.galaxy).word(mix(w.galaxy.seed % 4294967296, high(w.galaxy.seed)) % 4096) ?? `Galaxy ${w.galaxy.seed}`; outer = [own];
     }
     if (!w.star) return own ? { name: own, full: outer.join(', ') } : null;
-    const star = this.starWord(w.galaxy, w.star);
+    const star = this.systemWord(w.galaxy, w.star, system);
     if (!w.body || !system) return w.body ? null : { name: star, full: [star, ...outer].join(', ') };
     const names = this.bodyNames(w.galaxy, w.star, system), body = system.bodies.find(b => b.id === w.body), said = names.get(w.body);
     if (!body || !said) return null;

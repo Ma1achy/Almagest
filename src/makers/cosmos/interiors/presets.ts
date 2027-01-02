@@ -1,4 +1,5 @@
 import { AU, EARTH_KG, SUN_K, SUN_KG, SUN_M } from '../../../universe/systems/record';
+import { SOLAR_COMPOSITION } from '../../../universe/systems/laid/solar-composition';
 import type { InsideBodyInput } from './records';
 
 const JUPITER_KG = 1.89819e27;
@@ -15,9 +16,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: SUN_K,
     surfacePressurePa: 1.05e4,
     insolationWm2: 0,
-    ironShare: 0,
-    waterShare: 0,
-    gasShare: 1,
+    ...SOLAR_COMPOSITION.Sun,
     isStar: true,
     starTemperatureK: SUN_K,
     metallicityDex: 0,
@@ -31,9 +30,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 440,
     surfacePressurePa: 0,
     insolationWm2: 9083,
-    ironShare: 0.68,
-    waterShare: 0,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Mercury,
   },
   venus: {
     id: 'venus',
@@ -44,9 +41,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 737,
     surfacePressurePa: 9.2e6,
     insolationWm2: 2601,
-    ironShare: 0.31,
-    waterShare: 0,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Venus,
   },
   earth: {
     id: 'earth',
@@ -57,9 +52,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 288,
     surfacePressurePa: 101325,
     insolationWm2: 1361,
-    ironShare: 0.325,
-    waterShare: 0.00023,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Earth,
   },
   moon: {
     id: 'moon',
@@ -70,9 +63,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 220,
     surfacePressurePa: 0,
     insolationWm2: 1361,
-    ironShare: 0.03,
-    waterShare: 0,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Moon,
   },
   mars: {
     id: 'mars',
@@ -83,9 +74,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 210,
     surfacePressurePa: 610,
     insolationWm2: 586,
-    ironShare: 0.24,
-    waterShare: 0.00005,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Mars,
   },
   io: {
     id: 'io',
@@ -96,9 +85,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 110,
     surfacePressurePa: 1e-4,
     insolationWm2: 50.3,
-    ironShare: 0.20,
-    waterShare: 0,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Io,
     tidalOrbit: { hostMassKg: JUPITER_KG, semiMajorAxisM: 4.217e8, eccentricity: 0.0041 },
   },
   europa: {
@@ -110,9 +97,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 102,
     surfacePressurePa: 1e-6,
     insolationWm2: 50.3,
-    ironShare: 0.18,
-    waterShare: 0.08,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Europa,
     tidalOrbit: { hostMassKg: JUPITER_KG, semiMajorAxisM: 6.7103e8, eccentricity: 0.009 },
   },
   ganymede: {
@@ -124,9 +109,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 110,
     surfacePressurePa: 1e-6,
     insolationWm2: 50.3,
-    ironShare: 0.22,
-    waterShare: 0.46,
-    gasShare: 0,
+    ...SOLAR_COMPOSITION.Ganymede,
     // source: Showman et al. 1997 Icarus 129, 367 Ganymede past Laplace-resonance core heat & compositional buoyancy
     tidalPowerW: 2.5e11,
   },
@@ -139,9 +122,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 165,
     surfacePressurePa: 1e5,
     insolationWm2: 1361 / (5.204 ** 2),
-    ironShare: 0.28,
-    waterShare: 0.35,
-    gasShare: 0.92,
+    ...SOLAR_COMPOSITION.Jupiter,
   },
   saturn: {
     id: 'saturn',
@@ -152,9 +133,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 134,
     surfacePressurePa: 1e5,
     insolationWm2: 1361 / (9.582 ** 2),
-    ironShare: 0.28,
-    waterShare: 0.40,
-    gasShare: 0.80,
+    ...SOLAR_COMPOSITION.Saturn,
   },
   uranus: {
     id: 'uranus',
@@ -165,9 +144,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 76,
     surfacePressurePa: 1e5,
     insolationWm2: 1361 / (19.191 ** 2),
-    ironShare: 0.14,
-    waterShare: 0.68,
-    gasShare: 0.13,
+    ...SOLAR_COMPOSITION.Uranus,
   },
   neptune: {
     id: 'neptune',
@@ -178,9 +155,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     surfaceWarmthK: 72,
     surfacePressurePa: 1e5,
     insolationWm2: 1361 / (30.07 ** 2),
-    ironShare: 0.15,
-    waterShare: 0.68,
-    gasShare: 0.11,
+    ...SOLAR_COMPOSITION.Neptune,
   },
   'red-dwarf': {
     id: 'red-dwarf',

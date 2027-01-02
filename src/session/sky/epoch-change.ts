@@ -10,7 +10,7 @@ import type { FirstSky } from '../../universe/sky/opening';
 import { TODAY, type Now } from '../../universe/time/now';
 import type { Pool } from '../../universe/web/pool';
 import { reportRecord } from '../galaxy/records';
-import { addressOf } from '../galaxy/scene';
+import { addressOf } from '../galaxy/address';
 import { SkyEpoch } from './epoch';
 import type { SkyFlow } from './flow';
 import { skyMean } from './mean';

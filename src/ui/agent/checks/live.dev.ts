@@ -29,6 +29,9 @@ const MOST_MOVED = 0.1, MOST_SHORE = 0.05, SEEN_M = 0.05;
 // source: OURS, the choice of levels allows one pixel
 const MOST_PX = 1;
 
+// source: ESTIMATE, where more than half of the ground in the choice lies under water some of it is in the picture, whichever way the eye looks; water whose light is mostly laid between rays shows its bed
+const MOST_DRY = 0.5, MOST_UNMET = 0.5;
+
 // source: OURS, triangles alone coarsen the forms of things to 16 px at most (gather.ts), beyond that it is for want of bytes and forms lose their shape
 const MOST_COARSE_PX = 16, MB = 1 << 20;
 
@@ -87,6 +90,14 @@ const laying = ({ hosts, lit, nowMs }: LiveFacts): DoctorLine[] => {
   return told?.times ? [line('things of a laying', told.empty ? 'fails' : 'late', told.says, { value: told.times, limit: 0, next: 'why X Y' })] : [];
 };
 
+// source: OURS, a few pixels at the edge of a shade may be this dark
+const MOST_BLACK = 1e-4;
+const black = ({ scan, counts }: LiveFacts): DoctorLine[] => {
+  const all = counts.lightPixels ?? 0, { pixels, at } = scan?.['solids in light shown black'] ?? { pixels: 0 };
+  return all && pixels > MOST_BLACK * all ? [line('black', 'fails', `${number(100 * pixels / all)}% of the picture is black where a solid stands in light, the last at ${at?.join(' ')}`,
+    { address: at?.join(' '), value: pixels / all, limit: MOST_BLACK, next: `why ${at?.join(' ')}` })] : [];
+};
+
 function scanned({ scan, counts }: LiveFacts): DoctorLine[] {
   const out: DoctorLine[] = [], unsound = counts.lightRaysUnsound ?? 0;
   if (unsound) out.push(line('no number', 'fails', `${unsound} rays gave light that is no number`, { value: unsound, limit: 0, next: 'light-picture status' }));
@@ -98,6 +109,23 @@ function scanned({ scan, counts }: LiveFacts): DoctorLine[] {
       { address: at?.join(' '), value: pixels, limit, next: `why ${at?.join(' ')}` }));
   }
   return out;
+}
+
+// source: OURS, picture/screen.gpu.ts lets matter in after 4 s, so what has stood longer than this waits for something that nobody ends
+const MOST_OWED_MS = 5000;
+const door = ({ counts, lit }: LiveFacts): DoctorLine[] => lit && (counts.lightOwedMs ?? 0) > MOST_OWED_MS
+  ? [line('matter at the door', 'fails', `Newer matter, such as waters, air or clouds, has waited ${number(counts.lightOwedMs! / 1000)} s for the picture to take it, and the picture shows what stood before`, { value: counts.lightOwedMs, limit: MOST_OWED_MS, next: 'light-picture status' })] : [];
+
+function seas({ scan, survey, counts, lit }: LiveFacts): DoctorLine[] {
+  if (!lit || !scan) return [];
+  const { pixels, at } = scan.water, unmet = scan['water that no ray has met'], chosen = counts.waterTriangles ?? 0, laid = counts.lightWaterTriangles ?? 0;
+  if (pixels) return unmet.pixels > pixels * MOST_UNMET ? [line('water not lit', 'late', `${number(100 * unmet.pixels / pixels)}% of the ${pixels} pixels of water have no ray that met it, the last at ${unmet.at?.join(' ')}`,
+    { address: unmet.at?.join(' ') ?? at?.join(' '), value: unmet.pixels / pixels, limit: MOST_UNMET, next: 'light-picture status' })] : [];
+  const sea = [...survey?.wet ?? []].sort((a, b) => b.share - a.share)[0], wide = !!sea && sea.share > MOST_DRY;
+  if (!wide && !chosen) return [];
+  const lost = chosen ? laid ? 'are laid for the light, and no pixel is marked by them' : 'are in the scene, and none is laid for the light' : '';
+  return [line('water not shown', wide ? 'fails' : 'late', `No pixel shows water${sea ? `, but ${number(100 * sea.share)}% of the ground of ${sea.of} lies under it` : ''}: ${chosen ? `${laid || chosen} triangles ${lost}` : `${survey?.chosen.waters ?? 0} tiles of water are chosen and none has a triangle`}`,
+    { address: sea?.of, value: sea?.share ?? 0, limit: MOST_DRY, next: 'inspect kinds' })];
 }
 
 const coarse = ({ survey }: LiveFacts): DoctorLine[] => (survey?.coarse ?? []).map(({ level, count, address, errorPx }) =>
@@ -142,7 +170,7 @@ function off({ without, layers, view }: LiveFacts): DoctorLine[] {
     ...layers ? [line('switched off', 'fails', `Only these layers are drawn: ${layers.join(', ') || 'none'}`, { value: layers.length, next: 'view' })] : []];
 }
 
-export const LIVE_CHECKS = { refused, unlit, undrawn, laying, scanned, coarse, dropped, home, room, capped, moved, inside, late, off };
+export const LIVE_CHECKS = { refused, unlit, undrawn, laying, scanned, black, door, seas, coarse, dropped, home, room, capped, moved, inside, late, off };
 const ORDER: Record<DoctorLine['state'], number> = { fails: 0, late: 1, healthy: 2 };
 export const worstFirst = (lines: readonly DoctorLine[]) => [...lines].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (b.value ?? 0) - (a.value ?? 0));
 export const liveLines = (facts: LiveFacts, checks: Readonly<Record<string, (facts: LiveFacts) => DoctorLine[]>> = LIVE_CHECKS) => Object.entries(checks).flatMap(([name, check]) => {

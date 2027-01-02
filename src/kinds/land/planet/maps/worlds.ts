@@ -24,7 +24,7 @@ export function worldMaps(w: Known): WorldMap[] {
   const [low, top] = ends(ground.heights), least = Math.max((top - low) / 20, 1e-3), p10 = 10 ** Math.floor(Math.log10(least)), steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(s => s * p10), step = steps.find(s => Math.floor(low / s) * s + 20 * s >= top) ?? 20 * p10, foot = Math.floor(low / step) * step;
   const crust = w.crust ?? g?.crust;
   out.push({ id: 'height', group: 'Ground', name: 'Height', unit: 'm', read: high, scale: sea ? { of: 'shore', low, high: top } : { of: 'amount', low: foot, high: foot + 20 * step, steps: 20, ramp: 'grey' },
-    ...crust && crustAgesMyr(crust).length > 1 && { history: { agesMyr: crustAgesMyr(crust), read: (d, ago) => atAge(crust, d, ago).h } },
+    ...crust && crustAgesMyr(crust).length > 1 && { history: { crust, agesMyr: crustAgesMyr(crust), read: (d, ago) => atAge(crust, d, ago).h } },
   });
   if (p && g) {
     const warm = (d: Vector3) => air(g.warmth)(d) - lapse(p) * Math.max(high(d), 0), all: number[] = []; for (let i = 0; i < 4000; i++) { const z = 1 - (2 * i + 1) / 4000, a = i * 2.399963, r = Math.sqrt(1 - z * z); all.push(warm([r * Math.cos(a), r * Math.sin(a), z])); }

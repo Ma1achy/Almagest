@@ -2,7 +2,7 @@ import { shotUniverse } from '../../app/flight/shot-universe';
 import type { BareSteer } from '../../app/flight/steer';
 import { cameraRotationMatrix } from '../../engine/render/camera/flight/state';
 import { numberOf, isNumber } from '../../names/number';
-import { addressOf } from '../../session/galaxy/scene';
+import { addressOf } from '../../session/galaxy/address';
 import { placeKey, WITHIN } from '../../universe/address/place-key';
 import { catalogueAddress } from '../../universe/catalogue/address';
 import type { BareSession } from '../../session/index';

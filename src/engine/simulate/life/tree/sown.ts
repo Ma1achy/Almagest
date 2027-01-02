@@ -82,7 +82,8 @@ export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false
   const body = ctx.body;
   if (!body || beforeLandPlants(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
-  if (made?.grown && !made.grown.of.causes.deep(made.grown.face, ...within ?? made.box)) yield* made.grown.ready(within ?? made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
+  if (made?.grown && !made.grown.of.causes.deep(made.grown.face, ...within ?? made.box))
+    yield* made.grown.ready(within ?? made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large && !ctx.forContact });
 }
 const LOOKS = 4;
 export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, large: boolean, fromM = 0, toM = Infinity): Generator<undefined, Tally | null> {
@@ -129,7 +130,7 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
     return heightM >= fromM && heightM < toM;
   }) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
   const grown = made?.grown ?? (maker && grownAt(maker));
-  const shaded = (t: { x: number; y: number }) => shade && grown?.open && (made?.grown ? !large : det.hypot(t.x, t.y) < SHADED_M);
+  const shaded = (t: { x: number; y: number }) => shade && !ctx.forContact && grown?.open && (made?.grown ? !large : det.hypot(t.x, t.y) < SHADED_M);
   if (made) for (const t of stems) {
     const p = made.there(t.x, t.y, t.z), dir = unit([...p]);
     if (!made.uv(p) || madeShareAt(dir) < 0.5) continue;

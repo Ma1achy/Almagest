@@ -2,6 +2,7 @@ import { USUAL_UNIVERSE } from '../core/random/universe';
 import { succeeded, type Result } from '../core/result';
 import { startOf } from '../universe/starts';
 import type { Destination } from '../session/workers/address';
+import { FIRST_LAWS, HOME_SYSTEM_KEY } from '../universe/address/home';
 import { commonIn } from '../universe/common';
 import { readLeft, type Left } from '../ui/saving/left';
 import { readShelf, type SaveHeader } from '../ui/universe/shelf';
@@ -27,12 +28,18 @@ export function saveFor(query: URLSearchParams, shelf: OpeningSaves) {
   return id > 0 ? shelf.of(id) : undefined;
 }
 
+export const FIRST_PLACE = HOME_SYSTEM_KEY + '>Earth';
+export const opensFirst = (query: URLSearchParams): boolean => !['seed', 'at', 'how', 'start', 'save'].some(key => query.has(key));
+
+export const arrivesHome = (query: URLSearchParams): boolean => opensFirst(query) || query.get('home') === '1';
+
 export function worldDestination(query: URLSearchParams, shelf: OpeningSaves): Result<Destination, NoSetting> {
   const made = saveFor(query, shelf), at = query.get('at');
   if (made) return succeeded({ at, seed: made.seed, start: made.start, how: commonIn(made) });
   const how = howOf(query.get('how'));
   if (!how.ok) return how;
   const seed = query.has('seed') ? Number(query.get('seed')) : USUAL_UNIVERSE;
+  if (opensFirst(query)) return succeeded({ at, seed, start: startOf(null), how: commonIn(FIRST_LAWS), goal: FIRST_PLACE });
   return succeeded({ at, seed, start: startOf(query.get('start')), how: how.value });
 }
 

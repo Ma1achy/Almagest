@@ -1,4 +1,5 @@
-import { dearly } from '../../../../core/tape/dear';
+import { atOnce } from '../../../../core/workers/steps';
+import { dearly, dearSteps } from '../../../../core/tape/dear';
 import { eastNorth } from '../../../../core/physics/frames/stand';
 import { atan2, cos, exp, hypot, pow, pow2, sin } from '../../../../core/math/det';
 import { bellDraw, childOf, draw } from '../../../../core/random/chain';
@@ -6,13 +7,13 @@ import { direction } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { InsideProfile } from '../../../cosmos/interiors/records';
 import type { WorldState } from '../../../cosmos/interiors/past/record';
-import { EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps, type CrustCauses } from '../../terrain/geology/index';
+import { EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps, crustMapSteps, type CrustCauses, type CrustMaps } from '../../terrain/geology/index';
 import { clamp, cross, dot, noise, smooth } from '../../terrain/noise';
-import { crustFields } from './crust-fields';
+import { ageSea, crustFields, plateHistory, type Age } from './crust-fields';
 import type { Planet } from './record';
 import { holdsSea } from '../wet';
 
-const COARSE = 64, EVERY = 10;
+const COARSE = 64;
 export const CELLS_ACROSS = 128;
 export interface CrustCause { seed: number; heat: number; grain: number; interior?: CrustCauses['interior']; ice?: boolean }
 export interface Crust {
@@ -21,11 +22,10 @@ export interface Crust {
   range: Float32Array; upliftIndex: Float32Array;
   edge: Uint8Array; speed: Float32Array; edgeKm: Float32Array; plate: Uint8Array;
   plates: Float32Array; vents: Float32Array; edges: Float32Array;
-  ages: { n: number; list: Age[] };
+  ages: { n: number; list: Age[]; causes?: CrustCauses };
   start: Uint32Array; near: Uint32Array;
 }
 export const VENT_CELLS = 64;
-export interface Age { ago: number; turn: Float32Array; plate: Uint8Array; h: Float32Array; sea: number }
 
 // source: Turcotte and Schubert 2002 radiogenic decay (U-238, U-235, Th, K)
 const glow = (gyr: number) => { const t = 4.5 - gyr; return .39 * pow2(t / 4.47) + .017 * pow2(t / .704) + .413 * pow2(t / 14) + .18 * pow2(t / 1.25); };
@@ -52,15 +52,37 @@ export function crustCause(p: Planet, inside?: InsideProfile, dated?: WorldState
 
 // source: Earth-scale plate pull speed in mm/yr (makers/land/terrain/geology/rust/src/landforms/plates.rs)
 const PULL = 90;
-export function crustOf(p: Planet, radiusM: number, coarse = COARSE, fine = CELLS_ACROSS): Crust {
+function causesOf(p: Planet, radiusM: number): CrustCauses {
   const c: CrustCause = p.tectonics!;
-  const m = dearly('crust', JSON.stringify([p, radiusM, coarse, fine]), () => crustMaps({
+  return {
     seed: c.seed, radiusM, gravity: p.gravity, age: p.age, heat: c.heat, warmth: p.warmth, swing: 45,
     sea: p.water, land: clamp(1.95 * (1 - p.water), .12, .85), grain: c.grain,
     rain: c.interior && !p.water ? 0 : 1, air: p.pressure / 1e5, pull: c.interior?.plateSpeedMmYr ?? PULL,
     ice: c.ice, interior: c.interior,
-  }, coarse, fine, EVERY));
-  return { ...crustFields(m, p.water), ...byCell(m.vents, radiusM) };
+  };
+}
+
+function* unpack(m: CrustMaps, causes: CrustCauses): Generator<void, Crust> {
+  const fields = yield* crustFields(m, causes.sea, causes);
+  yield;
+  return { ...fields, ...(yield* byCell(m.vents, causes.radiusM)) };
+}
+
+export function crustOf(p: Planet, radiusM: number, coarse = COARSE, fine = CELLS_ACROSS): Crust {
+  const causes = causesOf(p, radiusM);
+  const maps = dearly('crust', JSON.stringify([p, radiusM, coarse, fine]), () => crustMaps(causes, coarse, fine, 0));
+  return atOnce(unpack(maps, causes));
+}
+
+export function* crustSteps(p: Planet, radiusM: number, coarse = COARSE, fine = CELLS_ACROSS): Generator<void, Crust> {
+  const causes = causesOf(p, radiusM), work = crustMapSteps(causes, coarse, fine);
+  try {
+    const maps = yield* dearSteps('crust', JSON.stringify([p, radiusM, coarse, fine]), work);
+    return yield* unpack(maps, causes);
+  } finally {
+    const iterator: Iterator<void> = work;
+    iterator.return?.();
+  }
 }
 export { EDGE_ROW, PLATE_ROW, VENT_ROW };
 
@@ -75,15 +97,38 @@ export function smoothAt(t: Float32Array, n: number, d: Vector3, read: (t: Float
 
 const cellAt = (d: Vector3) => { const x = Math.abs(d[0]), y = Math.abs(d[1]), z = Math.abs(d[2]), a = x >= y && x >= z ? 0 : y >= z ? 1 : 2, m = Math.abs(d[a]!), q = (v: number) => Math.min(VENT_CELLS - 1, Math.floor((v / m + 1) * VENT_CELLS / 2)); return ((2 * a + Number(d[a]! < 0)) * VENT_CELLS + q(d[(a + 2) % 3]!)) * VENT_CELLS + q(d[(a + 1) % 3]!); };
 const FOOT = [1.15, 2, 0, 0];
-function byCell(vents: Float32Array, radiusM: number): { start: Uint32Array; near: Uint32Array } {
-  const cells: number[][] = Array.from({ length: 6 * VENT_CELLS * VENT_CELLS }, () => []);
-  for (let i = 0; i < vents.length / VENT_ROW; i++) {
-    const o = i * VENT_ROW, reach = FOOT[vents[o + 5]!]! * vents[o + 6]! / radiusM; if (!reach) continue;
-    const d: Vector3 = [vents[o]!, vents[o + 1]!, vents[o + 2]!], [e, n] = eastNorth(d), k = Math.ceil(reach * VENT_CELLS * 1.5) + 1;
-    for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) { const p: Vector3 = [0, 1, 2].map(z => d[z]! + (e[z]! * a + n[z]! * b) * reach * 1.1 / k) as Vector3, c = cells[cellAt(p)]!; if (c[c.length - 1] !== i && !c.includes(i)) c.push(i); }
+function* byCell(vents: Float32Array, radiusM: number) {
+  const cells = 6 * VENT_CELLS * VENT_CELLS;
+  const start = new Uint32Array(cells + 1), last = new Int32Array(cells);
+  const point: Vector3 = [0, 0, 0];
+  function* visit(near?: Uint32Array) {
+    last.fill(-1);
+    for (let i = 0; i < vents.length / VENT_ROW; i++) {
+      if (i && i % 32 === 0) yield;
+      const o = i * VENT_ROW, reach = FOOT[vents[o + 5]!]! * vents[o + 6]! / radiusM;
+      if (!reach) continue;
+      const d: Vector3 = [vents[o]!, vents[o + 1]!, vents[o + 2]!], [east, north] = eastNorth(d);
+      const k = Math.ceil(reach * VENT_CELLS * 1.5) + 1;
+      for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) {
+        for (let z = 0; z < 3; z++) point[z] = d[z]! + (east[z]! * a + north[z]! * b) * reach * 1.1 / k;
+        const cell = cellAt(point);
+        if (last[cell] === i) continue;
+        last[cell] = i;
+        if (near) near[start[cell + 1]!++] = i;
+        else start[cell + 1]!++;
+      }
+    }
   }
-  const start = new Uint32Array(cells.length + 1), near: number[] = []; cells.forEach((c, k) => { start[k] = near.length; near.push(...c); }); start[cells.length] = near.length;
-  return { start, near: Uint32Array.from(near) };
+  yield* visit();
+  let count = 0;
+  for (let i = 1; i <= cells; i++) {
+    const row = start[i]!;
+    start[i] = count;
+    count += row;
+  }
+  const near = new Uint32Array(count);
+  yield* visit(near);
+  return { start, near };
 }
 type VentIndex = Pick<Crust, 'start' | 'near' | 'vents'>;
 
@@ -123,15 +168,16 @@ export function plateMotionMmYr(c: Crust, radiusM: number, d: Vector3): [east: n
 }
 
 export function atAge(c: Crust, d: Vector3, ago: number): { plate: number; h: number } {
-  const { n, list } = c.ages; let k = 0; while (k + 1 < list.length && list[k + 1]!.ago >= ago) k++;
-  const a = list[k]!, b = list[k + 1]; if (!b || a.ago - ago < 1e-6) { const i = plateNode(n, d); return { plate: a.plate[i]!, h: a.h[i]! - a.sea }; }
+  const { n } = c.ages, list = plateHistory(c); let k = 0; while (k + 1 < list.length && list[k + 1]!.ago >= ago) k++;
+  const a = list[k]!, b = list[k + 1]; if (!b || a.ago - ago < 1e-6) { const i = plateNode(n, d); return { plate: a.plate[i]!, h: a.h[i]! - ageSea(a) }; }
   const s = (a.ago - ago) / (a.ago - b.ago); let best = { plate: -1, h: -Infinity };
+  const seaA = ageSea(a), seaB = ageSea(b), sea = seaA + (seaB - seaA) * s;
   for (let q = 0; q < a.turn.length / 9; q++) {
     const A = a.turn, B = b.turn, o = 9 * q, D = [0, 1, 2].flatMap(i => [0, 1, 2].map(j => B[o + 3 * i]! * A[o + 3 * j]! + B[o + 3 * i + 1]! * A[o + 3 * j + 1]! + B[o + 3 * i + 2]! * A[o + 3 * j + 2]!)), x = [D[7]! - D[5]!, D[2]! - D[6]!, D[3]! - D[1]!], l = hypot(x[0]!, x[1]!, x[2]!), angle = atan2(l, D[0]! + D[4]! + D[8]! - 1);
     const t = angle > .6 ? 0 : -angle * s, u = l > 1e-9 ? x.map(v => v / l) : [0, 0, 1], C = cos(t), S = sin(t), f = (u[0]! * d[0] + u[1]! * d[1] + u[2]! * d[2]) * (1 - C), w = [u[1]! * d[2] - u[2]! * d[1], u[2]! * d[0] - u[0]! * d[2], u[0]! * d[1] - u[1]! * d[0]];
     const turned = (v: 0 | 1 | 2) => d[v] * C + w[v]! * S + u[v]! * f, i = plateNode(n, [turned(0), turned(1), turned(2)]); if (a.plate[i] !== q) continue;
-    const h = a.h[i]! - (a.sea + (b.sea - a.sea) * s); if (h > best.h) best = { plate: q, h };
+    const h = a.h[i]! - sea; if (h > best.h) best = { plate: q, h };
   }
-  if (best.plate < 0) { const i = plateNode(n, d); best = { plate: b.plate[i]!, h: b.h[i]! - b.sea }; }
+  if (best.plate < 0) { const i = plateNode(n, d); best = { plate: b.plate[i]!, h: b.h[i]! - seaB }; }
   return best;
 }

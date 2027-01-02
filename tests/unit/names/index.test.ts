@@ -10,7 +10,7 @@ import { cellOf, packGalaxy, shellOf, SIGNS, unpackGalaxy } from '../../../src/n
 import { REAL } from '../../../src/names/saving/real';
 import { why } from '../../../src/names/saving/refuse';
 import { worldKind, type StarAt } from '../../../src/names/place/where';
-import { specOf } from '../../../src/search/find/match';
+import { specOf } from '../../../src/search/find/spec';
 import { SCENARIO_BY_ID } from '../../../src/makers/cosmos/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import type { Address, Vec3 } from '../../../src/universe/interface';

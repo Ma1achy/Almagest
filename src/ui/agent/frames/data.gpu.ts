@@ -88,10 +88,14 @@ async function capture(s: BareSession, waits: Waits, atCapture?: () => void) {
   s.held = false;
   s.markDirty();
   s.frame(s.camera.width, s.camera.height);
-  s.held = true;
   const asked = performance.now();
   const isApart = () => flat.answer !== was && !!flat.answer?.reading.made && !flat.look;
-  while (!isApart() && performance.now() - asked < APART_MS) await turnOf(waits);
+  // source: the flights to the Earth and to Mars on the chip (2 January 2027, 1cbbf2d8a8), a page that was held at once drew no frame, so that rows of an answer too large for one frame never came in, and it stood for the whole of APART_MS
+  while (!isApart() && performance.now() - asked < APART_MS) {
+    await turnOf(waits);
+    if (flat.answer !== was && !flat.look && !flat.answer?.reading.made) { flat.look = true; s.markDirty(); }
+  }
+  s.held = true;
   if (!flat.answer) { s.held = false; usage('There is no picture yet to hold. Ask again'); }
   flat.draw(flat.scene, s.camera, s.flightFrames(), true, performance.now())?.catch((error: unknown) => { noteFault('The held frame', String(error)); });
   rememberHold(s, isApart());

@@ -7,7 +7,7 @@ type Six = readonly [quartz: number, feldspar: number, scraps: number, shell: nu
 const BASALT: Six = [.02, .25, .43, 0, .28, .02], LUNAR: Six = [.02, .40, .20, 0, .38, 0], HIGH: Six = [.02, .75, .15, 0, .08, 0], EARTH: Six = [.60, .16, .19, 0, .04, .01];
 const FROM: Readonly<Record<Substance, Six | null>> = {
   basalt: BASALT, sandstone: [.83, .09, .045, 0, .025, .01], dust: [.12, .30, .38, 0, .20, 0], 'stained soil': [.55, .20, .17, 0, .07, .01], 'dark sand': [.05, .22, .33, 0, .38, .02], shale: [.30, .15, .50, 0, .05, 0], leaves: EARTH, snow: null,
-  highland: HIGH, 'lunar plain': LUNAR, 'fresh rock': HIGH, 'grey-red rock': BASALT, 'dry ice': null, 'old ice': null, 'ice stain': null, 'blue ice': null, 'lava rock': BASALT, gravel: [.40, .20, .35, 0, .04, .01], 'sulphur ash': [.03, .10, .60, 0, .27, 0],
+  highland: HIGH, 'lunar plain': LUNAR, 'titanium plain': LUNAR, 'young plain': LUNAR, 'young highland': HIGH, 'fresh rock': HIGH, 'grey-red rock': BASALT, 'rust dust': BASALT, 'rusty soil': BASALT, 'rusty sand': BASALT, 'rusty rock': BASALT, 'dusty rock': BASALT, 'rusty beds': BASALT, 'dry ice': null, 'old ice': null, 'ice stain': null, 'blue ice': null, 'lava rock': BASALT, gravel: [.40, .20, .35, 0, .04, .01], 'sulphur ash': [.03, .10, .60, 0, .27, 0],
   'first grey-red rock': BASALT, 'first dust': [.12, .30, .38, 0, .20, 0], 'first ice stain': null, shade: null,
 };
 const LEAST = .02;

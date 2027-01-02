@@ -120,6 +120,12 @@ export function choosePageSource(flags = {}, env = process.env, { screen = false
   return { mode: 'vite' };
 }
 
+export function pageSays({ mode, target }, server) {
+  if (mode === 'remote') return 'Opened the published page ' + target;
+  if (mode === 'vite') return "Opened the developers' page, every file by itself: no ms with code in it is a visitor's. Set ALMAGEST_PAGE=built for the built one";
+  return 'Opened the built page' + (server.build ? ', commit ' + server.build.commit.slice(0, 12) + (server.build.dirty ? ' and changes' : '') : '');
+}
+
 export async function serveBuiltFolder(dir, { headers = {}, commit, root = process.cwd(), env = process.env, readHead = headCommit } = {}) {
   const verified = verifyBuiltFolder(dir, { commit, root, env, readHead });
   if (!verified.ok) {
@@ -192,11 +198,12 @@ const sizeOf = folder => readdirSync(folder, { recursive: true, withFileTypes: t
 export async function serveBuilt({ headers = {} } = {}) {
   const page = await builtPage();
   try {
-    const server = await serveStatic(page.folder, { headers });
+    const server = await serveStatic(page.folder, { headers }), record = readBuildRecord(page.folder);
     return {
       resolvedUrls: server.resolvedUrls,
       url: server.url,
       built: true,
+      ...record.ok && { build: record.value },
       async close() {
         try { await server.close(); } finally { page.release(); }
       },

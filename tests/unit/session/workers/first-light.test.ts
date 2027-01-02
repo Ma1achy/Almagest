@@ -4,6 +4,10 @@ import { defaultCamera } from '../../../../src/engine/render/camera/flight/state
 import type { Opening } from '../../../../src/engine/render/frame/choice';
 import type { GalaxyMatterAsk } from '../../../../src/engine/render/volume/scene/jobs';
 import type { LuminousSpace } from '../../../../src/engine/render/volume/scene/radiance';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
+import { lightStillComing } from '../../../../src/engine/render/frame/light-readiness';
+import { FIRST_LAWS } from '../../../../src/universe/address/home';
+import { commonIn } from '../../../../src/universe/common';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import type { Waiting } from '../../../../src/session/inquiry/aside';
 import type { AgesAsk } from '../../../../src/session/workers/catalogue-plan';
@@ -55,4 +59,24 @@ it('opens a lit galaxy before its star population is made', async () => {
   // source: engine/run/memory/offered.ts, the record of the first galaxy may come with the page and is then made by nobody
   finished.delete('catalogue addresses/record');
   expect([...finished].sort()).toEqual(['catalogue addresses/age', 'catalogue addresses/ages', 'light-picture/matter', 'light-picture/spectrum']);
+}, 120000);
+
+it('lights the first galaxy of a visit while every hand still holds the web, its spectrum and first stars taken from what comes with the page', async () => {
+  const address = '10/273/448/247/0', made = new Set<string>(), held = new Promise<never>(() => {});
+  const worker = await frameWorker({ at: address, seed: 1, how: commonIn(FIRST_LAWS) }, call =>
+    call.job === 'age' || call.job === 'ages' || call.job === 'matter' && (call.data as GalaxyMatterAsk).side === 64 ? undefined : held,
+  call => made.add(call.source + '/' + call.job), 8);
+  const { opened } = await worker.next((m): m is { opened: Opening } => 'opened' in m);
+  await vi.dynamicImportSettled();
+  const request = { address, time: 0n, camera: defaultCamera(96, 60), frames: opened.frames, debug: DEBUG, seed: 1,
+    viewChanged: true, wake: true, litStars: true, picture: true, pictureBands: visibleBands };
+  const ownOf = (reply: Awaited<ReturnType<typeof worker.ask>>) => (reply.spaces as LuminousSpace[]).find(space => space.light?.address === address)?.light;
+  let reply = await worker.ask(request);
+  for (let pictures = 0; pictures < 400 && !ownOf(reply)?.parts.length; pictures++) { await new Promise(done => { setTimeout(done, 25); }); reply = await worker.ask(request); }
+  expect(ownOf(reply)?.watts.every(watts => watts > 0)).toBe(true);
+  const scene = new FlatScene();
+  scene.spaces.push(...reply.spaces);
+  expect(reply.webLight ?? undefined).toBe(undefined);
+  expect(lightStillComing(scene, address)).toEqual([]);
+  expect([...made].sort()).toEqual(['catalogue addresses/age', 'catalogue addresses/ages', 'light-picture/matter']);
 }, 120000);

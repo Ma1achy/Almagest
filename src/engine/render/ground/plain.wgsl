@@ -7,6 +7,7 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.recipe = unpack_material(cover.rows[most]);
   skin.matter = matter_of(skin.recipe, face.normal);
   skin.optics = matter_skin(skin.matter);
+  skin.optics.loose = looseShare(cover);
   skin.optics.n = face.normal;
   skin.optics.coat_n = face.normal;
   skin.optics.glint_n = face.normal;

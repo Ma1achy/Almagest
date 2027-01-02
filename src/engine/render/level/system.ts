@@ -1,8 +1,7 @@
 import { WORLD_GLOBE_START_PX } from '../../run/level/field-levels';
 import { figureBoundsM } from '../../../makers/cosmos/strange/radius';
-import { galaxySeed, placeOf, starPlace } from '../../../universe/address';
-import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
-import { catalogueAddress } from '../../../universe/catalogue/address';
+import { starPlace, type StarPlace } from '../../../universe/address';
+import { placeKey, placeParts, type PlaceParts } from '../../../universe/address/place-key';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { broken } from '../../../core/result';
@@ -14,7 +13,7 @@ import { ball, ring } from '../debug-picture/surface/sphere';
 import { Shape } from '../debug-picture/scene';
 import { FramesNow } from '../camera/flight/frames-now';
 import { groundOf } from '../../simulate/surface/frame';
-import type { Cell, WorldLevel } from './world';
+import type { Cell, Eye, WorldLevel } from './world';
 
 export interface SystemView { scene: BodyScene; frames: FlightFrames }
 
@@ -61,6 +60,18 @@ export function designPlace(frame: Frame, sphere: Sphere): PlaceParts | undefine
     return { galaxy: frame.id, star: starPlace(sphere.land.seed, frame.offset), body: sphere.id };
 }
 
+export function galaxyOfSystem({ frame: { parent } }: SystemView['scene'], { frames, address }: Eye): string | undefined {
+  return parent?.id === frames.scene.id ? address : parent?.id;
+}
+
+// source: session/star-systems/placement.ts, the frame of a system that has an address is named by it
+export function starOfSystem({ of, frame }: SystemView['scene']): StarPlace | undefined {
+  if (of) return of;
+  const parts = placeParts(frame.id);
+  if (!parts.ok) return;
+  return parts.value.star;
+}
+
 export function systems(leastPx: ((sun: boolean) => number) | undefined, groundAvailable: boolean, groundShown?: (body: string) => UnitInterval): WorldLevel<GroundBody, SystemStar> {
   const opens = (body: GroundBody) => groundAvailable && !!body.view && !body.ring && !!(body.sphere.land || body.sphere.planet?.giant), comes = ({ groundShown: shown = 1 }: GroundBody) => shown < 1;
   const ballPx = (sun: boolean, chart?: ChartedBodies) => chart ? systemMarkPx / 2 : leastPx ? leastPx(sun) / 2 : 1;
@@ -74,11 +85,7 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       const now = new FramesNow(camera, frames, scene.time);
       const local = now.in(scene.frame.id);
       if (!local) broken('Supply the system frame');
-      const parentId = scene.frame.parent?.id;
-      const galaxy = parentId === eye.frames.scene.id ? eye.address : parentId;
-      const parentKey = galaxy && catalogueAddress(galaxy);
-      const star = scene.of ?? (parentKey && parentKey.ok && chart?.record && eye.seed !== undefined
-        ? placeOf(galaxySeed(eye.seed, parentKey.value), chart.record.spec.seed, scene.frame.offset) : undefined);
+      const galaxy = galaxyOfSystem(scene, eye), star = starOfSystem(scene);
       const suns = scene.spheres.filter(({ albedo, temperatureK, hole }) => albedo === undefined && temperatureK > 0 && !hole);
       for (const sphere of scene.spheres) {
         const own = now.frame(groundOf(scene, sphere.id)), ground = own && now.in(own.id);

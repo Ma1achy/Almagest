@@ -22,3 +22,13 @@ it('says that a place is not here yet, and wakes whoever asked once its makers a
   await vi.waitFor(() => { expect(here).toHaveBeenCalled(); }, 60_000);
   expect(placeHere('mars')).toBeTypeOf('boolean');
 });
+
+it('lets a page of a settlement begin once the code of settlements is there, and not with the other makers alone', async () => {
+  vi.resetModules();
+  const fresh = await import('../../../../../../src/makers/land/planet-sites/made/designed'), town = await import('../../../../../../src/makers/life/flora/forest/town');
+  await import('../../../../../../src/makers/land/local-ground/makers');
+  expect(() => town.townCode()).toThrow();
+  await fresh.makersFor({ place: { maker: 'l-ossar-town' } });
+  expect(typeof town.townCode().settle).toBe('function');
+  expect(fresh.makersFor({ place: { maker: 'l-ossar-town' } })).toBe(undefined);
+});

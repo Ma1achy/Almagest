@@ -63,7 +63,7 @@ export class FirstColour {
         break;
       }
       case 'moon': case 'rock': case 'ice': case 'ocean':
-        colourCommonGround(w, m, n, u, tan, ch, mot, s, alb, k); break;
+        colourCommonGround(w, m, n, u, tan, ch, mot, s, alb, k, fp); break;
       case 'lava':
         set(m.lavaRock!);
         put(m.ash!, sat(ch[HEIGHT_CHANNELS.d]!) * smooth(0.5, 0.2, tan) * (1 - sat(ch[HEIGHT_CHANNELS.c]! < 4 ? 1 : 0))

@@ -18,7 +18,8 @@ import { inOwnCell } from '../../makers/cosmos/galaxy/subsystems/stars/starfield
 import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 import { CLUSTER_RANK } from '../../makers/cosmos/galaxy/physics/nebular/families';
 import type { StellarRoot } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
-import { galaxyPath, starPath, type StarQuestion, type StarReading } from '../../search/distance/addressed';
+import type { StarQuestion, StarReading } from '../../search/distance/addressed';
+import { galaxyPath, starPath } from '../../search/distance/known';
 import { questionKey, rememberStar } from '../../search/distance/notes';
 import type { Answer } from '../../universe/address/faces';
 import { catalogueCauses } from '../web/recipe';
@@ -127,7 +128,7 @@ async function youngOf(jobs: Jobs, { seed, how, moment, address }: StarQuestion,
 
 async function recordFor(jobs: Jobs, { seed, how, address, ticks }: GalaxyRegionsAsk): Promise<Answer<GalaxyRecord | undefined>> {
   const { designOf } = await import('../../makers/cosmos/galaxy/laws/catalogue'), moment = read(ticks);
-  if (designOf(how, address)) return succeeded(undefined);
+  if (designOf({ seed, how }, address)) return succeeded(undefined);
   if (!moment.ok) return failed({ kind: 'outside-law', law: 'interstellar clock', says: moment.error.message });
   const now = nowAt(how, moment.value, cosmologyIn(how));
   if (!now.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(now.error) });

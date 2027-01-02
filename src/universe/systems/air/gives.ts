@@ -96,5 +96,5 @@ export interface AirColumn {
 export interface AirField { at(spot: Spot): Answer<AirColumn> }
 
 declare module '../../address/faces' {
-  interface Faces { readonly air: Face<AirField> }
+  interface Faces { readonly air: Face<AirField>; readonly 'mean-air': Face<AirField> }
 }

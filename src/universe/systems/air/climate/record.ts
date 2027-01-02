@@ -55,9 +55,10 @@ export function airProperties(gases: Gases): { gasConstantJKgK: number; heatCapa
   // source: IUPAC molar masses (kg/mol) and NIST ideal-gas cp at 300 K (J/(kg K))
   const mN2 = 0.028013 * n2, mCo2 = 0.04401 * co2, mO2 = 0.031999 * o2;
   const mCh4 = 0.016043 * ch4, mH2 = 0.002016 * h2, mHe = 0.004003 * he, mSo2 = 0.064066 * so2;
-  const molarKgMol = Math.max(1e-3, mN2 + mCo2 + mO2 + mCh4 + mH2 + mHe + mSo2);
+  const mAr = 0.039948 * (gases.ar ?? 0), mCo = 0.02801 * (gases.co ?? 0);
+  const molarKgMol = Math.max(1e-3, mN2 + mCo2 + mO2 + mCh4 + mH2 + mHe + mSo2 + mAr + mCo);
   const cpMass =
-    mN2 * 1040 + mCo2 * 844 + mO2 * 918 + mCh4 * 2220 + mH2 * 14300 + mHe * 5193 + mSo2 * 640;
+    mN2 * 1040 + mCo2 * 844 + mO2 * 918 + mCh4 * 2220 + mH2 * 14300 + mHe * 5193 + mSo2 * 640 + mAr * 520 + mCo * 1040;
   return {
     gasConstantJKgK: R_UNIVERSAL / molarKgMol,
     heatCapacityJKgK: clamp(cpMass / molarKgMol, 400, 15000),

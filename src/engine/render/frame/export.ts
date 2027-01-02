@@ -32,7 +32,7 @@ const sceneFields = [
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
   'subjectMode', 'starSubjectBright', 'alfvenMach', 'drivingB',
   'generator', 'starGroups', 'regionMaker', 'scatteredLight', 'cloudThreads', 'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages', 'births', 'birthSites',
-  'mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'barAgeGyr',
+  'mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'sun', 'molecularRing', 'outerRing', 'nuclearRing', 'barAgeGyr',
   'lookbackGyr', 'stellarTimeMyr', 'catalogueClock', 'tidalProgenitor', 'enablePopulationStars', 'placements', 'flows',
 ] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
 type Forgotten = Exclude<keyof ProceduralGalaxyParams, typeof sceneFields[number]>;

@@ -86,6 +86,21 @@ export class FlatRows {
     return at;
   }
 
+  // source: OURS, whole rows as the chip reads them, in the order that is asked; only those that differ go out again
+  lay(words: Uint32Array, order?: Uint16Array): number {
+    const { stride, count: first } = this, rows = order?.length ?? words.length / stride;
+    this.upTo(first + rows);
+    for (let n = 0; n < rows; n++) {
+      const from = (order ? order[n]! : n) * stride, to = (first + n) * stride, { words: laid } = this;
+      let k = 0;
+      while (k < stride && laid[to + k] === words[from + k]) k++;
+      if (k === stride) continue;
+      for (; k < stride; k++) laid[to + k] = words[from + k]!;
+      this.dirty(to);
+    }
+    return first;
+  }
+
   dirty(at: number, limit = at + this.stride) {
     this.version++;
     if (this.end && at === this.spans[this.end - 1]) { this.spans[this.end - 1] = limit; return; }

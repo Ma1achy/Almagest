@@ -62,7 +62,10 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   if (made?.grown) yield* made.grown.ready(made.box);
   if (made) for (const g of grown.logs(...made.box)) {
     const p = made.there(g.x, g.y, g.z);
-    if (made.uv(p) && known(g.species) && (made.grown || Math.hypot(g.x, g.y) < made.wholeM)) yield treeAt(k++, { frame: cell.frame, offset: [p[0], p[1], p[2]], turn: standingOver(body, unit([...p]), made.heading + g.turn) }, { species: g.species, stand: 0, g: 10, log: g.log }, 1, 0.5, 0, grown.open?.(g.x, g.y));
+    if (made.uv(p) && known(g.species) && (made.grown || Math.hypot(g.x, g.y) < made.wholeM)) {
+      const place: Item<Tree>['place'] = { frame: cell.frame, offset: [...p], turn: standingOver(body, unit([...p]), made.heading + g.turn) };
+      yield treeAt(k++, place, { species: g.species, stand: 0, g: 10, log: g.log }, 1, 0.5, 0, ctx.forContact ? undefined : grown.open?.(g.x, g.y));
+    }
   }
 }
 export const tree = worldKind({

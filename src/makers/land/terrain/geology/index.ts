@@ -1,3 +1,4 @@
+import { atOnce } from '../../../../core/workers/steps';
 import { madeRecord } from '../../../../core/loading/maker-request';
 // source: cloud/planet-geology
 import { wasmCore } from '../../../../core/loading/wasm';
@@ -10,8 +11,8 @@ export interface GeoSite { at: readonly [number, number, number]; halves: readon
 export interface GeoWorld { geology: Geology;   cells: number; site?: GeoSite }
 export const GEO = { h: 0, sent: 1, warm: 4, melt: 5, water: 6, deep: 7, crack: 8, all: 10 } as const;
 
-interface Core extends Maker { open(which: number, n: number): number; site(halves: number, cells: number, steps: number, arch: number, spring: number): number; crust(coarse: number, fine: number, every: number): number; crust_part(k: number): number; heights(n: number, fp: number): number; sheet(nx: number, ny: number, fp: number): number }
-const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), 'e58d6ca397c4');
+interface Core extends Maker { open(which: number, n: number): number; site(halves: number, cells: number, steps: number, arch: number, spring: number): number; crust_start(coarse: number, fine: number, every: number): number; crust_step(): number; crust_stop(): void; crust_part(k: number): number; heights(n: number, fp: number): number; sheet(nx: number, ny: number, fp: number): number }
+const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), '1f8d09d8241c');
 export const geologySoon = () => core.soon();
 let world = '', place = '';
 function ask<T>(w: GeoWorld, f: (c: Core) => T): T {
@@ -38,10 +39,21 @@ export const CRUST = { h: 0, thickKm: 1, floorAge: 2, strain: 3, built: 4, plate
 export const PLATE_ROW = 8, VENT_ROW = 8, EDGE_ROW = 8;
 export interface CrustMaps { fine: number; coarse: number; nodes: Float32Array<ArrayBuffer>; plates: Float32Array<ArrayBuffer>; vents: Float32Array<ArrayBuffer>; edges: Float32Array<ArrayBuffer>; ages: Float32Array<ArrayBuffer> }
 export function crustMaps(w: CrustCauses, coarse: number, fine: number, every = 0): CrustMaps {
+  return atOnce(crustMapSteps(w, coarse, fine, every));
+}
+export function* crustMapSteps(w: CrustCauses, coarse: number, fine: number, every = 0): Generator<void, CrustMaps> {
   const c = core.own(), part = (k: number) => { madeRecord(c.crust_part(k), 'geology crust_part'); return madeBy(c); };
   const causes = [w.seed, w.radiusM, w.gravity, w.age, w.heat, w.warmth, w.swing, w.sea, w.land, w.grain, Number(!!w.ice), w.rain, w.air, w.pull];
   if (w.interior) causes.push(w.interior.plateSpeedMmYr, w.interior.volcanicFluxKm3Yr, Number(w.interior.heatPipe));
   giveMaker(c, causes);
-  madeRecord(c.crust(coarse, fine, every), 'geology crust');
-  return { fine, coarse, nodes: part(0), plates: part(1), vents: part(2), edges: part(3), ages: part(4) };
+  madeRecord(c.crust_start(coarse, fine, every), 'geology crust_start');
+  try {
+    while (madeRecord(c.crust_step(), 'geology crust_step')) yield;
+    yield;
+    const nodes = part(0);
+    yield;
+    return { fine, coarse, nodes, plates: part(1), vents: part(2), edges: part(3), ages: part(4) };
+  } finally {
+    c.crust_stop();
+  }
 }

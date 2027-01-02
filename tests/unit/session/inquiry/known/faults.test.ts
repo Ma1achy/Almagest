@@ -13,6 +13,8 @@ it('names a known fault from what a tool says, and none for what is new', () => 
     ['88 points of light are left out', 'list-full-in-silence'],
     ['render nothing draws and reckons nothing, yet took 176 ms', 'stall-taken-for-work'],
     ['galaxies left out of the picture, so the view volume shows nothing of it', 'level-left-out'],
+    ['Newer matter, such as waters, air or clouds, has waited 120 s for the picture to take it', 'matter-at-the-door'],
+    ['No pixel shows water, but 70% of the ground of Earth lies under it', 'sea-not-in-the-picture'],
   ];
   for (const [says, id] of said) expect(knownIn(says).map(fault => fault.id), says).toContain(id);
   expect(new Set(said.map(([, id]) => id)).size).toBe(KNOWN.filter(({ signs }) => signs.length).length);

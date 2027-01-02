@@ -3,9 +3,10 @@ import { failed, succeeded, type Result } from '../../../core/result';
 import type { AnswerFault } from '../../../universe/address/faces';
 import type { Common } from '../../../universe/common';
 import type { Moment } from '../../../universe/time/clock';
-import { laidAt, realSkyOver } from './face';
+import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY, realSkyOver } from '../../../universe/address/home';
+import { laidAt } from './face';
 import { HOMES, keptPlaces } from './homes';
-import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY, homeSkyBlend, realNearStars } from './real-sky';
+import { homeSkyBlend, realNearStars } from './real-sky';
 import { MILKY_WAY_SURVEY_DIFFERENCES } from './surveys';
 
 export type LaidVerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };

@@ -5,7 +5,7 @@ import { formOf } from '../../../makers/cosmos/small-bodies/form';
 import { beltSummary, ringPiecesSummary, smallBodyOf } from '../../../makers/cosmos/small-bodies/population';
 import { isNumber } from '../../../names/number';
 import { addressed } from '../../../names';
-import { placeKey, placeParts, WITHIN } from '../../../universe/address/place-key';
+import { placeKey, placeParts, starKeyOf, WITHIN } from '../../../universe/address/place-key';
 import { datedSystemAt } from '../../../universe/systems/dated';
 import { AU } from '../../../universe/systems/record';
 import type { VerbAsk, VerbFault } from '../../plug/contract';
@@ -18,10 +18,7 @@ import { wanderersNear } from './wanderers';
 const LISTED = 5;
 const usage = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say });
 
-export function starOf(address: string): string {
-  const parts = placeParts(address);
-  return parts.ok && parts.value.star ? placeKey({ galaxy: parts.value.galaxy, star: parts.value.star }) : address;
-}
+export const starOf = (address: string): string => starKeyOf(address) ?? address;
 
 export async function thingNamed(asked: Asked, words: string): Promise<Result<SmallThing, VerbFault>> {
   const read = isNumber(words) ? addressed(words) : succeeded(words);

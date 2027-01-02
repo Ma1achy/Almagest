@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { len, type Vector3 } from '../../../../../src/core/math/vec';
+import { add, len, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { hems, openSidesOf } from '../../../../../src/engine/render/waters/hems';
 import type { WaterTile } from '../../../../../src/engine/render/waters/tile';
 
@@ -13,12 +13,12 @@ it('hangs a hem only where no tile of the same size meets the side', () => {
 });
 
 it('hangs it under the wet edge, and leaves the shore alone', () => {
-  const found: Vector3[][] = [], made = (at: number) => ({ pointM: pointsM[at]! });
-  hems(tile(), pointsM, 2, made, (...faces) => found.push(faces.map(({ pointM }) => pointM)));
+  const found: Vector3[][] = [], made = (at: number) => ({ pointM: pointsM[at]! }), under = ({ pointM }: { pointM: Vector3 }, deepM: number) => ({ pointM: add(pointM, scale(unit(pointM), -deepM)) });
+  hems(tile(), pointsM, 2, made, under, (...faces) => found.push(faces.map(({ pointM }) => pointM)));
   expect(found).toHaveLength(8);
   for (const face of found) for (const point of face) expect(point[0]).toBeCloseTo(4, 2);
   expect(Math.min(...found.flat().map(len))).toBeLessThan(1000);
   found.length = 0;
-  hems(tile([14]), pointsM, 2, made, (...faces) => found.push(faces.map(({ pointM }) => pointM)));
+  hems(tile([14]), pointsM, 2, made, under, (...faces) => found.push(faces.map(({ pointM }) => pointM)));
   expect(found).toHaveLength(4);
 });

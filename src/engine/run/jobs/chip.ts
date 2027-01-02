@@ -1,4 +1,5 @@
 import { attemptAsync, failed, type Result } from '../../../core/result';
+import { pieceBegins } from '../../../core/tape/pieces';
 import { answering } from '../../../core/workers/spawn';
 export interface ChipMade { readonly texels: ArrayBuffer; readonly chipMs?: number }
 export interface ChipHand {
@@ -34,6 +35,7 @@ export class Chip {
   private next = 0;
   constructor(private readonly port: MessagePort) {
     port.onmessage = ({ data }: MessageEvent<Told>) => {
+      pieceBegins('word of the chip');
       if ('opened' in data) { this.opened.add(data.opened); return; }
       const wish = this.waiting.get(data.id);
       if (!wish) return;

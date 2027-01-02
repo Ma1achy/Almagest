@@ -5,7 +5,7 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { FlatScene } from '../scene';
 import { inFrame, standing } from '../../../../core/physics/frames/stand';
 
-export const GROUND_SIDE = 4;
+export { GROUND_SIDE } from './side';
 
 export function gridFaces(side: number, triangle: (a: number, b: number, c: number, square: number) => void) {
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {

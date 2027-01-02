@@ -12,7 +12,7 @@ import { drawnSeed, galaxySeed } from '../../../../src/universe/address';
 import { openGalaxyLaws } from '../../../../src/makers/cosmos/galaxy/laws/face';
 import { recordFromCensusGalaxy } from '../../../../src/makers/cosmos/galaxy/laws/records';
 import { NONE, oldestStar } from '../../../../src/universe/common';
-import { addressOf } from '../../../../src/session/galaxy/scene';
+import { addressOf } from '../../../../src/session/galaxy/address';
 import { galaxyDraw } from '../../../../src/session/galaxy/draw';
 import { TODAY, lawsAt } from '../../../../src/universe/time/now';
 import { valueOf } from '../../names/value';

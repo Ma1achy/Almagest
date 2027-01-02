@@ -5,7 +5,7 @@ import type { ThingGround } from '../../../engine/run/things/gives';
 import type { Answer, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import { globeSoon } from '../../deep-field/globe';
 import { groundPicture } from '../../surface/picture';
-import { sceneOfDesign, type Design } from './index';
+import { sceneOfDesign, type Design } from './scene';
 
 export async function designSurface(asked: PlaceAsked, design: Design, body: string | undefined, take: Take): Promise<Answer<Ground & ThingGround>> {
   const scene = sceneOfDesign(design, asked.moment);

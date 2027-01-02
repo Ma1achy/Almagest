@@ -81,6 +81,28 @@ it.runIf(able)('keeps the edges of a ground smooth whose pages come one after an
   expect(worst(picture, seen, share => share)).toBeLessThan(.3);
 }, 240000);
 
+it.runIf(able).each([4, 8])('keeps the edge of a far ball smooth while its pages come and the one pixel in %d by as many that has its ray moves on', stride => {
+  const wide = 32, ball: Seen = (x, y) => Math.hypot(x + 498, y - 200) < 546.3 ? { depthM: 50, light: 1 } : undefined;
+  let turn = 0;
+  const looked = new Looked(wide, wide, () => ({ light: 0, through: 1 }), 0, undefined, (x, y) => (x + 3 * turn) % stride !== 1 || (y + Math.floor(turn / stride)) % stride !== 1);
+  let picture = looked.first(ball, placeInPixel(0));
+  const smooth = () => Array.from({ length: wide - 4 }, (_, y) => Number(picture.subarray((y + 2) * wide, (y + 3) * wide).some(light => light > .1 && light < .9))).reduce((a, b) => a + b, 0) / (wide - 4);
+  expect(smooth()).toBe(0);
+  // source: OURS, so many pages as it takes until every pixel has had its ray once
+  for (let page = 1; page < stride * stride; page++) { turn = page; picture = looked.first(ball, placeInPixel(page), 0); }
+  expect(smooth()).toBeGreaterThan(.6);
+}, 240000);
+
+it.runIf(able).each([0, .37])('lets no light that was laid between the rays into the pictures after it, while the eye turns by %d pixels a picture', turn => {
+  const seen = (i: number) => half(20, 1, i * turn);
+  let laid = true;
+  const looked = new Looked(SIDE, SIDE, () => ({ light: laid ? .8 : 0, through: 1 }), 0, undefined, () => laid), plain = new Looked(SIDE, SIDE, () => ({ light: 0, through: 1 }));
+  for (let i = 0; i < 6; i++) looked.first(seen(i), placeInPixel(i), turn);
+  laid = false;
+  const after = looked.first(seen(6), placeInPixel(6), turn), alone = plain.first(seen(6), placeInPixel(6), turn);
+  expect(Math.max(...after.map((light, k) => Math.abs(light - alone[k]!)))).toBeLessThan(1e-4);
+}, 240000);
+
 it('looks through eight places at once, and at the others where they hold back no rays', () => {
   const looks = new Looks(), under = { round: 0, settled: false };
   expect(looks.asks(under)).toBe(false);

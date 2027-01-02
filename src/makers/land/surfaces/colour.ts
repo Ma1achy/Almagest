@@ -16,6 +16,14 @@ export function groundMottle(p: Vector3, fp: number, seed: number): number {
   return mot;
 }
 
+// source: RELAB, two soils a few hundred metres apart on the rim of North Ray crater, 67960 and 67511, send back .219 and .416 at 0.55 um, 0.69 and 1.31 of their mean; ESTIMATE of how wide the spots are: calibrated, the wall of Menelaus varies by but 4 percent over a kilometre, LROC NAC M139802338L
+const SPOTS_M = [7000] as const, SPREAD = 0.31;
+export function youngSpot(u: Vector3, R: number, fp: number, seed: number): number {
+  let v = 0;
+  for (const [k, l] of SPOTS_M.entries()) { const q = shown(l, fp); if (q > 0) v += q * noise(u[0] * R / l, u[1] * R / l, u[2] * R / l, seed + 60 + k); }
+  return 1 + SPREAD * clamp(1.3 * v, -1, 1);
+}
+
 export function marsAlbedoMap(w: World, u: Vector3, fp: number): number {
   const s = w.seed + 821;
   const x = u[0] + 0.12 * noise(u[0] * 4, u[1] * 4, u[2] * 9, s + 1);
@@ -41,15 +49,29 @@ export function colourCommonGround(
   s: number,
   alb: Float64Array,
   k: Ground,
+  fp: number,
 ): boolean {
   const put = (x: Float64Array, q: number) => { for (let i = 0; i < n; i++) alb[i] = alb[i]! + (x[i]! - alb[i]!) * q; };
   const set = (x: Float64Array) => { for (let i = 0; i < n; i++) alb[i] = x[i]!; };
   const mul = (q: number) => { for (let i = 0; i < n; i++) alb[i]! *= q; };
   if (w.kind === 'moon' || w.kind === 'rock') {
     set(m.highland!);
-    put(m.mare!, sat(ch[HEIGHT_CHANNELS.a]!));
-    mul((w.kind === 'rock' ? 0.36 : 0.5) * (1 + 0.06 * mot + 0.09 * noise(u[0] * 5, u[1] * 5, u[2] * 5, s + 30)));
-    put(m.fresh!, 0.6 * sat(ch[HEIGHT_CHANNELS.b]! * 0.65 + 0.3 * smooth(0.5, 0.75, tan) + 0.2 * sat(ch[HEIGHT_CHANNELS.c]!)));
+    const plain = sat(ch[HEIGHT_CHANNELS.a]!), rock = sat(ch[HEIGHT_CHANNELS.c]!);
+    // source: terrain/cloud-ground/height.ts, the first makers tell neither bare walls nor dark lava, so they have none
+    const walls = sat(ch[HEIGHT_CHANNELS.crystal] ?? 0), dark = sat(ch[HEIGHT_CHANNELS.tint] ?? 0);
+    // source: ESTIMATE, of ground that lies still a twentieth is bared at any time, close up by small craters that are there themselves; how much of a wall is, craters-law.ts tells
+    const bared = w.kind === 'moon' ? 0.05 * (1 - shown(40, fp)) + walls : 0.18 * smooth(0.5, 0.75, tan), thrown = sat(ch[HEIGHT_CHANNELS.b]!);
+    const young = thrown + bared - thrown * bared;
+    put(m.mare!, plain); put(m.titanium!, plain * dark);
+    // source: ESTIMATE, the small dark world sends back as much as it did by its first paints
+    mul((w.kind === 'rock' ? 0.8 : 1) * (1 + 0.06 * mot + 0.09 * noise(u[0] * 5, u[1] * 5, u[2] * 5, s + 30)));
+    // source: Wilhelms 1987 and Hawke et al. 2004, ESTIMATE of how much: a young crater lays bare the unripe soil of the ground it stands in, and the rays of the great ones are of the highland from under the lava
+    const spot = youngSpot(u, w.R, fp, s);
+    const lay = (q: number) => { for (let i = 0; i < n; i++) alb[i] = alb[i]! + (m.fresh![i]! * spot - alb[i]!) * q; };
+    lay(young * (1 - plain) / Math.max(1 - young * plain, 1e-9)); put(m.freshMare!, young * plain);
+    lay(sat(ch[HEIGHT_CHANNELS.d]!));
+    // source: calibrated, LROC NAC M139802338L and WAC_EMP_643NM, the blocks at the foot of Menelaus are some 1.6 times as bright as its wall, as bright as unripe soil; the chip of 72255 in RELAB is darker by a quarter
+    if (rock > 0) for (let i = 0; i < n; i++) alb[i] = mix(alb[i]!, m.fresh![i]!, rock);
     k.soil = true; k.rough = 0.06;
     return true;
   }
@@ -104,7 +126,7 @@ export class Colour {
         const cap = sat(ch[HEIGHT_CHANNELS.a]! * 1.3 - 0.4 * smooth(0.12, 0.3, tan)); put(m.co2Ice!, cap); k.soil = true; k.surge = 0.9; k.width = 0.07; k.rough = 0.05; break;
       }
       case 'moon': case 'rock': case 'ice': case 'ocean':
-        colourCommonGround(w, m, n, u, tan, ch, mot, s, alb, k); break;
+        colourCommonGround(w, m, n, u, tan, ch, mot, s, alb, k, fp); break;
       case 'lava': set(m.lavaRock!); { const old = sat(ch[HEIGHT_CHANNELS.stone]! * 1.3), glass = sat(1 - 2.2 * ch[HEIGHT_CHANNELS.stone]!) * sat(0.55 + 0.5 * shown(3, fp) * noise(p[0] / 3, p[1] / 3, p[2] / 3, s + 55) + 0.4 * shown(17, fp) * noise(p[0] / 17, p[1] / 17, p[2] / 17, s + 56)); const spot = 0.5 * shown(6, fp) * noise(p[0] / 6, p[1] / 6, p[2] / 6, s + 57) + 0.6 * noise(p[0] / 41, p[1] / 41, p[2] / 41, s + 58); put(m.redRock!, 0.015 + 0.06 * sat(0.35 + 0.5 * old + 0.7 * spot) * (0.4 + 0.6 * old)); put(m.gravel!, 0.09 * glass); } put(m.ash!, sat(ch[HEIGHT_CHANNELS.d]!) * smooth(0.5, 0.2, tan) * (1 - sat(ch[HEIGHT_CHANNELS.c]! < 4 ? 1 : 0)) * 0.55 * (1 - sat(ch[HEIGHT_CHANNELS.b]! * 20))); mul((1 + 0.12 * mot) * (1 + 0.55 * ch[HEIGHT_CHANNELS.tint]!) * (1 - 0.45 * sat(ch[HEIGHT_CHANNELS.damp]!))); k.rough = 0.08; break;
     }
     if (!this.shares) for (let i = 0; i < n; i++) alb[i] = clamp(alb[i]!, 0.005, 0.985);

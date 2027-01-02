@@ -1,3 +1,4 @@
+import { CUT_PIXEL_AT, MEAN_RAYS_AT, TAIL_WORDS } from '../../../../../src/engine/render/picture/work-bounds';
 import { able, drawNative } from '../../../helpers/native';
 import { describe, expect, it } from 'vitest';
 import { HISTORY_PIXEL_BYTES, resolveUniformWords } from '../../../../../src/engine/render/picture/pack';
@@ -74,6 +75,14 @@ it.runIf(able)('counts the traced rays that took all their steps or had no room 
   for (let i = 0; i < SIDE * SIDE; i++) flags[WORDS * i + 11] = HISTORY | (i % 2 ? TRACED : 0) | (i >= 60 ? CUT : 0) | (i === 33 ? FULL : 0);
   const left = drawNative(resolveCode(), [resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE, 0), sparse, new Float32Array(20), history(), new Float32Array(sparse.length), new Uint32Array(2), new Uint32Array(SIDE * SIDE)], [SIDE, SIDE], 2, 5);
   expect([...new Uint32Array(left.buffer)]).toEqual([2, 1]);
+});
+
+it.runIf(able)('tells how many rays took the last of their way at its mean, and where one was cut', () => {
+  const sparse = new Float32Array(SIDE * SIDE * WORDS), flags = new Uint32Array(sparse.buffer), CUT = 256, BY_MEAN = 64, tailAt = 3;
+  for (let i = 0; i < SIDE * SIDE; i++) flags[WORDS * i + 11] = HISTORY | TRACED | (i === 21 || i === 42 ? CUT : 0) | (i < 5 ? BY_MEAN : 0);
+  const points = { pxInfoOffset: 0, ptSlotsOffset: 0, focalPx: 1 };
+  const left = new Uint32Array(drawNative(resolveCode(), [resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE, 0, points, tailAt), sparse, new Float32Array(20), history(), new Float32Array(sparse.length), new Uint32Array(tailAt + TAIL_WORDS), new Uint32Array(SIDE * SIDE)], [SIDE, SIDE], 1, 5).buffer);
+  expect([left[0], left[tailAt + MEAN_RAYS_AT], left[tailAt + CUT_PIXEL_AT]]).toEqual([2, 5, 43]);
 });
 
 // the light of the rays, how much of it is their pixels' own, what was shown before, whether new matter stands there, and what an untraced pixel shows

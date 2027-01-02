@@ -11,7 +11,6 @@ import { charterSteps, groundClimateSteps, type Charter } from '../../../../../m
 import { sitePatchSteps } from './site';
 import { siteGridOnly } from '../../../../../makers/land/planet-sites/site-place';
 import { profileMs } from '../../../../../core/tape/profile';
-import '../../../../../makers/life/alien/ossar/code';
 import { sampleGasPatch, samplePatchSteps, type Patch } from '../ground/patch';
 import { makePageSteps, type Page } from './index';
 import type { Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
@@ -21,7 +20,8 @@ import { ownerBytes } from '../../../../../engine/run/memory/owner-bytes';
 import { heldGlobes } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { atOnce } from '../../../../../makers/cosmos/galaxy/slices';
 import { planetPlan, type DryClimateAsk, type FeetAsk, type LifeAsk } from '../../requests';
-import { crustOf } from '../../../../../makers/land/planet-sites/living/crust';
+import { crustSteps } from '../../../../../makers/land/planet-sites/living/crust';
+import { historySteps, type HistoryAsk } from '../../../../../makers/land/planet-sites/living/crust-fields';
 import { climateOver, climateOverSteps } from '../../../../../makers/land/planet-sites/living/dry-climate';
 
 export interface PageJob { relief?: true; chip?: ArrayBuffer; coarse?: true; plain?: true; district?: import('./district').District; preview?: Charter; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
@@ -78,7 +78,9 @@ export const groundJobs = {
   form: { ...planetPlan.jobs.form, run: firstGround },
   solve: { ...planetPlan.jobs.solve, run: solve },
   charter: { ...planetPlan.jobs.charter, steps: ({ planet, radiusM }: LifeAsk) => charterSteps(planet, radiusM), run: ({ planet, radiusM }: LifeAsk) => atOnce(charterSteps(planet, radiusM)) },
-  crust: { ...planetPlan.jobs.crust, run: ({ planet, radiusM }: LifeAsk) => crustOf(planet, radiusM) },
+  crust: { ...planetPlan.jobs.crust, steps: ({ planet, radiusM }: LifeAsk) => crustSteps(planet, radiusM),
+    run: ({ planet, radiusM }: LifeAsk) => atOnce(crustSteps(planet, radiusM)) },
+  'plate-history': { ...planetPlan.jobs['plate-history'], steps: historySteps, run: (ask: HistoryAsk) => atOnce(historySteps(ask)) },
   'dry-climate': { ...planetPlan.jobs['dry-climate'], run: ({ land, radiusM, planet }: DryClimateAsk) => climateOver(worldFor(land, radiusM), planet),
     steps: ({ land, radiusM, planet }: DryClimateAsk) => climateOverSteps(worldFor(land, radiusM), planet) },
   climate: { ...planetPlan.jobs.climate, steps: climateSteps, run: (ask: LifeAsk) => atOnce(climateSteps(ask)) },

@@ -12,6 +12,7 @@ import { wavesKey, waterPart, waterVolumes } from '../../../../../src/engine/ren
 import { able, drawNative } from '../../../helpers/native';
 import { validateWgsl } from '../../../helpers/native/validate';
 import { valueOf } from '../../../names/value';
+import { waterVertex, waveTable } from '../../../helpers/water';
 
 it.runIf(able)('links water with the same cloud march, air and galaxy modules in either order', () => {
   validateWgsl('water-raster', waterCode());
@@ -47,8 +48,8 @@ it('bounds water separately per body and shares the selected corner and mode buf
     scene.volumes.hold({ key: wavesKey(frame), revision: 1, data: new Float32Array(4) });
     const words = new Float32Array(waterRows.rows * 4);
     waterRows.writeSome({ boundary: [0.01, 1, radiusM, 0] }, words);
-    scene.waveTable([[1, 0, 0, 0], [0, 1, 0, 0]]);
-    for (let i = 0; i < 3; i++) scene.waterVertex(frame, [0, 0, radiusM], words.subarray(8));
+    waveTable(scene, [[1, 0, 0, 0], [0, 1, 0, 0]]);
+    for (let i = 0; i < 3; i++) waterVertex(scene, frame, [0, 0, radiusM], words.subarray(8));
   }
   valueOf(waterVolumes(scene, picture, { corners: 1, modes: 1, given: 1 }));
   expect(picture.customVolumes.map(v => Math.round(v.edge))).toEqual([100, 400]);
@@ -64,7 +65,7 @@ it('retains a water interval for rays pointed down from between the surface and 
   waterRows.writeSome({ boundary: [0.01, 1, 6000000, 0], location: [0, 0, 0, 5] }, words);
   const frame = scene.space(childFrame(universeFrame(), { id: 'water', kind: 'body', unitPc: PC_PER_KM / 1000 }));
   scene.volumes.hold({ key: wavesKey(frame), revision: 1, data: new Float32Array(4) });
-  for (const [x, y] of [[-1, -1], [3, -1], [-1, 3]] as const) scene.waterVertex(frame, [x, y, 6000000.125], words.subarray(8));
+  for (const [x, y] of [[-1, -1], [3, -1], [-1, 3]] as const) waterVertex(scene, frame, [x, y, 6000000.125], words.subarray(8));
   const at = (heightM: number) => {
     const picture = new LightScene({ width: 640, height: 360, focalPx: 500 }, bands, valueOf(channelsOf(bands)));
     valueOf(waterVolumes(scene, picture, { corners: 1, modes: 1, given: 1 }, { eye: () => [0, 0, 6000000 + heightM] }));

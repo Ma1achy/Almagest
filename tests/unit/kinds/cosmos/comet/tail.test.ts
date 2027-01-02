@@ -16,10 +16,13 @@ import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
 import { tailAxes, type TailAsk } from '../../../../../src/makers/cosmos/small-bodies/tails/axes';
 import { dustSteps, turnAt } from '../../../../../src/makers/cosmos/small-bodies/tails/dust';
 import { ionTail } from '../../../../../src/makers/cosmos/small-bodies/tails/ions';
+import { cometStateOf } from '../../../../../src/makers/cosmos/small-bodies/comet-now';
+import { seenReachM } from '../../../../../src/session/star-systems/comets';
 import { placed } from '../../../../../src/session/star-systems/scene';
+import { laidSystem } from '../../../../../src/universe/systems/laid';
 import { makeSystem } from '../../../../../src/universe/systems/make';
-import { AU, SUN_K, SUN_M } from '../../../../../src/universe/systems/record';
-import { steps } from '../../../../../src/universe/time/clock';
+import { AU, bodyOf, SUN_K, SUN_M } from '../../../../../src/universe/systems/record';
+import { steps, YEAR_S } from '../../../../../src/universe/time/clock';
 import { drawSplit } from '../../../engine/render/picture/split';
 import { able } from '../../../helpers/native';
 import { valueOf } from '../../../names/value';
@@ -104,3 +107,10 @@ it('stands in the picture because a comet of the system gives dust, and is made 
   expect(asked.length).toBeGreaterThan(first);
   expect(len(asked[0]!.fromStarM) / AU).toBeLessThan(6);
 }, 300_000);
+
+it('sees no tail on Halley beyond Neptune, and a long one when it is back at the Sun', () => {
+  const system = laidSystem('sol'), halley = bodyOf(system, 'Halley')!, reachAt = (years: number) => seenReachM(cometStateOf(system, halley, steps(years * YEAR_S))!);
+  // source: eso.org/public/news/eso0328, at 28 au in March 2003 a point without a coma: a 2000 px lens of a radian shows no pixel of this from the Earth
+  for (const years of [0, 20]) expect(2000 * reachAt(years) / (26 * AU)).toBeLessThan(.01);
+  expect(reachAt(35.3)).toBe(1e10);
+});

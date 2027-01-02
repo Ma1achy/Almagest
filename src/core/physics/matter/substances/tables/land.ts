@@ -8,6 +8,8 @@ import {
   SRC_HANDBOOK,
   SRC_LIVING,
   SRC_LAND,
+  SRC_PANCAM,
+  SRC_RETURNED,
   SRC_RADIO,
   EL_BASALT,
   EL_SANDSTONE,
@@ -16,14 +18,18 @@ import {
   EL_LEAF,
 } from './ingredients';
 
+const RETURNED = new Set(['highland', 'lunar plain', 'titanium plain', 'young highland', 'young plain', 'fresh rock']);
+const RUSTY = new Set(['rust dust', 'rusty soil', 'rusty sand', 'rusty rock', 'dusty rock', 'rusty beds']);
+const lightFrom = (id: string) => RETURNED.has(id) ? SRC_RETURNED : RUSTY.has(id) ? SRC_PANCAM : SRC_LAND;
+
 export function landRowSeed(row: { readonly id: string; readonly rock: boolean; readonly sent: readonly number[] }): StuffSeed {
   const inertia = row.rock ? 2200 : 350;
-  if (row.id === 'sandstone') {
+  if (row.id === 'sandstone' || row.id === 'rusty beds') {
     return {
       id: row.id, kind: 'rock', bonding: 'oxide-silicate', elements: EL_SANDSTONE, elementsSource: SRC_ROCKS,
       densityKgM3: 2300, grainDensityKgM3: 2650, bodySource: SRC_ROCKS, youngPa: 18e9, poisson: 0.2, lossFactor: 0.02, flowResistancePaSM2: 1e9,
       pullPa: 4e6, pushPa: 55e6, strengthSource: SRC_ROCKS, meltingK: 1870, heatHeldJKgK: 780, inertiaJm2Ks05: inertia, thermalSource: SRC_ROCKS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.4, opticsSource: SRC_LAND,
+      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.4, opticsSource: lightFrom(row.id),
       grainM: 3e-4, hardnessMohs: 6.5, permittivity: 4.8, lossTangent: 0.008, radioSource: SRC_RADIO,
     };
   }
@@ -32,7 +38,7 @@ export function landRowSeed(row: { readonly id: string; readonly rock: boolean; 
       id: row.id, kind: 'rock', bonding: 'oxide-silicate', elements: EL_SHALE, elementsSource: SRC_ROCKS,
       densityKgM3: 2450, grainDensityKgM3: 2680, bodySource: SRC_ROCKS, youngPa: 20e9, poisson: 0.25, lossFactor: 0.02,
       pullPa: 5e6, pushPa: 65e6, strengthSource: SRC_ROCKS, meltingK: 1450, heatHeldJKgK: 820, inertiaJm2Ks05: inertia, thermalSource: SRC_ROCKS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.9, opticsSource: SRC_LAND,
+      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.9, opticsSource: lightFrom(row.id),
       grainM: 4e-6, hardnessMohs: 3.0, permittivity: 5.6, lossTangent: 0.02, radioSource: SRC_RADIO,
     };
   }
@@ -93,21 +99,21 @@ export function landRowSeed(row: { readonly id: string; readonly rock: boolean; 
       grainM: 2e-2, hardnessMohs: 6.0, permittivity: 3.8, lossTangent: 0.01, radioSource: SRC_RADIO,
     };
   }
-  if (row.id === 'dark sand') {
+  if (row.id === 'dark sand' || row.id === 'rusty sand') {
     return {
       id: row.id, kind: 'soil', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_EARTHS,
       densityKgM3: 1600, grainDensityKgM3: 2650, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 9e7, poisson: 0.25, lossFactor: 0.06, flowResistancePaSM2: 2e5,
       bed: { bearingPa: 6e4, pieceM: 9e-4 }, pullPa: 5e2, pushPa: 3e5, strengthSource: SRC_EARTHS, meltingK: 1500, heatHeldJKgK: 800, inertiaJm2Ks05: inertia, thermalSource: SRC_EARTHS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.3, opticsSource: SRC_LAND,
+      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.3, opticsSource: lightFrom(row.id),
       grainM: 3e-4, hardnessMohs: 6.0, permittivity: 3.4, lossTangent: 0.012, radioSource: SRC_RADIO,
     };
   }
-  if (row.id === 'stained soil' || row.id === 'shade') {
+  if (row.id === 'stained soil' || row.id === 'rusty soil' || row.id === 'shade') {
     return {
       id: row.id, kind: row.id === 'shade' ? 'synthetic' : 'soil', bonding: 'oxide-silicate', elements: EL_SOIL, elementsSource: SRC_EARTHS,
       densityKgM3: 1400, grainDensityKgM3: 2650, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 6e7, poisson: 0.3, lossFactor: 0.1, flowResistancePaSM2: 2e5,
       bed: { bearingPa: 1.5e5, pieceM: 4e-3 }, pullPa: 8e3, pushPa: 2e5, strengthSource: SRC_EARTHS, meltingK: 1500, heatHeldJKgK: 920, inertiaJm2Ks05: inertia, thermalSource: SRC_EARTHS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.9, opticsSource: SRC_LAND,
+      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 7.9, opticsSource: lightFrom(row.id),
       grainM: 8e-5, permittivity: 3.6, lossTangent: 0.025, radioSource: SRC_RADIO,
     };
   }
@@ -127,7 +133,7 @@ export function landRowSeed(row: { readonly id: string; readonly rock: boolean; 
       id: row.id, kind: 'soil', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_EARTHS,
       densityKgM3: 1300, grainDensityKgM3: 2650, looseHeap: true, bodySource: SRC_EARTHS, youngPa: 3.4e7, poisson: 0.3, lossFactor: 0.12, flowResistancePaSM2: 4e5,
       bed: { bearingPa: 2e4, pieceM: 5e-5 }, pullPa: 1e3, pushPa: 1.8e5, strengthSource: SRC_EARTHS, meltingK: 1480, heatHeldJKgK: 800, inertiaJm2Ks05: inertia, thermalSource: SRC_EARTHS,
-      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.3, opticsSource: SRC_LAND,
+      wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.3, opticsSource: lightFrom(row.id),
       grainM: 4.5e-5, hardnessMohs: 6.0, permittivity: 2.8, lossTangent: 0.009, radioSource: SRC_RADIO,
     };
   }
@@ -135,7 +141,7 @@ export function landRowSeed(row: { readonly id: string; readonly rock: boolean; 
     id: row.id, kind: 'rock', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_ROCKS,
     densityKgM3: 2900, grainDensityKgM3: 2980, bodySource: SRC_ROCKS, youngPa: 70e9, poisson: 0.25, lossFactor: 0.008,
     pullPa: 11e6, pushPa: 160e6, strengthSource: SRC_ROCKS, meltingK: 1470, boilingK: 3100, heatHeldJKgK: 840, inertiaJm2Ks05: inertia, thermalSource: SRC_ROCKS,
-    wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.4, opticsSource: SRC_LAND,
+    wavelengthUm: LAND_GRID_UM, sent: row.sent, index: 1.5, christiansenUm: 8.4, opticsSource: lightFrom(row.id),
     grainM: 1.2e-3, hardnessMohs: 6.0, permittivity: 7.5, lossTangent: 0.014, radioSource: SRC_RADIO,
   };
 }

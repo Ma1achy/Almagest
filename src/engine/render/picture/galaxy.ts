@@ -14,7 +14,7 @@ import type { GalaxyLight, LuminousSpace } from '../volume/scene/radiance';
 import type { Channels } from './bands';
 import type { LightScene, PackedFramePointBatch } from './contract';
 import type { VolumeShelf } from './volume-shelf';
-import type { VolumeBlock } from './volume-store';
+import { vec4sOf, type VolumeBlock } from './volume-store';
 
 export interface Inventory {
   watts: Vector3;
@@ -65,7 +65,7 @@ export interface MarchFrom {
   readonly pack?: (points: NebulaPoints, unitPc: number, frame: number) => PackedFramePointBatch | undefined;
 }
 
-const rowsOf = (blocks: readonly (VolumeBlock | undefined)[]) => blocks.reduce((sum, block) => sum + (block ? Math.ceil(Math.max(block.data.length / 4, block.room ?? 0)) : 0), 0);
+const rowsOf = (blocks: readonly (VolumeBlock | undefined)[]) => blocks.reduce((sum, block) => sum + (block ? vec4sOf(block) : 0), 0);
 
 // source: OURS, the maps of nebulae fill a share of their own first, then take the room that far galaxies would have; one that finds none stays an even light
 function fits(block: VolumeBlock, room: MarchFrom['room']): boolean {

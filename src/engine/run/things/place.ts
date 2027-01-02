@@ -22,7 +22,7 @@ import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellLevel, chanceIn } from './ground/strewn';
 import type { PlaceTerrain } from '../fields/terrain';
 
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; view?: GroundPicture; early?: true; terrain?: PlaceTerrain }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; air?: boolean; view?: GroundPicture; early?: true; terrain?: PlaceTerrain }
 export interface GroundPicture { axes: readonly Vector3[]; width: number; height: number }
 
 export { cellLevel };
@@ -64,7 +64,7 @@ export const settingsOf = (k: AnyKind, chosen: Readonly<Record<string, unknown>>
 export function placeContext<T extends SettingsSpec>(k: AnyKind & { settings?: T }, cell: Cell, g: NearGround,
   fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<SettingsOf<T>> {
   const id = k.with ?? k.id, { seed, chance } = chanceIn(id, g.seed, cell);
-  return { seed, settings: settings as SettingsOf<T>, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land, terrain: g.terrain }, fields, chance, chanceIn: c => chanceIn(id, g.seed, c).chance };
+  return { seed, settings: settings as SettingsOf<T>, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land, terrain: g.terrain, air: g.air }, fields, chance, chanceIn: c => chanceIn(id, g.seed, c).chance };
 }
 export function fieldSources(kind: AnyKind, on: readonly AnyKind[]): string[] {
   const read = new Set<FieldId>(kind.fields?.reads), sources = new Set<AnyKind>();
@@ -74,7 +74,9 @@ export function fieldSources(kind: AnyKind, on: readonly AnyKind[]): string[] {
   }
   return on.filter(k => sources.has(k)).map(k => k.id);
 }
-export interface PlaceAsk { whole?: boolean; kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>; on: readonly string[]; terrain?: PlaceTerrain }
+export interface PlaceAsk extends Pick<PlaceContext, 'whole' | 'forContact'> {
+  kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>; on: readonly string[]; terrain?: PlaceTerrain;
+}
 const placeKeys = new WeakMap<PlaceAsk, string>();
 function placeKey(ask: PlaceAsk): string {
   if (!ask.terrain) return recordText(ask);
@@ -104,7 +106,7 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
     const page = () => groundOfCell(land, radiusM, a.cell, a.terrain);
     const early = !!land?.planet && kind.place!.layers[a.cell.layer ?? 0]!.early?.({ id, radiusM, gravity, land }, a.cell);
     const fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), early ? whenRead(page) : page());
-    return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, { ...a.ground, terrain: a.terrain }, fields, a.settings), whole: a.whole } };
+    return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, { ...a.ground, terrain: a.terrain }, fields, a.settings), whole: a.whole, forContact: a.forContact } };
   };
   function* count(a: PlaceAsk): Generator<void, { tally: Counted | null }> {
     let since = nowMs();

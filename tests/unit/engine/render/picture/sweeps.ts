@@ -20,7 +20,7 @@ export function opened({ star = false, ball = true, sky = true, radiusM = 9, dus
   const walk = (sparse: Float32Array, first: number, count: number, stride: number, live: LiveRays, phase = 0, round = 0, area?: TileArea, code = whole) => {
     const blocks = TILE / stride;
     return drawNative(code, [composeUniformWords(packed, first, count, stride, phase, live, round, 0, undefined, live === 'all' ? 1 : tileSpread(area ? area.wide * area.high : tileCount), area), packed.views, packed.tileData, packed.primitives,
-      new Float32Array(16), packed.surfaceHits, sparse, packed.volumeStore], [count * blocks, blocks], 1, 6);
+      new Float32Array(16), packed.surfaceHits, sparse, packed.volumeStore, packed.skyStore], [count * blocks, blocks], 1, 6);
   };
   const resolved = (sparse: Float32Array, stride: number, out: number) => drawNative(resolveCode(), [resolveUniformWords(width, height, stride, false, 0, height, 0, packed, 0, 0, white), sparse, new Float32Array(20),
     new Float32Array(width * height * HISTORY_PIXEL_BYTES / 4), new Float32Array(sparse.length), new Uint32Array(1), packed.tileData], [width, height], 1, out);

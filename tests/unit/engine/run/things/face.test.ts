@@ -18,11 +18,13 @@ import plug from '../../../../../src/session/things/plug';
 const radiusM = 100, moment = 1n;
 const place = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as [number, number, number, number, number], body: 'A1' };
 const address = placeKey(place);
+const placementReads: boolean[] = [];
 const kind: AnyKind = {
   ...template,
   id: 'test-trunk', wanted: () => ({}), reachM: () => 2, heightM: () => 3,
   levels: [{ error: () => ({ lengthM: 2, light: 0 }), bytes: () => 0, corners: 3 }, { error: () => ({ lengthM: 0, light: 0 }), bytes: () => 0, corners: 3 }],
   place: { layers: [{ cellM: 20, reachM: 30 }], *items(ctx, cell) {
+    placementReads.push(!!ctx.forContact);
     const direction = inCell(cell, 0.5, 0.5);
     yield { n: 0, data: { seed: ctx.seed }, place: { frame: cell.frame,
       offset: [direction[0] * radiusM, direction[1] * radiusM, direction[2] * radiusM], turn: [0, 0, 0, 1] } };
@@ -52,6 +54,15 @@ it('uses the seeded placement maker for the same thing and shape at different pi
   expect(placeParts(close.value[0]!.address)).toMatchObject({ ok: true, value: { body: 'A1', ground: { face: 0, level: 3, i: 4, j: 4 } } });
   expect(things.value.solids([direction[0] * radiusM, direction[1] * radiusM, direction[2] * radiusM], 4))
     .toMatchObject({ ok: true, value: [{ what: kind.id, name: close.value[0]!.address }] });
+  const fresh = await face.of({ address, moment });
+  if (!fresh.ok) expect.fail(JSON.stringify(fresh.error));
+  placementReads.length = 0;
+  expect(fresh.value.solids([direction[0] * radiusM, direction[1] * radiusM, direction[2] * radiusM], 4))
+    .toMatchObject({ ok: true, value: [{ what: kind.id, name: close.value[0]!.address }] });
+  expect(new Set(placementReads)).toEqual(new Set([true]));
+  placementReads.length = 0;
+  expect(fresh.value.near({ direction, cellM: 1 }, 4, 2)).toEqual(close);
+  expect(new Set(placementReads)).toEqual(new Set([false]));
   const toolTake = standIns({ things: face });
   await expect(plug.verbs[0]!.answer({
     args: [address, ...direction.map(String), '4', '1', '2'], flags: {},

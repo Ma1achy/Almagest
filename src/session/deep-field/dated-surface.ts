@@ -1,3 +1,4 @@
+import { dearly } from '../../core/tape/dear';
 import { putBounded } from '../../core/memory/cache';
 import { failed, succeeded } from '../../core/result';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
@@ -15,7 +16,8 @@ import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import { lifeOfSystem } from '../../universe/ages/system';
 import { datedFrom, systemWithAge, todayOf } from '../../universe/systems/dated';
 import { isSmallBody, bodyOf, type Body, type StarSystem } from '../../universe/systems/record';
-import { YEAR_STEPS, type Moment } from '../../universe/time/clock';
+import type { Moment } from '../../universe/time/clock';
+import { landDate } from '../../makers/land/planet-sites/living/land-date';
 import { elapsedGyr, momentFromDeltaGyr } from '../../universe/time/now';
 import { landAtDate } from '../star-systems/terrain';
 import { surfaceToday } from '../star-systems/surface';
@@ -24,10 +26,6 @@ import { insideRefusal } from './refusal';
 import { crustSurface } from './surface';
 
 interface DatedSurface extends WorldLand { readonly inside: InsideProfile }
-
-// source: ESTIMATE, plates of the Earth move 0.1 m a year at most (DeMets et al. 2010), so land stands within 100 m for this long
-const LAND_LASTS: Moment = 1000n * YEAR_STEPS;
-export const landDate = (moment: Moment): Moment => moment - moment % LAND_LASTS;
 
 const isUnchanged = (today: StarSystem, made: StarSystem) => today === made || today.bodies.length === made.bodies.length
   && today.bodies.every(({ id, mass, radius }, k) => { const b = made.bodies[k]!; return b.id === id && b.mass === mass && b.radius === radius; });
@@ -86,7 +84,7 @@ export function datedSurface(system: StarSystem, bodyThen: Body, moment: Moment)
   const source = todayOf(system), found = bodyOf(source, bodyThen.id), today = found ? source : system, body = found ?? bodyThen;
   const date = landDate(moment), held = keptFor(today, body), had = held.dated.get(date);
   if (had) return had;
-  return putBounded(held.dated, date, make(held, body, date), DATES_KEPT);
+  return putBounded(held.dated, date, dearly('record of a land', body.id + ' ' + date, () => make(held, body, date)), DATES_KEPT);
 }
 
 type Surface = Pick<Sphere, 'land' | 'planet' | 'air' | 'radiusM'>;

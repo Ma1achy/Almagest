@@ -5,11 +5,13 @@ import { succeeded } from '../../../../src/core/result';
 import { pointIn } from '../../../../src/engine/render/light/near-lamps';
 import phase from '../../../../src/engine/render/shaders/phase.wgsl?raw';
 import { airLaws } from '../../../../src/engine/render/volume/air/laws';
+import { joinedBlock } from '../../../../src/engine/render/picture/volume-store';
 import { cloudBlock, steamModules } from '../../../../src/engine/render/volume/clouds/block';
 import { liveRows } from '../../../../src/engine/render/volume/clouds/live';
 import type { VolumeBoundRecord, VolumeSpace } from '../../../../src/engine/render/volume/march/layout';
 import { fireFrame, turnedFrame } from '../../../../src/engine/simulate/worlds/scene';
-import { designNamed, sceneOfDesign } from '../../../../src/session/worlds/design';
+import { designNamed } from '../../../../src/session/worlds/design';
+import { sceneOfDesign } from '../../../../src/session/worlds/design/scene';
 import { designClouds } from '../../../../src/session/worlds/design/clouds';
 import { eastNorth } from '../../../../src/core/physics/frames/stand';
 import { birthsOf, madeSoon } from '../../../../src/makers/built/made/core';
@@ -26,7 +28,8 @@ const probe = `
 @group(0) @binding(0) var<storage, read> prim_data: array<vec4f>;
 @group(0) @binding(1) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(2) var<storage, read> points: array<vec4f>;
-@group(0) @binding(3) var<storage, read_write> found: array<vec4f>;
+@group(0) @binding(3) var<storage, read> sky_store: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> found: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let at = points[id.x].xyz;
   let region = cloudRegion(0u, at, vec3f(0.0, 1.0, 0.0), 0.0);
@@ -46,17 +49,17 @@ function nozzleAt(moment: Moment) {
 function perKmAt(record: VolumeBoundRecord, moment: Moment, points: readonly Vector3[]) {
   const { ground } = nozzleAt(moment), up = unit(points[0]!), [east] = eastNorth(up), column = { east, up, radiusM };
   const { block, count, live: moving } = valueOf(cloudBlock({ cell: [0, 0, 0], frame: ground, volumes: [record] } as unknown as VolumeSpace, 'trail', 1))!, live = liveRows([], moment, column, moving);
-  const store = new Float32Array(16 + block.data.length + live.length);
+  const store = new Float32Array(16 + joinedBlock(block).length + live.length);
   store.fill(radiusM / 1000, 0, 16);
-  store.set(block.data, 16);
-  store.set(live, 16 + block.data.length);
+  store.set(joinedBlock(block), 16);
+  store.set(live, 16 + joinedBlock(block).length);
   const prims = new Float32Array(20);
   prims.set([1, 0, 0, 0], 4);
   prims.set([...east, 0], 8);
-  new Uint32Array(prims.buffer).set([0, 0, 4, 4 + block.data.length / 4], 12);
+  new Uint32Array(prims.buffer).set([0, 0, 4, 4 + joinedBlock(block).length / 4], 12);
   prims.set([...up, count], 16);
   const north = eastNorth(up)[1], local = points.map(atM => { const q = sub(atM, scale(up, radiusM)); return [east, north, up].map(axis => axis.reduce((sum, x, i) => sum + x * q[i]!, 0) / 1000); });
-  const found = drawNative([phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, Float32Array.from(local.flatMap(p => [...p, 0])), new Float32Array(4 * points.length)], [points.length, 1]);
+  const found = drawNative([phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, Float32Array.from(local.flatMap(p => [...p, 0])), store, new Float32Array(4 * points.length)], [points.length, 1]);
   return points.map((_, i) => ({ perKm: found[4 * i]!, wayM: 1000 * found[4 * i + 1]! }));
 }
 

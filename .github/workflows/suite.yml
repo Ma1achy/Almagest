@@ -37,6 +37,8 @@ jobs:
         if: always()
       - run: node tools/build/tables/design-homes.mjs --check
         if: always()
+      - run: node tools/build/verb-cards.mjs --check
+        if: always()
       - uses: ./.github/actions/design-homes
         if: always()
       - uses: actions/upload-artifact@v4

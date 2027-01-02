@@ -4,29 +4,55 @@ mod lattice;
 pub fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
     lattice::lattice_weather(x as u32, y as u32, z as u32, s)
 }
+// source: lattice weather draws an offset and a signed slope from each ten bits of the hash.
+const AXES: ([f32; 1024], [f32; 1024]) = {
+    let mut offsets = [0.0; 1024];
+    let mut slopes = [0.0; 1024];
+    let mut i = 0;
+    while i < offsets.len() {
+        offsets[i] = i as f32 / 1023.0;
+        slopes[i] = i as f32 * (2.0 / 1023.0) - 1.0;
+        i += 1;
+    }
+    (offsets, slopes)
+};
+
+#[inline(always)]
+pub fn cell_offset(bits: u32) -> f32 {
+    AXES.0[(bits & 1023) as usize]
+}
+
+#[inline(always)]
+pub fn gradient_axis(bits: u32) -> f32 {
+    AXES.1[(bits & 1023) as usize]
+}
+
 #[inline(always)]
 pub fn gradient(h: u32, x: f32, y: f32, z: f32) -> f32 {
-    let a = ((h & 1023) as f32) * (2.0 / 1023.0) - 1.0;
-    let b = (((h >> 10) & 1023) as f32) * (2.0 / 1023.0) - 1.0;
-    let c = (((h >> 20) & 1023) as f32) * (2.0 / 1023.0) - 1.0;
-    a * x + b * y + c * z
+    gradient_axis(h) * x + gradient_axis(h >> 10) * y + gradient_axis(h >> 20) * z
 }
 /// source: measured variance of noise/fbm (see tests)
 pub const VAR: f64 = 0.45;
 #[inline]
 pub fn noise(p: [f64; 3], s: u32) -> f32 {
+    noise_channels(p, [s])[0]
+}
+#[inline]
+pub fn noise_channels<const N: usize>(p: [f64; 3], seeds: [u32; N]) -> [f32; N] {
     let (fx, fy, fz) = (p[0].floor(), p[1].floor(), p[2].floor());
     let (i, j, k) = (fx as i32, fy as i32, fz as i32);
     let (x, y, z) = ((p[0] - fx) as f32, (p[1] - fy) as f32, (p[2] - fz) as f32);
     let w = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     let (u, v, q) = (w(x), w(y), w(z));
     let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
-    let c = |a: i32, b: i32, d: i32| gradient(hash(i + a, j + b, k + d, s), x - a as f32, y - b as f32, z - d as f32);
-    3.52 * l(
-        l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v),
-        l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v),
-        q,
-    )
+    seeds.map(|s| {
+        let c = |a: i32, b: i32, d: i32| gradient(hash(i + a, j + b, k + d, s), x - a as f32, y - b as f32, z - d as f32);
+        3.52 * l(
+            l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v),
+            l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v),
+            q,
+        )
+    })
 }
 #[inline]
 pub fn sc(p: [f64; 3], f: f64) -> [f64; 3] {
@@ -81,9 +107,9 @@ fn nearest(p: [f64; 3], s: u32) -> ([f32; 3], u32) {
         for dy in -1..=1 {
             for dx in -1..=1 {
                 let h = hash(i + dx, j + dy, k + dz, s);
-                let u = dx as f32 + (h & 1023) as f32 / 1023.0 - x;
-                let v = dy as f32 + ((h >> 10) & 1023) as f32 / 1023.0 - y;
-                let w = dz as f32 + ((h >> 20) & 1023) as f32 / 1023.0 - z;
+                let u = dx as f32 + cell_offset(h) - x;
+                let v = dy as f32 + cell_offset(h >> 10) - y;
+                let w = dz as f32 + cell_offset(h >> 20) - z;
                 let d = u * u + v * v + w * w;
                 if d < a {
                     c = b;
@@ -100,4 +126,13 @@ fn nearest(p: [f64; 3], s: u32) -> ([f32; 3], u32) {
         }
     }
     ([a, b, c], id)
+}
+
+#[test]
+fn charter_noise_channels_share_a_point_without_sharing_a_seed() {
+    for i in -40..40 {
+        let point = [i as f64 / 7.0, 0.5, -12.0];
+        let seeds = [87, 88, 89];
+        assert_eq!(noise_channels(point, seeds), seeds.map(|seed| noise(point, seed)));
+    }
 }

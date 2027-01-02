@@ -10,10 +10,11 @@ import { FAMILIES } from '../../simulate/matter/families';
 import type { GroundStage } from './stages';
 
 export type GroundProgram =
-  | { stage: 'relief' | 'stones' | 'soil' | 'triangles'; family: string; law?: undefined }
-  | { stage: 'distant soil'; family?: undefined; law?: undefined }
-  | { stage: 'law'; family?: undefined; law: NonNullable<LitGround['batch']['law']> }
-  | { stage: Exclude<GroundStage, 'relief' | 'stones'>; family?: undefined; law?: undefined };
+  | { stage: 'relief' | 'stones' | 'triangles'; family: string; law?: undefined; airless?: undefined }
+  | { stage: 'soil'; family: string; law?: undefined; airless: boolean }
+  | { stage: 'distant soil'; family?: undefined; law?: undefined; airless?: undefined }
+  | { stage: 'law'; family?: undefined; law: NonNullable<LitGround['batch']['law']>; airless: boolean }
+  | { stage: Exclude<GroundStage, 'relief' | 'stones'>; family?: undefined; law?: undefined; airless?: undefined };
 
 // source: unresolved.wgsl largestFeatureM, a leaf and a furrowed bark know their own mean
 const knowsMean = ({ family, form, sub }: MaterialRow) => FAMILIES[family]!.id === 'leaf' || FAMILIES[family]!.id === 'coat' && form === finishForms.split && sub[1] !== NONE;
@@ -24,10 +25,11 @@ const widestM = (row: MaterialRow) => {
 // source: texels.ts, a page is drawn from 1.2 pixels a texel to twice as many; four leaves room for the last step
 const PIXELS_PER_TEXEL = 4;
 
-export function programName({ stage, family, law }: GroundProgram) {
-  if (law) return 'Ground law ' + law.id + ' ' + law.radiusM;
+export function programName({ stage, family, law, airless }: GroundProgram) {
+  const where = airless ? ' airless' : '';
+  if (law) return 'Ground law ' + law.id + ' ' + law.radiusM + where;
   const name = stage === 'soil' || stage === 'triangles' ? stage + ' shading' : stage;
-  return 'Ground ' + name + (family ? ' ' + family : '');
+  return 'Ground ' + name + (family ? ' ' + family : '') + where;
 }
 
 export interface PageRun { firstPage: number; pages: number; vertices: number }
@@ -68,6 +70,7 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       draws.far.push(batch);
       continue;
     }
+    const airless = rows.some(row => (row?.loose ?? 0) > 0);
     const families = rows.map(row => row && FAMILIES[row.family]!.id);
     for (let slot = firstPage; slot < firstPage + pages; slot++) {
       const start = slot * SOIL_WORDS;
@@ -95,7 +98,7 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       const pixelM = texelM(soil.floats[start + SHELL_AT + 3]!, soil.words[start + TILE_AT + 1]!) / PIXELS_PER_TEXEL;
       const seen = rows.every((row, j) => !row || !(present >>> j & 1 || holds.has(j)) || widestM(row) < pixelM);
       if (seen && holds.size && !solid && soil.floats[start + SCREE_AT]! < pixelM) {
-        const shape = need({ stage: 'distant' }), own = batch.law && !(batch.law.painted && !soil.words[start + RELIEF_AT]) ? asked({ stage: 'law', law: batch.law }) : undefined;
+        const shape = need({ stage: 'distant' }), own = batch.law && !(batch.law.painted && !soil.words[start + RELIEF_AT]) ? asked({ stage: 'law', law: batch.law, airless }) : undefined;
         const light = own && own !== 'coming' ? own : need({ stage: 'distant soil' });
         if (shape && light) {
           draws.bare.add(shape);
@@ -106,11 +109,11 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       }
       const geometry = [], shading = [];
       const lawful = batch.law && active.size && !(batch.law.painted && !soil.words[start + RELIEF_AT]);
-      const whole = lawful ? asked({ stage: 'law', law: batch.law! }) : undefined;
+      const whole = lawful ? asked({ stage: 'law', law: batch.law!, airless }) : undefined;
       if (whole === 'coming' || batch.law?.painted && !lawful) { append(draws.far, slot, vertices); continue; }
       for (const family of active) {
         geometry.push(need({ stage: stones ? 'stones' : 'relief', family }));
-        if (!whole) shading.push(need({ stage: 'soil', family }));
+        if (!whole) shading.push(need({ stage: 'soil', family, airless }));
       }
       if (solid) geometry.push(need({ stage: solid }));
       if (!active.size || geometry.includes(undefined) || shading.includes(undefined)) {

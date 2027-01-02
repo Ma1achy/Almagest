@@ -6,7 +6,8 @@ import { arraysOf } from '../../engine/run/memory/buffers';
 import { HELD_DRAWS, visitFor, type DrawSource } from './galaxy';
 import { placeParts } from '../../universe/address/place-key';
 import { nowAt } from '../../universe/time/now';
-import { questionKey, rememberStar, starNote } from './notes';
+import { knownStar } from './known';
+import { questionKey, rememberStar } from './notes';
 import { BoundedMap } from '../../core/memory/cache';
 import { attempt, attemptAsync, broken, failed, succeeded } from '../../core/result';
 import { spawn } from '../../core/workers/spawn';
@@ -75,8 +76,8 @@ async function request(
 }
 
 export async function readStar(ask: StarQuestion): Promise<Answer<StarReading>> {
-  const known = starNote(ask);
-  if (known) return succeeded(known.reading);
+  const known = knownStar(ask);
+  if (known) return known;
   if (hasWorkers()) {
     const visit = visitFor(ask.seed, ask.how);
     const jobs = work();

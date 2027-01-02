@@ -86,7 +86,7 @@ const USUAL_GROUND = {
   small: { 'dark sand': .33, dust: .32, 'stained soil': .18, basalt: .17 },
   dwarf: { 'dark sand': .5, 'stained soil': .38, basalt: .12 },
   aired: { dust: .54, 'dark sand': .22, basalt: .19, 'stained soil': .05 },
-  airless: { highland: .81, 'lunar plain': .17, 'fresh rock': .02 },
+  airless: { highland: .77, 'lunar plain': .09, 'titanium plain': .04, 'young highland': .1 },
   lava: { 'lava rock': .61, 'hot basalt': .22, 'black lava crust': .13, basalt: .02, 'sulphur ash': .02 },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, number>>>>;
 // source: engine/simulate/worlds/grown.ts groundLaw, airless ground stays as the impacts left it

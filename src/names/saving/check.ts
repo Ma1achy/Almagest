@@ -1,6 +1,5 @@
 import { RANGES } from '../../makers/cosmos/galaxy/presets/ranges';
-import { SCENARIO_BY_ID } from '../../makers/cosmos/galaxy/presets/index';
-import { ensureParamDefaults } from '../../engine/render/camera/defaults';
+import fields from '../../generated/change-fields.gen.json';
 import { fieldRefusal, isAddedBodyId } from '../../universe/systems/edit';
 import { isAddedId } from '../change/address';
 import { registeredField, soundChange, type ChangeRecord } from '../change/record';
@@ -20,14 +19,7 @@ export function soundView(v: unknown): v is SaveView {
     && (c.instrument === undefined || typeof c.instrument === 'string' && c.instrument.length > 0 && c.instrument.length < 64);
 }
 
-let galaxyFields: Map<string, string> | undefined;
-function fields() {
-  if (galaxyFields) return galaxyFields;
-  galaxyFields = new Map([['pitchOffsetDeg', 'number'], ['unrestricted', 'boolean'], ['gasFraction', 'number'], ['jets', 'number'], ['uneven', 'number'], ['groupMembers', 'number'], ['mType2', 'string']]);
-  for (const s of SCENARIO_BY_ID.values()) for (const [k, v] of Object.entries(ensureParamDefaults(structuredClone(s.params)))) if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') galaxyFields.set(k, typeof v);
-  for (const k of ['seed', 'qualityTier', 'nStellar', 'nDustEmit']) galaxyFields.delete(k);
-  return galaxyFields;
-}
+const galaxyFields = new Map(Object.entries(fields));
 
 export function refusal(c: ChangeRecord): string | undefined {
   if (c.field.startsWith('@')) return registeredField(c.field) && soundChange(c) ? undefined : 'not a registered change';
@@ -40,7 +32,7 @@ export function refusal(c: ChangeRecord): string | undefined {
   if (c.op === 'remove') return body ? undefined : 'nothing is named to take away';
   if (v === undefined) return 'no value';
   if (!star) {
-    const sort = fields().get(c.field);
+    const sort = galaxyFields.get(c.field);
     if (!sort) return 'no such value';
     if (typeof v !== sort) return `not a ${sort === 'boolean' ? 'yes or no' : sort === 'string' ? 'word' : 'number'}`;
     const range = Object.hasOwn(RANGES, c.field) ? RANGES[c.field as keyof typeof RANGES] : undefined;

@@ -36,6 +36,7 @@ export interface Live {
   failure(): string;
   lacks?(): readonly { readonly part: string; readonly says: string }[];
   holds?(): readonly string[];
+  tables?(): readonly { readonly key: string; readonly megabytes: number }[];
   watchHolds?(starts: boolean): object | undefined;
   watchFirsts?(starts: boolean): import('../../engine/render/picture/shown/holds').FirstHolds['told'] | undefined;
   passes?(): boolean;
@@ -111,6 +112,10 @@ export interface JobPlug {
   readonly topics?: readonly string[];
   readonly eager?: readonly string[];
   readonly first?: string;
+  // source: OURS, a job whose code every hand loads once the first picture stands and a hand is free
+  readonly later?: string;
+  // source: OURS, the code that the faces of the first job load when they are asked
+  reads?(): Promise<unknown>;
   readonly resting?: { readonly job: string; readonly estimateMs: number; readonly sector: number; readonly alone?: string };
   atRest?(): Promise<{ job: string; plan: JobPlan & { atRest: true; inPieces: true } }>;
   open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;

@@ -81,6 +81,7 @@ struct VolumePart {
 @group(0) @binding(5) var<storage, read> surface_grid: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> radiance_buf: array<SparsePixel>;
 @group(0) @binding(7) var<storage, read> volume_store: array<vec4f>;
+@group(0) @binding(8) var<storage, read> sky_store: array<vec4f>;
 
 const KIND_SURFACE_HIT: u32 = 0u;
 const KIND_VOL_BOX: u32 = 1u;
@@ -1128,6 +1129,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   }
 
   if (ray_cut || pic_custom_reading(READ_STEPS_CUT) != 0u) { leftOut |= FLAG_STEPS_CUT; }
+  if (ray_meant) { leftOut |= FLAG_BY_MEAN; }
   if (compose_cfg.reading > 1u) {
     samples = pic_custom_reading(compose_cfg.reading);
 // #only deep

@@ -15,7 +15,8 @@ fn hit_before(idx: u32, px: i32, py: i32, layer: u32, depthM: f32) -> Before {
   let solid = (layer & LAYER_OPAQUE) != 0u;
   let known = (old.flags & FLAG_HISTORY_VALID) != 0u;
   let ended = known && (old.flags & LAYER_OPAQUE) != 0u;
-  if (solid && ended && abs(old.depthM - depthM) <= LAYER_TOLERANCE * depthM) {
+  let unmet = pic_unmet(layer, depthM, old);
+  if (solid && ended && (layer & ~old.flags & LAYER_CROSSING) == 0u && abs(old.depthM - depthM) <= LAYER_TOLERANCE * depthM) {
     let air = pic_even_air(old, depthM);
     return Before(air.radiance, air.transmission, vec3f(1.0), depthM);
   }
@@ -44,8 +45,8 @@ fn hit_before(idx: u32, px: i32, py: i32, layer: u32, depthM: f32) -> Before {
     return Before(sum.radiance / weight, sum.transmission / weight, sum.own / weight, select(depth, FAR_DEPTH_M, depth >= 0.99e37));
   }
   if (depthM < 1e37) {
-    var air = LightHistory(vec3f(0.0), depthM, vec3f(1.0), 0u);
-    if (ended) { air = pic_even_air(old, depthM); }
+    var air = unmet;
+    if (ended && (layer & LAYER_CROSSING) == 0u) { air = pic_even_air(old, depthM); }
     if (solid) { return Before(air.radiance, air.transmission, vec3f(1.0), depthM); }
     return Before(air.radiance, air.transmission * surface_grid[5u * idx + 4u].xyz, air.transmission, depthM);
   }

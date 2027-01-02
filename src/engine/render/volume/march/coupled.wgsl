@@ -155,12 +155,18 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
   return sample;
 }
 
-fn cloudShade(cfg: u32, p: vec3f, sun: vec3f, foot: f32, jitter: f32) -> f32 {
+fn cloudShade(cfg: u32, p: vec3f, sun: vec3f, foot: f32, jitter: f32, far: bool) -> f32 {
   let flags = giverFlags(cfg);
   let z = cl_height(cfg, p);
   var shade = giverHillLit(cfg, p);
   if (flags.z != 0u && z < cl_top(cfg)) {
-    let ss = giverWalk(cfg, CloudWalk(p, sun, 0.3 + foot, 6u, 0.5, jitter, 4u, WALK_SOFT));
+    let ms = dot(cl_up(cfg, p), sun);
+    var ss = -1.0;
+    let farSky = giverFarSky(cfg, far);
+    if (farSky) { ss = giverStarOverAt(cfg, p, z, ms); }
+    // source: scatter.wgsl, a star so far under the horizon lights no cloud and no air among them
+    if (ss < 0.0 && ms > -0.13) { ss = giverWalk(cfg, CloudWalk(p, sun, 0.3 + foot, select(6u, 3u, farSky), 0.5, jitter, 4u, WALK_SOFT)); }
+    ss = max(ss, 0.0);
     shade *= 0.25 / (1.0 + 0.1 * ss) + 0.75 * exp(-0.5 * ss);
   }
   if (flags.w != 0u && z < 2.5) {

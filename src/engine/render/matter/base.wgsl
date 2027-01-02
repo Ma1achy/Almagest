@@ -30,6 +30,7 @@ struct MaterialRow {
   own: array<f32, 10>,
   layers: u32,
   transportMS: vec3f, shoreGrade: f32,
+  loose: f32,
 }
 struct SubstanceRow {
   sent: vec3f, front: f32,
@@ -40,14 +41,17 @@ struct SubstanceRow {
 
 fn wide_row(x: u32) -> u32 { return select(x, NO_ROW, x == 0xffffu); }
 
+// source: matter/row.ts, sevenths of the face
+fn loose_of(row: u32) -> f32 { return f32((matter_table[matter_table[0].y + 4u * row].x & (DEPTH_BIT - 1u)) / LOOSE_STEP) / 7.0; }
+fn substances_of(a: vec4u) -> vec4u { return vec4u(wide_row(a.z & 0xffffu), wide_row((a.z >> 16u) & 0xffffu), wide_row(a.w & 0xffffu), wide_row((a.w >> 16u) & 0xffffu)); }
 fn unpack_material(row: u32) -> MaterialRow {
   let o = matter_table[0].y + 4u * row;
   let a = matter_table[o]; let b = matter_table[o + 1u]; let c = matter_table[o + 2u]; let d = matter_table[o + 3u];
   var r: MaterialRow;
   let first = matter_table[0].z + matter_table[0].w;
   if (first > 0u && first < matter_table[0].y) { r.layers = first + LAYER_COUNT * row; }
-  r.family = a.x & (DEPTH_BIT - 1u); r.form = (a.x >> 8u) & 255u; r.flags = (a.x >> 16u) & 0xffffu; r.seed = a.y;
-  r.sub = vec4u(wide_row(a.z & 0xffffu), wide_row((a.z >> 16u) & 0xffffu), wide_row(a.w & 0xffffu), wide_row((a.w >> 16u) & 0xffffu));
+  r.family = a.x & (LOOSE_STEP - 1u); r.loose = loose_of(row); r.form = (a.x >> 8u) & 255u; r.flags = (a.x >> 16u) & 0xffffu; r.seed = a.y;
+  r.sub = substances_of(a);
   r.share = unpack4x8unorm(b.x); r.film = wide_row(b.y & 0xffffu); r.film_um = unpack2x16float(b.y).y;
   let surface = unpack2x16float(b.z); r.rough = surface.x; r.relief = surface.y;
   r.piece = vec4f(unpack2x16float(b.w), unpack2x16float(c.x));

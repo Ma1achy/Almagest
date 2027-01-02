@@ -1,3 +1,4 @@
+import { photositeArcsec } from '../photosite';
 import { observer } from '../../../../core/physics/light/cie';
 import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import { failed, succeeded, type Result } from '../../../../core/result';
@@ -10,7 +11,6 @@ import { computeEffectiveCollectingAreaM2 } from '../telescope/optics/pupil';
 import { traceLensGhosts } from './flare';
 import { depthOfFieldRangeM, focusBreathingScale } from './focus';
 import {
-  ARCSEC_PER_RADIAN,
   PHOTOPIC_LM_PER_W,
   STERADIANS_PER_ARCSEC2,
   clampRange as clamp,
@@ -62,7 +62,6 @@ export interface FilmTelemetryStats {
 export interface SensorBudgetStats {
   readonly collectingAreaM2: number;
   readonly meanSignalE: number;
-  readonly peakSignalE: number;
   readonly darkEPerPixel: number;
   readonly readNoiseE: number;
   readonly fullWellE: number;
@@ -428,30 +427,23 @@ export function summarizeCameraCapture(
   if (instrument.medium.kind === 'digital') {
     const detector = instrument.medium;
     const areaM2 = effectiveCollectingAreaM2(instrument.lens, fNumber, instrument.pupil);
-    const viewportSr = pic.pixelScaleArcsec * pic.pixelScaleArcsec * STERADIANS_PER_ARCSEC2;
-    const photositeArcsec = (detector.pixelSizeUm * 1e-3 / Math.max(instrument.lens.focalLengthMm, 1e-3)) * ARCSEC_PER_RADIAN;
-    const photositeSr = photositeArcsec * photositeArcsec * STERADIANS_PER_ARCSEC2;
-    const effectivePixelSr = Math.min(viewportSr, photositeSr);
+    const photositeSr = photositeArcsec(detector.pixelSizeUm, instrument.lens.focalLengthMm) ** 2 * STERADIANS_PER_ARCSEC2;
     const darkPerFrameE = detectorDarkCurrentEPerS(detector, pic.atmosphere?.ambientC ?? 10) * metered.exposureS;
     const conv = pic.bands.map((band, index) => {
       const qe = clamp(detector.qeByBand[index % detector.qeByBand.length] ?? 0.7, 0.001, 1);
-      return photonsPerM2SrS(1, band.wavelengthUm) * areaM2 * instrument.lens.transmission * qe * effectivePixelSr * metered.exposureS;
+      return photonsPerM2SrS(1, band.wavelengthUm) * areaM2 * instrument.lens.transmission * qe * photositeSr * metered.exposureS;
     });
     const bandCount = pic.bands.length;
     const pixelCount = pic.width * pic.height;
     let sumE = 0;
-    let peakE = 0;
     for (let i = 0; i < pixelCount; i++) {
       for (let b = 0; b < bandCount; b++) {
-        const e = Math.max(0, pic.radianceWm2Sr[i * bandCount + b]!) * conv[b]! * metered.stackCount;
-        sumE += e;
-        if (e > peakE) peakE = e;
+        sumE += Math.max(0, pic.radianceWm2Sr[i * bandCount + b]!) * conv[b]! * metered.stackCount;
       }
     }
     sensor = {
       collectingAreaM2: areaM2,
       meanSignalE: sumE / Math.max(1, pixelCount * bandCount),
-      peakSignalE: peakE,
       darkEPerPixel: darkPerFrameE * metered.stackCount,
       readNoiseE: detector.readNoiseElectrons,
       fullWellE: detector.fullWellElectrons,

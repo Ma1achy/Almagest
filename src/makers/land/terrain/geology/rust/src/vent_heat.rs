@@ -59,14 +59,28 @@ pub(super) fn warm(vents: &[VentHeat], directions: &[V], nodes: &mut [f32], radi
         return;
     }
     let bounds = Bounds::of(directions);
+    // source: Node WASM A2 output profile, eight spans of the 129-node row
+    const SPANS: usize = 8;
+    let width = directions.len().div_ceil(SPANS);
+    let spans: [_; SPANS] = std::array::from_fn(|i| {
+        let start = (i * width).min(directions.len());
+        let end = (start + width).min(directions.len());
+        let part = &directions[start..end];
+        (start, part, (!part.is_empty()).then(|| Bounds::of(part)))
+    });
     for vent in vents {
         if !bounds.reaches(vent) {
             continue;
         }
-        for (i, &d) in directions.iter().enumerate() {
-            if dot(d, vent.axis) > vent.limit {
-                let distance_km = len(sub(d, vent.axis)) * radius_km;
-                nodes[i * NODE + 9] += vent.strength * bell(distance_km / vent.reach_km);
+        for (start, part, span) in &spans {
+            if !span.as_ref().is_some_and(|span| span.reaches(vent)) {
+                continue;
+            }
+            for (i, &d) in part.iter().enumerate() {
+                if dot(d, vent.axis) > vent.limit {
+                    let distance_km = len(sub(d, vent.axis)) * radius_km;
+                    nodes[(start + i) * NODE + 9] += vent.strength * bell(distance_km / vent.reach_km);
+                }
             }
         }
     }
@@ -110,5 +124,16 @@ mod tests {
         let mut expected = [0.0; 3 * NODE];
         expected[9] = 1.0;
         assert_eq!(nodes, expected);
+    }
+
+    #[test]
+    fn charter_heat_keeps_every_span_boundary_and_the_short_tail() {
+        let directions: Vec<_> = (0..129).map(|i| node(128, i)).collect();
+        let vents: Vec<_> = directions.iter().map(|&axis| VentHeat {
+            axis, limit: dot(axis, axis).next_down(), reach_km: 1.0, strength: 1.0,
+        }).collect();
+        let mut row = vec![0.0; directions.len() * NODE];
+        warm(&vents, &directions, &mut row, 1.0);
+        assert!(row.chunks_exact(NODE).all(|node| node[9] == 1.0));
     }
 }

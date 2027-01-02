@@ -10,13 +10,11 @@ import { read, steps, written, type Moment } from '../../universe/time/clock';
 import type { AddressedJourney, JourneyFix, Journeys } from '../ship/gives';
 import { canRide, rideJourney, type JourneyVisit } from '../ship/playback';
 import { arc, between, type Point } from '../telling/flight-path';
-import type { LegKind } from './leg';
+import { WATCHED_S } from './leg';
 import type { Trip } from './plan';
 import { tripAt } from './sample';
 
-// source: how long each part is watched, a choice of presentation in seconds
-export const WATCHED_S: Readonly<Record<LegKind, number>> = { walk: 30, launch: 30, transfer: 45, escape: 20, cruise: 45, capture: 30, orbit: 15 };
-// source: the same choice, the flight from where the visitor stands to the start, and the time a turn of the head takes on each side of a joint
+// source: a choice of presentation, the flight from where the visitor stands to the start, and the time a turn of the head takes on each side of a joint
 export const APPROACH_S = 6, TURN_S = 2;
 
 export const watchedS = (trip: Trip) => trip.legs.reduce((sum, leg) => sum + WATCHED_S[leg.kind], 0);
@@ -35,7 +33,7 @@ export function poseAt(trip: Trip, watchS: number): Pose {
   let index = 0, beganS = 0;
   while (index < trip.legs.length - 1 && watchS >= beganS + WATCHED_S[trip.legs[index]!.kind]) beganS += WATCHED_S[trip.legs[index++]!.kind];
   const leg = trip.legs[index]!, wideS = WATCHED_S[leg.kind];
-  const inS = Math.min(wideS, Math.max(0, watchS - beganS)), tS = leg.durationS * ease(inS / wideS), here = leg.at(tS);
+  const inS = Math.min(wideS, Math.max(0, watchS - beganS)), tS = leg.watchedAt?.(inS / wideS) ?? leg.durationS * ease(inS / wideS), here = leg.at(tS);
   let { ahead: look, up } = here, positionM = here.positionM;
   const next = trip.legs[index + 1], before = trip.legs[index - 1];
   if (next && inS > wideS - TURN_S) {

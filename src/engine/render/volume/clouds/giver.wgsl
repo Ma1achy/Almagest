@@ -9,6 +9,9 @@
 
 var<private> CL_GIVER_LAY: array<u32, 4> = array<u32, 4>(0u, 3u, 12u, 6u);
 
+// What a ray holds of one record is not that of the next
+fn giverForget() { pageQuad.tag = vec3u(0u); }
+
 fn giverHasSurface(base: u32) -> bool {
   return !surfaceMissing(base);
 }
@@ -106,6 +109,34 @@ fn giverWholeDepth(base: u32, pKm: vec3f, sunLocal: vec3f) -> f32 {
 
 fn giverWalk(base: u32, walk: CloudWalk) -> f32 {
   return cloud_walk(base, walk);
+}
+
+// What four sheets of one column hold over a height, and how far over it the last of them ends
+fn giverOver(sheets: array<f32, 24>, zKm: f32) -> vec2f {
+  var c = sheets;
+  var over = vec2f(0.0);
+  for (var i = 0u; i < 4u; i++) {
+    let b = CL_GIVER_LAY[i];
+    if (c[b + 2u] > 0.0 && c[b + 1u] > zKm) {
+      over = vec2f(over.x + c[b + 2u] * (c[b + 1u] - max(zKm, c[b])), max(over.y, c[b + 1u] - zKm));
+    }
+  }
+  return over;
+}
+
+// source: Earth from space on its page of 11.4 km cells (2 January 2027), 15,448 rays over a hundredth of the brightest: beside a march of 40 looks the light of this sum is .8 % less in all and .3 % off in the median, that of 7 to 14 looks .6 % and .4 %
+const GIVER_OVER_CELLS: f32 = 6.0;
+// The depth toward a star as the slanted sum of one column, where the way to the top of the clouds crosses few cells of the page; less than nothing where it does not serve
+fn giverStarOver(over: vec2f, ms: f32, cellKm: f32) -> f32 {
+  return select(-1.0, over.x / max(ms, 0.03), ms > 0.03 && over.y < GIVER_OVER_CELLS * cellKm * ms);
+}
+
+// A sky seen from so far away that no depth toward its star is stored with it
+fn giverFarSky(base: u32, far: bool) -> bool { return far && cl_counts(base).z == 0u; }
+
+fn giverStarOverAt(base: u32, pKm: vec3f, zKm: f32, ms: f32) -> f32 {
+  let got = page_read(base, pKm);
+  return giverStarOver(giverOver(got.c, zKm), ms, got.tx);
 }
 
 fn giverFaceSlope(base: u32, pKm: vec3f, slope: vec2f) -> vec3f {

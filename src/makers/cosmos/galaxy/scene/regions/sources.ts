@@ -1,6 +1,6 @@
 import * as det from '../../../../../core/math/det';
 import { random } from '../../physics/gas/clouds';
-import { clusterQ } from '../../physics/nebular/regions/front';
+import { clusterQ } from '../../physics/nebular/regions/front/photons';
 import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
 import { CLUSTER_MIN, HII_MIN_Q, SPREAD_MYR, BIRTH_N, BIRTH_SIGMA, normal, clusterMass } from './birth';
 import type { Cluster } from './population';

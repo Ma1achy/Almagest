@@ -60,6 +60,7 @@ export interface WeatherSample {
   readonly temperatureK: number;
   readonly surfaceTemperatureK: number;
   readonly inlandShare?: number;
+  readonly dryShare?: number;
   readonly groundTemperatureK: number;
   readonly dewPointK: number;
   readonly mixingRatioKgKg: number;
@@ -183,7 +184,7 @@ function columnAt(
   const rhPatch = 0.08 * advectedSpherePatch(d, moment, world.radiusM, 6.5e5, 48 * 3600, driftTan, world.seed, 'weather.moist');
   const rhFrontBoost = 0.14 * front.frontalLift + 0.08 * front.warmSector - 0.09 * stormOut.anticycloneCalm + 0.12 * stormOut.tropicalWetness;
   const surfaceRh = clampValue(climateSample.relativeHumidity + rhPatch + rhFrontBoost, 0.02, 0.99);
-  const q0 = saturationMixingRatio(world, surfaceTemperatureK, surfacePressurePa) * surfaceRh;
+  const q0 = Math.min(saturationMixingRatio(world, surfaceTemperatureK, surfacePressurePa) * surfaceRh, world.mostVapourKgKg ?? Infinity);
   const surfaceDewPointK = dewPointK(world, q0, surfacePressurePa);
 
   const sink = clamp01(
@@ -264,6 +265,9 @@ function columnAt(
     ridgeWaveAmpM = climateSample.ridgeHeightM * smoothRange(5, 12, crossWind) * smoothRange(3.2, 1.2, froude) * 0.62;
   }
 
+  // source: OURS, a layer is as moist as its part of the column, which holds no more than the air has
+  const within = (asked: number, baseM: number, topM: number) =>
+    world.mostVapourKgKg === undefined ? asked : Math.min(asked, readProfile(arrays.heightsM, arrays.relativeHumidity, 0.5 * (baseM + topM)));
   const colInput: ColumnProfileInput = {
     ...arrays,
     hemisphereSinDeclination: solar.hemisphereSinDeclination,
@@ -281,15 +285,15 @@ function columnAt(
     nightChillK,
     coldPoolDepthM,
     seaAirDiffK,
-    frontalLift: front.frontalLift,
+    frontalLift: within(front.frontalLift, frontalBaseM, frontalTopM),
     frontalBaseM,
     frontalTopM,
     coldFrontProximity: smoothRange(8e4, 0, Math.abs(front.coldFrontBehindM)) * front.stormWeight,
     anticycloneCalm: stormOut.anticycloneCalm,
-    midMoisture,
+    midMoisture: within(midMoisture, midBaseM, midBaseM + midDepthM),
     midBaseM,
     midDepthM,
-    highMoisture,
+    highMoisture: within(highMoisture, highBaseM, highBaseM + highDepthM),
     highBaseM,
     highDepthM,
     ridgeWaveAmpM,
@@ -303,7 +307,9 @@ function columnAt(
 
   const rain = options.rainShare === undefined ? rainShareAt(world, climate, sinLat, columnAt) : succeeded(options.rainShare);
   if (!rain.ok) return rain;
-  const sky = diagnoseSky(world, colInput, climateSample, rain.value);
+  // source: OURS, the cover that the climate of a dry world gives is for its light alone; what stands in the sky comes from the vapour of the column
+  const covers = world.mostVapourKgKg === undefined ? climateSample : { ...climateSample, meanHeapsCover: 0, meanDecksCover: 0, meanHighCover: 0 };
+  const sky = diagnoseSky(world, colInput, covers, rain.value);
   const altTempK = readProfile(arrays.heightsM, arrays.temperatureK, altitudeM);
   const altPressurePa = readProfile(arrays.heightsM, arrays.pressurePa, altitudeM);
   const altQ = readProfile(arrays.heightsM, arrays.mixingRatio, altitudeM);
@@ -334,6 +340,8 @@ function columnAt(
     temperatureK: altTempK,
     surfaceTemperatureK,
     inlandShare: climateSample.inlandShare,
+    // source: a desert has less than .25 m of rain a year (Koeppen's old bound); the width of the change is OURS
+    dryShare: climateSample.inlandShare * smoothRange(0.35, 0.15, climateSample.precipitationMYr),
     groundTemperatureK,
     dewPointK: altDewK,
     mixingRatioKgKg: altQ,

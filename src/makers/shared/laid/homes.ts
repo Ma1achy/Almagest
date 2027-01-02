@@ -1,7 +1,7 @@
 import { laidDraw } from '../../../core/random/placed';
 import { placeKey } from '../../../universe/address/place-key';
 import type { KeptPlaceSummary, LaidHome } from './gives';
-import { HOME_GALAXY_KEY } from './real-sky';
+import { HOME_GALAXY_KEY } from '../../../universe/address/home';
 import { KEPT_HOMES } from './kept';
 
 const elsewhere = import.meta.glob<readonly LaidHome[]>('../../../*/*/laid-homes.ts', { eager: true, import: 'default' });

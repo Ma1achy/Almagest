@@ -1,7 +1,7 @@
 import { radiusOf } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M } from '../../../../universe/systems/record';
 import { integrateHydrostaticGrid } from '../../../../core/physics/dynamics/hydrostatic';
-import { radiogenicDecayFactor } from '../heat';
+import { contractionShare, radiogenicDecayFactor } from '../../../../core/physics/matter/interior/own-heat';
 import type { BodyClass, InsideBodyInput } from '../records';
 
 // source: Weir, Mitchell & Nellis 1996 Phys. Rev. Lett. 76, 1860 fluid hydrogen metallization at 140 GPa (1.4e11 Pa)
@@ -85,10 +85,9 @@ export function giantStructure(input: InsideBodyInput) {
   });
 
   // source: Burrows et al. 1997 ApJ 491, 856 giant & brown dwarf Kelvin-Helmholtz cooling L ~ 3.35e17 W * (M/M_J)^1.64 * (4.5/t)^1.2
-  const ageClampedGyr = Math.max(0.02, input.ageGyr);
   const khCoolingW = 3.35e17
     * ((input.massKg / JUPITER_KG) ** 1.64)
-    * ((4.5 / ageClampedGyr) ** 1.2)
+    * contractionShare(input.ageGyr)
     * (isGasGiant || isBrownDwarf ? 1 : 0.16);
   const radiogenicW = input.massKg * rockIronMassShare * 3.5e-12 * radiogenicDecayFactor(input.ageGyr);
   const deuteriumW = isBrownDwarf && input.ageGyr < 0.15

@@ -20,9 +20,11 @@ export interface TimelineRow {
   firstSeenMs?: number;
 }
 
-export interface TimelineSpan { readonly maker: string; readonly level: number | null; readonly key: string; readonly askedMs: number; readonly begunMs: number; readonly workedFromMs?: number; readonly doneMs: number; readonly workMs: number; seenMs?: number; readonly parent?: string }
+export interface TimelineSpan { readonly maker: string; readonly level: number | null; readonly key: string; readonly askedMs: number; readonly begunMs: number; readonly workedFromMs?: number; readonly receivedMs?: number; readonly madeMs?: number; readonly doneMs: number; readonly workMs: number; seenMs?: number; readonly parent?: string }
 // source: OURS, some ten times the pieces of an arrival on the ground
 const MOST_SPANS = 32_768;
+
+export interface AtWork { readonly maker: string; readonly level: number | null; readonly begunMs: number }
 
 interface Kept { row: TimelineRow; ms: number; seen?: true; span?: TimelineSpan }
 
@@ -49,7 +51,7 @@ export class WorkTimeline {
     if (!this.spans) return;
     if (this.spans.length >= MOST_SPANS) { this.spansDropped++; return; }
     const { fromMs } = this;
-    const own = { ...span, askedMs: span.askedMs - fromMs, begunMs: span.begunMs - fromMs, ...span.workedFromMs !== undefined && { workedFromMs: span.workedFromMs - fromMs }, doneMs: span.doneMs - fromMs }, kept = this.byKey.get(span.key);
+    const own = { ...span, askedMs: span.askedMs - fromMs, begunMs: span.begunMs - fromMs, ...span.workedFromMs !== undefined && { workedFromMs: span.workedFromMs - fromMs }, ...span.receivedMs !== undefined && { receivedMs: span.receivedMs - fromMs }, ...span.madeMs !== undefined && { madeMs: span.madeMs - fromMs }, doneMs: span.doneMs - fromMs }, kept = this.byKey.get(span.key);
     this.spans.push(own);
     if (kept) kept.span = own;
   }
@@ -101,7 +103,7 @@ export class WorkTimeline {
     if (kept.span) kept.span.seenMs = nowMs - this.fromMs;
   }
 
-  report(nowMs: number) {
-    return { sinceMs: nowMs - this.fromMs, dear: this.works, ...this.spans && { spans: this.spans, spansDropped: this.spansDropped }, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
+  report(nowMs: number, running?: readonly AtWork[]) {
+    return { sinceMs: nowMs - this.fromMs, ...running && { atWork: running.map(({ begunMs, ...piece }) => ({ ...piece, begunMs: begunMs - this.fromMs })) }, dear: this.works, ...this.spans && { spans: this.spans, spansDropped: this.spansDropped }, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
   }
 }

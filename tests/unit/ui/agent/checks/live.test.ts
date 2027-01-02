@@ -2,11 +2,11 @@ import { expect, it } from 'vitest';
 import { LIVE_CHECKS, liveLines, worstFirst, type LiveFacts } from '../../../../../src/ui/agent/checks/live.dev';
 
 const BODY = 'place-l-meadow>0/3/0/0/11>world';
-const survey: NonNullable<LiveFacts['survey']> = { late: [], coarse: [], caps: [], stages: [], inside: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, room: undefined, homes: [], nowMs: 60_000, chosen: {} };
+const survey: NonNullable<LiveFacts['survey']> = { late: [], coarse: [], caps: [], stages: [], inside: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, room: undefined, homes: [], wet: [{ of: 'world', share: .7 }], nowMs: 60_000, chosen: {} };
 const surface = { laid: [BODY], coming: [], refused: [], shaders: { 'Ground far': 'ready' as const }, counts: {} };
 const solid = { laid: ['world'], coming: [], refused: [], shaders: { 'oak shade': 'ready' as const, 'oak depth': 'ready' as const, 'oak hit': 'ready' as const }, counts: { placed: 9, drawnInstances: 9, forms: 2, formsHere: 2 } };
 const none = { pixels: 0 };
-const scan = { 'light that is no number': none, 'solids that are no number': none, solids: { pixels: 1000 }, things: { pixels: 80 }, 'solids known to depth but not to be seen': none, 'solids that send no light': none };
+const scan = { 'light that is no number': none, 'solids that are no number': none, solids: { pixels: 1000 }, things: { pixels: 80 }, 'solids known to depth but not to be seen': none, 'solids that send no light': none, 'solids in light shown black': none, water: { pixels: 500 }, 'water that no ray has met': { pixels: 20, at: [3, 4] as const } };
 const sound: LiveFacts = { survey, without: [], refusals: [], hosts: { surface, solid }, soils: [BODY], lit: true, scan, counts: {}, view: 'light', nowMs: 60_000 };
 const refusal = { maker: 'stuffs/deposits', key: 'stuffs|deposits|1/14/3/4', kind: 'failed', why: "Error: No job 'deposits' of 'stuffs'", times: 4, atMs: 0 };
 const stage = { of: 'world', from: 'coarse', to: 'solved', pages: 40, mostM: 3, medianM: 1.29, reliefM: 4, shoreShare: 0, at: '1/9/3/4' };
@@ -29,6 +29,13 @@ const planted: readonly [check: keyof typeof LIVE_CHECKS, says: RegExp, state: '
   ['laying', /1 of the last 2 layings had no things, the latest 10 s ago: the pass was refused\. The last one has them/, 'late', { hosts: { solid: { ...solid, layings: [{ ...laid(50_000), note: { laid: false, says: 'the pass was refused' } }, laid(57_000)] } } }],
   ['scanned', /12 rays gave light that is no number/, 'fails', { counts: { lightRaysUnsound: 12 } }],
   ['scanned', /known to depth but not to be seen: 300 pixels, 30% of all with a solid, the last at 7 9/, 'fails', { scan: { ...scan, 'solids known to depth but not to be seen': { pixels: 300, at: [7, 9] } } }],
+  ['black', /20% of the picture is black where a solid stands in light, the last at 7 9/, 'fails', { scan: { ...scan, 'solids in light shown black': { pixels: 200, at: [7, 9] } }, counts: { lightPixels: 1000 } }],
+  ['door', /Newer matter, such as waters, air or clouds, has waited 120 s for the picture to take it/, 'fails', { counts: { lightOwedMs: 120_000 } }],
+  ['seas', /No pixel shows water, but 70% of the ground of world lies under it: 8788 triangles are laid for the light, and no pixel is marked by them/, 'fails', { scan: { ...scan, water: none }, counts: { waterTriangles: 13_515, lightWaterTriangles: 8788 } }],
+  ['seas', /70% .*: 13515 triangles are in the scene, and none is laid for the light/, 'fails', { scan: { ...scan, water: none }, counts: { waterTriangles: 13_515 } }],
+  ['seas', /70% .*: 0 tiles of water are chosen and none has a triangle/, 'fails', { scan: { ...scan, water: none } }],
+  ['seas', /No pixel shows water: 9 triangles are laid/, 'late', { survey: { ...survey, wet: [] }, scan: { ...scan, water: none }, counts: { waterTriangles: 9, lightWaterTriangles: 9 } }],
+  ['seas', /96% of the 500 pixels of water have no ray that met it, the last at 3 4/, 'late', { scan: { ...scan, 'water that no ray has met': { pixels: 480, at: [3, 4] } } }],
   ['coarse', /17 of ground are wrong by more than a pixel, the worst by 42 px/, 'late', { survey: { ...survey, coarse: [{ level: 'ground', count: 17, address: 'a', errorPx: 42 }] } }],
   ['dropped', /88 points of light are left out/, 'fails', { counts: { lightPointsLost: 88 } }],
   ['home', /home changed 20 s ago from 10\/263\/248\/270\/0 to 10\/247\/170\/179\/0/, 'late', { survey: { ...survey, homes: [{ atMs: 1000, from: '', to: '10/263/248/270/0' }, { atMs: 40_000, from: '10/263/248/270/0', to: '10/247/170/179/0' }] } }],

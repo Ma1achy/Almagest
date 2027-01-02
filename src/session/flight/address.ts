@@ -6,11 +6,12 @@ import { addressed } from '../../names';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { Answer, PlaceAsked, Spot, Take, UniverseAsked } from '../../universe/address/faces';
 import { catalogueAddress } from '../../universe/catalogue/address';
+import { laidPlace } from '../../universe/systems/laid';
 import { bodyOf, stars } from '../../universe/systems/record';
 import { isDrifterCell } from '../../universe/births/drifters';
-import { smallThingAt } from '../deep-field/small/things';
 import { outward } from '../../universe/systems/orbits/outward';
-import { designNamed, type Design } from '../worlds/design';
+import { designSoon } from '../worlds/design/soon';
+import type { Design } from '../worlds/design/scene';
 import type { SavedSystem } from '../star-systems/system';
 import { spacePlace, type NebulaReader, type SpacePlace } from './space-place';
 import { openVisit } from '../../search/distance/galaxy';
@@ -30,22 +31,24 @@ export type FlightTarget = { readonly address: string; readonly galaxy: string }
   | { readonly kind: 'drifter'; readonly atGalaxyUnits: Vector3; readonly radiusM: number }
 );
 
+const smallThingSoon = async (asked: import('../deep-field/small/things').Asked) => (await import('../deep-field/small/things')).smallThingAt(asked);
+
 export async function flightTarget(take: Take, universe: UniverseAsked, asked: PlaceAsked, direction?: Readonly<Spot['direction']>, nebulaOf?: NebulaReader): Promise<Answer<FlightTarget>> {
   const read = addressed(asked.address);
   if (!read.ok) return failed({ kind: 'outside-law', law: 'Catalogue number', says: read.error.say });
-  const named = !read.value.includes('>') && designNamed(read.value);
-  const address = named ? named.address : read.value, place = placeParts(address);
+  const named = read.value.includes('>') ? undefined : await designSoon(read.value);
+  const address = named ? named.address : laidPlace(read.value) ?? read.value, place = placeParts(address);
   const absent = (what: string): Answer<never> => failed({ kind: 'nothing-there', address, what });
   if (!place.ok) {
     const [galaxy, star, body, ...suffix] = address.split('>');
-    if (!galaxy || !designNamed(galaxy) && !catalogueAddress(galaxy).ok) return absent('catalogue galaxy ' + (galaxy || '(empty)'));
+    if (!galaxy || !catalogueAddress(galaxy).ok && !await designSoon(galaxy)) return absent('catalogue galaxy ' + (galaxy || '(empty)'));
     if (!star || !placeParts(placeKey({ galaxy }) + '>' + star).ok) return absent('star address ' + (star || '(empty)'));
     if (!body) return absent('body identifier');
     return absent('address suffix ' + suffix.join('>'));
   }
   const { galaxy, star, body, ground, thing } = place.value;
   if (direction && (!body || ground || thing)) return failed({ kind: 'outside-law', law: 'Ground spot', says: 'Use --spot with a body address' });
-  const design = named || designNamed(galaxy);
+  const design = named ?? await designSoon(galaxy);
   if (design) {
     if (!star || design.scene.of!.some((value, index) => value !== star[index])) return absent('star in this design');
     const member = body ? design.scene.spheres.find(sphere => sphere.id === body) : undefined;
@@ -59,7 +62,7 @@ export async function flightTarget(take: Take, universe: UniverseAsked, asked: P
   if (!catalogueAddress(galaxy).ok) return absent(`catalogue galaxy ${galaxy}`);
   if (!star) return succeeded({ kind: 'galaxy', address, galaxy });
   if (!body && isDrifterCell(star)) {
-    const found = await smallThingAt({ ...asked, ...universe, take, address });
+    const found = await smallThingSoon({ ...asked, ...universe, take, address });
     if (!found.ok) return found;
     return found.value.kind === 'free world' ? succeeded({ kind: 'drifter', address, galaxy, atGalaxyUnits: found.value.atGalaxyUnits, radiusM: found.value.radiusM }) : absent('free world');
   }
@@ -78,7 +81,7 @@ export async function flightTarget(take: Take, universe: UniverseAsked, asked: P
   const target = { kind: 'system' as const, address, galaxy, body, atPc: catalogue.atPc,
     saved: { ...system.system.spec, in: catalogue.place, star: true } };
   if (!ground && thing && /^(?:ring )?\d+$/.test(thing)) {
-    const small = await smallThingAt({ ...asked, ...universe, take, address });
+    const small = await smallThingSoon({ ...asked, ...universe, take, address });
     if (!small.ok) return small;
     if (small.value.kind === 'free world') return absent(thing);
     const { posM, radiusM } = small.value;

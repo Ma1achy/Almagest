@@ -8,7 +8,7 @@ import type { Opening } from '../../engine/render/frame/choice';
 import { profileMs } from '../../core/tape/profile';
 import { noteFault } from '../../core/workers/spawn';
 import { firstGalaxy, type Start, type StartFault } from '../galaxy/start';
-import { catalogueAddress } from '../galaxy/scene';
+import { catalogueAddress } from '../../universe/catalogue/address';
 import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer, type PickAnswer } from './catalogue-plan';
 import type { OpeningPlace } from './address';
 

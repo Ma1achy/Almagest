@@ -16,6 +16,7 @@
  * Older stars, and those of 100 Myr on, have crossed the plane too often to
  * follow a ripple and keep the warp.
  */
+import { atOnce } from '../../../../../core/workers/steps';
 import * as det from '../../../../../core/math/det';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalDiscWarpZ, evalYoungMidplaneZ } from '../../subsystems/disc/warp';
@@ -47,11 +48,15 @@ export function youngHeight(ctx: GalaxyStructureContext): (r: number) => readonl
   };
 }
 
-export function starLayers(ctx: GalaxyStructureContext | undefined, n: number, at: (i: number) => readonly [number, number]): Float32Array<ArrayBuffer> {
+export const starLayers = (...args: Parameters<typeof starLayerSteps>): Float32Array<ArrayBuffer> => atOnce(starLayerSteps(...args));
+// source: OURS, some 2 ms of places
+const PLACES_A_STEP = 4096;
+export function* starLayerSteps(ctx: GalaxyStructureContext | undefined, n: number, at: (i: number) => readonly [number, number]): Generator<void, Float32Array<ArrayBuffer>> {
   const out = new Float32Array(4 * n);
   if (!ctx) return out.fill(.01);
   const height = youngHeight(ctx);
   for (let i = 0; i < n; i++) {
+    if (i && i % PLACES_A_STEP === 0) yield;
     const [x, y] = at(i), r = det.hypot(x, y), phi = det.atan2(y, x);
     out[4 * i] = evalYoungMidplaneZ(ctx, r, phi, x, y);
     out[4 * i + 1] = evalDiscWarpZ(ctx, r, phi);

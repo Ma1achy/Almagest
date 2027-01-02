@@ -7,7 +7,7 @@ import { goAddress } from '../../../../src/ui/flight/address';
 vi.mock('../../../../src/ui/flight/address', () => ({ goAddress: vi.fn() }));
 
 it('uses addressed flight and keeps debug views out of the published controls', async () => {
-  const session = { debug: {}, markDirty: vi.fn() } as unknown as BareSession;
+  const session = { debug: {}, markDirty: vi.fn(), keeping: async () => ({}), faces: async () => ({}) } as unknown as BareSession;
   const steer = {} as BareSteer;
   const visit = addressedVisit(session, async () => steer);
   expect(visit.view('bare')).toMatchObject({ ok: false, error: { kind: 'view' } });

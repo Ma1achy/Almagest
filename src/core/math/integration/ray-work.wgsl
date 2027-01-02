@@ -17,6 +17,13 @@ fn ray_may_step() -> bool {
   return !ray_cut;
 }
 
+// source: OURS, a ray that nears its ceiling takes what is left of its way in one step at the mean, so that none of its light is lost; it tells so, for a mean is no march
+const RAY_CLOSES_IN: u32 = 16u;
+var<private> ray_meant: bool;
+
+fn ray_hurries() -> bool { return ray_worked > u32(RAY_PLAIN_STEPS); }
+fn ray_closes() -> bool { return ray_worked >= RAY_MOST_STEPS - RAY_CLOSES_IN; }
+
 fn ray_hurry() -> f32 {
   return exp2(max(0.0, f32(ray_worked) - RAY_PLAIN_STEPS) / RAY_DOUBLE_IN);
 }

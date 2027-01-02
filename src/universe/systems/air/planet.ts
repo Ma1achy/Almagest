@@ -26,6 +26,10 @@ export function surfaceAt(pressurePa: number, water: number, bareK: number, cold
 }
 // source: Robinson and Catling 2014, air mixes from the level of 0.1 bar down; ESTIMATE of the power, 0.17 takes Venus from 232 K there to 735 K under 92 bar
 export const groundUnderCloudK = (warmthK: number, pressurePa: number): number => warmthK * det.pow(Math.max(1, pressurePa / 1e4), 0.17);
+const groundK = (make: Make, warmthK: number, pressurePa: number) => make === 'cloud' ? groundUnderCloudK(warmthK, pressurePa) : warmthK;
+// source: OURS, a warmth measured today goes with the warmth that the law gives the ground: by as much as that has changed, and not at all once the ground is another
+export const measuredGroundK = (today: Pick<Body, 'make' | 'warmth' | 'air' | 'surfaceWarmthK'>, make: Make, warmthK: number, pressurePa: number): number | undefined =>
+  today.surfaceWarmthK === undefined || make !== today.make ? undefined : today.surfaceWarmthK * groundK(make, warmthK, pressurePa) / groundK(today.make, today.warmth, today.air);
 export function planet(c: Chance, p: Seedling & { sample: Ingredients }, seed: number, about: string, host: number, watts: number, spec: Spec, sway: number, tip: number): Body {
   const { a, own: j, sample } = p, flux = watts / SUN_W / (a * a);
   const e = p.e ?? Math.min(rayleigh(c.u(STREAM_IDS.orbit, j, 0), sway), .6) * (a < .05 ? .2 : 1);

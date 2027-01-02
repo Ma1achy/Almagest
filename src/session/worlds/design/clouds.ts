@@ -15,7 +15,7 @@ import type { Answer, PlaceAsked, Spot, Take } from '../../../universe/address/f
 import { VT_INTERIOR } from '../../../universe/web/lattice';
 import { lightHere, starsOver } from '../../surface/sphere';
 import type { Moment } from '../../../universe/time/clock';
-import type { Design } from './index';
+import type { Design } from './scene';
 import { packSurfaceSteam, type SurfaceSteam } from './steam';
 
 // source: ESTIMATE, drops of steam fog over hot water are 4 to 10 um across the radius; index of water at 0.55 um

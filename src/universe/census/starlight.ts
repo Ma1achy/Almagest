@@ -1,37 +1,22 @@
 import { FURTHEST_GYR } from '../time/limit';
 import * as det from '../../core/math/det';
-import sed from '../../generated/default_sed_v2.json';
+import table from '../../generated/starlight.gen.json';
+import { BAND_COUNT } from './bands';
 
-/** Bands kept for every galaxy, micron. K stands at 2.0 um, Webb's F200W. True filter integrals, but u and z single wavelengths. */
-export const BANDS = { fuv: 0.1539, nuv: 0.2316, u: 0.355, g: 0.4686, r: 0.6166, i: 0.748, z: 0.893, k: 1.99 } as const;
-export type Band = keyof typeof BANDS;
-export const BAND_NAMES = Object.keys(BANDS) as Band[];
-export const BAND_COUNT = BAND_NAMES.length;
+export * from './bands';
 
-const grid = sed.grids, waves = sed.scrubber.wavelength_um as number[];
-const tabled = grid.log10_age_yr, logZ = grid.log10_z_solar, NT = tabled.length, NZ = logZ.length;
+// source: tools/build/starlight, the light of a solar mass of stars at each metal content, age and band of the library that the galaxies are drawn with
+const { log10AgeYr: tabled, log10ZSolar: logZ, perMsun } = table, NT = tabled.length, NZ = logZ.length;
 // source: PRIOR, past the table's 14 Gyr each band fades on by the power of age it has kept since 3 Gyr.
 const FADING_FROM = tabled.indexOf(9.5), ON = Array.from({ length: 17 }, (_, i) => tabled[NT - 1]! + (det.log10(FURTHEST_GYR * 1e9) - tabled[NT - 1]!) * (i + 1) / 17);
 const logAge = [...tabled, ...ON], NA = logAge.length;
 
-function weights(um: number): [number, number] {
-  let i = 1;
-  while (i < waves.length - 1 && waves[i]! < um) i++;
-  return [i, (um - waves[i - 1]!) / (waves[i]! - waves[i - 1]!)];
-}
-const curve = (um: number) => { const [i, f] = weights(um), k = sed.scrubber.k_ext as number[]; return k[i - 1]! * (1 - f) + k[i]! * f; };
-export const REDDENING = BAND_NAMES.map(b => curve(BANDS[b]) / curve(0.55));
+export const REDDENING: readonly number[] = table.reddening;
 
 const CUM = new Float64Array(NZ * NA * BAND_COUNT);
 {
-  const at = BAND_NAMES.map(b => weights(BANDS[b]));
-  const star = sed.scrubber.star_cont as number[][][], neb = sed.scrubber.star_neb_delta as number[][][];
-  const filters = sed.bands as unknown as Record<string, { star_cont_by_z: number[][][]; star_neb_delta_by_z: number[][][] }>;
-  const known: Partial<Record<Band, string>> = { fuv: 'galex.fuv', nuv: 'galex.nuv', g: 'sdss.g', r: 'sdss.r', i: 'sdss.i', k: 'jwst.nircam.f200w' };
-  const ml = grid.mass_to_light_r_solar as number[][];
   for (let z = 0; z < NZ; z++) for (let b = 0; b < BAND_COUNT; b++) {
-    const [i, f] = at[b]!, q = filters[known[BAND_NAMES[b]!] ?? ''];
-    const inTable = (a: number) => q ? (q.star_cont_by_z[0]![z]![a]! + q.star_neb_delta_by_z[0]![z]![a]!) / ml[z]![a]! : ((star[z]![a]![i - 1]! + neb[z]![a]![i - 1]!) * (1 - f) + (star[z]![a]![i]! + neb[z]![a]![i]!) * f) / ml[z]![a]!;
+    const inTable = (a: number) => perMsun[z]![a]![b]!;
     const last = inTable(NT - 1), power = Math.min(0, det.log10(last / inTable(FADING_FROM)) / (tabled[NT - 1]! - tabled[FADING_FROM]!)), one = (a: number) => a < NT ? inTable(a) : last * det.pow10(power * (logAge[a]! - tabled[NT - 1]!));
     let sum = one(0) * det.pow10(logAge[0]!);
     CUM[(z * NA) * BAND_COUNT + b] = sum;

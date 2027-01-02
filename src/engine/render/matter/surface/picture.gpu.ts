@@ -213,7 +213,8 @@ class SurfaceHost implements Host<Frame> {
     const { pixels, x, y } = this.counted.last;
     if (this.counted.fault) this.report(frame, 'Surface ' + this.counted.fault);
     if (pixels) this.report(frame, `Surface ${pixels} pixels name a page of the ground that gave them no light, the last at ${x} ${y}`);
-    this.surfaceRevision = [patches.length ? reading.selectionId : '', this.revision, this.pages.revision, frame.scene.soil.count].join('/');
+    const revisionOf = () => [patches.length ? this.trianglesTurn : '', this.revision, this.pages.revision, frame.scene.soil.count].join('/');
+    this.surfaceRevision = revisionOf();
     this.inspect = material.inspect;
     if (surface.hits) {
       if (this.patches.soil.length) this.whole(frame, 'coarse', 'soil');
@@ -226,14 +227,14 @@ class SurfaceHost implements Host<Frame> {
           const law = seesLaws(surface.bands) ? lawFor(program.law) : undefined;
           if (!law) return undefined;
           const text = lawText(law.id, () => surface.wake());
-          const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' + (part ? ', ' + part : '') : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
-            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands), part), () => surface.wake(), true);
+          const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' + (program.airless ? ' airless' : '') + (part ? ', ' + part : '') : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
+            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands), part, program.airless), () => surface.wake(), true);
           if (!pipe || pipe === 'pending') { this.programsWait = true; return 'coming'; }
           if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
           return pipe;
         }
         const pipe = stage === 'soil' || stage === 'triangles'
-          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage, undefined, part), () => surface.wake(), stage === 'soil')
+          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage, undefined, part, stage === 'triangles' || program.airless && 'alone'), () => surface.wake(), stage === 'soil')
           : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil', undefined, part), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
         if (pipe === 'pending') this.programsWait = true;
@@ -245,6 +246,7 @@ class SurfaceHost implements Host<Frame> {
     const packed = packTriangles(patches, surface, material, limit);
     if (!packed.ok) return this.tell(frame, packed.error);
     const { triangles, paths, surrounding, count, ranges } = packed.value;
+    let sentAny = false;
     const upload = (buffer: GPUBuffer | undefined, data: Float32Array<ArrayBuffer>, previous: Float32Array | undefined, label: string) => {
       const words = new Uint32Array(data.buffer);
       const last = previous && new Uint32Array(previous.buffer);
@@ -255,6 +257,7 @@ class SurfaceHost implements Host<Frame> {
         buffer = next;
       }
       device.queue.writeBuffer(buffer, 0, data);
+      sentAny = true;
       return buffer;
     };
     const previous = this.uploaded;
@@ -268,7 +271,20 @@ class SurfaceHost implements Host<Frame> {
     this.uploaded = packed.value;
     this.ranges = ranges;
     this.drawnRows += count;
+    // source: OURS, an answer that changes none of the triangles leaves the hits and the light over them as they are
+    if (sentAny || this.cornersChanged(frame, ranges)) this.trianglesTurn++;
+    this.surfaceRevision = revisionOf();
     return true;
+  }
+
+  private trianglesTurn = 0;
+  private corners: { readonly ranges: string; readonly words: Uint32Array } = { ranges: '', words: new Uint32Array(0) };
+  private cornersChanged({ scene: { patches: { words, stride } } }: Frame, ranges: readonly SurfaceRange[]): boolean {
+    const before = this.corners, now = new Uint32Array(stride * ranges.reduce((sum, { count }) => sum + count, 0));
+    let at = 0;
+    for (const { first, count } of ranges) { now.set(words.subarray(stride * first, stride * (first + count)), at); at += stride * count; }
+    this.corners = { ranges: JSON.stringify(ranges), words: now };
+    return before.ranges !== this.corners.ranges || before.words.length !== now.length || now.some((word, i) => word !== before.words[i]);
   }
 
   private part?: LightPart;

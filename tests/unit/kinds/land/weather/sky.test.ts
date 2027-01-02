@@ -4,6 +4,9 @@ import { vacuumView } from '../../../../../src/engine/render/volume/air/vacuum';
 import { dropPhase } from '../../../../../src/engine/render/light/sky/drops';
 import { skyLighting } from '../../../../../src/engine/render/light/sky/lamps';
 import { airOf, WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
+import { gasScaleM } from '../../../../../src/core/physics/matter/gas-scale';
+import { airLevels } from '../../../../../src/core/physics/matter/weather/air-column';
+import { fallOf } from '../../../../../src/makers/land/planet-sites/living/column';
 import { WATER_VAPOUR } from '../../../../../src/core/physics/matter/vapour';
 
 it('resolves gas density and dispersion from the world at the four retained wavelengths', () => {
@@ -17,7 +20,10 @@ it('resolves gas density and dispersion from the world at the four retained wave
   expect(profile[22]).toBeGreaterThan(profile[25]!);
   expect(dry[24]).toBeLessThan(profile[24]! / 50);
   expect(profile[26]).toBe(1);
-  expect(profile[26 + 511]).toBeCloseTo(Math.exp(-12), 8);
+  // the air grows colder with height, so its top twelve scale heights up is thinner than in an air of one warmth
+  const air = { ...airOf(WORLDS.wet)!, temperatureK: 288.15 }, scaleM = gasScaleM(air, WORLDS.wet.gravity);
+  expect(profile[26 + 511]).toBeCloseTo(airLevels(air.pressurePa, scaleM, fallOf(WORLDS.wet))(12 * scaleM).density, 8);
+  expect(profile[26 + 511]).toBeLessThan(Math.exp(-12));
 });
 
 it('resolves the water glory and smooths it over the star disc', () => {

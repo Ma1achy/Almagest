@@ -14,6 +14,7 @@ struct Now {
     steps: usize,
     like: Option<[f64; 5]>,
     sky: Option<Sky>,
+    bands: Option<Bands>,
 }
 #[repr(i32)]
 pub enum Fault {
@@ -77,16 +78,23 @@ fn rec_of(world: usize) -> Rec {
 }
 mod climate;
 #[no_mangle]
-pub extern "C" fn sky(world: usize, cells: usize, w: usize, hours: f64) -> i32 {
-    make_sky(world, cells, w, hours).map_or_else(|fault| fault as i32, |()| 0)
+pub extern "C" fn sky(world: usize, cells: usize, w: usize, hours: f64, steady: u32) -> i32 {
+    make_sky(world, cells, w, hours, steady).map_or_else(|fault| fault as i32, |()| 0)
 }
-fn make_sky(world: usize, cells: usize, w: usize, hours: f64) -> Result<(), Fault> {
+fn make_sky(world: usize, cells: usize, w: usize, hours: f64, steady: u32) -> Result<(), Fault> {
     if world >= WORLDS.len() {
         return Err(Fault::UnknownDesign);
     }
     grid(w)?;
+    // source: sky/globe.ts, the same sustained fields at all 17 dates, or a dated history.
+    const DATES: usize = 17;
+    let snapshots = match steady {
+        0 => DATES,
+        1 => 1,
+        _ => return Err(Fault::InvalidRecord),
+    };
     let count = grid(cells)?
-        .checked_mul(7 + 17 * 6 * L)
+        .checked_mul(7 + snapshots * 6 * L)
         .and_then(|n| n.checked_add(1))
         .ok_or(Fault::InvalidRecord)?;
     check_land(now().input.len().checked_sub(count).ok_or(Fault::InvalidRecord)?)?;
@@ -97,12 +105,13 @@ fn make_sky(world: usize, cells: usize, w: usize, hours: f64) -> Result<(), Faul
     let v = std::mem::take(&mut s.input);
     let n2 = cells * cells / 2;
     let a = 1 + 7 * n2;
-    let b = a + 17 * 6 * L * n2;
+    let b = a + snapshots * 6 * L * n2;
     let ld = v[b..].to_vec();
     let lw = ((ld.len() / 6 * 2) as f64).sqrt() as usize;
     let rec = rec_of(world);
     let r = rec.radius as f64 * 1e-3;
-    let model = Model::made(v[a..b].to_vec(), v[..a].to_vec(), rec);
+    let model = Model::made(v[a..b].to_vec(), v[..a].to_vec(), rec, DATES);
+    s.bands = None;
     s.sky = Some(Sky {
         fine: Fine { w, d: vec![] },
         model,
@@ -131,7 +140,7 @@ pub extern "C" fn fine() -> i32 {
 fn make_fine() -> Result<(), Fault> {
     let s = now();
     let k = s.sky.as_mut().ok_or(Fault::MissingInput)?;
-    k.fine = Fine::build(&k.model, k.fine.w, k.hours, None);
+    k.fine = Fine::build(&k.model, k.fine.w, k.hours, |_, _| true);
     s.out = k.fine.d.clone();
     Ok(())
 }
@@ -145,7 +154,8 @@ fn make_fine_about(c: V, reach_km: f64) -> Result<(), Fault> {
     }
     let k = now().sky.as_mut().ok_or(Fault::MissingInput)?;
     let share = (reach_km / k.r).min(std::f64::consts::PI);
-    k.fine = Fine::build(&k.model, k.fine.w, k.hours, Some((c, share.cos())));
+    let limit = share.cos();
+    k.fine = Fine::build(&k.model, k.fine.w, k.hours, |_, d| dot(c, d) >= limit);
     Ok(())
 }
 #[no_mangle]
@@ -221,5 +231,6 @@ mod column_request;
 mod light_request;
 mod parcel;
 mod page_request;
+mod bands;
 mod storm_request;
 mod volume;

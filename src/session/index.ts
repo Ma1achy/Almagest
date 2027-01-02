@@ -1,3 +1,4 @@
+import { mark } from '../core/tape/start';
 import { rememberStar } from '../search/distance/notes';
 import { shareDraws } from '../search/distance/galaxy';
 import { plannedStepS, type TravelPlan } from '../engine/run/level/forecast';
@@ -42,7 +43,7 @@ import type { BareTravel } from './flight/travel';
 import type { Destination } from './workers/address';
 import type { NebulaAsk } from './inquiry/nebula';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
-import type { Answer } from '../universe/address/faces';
+import type { Answer, PlaceAsked } from '../universe/address/faces';
 import type { NebulaPlace } from '../makers/cosmos/galaxy/physics/nebular/gives';
 import type { WorldView } from './inquiry/world-view.dev';
 
@@ -96,6 +97,12 @@ export class BareSession {
     if (!this.workerOpened || !this.addressWorker) return;
     for (const { star } of expected) if (star) keepStar(star);
     this.addressWorker.postMessage({ expected });
+  }
+  // source: a jump to the Moon on the chip (2 January 2027), the record of its land was asked for .7 s after the goal was known, when its system stood
+  landAhead(asked: PlaceAsked, star?: LandingWish['star']) {
+    if (!this.addressWorker || !this.workerOpened) return;
+    if (star) keepStar(star);
+    this.addressWorker.postMessage({ landAhead: { asked, star } });
   }
   openLanding(address: string, view: GroundView): 'asked' | 'land comes' | undefined {
     const worker = this.addressWorker, landing = worker && this.workerOpened && this.travel?.landingWish(address);
@@ -262,6 +269,7 @@ export class BareSession {
   saveOf: () => number = () => 0;
   saveName?: () => string | undefined;
   kept?: BareChanges;
+  private knownAsked = false;
   private asked?: Promise<BareChanges>;
   onStores?: (shelf: ChangeShelf) => void;
   keeping(): Promise<BareChanges> {
@@ -309,6 +317,7 @@ export class BareSession {
       worker: () => {
         const worker = new Worker(new URL('./workers/address.worker.ts', import.meta.url), { type: 'module' });
         this.addressWorker = worker;
+        mark('frame worker asked');
         this.endDraws?.();
         const sight = this.currentSight;
         this.workerSight = writtenSight(sight);
@@ -429,6 +438,10 @@ export class BareSession {
     const drawn = flat.render(this, this.uncapped, began, behind);
     this.fieldWire.sent();
     if (this.owed) this.markDirty();
+    if (!this.knownAsked && flat.numbers.firstMs !== null) {
+      this.knownAsked = true;
+      this.expecting(expected => { heard(expected.expectKnown(), 'The known worlds could not be expected'); });
+    }
     if (!this.asked && flat.numbers.firstMs !== null) heard(this.keeping(), 'Changes could not be read');
     return drawn;
   }

@@ -2,8 +2,9 @@ import { Table } from '../../../../core/memory/table';
 import { attempt, failed, succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
-import type { VolumeBlock } from '../../picture/volume-store';
-import { placeVolumeOffsets, VOLUME_FLAG_PORTED_SKY, type VolumeBoundRecord, type VolumeSpace } from '../march/layout';
+import { StoredTable } from '../../picture/stored-table';
+import type { VolumeBlock, VolumePointer } from '../../picture/volume-store';
+import { VOLUME_FLAG_PORTED_SKY, type VolumeBoundRecord, type VolumeSpace } from '../march/layout';
 import { cloudInterval, steamInterval } from '../march/interval';
 import box from '../march/box.wgsl?raw';
 import { cloudGiverCode, steamGiverCode } from './laws';
@@ -39,41 +40,37 @@ export const steamModules = [box, cell.wgsl(), steamGiverCode(region), ...steamI
 export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number; steam: boolean; live?: readonly Pick<VolumeBoundRecord, 'up' | 'surfaceM' | 'dense'>[] } | undefined> {
   const records = (space as Partial<VolumeSpace>).volumes?.filter(v => v.flags & VOLUME_FLAG_PORTED_SKY);
   if (!records?.length) return succeeded(undefined);
-  const count = records.length;
-  let words = count * cell.rows * 4;
-  const offsets = new Map<Float32Array, number>();
-  let billows: number | undefined;
-  const placements: number[][] = [];
+  const count = records.length, near = new Map<Float32Array, number>(), stored = new Set<StoredTable>();
+  let billows: Float32Array | StoredTable | undefined, words = count * cell.rows * 4;
+  const named: (readonly (Float32Array | StoredTable)[])[] = [];
   for (const record of records) {
     if (!record.offsets || record.extras?.length !== 5)
       return failed({ kind: 'part-not-in-yet', what: 'Cloud data at ' + address });
-    placements.push(record.extras.map((data, i) => {
-      const shared = record.sharedBillows && i === 2;
-      if (shared && billows !== undefined) return billows;
-      const first = offsets.get(data);
-      if (first !== undefined) return first;
-      const at = words;
-      if (shared) billows = at;
-      offsets.set(data, at);
-      words += data.length;
-      return at;
-    }));
+    const own = record.extras.map((data, i) => record.sharedBillows && i === 2 ? billows ??= data : data);
+    for (const table of own) {
+      if (table instanceof StoredTable) stored.add(table);
+      else if (!near.has(table)) { near.set(table, words); words += table.length; }
+    }
+    if (own[0] instanceof StoredTable) return failed({ kind: 'outside-law', law: 'the head of a cloud', says: 'A head is small and lies with its cloud.' });
+    named.push(own);
   }
-  const made = attempt(() => new Float32Array(words),
+  const made = attempt(() => new Float32Array(4 * Math.ceil(words / 4)),
     why => ({ kind: 'not-loaded' as const, face: 'clouds', why: address + ' ' + String(why) }));
   if (!made.ok) return made;
-  const data = made.value;
-  for (const [source, first] of offsets) data.set(source, first);
+  const data = made.value, heads = new Uint32Array(data.buffer), pointers: VolumePointer[] = [];
+  for (const [table, first] of near) data.set(table, first);
   const placed = new Set<number>(), joined = joinedFaces(records);
   for (const [i, record] of records.entries()) {
-    const at = placements[i]!;
-    const config = at[0]! / 4;
+    const own = named[i]!, head = near.get(own[0] as Float32Array)!, config = head / 4;
     const [xM, yM, zM] = record.leastM;
     const [dx, dy, dz] = record.sizeM;
     cell.write({ least: { xM, yM, zM, config }, size: { xM: dx, yM: dy, zM: dz, minStepM: record.minStepM }, joined: { faces: joined[i]!, turn: record.turn ? TURNS[record.turn] : 0, pad2: 0, pad3: 0 } }, data, i * cell.rows);
     if (placed.has(config)) continue;
     placed.add(config);
-    placeVolumeOffsets(record, at, data.subarray(at[0]!));
+    for (const { word, buffer, wordsPerUnit } of record.offsets!) {
+      const table = own[buffer]!, where = table instanceof StoredTable ? { table: table.key, at: 0 } : { at: near.get(table)! };
+      pointers.push({ word: head + word, base: heads[head + word]!, wordsPerUnit, ...where });
+    }
   }
-  return succeeded({ count, steam: records.every(record => record.dense), ...records.some(record => record.live) && { live: records }, block: { key: 'clouds/' + address, revision, data } });
+  return succeeded({ count, steam: records.every(record => record.dense), ...records.some(record => record.live) && { live: records }, block: { key: 'clouds/' + address, revision, data, pointers, sky: true, tables: [...stored] } });
 }

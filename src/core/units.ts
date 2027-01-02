@@ -30,3 +30,5 @@ export type UnitInterval = number;
 export type UnixMilliseconds = number;
 export type VelocityMps = readonly [number, number, number];
 export type WattsPerM2 = number;
+
+export const kilometresToMetres = (distanceKm: number): Metres => 1000 * distanceKm;

@@ -1,6 +1,6 @@
 import { clamp } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
-import { placeKey, placeParts } from '../../../../universe/address/place-key';
+import { starKeyOf } from '../../../../universe/address/place-key';
 import type { WorldCivilisation } from '../../settlements/world';
 import { choosePeopleNetSuite, type PeopleNetChoice } from '../choice';
 import { buildRegionInfrastructure, type RegionInfrastructure } from './region';
@@ -100,10 +100,8 @@ export function* infrastructureByTown(
   );
 
   const { bodyAddress } = worldCiv.causes;
-  const parts = placeParts(bodyAddress);
   const parentPrefix = bodyAddress.split('/').slice(0, -1).join('/');
-  const starAddress = parts.ok && parts.value.star ? placeKey({ galaxy: parts.value.galaxy, star: parts.value.star }) : undefined;
-  const systemAddress = options.space?.works.systemAddress ?? starAddress ?? (parentPrefix || `${bodyAddress}/system`);
+  const systemAddress = options.space?.works.systemAddress ?? starKeyOf(bodyAddress) ?? (parentPrefix || `${bodyAddress}/system`);
 
   const system = buildSystemInfrastructure(
     systemAddress,

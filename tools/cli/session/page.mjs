@@ -1,6 +1,6 @@
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
 import { chromium } from '@playwright/test';
-import { choosePageSource, serveBuilt, serveBuiltFolder } from './built.mjs';
+import { choosePageSource, pageSays, serveBuilt, serveBuiltFolder } from './built.mjs';
 import { freePort } from '../browser/free-port.mjs';
 import { permitted } from './guard.mjs';
 import { softBrowser, chipBrowser } from '../browser/soft-browser.mjs';
@@ -42,6 +42,7 @@ export async function startPage(on, flags, settings) {
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
       await server.listen();
     }
+    console.error(pageSays(source, server));
     const url = server ? server.resolvedUrls.local[0] : target;
     browser = chip ? await chipBrowser(chromium) : await softBrowser(chromium);
     const page = await browser.newPage({ serviceWorkers:'block', viewport: chip ? {width:256,height:256} : size, reducedMotion: 'reduce' });

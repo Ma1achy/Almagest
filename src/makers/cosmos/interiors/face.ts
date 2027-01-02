@@ -230,7 +230,7 @@ export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyI
     radiusM: body.radius,
     ageGyr: system.spec.age,
     spinPeriodS: body.day || 86400,
-    surfaceWarmthK: Math.max(3, body.make === 'cloud' ? groundUnderCloudK(body.warmth, body.air) : body.warmth),
+    surfaceWarmthK: Math.max(3, body.surfaceWarmthK ?? (body.make === 'cloud' ? groundUnderCloudK(body.warmth, body.air) : body.warmth)),
     surfacePressurePa: Math.max(0, body.air),
     insolationWm2,
     belts: { tiltRad: body.tilt, locked: body.locked, starK: starK(systemSuns), gases: mix?.gases ?? (body.make === 'sea' ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 }) },

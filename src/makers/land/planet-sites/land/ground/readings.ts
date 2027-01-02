@@ -3,7 +3,7 @@ import { WATER_VAPOUR } from '../../../../../core/physics/matter/vapour';
 import type { Vector3 } from '../../../../../core/math/vec';
 import { clamp, dot } from '../../../terrain/noise';
 import { heatOf, plateNode, plateVelocityMmYr, PLATE_ROW } from '../../living/crust';
-import { daylight, readAt } from '../../living/globe';
+import { daylight, readAt, readKnownAt } from '../../living/globe';
 import { DEEP_M, type Forming, type Living, type IncisedSheet } from '../../living/ground/relief';
 import { growing } from '../../living/ground/growing';
 import { livingMatter, type LivingMatter } from '../../living/ground/soils';
@@ -70,6 +70,6 @@ export function livingReading(living: Living, radiusM: number, up: Vector3, page
   const velocityMmYr = plateVelocityMmYr(crust, radiusM, up);
   return { climate, waterDepthM, flowM3S, plate: {
     index: crust.plate[node]!, count: crust.plates.length / PLATE_ROW, velocityMmYr,
-    floorAgeMyr: crust.floorAge[node]! >= 0 ? readAt(crust.floorAge, crust.n, up) : NaN,
+    floorAgeMyr: crust.floorAge[node]! >= 0 ? readKnownAt(crust.floorAge, crust.n, up) : NaN,
   } };
 }

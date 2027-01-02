@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { boxesOf } from '../../../../../../src/kinds/land/weather/sky/maker';
-import { SHARPNESS, setAt, skyPlan } from '../../../../../../src/kinds/land/weather/sky/plan';
+import { lastSharp, needsLumps, SHARPNESS, setAt, skyPlan, texelFor } from '../../../../../../src/kinds/land/weather/sky/plan';
 
 it('keeps every sky within half of what a chip must bind, finer at each stage, from the ground to deep space', () => {
   for (const heightKm of [0.4, 10, 380, 20000]) {
@@ -28,4 +28,27 @@ it('spends the words of a wide box of storms on finer cells about the storms tha
   expect(three.reduce((sum, one) => sum + words(one), 0)).toBeLessThanOrEqual(words(roomy));
   expect(cellKm(three[1]!) / cellKm(three[0]!)).toBeCloseTo(2, 0);
   expect(cellKm(three[2]!) / cellKm(three[0]!)).toBeCloseTo(3, 0);
+});
+
+it('lays the pages of a far world with cells of half a pixel to one, whatever its size on the picture', () => {
+  const radiusKm = 6371, focalPx = 1484, sizes: number[] = [];
+  for (const discPx of [1, 5, 25, 100, 300]) {
+    const pixelKm = (radiusKm * Math.hypot(1, focalPx / discPx) - radiusKm) / focalPx, seen = { set: 3, roomy: true }, texelKm = texelFor(seen, radiusKm, pixelKm)!;
+    const { pages: [page] } = skyPlan({ ...seen, texelKm, sharp: lastSharp({ ...seen, texelKm }, radiusKm) }, radiusKm), cellKm = 2 * page!.halfKm / page!.size;
+    expect(cellKm, `${discPx} px`).toBeLessThanOrEqual(pixelKm);
+    expect(page!.size === 64 || cellKm > 0.4 * pixelKm, `${discPx} px`).toBe(true);
+    expect(needsLumps({ texelKm })).toBe(false);
+    sizes.push(page!.size);
+  }
+  expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+  expect(texelFor({ set: 0 }, radiusKm, 0.001)).toBeUndefined();
+  expect(lastSharp({ set: 0 }, radiusKm)).toBe(SHARPNESS.length - 1);
+});
+
+it('keeps one request while only the page budget limits the disc and the same billows are needed', () => {
+  const seen = { set: 3, roomy: true };
+  const near = texelFor(seen, 6371, 3);
+  expect(needsLumps({ texelKm: near })).toBe(false);
+  expect(texelFor(seen, 6371, 9, near)).toBe(near);
+  expect(texelFor(seen, 6371, 1, near)).toBeUndefined();
 });

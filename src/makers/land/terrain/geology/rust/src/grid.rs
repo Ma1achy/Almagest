@@ -74,17 +74,15 @@ pub fn chart(f: usize, x: f64, y: f64, n: usize) -> V {
 
 #[inline(always)]
 fn side(d: V) -> (usize, f32, f32) {
-    let a = [d[0].abs(), d[1].abs(), d[2].abs()];
-    let k = if a[0] >= a[1] && a[0] >= a[2] {
-        0
-    } else if a[1] >= a[2] {
-        1
+    let [x, y, z] = d;
+    let (face, normal, u, v) = if x.abs() >= y.abs() && x.abs() >= z.abs() {
+        (0, x, y, z)
+    } else if y.abs() >= z.abs() {
+        (2, y, z, x)
     } else {
-        2
+        (4, z, x, y)
     };
-    let w = a[k];
-    let f = 2 * k + (d[k] < 0.0) as usize;
-    (f, d[(k + 1) % 3] / w, d[(k + 2) % 3] / w)
+    (face + usize::from(normal < 0.0), u / normal.abs(), v / normal.abs())
 }
 #[inline(always)]
 fn turn(x: f32) -> f32 {
@@ -105,11 +103,16 @@ pub struct Grid {
     pub geo: Vec<[f32; 4]>,
     pub nrm: Vec<[V; 4]>,
     pub lat: Vec<f32>,
-    rows: Vec<f32>,
+    rows: Vec<(u32, f32)>,
 }
-fn rows(n: usize) -> Vec<f32> {
+#[inline(always)]
+fn bucket(x: f32, n: usize) -> usize {
+    ((x + 1.0) * n as f32) as usize
+}
+
+fn rows(n: usize) -> Vec<(u32, f32)> {
     let row = |x: f32| ((turn(x) * n as f32) as usize).min(n - 1);
-    let mut o = vec![f32::NEG_INFINITY];
+    let mut rows = Vec::with_capacity(2 * n + 1);
     for k in 1..n {
         let (mut low, mut high) = (-1.0f32, 1.0f32);
         loop {
@@ -123,13 +126,36 @@ fn rows(n: usize) -> Vec<f32> {
                 low = mid
             }
         }
-        o.push(high)
+        // source: cube face rows span at least pi/(2n) in tangent space, wider than one bucket
+        let bin = bucket(high, n);
+        assert!(bin >= rows.len(), "Increase tangent resolution so each bucket contains at most one row boundary");
+        rows.resize(bin + 1, ((k - 1) as u32, high));
     }
-    o.push(f32::INFINITY);
-    o
+    rows.resize(2 * n + 1, ((n - 1) as u32, f32::INFINITY));
+    rows
+}
+
+#[test]
+fn charter_row_bins_keep_both_sides_of_each_boundary() {
+    for side in [4, 9, 16, 64, 128, 512] {
+        let bins = rows(side);
+        assert_eq!(bins.len(), 2 * side + 1);
+        for &(k, cut) in &bins {
+            if cut.is_finite() {
+                assert_eq!(bins[bucket(cut, side)], (k, cut));
+                let x = cut.next_down();
+                let (base, limit) = bins[bucket(x, side)];
+                assert_eq!(base + u32::from(x >= limit), k);
+            }
+        }
+    }
 }
 impl Grid {
+    #[cfg(test)]
     pub fn new(n: usize) -> Grid {
+        steps::finish(Self::build(n))
+    }
+    pub async fn build(n: usize) -> Grid {
         let c = 6 * n * n;
         let mut g = Grid {
             n,
@@ -145,6 +171,7 @@ impl Grid {
         };
         for f in 0..6 {
             for y in 0..n {
+                if y % 8 == 0 { steps::pause().await; }
                 for x in 0..n {
                     let i = f * n * n + y * n + x;
                     let (xf, yf) = (x as f64, y as f64);
@@ -178,6 +205,7 @@ impl Grid {
                 }
             }
         }
+        steps::pause().await;
         let t: f64 = g.area.iter().map(|&a| a as f64).sum();
         let k = (4.0 * std::f64::consts::PI / t) as f32;
         for a in g.area.iter_mut() {
@@ -190,6 +218,7 @@ impl Grid {
                 g.geo[i][q] = g.el[i][q] / d;
             }
         }
+        steps::pause().await;
         for i in 0..c {
             for q in 0..4 {
                 let j = g.nb[i][q] as usize;
@@ -210,17 +239,9 @@ impl Grid {
     pub fn cell(&self, d: V) -> usize {
         let (f, u, v) = side(d);
         let n = self.n;
-        // source: OURS, x (1.273 - 0.273 |x|) stands within 0.005 of 4/pi atan x, a third of a row of 64; the table then settles which side of the line
         let q = |x: f32| {
-            let near = (x * (1.273 - 0.273 * x.abs()) + 1.0) * 0.5 * n as f32;
-            let mut k = (near.max(0.0) as usize).min(n - 1);
-            while x < self.rows[k] {
-                k -= 1
-            }
-            while x >= self.rows[k + 1] {
-                k += 1
-            }
-            k
+            let (row, cut) = self.rows[bucket(x, n)];
+            row as usize + usize::from(x >= cut)
         };
         f * n * n + q(v) * n + q(u)
     }
@@ -230,15 +251,15 @@ impl Grid {
         let (x, y) = (u * n as f32 - 0.5, v * n as f32 - 0.5);
         let (i, j) = (x.floor() as i32, y.floor() as i32);
         let (p, q) = (x - i as f32, y - j as f32);
-        let at = |a: i32, b: i32| {
-            if a >= 0 && b >= 0 && a < n && b < n {
-                f * self.n * self.n + (b * n + a) as usize
-            } else {
-                self.over(f, a, b)
-            }
+        let cells = if i >= 0 && j >= 0 && i + 1 < n && j + 1 < n {
+            let k = f * self.n * self.n + (j * n + i) as usize;
+            [k, k + 1, k + self.n, k + self.n + 1]
+        } else {
+            [self.over(f, i, j), self.over(f, i + 1, j),
+             self.over(f, i, j + 1), self.over(f, i + 1, j + 1)]
         };
         (
-            [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)],
+            cells,
             [(1.0 - p) * (1.0 - q), p * (1.0 - q), (1.0 - p) * q, p * q],
         )
     }
@@ -255,31 +276,6 @@ impl Grid {
             c
         }
     }
-    pub fn blur(&self, a: &[f32], k: usize) -> Vec<f32> {
-        let [out] = self.blurs([(a, k)]);
-        out
-    }
-    /// source: OURS, fields spread over the same neighbours in one walk, each taken out after its own number of steps
-    pub fn blurs<const N: usize>(&self, fields: [(&[f32], usize); N]) -> [Vec<f32>; N] {
-        let mut s: Vec<[f32; N]> = (0..self.c).map(|i| fields.map(|(a, _)| a[i])).collect();
-        let mut t = s.clone();
-        let mut out = fields.map(|(a, k)| if k == 0 { a.to_vec() } else { vec![] });
-        for step in 1..=fields.iter().map(|f| f.1).max().unwrap_or(0) {
-            for (o, (own, b)) in t.iter_mut().zip(s.iter().zip(&self.nb)) {
-                let [b0, b1, b2, b3] = b.map(|j| &s[j as usize]);
-                for z in 0..N {
-                    o[z] = 0.4 * own[z] + 0.15 * (b0[z] + b1[z] + b2[z] + b3[z])
-                }
-            }
-            std::mem::swap(&mut s, &mut t);
-            for (z, field) in out.iter_mut().enumerate() {
-                if fields[z].1 == step {
-                    *field = s.iter().map(|x| x[z]).collect()
-                }
-            }
-        }
-        out
-    }
     pub fn each<F: Fn(usize, &mut [f32]) + Sync>(&self, f: F, out: P) {
         let b = self.n * self.n / 4;
         par(self.c / b, |k| {
@@ -288,4 +284,26 @@ impl Grid {
             }
         });
     }
+}
+
+#[test]
+fn charter_four_visits_the_same_cells_across_faces_and_interiors() {
+    let grid = Grid::new(9);
+    for face in 0..6 {
+        for y in 0..9 {
+            for x in 0..9 {
+                let d = chart(face, x as f64 + 0.75, y as f64 + 0.75, grid.n);
+                let expected = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+                    .map(|(a, b)| grid.over(face, a, b));
+                assert_eq!(grid.four(d).0, expected);
+            }
+        }
+    }
+}
+
+#[test]
+fn charter_axes_keep_face_order_at_ties() {
+    assert_eq!(side([-1.0, 1.0, -1.0]), (1, 1.0, -1.0));
+    assert_eq!(side([0.25, -0.5, 0.5]), (3, 1.0, 0.5));
+    assert_eq!(side([-0.25, 0.5, -1.0]), (5, -0.25, 0.5));
 }

@@ -59,7 +59,11 @@ export async function compareHeld(files) {
   } finally { rmSync(folder,{recursive:true}); }
 }
 export function compare(args, {out}) {
-  if (args.length !== 2) usage('Give two JSON files or two PNGs');
+  if (args.length === 1 && /\.png$/i.test(args[0])) return pictures(async ({read,load}) => {
+    const { blackEdges } = await load('/src/app/measure/capture/picture.dev.ts'), { edges, smooth } = blackEdges(read(args[0]));
+    return {edges, smooth, stepped: smooth !== null && smooth < .6};
+  });
+  if (args.length !== 2) usage('Give two JSON files or two PNGs, or one PNG for its edges against black');
   if (args.every(file => /\.png$/i.test(file))) return pictures(({read,write,difference,differencePicture})=>{
     const [first,second] = args.map(read), metrics = difference(first,second);
     if (!metrics.ok) usage(metrics.error.message);

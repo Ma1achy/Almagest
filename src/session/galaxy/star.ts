@@ -13,6 +13,8 @@ import { vtCellSize } from '../../universe/web/lattice';
 import { DEAD, starPlace, starSeed, type StarPlace } from '../../universe/address';
 import { redLight, starOf as stellarBody } from '../../universe/systems/bodies';
 import { SUN_KG, SUN_M, type Vector3 } from '../../universe/systems/record';
+import { theSun } from './sun';
+import { isHomeStar } from '../../universe/address/home';
 import { BORN, lone, remnant } from '../../universe/systems/stars/remnant';
 
 type Gyr = number;
@@ -35,7 +37,9 @@ export const catalogueAgeGyr = (ageGyr: number) => Number(ageGyr.toPrecision(6))
 export const catalogueMassSun = (light: number, ageGyr: number) => stellarBody(light, ageGyr).mass;
 
 export function starOf(galaxy: number, ctx: GalaxyStructureContext | null, s: Omit<HeldStar, 'pixels' | 'distance'>): StarAt & { in: StarPlace; massSun: number } {
-  const place = starPlace(s.word, s.at), crowd = ctx ? { crowd: crowdAt(ctx, s.at) } : {};
+  const place = starPlace(s.word, s.at);
+  if (isHomeStar(place)) return theSun(galaxy);
+  const crowd = ctx ? { crowd: crowdAt(ctx, s.at) } : {};
   const age = catalogueAgeGyr(s.age), elements = starElements(galaxy, ctx, place, s.at, age);
   const metals = elements ? det.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')) : s.metals;
   let massSun: number | undefined;

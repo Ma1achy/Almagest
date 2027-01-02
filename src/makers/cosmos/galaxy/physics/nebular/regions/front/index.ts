@@ -1,10 +1,10 @@
 import * as det from '../../../../../../../core/math/det';
-import { smoothstep01 as smooth } from '../../../../../../../core/math/smooth';
 import { boltzmannErgK, lightSpeedCmS, solarMassG } from '../../../../../../../core/physics/constants';
 import * as octa from '../octa';
 import type { HydrogenPerCm3, Parsecs, KmPerSecond, PressureKPerCm3 } from '../../../../laws/types';
 // source: gaps/ism-objects/1-hii.md §3, common warm-gas pressure across sectors. [R] read, [D] derived, [A] assumed.
 import { ALPHA_B, PC_CM } from '../../../gas/light/ionisation';
+export * from './photons';
 
 export const MYR_S = 3.15576e13;
 const KB = boltzmannErgK;
@@ -12,22 +12,10 @@ const KB = boltzmannErgK;
 export const C_II = 11.4e5;
 export const MSUN_PC3_PER_H = 1.4 * 1.67356e-24 * det.whole(PC_CM, 3) / solarMassG;
 
-// source: ESTIMATE, cluster assembly time (Myr)
-export const T_ASSEMBLE = 0.3;
 // source: Corbelli+2017 (M33, Myr)
 export const CLOUD_LIFE = 14;
 // source: Corbelli+2017 (M33)
 export const freeMyr = (ageMyr: number) => { const t = Math.min(1, Math.max(0, (ageMyr - 3) / (CLOUD_LIFE - 3))); return ageMyr * t * t * (3 - 2 * t); };
-// source: Scoville+2001 (3 Myr flat, 1 Myr e-fold)
-const T_FLAT = 3, T_FADE = 1;
-/** Photons/s per Msun/yr of steady star formation (Kennicutt & Evans 2012), as ABSORBED_PER_SFR uses. */
-export const Q_PER_SFR = 1.36e53;
-export const Q_PER_MSUN = Q_PER_SFR / ((T_FLAT + T_FADE - T_ASSEMBLE / 2) * 1e6);
-
-export function clusterQ(massMsun: number, ageMyr: number) {
-  if (ageMyr <= 0) return 0;
-  return massMsun * Q_PER_MSUN * smooth(0, T_ASSEMBLE, ageMyr) * det.exp(-Math.max(0, ageMyr - T_FLAT) / T_FADE);
-}
 
 /**
  * Share of a dusty region's ionising photons that ionises hydrogen; dust takes

@@ -218,6 +218,15 @@ describe('a galaxy marched through the tree', () => {
     now.mean.forEach((light, c) => expect(Math.abs(light / fine.mean[c]! - 1)).toBeLessThan(0.02));
   }, 120000);
 
+  it.runIf(able)('brings every ray to its end where its steps run out, with the light of what is left at its mean', async () => {
+    const w = 64, h = 40, open = await seedOne(), shot: Shot = { eye: [2.1, 0.3, 0.006], at: [1.12, 0.13, 0.026], fov: 50, cone: 1 / 643 };
+    const scarce = (code: string) => constant(constant(code, 'RAY_MOST_STEPS', '80u'), 'RAY_PLAIN_STEPS', '48.0').replace('told[i + 3u] = vec4f(f32(ray.cells)', 'told[i + 3u] = vec4f(f32(u32(ray_cut) + 2u * u32(ray_meant) + 4u * u32(ray.at < stop && ray.depth < 1.0))');
+    const whole = draw(open, shot, w, h), short = draw(open, shot, w, h, scarce), ends = Array.from({ length: w * h }, (_, i) => short.rows[16 * i + 12]!);
+    expect(ends.filter(end => end & 2).length, 'rays that close').toBeGreaterThan(w * h / 20);
+    expect(ends.filter(end => end & 1 || end & 4 && !(end & 2)).length, 'rays that are cut').toBe(0);
+    short.mean.forEach((light, c) => expect(Math.abs(light / whole.mean[c]! - 1)).toBeLessThan(0.1));
+  }, 120000);
+
   it.runIf(able)('keeps the dust of every cloud that a ray meets, however many stand in one cell', () => {
     const open = milkyWay(), points = new Float32Array(Array.from({ length: 64 }, (_, i) => { const z = .3 * Math.sin(1.7 * i), a = 2.4 * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z, 0]; }).flat()), { at } = store(open);
     const read = askPoints(open, `  let o = vec3f(${SUN_POSITION.map(x => x.toFixed(9)).join()});

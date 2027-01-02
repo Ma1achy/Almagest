@@ -1,9 +1,13 @@
+import { fromSpherical, precession } from '../../../core/physics/frames/sky';
+import { sphericalSeriesAt } from '../../../core/physics/orbits/spherical-series';
+import { kilometresToMetres } from '../../../core/units';
+import { centuriesSinceJ2000, J2000_TO_ZERO_TT_S, JULIAN_CENTURY_S } from '../../time/julian';
 import { BoundedMap } from '../../../core/memory/cache';
 import { axes } from '../../../core/physics/orbits/conic';
 import { along, eccentricAnomaly } from '../../../core/physics/orbits/ellipse';
 import { add, cross, dot, len, scale, TAU, unit } from '../../../core/math/vec';
 import { broken } from '../../../core/result';
-import { phase, rate, type Moment, type Rate } from '../../time/clock';
+import { phase, rate, seconds, type Moment, type Rate } from '../../time/clock';
 import { turn } from '../../../core/math/det';
 import { bodyOf, massOf, pairOf, periodOf, type Body, type Orbit, type StarSystem, type Vector3 } from '../record';
 
@@ -19,11 +23,32 @@ export function rateOf(s: StarSystem, id: string): Rate {
 }
 export const phaseOf = (s: StarSystem, id: string, o: Orbit, t: Moment) => share(phase(t, rateOf(s, id)) + o.phase);
 
-function relativePlace(s: StarSystem, id: string, about: string, orbit: Orbit, t: Moment): Vector3 {
-  return along(orbit, eccentricAnomaly(phaseOf(s, id, orbit, t), orbit.e), orbitAxes(s, about, orbit));
+export function orbitAt(orbit: Orbit, t: Moment): Orbit {
+  const drift = orbit.secular;
+  if (!drift) return orbit;
+  // source: OURS, size and shape are followed only through the years of the fit; the turning of the ellipse goes on, as the mean motion was fitted beside it
+  const asked = seconds(t) / JULIAN_CENTURY_S, centuries = Math.max(drift.fromCentury, Math.min(drift.toCentury, asked));
+  return { ...orbit, a: orbit.a + drift.aMPerCentury * centuries, e: orbit.e + drift.ePerCentury * centuries,
+    inc: orbit.inc + drift.incRadPerCentury * centuries, node: orbit.node + drift.nodeRadPerCentury * asked,
+    peri: orbit.peri + drift.periRadPerCentury * asked };
 }
 
-function worldReflex(s: StarSystem, t: Moment): Map<string, Vector3> {
+export function relativePlace(s: StarSystem, id: string, about: string, orbit: Orbit, t: Moment): Vector3 {
+  if (orbit.series) {
+    const centuries = centuriesSinceJ2000(t);
+    const drift = orbit.secular;
+    const epoch = J2000_TO_ZERO_TT_S / JULIAN_CENTURY_S;
+    const amplitudeCenturies = drift ? Math.max(drift.fromCentury + epoch, Math.min(drift.toCentury + epoch, centuries)) : centuries;
+    const { lonDeg, latDeg, distance } = sphericalSeriesAt(orbit.series, centuries, amplitudeCenturies);
+    const [x, y, z] = fromSpherical(lonDeg - precession(centuries), latDeg);
+    const [p, q, normal] = orbitAxes(s, about, { inc: 0, node: 0, peri: 0, frame: orbit.frame });
+    return scale(add(add(scale(p, x), q, y), normal, z), kilometresToMetres(distance));
+  }
+  const dated = orbitAt(orbit, t);
+  return along(dated, eccentricAnomaly(phaseOf(s, id, orbit, t), dated.e), orbitAxes(s, about, dated));
+}
+
+export function worldReflex(s: StarSystem, t: Moment): Map<string, Vector3> {
   const groups = new Map<string, { momentKgM: Vector3; massKg: number }>();
   for (const twin of s.bodies) {
     if (!twin.twin || !twin.about || !twin.orbit) continue;
@@ -74,13 +99,13 @@ function placesAt(s: StarSystem, t: Moment): Map<string, Vector3> {
 const mix = (a: Vector3, x: number, b: Vector3, y: number): Vector3 => [a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y];
 const direction = (v: Vector3) => unit(v, len(v));
 const LEVEL = { inc: 0, node: 0, peri: 0 };
-export function orbitAxes(s: StarSystem, about: string | null, o: Pick<Orbit, 'inc' | 'node' | 'peri'>): [Vector3, Vector3, Vector3] {
+export function orbitAxes(s: StarSystem, about: string | null, o: Pick<Orbit, 'inc' | 'node' | 'peri' | 'frame'>): [Vector3, Vector3, Vector3] {
   const own = axes(o), host = about ? bodyOf(s, about) : undefined;
-  if (!host || host.kind === 'star') return own;
+  if (o.frame === 'system' || !host || host.kind === 'star') return own;
   const [x, y, z] = equator(s, host);
   return own.map(v => add(mix(x, v[0], y, v[1]), z, v[2])) as [Vector3, Vector3, Vector3];
 }
-export function equator(s: StarSystem, b: Body): [Vector3, Vector3, Vector3] {
+export function equator(s: StarSystem, b: Pick<Body, 'about' | 'orbit' | 'tilt' | 'lean'>): [Vector3, Vector3, Vector3] {
   const [p, q, z] = orbitAxes(s, b.about, b.orbit ?? LEVEL), { s: st, c: ct } = turn(b.tilt / TAU), { s: sl, c: cl } = turn(b.lean / TAU);
   const pole = direction(add(mix(p, st * cl, q, st * sl), z, ct));
   const x = ct === 0 && sl === 0 ? mix(p, 0, z, -st) : direction(add(p, pole, -dot(p, pole)));
@@ -88,7 +113,7 @@ export function equator(s: StarSystem, b: Body): [Vector3, Vector3, Vector3] {
 }
 export const poleOf = (s: StarSystem, b: Body): Vector3 => equator(s, b)[2];
 export function turnOf(s: StarSystem, b: Body, t: Moment): [Vector3, Vector3, Vector3] {
-  const [x, y, pole] = equator(s, b), locked = b.locked && b.orbit;
+  const [x, y, pole] = equator(s, b), locked = b.locked && b.turnWithOrbit !== false && b.orbit;
   const a = TAU * (locked ? phaseOf(s, b.id, b.orbit!, t) + .5 : phase(t, rate(b.day)) + b.turn), { s: sa, c: ca } = turn(a / TAU);
   return [mix(x, ca, y, sa), mix(y, ca, x, -sa), pole];
 }

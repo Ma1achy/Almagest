@@ -6,7 +6,7 @@ import { buildId, guardPage, softCanvas, judge } from '../gpu-safe/guard.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 import { writeOutputFile } from '../remote.mjs';
 import { bareQuery } from '../twin/query.mjs';
-import { choosePageSource, serveBuilt, serveBuiltFolder } from './built.mjs';
+import { choosePageSource, pageSays, serveBuilt, serveBuiltFolder } from './built.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
@@ -56,6 +56,7 @@ export async function startHand(flags, settings, on = 'soft') {
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
       await server.listen();
     }
+    console.error(pageSays(source, server));
     const root = server ? server.resolvedUrls.local[0] : source.target, url = root + pagePaths[kind] + (query ? '?' + query : '');
     if (screen) { visible = await screenBrowser(chromium, { width, height }); browser = visible.browser; }
     else browser = await (soft ? softBrowser : chipBrowser)(chromium);

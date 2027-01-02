@@ -125,6 +125,34 @@ it('shows a laying that lacks a piece after some seconds, and one that lacks no 
   host.destroy();
 });
 
+it.each(['water', 'solid'] as const)('lets newer ground in after some seconds where %s is made and can draw nothing, and names it', async part => {
+  const { host, whole, show, settle, renew } = await settled();
+  settle();
+  whole.set(part, refused);
+  renew();
+  show();
+  for (let i = 0; i < 15; i++) show(300);
+  expect(shownLack(host)).toEqual([]);
+  for (let i = 0; i < 10; i++) show(300);
+  expect(shownLack(host)).toEqual([part]);
+  host.destroy();
+});
+
+it('keeps the ground that is shown where the new one draws nothing, however long', async () => {
+  const { host, whole, show, settle, renew } = await settled();
+  settle();
+  whole.set('surface', refused);
+  renew();
+  for (let i = 0; i < 200; i++) show(300);
+  expect(shownLack(host)).toEqual([]);
+  expect(host.hitsLack.map(one => one.part)).toEqual(['surface']);
+  whole.delete('surface');
+  renew();
+  show(300);
+  expect(host.hitsLack).toEqual([]);
+  host.destroy();
+});
+
 it('holds one frame of a moving eye where a part is not ready, and never two, and says what it goes on without', async () => {
   const { host, ready, show, settle, turn } = await settled();
   settle();

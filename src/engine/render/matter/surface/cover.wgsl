@@ -34,13 +34,27 @@ fn coveredSkin(a: Skin, b: Skin, part: f32) -> Skin {
     mix(a.coat, b.coat, part), mix_rough(a.coat_rough, b.coat_rough, part),
     normalize(mix(a.coat_n, b.coat_n, part)), mix(a.wrap, b.wrap, part),
     mix(a.subsurface, b.subsurface, part), mix(a.glint, b.glint, part),
-    normalize(mix(a.glint_n, b.glint_n, part)), mix_rough(a.glint_rough, b.glint_rough, part), mix(a.eon, b.eon, part));
+    normalize(mix(a.glint_n, b.glint_n, part)), mix_rough(a.glint_rough, b.glint_rough, part), mix(a.eon, b.eon, part), mix(a.loose, b.loose, part));
+}
+
+fn looseShare(cover: GroundCover) -> f32 {
+  var loose = 0.0;
+  var total = 0.0;
+  for (var i = 0u; i < 9u; i++) {
+    let share = cover.weights[i];
+    if (share <= 0.0 || cover.rows[i] == NO_ROW) { continue; }
+    loose += share * loose_of(cover.rows[i]);
+    total += share;
+  }
+  return loose / max(total, 1e-6);
 }
 
 fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, cause: Cause) -> GroundSkin {
   var result: GroundSkin;
   var total = 0.0;
+  // #place fine-pixel-begin
   orientPixel(local.basis);
+  // #place fine-pixel-end
   let n = inBasis(local.basis, shape);
   for (var i = 0u; i < 9u; i++) {
     let share = cover.weights[i];
@@ -66,21 +80,27 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
 // #place optics-begin
     reliefSlope2 = 0.0;
     var young: Matter;
-    if (largestFeatureM(recipe) <= fp) { young = mat_unresolved(recipe, local.atM, n, fp); }
-    else { young = mat_young(recipe, local.atM, n, fp, here); }
+    // #place fine-begin
+    if (largestFeatureM(recipe) > fp) { young = mat_young(recipe, local.atM, n, fp, here); } else
+    // #place fine-end
+    { young = mat_unresolved(recipe, local.atM, n, fp); }
     let aged = mat_aged(recipe, young, local.atM, fp, here);
     var one = surfaceMaterial(recipe, local.atM, n, fp, aged);
     one.n = local.basis * one.n;
     surfaceOptics.coatN = local.basis * surfaceOptics.coatN;
+    // #place fine-turned-begin
     surfaceOptics.glintN = local.basis * surfaceOptics.glintN;
     surfaceOptics.macroN = local.basis * surfaceOptics.macroN;
+    // #place fine-turned-end
 // #place optics-end
     let next = contactOf(recipe);
     total += share;
     let part = contactShare(result.contact, next, share / total, local.atM, fp);
     if (part <= 0.0) { continue; }
 // #place response-begin
-    result.optics = coveredSkin(result.optics, matter_skin(one), part);
+    var optics = matter_skin(one);
+    optics.loose = recipe.loose;
+    result.optics = coveredSkin(result.optics, optics, part);
     result.matter = matter_over(result.matter, one, part);
     result.lost = mix(result.lost, reliefSlope2, part);
 // #place response-end
@@ -121,7 +141,9 @@ fn groundSkin(cover: GroundCover, area: GroundSupport, altitudeM: f32, shape: ve
 // #place tone-begin
   result.optics.sent = min(result.optics.sent * soilTone, vec3f(0.98));
 // #place tone-end
+  // #place fine-seen-begin
   orientPixel(result.local.basis);
+  // #place fine-seen-end
   heightM = result.contact.heightM;
   return result;
 }

@@ -2,7 +2,8 @@ import { readCatalogueRecord } from '../../universe/catalogue/read';
 import { failed, succeeded } from '../../core/result';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
-import { galaxyScene, tiered } from '../../session/galaxy/scene';
+import { paramsOf, withHome } from '../../session/galaxy/drawn';
+import { tiered } from '../../session/galaxy/scene';
 import type { Answer } from '../../universe/address/faces';
 import { catalogueAddress } from '../../universe/catalogue/address';
 import { galaxiesOf } from '../../universe/census/causes';
@@ -21,9 +22,9 @@ export async function catalogueField(laws: GalaxyLaws, how: Common, moment: Mome
   if (home.ok && now.eta !== law.etaNowMpc) {
     const record = await readCatalogueRecord({ seed, causes: galaxiesOf(how), how, address: home.value, now: { eta: now.eta } });
     if (!record.ok) return failed({ kind: 'nothing-there', address: galaxy, what: record.error.message });
-    params = galaxyScene(record.value.galaxy, laws.record.seed, undefined, now.eta, law);
+    params = paramsOf({ seed, how }, record.value, now.eta, law);
   } else {
-    params = tiered({ ...laws.params }, 'desktop_96k');
+    params = tiered({ ...withHome({ seed, how }, galaxy, laws.params) }, 'desktop_96k');
   }
   const draw = await readDraw({ galaxy, galaxySeed, params, oldestGyr }, home.ok ? { seed, how, etaMpc: now.eta } : undefined);
   if (!draw.ok) return draw;

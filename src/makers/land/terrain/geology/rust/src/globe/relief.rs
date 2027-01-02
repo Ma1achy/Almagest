@@ -1,5 +1,13 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+pub struct Deformation {
+    pub thick: f32,
+    pub strain: f32,
+    pub rift: f32,
+    pub open: f32,
+}
+
 impl Struct {
     pub fn vent_size(&self, v: &Vent) -> (f32, f32) {
         let max = self.lid.roof * 0.94;
@@ -32,12 +40,17 @@ impl Struct {
 
     pub fn base(&self, d: V, dx: f32) -> f32 {
         let at = Spot::at(self.n, d);
-        self.floating(&at) + self.over_float(d, &at, dx) + self.sea
+        self.floating(&at) + self.over_float(d, &at, dx, || self.deformation(&at)) + self.sea
     }
     pub fn floating(&self, at: &Spot) -> f32 {
         if self.lid.plates == 1 { 0.0 } else { at.of(&self.float) }
     }
-    pub fn over_float(&self, d: V, at: &Spot, dx: f32) -> f32 {
+    pub fn deformation(&self, at: &Spot) -> Deformation {
+        let [thick, strain, rift, open] =
+            at.channels(|i| [self.thick[i], self.strain[i], self.rift[i], self.open[i]]);
+        Deformation { thick, strain, rift, open }
+    }
+    pub fn over_float(&self, d: V, at: &Spot, dx: f32, deformation: impl FnOnce() -> Deformation) -> f32 {
         let rc = &self.rc;
         let rad = rc.radius;
         let p = [d[0] as f64 * rad, d[1] as f64 * rad, d[2] as f64 * rad];
@@ -56,7 +69,7 @@ impl Struct {
             return a * 1.5 * big * roof + b * 0.0022 * roof.min(9000.0);
         }
         let mut h = 0.0;
-        let t = at.of(&self.thick);
+        let Deformation { thick: t, strain, rift: r, open: o } = deformation();
         let land = smooth(12.0, 26.0, t);
         let x = at.of(&self.trench);
         let x = if self.off.is_empty() {
@@ -88,20 +101,18 @@ impl Struct {
                     - (1.0 - land) * 500.0 * bell((k - 420.0) / 90.0)
             }
         }
-        let r = at.of(&self.rift);
-        let o = at.of(&self.open);
         if r.abs() < 3.5e5 && o > 0.2 {
             h += self.graben(d, r, o) * smooth(10.0, 24.0, t)
         }
         h += land * (170.0 * swell(d, 2600.0, rc.seed + 340) + 120.0 * swell(d, 900.0, rc.seed + 341));
         let (n, _) = fbm(p, 2.2e5, 300.0, dx as f64 * 2.0, 0.8, rc.seed + 342);
-        h += n * mix(210.0, 62.0 + 60.0 * smooth(4.0, 25.0, at.of(&self.strain)), land);
+        h += n * mix(210.0, 62.0 + 60.0 * smooth(4.0, 25.0, strain), land);
         h
     }
 
     pub fn graben(&self, d: V, r: f32, open: f32) -> f32 {
         let s = smooth(0.4, 5.0, open);
-        let side = clamp1(3.0 * swell(d, 230.0, self.rc.seed + 350));
+        let side = self.rd(&self.rift_side, d) * clamp1(3.0 * swell(d, 230.0, self.rc.seed + 350));
         let k = r * 1e-3;
         let depth = 1900.0 * (0.65 + 0.45 * swell(d, 170.0, self.rc.seed + 351)).max(0.15);
         let half = 26.0 + 5.0 * swell(d, 120.0, self.rc.seed + 352);

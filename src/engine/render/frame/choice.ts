@@ -69,6 +69,7 @@ export interface BareRequest {
     look?: boolean;
   viewChanged: boolean;
   rowsSeen?: number;
+  volumesWanted?: readonly string[];
   nowS?: number;
   passing?: Passing;
   frameMs?: number;

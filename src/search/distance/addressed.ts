@@ -3,17 +3,14 @@ import type { GalaxyDraw } from '../../session/galaxy/draw';
 import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded } from '../../core/result';
 import type { Answer, PlaceAsked, UniverseAsked } from '../../universe/address/faces';
-import { placeParts } from '../../universe/address/place-key';
 import type { Sky } from '../../universe/catalogue';
 import { catalogueOf } from '../../universe/catalogue/shared';
-import { catalogueAddress } from '../../universe/catalogue/address';
 import { galaxiesOf } from '../../universe/census/causes';
-import { cosmologyIn } from '../../universe/common';
-import { nowAt, timeLimitWords, type Now } from '../../universe/time/now';
-import type { Address, GalaxyRecord } from '../../universe/interface';
-import type { StarPlace } from '../../universe/address';
+import type { Now } from '../../universe/time/now';
+import type { GalaxyRecord } from '../../universe/interface';
 import type { LocatedStar } from './field';
 import { FarStars } from './far';
+import { starPath } from './known';
 import { inOwnCell } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/individuals';
 import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 
@@ -29,22 +26,6 @@ export function skyAt(seed: number, how: UniverseAsked['how']): Sky {
 export function catalogueAt(seed: number, how: UniverseAsked['how'], now?: Now, moment?: PlaceAsked['moment']) {
   const key = JSON.stringify([seed, how, now?.eta, String(moment)]);
   return catalogues.getOrMake(key, () => new FarStars(skyAt(seed, how), seed, how, now, moment));
-}
-
-interface StarPath { home: Address; galaxy: string; star: StarPlace; now: Now }
-
-export function galaxyPath({ address, how, moment }: StarQuestion): Answer<Pick<StarPath, 'home' | 'now'>> {
-  const home = catalogueAddress(address);
-  if (!home.ok) return failed({ kind: 'nothing-there', what: 'catalogue galaxy', address });
-  const now = nowAt(how, moment, cosmologyIn(how));
-  return now.ok ? succeeded({ home: home.value, now: now.value }) : failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(now.error) });
-}
-
-export function starPath({ seed, address, how, moment }: StarQuestion): Answer<StarPath> {
-  const parts = placeParts(address);
-  if (!parts.ok || !parts.value.star) return failed({ kind: 'nothing-there', what: 'star', address });
-  const { galaxy, star } = parts.value, at = galaxyPath({ seed, how, moment, address: galaxy });
-  return at.ok ? succeeded({ ...at.value, galaxy, star }) : at;
 }
 
 export function starAtAddress(ask: StarQuestion, draw?: GalaxyDraw, cache?: PointCache): Answer<StarReading> {

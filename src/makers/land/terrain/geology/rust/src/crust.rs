@@ -94,16 +94,18 @@ fn whole(cr: &mut Crust) {
     }
 }
 
+#[cfg(test)]
 pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
+    steps::finish(below_steps(rc, coarse, fine, every))
+}
+pub async fn below_steps(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     let mut ages = vec![];
     let w = coarse + 1;
-    let at: Vec<usize> = if every > 0 {
-        let g = Grid::new(coarse);
-        (0..6 * w * w).map(|i| g.cell(node(coarse, i))).collect()
-    } else {
-        vec![]
-    };
-    let cr = run_seen(rc, coarse, every, &mut |ago, _, own, c, plates| {
+    let mut at = None;
+    let cr = evolve(rc, coarse, every, &mut |ago, grid, own, c, plates| {
+        let at = at.get_or_insert_with(|| {
+            (0..6 * w * w).map(|i| grid.cell(node(coarse, i))).collect::<Vec<_>>()
+        });
         let now = c.iter().map(|z| z.born).fold(0.0, f32::max);
         ages.push(ago);
         for p in plates {
@@ -111,17 +113,18 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
                 ages.extend(r.map(|x| x as f32))
             }
         }
-        for &i in &at {
+        for &i in at.iter() {
             ages.push(own[i] as f32);
             ages.push(floats(c[i].thick, now - c[i].born))
         }
-    });
+    }).await;
+    steps::pause().await;
     let mut cr = cr;
     whole(&mut cr);
-    let (mut s, cr, own) = Struct::of(rc, cr, fine);
+    let (mut s, cr, own, nt) = Struct::of(rc, cr, fine).await;
+    steps::pause().await;
     let (n, c) = (fine, 6 * fine * fine);
     let km = rc.radius * 1e-3;
-    let nt = net(n, rc.radius, &s.dir);
     let dx = (rc.radius * 1.5708 / n as f64) as f32;
     if s.lid.plates > 1 {
         for i in 0..c {
@@ -133,13 +136,15 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     }
     let w = n + 1;
     let cells = 6 * w * w;
-    let spots: Vec<(V, Spot)> = (0..cells)
-        .map(|i| {
-            let d = node(n, i);
-            (d, Spot::at(n, d))
-        })
-        .collect();
-    let over: Vec<f32> = spots.iter().map(|(d, at)| s.over_float(*d, at, dx)).collect();
+    let spots = steps::collect(cells, 2048, |i| {
+        let d = node(n, i);
+        (d, Spot::at(n, d))
+    }).await;
+    let relief = steps::collect(cells, 1024, |i| {
+        let (d, at) = &spots[i];
+        let deformation = s.deformation(at);
+        (s.over_float(*d, at, dx, || deformation), deformation)
+    }).await;
     // source: Jacobian of central projection from a cube face to the unit sphere; the nodes of an edge stand on two faces
     let share = |i: usize| {
         let (x, y) = (i % w, i / w % w);
@@ -150,29 +155,23 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     // Rain wears land down to near its sea and no lower: old plains lie some hundred metres over it, wherever that is (the freeboard of continents, Wise 1974). Ranges stand on their roots
     for turn in 0..if s.lid.plates > 1 && rc.rain > 0.0 { 4 } else { 1 } {
         if rc.sea > 0.0 {
-            let mut v: Vec<(f32, f32)> =
-                (0..cells).map(|i| (s.floating(&spots[i].1) + over[i], share(i))).collect();
-            v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-            let all: f64 = v.iter().map(|x| x.1 as f64).sum();
-            let mut run = 0f64;
-            for x in &v {
-                run += x.1 as f64;
-                if run >= all * rc.sea as f64 {
-                    s.sea = -x.0;
-                    break;
-                }
+            let mut v = steps::collect(cells, 8192, |i| (s.floating(&spots[i].1) + relief[i].0, share(i))).await;
+            if let Some(level) = shoreline(&mut v, rc.sea) {
+                s.sea = -level;
             }
         }
         if turn == 3 || rc.sea <= 0.0 {
             break;
         }
+        steps::pause().await;
         let mut flat: Vec<f32> =
             (0..c).filter(|&i| s.thick[i] > 28.0 && s.strain[i] < 3.0).map(|i| s.float[i] + s.sea).collect();
         if flat.is_empty() {
             break;
         }
-        flat.sort_by(|a, b| a.partial_cmp(b).expect("heights of cells are finite"));
-        let over = flat[flat.len() / 2] - 320.0;
+        let middle = flat.len() / 2;
+        let (_, median, _) = flat.select_nth_unstable_by(middle, f32::total_cmp);
+        let over = *median - 320.0;
         if over < 20.0 {
             break;
         }
@@ -180,6 +179,7 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
             s.float[i] -= over * smooth(14.0, 30.0, s.thick[i]) * (1.0 - 0.7 * smooth(3.0, 14.0, s.strain[i]))
         }
     }
+    steps::pause().await;
     let mut edge = vec![[0f32; 3]; c];
     let mut src = vec![];
     if s.lid.plates > 1 {
@@ -203,8 +203,10 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
                 }
             }
         }
+        let mut was = vec![[0f32; 3]; c];
         for _ in 0..(3e5 / dx).powi(2) as usize {
-            let was = over.clone();
+            steps::pause().await;
+            std::mem::swap(&mut was, &mut over);
             for &i in &src {
                 let i = i as usize;
                 let mut o = was[i];
@@ -233,19 +235,17 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
             let all = ddot(v, v).sqrt() as f32;
             let land =
                 s.thick[i] > 14.0 && nt.nb[i].iter().all(|&k| k == u32::MAX || s.thick[k as usize] > 14.0);
-            edge[i] = [
-                if near.abs() < 0.5 * all {
-                    SLIDING
-                } else if near > 0.0 {
-                    MEETING
-                } else {
-                    PARTING
-                },
-                all,
-                land as i32 as f32,
-            ]
+            let kind = if near.abs() < 0.5 * all {
+                SLIDING
+            } else if near > 0.0 {
+                MEETING
+            } else {
+                PARTING
+            };
+            edge[i] = [kind, all, shocks(kind, land, all)];
         }
     }
+    steps::pause().await;
     let mut edges = vec![];
     if s.lid.plates > 1 {
         for i in 0..c {
@@ -269,13 +269,13 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
         }
     }
     let far = 1.5e6;
-    let (gap, by) = nearest(&nt, &s.dir, rc.radius, &src, far);
+    let (gap, by) = nearest_steps(&nt, &s.dir, rc.radius, &src, far).await;
     // volcanoes warm the ground about them; the floor cools as it ages (Stein and Stein 1992), old land gives less than young (PRIOR); all by the world's own heat
     let hot = rc.heat / 0.09;
     let mut nodes = vec![0f32; cells * NODE];
     let out = P(nodes.as_mut_ptr());
     let vents = vent_heat::active(&s, km, hot);
-    par(6 * w, |r| {
+    steps::rows(6 * w, 4, |r| {
         let row_of = &spots[r * w..(r + 1) * w];
         let directions: Vec<_> = row_of.iter().map(|x| x.0).collect();
         let row = out.slice(r * w * NODE, w * NODE);
@@ -284,12 +284,13 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
             let k = cell_of(n, d);
             let o = &mut row[i * NODE..][..NODE];
             let e = if by[k] == u32::MAX { [0.0; 3] } else { edge[by[k] as usize] };
-            let x = at.of(&gap).max(0.0) * 1e-3;
-            let (floor, built) = (at.of(&s.floor), at.of(&s.built));
-            o[0] = s.floating(at) + over[r * w + i] + s.sea;
-            o[1] = at.of(&s.thick).max(0.0);
+            let (height, shape) = relief[r * w + i];
+            let [floor, built, fold, distance] = at.channels(|j| [s.floor[j], s.built[j], s.fold[j], gap[j]]);
+            let x = distance.max(0.0) * 1e-3;
+            o[0] = s.floating(at) + height + s.sea;
+            o[1] = shape.thick.max(0.0);
             o[2] = if s.floor[k] < 0.0 { -1.0 } else { floor.max(0.0) };
-            o[3] = at.of(&s.strain).max(0.0);
+            o[3] = shape.strain.max(0.0);
             o[4] = built.max(0.0);
             o[5] = own[k] as f32;
             o[6] = e[0];
@@ -306,22 +307,23 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
                     }
                 } else {
                     0.05 + 0.03 * exp(-built.max(0.0) / 250.0)
-                        + 0.05 * bell(at.of(&s.rift) / 6e4) * smooth(0.2, 3.0, at.of(&s.open))
+                        + 0.05 * bell(shape.rift / 6e4) * smooth(0.2, 3.0, shape.open)
                 }
             } else {
                 rc.heat
             };
             let wide = if e[0] == MEETING { 130.0 } else { 45.0 };
             o[10] = if e[0] > 0.0 {
-                shocks(e[0], e[2] > 0.5, e[1]) * bell(x / wide) / (1.772 * wide) * 1e4
+                e[2] * bell(x / wide) / (1.772 * wide) * 1e4
             } else {
                 0.0
             };
-            o[11] = if s.lid.plates > 1 { uplift_at(&s, at) } else { 0.0 };
-            o[12] = at.of(&s.fold);
+            o[11] = if s.lid.plates > 1 { uplift_at(shape.strain, built, fold, shape.rift, shape.open) } else { 0.0 };
+            o[12] = fold;
         }
         vent_heat::warm(&vents, &directions, row, km as f32);
-    });
+    }).await;
+    steps::pause().await;
     let np = cr.plates.len();
     let mut plates = vec![0f32; np * PLATE];
     let all: f32 = nt.area.iter().sum();

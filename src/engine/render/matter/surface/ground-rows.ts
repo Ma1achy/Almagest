@@ -16,6 +16,10 @@ import { GROUND_CELL_M, groundLocation } from './soil';
 
 export { GROUND_CELL_M, groundLocation };
 export interface GroundPlace { seed: number; gravity: number; ageGyr: number; air: boolean; rainMm: number }
+// source: OURS, what of each ground is loose when nothing but grains and empty space makes it. Grains lie loose in a bed of their own; frost and ice that
+// lay bare to small impacts for ages are fine grains too (Buratti and Veverka 1984, the soils of Saturn's moons); blue ice is a clean new break.
+const FROST = new Set(['old ice', 'ice stain', 'first ice stain', 'dry ice', 'snow', 'old snow', 'sulphur']);
+const looseOf = (name: string, r: MaterialRow, air: boolean) => air ? 0 : Number(FROST.has(name) || r.family === family('grains') && r.form !== GRAINS_ON_SURFACE);
 export const GROUND_WORDS = 1024;
 const HEAD_NUMBERS = 12 + 10 * 8;
 export const NEAR_BYTES = 4 * (HEAD_NUMBERS + 4 * GROUND_WORDS);
@@ -50,6 +54,12 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
   const dry = w.rainMm < 0.1, pull = Math.min(Math.max(w.gravity / 9.81, 0.05), 3);
   const lives = (r: MaterialRow): MaterialRow => dry ? { ...r, film: NONE, filmUm: 0, flags: r.flags & ~GROWS, answers: { ...NO_ANSWERS, radiation: w.air ? 0.1 : 0.5 } } : r;
   const leaf = KINDS.leaf();
+  const dusty = (id: string, crumb: string) => made('grains', { of: [[id, .97], [crumb, .03], ['', 0], [id, 0]], rough: .9, relief: .02, piece: [.006, .0015, .002, 0], own: [.4, .5, .12, .12, 0, 0, .35] });
+  const stained = (id: string, crumb: string) => made('grains', { of: [[id, .86], [crumb, .14], ['', 0], [id, 0]], rough: .9, relief: .045, piece: [.018, .006, .01, 0], own: [.38, dry ? .25 : .5, .5, .2, 0, 0, .3] });
+  // source: ESTIMATE, sand ripple length scales with sqrt(g)
+  const rippled = (id: string, crumb: string) => made('grains', {
+    of: [[id, .93], [crumb, .07], ['', 0], [id, 0]], rough: .85, relief: .01, piece: [.0012, .0005, 0, 0],
+    own: [.5, .8, .5, .15, w.air ? .12 / Math.sqrt(pull) : 0, w.air ? .0065 / Math.sqrt(pull) : 0, .4] });
   const build: Record<string, () => MaterialRow> = {
     graphite: () => bed('graphite', 'graphite', 0), kamacite: () => bed('kamacite', 'kamacite', 0),
     sulphur: () => frozen('sulphur', 'sulphur', 0), galena: () => frozen('galena', 'galena', 0),
@@ -57,21 +67,10 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     obsidian: () => bed('obsidian', 'obsidian', 0),
     granite: () => KINDS.granite(), limestone: () => KINDS.limestone(), soil: () => KINDS.soil(),
     basalt: () => KINDS.basalt(), sandstone: () => KINDS.sandstone(), shale: () => KINDS.shale(), snow: () => KINDS.snow(),
-    dust: () => made('grains', { of: [['dust', .97], ['basalt', .03], ['', 0], ['dust', 0]], rough: .9, relief: .02, piece: [.006, .0015, .002, 0], own: [.4, .5, .12, .12, 0, 0, .35] }),
-    'stained soil': () => made(
-      'grains',
-      { of: [['stained soil', .86], ['basalt', .14], ['', 0], ['stained soil', 0]], rough: .9, relief: .045, piece: [.018, .006, .01, 0], own: [.38, dry ? .25 : .5, .5, .2, 0, 0, .3] }
-    ),
-    // source: ESTIMATE, sand ripple length scales with sqrt(g)
-    'dark sand': () => made(
-      'grains',
-      {
-        of: [['dark sand', .93], ['basalt', .07], ['', 0], ['dark sand', 0]],
-        rough: .85,
-        relief: .01,
-        piece: [.0012, .0005, 0, 0],
-        own: [.5, .8, .5, .15, w.air ? .12 / Math.sqrt(pull) : 0, w.air ? .0065 / Math.sqrt(pull) : 0, .4] }
-    ),
+    dust: () => dusty('dust', 'basalt'), 'rust dust': () => dusty('rust dust', 'rusty rock'),
+    'stained soil': () => stained('stained soil', 'basalt'), 'rusty soil': () => stained('rusty soil', 'rusty rock'),
+    'dark sand': () => rippled('dark sand', 'basalt'), 'rusty sand': () => rippled('rusty sand', 'rusty rock'),
+    'rusty rock': () => bed('rusty rock', 'rusty soil', CRUMBS), 'dusty rock': () => bed('dusty rock', 'rust dust', CRUMBS), 'rusty beds': () => bed('rusty beds', 'rusty soil', CRUMBS),
     pebbles: () => made(
       'grains',
       { form: GRAINS_ON_SURFACE, of: [['basalt', .6], ['shale', .25], ['sandstone', .15], ['dust', 0]], rough: .6, relief: .006, piece: [.075, .035, .04, 0], own: [.42, dry ? .12 : .6, .5, .3, 0, 0, .04] }
@@ -87,6 +86,7 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
       ] }
     ),
     highland: () => crumbs('highland', 'fresh rock', CRUMBS), 'lunar plain': () => crumbs('lunar plain', 'highland', CRUMBS),
+      'titanium plain': () => crumbs('titanium plain', 'lunar plain', CRUMBS), 'young highland': () => crumbs('young highland', 'fresh rock', CRUMBS), 'young plain': () => crumbs('young plain', 'basalt', CRUMBS),
       'first dust': () => crumbs('first dust', 'basalt', CRUMBS), 'sulphur ash': () => crumbs('sulphur ash', 'lava rock', CRUMBS),
     'fresh rock': () => bed('fresh rock', 'highland', CRUMBS), 'grey-red rock': () => bed('grey-red rock', 'stained soil', CRUMBS),
       'first grey-red rock': () => bed('first grey-red rock', 'stained soil', CRUMBS), 'lava rock': () => bed('lava rock', 'basalt', CRUMBS),
@@ -101,7 +101,8 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
   return [...soils, 'pebbles', 'slabs'].map(name => {
     const make = Object.hasOwn(build, name) ? build[name] : isRecipe(name) ? RECIPES[name] : isMixture(name) ? () => mixtureRecipe(name) : undefined;
     if (!make) return null;
-    const row = varied(lives(make()), byName(w.seed, 'land', name));
+    const own = lives(make());
+    const row = varied({ ...own, loose: looseOf(name, own, w.air) }, byName(w.seed, 'land', name));
     const ready = patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
     if (ready.family === family('grains') && (!ready.layers?.pieces.spacingM || ready.form === LOOSE_GRAINS)) return broken(`The bed '${name}' needs layers and a ground between its pieces`);
     return ready;

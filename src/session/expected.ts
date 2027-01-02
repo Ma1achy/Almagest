@@ -6,6 +6,7 @@ import { seedOf } from '../core/random/universe';
 import { heard } from '../core/workers/spawn';
 import { referenceAt, starNote } from '../search/distance/notes';
 import { placeKey, placeParts, type PlaceKey, type PlaceParts } from '../universe/address/place-key';
+import { HOME_SYSTEM_KEY, realSkyOver } from '../universe/address/home';
 import { commonIn } from '../universe/common';
 import type { Body } from '../universe/systems/record';
 import { landingView } from './flight/landing-view';
@@ -20,7 +21,9 @@ const expecting: Plug = { id: 'expected-places', name: 'Places expected', ticket
 const MOST = 16;
 
 // source: ESTIMATE, seconds from where a person is now to the press that takes them there, and how much later each next one of a list is
-const SOON_S = { over: { first: 1, each: 0 }, typed: { first: 2, each: 1 }, chosen: { first: 3, each: 0 }, found: { first: 5, each: 1 }, view: { first: 30, each: 5 } } as const;
+const SOON_S = { over: { first: 1, each: 0 }, typed: { first: 2, each: 1 }, chosen: { first: 3, each: 0 }, found: { first: 5, each: 1 }, view: { first: 30, each: 5 }, known: { first: 60, each: 10 } } as const;
+// source: OURS, so many worlds of the record are made ahead for whoever stands elsewhere: some 22 MB for the Earth, its charter of 6.6, its climate of 2.4 and its globe of 12 (measured in Node on 2 January 2027), and under 2 MB for one without plates. The memory of the jobs gives all guesses together a quarter of its room
+const MOST_KNOWN = 4;
 export type Expecting = keyof typeof SOON_S;
 export interface ExpectedPlace { readonly address: string; readonly flags?: Readonly<Record<string, string>> }
 
@@ -41,6 +44,12 @@ interface WorldRow extends Row { readonly world: PlaceKey }
 export const worldsToExpect = (bodies: readonly Pick<Body, 'id' | 'kind' | 'make' | 'radius'>[]): readonly string[] =>
   bodies.filter(({ kind, make }) => kind !== 'star' && make !== 'giant' && make !== 'neptune').sort((a, b) => b.radius - a.radius).map(({ id }) => id);
 
+// source: OURS, the world with seas first, then what goes round it, then the wide ones
+export function worldsKnown(bodies: readonly Pick<Body, 'id' | 'kind' | 'make' | 'radius' | 'about'>[]): readonly string[] {
+  const home = bodies.find(({ make }) => make === 'sea')?.id, near = ({ id, about }: Pick<Body, 'id' | 'about'>) => id === home ? 0 : about === home ? 1 : 2, by = new Map(bodies.map(body => [body.id, near(body)]));
+  return [...worldsToExpect(bodies)].sort((a, b) => by.get(a)! - by.get(b)!).slice(0, MOST_KNOWN);
+}
+
 // source: OURS, whatever an arrival needs of a place that somebody is likely to choose is asked of the makers that an arrival asks, in the same order, and behind all that is wanted now
 export class ExpectedPlaces {
   private readonly lists = new Map<Expecting, readonly (Row | WorldRow)[]>();
@@ -59,6 +68,13 @@ export class ExpectedPlaces {
     }));
     this.tell();
     if (!this.making) heard(this.make(), 'Making expected places ahead');
+  }
+
+  async expectKnown() {
+    const universe = { seed: seedOf(this.visit.obs), how: commonIn(this.visit.obs) };
+    if (!realSkyOver(universe)) return;
+    const { laidSystem } = await import('../universe/systems/laid');
+    this.expect('known', worldsKnown(laidSystem('sol').bodies).map(id => ({ address: HOME_SYSTEM_KEY + '>' + id })));
   }
 
   private worldsOf(row: Row | WorldRow): readonly (Row | WorldRow)[] {

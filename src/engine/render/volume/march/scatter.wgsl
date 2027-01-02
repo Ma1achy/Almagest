@@ -58,6 +58,8 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let faceN = select(ux, giverFaceSlope(cfg, x, g * faceSoft), hasSlope);
   let icyT = c[8] * (c[7] - c[6]);
   let sheet = !grown && !far && foot > 0.09 && c[2] > 0.0 && zx > c[0] && zx < c[1] && c[10] < 0.6;
+  let over = giverOver(c, zx);
+  let farSky = giverFarSky(cfg, far);
   let longStep = (0.8 + 0.1 * foot) * tall;
   let heapBase = select(select(c[10], c[9], zx > c[1]), 1.0, grown);
   let heap = heapBase * (1.0 - 0.5 * smoothstep(1.0, 6.0, foot)) * (1.0 - wi);
@@ -118,7 +120,8 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
       direct = airLit(base, max(zx, 0.0) * 1e3, ms) * sunE;
       ground = airLit(base, 20.0, ms) * sunE;
       groundSunFluxCache += ground * max(ms, 0.0);
-      nl = select(7u, 8u, foot < 1.2) + select(0u, 6u, ms < 0.16);
+      // source: the same Earth, 446 rays whose star stands too low for the sum of one column: three looks give .4 % more light than forty, 1.1 % at the ninetieth of a hundred
+      nl = select(select(7u, 8u, foot < 1.2) + select(0u, 6u, ms < 0.16), 3u, farSky);
       level = select(max(ms, 0.05), max(dot(faceN, s), 0.06 + 0.25 * max(ms, 0.0)), hasSlope);
       icy = !grown && ((foot > 0.09 && icyT > 4.0) || (lean && cs < 0.80 && icyT < 6.0)) && zx > c[6] && zx < c[7];
       own = ownBase;
@@ -143,6 +146,13 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
             walk = CloudWalk(x + s * (own.y / ms + 0.02), s, foot, nl, longStep, hz, 4u, WALK_SOFT);
           }
           result.shadowSteps += 1u;
+          if (farSky && !grown) {
+            let whole = giverStarOver(over, select(ms, level, icy), tx);
+            if (whole >= 0.0) {
+              ts = whole;
+              continue;
+            }
+          }
         }
         if (leg == 1u) {
           if (hasFog && ms > -0.03) { fg = giverFogStar(cfg, x, foot, hz); }
@@ -207,11 +217,10 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   var skyAboveTau = minTs;
   var skyBelowTau = minTb;
   if (!anySunLit) {
-    skyAboveTau = 0.0;
+    skyAboveTau = over.x;
     skyBelowTau = 0.0;
     for (var i = 0u; i < 4u; i++) {
       let b = CL_GIVER_LAY[i];
-      skyAboveTau += c[b + 2u] * max(c[b + 1u] - max(zx, c[b]), 0.0);
       skyBelowTau += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0);
     }
   }

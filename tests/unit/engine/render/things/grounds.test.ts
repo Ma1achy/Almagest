@@ -3,7 +3,8 @@ import { universeFrame } from '../../../../../src/core/physics/frames/coordinate
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { groundPlaces, litPlace } from '../../../../../src/engine/render/things/grounds';
 import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
-import { designNamed, designNames, sceneOfDesign } from '../../../../../src/session/worlds/design';
+import { designNamed, designNames } from '../../../../../src/session/worlds/design';
+import { sceneOfDesign } from '../../../../../src/session/worlds/design/scene';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 import { SECOND } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';

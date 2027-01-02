@@ -32,7 +32,7 @@ fn texel_matter(r: MaterialRow, n: vec3f, at: Flat, w: vec2u) -> Matter {
   m.open = b.w;
   return m;
 }`;
-export const bakeCode = () => `${matterCode()}
+export const bakeCode = () => `${matterCode(FAMILIES, undefined, { soil: false })}
 ${tilesWgsl}
 struct Ask { row: u32, slot: u32, side: u32, spare: u32, corner: vec2i, texel: f32, spare2: f32 }
 @group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;

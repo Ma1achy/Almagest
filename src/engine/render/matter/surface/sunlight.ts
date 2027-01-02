@@ -1,4 +1,7 @@
 import type { SolidStage } from '../../ground/stages';
+import { interpolateAt } from '../../../../core/physics/light/emission/bands';
+import { SUBSTANCES } from '../../../../core/physics/matter/substances/index';
+import { PAINT_UM } from '../../../../core/physics/matter/substances/paint';
 import { NONE, type MaterialRow } from '../../../../core/physics/matter/types';
 import type { Swell } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { Daylight } from '../../../../makers/shared/light/sources/daylight';
@@ -20,6 +23,19 @@ const COVERS = ['leaves', 'snow'], HOLDS = 'stained soil';
 function coverOnGround({ names, bare = 0 }: SoilBatch) {
   const under = names.indexOf(HOLDS), mask = COVERS.reduce((sum, name) => sum | (names.includes(name) ? 1 << names.indexOf(name) : 0), 0);
   return under < 0 ? 0 : (under | mask << 8 | Math.round(255 * bare) << 16) >>> 0;
+}
+
+// source: page/tone.ts, the light of a soil as the tone of its page counts it, over that of the brightest beside it
+const lights = new WeakMap<MaterialRow, number>();
+function lightOf(row: MaterialRow): number {
+  let light = lights.get(row);
+  if (light === undefined) lights.set(row, light = row.sub.reduce((sum, id, k) => id === NONE || !row.share[k] ? sum : sum + row.share[k]! * PAINT_UM.reduce((all, um) => all + interpolateAt(SUBSTANCES[id]!.um, SUBSTANCES[id]!.sent, um), 0), 0));
+  return light;
+}
+function soilLights(rows: LitGround['rows'], count: number): readonly [number, number] {
+  const each = Array.from({ length: 8 }, (_, i) => { const row = i < count ? rows[i] : undefined; return row ? lightOf(row) : 0; }), most = Math.max(...each, 1e-9);
+  const word = (from: number) => each.slice(from, from + 4).reduce((sum, light, k) => (sum | Math.round(255 * light / most) << 8 * k) >>> 0, 0);
+  return [word(0), word(4)];
 }
 
 export const BODY_WORDS = 28;
@@ -45,6 +61,7 @@ export function packSunlight(groups: LitGround[], batches: number, surface: Pick
     words[at + 19] = coverOnGround(batch);
     const [x, y, z, ...shear] = sky.swell ?? [0, 0, 0, 0, 0, 0];
     data.set([x, y, z, 0, ...shear], at + 20);
+    [words[at + 23], words[at + 27]] = soilLights(rows, batch.names.length);
     for (const sphere of sky.occluders) {
       data.set([...sphere.positionM, sphere.radiusM, ...sphere.stretch ?? [0, 0, 0]], next);
       next += 8;

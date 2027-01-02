@@ -33,6 +33,8 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
   let traced = sparse_rad[idx].flags;
   if ((traced & FLAG_TRACED) != 0u) {
     if ((traced & FLAG_STEPS_CUT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt], 1u); }
+    if (resolve_cfg.tailAt != 0u && (traced & FLAG_STEPS_CUT) != 0u) { atomicMax(&left_out[resolve_cfg.tailAt + 9u], idx + 1u); }
+    if (resolve_cfg.tailAt != 0u && (traced & FLAG_BY_MEAN) != 0u) { atomicAdd(&left_out[resolve_cfg.tailAt + 8u], 1u); }
     if ((traced & FLAG_LIGHTS_LEFT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 1u], 1u); }
   }
   if ((traced & FLAG_UNSOUND) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 2u], 1u); }
@@ -47,7 +49,7 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
         let exponent = energy >> 6u;
         let units = (energy & 63u) + 64u * u32(exponent != 0u);
         atomicAdd(&left_out[resolve_cfg.tailAt + 7u], 1u);
-        atomicAdd(&left_out[resolve_cfg.tailAt + 8u + exponent], units);
+        atomicAdd(&left_out[resolve_cfg.tailAt + 10u + exponent], units);
       }
       let solid = 2u * u32((layer & LAYER_OPAQUE) != 0u);
       atomicAdd(&left_out[resolve_cfg.tailAt + 2u + solid], 1u);
@@ -167,20 +169,24 @@ fn res_forget() {
   found.low = vec3f(1e38);
 }
 
+// source: OURS, whose ray may stand for a pixel that none of its own kind is near to: 1 takes one at any depth, 2, for water, also one that has met land without any
+var<private> res_loose: u32;
+
 fn res_take(nIdx: u32, weight: f32, lone: bool) {
   let nb = sparse_rad[nIdx];
-  if ((nb.flags & FLAG_TRACED) == 0u || pic_layer(nIdx, resolve_cfg.hasSurfaceHits) != asks.layer) { return; }
+  let apartBy = pic_layer(nIdx, resolve_cfg.hasSurfaceHits) ^ asks.layer;
+  if ((nb.flags & FLAG_TRACED) == 0u || (apartBy & ~select(0u, LAYER_CROSSING, res_loose == 2u)) != 0u) { return; }
   let own = pic_kept(nb.samples, nb.flags);
   if (own >= 1.0) { return; }
   let light = nb.radiance * (1.0 - own);
   var depthM = nb.depthM;
-  if (asks.hasHit != 0u) {
-    depthM = surface_grid[5u * nIdx].x;
+  if (asks.hasHit != 0u) { depthM = surface_grid[5u * nIdx].x; }
+  if (asks.hasHit != 0u && res_loose == 0u) {
     let otherSide = bitcast<u32>(surface_grid[5u * nIdx + 1u].w) & 12u;
     if (((asks.side | otherSide) & 4u) != 0u && (asks.side != otherSide || asks.id != bitcast<u32>(surface_grid[5u * nIdx].w))) { return; }
   }
   var wt = weight;
-  if (asks.hasHit != 0u && asks.depthM < 1e37 && depthM < 1e37) {
+  if (res_loose == 0u && asks.hasHit != 0u && asks.depthM < 1e37 && depthM < 1e37) {
     let dDiff = abs(depthM - asks.depthM) / max(asks.depthM, 1e-6);
     if (dDiff > LAYER_TOLERANCE) { return; }
     wt *= exp(-dDiff * 4.0);
@@ -277,6 +283,21 @@ fn res_wider(px: i32, py: i32, w: i32, h: i32, step: i32, share: f32) {
   }
 }
 
+// source: OURS, while the first rays of a picture come, one tile in many has its own: the light between them is laid from as near as any ray is
+const PULL_FROM = 32;
+const PULL_TO = 1024;
+const LEAST_PULL = 0.01;
+fn res_pull(px: i32, py: i32, w: i32, h: i32, loosest: u32) {
+  for (res_loose = 1u; res_loose <= loosest; res_loose++) {
+    for (var step = PULL_FROM; step <= PULL_TO; step *= 2) {
+      res_forget();
+      res_wider(px, py, w, h, step, 1.0);
+      if (found.w >= LEAST_PULL && found.radW > 0.0) { res_loose = 0u; return; }
+    }
+  }
+  res_loose = 0u;
+}
+
 struct Around { traced: u32, known: u32 }
 fn res_around(px: i32, py: i32, w: i32, h: i32) -> Around {
   var around = Around(1u, 1u);
@@ -347,9 +368,14 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
     if (found.w <= 0.0) { whole = res_lattice(px, py, w, h, 8); }
     for (var step = 16; found.w <= 0.0 && step <= 256; step *= 2) { whole = res_lattice(px, py, w, h, step); }
   }
-  if (found.w <= 0.0 || found.radW <= 0.0) { return selfPix; }
-
+  let unmet = !traced && !history_real(selfPix.flags);
+  if (unmet && (found.w <= 0.0 || found.radW <= 0.0)) {
+    // source: OURS, land takes no light of the sea, whose rays let nothing of a ground through; water takes that of land only where nothing stood in its pixel
+    res_pull(px, py, w, h, select(1u, 2u, (layer & LAYER_CROSSING) != 0u && (selfPix.flags & FLAG_HISTORY_VALID) == 0u));
+  }
   var shown = selfPix;
+  if (found.w <= 0.0 || found.radW <= 0.0) { return shown; }
+
   shown.radiance = found.rad / found.radW;
   // source: OURS, above the film's white the mean of the bright rays looks the same and keeps their light, which the glow reads; it begins a little under white, so that no step shows
   let over = smoothstep(0.7, 2.0, rec709_luma(shown.radiance) / max(resolve_cfg.white, 1e-30)) * f32(resolve_cfg.white > 0.0 && found.brightW > 0.0);

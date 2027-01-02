@@ -1,10 +1,10 @@
-import { BoundedMap } from '../../core/memory/cache';
 import { dearly } from '../../core/tape/dear';
+import { contractionShare, radiogenicDecayFactor, secularCooling, SILICATE_RADIOGENIC_W_KG } from '../../core/physics/matter/interior/own-heat';
 import { cohesiveLimitM, hillFraction } from '../../core/physics/orbits/roche';
 import { stuffById } from '../../core/physics/matter/substances/face';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 import type { SystemAtMoment } from '../births/types';
-import { phase, rate, type Moment } from '../time/clock';
+import { phase, rate, seconds, type Moment } from '../time/clock';
 import * as det from '../../core/math/det';
 import { elapsedGyr } from '../time/now';
 import { balance, life } from '../systems/bodies';
@@ -12,15 +12,16 @@ import { acos } from '../systems/chance';
 import { datedFrom } from '../systems/dated';
 import { keepFormed, makeSystem } from '../systems/make';
 import { eccentricAnomaly, meanTurnFromEccentric } from '../../core/physics/orbits/ellipse';
-import { surfaceAt } from '../systems/air/planet';
+import { measuredGroundK, surfaceAt } from '../systems/air/planet';
 import { bodyAlbedo } from '../systems/air/albedo';
-import { AU, bodyOf, luminosity, massOf, ownSeed, specKey, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
+import { pastsTold } from './told';
+import { AU, EARTH_M, bodyOf, ellipseTurns, luminosity, massOf, ownSeed, roundS, specKey, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { leavings } from '../systems/stars/remnant';
 import { lobe } from '../../core/physics/orbits/roche';
 import { momentFromDeltaGyr, STELLAR_LAW_END_GYR } from './cosmic-time';
 import { chanceLeft, lifeOfStar, stageEdgesGyr, SUN_WATTS, type StellarPoint } from './stellar-track';
-import { SystemFormation } from './formation';
+import { ALL_SETTLED_GYR, SystemFormation } from './formation';
 
 const YOUNGEST_GYR = .01;
 // source: PRIOR, orbits stand still between dates; a new date each time a host has lost, or a moon has moved, a fiftieth.
@@ -55,8 +56,10 @@ export interface SystemPast {
 }
 const indexAt = (all: readonly { readonly from: Moment }[], moment: Moment) => { let i = all.length - 1; while (i > 0 && all[i]!.from > moment) i--; return i; };
 const share = (x: number) => x - Math.floor(x);
-const turned = (o: Orbit, periodS: number, t: Moment) => share(phase(t, rate(periodS)) + o.phase);
-const withPhase = (o: Orbit, periodS: number, t: Moment, done: number): Orbit => ({ ...o, phase: share(done - phase(t, rate(periodS))) });
+// source: OURS, a fitted ellipse turns by itself: the orbit that follows it keeps the direction of the body, and the ellipse of today
+const turned = (o: Orbit, massKg: number, t: Moment) => share(phase(t, rate(roundS(o, massKg))) + o.phase + ellipseTurns(o, seconds(t)));
+const unfitted = ({ secular: _fit, series: _series, ...o }: Orbit): Orbit => o;
+const withPhase = (o: Orbit, massKg: number, t: Moment, done: number): Orbit => ({ ...o, phase: share(done - phase(t, rate(kepler3(o.a, massKg)))) });
 const solve = (lo: number, hi: number, above: (x: number) => boolean) => { let a = lo, b = hi; for (let i = 0; i < 52; i++) { const m = (a + b) / 2; if (above(m)) b = m; else a = m; } return b; };
 
 // source: two bodies whose middle grows lighter all at once (Hills 1983): place and speed stay, the orbit is a new one.
@@ -68,7 +71,7 @@ function kicked(o: Orbit, before: number, after: number, done: number): { orbit:
   if (energy >= 0) return { awayMS: Math.sqrt(2 * energy) };
   const x = p / r - 1, y = out * h / (G * after), e = Math.sqrt(x * x + y * y), angle = (c: number, s: number) => { const t = acos(Math.max(-1, Math.min(1, c))); return s < 0 ? TAU - t : t; };
   const f = angle(cosF, sinF), g = e > 0 ? angle(x / e, y) : 0, cosG = e > 0 ? x / e : 1, E2 = angle((e + cosG) / (1 + e * cosG), y);
-  return { orbit: { ...o, a: -G * after / (2 * energy), e, peri: share((o.peri + f - g) / TAU) * TAU }, done: share(meanTurnFromEccentric(E2, e)) };
+  return { orbit: { ...unfitted(o), a: -G * after / (2 * energy), e, peri: share((o.peri + f - g) / TAU) * TAU }, done: share(meanTurnFromEccentric(E2, e)) };
 }
 
 export class SystemLife {
@@ -102,7 +105,7 @@ export class SystemLife {
       this.knownFromGyr = this.knownToGyr = spec.age; this.whyNot = { before: what, after: what }; this.changes = [];
       return;
     }
-    this.knownFromGyr = Math.max(0, ...dead.map(b => this.track(b, spec.age).dates.deathGyr));
+    this.knownFromGyr = Math.max(spec.laid ? ALL_SETTLED_GYR : 0, ...dead.map(b => this.track(b, spec.age).dates.deathGyr));
     let knownToGyr = STELLAR_LAW_END_GYR, after = '';
     const stop = (gyr: number, what: string) => { if (gyr < knownToGyr) { knownToGyr = gyr; after = what; } };
     for (const star of sources) {
@@ -120,7 +123,7 @@ export class SystemLife {
         if (met !== null) stop(met, `what becomes of a pair when ${star.name} swells over its companion`);
       }
     }
-    this.knownToGyr = knownToGyr; this.whyNot = { before: 'the planets of a star that is dead today, before it died', after };
+    this.knownToGyr = knownToGyr; this.whyNot = { before: spec.laid ? 'how the planets of a measured system came together' : 'the planets of a star that is dead today, before it died', after };
     for (const b of s.bodies) if (b.kind !== 'star' && b.kind !== 'moon' && b.orbit && b.about) {
       const { rails, away } = this.follow(b.orbit, b.about, b.mass); this.rails.set(b.id, rails);
       let end: SystemChange | undefined;
@@ -172,15 +175,15 @@ export class SystemLife {
     return from.map(fromGyr => ({ fromGyr, from: this.momentOf(fromGyr), massKg: each.reduce((sum, w) => sum + w[indexAt(w, this.momentOf(fromGyr))]!.massKg, 0), sudden: each.some(w => w.some(x => x.fromGyr === fromGyr && x.sudden)) }));
   }
   private follow(today: Orbit, host: string, ownKg: number): { rails: Rail[]; away?: { ageGyr: number; awayMS: number } } {
-    const w = this.weights.get(host)!, now = indexAt(w, 0n), period = (o: Orbit, i: number) => kepler3(o.a, w[i]!.massKg + ownKg), rails: Rail[] = [{ from: w[now]!.from, fromGyr: w[now]!.fromGyr, orbit: today, hostKg: w[now]!.massKg }];
-    const wider = (o: Orbit, from: number, to: number, t: Moment) => { const next = { ...o, a: o.a * (w[from]!.massKg + ownKg) / (w[to]!.massKg + ownKg) }; return withPhase(next, period(next, to), t, turned(o, period(o, from), t)); };
+    const w = this.weights.get(host)!, now = indexAt(w, 0n), kg = (i: number) => w[i]!.massKg + ownKg, rails: Rail[] = [{ from: w[now]!.from, fromGyr: w[now]!.fromGyr, orbit: today, hostKg: w[now]!.massKg }];
+    const wider = (o: Orbit, from: number, to: number, t: Moment) => { const next = { ...unfitted(o), a: o.a * kg(from) / kg(to) }; return withPhase(next, kg(to), t, turned(o, kg(from), t)); };
     for (let i = now, o = today; i > 0; i--) { o = wider(o, i, i - 1, w[i]!.from); rails.unshift({ from: w[i - 1]!.from, fromGyr: w[i - 1]!.fromGyr, orbit: o, hostKg: w[i - 1]!.massKg }); }
     for (let i = now + 1, o = today; i < w.length; i++) {
       const t = w[i]!.from;
       if (w[i]!.sudden) {
-        const met = kicked(o, w[i - 1]!.massKg + ownKg, w[i]!.massKg + ownKg, turned(o, period(o, i - 1), t));
+        const met = kicked(o, kg(i - 1), kg(i), turned(o, kg(i - 1), t));
         if ('awayMS' in met) return { rails, away: { ageGyr: w[i]!.fromGyr, awayMS: met.awayMS } };
-        o = withPhase(met.orbit, period(met.orbit, i), t, met.done);
+        o = withPhase(met.orbit, kg(i), t, met.done);
       } else o = wider(o, i - 1, i, t);
       rails.push({ from: w[i]!.from, fromGyr: w[i]!.fromGyr, orbit: o, hostKg: w[i]!.massKg });
     }
@@ -234,8 +237,8 @@ export class SystemLife {
     if (!perGyr) return o;
     const k = det.log(Math.max(1e-9, (a65 + perGyr * (ageGyr - now)) / a65)) / 6.5 / det.log(STEP), way = Math.sign(k);
     for (let i = 1; i <= Math.min(MOST_STEPS, Math.floor(Math.abs(k))); i++) {
-      const a = m.orbit!.a * det.pow(STEP, way * i), t = this.momentOf(now + (det.pow(a, 6.5) - a65) / perGyr), next = { ...o, a };
-      o = withPhase(next, kepler3(a, kg), t, turned(o, kepler3(o.a, kg), t));
+      const a = m.orbit!.a * det.pow(STEP, way * i), t = this.momentOf(now + (det.pow(a, 6.5) - a65) / perGyr), next = { ...unfitted(o), a };
+      o = withPhase(next, kg, t, turned(o, kg, t));
     }
     return o;
   }
@@ -274,7 +277,12 @@ export class SystemLife {
       const moon = this.moons.has(b.id), round = moon ? bodyOf(s, b.about!)! : b, orbit = moon ? this.moonOrbit(b, ageGyr) : b.orbit && this.railAt(b.id, moment).orbit;
       const next: Body = { ...b, orbit }, was = round.orbit, is = was && round.about ? this.railAt(round.id, moment).orbit : null;
       if (was && is && round.about) warmed(next, light(s, round.about), was, light(system, round.about), is);
-      if (b.locked && orbit) next.day = kepler3(orbit.a, moon ? round.mass + b.mass : this.railAt(b.id, moment).hostKg + b.mass);
+      unmeasured(next, b, ageGyr, this.spec.age);
+      if (b.locked && orbit && !(b.turnWithOrbit === false && orbit === b.orbit)) {
+        const way = Math.sign(b.day) || 1;
+        next.day = way * kepler3(orbit.a, moon ? round.mass + b.mass : this.railAt(b.id, moment).hostKg + b.mass);
+        if (b.turnWithOrbit === false) next.turn = share(b.turn + way * (orbit.phase - b.orbit!.phase));
+      }
       for (const [id, c] of gone) if (c.kind === 'moon torn apart' && c.by === b.id && !next.ring) { const ring = ringOf(b, bodyOf(s, id)!); if (ring) next.ring = ring; }
       system.bodies.push(next);
     }
@@ -295,6 +303,21 @@ function warmed(b: Body, before: number, was: Orbit, after: number, is: Orbit): 
   const sunlit = Math.max(0, det.whole(b.warmth, 4) - kneaded) * det.whole(now / then, 4) * (1 - bodyAlbedo(b.make, b.air)) / (1 - back);
   b.warmth = det.pow(sunlit + kneaded, .25);
 }
+// source: ESTIMATE, the gases measured today are taken for those of a hundred million years about it: oxygen has stood near its share of today for longer than that
+const SAME_GASES_GYR = .1;
+const gas = (b: Body) => b.make === 'giant' || b.make === 'neptune';
+function ownHeat(b: Body, ageGyr: number): number {
+  if (gas(b)) return contractionShare(ageGyr);
+  const silicates = b.mix ? 1 - b.mix.iron - b.mix.water : 1;
+  return b.mass * silicates * SILICATE_RADIOGENIC_W_KG * radiogenicDecayFactor(ageGyr) + secularCooling(b.mass, b.radius / EARTH_M, ageGyr).secularW;
+}
+// source: OURS, what was measured today gives way with the date: the heat from within and the warmth of the ground go along with the law's, and what belongs to one kind of ground ends with it
+function unmeasured(b: Body, today: Body, ageGyr: number, todayGyr: number): void {
+  if (b.surfaceWarmthK !== undefined) b.surfaceWarmthK = measuredGroundK(today, b.make, b.warmth, b.air);
+  if (b.intrinsicFluxWm2 !== undefined) b.intrinsicFluxWm2 *= ownHeat(today, ageGyr) / ownHeat(today, todayGyr);
+  if (b.make !== today.make) { delete b.bondAlbedo; delete b.seaShare; }
+  if (b.mix?.measured && Math.abs(ageGyr - todayGyr) > SAME_GASES_GYR) { const { measured: _measured, ...mix } = b.mix; b.mix = mix; }
+}
 const bulkKgM3 = (b: Body) => 3 * b.mass / (4 * Math.PI * det.whole(b.radius, 3));
 // source: the shared substance table's pull strength of what a moon of each make is chiefly made
 const MOON_STUFF: Partial<Record<Body['make'], string>> = { ice: 'clear ice', soot: 'carbonaceous chondrite' };
@@ -313,12 +336,7 @@ function ringOf(planet: Body, moon: Body): Body['ring'] {
 const MOST_KEPT = 64, kept = new Map<string, SystemLife>();
 // source: OURS, the life of a system is asked for by the spec that the system itself carries as well
 const ofToday = new WeakMap<Spec, SystemLife>();
-// source: ESTIMATE, the star that one goes to and those so near that their worlds are drawn as well
-const MOST_TOLD = 16;
-const told = new BoundedMap<string, SystemPast>(MOST_TOLD);
-export interface PastNote { readonly spec: Spec; readonly past: SystemPast }
-export const takePast = ({ spec, past }: PastNote): void => { told.set(specKey(spec), past); };
-export const knowsPast = (spec: Spec): boolean => ofToday.has(spec) || kept.has(specKey(spec)) || told.has(specKey(spec));
+export const knowsPast = (spec: Spec): boolean => ofToday.has(spec) || kept.has(specKey(spec)) || pastsTold.has(specKey(spec));
 
 export function lifeOfSystem(spec: Spec): SystemLife {
   const own = ofToday.get(spec);
@@ -326,7 +344,7 @@ export function lifeOfSystem(spec: Spec): SystemLife {
   const key = specKey(spec);
   let one = kept.get(key);
   if (!one) {
-    const past = told.get(key);
+    const past = pastsTold.get(key);
     one = past ? new SystemLife(spec, past) : dearly('ages of a system', key, () => new SystemLife(spec));
     if (kept.size >= MOST_KEPT) kept.clear();
     kept.set(key, one);

@@ -20,14 +20,14 @@ import { SOIL_WORDS, COVERED_AT, edgedPages, movedRows, nodeFields, soilRows } f
 import { BOUNDS_WORDS, RELIEF_WORDS, isPainted, sheetAtM, type Sheet } from '../../engine/render/ground/relief';
 import { AgreedGround } from '../../kinds/land/planet/land/ground/agreed';
 import { refineGrid } from '../../engine/run/level/refine';
-import { cornersOf, groundSamples, middleOf, patchMesh } from '../../kinds/land/planet/land/page/samples';
+import { cornerHeights, cornersOf, groundSamples, patchMesh } from '../../kinds/land/planet/land/page/samples';
 import type { GroundSamples } from '../../engine/render/matter/gives';
 import { spin, unit } from '../../core/math/vec';
 import { CELLS, DEEPEST, STORE, direction, faceOf, nodeAt } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { EYES, EyeOverGround } from '../../engine/render/camera/flight/over-ground';
 import { STILL_TEXEL_PX, TEXEL_PX } from '../../engine/run/level/texels';
-import { shownShare } from '../../kinds/land/planet/land/ground/aslant';
+import { texelShare } from '../../kinds/land/planet/land/ground/aslant';
 import { detailShare, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
 import { UNMADE_KM, boundsKm, choose, lowestKm, onward, unseenUnderWater, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
 import type { Page } from '../../makers/land/planet-sites/land/pack';
@@ -48,6 +48,8 @@ import type { Extent } from '../../engine/render/level/world';
 
 // source: requested 2,000 ground patches, plus space for their parents
 const ROOM = 3072;
+// source: ESTIMATE, in radii from the middle of a world: from here on its edge stands as a curve against the black, and from lower down half as many pages again would go to a far strip of ground
+const EDGE_FROM = 1.1;
 const KEPT = ENTRIES / 4;
 // source: OURS, twice as wide a texel is one level, and beyond three levels the old law for what lies beside the picture is as fine
 const ROUND_COARSER = 2, ROUND_MOST = 8;
@@ -165,8 +167,9 @@ export class FlatGround {
   private readonly bases: (GroundSamples & { pointsM: Vec3[] } | undefined)[] = [];
   private readonly costs = new Float64Array(KEPT);
   private readonly sizes = new Uint32Array(KEPT);
-  private readonly guesses = new Map<number, object>();
-  private readonly made: (object | undefined)[] = [];
+  // source: OURS, what was made is only named here, for the tape of the jobs; who keeps it for another visit is the memory of the jobs, and its bytes are counted there
+  private readonly guesses = new Map<number, WeakRef<object>>();
+  private readonly made: (WeakRef<object> | undefined)[] = [];
   costMs = 0;
   bytes: number;
   private readonly fields: (Patch | undefined)[] = [];
@@ -192,6 +195,7 @@ export class FlatGround {
   private readonly eye = new EyeOverGround();
   private trueEye?: Vec3;
   private rests = false;
+  private edgeRests = false;
   private wanted = 0;
   private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean; ms: number; bare?: boolean }[] = [];
   private held = new Set<string>();
@@ -269,7 +273,7 @@ export class FlatGround {
   }
 
   private stood?: { readonly shown: GroundPatch[]; readonly from: string; readonly arrivals: number; readonly most: number };
-  private stateOf(blended: boolean) { return [this.rests, this.terms.solving, this.terms.told, !!this.maker.districted, this.heights.waterKm, blended, this.setbacks.retries.length].join(); }
+  private stateOf(blended: boolean) { return [this.rests, this.edgeRests, this.terms.solving, this.terms.told, !!this.maker.districted, this.heights.waterKm, blended, this.setbacks.retries.length].join(); }
 
   // source: OURS, from the same place over the same pages the last choice stands
   private readonly pictures = new PicturesStood();
@@ -339,6 +343,7 @@ export class FlatGround {
     const from = JSON.stringify(view), same = this.seenFrom === from, stoodS = this.pictures.next(nowS);
     this.seenFrom = from;
     this.rests &&= same;
+    this.edgeRests &&= same;
     this.finerDue = false;
     this.stood = undefined;
     const state = this.stateOf(blended);
@@ -374,8 +379,9 @@ export class FlatGround {
       }
       this.costMs += ms - this.costs[slot]!;
       this.costs[slot] = ms;
-      this.made[slot] = page;
-      if (ahead) this.guesses.set(slot, page);
+      const named = new WeakRef<object>(page);
+      this.made[slot] = named;
+      if (ahead) this.guesses.set(slot, named);
       else this.guesses.delete(slot);
       const bounds = boundsKm(page);
       this.heights.low[slot] = bounds.low; this.heights.high[slot] = bounds.high;
@@ -413,7 +419,7 @@ export class FlatGround {
       }, slot => this.needsTerms(slot), this.picture, slot => !this.fields[slot]?.stage && !this.terms.changing(slot));
     }
     yield;
-    const { pages: chosen, texelPx } = room.leftBytes === Infinity || !this.agreed ? this.read(view, most) : this.around(view, most);
+    const { pages: chosen, texelPx, readAs } = room.leftBytes === Infinity || !this.agreed ? this.read(view, most) : this.around(view, most);
     const pages = [...this.admit(chosen, view, nowS, room, rowsHeld), ...this.leaving(chosen, room, most)];
     this.wanted = chosen.length;
     this.count = this.beneath = this.lateNow = this.sheets = this.asks = this.sent = 0;
@@ -460,7 +466,7 @@ export class FlatGround {
         return !!was && seenFrom(read, shownTo, reaches) && seenFrom(read, was, reaches);
       }, stoodS, (this.overShownM(view.eye) ?? EYES) - EYES);
     } else {
-      this.blend(pages, view, blended ? texelPx : 0);
+      this.blend(pages, readAs, blended ? texelPx : 0);
       this.bytes -= this.parents.bytes;
       this.parents.fit(pages, table, this.under, this.samples, this.blending);
       this.bytes += this.parents.bytes;
@@ -483,7 +489,9 @@ export class FlatGround {
     }
     if (!this.offScreen) this.standEye(view, pages, nowS);
     if (!this.lateNow && !this.moves && (this.waits.size && !rowsHeld.count || this.sent >= MOST_ASKED)) this.wake();
-    if (same && !this.rests && this.whole && !this.lateNow && !this.moves) {
+    const edgeIn = Math.hypot(...view.eye) > EDGE_FROM * radiusKm && !this.land.planet?.giant;
+    if (same && !(this.rests && (this.edgeRests || !edgeIn)) && this.whole && !this.lateNow && !this.moves) {
+      this.edgeRests = this.rests && edgeIn;
       this.rests = this.finerDue = true;
       this.wake();
     }
@@ -620,7 +628,7 @@ export class FlatGround {
   }
 
   private *wish(pages: readonly Read[], view: GroundView, here: GroundHere, answered: ReadonlySet<string>, most: number): Generator<void, void> {
-    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.terms.solving, this.terms.told, this.maker.districted, this.expecting, most].join();
+    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.edgeRests, this.terms.solving, this.terms.told, this.maker.districted, this.expecting, most].join();
     if (seenFrom === this.contentFrom) return;
     const renew = function* (this: FlatGround, most: number, bare: boolean): Generator<void, void> {
       for (const { slot, name } of pages) if (slot >= 0 && (this.fields[slot]?.stage === 'form') === bare && this.needsTerms(slot) && !answered.has(nameKey(name)) && this.mayAsk(name, most)) {
@@ -651,7 +659,9 @@ export class FlatGround {
 
   private store({ level }: PageName, page: Page | Patch, { relief, names, shares, rows }: GroundSamples) {
     const stage = STAGES.indexOf('heightM' in page ? page.stage as typeof STAGES[number] : undefined);
-    return { stage, corners: () => 'heightM' in page && page.sheet || cornersOf(this.radiusM, level, page, { names, shares, rows }), ...relief && { texels: { relief, middleM: middleOf(page) } } };
+    // source: OURS, a page made whole is some 100 KB of heights, soils and covers, all of them in its relief by now but the heights of its corners; of one made by its corners the sheet goes that the hand laid
+    const patch = 'heightM' in page ? page : undefined, heights = cornerHeights(page);
+    return { stage, letGo: () => { if (patch) patch.sheet = undefined; }, corners: () => patch?.sheet || cornersOf(this.radiusM, level, heights, { names, shares, rows }), ...relief && { texels: { relief, middleM: heights.middleM } } };
   }
 
   private lay(slot: number, { relief, middleM }: Sheet) {
@@ -856,7 +866,7 @@ export class FlatGround {
   private ownShare(parent: number, view: GroundView, texelPx: number) {
     const radiusKm = this.radiusM / 1000, { face, level, i, j } = this.table.nameOf(parent);
     const page = { ...patchOf(radiusKm, face, level, i, j), low: this.heights.low[parent]!, high: this.heights.high[parent]! };
-    return detailShare(view, radiusKm, page, texelKm(radiusKm)(level + 1) * Math.sqrt(shownShare(view, radiusKm, page, 0)), texelPx, this.uneven);
+    return detailShare(view, radiusKm, page, texelKm(radiusKm)(level + 1) * texelShare(view, radiusKm, page, 0), texelPx, this.uneven);
   }
 
   private blend(pages: readonly Read[], view: GroundView, texelPx: number) {
@@ -899,20 +909,23 @@ export class FlatGround {
     // source: OURS, an eye that has turned comes to rest and then asks by the finer rule, so the ground round it is measured by that one from the first
     const still = this.rests ? 1 : STILL_TEXEL_PX / TEXEL_PX;
     for (let roundCoarser = ROUND_COARSER; roundCoarser <= ROUND_MOST; roundCoarser *= 2) {
-      const read = this.read({ ...view, roundCoarser: still * roundCoarser }, Infinity);
+      const read = this.read({ ...view, roundCoarser: still * roundCoarser }, Infinity, undefined, most);
       if (read.pages.length <= most) return read;
     }
     return this.read(view, most);
   }
 
-  private read(view: GroundView, most = ROOM, leastPx?: number) {
-    if (most < FACES.length) return { pages: [], texelPx: Infinity };
+  // source: OURS, the finer edge is asked for only once every page of the coarser rule stands under an eye at rest, and only where there is room for it beside them
+  private read(view: GroundView, most = ROOM, leastPx?: number, edgeMost = most) {
+    if (most < FACES.length) return { pages: [], texelPx: Infinity, readAs: view };
     // source: OURS, pages of a giant have no texels and grow out of the one above by their size, so a finer choice at rest would set them down half grown
     const { table } = this, finest = this.land.planet?.giant ? 4 : undefined;
-    const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [view], texelPx, Infinity, finest);
-    let texelPx = leastPx ?? (this.rests && !finest ? STILL_TEXEL_PX : TEXEL_PX), pages = ask(texelPx);
+    const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [readAs], texelPx, Infinity, finest);
+    const fineEdge = this.edgeRests && !finest && leastPx === undefined;
+    let readAs = fineEdge ? { ...view, fineEdge } : view, texelPx = leastPx ?? (this.rests && !finest ? STILL_TEXEL_PX : TEXEL_PX), pages = ask(texelPx);
+    if (fineEdge && pages.length > edgeMost) { readAs = view; pages = ask(texelPx); }
     while (pages.length > most) pages = ask(texelPx = fitted(texelPx, pages.length, most));
-    return { pages, texelPx };
+    return { pages, texelPx, readAs };
   }
 
   waitsForRoom(nowS: number) { return { pages: this.waits.size, longestS: nowS - Math.min(nowS, ...this.waits.values()), why: { ...this.why }, rows: { ...this.rowsSpent } }; }
@@ -937,10 +950,10 @@ export class FlatGround {
   flat(out: FlatScene, frame: number, { name, slot, edges }: GroundPatch, view: GroundView, patches?: PatchView) {
     if (slot >= 0) {
       const guess = this.guesses.get(slot);
-      if (guess) { existingWork()?.measures.used(guess); this.guesses.delete(slot); }
+      if (guess) { const made = guess.deref(); if (made) existingWork()?.measures.used(made); this.guesses.delete(slot); }
       const points = this.front?.points[slot] ?? this.drawn(slot), covered = (this.front?.covered ?? this.under.covered)[slot]!;
       const field = this.fields[slot], drawn = this.made[slot];
-      if (drawn && covered !== 15) { existingWork()?.drawn(drawn); this.made[slot] = undefined; }
+      if (drawn && covered !== 15) { const made = drawn.deref(); if (made) existingWork()?.drawn(made); this.made[slot] = undefined; }
       if (patches && field) patches.add(frame, points, name.level, field, seen(squaresPx(points, view, this.uneven), covered));
       else grid(out, frame, points, SIDE, groundColour(name.level));
       const parent = this.table.above(slot);

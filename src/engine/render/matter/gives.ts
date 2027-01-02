@@ -54,6 +54,8 @@ export interface PictureOf {
   readonly design?: DesignSky;
   palette?(names: readonly string[]): Answer<{ rows: readonly (MaterialRow | null)[]; age: number }>;
   surface(spot: Spot, page?: GroundSamples): Answer<SurfaceHere>;
+  // source: OURS, ground that is drawn brings its own page, so its answer waits for no map of its world; ground that is read where none is drawn is made from that map
+  mapSoon?(): Promise<Answer<unknown>>;
 }
 
 declare module '../../../universe/address/faces' {

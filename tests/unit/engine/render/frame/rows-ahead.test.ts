@@ -3,6 +3,9 @@ import { defaultCamera } from '../../../../../src/engine/render/camera/flight/st
 import { FlatHost } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { MOST_ROOM_FRAMES, ROWS_A_FRAME_BYTES } from '../../../../../src/engine/render/debug-picture/rows/places';
 import { SentBytes } from '../../../../../src/engine/render/memory/sent.gpu';
+import { StoredTable } from '../../../../../src/engine/render/picture/stored-table';
+import type { VolumeNews } from '../../../../../src/engine/render/picture/volume-shelf';
+import type { VolumeBlock } from '../../../../../src/engine/render/picture/volume-store';
 import type { BareAnswer } from '../../../../../src/engine/render/frame/choice';
 import { Hosts, type FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { BareRenderer } from '../../../../../src/engine/render/frame/render.gpu';
@@ -123,4 +126,33 @@ it('asks for what the frames since the last question left free, after a picture 
   expect(most).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
   turn();
   expect(sent.at(-1)!.freeRowsBytes!, 'frames that were full leave nothing').toBeLessThan(MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES);
+});
+
+it('asks once more for a table whose answer is lost, tells its name meanwhile, and goes on when it comes', async () => {
+  let nowMs = 1e6;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  const { flat, visit, render, reply, sent } = await flight(), { volumes } = flat.scene;
+  const sky: VolumeBlock = { key: 'sky', revision: 1, data: new Float32Array(4), once: true };
+  volumes.apply({ names: ['sky'], blocks: [sky] });
+  const table = volumes.get('sky') as StoredTable;
+  table.letGo();
+  table.ask();
+  const wanted = () => sent.map(({ volumesWanted }) => volumesWanted).filter(Boolean);
+  render();
+  expect(wanted()).toEqual([['sky']]);
+  const asked = sent.length;
+  for (let i = 0; i < 100; i++) { nowMs += 16; render(); }
+  expect(sent.length, 'questions while the first answer may still come').toBe(asked);
+  expect(volumes.late(nowMs)).toEqual([]);
+  for (let i = 0; i < 250; i++) { nowMs += 16; render(); }
+  expect(wanted()).toEqual([['sky'], ['sky']]);
+  expect(volumes.late(nowMs)).toEqual([{ part: 'tables', says: 'sky was asked for 6 s ago and has not come' }]);
+  reply(0, answer => { (answer as { volumes: VolumeNews }).volumes = { names: ['sky'], blocks: [sky] }; });
+  nowMs += 16;
+  render();
+  render();
+  expect((volumes.get('sky') as StoredTable).isHeld).toBe(true);
+  expect(volumes.late(nowMs)).toEqual([]);
+  expect(volumes.wanted).toEqual([]);
+  expect(visit.address).toBe('a');
 });

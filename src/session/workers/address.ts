@@ -17,10 +17,10 @@ import { TODAY, timeLimitWords, type DarkTime, type Now } from '../../universe/t
 import { firstGalaxy, type Start } from '../galaxy/start';
 import { webCentreMpc } from '../flight/web';
 import { galaxyIn } from '../galaxy/frame';
-import { catalogueAddress } from '../galaxy/scene';
+import { catalogueAddress } from '../../universe/catalogue/address';
 import { visitEpoch } from '../web/visit-clock';
 
-export interface Destination extends Pick<WebRequest, 'mode' | 'stoppedAt'> { at: string | null; seed: number; how?: Common; start?: Start; time?: Moment }
+export interface Destination extends Pick<WebRequest, 'mode' | 'stoppedAt'> { at: string | null; seed: number; how?: Common; start?: Start; time?: Moment; readonly goal?: string }
 
 function atGalaxy(sky: Sky, address: Address, start: number, root: ReturnType<typeof universeFrame>, now: Now, galaxy: Extract<ReturnType<typeof galaxyIn>, { ok: true }>['value']) {
   const { record, params, frame } = galaxy;

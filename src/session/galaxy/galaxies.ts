@@ -9,7 +9,7 @@ import { PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
 import { WHOLE_PX } from '../../engine/render/level/galaxies';
 import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/points/stars';
-import { previewStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
+import { previewStars, galaxyAsk, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import { jobKey, type Jobs, type Reason } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { GalaxyAxes } from '../../engine/render/frame/choice';
@@ -21,7 +21,7 @@ import { NONE, type Common } from '../../universe/common';
 import { TODAY, type Now } from '../../universe/time/now';
 import { galaxyIn } from '../galaxy/frame';
 import type { GalaxyAnswer } from '../workers/catalogue-plan';
-import { addressOf } from '../galaxy/scene';
+import { addressOf } from '../galaxy/address';
 import { STELLAR_RADIUS } from '../../engine/render/debug-picture/view';
 
 const KEPT_RECORDS = 600;
@@ -356,7 +356,7 @@ export class OpenGalaxies implements Galaxies {
     for (const g of all.slice(0, this.held.size - KEPT_RECORDS)) { this.leave(g); this.held.delete(g.address); }
   }
 
-  private askOf(g: Held): GalaxyAsk { return { address: g.address, params: g.params, epoch: this.sky.key + '@' + g.epoch }; }
+  private askOf(g: Held): GalaxyAsk { return galaxyAsk(this.sky.key, g.address, g.params, g.epoch); }
 
   private ask(g: Held, job: GalaxyJob, jobs: Jobs, reason: Reason = this.before.get(g.address)?.seen === this.picture ? 'going' : 'screen') {
     const ahead = reason === 'nearby', before = g.asked[job];

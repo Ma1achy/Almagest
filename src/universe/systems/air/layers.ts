@@ -3,19 +3,20 @@ import { seawater } from './seawater';
 import { elements, emptyInventory } from '../../elements';
 import { waterHydrogen } from '../orbits/condensation';
 import type { Body, Make } from '../record';
-import { seaAir } from './sea';
+import { seaAir, type Gases } from './sea';
 import type { retain } from '../discs/ingredients';
 
 export const layers = ['core', 'mantle', 'crust', 'sea', 'air'] as const;
 export type Layer = typeof layers[number];
 
 export function differentiate(body: Body, retained: ReturnType<typeof retain>, ageGyr: number,
-  past: { world: number; light: number }) {
+  source: { world: number; light: number } | { gases: Gases }) {
   const { core, mantle: deep, crust, envelope, ...mix } = retained;
-  const climate = body.make === 'sea' ? seaAir(past, ageGyr) : undefined;
-  const { air, pressurePa, gases } = atmosphere(body, deep, mix.gas, envelope, climate?.gases);
+  const measured = 'gases' in source ? source.gases : undefined;
+  const climate = body.make === 'sea' && 'world' in source ? seaAir(source, ageGyr) : undefined;
+  const { air, pressurePa, gases } = atmosphere(body, deep, mix.gas, envelope, climate?.gases, measured);
   const mantle = { ...deep };
-  if (pressurePa) for (const e of elements) mantle[e] -= air[e];
+  if (pressurePa && !mix.gas) for (const e of elements) mantle[e] -= air[e];
   const sea = emptyInventory();
   if (body.make === 'sea') {
     const water = Math.min(mix.water, mantle.H / waterHydrogen, mantle.O / (1 - waterHydrogen));
@@ -26,7 +27,7 @@ export function differentiate(body: Body, retained: ReturnType<typeof retain>, a
   }
   const ocean = seawater(sea, crust, mantle, gases, pressurePa, body.warmth, ageGyr);
   const layers = ocean ? { core, mantle: ocean.mantle, crust: ocean.crust, sea: ocean.sea, air } : { core, mantle, crust, sea, air };
-  return { ...mix, layers, gases, climate, pressurePa, solution: ocean?.solution };
+  return { ...mix, layers, gases, climate, ...measured && { measured: true }, pressurePa, solution: ocean?.solution };
 }
 export type PlanetMix = ReturnType<typeof differentiate>;
 

@@ -146,6 +146,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.redraw();
   }
   get adapting() { return !!this.screenMode && !this.silent && !!this.instrument?.reading.look?.following; }
+  get lightTables() { return this.screen?.tablesHeld ?? []; }
   get undrawn() { return this.screenMode && this.screen?.undrawn || []; }
   private get laysAgain(): boolean { return this.hitsLack.length > 0 && (this.laid!.misses < MOST_MISSES || profileMs() - this.laid!.atMs >= RETRY_MS); }
   holds(byPart = false): readonly string[] {
@@ -331,7 +332,7 @@ export class FlatHost implements Host<FlatFrame> {
   prepare(frame: FlatFrame) {
     const { passing } = this, moves = isUnderWay(passing), goesOn = moves || this.passed;
     this.passed = moves;
-    passing.frame(profileMs() / 1000);
+    passing.frame(profileMs() / 1000, cameraViewKey(frame.camera));
     if (moves) this.view.nowS = passing.nowS;
     const copies = frame.copies ?? new CopyBudget();
     if (!frame.copies) {
@@ -505,7 +506,7 @@ export class FlatHost implements Host<FlatFrame> {
             this.laid = { ...laid, tried: key, lack, misses, atMs: submit, keptFromMs };
           } else {
             target.value.take?.();
-            this.laid = { by: this.screen, key, target: target.value, lack, short: lack, view, misses, atMs: submit };
+            this.laid = { by: this.screen, key, target: target.value, lack, short: [...lack, ...this.picture.unlaid], view, misses, atMs: submit };
           }
           this.occluders = this.laid.target;
           if (!hitSent.ok) {

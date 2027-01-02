@@ -10,7 +10,8 @@ import { daylightIn, withNearLamps, type LampSpace } from '../../../../../src/en
 import { groundUnder } from '../../../../../src/engine/render/things/grounds';
 import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 import type { Daylight } from '../../../../../src/makers/shared/light/sources/daylight';
-import { designNamed, sceneOfDesign } from '../../../../../src/session/worlds/design';
+import { designNamed } from '../../../../../src/session/worlds/design';
+import { sceneOfDesign } from '../../../../../src/session/worlds/design/scene';
 import { SECOND } from '../../../../../src/universe/time/clock';
 
 const scene = sceneOfDesign(designNamed('flight-shuttle')!, 130n * SECOND), known = new Map(systemFrames(scene).known.map(frame => [frame.id, frame]));

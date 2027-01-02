@@ -1,12 +1,13 @@
 import { BoundedMap } from '../../core/memory/cache';
 import { placeKey } from '../../universe/address/place-key';
-import { failed, succeeded, type Result } from '../../core/result';
+import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
 import { catalogueStar } from '../../search/distance/reading';
 import { keyOf } from '../../universe/rows';
 import { referenceAt, STELLAR_REFERENCES } from '../../search/distance/notes';
-import { readStar } from '../../search/distance/service';
+import { knownStar } from '../../search/distance/known';
 import { pastHere } from './past';
-import { specOf } from '../../search/find/match';
+import type { StarReading } from '../../search/distance/addressed';
+import { specOf } from '../../search/find/spec';
 import { lifeOfSystem } from '../../universe/ages/system';
 import { stars } from '../../universe/systems/record';
 import { agesFace, type StarReference } from '../../universe/ages/addressed';
@@ -18,6 +19,11 @@ import { readGalaxyAge } from '../../universe/catalogue/read';
 import { galaxiesOf } from '../../universe/census/causes';
 import type { Address } from '../../universe/interface';
 import { lawsAt, nowAt, timeLimitWords } from '../../universe/time/now';
+
+async function searchStar(asked: PlaceAsked & UniverseAsked): Promise<Answer<StarReading>> {
+  const service = await attemptAsync(() => import('../../search/distance/service'), cause => ({ kind: 'not-loaded', face: 'ages', why: String(cause) } as const));
+  return service.ok ? service.value.readStar(asked) : service;
+}
 
 export function catalogueAges({ seed, how }: UniverseAsked) {
   const law = cosmologyIn(how);
@@ -36,7 +42,7 @@ export function catalogueAges({ seed, how }: UniverseAsked) {
   async function openStar(name: string, address: string, referenceMoment: PlaceAsked['moment']): Promise<Result<StarReference, AnswerFault>> {
     const now = nowAt(how, referenceMoment, law);
     if (!now.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(now.error) });
-    const found = await readStar({ seed, how, address, moment: referenceMoment });
+    const asked = { seed, how, address, moment: referenceMoment }, found = knownStar(asked) ?? await searchStar(asked);
     if (!found.ok) return found;
     const { unitPc, star } = found.value;
     const row = catalogueStar(name, unitPc, star);

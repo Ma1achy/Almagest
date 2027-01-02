@@ -97,7 +97,12 @@ export class NearbySystems {
       charts.begin({ ...this.request, systemRecords: new Map([[frame.id, record]]) });
       const oval = this.ovals.in(address, date.moment, answer => this.report(answer));
       const lands = this.lands.in(address, date.moment, answer => this.report(answer));
-      yield { charts, radiusM, eye: { ...eye, frames: { scene: eye.frames.scene, known: [frame] } }, place: () => this.counted(systemView(record, frame, eye, date, oval, lands)) };
+      const place = () => {
+        const view = this.counted(systemView(record, frame, eye, date, oval, lands));
+        view.scene.of = star.place;
+        return view;
+      };
+      yield { charts, radiusM, eye: { ...eye, frames: { scene: eye.frames.scene, known: [frame] } }, place };
     }
   }
 

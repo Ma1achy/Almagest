@@ -46,9 +46,8 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
       cardLight = shaft.flux / 3.14159265;
       let light = Incident(shaft.sun, shaft.radiusRad, flux, 1.0 - visible * standing, totalSky, body.exposure);
       sample = lightMatter(skin.recipe, skin.matter, skin.optics, face.normal, eye, fp, skin.cause, f32(skin.index), light, skin.lost);
-    } else {
-      sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * standing * flux, channel);
     }
+    sample = sunOn(sample, shaft.sun, shaft.radiusRad, visible * standing * flux, select(channel, 0u, i == 0u));
   }
   sample.incident.sky = totalSky;
   let ambient = hemisphereAmbient(sample.skin.n, up, totalSky, totalGround);

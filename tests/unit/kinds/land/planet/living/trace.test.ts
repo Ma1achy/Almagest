@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { depthAt } from '../../../../../../src/core/physics/light/gas/depths';
 import { drops, soaks, takenAt } from '../../../../../../src/makers/land/planet-sites/living/gas';
+import { airColumn } from '../../../../../../src/makers/land/planet-sites/living/column';
 import { WORLDS } from '../../../../../../src/makers/land/planet-sites/living/record';
 import { DRY, listOf } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
 void depthAt;
@@ -10,7 +11,7 @@ describe('the trace of a living planet', () => {
 });
 
 describe('gases, water and drops by wavelength', () => {
-  const p = WORLDS.wet, down = (um: number) => { let s = 0; for (let h = 50; h < 60000; h += 100) s += 100 * takenAt(p, 7600, h, um); return s; };
+  const p = WORLDS.wet, { scaleM, at } = airColumn(p), down = (um: number) => { let s = 0; for (let h = 50; h < 60000; h += 100) s += 100 * takenAt(p, scaleM, h, at(h), um); return s; };
   it('are clear in the visible and at 10 um and a few cm, shut at 2.7, 6.3 and 15 um and in the far infrared', () => {
     for (const um of [0.45, 0.55, 1.65, 2.2]) expect(down(um)).toBeLessThan(0.15);
     expect(down(10.8)).toBeLessThan(0.7); expect(down(3e4)).toBeLessThan(0.05);

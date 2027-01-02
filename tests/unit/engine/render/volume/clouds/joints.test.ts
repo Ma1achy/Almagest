@@ -5,6 +5,7 @@ import type { Vector3 } from '../../../../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { eastNorth } from '../../../../../../src/core/physics/frames/stand';
 import { airLaws } from '../../../../../../src/engine/render/volume/air/laws';
+import { joinedBlock } from '../../../../../../src/engine/render/picture/volume-store';
 import { cloudBlock, cloudModules, steamModules } from '../../../../../../src/engine/render/volume/clouds/block';
 import { packDenseVolume } from '../../../../../../src/engine/render/volume/clouds/dense';
 import phase from '../../../../../../src/engine/render/shaders/phase.wgsl?raw';
@@ -26,7 +27,8 @@ const declared = `
 @group(0) @binding(0) var<storage, read> prim_data: array<vec4f>;
 @group(0) @binding(1) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(2) var<storage, read> rays: array<vec4f>;
-@group(0) @binding(3) var<storage, read_write> found: array<vec4f>;`, probe = `
+@group(0) @binding(3) var<storage, read> sky_store: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> found: array<vec4f>;`, probe = `
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let eye = rays[2u * id.x];
   let d = normalize(rays[2u * id.x + 1u].xyz);
@@ -59,14 +61,14 @@ const declared = `
 
 function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[], modules = cloudModules, main = probe) {
   const frame = childFrame(universeFrame(), { id: 'steam', kind: 'body', unitPc: PC_PER_KM / 1000 }), space: VolumeSpace = { cell: [0, 0, 0], frame, volumes };
-  const { block, count } = valueOf(cloudBlock(space, 'steam', 1))!, store = new Float32Array(block.data.length + 16);
+  const { block, count } = valueOf(cloudBlock(space, 'steam', 1))!, store = new Float32Array(joinedBlock(block).length + 16);
   store.fill(radiusM / 1000, 0, 16);
-  store.set(block.data, 16);
+  store.set(joinedBlock(block, 4), 16);
   const prims = new Float32Array(20);
   prims.set([1, 0, 0, 0], 8);
   new Uint32Array(prims.buffer).set([0, 0, 4, 0], 12);
   prims.set([...up, count], 16);
-  return drawNative([declared, phase, ...airLaws, ...modules, main].join('\n'), [prims, store, Float32Array.from(rays.flat()), new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
+  return drawNative([declared, phase, ...airLaws, ...modules, main].join('\n'), [prims, store, Float32Array.from(rays.flat()), store, new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
 }
 
 it('reads a row of ten boxes at two levels without a step at their joints', () => {

@@ -76,6 +76,8 @@ export interface Sphere {
   land?: Land;
   groundDesign?: { gases?: Planet['gases']; wetSurface: boolean; airRecipe?: Planet };
   air?: Air; gravity?: MetresPerSecond2;
+  // source: OURS, a solid world whose record holds no gas at all; a thin one has an air to be solved, though none that bends the ground's light
+  airless?: true;
   lamps?: readonly Lamp[];
   planet?: Planet;
   ring?: Ring & { kelvin: number };

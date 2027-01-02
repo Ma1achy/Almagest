@@ -87,3 +87,21 @@ it('invalidates a preview displaced by an identical own value, and reports exter
   expect((await at(face, sun)).value(temperature)).toBeUndefined();
   expect((await at(face, planet)).value('@life.name')).toBe('Forest');
 });
+
+it('names the edits that bear on a place: those of its star, of its ground and of its galaxy, and none of another star', async () => {
+  const store = new UniverseChanges(), face = changesFace(store), other = { ...sun, star: { ...star, seed: 202, in: [2, 1, 2, 0, 5] as StarAt['in'] } }, here = async () => (await at(face, planet)).stateHere;
+  expect(await here()).toBe('as made');
+  store.set(other, temperature, 6000);
+  expect(await here()).toBe('as made');
+  expect((await at(face, planet)).state).not.toBe('as made');
+  store.set(sun, temperature, 6000);
+  const hot = await here();
+  store.setGroundTile(tile);
+  const dug = await here();
+  expect(new Set(['as made', hot, dug]).size).toBe(3);
+  store.undo();
+  expect(await here()).toBe(hot);
+  const again = new UniverseChanges();
+  again.set(sun, temperature, 6000);
+  expect((await at(changesFace(again), planet)).stateHere).not.toBe('as made');
+});

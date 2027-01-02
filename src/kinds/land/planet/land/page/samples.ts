@@ -5,7 +5,7 @@ import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
 import { len, unit } from '../../../../../core/math/vec';
 import { datumRadiusM } from '../../../../../makers/land/planet-sites/land/ground/datum';
 import { nodeFields, soilRows } from '../../../../../engine/render/matter/surface/soil';
-import { cornerSheet, type Sheet, coverOf, heatCode, heatOf, lightTold, packCoverShares, pageRelief, toneCode, toneOf, toneOver } from '../../../../../engine/render/ground/relief';
+import { cornerSheet, type Sheet, coverOf, heatCode, heatOf, lightTold, packCoverShares, pageRelief, roundsAt, toneCode, toneOf, toneOver } from '../../../../../engine/render/ground/relief';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { whole } from '../../../../../core/math/det';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
@@ -48,15 +48,18 @@ export function patchMesh(radiusM: number, { face, level, i, j }: TileAt & { bal
 }
 
 export const middleOf = (page: Page | Patch) => 'heightM' in page ? (page.lowM + page.highM) / 2 : page.midM;
-export function cornersOf(radiusM: number, level: number, page: Page | Patch, { names, shares, rows }: Pick<GroundSamples, 'names' | 'shares' | 'rows'>): Sheet {
+export interface Corners { readonly middleM: number; readonly heightM: ArrayLike<number> }
+export function cornerHeights(page: Page | Patch): Corners {
   const middleM = middleOf(page), row = SIDE + 1;
-  const heightM = 'heightM' in page ? page.heightM : Float64Array.from({ length: row * row }, (_, n) => middleM + page.height[2 * ((Math.floor(n / row) * CELLS / SIDE + 1) * STORE + n % row * CELLS / SIDE + 1)]!);
+  return { middleM, heightM: 'heightM' in page ? page.heightM : Float64Array.from({ length: row * row }, (_, n) => middleM + page.height[2 * ((Math.floor(n / row) * CELLS / SIDE + 1) * STORE + n % row * CELLS / SIDE + 1)]!) };
+}
+export function cornersOf(radiusM: number, level: number, { heightM }: Corners, { names, shares, rows }: Pick<GroundSamples, 'names' | 'shares' | 'rows'>): Sheet {
   const fieldsAt = (n: number) => { const [wet, , pebbles, water] = nodeFields(rows!, n); return { wet: wet!, pebbles: pebbles!, water: water! }; };
   return cornerSheet(heightM, names.length ? shares : [], fieldsAt, SIDE, texelM(radiusM, level));
 }
 // source: OURS, the hand that makes a page lays its texels too, so that the worker of the pictures only joins them to those beside it
 export function withSheet(land: Land, radiusM: number, tile: TileAt, page: Patch): Patch {
-  return { ...page, sheet: cornersOf(radiusM, tile.level, page, groundSamples(land, radiusM, tile, page, patchMesh(radiusM, tile, page))) };
+  return { ...page, sheet: cornersOf(radiusM, tile.level, cornerHeights(page), groundSamples(land, radiusM, tile, page, patchMesh(radiusM, tile, page))) };
 }
 
 export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: Page | Patch, pointsM: Vec3[]): GroundSamples {
@@ -125,7 +128,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
     const cover = coverOf(relief);
     const tone = toneOf(relief), told = !page.soils || !!page.soilNames, sent = told ? soilsSend(names) : [], bright = land.made ? brightOf({ made: land.made }) : 1;
     for (let k = 0; k < cover.length; k++) {
-      const parts = soilsAt(k % STORE, Math.floor(k / STORE), k), word = cover[k] = packCoverShares(parts);
+      const parts = soilsAt(k % STORE, Math.floor(k / STORE), k), word = cover[k] = packCoverShares(parts, roundsAt(tile.i * CELLS - 1 + k % STORE, tile.j * CELLS - 1 + Math.floor(k / STORE)));
       if (!told || isPainted && !page.soils) continue;
       if (!isPainted) { tone[k] = toneCode(word, parts, sent, bright); continue; }
       let painted = 0;

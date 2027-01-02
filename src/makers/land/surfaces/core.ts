@@ -3,7 +3,7 @@ export { type Vector3 };
 export { dot, add, sub, scale, add as mad, magnitude as len, scaledUnit as unit, cross } from '../../../core/math/vec';
 export { smoothstep01 as smooth } from '../../../core/math/smooth';
 
-import { NOISE_G2, hash4, noise, shown, slope, fbm as octaves } from '../terrain/noise';
+import { type BroadSum, NOISE_G2, hash4, noise, shown, slope, fbm as octaves } from '../terrain/noise';
 
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -19,8 +19,8 @@ export const noiseGradient: Vector3 = slope;
 
 export { Rand, lost } from '../terrain/noise';
 
-export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin?: number) {
-  return octaves(p, l0, a0, H, texel, seed, lmin, 'reciprocal');
+export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin?: number, broad?: BroadSum) {
+  return octaves(p, l0, a0, H, texel, seed, lmin, 'reciprocal', broad);
 }
 
 export const cell = { f1: 0, f2: 0, id: 0, edge: 0, toMiddle: [0, 0, 0] as Vector3 };

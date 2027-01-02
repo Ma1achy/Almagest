@@ -4,7 +4,7 @@ import { spawn } from '../../core/workers/spawn';
 import { addressed } from '../../names';
 import { placeParts } from '../../universe/address/place-key';
 import { unusable, type Answer } from '../../session/agent-tools/answer';
-import { catalogueAddress } from '../../session/galaxy/scene';
+import { catalogueAddress } from '../../universe/catalogue/address';
 import { commonIn } from '../../universe/common';
 import type { BareSession } from '../../session/index';
 import { addressOfVisit } from '../../session/inquiry/visit-address';

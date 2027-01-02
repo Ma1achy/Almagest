@@ -25,8 +25,13 @@ pub fn lonlat(lo: f64, la: f64) -> V {
 }
 #[inline]
 pub fn frame(d: V) -> (V, V) {
-    let r = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-9);
-    let e = [-d[1] / r, d[0] / r, 0.0];
+    // source: core/physics/frames/stand.ts, east at the poles by the zero meridian.
+    let e = if d[0] == 0.0 && d[1] == 0.0 {
+        [0.0, 1.0, 0.0]
+    } else {
+        let r = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-9);
+        [-d[1] / r, d[0] / r, 0.0]
+    };
     (e, cross(d, e))
 }
 
@@ -72,12 +77,15 @@ impl Model {
     pub fn empty(r: Rec) -> Model {
         Model { r, nx: 4, ny: 2, nt: 2, h: vec![], now: vec![], sf: [0.0; L], storms: vec![], eddy: 1.0 }
     }
-    pub fn made(mut h: Vec<f32>, now: Vec<f32>, r: Rec) -> Model {
+    pub fn made(mut h: Vec<f32>, now: Vec<f32>, r: Rec, nt: usize) -> Model {
         let nx = now[0] as usize;
         let ny = nx / 2;
         let n2 = nx * ny;
-        let nt = h.len() / (6 * L * n2);
-        for t in 0..nt {
+        let snapshot = 6 * L * n2;
+        if h[snapshot..].iter().zip(&h).all(|(a, b)| a.to_bits() == b.to_bits()) {
+            h.truncate(snapshot);
+        }
+        for t in 0..h.len() / snapshot {
             for k in 0..L {
                 let o = (t * 6 * L + k) * n2;
                 for j in 0..ny {
@@ -143,6 +151,7 @@ impl Model {
     fn read(&self, fs: &[usize], tm: f64, s: f32, tp: &Tap, out: &mut [f32]) {
         let t0 = (tm.floor() as usize).min(self.nt - 2);
         let ft = (tm - t0 as f64) as f32;
+        let steady = self.h.len() == 6 * L * self.nx * self.ny;
         let mut k = 0;
         while k < L - 2 && self.sf[k + 1] < s {
             k += 1
@@ -151,7 +160,9 @@ impl Model {
         for (i, &f) in fs.iter().enumerate() {
             let g =
                 |t: usize| mix(self.at(self.field(t, f, k), tp), self.at(self.field(t, f, k + 1), tp), fk);
-            out[i] = if ft < 0.01 {
+            out[i] = if steady {
+                g(0)
+            } else if ft < 0.01 {
                 g(t0)
             } else if ft > 0.99 {
                 g(t0 + 1)
@@ -259,7 +270,7 @@ impl Model {
         w
     }
 }
-pub const C: usize = 37;
+pub const C: usize = 38;
 pub mod ch {
     pub const W: usize = 0;
     pub const RH: usize = 4;
@@ -282,6 +293,7 @@ pub mod ch {
     pub const SH: usize = 34;
     pub const TL: usize = 35;
     pub const TH: usize = 36;
+    pub const VAPOUR: usize = 37;
 }
 pub const SIG: [f32; 4] = [0.88, 0.70, 0.48, 0.27];
 #[derive(Clone, Copy)]
@@ -382,139 +394,178 @@ pub struct Fine {
     pub d: Vec<f32>,
 }
 impl Fine {
-    pub fn build(m: &Model, w: usize, hours: f64, only: Option<(V, f64)>) -> Fine {
+    pub fn build(m: &Model, w: usize, hours: f64, needed: impl Fn(usize, V) -> bool) -> Fine {
+        let mut fine = Fine { w, d: vec![] };
+        fine.trace(m, hours, 0..w * (w / 2), needed);
+        fine.stretch();
+        fine
+    }
+
+    pub fn trace(&mut self, m: &Model, hours: f64, cells: impl Iterator<Item = usize>, needed: impl Fn(usize, V) -> bool) {
+        let w = self.w;
         let hgt = w / 2;
-        let mut d = vec![0f32; w * hgt * C];
-        let p = P(d.as_mut_ptr());
+        self.d.resize(w * hgt * C, 0.0);
         let a = m.r.radius as f64;
         let step = 5400.0;
         let n = 24;
         let last = (hours / 3.0).min((m.nt - 1) as f64);
         let gens = generations(hours, 24.0);
-        par(hgt, |y| {
-            let row = p.slice(y * w * C, w * C);
+        for cell in cells {
+            let (x, y) = (cell % w, cell / w);
             let la = 90.0 - (y as f64 + 0.5) * 180.0 / hgt as f64;
-            for x in 0..w {
-                let d0 = lonlat((x as f64 + 0.5) * 360.0 / w as f64 - 180.0, la);
-                if let Some((c, k)) = only {
-                    if dot(c, d0) < k {
-                        continue;
+            let d0 = lonlat((x as f64 + 0.5) * 360.0 / w as f64 - 180.0, la);
+            if !needed(cell, d0) {
+                continue;
+            }
+            let o = &mut self.d[cell * C..(cell + 1) * C];
+            let ps = m.now(0, d0);
+            // source: OURS, a mountain stands in no thinner air than that over three fifths of its world's surface pressure
+            let least_pa = (0.6 * m.r.p0).min(6e4);
+            o[ch::VAPOUR] = 0.0;
+            let (el, eh) = if m.eddy > 0.0 {
+                (eddies(m, d0, 0.88, 11.0, 401), eddies(m, d0, 0.27, 9.0, 501))
+            } else {
+                (d0, d0)
+            };
+            for l in 0..4 {
+                let mut q = if l < 2 { el } else { eh };
+                let mut s = SIG[l];
+                let tau = [4.0, 4.5, 6.0, 10.0][l] * 3600.0;
+                let mut wc = 0f64;
+                let mut keep = 1f64;
+                let mut b = [0f32; 6];
+                let mut path = [[0f32; 3]; 32];
+                for i in 0..n {
+                    let tm = last - i as f64 * step / DT;
+                    m.read(&[0, 1, 2, 3, 4, 5], tm, s, &m.tap(q), &mut b);
+                    path[i] = [b[4], m.qsat(b[3], ps.max(least_pa) * s), 0.0];
+                    if i == 0 {
+                        o[ch::T] = if l == 0 { b[3] } else { o[ch::T] };
                     }
-                }
-                let o = &mut row[x * C..(x + 1) * C];
-                let ps = m.now(0, d0);
-                let (el, eh) = if m.eddy > 0.0 {
-                    (eddies(m, d0, 0.88, 11.0, 401), eddies(m, d0, 0.27, 9.0, 501))
-                } else {
-                    (d0, d0)
-                };
-                for l in 0..4 {
-                    let mut q = if l < 2 { el } else { eh };
-                    let mut s = SIG[l];
-                    let tau = [4.0, 4.5, 6.0, 10.0][l] * 3600.0;
-                    let mut wc = 0f64;
-                    let mut keep = 1f64;
-                    let mut b = [0f32; 6];
-                    let mut path = [[0f32; 3]; 32];
-                    for i in 0..n {
-                        let tm = last - i as f64 * step / DT;
-                        m.read(&[0, 1, 2, 3, 4, 5], tm, s, &m.tap(q), &mut b);
-                        path[i] = [b[4], m.qsat(b[3], ps.max(6e4) * s), 0.0];
-                        if i == 0 {
-                            o[ch::T] = if l == 0 { b[3] } else { o[ch::T] };
-                        }
-                        wc += keep * b[5] as f64 * step;
-                        keep *= (-step / tau).exp();
-                        let v = m.wind(q, b[0], b[1], s);
-                        if l == 0 || l == 3 {
-                            for (g, c) in [
-                                (0, if l == 0 { ch::XL } else { ch::XH }),
-                                (1, if l == 0 { ch::XL2 } else { ch::XH2 }),
-                            ] {
-                                let left = gens[g].age * 3600.0 - i as f64 * step;
-                                if left >= 0.0 && left < step {
-                                    let e = unit(add(q, v, -left / a));
-                                    for k in 0..3 {
-                                        o[c + k] = e[k] as f32;
-                                    }
+                    wc += keep * b[5] as f64 * step;
+                    keep *= (-step / tau).exp();
+                    let v = m.wind(q, b[0], b[1], s);
+                    if l == 0 || l == 3 {
+                        for (g, c) in [
+                            (0, if l == 0 { ch::XL } else { ch::XH }),
+                            (1, if l == 0 { ch::XL2 } else { ch::XH2 }),
+                        ] {
+                            let left = gens[g].age * 3600.0 - i as f64 * step;
+                            if left >= 0.0 && left < step {
+                                let e = unit(add(q, v, -left / a));
+                                for k in 0..3 {
+                                    o[c + k] = e[k] as f32;
                                 }
                             }
                         }
-                        q = unit(add(q, v, -step / a));
-                        s = (s - b[2] * step as f32 / 1.0).clamp(0.12, 0.965);
                     }
-                    let mut wv = path[n - 1][0];
-                    let relax = [9.0f32, 30.0, 40.0, 40.0][l];
-                    for i in (0..n).rev() {
-                        wv += (path[i][0] - wv) * (1.5 / relax);
-                        wv = wv.min(path[i][1] * 1.02);
-                    }
-                    let mass = m.r.p0 / m.r.g * [0.22, 0.22, 0.24, 0.22][l];
-                    o[ch::W + l] = (wc as f32 * [0.16, 0.16, 0.14, 0.16][l] * mass).max(0.0);
-                    o[ch::RH + l] = (wv / path[0][1]).clamp(0.0, 1.2);
+                    q = unit(add(q, v, -step / a));
+                    s = (s - b[2] * step as f32 / 1.0).clamp(0.12, 0.965);
                 }
-                o[ch::TL] = threads(m, d0, 0.80, last, &gens, 611);
-                o[ch::TH] = threads(m, d0, 0.32, last, &gens, 711);
-                let lo = m.state_at(d0, 0.93, last);
-                let mi = m.state_at(d0, 0.70, last);
-                let hi = m.state_at(d0, 0.27, last);
-                let ts = m.now(6, d0);
-                let kap = m.r.rgas / m.r.cp;
-                o[ch::CR] = m.now(1, d0).max(0.0);
-                o[ch::LR] = m.now(2, d0).max(0.0);
-                o[ch::CT] = m.now(3, d0);
-                o[ch::LTS] = mi[3] * pow(1.0 / 0.70, kap) - ts;
-                o[ch::UL] = lo[0];
-                o[ch::UL + 1] = lo[1];
-                o[ch::UH] = hi[0];
-                o[ch::UH + 1] = hi[1];
-                o[ch::DT] = ts - lo[3];
-                o[ch::TS] = ts;
-                o[ch::OM] = m.state_at(d0, 0.6, last)[2] * 1e5;
-                o[ch::SEA] = m.now(4, d0);
+                let mut wv = path[n - 1][0];
+                let relax = [9.0f32, 30.0, 40.0, 40.0][l];
+                for i in (0..n).rev() {
+                    wv += (path[i][0] - wv) * (1.5 / relax);
+                    wv = wv.min(path[i][1] * 1.02);
+                }
+                let mass = m.r.p0 / m.r.g * [0.22, 0.22, 0.24, 0.22][l];
+                o[ch::W + l] = (wc as f32 * [0.16, 0.16, 0.14, 0.16][l] * mass).max(0.0);
+                o[ch::RH + l] = (wv / path[0][1]).clamp(0.0, 1.2);
+                o[ch::VAPOUR] += path[0][0].max(0.0) * mass;
             }
-        });
-        let c = d.clone();
-        par(hgt, |y| {
-            if y == 0 || y + 1 == hgt {
-                return;
-            }
-            let row = p.slice(y * w * C, w * C);
+            o[ch::TL] = threads(m, d0, 0.80, last, &gens, 611);
+            o[ch::TH] = threads(m, d0, 0.32, last, &gens, 711);
+            let lo = m.state_at(d0, 0.93, last);
+            let mi = m.state_at(d0, 0.70, last);
+            let hi = m.state_at(d0, 0.27, last);
+            let ts = m.now(6, d0);
+            let kap = m.r.rgas / m.r.cp;
+            o[ch::CR] = m.now(1, d0).max(0.0);
+            o[ch::LR] = m.now(2, d0).max(0.0);
+            o[ch::CT] = m.now(3, d0);
+            o[ch::LTS] = mi[3] * pow(1.0 / 0.70, kap) - ts;
+            o[ch::UL] = lo[0];
+            o[ch::UL + 1] = lo[1];
+            o[ch::UH] = hi[0];
+            o[ch::UH + 1] = hi[1];
+            o[ch::DT] = ts - lo[3];
+            o[ch::TS] = ts;
+            o[ch::OM] = m.state_at(d0, 0.6, last)[2] * 1e5;
+            o[ch::SEA] = m.now(4, d0);
+        }
+    }
+
+    pub fn stretch(&mut self) {
+        let w = self.w;
+        let hgt = w / 2;
+        let d = &mut self.d;
+        for y in 1..hgt - 1 {
             let la = (90.0 - (y as f64 + 0.5) * 180.0 / hgt as f64).to_radians();
             let ds = std::f64::consts::PI / hgt as f64;
             for x in 0..w {
-                let at = |x: usize, y: usize, k: usize| -> V {
-                    let o = (y * w + x) * C + k;
-                    [c[o] as f64, c[o + 1] as f64, c[o + 2] as f64]
-                };
                 for (k, o) in [(ch::XL, ch::SL), (ch::XH, ch::SH)] {
-                    let e = add(at((x + 1) % w, y, k), at((x + w - 1) % w, y, k), -1.0);
-                    let n = add(at(x, y - 1, k), at(x, y + 1, k), -1.0);
+                    let at = |x: usize, y: usize| -> V {
+                        let o = (y * w + x) * C + k;
+                        [d[o] as f64, d[o + 1] as f64, d[o + 2] as f64]
+                    };
+                    let e = add(at((x + 1) % w, y), at((x + w - 1) % w, y), -1.0);
+                    let n = add(at(x, y - 1), at(x, y + 1), -1.0);
                     let (a, b) =
                         (dot(e, e) / (2.0 * ds * la.cos().max(0.02)).powi(2), dot(n, n) / (2.0 * ds).powi(2));
-                    row[x * C + o] = (a + b).sqrt().clamp(1.0, 30.0) as f32;
+                    d[(y * w + x) * C + o] = (a + b).sqrt().clamp(1.0, 30.0) as f32;
                 }
             }
-        });
-        Fine { w, d }
+        }
     }
-    pub fn read(&self, d: V, o: &mut [f32; C]) {
+    pub fn samples(&self, d: V, mut take: impl FnMut(usize, f32)) {
         let (w, h) = (self.w as i64, self.w as i64 / 2);
         let x = (d[1].atan2(d[0]).to_degrees() + 180.0) / 360.0 * w as f64 - 0.5;
         let y = (90.0 - d[2].clamp(-1.0, 1.0).asin().to_degrees()) / 180.0 * h as f64 - 0.5;
         let (i, j) = (x.floor(), y.floor());
         let (wx, wy) = (bs((x - i) as f32), bs((y - j) as f32));
-        o.fill(0.0);
         for b in 0..4 {
             let v = (j as i64 + b as i64 - 1).clamp(0, h - 1);
             for a in 0..4 {
                 let u = (i as i64 + a as i64 - 1).rem_euclid(w);
-                let k = wx[a] * wy[b];
-                let r = &self.d[((v * w + u) as usize) * C..][..C];
-                for q in 0..C {
-                    o[q] += k * r[q];
-                }
+                take((v * w + u) as usize, wx[a] * wy[b]);
             }
         }
     }
+    pub fn read(&self, d: V, o: &mut [f32; C]) {
+        o.fill(0.0);
+        self.samples(d, |cell, weight| {
+            let r = &self.d[cell * C..][..C];
+            for q in 0..C {
+                o[q] += weight * r[q];
+            }
+        });
+    }
+}
+
+#[test]
+fn stands_on_the_zero_meridian_at_both_poles() {
+    for sign in [-1.0, 1.0] {
+        let up = [0.0, 0.0, sign];
+        let (east, north) = frame(up);
+        assert_eq!(east, [0.0, 1.0, 0.0]);
+        assert_eq!(north, [-sign, 0.0, 0.0]);
+        assert_eq!(cross(east, north), up);
+        assert_eq!(frame([0.0, 1.0, 0.0]).0, [-1.0, 0.0, 0.0]);
+    }
+}
+
+#[test]
+fn identical_snapshots_share_fields_but_keep_the_clock() {
+    let mut surface = vec![0.0; 1 + 7 * 8];
+    surface[0] = 4.0;
+    let snapshot = 6 * L * 8;
+    let mut history = vec![1.0; snapshot * 17];
+    let still = Model::made(history.clone(), surface.clone(), crate::gcm::earth(), 17);
+    assert_eq!(still.nt, 17);
+    assert_eq!(still.h.len(), snapshot);
+    history[snapshot * 16..].fill(3.0);
+    let varying = Model::made(history, surface, crate::gcm::earth(), 17);
+    let d = lonlat(42.0, 10.0);
+    assert_eq!(still.state_at(d, 0.7, 15.5), varying.state_at(d, 0.7, 14.5));
+    assert!((varying.state_at(d, 0.7, 15.5)[3] - 2.0).abs() < 1e-5);
 }

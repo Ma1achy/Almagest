@@ -5,24 +5,29 @@ import { itinerary } from './itinerary';
 import { APPROACH_S, flight, watchedS } from './flight';
 import { legAt, tripAt } from './sample';
 import { planTrip } from './plan';
-import { restored, saved, shipPushMps2, spotOf, stopOf, type TripOrder } from './order';
+import flights from './flights.json';
+import { restored, saved, shipPushMps2, spotOf, stopOf, stopsOf, type TripOrder } from './order';
 
 const use = (say: string): Result<never, Extract<VerbFault, { kind: 'usage' }>> => failed({ kind: 'usage', say });
+const kept: Readonly<Record<string, object>> = flights;
 const ACTIONS = ['plan', 'at', 'arc', 'save', 'why', 'ride'];
 
 function orderOf({ args, flags, moment }: VerbAsk): Result<TripOrder, Extract<VerbFault, { kind: 'usage' }>> {
   const [, first, second] = args;
   if (first?.startsWith('{')) return restored(first);
-  if (!first || !second) return use('Give a departure and a destination, or a saved route');
+  if (first && !second && Object.hasOwn(kept, first)) return restored(JSON.stringify(kept[first]));
+  if (!first || !second) return use('Give a departure and a destination, a saved route, or one of: ' + Object.keys(kept).join(', '));
   const from = stopOf(first), to = stopOf(second);
   if (!from.ok) return from;
   if (!to.ok) return to;
   const pad = flags.pad === undefined ? undefined : spotOf(flags.pad);
   if (pad && !pad.ok) return pad;
+  const via = stopsOf(flags.via === undefined ? [] : flags.via.split(';'));
+  if (!via.ok) return via;
   const depart = flags.depart === undefined ? undefined : read(flags.depart);
   if (depart && !depart.ok) return use(depart.error.message);
   const pushMps2 = flags.push === undefined ? shipPushMps2() : Number(flags.push);
-  return succeeded({ from: from.value, to: to.value, ...pad && { pad: pad.value }, pushMps2, departMoment: depart?.value ?? moment });
+  return succeeded({ from: from.value, ...via.value.length && { via: via.value }, to: to.value, ...pad && { pad: pad.value }, pushMps2, departMoment: depart?.value ?? moment });
 }
 
 export async function routeVerb(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {

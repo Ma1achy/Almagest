@@ -18,6 +18,7 @@ export interface GalaxyMade {
   order: Uint32Array<ArrayBuffer>;
 }
 export interface GalaxyAsk { address: string; epoch: string; params: ProceduralGalaxyParams }
+export const galaxyAsk = (sky: string, address: string, params: ProceduralGalaxyParams, etaMpc: number): GalaxyAsk => ({ address, epoch: sky + '@' + etaMpc, params });
 export interface FirstStars { places: Float32Array<ArrayBuffer> }
 
 const FIRST = 4000;

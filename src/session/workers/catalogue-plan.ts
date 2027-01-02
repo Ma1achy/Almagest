@@ -15,7 +15,9 @@ import type { Address, PickFault, Place, RecordFault, Wish } from '../../univers
 import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
 import type { HostTile } from '../../universe/catalogue/hosts';
 import type { Now } from '../../universe/time/now';
-import type { PastNote, SystemPast } from '../../universe/ages/system';
+import type { SystemPast } from '../../universe/ages/system';
+import type { PastNote } from '../../universe/ages/told';
+import type { HostsNote } from '../../universe/catalogue/told';
 import { specKey, type Spec } from '../../universe/systems/record';
 import type { galaxyIn } from '../galaxy/frame';
 
@@ -30,7 +32,6 @@ export type PickAnswer = Result<Address, PickAnswerFault>;
 type FoundGalaxy = ReturnType<typeof galaxyIn>;
 export type GalaxyAnswer = Exclude<FoundGalaxy, { ok: true }> | { readonly ok: true; readonly value: Extract<FoundGalaxy, { ok: true }>['value'] & { readonly hosts?: HostTile } };
 export const HOSTS_TOPIC = 'galaxy hosts';
-export interface HostsNote extends Pick<CatalogueAsk, 'seed' | 'causes'> { readonly tile: HostTile }
 
 export interface PastAsk { spec: Spec }
 export const PAST_TOPIC = 'past of a system';

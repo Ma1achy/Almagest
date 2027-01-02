@@ -8,7 +8,8 @@ import { SOIL_WORDS } from '../matter/surface/soil-layout';
 import { Spectra } from './light/spectra';
 import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
-import { withRows } from '../volume/nebulae/sent';
+import { withoutRows, withRows } from '../volume/nebulae/sent';
+import { SentClouds } from '../volume/clouds/sent';
 import { webLightAfter } from '../web/arrived';
 import { FlatRows, type FlatEdits } from './rows';
 import type { Ahead } from './rows/ahead.gpu';
@@ -29,6 +30,7 @@ export const waterRows = new Table('WATER', {
   high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1, foam: 1, level: 1,
 } as const);
 export const WATER_VERTEX_WORDS = 4 * waterRows.rows;
+export interface WaterBlock { readonly floats: Float32Array; readonly words: Uint32Array; readonly from: Uint8Array; readonly order: Uint16Array }
 const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);
 
 function position(rows: FlatRows, at: number, frame: number, p: ArrayLike<number>, from: number, colour: number) {
@@ -93,10 +95,13 @@ export class FlatScene {
   private readonly placed: number[] = [];
   private turn = 0;
   readonly volumes = new VolumeShelf();
+  private readonly clouds = new SentClouds();
   private signs = new Map<string, ReturnType<typeof glyph>>();
   constructor(font: BitmapFont = {}) {
     for (const c in font) this.signs.set(c, glyph(font[c]!));
   }
+
+  takeSpaces() { return this.clouds.without(withoutRows(this.spaces, this.volumes), this.volumes); }
 
   take(transfer: ArrayBuffer[], full = false) {
     const groups = full || this.relief.changed ? this.tables :
@@ -117,7 +122,7 @@ export class FlatScene {
       this.webLight = webLightAfter(this.webLight, webLight);
     }
     this.spaces.length = 0;
-    for (const space of spaces) this.spaces.push(withRows(space, this.volumes));
+    for (const space of this.clouds.with(spaces, this.volumes)) this.spaces.push(withRows(space, this.volumes));
     this.applyRows(edits, ahead);
   }
 
@@ -222,33 +227,8 @@ export class FlatScene {
     }
   }
 
-  waveTable(rows: readonly (readonly number[])[]) {
-    const r = this.waves, start = r.count;
-    for (const row of rows) {
-      const i = r.next(), f = r.floats;
-      let changed = false;
-      for (let k = 0; k < 4; k++) {
-        const x = Math.fround(row[k]!);
-        if (f[i + k] === x) continue;
-        f[i + k] = x;
-        changed = true;
-      }
-      if (changed) r.dirty(i);
-    }
-    return start;
-  }
-
-  waterVertex(frame: number, p: FlatPoint, words: ArrayLike<number>) {
-    const r = this.water, i = r.next(), f = r.floats;
-    let changed = position(r, i, frame, p, 0, 0);
-    for (let k = 8; k < r.stride; k++) {
-      const x = Math.fround(words[k - 8]!);
-      if (f[i + k] === x) continue;
-      f[i + k] = x;
-      changed = true;
-    }
-    if (changed) r.dirty(i);
-  }
+  waveTable(rows: Float32Array) { return this.waves.lay(new Uint32Array(rows.buffer, rows.byteOffset, rows.length)); }
+  waterBlock({ words, order }: WaterBlock) { this.water.lay(words, order); }
 
   pass(from: ArrayLike<number>, [begins, ends]: Shows) {
     const word = passingWord(passingStep(begins), passingStep(ends));

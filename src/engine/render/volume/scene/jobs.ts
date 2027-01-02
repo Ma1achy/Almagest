@@ -24,13 +24,14 @@ import { nebulaLocation } from '../../../../makers/cosmos/galaxy/physics/nebular
 import type { NebulaNear, NebulaPlace } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, UniverseAsked } from '../../../../universe/address/faces';
 import { read, type Moment } from '../../../../universe/time/clock';
-import { prepareMatter, type GalaxyMatter } from '../galaxies/matter';
+import { prepareMatterSteps, type GalaxyMatter, type PreparedMatter } from '../galaxies/matter';
 import type { JobSource } from '../../../run/jobs/queue';
+import { THROUGH_MS } from '../../../run/jobs/crew';
 import type { GalaxyRecord } from '../../../../universe/interface';
 import type { Share } from '../../../../makers/cosmos/galaxy/physics/nebular/census';
 
-// source: OURS, a hand that lists the nebulae of a galaxy is free for the ground after so long
-const SLICE_MS = 100;
+// source: an arrival at the Moon on the chip (2 January 2027), the matter of nine galaxies held the hands for 4 s in slices of a tenth of a second while the land of the world waited
+const SLICE_MS = THROUGH_MS;
 export const INTERSTELLAR_JOB_ID = 'light-picture';
 
 export interface GalaxyRegionsAsk extends UniverseAsked {
@@ -76,7 +77,7 @@ export interface GalaxySpectrumResult { readonly spectrum: GalaxySpectrum }
 interface Opened {
   readonly laws: GalaxyLaws;
   readonly moment: Moment;
-  matter?: ReturnType<typeof prepareMatter>;
+  matter?: PreparedMatter;
 }
 // source: MEASURED, two galaxies of seed 1 in Node (1 January 2027), the heap after a collection: up to 1.1 MB for the laws and 2.0 to 5.1 MB for what their matter is made from
 const OPENED_BYTES = 5e6;
@@ -199,17 +200,21 @@ export const regionsKey = (req: NebulaeAsk): string =>
 async function* matterSteps(req: GalaxyMatterAsk): AsyncGenerator<void, GalaxyMatterResult> {
   const opened = await lawsFor(req);
   if (!opened.ok) return { result: opened };
-  const matter = matterOf(opened.value);
+  yield;
+  const matter = yield* matterOf(opened.value);
   yield;
   return { result: succeeded(yield* matter.at(req.side, req.older)) };
 }
 
-const matterOf = (opened: Opened) => opened.matter ??= prepareMatter(opened.laws.structure, opened.laws.record.causes.haloMassMsun);
+function* matterOf(opened: Opened): Generator<void, PreparedMatter> {
+  return opened.matter ??= yield* prepareMatterSteps(opened.laws.structure, opened.laws.record.causes.haloMassMsun);
+}
 
 async function* olderStarsSteps(req: OlderStarsAsk): AsyncGenerator<void, OlderStarsResult> {
   const opened = await lawsFor(req);
   if (!opened.ok) return { result: opened };
-  const matter = matterOf(opened.value);
+  yield;
+  const matter = yield* matterOf(opened.value);
   yield;
   return { result: succeeded(yield* matter.older(req.side, req.from, req.to)) };
 }

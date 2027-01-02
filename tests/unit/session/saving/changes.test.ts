@@ -17,7 +17,7 @@ import type { BareSession } from '../../../../src/session/index';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/render/camera/defaults';
 import { GalaxyChanges } from '../../../../src/session/galaxy/changes';
-import { galaxyOf } from '../../../../src/session/galaxy/scene';
+import { galaxyOf } from '../../../../src/session/galaxy/address';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';
 import { galaxySeed } from '../../../../src/universe/address/index';
 import { placeKey } from '../../../../src/universe/address/place-key';

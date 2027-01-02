@@ -25,9 +25,10 @@ export const cellKey = (c: Cell): string => `${c.frame}|${c.level}|${c.at.join()
 
 export interface PlaceContext<S = unknown> {
   whole?: boolean;
+  forContact?: true;
   seed: number;
   settings: S;
-  body?: { id: string; radiusM: number; gravity: number; land?: Land; terrain?: PlaceTerrain };
+  body?: { id: string; radiusM: number; gravity: number; land?: Land; terrain?: PlaceTerrain; air?: boolean };
   fields: Fields;
   chance(n: number, question: number): UnitInterval;
   chanceIn(cell: Cell): (n: number, question: number) => UnitInterval;

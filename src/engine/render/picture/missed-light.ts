@@ -1,4 +1,4 @@
-import { ENERGY_BINS_AT, TAIL_WORDS } from './work-bounds';
+import { BOUNDED_RAYS_AT, ENERGY_BINS_AT, TAIL_WORDS } from './work-bounds';
 
 // source: radiance.wgsl pic_left_energy, IEEE binary32 exponents and six fraction bits. Up to 127 units per pixel fit in a word at 8K.
 export function missedLight(tail: Uint32Array) {
@@ -7,7 +7,7 @@ export function missedLight(tail: Uint32Array) {
     const units = tail[i]!;
     if (units) lightLeftAtMostWm2 += units * 2 ** (Math.max(1, i - ENERGY_BINS_AT) - 127 - 6);
   }
-  return { lightBoundedRays: tail[ENERGY_BINS_AT - 1]!, lightLeftAtMostWm2 };
+  return { lightBoundedRays: tail[BOUNDED_RAYS_AT]!, lightLeftAtMostWm2 };
 }
 
 export function lightLeft(numbers: Readonly<Record<string, number>>) {

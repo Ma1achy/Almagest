@@ -22,6 +22,7 @@ import { acos, Chance, clamp, log10Deterministic, poisson, power, rayleigh, STRE
 import { holeSystem } from './stars/hole';
 import { youngSystem } from './stars/young';
 import { compactSystem } from './stars/compact';
+import { laidSystem } from './laid';
 import { isSun, sunSystem } from './stars/suns';
 import { isPair, pairSystem } from './stars/feeding/record';
 import { gassySystem, isGassy } from './air/gassy';
@@ -210,6 +211,7 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
 }
 
 function formed(spec: Spec, birth?: SystemBirth): StarSystem {
+  if (spec.laid) return laidSystem(spec.laid);
   if (spec.fed) return holeSystem(spec);
   if (spec.birth) return youngSystem(spec);
   if (spec.compact) return isPair(spec.compact) ? pairSystem(spec) : isGassy(spec.compact) ? gassySystem(spec) : isSun(spec.compact) ? sunSystem(spec) : compactSystem(spec);

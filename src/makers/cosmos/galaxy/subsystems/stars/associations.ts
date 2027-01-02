@@ -23,14 +23,4 @@ export function barShear(ctx: GalaxyStructureContext, radius: number): number {
   return 1 - .86 * smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen))) * (1 - ctx.wEllip);
 }
 
-let obScratchCap = 0;
-let obF32 = new Float32Array(0);
 export const OB_STRIDE = 16;
-
-export function ensureObScratch(n: number): Float32Array {
-  if (n > obScratchCap) {
-    obScratchCap = Math.max(n, 4096);
-    obF32 = new Float32Array(obScratchCap * OB_STRIDE);
-  }
-  return obF32;
-}

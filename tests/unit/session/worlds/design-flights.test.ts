@@ -3,7 +3,8 @@ import { convert, positionAt, settle } from '../../../../src/core/physics/frames
 import { succeeded } from '../../../../src/core/result';
 import { systemFrames, turnedFrame } from '../../../../src/engine/simulate/worlds/scene';
 import { madeThing } from '../../../../src/kinds/built/models/world';
-import { designNamed, sceneOfDesign } from '../../../../src/session/worlds/design';
+import { designNamed } from '../../../../src/session/worlds/design';
+import { sceneOfDesign } from '../../../../src/session/worlds/design/scene';
 import { designClouds } from '../../../../src/session/worlds/design/clouds';
 import { TRAIL_LASTS_S } from '../../../../src/engine/render/volume/clouds/puffs';
 import { SECOND } from '../../../../src/universe/time/clock';

@@ -8,6 +8,8 @@ import type { WorldHost } from '../../../../../../../src/engine/render/level/ope
 import { airHead } from '../../../../../../../src/engine/render/volume/air/record';
 import { airWorld } from '../../../../../../../src/kinds/land/planet/living/air/world';
 import type { AirSpace } from '../../../../../../../src/engine/render/volume/air/part';
+import { worldPart } from '../../../../../../../src/session/star-systems/world';
+import { laidSystem } from '../../../../../../../src/universe/systems/laid';
 import { steps } from '../../../../../../../src/universe/time/clock';
 
 it('shows the air it has while the air of a new date or of another spot is under way', async () => {
@@ -66,4 +68,15 @@ it('passes in an air that comes after its world was seen, and asks for pictures 
   const shown = [1, 2, 3, 4, 5].map(k => shownAt(k / 10));
   expect(shown.map(([share]) => Number(share).toFixed(2))).toEqual(['0.25', '0.50', '0.75', '1.00', '1.00']);
   expect(shown.map(([, asks]) => asks)).toEqual([true, true, true, false, false]);
+});
+
+it('asks for no air of a world whose record holds no gas, and for that of a thin one', () => {
+  const sol = laidSystem('sol'), world = airWorld({ take: async () => succeeded({ of: () => new Promise(() => {}) }), wake: () => {}, seed: 1, how: undefined } as unknown as WorldHost), time = steps(0);
+  const asks = (id: string) => {
+    const own = childFrame(universeFrame(), { id, kind: 'body', unitPc: 1 / 3.0856775814913673e16 }), sphere = worldPart(sol, sol.bodies.find(body => body.id === id)!, [0, 0, 0], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], time);
+    const request = { address: 'g', pictureBands: {}, debug: {}, time } as never;
+    world.begin!(request);
+    return [...world.levels({ request } as never)['planet-air/volume']!.here({ own, place: { galaxy: 'g', star: [0, 0, 0, 0, 0], body: id }, distanceM: 9e6, sphere } as never, { at: { frame: own, offset: [9e6, 0, 0] }, time, focalPx: 800 } as never) ?? []].length;
+  };
+  expect(['Moon', 'Mercury', 'Io', 'Mars', 'Earth', 'Jupiter'].map(asks)).toEqual([0, 0, 1, 1, 1, 1]);
 });

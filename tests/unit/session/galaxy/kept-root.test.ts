@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PointCache } from '../../../../src/search/distance/members';
-import { addressOf } from '../../../../src/session/galaxy/scene';
+import { addressOf } from '../../../../src/session/galaxy/address';
 import { NONE } from '../../../../src/universe/common';
 import { TODAY } from '../../../../src/universe/time/now';
 import { valueOf } from '../../names/value';

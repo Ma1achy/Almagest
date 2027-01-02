@@ -82,7 +82,7 @@ export class CloudShares {
   step(bodies: readonly { readonly id: string; readonly whole: boolean }[], passing: Passing | undefined): string {
     for (const id of this.held.keys()) if (!bodies.some(body => body.id === id)) this.held.delete(id);
     return bodies.map(({ id, whole }) => {
-      const had = this.held.get(id), share = whole ? had ? passes(passing, had.share, 1, had.atS) : 1 : 0;
+      const had = this.held.get(id), share = whole ? had ? passes(passing?.ofLight, had.share, 1, had.atS) : 1 : 0;
       this.held.set(id, { share, atS: passing?.nowS });
       return share;
     }).join();

@@ -11,6 +11,7 @@ import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit }
 import { findWater } from '../waters/found';
 import { wavesKey, waterPart, waterVolumes } from '../../../../../src/engine/render/waters/part';
 import { drawSplit, finish, immediate, type SplitFrame } from './split';
+import { waterVertex } from '../../../helpers/water';
 
 const width = 16, height = 12;
 // source: src/engine/render/picture/shaders, FLAG_HAS_MOTION; rays that add the light of the ground themselves do not say how it moves
@@ -84,7 +85,7 @@ it.runIf(able)('retains the water column and the light it calculates at the bed 
     extinction: [0.2, 0.1, 0.05, 1.33], boundary: [0.00465, 1, 100, 0],
   }, words);
   flat.volumes.hold({ key: wavesKey(body), revision: 1, data: new Float32Array(4) });
-  for (const [x, y] of [[-3, -3], [9, -3], [-3, 9]] as const) flat.waterVertex(body, [x, y, -100], words.subarray(8));
+  for (const [x, y] of [[-3, -3], [9, -3], [-3, 9]] as const) waterVertex(flat, body, [x, y, -100], words.subarray(8));
   valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1, given: 1 }));
   const grid = scene.surfaceHits!;
   for (let i = 0; i < width * height; i++) {

@@ -7,7 +7,7 @@ import { WHOLE_UNIVERSE } from '../../universe/address/place-key';
 import { catalogueCauses, recipeNow } from './recipe';
 import { timeLimitWords, type DarkTime, type Now } from '../../universe/time/now';
 import type { WebRequest } from '../../universe/web/gives';
-import { catalogueAddress } from '../galaxy/scene';
+import { catalogueAddress } from '../../universe/catalogue/address';
 
 export const outsideTime = (fault: DarkTime): Answer<never> =>
   failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(fault) });

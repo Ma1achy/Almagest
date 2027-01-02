@@ -15,9 +15,10 @@ const ONE_BAR_PA = 1e5;
 function vapourOf(planet: Planet): VapourRecord {
   if (planet.giant && planet.warmth > 700) return SILICATE_VAPOUR;
   if (planet.warmth < 130 && (planet.gases.ch4 ?? 0) > 0.005) return METHANE_VAPOUR;
-  if (planet.giant || planet.warmth < 245 && planet.warmth > 130 && planet.water === 0) return AMMONIA_VAPOUR;
-  return WATER_VAPOUR;
+  return planet.giant ? AMMONIA_VAPOUR : WATER_VAPOUR;
 }
+// source: Franz et al. 2017 and Trainer et al. 2019 for the air of Mars, 210 parts of water in a million by number; it stands for every world without a sea whose record names no water: 1e-4 by weight, which freezes high over a cold world and never over a hot one
+const TRACE_OF_WATER_KG_KG = 1e-4;
 
 export function weatherWorldFromPlanet(planet: Planet, radiusM: number, sky: ClimateSky): WeatherWorld {
   const dusty = planet.hazeKind === 'dust' || planet.hazeKind === 'red';
@@ -37,6 +38,7 @@ export function weatherWorldFromPlanet(planet: Planet, radiusM: number, sky: Cli
     landRoughnessM: planet.water > 0.9 ? 0.005 : 0.03,
     ...planet.giant && { giant: giantRecordOf(planet) },
     vapour: vapourOf(planet),
+    ...!planet.giant && planet.water === 0 && vapourOf(planet) === WATER_VAPOUR && { mostVapourKgKg: TRACE_OF_WATER_KG_KG },
     co2Share: planet.gases.co2,
   };
 }

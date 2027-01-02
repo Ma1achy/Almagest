@@ -87,13 +87,15 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     entry.stop = () => { old?.(); stop?.(); };
   }
 
-  async function makeSpectrum({ address, moment }: Pending, queue: MatterQueue) {
+  async function makeSpectrum(entry: Pending, queue: MatterQueue) {
+    const { address, moment } = entry;
     const ages = await host.take('ages');
     if (!ages.ok) return;
     const dated = await ages.value.of({ address, moment });
     const params = dated.ok && dated.value.galaxy?.record ? galaxyRecordOf(address, dated.value.galaxy.record).galaxyParams : undefined;
     if (!params || spectrumHeld(params)) return;
-    keepSpectrum(params, (await queue.request<GalaxySpectrumResult>(interstellarJobs, 'spectrum', { address, params }, 'screen')).spectrum);
+    // source: a galaxy has no light without its spectrum, which told no pixels and stood behind the colours of the far web, that tell one
+    keepSpectrum(params, (await queue.request<GalaxySpectrumResult>(interstellarJobs, 'spectrum', { address, params }, 'screen', undefined, () => entry.radiusPx)).spectrum);
   }
 
   async function readLight(entry: Pending, queue?: MatterQueue) {
@@ -194,6 +196,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
         nebulae.clear();
         return;
       }
+      matters.begin();
       for (const entry of [...pending.values()]) {
         const visible = entry.lit ? litNow : view === (entry.face === 'nebulae' ? 'interstellar/fronts' : 'interstellar/layers');
         if (!visible || !sameNebulae(entry.moment, request.time)) {

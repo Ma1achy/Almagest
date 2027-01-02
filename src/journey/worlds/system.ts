@@ -1,9 +1,10 @@
 import { broken } from '../../core/result';
 import { datumBoundsM, figureRiseM, plumbUp, type Datum } from '../../makers/land/planet-sites/land/ground/datum';
 import { cos, sin } from '../../core/math/det';
-import { rate, phase, type Moment, type Rate } from '../../universe/time/clock';
+import { rate, phase, seconds, type Moment, type Rate } from '../../universe/time/clock';
 import { stateAtTurn } from '../../core/physics/orbits/ellipse';
 import { axes, type State } from '../../core/physics/orbits/conic';
+import { SampledRail, type Dated } from './sampled';
 import { add, across, cross, dot, scale, sub, TAU, unit, type Vector3 } from '../../core/math/vec';
 
 type Metres = number;
@@ -21,6 +22,7 @@ export interface World {
   parent: string | null;
   orbit?: Orbit;
   share?: number;
+  dated?: Dated;
   mu: number;
   radius: Metres;
   reach: Metres;
@@ -39,13 +41,13 @@ export interface World {
 export interface Stand extends State { readonly up: Vector3 }
 export class System {
   readonly worlds: Map<string, World>;
-  private readonly rail = new Map<string, { ax: [Vector3, Vector3, Vector3]; at0: number; rate: Rate }>();
+  private readonly rail = new Map<string, { ax: [Vector3, Vector3, Vector3]; at0: number; rate: Rate; sampled?: SampledRail }>();
   constructor(list: World[], readonly start: Moment = 0n) {
     this.worlds = new Map(list.map(w => [w.id, w]));
     for (const w of list) if (w.orbit) {
       const o = w.orbit;
       const turns = rate(o.period);
-      this.rail.set(w.id, { ax: axes(o), at0: (phase(start, turns) + o.turn) % 1, rate: turns });
+      this.rail.set(w.id, { ax: axes(o), at0: (phase(start, turns) + o.turn) % 1, rate: turns, ...w.dated && { sampled: new SampledRail(w.dated, start) } });
     }
   }
   get(id: string): World { const w = this.worlds.get(id); if (!w) broken(`No world ${id}`, RangeError); return w; }
@@ -53,7 +55,7 @@ export class System {
     const w = this.get(id), o = w.orbit, l = this.rail.get(id);
     if (!o || !l) return { r: [0, 0, 0], v: [0, 0, 0] };
     const turn = typeof t === 'bigint' ? phase(this.start + t, l.rate) + o.turn : l.at0 + t / o.period;
-    const s = stateAtTurn(o, turn, o.period, l.ax), k = w.share ?? 1;
+    const s = l.sampled ? l.sampled.at(typeof t === 'bigint' ? seconds(t) : t) : stateAtTurn(o, turn, o.period, l.ax), k = w.share ?? 1;
     return { r: scale(s.r, k), v: scale(s.v, k) };
   }
   chain(id: string): string[] { const out = [id]; for (let w = this.get(id); w.parent !== null; w = this.get(w.parent)) out.push(w.parent); return out; }

@@ -1,7 +1,8 @@
-import { netOf, nodeNear, readAt, type Net } from './net';
+import { NEIGHBOURS_PER_NODE, netOf, basinAt, nodeNear, readAt, type Net } from './net';
 import { smoothAt } from './crust';
 
 type Nodes = Pick<Net, 'same'> & { near(i: number): Iterable<number> };
+type PackedNodes = Pick<Net, 'same' | 'beside'>;
 export interface Basins {
   shut: Uint8Array;
   at: Uint16Array; readonly lift: Float32Array;
@@ -12,18 +13,27 @@ export interface Basins {
 // source: oceanic crust thickness limit (12 km) and inland sea share threshold (OLD-port-rock/basins.ts)
 const THIN = 12, SEA_SHARE = .003, SALT_FLAT = 6;
 
-function pools(h: Float32Array, { same, near }: Nodes, isIn: (i: number) => boolean): number[][] {
-  const seen = new Uint8Array(h.length), all: number[][] = [];
+function pools(h: Float32Array, { same, beside }: PackedNodes, isIn: (i: number) => boolean): Uint32Array[] {
+  const seen = new Uint8Array(h.length), queue = new Uint32Array(h.length), all: Uint32Array[] = [];
+  let end = 0;
   for (let i = 0; i < h.length; i++) if (same[i] === i && !seen[i] && isIn(i)) {
-    const pool = [i];
+    const start = end;
+    queue[end++] = i;
     seen[i] = 1;
-    for (let k = 0; k < pool.length; k++) for (const j of near(pool[k]!)) if (!seen[j] && isIn(j)) { seen[j] = 1; pool.push(j); }
-    all.push(pool);
+    for (let k = start; k < end; k++) {
+      const from = NEIGHBOURS_PER_NODE * queue[k]!;
+      for (let q = from; q < from + NEIGHBOURS_PER_NODE; q++) {
+        const j = beside[q]!;
+        if (j < 0) break;
+        if (!seen[j] && isIn(j)) { seen[j] = 1; queue[end++] = j; }
+      }
+    }
+    all.push(queue.subarray(start, end));
   }
   return all;
 }
 
-export function settle(h: Float32Array, thickKm: Float32Array, net: Nodes): { shut: Uint8Array; low: number[][] } {
+export function settle(h: Float32Array, thickKm: Float32Array, net: PackedNodes): { shut: Uint8Array; low: number[][] } {
   const n = h.length, { same } = net, shut = new Uint8Array(n);
   let count = 0;
   for (let i = 0; i < n; i++) if (same[i] === i) count++;
@@ -31,28 +41,57 @@ export function settle(h: Float32Array, thickKm: Float32Array, net: Nodes): { sh
   const low = all.filter((l, k) => k > 0 && !(l.length > SEA_SHARE * count && l.some(i => thickKm[i]! < THIN)));
   for (const l of low) for (const i of l) shut[i] = 1;
   for (let i = 0; i < n; i++) shut[i] = shut[same[i]!]!;
-  return { shut, low };
+  return { shut, low: low.map(pool => Array.from(pool)) };
 }
 
 const DRY_M = 150, RINGS = 2;
-export function raised(h: Float32Array, low: readonly number[][], fill: Float32Array, shut: Uint8Array, { same, near }: Nodes): Float32Array {
-  const lift = new Float32Array(h.length), owned = new Uint8Array(h.length), isSea = (i: number) => h[i]! <= 0 && !shut[i];
-  const spill = (l: number[]) => l.reduce((least, i) => Math.min(least, fill[i]!), Infinity);
-  for (const l of [...low].sort((a, b) => spill(b) - spill(a))) {
-    if (owned[l[0]!]) continue;
-    const rim = spill(l), all = [...l], inside = new Set(all);
-    for (let k = 0; k < all.length; k++) for (const j of near(all[k]!)) if (!inside.has(j) && !isSea(j) && !owned[j] && h[j]! < rim) { inside.add(j); all.push(j); }
-    const floor = all.reduce((least, i) => Math.min(least, h[i]!), Infinity);
-    for (let q = 0, ring = all; q < RINGS; q++) {
-      const next: number[] = [];
-      for (const i of ring) for (const j of near(i)) if (!inside.has(j) && !isSea(j) && !owned[j]) { inside.add(j); next.push(j); }
-      ring = next;
+export function raised(h: Float32Array, low: readonly number[][], fill: Float32Array, shut: Uint8Array, { same, beside }: PackedNodes): Float32Array {
+  const lift = new Float32Array(h.length), owned = new Uint8Array(h.length), inside = new Uint32Array(h.length);
+  const isSea = (i: number) => h[i]! <= 0 && !shut[i];
+  const rims = Float32Array.from(low, pool => pool.reduce((least, i) => Math.min(least, fill[i]!), Infinity));
+  const bySpill = Uint32Array.from(low, (_, i) => i).sort((a, b) => rims[b]! - rims[a]!);
+  const all = new Uint32Array(h.length);
+  for (const basin of bySpill) {
+    const pool = low[basin]!, rim = rims[basin]!;
+    if (owned[pool[0]!]) continue;
+    const mark = basin + 1;
+    all.set(pool);
+    let count = pool.length;
+    for (const i of pool) inside[i] = mark;
+    for (let k = 0; k < count; k++) {
+      const from = NEIGHBOURS_PER_NODE * all[k]!;
+      for (let q = from; q < from + NEIGHBOURS_PER_NODE; q++) {
+        const j = beside[q]!;
+        if (j < 0) break;
+        if (inside[j] !== mark && !isSea(j) && !owned[j] && h[j]! < rim) {
+          inside[j] = mark;
+          all[count++] = j;
+        }
+      }
     }
-    for (const i of inside) {
-      const x = h[i]!;
+    const floorCount = count;
+    let floor = Infinity;
+    for (let k = 0; k < floorCount; k++) floor = Math.min(floor, h[all[k]!]!);
+    for (let ring = 0, start = 0; ring < RINGS; ring++) {
+      const end = count;
+      for (let k = start; k < end; k++) {
+        const from = NEIGHBOURS_PER_NODE * all[k]!;
+        for (let q = from; q < from + NEIGHBOURS_PER_NODE; q++) {
+          const j = beside[q]!;
+          if (j < 0) break;
+          if (inside[j] !== mark && !isSea(j) && !owned[j]) {
+            inside[j] = mark;
+            all[count++] = j;
+          }
+        }
+      }
+      start = end;
+    }
+    for (let k = 0; k < count; k++) {
+      const i = all[k]!, x = h[i]!;
       if (x < DRY_M) lift[i] = Math.max(SALT_FLAT + (Math.max(x, floor) - floor) / (DRY_M - floor) * (DRY_M - SALT_FLAT) - x, 0);
     }
-    for (const i of all) owned[i] = 1;
+    for (let k = 0; k < floorCount; k++) owned[all[k]!] = 1;
   }
   for (let i = 0; i < lift.length; i++) lift[i] = lift[same[i]!]!;
   return lift;
@@ -63,13 +102,13 @@ export function basinsOf(h: Float32Array, shutAt: Uint8Array, n: number, lift: F
   for (let i = 0; i < h.length; i++) shut[i] = Number(h[i]! <= 0 && !!shutAt[nodeNear(n, net.dir(i))]);
   if (lift) for (let i = 0; i < h.length; i++) own[i] = same[i] === i ? Math.max(0, smoothAt(lift, n, net.dir(i), readAt)) : 0;
   for (let i = 0; i < h.length; i++) { shut[i] = shut[same[i]!]!; own[i] = own[same[i]!]!; }
-  return { shut, at: new Uint16Array(h.length), lift: own, level: [-1], salt: [false], full: [false], low: pools(h, net, i => !!shut[i]) };
+  return { shut, at: new Uint16Array(h.length), lift: own, level: [-1], salt: [false], full: [false], low: pools(h, net, i => !!shut[i]).map(pool => Array.from(pool)) };
 }
 
 export function settledLift(lift: Float32Array, h: Float32Array, n: number, { at, full, level }: Basins, { side }: Net): Float32Array {
   const net = netOf(n);
   return lift.map((x, i) => {
-    const id = x && at[nodeNear(side, net.dir(i))]!;
+    const id = x && basinAt(at, side, net.dir(i));
     return id && full[id] && h[i]! < level[id]! ? 0 : x;
   });
 }
@@ -84,8 +123,16 @@ export function balance(b: Basins, { same, near }: Nodes, w: Ways): Uint8Array {
     const rim = way[way.length - 1]!, comes = flow[way[Math.max(way.length - 2, 0)]!]!, takes = D.reduce((a, i) => a + w.needs(i), 0), over = takes <= comes && !inD.has(rim); let level = -1; for (const i of D) owner[i] = id;
     if (over) { level = Math.max(Math.min(S, 12 + .1 * S), 10); for (const i of D) if (h[i]! < level) wet[i] = 1; }
     else {
-      const down = [...D].sort((x, y) => h[x]! - h[y]!); let used = 0, k = 0; while (k < down.length && used + w.needs(down[k]!) <= comes) used += w.needs(down[k++]!);
-      if (k > 1) { const last = down[k - 1]!; level = h[last]! + b.lift[last]! + .5; for (let q = 0; q < k; q++) wet[down[q]!] = 1; }
+      const bedM = (i: number) => h[i]! + b.lift[i]!;
+      const down = [...D].sort((a, b) => bedM(a) - bedM(b));
+      let used = 0, k = 0;
+      while (k < down.length && used + w.needs(down[k]!) <= comes) used += w.needs(down[k++]!);
+      if (k > 1) {
+        // source: ESTIMATE, the last submerged node lies at most half a metre beneath the surface, bounded by the next dry bed.
+        const shoreM = k < down.length ? bedM(down[k]!) : Infinity;
+        level = Math.min(bedM(down[k - 1]!) + 0.5, shoreM);
+        for (const i of down) if (bedM(i) < level) wet[i] = 1;
+      }
       for (let i = to[rim]! < 0 ? -1 : rim, q = 0; i >= 0 && q < n; i = to[i]!, q++) flow[i] = Math.max(flow[i]! - comes, 0);
     }
     b.level.push(level); b.salt.push(!over); b.full.push(over);

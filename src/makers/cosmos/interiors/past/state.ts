@@ -1,5 +1,5 @@
 import * as det from '../../../../core/math/det';
-import { groundUnderCloudK, surfaceAt } from '../../../../universe/systems/air/planet';
+import { groundUnderCloudK, measuredGroundK, surfaceAt } from '../../../../universe/systems/air/planet';
 import { bodyAlbedo } from '../../../../universe/systems/air/albedo';
 import { radiusOf } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M, STEFAN, type Make } from '../../../../universe/systems/record';
@@ -47,8 +47,10 @@ export function solveState(budget: Budget, held: Reservoirs, totals: Totals, spa
   const airy = held.gasShare > 0;
   const bareK = budget.bareK(ageGyr, 0);
   const make: Make = atRecord ? body.make : held.gasShare > 0.3 ? 'giant' : airy ? 'neptune' : surfaceAt(held.airPa, held.waterKg > 0 ? input.waterShare : 0, bareK, cold);
-  const albedoK = budget.bareK(ageGyr, bodyAlbedo(make, held.airPa));
-  const todayK = budget.bareK(budget.todayGyr, bodyAlbedo(body.make, body.air));
+  // source: OURS, a measured share of light sent back goes with the law's as the air grows thicker or thinner
+  const measuredAlbedo = make === body.make && body.bondAlbedo !== undefined ? Math.min(.95, body.bondAlbedo * bodyAlbedo(make, held.airPa) / bodyAlbedo(body.make, body.air)) : undefined;
+  const albedoK = budget.bareK(ageGyr, measuredAlbedo ?? bodyAlbedo(make, held.airPa));
+  const todayK = budget.bareK(budget.todayGyr, body.bondAlbedo ?? bodyAlbedo(body.make, body.air));
   const tide = (body.tide ?? 0) / STEFAN;
   const sunlit = Math.max(0, det.whole(body.warmth, 4) - tide) * det.whole(albedoK / todayK, 4);
   const warmthK = atRecord ? body.warmth : det.pow(sunlit + tide, 0.25);
@@ -59,7 +61,7 @@ export function solveState(budget: Budget, held: Reservoirs, totals: Totals, spa
   const waterShare = Math.min(1 - input.ironShare, Math.max(0, input.waterShare + (held.waterKg - budget.surfaceWaterKg) / held.massKg));
   const asked: InsideBodyInput = {
     ...input, massKg: held.massKg, radiusM, ageGyr, gasShare: held.gasShare,
-    surfaceWarmthK: Math.max(3, make === 'cloud' ? groundUnderCloudK(warmthK, held.airPa) : warmthK), surfacePressurePa: held.airPa, insolationWm2: lightWm2,
+    surfaceWarmthK: Math.max(3, measuredGroundK(body, make, warmthK, held.airPa) ?? (make === 'cloud' ? groundUnderCloudK(warmthK, held.airPa) : warmthK)), surfacePressurePa: held.airPa, insolationWm2: lightWm2,
     waterShare,
   };
   const solved = solveInside(atRecord ? input : asked);

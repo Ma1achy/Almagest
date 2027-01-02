@@ -7,6 +7,8 @@ import { bodyTags } from '../../../search/catalogue/tags';
 import type { AnswerFault, Face, PlaceAsked, Take, UniverseAsked } from '../../../universe/address/faces';
 import { placeKey, placeParts, WHOLE_UNIVERSE, type PlaceParts } from '../../../universe/address/place-key';
 import { catalogueAddress } from '../../../universe/catalogue/address';
+import { isMilkyWay } from '../../../universe/address/home';
+import { MILKY_WAY } from '../../../universe/systems/laid';
 import type { Body } from '../../../universe/systems/record';
 import { checkedCosmicGyr, cosmicGyrAt, timeLimitWords } from '../../../universe/time/now';
 import { askOf, missingStep, reading, step, type Before } from './step';
@@ -36,7 +38,7 @@ async function factsAt(take: Take, universe: UniverseAsked, namer: Namer, asked:
   const systemAsked = { ...asked, address: placeKey({ galaxy: parts.galaxy, star: parts.star }) };
   const bodyAsked = { ...asked, address: placeKey({ galaxy: parts.galaxy, star: parts.star, body: parts.body }) };
   const number = parts.ground || parts.thing ? null : numberOf({ galaxy, star: parts.star && { in: parts.star }, body: parts.body });
-  const galaxyName = numberOf({ galaxy }) ?? parts.galaxy;
+  const galaxyName = isMilkyWay(universe, parts.galaxy) ? MILKY_WAY : numberOf({ galaxy }) ?? parts.galaxy;
   const [outer, changes, system] = await Promise.all([
     galaxyFacts, editsAt(take, asked, parts), parts.star ? askOf(take, 'births', systemAsked) : undefined,
   ]);
@@ -55,7 +57,7 @@ async function factsAt(take: Take, universe: UniverseAsked, namer: Namer, asked:
   const body = planet?.value.body ?? birthBody;
   if (!body) return failed({ kind: 'nothing-there', address: asked.address, what: 'body at this date' });
   const knownSystem = planet?.value.system ?? systemRecord!;
-  const systemName = namer.starWord(galaxy, { seed: knownSystem.spec.seed });
+  const systemName = namer.systemWord(galaxy, { seed: knownSystem.spec.seed }, knownSystem);
   const namingSystem = system?.ok ? system.value.matureSystem ?? knownSystem : knownSystem;
   const names = galaxyAt.ok ? namer.bodyNames(galaxy, { seed: knownSystem.spec.seed }, namingSystem) : undefined;
   const bodyName = names?.get(body.id) ?? (body.name || body.id);

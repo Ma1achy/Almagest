@@ -5,6 +5,7 @@ import { linkedStore } from './storage/work/link';
 import { recovery } from './storage/recovery';
 import { asksForTools, visitControls } from './visit';
 import { heard, noteFault } from '../core/workers/spawn';
+import { mark } from '../core/tape/start';
 import { thisIsThePage } from '../core/workers/page-thread';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';
@@ -12,7 +13,7 @@ import { read, type Moment } from '../universe/time/clock';
 import { litNowAt, timeLimitWords } from '../universe/time/now';
 import { NONE } from '../universe/common';
 import { attempt, succeeded } from '../core/result';
-import { openingSaves, saveFor, worldDestination, worldQuery } from './destination';
+import { arrivesHome, FIRST_PLACE, openingSaves, saveFor, worldDestination, worldQuery } from './destination';
 import { pictureMode } from './picture/mode';
 import { firstLightWaiting } from '../engine/render/frame/light-readiness';
 import { barePlace } from './place-reading';
@@ -22,6 +23,7 @@ import { pageReader } from '../session/workers/page-reader';
 import { keepOffCatalogue } from '../universe/catalogue/access';
 import { supplyCatalogue } from '../universe/catalogue/read';
 
+mark('first script');
 thisIsThePage();
 installJobPort('page');
 supplyCatalogue(pageReader());
@@ -34,9 +36,11 @@ if (recordBuild()) keepWork(linkedStore());
 const linked = /^#(?:save|at)=/.test(location.hash) ? await import('../names/picture/doors/codec').then(({ readDoorLink }) => readDoorLink(location.hash)) : undefined;
 const door = linked?.ok ? linked.value.save : undefined;
 const startsOutside = !location.search && !door;
-const { shelf, fault } = openingSaves(location.search, store);
+// source: OURS, a link names its own place, so the place that was left last does not come with it
+const asked = location.search || (door ? '?' : '');
+const { shelf, fault } = openingSaves(asked, store);
 if (fault) noteFault('The list of saves could not be read', fault.kind);
-const query = worldQuery(location.search, shelf);
+const query = worldQuery(asked, shelf);
 const eyeText = query.get('eye'), eyes = eyeText ? await import('./flight/eye') : undefined;
 const { uncapped, lightView } = pictureMode(query);
 const destination = door ? succeeded((await import('./picture/door')).pictureDestination(door)) : worldDestination(query, shelf);
@@ -45,8 +49,11 @@ if (!destination.ok) status.value = destination.error.why;
 else if (!time.ok) status.value = time.error.message;
 else launch(destination.value, time.value);
 
+// source: OURS, as long as the road of a typed address may take
+const HOME_WITHIN_S = 60;
+
 function launch(place: import('../session/workers/address').Destination, time: Moment) {
-  const session = new BareSession(canvas, { ...place, time }, text => { status.value = text; }, recovery(store));
+  const session = new BareSession(canvas, { ...place, time, ...eyeText && { goal: undefined } }, text => { status.value = text; }, recovery(store));
   const visibility = (hidden: boolean) => {
     session.control(hidden ? 'hidden' : 'visible');
   };
@@ -88,9 +95,25 @@ function launch(place: import('../session/workers/address').Destination, time: M
   });
   Object.assign(globalThis, { almagestVisit: addressedVisit(session, visit.steer) });
 
+  let isHome = !arrivesHome(query) || !!eye || !!door;
+  const goHome = async () => {
+    await visit.steer();
+    if (session.camera.goToFlight) return;
+    mark('first place asked');
+    const askedMs = performance.now();
+    const went = await addressedVisit(session, visit.steer).go({ address: FIRST_PLACE, flags: {}, withinS: HOME_WITHIN_S, arrive: true });
+    mark('first place reached');
+    if (went.ok) for (const [what, ms] of Object.entries(went.value.waitedMs)) mark('first place, ' + what + ' known', askedMs + ms);
+    else noteFault('The first place could not be opened', went.error.message);
+  };
+
   async function open() {
     if (!navigator.gpu) { showTitle(); status.value = 'WebGPU is unavailable'; return; }
     if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/capture/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
+    // source: MEASURED, the built page with its tools (2 January 2027, 16aab81079), 458 ms from the first script to the frame worker and the adapter, for the panels of the tools were loaded before either was asked
+    session.openPlace();
+    const connected = session.gpu.connect();
+    heard(connected, 'The chip could not be opened');
     if (!startsOutside) await visit.enter();
     runFrameLoop(session, canvas, now => {
       if (title && !title.digicam.outside) visit.show();
@@ -99,6 +122,10 @@ function launch(place: import('../session/workers/address').Destination, time: M
       session.look?.frame(now);
       const frame = session.frame(Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio));
       visit.drawn(!!frame);
+      if (!isHome && session.flat?.numbers.firstMs != null) {
+        isHome = true;
+        heard(goHome(), 'The first place could not be opened');
+      }
       const flat = session.flat, answer = flat?.answer;
       if (frame || flat?.numbers.error) showTitle();
       const epoch = litNowAt(place.how ?? NONE, session.clock.now);
@@ -115,8 +142,7 @@ function launch(place: import('../session/workers/address').Destination, time: M
       else if (kept) status.value = kept;
       else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
     }, undefined, () => performance.now());
-    session.openPlace();
-    await session.gpu.connect();
+    await connected;
     if (door) {
       await session.whenOpened();
       const restored = await (await import('./picture/door')).restorePicture(session, door);

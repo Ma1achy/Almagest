@@ -1,5 +1,5 @@
 use crate::{craters::*, grid::*, ice, math::*, terrain_noise::*, plates::*, record::*, solve::*};
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
 
 fn bell(x: f32) -> f32 {
     exp(-x * x)
@@ -25,6 +25,7 @@ pub struct Struct {
     pub off: Vec<f32>,
     pub speed: Vec<f32>,
     pub rift: Vec<f32>,
+    rift_side: Vec<f32>,
     pub open: Vec<f32>,
     pub strain: Vec<f32>,
     pub built: Vec<f32>,
@@ -39,9 +40,12 @@ pub struct Struct {
     pub sea: f32,
 }
 pub fn swell(d: V, km: f64, s: u32) -> f32 {
+    swell_channels(d, km, [s])[0]
+}
+fn swell_channels<const N: usize>(d: V, km: f64, seeds: [u32; N]) -> [f32; N] {
     let p = d3(d);
     let f = 6371.0 / km;
-    noise([p[0] * f + 0.7, p[1] * f + 1.3, p[2] * f + 0.2], s)
+    noise_channels([p[0] * f + 0.7, p[1] * f + 1.3, p[2] * f + 0.2], seeds)
 }
 
 mod arcs;
@@ -193,16 +197,13 @@ impl Globe {
 }
 /// source: ESTIMATE, ksn 100-500 active belts, <20 cratons
 pub fn uplift(s: &Struct, d: V) -> f32 {
-    uplift_at(s, &Spot::at(s.n, d))
+    let at = Spot::at(s.n, d);
+    uplift_at(at.of(&s.strain), at.of(&s.built), at.of(&s.fold), at.of(&s.rift), at.of(&s.open))
 }
-pub fn uplift_at(s: &Struct, at: &Spot) -> f32 {
-    let st = at.of(&s.strain);
-    let b = at.of(&s.built);
-    let live = exp(-b.max(0.0) / 60.0);
-    let f = at.of(&s.fold);
-    let r = at.of(&s.rift).abs();
-    let sh = at.of(&s.open) * 5.0 * bell((r - 4.0e4) / 2.5e4);
-    2.2 + (st.min(30.0) * 5.2 * live + st.min(30.0) * 0.8) * smooth(6e4, -1.2e5, f) + sh
+pub fn uplift_at(strain: f32, built: f32, fold: f32, rift: f32, open: f32) -> f32 {
+    let live = exp(-built.max(0.0) / 60.0);
+    let sh = open * 5.0 * bell((rift - 4.0e4) / 2.5e4);
+    2.2 + (strain.min(30.0) * 5.2 * live + strain.min(30.0) * 0.8) * smooth(6e4, -1.2e5, fold) + sh
 }
 
 impl Struct {
@@ -220,6 +221,7 @@ impl Struct {
 }
 
 mod network;
+pub(crate) use network::{dirs_steps, net_steps, nearest_steps};
 pub use network::cubic;
 pub use network::Spot;
 pub use network::dirs;
@@ -231,3 +233,7 @@ pub use strata::Bed;
 pub use strata::Laid;
 mod erosion;
 use erosion::wear_globe;
+
+mod sampling;
+mod sea_level;
+pub(crate) use sea_level::shoreline;

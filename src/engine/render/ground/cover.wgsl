@@ -2,9 +2,8 @@ struct Soils { low: vec4f, high: vec4f }
 // source: relief.ts packCoverShares, fifteen parts shared by eight soils
 fn texelSoils(row: u32, at: vec2u, share: f32) -> Soils {
   let word = reliefPages[row].soils[at.y * RELIEF_STORE + at.x];
-  let low = (vec4u(word) >> vec4u(0u, 4u, 8u, 12u)) & vec4u(15u);
-  let high = (vec4u(word) >> vec4u(16u, 20u, 24u, 28u)) & vec4u(15u);
-  return Soils(vec4f(low) * (share / 15.0), vec4f(high) * (share / 15.0));
+  let parts = mat2x4f(vec4f((vec4u(word) >> vec4u(0u, 4u, 8u, 12u)) & vec4u(15u)), vec4f((vec4u(word) >> vec4u(16u, 20u, 24u, 28u)) & vec4u(15u))) * (share / 15.0);
+  return Soils(parts[0], parts[1]);
 }
 // source: Strugar 2010 (CDLOD), how far a place has gone from the page above to its own, by its own distance alone, so that pages of two levels agree where they meet
 fn reliefAbove(page: u32) -> u32 { return pages[max(pages[page].edges >> 8u, 1u) - 1u].relief * min(pages[page].edges >> 8u, 1u); }
@@ -43,8 +42,7 @@ fn texelByte(row: u32, plane: u32, cell: vec2u) -> f32 {
 fn byteOver(row: u32, plane: u32, uv: vec2f) -> f32 {
   let cell = vec2u(uv + 1.0);
   let f = uv + 1.0 - vec2f(cell);
-  return mix(mix(texelByte(row, plane, cell), texelByte(row, plane, cell + vec2u(1u, 0u)), f.x),
-    mix(texelByte(row, plane, cell + vec2u(0u, 1u)), texelByte(row, plane, cell + vec2u(1u, 1u)), f.x), f.y);
+  return mix(mix(texelByte(row, plane, cell), texelByte(row, plane, cell + vec2u(1u, 0u)), f.x), mix(texelByte(row, plane, cell + vec2u(0u, 1u)), texelByte(row, plane, cell + vec2u(1u, 1u)), f.x), f.y);
 }
 fn pageByte(page: u32, plane: u32, pageUV: vec2f, distanceM: f32) -> f32 {
   let uv = clamp(pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
@@ -61,6 +59,6 @@ fn pageKelvin(page: u32, pageUV: vec2f, distanceM: f32) -> f32 {
 // source: relief.ts toneCode, what fifteen parts of a soil round away and what its maker paints brighter or darker
 fn pageTone(p: SurfaceVertex) -> f32 {
   if (p.page == NO_ROW || pages[p.page].relief == 0u || (pages[p.page].soils & 0x20000000u) == 0u) { return 1.0; }
-  let tone = pageByte(p.page, 1u, p.pageUV, length(p.toEyeM));
-  return exp2(mix(TONE_LOW, TONE_HIGH, (tone - 1.0) / 254.0) * pages[p.page].detailShare);
+  soilLights = vec2u(sunlight[7u * pages[p.page].body + 5u].w, sunlight[7u * pages[p.page].body + 6u].w);
+  return exp2(mix(TONE_LOW, TONE_HIGH, (pageByte(p.page, 1u, p.pageUV, length(p.toEyeM)) - 1.0) / 254.0) * pages[p.page].detailShare);
 }

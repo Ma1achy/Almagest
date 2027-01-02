@@ -85,7 +85,12 @@ export const regolith = (t: number, hits: number): number => 5 * positivePower(t
 export const stoneLife = (D: number, hits: number): number => { const m = 1500 * D * D * D * 1000, t = 1.9e6 * positivePower(m / 10, 0.354); return t / (D > 1 ? 5 : D > 0.2 ? 1 + 4 * (D - 0.2) / 0.8 : 1) / Math.max(hits, 1e-9); };
 // source: ESTIMATE, crater ~12x impactor width (m)
 export const leastCrater = (column: number): number => 12 * column / 3000;
-// source: ESTIMATE, space weathering ~1e8 yr (0..1)
+// source: ESTIMATE, how ripe with glass and fine iron the grains are that lie open on top: full in some 1e8 yr (0..1)
 export const mature = (t: number, hits: number): number => 1 - exp(-t * hits / 1e8);
+// source: Elliott et al. 2018 after Grier et al. 2001 and Hiesinger et al. 2012, the soil thrown out by Tycho, 109 million years old, is of maturity .278, that of Copernicus, 782, of .178; ESTIMATE that ripe soil is of .15, which gives .44 Gyr for how much of its brightness a whole blanket of bared soil still has: impacts bring unripe soil up from under the ripe
+export const blanketBright = (t: number, hits = 1): number => exp(-t * hits / BLANKET_YEARS);
+export const BLANKET_YEARS = 4.4e8;
+// source: ESTIMATE, how deep small impacts have turned the soil over, some decimetres in 1e8 yr and a metre in 1e9. The broken ground itself goes deeper: regolith
+export const stirredM = (t: number, hits = 1): number => positivePower(t * hits / 1e9, 0.7);
 // source: ESTIMATE, micrometeorite wear 0.5 mm/Myr
 export const dustWear = (t: number, hits: number): number => 5e-10 * t * hits;

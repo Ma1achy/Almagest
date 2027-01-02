@@ -12,8 +12,8 @@ export function airDepth(picture: LightScene, part: VolumeShaderPart, depthM = 2
   const laws = source.slice(0, source.indexOf('fn pic_ray_seed')), [rayWidth] = /^var<private> pic_ray_px.*$/m.exec(source)!;
   const probe = laws + `
 ${laws.includes(rayWidth!) ? '' : rayWidth}
-@group(0) @binding(8) var<storage, read> rays: array<vec2f>;
-@group(0) @binding(9) var<storage, read_write> result: array<vec4f>;
+@group(0) @binding(9) var<storage, read> rays: array<vec2f>;
+@group(0) @binding(10) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn probeDepth(@builtin(global_invocation_id) id: vec3u) {
   let hook = bitcast<u32>(prim_data[1].z);
   let eye = vec3f(rays[id.x].x, 0.0, 6371060.0);
@@ -28,6 +28,6 @@ ${laws.includes(rayWidth!) ? '' : rayWidth}
   result[id.x * 2u + 1u] = vec4f(first.transmission * rest.transmission, f32(airReading(2u)));
 }`;
   return drawNative(probe, [composeUniformWords(packed, 0, 1), packed.views, packed.tileData, packed.primitives,
-    new Float32Array(16), packed.surfaceHits, new Float32Array(12), packed.volumeStore, rays ?? new Float32Array(count * 2), new Float32Array(count * 8)],
+    new Float32Array(16), packed.surfaceHits, new Float32Array(12), packed.volumeStore, packed.skyStore, rays ?? new Float32Array(count * 2), new Float32Array(count * 8)],
   [count, 1], 2);
 }

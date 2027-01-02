@@ -1,10 +1,10 @@
 import { boltzmannJK } from '../../../../core/physics/constants';
-import { gasScaleM } from '../../../../core/physics/matter/gas-scale';
 import type { UnitInterval } from '../../../../core/units';
+import { airColumn } from '../../../../makers/land/planet-sites/living/column';
 import { channelSteps, dustAt, type Air, type Channel } from '../../../../makers/land/planet-sites/air';
 import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { takenAt } from '../../../../makers/land/planet-sites/living/gas';
-import { hazeOver } from '../../../../makers/land/planet-sites/living/haze';
+import { desertDust, hazeOver } from '../../../../makers/land/planet-sites/living/haze';
 import { airOf, HAZE, type Planet } from '../../../../makers/land/planet-sites/living/record';
 import { phaseAnglesRad, skyBandsUm, skyRgb } from '../../light/sky/bands';
 
@@ -15,6 +15,8 @@ export interface Boundary {
   albedo: readonly number[];
   oxygenCdM2: number;
   inland?: UnitInterval;
+  ozone?: number;
+  dry?: UnitInterval;
   dust?: { opticalDepth: number; mixedDepthM: number };
 }
 
@@ -98,7 +100,7 @@ function together(kinds: readonly (readonly Channel[])[]): Scatterer[] {
 export const skyProfile = (world: Planet, air: Air, light: Boundary): Float32Array => atOnce(skyProfileSteps(world, air, light));
 
 export function* skyProfileSteps(world: Planet, air: Air, light: Boundary): Generator<void, Float32Array> {
-  const scaleM = gasScaleM(air, world.gravity);
+  const { scaleM, at } = airColumn(world, air);
   // source: planet-air/air.py uses 512 samples and 44 (or 80 for deep) levels.
   const topM = airTopM(scaleM, light.radiusM);
   const heights = (count: number) => Array.from({ length: count }, (_, i) => {
@@ -107,7 +109,7 @@ export function* skyProfileSteps(world: Planet, air: Air, light: Boundary): Gene
   });
   const levelCount = air.pressurePa > 5e5 || world.giant ? 80 : 44;
   const zM = heights(512), levelsM = heights(levelCount);
-  const density = zM.map(h => Math.exp(-h / scaleM));
+  const levels = zM.map(at), density = levels.map(level => level.density);
   const bandList = skyBandsUm.map(um => [[um, 1]] as [number, number][]);
   const channels = yield* channelSteps(air, world.gravity, { channels: bandList, z: 0 });
   const gas = channels.map(c => c.gas);
@@ -116,7 +118,7 @@ export function* skyProfileSteps(world: Planet, air: Air, light: Boundary): Gene
   const words = [0, 0, 0, 0, 0, 0, light.radiusM, topM, light.radiusRad, light.oxygenCdM2,
     ...skyBandsUm, ...light.fluxWm2Um, ...light.albedo, ...refr, ...density, ...levelsM, ...skyRgb.flat()];
   for (const um of skyBandsUm) {
-    words.push(...zM.map(h => takenAt(world, scaleM, h, um)), ...skyBandsUm.map(other => Number(um === other)));
+    words.push(...zM.map((h, i) => takenAt(world, scaleM, h, levels[i]!, um, light.ozone)), ...skyBandsUm.map(other => Number(um === other)));
   }
   words.push(...density, ...gas, 0, 0, 0, 0);
   for (const theta of phaseAnglesRad) {
@@ -129,8 +131,8 @@ export function* skyProfileSteps(world: Planet, air: Air, light: Boundary): Gene
   let placed: readonly Scatterer[] = channels;
   if (dust && world.hazeKind === 'salt' && light.inland !== undefined) {
     const kinds: Channel[][] = [];
-    for (const grains of hazeOver(air.dust.depth, light.inland)) kinds.push(yield* channelSteps({ ...air, dust: grains }, world.gravity, { channels: bandList, z: 0 }));
-    placed = together(kinds);
+    for (const grains of hazeOver(air.dust.depth, light.inland, light.dry)) kinds.push(yield* channelSteps({ ...air, dust: grains }, world.gravity, { channels: bandList, z: 0 }));
+    placed = kinds.length ? together(kinds) : channels.map(channel => ({ ...channel, scatter: 0, dust: 0 }));
   }
   if (dust) appendScatterer(words, hazeProfile(world, scaleM, zM), placed);
   if (junge) {
@@ -140,6 +142,12 @@ export function* skyProfileSteps(world: Planet, air: Air, light: Boundary): Gene
     const peakM = 2.4 * scaleM, widthM = 0.38 * scaleM;
     const raw = zM.map(h => Math.exp(-0.5 * ((h - peakM) / widthM) ** 2));
     appendScatterer(words, normalizedAerosol(zM, scaleM, raw), acidChannels);
+  }
+  const { grains: sand, at: sandAt } = desertDust(light.dry ?? 0);
+  if (sand.length) {
+    const kinds: Channel[][] = [];
+    for (const grains of sand) kinds.push(yield* channelSteps({ ...air, dust: grains }, world.gravity, { channels: bandList, z: 0 }));
+    appendScatterer(words, normalizedAerosol(zM, scaleM, zM.map(sandAt)), together(kinds));
   }
   const storm = light.dust;
   const airborne = storm !== undefined && storm.opticalDepth > 0 && storm.mixedDepthM > 0;
@@ -151,6 +159,6 @@ export function* skyProfileSteps(world: Planet, air: Air, light: Boundary): Gene
     appendScatterer(words, normalizedAerosol(zM, scaleM, mixed), mineral);
   }
   const data = Float32Array.from(words);
-  new Uint32Array(data.buffer, 0, 6).set([skyBandsUm.length, zM.length, phaseAnglesRad.length, 1 + Number(dust) + Number(junge) + Number(airborne), skyBandsUm.length, levelsM.length]);
+  new Uint32Array(data.buffer, 0, 6).set([skyBandsUm.length, zM.length, phaseAnglesRad.length, 1 + Number(dust) + Number(junge) + Number(!!sand.length) + Number(airborne), skyBandsUm.length, levelsM.length]);
   return data;
 }

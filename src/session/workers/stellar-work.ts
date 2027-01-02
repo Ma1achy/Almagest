@@ -1,5 +1,6 @@
 import { attempt, succeeded } from '../../core/result';
-import { catalogueAt, galaxyPath } from '../../search/distance/addressed';
+import { catalogueAt } from '../../search/distance/addressed';
+import { galaxyPath } from '../../search/distance/known';
 import { neighbours } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/lookup';
 import type { Answer } from '../../universe/address/faces';
 import { StarField } from '../../search/distance/field';

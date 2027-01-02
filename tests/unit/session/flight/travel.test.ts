@@ -31,7 +31,7 @@ import { NONE } from '../../../../src/universe/common';
 import { momentAtCosmicGyr } from '../../../../src/universe/ages/cosmic-time';
 import { stateAt } from '../../../../src/universe/ages/face';
 import { failed, succeeded } from '../../../../src/core/result';
-import { specOf } from '../../../../src/search/find/match';
+import { specOf } from '../../../../src/search/find/spec';
 
 function visit() {
   const camera = defaultCamera(320, 240);

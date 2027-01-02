@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { atOnce } from '../../../../../../../src/core/workers/steps';
+import { historyOwed, historySteps, holdHistory, plateHistory } from '../../../../../../../src/makers/land/planet-sites/living/crust-fields';
 import { atAge, crustCause, heatOf, type Crust } from '../../../../../../../src/makers/land/planet-sites/living/crust';
 import { GLOBE_SIDE, globeSteps, readAt, type Globe } from '../../../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS, type Planet } from '../../../../../../../src/makers/land/planet-sites/living/record';
@@ -49,7 +51,8 @@ describe('a world with a crust', () => {
     expect(new Set(places.map(d => of('active').read(d))).size).toBeGreaterThan(4);
   });
   it('carries lands with their plates between two kept times', () => {
-    const l = c.ages.list, a = l[4]!, b = l[5]!, mid = (a.ago + b.ago) / 2; expect(a.ago - b.ago).toBe(40); let same = 0, whole = 0;
+    holdHistory(c, atOnce(historySteps(historyOwed(c)!)));
+    const l = plateHistory(c), a = l[4]!, b = l[5]!, mid = (a.ago + b.ago) / 2; expect(a.ago - b.ago).toBe(40); let same = 0, whole = 0;
     for (const d of places.slice(0, 3000)) { const x = atAge(c, d, mid), y = atAge(c, d, a.ago), z = atAge(c, d, b.ago); expect(Number.isFinite(x.h) && x.plate >= 0).toBe(true); if (y.plate === z.plate) { whole++; if (x.plate === y.plate) same++; } } expect(same / whole).toBeGreaterThan(.97);
     expect(l[l.length - 1]!.ago).toBe(0); expect(l[0]!.ago).toBeGreaterThan(400);
   });

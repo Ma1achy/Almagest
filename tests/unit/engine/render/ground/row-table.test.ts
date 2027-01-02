@@ -19,6 +19,7 @@ import { patchOf } from '../../../../../src/kinds/land/planet/land/ground/ask';
 import { FlatGround, type Patch } from '../../../../../src/session/things/ground';
 import { over, patchFrom, rough } from '../../../kinds/land/planet/land/ground/under';
 import { recording } from '../gpu/recording';
+import { waterVertex } from '../../../helpers/water';
 
 const USAGE = { STORAGE: 128, COPY_DST: 8, COPY_SRC: 4 };
 const wordsOf = (buffer: unknown) => (buffer as { words: Uint32Array }).words;
@@ -299,7 +300,7 @@ it('does not let the first ground wait for the water, which follows in parts', (
   const ahead = new RowsAhead<{ edits: ReturnType<FlatScene['take']> }>(() => device, () => 1 << 30, () => [0, 5, 6, 7, 8], [6, 7]);
   gathered(worker, Array.from({ length: 20 }, (_, n) => pageAt(n)));
   const words = new Float32Array(worker.water.stride - 8).fill(3);
-  for (let n = 0; n < 40_000; n++) worker.waterVertex(0, [n, 1, 2], words);
+  for (let n = 0; n < 40_000; n++) waterVertex(worker, 0, [n, 1, 2], words);
   expect(worker.water.bytes).toBeGreaterThan(2 * ROWS_A_FRAME_BYTES);
   expect(ahead.hold({ edits: worker.take([]) }, 0, false)).toBe(true);
   const counts: [number, number][] = [];

@@ -1,3 +1,5 @@
+import { LATE_MS } from '../picture/volume-shelf';
+import { mark } from '../../../core/tape/start';
 import { FrameWorker } from '../../run/jobs/frame';
 import type { ChipHand } from '../../run/jobs/chip';
 import type { WorkState } from '../../run/memory/port';
@@ -60,10 +62,10 @@ export interface Visit {
 
 const LIGHT_NUMBERS = ['lightPixels', 'raySamples', 'lightEntries', 'lightEntriesLost', 'lightPointsLost', 'maxRaySamples', 'referenceWm2Sr', 'lightTiles', 'lightPasses',
   'lightBinDispatches', 'lightComposeDispatches', 'lightMaxPtSlots', 'lightStride', 'lightExact', 'lightSettled', 'lightRounds', 'lightRestarts', 'lightRenewals',
-  'lightRaysThrown', 'lightThrownMs', 'lightRaysUnsound', 'lightRaysCut', 'lightRaysFull', 'lightLooks', 'lightLooksOwed', 'lightSweepsSent', 'lightRaysSent',
-  'lightRayMs', 'lightByWall', 'lightFramesWaited', 'lightBatchRays', 'lightLongestMs', 'lightEveryPixelMs', 'lightEveryPixelRayMs', 'lightSettledMs', 'lightPageMs', 'lightGatherMs',
+  'lightRaysThrown', 'lightThrownMs', 'lightRaysUnsound', 'lightRaysCut', 'lightRaysByMean', 'lightRaysFull', 'lightLooks', 'lightLooksOwed', 'lightSweepsSent', 'lightRaysSent',
+  'lightRayMs', 'lightByWall', 'lightFramesWaited', 'lightOwedMs', 'lightBatchRays', 'lightBatchWaitMs', 'lightBatchHeldMs', 'lightLongestMs', 'lightEveryPixelMs', 'lightEveryPixelRayMs', 'lightSettledMs', 'lightPageMs', 'lightGatherMs',
   'lightPackMs', 'lightUploadMs', 'lightMatterUploadedBytes', 'lightPrimitiveCount', 'lightRestartsByEye', 'lightRestartsByProgram', 'lightRestartsByMatter',
-  'lightRestartsByGround', 'lightRestartsByChoice', 'lightRestartsByRest', 'lightRestartsStood', 'lightStoodMs', 'lightStoodRayMs', 'lightStoodFrames', 'lightStoodFreeMs', 'lightEyeStep',
+  'lightRestartsByGround', 'lightRestartsByChoice', 'lightRestartsByRest', 'lightRestartsTorn', 'lightRestartsStood', 'lightStoodMs', 'lightStoodRayMs', 'lightStoodFrames', 'lightStoodFreeMs', 'lightEyeStep',
   'lightCoverMs', 'lightShownMixed', 'lightOpenRays', 'lightOpenSteps', 'lightSolidRays', 'lightSolidSteps', 'lightStepsBehind', 'lightBoundedRays', 'lightLeftAtMostWm2'] as const;
 
 export interface MemoryByKind {
@@ -79,7 +81,7 @@ export class BareRenderer {
     visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0, wholeAnswers: 0,
     lightPixels: 0, lightEntries: 0, lightEntriesLost: 0, lightPointsLost: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
-    lightStride: 1, lightCoverMs: 0, lightShownMixed: 0, groundUnshaded: 0, groundUnshadedX: 0, groundUnshadedY: 0, groundUnshadedBehind: 0, lightOpenRays: 0, lightOpenSteps: 0, lightSolidRays: 0, lightSolidSteps: 0, lightStepsBehind: 0, lightBoundedRays: 0, lightLeftAtMostWm2: 0, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightRestartsByEye: 0, lightRestartsByProgram: 0, lightRestartsByMatter: 0, lightRestartsByGround: 0, lightRestartsByChoice: 0, lightRestartsByRest: 0, lightRestartsStood: 0, lightStoodMs: 0, lightStoodRayMs: 0, lightStoodFrames: 0, lightStoodFreeMs: 0, lightEyeStep: 0, waterTriangles: 0, lightWaterTriangles: 0, lightLooks: 0, lightLooksOwed: 0, lightRenewals: 0, lightRaysThrown: 0, lightThrownMs: 0, lightRaysUnsound: 0, lightRaysCut: 0, lightRaysFull: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightByWall: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0,
+    lightStride: 1, lightCoverMs: 0, lightShownMixed: 0, groundUnshaded: 0, groundUnshadedX: 0, groundUnshadedY: 0, groundUnshadedBehind: 0, lightOpenRays: 0, lightOpenSteps: 0, lightSolidRays: 0, lightSolidSteps: 0, lightStepsBehind: 0, lightBoundedRays: 0, lightLeftAtMostWm2: 0, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightRestartsByEye: 0, lightRestartsByProgram: 0, lightRestartsByMatter: 0, lightRestartsByGround: 0, lightRestartsByChoice: 0, lightRestartsByRest: 0, lightRestartsTorn: 0, lightRestartsStood: 0, lightStoodMs: 0, lightStoodRayMs: 0, lightStoodFrames: 0, lightStoodFreeMs: 0, lightEyeStep: 0, waterTriangles: 0, lightWaterTriangles: 0, lightLooks: 0, lightLooksOwed: 0, lightRenewals: 0, lightRaysThrown: 0, lightThrownMs: 0, lightRaysUnsound: 0, lightRaysCut: 0, lightRaysByMean: 0, lightRaysFull: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightByWall: 0, lightFramesWaited: 0, lightOwedMs: 0, lightBatchRays: 0, lightBatchWaitMs: 0, lightBatchHeldMs: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0,
     groundPages: 0, groundPagesUnbounded: 0, groundStripPagesUncut: 0, groundStripPages: 0, groundPieces: 0, groundPasses: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0, firstLightMs: undefined as number | undefined };
   private readonly telemetry: FrameTelemetry = {
@@ -263,6 +265,7 @@ export class BareRenderer {
     }
     if ('openingFault' in data) { this.onOpenFault?.(data.openingFault); return; }
     if ('opened' in data) {
+      mark('first galaxy told');
       if (!startup.openMs) startup.openMs = start - this.started - startup.deviceMs;
       startup.recordMs = data.opened.catalogueMs.record;
       this.onOpen?.(data.opened);
@@ -386,9 +389,12 @@ export class BareRenderer {
     if (numbers.firstMs === null) this.startup.firstReceiveMs += profileMs() - start;
   }
 
+  private get lacksTables(): boolean { return this.scene.volumes.wanted.length > 0; }
+
   private ask(visit: Visit, frames: FlightFrames, atMs: number, eye = cameraViewKey(visit.camera), behind = false) {
     if (this.failed) return;
-    if (this.busy) {
+    // source: OURS, an answer that has not come for so long while the chip lacks a table of it counts as lost, and is asked for once more
+    if (this.busy && !(this.lacksTables && atMs - this.askedMs >= LATE_MS)) {
       if (behind) return;
       if (this.queued && eye !== this.lastEye) this.numbers.skipped++;
       this.queued = visit;
@@ -406,7 +412,7 @@ export class BareRenderer {
     const rowsFit = held && roomForHeldRows(held, this.nowS, frameMs, this.othersBytes, this.freeRows.available(this.rowsAhead.waitingBytes));
     const query = this.questions.next, look = this.look || !!query;
     if (!this.measure && !look && !changed && !systemRecords && bodies === this.bodies &&
-        edits === this.edits && time === this.time && !newMarks && !rowsFit) {
+        edits === this.edits && time === this.time && !newMarks && !rowsFit && !this.lacksTables) {
       if (!this.wake) return;
       // source: MEASURED on the ground of spring-air (31 December 2026), its water takes seven frames to the chip and a page of ground came in each of them, so that ground and water were never of one moment
       if (litMode && (this.undrawn || this.host.lightGathers || this.host.lightTableComes)) { this.gpu.onOpticsReady?.(true); return; }
@@ -414,6 +420,8 @@ export class BareRenderer {
     this.behind = behind && this.wake !== 'now' && !changed;
     const request: BareRequest & ForecastRequest = { address, time, nowS: this.nowS, viewChanged: changed, rowsSeen: this.answer?.reading.selectionId ?? 0,
       camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, systemRecords };
+    const volumesWanted = this.scene.volumes.wanted;
+    if (volumesWanted.length) request.volumesWanted = volumesWanted;
     if (depthBar !== undefined) request.depthBar = depthBar;
     if (showCauses) request.cause = visit.causeChain?.();
     const ahead = this.forecast.next(camera, frames, this.nowS, request.viewChanged, this.workMs, visit.forecast);
@@ -516,7 +524,7 @@ export class BareRenderer {
       }
     }
     telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = profileMs() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;
-    if (this.answer?.rowsHeld && !this.busy && !this.failed) this.gpu.onOpticsReady?.(true);
+    if ((this.answer?.rowsHeld && !this.busy || this.lacksTables) && !this.failed) this.gpu.onOpticsReady?.(true);
     return telemetry;
   }
 
@@ -526,7 +534,7 @@ export class BareRenderer {
     if (!drawn) return;
     if (!this.host.lightMode || this.host.lightShown) this.host.picture.firstShown();
     this.rate(start);
-    if (this.startup.firstLightMs === undefined && this.host.lightShown && !lightStillComing(scene, frames.scene.kind === 'universe').length) {
+    if (this.startup.firstLightMs === undefined && this.host.lightShown && !lightStillComing(scene, (reading ?? this.answer?.reading)?.eye.address ?? '').length) {
       this.startup.firstLightMs = profileMs() - this.started;
     }
     if (this.numbers.firstMs === null) {

@@ -30,25 +30,67 @@ fn page_word(at: u32) -> u32 {
   return bitcast<u32>(cl_page_word(at));
 }
 
+struct PageBlock { tag: u32, fields: array<u32, 8> }
+fn page_codes(sat: vec4u, xy: vec2u, saved: ptr<function, PageBlock>) -> array<u32, 8> {
+  var words: array<u32, 8>;
+  let side = max(sat.w, 1u);
+  let tile = vec2u(xy.x / side, xy.y / side);
+  let header = sat.x + (tile.y * ((sat.z + side - 1u) / side) + tile.x) * CLOUD_WORDS;
+  let local = xy - tile * side;
+  let cell = local.y * min(side, sat.z - tile.x * side) + local.x;
+  for (var i = 0u; i < CLOUD_WORDS; i++) {
+    if (sat.w == 0u) { words[i] = page_word(header + i); continue; }
+    if ((*saved).tag != header + 1u) { (*saved).fields[i] = page_word(header + i); }
+    let entry = (*saved).fields[i];
+    let first = sat.x + (entry >> 4u);
+    let bits = entry & 15u;
+    var index = 0u;
+    if (bits != 0u) {
+      let perWord = 32u / bits;
+      let indices = page_word(first - 1u - cell / perWord);
+      index = (indices >> ((cell % perWord) * bits)) & ((1u << bits) - 1u);
+    }
+    words[i] = page_word(first + index);
+  }
+  (*saved).tag = header + 1u;
+  return words;
+}
+
 struct PageRows { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f }
 
-fn page_texel(at: u32) -> PageRows {
-  let kinds = vec4f(unpack2x16float(page_word(at)), unpack2x16float(page_word(at + 1u)));
-  let h = unpack4x8unorm(page_word(at + 2u));
+fn page_texel(first: vec4u, second: vec4u) -> PageRows {
+  let kinds = vec4f(unpack2x16float(first.x), unpack2x16float(first.y));
+  let h = unpack4x8unorm(first.z);
   let low = h.x * 10.0 + 1.0;
   let top = h.z * 17.4 + 3.0;
-  let e = unpack4x8unorm(page_word(at + 3u)) * 4.47;
-  let last = page_word(at + 7u);
+  let e = unpack4x8unorm(first.w) * 4.47;
+  let last = second.w;
   let k = select(vec4f(0.0), max(e * e * e * e, vec4f(1e-6)), (vec4u(last >> 16u) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u));
-  let m = unpack4x8unorm(page_word(at + 4u));
-  let l = unpack4x8unorm(page_word(at + 5u)) * 3.2 - 1.6;
+  let m = unpack4x8unorm(second.x);
+  let l = unpack4x8unorm(second.y) * 3.2 - 1.6;
   return PageRows(
     vec4f(kinds.xy, k.x, kinds.z),
     vec4f(kinds.w, k.y, top - h.w * 6.4, top),
     vec4f(k.w, 0.42 + 0.58 * cl_sm(0.0, 0.1, m.z), m.y, m.w * 75.0),
     vec4f(low, low + h.y * 2.55, k.z, m.x),
     l,
-    vec4f(unpack2x16float(page_word(at + 6u)), m.z, unpack2x16float(last & 0xffffu).x));
+    vec4f(unpack2x16float(second.z), m.z, unpack2x16float(last & 0xffffu).x));
+}
+
+// The four corners that a ray read last: its steps and looks stay among the same four while it crosses one cell
+struct PageQuad { tag: vec3u, words: array<vec4u, 8> }
+var<private> pageQuad: PageQuad;
+
+fn page_corners(sat: vec4u, xy: vec2u) {
+  let tag = vec3u(sat.x + 1u, xy);
+  if (all(pageQuad.tag == tag)) { return; }
+  pageQuad.tag = tag;
+  var saved: PageBlock;
+  for (var k = 0u; k < 4u; k++) {
+    let w = page_codes(sat, xy + vec2u(k & 1u, k >> 1u), &saved);
+    pageQuad.words[2u * k] = vec4u(w[0], w[1], w[2], w[3]);
+    pageQuad.words[2u * k + 1u] = vec4u(w[4], w[5], w[6], w[7]);
+  }
 }
 
 // source: OURS, the corners of up to two sheets summed by their shares in one loop, in rows and not in arrays, for a compiler that copies functions into their callers copies each array of 24 with them
@@ -69,11 +111,12 @@ fn page_rows(base: u32, p: vec3f) -> PageFound {
     let old = max(kept, 0.0);
     let share = 1.0 - old;
     got = PageRows(got.a * old, got.b * old, got.c * old, got.d * old, got.e * old, got.f * old);
+    page_corners(sat, i);
     for (var k = 0u; k < 4u; k++) {
       let x = k & 1u;
       let y = k >> 1u;
       let w = share * select(1.0 - f.x, f.x, x == 1u) * select(1.0 - f.y, f.y, y == 1u);
-      let cell = page_texel(sat.x + ((i.y + y) * sat.z + i.x + x) * CLOUD_WORDS);
+      let cell = page_texel(pageQuad.words[2u * k], pageQuad.words[2u * k + 1u]);
       got = PageRows(got.a + w * cell.a, got.b + w * cell.b, got.c + w * cell.c, got.d + w * cell.d, got.e + w * cell.e, got.f + w * cell.f);
     }
     tx = select(sk.x, mix(sk.x, tx, old), kept >= 0.0);

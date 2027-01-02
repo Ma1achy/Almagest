@@ -333,16 +333,20 @@ export function macroWith(
 }
 
 export function macro(w: World, d: Vector3, o: Float64Array, i = 0): void {
-  macroWith(w, d, o, i, earthHeight, (world, dir, out, idx) => {
-    const s = world.seed, q = warpV(dir, 2.6, 0.1, s), side = dot(q, world.axis);
-    const m = fbm(q, 0.9, 1, 0.8, 0.03, s + 3) + 1.5 * side;
-    const flood = smooth(1.0, 1.5, m);
-    let h = 1500 * fbm(dir, 1.2, 1, 0.9, 0.05, s + 6) * (1 - 0.6 * flood) - 1500 * smooth(0.7, 1.5, m);
-    h = mix(h, -3500 + 200 * noise(dir[0] * 3, dir[1] * 3, dir[2] * 3, s + 8), flood);
-    const n1 = exposure(world.age);
-    const aux = exposure(3.3 + 0.12 * noise(dir[0] * 4, dir[1] * 4, dir[2] * 4, s + 9));
-    const sand = -2600 + 180 * noise(dir[0] * 2, dir[1] * 2, dir[2] * 2, s + 11);
-    out[idx] = h; out[idx + 1] = 1; out[idx + 2] = 250; out[idx + 3] = 0;
-    out[idx + 4] = n1; out[idx + 5] = sand; out[idx + 6] = flood; out[idx + 7] = aux;
-  });
+  macroWith(w, d, o, i, earthHeight, moonFields);
+}
+
+export function moonFields(world: World, from: Vector3, out: Float64Array, idx: number): void {
+  // source: ESTIMATE, blocks of crust some tens of kilometres wide stand a little aside from one another, so no edge of high land runs smooth, and no shore before it
+  const s = world.seed, dir = warpV(warpV(from, 30, 0.01, s + 12), 110, 0.0035, s + 13), q = warpV(dir, 2.6, 0.1, s), side = dot(q, world.axis);
+  const m = fbm(q, 0.9, 1, 0.8, 0.03, s + 3) + 1.5 * side;
+  // source: Wilhelms 1987, seas cover 30 percent of the Moon's near side and 2 of its far side; ESTIMATE, the crust is thinner there and the land, afloat on the mantle, 2 to 4 km lower; how thin it is here from 0 to 1
+  const flood = smooth(-0.6, 1.4, m);
+  const h = 1500 * fbm(dir, 1.2, 1, 0.9, 0.05, s + 6) + 1100 - 2900 * flood;
+  const n1 = exposure(world.age);
+  const aux = exposure(3.3 + 0.12 * noise(dir[0] * 4, dir[1] * 4, dir[2] * 4, s + 9));
+  // source: OURS, how high lava rose, m: no one level, for the melt under each region had its own pressure. ESTIMATE, so that ten moons of ten seeds have on average the share of seas that the Moon has
+  const sand = -1400 + 450 * noise(dir[0] * 2, dir[1] * 2, dir[2] * 2, s + 11);
+  out[idx] = h; out[idx + 1] = 1; out[idx + 2] = 250; out[idx + 3] = 0;
+  out[idx + 4] = n1; out[idx + 5] = sand; out[idx + 6] = flood; out[idx + 7] = aux;
 }

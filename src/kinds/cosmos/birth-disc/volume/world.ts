@@ -68,7 +68,7 @@ export function discWorld(host: WorldHost, laid = { grid: gridLaid, light: light
             const { birth } = star;
             if (!birth) continue;
             const distanceM = magnitude(sub(at, star.position as Vector3)), disc = discAt(birth.disc, birth.since, scene.time), { reachAu } = laidOf(disc);
-            if (reachAu * AU * eye.focalPx >= LEAST_PX * distanceM) yield { address: `${parent.address}/${star.id}/birth-disc`, disc, reachAu, axes: birth.axes, star, system: scene.frame, distanceM };
+            if (reachAu * AU * eye.focalPx >= LEAST_PX * distanceM) yield { address: `${parent.address}/${star.id}/${'belts' in disc ? 'belts' : 'birth-disc'}`, disc, reachAu, axes: birth.axes, star, system: scene.frame, distanceM };
           }
         },
         size: ({ reachAu, distanceM }) => ({ distanceM, radiusM: reachAu * AU, errorM: 0 }),

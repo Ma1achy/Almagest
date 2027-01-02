@@ -1,7 +1,8 @@
+import { atOnce } from '../../../../core/workers/steps';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import { scatteredLight } from '../../../../makers/cosmos/galaxy/generator/index';
 import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
-import { populationLight } from '../../../../makers/cosmos/galaxy/subsystems/stars/diffuse/mixture';
+import { populationLightSteps } from '../../../../makers/cosmos/galaxy/subsystems/stars/diffuse/mixture';
 import { dustColumns, type DustColumn } from './escape';
 import { GALAXY_LIGHT_GROUPS } from './layout';
 
@@ -40,8 +41,10 @@ function lightGroups(bulgeRe: number, barLen: number, barAngleRad: number): Ligh
   ];
 }
 
-export function galaxyMixture(ctx: GalaxyStructureContext): GalaxyMixture {
-  const p = ctx.params, { stars: all, ionised1e6LsunR } = populationLight(ctx), stars = all.filter(({ embedded }) => !embedded);
+export const galaxyMixture = (ctx: GalaxyStructureContext): GalaxyMixture => atOnce(galaxyMixtureSteps(ctx));
+export function* galaxyMixtureSteps(ctx: GalaxyStructureContext): Generator<void, GalaxyMixture> {
+  const p = ctx.params, { stars: all, ionised1e6LsunR } = yield* populationLightSteps(ctx), stars = all.filter(({ embedded }) => !embedded);
+  yield;
   return {
     kpcPerUnit: ctx.units.kpcPerUnit,
     stars: stars.flatMap(({ population, lum1e6LsunR, logAge, logZ }) => [population, lum1e6LsunR, logAge, logZ]),

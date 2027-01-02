@@ -32,6 +32,10 @@ fn giverCloudExt(base: u32, pKm: vec3f, footKm: f32, includeFog: bool) -> Volume
   return res;
 }
 
+fn giverForget() {}
+fn giverFarSky(base: u32, far: bool) -> bool { return false; }
+fn giverStarOverAt(base: u32, pKm: vec3f, zKm: f32, ms: f32) -> f32 { return -1.0; }
+
 fn giverWalk(base: u32, walk: CloudWalk) -> f32 {
   let steps = walk_along(base, walk);
   var goneKm = 0.0;

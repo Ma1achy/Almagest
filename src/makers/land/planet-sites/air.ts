@@ -5,7 +5,9 @@ import { boltzmannJK } from '../../../core/physics/constants';
  * taken as even in all directions and summed as a series (Hillaire 2020). Dust throws half its light forward in a narrow
  * peak: for all but the glow about a sun that part counts as never scattered (delta scaling, Wiscombe 1977).
  */
+import { phaseHg } from '../../../core/physics/light/phase.twin';
 import { WATER_ROWS } from './living/water';
+import { CLEAR_DUST_DEPTH, ROCK_DUST_THROWS, type Thrown } from './rock-dust';
 import { Table } from '../../../core/memory/table';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
@@ -15,11 +17,12 @@ import { atOnce } from '../../cosmos/galaxy/slices';
 export interface Air {
   pressurePa: number; temperatureK: number; molarKg: number;
   rayleighM2: number;
-  dust: { depth: number; radiusUm: number; variance: number; index: number; absorbs: readonly (readonly [um: number, k: number])[] };
+  dust: { depth: number; radiusUm: number; variance: number; index: number; absorbs: readonly (readonly [um: number, k: number])[]; throws?: Thrown };
 }
 /** Dust as over Mars in a clear season. Absorption: the shape of Wolff et al. 2009, by hand (PRIOR). CO2: 1.15e-30 m2, near Sneep and Ubachs 2005 (PRIOR). */
+export const redGrains: Omit<Air['dust'], 'depth'> = { radiusUm: 1.5, variance: 0.3, index: 1.5, absorbs: [[0.38, 0.0145], [0.44, 0.0095], [0.5, 0.006], [0.55, 0.004], [0.6, 0.0024], [0.67, 0.0014], [0.75, 0.0011], [1, 0.001]] };
 export const thinAir: Air = { pressurePa: 700, temperatureK: 215, molarKg: 0.0433, rayleighM2: 1.15e-30,
-  dust: { depth: 0.4, radiusUm: 1.5, variance: 0.3, index: 1.5, absorbs: [[0.38, 0.0145], [0.44, 0.0095], [0.5, 0.006], [0.55, 0.004], [0.6, 0.0024], [0.67, 0.0014], [0.75, 0.0011], [1, 0.001]] } };
+  dust: { depth: CLEAR_DUST_DEPTH, ...redGrains, throws: ROCK_DUST_THROWS } };
 const LONGEST_UM = 3;
 
 const mixed = (t: Air['dust']['absorbs'], x: number): number => {
@@ -82,6 +85,15 @@ function* grainSteps(d: Air['dust'], um: number): Generator<void, Grained> {
   return { extinction: ext / area, scatter: sca / area, phase: phase.map(v => v / sum) };
 }
 
+// source: OURS, a sphere of glass sends far less aside than a broken grain: the measured directions hold at their own wavelength, and another has them in the proportion in which a sphere of this size and absorption changes between the two, which keeps the narrow blue glow about a low sun
+// source: Pollack and Cuzzi 1980, grains small against the wave send it as spheres do: past the measured wavelength the sphere takes over
+function thrown({ um: known, narrow, wide, share }: Thrown, um: number, at: Float64Array, measured: Float64Array): Float64Array {
+  const phase = at.map((v, q) => v / measured[q]! * (share * phaseHg(COS[q]!, narrow) + (1 - share) * phaseHg(COS[q]!, wide)));
+  const sum = phase.reduce((s, v, q) => s + v * RING[q]!, 0);
+  const broken = Math.min(1, known / um) ** 2;
+  return phase.map((v, q) => broken * v / sum + (1 - broken) * at[q]!);
+}
+
 export interface Channel { gas: number; dust: number; scatter: number; phase: Float64Array; peak: number }
 /** Density of dust over that at the ground: mixed with the gas, thinning out above (Conrath 1975, nu = 0.03). */
 export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 * (1 - Math.exp(Math.max(h, 0) / scale)));
@@ -91,6 +103,7 @@ export function* channelSteps(a: Air, gravity: number, bands: Bands, longest = L
   const H = gasScaleM(a, gravity), base = (yield* grainSteps(a.dust, 0.55)).extinction, n = a.pressurePa / (boltzmannJK * a.temperatureK);
   let column = 0;
   for (let h = 50; h < 12 * H; h += 100) column += 100 * dustAt(h, H);
+  const { throws } = a.dust, measured = throws && (yield* grainSteps(a.dust, throws.um)).phase;
   const made: Channel[] = [];
   for (const list of bands.channels) {
     const out: Channel = { gas: 0, dust: 0, scatter: 0, phase: new Float64Array(ANGLES), peak: 0 };
@@ -101,7 +114,7 @@ export function* channelSteps(a: Air, gravity: number, bands: Bands, longest = L
       if (um > longest || !(w > 0)) continue;
       const g = yield* grainSteps(a.dust, um), e = a.dust.depth / column / base;
       out.gas += w * n * a.rayleighM2 * (0.55 / um) ** 4.08; out.dust += w * e * g.extinction; out.scatter += w * e * g.scatter;
-      g.phase.forEach((v, q) => { out.phase[q]! += w * e * g.scatter * v; });
+      (throws && measured ? thrown(throws, um, g.phase, measured) : g.phase).forEach((v, q) => { out.phase[q]! += w * e * g.scatter * v; });
     }
     if (out.scatter > 0) for (let q = 0; q < ANGLES; q++) out.phase[q]! /= out.scatter;
     if (all > 0) { out.gas /= all; out.dust /= all; out.scatter /= all; }

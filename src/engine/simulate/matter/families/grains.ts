@@ -146,6 +146,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       let neighbours = spacedCells(at.q / s + f32(level) * 7.7, r.seed + level, alignment);
       // Of the two nearest pieces that reach here the one that lies higher is seen, whole: no piece is cut by its neighbour.
       var id = neighbours.id;
+      // #place fallen-pieces-begin
       if (fallen) {
         let one = fallenLeaf(id, neighbours.to.xy, r, s, fp);
         let two = fallenLeaf(neighbours.id2, neighbours.to2.xy, r, s, fp);
@@ -158,7 +159,9 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
         slope = f * (at.u * blade.z + at.v * blade.w);
         sky = mix(sky, inverseSqrt(1.0 + dot(slope, slope)) * (0.72 + 0.28 * smoothstep(0.0, 0.08, blade.x)), f);
         hidden = mix(hidden, 1.0 - 0.82 * there * exp(min(0.0, blade.x) / max(0.75 * thick, 0.08)), f);
-      } else if (pieces.spacingM > 0.0) {
+      } else
+      // #place fallen-pieces-end
+      if (pieces.spacingM > 0.0) {
         let has1 = mr(neighbours.id, 2) < many;
         let has2 = mr(neighbours.id2, 2) < many;
         if (has1 || has2) {
@@ -297,12 +300,14 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
         grey = 1.0 + r.own[3] * (2.0 * mr(id, 6) - 1.0) * f;
       }
       // #place unspaced-end
+      // #place fallen-made-begin
       if (fallen && !heightOnly) {
         grainContact(id, s, area, resolved);
         let substanceDraw = mr(id, 7);
         made = one_of(r.share, count, substanceDraw, f);
         grey = 1.0 + select(r.own[3], pieces.colourSpread, pieces.spacingM > 0.0) * (2.0 * mr(id, 6) - 1.0) * f;
       }
+      // #place fallen-made-end
     }
     if (bury > 0.0) { made = mix(made, slot(r, 3u), bury); }
     let cover = mix(area, resolved, f);
@@ -332,6 +337,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     share += w * made;
     g += w * slope;
     var variance = thick * thick * mix(1.9, 2.6, round);
+    // #place fallen-slopes-begin
     if (fallen) {
       // source: mean squared slope along the parabolic arch and across the fold, plus a sinusoid along both axes
       variance = thick * thick * (1.0 / 3.0 + 4.0 / (r.own[7] * r.own[7]));
@@ -339,6 +345,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       let seen = shows(s * r.own[8], fp);
       lost += w * (1.0 - seen * seen) * peak * peak;
     }
+    // #place fallen-slopes-end
     lost += w * max(0.0, 1.0 - f * f - cluster * cluster) * variance;
     shade += w * grey;
     // source: area-weighted mean of joint coverage and visibility, including their covariance at partial resolution

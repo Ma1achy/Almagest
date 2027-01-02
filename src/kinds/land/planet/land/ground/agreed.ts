@@ -30,8 +30,8 @@ const LINE_REACHES = 1 + 2 * RAMP / CELLS;
 type Seen = (slot: number, reaches: number) => boolean;
 const EDGE = 1e-9, NODES = CELLS + 1, FINEST = two(26);
 
-export interface Stored { readonly stage: number; readonly corners: () => Sheet; readonly texels?: Sheet }
-interface Held { readonly content: number; readonly sheet: () => Sheet; ripe: number; joint: number; wholeS: number; passes: boolean; joins: boolean }
+export interface Stored { readonly stage: number; readonly corners: () => Sheet; readonly texels?: Sheet; readonly letGo?: () => void }
+interface Held { readonly content: number; readonly sheet: () => Sheet; readonly between?: () => Sheet | undefined; readonly letGo?: () => void; ripe: number; joint: number; wholeS: number; passes: boolean; joins: boolean }
 interface Kept { readonly held: Held; sinceS: number; steps: number; overS: number; joinS: number; joinSteps: number; joinOverS: number; movedS: number; apartM: number }
 type Weights = ReadonlyMap<number, number>;
 interface Standing { readonly slot: number; readonly name: PageName; readonly covered: number }
@@ -68,13 +68,13 @@ export class AgreedGround {
   constructor(private readonly table: PageTable, private readonly radiusM: number) { this.boxes = new Float64Array(4 * table.capacity); }
 
   // source: OURS, a ground that is replaced before any of it was shown has nothing to pass from; one that comes with the heights that stand there, as all do that only bring a climate, has stood as long as they
-  put(slot: number, level: number, fresh: boolean, { stage, corners, texels }: Stored, nowS: number) {
+  put(slot: number, level: number, fresh: boolean, { stage, corners, texels, letGo }: Stored, nowS: number) {
     const before = fresh ? [] : this.stored[slot] ?? [], next = before.filter(({ held }) => held.content % 256 !== stage && (held.ripe > 0 || held.joint > 0 || held.passes || held.joins));
     let between: Sheet | undefined;
     for (const [sheet, own] of [[() => between ??= corners(), false], [texels && (() => texels), true]] as const) {
       if (!sheet) continue;
       const content = contentOf(stage, level, own), had = before.find(({ held }) => held.content === content) ?? before.find(({ held }) => isOwn(held) === own && sameHeights(held.sheet(), sheet()));
-      next.push({ held: { content, sheet, ripe: had?.held.ripe ?? 0, joint: had?.held.joint ?? 0, wholeS: had?.held.wholeS ?? Infinity, passes: had?.held.passes ?? false, joins: had?.held.joins ?? false }, sinceS: had?.sinceS ?? nowS, steps: had?.steps ?? 0, overS: had?.overS ?? FADE, joinS: had?.joinS ?? nowS, joinSteps: had?.joinSteps ?? 0, joinOverS: had?.joinOverS ?? FADE, movedS: had?.movedS ?? nowS, apartM: had?.apartM ?? 0 });
+      next.push({ held: { content, sheet, ...!own && texels && { between: () => between, letGo: () => { between = undefined; letGo?.(); } }, ripe: had?.held.ripe ?? 0, joint: had?.held.joint ?? 0, wholeS: had?.held.wholeS ?? Infinity, passes: had?.held.passes ?? false, joins: had?.held.joins ?? false }, sinceS: had?.sinceS ?? nowS, steps: had?.steps ?? 0, overS: had?.overS ?? FADE, joinS: had?.joinS ?? nowS, joinSteps: had?.joinSteps ?? 0, joinOverS: had?.joinOverS ?? FADE, movedS: had?.movedS ?? nowS, apartM: had?.apartM ?? 0 });
     }
     this.stored[slot] = next;
     this.laid[slot] = undefined;
@@ -415,7 +415,7 @@ export class AgreedGround {
     this.ripen(pages, view, nowS, changed, pace, room, seen, stoodS, feetOverM);
     if (changed.size) mark(changed);
     changed.clear();
-    if (!dirty.size) return;
+    if (!dirty.size) { this.freeCorners(); return; }
     this.points = new Map();
     const fresh: Standing[] = [];
     for (const page of pages) {
@@ -425,6 +425,17 @@ export class AgreedGround {
       fresh.push(page);
     }
     for (const page of fresh) { yield; this.show(page, this.field(page), lay); }
+    this.freeCorners();
+  }
+
+  // source: OURS, once the texels of a page stand whole nothing reads the ground between its corners, 50 KB, unless a page beside it still passes from it; it takes .35 ms to make again (Node on a loaded M3, 2 January 2027)
+  private freeCorners() {
+    if (this.moving) return;
+    let inUse: Set<Sheet> | undefined;
+    for (const kept of this.stored) if (kept?.some(({ held }) => isOwn(held) && held.ripe === 1 && held.joint === 1)) for (const { held } of kept) {
+      const made = held.between?.();
+      if (!made || !(inUse ??= new Set(this.laid.flatMap(one => one?.sheets ?? []))).has(made)) held.letGo?.();
+    }
   }
 
   private show({ slot, name }: Standing, field: Field, lay: (slot: number, sheet: Sheet) => void) {

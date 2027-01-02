@@ -1,4 +1,5 @@
 import { tidalFluxWm2 as moonHeat } from '../../../core/physics/orbits/tides';
+import { radiogenicDecayFactor, secularCooling, SILICATE_RADIOGENIC_W_KG } from '../../../core/physics/matter/interior/own-heat';
 import { log2 } from '../../../core/math/det';
 import { smoothstep01 } from '../../../core/math/smooth';
 import { draw } from '../../../core/random/chain';
@@ -11,21 +12,8 @@ import { EARTH_KG, EARTH_M } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import type { BodyClass, InsideBodyInput, TectonicRegime } from './records';
 
-// source: Turcotte & Schubert 2002 Geodynamics Table 4.2 bulk silicate Earth radiogenic power at 4.5 Gyr (~5.0e-12 W/kg)
-export const SILICATE_RADIOGENIC_W_KG = 5.0e-12;
 // source: Turcotte & Schubert 2002, thermal conductivity of rock about 4 W/mK.
 export const ROCK_CONDUCTIVITY_WMK = 4;
-
-// source: Turcotte & Schubert 2002 radiogenic decay (U-238 4.468 Gyr, U-235 0.704 Gyr, Th-232 14.05 Gyr, K-40 1.248 Gyr)
-export function radiogenicDecayFactor(ageGyr: number): number {
-  const delta = 4.5 - Math.max(0, ageGyr);
-  return (
-    0.39 * 2 ** (delta / 4.468)
-    + 0.017 * 2 ** (delta / 0.704)
-    + 0.413 * 2 ** (delta / 14.05)
-    + 0.18 * 2 ** (delta / 1.248)
-  );
-}
 
 // source: Raymond et al. 2007 after Williams et al. 1997, plates are likely to last from 0.3 Earth masses on, which sends out 0.036 W/m2 here at 4.5 Gyr
 const EVEN_CHANCE_WM2 = 0.036;
@@ -53,10 +41,7 @@ export function surfaceHeat(input: InsideBodyInput) {
 
   const silicateMassKg = input.massKg * silicateShare;
   const radiogenicAtAgeW = silicateMassKg * SILICATE_RADIOGENIC_W_KG * radiogenicDecayFactor(input.ageGyr);
-  // source: Stevenson, Spohn & Schubert 1983 Icarus 54, 466 secular cooling relaxation tau ~ 3.8 Gyr * (R / R_earth)^1.35
-  const coolingTauGyr = 3.8 * ((meanRadiusM / EARTH_M) ** 1.35);
-  // source: Davies & Davies 2010 Solid Earth 1, 5 Earth secular cooling ~26 TW at 4.54 Gyr (~1.48e-11 W/kg initial)
-  const secularAtAgeW = input.massKg * 1.48e-11 * ((meanRadiusM / EARTH_M) ** 0.7) * Math.exp(-input.ageGyr / Math.max(0.08, coolingTauGyr));
+  const { coolingTauGyr, secularW: secularAtAgeW } = secularCooling(input.massKg, meanRadiusM / EARTH_M, input.ageGyr);
 
   const tidalW = input.tidalPowerW !== undefined && input.tidalPowerW >= 0 ? input.tidalPowerW
     : input.tidalOrbit ? areaM2 * moonHeat({ ...input, ironShare, waterShare, radiusM: meanRadiusM }, input.tidalOrbit) : 0;

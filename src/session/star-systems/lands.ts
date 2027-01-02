@@ -4,7 +4,7 @@ import type { Answer, PlaceAsked } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import { DatedReading } from '../../universe/address/readings';
 import type { Moment } from '../../universe/time/clock';
-import { landDate } from '../deep-field/dated-surface';
+import { landDate } from '../../makers/land/planet-sites/living/land-date';
 
 export type BodyLand = (id: string) => SurfaceRecipe | undefined;
 

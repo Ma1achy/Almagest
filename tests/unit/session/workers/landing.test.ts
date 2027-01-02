@@ -77,3 +77,15 @@ it('requests a missing star once before handing a district to the frame crew', {
     expect(cancelled).not.toHaveBeenCalled();
   } finally { maker.stop(); }
 });
+
+it('asks for the land of a goal as soon as the goal is known, and no second time when its landing is asked for', async () => {
+  const jobs: string[] = [], worker = await frameWorker({ at: null, seed: 1, start: 'barred' }, call => call.job === 'load' || call.job === 'sky-layer' ? undefined : new Promise<never>(() => {}), undefined, 4,
+    (_, message) => { if ('job' in message) jobs.push(message.job); });
+  await worker.next((m): m is { webOpened: WebOpening } => 'webOpened' in m);
+  const asked = { address: '10/35/-9/-16/0>12/-4/-6/-1/16384>A1', moment: 1n };
+  worker.postMessage({ landAhead: { asked } });
+  await vi.waitFor(() => { expect(jobs).toContain('land'); }, 20_000);
+  worker.postMessage({ landing: { frame: asked.address, radiusM: 6000000, asked } });
+  await new Promise(done => setTimeout(done, 200));
+  expect(jobs.filter(job => job === 'land')).toHaveLength(1);
+});

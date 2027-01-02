@@ -1,7 +1,8 @@
 import { able, drawNative } from '../../../helpers/native';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { HISTORY_PIXEL_BYTES, resolveUniformWords } from '../../../../../src/engine/render/picture/pack';
 import { resolveCode } from '../../../../../src/engine/render/picture/shader-code';
+import { tileSpread } from '../../../../../src/engine/render/picture/work-bounds';
 
 const SIDE = 128, STRIDE = 16, FIRST = 4, WORDS = 12, TRACED = 2, HISTORY = 4;
 const RUNS = 8, SLOPE = 0.01;
@@ -40,4 +41,28 @@ it.runIf(able).each(cases)('lays a sky without a black pixel, a hole or an edge 
     if (y) steepest = Math.max(steepest, Math.abs(here - light[(y - 1) * SIDE + x]!));
   }
   expect(steepest).toBeLessThan(4 * SLOPE);
+});
+
+// source: MEASURED, low Earth on the chip (2 January 2027): 90 s after the arrival the ground was black but for the tiles that had had their rays, and the first rows under the horizon lie ten times as far as the last
+describe('ground seen low over it, of whose tiles few have had a ray', () => {
+  const WIDE = 480, HIGH = 320, TILE = 16, OWN = .05, AIR = .2, THROUGH = .8, WHOLE = AIR + THROUGH * OWN, across = WIDE / TILE, tiles = across * HIGH / TILE;
+  const light = (had: number, sea: (x: number, y: number) => boolean) => {
+    const rays = new Float32Array(WIDE * HIGH * WORDS), flags = new Uint32Array(rays.buffer), hits = new Float32Array(WIDE * HIGH * 20), marks = new Uint32Array(hits.buffer), spread = tileSpread(tiles), came = new Set(Array.from({ length: had }, (_, i) => i * spread % tiles));
+    for (let i = 0; i < WIDE * HIGH; i++) {
+      const x = i % WIDE, y = Math.floor(i / WIDE), depthM = 3e6 / (y + 2), crosses = sea(x, y), ray = came.has(Math.floor(y / TILE) * across + Math.floor(x / TILE)) && x % STRIDE === FIRST && y % STRIDE === FIRST;
+      hits.set([depthM, 0, 0, 0, 0, 1, 0, 0, OWN, OWN, OWN, 0, 0, 0, 0, 0, 0, 0, 0, crosses ? -7 : 0], 20 * i);
+      marks[20 * i + 7] = 2;
+      const through = ray ? THROUGH : 1;
+      rays.set([ray ? AIR : 0, ray ? AIR : 0, ray ? AIR : 0, depthM, through, through, through], WORDS * i);
+      if (ray) flags[WORDS * i + 11] = TRACED | HISTORY;
+    }
+    const out = drawNative(resolveCode(), [resolveUniformWords(WIDE, HIGH, STRIDE, true, 0, HIGH), rays, hits, new Float32Array(WIDE * HIGH * HISTORY_PIXEL_BYTES / 4), new Float32Array(rays.length), new Uint32Array(3), new Uint32Array(WIDE * HIGH)], [WIDE, HIGH], 3, 4);
+    return Float32Array.from({ length: WIDE * HIGH }, (_, i) => out[WORDS * i]!);
+  };
+  const shores: [string, (x: number, y: number) => boolean][] = [['land alone', () => false], ['a sheet of water over all of it', () => true], ['a shore across it', (x, y) => x + y > 300]];
+  it.runIf(able).each(shores.flatMap(([name, sea]) => [0, 20, 60, 150].map(had => [name, had, sea] as const)))('%s, %i tiles', (_, had, sea) => {
+    const shown = light(had, sea), dark = shown.reduce((sum, value) => sum + Number(value < .75 * (had ? WHOLE : OWN)), 0), glaring = shown.reduce((sum, value) => sum + Number(value > 1.25 * WHOLE), 0);
+    expect(dark / shown.length, 'the share of dark pixels').toBe(0);
+    expect(glaring, 'pixels brighter than any ray').toBe(0);
+  });
 });

@@ -46,7 +46,7 @@ it('asks the dated air face from the worker and publishes the same block through
     }) });
   } };
   const take = facesFor([{ ...plug, gives: { air: { open: async () => air } } }], universe)(plug);
-  const [source] = await plug.jobs(() => take);
+  const [source] = await plug.jobs.open(undefined, () => take);
   const spot = airSpot([radiusM, 0, 0], radiusM, 800);
   const job = { ...universe, address, ticks: written(time), revision: 0, spot };
   const made = valueOf(await source!.jobs.solve.run(job));

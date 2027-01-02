@@ -91,6 +91,7 @@ export interface PackedLightScene {
   readonly primitives: Float32Array<ArrayBuffer>;
   readonly surfaceHits: Float32Array<ArrayBuffer>;
   readonly volumeStore: Float32Array;
+  readonly skyStore: Float32Array;
   readonly tileWork: Uint32Array;
   readonly coalescedSaved: Uint32Array;
 }
@@ -933,6 +934,7 @@ export function packLightScene(
     primitives,
     surfaceHits,
     volumeStore: volumes.whole(),
+    skyStore: volumes.sky.whole(),
     tileWork,
     coalescedSaved,
   });

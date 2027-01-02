@@ -254,10 +254,10 @@ export class BareSteer {
     this.session.markDirty();
   }
 
-  flyAddress(to: Pose, centre: Vector3, radius: number, frame: Frame, lensDeg?: number, over?: string) {
+  flyAddress(to: Pose, centre: Vector3, radius: number, frame: Frame, lensDeg?: number, over?: string, about?: string) {
     this.still();
     clearLock(this.camera);
-    this.trip = new BareCourse(this.travel!, to, centre, radius, undefined, frame, over === undefined ? undefined : this.travel!.surfaceM(over));
+    this.trip = new BareCourse(this.travel!, to, centre, radius, () => { this.about = about; }, frame, over === undefined ? undefined : this.travel!.surfaceM(over));
     if (lensDeg !== undefined) Object.assign(this.camera, flightLens(this.camera, lensDeg));
     this.session.markDirty();
     return this.trip.seconds;

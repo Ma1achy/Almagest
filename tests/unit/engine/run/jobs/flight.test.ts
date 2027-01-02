@@ -15,7 +15,7 @@ import { groundJobs, loadClimateJobs } from '../../../../../src/kinds/land/plane
 import { pageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { planetPlan } from '../../../../../src/kinds/land/planet/requests';
 import { resolveStar } from '../../../../../src/search/distance/far';
-import { specOf } from '../../../../../src/search/find/match';
+import { specOf } from '../../../../../src/search/find/spec';
 import { FlatBodies } from '../../../../../src/session/bodies';
 import { systemFrame } from '../../../../../src/session/star-systems/placement';
 import { placed } from '../../../../../src/session/star-systems/scene';

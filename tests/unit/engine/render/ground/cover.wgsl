@@ -451,8 +451,8 @@ fn light_surface(
       let g_ang = acos(clamp(dot(sun_dir, view_dir), -1.0, 1.0));
       let extra = relief_extra();
       let phase = hapkePhase(g_ang, max(extra.z, 0.8), max(extra.w, 0.04), 0.24, 0.45);
-      let w_rgb = vec3f(hapkeW(clamp(look.albedo.r, 0.01, 0.98)), hapkeW(clamp(look.albedo.g, 0.01, 0.98)), hapkeW(clamp(look.albedo.b, 0.01, 0.98)));
-      let brdf = vec3f(hapkePart(w_rgb.r, nl, nv, phase), hapkePart(w_rgb.g, nl, nv, phase), hapkePart(w_rgb.b, nl, nv, phase));
+      let w_rgb = hapkeW(clamp(look.albedo.rgb, vec3f(0.01), vec3f(0.98)));
+      let brdf = hapkePart(w_rgb, nl, nv, vec3f(phase));
       let hide = 1.0 / (1.0 + slopesHide(max(nl, 0.01), look.rough * 0.6));
       direct = beam_rgb * sun_vis * brdf * hide * 1.15;
     } else {

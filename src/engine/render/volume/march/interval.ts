@@ -38,7 +38,7 @@ const cloudedAir = air
       coarseShare = 1.0 - fineShare;
     }`)
   .replace('// #place cloud_shadow', `if (region.present && sunCount > 0u) {
-        let fineShade = cloudShade(region.cfg, region.axes * c + region.offsetKm, region.axes * airV3(sunBase), cloudFootKm, hz);
+        let fineShade = cloudShade(region.cfg, region.axes * c + region.offsetKm, region.axes * airV3(sunBase), cloudFootKm, hz, cloudFootKm > swap);
         shade = mix(fineShade, 1.0, coarseShare);
       }`)
   .replace('// #place cloud_light', `if (sample.depth > 0.0) {

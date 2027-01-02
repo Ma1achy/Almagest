@@ -58,9 +58,10 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
       const [face, i, j] = cell.at;
       const tile = { face, level: cell.level, i, j };
       if (place.ground && !holds(placeKey({ ...body, ground: place.ground }), placeKey({ ...body, ground: tile }))) continue;
-      const items = cache.getOrMake(`${kind.id}|${cellKey(cell)}`, () => {
+      const key = `${kind.id}|${cellKey(cell)}`, full = solids ? cache.get(key) : undefined;
+      const items = full ?? cache.getOrMake(solids ? `${key}|contact` : key, () => {
         const made = work.run({ kind: kind.id, cell, ground: { ...ground, eyeM: [0, 0, 0] },
-          whole: true, settings: settingsOf(kind, presentSettings(kind)), on: fieldSources(kind, present) }) as Placed;
+          whole: true, ...solids && { forContact: true }, settings: settingsOf(kind, presentSettings(kind)), on: fieldSources(kind, present) }) as Placed;
         return made.items;
       });
       for (const item of items) {

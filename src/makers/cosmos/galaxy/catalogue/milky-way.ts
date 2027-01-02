@@ -1,3 +1,5 @@
+import { galacticDirection } from '../../../../core/physics/frames/sky';
+export { galacticDirection } from '../../../../core/physics/frames/sky';
 // Primary review: Bland-Hawthorn & Gerhard 2016, ARA&A 54, 529,
 // arXiv:1602.07702 (BHG16 below).
 // source: canonicalToDiscBasis in scene/deformation.ts, winding +1 for rotation toward Galactic longitude 90 degrees at the Sun.
@@ -84,11 +86,6 @@ export const MILKY_WAY_KPC_PER_UNIT = MILKY_WAY.thinDisc.scaleLengthKpc / SCENE_
 const unit = (kpc: number) => kpc / MILKY_WAY_KPC_PER_UNIT;
 
 export const SUN_POSITION: [number, number, number] = [unit(MILKY_WAY.r0Kpc), 0, unit(MILKY_WAY.zSunKpc)];
-
-export function galacticDirection(lDeg: number, bDeg: number): [number, number, number] {
-  const l = lDeg * Math.PI / 180, b = bDeg * Math.PI / 180;
-  return [-det.cos(b) * det.cos(l), -det.cos(b) * det.sin(l), det.sin(b)];
-}
 
 // source: the tables of tools/build/tables/hipparcos.py and tools/studies/milky-way/complexes.py --plane stand on other axes: from the Galactic Centre, toward longitude 90 degrees, and north
 export const fromTable = (away: number, east: number, north: number): [number, number, number] => [away, -east, north];

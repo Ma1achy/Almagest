@@ -71,6 +71,7 @@ export interface MaterialRow {
   answers: Answers;
   thickM: number;
   own: readonly number[];
+  loose?: number;
 }
 
 export interface Matter {

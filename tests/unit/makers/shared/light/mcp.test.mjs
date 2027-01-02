@@ -6,7 +6,7 @@ import { openCatalogue } from '../../../../../src/universe/catalogue';
 import { catalogueAddress } from '../../../../../src/universe/catalogue/address';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 import { FarStars } from '../../../../../src/search/distance/far';
-import { specOf } from '../../../../../src/search/find/match';
+import { specOf } from '../../../../../src/search/find/spec';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { verbNamed } from '../../../../../src/session/plug/register';
 import { asText } from '../../../../../src/ui/verbs.mjs';

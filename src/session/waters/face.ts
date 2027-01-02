@@ -97,6 +97,9 @@ export async function watersAtDate(take: Take, asked: PlaceAsked, universe?: Uni
     levelUp: direction => surface.land?.datum && levelUp({ radiusM, land: surface.land }, direction) }) : failed(watersFault(opened.error));
 }
 
+export const overFigure = (water: WaterReading, direction: Spot['direction'], figure?: Pick<DatedWaters, 'riseM' | 'levelUp'>): WaterReading =>
+  figure ? { ...water, figureRiseM: figure.riseM(direction), levelUp: figure.levelUp(direction) } : water;
+
 async function weatherAtDate(take: Take, asked: PlaceAsked) {
   const weather = await take('weather');
   return weather.ok ? weather.value.of(asked) : weather;
@@ -113,8 +116,7 @@ export function watersFrom(take: Take, universe?: UniverseAsked): Faces['waters'
     };
     const at = (spot: Spot): Answer<WaterReading> => {
       const sample = read(spot);
-      return !sample.ok || !waters.value.land.datum ? sample
-        : succeeded({ ...sample.value, figureRiseM: waters.value.riseM(spot.direction), levelUp: waters.value.levelUp(spot.direction) });
+      return sample.ok ? succeeded(overFigure(sample.value, spot.direction, waters.value.land.datum && waters.value)) : sample;
     };
     return succeeded({
       at, holdsNone: waters.value.holdsNone, dryAt: ({ direction, cellM }) => waters.value.dryAt({ dir: direction, footprintM: cellM }, asked.moment), ...swellsSoon && { swellsSoon },

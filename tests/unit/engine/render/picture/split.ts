@@ -35,7 +35,7 @@ export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep,
   for (const { first, count } of sent) {
     const across = [count * blocks, blocks] as const;
     const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, reading, { run, runs, frame: frames[run] }, 1, undefined, undefined, clockRound, oneCodeWm2Sr), packed.views, tiles, packed.primitives,
-      spaces, packed.surfaceHits, walked, packed.volumeStore];
+      spaces, packed.surfaceHits, walked, packed.volumeStore, packed.skyStore];
     for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(own ? bodiesHeld(body, scene.customVolumes)[run]!.parts : body, 'body')), buffers(run, crowded), across, 2, 4);
     walked = drawNative(edit(composeCode(deep, 'deep')), buffers(runs), across, 2, 6);
   }

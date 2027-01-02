@@ -19,7 +19,7 @@ import { madeGalaxy } from '../../../../../../src/engine/render/web/galaxy-work'
 import { DEBUG } from '../../../../../../src/engine/run/config/debug-overlay';
 import { Jobs } from '../../../../../../src/engine/run/jobs/queue';
 import { galaxyIn } from '../../../../../../src/session/galaxy/frame';
-import { addressOf } from '../../../../../../src/session/galaxy/scene';
+import { addressOf } from '../../../../../../src/session/galaxy/address';
 import { plugs } from '../../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../../src/session/plug/faces';
 import { openCatalogue } from '../../../../../../src/universe/catalogue';

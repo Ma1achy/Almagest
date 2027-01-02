@@ -49,3 +49,24 @@ it('waits between two requests of an arrival, and goes on once a picture lacks n
   await idle;
   jobs.stop();
 });
+
+it('uses every spare hand but lets a waiting ground patch take the next one', async () => {
+  const events: string[] = [], finish: (() => void)[] = [];
+  const jobs = new Jobs({ size: 2, stop() {}, run: (_, name) => new Promise(resolve => { events.push(name); finish.push(() => { resolve({}); }); }) });
+  const ground = { id: 'rock', ground: true, jobs: { patch: { estimateMs: 50 } } };
+  const sky = { id: 'air', jobs: { rows: { estimateMs: 500, afterGround: true as const, sliceMs: () => 8 } } };
+  const band = (i: number) => jobs.request(sky, 'rows', i, 'screen', undefined, () => 1000);
+  const first = band(0), second = band(1), third = band(2);
+  const patch = jobs.request(ground, 'patch', {}, 'screen', undefined, () => 1);
+  expect(events).toEqual(['rows', 'rows']);
+  finish[0]!();
+  await first;
+  expect(events).toEqual(['rows', 'rows', 'patch']);
+  finish[1]!();
+  await second;
+  expect(events).toEqual(['rows', 'rows', 'patch', 'rows']);
+  finish[2]!();
+  finish[3]!();
+  await Promise.all([patch, third]);
+  jobs.stop();
+});

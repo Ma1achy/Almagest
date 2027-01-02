@@ -19,13 +19,14 @@ export function groundPrograms() {
   stages['ground-readings'] = groundReadingsCode;
   stages['ground-shaded-by'] = shadedByCode();
   for (const part of Object.keys(LIGHT_PARTS) as LightPart[]) stages['ground-part-' + part.replace(' ', '-')] = surfaceHitCode(ground, undefined, 'soil', undefined, part);
-  for (const [path, text] of Object.entries(laws)) stages['ground-law-' + path.slice(path.lastIndexOf('/') + 1, -'.gen.wgsl'.length)] = surfaceHitCode(ground, undefined, 'soil', lawCode(text, { id: path, radiusM: 6371e3 }, EYE));
+  for (const [path, text] of Object.entries(laws)) stages['ground-law-' + path.slice(path.lastIndexOf('/') + 1, -'.gen.wgsl'.length)] = surfaceHitCode(ground, undefined, 'soil', lawCode(text, { id: path, radiusM: 6371e3 }, EYE), undefined, false);
   stages['ground-distant'] = surfaceGeometryCode(ground, 'distant');
   stages['ground-flat'] = surfaceGeometryCode(ground, 'flat');
   for (const stage of solidStages) stages['ground-' + stage] = surfaceGeometryCode(ground, stage);
   for (const { id } of FAMILIES) {
     for (const stage of ['relief', 'stones'] as const) stages['ground-' + stage + '-' + id] = surfaceGeometryCode(ground, stage, id);
-    for (const target of ['soil', 'triangles'] as const) stages['ground-' + target + '-' + id] = surfaceHitCode(ground, id, target);
+    for (const target of ['soil', 'triangles'] as const) stages['ground-' + target + '-' + id] = surfaceHitCode(ground, id, target, undefined, undefined, target === 'triangles');
+    stages['ground-soil-' + id + '-airless'] = surfaceHitCode(ground, id, 'soil', undefined, undefined, 'alone');
   }
   return stages;
 }

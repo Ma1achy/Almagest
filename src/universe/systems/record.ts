@@ -5,7 +5,8 @@ import { astronomicalUnitM, solarMassKg, solarRadiusM, solarTemperatureK, stefan
  * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
  */
 import { kepler3, gravityM3KgS2 as G } from '../../core/physics/orbits/period';
-import type { Vector3 as Triple } from '../../core/math/vec';
+import { TAU, type Vector3 as Triple } from '../../core/math/vec';
+import { JULIAN_CENTURY_S } from '../time/julian';
 import type { Gone } from './stars/remnant';
 import type { Compact } from './stars/compact';
 import type { DiscState } from './stars/hole';
@@ -13,8 +14,14 @@ import type { Gassy } from './air/gassy';
 
 export type Vector3 = Triple;
 
-export interface Orbit { a: number; e: number; inc: number; node: number; peri: number; phase: number }
+export interface Orbit {
+  a: number; e: number; inc: number; node: number; peri: number; phase: number;
+  frame?: 'system';
+  series?: import('../../core/physics/orbits/spherical-series').SphericalSeries;
+  secular?: { fromCentury: number; toCentury: number; aMPerCentury: number; ePerCentury: number; incRadPerCentury: number; nodeRadPerCentury: number; periRadPerCentury: number; periodS: number };
+}
 export type Kind = 'star' | 'planet' | 'moon' | 'dwarf' | 'comet';
+export type GiantLookName = 'jupiter' | 'saturn' | 'neptune' | 'uranus' | 'hot' | 'veiled' | 'puffy' | 'helium' | 'spinner' | 'dwarf' | 'losing';
 export type Make = 'star' | 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'hole';
 export interface Ring { inner: number; outer: number;   depth: number;   ice: number; seed: number;   like?: 'saturn' | 'uranus' | 'neptune' | 'rock' | 'young' | 'wide' }
 export interface Host { gm: number; radiusM: number; j2: number; starM: number; starKg: number; tilt: number }
@@ -45,9 +52,10 @@ export interface Body {
   mass: number; radius: number;
   temperature: number;
   /** Turning: seconds a turn, tilt of the pole against the pole of the orbit, direction of that tilt, turn at the clock's zero. Locked: one face to what it goes round. */
-  day: number; tilt: number; lean: number; turn: number; locked: boolean;
+  day: number; tilt: number; lean: number; turn: number; locked: boolean; turnWithOrbit?: false;
   /** Mean over the orbit, K; pressure of its air, Pa. */
-  warmth: number; air: number;
+  warmth: number; air: number; surfaceWarmthK?: number; seaShare?: number;
+  like?: GiantLookName; bondAlbedo?: number; intrinsicFluxWm2?: number;
   /** Heat of the tides in it, W m-2 of its ground, where that is worth telling. */ tide?: number;
     twin?: true;
     gone?: Gone;
@@ -74,8 +82,10 @@ export interface Spec { elements?: import('../elements').Inventory; seed: number
   /** How crowded the place is: quarters of a decade over .001 stars a cubic parsec (makers/cosmos/galaxy/scene/crowd.ts); as near the Sun when left out. */ crowd?: number;
   /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number;
   fed?: number;   disc?: DiscState;
-    birth?: string; since?: string;   compact?: string }
-export interface StarSystem { discs?: Record<string, import('./orbits/birth-disc').BirthDisc>; spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
+    birth?: string; since?: string;   compact?: string;   laid?: import('./laid').LaidName }
+export interface StarSystem {
+  orientation?: readonly [Readonly<Vector3>, Readonly<Vector3>, Readonly<Vector3>];
+  discs?: Record<string, import('./orbits/birth-disc').BirthDisc>; spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
 
 export const AU = astronomicalUnitM, SUN_KG = solarMassKg, SUN_M = solarRadiusM, SUN_K = solarTemperatureK, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = stefanWm2K4;
 
@@ -89,10 +99,13 @@ export function massOf(s: StarSystem, id: string): number {
   const p = pairOf(s, id);
   return p ? massOf(s, p.members[0]) + massOf(s, p.members[1]) : 0;
 }
+export const roundS = (o: Orbit, massKg: number) => o.secular?.periodS ?? kepler3(o.a, massKg);
+export const ellipseTurns = ({ secular }: Orbit, sinceS: number) => secular ? (secular.nodeRadPerCentury + secular.periRadPerCentury) / TAU * (sinceS / JULIAN_CENTURY_S) : 0;
+export const siderealS = (o: Orbit, massKg: number) => o.secular ? 1 / (1 / o.secular.periodS + ellipseTurns(o, 1)) : kepler3(o.a, massKg);
 /** Seconds of one round of a body, or of a pair's members round each other. */
 export function periodOf(s: StarSystem, id: string): number {
   const b = bodyOf(s, id), p = pairOf(s, id);
-  if (b?.orbit && b.about) return kepler3(b.orbit.a, massOf(s, b.about) + b.mass);
+  if (b?.orbit && b.about) return roundS(b.orbit, massOf(s, b.about) + b.mass);
   return p ? kepler3(p.orbit.a, massOf(s, id)) : Infinity;
 }
 /** The shortest day of a heap held by its own pull alone, s: a round over its equator. Faster, it flies apart: some 2.2 h for rock, 4.7 for light ice. Bodies under 200 m can be one piece and turn faster. */

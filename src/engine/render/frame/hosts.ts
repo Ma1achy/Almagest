@@ -102,7 +102,7 @@ export interface Host<F> {
   readonly chipMs: number | null;
 }
 
-export interface HitsLack { readonly part: HostName; readonly says: string; readonly whole?: true }
+export interface HitsLack { readonly part: HostName; readonly says: string; readonly whole?: true; readonly coming?: true }
 export interface LayingNote { readonly says: string; readonly laid: boolean; readonly draws?: number; counts?: Readonly<Record<string, number>> }
 export interface Laying { readonly atMs: number; readonly again: boolean; readonly ready: boolean; readonly aside?: true; readonly note: LayingNote }
 const LAYINGS_KEPT = 24;
@@ -208,14 +208,20 @@ export class Hosts<F> {
       const kept = this.layings.get(host.name) ?? [];
       this.layings.set(host.name, kept);
       kept.push({ atMs, again, ready, note: sent.ok ? host.laying(ready || !!host.hitsStand) : { laid: false, says: 'the laying broke off: ' + JSON.stringify(sent.error) } });
-      if (kept.length > LAYINGS_KEPT) kept.shift();
+      // source: OURS, the laying that is shown stays on record, however many after it were put aside
+      if (kept.length > LAYINGS_KEPT) kept.splice(Math.max(0, kept.findIndex(({ again: looked, aside }) => looked || aside)), 1);
       if (!again && !kept.at(-1)!.note.laid) this.hitsLack = this.hitsLack.map(one => one.part === host.name ? { ...one, whole: true } : one);
     }
     return sent;
   }
 
+  // source: OURS, a part of which the last laying drew nothing is none that the next can lose
+  get unlaid(): readonly HitsLack[] {
+    return [...this.layings].flatMap(([part, kept]) => { const note = kept.filter(({ again }) => !again).at(-1)?.note; return note && !note.laid ? [{ part, says: note.says, whole: true as const }] : []; });
+  }
+
   hitsUnready(frame: F): readonly HitsLack[] {
-    return this.active.flatMap(({ host, ready }) => host.encodeSurfaceHits && !ready && !host.hitsStand && host.holdsHits?.(frame) ? [{ part: host.name, says: 'not ready', whole: true as const }] : []);
+    return this.active.flatMap(({ host, ready }) => host.encodeSurfaceHits && !ready && !host.hitsStand && host.holdsHits?.(frame) ? [{ part: host.name, says: 'not ready', whole: true as const, coming: true as const }] : []);
   }
 
   layingAside(look = false): void {

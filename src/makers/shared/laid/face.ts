@@ -1,22 +1,14 @@
-import { USUAL_UNIVERSE } from '../../../core/random/universe';
 import { failed, succeeded } from '../../../core/result';
 import type { Answer, Face, PlaceAsked, UniverseAsked } from '../../../universe/address/faces';
+import { HOME_SYSTEM_KEY, isMilkyWay, realSkyOver } from '../../../universe/address/home';
 import { holds } from '../../../universe/address/place-key';
+import { laidSystem } from '../../../universe/systems/laid';
 import type { Laid } from './gives';
 import { keptAt } from './homes';
-import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY, homeGalaxyNumbers, homeSkyBlend, realNearStars, solarSystemRecord } from './real-sky';
+import { homeGalaxyNumbers, homeSkyBlend, realNearStars } from './real-sky';
 import { MILKY_WAY_SURVEY_DIFFERENCES } from './surveys';
 
 const flagOn = (universe: UniverseAsked, key: string): boolean => (universe.how.systems?.[key] ?? 1) > 0;
-
-export const REAL_SKY = 'laid-records.realSky';
-
-export function realSkyOver({ seed, how }: UniverseAsked): boolean {
-  const set = how.systems?.[REAL_SKY] ?? 0;
-  return set >= 2 || set >= 1 && seed === USUAL_UNIVERSE;
-}
-
-export const realStarsOver = (universe: UniverseAsked, galaxy: string): boolean => galaxy === HOME_GALAXY_KEY && realSkyOver(universe);
 
 export function laidAt(universe: UniverseAsked, asked: PlaceAsked): Answer<Laid> {
   const realSky = realSkyOver(universe);
@@ -24,7 +16,7 @@ export function laidAt(universe: UniverseAsked, asked: PlaceAsked): Answer<Laid>
   const { address } = asked;
 
   if (realSky) {
-    if (realStarsOver(universe, address)) {
+    if (isMilkyWay(universe, address)) {
       return succeeded({
         source: 'Hipparcos (ESA SP-1200) & Bland-Hawthorn & Gerhard 2016',
         layer: 'real-sky',
@@ -38,7 +30,7 @@ export function laidAt(universe: UniverseAsked, asked: PlaceAsked): Answer<Laid>
       });
     }
     if (address === HOME_SYSTEM_KEY || holds(HOME_SYSTEM_KEY, address)) {
-      const system = solarSystemRecord();
+      const system = laidSystem('sol');
       return succeeded({
         source: 'Standish JPL Keplerian elements (J2000) & Hipparcos (ESA SP-1200)',
         layer: 'home',

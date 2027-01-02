@@ -28,7 +28,7 @@ it('uses real substances for the leaves and stones laid by the crag maker', () =
 
 it('binds the single rock of each loose stone bed at every shape level', async () => {
   const { groundPieces, bodies, POINT_WORDS } = await import('../../../../../src/kinds/land/ground-pieces/world');
-  const patch = { widthM: 1, reachM: 1, seenM: 1, size: 0, shape: -1, dust: [0,0,0,0] as const };
+  const patch = { widthM: 1, reachM: 1, seenM: 1, size: 0, shape: -1, dust: [0,0,0,0] as const, bare: true };
   for (const [maker, recipe] of [['valley', KINDS.limestone], ['tor', KINDS.granite], ['columns', KINDS.basalt],
     ['salt', KINDS['salt crust']], ['europa', KINDS.ice]] as const) {
     const row = groundPieces.fixed({ ...patch, maker });

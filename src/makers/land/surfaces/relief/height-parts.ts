@@ -1,37 +1,65 @@
+import { atOnce } from '../../../../core/workers/steps';
 import { ridges as ridgeNoise } from '../../terrain/noise';
 import { type Vector3, Rand, cell, cells, cross, dot, fbm, len, lost, mad, mix, noise, sat, scale, shown, smooth, sub, unit } from '../core.ts';
 import { Rivers, toSegment, type Node } from '../network.ts';
-import { exposure, type Crater, type CraterLaw } from '../../terrain/craters-law.ts';
+import { LEAST_BASIN_M } from './mare';
+import { impactReachM, leastBowlRadiusM } from '../../terrain/craters-stamp.ts';
+import { log2, two } from '../../../../core/math/det';
+import { REACH, TOP, exposure, secondarySteps, type Crater, type CraterLaw, type ImpactSurvey } from '../../terrain/craters-law.ts';
 import { WORLD_FIELDS, FIELDS, type World } from '../worlds.ts';
 
-export function collectPatchCraters(
-  w: World,
-  c: Vector3,
-  rad: number,
-  texel: number,
-  big: WeakMap<World, Crater[]>,
-  basinsFn: (R: number, n1: number, l: CraterLaw, seed: number) => Crater[],
-  gatherFn: (c: Vector3, rad: number, R: number, n1: number, l: CraterLaw, seed: number, dmin: number, out: Crater[]) => void,
-  out: Crater[],
-  secondariesFn?: (k: Crater, l: CraterLaw, R: number, c: Vector3, rad: number, dmin: number, out: Crater[]) => void,
-): void {
+export interface Round { c: Vector3; rad: number; horizon?: boolean }
+interface Found extends Round { w: World; texel: number; craters: readonly Crater[] }
+type Basins = (R: number, n1: number, l: CraterLaw, seed: number) => Crater[];
+type Gather = (c: Vector3, rad: number, R: number, n1: number, l: CraterLaw, seed: number, dmin: number, out: Crater[], survey: ImpactSurvey) => void | Generator<void, void>;
+const lately: Found[] = [];
+
+export function collectPatchCraters(...args: Parameters<typeof patchCraterSteps>): void {
+  atOnce(patchCraterSteps(...args));
+}
+
+export function* patchCraterSteps(w: World, c: Vector3, rad: number, texel: number, big: WeakMap<World, Crater[]>, basinsFn: Basins, gatherFn: Gather, out: Crater[], page?: Round): Generator<void, void> {
   if (!w.craters) return;
+  const holds = (q: Round) => len(sub(c, q.c)) + rad <= q.rad;
+  let found = lately.find(q => q.w === w && q.texel === texel && (!q.horizon || page?.horizon) && holds(q));
+  if (!found && page && page.rad < w.R / 4 && holds(page)) {
+    found = { ...page, w, texel, craters: yield* allCraters(w, page.c, page.rad, texel, big, basinsFn, gatherFn, page?.horizon) };
+    lately.unshift(found);
+    if (lately.length > 4) lately.pop();
+  }
+  const near = spotsOf(w, texel) ? rad + texel : rad;
+  const candidates = found?.craters ?? (yield* allCraters(w, c, rad, texel, big, basinsFn, gatherFn, page?.horizon));
+  for (const k of candidates) {
+    if (found) {
+      const reachM = k.within !== undefined ? rad + k.within : 2 * k.R >= TOP ? rad + 3.1 * k.R : near + REACH * two(Math.floor(log2(2 * k.R)));
+      if (Math.abs(k.c[0] - c[0]) > reachM || Math.abs(k.c[1] - c[1]) > reachM || Math.abs(k.c[2] - c[2]) > reachM || len(sub(k.c, c)) > reachM) continue;
+    }
+    out.push(k);
+  }
+}
+
+const spotsOf = (w: World, texel: number) => w.kind === 'moon' && texel > 15;
+function* allCraters(w: World, c: Vector3, rad: number, texel: number, big: WeakMap<World, Crater[]>, basinsFn: Basins, gatherFn: Gather, horizon = false): Generator<void, Crater[]> {
+  const l = w.craters!, out: Crater[] = [];
   let b = big.get(w);
   if (!b) {
-    b = basinsFn(w.R, exposure(w.age), w.craters, w.seed + 900);
+    b = basinsFn(w.R, exposure(w.age), l, w.seed + 900);
     big.set(w, b);
   }
   for (const k of b) if (len(sub(k.c, c)) < rad + 3.1 * k.R) out.push(k);
-  gatherFn(c, rad, w.R, exposure(w.age), w.craters, w.seed + 901, 2 * texel, out);
-  if (secondariesFn) {
-    const many = out.length;
-    for (let i = 0; i < many; i++) secondariesFn(out[i]!, w.craters, w.R, c, rad, 2 * texel, out);
-  }
-  out.sort((x, y) => y.R - x.R);
+  // source: craters-stamp.ts brighten, a young crater is seen by its bright soil where its bowl is not; craters under 30 m throw none
+  const spots = spotsOf(w, texel), halos = spots || w.kind === 'rock' && texel > 15;
+  // source: drawDiameter samples [D, 2D], so the largest radius in the bin is D. A horizon needs no bright soil but a basin can still let lava up.
+  const leastM = spots ? horizon ? Math.min(leastBowlRadiusM(texel), LEAST_BASIN_M) : 0.5 * texel : (halos ? 0.7 : 2) * texel;
+  const survey: ImpactSurvey = { keep: (radiusM, fresh, left) => radiusM >= texel || fresh > 0.05 || spots && left > 0.3 };
+  const gather = gatherFn(c, spots ? rad + texel : rad, w.R, exposure(w.age), l, w.seed + 901, leastM, out, survey);
+  if (gather) yield* gather;
+  yield* secondarySteps(c, rad, w.R, exposure(w.age), l, w.seed + 901, 2 * texel, b, out, true);
+  return out.sort((x, y) => y.R - x.R);
 }
 
 export interface Arc { c: Vector3; pole: Vector3; e: Vector3; half: number; w: number; H: number; age: number; tint: number }
-export interface Bump { p: Vector3; r: number; h: number; id: number }
+export interface Bump { p: Vector3; r: number; h: number; id: number; thrown?: true }
 
 export const LEVELS = 6;
 // source: ESTIMATE, valley depth m per level at 1 g
@@ -80,6 +108,7 @@ export function putArc(
 }
 
 export interface PatchItems {
+  bounds?: { texelM: number; reachM: Float64Array };
   craters: Crater[];
   links: Node[][];
   arcs: Arc[];
@@ -93,10 +122,22 @@ export function focusPatch(
   rad: number,
   bumpReach: (k: Bump) => number,
   riverOf: (w: World) => Rivers,
+  texel: number,
 ): PatchItems {
   const p = scale(d, w.R);
   const far = (q: Vector3) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-  const craters = all.craters.filter(k => far(k.c) < rad + 3 * k.R);
+  const within = (q: Vector3, reachM: number) =>
+    Math.abs(q[0] - p[0]) < reachM && Math.abs(q[1] - p[1]) < reachM && Math.abs(q[2] - p[2]) < reachM && far(q) < reachM;
+  if (all.bounds?.texelM !== texel) {
+    const reachM = new Float64Array(all.craters.length);
+    for (let i = 0; i < reachM.length; i++) reachM[i] = impactReachM(all.craters[i]!.R, texel);
+    all.bounds = { texelM: texel, reachM };
+  }
+  const { reachM } = all.bounds, craters: Crater[] = [];
+  for (let i = 0; i < reachM.length; i++) {
+    const k = all.craters[i]!;
+    if (within(k.c, rad + reachM[i]!)) craters.push(k);
+  }
   const arcs = all.arcs.filter(k => {
     const l = far(k.c);
     if (l > rad + k.half + 5 * k.w) return false;
@@ -104,7 +145,7 @@ export function focusPatch(
     return Math.abs(dot(d, k.pole) - q0) * w.R / Math.sqrt(Math.max(1 - q0 * q0, 0.05))
       < rad * 3 + 5 * k.w + 0.12 * Math.min(k.half, 3e5);
   });
-  const bumps = all.bumps.filter(k => far(k.p) < rad + bumpReach(k));
+  const bumps = all.bumps.filter(k => within(k.p, rad + bumpReach(k)));
   const links = all.links.length
     ? (() => {
       const r = riverOf(w);

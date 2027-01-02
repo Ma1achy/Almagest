@@ -1,3 +1,4 @@
+import { cameraViewKey } from '../engine/render/camera/flight/state';
 import { HomeMoves } from './inquiry/survey/homes';
 import { timeLimitWords, type DarkTime } from '../universe/time/now';
 import { sayFault } from '../universe/address/faces';
@@ -24,7 +25,6 @@ import { drawCausePanel } from './inquiry/cause-panel';
 import type { FieldViews } from './field/view';
 import { worldLevels, type BareShot } from './levels';
 import type { OpenUniverse } from './world';
-import { withoutRows } from '../engine/render/volume/nebulae/sent';
 import type { ByKind } from '../engine/render/level/open-world';
 import { CAUSE_PANEL, frameMarks, vectorMarks } from './views/mark-selection';
 import { GLYPHS } from '../engine/render/glyphs/dots';
@@ -64,7 +64,7 @@ export class BareSelection {
   }
 
   select(data: BareRequest & ForecastRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
-    const { camera, debug, frames, address, time } = data, passing = data.nowS === undefined ? undefined : this.passing.frame(data.nowS);
+    const { camera, debug, frames, address, time } = data, passing = data.nowS === undefined ? undefined : this.passing.frame(data.nowS, cameraViewKey(camera));
     data = { ...data, passing };
     this.homes.see(address);
     if (data.afresh) {
@@ -161,11 +161,12 @@ export class BareSelection {
     connectWork(data);
     const start = profileMs(), last = this.previous;
     const fullRows = !!last && data.rowsSeen !== undefined && data.rowsSeen !== last.reading.selectionId;
+    if (data.volumesWanted) this.out.volumes.sendAgain(data.volumesWanted);
     if (last && !coarse && !timeFault && this.stands(data, last)) {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
       const transfer: ArrayBuffer[] = [];
-      const edits = fullRows ? this.out.take(transfer, true) : last.edits;
-      return { result: { ...last, edits, reading: { ...last.reading, allocatedRowBytes: 0, ms, isWhole: fullRows }, workerMs: profileMs() - start }, transfer };
+      const edits = fullRows ? this.out.take(transfer, true) : last.edits, volumes = fullRows || data.volumesWanted ? this.out.volumes.take(transfer, fullRows) : last.volumes;
+      return { result: { ...last, edits, volumes, reading: { ...last.reading, allocatedRowBytes: 0, ms, isWhole: fullRows }, workerMs: profileMs() - start }, transfer };
     }
     const { reading, tree, stats, count, visited, patches, galaxies, standsFor, web, open, finish } = this.select(data, undefined, coarse, timeFault);
     const finishMs = profileMs();
@@ -188,7 +189,7 @@ export class BareSelection {
     reading.selectionId = ++this.selectionId;
     reading.isWhole = fullRows;
     const takenMs = profileMs();
-    const edits = out.take(transfer, fullRows), spaces = withoutRows(out.spaces, out.volumes), volumes = out.volumes.take(transfer);
+    const edits = out.take(transfer, fullRows), spaces = out.takeSpaces(), volumes = out.volumes.take(transfer, fullRows);
     const solids = out.solidsOut.take();
     pieceTold(reading, 'rows taken', takenMs);
     for (const { what, ms } of reading.long ?? []) {

@@ -52,6 +52,27 @@ export interface SkySeen {
   readonly set: number;
   readonly sharp: number;
   readonly roomy?: boolean;
+  // source: sky/plan.ts, no cell of this sky is laid finer, for no pixel shows it; not given where its room is the limit
+  readonly texelKm?: number;
+}
+
+export interface SkyBand {
+  readonly first: number;
+  readonly end: number;
+  readonly words: Uint32Array<ArrayBuffer>;
+  readonly limits: Float32Array<ArrayBuffer>;
+}
+
+export interface SkyAssembly {
+  readonly size: number;
+  readonly bands: readonly SkyBand[];
+  readonly flowKmH: Vector3;
+}
+
+export interface SkyClimate {
+  readonly hours: number;
+  readonly spinRadS: number;
+  readonly gravityMS2: number;
 }
 
 export interface SkyAirStrip {
@@ -65,10 +86,10 @@ export interface SkyAirStrip {
 
 export interface Clouds {
   // source: OURS, the weather of a whole globe is one for every eye over it, so it is read in strips beside one another and handed to each sky
-  skyAir?(strip: number): Generator<void, Answer<SkyAirStrip>>;
+  skyAir?(strip: number): Generator<void, Answer<SkyAirStrip & SkyClimate>>;
   // source: OURS, what every sky of this hand needs and no other hand can give is made while others read the air
   skyReady?(): Generator<void, void>;
-  sky?(seen: SkySeen, air?: readonly SkyAirStrip[]): Generator<void, Answer<VolumeBoundRecord | undefined>>;
+  sky?(seen: SkySeen, air?: readonly SkyAirStrip[], assembly?: SkyAssembly): Generator<void, Answer<VolumeBoundRecord | undefined>>;
   readonly finestM?: number;
   readonly widestM?: number;
   // source: OURS, the one box that gives all of a small cloud; what it gave before stands until the next has come, in whatever box that is

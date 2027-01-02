@@ -1,4 +1,5 @@
 import type { BareSession } from '../index';
+import { pieceBegins } from '../../core/tape/pieces';
 import { profileMs } from '../../core/tape/profile';
 
 type FrameLoop = Pick<BareSession, 'markDirty' | 'wantsFrame' | 'onWake' | 'uncapped' | 'gpu' | 'ready' | 'flat'>;
@@ -35,6 +36,7 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
   const tick = (now: number) => {
     raf = 0;
     if (!session.ready) return;
+    pieceBegins('frame of the page');
     const free = !!uncapped(), flat = session.flat;
     if (flat) {
       flat.host.offscreen = free;

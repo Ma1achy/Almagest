@@ -11,6 +11,7 @@ export function changesFace(store: UniverseChanges): Required<Face<Changes>> {
       return succeeded({
         version: store.version,
         state: store.state,
+        stateHere: store.stateAt(address),
         tileDates: Array.from(tiles.values(), ({ since }) => since === undefined ? undefined : BigInt(since)),
         records,
         placements: store.placementsAt(address),
