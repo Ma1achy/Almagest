@@ -41,13 +41,17 @@ export const heatKelvin = (code: number) => 1 / (1 / HEAT_K[0] - Math.max(code -
 // source: eight shares of four bits in one word, fifteen parts in all
 const PARTS = 15, SHARE_BITS = 4;
 
-export function packCoverShares(shares: ArrayLike<number>): number {
+// source: Roberts 2018, The unreasonable effectiveness of quasirandom sequences, the plane's sequence of the plastic number
+const ASIDE = [.7548776662, .5698402910] as const;
+// source: OURS, each texel rounds its soils at another place than those beside it, so that a soil that grows by less than a part comes in texel by texel and not along a line
+export const roundsAt = (x: number, y: number) => ((x & 0xffff) * ASIDE[0] + (y & 0xffff) * ASIDE[1]) % 1;
+export function packCoverShares(shares: ArrayLike<number>, rounds = .5): number {
   let total = 0, sum = 0, used = 0, word = 0;
   for (let i = 0; i < shares.length; i++) sum += shares[i]!;
   if (!(sum > 0)) return 0;
   for (let i = 0; i < shares.length; i++) {
     total += shares[i]!;
-    const end = Math.round(PARTS * total / sum);
+    const end = total >= sum * (1 - 1e-12) ? PARTS : Math.floor(PARTS * total / sum + rounds);
     word |= end - used << SHARE_BITS * i;
     used = end;
   }

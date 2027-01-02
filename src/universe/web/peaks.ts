@@ -3,7 +3,7 @@
 import { TILE, type Vec3 } from '../interface';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { exp, log, whole } from '../../core/math/det';
-import { BALLS, RADII, spacing, type Packed, type Region } from '../address/field';
+import { balls, RADII, spacing, type Packed, type Region } from '../address/field';
 import { floats, kernels } from '../kernels';
 import { oneNoise } from '../noise';
 
@@ -115,7 +115,7 @@ export function patches(chain: Chain): Patch[] {
 }
 /** Pull on a patch: the mean over its ball, Mpc at growth 1. */
 export function pullOn(total: Packed, p: Peaks, i: number, tile: Vec3): Vec3 {
-  const b = BALLS[p.rung[i]!]!, n = total.n, o = [0, 1, 2].map(a => p.cell[3 * i + a]! + tile[a]! * TILE - total.lo[a]!) as Vec3, out: Vec3 = [0, 0, 0];
+  const b = balls()[p.rung[i]!]!, n = total.n, o = [0, 1, 2].map(a => p.cell[3 * i + a]! + tile[a]! * TILE - total.lo[a]!) as Vec3, out: Vec3 = [0, 0, 0];
   for (let q = 0; q < b.weight.length; q++) {
     const at = ((o[0] + b.at[3 * q]!) * n + o[1] + b.at[3 * q + 1]!) * n + o[2] + b.at[3 * q + 2]!, w = b.weight[q]!;
     for (let a = 0; a < 3; a++) out[a]! += w * total.data[a + 1]![at]!;

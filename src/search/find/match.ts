@@ -23,6 +23,7 @@ import type { GalaxyAt } from '../../universe/address/index';
 import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type StarAt, type Vector3, type Where } from '../../names/place/where';
 import { read, type Order, type Question } from '../ask';
 import { GALAXY_ORDERS } from './galaxy-words';
+import { specOf } from './spec';
 import { GALAXY_REACH_MPC, type GalaxyBatch } from '../../universe/catalogue/search';
 export { starKind };
 
@@ -76,7 +77,6 @@ export const SEARCH_BATCH = LIMITS.results;
 const NAMED_HALO_SUN = 1e10;
 
 const len = (v: readonly number[]) => Math.hypot(...v), within = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
-export const specOf = (s: StarAt) => ({ seed: s.seed, mass: 1, light: s.light, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, ...(s.dead ? { dead: s.dead } : {}), ...(s.crowd !== undefined ? { crowd: s.crowd } : {}) });
 
 export type Far = (g: Address, p: StarPlace, how: Common, now: Now) => Promise<StarAt | null>;
 

@@ -1,15 +1,17 @@
 import type { Skin } from '../../../../../src/engine/render/matter/light';
 import type { Vector3 } from '../../../../../src/core/physics/matter/types';
-import airless from '../../../../../src/engine/render/matter/airless-law.wgsl?raw';
+import hapke from '../../../../../src/core/physics/matter/hapke.wgsl?raw';
+import soil from '../../../../../src/engine/render/matter/soil-law.wgsl?raw';
 import matter from '../../../../../src/engine/render/matter/base.wgsl?raw';
 import light from '../../../../../src/engine/render/matter/light/pass.wgsl?raw';
 import { runReference } from '../../../helpers/native';
 
 const shader = `${matter.slice(matter.indexOf('struct TissueLight'))}
-${airless}
+${hapke}
 ${light.slice(0, light.indexOf('struct Layer'))}
 ${light.slice(light.indexOf('fn told_grow'), light.indexOf('fn matter_skin'))}
 ${light.slice(light.indexOf('fn mirror_grow'), light.indexOf('fn matter_sky'))}
+${soil}
 @group(0) @binding(0) var<storage, read> surface: array<vec4f>;
 @group(0) @binding(1) var<storage, read> rays: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> result: array<f32>;

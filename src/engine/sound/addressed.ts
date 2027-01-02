@@ -1,4 +1,4 @@
-import { clamp, dot, len, scale, sub, unit } from '../../core/math/vec';
+import { clamp, dot, len, unit } from '../../core/math/vec';
 import { failed, succeeded } from '../../core/result';
 import { bandsOf, BAND_HZ } from '../../makers/shared/sound/wave/bands';
 import { groundPart, placeKey, placeParts, thingPart, WHOLE_UNIVERSE, WITHIN, type TileAt } from '../../universe/address/place-key';
@@ -6,7 +6,7 @@ import type { Answer, Face, Spot, Take, UniverseAsked } from '../../universe/add
 import type { Moment } from '../../universe/time/clock';
 import { atPlace } from '../run/fields/addressed';
 import { solidOf } from '../simulate/matter/surface/solid';
-import type { Contact } from '../simulate/solid/gives';
+import { contactRay } from '../run/fields/contact-ray';
 import type { Echo, Sound, SoundHit, SoundRay } from './gives';
 import { localMedium } from './local-medium';
 import { keeps } from './medium';
@@ -14,19 +14,6 @@ import { waterSources } from './water-sources';
 import { surfaceOf, thrownBack } from './room/surface';
 import { matterAt } from './around/contact-world';
 import { openAround } from './around/open';
-
-function rayFrom(contact: Answer<Contact>, asked: SoundRay): Answer<SoundHit | null> {
-  const { fromM, direction, reachM, cellM } = asked;
-  if (!fromM.every(Number.isFinite) || !direction.every(Number.isFinite) || !(len(direction) > 0) ||
-      !Number.isFinite(reachM) || !(reachM > 0) || !Number.isFinite(cellM) || !(cellM > 0)) {
-    return failed({ kind: 'outside-law', law: 'sound ray', says: 'Give a finite origin, a nonzero direction, a positive reach and a positive cell size.' });
-  }
-  if (!contact.ok) return contact;
-  const hit = contact.value.sweep(fromM, scale(unit(direction), reachM), 0);
-  if (!hit.ok) return hit;
-  if (!hit.value) return succeeded(null);
-  return succeeded({ ...hit.value, distanceM: len(sub(hit.value.atM, fromM)) });
-}
 
 interface SoundChangeRecord {
   readonly op: string;
@@ -106,7 +93,7 @@ export function openSound(take: Take, universe: UniverseAsked): Face<Sound> {
         atPlace(take, 'contact', asked), atPlace(take, 'weather', asked), atPlace(take, 'waters', asked),
         atPlace(take, 'happenings', asked), atPlace(take, 'substances', asked), atPlace(take, 'planet', asked),
       ]);
-      const ray = (query: SoundRay) => rayFrom(contact, query);
+      const ray = (query: SoundRay) => contactRay('sound ray', contact, query);
       const medium = (spot: Spot) => localMedium(waters, weather, spot, planet.ok ? succeeded(planet.value.airShares) : planet);
       const matterOf = (hit: SoundHit, heightM: number) => {
         const found = matterAt(materials, heightM, hit.atM, hit.stuffId, hit.stuff);

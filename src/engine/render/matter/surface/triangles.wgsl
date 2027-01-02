@@ -45,7 +45,7 @@ fn sampleTriangle(p: SurfaceVertex, channel: u32, footprintM: f32) -> SurfaceSam
   var basis = mat3x3f(vec3f(1,0,0), vec3f(0,1,0), vec3f(0,0,1));
   var atM = face.pointM + p.offsetM;
   if (last.y == NO_ROW) {
-    s = surfaceSample(face.row, face.pointM + p.offsetM, face.shape, normalize(p.toEyeM), footprintM, face.cause, face.placement, light);
+    s = surfaceIn(unpack_material(face.row), face.pointM + p.offsetM, face.shape, normalize(p.toEyeM), footprintM, face.cause, face.placement, light, basis);
   } else {
     let cell = bitcast<vec3i>(vec3u(surrounding[first + 1u], last.x));
     let up = normalize(vec3f(cell) * GROUND_CELL + face.pointM);
@@ -69,24 +69,32 @@ fn sampleTriangle(p: SurfaceVertex, channel: u32, footprintM: f32) -> SurfaceSam
     atM = skin.local.atM;
     s = lightMatter(skin.recipe, skin.matter, skin.optics, face.shape, normalize(p.toEyeM), footprintM, skin.cause, select(face.placement, f32(skin.index), start > 0u), light, skin.lost);
   }
-  var visibility = recipeSun(s.recipe, atM, inBasis(basis, face.shape), footprintM, s.cause, inBasis(basis, light.sun), light.angularRadiusRad);
-  visibility *= shadeShare(p.frame, -p.toEyeM, face.shape, 0u, true);
-  s.direct *= visibility;
-  s.shine *= visibility;
-  s.incident.shadow = 1.0 - visibility * (1.0 - light.shadow);
   let up = select(face.shape.xyz, above.xyz, above.w > 0.0);
-  var irradiance = light.sky + light.direct * (1.0 - s.incident.shadow) * clamp(dot(up, light.sun), 0.0, 1.0);
+  var irradiance = light.sky;
   let path = paths[p.triangle];
   throughAir = path.transmission;
   fromAir = path.scattered;
-  for (var i = path.first; i < path.end; i++) {
-    let beam = paths[i];
-    let sun = beam.transmission;
-    let width = bitcast<f32>(beam.first);
-    let clear = recipeSun(s.recipe, atM, inBasis(basis, face.shape), footprintM, face.cause, inBasis(basis, sun), width);
-    let flux = beam.scattered * (clear * (1.0 - bitcast<f32>(beam.end)));
-    irradiance += flux * clamp(dot(up, sun), 0.0, 1.0);
-    s = anotherSun(s, sun, width, flux, channel);
+  for (var i = path.first; i <= max(path.end, path.first); i++) {
+    let isFirst = i == path.first;
+    var sun = light.sun;
+    var width = light.angularRadiusRad;
+    var clear = 1.0 - light.shadow;
+    var flux = light.direct;
+    var cause = s.cause;
+    if (!isFirst) {
+      let beam = paths[i - 1u];
+      sun = beam.transmission;
+      width = bitcast<f32>(beam.first);
+      clear = 1.0 - bitcast<f32>(beam.end);
+      flux = beam.scattered;
+      cause = face.cause;
+    } else {
+      clear *= shadeShare(p.frame, -p.toEyeM, face.shape, 0u, true);
+    }
+    clear *= recipeSun(s.recipe, atM, inBasis(basis, face.shape), footprintM, cause, inBasis(basis, sun), width);
+    if (isFirst) { s.incident.shadow = 1.0 - clear; }
+    irradiance += flux * clear * clamp(dot(up, sun), 0.0, 1.0);
+    s = sunOn(s, sun, width, flux * clear, select(channel, 0u, isFirst));
   }
   transmission = rec709_luma(matter_sky_behind(s.skin, vec3f(3.14159265), s.eye));
   if (above.w > 0.0 || water.w > 0.0) {

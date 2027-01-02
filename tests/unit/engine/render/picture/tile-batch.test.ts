@@ -19,7 +19,7 @@ const ground: Chip = { tileMs: (_, v) => v > .5 ? 4 : .5, baseMs: 5 };
 interface Flown { readonly sent: SentTiles; readonly ms: number; readonly each: readonly number[]; readonly sweep: number }
 
 function look(batch: TileBatch, chip: Chip, { across, down }: Size, waiting: Flown[] = [], late = 3) {
-  const tiles = across * down, spread = tileSpread(tiles), flown: Flown[] = [];
+  const tiles = across * down, spread = tileSpread(tiles, across), flown: Flown[] = [];
   const cost = (i: number) => { const tile = i * spread % tiles; return chip.tileMs((tile % across + .5) / across, (Math.floor(tile / across) + .5) / down) / 16; };
   raySweeps(tiles, TILE_PX, 4, perTile => batch.room(perTile, ESTIMATE)).forEach(({ stride, share }, sweep) => {
     const perTile = raysPerTile(TILE_PX, stride) * share;
@@ -128,7 +128,7 @@ it('stays under the guard where each finer sweep is up to twice as dear, and the
 
 /** The frames a standing eye waits until each pixel has its ray, and the longest of them. */
 function standing(chip: Chip, worlds = false, volumes = true, late = 3, { across, down }: Size = large) {
-  const batch = new TileBatch(true), tiles = across * down, spread = tileSpread(tiles), waiting: { told: SentTiles; ms: number }[] = [];
+  const batch = new TileBatch(true), tiles = across * down, spread = tileSpread(tiles, across), waiting: { told: SentTiles; ms: number }[] = [];
   batch.open('here', volumes, worlds);
   const cost = (i: number) => { const tile = i * spread % tiles; return chip.tileMs((tile % across + .5) / across, (Math.floor(tile / across) + .5) / down) / 16; };
   const batchMs: number[] = [];
@@ -239,6 +239,41 @@ it('begins small at a place of new matter, and goes on where it was when the wor
   expect(batch.next(0, 2280, 16, ESTIMATE).rays).toBe(usual);
 });
 
+// source: MEASURED, the opening on the chip (2 January 2027): waters came eight times in a minute at four frames a second, each place began with sixteen rays, and batchRays stood at 7
+it('begins at a place of new matter beside a world where the picture round it stands, under the guard though its rays be twenty times as dear', () => {
+  const waitMs = 9, rayMs = .0004, tiles = 8160;
+  for (const dearer of [1, DEARER]) {
+    const batch = new TileBatch(true), waiting: { sent: SentTiles; each: number[] }[] = [], fly = (frames: number, dear: number) => {
+      let rays = 0, worst = 0;
+      for (let frame = 0, first = 0; frame < frames; frame++) {
+        batch.comes({ fineness: 0, tiles, stands: true });
+        const sent = batch.next(first, tiles - first, 1, ESTIMATE), each = sent.passes.map(({ count }) => (dear > 1 ? 2 : 1) * waitMs + dear * rayMs * count);
+        rays += sent.count; first = (first + sent.count) % tiles;
+        worst = Math.max(worst, each.reduce((a, b) => a + b, 0));
+        waiting.push({ sent, each });
+        if (waiting.length > 3) { const old = waiting.shift()!; batch.told(old.sent, old.each); }
+      }
+      return { rays, worst };
+    };
+    batch.open('Earth', true, true);
+    fly(80, 1);
+    batch.open('Earth/place 1', true, true);
+    const { rays, worst } = fly(12, dearer);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+    expect(rays).toBeGreaterThan(20 * 16);
+    batch.open('Mars', true, true);
+    expect(batch.next(0, tiles, 1, ESTIMATE).rays, 'another program begins small').toBeLessThanOrEqual(16);
+  }
+});
+
+it('begins small at a place beside a world of which nothing has been timed yet', () => {
+  const batch = new TileBatch(true);
+  batch.open('Earth', true, true);
+  batch.open('Earth/place 1', true, true);
+  batch.comes({ fineness: 0, tiles: 40, stands: true });
+  expect(batch.next(0, 40, 1, ESTIMATE).rays).toBeLessThanOrEqual(16);
+});
+
 it('holds each tile once in its passes', () => {
   for (const count of [1, 57, 400, 2280]) for (const perTile of [1, 3, 16]) {
     const passes = passesOf({ first: 7, count }, perTile);
@@ -248,7 +283,7 @@ it('holds each tile once in its passes', () => {
 
 it('visits every tile once, and any eighth of a sweep lies in all sixteen parts of the frame', () => {
   for (const [across, down] of [[60, 38], [30, 17], [68, 39], [100, 63], [120, 68], [240, 135], [1, 1], [4, 4]] as const) {
-    const tiles = across * down, spread = tileSpread(tiles), order = Array.from({ length: tiles }, (_, i) => i * spread % tiles);
+    const tiles = across * down, spread = tileSpread(tiles, across), order = Array.from({ length: tiles }, (_, i) => i * spread % tiles);
     expect(new Set(order).size).toBe(tiles);
     if (tiles < 500) continue;
     const share = Math.ceil(tiles / 8);
@@ -256,6 +291,16 @@ it('visits every tile once, and any eighth of a sweep lies in all sixteen parts 
       const parts = new Set(order.slice(from, from + share).map(tile => 4 * Math.floor(4 * Math.floor(tile / across) / down) + Math.floor(4 * (tile % across) / across)));
       expect(parts.size, `${across} x ${down} from ${from}`).toBe(16);
     }
+  }
+});
+
+it.each([[120, 68], [60, 38], [30, 17]])('spreads the first tiles of a frame of %i by %i evenly, however few have come', (across, down) => {
+  const tiles = across * down, spread = tileSpread(tiles, across);
+  for (const came of [8, 16, 32, 64, 128, 256, 512, 1024, 2048].filter(n => n <= tiles / 3)) {
+    const at = Array.from({ length: came }, (_, i) => { const tile = i * spread % tiles; return [tile % across, Math.floor(tile / across)] as const; });
+    let nearest = Infinity;
+    at.forEach(([x, y], i) => { for (const [u, v] of at.slice(0, i)) nearest = Math.min(nearest, Math.hypot(x - u, y - v)); });
+    expect(nearest / Math.sqrt(2 * tiles / Math.sqrt(3) / came), `${came} tiles`).toBeGreaterThan(.45);
   }
 });
 
@@ -285,4 +330,141 @@ describe('when other tables of the same bodies make every ray dearer', () => {
     }
   });
   it('breaks where nobody tells of the change', () => { expect(sent(false, true, false).share).toBeGreaterThan(1); });
+});
+
+describe('where a batch waits for one long ray and a thousand take as long', () => {
+  // source: MEASURED, Earth from space at 1920 x 1080 (2 January 2027), 15 rays took 27 ms for a minute and a half
+  const tiles = 8160, waitMs = 27, rayMs = .0004;
+  const fly = (batch: TileBatch, frames: number, waiting: { sent: SentTiles; each: number[] }[] = [], dearer = 1) => {
+    let first = 0, rays = 0, worst = 0;
+    for (let frame = 0; frame < frames; frame++) {
+      batch.comes({ fineness: 0, tiles, stands: true });
+      const sent = batch.next(first, tiles - first, 1, ESTIMATE), each = sent.passes.map(({ count }) => waitMs + dearer * rayMs * count);
+      worst = Math.max(worst, each.reduce((a, b) => a + b, 0));
+      rays += sent.count;
+      first = (first + sent.count) % tiles;
+      waiting.push({ sent, each });
+      if (waiting.length > 3) { const done = waiting.shift()!; batch.told(done.sent, done.each); }
+    }
+    return { rays, worst };
+  };
+  const beside = () => { const batch = new TileBatch(true); batch.open('Earth', true, true); return batch; };
+
+  it('has a ray in each tile within sixty frames', () => {
+    const { rays, worst } = fly(beside(), 60);
+    expect(rays).toBeGreaterThan(tiles);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+
+  it('begins where its wait allows after a change of tables, and no longer at the floor', () => {
+    const batch = beside(), waiting: { sent: SentTiles; each: number[] }[] = [];
+    fly(batch, 120, waiting);
+    batch.changes();
+    const { rays, worst } = fly(batch, 12, waiting, DEARER);
+    expect(rays).toBeGreaterThan(tiles / 4);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+});
+
+describe('where one tile of sixteen rays waits for its longest', () => {
+  // source: MEASURED, Mars from space at 1920 x 1080 (2 January 2027), a tile at stride 4 took 9 ms, and for 400 frames one tile went out at a time; OURS, one tile in forty waits three times as long
+  const tiles = 8160, perTile = 16, rayMs = .0004;
+  const fly = (frames: number, tileMs: (place: number) => number) => {
+    const batch = new TileBatch(true), waiting: { sent: SentTiles; each: number[] }[] = [];
+    batch.open('Mars', true, true);
+    let first = 0, done = 0, worst = 0;
+    for (let frame = 0; frame < frames; frame++) {
+      batch.comes({ fineness: 2, tiles, stands: true });
+      const sent = batch.next(first, tiles - first, perTile, ESTIMATE);
+      const each = sent.passes.map(pass => Math.max(...Array.from({ length: pass.count }, (_, i) => tileMs(pass.first + i))) + rayMs * perTile * pass.count);
+      worst = Math.max(worst, each.reduce((a, b) => a + b, 0));
+      done += sent.count;
+      first = (first + sent.count) % tiles;
+      waiting.push({ sent, each });
+      if (waiting.length > 3) { const old = waiting.shift()!; batch.told(old.sent, old.each); }
+    }
+    return { done, worst };
+  };
+
+  it('has sent every tile within two hundred frames, where one at a time takes eight thousand', () => {
+    const { done, worst } = fly(200, () => 9);
+    expect(done).toBeGreaterThan(tiles);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+  it('and where some tiles wait three times as long', () => {
+    const { done, worst } = fly(200, place => place % 40 === 7 ? 27 : 9);
+    expect(done).toBeGreaterThan(tiles);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+});
+
+// source: OURS, the coordinator's ask of 2 January 2027: no state may be left from which the law tries no other size
+describe.each([1, 16])('from every start, at %i rays a tile', perTile => {
+  const tiles = 8160, starts = [1, 15, 16, 64, 1024], waits = [0, 9, 27, 60], rayMs = [.0004, .05, .5];
+  const cases = starts.flatMap(start => waits.flatMap(waitMs => rayMs.flatMap(each => [false, true].map(changes => [start, waitMs, each, changes] as const))));
+  it.each(cases)('%i rays, a wait of %d ms and %d ms a ray, other tables: %s', (start, waitMs, ray, changes) => {
+    const batch = new TileBatch(true), waiting: { sent: SentTiles; each: number[] }[] = [], sizes: number[] = [], took: number[] = [];
+    const took1 = (count: number) => waitMs + ray * perTile * count;
+    batch.open('here', true, true);
+    batch.comes({ fineness: 2, tiles, stands: true });
+    for (let i = 0; i < 20; i++) {
+      const count = Math.max(1, Math.round(start / perTile));
+      batch.told({ ...batch.next(0, count, perTile, ESTIMATE), count, rays: count * perTile }, [took1(count)]);
+    }
+    if (changes) batch.changes();
+    let first = 0;
+    for (let frame = 0; frame < 60; frame++) {
+      batch.comes({ fineness: 2, tiles, stands: true });
+      const sent = batch.next(first, tiles - first, perTile, ESTIMATE), each = sent.passes.map(({ count }) => took1(count));
+      sizes.push(sent.count);
+      took.push(each.reduce((a, b) => a + b, 0));
+      first = (first + sent.count) % tiles;
+      waiting.push({ sent, each });
+      if (waiting.length > 3) { const old = waiting.shift()!; batch.told(old.sent, old.each); }
+    }
+    const held = batch.heldMs(perTile), late = Math.max(...took.slice(8)), most = Math.max(...sizes.slice(0, 20)), last = Math.max(...sizes.slice(40));
+    if (held) { expect(2.1 * took1(Math.max(1, Math.min(...sizes.slice(-3))))).toBeGreaterThan(BATCH_LATE_MS); return; }
+    expect(late).toBeLessThanOrEqual(BATCH_LATE_MS);
+    expect(last === tiles || Math.max(...took.slice(40)) >= BATCH_LATE_MS / 10 && (last >= 8 * most || took1(2 * last) > BATCH_LATE_MS / 5), `${most} then ${last} tiles, ${Math.max(...took.slice(40))} ms`).toBe(true);
+  });
+});
+
+// source: MEASURED, Earth from space on the chip (2 January 2027): a batch waited 22 ms for its longest ray, 15 rays went out at a time and each took 384 us; waters came fifteen times in two and a half minutes
+describe('where a batch waits twenty milliseconds and a ray costs half a thousandth of one', () => {
+  const waitMs = 20, rayMs = .0005, tiles = 8160, perTile = 16;
+  const beside = () => { const batch = new TileBatch(true); batch.open('Earth', true, true); return batch; };
+  const fly = (batch: TileBatch, batches: number, of = tiles) => {
+    const waiting: { sent: SentTiles; each: number[] }[] = [], sizes: number[] = [];
+    let first = 0, rays = 0, worst = 0;
+    for (let n = 0; n < batches; n++) {
+      batch.comes({ fineness: 2, tiles: of, stands: true });
+      const sent = batch.next(first, of - first, perTile, ESTIMATE), each = sent.passes.map(({ count }) => waitMs + rayMs * perTile * count);
+      worst = Math.max(worst, each.reduce((a, b) => a + b, 0));
+      rays += sent.count * perTile; sizes.push(sent.count * perTile);
+      first = (first + sent.count) % of;
+      waiting.push({ sent, each });
+      if (waiting.length > 3) { const old = waiting.shift()!; batch.told(old.sent, old.each); }
+    }
+    return { rays, worst, sizes };
+  };
+  it('has a ray in each of two million pixels within a hundred batches', () => {
+    const { rays, worst } = fly(beside(), 100);
+    expect(rays).toBeGreaterThan(1920 * 1080);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+  it('begins no renewal small again, though many small places came before it', () => {
+    const batch = beside();
+    fly(batch, 100);
+    for (let place = 1; place <= 15; place++) { batch.changes(); batch.open(`Earth/place ${place}`, true, true); fly(batch, 6, 2); batch.open('Earth', true, true); }
+    batch.changes();
+    batch.open('Earth/place 16', true, true);
+    const { sizes, worst } = fly(batch, 12);
+    expect(sizes[0]).toBeGreaterThan(1000);
+    expect(sizes.at(-1)).toBeGreaterThan(10_000);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+});
+
+it.each([[24, 14], [33, 21], [47, 30], [80, 45], [100, 57]])('sends no frame of rays late beside a world at %i by %i tiles, where dear tiles add up', (across, down) => {
+  for (const chip of [giant, farGiant, ground]) expect(Math.max(...standing(chip, true, true, 3, { across, down }).batchMs)).toBeLessThanOrEqual(BATCH_LATE_MS + 5);
 });

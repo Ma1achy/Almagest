@@ -11,6 +11,9 @@ import { waterJobs } from '../../../../src/session/waters/tile-job';
 import { NONE } from '../../../../src/universe/common';
 import type { Answer, Spot } from '../../../../src/universe/address/faces';
 import { seaCore } from '../../../../src/makers/land/sea/core';
+import { direction, nodeAt, STORE } from '../../../../src/core/math/geometry/cube';
+import { len, scale, sub, unit } from '../../../../src/core/math/vec';
+import { BOUNDS_WORDS } from '../../../../src/engine/render/ground/relief';
 import { valueOf } from '../../names/value';
 import { radiusM, seaWorld } from '../../engine/render/waters/sea';
 
@@ -138,4 +141,26 @@ it('keeps a tile while the ground it stands on moves by less than is seen, takes
   expect(asks).toHaveLength(1);
   see(at(12));
   expect(asks).toHaveLength(2);
+});
+
+it('tells a hand the lowest place of a page, so that it finds the bay between dry corners as the picture would', async () => {
+  const asks: WaterAsk[] = [], request = (_plan: unknown, job: string, ask: WaterAsk) => new Promise(() => { if (job === 'tile') asks.push(ask); });
+  const of = async () => succeeded(bay), take = async () => succeeded({ of }), wake = vi.fn(), low = [20, 30] as const;
+  const way = direction(0, nodeAt(9, 64 * 100 + low[0]), nodeAt(9, 64 * 120 + low[1])), wet = ({ direction: d }: Spot) => len(sub(unit([...d]), way)) < 1e-9;
+  const bay = { at: (spot: Spot) => { const found = waters.at(spot); return found.ok ? succeeded({ ...found.value, surfacePresent: wet(spot), surfaceLevelM: 0, stillLevelM: 0, bedHeightM: wet(spot) ? -40 : 200 }) : found; } };
+  const relief = new Float32Array(BOUNDS_WORDS + STORE * STORE).fill(200);
+  relief[BOUNDS_WORDS + (low[1] + 1) * STORE + low[0] + 1] = -40;
+  relief[0] = -40;
+  const pointsM = Array.from({ length: 25 }, (_, n) => scale(direction(0, nodeAt(9, 64 * 100 + n % 5 * 16), nodeAt(9, 64 * 120 + Math.floor(n / 5) * 16)), radiusM + 200)), bed: Bed = { ...page, pointsM, relief };
+  const world = await openWaterWorld({ seed: 1, how: NONE, wake, take, jobs: () => ({ request }) } as unknown as WorldHost, vi.fn(), async () => succeeded(() => succeeded(null as never)));
+  const request0 = { pictureBands: {}, debug: {}, time: 0n } as unknown as WorldAsk['request'];
+  const see = () => { world.begin!(request0); return [...world.levels({ request: request0 } as WorldAsk).waters!.here({ pictureKey: address + '>ground 0/9/100/120', tile: page.tile, radiusM, frame: {}, patch: { distanceM: 2e4, radiusM: 1e4 }, picturePage: () => bed } as never, { time: 0n, focalPx: 1000 } as never) as Iterable<object>]; };
+  see();
+  await vi.waitFor(() => { see(); expect(asks).toHaveLength(1); });
+  expect('relief' in asks[0]!.page).toBe(false);
+  const { tile } = waterJobs((() => take) as never).jobs! as unknown as { tile: { run(ask: WaterAsk): Promise<Answer<MadeWater>> } };
+  const made = valueOf(await tile.run({ ...structuredClone(asks[0]!), lit: false }));
+  expect(made.tile.corners).toHaveLength(26);
+  expect(made.tile.corners.at(-1)!.clearanceM).toBeCloseTo(40, 3);
+  expect(made.tile).toEqual(valueOf(waterTile(bed, bay as never)));
 });

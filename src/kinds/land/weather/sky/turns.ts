@@ -13,16 +13,19 @@ const MOST_WORDS = 18 * MILLION, MOST_ROOMY = 4 * MOST_WORDS;
 const LEFT_LYING = MILLION;
 const wordsOf = ({ extras = [] }: VolumeBoundRecord) => extras.reduce((sum, { length }, i) => i === BILLOWS ? sum : sum + length, 0);
 
+const noiseOf = (...skies: readonly VolumeBoundRecord[]) => [...new Set(skies.map(({ extras }) => extras?.[BILLOWS]))].reduce((sum, block) => sum + (block?.length ?? 0), 0);
+
 // source: OURS, one sky passes into the next: each ray draws which of the two it reads, and the share of the one that comes grows over the time of every arrival
 export function skyTurns(worlds = 4) {
   const turns = new BoundedMap<string, Turn>(worlds);
-  let billows: Float32Array | undefined;
-  // source: OURS, the block of noise is the same in every sky, so that all of them hold the first one that came
+  const blocks = new Map<number, NonNullable<VolumeBoundRecord['extras']>[number]>();
+  // source: OURS, the block of noise is the same in every sky that has it as fine, so that all of those hold the first one that came
   const withOne = (record: VolumeBoundRecord): VolumeBoundRecord => {
     const own = record.extras?.[BILLOWS];
-    if (!own || own === billows) return record;
-    if (billows?.length !== own.length) { billows = own; return record; }
-    return { ...record, extras: record.extras!.map((part, i) => i === BILLOWS ? billows! : part) };
+    if (!own) return record;
+    const first = blocks.get(own.length) ?? own;
+    blocks.set(own.length, first);
+    return first === own ? record : { ...record, extras: record.extras!.map((part, i) => i === BILLOWS ? first : part) };
   };
   const held = new WeakMap<VolumeBoundRecord, VolumeBoundRecord>();
   function one(given: VolumeBoundRecord) {
@@ -40,7 +43,7 @@ export function skyTurns(worlds = 4) {
       if (turn.share < 1) turn.share = passes(passing, turn.share, 1, turn.atS);
       // source: OURS, a turn that is under way ends before the next one begins
       if (turn.share === 1 && turn.now !== record) {
-        const before = turn.now, fits = (billows?.length ?? 0) + wordsOf(before) + wordsOf(record) <= (roomy ? MOST_ROOMY : MOST_WORDS);
+        const before = turn.now, fits = noiseOf(before, record) + wordsOf(before) + wordsOf(record) <= (roomy ? MOST_ROOMY : MOST_WORDS);
         turn.now = record;
         turn.before = passing && fits ? before : undefined;
         turn.shown = turn.before ? [{ ...record, turn: 'comes' }, { ...before, turn: 'goes' }] : [record];

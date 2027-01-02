@@ -8,7 +8,7 @@ import type { Weather } from '../../../makers/land/weather/gives';
 import type { Answer, Face, PlaceAsked, Take } from '../../../universe/address/faces';
 import { lightHere } from '../../surface/sphere';
 import { openWeather } from '../../world-fields/weather/face';
-import type { Design } from './index';
+import type { Design } from './scene';
 
 // source: Jupiter's year (NASA fact sheet); a design tells no orbit, and the seasons of a giant this far out change little
 const YEAR_S = 3.743e8;

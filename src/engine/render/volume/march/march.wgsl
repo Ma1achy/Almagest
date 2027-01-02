@@ -32,7 +32,7 @@ fn marchVolumeCoupled(boundIndex: u32, ray: vec3f, pixelRad: f32, jitter: f32, l
   let eyeKm = volumeLocal(bound, bound.eyeM - bound.up * (r * 1e3)) * 1e-3;
   let sea = (bound.flags & VOL_FLAG_SEA_SURFACE) != 0u;
   let segment = AirSegment(0.0, limitM * 1e-3, limitM >= 1e28, false,
-    clamp(bound.maxSteps, 1u, 4096u), boundIndex, jitter, sea, false);
+    clamp(bound.maxSteps, 1u, 4096u), boundIndex, jitter, sea, false, 0.0, 1.0);
   let disc = (bound.flags & VOL_FLAG_SUN_DISC) != 0u;
   let res = airInterval(segment, base, eyeKm, volumeLocal(bound, ray), pixelRad, sea, disc);
   return VolumeSpectralRay(res.radiance, res.transmission, airDaylightRgb(base, res.radiance),

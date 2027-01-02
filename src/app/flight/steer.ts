@@ -126,7 +126,7 @@ export class BareSteer {
     const push = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up), held = push > 1e-4;
     const pressed = held && push > this.push;
     this.push = push;
-    if (pressed) this.stand = undefined;
+    if (pressed) { this.stand = undefined; this.session.unreached = undefined; }
     if (this.trip && pressed) this.halt();
     if (this.trip) {
       const trip = this.trip;
@@ -172,6 +172,7 @@ export class BareSteer {
 
   approach(by: number, at?: [number, number]) {
     if (this.mode !== 'orbit') { this.pace.faster(by); return; }
+    this.session.unreached = undefined;
     this.glide += by;
     this.cursor = at ?? [this.camera.width / 2, this.camera.height / 2];
     this.session.markDirty();
@@ -254,10 +255,10 @@ export class BareSteer {
     this.session.markDirty();
   }
 
-  flyAddress(to: Pose, centre: Vector3, radius: number, frame: Frame, lensDeg?: number, over?: string) {
+  flyAddress(to: Pose, centre: Vector3, radius: number, frame: Frame, lensDeg?: number, over?: string, about?: string) {
     this.still();
     clearLock(this.camera);
-    this.trip = new BareCourse(this.travel!, to, centre, radius, undefined, frame, over === undefined ? undefined : this.travel!.surfaceM(over));
+    this.trip = new BareCourse(this.travel!, to, centre, radius, () => { this.about = about; }, frame, over === undefined ? undefined : this.travel!.surfaceM(over));
     if (lensDeg !== undefined) Object.assign(this.camera, flightLens(this.camera, lensDeg));
     this.session.markDirty();
     return this.trip.seconds;
@@ -316,7 +317,7 @@ export class BareSteer {
     if (this.camera.flyVel) this.camera.flyVel = [0, 0, 0];
   }
 
-  private still() { this.halt(); this.walking = false; this.about = undefined; this.feet = undefined; this.contact?.clear(); }
+  private still() { this.session.unreached = undefined; this.halt(); this.walking = false; this.about = undefined; this.feet = undefined; this.contact?.clear(); }
 
   go(id: string, from?: Vector3) {
     const travel = this.travel!;

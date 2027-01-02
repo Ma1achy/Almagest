@@ -36,6 +36,19 @@ it('gives an eye at rest ground whose texels are no wider than a pixel, and a mo
   expect(texelM(R, finest(moved))).toBeGreaterThan(pixelM);
 });
 
+it('asks for a finer edge of a world once the ground by the coarser rule stands, and from low down not at all', () => {
+  const whole = (heightM: number, belowDeg: number) => {
+    const g = ground(), view = seen(heightM, belowDeg, 40, 480, 300), counts: number[] = [];
+    g.askRoots(1);
+    for (let k = 0; k < 60; k++) { const pages = g.select(view, false, k + 1); if (!g.late) counts.push(pages.length); }
+    return counts;
+  };
+  const far = whole(10.405e6, 90), low = whole(3000, 12);
+  expect(far.every((count, k) => !k || count >= far[k - 1]!)).toBe(true);
+  expect(new Set(far).size, 'moving, at rest, with the edge').toBe(3);
+  expect(new Set(low).size, 'moving and at rest').toBe(2);
+});
+
 it('counts what that costs', () => {
   const rows: string[] = [];
   for (const [what, height, below, fov] of [['orbit', 10.405e6, 90, 40], ['air', 3000, 12, 50], ['standing', 1.7, 4, 46.4]] as const) for (const [w, h] of [[480, 300], [960, 600]] as const) {

@@ -19,6 +19,7 @@ import { patchOf } from '../../../../../src/kinds/land/planet/land/ground/ask';
 import { FlatGround, type Patch } from '../../../../../src/session/things/ground';
 import { over, patchFrom, rough } from '../../../kinds/land/planet/land/ground/under';
 import { recording } from '../gpu/recording';
+import { waterVertex } from '../../../helpers/water';
 
 const USAGE = { STORAGE: 128, COPY_DST: 8, COPY_SRC: 4 };
 const wordsOf = (buffer: unknown) => (buffer as { words: Uint32Array }).words;
@@ -299,7 +300,7 @@ it('does not let the first ground wait for the water, which follows in parts', (
   const ahead = new RowsAhead<{ edits: ReturnType<FlatScene['take']> }>(() => device, () => 1 << 30, () => [0, 5, 6, 7, 8], [6, 7]);
   gathered(worker, Array.from({ length: 20 }, (_, n) => pageAt(n)));
   const words = new Float32Array(worker.water.stride - 8).fill(3);
-  for (let n = 0; n < 40_000; n++) worker.waterVertex(0, [n, 1, 2], words);
+  for (let n = 0; n < 40_000; n++) waterVertex(worker, 0, [n, 1, 2], words);
   expect(worker.water.bytes).toBeGreaterThan(2 * ROWS_A_FRAME_BYTES);
   expect(ahead.hold({ edits: worker.take([]) }, 0, false)).toBe(true);
   const counts: [number, number][] = [];
@@ -329,10 +330,13 @@ it('counts what all others send into the same bound, and keeps half of the named
 
 it('gives ground as many rows as a long picture can send, also where the page itself was quick, and no quick one more than before', () => {
   const mb = 1 << 20, pages = (frameMs: number, pictureMs: number) => new RowRoom().next(frameMs, 3 * mb, 0, pictureMs).leftBytes;
-  expect(pages(41, 1800)).toBeCloseTo(PAGES_SHARE * 9 * mb);
+  expect(pages(41, 1800) / mb).toBeCloseTo(PAGES_SHARE * (32 - 3));
   expect(pages(41, 41)).toBeCloseTo(PAGES_SHARE * 1.5 * mb);
   expect(pages(6, 1000 / 60)).toBe(new RowRoom().next(6, 3 * mb).leftBytes);
-  expect(new RowRoom().next(41, 0, 0, 1e9).wholeBytes).toBe(12 * mb);
+  const slow = new RowRoom().next(41, 0, 0, 800);
+  expect(new RowRoom().next(41, 0, 0, 300).wholeBytes / mb).toBeCloseTo(300 / 5 / 3);
+  expect(slow.wholeBytes / mb, 'however long it stands').toBe(32);
+  expect(slow.next(6).wholeBytes, 'what a quick picture sends keeps its most').toBe(12 * mb);
 });
 
 it('shares the remaining room across tables even when their edits cannot fit in one chip buffer', () => {

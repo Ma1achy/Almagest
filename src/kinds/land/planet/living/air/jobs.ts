@@ -19,6 +19,7 @@ export interface AirRequest extends UniverseAsked {
   readonly revision: number;
   readonly changes?: string;
   readonly spot: Spot;
+  readonly whole?: boolean;
   readonly first?: true;
 }
 
@@ -38,12 +39,17 @@ export function airSpot(eyeM: Vector3, radiusM: number, focalPx: number): Spot {
   return { direction: direction(face, snap(u), snap(v)), cellM };
 }
 
+// source: OURS, a limb thinner than a pixel: the air that is seen over the Earth's edge is some 25 km, .4 per cent of its radius; the steps of its size hold, so that an eye going to and fro near this size changes the air once and not each time
+const WHOLE_PX = 256;
+export const isWhole = (stepPx: number) => stepPx < WHOLE_PX;
+export const wholeSpot = (radiusM: number): Spot => ({ direction: [1, 0, 0], cellM: radiusM });
+
 // source: OURS, a hand that solves an air is free for the ground after so long
 const SLICE_MS = 20;
 async function* columnOf(request: AirRequest, take: Take): AsyncGenerator<void | Until, Answer<AirColumn>> {
   const moment = read(request.ticks);
   if (!moment.ok) return failed({ kind: 'outside-law', law: 'air clock', says: moment.error.message });
-  const opening = atPlace(take, 'air', { address: request.address, moment: moment.value });
+  const opening = atPlace(take, request.whole ? 'mean-air' : 'air', { address: request.address, moment: moment.value });
   yield new Until(opening);
   const field = await opening;
   if (!field.ok) return field;
@@ -79,14 +85,14 @@ export interface DressAsk extends AirRequest { readonly kept?: AirKept }
 
 // source: OURS, the hand that has read the weather of a world for its optics dresses its air too
 const sameHand = ({ address }: AirRequest) => 'air of ' + address;
-const spotKey = ({ seed, how, address, ticks, revision, spot, changes }: AirRequest) => JSON.stringify([seed, how, address, ticks, revision, spot, changes]);
+const spotKey = ({ seed, how, address, ticks, revision, spot, whole, changes }: AirRequest) => JSON.stringify([seed, how, address, ticks, revision, spot, !!whole, changes]);
 // source: OURS, weather.wasm in Node on an M3: 6.4 s to solve an air, 4 s for the light of rain, 0.7 s to dress it with its clouds
 export const airJobs = { id: 'planet-air', jobs: {
-  optics: { estimateMs: 1500, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-optics-2', key: spotKey, world: worldOf },
-  first: { estimateMs: 2000, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-first-2', world: worldOf },
+  optics: { estimateMs: 1500, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-optics-10', key: spotKey, world: worldOf },
+  first: { estimateMs: 2000, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-first-11', world: worldOf },
   keep: { estimateMs: 6400, opens: 1500, sliceMs: () => SLICE_MS, keep: 'air-keep-1', remember: true, key: solveKey },
   phase: { estimateMs: 4000, sliceMs: () => SLICE_MS, keep: 'air-phase-1', remember: true },
-  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-dress-2', key: spotKey, world: worldOf },
+  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-dress-11', key: spotKey, world: worldOf },
 } } satisfies Plan;
 
 export function openAirJobs(takeFor: (universe: UniverseAsked) => Take) {

@@ -83,7 +83,7 @@ fn water_join(front: WaterSeen, behind: WaterSeen) -> WaterSeen {
   return WaterSeen(front.light + front.lets * behind.light, front.lets * behind.lets);
 }
 
-struct WaterMirror { ray: vec3f, left: f32, back: f32 }
+struct WaterMirror { ray: vec3f, left: f32, back: f32, sent: f32 }
 
 // source: cloud/ocean-2 render.rs (water), three slopes for those too fine for the pixel, each as large as the eye sees it; what would mirror from under the horizon is another wave, dimmer than the sky it mirrors in turn
 fn water_mirror_of(w: WaterAt, eye: vec3f) -> WaterMirror {
@@ -107,8 +107,26 @@ fn water_mirror_of(w: WaterAt, eye: vec3f) -> WaterMirror {
     back += sent;
     seen += share;
   }
-  if (back <= 0.0) { return WaterMirror(w.up, 1.0, 1.0); }
-  return WaterMirror(normalize(ray), left / back, back / seen);
+  if (back <= 0.0) { return WaterMirror(w.up, 1.0, 1.0, 1.0); }
+  return WaterMirror(normalize(ray), left / back, back / seen, back);
+}
+
+// source: OURS, a tilt drawn by lot from the slopes that are too fine for the pixel, which spread evenly to all sides, and the ray that it throws back. `share` is its light against that of the mean mirror, so that the rays of a pixel have the mirror of all its waves as their mean
+struct WaterThrown { ray: vec3f, share: f32 }
+fn water_thrown(w: WaterAt, eye: vec3f, lot: vec2f) -> WaterThrown {
+  let mean = water_mirror_of(w, eye);
+  let rms = sqrt(0.5 * max(w.spread, 0.0));
+  if (rms < 0.004) { return WaterThrown(mean.ray, 1.0); }
+  let away = normalize(w.up * dot(eye, w.up) - eye + 1e-6 * w.normal);
+  let tilt = rms * normal_radius(1.0 - 0.9999 * lot.x);
+  let facet = normalize(w.normal - tilt * (cos(2.0 * CLR_PI * lot.y) * away + sin(2.0 * CLR_PI * lot.y) * cross(w.up, away)));
+  let facing = dot(eye, facet);
+  if (facing <= 0.001) { return WaterThrown(mean.ray, 0.0); }
+  let straight = 2.0 * facing * facet - eye;
+  let high = dot(straight, w.up);
+  let sent = facing / max(dot(facet, w.up), 0.05) * fresnel(facing, w.ior) * (1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)));
+  // source: OURS, a single ray shines no more than four times the mean
+  return WaterThrown(normalize(straight + w.up * (2.3 * max(0.03 - high, 0.0))), min(sent / max(mean.sent * mean.left, 1e-6), 4.0));
 }
 
 // source: Snell law in vector form. Zero direction denotes total internal reflection.

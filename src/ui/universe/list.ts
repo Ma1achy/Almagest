@@ -12,6 +12,7 @@ import type { UniverseChanges } from '../../names/change/updates';
 import { MOST_CHANGES, MOST_JSON, MOST_TILES, refusal } from '../../names/saving/check';
 import { fromText, WORLD } from '../../names/place/description/text';
 import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
+import { FIRST_LAWS } from '../../universe/address/home';
 import type { SavedWorldView as SavedView } from '../../session/world-face';
 import { SAVE_FORMAT } from '../../names/saving/format';
 import { openSavedChanges } from '../../session/saving/history';
@@ -26,7 +27,7 @@ export interface Made extends SaveHeader {
 }
 export const STARTING: readonly [Start, string][] = [['spiral', 'Spiral galaxy'], ['barred', 'Barred galaxy'], ['elliptical', 'Elliptical galaxy'], ['cluster', 'Cluster'], ['void', 'Void']];
 export const MOST_SAVES = 200;
-export const FIRST: Made = { id: 0, name: 'First', seed: USUAL_UNIVERSE, start: 'spiral', world: WORLD };
+export const FIRST: Made = { id: 0, name: 'First', seed: USUAL_UNIVERSE, start: 'spiral', world: WORLD, ...FIRST_LAWS };
 
 export function readMade(raw: unknown, validated?: Pick<Made, 'changes' | 'tiles'>): Made | null {
   const header = readSaveHeader(raw);

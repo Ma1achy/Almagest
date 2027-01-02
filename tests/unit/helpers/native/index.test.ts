@@ -27,6 +27,17 @@ struct One { a: vec3f, b: f32 }
   const result = runNative(code, [new Float32Array([1, 2, 3, 0]), new Float32Array([5, 6, 7, 8]), new Float32Array(4)], 1);
   expect([...result.slice(0, 4)]).toEqual([5, 6, 1, 2]);
 });
+it('scales a matrix of two columns of four and reads its columns', () => {
+  const code = `
+@group(0) @binding(0) var<storage, read> rows: array<vec4f>;
+@group(0) @binding(1) var<storage, read_write> answer: array<vec4f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let parts = mat2x4f(rows[0], rows[1]) * 2.0;
+  answer[0] = parts[0];
+  answer[1] = parts[1];
+}`;
+  expect([...runNative(code, [new Float32Array([1, 2, 3, 4, 5, 6, 7, 8]), new Float32Array(8)], 1)]).toEqual([2, 4, 6, 8, 10, 12, 14, 16]);
+});
 it('draws the same picture with one thread and with four', () => {
   const code = `
 struct Size { px: vec2u }

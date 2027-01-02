@@ -57,6 +57,8 @@ export interface WeatherWorld {
   readonly landRoughnessM: number;
   readonly giant?: GiantRecord;
   readonly vapour: VapourRecord;
+  /** The most of its vapour that the air can hold anywhere, kg/kg, where no sea gives more. */
+  readonly mostVapourKgKg?: number;
   readonly co2Share?: number;
 }
 

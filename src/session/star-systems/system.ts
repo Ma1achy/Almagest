@@ -10,7 +10,7 @@ import { succeeded, type Result } from '../../core/result';
 import { galaxySeed, isPlace, placeOf, type StarPlace } from '../../universe/address/index';
 import { seedOf as universeSeed } from '../../core/random/universe';
 import { compareStars, galaxyKey, isCrowd } from '../../names/place/where';
-import { galaxyOf } from '../galaxy/scene';
+import { galaxyOf } from '../galaxy/address';
 import { MOST, MOST_EVER, placed } from './scene';
 import { outward } from '../../universe/systems/orbits/outward';
 import { datedReachM, datedScene, SystemScenes, type SystemDate } from './births/dated';
@@ -30,6 +30,7 @@ import type { UniverseChanges } from '../../names/change/updates';
 import { systemOf } from '../../engine/run/worlds/work';
 import { validMoment, type Moment } from '../../universe/time/clock';
 import { places } from '../../universe/systems/orbits/orbit';
+import { laidName } from '../../universe/systems/laid';
 import { YOUNG_DISCS } from '../../universe/systems/stars/young';
 import { isSun } from '../../universe/systems/stars/suns';
 import { isCompact } from '../../universe/systems/stars/compact';
@@ -45,7 +46,7 @@ import type { ClusterNebulaAnchor, GalaxyStructureContext } from '../../makers/c
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { ObsState } from '../../makers/cosmos/galaxy/obs';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from '../galaxy/star';
-import { sceneOfDesign, type Design } from '../worlds/design';
+import { sceneOfDesign, type Design } from '../worlds/design/scene';
 import { bentScene, readBent } from '../../engine/render/light/lens/view/places';
 import type { Bent } from '../../engine/simulate/light/lens/scene';
 
@@ -71,7 +72,7 @@ export function readSystem(x: unknown): SavedSystem | null {
   const bent = s.bent === undefined ? undefined : readBent(s.bent);
   if (bent === null) return null;
   if (s.in !== undefined && !isPlace(s.in)) return null;
-  return { ...validMoment(s.observedAt) && { observedAt: s.observedAt }, ...s.in && { in: s.in }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && s.dead > 0 && s.dead <= 150 ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}) };
+  return { ...validMoment(s.observedAt) && { observedAt: s.observedAt }, ...s.in && { in: s.in }, ...laidName(s.in) && { laid: laidName(s.in) }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && s.dead > 0 && s.dead <= 150 ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}) };
 }
 export const seedSystem = (saved: SavedSystem, how: Common) => systemOf(saved.star ? specIn(saved, how) : saved);
 export interface Visit {
@@ -296,7 +297,7 @@ export class StarSystemHost {
     if (this.design) return this.scene?.spheres;
     if (!this.system) return undefined;
     const key = `${now}/${this.built}`;
-    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
+    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: b.bondAlbedo ?? .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
     return this.all.balls;
   }
   ball(id: string): Sphere | undefined { return this.balls()?.find(b => b.id === id); }

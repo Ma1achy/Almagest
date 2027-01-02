@@ -19,6 +19,9 @@ import { Setbacks } from '../../../run/jobs/setbacks';
 import type { OpenWorld, WorldHost } from '../../level/open-world';
 import type { Cell, WorldLevel } from '../../level/world';
 import { daySkies, outshinesGalaxy } from '../../level/day-sky';
+import { DISC_WM2SR, pictureNow } from '../../level/picture-now';
+import { DARK, pictureErrorPx, shareOfWhite, unseenBeside } from '../../../run/level/picture-error';
+import type { UnitInterval } from '../../../../core/units';
 import { webBandLuminosityW } from '../../web/spectrum';
 import type { StarHome } from '../../star-life/level';
 import { shareToName, WIDEST } from './bright';
@@ -37,6 +40,10 @@ interface Pending extends PlaceAsked {
   answer?: Answer<GasLevels | Nebulae>;
   regions?: Answer<readonly NebulaNear[]>;
   radiusPx: number;
+  share: UnitInterval;
+  // source: OURS, no pixel shows its nebulae now, and the list of them is owed until one can
+  hidden: boolean;
+  owed?: true;
   leastShare?: number;
   named?: number;
   naming?: AbortController;
@@ -87,13 +94,15 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     entry.stop = () => { old?.(); stop?.(); };
   }
 
-  async function makeSpectrum({ address, moment }: Pending, queue: MatterQueue) {
+  async function makeSpectrum(entry: Pending, queue: MatterQueue) {
+    const { address, moment } = entry;
     const ages = await host.take('ages');
     if (!ages.ok) return;
     const dated = await ages.value.of({ address, moment });
     const params = dated.ok && dated.value.galaxy?.record ? galaxyRecordOf(address, dated.value.galaxy.record).galaxyParams : undefined;
     if (!params || spectrumHeld(params)) return;
-    keepSpectrum(params, (await queue.request<GalaxySpectrumResult>(interstellarJobs, 'spectrum', { address, params }, 'screen')).spectrum);
+    // source: a galaxy has no light without its spectrum, which told no pixels and stood behind the colours of the far web, that tell one
+    keepSpectrum(params, (await queue.request<GalaxySpectrumResult>(interstellarJobs, 'spectrum', { address, params }, 'screen', undefined, () => pictureErrorPx(entry.radiusPx, entry.share))).spectrum);
   }
 
   async function readLight(entry: Pending, queue?: MatterQueue) {
@@ -118,7 +127,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     entry.naming?.abort();
     entry.naming = naming;
     const req: NebulaeAsk = { seed: host.seed, how: host.how, address, ticks: written(moment), revision: revisions.get(address) ?? 0, leastShare };
-    const made = await attemptAsync(() => queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'finer', naming.signal, () => WIDEST * entry.radiusPx),
+    const made = await attemptAsync(() => queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'finer', naming.signal, () => pictureErrorPx(WIDEST * entry.radiusPx, entry.share)),
       (why): AnswerFault => ({ kind: 'not-loaded', face: entry.face, why: String(why) }));
     if (naming.signal.aborted) return;
     entry.naming = undefined;
@@ -143,7 +152,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     if (!face.ok) { entry.answer = face; return; }
     watch(entry, face.value);
     if (queue && entry.lit) {
-      await readRegions(entry, queue);
+      if (entry.hidden) entry.owed = true;
+      else await readRegions(entry, queue);
     } else entry.answer = await face.value.of({ address, moment });
   }
 
@@ -161,17 +171,24 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     if (pending.get(entry.address) === entry) wakeAll();
   }
 
-  function prepare({ address, moment }: PlaceAsked, lit: boolean, face: Pending['face'], radiusPx?: number) {
-    if (lit) matters.prepare(address, moment, radiusPx);
+  function prepare({ address, moment }: PlaceAsked, lit: boolean, face: Pending['face'], radiusPx?: number, share: UnitInterval = 1, hidden = false) {
+    if (lit) matters.prepare(address, moment, radiusPx, share);
     let entry = pending.get(address);
     if (entry && (!sameNebulae(entry.moment, moment) || entry.lit !== lit || entry.face !== face)) {
       forget(entry);
       entry = undefined;
     }
     if (!entry) {
-      entry = { address, moment, used: false, face, lit, radiusPx: radiusPx ?? 0, leastShare: radiusPx === undefined ? undefined : shareToName(radiusPx) };
+      entry = { address, moment, used: false, face, lit, radiusPx: radiusPx ?? 0, share, hidden, leastShare: radiusPx === undefined ? undefined : shareToName(radiusPx) };
       pending.set(address, entry);
       heard(load(entry), 'Interstellar matter at ' + address);
+    }
+    entry.share = share;
+    entry.hidden = hidden;
+    if (entry.owed && !hidden) {
+      const queue = queueNow(), owing = entry;
+      entry.owed = undefined;
+      if (queue) heard(readRegions(owing, queue).then(() => { if (pending.get(address) === owing) wakeAll(); }), 'Nebulae of the galaxy at ' + address);
     }
     return entry;
   }
@@ -194,6 +211,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
         nebulae.clear();
         return;
       }
+      matters.begin();
       for (const entry of [...pending.values()]) {
         const visible = entry.lit ? litNow : view === (entry.face === 'nebulae' ? 'interstellar/fronts' : 'interstellar/layers');
         if (!visible || !sameNebulae(entry.moment, request.time)) {
@@ -204,13 +222,13 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     },
     get late() {
       const waiting = new Set([...matters.late, ...nebulae.late]);
-      for (const { address, used, lit, light, answer, regions, naming, leastShare } of pending.values()) {
+      for (const { address, used, lit, light, answer, regions, naming, owed, leastShare } of pending.values()) {
         if (!used) continue;
         if (lit && !light) waiting.add('galaxy dated light ' + address);
         if (lit && matters.held.peek(address)?.asked?.side && !matters.held.peek(address)?.parts.length) {
           waiting.add('galaxy coarse matter ' + address);
         }
-        if (naming || !answer && !regions && leastShare !== undefined) waiting.add(lit ? 'galaxy regions ' + address : address);
+        if (naming || !owed && !answer && !regions && leastShare !== undefined) waiting.add(lit ? 'galaxy regions ' + address : address);
       }
       return [...waiting];
     },
@@ -224,7 +242,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const fronts = view === 'interstellar/fronts' || lit && request.debug.overlays?.some(({ marks }) => marks.levels?.includes('interstellar/fronts'));
       const bands = lit && request.pictureBands && channelsOf(request.pictureBands);
       if (bands) seenIn = bands;
-      const skies = lit ? daySkies(scene, camera, request.frames) : [];
+      const skies = lit ? daySkies(scene, camera, request.frames) : [], shows = lit ? pictureNow(scene, camera, request.frames) : DARK;
       const bKey = lit && request.pictureBands ? bandsKey(request.pictureBands) : '';
       if (!lit && view !== 'interstellar/fronts' && view !== 'interstellar/layers') return {};
       const face = lit || view === 'interstellar/fronts' ? 'nebulae' : 'gas-levels';
@@ -238,9 +256,15 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
           }
           outshone.delete(address);
           const radiusPx = home.radiusM * eye.focalPx / Math.max(home.distanceM, home.radiusM);
-          const entry = prepare({ address, moment: eye.time }, lit, face, radiusPx);
+          // source: MEASURED, the built page over the Earth (2 January 2027, 16aab81079), 22 s of work for the matter of galaxies that the picture of a sunlit world does not show; OURS, the galaxy one stands in lights what is near and keeps its place
+          const share = home.distanceM > home.radiusM ? shareOfWhite(DISC_WM2SR, shows) : 1;
+          // source: MEASURED, Mars from space on the built page (2 January 2027, 1cbbf2d8a8), 112 s of hands for the nebulae, regions and finer matter of galaxies beside 32 s for the ground, and two lists of 65 MB; they are asked for once the picture can show them
+          const hidden = lit && unseenBeside(shareOfWhite(DISC_WM2SR, shows));
+          const entry = prepare({ address, moment: eye.time }, lit, face, radiusPx, share, hidden);
+          matters.hides(address, hidden);
+          nebulae.hides(address, hidden);
           entry.used = true;
-          if (lit) nameBySize(entry, radiusPx);
+          if (lit && !hidden) nameBySize(entry, radiusPx);
           const { answer, regions } = entry;
           if (answer && !answer.ok) tell(answer.error);
           if (regions && !regions.ok) tell(regions.error);

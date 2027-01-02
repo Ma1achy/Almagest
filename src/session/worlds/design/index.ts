@@ -1,4 +1,4 @@
-import { childFrame, PC_PER_KM, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
+import { childFrame, PC_PER_KM, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { draw } from '../../../core/random/chain';
 import { broken } from '../../../core/result';
 import { builtDesignNames, designedBuilt } from './built';
@@ -7,26 +7,14 @@ import { designedGround, groundDesignNames } from './ground';
 import { designedPetrova, petrovaDesignNames } from './petrova';
 import { designedStar, starDesignNames } from './star';
 import { starPlace } from '../../../universe/address';
-import { placeKey, starPart } from '../../../universe/address/place-key';
+import { placeKey } from '../../../universe/address/place-key';
 import type { StarSystem } from '../../../universe/systems/record';
-import type { Moment } from '../../../universe/time/clock';
-import { designHome, designSeed, type DesignHome, type DesignPlace } from './home';
-import { systemFrames, type BodyScene } from '../../../engine/simulate/worlds/scene';
+import { designHome, designSeed } from './home';
+import { framed, type Design } from './scene';
+import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 
 const designs = new Map<string, Design>();
 export const designNames = [...groundDesignNames, ...builtDesignNames, ...giantDesignNames, ...starDesignNames, ...petrovaDesignNames];
-
-export interface Design {
-  readonly seed: number;
-  readonly name: string;
-  readonly address: string;
-  readonly scene: BodyScene;
-  readonly body: string;
-  readonly place: DesignPlace;
-  readonly home: DesignHome;
-  readonly at?: (time: Moment, frame: Frame) => Pick<BodyScene, 'rides' | 'fires' | 'look'> & Partial<Pick<BodyScene, 'spheres'>>;
-  readonly system?: StarSystem;
-}
 
 interface Shown { readonly name: string; readonly seed: number; readonly body: string; readonly scene: BodyScene; readonly at?: Design['at']; readonly system?: StarSystem }
 
@@ -42,7 +30,6 @@ function made(name: string): Shown | undefined {
   return { name: planet.name, seed, body: world.id, scene: { ...scene, spheres }, ...planet.at && { at: planet.at } };
 }
 
-const framed = (scene: BodyScene): BodyScene => ({ ...scene, designed: systemFrames(scene).known });
 // source: ESTIMATE, the designs were exposed for their own dark ground, not for a card in the sun; by the meter's estimate of the ground, awaited.ts groundLevel, three stops leave each as bright as its old picture down to ground of five hundredths
 const OLD_PICTURE_STOPS = 3;
 const withOldPicture = new Set(designNames);
@@ -67,21 +54,4 @@ export function designNamed(name: string): Design | undefined {
     scene: framed({ ...original, ...withOldPicture.has(name) && { sunlitStops: original.sunlitStops ?? OLD_PICTURE_STOPS }, frame, of: star }) };
   designs.set(name, design);
   return design;
-}
-
-export function designSystem(key: string): Design | undefined {
-  const [name, star, ...rest] = key.split('>');
-  if (!name || !star || rest.length) return;
-  const design = designNamed(name);
-  if (design && starPart(design.scene.of!) === star) return design;
-}
-
-export function sceneOfDesign(design: Design, time: Moment, frame: Frame = design.scene.frame): BodyScene {
-  const { spheres, rides, fires, look } = design.at?.(time, frame) ?? {};
-  return framed({ ...design.scene, ...spheres && { spheres }, ...rides && { rides }, ...fires && { fires }, ...look && { look }, frame, time });
-}
-
-export function seatOf({ home, scene }: Design, galaxy: Frame): Frame {
-  const own = scene.frame.parent!;
-  return childFrame(galaxy, { id: own.id, kind: 'galaxy', unitPc: own.unitPc, offset: [...home.spot] });
 }

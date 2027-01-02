@@ -41,7 +41,8 @@ const takesFaces = ({ jobs }: Plug) => typeof jobs === 'function' ? jobs.length 
 it('has every job that opens a world name it, so that the hand is told of it first and does not make it again', async () => {
   const found = await Promise.all(plugs.filter(takesFaces).map(worldsOf)), all = (of: 'reading' | 'unnamed' | 'named') => found.flatMap(one => one[of]).sort();
   // source: OURS, the telling of a world begins with its land, which would wait for itself
-  expect(all('unnamed')).toEqual(['deep-field land']);
+  // source: OURS, the first seas are there for the time before the climate and the map of a world, which the telling waits for; its land, its charter and its star are told apart
+  expect(all('unnamed')).toEqual(['deep-field land', 'waters first-tile']);
   expect(all('named').filter(name => !all('reading').includes(name))).toEqual([]);
 }, 120000);
 

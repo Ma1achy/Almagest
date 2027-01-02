@@ -55,7 +55,7 @@ it('change, undo, redo, changes and universes answer on the bare page, and only 
 
   await expect(ask('universes')).rejects.toThrow('not loaded yet');
   const shelf = new Universes();
-  savesOf.set(session as never as BareSession, { shelf, changeShelf: async () => kept.shelf, madeHere: () => undefined, keep: () => shelf.write(), enter: () => ({ ok: true, value: { reloads: false } }) });
+  savesOf.set(session as never as BareSession, { shelf, changeShelf: async () => kept.shelf, stand() {}, madeHere: () => undefined, keep: () => shelf.write(), enter: () => ({ ok: true, value: { reloads: false } }) });
   expect(await ask('universes')).toMatchObject({ universes: [{ id: 0, name: 'First' }] });
   release();
 });

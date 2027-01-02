@@ -8,6 +8,8 @@ for (let i = 0; i < 256; i++) {
   const z = 1 - (2 * i + 1) / 256, a = i * 2.399963229728653, r = Math.sqrt(1 - z * z);
   GX[i] = r * cos(a); GY[i] = r * sin(a); GZ[i] = z;
 }
+export const gradientTable = () => Float64Array.of(...GX, ...GY, ...GZ);
+
 function fade(x: number): number {
   return x * x * x * (x * (x * 6 - 15) + 10);
 }

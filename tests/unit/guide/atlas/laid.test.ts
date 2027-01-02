@@ -5,7 +5,7 @@ import { all } from '../../../../src/guide/atlas/record';
 import { atlasVerb } from '../../../../src/guide/atlas/verb';
 import { laidAt } from '../../../../src/makers/shared/laid/face';
 import { keptPlaces } from '../../../../src/makers/shared/laid/homes';
-import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY } from '../../../../src/makers/shared/laid/real-sky';
+import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY } from '../../../../src/universe/address/home';
 import { NONE, type Common } from '../../../../src/universe/common';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';

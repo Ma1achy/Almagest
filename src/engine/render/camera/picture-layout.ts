@@ -1,13 +1,14 @@
 import { observer } from '../../../core/physics/light/cie';
 import { perUm, planckUm, radiationUmK } from '../../../core/physics/light/planck';
 import { filmCurveWords } from '../picture/camera';
+import { photositeArcsec } from './photosite';
 import { filmFrameFromInstrument, projectRadianceToFilmLayers } from '../film/record';
 import { clampRange as clamp, DEFAULT_VISIBLE_BANDS, PHOTOPIC_LM_PER_W, type LightBand } from './capture/input';
 import { focusBreathingScale, sensorPitchMm } from './capture/focus';
 import { surfaceCoatingReflectance, traceLensGhosts } from './capture/flare';
 import { detectorDarkCurrentEPerS, effectiveCollectingAreaM2 } from './capture/meter';
 import type { CameraStageSwitches, InstrumentRecord } from './capture/records';
-import { photonsPerM2SrS, ARCSEC_PER_RADIAN, STERADIANS_PER_ARCSEC2 } from './capture/input';
+import { photonsPerM2SrS, STERADIANS_PER_ARCSEC2 } from './capture/input';
 import type { EyeColourSense } from './lens/eye/senses.gpu';
 import { packBrightSourcesBuffer } from './lens/gpu-pack';
 import { REC709_LUMA } from '../../../core/physics/light/srgb.twin';
@@ -463,8 +464,7 @@ export function packSensorParams(
   const proj = spectralProjectionRows(instrument, bands);
   const areaM2 = effectiveCollectingAreaM2(lens, opts.fNumber, instrument.pupil);
   const viewportSr = opts.pixelScaleArcsec * opts.pixelScaleArcsec * STERADIANS_PER_ARCSEC2;
-  const photositeArcsec = (detector.pixelSizeUm * 1e-3 / Math.max(lens.focalLengthMm, 1e-3)) * ARCSEC_PER_RADIAN;
-  const photositeSr = photositeArcsec * photositeArcsec * STERADIANS_PER_ARCSEC2;
+  const photositeSr = photositeArcsec(detector.pixelSizeUm, lens.focalLengthMm) ** 2 * STERADIANS_PER_ARCSEC2;
   const photositesPerPixel = Math.max(1, viewportSr / Math.max(photositeSr, 1e-30));
 
   const frames = Math.max(1, Math.round(opts.stackCount));

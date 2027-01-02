@@ -28,11 +28,14 @@ function field(a: LineAsk, x: number, y: number, z: number, o: Vector3): Vector3
   o[0] = bx; o[1] = by; o[2] = bz; return o;
 }
 function walk(a: LineAsk, p: Vector3, dir: number): { end: Vector3 | null; way: number } {
-  let way = 0; const k: Vector3 = [0, 0, 0];
+  let way = 0, r = len(p); const k: Vector3 = [0, 0, 0];
   for (let n = 0; n < 160; n++) {
-    const r = len(p), h = r - 1; if (h <= 0) return { end: unit(p), way }; if (r > a.rss) return { end: null, way };
+    const h = r - 1; if (h <= 0) return { end: unit(p), way }; if (r > a.rss) return { end: null, way };
     const ds = clamp(.22 * h + .0016, .0016, .12); field(a, p[0], p[1], p[2], k); let l = dir / (len(k) || 1); const q = go(p, .5 * ds * l, k); field(a, q[0], q[1], q[2], k); l = dir / (len(k) || 1); const z = go(p, ds * l, k), rz = len(z);
-    if (rz < 1) { const f = h / Math.max(h - (rz - 1), 1e-9); return { end: unit([p[0] + (z[0] - p[0]) * f, p[1] + (z[1] - p[1]) * f, p[2] + (z[2] - p[2]) * f]), way: way + ds * f }; } p = z; way += ds;
+    if (rz < 1) { const f = h / Math.max(h - (rz - 1), 1e-9); return { end: unit([p[0] + (z[0] - p[0]) * f, p[1] + (z[1] - p[1]) * f, p[2] + (z[2] - p[2]) * f]), way: way + ds * f }; }
+    p = z;
+    r = rz;
+    way += ds;
   }
   return { end: null, way };
 }

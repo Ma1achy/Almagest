@@ -1,3 +1,4 @@
+import { SURFACE_OCEAN_PH } from './calcite';
 import { iceCarriesKg, iceGrip } from '../../../core/physics/matter/ice-bearing';
 import { eastNorthAt } from './compass';
 import { airDensityKgM3 } from './air';
@@ -61,7 +62,7 @@ export function sampleWaterPlace(
 ): Result<WaterReading, WatersFault> {
   const climateFn = world.climateAt, stormTracks = resolved.mean ? undefined : stormTracksNow;
   const baseOpenSeaSaltGKg = world.saltGKg ?? 34.8;
-  const basePh = world.pH ?? 8.1;
+  const basePh = world.pH ?? SURFACE_OCEAN_PH;
   const lockedToStar = !!world.lockedToStar;
   const { dir, bodyPosM, footprintM, subDepthM } = resolved;
   const bedFn = (direction: Vector3) => world.bedHeightM(direction, footprintM);

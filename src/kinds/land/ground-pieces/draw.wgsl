@@ -34,7 +34,6 @@ fn ground_pieces_pose(it: Head, piece: u32, v: u32) -> Vertex {
 
 fn ground_pieces_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let all = ground_pieces_read(it.row);
-  maker_airless = all.airless > 0.5;
   let one = ground_pieces_piece_read(it.pieces + h.part * PIECE_WORDS);
   let n = normalize(h.n);
   let p = turned(h.p - one.at, vec4f(-one.turn.xyz, one.turn.w));
@@ -51,10 +50,11 @@ fn ground_pieces_matter(it: Head, h: Hit, fp: f32) -> Matter {
   var c = vec3f(h.uv, h.edge);
   c *= c;
   let lies = clamp(all.dust.w * 1.3 * smoothstep(0.35, 0.95, dot(n, it.up) + 0.25 * wave3(p * 7.0, one.shape).w), 0.0, 1.0) * 0.95;
+  maker_loose = all.bare * lies;
   c = mix(c, all.dust.rgb, lies) * (1.0 + 0.13 * tone) * vec3f(1.0 + 0.035 * tone, 1.0, 1.0 - 0.05 * tone);
   let all_three = c.r + c.g + c.b;
   let most = max(all_three, 1.0);
   let g = bumps(p, 0.05 * (1.0 - lies), 0.04 * one.size, fp, one.shape & 0x7fffu);
   let back = turned(g.xyz, one.turn);
-  return Matter(unpack_material(all.mat).sub, vec4f(c, max(1.0 - all_three, 0.0)) / most, bend(n, back), min(sqrt(0.09 + g.w) / (1.0 - 0.7 * damp), 1.0), 0.0, most, 1.0, damp, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));
+  return Matter(substances_of(matter_table[matter_table[0].y + 4u * all.mat]), vec4f(c, max(1.0 - all_three, 0.0)) / most, bend(n, back), min(sqrt(0.09 + g.w) / (1.0 - 0.7 * damp), 1.0), 0.0, most, 1.0, damp, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));
 }

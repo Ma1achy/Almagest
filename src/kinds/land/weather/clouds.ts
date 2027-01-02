@@ -2,7 +2,7 @@ import { toBall } from '../../../makers/cosmos/strange/radius';
 import type { StarHome } from '../../../engine/render/star-life/level';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';
 import { CloudTrees } from '../../../engine/render/volume/clouds/store';
-import type { Result } from '../../../core/result';
+import { succeeded, type Result } from '../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
@@ -10,7 +10,8 @@ import { ParticleFrameWriter } from '../../../engine/render/particles/frame';
 import { fallPlace, fallSeen, fallsRound, showFalls } from '../../../engine/render/particles/nearby';
 import type { Contact } from '../../../engine/simulate/solid/gives';
 import type { Particles } from '../../../makers/shared/particles/gives';
-import type { Answer, Face, FaceFault, Faces } from '../../../universe/address/faces';
+import { AS_MADE, sayFault, type Answer, type Face, type FaceFault, type Faces } from '../../../universe/address/faces';
+import { heard, noteFailure } from '../../../core/workers/spawn';
 import { placeKey, touches } from '../../../universe/address/place-key';
 import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import { hasWorkers, work } from '../../../engine/run/jobs/index';
@@ -39,11 +40,26 @@ export function cloudWorld(host: WorldHost): OpenWorld {
   const tell = (message: string) => { faults.add(message); };
   let changed = false;
   const wake = () => { changed = true; host.wake(); };
+  async function editsOf(address: string): Promise<Answer<string>> {
+    const changes = await host.take('changes');
+    if (!changes.ok) return changes.error.kind === 'off' || changes.error.kind === 'not-in-yet' ? succeeded(AS_MADE) : changes;
+    const made = await changes.value.of({ address, moment: 0n });
+    return made.ok ? succeeded(made.value.stateHere ?? made.value.state) : made;
+  }
   const ahead = hasWorkers() ? bricksAhead(host, work(), wake) : undefined;
-  const skies = hasWorkers() ? skiesAhead(host, work(), wake) : undefined;
+  const skies = hasWorkers() ? skiesAhead(host, work(), wake, editsOf) : undefined;
   const turns = skyTurns();
   const falls = hasWorkers() ? fallsAhead(host, work(), wake) : undefined;
   const shown = new Set<string>(), watched = new WeakSet<object>();
+  if (skies) heard(host.take('changes').then(changes => {
+    if (!changes.ok) {
+      if (changes.error.kind !== 'off' && changes.error.kind !== 'not-in-yet') noteFailure('Watching edits to cloud worlds', sayFault(changes.error));
+      return;
+    }
+    changes.value.moved?.(moved => {
+      if (skies.moved(moved)) wake();
+    });
+  }), 'Watching edits to cloud worlds');
   const readings = <K extends 'clouds' | 'particles' | 'contact'>(name: K) => new Readings<Read<K>>({ face: name, lasts: DAYLIGHT_LASTS, wake,
     async read(asked, watch) {
       const face = await host.take(name) as Result<Face<Read<K>>, FaceFault>;
@@ -52,7 +68,6 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       if (!watched.has(face.value)) face.value.moved?.(moved => {
         if (![...shown].some(address => touches(moved, address))) return;
         ahead?.moved();
-        skies?.moved();
         falls?.moved();
       });
       watched.add(face.value);
@@ -104,10 +119,12 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           const contact = outlines ? touched.at(asked) : undefined, round = (outlines || request.picture) && fallSeen(body, eye), particles = round && (outlines || !falls) ? grains.at(asked) : undefined;
           for (const reading of [clouds, particles]) if (reading && !reading.ok && reading.error.kind !== 'nothing-there') tell(JSON.stringify(reading.error));
           let atmosphere: Atmosphere | undefined, sky: SkyBody | undefined;
-          if (clouds?.ok) {
+          // source: an arrival at Earth on a processor (1 January 2027), the globe stood at 13 s and the sky was asked for at 16 s, once the page had opened its weather, waters and light; the hand that lays a sky opens them for itself
+          const isExpected = !clouds && !!sphere.land && !sphere.airless;
+          if (clouds?.ok || isExpected) {
             const air = { address, own, place, radiusM: sphere.radiusM, toBall: toBall(sphere) };
-            if (!outlines && !clouds.value.volume && skies && clouds.value.sky) sky = air;
-            else {
+            if (!outlines && skies && (isExpected || clouds?.ok && !clouds.value.volume && clouds.value.sky)) sky = air;
+            else if (clouds?.ok) {
               const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
               if (galaxy) atmosphere = { ...air, galaxy, giant: sphere.planet?.giant, clouds: clouds.value };
               else waiting.add('the galaxy round the air of ' + address);
@@ -134,7 +151,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
         here: (parent, eye) => 'body' in parent ? parent.atmosphere ? cells.here(parent.atmosphere, eye) : [] : cells.here(parent, eye),
       };
       if (!skies) return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer };
-      const whole = skyLevel(skies, drawn, tell, turns, request.volumeBytes, request.passing);
+      const whole = skyLevel(skies, drawn, tell, turns, request.volumeBytes, request.passing?.ofLight);
       const over: WorldLevel<SkyBody, DatedBody> = { ...whole, here: (parent, eye) => parent.sky ? whole.here(parent.sky, eye) : [] };
       return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer, 'cloud-volumes/sky': over };
     },

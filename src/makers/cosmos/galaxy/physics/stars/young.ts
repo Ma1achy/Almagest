@@ -107,14 +107,15 @@ export function* youngGroupsSteps(ctx: GalaxyStructureContext): Generator<void, 
   }
   for (let i = 0; i < rows.length; i += 5) { rows[i + 3]! /= total[0]! || 1; rows[i + 4]! /= total[1]! || 1; }
   const unsplit = Float32Array.from(rows);
-  split(rows, stars, stand, seed, k, ctx.hand);
+  yield* split(rows, stars, stand, seed, k, ctx.hand);
   return { rows: unsplit, parts: Float32Array.from(rows), stars: Float32Array.from(stars), stand: Float32Array.from(stand) };
 }
 
-function split(rows: number[], stars: number[], stand: number[], seed: number, kpc: number, hand: 1 | -1) {
+function* split(rows: number[], stars: number[], stand: number[], seed: number, kpc: number, hand: 1 | -1): Generator<void, void> {
   const lightOf = (i: number) => rows[5 * i + 3]! + rows[5 * i + 4]!, order = Array.from({ length: rows.length / 5 }, (_, i) => i).sort((a, b) => lightOf(b) - lightOf(a));
   const at: [number, number, number] = [0, 0, 0];
-  for (const i of order.slice(0, SPLIT)) {
+  for (const [n, i] of order.slice(0, SPLIT).entries()) {
+    if (n % COMPLEX === 0) yield;
     const [x, y, sigma, knot, skirt] = rows.slice(5 * i, 5 * i + 5) as [number, number, number, number, number],
       age = stars[2 * i]!, z = stars[2 * i + 1]!, [first, second] = [stand[2 * i]!, stand[2 * i + 1]!];
     const w = Array.from({ length: PARTS }, (_, j) => det.pow10(1.3 * random(seed, 9e6 + i, 70 + j))), sum = w.reduce((a, b) => a + b, 0);

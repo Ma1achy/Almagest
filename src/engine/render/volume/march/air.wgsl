@@ -5,6 +5,7 @@
 // #import ../air/field.wgsl
 // #import ../air/density.wgsl
 // #import ../air/cloud.wgsl
+// #import ../air/along.wgsl
 // #import ../air/sea.wgsl
 // #import ../air/glow.wgsl
 // #import ../air/sight.wgsl
@@ -25,6 +26,8 @@ var<private> airHeld: AirHeld;
 var<private> airCloudsShown: f32 = 1.0;
 var<private> airCloudsTurned: f32 = 1.0;
 var<private> airLot: f32 = 0.0;
+// source: OURS, a ray as wide as the lobe of many waves meets the gaps of a broken sky and its clouds at once
+var<private> cloudsWide: bool = false;
 
 struct AirSegment {
   beginKm: f32,
@@ -36,6 +39,8 @@ struct AirSegment {
   jitter: f32,
   sea: bool,
   resumes: bool,
+  wideKm: f32,
+  stride: f32,
 }
 
 fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32, includeGround: bool, includeDisc: bool) -> AirRayResult {
@@ -100,6 +105,7 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
   var t = max(0.0, segment.beginKm - dist);
   var hz = segment.jitter;
   if (!segment.resumes) { airHeld = AIR_UNASKED; }
+  airAskedAny = false;
   let lvlOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let hasLevel = airHeadU32(base, AIR_H_HAS_LEVEL) != 0u;
   let lvlCell = select(1.0, airWord(lvlOff + 3u), hasLevel);
@@ -116,11 +122,11 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     let h = max(q.z, 0.0);
     let up = dot(airUp(p, r), d);
     if (h > topKm && up > 0.0) { break; }
-    let foot = (dist + t) * pxRad;
+    let foot = segment.wideKm + (dist + t) * pxRad;
     // source: OURS, a ray that comes down steps by the thinner of the layer it is in and the one half of that under it, so that it does not pass over the haze near the ground
     let around = airScaleKm(base, h);
     let sc = min(around, airScaleKm(base, max(h - 0.5 * around * step(up, 0.0), 0.0)));
-    var da = min(0.22 * sc / max(abs(up), 0.02), 0.16 * sqrt(2.0 * r * sc));
+    var da = min(0.22 * sc / max(abs(up), 0.02), 0.16 * sqrt(2.0 * r * sc)) * segment.stride;
     // source: OURS, the first step is shorter by each pixel's own share, so that the last ones do not end together and draw rings on the ground
     da *= 1.0 - 0.6 * segment.jitter * step(f32(nStep), 0.5);
     if (hasLevel && airLevelInside(base, q) > 0.0) {
@@ -157,7 +163,8 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
       let c = p + d * (0.5 * reach);
       var shade = 1.0;
       // #place cloud_shadow
-      airHeld = AirHeld(airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare), coarseShare, min(endKm, t + 0.7 * da), t);
+      let seen = airAlong(AirWay(base, p0, d, r, endKm, segment.jitter), t + 0.5 * reach, shade, coarseShare);
+      airHeld = AirHeld(seen, coarseShare, min(endKm, t + 0.7 * da), t);
     }
     let a = airHeld.sample.radiance;
     let ea = airHeld.sample.ext;

@@ -6,6 +6,7 @@ import type { BareSelection } from '../../selection';
 import { workOf, tileOf } from '../follow/held';
 import { lateKindOf } from './kinds';
 import { standingAt, type Standing } from './caps';
+import { wetShare } from './wet';
 
 interface LateKind { readonly kind: string; readonly names: string[]; readonly blockedBy: Record<string, number>; longestMs: number }
 interface Coarse { readonly level: string; count: number; address: string; errorPx: number }
@@ -60,6 +61,6 @@ export function surveyed(selection: BareSelection, reading: FrameReading) {
     stages: (selection.ground?.grounds ?? []).flatMap(({ frame, stages }) => stages.map(row => ({ of: frame, ...row }))),
     inside: (selection.ground?.grounds ?? []).flatMap(({ frame, eyeOverM }) => eyeOverM !== undefined && eyeOverM < 0 ? [{ of: frame, underM: -eyeOverM }] : []),
     refusals: work?.refusals.list ?? [], refusalsDropped: work?.refusals.dropped ?? 0, ground: selection.ground?.retries ?? [],
-    over: reading.over, leftOut: reading.leftOut ?? 0, room: selection.worlds?.room, homes: selection.homes.moves, nowMs: profileMs(), chosen: reading.chosen };
+    over: reading.over, leftOut: reading.leftOut ?? 0, room: selection.worlds?.room, homes: selection.homes.moves, wet: (selection.ground?.grounds ?? []).flatMap(({ frame, fields }) => { const share = wetShare(fields); return share ? [{ of: frame, share }] : []; }), nowMs: profileMs(), chosen: reading.chosen };
 }
 export type Survey = ReturnType<typeof surveyed>;

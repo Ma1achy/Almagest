@@ -9,10 +9,6 @@ type ObservedBands = (obs: BandObservation) => Bands;
 let loadedBands: ObservedBands | undefined;
 let loadingBands: Promise<ObservedBands> | undefined;
 
-export function registerObservedBands(resolve: ObservedBands): void {
-  loadedBands = resolve;
-}
-
 function loadObservedBands(): Promise<ObservedBands> {
   return loadingBands ??= import('./bands').then(({ observedBands }) => {
     loadedBands = observedBands;
@@ -26,37 +22,35 @@ export class FrameLight {
   get exposure() { return this.gain * SR_PER_ARCSEC2; }
   revision = 0;
   private key = '';
+  private coming?: BandObservation;
   gain: number = OBS.displayGainMult;
   onBands?: () => void;
   ready?: Promise<void>;
 
   observe(obs?: BandObservation) {
-    const key = obs ? transportKey(obs) : '';
-    const gain = obs?.displayGainMult ?? OBS.displayGainMult;
+    const key = obs ? transportKey(obs) : '', gain = obs?.displayGainMult ?? OBS.displayGainMult;
     if (this.key === key && this.gain === gain) return false;
-    this.revision++;
-    this.observation = obs;
     this.key = key;
     this.gain = gain;
-    if (!obs) {
-      this.bands = visibleBands;
-      this.ready = undefined;
-      return true;
-    }
-    if (loadedBands) {
-      this.bands = loadedBands(obs);
-      this.ready = undefined;
-      return true;
-    }
-    const targetKey = key;
+    this.ready = undefined;
+    this.coming = obs;
+    const bands = obs ? loadedBands?.(obs) : visibleBands;
+    if (bands) return this.see(bands, obs);
+    // source: OURS, the picture keeps the bands it has until the code of the others is there, and its light begins anew once and not twice
     const done = loadObservedBands().then(resolve => {
-      if (this.key !== targetKey || !this.observation) return;
-      this.bands = resolve(this.observation);
-      this.revision++;
+      if (!obs || this.coming !== obs) return;
+      this.see(resolve(obs), obs);
       this.onBands?.();
     });
     this.ready = done;
     heard(done, 'Could not load observation bands');
+    return false;
+  }
+
+  private see(bands: Bands, obs?: BandObservation) {
+    this.bands = bands;
+    this.observation = obs;
+    this.revision++;
     return true;
   }
 }

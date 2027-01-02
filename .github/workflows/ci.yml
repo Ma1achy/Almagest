@@ -30,6 +30,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run validate:wgsl
       - run: npm run bindings
+      - run: node tools/build/verb-cards.mjs --check
 
   # By itself: no other job needs it, so a fault here, or in the lint tool, holds up no page.
   promises:

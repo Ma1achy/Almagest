@@ -62,8 +62,9 @@ export default {
   ],
   jobs: {
     atRest: async () => (await import('./living/prepare')).preparation,
-    eager: ['rehearse', 'form', 'solve', 'crust', 'dry-climate', 'charter', 'climate', 'feet', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
+    eager: ['rehearse', 'form', 'solve', 'crust', 'plate-history', 'dry-climate', 'charter', 'climate', 'feet', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
     first: 'charter',
+    later: 'globe',
     topics: ['ground map', 'solved place'],
     open: async (group, takeFor) => {
       const [{ planetPlan }, work, { withPlaces }] = await Promise.all([import('./requests'), import('./land/page/work'), import('./land/page/with-places')]);

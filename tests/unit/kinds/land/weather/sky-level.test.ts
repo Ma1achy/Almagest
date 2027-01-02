@@ -24,12 +24,17 @@ it('asks for the eye’s cloud layer once while the star tree is held and leaves
   let wake: () => void;
   const waitForReading = () => new Promise<void>(done => { wake = done; });
   const brick = vi.fn(), volume = vi.fn(), sky = vi.fn();
+  const listeners = new Map<string, ((addresses: readonly string[]) => void)[]>();
   const requestJob = vi.fn(() => new Promise(() => {}));
   const supplied = vi.spyOn(workers, 'hasWorkers').mockReturnValue(true);
   const crew = vi.spyOn(workers, 'work').mockReturnValue({ request: requestJob, kept: async () => undefined } as unknown as ReturnType<typeof workers.work>);
   try {
-    const world = cloudWorld({ seed: 1, take: async () => succeeded({
+    const world = cloudWorld({ seed: 1, take: async (name: string) => succeeded({
       of: async ({ address }: { address: string }) => succeeded(address === cellAddress ? { brick, volume } : { brick, sky }),
+      moved: (hear: (addresses: readonly string[]) => void) => {
+        listeners.set(name, [...listeners.get(name) ?? [], hear]);
+        return () => {};
+      },
     }), wake: () => wake() } as unknown as WorldHost);
     world.begin!(request);
     const levels = world.levels({ request } as WorldAsk);
@@ -47,9 +52,17 @@ it('asks for the eye’s cloud layer once while the star tree is held and leaves
     skies.flat(layerCell, eye, out, 100, 1);
     skies.flat(layerCell, eye, out, 100, 1);
     await vi.waitFor(() => expect(requestJob).toHaveBeenCalled());
-    expect(requestJob.mock.calls.map(call => (call as unknown[])[1])).toEqual(['sky-ready', ...Array<string>(AIR_STRIPS).fill('sky-air')]);
-    expect(requestJob).toHaveBeenCalledWith(expect.anything(), 'sky-air', expect.objectContaining({ address, strip: 0 }), 'screen', undefined, expect.anything());
+    expect(requestJob.mock.calls.map(call => (call as unknown[])[1])).toEqual(['sky', 'rain', ...Array<string>(AIR_STRIPS).fill('sky-air')]);
+    expect(requestJob).toHaveBeenCalledWith(expect.anything(), 'sky-air', expect.objectContaining({ address, strip: 0 }), 'screen', expect.any(AbortSignal), expect.anything());
     expect(world.late).toEqual([address + ' sky']);
+
+    for (const moved of listeners.get('clouds')!) moved([address]);
+    const renewed = waitForReading();
+    [...bodies.here(body, eye)];
+    await renewed;
+    skies.flat(layerCell, eye, out, 100, 1);
+    await new Promise(done => { setTimeout(done); });
+    expect(requestJob.mock.calls.map(call => (call as unknown[])[2])).not.toContainEqual(expect.objectContaining({ address, revision: 1 }));
 
     const cellsRead = waitForReading();
     [...bodies.here(cells, eye)];
@@ -62,6 +75,10 @@ it('asks for the eye’s cloud layer once while the star tree is held and leaves
     expect(volume).not.toHaveBeenCalled();
     expect(out.spaces).toHaveLength(0);
     expect(world.faults).toEqual([]);
+
+    for (const moved of listeners.get('changes') ?? []) moved([address]);
+    skies.flat(layerCell, eye, out, 100, 1);
+    await vi.waitFor(() => { expect(requestJob.mock.calls.map(call => (call as unknown[])[2])).toContainEqual(expect.objectContaining({ address, revision: 1 })); });
   } finally {
     supplied.mockRestore();
     crew.mockRestore();

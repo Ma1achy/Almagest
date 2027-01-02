@@ -30,6 +30,17 @@ it('takes the white of a lit world from its sun, and nothing where no world is i
   expect(behindSolid(unit(scale(down, -1)), .1, now)).toBe(false);
 });
 
+it('takes no white from a world whose night the eye stands over, near or far', () => {
+  const { scene, camera, frames } = standing(), world = scene.spheres.find(s => s.albedo !== undefined)!, sun = scene.spheres.find(s => s.albedo === undefined && s.temperatureK > 0)!;
+  const toSun = unit(sun.position.map((x, i) => x - world.position[i]!) as [number, number, number]);
+  const over = (side: 1 | -1, radii: number) => {
+    const eye = world.position.map((x, i) => x + side * toSun[i]! * radii * world.radiusM) as [number, number, number], down = scale(toSun, -side);
+    const up: [number, number, number] = Math.abs(down[2]) < .9 ? [0, 0, 1] : [1, 0, 0];
+    return pictureNow(scene, { ...camera, flyPos: eye, place: { at: positionAt(scene.frame, eye), flyPos: eye }, flyQuat: cameraQuaternionFromRows(facingRows(down, up).flat()) }, frames).whiteWm2Sr;
+  };
+  for (const radii of [1.02, 3]) { expect(over(1, radii)).toBeGreaterThan(0); expect(over(-1, radii)).toBe(0); }
+});
+
 it('lets a tile of the far web weigh less than any sheet of ground in view of a lit world, and whole in the dark', () => {
   const { scene, camera, frames } = standing(), eye = { frame: universeFrame(), cell: [0, 0, 0] as [number, number, number], offset: [0, 0, 0] as [number, number, number] };
   const most = (now: typeof DARK) => {

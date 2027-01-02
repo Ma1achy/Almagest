@@ -1,5 +1,6 @@
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { clusterStars, type HiiCluster } from './hii-clusters';
+import { clusterStars } from './cluster-stars';
+import type { HiiCluster } from './population';
 
 type Member = { c: HiiCluster; s: ReturnType<typeof clusterStars>['stars'][number] };
 const ranks = new WeakMap<GalaxyStructureContext, Member[]>();

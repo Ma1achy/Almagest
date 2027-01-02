@@ -1,8 +1,8 @@
 import * as det from '../../../core/math/det';
 import { oxygenHistory } from './oxygen';
 
-export interface Gases { co2?: number; o2?: number; ch4?: number; h2?: number; he?: number; so2?: number }
-export const nitrogen = (g: Gases) => 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
+export interface Gases { co2?: number; o2?: number; ch4?: number; h2?: number; he?: number; so2?: number; ar?: number; co?: number }
+export const nitrogen = (g: Gases) => 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0) - (g.ar ?? 0) - (g.co ?? 0);
 
 const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /**

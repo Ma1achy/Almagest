@@ -174,7 +174,7 @@ export function particlesFrom(take: Take, seed: number): Faces['particles'] {
           }
         }
         const site: BirthSite = {
-          place: { ...place, ground }, anchor, widthM, gravityMS2, fluidDensityKgM3, seed: bodySeed,
+          place: { ...place, ground }, anchor, figureRiseM: water.figureRiseM ?? 0, widthM, gravityMS2, fluidDensityKgM3, seed: bodySeed,
           wind,
           surface: { groundHeightAtOriginM, groundSlopeX, groundSlopeY, waterLevelM: wet ? 0 : null },
         };

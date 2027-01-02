@@ -1,5 +1,6 @@
 import { attempt } from '../../../core/result';
 import { serveChip, type ChipHand } from './chip';
+import { pieceBegins } from '../../../core/tape/pieces';
 import { spawn } from '../../../core/workers/spawn';
 import { browserShelf } from '../memory/held';
 import type { PageWord, WorkPort, WorkState } from '../memory/port';
@@ -21,7 +22,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
 
   constructor(private readonly parts: { worker(): Worker; learn(news: unknown): void }) {
     this.worker = spawn('Bare', () => parts.worker(), refused => this.receive({ refused }));
-    this.worker.onmessage = ({ data }: MessageEvent<FrameMessage<Reading, Opening, WebOpening, Beside>>) => this.receive(data);
+    this.worker.onmessage = ({ data }: MessageEvent<FrameMessage<Reading, Opening, WebOpening, Beside>>) => { pieceBegins(`word of the frame worker, ${'reading' in data ? 'answer' : Object.keys(data)[0]}`); this.receive(data); };
   }
 
   private receive(message: FrameMessage<Reading, Opening, WebOpening, Beside>) {

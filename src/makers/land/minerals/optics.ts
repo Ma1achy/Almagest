@@ -32,10 +32,10 @@ export interface SoilOptics {
   readonly dustIronShare?: number;
 }
 
-// source: planet-elements/optics.ts (cloud/planet-elements 3ae538810) lunar soil calibration
+// source: the grain and the iron are a fit to the light from 0.35 to 2.2 um of seven soils of the Lunar Soil Characterization Consortium (Taylor et al. 2001), 13 percent off in the middle, each as ripe as its Is/FeO over 100 (Morris 1978): a soil of 1 is riper than nearly all that were brought back; Pieters et al. 1993, the grains under 25 um govern the light of the whole soil; the glass and the dust as in planet-elements/optics.ts (cloud/planet-elements 3ae538810)
 export const LUNAR_SOIL_OPTICS: SoilOptics = {
-  grainSizeUm: 46.3,
-  nanophaseIronPerFeO: 0.00908,
+  grainSizeUm: 16.5,
+  nanophaseIronPerFeO: 0.0274,
   impactGlassShare: 0.552,
   dustIronShare: 0.00033,
 };

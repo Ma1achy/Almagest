@@ -7,7 +7,7 @@ import { GAS_TABLE, GasParams } from '../../../../makers/cosmos/galaxy/physics/d
 import { unevenAt, unevenYoung, type UnevenTable } from '../../../../makers/cosmos/galaxy/physics/gas/flow/uneven';
 import { youngGroupsSteps } from '../../../../makers/cosmos/galaxy/physics/stars/young';
 import { discPatches } from '../../../../makers/cosmos/galaxy/physics/stellar/patches';
-import { starLayers } from '../../../../makers/cosmos/galaxy/physics/stellar/layers';
+import { starLayerSteps } from '../../../../makers/cosmos/galaxy/physics/stellar/layers';
 import { youngFaceSteps } from '../../../../makers/cosmos/galaxy/scene/regions/young-map';
 import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 
@@ -151,9 +151,9 @@ function knotRows(rows: Float32Array, stars: Float32Array): Float32Array {
   return Float32Array.from(out);
 }
 
-export function buildLayerMap(ctx: GalaxyStructureContext, size: number, half: number): Float32Array {
+export function buildLayerMap(ctx: GalaxyStructureContext, size: number, half: number): Generator<void, Float32Array> {
   const step = (2 * half) / size;
-  return starLayers(ctx, size * size, i => [((i % size) + 0.5) * step - half, (Math.floor(i / size) + 0.5) * step - half]);
+  return starLayerSteps(ctx, size * size, i => [((i % size) + 0.5) * step - half, (Math.floor(i / size) + 0.5) * step - half]);
 }
 
 // source: e0d9805e3 uneven-gpu.ts UNEVEN_GAS_WGSL, the gas of an uneven disc: read as far from its own centre as the place is, times the table; every ring keeps its gas

@@ -4,17 +4,17 @@
 var<private> cloudFirst: u32;
 var<private> cloudLive: u32;
 
-fn cl_config(i: u32) -> vec4f { return volume_store[cloudFirst + i]; }
+fn cl_config(i: u32) -> vec4f { return sky_store[cloudFirst + i]; }
 fn cl_billow_texel(i: u32) -> vec4f {
   return vec4f(unpack2x16float(bitcast<u32>(cl_field(2u * i))), unpack2x16float(bitcast<u32>(cl_field(2u * i + 1u))));
 }
-fn cl_field(i: u32) -> f32 { return airWord(cloudFirst * 4u + i); }
+fn cl_field(i: u32) -> f32 { return sky_store[i >> 2u][i & 3u]; }
 fn cl_page_word(i: u32) -> f32 { return cl_field(i); }
 fn cl_vox_word(i: u32) -> f32 { return cl_field(i); }
 fn cl_live(i: u32) -> vec4f {
   return volume_store[cloudLive + i] * f32(min(cloudLive, 1u));
 }
-fn cl_puff(first: u32, i: u32) -> vec4f { return cl_config(first / 4u + i); }
+fn cl_puff(first: u32, i: u32) -> vec4f { return sky_store[first / 4u + i]; }
 
 fn cloudRegion(primOff: u32, eyeKm: vec3f, d: vec3f, atKm: f32) -> CloudRegion {
   var region: CloudRegion;
@@ -24,6 +24,7 @@ fn cloudRegion(primOff: u32, eyeKm: vec3f, d: vec3f, atKm: f32) -> CloudRegion {
   let up = prim_data[primOff + 4u].xyz;
   let axes = mat3x3f(east, cross(up, east), up);
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
+  if (cloudFirst != blocks.z) { giverForget(); }
   cloudFirst = blocks.z;
   cloudLive = blocks.w;
   let originM = up * (airWord(blocks.x * 4u + AIR_H_RADIUS_KM) * 1e3);

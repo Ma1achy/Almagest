@@ -50,3 +50,16 @@ it('takes the answer from the shelf without waiting for the world, and goes on w
   fail(new Error('no such world'));
   expect(await other).toEqual({ made: { address: 'new' } });
 });
+
+it('makes what the telling of a world needs by what the wishes lack that wait for that world', async () => {
+  const run = vi.fn(async (_: string, _job: string, data: unknown) => ({ made: data })), jobs = new Jobs({ size: 1, stop() {}, run });
+  const plain = (what: string, errand: Parameters<Jobs['request']>[3], px?: () => number) => jobs.request(plan, 'plain', { what }, errand, undefined, px);
+  const busy = plain('busy', 'screen', () => 1);
+  jobs.tellWorld = ({ address }) => address.startsWith('star>moon') ? plain('crust', { reason: 'screen', of: 'star>moon' }) : undefined;
+  const air = jobs.request(plan, 'page', { address: 'star>moon>ground' }, 'screen', undefined, () => 1053), pages = ['a', 'b', 'c'].map(what => plain(what, 'screen', () => .01));
+  const other = plain('crust of another world', { reason: 'screen', of: 'star>mars' });
+  await Promise.all([busy, air, other, ...pages]);
+  const order = run.mock.calls.map(call => { const { what, address } = call[2] as { what?: string; address?: string }; return what ?? address; });
+  expect(order.slice(0, 2)).toEqual(['busy', 'crust']);
+  expect(order.at(-1)).toBe('crust of another world');
+});

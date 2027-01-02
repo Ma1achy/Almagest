@@ -28,7 +28,7 @@ import { FarStars } from '../distance/far';
 import { isAddress } from '../../names/place/where';
 import { inOwnCell } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/individuals';
 import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
-import { specOf } from '../find/match';
+import { specOf } from '../find/spec';
 
 export interface FieldAddress {
   seed: number;

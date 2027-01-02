@@ -4,7 +4,7 @@ import type { DrawQuestion } from '../../search/distance/service';
 import type { StellarRoot } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
 import type { StarsNearAsk } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
 import type { GalaxyDraw } from '../galaxy/draw';
-import type { Regions } from '../../makers/cosmos/galaxy/laws/nebulae';
+import type { YoungShares } from '../../makers/cosmos/galaxy/laws/region-shares';
 import type { Plan } from '../../engine/run/jobs/queue';
 import { keyOf } from '../../universe/rows';
 import type { Result } from '../../core/result';
@@ -15,7 +15,9 @@ import type { Address, PickFault, Place, RecordFault, Wish } from '../../univers
 import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
 import type { HostTile } from '../../universe/catalogue/hosts';
 import type { Now } from '../../universe/time/now';
-import type { PastNote, SystemPast } from '../../universe/ages/system';
+import type { SystemPast } from '../../universe/ages/system';
+import type { PastNote } from '../../universe/ages/told';
+import type { HostsNote } from '../../universe/catalogue/told';
 import { specKey, type Spec } from '../../universe/systems/record';
 import type { galaxyIn } from '../galaxy/frame';
 
@@ -30,16 +32,15 @@ export type PickAnswer = Result<Address, PickAnswerFault>;
 type FoundGalaxy = ReturnType<typeof galaxyIn>;
 export type GalaxyAnswer = Exclude<FoundGalaxy, { ok: true }> | { readonly ok: true; readonly value: Extract<FoundGalaxy, { ok: true }>['value'] & { readonly hosts?: HostTile } };
 export const HOSTS_TOPIC = 'galaxy hosts';
-export interface HostsNote extends Pick<CatalogueAsk, 'seed' | 'causes'> { readonly tile: HostTile }
 
 export interface PastAsk { spec: Spec }
 export const PAST_TOPIC = 'past of a system';
 export const pastNote = ({ spec }: PastAsk, past: SystemPast) => ({ topic: PAST_TOPIC, name: specKey(spec), value: { spec, past } satisfies PastNote });
 
-export interface RootAsk { question: StarQuestion; draw?: GalaxyDraw; young?: readonly (Regions | null)[] }
+export interface RootAsk { question: StarQuestion; draw?: GalaxyDraw; young?: YoungShares }
 export interface PointAsk { question: StarQuestion; draw?: GalaxyDraw; root?: StellarRoot; record?: GalaxyDraw['record'] }
 export interface CellAsk { question: StarQuestion; record: GalaxyDraw['record'] }
-export interface NearAsk { question: StarQuestion; ask: StarsNearAsk; draw: GalaxyDraw; young: readonly (Regions | null)[] }
+export interface NearAsk { question: StarQuestion; ask: StarsNearAsk; draw: GalaxyDraw; young: YoungShares }
 export interface TreeAsk { question: DrawQuestion; draw?: GalaxyDraw }
 const recordKey = ({ seed, causes, how = NONE, address, now, observer }: GalaxyAsk) =>
   JSON.stringify([catalogueKey(seed, causes), how, keyOf(address), now.eta, observer && [observer.cell, observer.offset]]);

@@ -5,6 +5,7 @@ import type { StarAround, StarsNearAsk } from '../../makers/cosmos/galaxy/subsys
 import type { Answer, Face, PlaceAsked, Take, UniverseAsked } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import { catalogueStar } from './reading';
+import { laidStar } from './known';
 import { readStar } from './service';
 
 // source: OURS, whoever wants one star and what lies about a few places has no use for the tree of a whole galaxy, which a hand of the crew opens for them
@@ -21,6 +22,12 @@ export function starAround(take: Take, { seed, how }: UniverseAsked): Face<StarA
         return reader.ok ? reader.value.crewNear(work(), { seed, how, address: galaxy, moment }, ask) : reader;
       } });
     }
+    const laid = laidStar({ seed, how, address: star, moment });
+    if (laid && !laid.ok) return laid;
+    if (laid) return succeeded({ star: catalogueStar(galaxy, laid.value.unitPc, laid.value.star), near: async ({ points, withinPc, most }: StarsNearAsk) => {
+      const tree = await atPlace(take, 'star-tree', { address: galaxy, moment });
+      return tree.ok ? succeeded(points.map(at => tree.value.near(at, withinPc, most))) : tree;
+    } });
     const tree = await atPlace(take, 'star-tree', { address: galaxy, moment });
     if (!tree.ok) return tree;
     const { branches, near } = tree.value;

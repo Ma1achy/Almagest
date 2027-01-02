@@ -30,6 +30,7 @@ import webSpectrum from '../web/spectrum.wgsl?raw';
 import { nearestWebMpc, WEB_BAND_STEPS } from '../web/spectrum';
 import { mpcToMetres } from '../../simulate/web/entries';
 import { WEB_POINT_FLAG } from './contract';
+import { SOLID_LEAST_PX, SOLID_POINT_FLAG } from './solid-point';
 import type { Space, VolumeShaderPart } from './contract';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
 import type { Channels } from './bands';
@@ -49,10 +50,14 @@ const webCode = (primitives: string) => [
   webSpectrum.replaceAll('web_primitives', primitives),
 ].join('\n');
 
-export const binCode = () => [apart, webCode('bin_prims'), bin].join('\n');
+const solidCode = `const SOLID_POINT_FLAG: u32 = ${SOLID_POINT_FLAG}u;\nconst SOLID_LEAST_PX: f32 = ${SOLID_LEAST_PX}.0;`;
+export const binCode = () => [apart, webCode('bin_prims'), solidCode, bin].join('\n');
 export const reprojectCode = () => [srgb, radiance, history, earlier, reproject].join('\n');
-export const resolveCode = () => [srgb, radiance, history, tight, apartRow, resolve].join('\n');
-export const newHitsCode = () => [resolveCode(), newHits].join('\n');
+const PLAIN_SEA = /\/\/ #place plain_sea\n[\s\S]*?\/\/ #end plain_sea\n/;
+const resolved = (sea: string, binding: number) => [srgb, radiance, history, tight, apartRow, resolve].join('\n')
+  .replace(PLAIN_SEA, own => sea ? `@group(0) @binding(${binding}) var<storage, read> volume_store: array<vec4f>;\n${sea}\n` : own);
+export const resolveCode = (sea = '') => resolved(sea, 7);
+export const newHitsCode = (sea = '') => [resolved(sea, 8), newHits].join('\n');
 export const carryCode = () => [srgb, radiance, history, earlier, reproject, tight, apartRow, stoodWord, carry].join('\n');
 export const meanCode = () => [srgb, radiance, history, tight, apartRow, surfaceHit, lookHit, stoodWord, mean].join('\n');
 export const exposeCode = () => [srgb, spread, neutralFilm, radiance, expose].join('\n');

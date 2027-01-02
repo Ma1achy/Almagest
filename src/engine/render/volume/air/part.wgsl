@@ -19,12 +19,14 @@ fn airDisplace(slot: u32, frame: u32, toM: f32) {
   airDisplaced[slot] = vec2f(f32(frame + 1u), toM);
 }
 
-// source: OURS, a second way through the same air, bent or thrown back where a volume says, so that one march of the text serves both
+// source: OURS, a second way through the same air, bent or thrown back where a volume says, so that one march of the text serves both. `wideRad` is the width of all the ways that one pixel sends out there, `wideM` how wide the place is that they start from: what is finer than they are is not marched
 struct AirAsk {
   held: u32,
   direction: vec3f,
   atM: f32,
-  even: bool,
+  wideRad: f32,
+  wideM: f32,
+  stride: f32,
   closes: bool,
 }
 var<private> airAsk: AirAsk;
@@ -88,22 +90,22 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   var seen = VolumePart(vec3f(0.0), vec3f(1.0), 0u);
   for (var way = select(1u, 0u, own); way < select(1u, 2u, asks); way++) {
     let asked = way == 1u;
-    var segment = AirSegment(path.cursorM * path.kmPerM, toM * path.kmPerM, escaped, path.solidDepth, 4096u, primOff, path.seed, false, true);
+    var segment = AirSegment(path.cursorM * path.kmPerM, toM * path.kmPerM, escaped, path.solidDepth, 4096u, primOff, path.seed, false, true, 0.0, 1.0);
     var fromKm = path.eyeKm;
     var direction = path.direction;
-    var domed = false;
+    var wideRad = 1.0 / compose_cfg.focalPx;
     if (asked) {
+      wideRad = airAsk.wideRad;
       fromKm += path.direction * (airAsk.atM * path.kmPerM);
       let east = prim_data[primOff + 2u].xyz;
       let up = prim_data[primOff + 4u].xyz;
       direction = normalize(airLocal(mat3x3f(east, cross(up, east), up), airToBall(primOff) * airAsk.direction));
       let ends = airSphereEnds(fromKm, direction, airHead(base, AIR_H_RADIUS_KM), airHead(base, AIR_H_TOP_KM));
-      segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, primOff, path.seed, false, false);
-      domed = airAsk.even && airHeadU32(base, AIR_H_HAS_DOME) != 0u && direction.z >= 0.0;
+      segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, primOff, path.seed, false, false, airAsk.wideM * path.kmPerM, airAsk.stride);
     } else { airHeld = airHeldBy[slot]; }
-    var part: AirRayResult;
-    if (domed) { part = AirRayResult(airDomeAt(base + airHeadU32(base, AIR_H_OFF_DOME), direction), vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u); }
-    else { part = airInterval(segment, base, fromKm, direction, 1.0 / compose_cfg.focalPx, sea && !asked, path.localSky && !asked); }
+    cloudsWide = asked && airAsk.stride > 1.0;
+    let part = airInterval(segment, base, fromKm, direction, wideRad, sea && !asked, path.localSky && !asked);
+    cloudsWide = false;
     airSteps += part.steps;
     let light = airCameraBands(blocks.y, part);
     if (asked) {

@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { succeeded } from '../../../src/core/result';
 import * as jobs from '../../../src/engine/run/jobs/index';
-import { ExpectedPlaces, placesIn, worldsToExpect } from '../../../src/session/expected';
+import { ExpectedPlaces, placesIn, worldsKnown, worldsToExpect } from '../../../src/session/expected';
 import '../../../src/session/flight/address';
 import { placeParts } from '../../../src/universe/address/place-key';
+import { laidSystem } from '../../../src/universe/systems/laid';
 
 it('reads a whole address in what is typed into Find or behind a command of the console, and none in half of one', () => {
   const world = '10/273/448/247/0>11/0/0/0/39>A1', worlds = (text: string) => placesIn(text).filter(({ address }) => { const parts = placeParts(address); return parts.ok && !!parts.value.body; });
@@ -30,4 +31,9 @@ it('makes the land of the worlds of a star that was chosen', async () => {
   await vi.waitFor(() => { expect(land).toEqual([star + '>A3', star + '>A1']); });
   expect(expected).toEqual([star, star + '>A3', star + '>A1']);
   held.mockRestore();
+});
+
+it('expects of a known record the world with seas, its moon and then the wide ones, and no giant', () => {
+  const ids = worldsKnown(laidSystem('sol').bodies);
+  expect(ids).toEqual(['Earth', 'Moon', 'Venus', 'Mars']);
 });

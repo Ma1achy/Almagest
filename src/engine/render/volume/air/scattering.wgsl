@@ -69,7 +69,10 @@ fn airStrongest(base: u32, zM: f32, up: vec3f) -> f32 {
   var most = 0.0;
   for (var i = 0u; i < count; i++) {
     let sun = sunBase + i * AIR_SUN_WORDS;
-    most = max(most, airBmax(airLit(base, zM, dot(up, airV3(sun))) * airV4(sun + 4u)));
+    let above = airV4(sun + 4u);
+    // The air gives no lamp more than it sends, so one that sends less than the strongest gives here is not asked
+    if (airBmax(above) <= most) { continue; }
+    most = max(most, airBmax(airLit(base, zM, dot(up, airV3(sun))) * above));
   }
   return most;
 }
@@ -201,12 +204,10 @@ fn airHarmonic(grid: SkyHarmonics, index: u32) -> vec4f {
   return w.x * airV4(o.x) + w.y * airV4(o.y) + w.z * airV4(o.z) + w.w * airV4(o.w);
 }
 
-fn airLater(base: u32, zM: f32, up: f32, ms: f32, cosp: f32) -> vec4f {
+// The light that has been scattered before, in moments about the upright and the star, as a ray meets it
+fn airLater(base: u32, zM: f32, up: f32, ms: f32, cosp: f32) -> array<vec4f, 6> {
   let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
   let order = airHeadU32(base, AIR_H_ORDER);
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let nz = airHeadU32(base, AIR_H_NZ);
-  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
 
   let grid = airHarmonics(base, zM, ms);
   var per: array<vec4f, 6>;
@@ -247,33 +248,30 @@ fn airLater(base: u32, zM: f32, up: f32, ms: f32, cosp: f32) -> vec4f {
       p1 = pt;
     }
   }
-
-  let uz = sqrt(min(max(zM, 0.0) / topM, 1.0)) * f32(nz - 1u);
-  let li = min(u32(uz), nz - 2u);
-  let lf = uz - f32(li);
-  let locScaOff = base + airU32(airOff + 11u);
-  let chiOff = base + airU32(airOff + 8u);
-  var res = vec4f(0.0);
-  for (var c = 0u; c < scatCount; c++) {
-    let d = mix(airWord(locScaOff + li * scatCount + c), airWord(locScaOff + (li + 1u) * scatCount + c), lf);
-    if (d < 1e-20) { continue; }
-    for (var l = 0u; l <= order; l++) {
-      let wchi = airV4(chiOff + (c * (order + 1u) + l) * 4u);
-      res += d * wchi * per[l];
-    }
-  }
-  return max(res, vec4f(0.0));
+  return per;
 }
 
-fn airLocalExtPerKm(base: u32, zM: f32) -> vec4f {
+struct AirMix {
+  ext: vec4f,
+  // How much of each scatterer stands in a cubic metre, beside where it is thickest
+  much: array<f32, 6>,
+}
+
+fn airMixAt(base: u32, hKm: f32) -> AirMix {
+  var air: AirMix;
   let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
+  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
   let nz = airHeadU32(base, AIR_H_NZ);
-  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
-  let uz = sqrt(min(max(zM, 0.0) / topM, 1.0)) * f32(nz - 1u);
-  let li = min(u32(uz), nz - 2u);
-  let lf = uz - f32(li);
+  let u = sqrt(min(max(hKm, 0.0) / airHead(base, AIR_H_TOP_KM), 1.0)) * f32(nz - 1u);
+  let i = min(u32(u), nz - 2u);
+  let f = u - f32(i);
   let extOff = base + airU32(airOff + 9u);
-  return mix(airV4(extOff + li * 4u), airV4(extOff + (li + 1u) * 4u), lf) * 1e3;
+  air.ext = mix(airV4(extOff + i * 4u), airV4(extOff + (i + 1u) * 4u), f) * 1e3;
+  let muchOff = base + airU32(airOff + 11u);
+  for (var c = 0u; c < scatCount; c++) {
+    air.much[c] = mix(airWord(muchOff + i * scatCount + c), airWord(muchOff + (i + 1u) * scatCount + c), f);
+  }
+  return air;
 }
 
 fn airPhaseAtOff(pOff: u32, c: f32) -> vec4f {

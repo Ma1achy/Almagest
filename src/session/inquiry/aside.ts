@@ -1,6 +1,8 @@
 import { existingWork } from '../../engine/run/jobs/index';
+import { startTimes } from '../../core/tape/start';
 import { profileMs } from '../../core/tape/profile';
 import { tellWaits, watchWaits } from '../../core/tape/waits';
+import { tellPieces, watchPieces } from '../../core/tape/pieces-watch';
 import type { AsideAsk } from '../../engine/render/frame/aside';
 import type { FrameReading } from '../../engine/render/level/world';
 import type { BareSelection } from '../selection';
@@ -9,7 +11,7 @@ import { surveyed } from './survey/index';
 
 export function answerAside(selection: BareSelection, ask: AsideAsk, reading: FrameReading | undefined = selection.reading) {
   if (ask.of === 'held') return heldFor(selection, ask, reading);
-  if (ask.of === 'late' && ask.restart) { existingWork()?.restartTimeline(ask.spans); watchWaits(); selection.longPieces.clear(); }
+  if (ask.of === 'late' && ask.restart) { existingWork()?.restartTimeline(ask.spans); watchWaits(); watchPieces(); selection.longPieces.clear(); }
   if (!reading) return null;
   return ask.of === 'survey' ? surveyed(selection, reading) : ask.of === 'late' && ask.brief ? stands(selection, reading) : waiting(selection, reading);
 }
@@ -41,10 +43,12 @@ function waiting(selection: BareSelection, reading: FrameReading) {
     room: selection.worlds?.room,
     homes: selection.homes.moves,
     nowMs: profileMs(),
+    marks: startTimes(), startedMs: performance.timeOrigin,
     globesWaiting: selection.ground?.waiting ?? false,
     queue: work?.status(),
     arrival: work?.arrival(),
     waits: tellWaits(),
+    pieces: tellPieces(),
     landings: selection.ground?.landings,
     longPieces: [...selection.longPieces].map(([what, row]) => ({ what, ...row })).sort((a, b) => b.mostMs - a.mostMs),
     faults: reading.faults,

@@ -2,12 +2,10 @@ import { broken } from '../../../core/result';
 import { retire } from '../gpu/memory/retired.gpu';
 import { roomyBuffer, wholeBytes } from '../memory/grown.gpu';
 import { COPY_BYTES, CopyBudget, StoreRoom, TABLE_STEP_BYTES, tableStepBytes } from '../memory/room';
-import { bufferTransfer, type Transfer } from '../memory/transfer.gpu';
+import { bufferTransfer, writeInPieces, type Transfer } from '../memory/transfer.gpu';
 import type { PlaceCopy, PointPlaces } from './point-places';
 import type { VolumeStore } from './volume-store';
 
-// source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
-export const STAGE_BYTES = 3 << 20;
 // source: MEASURED above a sea world on 31 December 2026, 220 MiB of volumes in use. Steps of one eighth of the binding limit keep that table within 256 MiB on the desktop.
 const VOLUME_STEP_BYTES = 64 << 20;
 // source: picture packing, the prefix reserved by PointPlaces for primitives outside point lists
@@ -18,9 +16,11 @@ const movesOf = (copies: readonly PlaceCopy[]) => copies.map(({ from, to, vec4s 
 export class MatterBuffers {
   prims?: GPUBuffer;
   volumes?: GPUBuffer;
+  skies?: GPUBuffer;
   index?: GPUBuffer;
   private nextPrims?: GPUBuffer;
   private nextVolumes?: GPUBuffer;
+  private nextSkies?: GPUBuffer;
   private nextIndex?: GPUBuffer;
   private aside?: GPUBuffer;
   private indexSent = 0;
@@ -28,12 +28,14 @@ export class MatterBuffers {
   private readonly transfers: Transfer[] = [];
   private readonly primitiveRoom = new StoreRoom(wholeBytes(0));
   private readonly volumeRoom = new StoreRoom(wholeBytes(0));
+  private readonly skyRoom = new StoreRoom(wholeBytes(0));
   private readonly indexRoom = new StoreRoom(wholeBytes(0));
   private budget?: CopyBudget;
   private volumeStepBytes = COPY_BYTES;
   private limitBytes = 0;
   private complete = false;
   volumesAnew = false;
+  private skiesAnew = false;
 
   constructor(private readonly device: GPUDevice) {}
 
@@ -43,10 +45,10 @@ export class MatterBuffers {
     return bytes;
   }
 
-  private held() { return new Set([this.prims, this.volumes, this.index, this.nextPrims, this.nextVolumes, this.nextIndex, this.aside]); }
+  private held() { return new Set([this.prims, this.volumes, this.skies, this.index, this.nextPrims, this.nextVolumes, this.nextSkies, this.nextIndex, this.aside]); }
 
   due(nowS: number): boolean {
-    return this.primitiveRoom.due(nowS) || this.volumeRoom.due(nowS) || this.indexRoom.due(nowS);
+    return this.primitiveRoom.due(nowS) || this.volumeRoom.due(nowS) || this.skyRoom.due(nowS) || this.indexRoom.due(nowS);
   }
 
   private make(label: string, bytes: number) { return roomyBuffer(this.device, label, bytes, this.limitBytes, bytes); }
@@ -62,11 +64,12 @@ export class MatterBuffers {
   }
 
   private sizes(points: PointPlaces, volumes: VolumeStore, indexBytes: number, nowS?: number) {
-    const limit = this.limitBytes, volumeBytes = 16 * volumes.vec4s;
-    const step = volumeBytes < this.volumeStepBytes ? tableStepBytes(volumeBytes) : this.volumeStepBytes;
+    const limit = this.limitBytes, volumeBytes = 16 * volumes.vec4s, skyBytes = 16 * volumes.sky.forTwoVec4s;
+    const step = (bytes: number) => bytes < this.volumeStepBytes ? tableStepBytes(bytes) : this.volumeStepBytes;
     return {
       prims: this.primitiveRoom.target(this.prims?.size ?? 0, 16 * points.vec4s, limit, nowS, tableStepBytes(16 * points.vec4s)),
-      volumes: this.volumeRoom.target(this.volumesAnew ? 0 : this.volumes?.size ?? 0, volumeBytes, limit, nowS, step),
+      volumes: this.volumeRoom.target(this.volumesAnew ? 0 : this.volumes?.size ?? 0, volumeBytes, limit, nowS, step(volumeBytes)),
+      skies: this.skyRoom.target(this.skiesAnew ? 0 : this.skies?.size ?? 0, skyBytes, limit, nowS, step(skyBytes)),
       index: this.indexRoom.target(Math.max(this.index?.size ?? 0, this.nextIndex?.size ?? 0), indexBytes, limit, nowS, tableStepBytes(indexBytes)),
     };
   }
@@ -76,10 +79,12 @@ export class MatterBuffers {
     this.limitBytes = limit;
     this.volumeStepBytes = Math.min(VOLUME_STEP_BYTES, wholeBytes(limit / 8));
     this.volumesAnew = volumes.takeAnew();
+    this.skiesAnew = volumes.sky.takeAnew();
     const sizes = this.sizes(points, volumes, index.byteLength, nowS);
     const aside = 16 * points.asideNeeds;
     this.nextPrims = this.following('Picture primitives', this.prims, sizes.prims, points.takeMoved(), aside > COPY_BYTES);
     this.nextVolumes = this.following('Volumes', this.volumes, sizes.volumes, this.volumesAnew ? [] : undefined);
+    this.nextSkies = this.following('Skies', this.skies, sizes.skies, this.skiesAnew ? [] : undefined);
     if (!this.nextIndex || this.nextIndex.size < index.byteLength || this.nextIndex.size > sizes.index) {
       const next = this.make('Picture primitive index', sizes.index);
       retire(this.device, this.nextIndex);
@@ -103,23 +108,23 @@ export class MatterBuffers {
     let left = mostBytes;
     const aside = pieces.filter(piece => piece.aside);
     for (const { vec4, data, aside: waits } of pieces) {
-      if (!waits) queue.writeBuffer(this.nextPrims!, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
+      if (!waits) writeInPieces(queue, this.nextPrims!, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
       left -= data.byteLength;
     }
     if (aside.length) {
       const from = aside[0]!.vec4, last = aside.at(-1)!, joined = new Float32Array(4 * (last.vec4 - from) + last.data.length);
       for (const { vec4, data } of aside) joined.set(data, 4 * (vec4 - from));
-      queue.writeBuffer(this.aside!, 16 * from, joined);
+      writeInPieces(queue, this.aside!, 16 * from, joined.buffer, 0, joined.byteLength);
     }
-    if (volumes.waits && left > 0) for (const { vec4, data } of volumes.stage(left)) {
-      queue.writeBuffer(this.nextVolumes!, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
+    for (const [store, next] of [[volumes, this.nextVolumes!], [volumes.sky, this.nextSkies!]] as const) if (store.waits && left > 0) for (const { vec4, data } of store.stage(left)) {
+      writeInPieces(queue, next, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
       left -= data.byteLength;
     }
     const piece = index.subarray(this.indexSent, this.indexSent + Math.max(0, Math.floor(left / 4)));
-    if (piece.length) queue.writeBuffer(this.nextIndex!, 4 * this.indexSent, piece);
+    if (piece.length) writeInPieces(queue, this.nextIndex!, 4 * this.indexSent, piece.buffer, piece.byteOffset, piece.byteLength);
     this.indexSent += piece.length;
     this.budget = budget;
-    this.complete = !points.waits && !volumes.waits && this.indexSent === index.length && 16 * points.asideNeeds <= budget.leftBytes;
+    this.complete = !points.waits && !volumes.waits && !volumes.sky.waits && this.indexSent === index.length && 16 * points.asideNeeds <= budget.leftBytes;
     return this.complete;
   }
 
@@ -133,8 +138,10 @@ export class MatterBuffers {
     }
     if (this.prims !== this.nextPrims) retire(this.device, this.prims);
     if (this.volumes !== this.nextVolumes) retire(this.device, this.volumes);
+    if (this.skies !== this.nextSkies) retire(this.device, this.skies);
     this.prims = this.nextPrims;
     this.volumes = this.nextVolumes;
+    this.skies = this.nextSkies;
     [this.index, this.nextIndex] = [this.nextIndex, this.index];
     if (this.nextIndex && this.nextIndex.size > this.indexBytes) {
       retire(this.device, this.nextIndex);

@@ -5,6 +5,7 @@ import { len, unit, type Vector3 } from '../../../../../core/math/vec';
 import { convert } from '../../../../../core/physics/frames/coordinates';
 import { attemptAsync, succeeded } from '../../../../../core/result';
 import { mark } from '../../../../../core/tape/start';
+import { discRadiusPx, inSteps } from '../../../../../engine/render/level/disc';
 import type { OpenWorld, WorldHost } from '../../../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../../engine/render/level/world';
@@ -21,7 +22,7 @@ import { placeKey, touches } from '../../../../../universe/address/place-key';
 import { DatedReading } from '../../../../../universe/address/readings';
 import { cloudsOfGiantShow } from '../../giants/globe/near';
 import type { AirKept, AirOptics } from '../../../../../universe/systems/air/gives';
-import { airJobs, airSpot, makeAir, type AirRequest, type SolvedAir } from './jobs';
+import { airJobs, airSpot, isWhole, makeAir, wholeSpot, type AirRequest, type SolvedAir } from './jobs';
 
 // source: OURS, an air is solved in some fifteen seconds, and in one minute the Sun goes a quarter of a degree over it
 const AIR_LASTS = 60n * SECOND;
@@ -36,6 +37,7 @@ interface PendingAir {
   readonly reading: DatedReading<AirOverSpot>;
   readonly toBall?: Vector3;
   readonly arrival: Arrival;
+  stepPx?: number;
   spotKey?: string;
   column?: AirColumnBlock;
   block?: VolumeBlock;
@@ -54,7 +56,7 @@ export function airWorld(host: WorldHost): OpenWorld {
   let changed = false;
   let revision = 0, changes = 0;
 
-  let watched = false;
+  const watched = new Set<object>();
 
   function forget(entry: PendingAir) {
     entry.abort.abort();
@@ -72,15 +74,15 @@ export function airWorld(host: WorldHost): OpenWorld {
     const { address, abort } = entry;
     mark('air asked');
     const made = await attemptAsync(async (): Promise<Answer<SolvedAir | undefined>> => {
-      const face = await host.take('air');
+      const face = await host.take(request.whole ? 'mean-air' : 'air');
       if (!face.ok) return face;
-      if (!watched) face.value.moved?.(moved => {
+      if (!watched.has(face.value)) face.value.moved?.(moved => {
         changes++;
         for (const entry of pending.values()) if (touches(moved, entry.address)) entry.reading.renew();
         changed = true;
         host.wake();
       });
-      watched = true;
+      watched.add(face.value);
       if (!hasWorkers()) return makeAir(request, host.take);
       const store = await host.take('changes');
       if (!store.ok) return store;
@@ -144,21 +146,23 @@ export function airWorld(host: WorldHost): OpenWorld {
       if (!context.request.pictureBands) return base;
       const bodies: WorldLevel<AirBodyCell, GroundBody> = {
         *here(body, eye) {
-          if (!('own' in body) || !body.own || !body.place || body.ring || body.sphere.albedo === undefined) return;
+          if (!('own' in body) || !body.own || !body.place || body.ring || body.sphere.albedo === undefined || body.sphere.airless) return;
           const address = placeKey(body.place);
           const ball = toBall(body.sphere), eyeM = alongAxes([...convert(eye.at, body.own).offset], ball);
           const distanceM = len(eyeM);
           if (distanceM === 0) return;
           const radiusM = body.sphere.radiusM;
           if (body.sphere.planet?.giant && !cloudsOfGiantShow(radiusM, distanceM, eye.focalPx)) return;
-          const over = airSpot(eyeM, radiusM, eye.focalPx);
-          const spot = ball ? { ...over, direction: unit(alongAxes(over.direction, [1 / ball[0], 1 / ball[1], 1 / ball[2]])) } : over;
           let entry = pending.get(address);
+          const stepPx = inSteps(discRadiusPx(radiusM, distanceM, eye.focalPx), entry?.stepPx), whole = !body.sphere.planet?.giant && isWhole(stepPx);
+          const over = airSpot(eyeM, radiusM, eye.focalPx);
+          const spot = whole ? wholeSpot(radiusM) : ball ? { ...over, direction: unit(alongAxes(over.direction, [1 / ball[0], 1 / ball[1], 1 / ball[2]])) } : over;
           if (!entry) pending.set(address, entry = { address, toBall: ball, used: true, abort: new AbortController(), reading: new DatedReading(AIR_LASTS), arrival: new Arrival() });
+          entry.stepPx = stepPx;
           const spotKey = JSON.stringify(spot), one = entry;
           if (entry.spotKey !== undefined && entry.spotKey !== spotKey) entry.reading.renew();
           entry.spotKey = spotKey;
-          entry.reading.at(eye.time, () => solve(one, { address, seed: host.seed, how: host.how, ticks: written(eye.time), spot, revision: changes }, radiusM * eye.focalPx / distanceM),
+          entry.reading.at(eye.time, () => solve(one, { address, seed: host.seed, how: host.how, ticks: written(eye.time), spot, ...whole && { whole }, revision: changes }, radiusM * eye.focalPx / distanceM),
             () => { stand(one); });
           entry.used = true;
           yield { address, body, entry };
@@ -167,7 +171,7 @@ export function airWorld(host: WorldHost): OpenWorld {
         children: () => [],
         flat({ body, entry }, _eye, out) {
           const { own } = body;
-          const { answer, fault: lost } = entry.reading, shown = entry.arrival.step(!!entry.column, context.request.passing);
+          const { answer, fault: lost } = entry.reading, shown = entry.arrival.step(!!entry.column, context.request.passing?.ofLight);
           if (!own) return;
           if (answer && !answer.ok) {
             const fault = answer.error;

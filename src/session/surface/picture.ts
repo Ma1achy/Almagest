@@ -6,6 +6,7 @@ import { axisOf, CELLS, faceOf, finestLevel, texelM } from '../../core/math/geom
 import { clamp, cross, dot, len, scale, sub, unit } from '../../core/math/vec';
 import { failed, succeeded } from '../../core/result';
 import { globeSoon } from '../deep-field/globe';
+import { held as mapHeld } from '../../makers/land/planet-sites/living/ground/relief';
 import { siteGridOnly, siteOf } from '../../makers/land/planet-sites/site-place';
 import { siteSoon } from '../../makers/land/terrain/site';
 import type { Answer, Face, Take, UniverseAsked } from '../../universe/address/faces';
@@ -47,10 +48,7 @@ export function groundPicture(take: Take, universe?: UniverseAsked): Face<Pictur
     if (!land) return failed({ kind: 'nothing-there', address, what: 'solid ground' });
     const maker = await siteSoon(siteOf(land.made)?.site ?? '');
     if (!maker.ok) return failed({ kind: 'not-loaded', face: 'ground', why: maker.error.message });
-    if (land.planet && !land.planet.giant && !siteGridOnly(land)) {
-      const globe = await globeSoon(land.planet, radiusM, address);
-      if (!globe.ok) return globe;
-    }
+    const mapped = land.planet && !land.planet.giant && !siteGridOnly(land) ? land.planet : undefined;
     const place = placeOf(sphere);
     let held: GroundSamples | undefined;
     const recipes = new Map<string, ReturnType<typeof groundRows>>();
@@ -62,7 +60,7 @@ export function groundPicture(take: Take, universe?: UniverseAsked): Face<Pictur
       if (missing) return failed({ kind: 'part-not-in-yet', what: 'ground recipe for ' + missing });
       return succeeded({ rows, age: ageOf(place) });
     };
-    return succeeded({ design, palette, ...!design && { rockAt: spot => spotRead('rock', take, universe, asked, spot) }, surface({ direction, cellM }, drawn): Answer<SurfaceHere> {
+    return succeeded({ design, palette, ...mapped && { mapSoon: () => globeSoon(mapped, radiusM, address) }, ...!design && { rockAt: spot => spotRead('rock', take, universe, asked, spot) }, surface({ direction, cellM }, drawn): Answer<SurfaceHere> {
       if (!(cellM > 0 && Number.isFinite(cellM) && len(direction) > 0 && Number.isFinite(len(direction))))
         return failed({ kind: 'outside-law', law: 'ground', says: 'Give a finite direction and a positive cell width in metres' });
       const up = unit(direction);
@@ -78,6 +76,7 @@ export function groundPicture(take: Take, universe?: UniverseAsked): Face<Pictur
       if (level < 0 || level > finestLevel(radiusM) || wanted && (wanted.face !== face || wanted.i !== tile.i || wanted.j !== tile.j))
         return failed({ kind: 'nothing-there', address, what: 'ground tile in this direction' });
       if (!drawn && (!held || held.tile.face !== face || held.tile.level !== level || held.tile.i !== tile.i || held.tile.j !== tile.j)) {
+        if (mapped && !mapHeld(mapped, radiusM)) return failed({ kind: 'part-not-in-yet', what: 'the map of this world' });
         const site = cragSite(land.made);
         const page = site ? cragPatch(site, radiusM, tile, SIDE) : land.place || land.made
           ? makePage(worldFor(land, radiusM), face, level, tile.i, tile.j) : samplePatch(worldFor(land, radiusM), tile, SIDE);

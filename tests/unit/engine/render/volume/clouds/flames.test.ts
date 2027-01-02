@@ -5,6 +5,7 @@ import type { Vector3 } from '../../../../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { phaseHg } from '../../../../../../src/core/physics/light/phase.twin';
 import { airLaws } from '../../../../../../src/engine/render/volume/air/laws';
+import { joinedBlock } from '../../../../../../src/engine/render/picture/volume-store';
 import { cloudBlock, steamModules } from '../../../../../../src/engine/render/volume/clouds/block';
 import { packDenseVolume } from '../../../../../../src/engine/render/volume/clouds/dense';
 import { liveRows, type Flame } from '../../../../../../src/engine/render/volume/clouds/live';
@@ -17,7 +18,8 @@ const probe = `
 @group(0) @binding(0) var<storage, read> prim_data: array<vec4f>;
 @group(0) @binding(1) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(2) var<storage, read> points: array<vec4f>;
-@group(0) @binding(3) var<storage, read_write> found: array<vec4f>;
+@group(0) @binding(3) var<storage, read> sky_store: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> found: array<vec4f>;
 fn flamesSeen(region: CloudRegion, x: vec3f, d: vec3f) -> vec4f {
   var sent = vec4f(0.0);
   for (var i = 0u; i < flameCount(); i++) {
@@ -36,15 +38,15 @@ fn flamesSeen(region: CloudRegion, x: vec3f, d: vec3f) -> vec4f {
 function lightAt(xs: readonly number[], perKm: number, flames: readonly Flame[] = []) {
   const record = packDenseVolume({ up, halfM: HALF, lowM: 0, topM: 200, cellM: 8, column: () => () => perKm }, radiusM, { leastM: [-HALF, -HALF, radiusM - 2], sizeM: [2 * HALF, 2 * HALF, 2 * HALF] }, up);
   const frame = childFrame(universeFrame(), { id: 'smoke', kind: 'body', unitPc: PC_PER_KM / 1000 }), space: VolumeSpace = { cell: [0, 0, 0], frame, volumes: [record] };
-  const { block, count } = valueOf(cloudBlock(space, 'smoke', 1))!, live = liveRows(flames, undefined, { east: [1, 0, 0], up, radiusM }), store = new Float32Array(block.data.length + 16 + live.length);
+  const { block, count } = valueOf(cloudBlock(space, 'smoke', 1))!, live = liveRows(flames, undefined, { east: [1, 0, 0], up, radiusM }), store = new Float32Array(joinedBlock(block).length + 16 + live.length);
   store.fill(radiusM / 1000, 0, 16);
-  store.set(block.data, 16);
-  store.set(live, 16 + block.data.length);
+  store.set(joinedBlock(block, 4), 16);
+  store.set(live, 16 + joinedBlock(block).length);
   const prims = new Float32Array(20);
   prims.set([1, 0, 0, 0], 8);
-  new Uint32Array(prims.buffer).set([0, 0, 4, 4 + block.data.length / 4], 12);
+  new Uint32Array(prims.buffer).set([0, 0, 4, 4 + joinedBlock(block).length / 4], 12);
   prims.set([...up, count], 16);
-  const found = drawNative([phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, Float32Array.from(xs.flatMap(x => [x / 1000, 0, 0.102, 0])), new Float32Array(4 * xs.length)], [xs.length, 1]);
+  const found = drawNative([phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, Float32Array.from(xs.flatMap(x => [x / 1000, 0, 0.102, 0])), store, new Float32Array(4 * xs.length)], [xs.length, 1]);
   return xs.map((_, i) => [...found.slice(4 * i, 4 * i + 4)]);
 }
 

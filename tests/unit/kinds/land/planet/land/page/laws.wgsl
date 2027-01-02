@@ -9,27 +9,8 @@ fn land_law(n: vec3f, l: vec3f, v: vec3f, spread: f32) -> f32 {
 }
 
 // #import ../../../../../../../src/core/physics/matter/hapke.wgsl
-fn hapke_part(w: vec3f, mu0: f32, mu: f32, P: f32) -> vec3f {
-  return vec3f(hapkePart(w.x, mu0, mu, P), hapkePart(w.y, mu0, mu, P), hapkePart(w.z, mu0, mu, P));
-}
-fn hapke_w(r: vec3f) -> vec3f {
-  return vec3f(hapkeW(r.x), hapkeW(r.y), hapkeW(r.z));
-}
-// source: cloud/ground-real draw.rs (way 1)
-fn land_airless(n: vec3f, l: vec3f, v: vec3f, sent: vec3f) -> vec3f {
-  let nl = dot(n, l);
-  if (nl <= 0.0) { return vec3f(0.0); }
-  let nv = max(dot(n, v), 0.03);
-  let cg = dot(v, l);
-  let b = 1.0 + 1.0 / (1.0 + tan(min(acos(clamp(cg, -1.0, 1.0)), 3.1) * 0.5) / 0.06);
-  let ph = 1.0 + 0.30 * cg * 0.8 + 0.25 * (1.5 * cg * cg - 0.5);
-  let dark = max(vec3f(1.0) - sent * 1.6, vec3f(0.0));
-  let w = vec3f(1.0) - dark * dark * 0.85;
-  let y = sqrt(max(vec3f(1.0) - w, vec3f(0.0)));
-  let hl = (1.0 + 2.0 * nl) / (vec3f(1.0) + 2.0 * nl * y);
-  let hv = (1.0 + 2.0 * nv) / (vec3f(1.0) + 2.0 * nv * y);
-  return w / 4.0 / (nl + nv) * (vec3f(b * ph) + hl * hv - vec3f(1.0)) * nl * 1.15;
-}
+fn hapke_part(w: vec3f, mu0: f32, mu: f32, P: f32) -> vec3f { return hapkePart(w, mu0, mu, vec3f(P)); }
+fn hapke_w(r: vec3f) -> vec3f { return hapkeW(r); }
 fn made_law(n: vec3f, l: vec3f, v: vec3f, sigma2: f32, w: vec3f, surge: f32, width: f32) -> vec3f {
   if (width < -1.5) { return w * land_law(n, l, v, surge); }
   let ml = dot(n, l);

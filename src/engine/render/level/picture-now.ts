@@ -1,11 +1,15 @@
 import { add, dot, scale, unit, type Vector3 } from '../../../core/math/vec';
 import { convert, convertVector, universeFrame } from '../../../core/physics/frames/coordinates';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
+import { parsecM, solarLuminosityW } from '../../../core/physics/constants';
 import { irradianceWm2, luminosityW } from '../../../core/physics/light/stellar';
 import { DARK, type PictureNow } from '../../run/level/picture-error';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import { worldFills } from '../camera/meter/world-fills';
 import { cameraPlace, type CameraState } from '../camera/flight/state';
+
+// source: Freeman 1970, the middle of a disc at 21.65 B magnitudes a square arc second, 140 Suns a square parsec
+export const DISC_WM2SR = 140 * solarLuminosityW / parsecM ** 2 / (4 * Math.PI);
 
 export function pictureNow(scene: BodyScene | null, camera: CameraState, frames: FlightFrames): PictureNow {
   if (!scene) return DARK;
@@ -19,7 +23,8 @@ export function pictureNow(scene: BodyScene | null, camera: CameraState, frames:
   let whiteWm2Sr = 0;
   for (const { sphere, to } of towards) {
     if (sphere.albedo !== undefined || !(sphere.temperatureK > 0)) continue;
-    const lit = low && dot(up, unit(to)) <= 0 ? 0 : 1;
+    // source: OURS, a world shows its lit side unless the eye stands over its night: down to the ground where the sun has set, farther off where a sixteenth of the disc or less is lit
+    const lit = dot(up, unit(to)) <= (low ? 0 : -7 / 8) ? 0 : 1;
     // source: radiance of a white matte card square to the light, its irradiance over pi
     whiteWm2Sr += lit * (sphere.sends ?? 1) * irradianceWm2(luminosityW(sphere.radiusM, sphere.temperatureK), Math.hypot(...add(sphere.position, scale(nearest.sphere.position, -1)))) / Math.PI;
   }

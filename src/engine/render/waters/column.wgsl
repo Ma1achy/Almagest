@@ -2,8 +2,15 @@
 // #import ./surface/waves.wgsl
 // #import ./surface/tiles/rows.wgsl
 // #import ./surface/corner.wgsl
+// #import ./surface/plain.wgsl
 // #import ./surface/found.wgsl
 
+// source: ESTIMATE, a lobe of six degrees already takes in more sky than its clouds are wide
+const EVEN_LOBE = 0.1;
+// source: MEASURED on Earth's own sky over 15 places, steps of 2.5 times the length for a lobe of a quarter change the mirror's light by 1.8 % in the mean and 5.8 % at most, for 14 % fewer words
+const LOBE_STRIDES = 6.0;
+// source: OURS, a thousandth of the light of a bed is not seen
+const BED_SEEN = 1e-3;
 struct WaterPath {
   water: WaterAt,
   eye: vec3f,
@@ -27,6 +34,7 @@ struct WaterPath {
   heightM: f32,
   bed: WaterBed,
   waves: u32,
+  thrown: f32,
 }
 struct WaterBed { ray: vec3f, lengthM: f32, perM: f32, atPx: vec2f }
 
@@ -147,53 +155,76 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let up = waterUp(first, weights);
   // source: OURS, past the horizon a ray meets the water from its far side, and an eye in the air is still in the air
   let below = !crossed || (immersed.x != 0.0 && dot(frameRay, up) > 0.0);
-  let location = waterCornerRow(first, weights, WATER_LOCATION);
-  let sun = waterCornerRow(first, weights, WATER_SUN);
-  let beam = waterCornerRow(first, weights, WATER_BEAM);
-  let sky = waterCornerRow(first, weights, WATER_SKY);
-  let loss = waterCornerRow(first, weights, WATER_EXTINCTION);
-  let deep = waterCornerRow(first, weights, WATER_DEEP);
+  var water = water_of(first, weights, up, bands.xyz);
   let boundary = waterCornerRow(first, weights, WATER_BOUNDARY);
   // source: cloud/ocean-2 render.rs surface, a pixel seen along the water is read at the mean of its two sides
   let footM = surfaceM / (compose_cfg.focalPx * sqrt(max(abs(dot(frameRay, up)), 1.0 / compose_cfg.focalPx)));
   let spectrum = waterCornerRow(first, weights, WATER_SPECTRUM);
-  let grain = waterCornerRow(first, weights, WATER_GRAINS);
-  var found = WaterFound(surfaceM, up, spectrum.x, 0.0, vec2f(0.0), beam.w, sky.w, 0.0, vec2f(beam.w, 0.0), boundary.w > 1.2 * footM, 0.0, false);
+  // source: OURS, the fall of the grains moves with the clock, and stands beside the corners, which do not
+  let grain = vec4f(waterCornerRow(first, weights, WATER_GRAINS).xyz, volume_store[blocks.w].z);
+  var found = WaterFound(surfaceM, up, spectrum.x, 0.0, vec2f(0.0), water.foam, water.fresh, 0.0, vec2f(water.foam, 0.0), boundary.w > 1.2 * footM, 0.0, false);
   if (crossed) {
-    let at = u32(volume_store[blocks.w].x) + WATER_FOUND_ROWS * (pixel.y * compose_cfg.width + pixel.x);
-    found = water_found(volume_store[at], volume_store[at + 1u], up);
+    let rows = volume_store[blocks.w].x;
+    if (rows >= 0.0) {
+      let at = u32(rows) + WATER_FOUND_ROWS * (pixel.y * compose_cfg.width + pixel.x);
+      found = water_found(volume_store[at], volume_store[at + 1u], up);
+    } else {
+      // source: even.wgsl, water with no wave as wide as a pixel is that of its corners
+      found.plume = waterCornerRow(first, weights, WATER_FOAM).w;
+      found.resolved = false;
+    }
     surfaceM = found.surfaceM;
     if (surfaceM == 0.0) { return vec2f(0.0); }
   }
   waveFirst = blocks.z;
   if (below && found.resolved) { waterPlace(slot, blocks.y, first, weights); }
-  let water = WaterAt(up, location.w, found.normal, found.spread, normalize(sun.xyz), loss.w,
-    beam.xyz * bands.xyz, found.life, sky.xyz * bands.xyz, found.fresh, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
-    waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz, found.coast,
-    select(1.0, found.atM.x, found.film), select(1.0, found.atM.y, found.film));
-  let bottomM = surfaceM + location.w / water_below_cos(max(0.0, dot(-frameRay, up)), loss.w);
+  water.normal = found.normal;
+  water.spread = found.spread;
+  water.foam = found.life;
+  water.fresh = found.fresh;
+  water.coast = found.coast;
+  water.wet = select(1.0, found.atM.x, found.film);
+  water.mirrors = select(1.0, found.atM.y, found.film);
+  let bottomM = surfaceM + water.depthM / water_below_cos(max(0.0, dot(-frameRay, up)), water.ior);
   let beginM = select(surfaceM, 0.0, below);
   // source: OURS, water reaches to what the ray meets; the bed read at the corners stands in only where nothing is met, for the ground between them lies deeper or higher
   var endM = select(select(bottomM, opaqueM, opaqueM < FAR_DEPTH_M), min(opaqueM, surfaceM), below);
   if (!crossed) {
     let down = -dot(frameRay, up);
     endM = opaqueM;
-    if (down > 0.0 && opaqueM >= FAR_DEPTH_M) { endM = (location.w - immersed.w) / down; }
+    if (down > 0.0 && opaqueM >= FAR_DEPTH_M) { endM = (water.depthM - immersed.w) / down; }
     if (endM >= FAR_DEPTH_M) { return vec2f(0.0); }
   }
   // source: OURS, a film and the mist of a breaker have no water of their own depth behind them, only the sky
   if (found.film && opaqueM >= FAR_DEPTH_M) { endM = beginM + 0.01; }
   if (endM <= beginM) { return vec2f(0.0); }
   var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
-  if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM, found.heightM); }
+  // source: OURS, water that lets none of its bed through needs no search for it
+  if (!below && pic_most(exp(-water_loss_depth(water.loss, endM - beginM))) > BED_SEEN) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM, found.heightM); }
   // source: OURS, a level ray that no bed stops stays in the water of its wave, whatever the depth under the still sea
   if (!below && found.coast > 0.0 && !found.film && opaqueM >= FAR_DEPTH_M && bed.perM == 1.0) { bed.perM = 60.0 / (endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    seaPlaces[slot].along, seaPlaces[slot].across, select(found.atM, vec2f(9.0, 0.0), found.film), grain, u32(spectrum.y), immersed.w, hit, found.resolved, found.lace, found.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), found.heightM, bed, blocks.z);
+    seaPlaces[slot].along, seaPlaces[slot].across, select(found.atM, vec2f(9.0, 0.0), found.film), grain, u32(spectrum.y), immersed.w, hit, found.resolved, found.lace, found.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), found.heightM, bed, blocks.z, 1.0);
   airDisplace(slot, frame, endM);
-  let skyward = water_sky_ray(water, -frameRay, below);
+  var skyward = water_sky_ray(water, -frameRay, below);
+  let steep = sqrt(0.5 * max(water.spread, 0.0));
+  // source: OURS, the slopes of waves too fine for the pixel throw its ray about a lobe twice as wide as they are steep, and bend it by the third part of that from below; the sky is read as wide as the pixel and that lobe are
+  let lobe = select(2.0, water.ior - 1.0, below) * steep;
+  // source: OURS, the first ray of a pixel reads the mean light of the sky where the lobe is wide, and what comes after it marches
+  let even = !below && lobe > EVEN_LOBE && pic_turn == 0u;
+  waterPaths[slot].thrown = select(1.0, -1.0, even);
   // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
-  if ((!below || (crossed && surfaceM <= opaqueM)) && dot(skyward, up) > 0.0) { airAsk = AirAsk(frame + 1u, skyward, surfaceM, !found.resolved, below); }
+  if (!even && (!below || (crossed && surfaceM <= opaqueM)) && dot(skyward, up) > 0.0) {
+    if (!below) {
+      let draw = lattice_weather(pixel.x, pixel.y, 0u, 31u);
+      // source: OURS, each round a step further, so that the rays of a pixel lie evenly in the lobe
+      let thrown = water_thrown(water, -frameRay, fract(vec2f(f32(draw & 0xffffu), f32(draw >> 16u)) / 65536.0 + pic_plastic(pic_turn)));
+      skyward = thrown.ray;
+      waterPaths[slot].thrown = thrown.share;
+    }
+    let wideRad = 1.0 / compose_cfg.focalPx + lobe;
+    airAsk = AirAsk(frame + 1u, skyward, surfaceM, wideRad, surfaceM / compose_cfg.focalPx, 1.0 + LOBE_STRIDES * wideRad, below);
+  }
   return vec2f(beginM, endM);
 }
 
@@ -276,7 +307,7 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let leaving = path.below && path.exits && last;
   let skyward = dot(water_sky_ray(w, path.eye, path.below), w.up) > 0.0;
   let aired = (entering || leaving) && waterUnderAir(frame);
-  let sky = f32(skyward) * select(vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB), airAnswer, aired);
+  let sky = f32(skyward) * select(vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB), select(airAnswer * max(path.thrown, 0.0), w.sky / CLR_PI, path.thrown < 0.0), aired);
   var seen: WaterSeen;
   if (path.below) {
     seen = water_column(w.loss, interior, path.cursorM, distanceM);
@@ -301,7 +332,7 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   }
   // source: OURS, a level ray that the front of a breaker has bent down ends on a bed that stands lower in the picture
   let bentDown = w.coast > 0.0 && !path.below && surface_grid[path.hit].x <= 0.0 && dot(path.bed.ray, path.eye) > -0.9999;
-  if (last && !leaving && (surface_grid[path.hit].x == toM || bentDown) && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
+  if (last && !leaving && (path.below || pic_most(seen.lets) > BED_SEEN) && (surface_grid[path.hit].x == toM || bentDown) && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
     let bedFocus = waterFocus(slot, toM);
     let illumination = water_down(w, path.iceTransmission, bedFocus);
     var ratio = illumination / max(vec3f(1e-30), water_below_beam(w, 1.0));

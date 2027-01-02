@@ -70,7 +70,7 @@ export function visitControls(
   return {
     enter,
     show() { if (!loading) heard(enter(), 'The views could not be loaded'); },
-    async steer() { fetchHands(); await fetching; return hands?.steer; },
+    async steer() { await enter(); fetchHands(); await fetching; return hands?.steer; },
     frame(now: number) {
       hands?.frame(now);
       if (!outside()) readCauses?.();

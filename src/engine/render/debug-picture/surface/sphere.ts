@@ -5,7 +5,10 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { FlatScene } from '../scene';
 import { inFrame, standing } from '../../../../core/physics/frames/stand';
 
-export const GROUND_SIDE = 4;
+export { GROUND_SIDE } from './side';
+
+// source: OURS, a quarter of a tile that finer ones hide is not drawn
+export const isQuarterCovered = (covered: number, x: number, y: number, side: number) => (covered >> (2 * Math.floor(2 * y / side) + Math.floor(2 * x / side)) & 1) === 1;
 
 export function gridFaces(side: number, triangle: (a: number, b: number, c: number, square: number) => void) {
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {

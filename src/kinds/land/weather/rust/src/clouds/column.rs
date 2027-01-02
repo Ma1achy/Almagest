@@ -1,3 +1,4 @@
+use super::patterns::{cells, hourly};
 use super::*;
 
 // source: OURS, a column holds one sheet of ice: where the anvil of a low storm lies far under the veil, each thins out before the other begins, and no sheet hangs between them
@@ -5,6 +6,28 @@ fn one_sheet(veil: f32, lid: f32, over: f32) -> (f32, f32) {
     let apart = smooth(0.6, 2.0, (veil - lid).abs());
     let keep = mix(1.0, smooth(0.2, 0.7, 2.0 * (over - 0.5).abs()), apart);
     (mix(veil, lid, mix(over, smooth(0.4, 0.6, over), apart)), keep)
+}
+
+// source: ESTIMATE, the most of its vapour that a column holds as cloud: storms of the tropics hold some 5 of 50 kg/m2 and more under their heaviest rain, the ice belt of Mars 1 to 3 of some 15 g/m2 (Smith 2004, from MEMORY)
+const MOST_CONDENSED: f32 = 0.2;
+const DROP_M: f32 = 8e-6;
+const ICE_M: f32 = 40e-6;
+// source: geometric optics, an extinction of two cross-sections: depth = 3 W / (2 rho r), W in kg/m2
+fn depth_of(water_kg_m2: f32, radius_m: f32) -> f32 {
+    1.5 * water_kg_m2 / (1000.0 * radius_m)
+}
+
+// source: OURS, a column holds no more cloud than its air has water for; its sheets give way all alike
+fn hold_water(c: &mut Col, vapour_kg_m2: f32, surface_k: f32) {
+    let low_m = mix(ICE_M, DROP_M, smooth(240.0, 254.0, surface_k));
+    let sheets = [(0, 1, 2, low_m), (3, 4, 5, low_m), (12, 13, 14, low_m), (6, 7, 8, ICE_M)];
+    let held: f32 = sheets.iter().map(|&(b, t, k, r)| c[k].max(0.0) * (c[t] - c[b]).max(0.0) / depth_of(1.0, r)).sum();
+    let share = MOST_CONDENSED * vapour_kg_m2.max(0.0) / held.max(1e-20);
+    if share < 1.0 {
+        for (_, _, k, _) in sheets {
+            c[k] *= share;
+        }
+    }
 }
 
 impl Sky {
@@ -53,24 +76,11 @@ impl Sky {
             s
         };
         let hour = |k: &dyn Fn(V, u32) -> f32, u: f32, v: f32| -> f32 {
-            let mut s = 0.0;
-            for g in &gb {
-                if g.w > 0.01 {
-                    s += g.w * k(drift(u, v, g.age - 3.0), ((g.id - 15) * 1013) as u32)
-                }
-            }
-            s
+            hourly(&gb, |age, seed| [k(drift(u, v, age), seed)])[0]
         };
         let (cl, ch_) = (tx * f[ch::SL].max(1.0) as f64, tx * f[ch::SH].max(1.0) as f64);
         let gl = 1.49 * day(&|q, s| fbm(q, 900.0, 9.0, cl, 0.36, 11u32.wrapping_add(s)).0, ch::XL, ch::XL2);
         let gh = 1.49 * day(&|q, s| fbm(q, 900.0, 9.0, ch_, 0.36, 12u32.wrapping_add(s)).0, ch::XH, ch::XH2);
-        let warp = |p: V, a: f64, l: f64, s: u32| -> V {
-            [
-                p[0] + a * noise(sc(p, 1.0 / l), s) as f64,
-                p[1] + a * noise(sc(p, 1.0 / l), s + 1) as f64,
-                p[2] + a * noise(sc(p, 1.0 / l), s + 2) as f64,
-            ]
-        };
         let fl = if spl < 6.0 {
             0.0
         } else {
@@ -149,12 +159,7 @@ impl Sky {
         let mut hl = 0f32;
         let mut heap = 0f32;
         let base0 = 0.45 + 1.4 * (1.0 - rh0).clamp(0.0, 0.7);
-        let cell3 = |q: V, size: f64, s: u32| -> (f32, f32) {
-            let q = warp(warp(q, size * 0.17, size * 1.6, 31), size * 0.065, size * 0.30, 34);
-            let (a, b, c) = worley3(sc(q, 1.0 / size), 5u32.wrapping_add(s));
-            (b - a, c - a)
-        };
-        let cells = |q: V, size: f64, s: u32| -> f32 { cell3(q, size, s).0 };
+        let distances = |size| hourly(&gb, |age, seed| cells(drift(ul, vl, age), size, seed));
         let seen = |size: f64| 1.0 - smooth(0.10, 0.30, (tx / size) as f32);
         let lumps = |l: f64, s: u32| -> f32 {
             let v = seen(l * 0.8);
@@ -176,8 +181,9 @@ impl Sky {
                 let v = 1.0 - smooth(0.045, 0.125, (tx / sz) as f32);
                 sn += k * v;
                 if v > 0.0 {
-                    e += k * v * hour(&|q, s| cell3(q, sz, s).0, ul, vl).max(0.0);
-                    cor += k * v * hour(&|q, s| cell3(q, sz, s).1, ul, vl).max(0.0)
+                    let [edge, corner] = distances(sz);
+                    e += k * v * edge.max(0.0);
+                    cor += k * v * corner.max(0.0);
                 }
             }
             // source: GOES-16 0.5 km marine stratocumulus structure
@@ -272,10 +278,8 @@ impl Sky {
             let old = smooth(-0.6, 0.5, gl + 1.2 * (cold - 0.5));
             let v = seen(32.0);
             let (e, cor) = if v > 0.0 {
-                (
-                    hour(&|q, s| cell3(q, 32.0, s).0, ul, vl).max(0.0),
-                    hour(&|q, s| cell3(q, 32.0, s).1, ul, vl).max(0.0),
-                )
+                let [edge, corner] = distances(32.0);
+                (edge.max(0.0), corner.max(0.0))
             } else {
                 (0.2, 0.4)
             };
@@ -305,58 +309,8 @@ impl Sky {
             hl = hl.max((0.4 + 2.0 * t.min(1.2) * mix(0.6, 1.2, old)) * (1.0 + 0.2 * lump).max(0.3));
             heap = heap.max(smooth(0.0, 0.1, t));
         }
-        let va = seen(42.0);
-        let arcs = if va > 0.0 {
-            let e = hour(&|q, s| cells(q, 42.0, s), ul, vl).max(0.0);
-            va * smooth(-0.5, 0.9, gx + 0.3 * gh) * 1.9 * ((1.0 - smooth(0.03, 0.30, e)) - 0.42)
-        } else {
-            0.0
-        } + (1.0 - va) * 0.24 * smooth(-0.5, 0.9, gx + 0.3 * gh);
-        let rows = {
-            let v = seen(9.0);
-            if v > 0.0 {
-                v * 1.49
-                    * hour(
-                        &|q, s| {
-                            streak(
-                                warp(q, 2.0, 26.0, 44),
-                                wl,
-                                6.0,
-                                11.0,
-                                tx.max(1.0),
-                                0.30,
-                                45u32.wrapping_add(s),
-                            )
-                        },
-                        ul,
-                        vl,
-                    )
-            } else {
-                0.0
-            }
-        } * smooth(3.0, 9.0, spl + 12.0 * (1.0 - hc.calm) * in_storm as u32 as f32);
         let damp = smooth(0.42, 0.80, rh0);
-        let call = 0.75 * rows + arcs * (1.0 - rimw) + 1.5 * rims;
-        let clump = {
-            let a = hour(
-                &|q, s| fbm(warp(q, 16.0, 70.0, 403), 190.0, 60.0, tx, 0.3, 401u32.wrapping_add(s)).0,
-                ul,
-                vl,
-            );
-            let b = hour(
-                &|q, s| {
-                    let q = warp(warp(q, 11.0, 52.0, 409), 3.0, 13.0, 412);
-                    let (x, y, _) = worley(sc(q, 1.0 / 62.0), 415u32.wrapping_add(s));
-                    1.0 - smooth(0.02, 0.42, y - x)
-                },
-                ul,
-                vl,
-            ) * (1.0 - smooth(0.12, 0.35, (tx / 62.0) as f32));
-            1.49 * a + 1.5 * (b - 0.42)
-        };
-        let crowd_ =
-            (1.05 * clump - 0.75 + 1.24 * smooth(0.12, 0.35, (tx / 62.0) as f32)).min(1.6) * (1.0 - rimw);
-        let cu = ((0.44 * sea * (0.35 + 0.65 * warm) + 0.24 * (1.0 - sea) * warm)
+        let supply = ((0.44 * sea * (0.35 + 0.65 * warm) + 0.24 * (1.0 - sea) * warm)
             * damp
             * (1.0 - 0.8 * smooth(0.05, 0.5, sheet) * (1.0 - rimw))
             * (1.0 - 0.7 * cold)
@@ -364,17 +318,76 @@ impl Sky {
             + 0.04 * damp * calm_cu
             + 0.10 * rimw * calm_cu)
             .clamp(0.0, 0.5)
-            * (1.0 - clear)
-            * (1.55 * gl + 1.35 * gx + 0.42 * gm.clamp(-1.8, 1.8) + 0.09 * vm + 1.35 * call - 1.00 + crowd_)
-                .exp()
-                .min(3.4);
+            * (1.0 - clear);
+        const MAX_GAIN: f32 = 3.4;
+        const LEAST_CU: f32 = 0.004;
+        let (cu, clump) = if supply * MAX_GAIN > LEAST_CU {
+            let va = seen(42.0);
+            let arcs = if va > 0.0 {
+                let e = distances(42.0)[0].max(0.0);
+                va * smooth(-0.5, 0.9, gx + 0.3 * gh) * 1.9 * ((1.0 - smooth(0.03, 0.30, e)) - 0.42)
+            } else {
+                0.0
+            } + (1.0 - va) * 0.24 * smooth(-0.5, 0.9, gx + 0.3 * gh);
+            let rows = {
+                let v = seen(9.0);
+                if v > 0.0 {
+                    v * 1.49
+                        * hour(
+                            &|q, s| {
+                                streak(
+                                    warp(q, 2.0, 26.0, 44),
+                                    wl,
+                                    6.0,
+                                    11.0,
+                                    tx.max(1.0),
+                                    0.30,
+                                    45u32.wrapping_add(s),
+                                )
+                            },
+                            ul,
+                            vl,
+                        )
+                } else {
+                    0.0
+                }
+            } * smooth(3.0, 9.0, spl + 12.0 * (1.0 - hc.calm) * in_storm as u32 as f32);
+            let call = 0.75 * rows + arcs * (1.0 - rimw) + 1.5 * rims;
+            let clump = {
+                let a = hour(
+                    &|q, s| fbm(warp(q, 16.0, 70.0, 403), 190.0, 60.0, tx, 0.3, 401u32.wrapping_add(s)).0,
+                    ul,
+                    vl,
+                );
+                let visibility = 1.0 - smooth(0.12, 0.35, (tx / 62.0) as f32);
+                let b = if visibility > 0.0 { hour(
+                    &|q, s| {
+                        let q = warp(warp(q, 11.0, 52.0, 409), 3.0, 13.0, 412);
+                        let (x, y, _) = worley(sc(q, 1.0 / 62.0), 415u32.wrapping_add(s));
+                        1.0 - smooth(0.02, 0.42, y - x)
+                    },
+                    ul,
+                    vl,
+                ) * visibility } else { 0.0 };
+                1.49 * a + 1.5 * (b - 0.42)
+            };
+            let crowd_ =
+                (1.05 * clump - 0.75 + 1.24 * smooth(0.12, 0.35, (tx / 62.0) as f32)).min(1.6) * (1.0 - rimw);
+            let cu = supply
+                * (1.55 * gl + 1.35 * gx + 0.42 * gm.clamp(-1.8, 1.8) + 0.09 * vm + 1.35 * call - 1.00 + crowd_)
+                    .exp()
+                    .min(MAX_GAIN);
+            (cu, clump)
+        } else {
+            (0.0, 0.0)
+        };
         let base_cu = (base0 * mix(1.0, 0.85, smooth(0.1, 0.6, sheet))).max(0.25) + hgt;
         let mut cu_top = 0f32;
         let mut core = 0f32;
         let mut cu_t = 0f32;
         let mut veil = 0f32;
         let big_ = smooth(-1.0, 0.9, clump);
-        if cu > 0.004 {
+        if cu > LEAST_CU {
             let deepn = mix(0.75, 1.25, smooth(0.35, 0.75, rh1));
             let mut crowd = 0f32;
             let mut shown = 0f32;
@@ -550,7 +563,7 @@ impl Sky {
         let sq = if tf > 1.0 && w[1] + w[2] > 0.12 {
             let v = seen(13.0);
             if v > 0.0 {
-                v * (smooth(0.0, 0.4, hour(&|q, s| cells(q, 13.0, s), ul, vl)) - 0.55)
+                v * (smooth(0.0, 0.4, distances(13.0)[0]) - 0.55)
             } else {
                 0.0
             }
@@ -766,7 +779,8 @@ impl Sky {
         let vs = seen(8.0);
         let shear = unit(add(add([0.0; 3], wh, ((uh * uh + vh * vh) as f64).sqrt()), wl, -spl as f64));
         let across = unit(cross(d, if lee > 0.3 { wl } else { shear }));
-        let rip = if vs > 0.0 {
+        let patch = smooth(0.5, 1.4, gh - 0.5 * gl + 0.4 * gm + 1.5 * lee);
+        let rip = if vs > 0.0 && patch > 0.0 {
             1.49 * hour(
                 &|q, s| streak(warp(q, 2.0, 40.0, 84), across, 2.4, 6.0, tx, 0.45, 81u32.wrapping_add(s)),
                 0.6 * ul,
@@ -782,7 +796,6 @@ impl Sky {
             + 0.95 * lee
             - 0.50
             - 0.22 * warm;
-        let patch = smooth(0.5, 1.4, gh - 0.5 * gl + 0.4 * gm + 1.5 * lee);
         let ta = soft(
             am + (0.55 * rip * vs * patch) + 0.22 * patch + 0.20 * gm * (1.0 - 0.4 * patch),
             0.02 + 0.03 * vm + 0.08 * (1.0 - vs),
@@ -846,17 +859,18 @@ impl Sky {
             }
         }
         c[23] = lens;
+        let ice_share = smooth(-1.2, 0.8, gh);
         let st = 1.49
             * day(&|q, s| streak(q, wh, 6.0, 60.0, ch_, 0.38, 71u32.wrapping_add(s)), ch::XH, ch::XH2)
             * 0.6
-            + 0.8
-                * 1.49
-                * hour(
+            + if ice_share > 0.0 {
+                0.8 * 1.49 * hour(
                     &|q, s| streak(warp(q, 5.0, 60.0, 74), wh, 7.0, 26.0, tx, 0.36, 72u32.wrapping_add(s)),
                     uh,
                     vh,
                 )
-                * smooth(-1.2, 0.8, gh);
+                * ice_share
+            } else { 0.0 };
         let ic = 3.6 * (rh3 - 0.84)
             + 0.40 * (w[3].max(1e-5) * 22.0).ln().clamp(-3.0, 1.8)
             + 0.50 * gh
@@ -911,6 +925,7 @@ impl Sky {
         }
         c[11] = shaft + hc.rain;
         c[22] = tower * smooth(0.0, 0.3, td / (td + tf + 0.01));
+        hold_water(&mut c, f[ch::VAPOUR], ts);
         c
     }
 }

@@ -18,7 +18,7 @@ fn owners(s: &Struct, cr: &Crust) -> Vec<u16> {
 impl Slide {
     pub fn new(s: &Struct) -> Slide {
         let n = s.dir.len(); let far = 2.4e6; let mut o = Slide { n: s.n, off: vec![far; n], rate: vec![0.0; n], part: vec![far; n], wide: vec![0.0; n] }; if s.lid.plates < 2 { return o }
-        let cr = run(&s.rc, 128); let own = owners(s, &cr); let nt = net(s.n, s.rc.radius, &s.dir); let km = s.rc.radius * 1e-3; let mut src = vec![]; let mut info = std::collections::HashMap::new();
+        let cr = run(&s.rc, 128); let own = owners(s, &cr); let nt = net::<0>(s.n, s.rc.radius, &s.dir); let km = s.rc.radius * 1e-3; let mut src = vec![]; let mut info = std::collections::HashMap::new();
         for i in 0..n { let a = own[i]; for q in 0..4 { let j = nt.nb[i][q]; if j == u32::MAX { continue } let b = own[j as usize]; if a >= b { continue }
             let v = rel(&cr.plates[b as usize], &cr.plates[a as usize], d3(s.dir[i]), km); let t = d3(unit(sub(s.dir[j as usize], s.dir[i]))); let across = ddot(v, t); let up = d3(s.dir[i]); let along = ddot(v, dcross(t, up));
             let e = info.entry(i as u32).or_insert((0f64, 0f64, 0f64)); e.0 += along; e.1 += across; e.2 += 1.0; } if info.contains_key(&(i as u32)) { src.push(i as u32) } }

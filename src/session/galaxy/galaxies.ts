@@ -1,5 +1,4 @@
-import { parsecM, solarLuminosityW } from '../../core/physics/constants';
-import { DARK, pictureErrorPx, shareOfWhite, type PictureNow } from '../../engine/run/level/picture-error';
+import { DARK, pictureErrorPx, shareOfWhite, unseenBeside, type PictureNow } from '../../engine/run/level/picture-error';
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
 import { heard } from '../../core/workers/spawn';
 import { wishName, type GalaxyWish } from './search';
@@ -8,8 +7,9 @@ import { profileMs } from '../../core/tape/profile';
 import { PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
 import { WHOLE_PX } from '../../engine/render/level/galaxies';
+import { DISC_WM2SR } from '../../engine/render/level/picture-now';
 import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/points/stars';
-import { previewStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
+import { previewStars, galaxyAsk, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import { jobKey, type Jobs, type Reason } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { GalaxyAxes } from '../../engine/render/frame/choice';
@@ -21,7 +21,7 @@ import { NONE, type Common } from '../../universe/common';
 import { TODAY, type Now } from '../../universe/time/now';
 import { galaxyIn } from '../galaxy/frame';
 import type { GalaxyAnswer } from '../workers/catalogue-plan';
-import { addressOf } from '../galaxy/scene';
+import { addressOf } from '../galaxy/address';
 import { STELLAR_RADIUS } from '../../engine/render/debug-picture/view';
 
 const KEPT_RECORDS = 600;
@@ -36,9 +36,6 @@ export interface QueuedGalaxies {
   read(address: Address, now: Now, observer: Place | undefined, reason: 'screen' | 'frame'): Promise<GalaxyAnswer>;
   seek(wish: GalaxyWish): Promise<Result<Address, StartFault>>;
 }
-
-// source: Freeman 1970, the middle of a disc at 21.65 B magnitudes a square arc second, 140 Suns a square parsec
-const DISC_WM2SR = 140 * solarLuminosityW / parsecM ** 2 / (4 * Math.PI);
 
 interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; seenMs: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; atMs?: number; growth?: number; asked: Partial<Record<GalaxyJob, { abort: AbortController; ahead: boolean }>>; pinned?: boolean }
 type GalaxyJob = 'first' | 'made';
@@ -269,14 +266,16 @@ export class OpenGalaxies implements Galaxies {
     return all;
   }
   get waiting() { return this.reading.size + this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
+  // source: OURS, a world in sunlight fills the picture, and no star shows beside it: the stars of every galaxy, also of one's own, are owed until one can
+  get starsHidden(): boolean { return unseenBeside(shareOfWhite(DISC_WM2SR, this.shows)); }
   private hidden(g: Held) { return g.address !== this.own && !!this.outshone?.(g.radiusPx / g.radiusM); }
-  private lacks(g: Held) { return !this.hidden(g) && g.seen === this.picture && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
+  private lacks(g: Held) { return !this.hidden(g) && g.seen === this.picture && (!g.first || !this.starsHidden && !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
   private soon(g: Held) {
     return g.seen === this.picture && !!g.growth && Math.log(WHOLE_PX / g.radiusPx) < g.growth * LEAD * galaxyJobs.jobs.made.estimateMs;
   }
   private wants(g: Held, job: GalaxyJob) {
     if (this.hidden(g)) return false;
-    return job === 'first' ? !g.first && !g.came : !g.stars && !g.made && (g.radiusPx > WHOLE_PX || g.address === this.own);
+    return job === 'first' ? !g.first && !g.came : !this.starsHidden && !g.stars && !g.made && (g.radiusPx > WHOLE_PX || g.address === this.own);
   }
   get faults() { return [...this.setbacks.told, ...[...this.missing].filter(([key, fault]) => key !== this.own && fault.kind !== 'merged').map(([, fault]) => fault.message)]; }
   private rememberFault(key: string, error: RecordFault) {
@@ -338,7 +337,7 @@ export class OpenGalaxies implements Galaxies {
     for (const g of near.sort((a, b) => Number(b.address === this.own) - Number(a.address === this.own) || b.radiusPx - a.radiusPx).slice(0, MOST_AHEAD)) {
       const reason = this.soon(g) ? 'going' : 'nearby';
       if (!g.first && !g.came) this.ask(g, 'first', jobs, reason);
-      this.ask(g, 'made', jobs, reason);
+      if (!this.starsHidden) this.ask(g, 'made', jobs, reason);
     }
   }
 
@@ -356,7 +355,7 @@ export class OpenGalaxies implements Galaxies {
     for (const g of all.slice(0, this.held.size - KEPT_RECORDS)) { this.leave(g); this.held.delete(g.address); }
   }
 
-  private askOf(g: Held): GalaxyAsk { return { address: g.address, params: g.params, epoch: this.sky.key + '@' + g.epoch }; }
+  private askOf(g: Held): GalaxyAsk { return galaxyAsk(this.sky.key, g.address, g.params, g.epoch); }
 
   private ask(g: Held, job: GalaxyJob, jobs: Jobs, reason: Reason = this.before.get(g.address)?.seen === this.picture ? 'going' : 'screen') {
     const ahead = reason === 'nearby', before = g.asked[job];

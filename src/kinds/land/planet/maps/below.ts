@@ -1,12 +1,13 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { readAt } from '../../../../makers/land/planet-sites/living/globe';
+import { readAt, readKnownAt } from '../../../../makers/land/planet-sites/living/globe';
+import { oldestMyr } from '../../../../makers/land/planet-sites/living/crust-fields';
 import { EDGE_ROW, PLATE_ROW, VENT_ROW, atAge, plateMotionMmYr, plateNode, type Crust } from '../../../../makers/land/planet-sites/living/crust';
 import { addMaps, type Edge, type Known, type Spot, type WorldMap } from './record';
 
 const EDGES = ['Parting', 'Meeting', 'Sliding'] as const, FIRES = ['Hot spot', 'Over a sinking plate', 'In a rift'] as const;
 const STEP = 10;
 const DATES_MYR = [0, 100, 115, 130, 145, 160, 300, 430];
-export const crustAgesMyr = (crust: Crust): readonly number[] => DATES_MYR.filter(age => age <= (crust.ages.list[0]?.ago ?? 0));
+export const crustAgesMyr = (crust: Crust): readonly number[] => DATES_MYR.filter(age => age <= oldestMyr(crust));
 const whole = (x: number) => Math.round(x).toLocaleString('en');
 
 export function belowMaps({ crust, globe, radiusM }: Known): WorldMap[] {
@@ -19,14 +20,14 @@ export function belowMaps({ crust, globe, radiusM }: Known): WorldMap[] {
   const amount = (id: string, name: string, unit: string, read: (d: Vector3) => number, high: number, more: Partial<WorldMap> = {}): WorldMap => ({ id, name, group: 'Below', unit, read, scale: { of: 'amount', low: 0, high }, ...more });
   const out: WorldMap[] = [];
   if (count > 1) {
-    const oldest = c.ages.list[0]?.ago ?? 0, steps = Math.floor(oldest / STEP), names = ['Now', ...Array.from({ length: steps }, (_, i) => `${(i + 1) * STEP} million years ago`)];
+    const oldest = oldestMyr(c), steps = Math.floor(oldest / STEP), names = ['Now', ...Array.from({ length: steps }, (_, i) => `${(i + 1) * STEP} million years ago`)];
     const agesMyr = crustAgesMyr(c);
     out.push({ id: 'plates', name: 'Plates', group: 'Below', unit: 'mm a year', scale: { of: 'regions', count }, read: (d, at = 0) => at ? atAge(c, d, at * STEP).plate : c.plate[near(d)]!, way: (d, at = 0) => at ? [0, 0] : way(d), fastest, edges, along: { of: 'age', names, first: 0 },
-      history: { agesMyr, read: (d, ago) => atAge(c, d, ago).plate }, landAt: (d, ago) => ago ? atAge(c, d, ago).h >= 0 : !sea(d),
+      history: { crust: c, agesMyr, read: (d, ago) => atAge(c, d, ago).plate }, landAt: (d, ago) => ago ? atAge(c, d, ago).h >= 0 : !sea(d),
       says: (d, at = 0) => { if (at) return atAge(c, d, at * STEP).h > -1500 ? 'Land or shelf' : 'Deep sea'; const i = near(d), e = c.edge[i]!; return e && c.edgeKm[i]! < 150 ? `${EDGES[e - 1]} plates, ${whole(c.speed[i]!)} mm a year` : `Moves ${whole(Math.hypot(...way(d)))} mm a year`; } });
     out.push({ id: 'active', name: 'Active regions', group: 'Below', unit: '', scale: { of: 'kinds', names: ['Quiet', 'New sea floor', 'Land pulling apart', 'Sea floor sinking', 'Mountains folding', 'Plates sliding'] }, edges, read: d => { const i = near(d), e = c.edge[i]!; if (!e || c.edgeKm[i]! > (e === 2 ? 250 : 80)) return 0; return e === 1 ? sea(d) ? 1 : 2 : e === 3 ? 5 : c.built[i]! < 10 && !sea(d) ? 4 : 3; } });
     out.push({ ...amount('quakes', 'Earthquakes', 'of magnitude 5 or more a year, in 100 by 100 km', d => readAt(c.quakes, c.n, d), 1), scale: { of: 'amount', low: 1e-4, high: .1, log: true } });
-    out.push(amount('floor-age', 'Age of the sea floor', 'million years', d => sea(d) ? readAt(c.floorAge, c.n, d) : NaN, 200));
+    out.push(amount('floor-age', 'Age of the sea floor', 'million years', d => sea(d) ? readKnownAt(c.floorAge, c.n, d) : NaN, 200));
     out.push(amount('folded', 'Since the land was folded', 'million years', d => sea(d) ? NaN : Math.min(readAt(c.built, c.n, d), 500), 500));
     const mostUplift = c.upliftIndex.reduce((most, index) => Math.max(most, index), 0);
     out.push(amount('uplift', 'Uplift index', 'index', d => readAt(c.upliftIndex, c.n, d), mostUplift));

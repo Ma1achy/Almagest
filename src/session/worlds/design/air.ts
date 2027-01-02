@@ -7,16 +7,15 @@ import { skyBandsUm } from '../../../engine/render/light/sky/bands';
 import type { Lighting } from '../../../engine/render/light/sky/lamps';
 import { airMaterial } from '../../../engine/render/volume/air/profile';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
-import { airCellSteps, type AirCells } from '../../../kinds/land/planet/living/air/cells';
+import { airCellSteps, clearCells } from '../../../kinds/land/planet/living/air/cells';
 import { airOver, airUnder } from '../../../kinds/land/planet/living/air/face';
 import { localEastNorth } from '../../../makers/land/weather/math';
 import type { Answer, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import type { AirField } from '../../../universe/systems/air/gives';
 import type { Moment } from '../../../universe/time/clock';
-import { VT_INTERIOR } from '../../../universe/web/lattice';
 import { starsOver } from '../../surface/sphere';
 import { giantClouds, giantOf, giantWeather } from './giant';
-import type { Design } from './index';
+import type { Design } from './scene';
 
 const wm2SrUm = (temperatureK: number, um: number) => planckHz(lightSpeedUmS / um, temperatureK) * lightSpeedUmS / um ** 2;
 
@@ -32,14 +31,6 @@ function lightingOver(design: Design, sphere: Sphere, moment: Moment, { directio
   return succeeded({ lamps: lamps.sort((a, b) => power(b) - power(a)), albedo: skyBandsUm.map(() => sphere.albedo ?? 0), oxygenCdM2: 0, nightWm2SrUm: skyBandsUm.map(() => 0) });
 }
 
-// source: src/kinds/land/weather/rust/src/light/tables/request.rs air_cells, one plane of ground and two layers of four matters
-const CLEAR_LAYERS = 2, CLEAR_PLANES = 1 + 4 * CLEAR_LAYERS;
-
-function* clearCells({ cellM }: Spot): Generator<void, Answer<AirCells>> {
-  yield;
-  return succeeded({ data: new Float32Array(CLEAR_PLANES * VT_INTERIOR ** 2), width: VT_INTERIOR, layers: CLEAR_LAYERS, cellM, layerM: cellM, sea: false, ice: false, rain: false });
-}
-
 export async function designAir(asked: PlaceAsked, design: Design, body: string | undefined, take: Take): Promise<Answer<AirField>> {
   const sphere = design.scene.spheres.find(({ id }) => id === body), recipe = sphere?.planet ?? sphere?.groundDesign?.airRecipe;
   const nothing = failed({ kind: 'nothing-there', address: asked.address, what: 'a world for air' } as const);
@@ -48,7 +39,7 @@ export async function designAir(asked: PlaceAsked, design: Design, body: string 
   if (!giantOf(design, body)) {
     const { air, radiusM } = sphere;
     if (!air) return nothing;
-    return airOver({ recipe, seed, lighting, cells: clearCells,
+    return airOver({ recipe, seed, lighting, cells: ({ cellM }) => clearCells(cellM),
       state: () => succeeded({ air, radiusM, dust: { opticalDepth: 0, mixedDepthM: 0 }, reasons: ['The air of ' + design.name + ' as its design gives it.'] }) });
   }
   const weather = giantWeather(asked, design, body);

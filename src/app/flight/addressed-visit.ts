@@ -1,4 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
+import { heard } from '../../core/workers/spawn';
 import type { BareSession } from '../../session/index';
 import type { VerbFault } from '../../session/plug/contract';
 import { pictureMode } from '../picture/mode';
@@ -30,6 +31,8 @@ export function addressedVisit(session: BareSession, steer: () => Promise<BareSt
     async go(request: FlightRequest): Promise<Result<Arrival & { shot?: ShotUniverse }, VisitFault | OtherUniverse>> {
       const taken = request.shot && shotUniverse(session.obs, request.shot);
       if (taken && !taken.ok) return taken;
+      // source: MEASURED, the built page (2 January 2027, 16aab81079), 1.2 s from asking for the Earth to standing there, for the code of a flight came one part after the other
+      heard(Promise.all([import('../../session/flight/travel'), session.keeping(), session.faces()]), 'The code of a flight');
       const controls = await steer();
       if (!controls) return failed({ kind: 'not-ready', message: 'Wait for the first picture' } as const);
       const { goAddress } = await import('../../ui/flight/address');

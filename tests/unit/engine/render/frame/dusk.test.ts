@@ -24,6 +24,7 @@ it.runIf(able)('reads the real ground shader before exposure at the seed one wal
   const asked = { address, moment: steps(1748739) };
   const take = facesFor(plugs, { seed: 1, how: NONE })(plugs.find(p => p.id === 'surface')!);
   const ground = valueOf(await atPlace(take, 'picture', asked));
+  if (ground.mapSoon) valueOf(await ground.mapSoon());
   const light: WithDaylight = valueOf(await atPlace(take, 'light', asked));
   const sky = valueOf(light.daylight!(visibleBands));
   const here = valueOf(ground.surface({ direction: [-0.131944557565111, 0.243903639879515, 0.960781790097248], cellM: 1 }));

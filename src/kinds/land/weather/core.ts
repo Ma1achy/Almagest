@@ -19,7 +19,7 @@ export interface Core {
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   like(radius: number, omega: number, g: number, p0: number, warmer: number): void;
   begin(world: number, nx: number, days: number, seed: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): number; run(steps: number): number;
-  sky(world: number, cells: number, w: number, hours: number): number; fine(): number; fill(): number; flow(x: number, y: number, z: number): number;
+  sky(world: number, cells: number, w: number, hours: number, steady?: number): number; fine(): number; fill(): number; flow(x: number, y: number, z: number): number;
   lay(x: number, y: number, z: number, half: number, size: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): number; whole_sky(world: number, seconds: number): number; whole_layers(world: number, seconds: number): number; whole_roof(world: number, seconds: number, x: number, y: number): number; whole_plans(world: number, seconds: number): number; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): number; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
   relief_set(cx: number, cy: number, cz: number, half: number, nx: number, datum: number, carveK: number): number;
   relief_cast(sx: number, sy: number, sz: number): number;
@@ -29,6 +29,16 @@ export interface Core {
   fog_solve(q: number, clock: number, sx: number, sy: number, sz: number): number;
   fog_data(part: number): number;
   storm_seeds(cx: number, cy: number, cz: number, reachKm: number): number;
+  begin_page(cx: number, cy: number, cz: number, halfKm: number, size: number): number;
+  page_cells(cx: number, cy: number, cz: number, halfKm: number, size: number, dx: number, dy: number, dz: number, first: number, end: number): number;
+  trace_cells(): number;
+  use_cells(count: number): number;
+  first_row(first: number): number;
+  page_limits(): number;
+  join_limits(size: number): number;
+  page_rows(rows: number): number;
+  end_page(): number;
+  fine_page(cx: number, cy: number, cz: number, halfKm: number, size: number, dx: number, dy: number, dz: number): number;
   fine_about(cx: number, cy: number, cz: number, reachKm: number): number;
   vox_clear(): number;
   vox_grow(cx: number, cy: number, cz: number, half: number, nx: number, top: number, nearKm: number, farKm: number, leastKm: number, stormsOnly: number): number;
@@ -37,7 +47,7 @@ export interface Core {
   page_load(cx: number, cy: number, cz: number, half: number, size: number): number;
   sky_sample(): number;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'd2754fea746a');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'ab8be4767dd4');
 export { core as weatherCore };
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }

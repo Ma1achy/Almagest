@@ -1,10 +1,11 @@
 import { CELLS, direction, nodeAt, STORE, texelM } from '../../../core/math/geometry/cube';
-import { len, scale, unit, type Vector3 } from '../../../core/math/vec';
+import { dot, len, scale, unit, type Vector3 } from '../../../core/math/vec';
 import { succeeded } from '../../../core/result';
 import type { Waters } from '../../../makers/land/waters/gives';
 import type { WaterLight, WaterLightAt } from '../../../makers/land/waters/light/incident';
 import type { WaterReading } from '../../../makers/land/waters/face';
 import type { Answer } from '../../../universe/address/faces';
+import { SECOND, type Moment } from '../../../universe/time/clock';
 import { GROUND_SIDE } from '../debug-picture/surface/sphere';
 import { BOUNDS_WORDS } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
@@ -28,10 +29,13 @@ export interface WaterTile {
 }
 // source: OURS, a bay may lie between dry corners; the lowest place of the page then stands behind the 25 corners as one more, and its water is laid on under all of them
 
-export type Bed = Pick<GroundSamples, 'tile' | 'above' | 'radiusM'> & Partial<Pick<GroundSamples, 'pointsM' | 'relief'>>;
+export type Bed = Pick<GroundSamples, 'tile' | 'above' | 'radiusM'> & Partial<Pick<GroundSamples, 'pointsM' | 'relief'>> & {
+  // source: OURS, a hand gets the lowest place of a page and not its 50 KB of texels
+  readonly lowM?: Vector3;
+};
 
-function lowest({ tile: { face, level, i, j }, pointsM, relief }: Bed): Vector3 | undefined {
-  if (!pointsM || !relief) return undefined;
+export function lowest({ tile: { face, level, i, j }, pointsM, relief, lowM }: Bed): Vector3 | undefined {
+  if (lowM || !pointsM || !relief) return lowM;
   const at = (x: number, y: number) => relief[BOUNDS_WORDS + (y + 1) * STORE + x + 1]!, middleM = len(pointsM[0]!) - at(0, 0);
   let leastM = Infinity, x = 0, y = 0;
   for (let n = 0; n < (CELLS + 1) ** 2; n++) {
@@ -54,14 +58,21 @@ export function seaCorner(way: Vector3, cellM: number, waters: Waters, lightAt?:
   return light.ok ? succeeded({ reading: drawnOf(reading.value), clearanceM: 0, ...light.value && { light: light.value } }) : light;
 }
 
+// source: ESTIMATE, the light of a place turns by a thirtieth in 15 s where the Sun stands at its edge, and the slower the higher or the deeper it stands; the sea of a tide rises by less than 2 cm in the longest of these times
+const LEAST_S = 15, HIGHER = 10;
+export function lightLasts({ corners, pointsM }: Pick<WaterTile, 'corners' | 'pointsM'>): Moment {
+  const lowest = corners.reduce((least, { light }, n) => light ? Math.min(least, Math.abs(dot(light.sun, unit(pointsM[n]!)))) : least, 1);
+  return BigInt(Math.round(LEAST_S * (1 + HIGHER * lowest))) * SECOND;
+}
+
 const lowestM = ({ pointsM, relief }: Bed) => pointsM && relief ? len(pointsM[0]!) - relief[BOUNDS_WORDS + STORE + 1]! + relief[0]! : undefined;
-// source: OURS, a tile reads its ground at its corners, and where all of them are dry and it was made beside its relief, at the lowest place of the page too; ground that has moved there by less than is seen leaves it as it is
-export function standsOn({ page, made: { tile } }: { readonly page: Bed; readonly made: { readonly tile: Pick<WaterTile, 'corners'> } }, now: Bed, leastM: number, readsLowest: boolean): boolean {
+// source: OURS, a tile reads its ground at its corners, and where all of them are dry at the lowest place of the page too; ground that has moved there by less than is seen leaves it as it is
+export function standsOn({ page, made: { tile } }: { readonly page: Bed; readonly made: { readonly tile: Pick<WaterTile, 'corners'> } }, now: Bed, leastM: number): boolean {
   if (page === now) return true;
   const { pointsM: was } = page, { pointsM: is } = now;
   if (page.radiusM !== now.radiusM || !was !== !is) return false;
   if (was && is && was.some((point, n) => Math.hypot(...point.map((x, k) => x - is[n]![k]!)) > leastM)) return false;
-  if (!readsLowest || tile.corners.some(({ clearanceM }, n) => n < (GROUND_SIDE + 1) ** 2 && clearanceM > 0)) return true;
+  if (tile.corners.some(({ clearanceM }, n) => n < (GROUND_SIDE + 1) ** 2 && clearanceM > 0)) return true;
   const low = lowestM(page), lowNow = lowestM(now);
   return low === lowNow || low !== undefined && lowNow !== undefined && Math.abs(low - lowNow) <= leastM;
 }

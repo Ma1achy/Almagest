@@ -15,6 +15,7 @@ import lace from '../foam/lace.wgsl?raw';
 import store from '../foam/store.wgsl?raw';
 import { foundWords, LACE_KEY, placesKey, seaWords, shoreWords, wavesKey } from '../part';
 import corner from './corner.wgsl?raw';
+import cornerRow from './corner-row.wgsl?raw';
 import arc from './arc.wgsl?raw';
 import levelUp from './level-up.wgsl?raw';
 import { WATER_FOUND_ROWS } from './found';
@@ -64,6 +65,7 @@ export const findCode = (tiles = sheets, grains = grain, nets = net) => [constan
   'engine/render/waters/surface/waves.wgsl': waves,
   'engine/render/waters/surface/tiles/sheets.wgsl': tiles,
   'engine/render/waters/surface/corner.wgsl': corner,
+  'engine/render/waters/surface/corner-row.wgsl': cornerRow,
   'engine/render/waters/surface/arc.wgsl': arc,
   'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/found.wgsl': found,
@@ -80,6 +82,7 @@ export const evenCode = (grains = grain, nets = net) => [constants, flat, waterR
   ...shoreParts(grains, nets),
   'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/corner.wgsl': corner,
+  'engine/render/waters/surface/corner-row.wgsl': cornerRow,
   'engine/render/waters/surface/arc.wgsl': arc,
   'engine/render/waters/surface/found.wgsl': found,
   'engine/render/waters/surface/search.wgsl': search,
@@ -96,8 +99,8 @@ interface Strip { readonly width: number; readonly rowStart: number; readonly ro
 export const findWords = ({ width, rowStart, rowCount, frame, view, triangles, laced, rise }: Strip, first: (key: string) => number) => [width, rowStart, rowCount, frame,
   first('waters/corners'), first('waters/modes'), first(wavesKey(frame)), laced ? 1 + first(LACE_KEY) : 0, first(placesKey(frame)), triangles, view, floatBits(rise)];
 
-export interface StandingWaters { readonly waters: readonly { readonly frame: number; readonly revision: number }[]; readonly laced: boolean }
-export interface FindAsk extends Omit<StandingWaters, 'waters'> { readonly waters: readonly (StandingWaters['waters'][number] & { readonly view: number })[]; readonly views: GPUBuffer; readonly triangles: number; readonly rise: UnitInterval }
+export interface StandingWaters { readonly waters: readonly { readonly frame: number; readonly revision: number; readonly isSearched: boolean }[]; readonly laced: boolean }
+export interface FindAsk extends Omit<StandingWaters, 'waters'> { readonly waters: readonly (Omit<StandingWaters['waters'][number], 'isSearched'> & { readonly view: number })[]; readonly views: GPUBuffer; readonly triangles: number; readonly rise: UnitInterval }
 
 export class WaterFinder {
   private uniform?: GPUBuffer;
@@ -145,7 +148,8 @@ export class WaterFinder {
     if (!pipeline.ok) return failed(fault(pipeline.error.message));
     if (!sheets.pipeline.ok) return failed(fault(sheets.pipeline.error.message));
     if (!volumes) return failed({ kind: 'part-not-in-yet', what: 'The volumes of the picture' });
-    this.last = waters[0] && { volumes: volumes.buffer, places: volumes.first(placesKey(waters[0].frame)), width };
+    if (!waters.length) { this.last = undefined; return succeeded(undefined); }
+    this.last = { volumes: volumes.buffer, places: volumes.first(placesKey(waters[0]!.frame)), width };
     const laying = sheets.pipeline.value, finding = pipeline.value, sent = attempt(() => {
       const strips = planRowDispatches(width, height, PIXELS_PER_PASS), stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(strips.length * waters.length * stride / 4);

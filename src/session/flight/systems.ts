@@ -2,7 +2,7 @@ import type { FlightFrames } from '../../core/physics/frames/flight';
 import type { Reframed } from '../../core/physics/frames/reframe';
 import { recordSystem } from '../../engine/run/worlds/records';
 import { systemFrames } from '../../engine/simulate/worlds/scene';
-import type { Design } from '../worlds/design';
+import type { Design } from '../worlds/design/scene';
 import { systemAddress } from '../star-systems/births/address';
 import { StarSystemHost, type SavedSystem, type Visit } from '../star-systems/system';
 

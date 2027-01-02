@@ -19,6 +19,7 @@ import { createPackArenas, packLightMatter, packLightScene } from '../../../../.
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
 import {
   BIN_TOTAL_WORDS,
+  cutAlone,
   lightLost,
   tellLost,
   computeBinLayout,
@@ -446,6 +447,10 @@ it('counts and names every entry that finds no room, and never lets a crowd push
   tellLost(faults, { entries: 5, points: 0, cutRays: 0, fullRays: 0 });
   tellLost(faults, { entries: 7, points: 2, cutRays: 4, fullRays: 5 });
   expect(faults).toEqual(['another', 'Light left out for want of room: 7 entries in the lists of the tiles and 2 points in the pixels and the end of 4 rays that took all their steps and the farther lights of 5 rays']);
+  expect(cutAlone(faults[1]!)).toBeUndefined();
+  tellLost(faults, { entries: 0, points: 0, cutRays: 1, cutAt: { x: 12, y: 7 }, fullRays: 0 });
+  expect(cutAlone(faults[1]!)).toEqual({ rays: 1, pixel: '12 7' });
+  expect(cutAlone(faults.join('\n'))).toBeUndefined();
   tellLost(faults, { entries: 0, points: 0, cutRays: 0, fullRays: 0, unsound: { pixels: 9, x: 350, y: 30 } });
   tellLost(faults, { entries: 0, points: 0, cutRays: 0, fullRays: 0, unsound: { pixels: 3, x: 34, y: 82 } });
   expect(faults).toEqual(['another', 'Light that is infinite or no number: 3 pixels, one at 34 82']);

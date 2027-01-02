@@ -45,5 +45,7 @@ it('cuts the same valley when queried alone or beside the channel in a wide page
   point.fill(0);
   wide.fill(0);
   expect(wide.sheet.incisionM[0]).toBeGreaterThan(0);
+  const uncut = livingSheet({ planet, radiusM, globe: { shore: source.shore } }, 0, level, x0, y0, 1, 1);
+  expect(wide.sheet.crest[0]).toBeLessThan(uncut.crest[0]!);
   expect(point.sheet.h[0]).toBe(wide.sheet.h[0]);
 });

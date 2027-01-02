@@ -24,7 +24,7 @@ function coreSulphur(massEarth: number, radiusEarth: number) {
 
 export function partition(sample: Gathered, massEarth: number, radiusEarth: number, bareK: number) {
   const { grains, disc, formedAu, delivered, solids, ice } = sample;
-  const core = emptyInventory(), crust = emptyInventory(), mantle = { ...grains };
+  const mantle = { ...grains };
   const released = emptyInventory();
   const cold = molecularIce(disc, formedAu, delivered, bareK);
   for (const e of ['C', 'N', 'O', 'H'] as const) {
@@ -32,11 +32,18 @@ export function partition(sample: Gathered, massEarth: number, radiusEarth: numb
     mantle[e] -= released[e];
   }
 
+  const layers = splitRock(mantle, released, cold, solids, sample.water, massEarth, radiusEarth, bareK);
+  return { ...layers, co: cold.co / solids };
+}
+
+export function splitRock(mantle: ReturnType<typeof emptyInventory>, released: ReturnType<typeof emptyInventory>, cold: ReturnType<typeof molecularIce>,
+  solids: number, water: number, massEarth: number, radiusEarth: number, bareK: number) {
+  const core = emptyInventory(), crust = emptyInventory();
   // source: uniform sphere binding energy per kg. Basalt heat capacity ~1 kJ/kg/K,
   // fusion ~0.4 MJ/kg. Ice sublimation ~2.8 MJ/kg, steam ~2 kJ/kg/K (from memory).
   const heatJKg = .6 * G * massEarth * EARTH_KG / (radiusEarth * EARTH_M);
   const warmingK = Math.max(0, freezeK.rock - bareK);
-  const meltJKg = (1000 * warmingK + 4e5) * (1 - sample.water) + (2000 * warmingK + 2.8e6) * sample.water;
+  const meltJKg = (1000 * warmingK + 4e5) * (1 - water) + (2000 * warmingK + 2.8e6) * water;
   if (heatJKg >= meltJKg) {
     released.Na = mantle.Na * (1 - retainedSodium);
     mantle.Na -= released.Na;
@@ -55,7 +62,7 @@ export function partition(sample: Gathered, massEarth: number, radiusEarth: numb
 
     const metal = core.Fe + core.Ni, surfaceMass = totalMass(crust);
     const silicate = Math.max(0, totalMass(mantle) - mantle.C - mantle.N - mantle.S
-      - sample.water - (cold.H + cold.O) / solids);
+      - water - (cold.H + cold.O) / solids);
     // source: dilute partition by concentration ratio. Equal fractional saturation is a prior.
     // Host capacities (kg/kg) from terrestrial core, mantle and crust estimates, rounded from
     // memory (McDonough 2003, Marty 2012, Rudnick & Gao 2003). C and especially N uncertain.
@@ -83,5 +90,5 @@ export function partition(sample: Gathered, massEarth: number, radiusEarth: numb
       mantle.S = 0;
     }
   }
-  return { core, crust, mantle, released, co: cold.co / solids };
+  return { core, crust, mantle, released };
 }

@@ -13,9 +13,9 @@ import { placeKey } from '../../universe/address/place-key';
 import type { Sight } from '../../universe/time/sight';
 import type { Plug } from '../plug/contract';
 import { visitEye } from '../flight/eye';
-import { designNamed } from '../worlds/design';
+import { designSoon } from '../worlds/design/soon';
 import { eyeIn, savedView, sightInView } from './view';
-import { addressOf } from '../galaxy/scene';
+import { addressOf } from '../galaxy/address';
 import { bareChangeList, ChangeMarks, type BareChangeEntry } from './changes';
 import { designsInStore, removeDesign, saveDesign, type NewSavedDesign, type SavedDesign } from './designs';
 import { applyGroundEdit, type GroundEditOptions, type GroundSampleEdit } from './ground-edit';
@@ -150,7 +150,7 @@ export class BareChanges {
       return failed({ kind: 'foreign universe', expected: store.universe, actual: result.changes.universe });
     }
     const { view, moment } = result.save, previous = session.clock.now, scene = view?.scene;
-    if (scene && ('galaxy' in scene ? !soundGalaxy(scene.galaxy) || !('cell' in scene.galaxy) : !designNamed(scene.id))) {
+    if (scene && ('galaxy' in scene ? !soundGalaxy(scene.galaxy) || !('cell' in scene.galaxy) : !await designSoon(scene.id))) {
       return failed({ kind: 'saved scene', message: 'Choose a saved view of the catalogue' });
     }
     const viewSight = sightInView(view);

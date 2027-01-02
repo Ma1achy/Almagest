@@ -1,3 +1,4 @@
+import { piecePart } from '../../../core/tape/pieces';
 import { profileMs } from '../../../core/tape/profile';
 import type { FlatScene } from '../debug-picture/scene';
 import type { Cell, Eye, FrameReading, Limits, World } from './world';
@@ -174,6 +175,7 @@ function fault(reading: FrameReading, level: string, item: Cell, error: unknown)
 export const PIECE_MS = 8;
 export function pieceTold(reading: FrameReading, what: string, fromMs: number) {
   const ms = profileMs() - fromMs;
+  piecePart(what, ms);
   if (ms > PIECE_MS) (reading.long ??= []).push({ what, ms });
 }
 

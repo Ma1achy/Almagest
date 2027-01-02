@@ -1,3 +1,4 @@
+import { gridSteps } from './sheet';
 import { quantizeShares } from '../land/pack';
 import { soilMixture, soilNames } from './soils';
 import { siteGrid } from './site-grid';
@@ -114,7 +115,7 @@ export function sitePainting(m: MadeWorld, face: number, level: number, x0: numb
   return { ...s, sent, second, crack, warm, lamp, soils, soilNames: q.soils?.names };
 }
 const painterOf = (m: MadeWorld): Painter => siteOf(m) ? sitePainting : geologyOf(m) ? geology : m.kind === 'first-earth' ? clouded : m.kind === 'earth' ? settled : lava;
-export function madeHeights(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  if (!painted(m)) return madeSheet(m, face, level, x0, y0, nx, ny);
+export function* madeHeightSteps(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number, horizon: boolean): Generator<void, Sheet> {
+  if (!painted(m)) return yield* gridSteps(m, face, level, x0, y0, nx, ny, horizon);
   return painterOf(m)(m, face, level, x0, y0, nx, ny);
 }

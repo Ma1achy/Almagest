@@ -18,7 +18,7 @@ import { checkCoarse, checkMesh } from './mesh';
 import type { Made } from '../../../../../src/makers/shared/records/things';
 
 const radiusM = 60;
-function landing() {
+export function landing() {
   const scene = livingScene('wet'), world = scene.spheres.find(s => s.id === 'world')!;
   const system = systemFrames(scene), solid = system.solid.find(s => s.frame.id.endsWith('/world'))!;
   const lon = -170 * Math.PI / 180, up: Vector3 = [Math.cos(lon), Math.sin(lon), 0];

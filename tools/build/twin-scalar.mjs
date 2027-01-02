@@ -5,7 +5,7 @@ import { WgslParser } from '../../node_modules/wgsl_reflect/wgsl_reflect.module.
 
 const exactMath = /\b(abs|sqrt|min|max|sign)\(/g;
 const choice = /\bselect\(([^(),]+), ([^(),]+), ([^(),]+)\)/g;
-const inexactMath = /\b(exp|cos|tan|pow)\(/g;
+const inexactMath = /\b(acos|exp|cos|tan|pow)\(/g;
 const rustMath = /\b(abs|exp|sqrt|cos|sin|tan|pow|min|max|clamp)\(/g;
 
 /** Every call of one function written anew by `write`, which is given its arguments, the innermost first. */

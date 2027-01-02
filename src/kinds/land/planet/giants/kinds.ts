@@ -1,9 +1,10 @@
 // source: cloud/planet-giants presets_flow.py, giants.py, columns.py, beyond.py
+import type { GiantLookName } from '../../../../universe/systems/record';
 import { Dice } from '../../../../core/random/dice';
 import { flowOf, type Flow, type Vortex } from './flow';
 
 type Pair = readonly [number, number];
-export type KindName = 'jupiter' | 'saturn' | 'neptune' | 'uranus' | 'hot' | 'veiled' | 'puffy' | 'helium' | 'spinner' | 'dwarf' | 'losing';
+export type KindName = GiantLookName;
 const JUP: Pair[] = [[-90, 0], [-79, 0], [-72, 12], [-67.5, 28], [-64, 0], [-60.5, 33], [-57, 2], [-52.5, 38], [-49, -3], [-43.5, 42], [-39.5, -10], [-36, 32], [-32, -20], [-27, 45], [-23.5, 0], [-19.5, -60], [-15, -15], [-11, 45], [-7, 140], [-3, 95], [0, 85], [3, 90], [7, 108], [10, 60], [14, -8], [17.5, -26], [20.5, 5], [23.7, 158], [27, 10], [31, -30], [35.5, 28], [39, -14], [43, 18], [47.5, 30], [52, -4], [56.5, 24], [60, 0], [65.5, 20], [71, 0], [78, 6], [90, 0]];
 const SAT: Pair[] = [[-90, 0], [-88, 120], [-84, 5], [-74, 85], [-66, 5], [-60, 105], [-53, 10], [-47, 120], [-40, 20], [-33, 200], [-22, 330], [-10, 370], [-4, 365], [0, 420], [4, 365], [10, 370], [22, 330], [33, 180], [40, 15], [47, 130], [54, 5], [61, 110], [68, 5], [76, 105], [82, 10], [87.5, 130], [90, 0]];
 const lats = Array.from({ length: 181 }, (_, i) => i - 90), NEP: Pair[] = lats.map(l => [l, (-389 + .188 * l ** 2 - 1.2e-5 * l ** 4) * (Math.abs(l) > 75 ? Math.min(1, Math.max(0, (90 - Math.abs(l)) / 15)) : 1)]), URA: Pair[] = lats.map(l => { const c = (90 - l) * Math.PI / 180; return [l, 170 * (.6 * Math.sin(c) + Math.sin(3 * c))]; });

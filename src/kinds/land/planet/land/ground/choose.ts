@@ -1,5 +1,5 @@
 import { childTile } from './footprint';
-import { shownShare } from './aslant';
+import { texelShare } from './aslant';
 import { patchOf, reads, texelKm, type GroundView } from './ask';
 import { readsWater } from './water';
 import type { Page } from '../page/index';
@@ -65,7 +65,7 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
       const lowSea = water! + (rise?.low ?? 0), highSea = water! + (rise?.high ?? 0), over = water !== undefined && low < highSea ? { ...place, low: lowSea, high: highSea } : undefined;
       const patch = over && sunk!(() => place, high) ? undefined : { ...place, low, high }, voxel = width(level + 1);
       if (heights.drowned !== undefined && level > 3 && (high < heights.drowned || level > levelOf(table, from) + 1)) continue;
-      const first = views.findIndex((v, n) => n >= when && (patch && reads(v, radiusKm, floor, texelPx, patch, voxel * Math.sqrt(shownShare(v, radiusKm, patch, unsureKm)), heights.uneven, unsureKm)
+      const first = views.findIndex((v, n) => n >= when && (patch && reads(v, radiusKm, floor, texelPx, patch, voxel * texelShare(v, radiusKm, patch, unsureKm), heights.uneven, unsureKm)
         || over && readsWater(v, radiusKm, floor, texelPx, over, width(level), heights.uneven)));
       if (first < 0) continue;
       for (let q = 0; q < 4; q++) { const child = { ball, ...childTile(name, q) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }

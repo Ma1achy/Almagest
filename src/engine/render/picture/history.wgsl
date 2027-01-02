@@ -40,5 +40,15 @@ fn pic_layer(idx: u32, enabled: u32) -> u32 {
   return hit_layer(surface_grid[5u * idx].x, surface_grid[5u * idx + 4u]);
 }
 
+// source: OURS, what no ray has met yet: water shows what stood in its pixel before it came, with the air before that, until rays near by have met water; and where nothing stood, a solid shows its own light. Never black
+fn pic_unmet(layer: u32, depthM: f32, stood: LightHistory) -> LightHistory {
+  let solid = LAYER_OPAQUE | FLAG_HISTORY_VALID;
+  if ((layer & LAYER_CROSSING) != 0u && (layer & LAYER_OPAQUE) != 0u && (stood.flags & solid) == solid && abs(stood.depthM - depthM) <= LAYER_TOLERANCE * max(depthM, 1e-6)) {
+    let even = pic_even_air(stood, depthM);
+    return LightHistory(even.radiance, depthM, even.transmission, 0u);
+  }
+  return LightHistory(vec3f(0.0), depthM, vec3f(1.0), 0u);
+}
+
 fn history_flags(flags: u32, before: f32) -> u32 { return (flags & 0xffffu) | (u32(clamp(before, 0.0, 1.0) * 255.0 + 0.5) << 24u); }
 fn history_before(flags: u32) -> f32 { return f32(flags >> 24u) / 255.0; }

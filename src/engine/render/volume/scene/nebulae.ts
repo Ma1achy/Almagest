@@ -100,6 +100,7 @@ export class GalaxyNebulae {
   private stir?: Float32Array;
   private seen = new Set<string>();
   private readonly setbacks = new Setbacks();
+  private readonly hidden = new Set<string>();
 
   constructor(
     private readonly universe: UniverseAsked,
@@ -114,6 +115,11 @@ export class GalaxyNebulae {
   }
 
   all(address: string): readonly NebulaNear[] | undefined { return this.kept.peek(address)?.nebulae; }
+
+  hides(address: string, hidden: boolean): void {
+    if (hidden) this.hidden.add(address);
+    else this.hidden.delete(address);
+  }
 
   letGo(address: string): void {
     this.kept.peek(address)?.stop.abort();
@@ -233,7 +239,7 @@ export class GalaxyNebulae {
   }
 
   of(home: StarHome, eye: Eye, children: readonly NebulaNear[], revision: number, bands: Channels, bandsKey: string, frame?: Frame, clumpedMsun = 0, embedded1e6LsunR = 0): NebulaeSeen {
-    const { address, galaxy } = home, shaped = home.radiusM * eye.focalPx >= SHAPED_PX * home.distanceM;
+    const { address, galaxy } = home, shaped = !this.hidden.has(address) && home.radiusM * eye.focalPx >= SHAPED_PX * home.distanceM;
     this.seen.add(address);
     let kept = this.kept.get(address);
     if (!kept || kept.revision !== revision || !sameNebulae(kept.moment, eye.time)) {

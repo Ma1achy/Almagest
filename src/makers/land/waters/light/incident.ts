@@ -20,12 +20,12 @@ export interface WaterLight {
 
 export type WaterLightAt = (spot: Spot, water: WaterReading) => Answer<WaterLight | null>;
 
-const bands: Bands = { z: 0, channels: EYE_WAVELENGTHS_UM.map(um => [[um, 1]]) };
+export const waterBands: Bands = { z: 0, channels: EYE_WAVELENGTHS_UM.map(um => [[um, 1]]) };
 
 export function waterLightAt(light: Pick<LightOf, 'incident'>, spot: Spot, water: WaterReading): Answer<WaterLight | null> {
   const { liquidRecord } = water;
   if (!water.surfacePresent || !liquidRecord) return succeeded(null);
-  const incident = light.incident({ ...spot, heightM: water.surfaceLevelM }, bands);
+  const incident = light.incident({ ...spot, heightM: water.surfaceLevelM }, waterBands);
   if (!incident.ok) return incident;
   const up = water.levelUp ?? unit(spot.direction);
   const [east, north] = eastNorthAt(up);

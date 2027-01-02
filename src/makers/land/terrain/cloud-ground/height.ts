@@ -77,7 +77,7 @@ export class Patch {
   all: { craters: Crater[]; links: Node[][]; arcs: Arc[]; bumps: Bump[] } | null = null;
   focus(d: Vector3, rad: number): void {
     const a = this.all ??= { craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps };
-    const f = focusPatch(this.w, a, d, rad, k => 1.2 * k.r, riverOf);
+    const f = focusPatch(this.w, a, d, rad, k => 1.2 * k.r, riverOf, this.texel);
     this.craters = f.craters; this.links = f.links; this.arcs = f.arcs; this.bumps = f.bumps;
   }
 

@@ -3,7 +3,7 @@ import type { SolveAsk } from '../../../../../universe/systems/air/gives';
 import { mix } from '../../../../../core/random/mix';
 
 // source: OURS, in the worst place between the steps the sky of an Earth is 0.6 percent off by the median and 1.5 at most with the sun 40 degrees up, 0.3 and 3.4 with it 1 degree up; its colours 0.2 and 1.5 at most
-const PRESSURE_LN = 0.1, HEAT_K = 5, ALBEDO = 0.02, DUST_LN = 0.1, LEAST_DUST = 0.003, MIXED_M = 250, WIDE_LN = 0.02, INLAND = 0.25;
+const PRESSURE_LN = 0.1, HEAT_K = 5, ALBEDO = 0.02, DUST_LN = 0.1, LEAST_DUST = 0.003, MIXED_M = 250, WIDE_LN = 0.02, INLAND = 0.25, OZONE = 0.1;
 // source: OURS, where skyProfile changes its layers or its heights
 const LAYERS_CHANGE_PA = [3e5, 5e5];
 
@@ -29,6 +29,8 @@ export const steppedRad = (radiusRad: number): number => nearRatio(radiusRad, WI
 export const steppedBoundary = (b: Boundary): Boundary => ({
   radiusM: b.radiusM, radiusRad: steppedRad(b.radiusRad), albedo: b.albedo.map(a => near(a, ALBEDO)), fluxWm2Um: b.fluxWm2Um.map(() => 1), oxygenCdM2: 0,
   ...b.inland !== undefined && { inland: near(b.inland, INLAND) },
+  ...b.dry !== undefined && { dry: near(b.dry, INLAND) },
+  ...b.ozone !== undefined && { ozone: near(b.ozone, OZONE) },
   ...b.dust && { dust: b.dust.opticalDepth > 0 && b.dust.mixedDepthM > 0
     ? { opticalDepth: Math.max(LEAST_DUST, nearRatio(b.dust.opticalDepth, DUST_LN)), mixedDepthM: Math.max(MIXED_M, near(b.dust.mixedDepthM, MIXED_M)) } : b.dust },
 });

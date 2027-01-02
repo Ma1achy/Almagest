@@ -11,8 +11,7 @@ import { filterWindows } from '../../../../../src/core/physics/light/filters/win
 import { bandMean, lineFilterWeight } from '../../../../../src/core/physics/light/gas/recombination';
 import { bandWidthHz, integrateBandWatts, narrowLineShare } from '../../../../../src/core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../../src/core/physics/light/spectrum/domain';
-import { FrameLight, registerObservedBands } from '../../../../../src/engine/render/debug-picture/light';
-import { observedBands } from '../../../../../src/engine/render/debug-picture/light/bands';
+import { FrameLight } from '../../../../../src/engine/render/debug-picture/light';
 import { valueOf } from '../../../names/value';
 import before from '../../../../fixtures/looks/signature-tones.json';
 
@@ -50,19 +49,19 @@ it('keeps starlight and every bright line at the strength the filter curves give
   }
 });
 
-it('shows flat light of the eye bands as sunlit white on a screen without a look', () => {
-  registerObservedBands(observedBands);
+it('shows flat light of the eye bands as sunlit white on a screen without a look', async () => {
   const light = new FrameLight();
   light.observe(seen.obs);
+  await light.ready;
   const channels = valueOf(channelsOf(light.bands)), sun = seen.obs.bandIds.map((id, c) => channels.wm2PerNmgy[c]! * bandMean(id, um => 1 / (um ** 3 * Math.expm1(14387.769 / (um * 5772)))));
   const rgb = screenColourMatrix(channels).map(row => row.reduce((sum, v, c) => sum + v * sun[c]!, 0));
   for (const c of rgb) expect(Math.abs(c / rgb[1]! - 1)).toBeLessThan(.03);
 });
 
-it('uses the packed screen colour matrix in exposure', () => {
-  registerObservedBands(observedBands);
+it('uses the packed screen colour matrix in exposure', async () => {
   const light = new FrameLight();
   light.observe(seen.obs);
+  await light.ready;
   const matrix = screenColourMatrix(valueOf(channelsOf(light.bands)));
   const uniform = exposeUniformWords(1, 1, 'light', { gain: 1 }, undefined, 0, 1, matrix);
   const input = [1, .5, .25];

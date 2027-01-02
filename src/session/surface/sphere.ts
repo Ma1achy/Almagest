@@ -1,5 +1,6 @@
 import { convert } from '../../core/physics/frames/coordinates';
 import { failed, succeeded } from '../../core/result';
+import type { Bands } from '../../core/physics/light/emission/bands';
 import { turnedFrame, type Sphere } from '../../engine/simulate/worlds/scene';
 import type { Moment } from '../../universe/time/clock';
 import type { Air } from '../../makers/land/planet-sites/air';
@@ -7,7 +8,8 @@ import { WORLDS, airOf, type Planet } from '../../makers/land/planet-sites/livin
 import { studioLight } from '../../makers/built/made/bright';
 import type { DesignSky } from '../../makers/shared/light/sources/design';
 import { lightAtBody } from '../../engine/render/matter/surface/answers';
-import { designNamed, type Design } from '../worlds/design';
+import { designSoon } from '../worlds/design/soon';
+import type { Design } from '../worlds/design/scene';
 import { placeKey, placeParts, type PlaceParts } from '../../universe/address/place-key';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import { surfaceWith } from '../deep-field/dated-surface';
@@ -26,7 +28,7 @@ const airWindow = (address: string, air: Air, gases: NonNullable<Planet['gases']
 
 export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceParts): Promise<Answer<{ sphere: Pick<Sphere, 'land' | 'radiusM' | 'air'>; design?: DesignSky }>> {
   const { address } = asked;
-  const design = designNamed(parts.galaxy);
+  const design = await designSoon(parts.galaxy);
   if (design) {
     const { scene } = design;
     const sphere = scene.spheres.find(body => body.id === parts.body);
@@ -50,12 +52,12 @@ export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceP
   return land.ok ? succeeded({ sphere: surfaceWith(system.system, body, land.value.recipe) }) : land;
 }
 
-export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeof lightAtBody> {
+export async function lightHere(take: Take, asked: PlaceAsked, bands?: Bands): ReturnType<typeof lightAtBody> {
   const face = await take('light');
   if (!face.ok) return face;
   const parts = placeParts(asked.address);
-  const design = parts.ok && designNamed(parts.value.galaxy);
-  if (!parts.ok || !design) return lightAtBody(face.value, asked);
+  const design = parts.ok ? await designSoon(parts.value.galaxy) : undefined;
+  if (!parts.ok || !design) return lightAtBody(face.value, asked, undefined, bands);
   const unlanded = design.scene.spheres.find(({ id, land, planet }) => id === parts.value.body && (planet?.giant || !land));
   if (unlanded) {
     const air = airOf(WORLDS.wet), { gases } = WORLDS.wet;
@@ -64,8 +66,8 @@ export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeo
     const above = unlanded.ringWorld ? air && gases && airWindow(asked.address, air, gases, 9.81, true)
       : own && groundDesign?.gases && gravity !== undefined ? airWindow(asked.address, own, groundDesign.gases, gravity, groundDesign.wetSurface) : undefined;
     return lightAtBody(face.value, asked, { radiusM: unlanded.radiusM, stars: starsOver(design, unlanded, asked.moment), air: above,
-      aroundNmgy: unlanded.studio && (bands => studioLight(unlanded.studio!, bands)) });
+      aroundNmgy: unlanded.studio && (bands => studioLight(unlanded.studio!, bands)) }, bands);
   }
   const lit = await pictureSphere(take, asked, parts.value);
-  return lit.ok ? lightAtBody(face.value, asked, lit.value.design) : lit;
+  return lit.ok ? lightAtBody(face.value, asked, lit.value.design, bands) : lit;
 }

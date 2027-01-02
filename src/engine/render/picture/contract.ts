@@ -314,9 +314,13 @@ export class LightScene {
   surfaceHits?: SurfaceHitGrid;
   // source: OURS, whom the chip itself lays as hits: their own points are not counted beside them
   readonly hitEmitters = new Set<number>();
+  // source: OURS, whom a ball or its own ground stands for wherever they are as wide as a pixel: there they have no point of light at all
+  readonly solidEmitters = new Set<number>();
   readonly late: LateBody[] = [];
   standing?: (hookId: number, address: string) => CustomVolumeGiver | undefined;
   cloudsShown?: (frame: number) => number;
+  // source: Born and Wolf, no mirror and no lens shows a source brighter than it is: the brightest disc that lights the bodies here, in the fullest band
+  brightestWm2Sr = 0;
   private readonly ids = new Map<string, number>();
 
   constructor(readonly view: Projection, readonly bands: Bands, readonly channels: Channels) {}

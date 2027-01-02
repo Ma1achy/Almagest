@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { extragalacticUvIonisingRatePerS, webBetweenAt, type WebPlaceInput } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/between';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
-import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, proceduralParamsFromRecord, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { milkyWayRecord, usualSpiralRecord, proceduralParamsFromRecord, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { shapeFromCauses, tidalIndexFromNeighbours } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/shape';
 import { buildMeetingParcelGrid, meetingGridAt, sampleMeetingMatter } from '../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
 import { openMeetingContext, starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
@@ -15,7 +15,7 @@ import { steps, YEAR_S } from '../../../../../../src/universe/time/clock';
 import { ordinaryMatterShare as OB, matterShare as OM } from '../../../../../../src/core/physics/cosmology/numbers';
 
 describe('shape from causes', () => {
-  const causes = USUAL_SPIRAL_RECORD.causes;
+  const causes = usualSpiralRecord().causes;
   it('is the same from the same causes and seed', () => expect(shapeFromCauses(causes, 4)).toEqual(shapeFromCauses(causes, 4)));
   it('makes a disc larger with more spin, and warps more beside a neighbour', () => {
     expect(shapeFromCauses({ ...causes, spinLambda: 0.07 }, 4).discScaleKpc).toBeGreaterThan(shapeFromCauses({ ...causes, spinLambda: 0.02 }, 4).discScaleKpc);
@@ -114,7 +114,7 @@ describe('no held-out galaxy', () => {
       .filter(entry => entry.isFile())
       .map(entry => readFileSync(join(entry.parentPath, entry.name), 'utf8'))
       .join('\n');
-    const text = source + JSON.stringify(MILKY_WAY_RECORD, (_, v) => (typeof v === 'bigint' ? String(v) : v));
+    const text = source + JSON.stringify(milkyWayRecord(), (_, v) => (typeof v === 'bigint' ? String(v) : v));
     expect(text).not.toMatch(/NGC ?(628|1300|891|3351|4321|2403|4676|5457|5907|4736|5474)\b|\bM ?(101|63|81|82|83|94|104)\b/);
   });
 });

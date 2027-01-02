@@ -1,13 +1,12 @@
 import { hapkeW, slopesHide } from '../../../core/physics/matter/hapke.twin';
+import { LAND_LIGHT } from '../../../core/physics/matter/substances/land-light';
 import { stefanWm2K4 } from '../../../core/physics/constants';
 import { type Vector3, clamp, dot } from './core.ts';
 
 const L = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2];
 // source: ESTIMATE, spectra from memory
 export const SPECTRA = {
-  highland: [0.115, 0.155, 0.178, 0.203, 0.226, 0.242, 0.258, 0.278, 0.300, 0.335, 0.395, 0.440],
-  mare:     [0.055, 0.070, 0.080, 0.090, 0.099, 0.106, 0.112, 0.116, 0.120, 0.137, 0.162, 0.180],
-  fresh:    [0.200, 0.255, 0.285, 0.315, 0.340, 0.355, 0.370, 0.372, 0.365, 0.410, 0.460, 0.490],
+  highland: LAND_LIGHT.highland.sent, mare: LAND_LIGHT['lunar plain'].sent, titanium: LAND_LIGHT['titanium plain'].sent, fresh: LAND_LIGHT['young highland'].sent, freshMare: LAND_LIGHT['young plain'].sent,
   marsDust: [0.058, 0.071, 0.088, 0.132, 0.222, 0.276, 0.310, 0.355, 0.370, 0.385, 0.395, 0.390],
   marsRock: [0.052, 0.063, 0.074, 0.092, 0.118, 0.131, 0.140, 0.145, 0.138, 0.145, 0.150, 0.145],
   marsSand: [0.035, 0.043, 0.052, 0.068, 0.088, 0.098, 0.104, 0.100, 0.095, 0.102, 0.110, 0.108],

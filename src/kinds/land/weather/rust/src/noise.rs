@@ -34,12 +34,12 @@ fn wrapped(x: i32, y: i32, z: i32) -> usize {
     let w = |a: i32| a.rem_euclid(CELL_SIDE as i32) as usize;
     (w(z) * CELL_SIDE + w(y)) * CELL_SIDE + w(x)
 }
-fn drawn(seed: u32, of: impl Fn(f32) -> f32) -> Vec<[f32; 3]> {
+fn drawn(seed: u32, of: impl Fn(u32) -> f32) -> Vec<[f32; 3]> {
     let n = CELL_SIDE as i32;
     (0..n * n * n)
         .map(|i| {
             let h = hash(i % n, i / n % n, i / (n * n), seed);
-            [h & 1023, h >> 10 & 1023, h >> 20 & 1023].map(|v| of(v as f32))
+            [h, h >> 10, h >> 20].map(&of)
         })
         .collect()
 }
@@ -52,8 +52,8 @@ impl Block {
             let n = BN;
             let mut v = vec![[0f32; 4]; n * n * n];
             let p = crate::math::P(v.as_mut_ptr() as *mut f32);
-            let points = drawn(900, |v| v / 1023.0);
-            let slopes = [950, 951, 952].map(|seed| drawn(seed, |v| v * (2.0 / 1023.0) - 1.0));
+            let points = drawn(900, cell_offset);
+            let slopes = [950, 951, 952].map(|seed| drawn(seed, gradient_axis));
             let eased = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
             let mixed = |a: f32, b: f32, t: f32| a + (b - a) * t;
             crate::math::par(n, |k| {
@@ -134,5 +134,14 @@ impl Block {
                 + ((g[k] * u + h[k] * t[0]) * v_ + (i[k] * u + j[k] * t[0]) * t[1]) * t[2];
         }
         o
+    }
+}
+
+#[test]
+fn all_lattice_axes_keep_their_original_rounding() {
+    for i in 0..1024 {
+        let bits = i | !1023;
+        assert_eq!(cell_offset(bits).to_bits(), (i as f32 / 1023.0).to_bits());
+        assert_eq!(gradient_axis(bits).to_bits(), (i as f32 * (2.0 / 1023.0) - 1.0).to_bits());
     }
 }

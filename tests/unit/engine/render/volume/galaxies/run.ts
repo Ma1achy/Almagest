@@ -142,6 +142,10 @@ export function escapeOf(open: Open): Vector3 {
   if (id.x == GAL_ESCAPE_HANDS) { galEscapeSum(); return; }
   var all = GalEscaped(vec3f(0.0), vec3f(0.0));
   for (var k = 0u; k < 64u; k++) {
+    // source: escape.wgsl galaxyEscape, where each ray is an invocation of its own and has all steps of a ray to itself
+    ray_worked = 0u;
+    ray_cut = false;
+    ray_meant = false;
     let one = galEscapeRay(64u * id.x + k);
     all.seen += one.seen;
     all.given += one.given;

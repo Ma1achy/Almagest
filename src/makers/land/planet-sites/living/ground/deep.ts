@@ -1,17 +1,18 @@
+import { basinAt } from '../net';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { ventsNear } from '../crust';
 import { smooth } from '../../../terrain/noise';
-import { cellOf } from '../globe';
+import { cellOf, GLOBE_SIDE } from '../globe';
 import { neighbourhood } from './neighbourhood';
-import { COARSE, fieldNode, net, nodeNear, smoothFields, type Living } from './relief';
+import { COARSE, fieldNode, net, FOLD_AMPLITUDE, smoothFields, type Living } from './relief';
 
 const BANK_M = -45;
 // source: relief.ts livingPlaces, lower than this no part of `high` is that of land
 const DEEPEST_LAND_M = -250;
-// source: relief.ts livingPlaces over a crust: three octave series of 0.72 high, 0.09 high + 26 and at most 0.37 m. Each sums to < 3 amplitudes and gradient noise <= sqrt(3)*5.2423 < 10.
+// source: relief.ts livingPlaces over a crust: three octave series of FOLD_AMPLITUDE times high, 0.09 high + 26 and at most 0.37 m. Each sums to < 3 amplitudes and gradient noise <= sqrt(3)*5.2423 < 10.
 function roughnessM(gravity: number, baseM: number): number {
   const high = Math.min(9.81 / gravity, 2) * 40 * smooth(-3500, 200, baseM + 400) + 40 / 3;
-  return 3 * 10 * (0.72 * high + 0.09 * high + 26 + 0.37);
+  return 3 * 10 * (FOLD_AMPLITUDE * high + 0.09 * high + 26 + 0.37);
 }
 
 export function deepTile(w: Living, face: number, level: number, i: number, j: number): boolean {
@@ -34,7 +35,7 @@ export function deepTile(w: Living, face: number, level: number, i: number, j: n
   if (!(mostM < DEEPEST_LAND_M) || !(mostM + roughnessM(w.planet.gravity, mostM) < BANK_M)) return false;
   for (let y = top; y <= top + CELLS; y++) for (let x = left; x <= left + CELLS; x++) {
     const d = at(x, y), cell = cellOf(d);
-    if (start[cell] !== start[cell + 1] || basins.at[nodeNear(d)]) return false;
+    if (start[cell] !== start[cell + 1] || basinAt(basins.at, GLOBE_SIDE, d)) return false;
   }
   return true;
 }

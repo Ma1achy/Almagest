@@ -16,7 +16,8 @@ export function nearest(word, choices) {
     }
     return row.at(-1);
   };
-  return choices.map(s => [s, distance(s)]).sort((a, b) => a[1] - b[1])[0]?.[0] ?? 'help';
+  const begins = candidate => { let n = 0; while (n < word.length && word[n] === candidate[n]) n++; return n; };
+  return choices.map(s => [s, distance(s), begins(s)]).sort((a, b) => a[1] - b[1] || b[2] - a[2])[0]?.[0] ?? 'help';
 }
 
 export const asText = value => JSON.stringify(value, function (key, v) {

@@ -1,6 +1,5 @@
 import type { Plug } from '../plug/contract';
-import type { PartNote } from './globe';
-import type { LandNote } from './land-jobs';
+import type { LandNote, PartNote } from './told';
 
 export default {
   id: 'deep-field',
@@ -9,11 +8,13 @@ export default {
   reads: ['births', 'crust', 'interior', 'magnetism', 'small-bodies', 'world-land'],
   jobs: {
     first: 'land',
+    reads: () => Promise.all([import('../ages/catalogue'), import('../../universe/births/answer')]),
     topics: ['world crust', 'dry climate', 'world land'],
     open: async (_group, takeFor) => [(await import('./land-jobs')).landJobs(takeFor!)],
     news: async (topic, value) => {
-      if (topic === 'world land') (await import('./land-jobs')).takeLand(value as LandNote);
-      else (await import('./globe')).takePart(topic, value as PartNote);
+      const { takeLand, takePart } = await import('./told');
+      if (topic === 'world land') takeLand(value as LandNote);
+      else takePart(topic, value as PartNote);
     },
   },
   gives: {

@@ -5,6 +5,7 @@ import { add, cross, dot, len, scale, sub, unit, type Vector3 } from '../../../.
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { eastNorth } from '../../../../../../src/core/physics/frames/stand';
 import { airLaws } from '../../../../../../src/engine/render/volume/air/laws';
+import { joinedBlock } from '../../../../../../src/engine/render/picture/volume-store';
 import { cloudBlock, steamModules } from '../../../../../../src/engine/render/volume/clouds/block';
 import { liveRows, type Flame } from '../../../../../../src/engine/render/volume/clouds/live';
 import { packPuffVolume, type Born } from '../../../../../../src/engine/render/volume/clouds/puffs';
@@ -24,7 +25,8 @@ const declared = `
 @group(0) @binding(0) var<storage, read> prim_data: array<vec4f>;
 @group(0) @binding(1) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(2) var<storage, read> points: array<vec4f>;
-@group(0) @binding(3) var<storage, read_write> found: array<vec4f>;`, probe = `
+@group(0) @binding(3) var<storage, read> sky_store: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> found: array<vec4f>;`, probe = `
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let at = points[id.x].xyz;
   let region = cloudRegion(0u, at, vec3f(0.0, 1.0, 0.0), 0.0);
@@ -48,14 +50,14 @@ it.each(contactCases)('keeps the first steam cell at the ground at %s of a stron
   const frame = childFrame(universeFrame(), { id: 'flat', kind: 'body', unitPc: PC_PER_KM / 1000 });
   const space: VolumeSpace = { cell: [0, 0, 0], frame, volumes: [record] };
   const { block, count } = valueOf(cloudBlock(space, frame.id, 1))!;
-  const store = new Float32Array(16 + block.data.length), prims = new Float32Array(20);
+  const store = new Float32Array(16 + joinedBlock(block).length), prims = new Float32Array(20);
   store.fill(radiusM / 1000, 0, 16);
-  store.set(block.data, 16);
+  store.set(joinedBlock(block, 4), 16);
   prims.set([1, 0, 0, 0], 4);
   prims.set([...east, 0], 8);
   new Uint32Array(prims.buffer).set([0, 0, 4, 0], 12);
   prims.set([...direction, count], 16);
-  const found = drawNative([declared, phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, points, new Float32Array(points.length)], [heightsM.length, 1]);
+  const found = drawNative([declared, phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, points, store, new Float32Array(points.length)], [heightsM.length, 1]);
   expect([found[0], found[12]]).toEqual([0, 0]);
   expect(found[4]).toBeGreaterThan(0);
   expect(found[8]).toBeGreaterThan(0);
@@ -76,16 +78,16 @@ it.each([['the equator', 0], ['45 degrees', Math.PI / 4], ['the pole', Math.PI /
   expect(Math.abs(1000 * marched(padM)[2])).toBeLessThan(1);
 
   const frame = childFrame(universeFrame(), { id: 'flat', kind: 'body', unitPc: PC_PER_KM / 1000 }), space: VolumeSpace = { cell: [0, 0, 0], frame, volumes: [record] };
-  const { block, count, live: moving } = valueOf(cloudBlock(space, 'flat', 1))!, live = liveRows([], moment, { east, up, radiusM, toBall: ball }, moving), store = new Float32Array(16 + block.data.length + live.length), prims = new Float32Array(20);
+  const { block, count, live: moving } = valueOf(cloudBlock(space, 'flat', 1))!, live = liveRows([], moment, { east, up, radiusM, toBall: ball }, moving), store = new Float32Array(16 + joinedBlock(block).length + live.length), prims = new Float32Array(20);
   store.fill(radiusM / 1000, 0, 16);
-  store.set(block.data, 16);
-  store.set(live, 16 + block.data.length);
+  store.set(joinedBlock(block, 4), 16);
+  store.set(live, 16 + joinedBlock(block).length);
   prims.set([1, 0, 0, 0], 4);
   prims.set([...east, 0], 8);
-  new Uint32Array(prims.buffer).set([0, 0, 4, 4 + block.data.length / 4], 12);
+  new Uint32Array(prims.buffer).set([0, 0, 4, 4 + joinedBlock(block).length / 4], 12);
   prims.set([...up, count], 16);
   const aside = unit(cross(over, [0.3, 1, 0.2])), places = [smokeM, add(smokeM, over, 45), add(smokeM, over, -45), add(smokeM, aside, 45), add(smokeM, aside, -45)].map(at => marched(at as Vector3));
-  const found = drawNative([declared, phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, Float32Array.from(places.flatMap(p => [...p, 0])), new Float32Array(4 * places.length)], [places.length, 1]);
+  const found = drawNative([declared, phase, ...airLaws, ...steamModules, probe].join('\n'), [prims, store, Float32Array.from(places.flatMap(p => [...p, 0])), store, new Float32Array(4 * places.length)], [places.length, 1]);
   expect(found[0]).toBeGreaterThan(0);
   expect(places.slice(1).map((_, i) => found[4 * (i + 1)])).toEqual([0, 0, 0, 0]);
 });

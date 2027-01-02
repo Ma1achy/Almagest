@@ -5,7 +5,7 @@ import { placeParts } from '../../universe/address/place-key';
 import { readSight, type Sight } from '../../universe/time/sight';
 import type { BareSession } from '../index';
 import { eyeOf, readEye, type Eye } from '../flight/eye';
-import { addressOf } from '../galaxy/scene';
+import { addressOf } from '../galaxy/address';
 import { compactSavedSystem } from '../star-systems/compact';
 
 export function eyeState(eye: Eye, hasSystem: boolean, address?: string): string {

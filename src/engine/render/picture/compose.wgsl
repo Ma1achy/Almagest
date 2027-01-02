@@ -81,6 +81,7 @@ struct VolumePart {
 @group(0) @binding(5) var<storage, read> surface_grid: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> radiance_buf: array<SparsePixel>;
 @group(0) @binding(7) var<storage, read> volume_store: array<vec4f>;
+@group(0) @binding(8) var<storage, read> sky_store: array<vec4f>;
 
 const KIND_SURFACE_HIT: u32 = 0u;
 const KIND_VOL_BOX: u32 = 1u;
@@ -331,10 +332,12 @@ var<private> pic_custom_seen: vec2f;
 var<private> pic_custom_count: u32;
 var<private> pic_narrow: bool;
 
-// source: Roberts (2018), the plastic steps: rounds after the first walk clouds and air through other places of the pixel, so that a deck thinner than a pixel keeps its share of it
+// source: Roberts (2018), the plastic steps
+fn pic_plastic(round: u32) -> vec2f { return f32(round) * vec2f(0.7548777, 0.5698403); }
+// source: OURS, rounds after the first walk clouds and air through other places of the pixel, so that a deck thinner than a pixel keeps its share of it
 var<private> pic_aside: vec2f = vec2f(0.0);
 fn pic_step_aside(round: u32, seed: f32) -> vec2f {
-  return select(fract(f32(round) * vec2f(0.7548777, 0.5698403) + seed) - 0.5, vec2f(0.0), round == 0u);
+  return select(fract(pic_plastic(round) + seed) - 0.5, vec2f(0.0), round == 0u);
 }
 
 fn pic_custom_add(off: u32, sx: f32, sy: f32, opaqueM: f32, seed: f32) -> bool {
@@ -1128,6 +1131,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   }
 
   if (ray_cut || pic_custom_reading(READ_STEPS_CUT) != 0u) { leftOut |= FLAG_STEPS_CUT; }
+  if (ray_meant) { leftOut |= FLAG_BY_MEAN; }
   if (compose_cfg.reading > 1u) {
     samples = pic_custom_reading(compose_cfg.reading);
 // #only deep

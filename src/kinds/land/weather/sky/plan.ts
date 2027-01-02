@@ -1,3 +1,5 @@
+import { inSteps } from '../../../../engine/render/level/disc';
+import { PAGE_WORDS } from '../../../../engine/render/volume/clouds/page-blocks';
 import type { SkySeen } from '../../../../engine/render/volume/clouds/gives';
 
 export interface PagePlan { readonly halfKm: number; readonly size: number; readonly aheadKm: number }
@@ -32,7 +34,7 @@ export const SHARPNESS = [{ pages: 0.08, grown: 0, depths: 0.02 }, { pages: 0.6,
 // source: OURS, a chip that binds 384 MB and more holds a sky two and a half times as large
 export const ROOMY_BYTES = 384 << 20;
 const ROOMY = 2.5;
-const PAGE_WORDS = 8, HALVES_A_WORD = 2, MILLION = 1e6;
+const HALVES_A_WORD = 2, MILLION = 1e6;
 const LEAST_CELLS = 64, SKETCH_CELLS = 40, FINE_WIDE = [128, 256, 512, 1024] as const, WHOLE_WIDE = [64, 256, 512, 512] as const;
 
 const eighths = (cells: number, least = LEAST_CELLS) => Math.max(least, 8 * Math.floor(cells / 8));
@@ -42,17 +44,44 @@ const fitting = (words: number, millions: number, across: 2 | 3) => Math.min(1, 
 export const setAt = (heightKm: number) => SETS.findIndex(({ underKm }) => heightKm < underKm);
 export const looksAhead = (set: number) => SETS[set]!.pages.some(({ aheadKm }) => aheadKm > 0);
 
-export function skyPlan({ set: chosen, sharp, roomy }: Pick<SkySeen, 'set' | 'sharp' | 'roomy'>, radiusKm: number): SkyPlan {
+// source: clouds/pages.wgsl, page_cloud_at, the widest lumps of a page are 3.4 km and are gone where a pixel is 1.55 km; no grown clouds stand in a sky seen from so far
+const LUMPS_GONE_KM = 2;
+export const needsLumps = ({ texelKm = 0 }: Pick<SkySeen, 'texelKm'>) => texelKm < LUMPS_GONE_KM;
+
+type Asked = Pick<SkySeen, 'set' | 'roomy' | 'texelKm'>;
+const LAST = SHARPNESS.length - 1;
+const same = (a: SkyPlan, b: SkyPlan) => JSON.stringify(a) === JSON.stringify(b);
+// source: OURS, a cell of a page is no wider than a pixel where the world is nearest, so its clouds lie within half a pixel of their place
+export function texelFor(seen: Omit<Asked, 'texelKm'>, radiusKm: number, pixelKm: number, before?: number): number | undefined {
+  if (!(pixelKm > 0)) return;
+  const texelKm = inSteps(pixelKm, before);
+  if (!same(skyPlan({ ...seen, sharp: LAST, texelKm }, radiusKm), skyPlan({ ...seen, sharp: LAST }, radiusKm))) return texelKm;
+  return needsLumps({ texelKm }) ? undefined : LUMPS_GONE_KM;
+}
+export function lastSharp(seen: Asked, radiusKm: number): number {
+  const finest = skyPlan({ ...seen, sharp: LAST }, radiusKm);
+  return SHARPNESS.findIndex((_, sharp) => same(skyPlan({ ...seen, sharp }, radiusKm), finest));
+}
+
+export function nextSharp({ set }: Asked, sharp: number, last: number): number {
+  const { pages, depths } = SETS[set]!;
+  return sharp >= 0 && pages.length === 1 && !depths.length ? last : sharp + 1;
+}
+
+export function skyPlan({ set: chosen, sharp, roomy, texelKm = 0 }: Asked & Pick<SkySeen, 'sharp'>, radiusKm: number): SkyPlan {
   const set = SETS[chosen]!, base = SHARPNESS[sharp]!, large = roomy && sharp === SHARPNESS.length - 1 ? ROOMY : 1, room = { pages: large * base.pages, grown: large * base.grown, depths: large * base.depths }, towers = [set.heaps, set.storms].filter(plan => plan !== undefined);
   const mostKm = 0.5 * Math.PI * radiusKm;
   const pageShare = fitting(total(set.pages.map(({ size }) => PAGE_WORDS * size ** 2)), towers.length ? room.pages : room.pages + room.grown, 2);
   const grownShare = fitting(total(towers.map(({ cells, halfKm, topKm }) => cells ** 3 * topKm / (2 * halfKm))), room.grown, 3);
   const depthShare = fitting(total(set.depths.map(({ cells, levels }) => cells ** 2 * levels / HALVES_A_WORD)), room.depths, 3);
   const grown = <T extends TowerPlan>(plan: T | undefined) => room.grown && plan ? { ...plan, cells: eighths(plan.cells * grownShare) } : undefined;
-  const pages = set.pages.map(page => ({ ...page, halfKm: Math.min(page.halfKm, mostKm), size: eighths(page.size * pageShare) }));
-  const depths = set.depths.map(depth => ({ ...depth, halfKm: Math.min(depth.halfKm, mostKm), cells: eighths(depth.cells * depthShare, sharp ? LEAST_CELLS : SKETCH_CELLS), levels: Math.max(12, Math.round(depth.levels * depthShare)) }));
+  // source: OURS, a page is cut in eighths, so eight cells more than are seen
+  const seenCells = (halfKm: number) => texelKm ? 2 * Math.min(halfKm, mostKm) / texelKm + 8 : Infinity;
+  const seenWide = WHOLE_WIDE.find(wide => 2 * Math.PI * radiusKm / wide <= texelKm) ?? Infinity;
+  const pages = set.pages.map(page => ({ ...page, halfKm: Math.min(page.halfKm, mostKm), size: eighths(Math.min(page.size * pageShare, seenCells(page.halfKm))) }));
+  const depths = set.depths.map(depth => ({ ...depth, halfKm: Math.min(depth.halfKm, mostKm), cells: eighths(Math.min(depth.cells * depthShare, seenCells(depth.halfKm)), sharp ? LEAST_CELLS : SKETCH_CELLS), levels: Math.max(12, Math.round(depth.levels * depthShare)) }));
   const farKm = Math.max(...pages.map(({ halfKm, aheadKm }) => Math.SQRT2 * halfKm + aheadKm));
   const whole = 2 * farKm > mostKm;
   return { pages, depths, heaps: grown(set.heaps), storms: grown(set.storms),
-    fineWide: whole ? WHOLE_WIDE[sharp]! : FINE_WIDE[sharp]!, fineReachKm: whole ? Math.PI * radiusKm : 1.1 * farKm + 2 * Math.PI * radiusKm / FINE_WIDE[sharp]! * 3 };
+    fineWide: whole ? Math.min(WHOLE_WIDE[sharp]!, seenWide) : FINE_WIDE[sharp]!, fineReachKm: whole ? Math.PI * radiusKm : 1.1 * farKm + 2 * Math.PI * radiusKm / FINE_WIDE[sharp]! * 3 };
 }

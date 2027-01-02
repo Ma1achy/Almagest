@@ -1,4 +1,5 @@
 import * as det from '../../../../../core/math/det';
+import { atOnce } from '../../../../../core/workers/steps';
 import { knotDraws, rimBead, polarKnot, barEllipse } from '../knots';
 import { dustLane } from '../lanes';
 import { galaxyScale } from '../../scene/units';
@@ -19,7 +20,7 @@ import { sampleSfComplexHub } from '../disc/features';
 import { C_ASSOCIATION, C_YOUNG, type StarClusterBudgets } from './cluster-budgets';
 import { kingTidalPerSigma } from './cluster-king';
 import { emitGlobulars } from './globulars';
-import { associationClock, birthFactor, barShear, OB_STRIDE, ensureObScratch } from './associations';
+import { associationClock, birthFactor, barShear, OB_STRIDE } from './associations';
 
 export * from './cluster-budgets';
 
@@ -49,12 +50,16 @@ export interface ObRootDonorCapture {
   readonly unplaced?: boolean;
 }
 
-export function emitStarClustersSubsystem(
+export function emitStarClustersSubsystem(...args: Parameters<typeof starClusterSteps>): void { atOnce(starClusterSteps(...args)); }
+
+// source: OURS, a place of birth takes some .1 ms
+const SITES_A_STEP = 8;
+export function* starClusterSteps(
   ctx: GalaxyStructureContext,
   budgets: StarClusterBudgets,
   donorCapture?: ObRootDonorCapture,
   showcase?: typeof showcaseClusters,
-): void {
+): Generator<void, void> {
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return;
   const seed = p.seed >>> 0;
@@ -85,7 +90,7 @@ export function emitStarClustersSubsystem(
     const wEllDusty = ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
 
     const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
-    const scratch = ensureObScratch(budgets.nObMax);
+    const scratch = new Float32Array(budgets.nObMax * OB_STRIDE);
     let wMaxSum = 0.0;
     const births: number[] = [];
     let birthSum = 0;
@@ -94,6 +99,7 @@ export function emitStarClustersSubsystem(
 
     const placed = placeContext(ctx), dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(placed) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
+      if (i % SITES_A_STEP === 0) yield;
       const id = 40000 + i;
       const u0 = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
       const { u1, u2, g1, g2, g3 } = knotDraws(seed, id);

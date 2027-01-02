@@ -99,7 +99,7 @@ export async function bodyMaps(take: Take, asked: PlaceAsked, depthBar = DEFAULT
   if (!crust.ok) missing.push(crust.error);
   const land = crust.ok ? crust.value.surface?.land : undefined;
   const known: Known = { radiusM: body.radius, land, planet: land?.planet, suns, crust: crust.ok ? crust.value.grid : undefined };
-  if (land?.planet?.tectonics) {
+  if (land?.planet?.tectonics || known.crust?.ages.causes) {
     const ready = await geologySoon();
     if (!ready.ok) return failed({ kind: 'not-loaded', face: 'geology', why: ready.error.message });
   }

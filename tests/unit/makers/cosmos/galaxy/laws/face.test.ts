@@ -3,10 +3,10 @@ import { QUANTITIES, fieldSlice } from '../../../../../../src/makers/cosmos/gala
 import { gasPerCm3At } from '../../../../../../src/makers/cosmos/galaxy/laws/gas-at';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
-import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { milkyWayRecord, usualSpiralRecord } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { steps } from '../../../../../../src/universe/time/clock';
 
-const way = openGalaxyLaws(MILKY_WAY_RECORD);
+const way = openGalaxyLaws(milkyWayRecord());
 const at = (x: number, y: number, z: number, laws = way) => { const r = galaxyAt(laws, [x, y, z]); if (!r.ok) throw new Error(r.error.kind); return r.value; };
 const myr = (n: number) => steps(n * 1e6 * 31557600);
 
@@ -48,7 +48,7 @@ describe('one answer for a place of a galaxy', () => {
     const later = myr(137), first = galaxyAt(way, [6, 2, 0], later);
     galaxyAt(way, [1, 1, 0]); galaxyAt(way, [6, 2, 0], myr(3));
     expect(galaxyAt(way, [6, 2, 0], later)).toEqual(first);
-    expect(galaxyAt(openGalaxyLaws(MILKY_WAY_RECORD), [6, 2, 0], later)).toEqual(first);
+    expect(galaxyAt(openGalaxyLaws(milkyWayRecord()), [6, 2, 0], later)).toEqual(first);
   });
   it('says so when it is asked nonsense', () => {
     expect(galaxyAt(way, [Number.NaN, 0, 0])).toMatchObject({ ok: false, error: { kind: 'bad-coordinates' } });
@@ -61,7 +61,7 @@ describe('one answer for a place of a galaxy', () => {
 });
 
 describe('the fields and their verb', () => {
-  const laws = openGalaxyLaws(USUAL_SPIRAL_RECORD);
+  const laws = openGalaxyLaws(usualSpiralRecord());
   it('gives any quantity face on or edge on', () => {
     for (const view of ['face', 'edge'] as const) {
       const r = fieldSlice(laws, 'stars.mass', view, 9);

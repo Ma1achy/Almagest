@@ -431,6 +431,8 @@ fn binProject(@builtin(global_invocation_id) gid: vec3u) {
     let radM = v0.w;
     let web = (flags & WEB_POINT_FLAG) != 0u;
     if (web && web_outside(distM, v2.w)) { return; }
+    // source: OURS, a body as wide as a pixel stands as its ball or its ground; its point is a flat disc whose near side comes before low ground and round its rim
+    if ((flags & SOLID_POINT_FLAG) != 0u && radM * f >= SOLID_LEAST_PX * distM) { return; }
     let resolvedVol = (flags & 2u) != 0u && (radM * f >= 0.5 * distM || radM >= distM);
     if (resolvedVol) {
       let rect = bin_project_cam_sphere(centreM, radM);

@@ -1,20 +1,33 @@
-import { cos, exp, positivePower, sin } from '../../../../core/math/det';
+import type { AirLevel } from '../../../../core/physics/matter/weather/air-column';
+import { asin, cos, exp, positivePower, sin } from '../../../../core/math/det';
 import { CARBON, depthAt, grown, METHANE, OXYGEN, OZONE, VAPOUR, type DepthTable } from '../../../../core/physics/light/gas/depths';
-import { vapourKgM2, vapourScaleM } from './column';
 import type { Planet } from './record';
 import { wet } from './record';
 
 export const airWarmth = (p: Planet, lapse: number, hM: number) => Math.max(p.warmth - lapse * Math.max(hM, 0), 0.74 * p.warmth);
-export function takenAt(p: Planet, scaleM: number, hM: number, um: number): number {
-  const column = p.pressure / p.gravity, share = (g: number, molar: number) => column * g * molar / 28.97, thin = exp(-hM / scaleM);
+// source: takenAt, vapour column in kg/m² and scale height relative to well mixed dry air
+export const vapourKgM2 = (p: Planet) => wet(p) ? 20 * exp(.062 * (Math.min(p.warmth, 330) - 288)) : 0;
+export const vapourScaleM = (dryScaleM: number) => .27 * dryScaleM;
+// source: Kasting et al. 1985, the ozone of an air falls far more slowly than its oxygen; here as a share of the Earth's
+export const ozoneOf = (p: Planet) => positivePower(Math.min((p.gases.o2 ?? 0) / 0.21 * p.pressure / p.gravity / 10300, 1), 0.4);
+// source: Van Heuklon 1979, Solar Energy 22, 63: 235 + (150 + 40 season) sin^2(1.28 latitude) Dobson units in the north and 235 + (100 + 30 season) sin^2(1.5 latitude) in the south, most of it 41 degrees of the star's way after the spring of either half. Here the mean of both halves, over the mean of the whole ball, for the winds of the heights carry it from the warm belt to the poles on any world; without seasons its winter heaps none up
+const DOBSON = { least: 235, more: 125, season: 35, widens: 1.39, mean: 294.35 }, AFTER_SPRING_RAD = 41 * Math.PI / 180, EARTH_LEANS = sin(23.44 * Math.PI / 180);
+export function ozoneShareAt(sinLatitude: number, season?: { readonly longitudeRad: number; readonly tiltRad: number }): number {
+  const { least, more, season: swing, widens, mean } = DOBSON, high = sin(widens * asin(Math.max(-1, Math.min(1, sinLatitude))));
+  const spring = season ? cos(season.longitudeRad - AFTER_SPRING_RAD) * Math.sign(sinLatitude) * Math.min(1, sin(season.tiltRad) / EARTH_LEANS) : 0;
+  return (least + (more + swing * spring) * high * high) / mean;
+}
+// source: a gas whose lines are widened by the air over it takes light as its density times the root of the pressure; in any air that bears itself that comes to two thirds of a scale height in all
+export function takenAt(p: Planet, scaleM: number, hM: number, { pressure, density }: Pick<AirLevel, 'pressure' | 'density'>, um: number, ozoneShare = 1): number {
+  const column = p.pressure / p.gravity, share = (g: number, molar: number) => column * g * molar / 28.97;
   let k = 0;
   if (wet(p)) { const v = vapourKgM2(p) / 20, H = vapourScaleM(scaleM); k += grown(depthAt(VAPOUR, um), v) * exp(-hM / H) / H; }
-  const pressed = thin * Math.sqrt(thin) * 1.5 / scaleM;
+  const pressed = density * Math.sqrt(pressure) * 1.5 / scaleM;
   if (p.gases.co2) k += grown(depthAt(CARBON, um), share(p.gases.co2, 44) / 6) * pressed;
   if (p.gases.ch4) k += grown(depthAt(METHANE, um), share(p.gases.ch4, 16)) * pressed;
   if (p.gases.o2) {
     const much = p.gases.o2 / 0.21 * column / 10300, ozoneZ = (hM - 2.8 * scaleM) / (0.75 * scaleM);
-    k += grown(depthAt(OXYGEN, um), much) * pressed + depthAt(OZONE, um) * positivePower(Math.min(much, 1), 0.4) * exp(-(ozoneZ * ozoneZ)) / (0.75 * scaleM * 1.7725);
+    k += grown(depthAt(OXYGEN, um), much) * pressed + depthAt(OZONE, um) * ozoneOf(p) * ozoneShare * exp(-(ozoneZ * ozoneZ)) / (0.75 * scaleM * 1.7725);
   }
   return k;
 }

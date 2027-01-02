@@ -7,6 +7,8 @@ import type { ParticleDesign, ParticleSourceRecord, ParticleSurfacePatch, Partic
 export interface BirthSite {
   readonly place: PlaceParts;
   readonly anchor: { readonly direction: Vector3; readonly radiusM: number };
+  // source: weather/columns/brick.ts, the towers of a sky are laid out on the ball of a world, which its own figure lies over by this much
+  readonly figureRiseM?: number;
   readonly seed: number;
   readonly widthM: number;
   readonly gravityMS2: number;

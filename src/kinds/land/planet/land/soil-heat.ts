@@ -7,9 +7,9 @@ import { livingHeat } from '../living/ground/heat';
 
 export const warmAs = (name: Substance, list: readonly Substance[]): Substance => name === 'shade' ? list[0]! : name;
 const SENDS = new Map<string, Float64Array>();
-export function* heatOf(day: Day, suns: readonly Sphere[], { planet, made }: Pick<Land, 'planet' | 'made'>): Generator<void, Float32Array> {
+export function* heatOf(day: Day, suns: readonly Sphere[], { planet, made, rusty }: Pick<Land, 'planet' | 'made' | 'rusty'>): Generator<void, Float32Array> {
   const soils: Soil[] = [];
-  const list = listOf({ planet, made });
+  const list = listOf({ planet, made, rusty });
   for (const name of list.map(n => warmAs(n, list))) {
     const emits = (T: number) => 1 - sentBack(name, T);
     let sends = SENDS.get(name);

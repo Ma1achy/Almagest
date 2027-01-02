@@ -1,3 +1,5 @@
+import { pieceBegins } from '../../core/tape/pieces';
+import { mark } from '../../core/tape/start';
 import { supplyCatalogue } from '../../universe/catalogue/read';
 import { codeAhead, codeAtRest } from '../plug/code';
 import { crewReader } from './reader';
@@ -20,16 +22,18 @@ import type { LandingWish } from '../things/landing';
 import { cameraPlace } from '../../engine/render/camera/flight/state';
 import { answering, heard, noteFault } from '../../core/workers/spawn';
 import { sayFault } from '../../universe/address/faces';
+import { atPlace } from '../../engine/run/fields/addressed';
 import type { BareMessage, BareRequest, HeldQuestion } from '../../engine/render/frame/choice';
 import { recipeNow } from '../web/recipe';
 import { cosmologyIn, NONE, sameSky } from '../../universe/common';
 import { growthAtScaleFactor } from '../../universe/time/epochs';
-import { addressOf } from '../galaxy/scene';
+import { addressOf } from '../galaxy/address';
 import { wishName } from '../galaxy/search';
 import { plugs } from '../plug/cards';
 import { openPlugs } from '../plug/worlds';
 import { systemFaces } from '../star-systems/births/reader';
 import { openingAt, type Destination } from './address';
+import { openingRecords } from './job-port';
 import { supplyOffered } from '../../engine/run/memory/offered';
 import { answerFrame, answerHeld } from '../frames';
 import type { AsideRequest } from '../../engine/render/frame/aside';
@@ -43,7 +47,9 @@ import { EndlessWeb, workedTiles } from '../web/stream';
 import { observerPlace, visitEpoch, type VisitTime } from '../web/visit-clock';
 import type { Sight } from '../../universe/time/sight';
 
-supplyOffered(async () => (await import('../../generated/offered.gen.json')).default);
+mark('frame worker runs');
+const opening = openingRecords();
+supplyOffered(() => opening, async () => (await import('../../generated/offered.gen.json')).default);
 const MAKE_MS = 4;
 const scope = self;
 keepOffCatalogue(() => broken('Ask the shared crew queue for catalogue work in the frame worker'));
@@ -80,18 +86,23 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
   const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
   let currentSight: VisitTime = { mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
   const worlds = openPlugs(plugs, clock, () => { wake(); });
-  let crew: Promise<void> | undefined;
+  let crew: Promise<void> | undefined, goal: Promise<unknown> | undefined, goElsewhere = (_address: string) => {};
+  const elsewhere = new Promise<void>(done => { goElsewhere = address => { if (address !== data.goal) done(); }; });
+  const prepareGoal = () => goal ??= data.goal === undefined ? Promise.resolve() : import('./goal').then(({ goalAhead }) => goalAhead(jobs, { seed: data.seed, how }, data.goal!, data.time ?? 0n))
+    .then(made => { if (!made.ok) noteFault('The first place could not be prepared', sayFault(made.error)); });
   const startCrew = async () => {
     const [ground, { NearbySystems }] = await Promise.all([
       untilLoaded('The ground makers', makeGround),
       untilLoaded('Nearby star systems', () => import('../worlds/nearby')),
     ]);
     selection.ground = ground;
+    mark('ground makers there');
     universe.nearby = new NearbySystems(systemFaces(clock), how, () => { wake(); });
     worlds.start();
     wake();
     heard(worlds.ahead('systems'), 'The kinds of bodies of a star system');
-    codeAhead(jobs);
+    // source: OURS, a hand that makes a piece of the goal loads the code of it then, and the other hands have theirs after the goal's own pieces, or as soon as somebody goes elsewhere
+    heard(Promise.race([Promise.allSettled([goal]), elsewhere]).then(() => { codeAhead(jobs); }), 'Loading the makers ahead');
   };
   let standFault: string | undefined;
   let openingTileFault: { address: Parameters<EndlessWeb['prime']>[0]; message: string } | undefined;
@@ -111,6 +122,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     const found = await initialGalaxy(jobs, catalogue, visitStart,
       address => worlds.prime({ address, moment: data.time ?? 0n }));
     finding = false;
+    mark('first galaxy found');
     if (!found.ok) {
       scope.postMessage(visitStart.address ? { refused: found.error.message } : { openingFault: found.error.message } satisfies BareMessage);
       return;
@@ -130,8 +142,10 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     });
     heard(prime, 'The opening web tile');
     scope.postMessage({ opened } satisfies BareMessage);
+    heard(prepareGoal(), 'The first place could not be prepared');
   };
-  scope.onmessage = answering(async ({ data: request }: MessageEvent<(BareRequest & WorkPort) | DrawMessage | HeldQuestion | { landing: LandingWish } | { expected: readonly LandingWish[] } | { onlyExpected: string | undefined } | { timeSight: Sight } | AsideRequest>) => {
+  scope.onmessage = answering(async ({ data: request }: MessageEvent<(BareRequest & WorkPort) | DrawMessage | HeldQuestion | { landing: LandingWish } | { landAhead: Pick<LandingWish, 'asked' | 'star'> } | { expected: readonly LandingWish[] } | { onlyExpected: string | undefined } | { timeSight: Sight } | AsideRequest>) => {
+    pieceBegins('camera' in request ? 'picture asked for' : `word of the page, ${Object.keys(request).join(' ')}`);
     if ('aside' in request) {
       const { answerAside } = await import('../inquiry/aside');
       scope.postMessage({ aside: request.aside, told: answerAside(selection, request.ask) } satisfies BareMessage);
@@ -157,9 +171,20 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     if ('landing' in request) {
       const { landing } = request;
+      jobs.press(landing.asked.address);
+      goElsewhere(landing.asked.address);
       if (landing.star) openedStar(landing.star);
       await (crew ??= startCrew());
       selection.ground?.preload(landing, worlds.groundTake, { seed: data.seed, how });
+      return;
+    }
+    if ('landAhead' in request) {
+      const { asked, star } = request.landAhead;
+      jobs.press(asked.address);
+      goElsewhere(asked.address);
+      if (star) openedStar(star);
+      await (crew ??= startCrew());
+      if (worlds.groundTake) heard(atPlace(worlds.groundTake, 'world-land', asked), 'The land of ' + asked.address);
       return;
     }
     if ('expected' in request) {

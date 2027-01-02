@@ -22,9 +22,10 @@ const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], 
 const fromM: Vec3 = [0, 0, 1010], down: Vec3 = [0, 0, -1], spot = { reachM: 50, cellM: 2, heightM: 10 };
 const world = { seed: 42, how: commonIn({}) };
 
-function answers(pressurePa: number) {
+function answers(pressurePa: number, pending = new Set<string>()) {
   const stopped: Stopped = { what: 'cliff', atM: [0, 0, 1000], normal: [0, 0, 1], stuffId: 'basalt', stuff: materialRow({}) };
   const sampling: unknown[] = [];
+  const readFaces: string[] = [];
   const contact = { sweep: (originM, stepM, radiusM) => {
     sampling.push({ originM, stepM, radiusM });
     return succeeded(stepM[2] < 0 ? stopped : null);
@@ -41,22 +42,32 @@ function answers(pressurePa: number) {
   };
   const fixtures: Plug = { id: 'fixtures', name: 'Test shore', ticket: 'test',
     gives: {
-      contact: { open: async () => ({ of: async () => succeeded(contact as Contact) }) },
+      contact: { open: async () => ({ of: async () => { readFaces.push('contact'); return pending.delete('contact') ? unavailable : succeeded(contact as Contact); } }) },
       waters: { open: async () => ({ of: async () => succeeded({ at: () => succeeded({ surfacePresent: false } as WaterReading) }) }) },
-      weather: { open: async () => ({ of: async () => succeeded({ at: () => succeeded(air as unknown as WeatherSample), windMS: () => succeeded([0, 0, 0]) }) }) },
-      light: { open: async () => ({ of: async () => succeeded(light) }) },
+      weather: { open: async () => ({ async of() {
+        readFaces.push('weather');
+        return succeeded({ at: () => succeeded(air as unknown as WeatherSample), windMS: () => succeeded([0, 0, 0]) });
+      } }) },
+      light: { open: async () => ({ of: async () => { readFaces.push('light'); return pending.delete('light') ? unavailable : succeeded(light); } }) },
       planet: { open: async () => ({ of: async () => succeeded({ airShares: { n2: 0.79, o2: 0.21 } } as unknown as PlanetNow) }) },
     },
   };
-  return { take: facesFor([fixtures, sound, senses], world)(senses), sampling };
+  const soundFixture = { ...sound, gives: { sound: { ...sound.gives.sound, async open(...args: Parameters<typeof sound.gives.sound.open>) {
+    const face = await sound.gives.sound.open(...args);
+    return { async of(asked: Parameters<typeof face.of>[0]) {
+      readFaces.push('sound');
+      return pending.delete('sound') ? unavailable : face.of(asked);
+    } };
+  } } } };
+  return { take: facesFor([fixtures, soundFixture, senses], world)(senses), sampling, readFaces };
 }
 
 it('reads the same addressed cliff by laser, echo and thermal emission', async () => {
   const { take, sampling } = answers(101325);
   const face = sure(await take('senses')), opened = sure(await face.of({ address, moment: 8n }));
-  const laser = sure(opened.along('laser', fromM, down, spot));
-  const echo = sure(opened.along('echo', fromM, down, spot));
-  const warmth = sure(opened.along('warmth', fromM, down, spot));
+  const laser = sure(await opened.along('laser', fromM, down, spot));
+  const echo = sure(await opened.along('echo', fromM, down, spot));
+  const warmth = sure(await opened.along('warmth', fromM, down, spot));
   expect(laser).toEqual({ atM: [0, 0, 1000], what: 'cliff', value: 10, unit: 'm', delayS: 20 / lightSpeedMS });
   expect(echo).toMatchObject({ atM: laser!.atM, what: 'cliff', unit: 'share' });
   expect(echo?.delayS).toBe(20 / gasSoundMS(diatomicHeatRatio, pressurePerDensityM2S2(290, 0.029)));
@@ -71,8 +82,8 @@ it('reads the same addressed cliff by laser, echo and thermal emission', async (
 it('has no echo in a vacuum or where the ray hits nothing', async () => {
   const { take } = answers(0);
   const opened = sure(await sure(await take('senses')).of({ address, moment: 8n }));
-  expect(opened.along('echo', fromM, down, spot)).toEqual(succeeded(null));
-  expect(opened.along('laser', fromM, [0, 0, 1], spot)).toEqual(succeeded(null));
+  expect(await opened.along('echo', fromM, down, spot)).toEqual(succeeded(null));
+  expect(await opened.along('laser', fromM, [0, 0, 1], spot)).toEqual(succeeded(null));
 });
 
 it('answers the tool through the visit faces and names an absent contact giver', async () => {
@@ -86,7 +97,7 @@ it('answers the tool through the visit faces and names an absent contact giver',
 });
 
 it('returns ordered range points and preserves a miss in a scan', async () => {
-  const { take } = answers(101325);
+  const { take, readFaces } = answers(101325);
   const ray = ['laser', address, ...fromM.map(String), ...down.map(String), '50', '2', '10'];
   const args = [...ray, '0', '0', '1', '0', '0', '-1'];
   const answer = await senses.verbs[0]!.answer({ ...world, address: null, args, flags: {}, take, moment: 8n });
@@ -96,15 +107,43 @@ it('returns ordered range points and preserves a miss in a scan', async () => {
     { direction: [0, 0, 1], hit: null },
     { direction: [0, 0, -1], hit: range },
   ] }));
+  expect(readFaces).toEqual(['contact']);
 });
 
 it('draws the whole view by eye, echo, warmth and laser from one sweep for each pixel', async () => {
   const { take, sampling } = answers(101325);
   const opened = sure(await sure(await take('senses')).of({ address, moment: 8n }));
-  const made = sure(opened.picture({ fromM, forward: down, up: [1, 0, 0], width: 4, height: 3, fovRad: 0.5, ...spot }));
+  const made = sure(await opened.picture({ fromM, forward: down, up: [1, 0, 0], width: 4, height: 3, fovRad: 0.5, ...spot }));
   expect(made.hits).toBe(12);
   expect(sampling.filter(call => typeof call === 'object' && call !== null && 'stepM' in call)).toHaveLength(12);
   expect(made.ranges.laserM[0]).toBeGreaterThanOrEqual(10);
   for (const name of ['laser', 'echo', 'warmth'] as const) expect(made.of[name].rgba.some((x, i) => i % 4 < 3 && x > 0)).toBe(true);
   expect(made.unknown.eye.length).toBeGreaterThan(0);
+});
+
+it('shares unfinished face reads and asks again after a failed answer', async () => {
+  const { take, readFaces } = answers(101325, new Set(['contact', 'sound', 'light']));
+  const opened = sure(await sure(await take('senses')).of({ address, moment: 8n }));
+  for (const [sense, face] of [['laser', 'contact'], ['warmth', 'light'], ['echo', 'sound']] as const) {
+    const cast = () => opened.along(sense, fromM, down, spot);
+    const count = () => readFaces.filter(name => name === face).length;
+    const before = count();
+    expect(await Promise.all([cast(), cast()])).toEqual([
+      expect.objectContaining({ ok: false }), expect.objectContaining({ ok: false }),
+    ]);
+    expect(count()).toBe(before + 1);
+    expect(await Promise.all([cast(), cast()])).toEqual([
+      expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true }),
+    ]);
+    expect(await cast()).toMatchObject({ ok: true });
+    expect(count()).toBe(before + 2);
+  }
+});
+
+it('names the sense that asked for an invalid ray', async () => {
+  const { take } = answers(101325);
+  const opened = sure(await sure(await take('senses')).of({ address, moment: 8n }));
+  for (const [sense, law] of [['laser', 'laser ray'], ['warmth', 'warmth ray'], ['echo', 'sound ray']] as const) {
+    expect(await opened.along(sense, fromM, [0, 0, 0], spot)).toMatchObject({ ok: false, error: { kind: 'outside-law', law } });
+  }
 });

@@ -5,15 +5,17 @@ import type { FlatFrame, Host } from '../../../../../src/engine/render/frame/hos
 import { waterLater } from '../../../../../src/engine/render/waters/pass.gpu';
 import { wavesKey } from '../../../../../src/engine/render/waters/part';
 import { isUnderWay, Passing } from '../../../../../src/engine/run/level/passing';
+import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { strictGpuDevice } from '../picture/strict-device';
+import { waterVertex, waveTable } from '../../../helpers/water';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function sea() {
   const scene = new FlatScene(), body = scene.space(childFrame(universeFrame(), { id: 'water', kind: 'body', unitPc: PC_PER_KM / 1000 })), words = new Float32Array(waterRows.rows * 4);
   waterRows.writeSome({ location: [0, 0, 0, 5], boundary: [0.00465, 1, 100, 0] }, words);
-  for (const at of [[-30, -30, -100], [90, -30, -100], [-30, 90, -100]] as const) scene.waterVertex(body, at, words.subarray(8));
-  scene.waveTable([[0, 0, 0, 0]]);
+  for (const at of [[-30, -30, -100], [90, -30, -100], [-30, 90, -100]] as const) waterVertex(scene, body, at, words.subarray(8));
+  waveTable(scene, [[0, 0, 0, 0]]);
   scene.volumes.hold({ key: wavesKey(body), revision: 1, data: new Float32Array(4) });
   return { scene } as unknown as FlatFrame;
 }
@@ -66,4 +68,10 @@ it('keeps the even sea when the search cannot be made', async () => {
   await settle('refused');
   expect([frame(16), frame(16)]).toEqual([0, 0]);
   expect(host.waiting).toBe(false);
+});
+
+it('asks for the light of a world with seas before its water is open, and for none of a dry one', () => {
+  const later = waterLater({ device: {} } as never);
+  expect([WORLDS.wet, WORLDS.dry].map(planet => later.expects!({ planet: { ...planet, seed: 1 } }))).toEqual([true, false]);
+  expect(later.volumeShaderParts!().map(({ id }) => id)).toEqual(['waters']);
 });

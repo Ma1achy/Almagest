@@ -57,5 +57,11 @@ export function bodyKeyOf(key: string): PlaceKey | undefined {
   return own;
 }
 
+export function starKeyOf(key: string): PlaceKey | undefined {
+  const parts = placeParts(key);
+  if (!parts.ok || !parts.value.star) return;
+  return placeKey({ galaxy: parts.value.galaxy, star: parts.value.star });
+}
+
 export const holds = (outer: string, inner: string) => inner === outer || inner.startsWith(outer + WITHIN);
 export const touches = (moved: readonly string[], asked: string) => moved.some(place => holds(place, asked) || holds(asked, place));

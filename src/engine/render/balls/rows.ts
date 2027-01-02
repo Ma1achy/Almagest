@@ -6,21 +6,21 @@ import type { Metres, UnitInterval } from '../../../core/units';
 import { cameraFocalPx } from '../camera/flight/state';
 import type { FlatView } from '../debug-picture/view';
 import type { FlatFrame } from '../frame/hosts';
+import { SOLID_LEAST_PX } from '../picture/solid-point';
 import { sight } from '../picture/projection';
 import type { AirSpace } from '../volume/air/part';
 import type { BodySpace } from '../volume/scene/bodies';
 
 // source: pass.wgsl Ball and Balls
-const MOST = 8, HEAD = 8, BALL = 28;
+const MOST = 8;
+const HEAD = 8, BALL = 28;
 export const BALLS_BYTES = 4 * (HEAD + MOST * BALL);
-// source: OURS, a smaller one is a point of the same light
-const LEAST_PX = 1;
 // source: OURS, the highest mountains stand under a thirtieth of the radius over the mean of their worlds
 const GROUND_REACH = 1.035;
 
 interface Stood { readonly address: string; readonly at: Vector3; readonly radiusM: Metres; readonly radiusPx: number; readonly ground?: UnitInterval; readonly toward: readonly Vector3[]; readonly light: LitBall }
 
-export function ballsIn({ scene, camera }: Pick<FlatFrame, 'scene' | 'camera'>, view: FlatView): Stood[] {
+function worldsIn({ scene, camera }: Pick<FlatFrame, 'scene' | 'camera'>, view: FlatView): Stood[] {
   const focalPx = cameraFocalPx(camera), found: Stood[] = [];
   const airs = new Map((scene.spaces as readonly Partial<AirSpace>[]).flatMap(({ airColumns = [] }) => airColumns.map(({ address, shown = 1 }) => [address, shown] as const)));
   for (const [index, space] of (scene.spaces as readonly BodySpace[]).entries()) for (const { address, positionM, radiusM, light: whole, bareShare, ground } of space.emitters ?? []) {
@@ -28,10 +28,13 @@ export function ballsIn({ scene, camera }: Pick<FlatFrame, 'scene' | 'camera'>, 
     // source: OURS, a ball gives its clouds up to the air that draws them
     const clear = bareShare && (airs.get(address) ?? 0), light = clear ? { ...whole, suns: whole.suns.map(sun => ({ ...sun, sentWm2Sr: each(c => sun.sentWm2Sr[c]! * (1 + clear * (bareShare[c]! - 1))) })) } : whole;
     const { eye, camera: turned } = sight(view, index), at = turned(sub(positionM, scale(eye, space.frame.unitPc * 1000 / PC_PER_KM))), awayM = len(at), radiusPx = focalPx * radiusM / Math.max(awayM, radiusM);
-    if (awayM > radiusM && radiusPx >= LEAST_PX) found.push({ address, at, radiusM, radiusPx, ground, light, toward: light.suns.map(({ toward }) => turned(toward)) });
+    if (awayM > radiusM) found.push({ address, at, radiusM, radiusPx, ground, light, toward: light.suns.map(({ toward }) => turned(toward)) });
   }
   return found.sort((a, b) => b.radiusPx - a.radiusPx).slice(0, MOST);
 }
+export const ballsIn = (...seen: Parameters<typeof worldsIn>): Stood[] => worldsIn(...seen).filter(({ radiusPx }) => radiusPx >= SOLID_LEAST_PX);
+// source: OURS, the widest worlds alone are drawn as balls, and only they have no point where they are as wide as a pixel: any other is seen by its point
+export const standAsBalls = (...seen: Parameters<typeof worldsIn>): readonly string[] => worldsIn(...seen).map(({ address }) => address);
 
 export function ballWords(balls: readonly Stood[], [width, height, focalPx]: readonly [number, number, number], round: number, numberOf: (address: string) => number): Float32Array<ArrayBuffer> {
   const floats = new Float32Array(BALLS_BYTES / 4), words = new Uint32Array(floats.buffer);

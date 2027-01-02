@@ -1,5 +1,6 @@
 import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
+import { arrivesHome } from '../../../../src/app/destination';
 import { BareWorld } from '../../../../src/app/world';
 import type { BareSession } from '../../../../src/session/index';
 import { Digicam } from '../../../../src/ui/camera/digicam';
@@ -48,6 +49,21 @@ it('makes a universe of the typed seed, keeps it in the list and goes there', ()
   p.row('universe-seed').type!('20713'); p.m.touch(); p.row('create').run!();
   expect(p.world.shelf.list.map(u => [u.seed, u.name])).toEqual([[20713, 'Universe 20713']]);
   expect(p.gone).toEqual([`seed=20713&save=${p.world.shelf.list[0]!.id}`]);
+});
+
+it('comes home to Earth in the first universe, from the bare address and from the list, and in no other', () => {
+  const open = (slot: number, kept = new Map<string, string>()) => {
+    const p = page('seed=7', kept);
+    p.m.menu!.begin(); p.m.open('made', { slot: String(slot) }, true); p.row('enter').run!();
+    return new URLSearchParams(p.gone[0]);
+  };
+  expect(arrivesHome(new URLSearchParams())).toBe(true);
+  const first = open(0);
+  expect(first.get('seed')).toBe('1');
+  expect(arrivesHome(first)).toBe(true);
+  const kept = new Map<string, string>(), plain = valueOf(page('', kept).world.shelf.add({ name: 'Plain', seed: 1, start: 'spiral' }));
+  expect(arrivesHome(open(plain.id, kept))).toBe(false);
+  expect(arrivesHome(new URLSearchParams('seed=1&how=laid-records.realSky=1'))).toBe(false);
 });
 
 it('opens a kept universe under its own save', () => {

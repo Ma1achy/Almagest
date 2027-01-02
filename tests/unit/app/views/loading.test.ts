@@ -62,6 +62,16 @@ it('brings the hands that steer right after the first picture, before anything i
   expect(calls.hands).toHaveBeenCalledOnce();
 });
 
+it('steers from behind the menu, before the bar of the page was ever shown', async () => {
+  const canvas = visitCanvas(), session = sessionFor(1, defaultCamera(), undefined, canvas), numbers = { firstMs: null as number | null };
+  Object.defineProperty(session, 'flat', { value: { numbers } });
+  const visit = visitControls(session, canvas, new URLSearchParams(), () => true, vi.fn(), false);
+  expect(await visit.steer()).toBeUndefined();
+  numbers.firstMs = 1;
+  expect(await visit.steer()).toBeDefined();
+  expect(calls.hands).toHaveBeenCalledOnce();
+});
+
 it('loads developer views on a published page only when tools are asked for', async () => {
   const canvas = visitCanvas();
   const session = sessionFor(1, defaultCamera(), undefined, canvas);

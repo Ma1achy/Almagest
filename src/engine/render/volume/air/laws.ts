@@ -13,6 +13,7 @@ import scattering from './scattering.wgsl?raw';
 import terrain from './terrain.wgsl?raw';
 import field from './field.wgsl?raw';
 import density from './density.wgsl?raw';
+import along from './along.wgsl?raw';
 import cloud from './cloud.wgsl?raw';
 import sea from './sea.wgsl?raw';
 import airglow from '../../../../core/physics/light/gas/airglow.wgsl?raw';
@@ -21,5 +22,5 @@ import sight from './sight.wgsl?raw';
 import closure from '../march/closure.wgsl?raw';
 import interval from '../march/air.wgsl?raw';
 
-export const airLaws = [rayStep, rayWork, numbers, closure, erf, beckmann, fresnel, lattice, gradient, srgb, airOffsets(), tables, scattering, terrain, field, density, cloud, sea, airglow, glow, sight];
+export const airLaws = [rayStep, rayWork, numbers, closure, erf, beckmann, fresnel, lattice, gradient, srgb, airOffsets(), tables, scattering, terrain, field, density, cloud, along, sea, airglow, glow, sight];
 export const airModules = [...airLaws, interval];

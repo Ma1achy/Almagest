@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Vector3 } from '../../../../../src/core/math/vec';
 import { succeeded } from '../../../../../src/core/result';
@@ -14,7 +14,7 @@ import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/pictur
 import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
 import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { LightScene } from '../../../../../src/engine/render/picture/contract';
+import { LightScene, type LightGiver } from '../../../../../src/engine/render/picture/contract';
 import { HISTORY_PIXEL_BYTES } from '../../../../../src/engine/render/picture/pack';
 import { reprojectCode } from '../../../../../src/engine/render/picture/shader-code';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
@@ -31,7 +31,7 @@ async function standing() {
   const camera = { ...defaultCamera(WIDE, HIGH), mode: 'fly' as const }, scene = new FlatScene(), space = scene.spaces[scene.space(frames.scene)]! as LuminousSpace;
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
   const comes = (n: number) => { space.light = { address: 'galaxy', watts: [1e36, 1e36, 1e36], parts: [], regions: { key: 'regions ' + n, count: 1, rows: Float32Array.of(0, 0, -2000, 15, 1e32, 2e31, 2e31), takenW: [1e32, 2e31, 2e31] } }; };
-  const solid = { name: 'solid', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '', encodeSurfaceHits: () => succeeded(undefined) } as Host<FlatFrame> & { surfaceRevision: string };
+  const solid = { name: 'surface', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '', encodeSurfaceHits: () => succeeded(undefined) } as Host<FlatFrame> & { surfaceRevision: string };
   host.picture.add(solid);
   host.lightMode = 'light';
   comes(0);
@@ -41,7 +41,7 @@ async function standing() {
   await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), 60_000);
   await vi.waitFor(() => expect(host.instrument).toBeDefined(), 60_000);
   await new Promise(resolve => setTimeout(resolve, 0));
-  return { sim, host, show, comes, solid, camera, scene, frame: scene.space(frames.scene) };
+  return { sim, host, show, comes, solid, camera, scene, reading, frame: scene.space(frames.scene) };
 }
 
 const tilesOf = ([left, top, right, bottom]: PixelRect) => {
@@ -332,4 +332,125 @@ it('puts places that meet together, and those that waste least when there are to
   const two = apart([[0, 0, 10, 10], [500, 500, 510, 510], [12, 0, 22, 10]], 2);
   expect(two).toHaveLength(2);
   expect(two).toContainEqual([500, 500, 510, 510]);
+});
+
+it('keeps its rays while large tables are on their way over several frames and the ground below changes meanwhile', async () => {
+  const { host, show, comes, solid, scene, frame } = await standing(), frameMs = 16;
+  let nowMs = 1e6, revision = 1, ground = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  // source: debug-picture/rows/places.ts ROWS_A_FRAME_BYTES, 3 MB a frame, so that these tables take six
+  const sky = (): VolumeBlock => ({ key: 'sky', revision, data: new Float32Array(1 << 22).fill(revision) });
+  solid.giveLight = (_, picture) => {
+    picture.add({ kind: 'custom-volume', address: 'world', frame, hookId: 3, bySurface: true, unitM: 1, least: [-6e6, -6e6, -6e6], edge: 1.2e7, params: [1, 0, 0, 100], more: [0, 0, 1, 0], blocks: [scene.volumes.get('sky')!] });
+    return succeeded(undefined);
+  };
+  solid.encodeSurfaceHits = (_, step) => { step.target.markWritten(); return succeeded(undefined); };
+  scene.volumes.hold(sky());
+  for (let i = 0; i < 900 && !host.lightStats?.lightRounds; i++) { nowMs += frameMs; show(); }
+  expect(host.lightStats!.lightRounds).toBeGreaterThan(0);
+  vi.spyOn(RenewedPlaces.prototype, 'since').mockReturnValue('goes on');
+  const { lightRestarts } = host.lightStats!;
+  for (let i = 0; i < 600; i++) {
+    nowMs += frameMs;
+    if (i % 60 === 0) { revision++; scene.volumes.hold(sky()); comes(revision); }
+    if (i % 4 === 0) solid.surfaceRevision = String(++ground);
+    show();
+  }
+  expect(host.lightStats!.lightRestarts! - lightRestarts!, 'whole pictures begun again').toBe(0);
+  host.destroy();
+}, 120_000);
+
+it('throws no rays away and comes to a whole picture while waters come one after another to a picture that is still drawn', async () => {
+  const { host, show, comes, solid, scene, frame } = await standing(), frameMs = 16;
+  let nowMs = 1e6, revision = 1;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  const corners = (): VolumeBlock => ({ key: 'waters/corners', revision, data: new Float32Array(1 << 21).fill(revision) });
+  solid.giveLight = (_, picture) => {
+    picture.add({ kind: 'custom-volume', address: 'world', frame, hookId: 3, bySurface: true, unitM: 1, least: [-6e6, -6e6, -6e6], edge: 1.2e7, params: [1, 0, 0, 100], more: [0, 0, 1, 0], blocks: [scene.volumes.get('waters/corners')!] });
+    return succeeded(undefined);
+  };
+  solid.encodeSurfaceHits = (_, step) => { step.target.markWritten(); return succeeded(undefined); };
+  let waters = 0;
+  vi.spyOn(scene.water, 'version', 'get').mockImplementation(() => waters);
+  scene.volumes.hold(corners());
+  // source: MEASURED, low Earth on the chip (2 January 2027): 28 restarts by the ground in a minute, all of torn pictures, while waters came every two seconds and a tile or nine went out at a time
+  slow(30);
+  const since = vi.spyOn(RenewedPlaces.prototype, 'since');
+  for (let i = 0; i < 60; i++) { nowMs += frameMs; show(); }
+  const { lightRestarts } = host.lightStats!;
+  since.mockImplementation(() => [[100, 60, 180, 120]]);
+  let wholeAt = 0;
+  for (let i = 0; i < 1200 && !wholeAt; i++) {
+    nowMs += frameMs;
+    if (i % 120 === 0) { waters++; revision++; scene.volumes.hold(corners()); comes(revision); solid.surfaceRevision = 'waters ' + waters; }
+    show();
+    if (host.lightStats!.lightRounds) wholeAt = i;
+  }
+  expect(host.lightStats!.lightRestartsTorn, 'pictures whose rays met other waters than their hits').toBe(0);
+  expect(host.lightStats!.lightRestarts! - lightRestarts!, 'whole pictures begun again').toBe(0);
+  expect(wholeAt, 'the frame in which every pixel had had its ray').toBeGreaterThan(0);
+  host.destroy();
+}, 120_000);
+
+it('gives every tile one ray before any has a second, also where rays become dear within the first sweep', async () => {
+  const { host, show } = await standing(), tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16);
+  let nowMs = 1e6, room = 1e6;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  vi.spyOn(TileBatch.prototype, 'room').mockImplementation(() => room);
+  slow(40);
+  const strides = new Set<number>();
+  for (let i = 0; i < 2; i++) { nowMs += 16; show(); }
+  room = 40;
+  for (let i = 0; i < tiles / 40 - 4; i++) {
+    nowMs += 16;
+    show();
+    strides.add(host.lightStats!.lightStride!);
+  }
+  expect([...strides]).toEqual([16]);
+  host.destroy();
+}, 120_000);
+
+// source: MEASURED, Earth and Mars from space on the chip (2 January 2027): two minutes after the arrival 627 pages of ground, 15,260 triangles of water and the air were ready, and the picture wore the first previews of the ground alone
+describe('a world whose first ground stands', () => {
+  const HOOK = 3, EVERY = 12, WITHIN = 700;
+  type Piece = 'water' | 'air' | 'ground';
+  const orders: [string, readonly Piece[], boolean, boolean?][] = [['water, air, ground'], ['water, ground, air'], ['air, water, ground'], ['air, ground, water'], ['ground, water, air'], ['ground, air, water'], ['air, ground'], ['ground, air']]
+    .map(([name]): [string, readonly Piece[], boolean, boolean?] => [name!, name!.split(', ') as Piece[], true]);
+  it.each<(typeof orders)[number]>([...orders, ['water whose body has gone, air, ground', ['water', 'air', 'ground'], false], ['air, ground while the program of the ground is made anew', ['air', 'ground'], true, true]])('takes what comes in the order %s, though its first round never ends', async (_, order, stays, compiles) => {
+    const { host, solid, scene, frame, reading, show } = await standing(), there = new Set<Piece>();
+    let nowMs = 1e6, ground = 0, given = 0, stands = 0, drawn = 0, n = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    const body = (address: string): LightGiver => ({ kind: 'custom-volume', address, frame, hookId: HOOK, bySurface: true, unitM: 1, least: [-6e6, -6e6, -6e6], edge: 1.2e7, params: [1, 0, 0, 100], more: [0, 0, 1, 0], blocks: [scene.volumes.get(address)!] });
+    solid.wouldLight = () => there.has('air') ? [{ hookId: HOOK, address: 'world' }] : [];
+    solid.giveLight = (_, picture) => { if (there.has('air')) picture.add(body('world')); return succeeded(undefined); };
+    solid.encodeSurfaceHits = (_, step) => { step.target.markWritten(); return succeeded(undefined); };
+    solid.laying = () => ({ laid: true, draws: 1 + ground, says: '' });
+    // source: waters/pass.gpu.ts and lit-corners.gpu.ts, the marks are drawn from the corners that stand in the light, and water without them is lacking
+    const lacks = () => there.has('water') && !(stays && stands);
+    host.picture.add({ name: 'water', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, get surfaceRevision() { return String(stands); },
+      wouldLight: () => there.has('water') ? [{ hookId: HOOK, address: 'sea' }] : [],
+      giveLight(_, picture) { given = Number(there.has('water')); if (given) picture.add(body('sea')); return succeeded(undefined); },
+      lightStands() { stands = given; },
+      encodeSurfaceHits(_, { target }) { drawn = Number(!lacks() && there.has('water')); if (drawn) target.markWritten(); return succeeded(lacks() ? ['no corners of water stand in the light'] : []); },
+      laying: () => ({ laid: drawn > 0, draws: drawn, says: '' }),
+    } as Host<FlatFrame>);
+    for (const key of ['sea', 'world']) scene.volumes.hold({ key, revision: 1, data: new Float32Array(1 << 10) });
+    slow(2);
+    const turns = () => { nowMs += 16; if (++n % EVERY === 0) { if (there.has('ground')) solid.surfaceRevision = 'ground ' + ++ground; reading.selectionId = (reading.selectionId ?? 0) + 1; } show(); };
+    for (let i = 0; i < 60; i++) turns();
+    // the program of the ground that is shown is made anew, for as long as a compiler likes
+    if (compiles) solid.encodeSurfaceHits = () => succeeded(['program Ground']);
+    if (compiles) solid.laying = () => ({ laid: false, draws: 0, says: 'program Ground' });
+    for (const piece of order) { there.add(piece); for (let i = 0; i < 40; i++) turns(); }
+    for (let i = 0; i < WITHIN; i++) turns();
+    const shown = host.holds();
+    for (const piece of order) if (piece === 'air') expect(shown).toContain('volume world');
+    if (there.has('water')) expect(shown).toContain('volume sea');
+    if (there.has('water') && stays) expect(shown).toContain('laid water');
+    if (compiles) expect(host.picture.laidRows('surface'), 'the ground that was shown').toBe(1);
+    else expect(ground - host.picture.laidRows('surface') + 1, 'answers by which the ground shown is older than the newest').toBeLessThanOrEqual(1);
+    expect(host.lightStats!.lightRounds, 'the first round has not ended').toBe(0);
+    expect(host.lightStats!.lightOwedMs).toBeLessThan(5000);
+    host.destroy();
+  }, 120_000);
 });

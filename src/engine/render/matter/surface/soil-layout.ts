@@ -1,4 +1,4 @@
-import { GROUND_SIDE } from '../../debug-picture/surface/sphere';
+import { GROUND_SIDE } from '../../debug-picture/surface/side';
 
 export { GROUND_SIDE };
 export const GROUND_CELL_M = 512;

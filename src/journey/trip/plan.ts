@@ -6,19 +6,19 @@ import { directionFromLatLon } from '../../makers/built/ways/ground-sample';
 import { wayBase } from '../../makers/built/ways/record';
 import type { StarAround } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
 import type { Answer, Take } from '../../universe/address/faces';
-import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
+import { holds, placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { StarSystem } from '../../universe/systems/record';
 import { steps, type Moment } from '../../universe/time/clock';
 import { arrivalOrbit } from '../route/choice';
 import { systemOf } from '../worlds/bodies';
-import { planShipWay, shipWayAtMoment, type PlannedShipWay, type ShipEndpoint } from '../ways/lanes';
+import { orbitAfter, planShipWay, shipWayAtMoment, type PlannedShipWay, type ShipEndpoint } from '../ways/lanes';
 import { timed, type Leg, type TripBurn, type TripPass } from './leg';
 import { cruiseLeg, passing, whenAt } from './legs/cruise';
 import { captureLeg, escapeLeg, orbitLeg } from './legs/escape';
 import { around } from './legs/system';
 import { walkLeg } from './legs/walk';
 import { wayLeg } from './legs/way';
-import type { Stop, TripOrder } from './order';
+import { saved, type Stop, type TripOrder } from './order';
 
 export interface TripStar { readonly address: PlaceKey; readonly atPc: Vec3 }
 export interface Trip {
@@ -82,6 +82,8 @@ function assembled(order: TripOrder, stars: Trip['stars'], apartM: Vec3, legs: r
   };
 }
 
+const keptTours = new WeakMap<StarSystem, { readonly key: string; readonly trip: Trip }>();
+
 export async function planTrip(take: Take, order: TripOrder): Promise<Answer<Trip>> {
   const { departMoment, pushMps2 } = order;
   if (!(pushMps2 > 0 && Number.isFinite(pushMps2))) return failed({ kind: 'outside-law', law: 'route', says: 'Choose a positive push in m/s²' });
@@ -116,12 +118,25 @@ export async function planTrip(take: Take, order: TripOrder): Promise<Answer<Tri
     start = { worldId: a.body, kind: 'ground', latRad: pad.latRad, lonRad: pad.lonRad, heightM: heightM.value };
   }
 
+  const via = order.via ?? [], apart = via.find(stop => stop.spot || !holds(a.address, stop.address));
+  if (apart || via.length && a.address !== b.address) return failed({ kind: 'part-not-in-yet', what: 'a stop on the way outside the orbits of one star system' });
+  const key = saved(order), kept = keptTours.get(a.record);
+  if (kept?.key === key) return succeeded(kept.trip);
   if (a.address === b.address) {
-    if (!b.body) return failed({ kind: 'nothing-there', address: order.to.address, what: 'a world to go to' });
-    const way = flown(a.record, start, { worldId: b.body, kind: 'orbit' }, now());
-    if (!way.ok) return way;
-    flyOn(wayLeg('transfer', `Fly to ${systemOf(a.record, departMoment).get(b.body).name}`, a.record, way.value, now()));
-    return succeeded(assembled(order, [origin.value, origin.value], [0, 0, 0], legs));
+    for (const stop of [...via, order.to]) {
+      const end = await endOf(take, stop, now());
+      if (!end.ok) return end;
+      const { body } = end.value;
+      if (!body) return failed({ kind: 'nothing-there', address: stop.address, what: 'a world to go to' });
+      const way = flown(a.record, start, { worldId: body, kind: 'orbit' }, now());
+      if (!way.ok) return way;
+      flyOn(wayLeg('transfer', `Fly to ${way.value.system.get(body).name}`, a.record, way.value, now(), body));
+      const path = orbitAfter(way.value);
+      start = { worldId: body, kind: 'orbit', ...path && { path } };
+    }
+    const trip = assembled(order, [origin.value, origin.value], [0, 0, 0], legs);
+    if (!order.from.spot) keptTours.set(a.record, { key, trip });
+    return succeeded(trip);
   }
 
   const target = b.body ?? (b.record.bodies.find(body => body.kind === 'planet') ?? b.record.bodies.find(body => body.kind === 'star'))?.id;

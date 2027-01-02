@@ -3,6 +3,8 @@ import { DARK, RED } from '../../../../../core/physics/matter/substances/hair';
 import { rec709Luma } from '../../../../../core/physics/light/srgb.twin';
 import type { CandelaPerM2, Degrees, Millimetres, Pixels, Radians, Seconds, UnitInterval } from '../../../../../core/units';
 import type { GpuBrightSource } from '../../picture-layout';
+import { partsIn } from '../../../memory/room';
+import { PicturesStood } from '../../../../run/level/passing';
 import { nextPowerOfTwo } from '../gpu-pack';
 import { PassBook, type Pass, type Pipelines } from '../passes.gpu';
 import { Transform, type Plane } from '../transform.gpu';
@@ -93,6 +95,8 @@ export class EyeSight {
   private wanted = 0;
   private start?: Pick<Job, 'pair'> & Omit<Wish, 'slot'>;
   private nowS: Seconds = 0;
+  private readonly pictures = new PicturesStood();
+  private stoodMs = 0;
   private fined = false;
   private eased?: { readonly key: string; readonly grids: string; readonly fromS: Seconds; readonly atS: Seconds };
   private heldSince?: Seconds;
@@ -141,6 +145,7 @@ export class EyeSight {
 
   encode(encoder: GPUCommandEncoder, eye: EyeRecord, state: EyeState, scene: EyeScene, out: GPUBuffer): void {
     this.nowS = state.momentS;
+    this.stoodMs = 1000 * this.pictures.next(this.nowS);
     const now = eyeAt(eye, state), lights = lightsOf(scene), { plane, pixelRad } = scene, size = [plane.width, plane.height] as const;
     const pupilMm = eye.pupilMm ?? pupilDiameterMm(scene.adaptingCdM2, eye.ageYears);
     const anatomy = this.anatomyFor(eye, now, pupilMm, pixelRad);
@@ -272,7 +277,7 @@ export class EyeSight {
 
   private workOn(encoder: GPUCommandEncoder, job: Job, stepRad: Radians): void {
     const { plan, slot, key, toward, pose } = job.wish, anatomy = this.buffer('anatomy of one spread', plan.words.byteLength);
-    const pairs = Math.max(1, Math.floor(CELLS_A_FRAME / plan.grid ** 2));
+    const pairs = Math.max(1, Math.floor(CELLS_A_FRAME / plan.grid ** 2)) * partsIn(this.stoodMs);
     for (let k = 0; k < pairs && job.pair < EYE_PASSES; k++) this.kernel.colourPair(encoder, anatomy, plan, pose.eye, job.pair++, job.opening, job.sheet);
     if (job.pair < EYE_PASSES) return;
     this.kernel.finish(encoder, anatomy, plan, pose.eye, job.sheet, stepRad);

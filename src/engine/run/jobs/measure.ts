@@ -4,6 +4,9 @@ import { ERROR_PX } from '../level/choose';
 export const makerMs = new WeakMap<object, number>();
 // source: OURS, when the hand itself began, on the clock of the thread that asked; a hand may hold what it was given behind other work
 export const workedFromMs = new WeakMap<object, number>();
+// source: OURS, when the question was read in the hand and when its answer was ready to be posted, on the clock of the thread that asked
+export interface HandMarks { readonly receivedMs: number; readonly madeMs: number }
+export const handMarks = new WeakMap<object, HandMarks>();
 export const dearWork = new WeakMap<object, readonly DearWork[]>();
 
 export interface WorkSample {

@@ -4,9 +4,9 @@ export default {
   id: 'senses',
   name: 'Echo, warmth and laser',
   ticket: 'senses',
-  reads: ['senses', 'sound', 'light'],
+  reads: ['senses', 'contact', 'sound', 'light'],
   gives: { senses: {
-    from: ['sound', 'light'],
+    from: ['contact', 'sound', 'light'],
     open: async take => (await import('../camera/senses/addressed')).openSenses(take),
   } },
   verbs: [{

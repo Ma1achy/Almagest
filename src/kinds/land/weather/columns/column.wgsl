@@ -1,5 +1,5 @@
 struct Page { c: vec3f, texel: f32, e: vec3f, r: f32, n: vec3f, size: u32, ga: vec4f,   gai: vec4i, gb: vec4f, clock: vec4f, clock2: vec4f, sun: vec4f, top: f32, nz: u32, cell: f32, half: f32 };
-const K = 24u; const C = 37u; const PI = 3.14159265;
+const K = 24u; const C = 38u; const PI = 3.14159265;
 @group(0) @binding(0) var<uniform> P: Page;
 @group(0) @binding(1) var<storage, read> fine: array<f32>;
 @group(0) @binding(2) var<storage, read> land: array<vec2f>;

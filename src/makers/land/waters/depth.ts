@@ -1,3 +1,4 @@
+import { calciteAtDepth } from './calcite';
 import type { Moment } from '../../../universe/time/clock';
 import { clamp, hash4, noise, smooth } from '../terrain/noise';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
@@ -216,8 +217,7 @@ export function depthColumnAt(input: DepthColumnInput, at: Moment): DepthColumnR
   const oxygenShare = input.hasOxygen
     ? clamp(1.0 - 0.012 * (warmC - 15.0), 0.5, 1.4) * (1.0 - 0.5 * smooth(200, 1000, z))
     : 0.004;
-  const calciteSaturation = smooth(7.3, 8.1, input.surfacePh) * (1.0 - 0.75 * smooth(500, 3500, z))
-    + 0.6 * smooth(8.6, 10.0, input.surfacePh);
+  const calciteSaturation = calciteAtDepth(z, input.surfacePh);
   const surfaceProductivity = 0.3
     * Math.pow(Math.max(input.matter.chlorophyllMgM3, 0.005) / 0.2, 0.55)
     * Math.sqrt(Math.min(1.5, (input.starFluxWm2 * input.iceLightTransmissionShare) / 1361));

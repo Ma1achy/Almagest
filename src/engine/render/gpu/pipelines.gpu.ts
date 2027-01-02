@@ -7,6 +7,10 @@ import { lastWords, noteRefused } from './recovery/last-words';
 const AT_ONCE = 2;
 // source: ESTIMATE, most programs are made in far less; one that takes longer gives up its place, so that two long ones never stand in the way of those behind them
 const HOLDS_PLACE_MS = 500;
+interface Program { readonly label: string; readonly askedMs: number; begunMs?: number; readyMs?: number; refused?: true }
+// source: OURS, more programs than a page with every view open asks for
+const MOST_PROGRAMS = 1000;
+export const programs: Program[] = [];
 export const shaders: { asked: number; made: number; onShaderProgress?: (label: string, made: boolean) => void } = { asked: 0, made: 0 };
 
 export type PipelineFault = { kind: 'pipeline'; label: string; cause: unknown; message: string };
@@ -29,7 +33,10 @@ class Maker {
   async run<T>(label: string, make: (device: GPUDevice) => Promise<T>, urgent = false): Promise<Compiled<T>> {
     if (!shaders.asked) mark('first shader requested');
     shaders.asked++; shaders.onShaderProgress?.(label, false);
+    const program: Program = { label, askedMs: profileMs() };
+    if (programs.length < MOST_PROGRAMS) programs.push(program);
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
+    program.begunMs = profileMs();
     let holds = true;
     const leave = () => {
       if (!holds) return;
@@ -43,8 +50,9 @@ class Maker {
         const detail = lastWords(cause instanceof Error ? cause.message : String(cause));
         return { kind: 'pipeline', label, cause, message: `Pipeline ${label} failed: ${detail}` };
       });
+      program.readyMs = profileMs();
       if (result.ok) mark('first shader ready');
-      else noteRefused(result.error.message);
+      else { program.refused = true; noteRefused(result.error.message); }
       return result;
     } finally { long.cancel(); shaders.made++; shaders.onShaderProgress?.(label, true); leave(); }
   }

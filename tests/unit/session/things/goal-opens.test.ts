@@ -41,6 +41,16 @@ it('makes the first ground of a goal while the eye is elsewhere, tells its heigh
   expect(Math.abs(bodies.feet[0]!.heightM - heightM!)).toBeLessThan(.01);
 }, 60_000);
 
+it('asks for the first pages of a goal as soon as its land is there, and not with the next picture', async () => {
+  const asked: string[] = [], jobs = new Jobs({ size: 2, stop() {}, ahead: () => true, async run<T>(_: string, job: string) { asked.push(job); return new Promise<T>(() => {}); } });
+  const bodies = new FlatBodies(() => {}, () => drawnMaker(SIDE, jobs), () => jobs), radiusM = 1.7e6;
+  const view: GroundView = { eye: [5000, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], focalPx: 400, widthPx: 600, heightPx: 400 };
+  bodies.preload({ frame: 'moon', land: { seed: 3, gravity: 1.6, oldestGyr: 4 }, radiusM, asked: { address: '10/35/-9/-16/0>9/0/1/1/69>A1', moment: 0n }, view });
+  await new Promise(done => { setTimeout(done, 20); });
+  expect(asked.length).toBeGreaterThan(0);
+  expect(new Set(asked)).toEqual(new Set(['patch']));
+}, 20_000);
+
 it('tells the height of a goal that stands too high for the column to its feet, from the six widest pages alone', async () => {
   const planet = { ...WORLDS.wet, seed: 102951 }, radiusM = 6e6, own = universeFrame();
   const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet }, charter = atOnce(charterSteps(planet, radiusM));

@@ -2,6 +2,9 @@ import type { Vec3 } from '../../core/physics/frames/coordinates';
 
 export type LegKind = 'walk' | 'launch' | 'transfer' | 'escape' | 'cruise' | 'capture' | 'orbit';
 
+// source: how long each part is watched, a choice of presentation in seconds
+export const WATCHED_S: Readonly<Record<LegKind, number>> = { walk: 30, launch: 30, transfer: 45, escape: 20, cruise: 45, capture: 30, orbit: 15 };
+
 export interface TripBurn {
   readonly atS: number;
   readonly durationS: number;
@@ -28,6 +31,7 @@ export interface Leg {
   readonly burns: readonly TripBurn[];
   readonly passes: readonly TripPass[];
   at(tS: number): LegAt;
+  watchedAt?(share: number): number;
   aboardAt?(tS: number): number;
 }
 

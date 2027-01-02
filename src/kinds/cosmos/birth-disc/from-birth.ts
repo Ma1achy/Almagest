@@ -51,7 +51,8 @@ export function birthRecordFromHostDisc(disc: HostDiscState): Birth {
 }
 
 // source: OURS, a hundredth of the zodiacal light a sun's width away from it: a belt of ../../../universe/systems/discs/belts.ts sends on its depth times the light of its star over the square of its distance, and the zodiacal light is 2e-7 deep at one au
-const LEAST_GLOW = 2e-9, DEPTH = 7;
+export const LEAST_GLOW = 2e-9;
+const DEPTH = 7;
 export function beltsAbout(star: Pick<Body, 'id' | 'radius' | 'temperature'>, belts: readonly EvolvedBelt[]): Belts | null {
   const lum = luminosityW(star.radius, star.temperature) / SUN_W, seen = belts.filter(({ belt, opticalDepth, beltsRow }) => belt.about === star.id && opticalDepth * lum >= LEAST_GLOW * beltsRow[0]! ** 2);
   // source: OURS, two digits: a belt is laid anew when it or its star has changed by a hundredth, not with every second that goes by

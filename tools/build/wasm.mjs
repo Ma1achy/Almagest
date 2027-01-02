@@ -35,7 +35,7 @@ export function destination(folder, name) {
 }
 
 export function targetFlags(name) {
-  return ['early', 'cast', 'fauna', 'geology'].includes(name) ? ['-Ctarget-feature=+simd128'] : [];
+  return ['early', 'cast', 'fauna', 'geology', 'hills'].includes(name) ? ['-Ctarget-feature=+simd128'] : [];
 }
 
 function build(folder) {

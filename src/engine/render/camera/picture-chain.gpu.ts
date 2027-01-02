@@ -34,7 +34,9 @@ import focusMotionWgsl from './shaders/focus-motion.wgsl?raw';
 import glareWgsl from './shaders/glare.wgsl?raw';
 import lookPackWgsl from './shaders/look-pack.wgsl?raw';
 import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
+import photositeWgsl from './shaders/photosite.wgsl?raw';
 import sensorWgsl from './shaders/sensor.wgsl?raw';
+import { packPhotosite, PHOTOSITE_PARAMS_BYTES, PHOTOSITE_PASSES } from './photosite';
 import {
   BRIDGE_PARAMS_BYTES,
   FOCUS_MOTION_PARAMS_BYTES,
@@ -134,6 +136,8 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
   private readonly focusPipe: Made;
   private defocus?: DefocusPass;
   private readonly glarePipe: Made;
+  private readonly photositePipe: Made;
+  private readonly photositeParams: readonly GPUBuffer[];
   private readonly sensorPipe: Made;
   private readonly packPipe: Made;
   private readonly pipelines: Pipelines;
@@ -211,6 +215,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.unpackPipe = pipe(unpackMod, 'unpack_radiance');
     this.focusPipe = pipe(focusMod, 'camera_focus_motion');
     this.glarePipe = pipe(glareMod, 'camera_glare');
+    this.photositePipe = pipe(device.createShaderModule({ label: 'camera photosite', code: photositeWgsl }), 'camera_photosite');
     this.sensorPipe = pipe(sensorMod, 'camera_sensor');
     this.packPipe = pipe(packMod, 'pack_screen');
 
@@ -219,6 +224,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.bridgeParamsBuf = device.createBuffer({ label: 'camera bridge params', size: BRIDGE_PARAMS_BYTES, usage: uniformUsage });
     this.focusParamsBuf = device.createBuffer({ label: 'camera focus params', size: FOCUS_MOTION_PARAMS_BYTES, usage: uniformUsage });
     this.glareParamsBuf = device.createBuffer({ label: 'camera glare params', size: GLARE_ATLAS_PARAMS_BYTES, usage: uniformUsage });
+    this.photositeParams = Array.from({ length: PHOTOSITE_PASSES }, () => device.createBuffer({ label: 'camera photosite params', size: PHOTOSITE_PARAMS_BYTES, usage: uniformUsage }));
     this.sensorParamsBuf = device.createBuffer({ label: 'camera sensor params', size: SENSOR_PARAMS_BYTES, usage: uniformUsage });
     this.sourcesBuf = device.createBuffer({ label: 'camera bright sources', size: 64 * 32, usage: storageUsage });
     this.dummyBuf = device.createBuffer({ label: 'camera dummy storage', size: 64, usage: storageUsage });
@@ -567,6 +573,18 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     return succeeded({ scene, plane: current, width: this.width, height: this.height, stride: this.stride, pixelScaleArcsec });
   }
 
+  private encodePhotosite(encoder: GPUCommandEncoder, buffer: GPUBuffer, params: ArrayBuffer, from: GPUBuffer): GPUBuffer {
+    const to = from === this.planeA ? this.planeB! : this.planeA!;
+    this.device.queue.writeBuffer(buffer, 0, params);
+    const pass = encoder.beginComputePass({ label: 'camera photosite' });
+    pass.setPipeline(this.photositePipe.pipeline!);
+    pass.setBindGroup(0, this.device.createBindGroup({ layout: this.photositePipe.pipeline!.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: from } }, { binding: 2, resource: { buffer: to } }] }));
+    pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+    pass.end();
+    return to;
+  }
+
   sensor(image: BridgeOptical, step: GpuCameraStep): Answer<BridgeSignal> {
     const exposure = this.instrument.exposure;
     const refCdM2 = (12.5 * exposure.fNumber * exposure.fNumber) / Math.max(1e-9, exposure.iso * exposure.exposureS);
@@ -583,14 +601,15 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     });
 
     let outPlane = image.plane;
+    for (const [i, params] of packPhotosite(this.instrument, this.stages, image).entries()) outPlane = this.encodePhotosite(step.encoder, this.photositeParams[i]!, params, outPlane);
     if (sensorPack.active) {
-      const target = image.plane === this.planeA ? this.planeB! : this.planeA!;
+      const target = outPlane === this.planeA ? this.planeB! : this.planeA!;
       this.device.queue.writeBuffer(this.sensorParamsBuf, 0, sensorPack.buffer);
       const group = this.device.createBindGroup({
         layout: this.sensorPipe.pipeline!.getBindGroupLayout(0),
         entries: [
           { binding: 0, resource: { buffer: this.sensorParamsBuf } },
-          { binding: 1, resource: { buffer: image.plane } },
+          { binding: 1, resource: { buffer: outPlane } },
           { binding: 2, resource: { buffer: target } },
         ],
       });
@@ -697,6 +716,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.spreadBook.destroy();
     this.glareParamsBuf.destroy();
     this.sensorParamsBuf.destroy();
+    for (const buffer of this.photositeParams) buffer.destroy();
     this.sourcesBuf.destroy();
     this.dummyBuf.destroy();
     this.defocus?.destroy();

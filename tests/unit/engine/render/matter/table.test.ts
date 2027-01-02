@@ -1,4 +1,4 @@
-// source: matterSun at cf096f26e on the 600 decoded rows below; the 510 rows that hold a leaf or a colour of a maker renewed for the bands of 193fc09fb and of core/physics/light/colour/crossing; 59 values of rows with leaves or makers' colours again at 6f8c32ac2.
+// source: matterSun at cf096f26e on the 600 decoded rows below; the 510 rows that hold a leaf or a colour of a maker renewed for the bands of 193fc09fb and of core/physics/light/colour/crossing; 59 values of rows with leaves or makers' colours again at 6f8c32ac2.; the three rows with soils of the Moon by the law itself in double precision (../light/sun.ts), where the small stand-in of 5c20ff22a was .2 % off
 import sky from '../../simulate/light/sky.json';
 import { GROWN_SINCE } from '../../../core/grown-since';
 import { describe, expect, it } from 'vitest';

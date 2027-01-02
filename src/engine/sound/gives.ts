@@ -4,6 +4,7 @@ import type { SoundWaterReading } from '../../makers/land/waters/givers';
 import type { Span, Told } from '../../makers/shared/happenings/record';
 import type { SoundRecord } from '../../makers/shared/sound/records/form';
 import type { Bands8 } from '../../makers/shared/sound/wave/bands';
+import type { ContactRay } from '../run/fields/contact-ray';
 import type { Stopped } from '../simulate/solid/gives';
 import type { LayeredMedium } from './medium';
 import type { SoundMake } from './room/faces';
@@ -13,12 +14,7 @@ import type { MaterialRow } from '../../core/physics/matter/types';
 
 export interface SoundSource { readonly address: string; readonly record: SoundRecord; readonly atM: Vec3; readonly powerW: number; readonly make: SoundMake }
 export interface SoundSpot extends Spot { readonly areaM2?: number; readonly worldRadiusM?: number }
-export interface SoundRay {
-  readonly fromM: Vec3;
-  readonly direction: Vec3;
-  readonly reachM: number;
-  readonly cellM: number;
-}
+export type SoundRay = ContactRay;
 export interface SoundHit extends Stopped { readonly distanceM: number }
 export interface Echo { readonly hit: SoundHit; readonly delayS: number; readonly returnedByBand: Bands8 }
 export interface Sound {

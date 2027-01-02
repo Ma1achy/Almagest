@@ -20,6 +20,7 @@ export function bodiesHeld(offered: readonly BodyShaderPart[], held: readonly { 
 }
 
 const AT_ONCE = 2;
+const lengthOf = ({ modules }: BodyShaderPart) => modules.reduce((sum, text) => sum + text.length, 0);
 const count = (parts: readonly BodyShaderPart[], among: readonly BodyShaderPart[], of: 'id' | 'hookId') => parts.reduce((sum, part) => sum + Number(among.some(one => one[of] === part[of])), 0);
 
 export class BodyPrograms<P> {
@@ -45,19 +46,22 @@ export class BodyPrograms<P> {
     return bodies.flatMap(({ frame, parts }) => { const program = this.best(parts); return program ? [{ frame, program }] : []; });
   }
 
-  // source: OURS, a program without clouds is made in half the time of one with them, and draws the world until that one stands
-  ask(wanted: readonly (readonly BodyShaderPart[])[], changed: () => void): void {
-    for (const parts of wanted) if (parts.length) {
-      const now = this.best(parts), bare = parts.map(part => part.cloudless ?? part);
-      if (now && count(parts, now.parts, 'id') === parts.length) continue;
-      if (!now || count(parts, now.parts, 'hookId') < parts.length) this.start(bare, changed);
-      this.start(parts, changed);
-    }
+  // source: MEASURED, a first visit to the Earth on the chip (2 January 2027): air without clouds 3.3 s, with them 11.1, air and waters without clouds 5.3, with them 19.8. What is made first draws the world until the next stands
+  private steps(parts: readonly BodyShaderPart[]): readonly (readonly BodyShaderPart[])[] {
+    const now = this.best(parts), bare = parts.map(part => part.cloudless ?? part);
+    if (now && count(parts, now.parts, 'id') === parts.length) return [];
+    return [...now ? [] : [[bare.reduce((least, part) => lengthOf(part) < lengthOf(least) ? part : least)]], ...!now || count(parts, now.parts, 'hookId') < parts.length ? [bare] : [], parts];
   }
 
-  private start(parts: readonly BodyShaderPart[], changed: () => void): void {
+  // source: OURS, what is only expected keeps one place free for what is wanted now
+  ask(wanted: readonly (readonly BodyShaderPart[])[], changed: () => void, ahead: readonly (readonly BodyShaderPart[])[] = []): void {
+    for (const parts of wanted) if (parts.length) for (const step of this.steps(parts)) this.start(step, changed);
+    for (const parts of ahead) if (parts.length) for (const step of this.steps(parts)) this.start(step, changed, AT_ONCE - 1);
+  }
+
+  private start(parts: readonly BodyShaderPart[], changed: () => void, atOnce = AT_ONCE): void {
     const key = partsKey(parts);
-    if (this.making.size >= AT_ONCE || this.made.has(key) || this.refused.has(key) || this.making.has(key)) return;
+    if (this.making.size >= atOnce || this.made.has(key) || this.refused.has(key) || this.making.has(key)) return;
     this.making.add(key);
     heard(this.make(parts).then(pipeline => {
       this.making.delete(key);
@@ -82,7 +86,7 @@ export class CloudShares {
   step(bodies: readonly { readonly id: string; readonly whole: boolean }[], passing: Passing | undefined): string {
     for (const id of this.held.keys()) if (!bodies.some(body => body.id === id)) this.held.delete(id);
     return bodies.map(({ id, whole }) => {
-      const had = this.held.get(id), share = whole ? had ? passes(passing, had.share, 1, had.atS) : 1 : 0;
+      const had = this.held.get(id), share = whole ? had ? passes(passing?.ofLight, had.share, 1, had.atS) : 1 : 0;
       this.held.set(id, { share, atS: passing?.nowS });
       return share;
     }).join();

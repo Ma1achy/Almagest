@@ -12,6 +12,7 @@ import { smallSea } from './sea';
 import { findWater } from './found';
 import { wavesKey, waterPart, waterVolumes } from '../../../../../src/engine/render/waters/part';
 import { drawSplit, finish, immediate } from '../picture/split';
+import { waterVertex, waveTable } from '../../../helpers/water';
 
 const width = 16, height = 12;
 function look(windMS: number, bedM = 1.5, antipode = false) {
@@ -26,13 +27,13 @@ function look(windMS: number, bedM = 1.5, antipode = false) {
   const corners = [[-30, -30, -100], [90, -30, -100], [-30, 90, -100]] as [number, number, number][], { drives, tiles } = smallSea(windMS, corners, 100);
   flat.volumes.hold({ key: wavesKey(body), revision: 1, data: tiles });
   corners.forEach((corner, i) => {
-    waterRows.writeSome({ location: [flat.waveTable(drives[i]!.rows), 0, 0, 5], boundary: [0.00465, 1, 100, windMS ? drives[i]!.longestM : 0] }, words);
-    flat.waterVertex(body, corner, words.subarray(8));
+    waterRows.writeSome({ location: [waveTable(flat, drives[i]!.rows), 0, 0, 5], boundary: [0.00465, 1, 100, windMS ? drives[i]!.longestM : 0] }, words);
+    waterVertex(flat, body, corner, words.subarray(8));
   });
   if (antipode) {
     const night = new Float32Array(waterRows.rows * 4);
     waterRows.writeSome({ location: [0, 0, 0, 5], sun: [0, 0, 1, 0], boundary: [0.00465, 1, 100, 0] }, night);
-    for (const [x, y] of [[-300, -300], [900, -300], [-300, 900]] as const) flat.waterVertex(body, [x, y, 100], night.subarray(8));
+    for (const [x, y] of [[-300, -300], [900, -300], [-300, 900]] as const) waterVertex(flat, body, [x, y, 100], night.subarray(8));
     for (let i = 0; i < width * height; i++) { grid.data[20 * i + 11] = 0.25; grid.data[20 * i + 15] = 0.25; grid.data[20 * i + 19] = -2; }
   }
   valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1, given: 1 }, { eye: () => [0, 0, -98] }));

@@ -97,16 +97,22 @@ fn airScatterPhase(base: u32, description: u32, cosine: f32, depth: vec4f) -> ve
   return airPhaseAtOff(base + airU32(description + 12u), cosine);
 }
 
-fn airAtmosphere(base: u32, p: vec3f, q: vec3f, d: vec3f, shade: f32, coarseShare: f32) -> AirLocalSample {
+// What each scatterer of the air sends along a ray from one place, for as much of it as stands where it is thickest: straight from the stars, and of light that was scattered before
+struct AirAsked {
+  atKm: f32,
+  thick: f32,
+  direct: array<vec4f, 6>,
+  later: array<vec4f, 6>,
+}
+
+fn airAskedAt(base: u32, atKm: f32, p: vec3f, q: vec3f, d: vec3f, lvlK: f32) -> AirAsked {
+  var asked: AirAsked;
+  asked.atKm = atKm;
   let h = max(q.z, 0.0);
-  let node = airNodeAt(base, h);
-  if (airHeadU32(base, AIR_H_HAS_SOLVED) == 0u) {
-    return AirLocalSample(vec4f(0.0), node.ext);
-  }
-  let r = airHead(base, AIR_H_RADIUS_KM);
-  let u = airUp(p, r);
+  let u = airUp(p, airHead(base, AIR_H_RADIUS_KM));
   let up = dot(u, d);
-  let thin = airLocalExtPerKm(base, h * 1e3);
+  let order = airHeadU32(base, AIR_H_ORDER);
+  let chiOff = base + airU32(base + airHeadU32(base, AIR_H_OFF_AIR) + 8u);
   let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
   let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
   let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
@@ -117,10 +123,8 @@ fn airAtmosphere(base: u32, p: vec3f, q: vec3f, d: vec3f, shade: f32, coarseShar
   let fIce = airV4(phaseBase + (scatCount + 1u) * AIR_PHASE_WORDS + 4u).y;
   let fMist = airV4(phaseBase + (scatCount + 2u) * AIR_PHASE_WORDS + 4u);
   let fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
-  let lvlK = coarseShare * airLevelInside(base, q);
-  var lum = vec4f(0.0);
   let most = airStrongest(base, h * 1e3, u);
-
+  asked.thick = airBmax(airMixAt(base, h).ext);
   for (var i = 0u; i < sunCount; i++) {
     let sunOff = sunBase + i * AIR_SUN_WORDS;
     let sunD = airV3(sunOff);
@@ -130,7 +134,7 @@ fn airAtmosphere(base: u32, p: vec3f, q: vec3f, d: vec3f, shade: f32, coarseShar
     let c = dot(d, sunD);
     let e = airSunAt(base, p, sunD);
     if (airBmax(e) > 0.0) {
-      var sh = vec4f(shade);
+      var sh = vec4f(1.0);
       if (lvlK > 0.0) {
         let t = airLevelDepth(base, q, true, i);
         let v = select(airEx(-t.x * (1.0 - fDrop) - t.y * (1.0 - fIce) - t.w * (1.0 - fRain)), 0.0, t.x > 85.0);
@@ -139,40 +143,58 @@ fn airAtmosphere(base: u32, p: vec3f, q: vec3f, d: vec3f, shade: f32, coarseShar
       var td = vec4f(0.0);
       if (airBmax(fbar) > 0.0) {
         let eb = airSunBareAt(base, p, sunD);
-        for (var b = 0u; b < 4u; b++) {
-          let fb = airBand(fbar, b);
-          if (fb > 0.0) {
-            let val = clamp(log(max(airBand(e, b), 1e-30) / max(airBand(eb, b), 1e-30)) / fb, 0.0, 76.0);
-            if (b == 0u) { td.x = val; }
-            else if (b == 1u) { td.y = val; }
-            else if (b == 2u) { td.z = val; }
-            else { td.w = val; }
-          }
-        }
+        let bent = clamp(log(max(e, vec4f(1e-30)) / max(eb, vec4f(1e-30))) / max(fbar, vec4f(1e-30)), vec4f(0.0), vec4f(76.0));
+        td = select(vec4f(0.0), bent, fbar > vec4f(0.0));
       }
       for (var z = 0u; z < scatCount; z++) {
-        let descOff = phaseBase + z * AIR_PHASE_WORDS;
-        let ph = airScatterPhase(base, descOff, c, td);
-        lum += airNodeSca(node, z) * ph * (0.25 / AIR_PI) * e * sunE * sh;
+        let kind = phaseBase + z * AIR_PHASE_WORDS;
+        asked.direct[z] += airV4(kind) * airScatterPhase(base, kind, c, td) * (0.25 / AIR_PI) * e * sunE * sh;
       }
     }
     if (ms > -0.42) {
       let den = sqrt(max((1.0 - ms * ms) * (1.0 - up * up), 1e-12));
-      let cosp = clamp((c - ms * up) / den, -1.0, 1.0);
-      lum += airLater(base, h * 1e3, up, ms, cosp) * 1e3 * sunE;
+      var per = airLater(base, h * 1e3, up, ms, clamp((c - ms * up) / den, -1.0, 1.0));
+      for (var z = 0u; z < scatCount; z++) {
+        for (var l = 0u; l <= order; l++) { asked.later[z] += airV4(chiOff + (z * (order + 1u) + l) * 4u) * per[l] * 1e3 * sunE; }
+      }
     }
   }
-  if (lvlK > 0.0) {
-    let pair = airFieldBlend(base, q, false);
-    let f = pair[0];
-    let c = pair[1];
-    let df0 = f.m0 - c.m0;
-    let dfl = -((f.m1 - c.m1) * d.x + (f.m2 - c.m2) * d.y + (f.m3 - c.m3) * d.z);
-    for (var z = 0u; z < scatCount; z++) {
-      let g = airV4(phaseBase + z * AIR_PHASE_WORDS + 8u);
-      lum += coarseShare * airNodeSca(node, z) * (df0 + 3.0 * g * dfl);
-    }
-    lum = max(lum, vec4f(0.0));
+  return asked;
+}
+
+// A light that fades evenly for each part of the way, unless one end is all but dark
+fn airFading(here: vec4f, there: vec4f, share: f32) -> vec4f {
+  let a = max(here, vec4f(1e-30));
+  let b = max(there, vec4f(1e-30));
+  return select(mix(here, there, share), exp(mix(log(a), log(b), share)), max(a, b) < 20.0 * min(a, b));
+}
+
+// The light at a height between two places that were asked
+fn airBetween(asked: array<AirAsked, 2>, share: f32, air: AirMix, scatCount: u32, shade: f32) -> AirLocalSample {
+  var ends = asked;
+  var mixed = air;
+  var direct = vec4f(0.0);
+  var later = vec4f(0.0);
+  for (var z = 0u; z < scatCount; z++) {
+    direct += mixed.much[z] * airFading(ends[0].direct[z], ends[1].direct[z], share);
+    later += mixed.much[z] * mix(ends[0].later[z], ends[1].later[z], share);
   }
-  return AirLocalSample(lum, thin);
+  return AirLocalSample(direct * shade + max(later, vec4f(0.0)), mixed.ext);
+}
+
+// What the coarse clouds of an air add to its own light from all round, or take away
+fn airAmongClouds(base: u32, q: vec3f, d: vec3f, scatCount: u32) -> vec4f {
+  let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
+  let node = airNodeAt(base, max(q.z, 0.0));
+  let pair = airFieldBlend(base, q, false);
+  let f = pair[0];
+  let c = pair[1];
+  let df0 = f.m0 - c.m0;
+  let dfl = -((f.m1 - c.m1) * d.x + (f.m2 - c.m2) * d.y + (f.m3 - c.m3) * d.z);
+  var more = vec4f(0.0);
+  for (var z = 0u; z < scatCount; z++) {
+    let g = airV4(phaseBase + z * AIR_PHASE_WORDS + 8u);
+    more += airNodeSca(node, z) * (df0 + 3.0 * g * dfl);
+  }
+  return more;
 }

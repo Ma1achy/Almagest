@@ -23,7 +23,7 @@ function falling(site: BirthSite, air: WeatherSample, design: ParticleDesign, he
   const first = Math.max(0, Math.floor((heightM - reachM) / layerM));
   const last = Math.min(cloudBaseM, heightM + reachM + layerM * (1 + emission.lifeJitter));
   const { direction, radiusM } = site.anchor;
-  const place = { seed: site.seed, surfaceM: scale(direction, radiusM), cellM: site.widthM };
+  const place = { seed: site.seed, surfaceM: scale(direction, radiusM - (site.figureRiseM ?? 0)), cellM: site.widthM };
   const cover = precipitationShare(air.sky, place);
   if (cover <= 0 || first * layerM >= last) return succeeded(sources);
   switch (kind) {

@@ -46,6 +46,7 @@ struct GalRay {
   leastH: f32,
   depth: f32,
   smooth_depth: f32,
+  dusty: f32,
   long: u32,
   short: u32,
   screens: u32,
@@ -270,7 +271,10 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
     let long = galLongStep(gal_rays[slot]) * galFirst(gal_rays[slot].long, gal_rays[slot].jitter);
     let start = gal_rays[slot].at;
     if (!last && to - start < 0.5 * long) { break; }
-    let end = min(min(start + ray_step(start, long, 0.0), gal_rays[slot].leaveAt), to);
+    // source: OURS, the closing step crosses all cells that are left: their stars, haze and sheet of gas at their mean, without the clouds that are listed in them
+    let closes = ray_closes() && to > gal_rays[slot].leaveAt;
+    ray_meant = ray_meant || closes;
+    let end = min(min(start + ray_step(start, long, 0.0), select(gal_rays[slot].leaveAt, to, closes)), to);
     gal_rays[slot].long += 1u;
     part.samples += 1u;
 
@@ -288,22 +292,27 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
     let far = smoothstep(0.5 * GAL_GRAIN_FROM, GAL_GRAIN_FROM, start + 0.5 * whole);
     let grainy = far * (max(stars - young, vec3f(0.0)) * volume_store[colour + GALAXY_COLOUR_GRAIN_OLD].xyz + young * volume_store[colour + GALAXY_COLOUR_GRAIN_YOUNG].xyz) / (foot * foot);
     let haze = galHaloColumn(base, o + d * start, o + d * end, whole, jitter) / whole;
-    let gassy = gal_rays[slot].dustMost * extinction.w * (gal_rays[slot].leaveAt - start) > GAL_THIN || gal_rays[slot].youngMost > 0.0;
+    let gassy = gal_rays[slot].dustMost * extinction.w * (gal_rays[slot].leaveAt - start) > GAL_THIN || gal_rays[slot].youngMost > 0.0 || closes;
     gal_rays[slot].empty += u32(!gassy);
     loop {
       let begin = gal_rays[slot].at;
-      if (begin >= end || !ray_may_step()) { break; }
-      var upTo = end;
+      // source: OURS, past the plain steps the clouds that a step has passed are taken in together, and no step is taken again
+      let hurries = ray_hurries();
+      let passed = hurries && gal_rays[slot].cloudNext < gal_rays[slot].cloudCount && gal_rays[slot].clouds[gal_rays[slot].cloudNext].at <= begin;
+      if (!passed && (begin >= end || !ray_may_step())) { break; }
+      var upTo = select(end, begin, passed);
       var plain = 0.0;
-      if (gassy) {
+      if (gassy && !passed) {
         if (gal_rays[slot].sheetAt != begin) { gal_rays[slot].sheet = galSheetD(base, o + d * begin, foot); }
         plain = galPlainStep(gal_rays[slot]);
         let short = galShortStep(gal_rays[slot], plain, gal_rays[slot].rate) * galFirst(gal_rays[slot].short, galDraw(slot));
         if (begin + 1.35 * short < end) { upTo = begin + ray_step(begin, short, 0.0); }
       }
-      if (gal_rays[slot].cloudNext < gal_rays[slot].cloudCount) { upTo = min(upTo, max(begin, gal_rays[slot].clouds[gal_rays[slot].cloudNext].at)); }
+      if (!hurries && gal_rays[slot].cloudNext < gal_rays[slot].cloudCount) { upTo = min(upTo, max(begin, gal_rays[slot].clouds[gal_rays[slot].cloudNext].at)); }
       if (upTo <= begin) {
-        gal_rays[slot].depth += galScreenNext(slot, &part);
+        let screened = galScreenNext(slot, &part);
+        gal_rays[slot].depth += screened;
+        gal_rays[slot].dusty += screened * begin;
         continue;
       }
       let stepLen = upTo - begin;
@@ -320,7 +329,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
         gal_rays[slot].rate = column.plain / stepLen;
         gal_rays[slot].short += 1u;
         part.samples += 1u;
-        if (ray_step(begin, galShortStep(gal_rays[slot], plain, gal_rays[slot].rate), 0.0) < 0.5 * stepLen) { continue; }
+        if (!hurries && ray_step(begin, galShortStep(gal_rays[slot], plain, gal_rays[slot].rate), 0.0) < 0.5 * stepLen) { continue; }
         depth += column.dust;
         glow += hii * column.hii + dig * column.dig;
         if (column.dust > haze * stepLen) { sampled = mix(a, b, column.at); }
@@ -352,6 +361,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
         back = next;
       }
       gal_rays[slot].depth += depth + held;
+      gal_rays[slot].dusty += (depth + held) * (begin + 0.5 * stepLen);
       gal_rays[slot].at = upTo;
     }
   }

@@ -1,7 +1,7 @@
 import type { BareSteer } from '../../app/flight/steer';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { BareSession } from '../../session/index';
-import { catalogueAddress } from '../../session/galaxy/scene';
+import { catalogueAddress } from '../../universe/catalogue/address';
 import type { Visit } from '../../session/plug/contract';
 import type { AnswerFault } from '../../universe/address/faces';
 import { placeParts } from '../../universe/address/place-key';

@@ -1,3 +1,4 @@
+import { StoredTable } from '../../picture/stored-table';
 import { each } from '../../../../core/math/geometry/components';
 import { dot, len, sub, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
@@ -138,6 +139,11 @@ export function volumeTiles(
     Math.max(VOLUME_GRID_WORDS, gridCount * VOLUME_GRID_WORDS),
     Math.max(VOLUME_LIGHT_STRIDE * 4, lightCellVec4s * 4),
   ];
+  const gone = visible.flatMap(({ volume: { extras = [] } }) => extras.filter(table => table instanceof StoredTable && !table.isHeld) as StoredTable[]);
+  if (gone.length) {
+    for (const table of gone) table.ask();
+    return failed({ kind: 'volume-room', says: 'The tables of these clouds lie on the chip for the picture in light and are sent once more.' });
+  }
   const extraLengths = Array<number>(extraCount).fill(0);
   for (const { volume } of visible) {
     if (!volume.extras) continue;
@@ -207,7 +213,7 @@ export function volumeTiles(
       for (let k = 0; k < volume.extras.length; k++) {
         const src = volume.extras[k]!;
         const dst = extras[k]!;
-        dst.set(src, extraOffsets[k]!);
+        dst.set(src instanceof StoredTable ? src.data : src, extraOffsets[k]!);
         slices.push(dst.subarray(extraOffsets[k]!, extraOffsets[k]! + src.length));
         extraOffsets[k]! += src.length;
       }

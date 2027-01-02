@@ -97,19 +97,19 @@ export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
     const o = 5 * i;
     // source: tools/build/tables/hipparcos.py
     const [x, y, z] = fromTable(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!), pc = det.hypot(x, y, z);
-    const av = meanExtinctionV(pc / 1000, z / pc);
-    const v = decoded![o + 3]! + 5 * det.log10(pc / 10) + .41 * decoded![o + 4]! - .01 + av;
-    const age = ageForColour(decoded![o + 4]!);
-    const visualScale = det.pow10((.4 * (22.5 - v))) / visualContinuum(age, CATALOGUE_LOG_Z);
-    return {
-      visualScale, av,
-      x: SUN_POSITION[0] + x * unit,
-      y: SUN_POSITION[1] + y * unit,
-      z: SUN_POSITION[2] + z * unit,
-      lum1e6LsunR: det.pow10((-.4 * (decoded![o + 3]! - M_R_SUN))) * 1e-6,
-      age,
-      gr: decoded![o + 4]!,
-      depth: colourDepth(decoded![o + 4]!),
-    };
+    return { x: SUN_POSITION[0] + x * unit, y: SUN_POSITION[1] + y * unit, z: SUN_POSITION[2] + z * unit, ...seenFrom(pc, decoded![o + 3]!, decoded![o + 4]!, meanExtinctionV(pc / 1000, z / pc)) };
   });
+}
+
+function seenFrom(pc: number, absoluteR: number, gr: number, av: number): Omit<CatalogueStar, 'x' | 'y' | 'z'> {
+  const v = absoluteR + 5 * det.log10(pc / 10) + .41 * gr - .01 + av, age = ageForColour(gr);
+  return { visualScale: det.pow10((.4 * (22.5 - v))) / visualContinuum(age, CATALOGUE_LOG_Z), av, lum1e6LsunR: det.pow10((-.4 * (absoluteR - M_R_SUN))) * 1e-6, age, gr, depth: colourDepth(gr) };
+}
+
+// source: Willmer 2018, arXiv:1804.07788, table 3, absolute AB magnitudes of the Sun, 5.11 in g and 4.65 in r
+const SUN_GR = .46;
+// source: OURS, a measured star is given by its light at a place, for the Sun ten parsecs above it, where that is its absolute magnitude
+export function sunAmongStars(kpcPerUnit: number): CatalogueStar & { readonly seenAt: readonly [number, number, number] } {
+  const [x, y, z] = SUN_POSITION;
+  return { x, y, z, ...seenFrom(10, M_R_SUN, SUN_GR, 0), seenAt: [x, y, z + .01 / kpcPerUnit] };
 }

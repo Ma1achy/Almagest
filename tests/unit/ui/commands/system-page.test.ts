@@ -37,7 +37,7 @@ it('delivers paths and letters through the page worker, then moves the discs wit
   const { session, settle } = await visit();
   await settle();
   const travel = await session.visit();
-  expect(travel.visitSaved({ ...spec, at: [.1, .2, .3] })).toBe(true);
+  expect(await travel.visitSaved({ ...spec, at: [.1, .2, .3] })).toBe(true);
   expect(travel.go('')).toBe(true);
   selectView(session, 'bare');
   await settle();

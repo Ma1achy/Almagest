@@ -23,6 +23,11 @@ const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/wo
   places: (Spot & { h: number; c: number[]; tan: number; sent: Vector3; rough: number })[]; sky: (Spot & { open: number })[];
   light: { n: Vector3; l: Vector3; v: Vector3; s2: number; alb: number; surge: number; width: number; value: number }[];
   cloud: { map: [number, number][]; ground: { d: Vector3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: Vector3 }[] } };
+// source: the 36 places and 8 skies of 'moon' are recorded anew from our own maker at the commit after 7169d7019, as its ground has left the old program's on purpose: seas by the thickness of the crust, rays, rilles, blocks; the colours of 'first-moon' too, for the measured soils, while its heights are still those of the old program.
+// All worlds with craters have one law of secondaries since 72ddee328 and no longer one of their own each: three places of 'mars', two of 'first-mars' and six of 'first-moon' lie on or beside such a crater and are recorded anew.
+// One place of Mars (level 18, face 2) lies on a terrace of a crater and is recorded anew with it: terraces passed into one another with a jump, and fell by up to 60 degrees.
+// Two places of Mars (level 14, face 5, and level 18, face 5) lie on the rings of basins and stand 1,107 m higher and 734 m lower since 851e2abb2e and cc7c2af6a3: the ring of a basin stands in blocks with gaps between them, on every world (craters-stamp.ts). With that term at nought both have the heights of the old program.
+// The place at level 18, face 2, sank 197 m more in ec023e0f1f: what slid down a crater's wall lies over the lowest of its terraces, on every world too.
 // source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
 const first = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
 // source: land-makers/worlds*.json recorded cube addresses with world Y negated.
@@ -35,7 +40,7 @@ function makerAddress<T extends Spot>(point: T): T {
 
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2], sent = (name: keyof typeof SUBSTANCES, um: number) => { let i = 0; while (um > UM[i + 1]!) i++; const t = SUBSTANCES[name].sent; return t[i]! + (t[i + 1]! - t[i]!) * (um - UM[i]!) / (UM[i + 1]! - UM[i]!); };
 
-it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice', 'first-lava'] as const)('raises the old ground of %s, soil by soil', kind => {
+it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice', 'first-lava'] as const)('raises the ground recorded of %s, soil by soil: of the Moon our own, of the others that of the old program', kind => {
   const w = madeWorld(kind, oldWorld(kind).R), CHANNELS = w.channels, list = madeList(kind), bad: string[] = [];
   let worst = 0;
   for (const p of [...old.places, ...first].map(makerAddress).filter(q => q.kind === kind)) {

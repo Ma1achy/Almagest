@@ -1,3 +1,4 @@
+import { tellPictures } from '../../core/tape/visitor';
 import { workerFaults } from '../../core/workers/spawn';
 import { isUnderWay } from '../../engine/run/level/passing';
 import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
@@ -5,6 +6,7 @@ import { selectedView, selectPlugView, selectView } from '../../engine/render/vi
 import { viewByName } from '../../engine/render/views/debug/views.dev';
 import { plugViewForm } from '../../engine/render/views/view-forms.dev';
 import { attemptAsync } from '../../core/result';
+import { fetchTimes } from '../../core/tape/fetched.dev';
 import { startTimes } from '../../core/tape/start';
 import { commonIn, NONE } from '../../universe/common';
 import type { BareSession } from '../../session/index';
@@ -49,7 +51,7 @@ function state(session: BareSession) {
 export function frameCounts(session: BareSession) {
   const flat = session.flat;
   if (!flat) usage('The graphics device is not open yet. Ask again');
-  return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, marks: startTimes(), host: { ...flat.host.stats }, bytes: flat.host.bytes,
+  return { visitor: tellPictures() ?? ['No guard: the times of this page are a visitor\'s own'], numbers: { ...flat.numbers }, startup: { ...flat.startup }, marks: startTimes(), fetched: fetchTimes(), host: { ...flat.host.stats }, bytes: flat.host.bytes,
     chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, leftOut: flat.answer?.reading.leftOut ?? 0, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
 }
 
@@ -115,7 +117,8 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
     },
     layings: host => flat.host.picture.states()[host]?.layings ?? [],
     failure: () => flat.numbers.error,
-    lacks: () => flat.host?.hitsLack ?? [],
+    lacks: () => [...flat.host?.hitsLack ?? [], ...flat.scene.volumes.late(performance.now())],
+    tables: () => flat.host?.lightTables ?? [],
     holds: () => flat.host?.holds() ?? [],
     passes: () => [flat.host?.passing, flat.answer?.reading.eye.passing].some(passing => !!passing && isUnderWay(passing)),
     watchHolds: starts => flat.host?.watchHolds(starts),

@@ -46,10 +46,11 @@ export default {
         if (!live.ok) return live;
         const brief = ask.args[0] === 'stands', result = await inquired<Waiting>(live.value, { of: 'late', ...brief && { brief }, ...ask.args[0] === 'start' && { restart: true } });
         if (!result.ok || brief) return result;
-        const { arrival, standing, grounds, late, longPieces, waits = [] } = result.value ?? {}, [{ existingWork }, { tellWaits, watchWaits }, { madeAgain }, { workerFaults }] = await Promise.all([import('./index'), import('../../../core/tape/waits'), import('../../../core/tape/dear'), import('../../../core/workers/spawn')]);
+        const { arrival, standing, grounds, late, longPieces, waits = [], marks = {}, startedMs = performance.timeOrigin } = result.value ?? {}, [{ existingWork }, { tellWaits, watchWaits }, { madeAgain }, { workerFaults }] = await Promise.all([import('./index'), import('../../../core/tape/waits'), import('../../../core/tape/dear'), import('../../../core/workers/spawn')]);
+        const { timedOn } = await import('../../../core/runtime/build');
         const own = existingWork(), dear = [...arrival?.dear ?? [], ...(own?.arrival().dear ?? []).map(work => ({ ...work, by: 'page, ' + work.by }))];
         if (ask.args[0] === 'start') { own?.restartTimeline(); watchWaits(); }
-        return arrival ? { ok: true, value: { ...arrival, dear, again: madeAgain(dear), waits: [...tellWaits().map(wait => ({ ...wait, by: 'page' })), ...waits.map(wait => ({ ...wait, by: 'frame' }))], standing, grounds, late, longPieces, told: [...workerFaults], units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
+        return arrival ? { ok: true, value: { page: timedOn(), workerMarks: Object.fromEntries(Object.entries(marks).map(([what, ms]) => [what, Math.round(ms + startedMs - performance.timeOrigin)])), ...arrival, dear, again: madeAgain(dear), waits: [...tellWaits().map(wait => ({ ...wait, by: 'page' })), ...waits.map(wait => ({ ...wait, by: 'frame' }))], standing, grounds, late, longPieces, told: [...workerFaults], units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
     },
@@ -57,6 +58,11 @@ export default {
       name: 'timeline', example: 'timeline start', words: '[start]', inputs: 'action?', actions: { start: [0, 0] },
       help: 'What arrived when, by kind, as a table and as bars: dots while it waited, lines while it was made. Who waited beside whose work, and the longest chain of pieces to the last one. Use timeline start, then go PLACE --arrive, then timeline.',
       answer: async ask => (await import('../../../session/inquiry/survey/timeline')).timelineAsked(ask),
+    },
+    {
+      name: 'stalls', example: 'stalls start', words: '[start]', inputs: 'action?', actions: { start: [0, 0] },
+      help: 'What held a thread: one line for each piece of work over 50 ms on the page and on the frame worker, with when it began and its longest parts, the sums of all kinds of work on both, and each program of the chip that took over 50 ms, with when it was asked for, begun and ready. Use stalls start or timeline start, then go PLACE --arrive, then stalls.',
+      answer: async ask => (await import('../../../session/inquiry/survey/stalls')).stallsAsked(ask),
     },
     {
       name: 'pops', calculates: true, liveActions: ['landing'], words: '[way|all|planted|fields|visits|landing]', inputs: 'action?',

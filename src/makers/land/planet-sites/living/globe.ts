@@ -12,16 +12,16 @@ import { vapourShare } from '../../../../core/physics/matter/vapour';
 import { climbOf, FALLS_WITHIN_KM, rainOfClimb, shareOfRain } from '../../../../core/physics/matter/weather/hill-climate';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { WORLDS, wet, type Planet, type PlanetSort } from './record';
-import { crustOf, smoothAt, ventsAtScale, volcano, type Crust } from './crust';
+import { crustSteps, smoothAt, ventsAtScale, volcano, type Crust } from './crust';
 import { balance, basinsOf, raised, settle, settledLift, type Basins } from './basins';
-import { flood, netOf, nodesOf, place, readAt, type Net } from './net';
+import { flood, netOf, nodesOf, place, readAt, readKnownAt, type Net } from './net';
 import { kepler3 } from '../../../../core/physics/orbits/period';
 import { AU, EARTH_KG, EARTH_M, SUN_KG } from '../../../../universe/systems/record';
 import type { RiverRouting } from '../../waters/rivers/runoff';
 
 export const GLOBE_SIDE = 192, CLIMATE_SIDE = 48;
 
-export { readAt };
+export { readAt, readKnownAt };
 
 const warped = (d: Vector3, f: number, a: number, s: number): Vector3 => {
   const q = scale(d, f), o: Vector3 = [0, 0, 0];
@@ -188,12 +188,12 @@ const CREEP_M = 0.05;
 export function* charterSteps(p: Planet, radiusM: number): Generator<void, Charter> {
   if (!p.tectonics) return { shore: shoreOf(p) };
   yield;
-  const crust = crustOf(p, radiusM);
+  const crust = yield* crustSteps(p, radiusM);
   yield;
   const net = netOf(crust.n), { shut, low } = settle(crust.h, crust.thickKm, net);
   yield;
   if (!low.length) return { shore: 0, crust, shut };
-  const { fill } = flood(net, i => crust.h[i]! <= 0 && !shut[i], crust.h, () => CREEP_M);
+  const { fill } = flood(net, i => crust.h[i]! <= 0 && !shut[i], crust.h, () => CREEP_M, shut);
   return { shore: 0, crust, shut, lift: raised(crust.h, low, fill, shut, net) };
 }
 

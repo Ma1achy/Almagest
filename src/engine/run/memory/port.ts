@@ -1,5 +1,6 @@
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { answering, heard, noteFault } from '../../../core/workers/spawn';
+import { pieceBegins } from '../../../core/tape/pieces';
 import type { Cost, WorkShelf } from './shelf';
 
 export type WorkState = 'hidden' | 'visible' | 'pressure';
@@ -30,6 +31,7 @@ export function shelfAt(port: MessagePort): WorkShelf & { lose(why: string): voi
   let next = 0, gone: string | undefined;
   const waiting = new Map<number, (reply: Reply) => void>();
   port.onmessage = ({ data: { id, reply } }: MessageEvent<Response>) => {
+    pieceBegins('word of the shelf');
     waiting.get(id)?.(reply);
     waiting.delete(id);
   };

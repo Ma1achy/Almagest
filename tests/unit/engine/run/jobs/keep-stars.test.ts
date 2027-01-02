@@ -214,3 +214,22 @@ it('skips saving warm plume trail renewals that finish under 20 ms', async () =>
     jobs.stop();
   }
 });
+
+it('carries the radius of each accepted magnetic ray step into the next step', () => {
+  const hypot = Math.hypot;
+  let previousX: number | undefined, previousY: number | undefined, previousZ: number | undefined;
+  let repeated = 0;
+  Math.hypot = (x, y, z) => {
+    if (x === previousX && y === previousY && z === previousZ) repeated++;
+    previousX = x;
+    previousY = y;
+    previousZ = z;
+    return hypot(x, y, z);
+  };
+  try {
+    stellarJobs.jobs.follow.run(followAsk);
+  } finally {
+    Math.hypot = hypot;
+  }
+  expect(repeated).toBe(0);
+});

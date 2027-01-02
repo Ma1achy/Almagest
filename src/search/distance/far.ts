@@ -2,13 +2,15 @@ import type { GalaxyDraw } from '../../session/galaxy/draw';
 import { BoundedMap } from '../../core/memory/cache';
 import { noteFault } from '../../core/workers/spawn';
 import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
-import { galaxyScene, tiered } from '../../session/galaxy/scene';
+import { paramsOf } from '../../session/galaxy/drawn';
+import { tiered } from '../../session/galaxy/scene';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
-import { lawsOfRecord } from '../../makers/cosmos/galaxy/laws/catalogue';
+import { designOf, lawsOfRecord } from '../../makers/cosmos/galaxy/laws/catalogue';
+import { openGalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
 import { keyOf } from '../../universe/rows';
 import type { GalaxyAt } from '../../universe/address/index';
 import { isAddress, type StarAt, type Vector3 } from '../../names/place/where';
-import { drawnSeed, galaxySeed, type StarPlace } from '../../universe/address';
+import { galaxySeed, type StarPlace } from '../../universe/address';
 import type { Sky } from '../../universe/catalogue';
 import type { Moment } from '../../universe/time/clock';
 import { momentAtEtaMpc } from '../../universe/ages/cosmic-time';
@@ -44,7 +46,7 @@ export class FarStars {
   }
 
   paramsOf(record: GalaxyRecord) {
-    return galaxyScene(record.galaxy, drawnSeed(this.universe, record.address), undefined, this.now.eta, cosmologyIn(this.how));
+    return paramsOf({ seed: this.universe, how: this.how }, record, this.now.eta, cosmologyIn(this.how));
   }
 
   ofCell(record: GalaxyRecord, place: StarPlace) {
@@ -63,16 +65,16 @@ export class FarStars {
     }
     const record = supplied ? succeeded(supplied) : this.sky.recordNow(g, this.now.eta);
     if (!record.ok) return failed({ kind: 'nothing-there', address: key, what: record.error.message });
-    const { galaxy, address } = record.value;
+    const { address } = record.value;
     const law = cosmologyIn(this.how);
     const when = this.moment !== undefined ? succeeded(this.moment) :
       this.now.eta === nowIn(this.how, 0n, law).eta ? succeeded(0n) : momentAtEtaMpc(this.now.eta, this.how);
     if (!when.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(when.error) });
-    const seed = drawnSeed(this.universe, address), name = keyOf(address);
-    const params = draw?.ctx.params ?? galaxyScene(galaxy, seed, undefined, this.now.eta, law);
+    const name = keyOf(address), universe = { seed: this.universe, how: this.how }, design = designOf(universe, name);
+    const params = draw?.ctx.params ?? paramsOf(universe, record.value, this.now.eta, law);
     const field = sharedField(params, galaxySeed(this.universe, address), oldestStar(lawsAt(this.how, this.now, law)), {
       seed: this.universe, galaxy: name, moment: when.value,
-      laws: structure => lawsOfRecord(this.universe, record.value, when.value, structure),
+      laws: structure => design ? openGalaxyLaws(design, { structure }) : lawsOfRecord(this.universe, record.value, when.value, structure),
     }, draw);
     this.fields.set(key, field);
     return succeeded(field);

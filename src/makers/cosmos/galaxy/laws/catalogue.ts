@@ -7,16 +7,15 @@ import { catalogueAddress } from '../../../../universe/catalogue/address';
 import { galaxiesOf } from '../../../../universe/census/causes';
 import { recall } from '../../../../universe/census/formation';
 import { nowAt, timeLimitWords } from '../../../../universe/time/now';
-import type { Common } from '../../../../universe/common';
 import type { Moment } from '../../../../universe/time/clock';
 import type { GalaxyRecord } from '../../../../universe/interface';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { openGalaxyLaws, type GalaxyLaws } from './face';
 import { designedRecord } from './designed';
-import { BASE_GALAXY_RECORDS, recordFromCensusGalaxy } from './records';
+import { baseGalaxyRecord, recordFromCensusGalaxy } from './records';
 
-export const designOf = (how: Common, address: string) =>
-  BASE_GALAXY_RECORDS.find(record => record.address === address || record.address === 'record/' + address) ?? designedRecord(how, address);
+export const designOf = (universe: UniverseAsked, address: string) =>
+  baseGalaxyRecord(address) ?? designedRecord(universe, address);
 
 export function lawsOfRecord(seed: number, { galaxy, address }: GalaxyRecord, moment: Moment, structure?: GalaxyStructureContext): GalaxyLaws {
   const formation = recall(galaxy);
@@ -27,7 +26,7 @@ export function catalogueGalaxyLaws({ seed, how }: UniverseAsked): Face<GalaxyLa
   const causes = galaxiesOf(how);
   return {
     async of({ address, moment }): Promise<Result<GalaxyLaws, AnswerFault>> {
-      const design = designOf(how, address);
+      const design = designOf({ seed, how }, address);
       if (design) return succeeded(openGalaxyLaws(design));
 
       const at = catalogueAddress(address);

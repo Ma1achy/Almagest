@@ -6,6 +6,8 @@ import { buildGalaxyStructureContext } from '../../../../src/makers/cosmos/galax
 import { generateBaseStars } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/catalogue';
 import { STELLAR_POINT_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { realNearStars } from '../../../../src/makers/shared/laid/real-sky';
+import { milkyWayRecord } from '../../../../src/makers/cosmos/galaxy/laws/records';
+import { tiered } from '../../../../src/session/galaxy/scene';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
 import { HOME } from '../../../../src/universe/address/home';
 import { openCatalogue } from '../../../../src/universe/catalogue';
@@ -19,14 +21,14 @@ const homeIn = (how: Common) => {
   return found.value.params;
 };
 
-it('draws the catalogue\'s stars in the home galaxy when the real sky is switched on, and only generated ones otherwise', () => {
+it('draws the measured Milky Way with the catalogue\'s stars and the Sun when the real sky is switched on, and only generated ones otherwise', () => {
   const generated = homeIn(NONE), real = homeIn(laid);
   expect(generated.solarNeighbourhood ?? false).toBe(false);
-  expect(real).toEqual({ ...generated, solarNeighbourhood: true });
+  expect(real).toEqual({ ...tiered(structuredClone(milkyWayRecord().drawn!), 'desktop_96k'), solarNeighbourhood: true, sun: true });
   const starsOf = (params: typeof real) => generateBaseStars(buildGalaxyStructureContext(params), 1e-3, 0, 0);
   const none = starsOf(generated), drawn = starsOf(real), catalogue = realNearStars();
-  expect(drawn.count - none.count).toBe(catalogue.length);
-  const sirius = catalogue.reduce((a, b) => b.visualMag < a.visualMag ? b : a), row = (drawn.count - catalogue.length + sirius.index) * STELLAR_POINT_FLOATS;
+  expect(drawn.count - none.count).toBe(catalogue.length + 1);
+  const sirius = catalogue.reduce((a, b) => b.visualMag < a.visualMag ? b : a), row = (drawn.count - 1 - catalogue.length + sirius.index) * STELLAR_POINT_FLOATS;
   const awayPc = Math.hypot(...SUN_POSITION.map((sun, axis) => (drawn.buf[row + axis]! - sun) * galaxyScale(real) * 1000));
   // source: ESA SP-1200, Sirius (HIP 32349), parallax 379.21 mas and V = -1.44
   expect(awayPc).toBeCloseTo(1000 / 379.21, 1);

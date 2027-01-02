@@ -27,6 +27,11 @@ fn reproj_eye() -> EarlierEye {
 fn reproj_way(px: u32, py: u32) -> vec3f { return earlier_way(reproj_eye(), px, py); }
 fn reproj_place(way: vec3f, depthM: f32) -> vec3f { return earlier_place(reproj_eye(), way, depthM); }
 
+fn reproj_nothing(idx: u32) -> SparsePixel {
+  let through = pic_unmet(pic_layer(idx, reproj_cfg.hasSurfaceHits), FAR_DEPTH_M, LightHistory()).transmission;
+  return SparsePixel(vec3f(0.0), FAR_DEPTH_M, through, 0u, 0u, 0u, 0u, REPROJ_MAX_PRIO << 16u);
+}
+
 fn reproj_log_luma(rgb: vec3f) -> f32 {
   return log2(max(rec709_luma(rgb), 1e-30));
 }
@@ -45,9 +50,7 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   let idx = py * reproj_cfg.width + px;
 
   if (reproj_cfg.hasHistory == 0u || reproj_cfg.resetHistory != 0u) {
-    curr_rad[idx] = SparsePixel(
-      vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, 0u, 0u, 0u, REPROJ_MAX_PRIO << 16u,
-    );
+    curr_rad[idx] = reproj_nothing(idx);
     return;
   }
 
@@ -72,9 +75,7 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
 
   let dirPrevInf = reproj_way(px, py);
   if (dirPrevInf.z <= 1e-5) {
-    curr_rad[idx] = SparsePixel(
-      vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, 0u, 0u, 0u, REPROJ_MAX_PRIO << 16u,
-    );
+    curr_rad[idx] = reproj_nothing(idx);
     return;
   }
 
@@ -98,9 +99,7 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   if (estDepthM < 1e37 && any(reproj_cfg.deltaEyePrevCamM.xyz != vec3f(0.0))) {
     let near = reproj_place(dirPrevInf, estDepthM);
     if (near.z <= 1e-5) {
-      curr_rad[idx] = SparsePixel(
-        vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, 0u, 0u, 0u, REPROJ_MAX_PRIO << 16u,
-      );
+      curr_rad[idx] = reproj_nothing(idx);
       return;
     }
     uPrev = near.x;
@@ -113,9 +112,7 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   }
 
   if (uPrev < 0.0 || uPrev >= w || vPrev < 0.0 || vPrev >= h) {
-    curr_rad[idx] = SparsePixel(
-      vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, 0u, 0u, 0u, REPROJ_MAX_PRIO << 16u,
-    );
+    curr_rad[idx] = reproj_nothing(idx);
     return;
   }
 
@@ -139,7 +136,7 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   let center = prev_rad[nearest];
 
   if (!reproj_matches(center, layer, estDepthM)) {
-    var air = LightHistory(vec3f(0.0), estDepthM, vec3f(1.0), 0u);
+    var air = pic_unmet(layer, estDepthM, center);
     if ((layer & LAYER_OPAQUE) != 0u && (center.flags & (LAYER_MASK | FLAG_HISTORY_VALID)) == (layer | FLAG_HISTORY_VALID)) { air = pic_even_air(center, estDepthM); }
     curr_rad[idx] = SparsePixel(
       air.radiance, estDepthM, air.transmission, 0u, pack2x16float(surfMot), 0u, 0u, (REPROJ_MAX_PRIO << 16u) | select(0u, FLAG_HAS_MOTION, hasSurfMot),
@@ -200,8 +197,9 @@ fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
   }
   if (!changed && (held.flags & FLAG_TRACED) != 0u) { return; }
   if (otherLayer && (layer & LAYER_OPAQUE) != 0u) {
+    let air = pic_unmet(layer, surface_grid[5u * idx].x, shown);
     curr_rad[idx] = SparsePixel(
-      vec3f(0.0), surface_grid[5u * idx].x, vec3f(1.0), 0u, 0u, 0u, 0u, FLAG_HISTORY_VALID | FLAG_FILLED | (REPROJ_MAX_PRIO << 16u),
+      air.radiance, air.depthM, air.transmission, 0u, 0u, 0u, 0u, FLAG_HISTORY_VALID | FLAG_FILLED | (REPROJ_MAX_PRIO << 16u),
     );
     return;
   }

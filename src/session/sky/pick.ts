@@ -2,7 +2,7 @@ import type { CameraState } from '../../engine/render/camera/flight/state';
 import { KINDS } from '../../universe/census/galaxy';
 import type { Address, Place, Vec3 } from '../../universe/interface';
 import { pickSpot, spots, type Seen, type Spot, type View } from '../../universe/sky';
-import { addressOf } from '../galaxy/scene';
+import { addressOf } from '../galaxy/address';
 import { movePlace } from './motion';
 
 export interface Where { galaxy: Address }

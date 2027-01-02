@@ -4,7 +4,7 @@ import type { VerbAsk, VerbFault } from '../plug/contract';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { PlaceAsked, Spot, Take } from '../../universe/address/faces';
 import type { PictureOf, SurfaceHere } from '../../engine/render/matter/gives';
-import { catalogueFor, lightAtBody, recipeAt, visibleBands } from '../../engine/render/matter/surface/answers';
+import { catalogueFor, lightAtBody, mappedPicture, recipeAt, visibleBands } from '../../engine/render/matter/surface/answers';
 import { groundSky } from '../../kinds/land/planet/land/page/sky';
 
 async function illumination(take: Take, asked: PlaceAsked, spot: Spot, here: SurfaceHere, design?: PictureOf['design']) {
@@ -33,7 +33,7 @@ export async function surfaceAsked({ args, address, flags, take, moment, seed }:
   const asked = { address: placeKey(parts.value), moment };
   const picture = await take('picture');
   if (!picture.ok) return picture;
-  const surface = await picture.value.of(asked);
+  const surface = await mappedPicture(picture.value, asked);
   if (!surface.ok) return surface;
   const table = await catalogueFor(surface.value, take, asked);
   if (!table.ok) return table;

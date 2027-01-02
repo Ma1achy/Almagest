@@ -19,9 +19,9 @@ export function worldPart(s: StarSystem, b: Body, positionM: Vector3, [x, y, z]:
     shapeMiddleM(s, b).forEach((m, k) => { for (let q = 0; q < 3; q++) lies[q]! += m * rows[k]![q]!; });
   }
   const { land, air, planet } = asked ? surfaceWith(s, b, asked.recipe) : surfaceOf(s, b, moment);
-  return { id: b.id, moon: b.kind === 'moon', position: lies, radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
+  return { id: b.id, moon: b.kind === 'moon', position: lies, radiusM: b.radius, temperatureK: 0, albedo: b.bondAlbedo ?? Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
     spin: { pole: z, periodS: Math.abs(b.day), axes: [...x, ...y, ...z], way: spinWay(b.day) },
     ...(small ? { inertia: STUFF[small.stuff].inertia } : b.make === 'giant' || b.make === 'neptune' || b.make === 'cloud' ? { inertia: 20000 } : b.make === 'sea' ? { inertia: 8000 } : {}),
     ...ringPart(b),
-    ...(land ? { land } : {}), ...(air ? { air } : {}), ...(planet ? { planet } : {}) };
+    ...(land ? { land } : {}), ...(air ? { air } : {}), ...!(b.air > 0) && b.make !== 'giant' && b.make !== 'neptune' && { airless: true as const }, ...(planet ? { planet } : {}) };
 }

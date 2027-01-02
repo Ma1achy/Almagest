@@ -1,4 +1,3 @@
-import { AS_MADE } from '../../../names/change/gives';
 import { add, dot, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
@@ -20,7 +19,7 @@ import { turnedFrame } from '../../../engine/simulate/worlds/scene';
 import { jointsKept, placeKept, type KeptSteps } from '../../../engine/simulate/motion/herd/kept';
 import { animal } from '../../../kinds/life/animal/world';
 import type { Item } from '../../../makers/shared/records/things';
-import type { Answer, AnswerFault } from '../../../universe/address/faces';
+import { AS_MADE, type Answer, type AnswerFault } from '../../../universe/address/faces';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
 import { seconds, SECOND, type Moment } from '../../../universe/time/clock';
 import { sayFault } from '../../plug/register';

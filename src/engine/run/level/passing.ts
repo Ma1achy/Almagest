@@ -7,12 +7,38 @@ const LONGEST_STEP: UnitInterval = 0.25;
 // source: OURS, less than this is the rounding of the steps' sum, far under one step of the finest clock
 const ROUNDING = 1e-6;
 
+// source: OURS, where pictures stand longer than a passing takes no step of it is seen, so what comes may take its place whole
+export const passesUnseen = (stoodS: number, overS: number) => stoodS >= overS;
+// source: OURS, pictures stand long where two in a row did; after a single wait the next ones may come quickly and show each step
+export class PicturesStood {
+  private lastS?: number;
+  private beforeS = 0;
+  next(nowS: number) {
+    const stoodS = this.lastS === undefined ? 0 : nowS - this.lastS, least = Math.min(stoodS, this.beforeS);
+    this.lastS = nowS;
+    this.beforeS = stoodS;
+    return least;
+  }
+  forget() { this.lastS = undefined; this.beforeS = 0; }
+}
+
 // source: OURS, the clock that whatever passes reads its share by. A share that is not yet where it goes says here until when it is under way, and the page asks for frames until the latest of them
 export class Passing {
   untilS: Seconds = -Infinity;
+  private readonly pictures = new PicturesStood();
+  private from?: string;
+  private isWhole = false;
   constructor(public nowS: Seconds = 0) {}
 
-  frame(nowS: Seconds): this { this.nowS = nowS; return this; }
+  // source: `from` names where the eye stands and looks
+  frame(nowS: Seconds, from?: string): this {
+    this.isWhole = passesUnseen(this.pictures.next(nowS), ARRIVES_S) || from !== undefined && from === this.from;
+    this.from = from;
+    this.nowS = nowS;
+    return this;
+  }
+  // source: picture/screen.gpu.ts PASS_MS, where the eye stands the light passes from one whole picture into the next by itself. A share that went up under it made its whole place new at each step: 4 times for each air and sky of a slow arrival at Earth (2 January 2027), and no ray lived to the end of a round
+  get ofLight(): Passing | undefined { return this.isWhole ? undefined : this; }
   until(endS: Seconds): void { this.untilS = Math.max(this.untilS, endS); }
 }
 
@@ -39,17 +65,3 @@ export function easedErrorPx(passing: Passing | undefined, shownPx: Pixels | und
   return errorPx;
 }
 
-// source: OURS, where pictures stand longer than a passing takes no step of it is seen, so what comes may take its place whole
-export const passesUnseen = (stoodS: number, overS: number) => stoodS >= overS;
-// source: OURS, pictures stand long where two in a row did; after a single wait the next ones may come quickly and show each step
-export class PicturesStood {
-  private lastS?: number;
-  private beforeS = 0;
-  next(nowS: number) {
-    const stoodS = this.lastS === undefined ? 0 : nowS - this.lastS, least = Math.min(stoodS, this.beforeS);
-    this.lastS = nowS;
-    this.beforeS = stoodS;
-    return least;
-  }
-  forget() { this.lastS = undefined; this.beforeS = 0; }
-}

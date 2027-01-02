@@ -6,7 +6,7 @@ import { universeFrame } from '../../../core/physics/frames/coordinates';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
 import { selectedView } from '../../../engine/render/views/view-choice.dev';
 import { resolveStar } from '../../../search/distance/far';
-import { specOf } from '../../../search/find/match';
+import { specOf } from '../../../search/find/spec';
 import { galaxyIn } from '../../../session/galaxy/frame';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
 import { type MeasureAsk } from '../visit.dev';

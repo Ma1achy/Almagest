@@ -3,7 +3,7 @@ import type { StarQuestion } from '../../search/distance/addressed';
 import { readCatalogueRecord, readGalaxyAge, type CatalogueAgeAsk, type CatalogueRecordAsk } from '../../universe/catalogue/read';
 import { catalogueKey } from '../../universe/catalogue/key';
 import { attempt, attemptAsync, failed, succeeded, unhandled } from '../../core/result';
-import { galaxyJobs, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
+import { galaxyAsk, galaxyJobs, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import { inNameOf, type Errand } from '../../engine/run/jobs/priority';
 import type { StellarDraw } from '../../search/distance/stellar-index';
@@ -38,7 +38,7 @@ export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: Draw
 }
 
 async function drawRecord(jobs: Jobs, key: string, record: GalaxyRecord, params: GalaxyAsk['params'], preview = true, reason: Errand = 'screen'): Promise<Answer<GalaxyDraw>> {
-  const ask: GalaxyAsk = { address: keyOf(record.address), epoch: key + '@' + record.eta, params };
+  const ask = galaxyAsk(key, keyOf(record.address), params, record.eta);
   if (preview) {
     const first = await attemptAsync(() => jobs.request<FirstStars>(galaxyJobs, 'first', ask, reason), unavailable);
     if (!first.ok) return first;
@@ -85,7 +85,7 @@ async function sendStar(jobs: Jobs, question: StarQuestion) {
 
 async function sendPast(jobs: Jobs, asked: PastAsk) {
   const reader = await attemptAsync(() => import('../ages/past'), unavailable);
-  return reader.ok ? reader.value.pastSoon(jobs, asked) : reader;
+  return reader.ok ? reader.value.pastSoon(jobs, asked, true) : reader;
 }
 
 export function galaxyWorkKey({ seed, causes, how }: CatalogueAsk) {

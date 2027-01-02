@@ -11,12 +11,13 @@ const riseOf = ({ reading }: WaterCorner) => reading.figureRiseM ?? 0, levelOf =
 
 // source: OURS, a sea lies on under its shores, and the ground of each pixel says where the coast is; cut along its corners the coast was a polygon of 19 px a side. A lake lies on under ground that is higher than it, and is still cut toward ground that is lower
 export function clipWet<V>(tile: WaterTile, pointsM: readonly Vector3[], made: (at: number, wet: number) => V | undefined,
-  shored: (a: V, b: V, share: number, pointM: Vector3) => V, emit: (a: V, b: V, c: V, wet: number) => void) {
+  shored: (a: V, b: V, share: number, pointM: Vector3) => V, emit: (a: V, b: V, c: V, wet: number) => void, isHidden: (square: number) => boolean = () => false) {
   const { corners } = tile;
   const shore = (at: number) => add(tile.groundM[at]!, sub(pointsM[at]!, tile.pointsM[at]!));
   const wets = corners.flatMap(({ clearanceM }, at) => clearanceM > 0 ? [at] : []);
   const row = GROUND_SIDE + 1, apart = (at: number, to: number) => Math.hypot(at % row - to % row, Math.floor(at / row) - Math.floor(to / row));
-  gridFaces(GROUND_SIDE, (a, b, c) => {
+  gridFaces(GROUND_SIDE, (a, b, c, square) => {
+    if (isHidden(square)) return;
     const triangle = [a, b, c];
     const own = triangle.find(at => corners[at]!.clearanceM > 0), wet = own ?? wets.reduce<number | undefined>((best, at) => best === undefined || apart(at, a) < apart(best, a) ? at : best, undefined);
     if (wet === undefined) return;

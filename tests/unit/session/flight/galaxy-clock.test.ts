@@ -122,7 +122,7 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
     expect.soft(pixels(localMarks())).toEqual(at);
 
     const travel = await session.visit();
-    expect(travel.visitSaved({ seed: 33, mass: 1, age: 8, metals: 0, at: [.1, .2, .3] })).toBe(true);
+    expect(await travel.visitSaved({ seed: 33, mass: 1, age: 8, metals: 0, at: [.1, .2, .3] })).toBe(true);
     const system = travel.stars.frame!;
     const ground = travel.grounded[0]!;
     travel.stars.keep(ground.id);

@@ -1,5 +1,5 @@
 import * as det from '../../../../../core/math/det';
-import { clusterQ } from '../../physics/nebular/regions/front';
+import { clusterQ } from '../../physics/nebular/regions/front/photons';
 import { leakedPhotons, regionPhotons } from '../../physics/nebular/regions/leaks';
 import { CLUSTER_MAX, CLUSTER_MIN, HII_MIN_Q } from './birth';
 

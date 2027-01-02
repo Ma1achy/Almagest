@@ -5,6 +5,7 @@ import { add, dot, len, scale, unit, type Vector3 } from '../../../../core/math/
 import { broken } from '../../../../core/result';
 import type { VolumeOffset } from '../march/layout';
 import { packHalf2 } from '../march/half';
+import { pageBlocks } from './page-blocks';
 import { voxSlot } from './voxels.twin';
 import {
   VOLUME_FLAG_AIR_COUPLED,
@@ -30,6 +31,7 @@ export interface CloudPageInput {
   readonly halfKm: number;
   readonly size: number;
   readonly words: Uint32Array;
+  readonly blockSide?: number;
   readonly spans: Float32Array;
 }
 
@@ -180,13 +182,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   const gone = input.hours - 48;
   const bodyOrigin: Vector3 = scale(Z, R);
 
-  const pageWordsTotal = input.sheets.reduce((s, p) => s + p.words.length, 0);
-  const pagesU32 = new Uint32Array(align4(pageWordsTotal));
-  let pagePos = 0;
-  for (const sh of input.sheets) {
-    pagesU32.set(sh.words, pagePos);
-    pagePos += sh.words.length;
-  }
+  const pages = pageBlocks(input.sheets);
 
   let voxWordTotal = 0;
   for (const v of voxList) voxWordTotal += v.rawPairs.length / 2;
@@ -330,7 +326,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     v4(base + 1, ee[0], ee[1], ee[2], dot(se, Z) * R);
     v4(base + 2, ne[0], ne[1], ne[2], dot(sn, Z) * R);
     v4(base + 3, (2 * sh.halfKm) / sh.size, sh.size * 0.5, 0, 0);
-    u4(base + 4, pageWordCursor, spanOffsets[i]!, sh.size, 0, [1, 4]);
+    u4(base + 4, pageWordCursor, spanOffsets[i]!, sh.size, pages.side, [1, 4]);
     pageWordCursor += sh.words.length;
   }
 
@@ -498,7 +494,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
 
   return {
     config, offsets,
-    pages: new Float32Array(pagesU32.buffer),
+    pages: new Float32Array(pages.words.buffer),
     billows: input.isHalved ? input.billows : inHalves(input.billows),
     voxWords: new Float32Array(voxU32.buffer),
     fields,

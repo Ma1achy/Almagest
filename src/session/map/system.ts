@@ -7,7 +7,7 @@ import { onOrbit } from '../../makers/built/made/orbit';
 import { outward } from '../../universe/systems/orbits/outward';
 import type { Moment } from '../../universe/time/clock';
 import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
-import { orbitAxes, path, phaseOf, places } from '../../universe/systems/orbits/orbit';
+import { orbitAt, orbitAxes, path, phaseOf, places } from '../../universe/systems/orbits/orbit';
 import { bodyOf, massOf, periodOf, type Body, type Orbit, type StarSystem, type Vector3 } from '../../universe/systems/record';
 
 export type MapKind = Body['kind'] | 'ship';
@@ -44,7 +44,7 @@ export function systemMap(s: StarSystem, moment: Moment, legacyCraft = true): Sy
     return points[0]!;
   }
   for (const b of s.bodies) {
-    if (b.orbit && b.about) orbit(b.id, b.name, b.kind, b.about, b.about, b.orbit, phaseOf(s, b.id, b.orbit, moment), periodOf(s, b.id));
+    if (b.orbit && b.about) orbit(b.id, b.name, b.kind, b.about, b.about, orbitAt(b.orbit, moment), phaseOf(s, b.id, b.orbit, moment), periodOf(s, b.id));
     const list = legacyCraft ? roundsOf(s, b) : [];
     for (const [i, r] of list.entries()) {
       const place = onOrbit(s, b.id, b.id, r, flip, r.kind === 'space-station' ? 'station' : 'ship');

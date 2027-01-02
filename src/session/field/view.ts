@@ -10,7 +10,7 @@ import type { Jobs } from '../../engine/run/jobs/queue';
 import type { FieldChoice } from '../../makers/cosmos/galaxy/types';
 import type { FieldAddress } from '../../search/field/site';
 import type { FieldView } from '../../search/field/page';
-import { catalogueAddress } from '../galaxy/scene';
+import { catalogueAddress } from '../../universe/catalogue/address';
 import type { AskField } from './ask';
 import { FieldQueue, type Want } from './queue';
 import { FieldScale, say, seenRange } from './scale';

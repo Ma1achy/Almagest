@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { Shelf, type Note, type Room } from '../../../../../src/engine/run/memory/shelf';
 import { cloudLand } from '../../../../../src/makers/land/terrain/cloud-ground/index';
 import { climateName } from '../../../../../src/kinds/land/weather/core';
+import { FINE } from '../../../../../src/kinds/land/weather/columns/pages';
 import { Desk, type Tell, type World } from '../../../../../src/kinds/land/weather/desk';
 
 const land = () => { const w = 32, o = new Float32Array(w * w / 2 * 6); for (let y = 0; y < w / 2; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 6; o[i] = Math.hypot(x - 10, y - 8) < 4 ? 600 : -3000; o[i + 3] = 1; } return o; };
@@ -28,7 +29,7 @@ it('hands out windows of the weather it keeps, and none before', async () => {
   const said: Tell[] = [], desk = new Desk(t => { said.push(t); }), box = { x: 62, y: 3, w: 5, h: 4 }, low = { x: 30, y: 2, w: 4, h: 3 };
   await desk.ask({ id: 1, window: { fine: box, land: low } }); expect(said.at(-1)).toHaveProperty('none');
   const l = land(); await desk.ask({ id: 2, world: world('a', 1), land: l }); await desk.ask({ id: 3, window: { fine: box, land: low } }); const t = said.at(-1)!;
-  if (!('fine' in t)) throw new Error('no window'); expect(t.fine.length).toBe(5 * 4 * 37); expect(t.fine.every(Number.isFinite)).toBe(true);
+  if (!('fine' in t)) throw new Error('no window'); expect(t.fine.length).toBe(5 * 4 * FINE); expect(t.fine.every(Number.isFinite)).toBe(true);
   expect([...t.land.slice(0, 2)]).toEqual([l[(2 * 32 + 30) * 6], l[(2 * 32 + 30) * 6 + 1]]); expect([...t.land.slice(4, 6)]).toEqual([l[2 * 32 * 6], l[2 * 32 * 6 + 1]]);
 });
 it('makes a land by rows as it makes it whole', () => { const w = 32, all = cloudLand(w); expect([...cloudLand(w, 3, 9)]).toEqual([...all.slice(3 * w * 6, 9 * w * 6)]); });

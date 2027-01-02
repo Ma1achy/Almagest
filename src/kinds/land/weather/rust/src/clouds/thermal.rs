@@ -1,5 +1,5 @@
 // source: cloud/planet-clouds-4 clouds.rs, grow.rs. Distances in km, speed in m/s and time in hours.
-use super::{blend, families, sources, streak, warp_};
+use super::{blend, families, sources, streak, warp};
 use crate::{
     field::Cloud,
     grow::{Seed, Vox, CUMULUS},
@@ -191,7 +191,7 @@ impl Nursery {
                     if air.street > 0.0 && speed > 0.0 {
                         let (e, n) = frame(d);
                         let along = add(sc(e, (east / speed) as f64), n, (north / speed) as f64);
-                        let q = warp_(sc(d, r), 2.0, 26.0, 44);
+                        let q = warp(sc(d, r), 2.0, 26.0, 44);
                         let rows = 1.49 * streak(q, along, 6.0, 11.0, 1.0, 0.30, 45u32.wrapping_add(key));
                         supply *= (0.75 * rows * air.street).exp().min(3.4);
                     }

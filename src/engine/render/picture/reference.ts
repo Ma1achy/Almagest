@@ -3,6 +3,7 @@ import { cross, dot, len, scale, sub, unit, type Vector3 } from '../../../core/m
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import type { FlatView } from '../debug-picture/view';
+import { standsSolid } from './solid-point';
 import { SURFACE_HIT_FLOATS, type Bounds, type LightScene, type Projection } from './contract';
 import { disc } from './disc';
 import { bounds, boxSpan, frameSight, sphere, type Sight } from './projection';
@@ -206,6 +207,7 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
     const part = frameOf(frameIdx);
     const centreM = scale(part.camera(sub(position, part.eye)), unitM);
     const distM = len(centreM);
+    if (standsSolid(scene, emitterId, radiusM, distM)) return;
     if (volumeWhenResolved && (radiusM * scene.view.focalPx >= 0.5 * distM || radiusM >= distM)) {
       const box = projectCameraBox(scene.view, centreM, radiusM);
       const emissionWm3Sr: Vec3 = each(c => (((powerW[c]! * perSr) / ((4 * Math.PI / 3) * radiusM)) / radiusM) / radiusM);

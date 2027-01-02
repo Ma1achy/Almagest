@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { USUAL_UNIVERSE } from '../../../../../src/core/random/universe';
 import { laidFace } from '../../../../../src/makers/shared/laid/face';
 import { keptPlaces } from '../../../../../src/makers/shared/laid/homes';
-import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY } from '../../../../../src/makers/shared/laid/real-sky';
+import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY } from '../../../../../src/universe/address/home';
 import { laidVerb } from '../../../../../src/makers/shared/laid/verb';
 import { plugs } from '../../../../../src/session/plug/cards';
 import type { Plug } from '../../../../../src/session/plug/contract';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { plugFaults } from '../../../../../src/session/plug/register';
+import { laidSystem } from '../../../../../src/universe/systems/laid';
 import { NONE, type Common } from '../../../../../src/universe/common';
 
 const withSystems = (systems: Record<string, number>): Common => ({ ...NONE, systems });
@@ -41,9 +42,8 @@ describe('laid records over addresses', () => {
     const solar = await face.of({ address: HOME_SYSTEM_KEY, moment: 0n });
     expect(solar.ok).toBe(true);
     if (!solar.ok) return;
-    expect(solar.value.system?.bodies.map(b => b.id)).toEqual([
-      'Sun', 'Mercury', 'Venus', 'Earth', 'Moon', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune',
-    ]);
+    expect(solar.value.system).toEqual(laidSystem('sol'));
+    expect(solar.value.system!.bodies.map(b => b.id)).toEqual(expect.arrayContaining(['Sun', 'Earth', 'Moon', 'Mars', 'Titan', 'Pluto']));
     expect(home.value.surveys?.some(row => row.heldOut)).toBe(true);
   });
 

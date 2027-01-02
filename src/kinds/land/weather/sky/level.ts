@@ -50,10 +50,10 @@ export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string
     flat({ address, place, own, radiusM, toBall }, eye, out, radiusPx) {
       const eyeM = alongAxes([...convert(eye.at, own).offset], toBall), heightM = Math.max(0, len(eyeM) - radiusM), set = setAt(heightM / 1000);
       const up = snapped(eyeM, radiusM, heightM), ahead = looksAhead(set) ? bearing(eye, own, up) : up;
-      const sky = skies.need(placeKey(place), eye.time, { up, ahead, set, ...volumeBytes >= ROOMY_BYTES && { roomy: true } }, radiusPx);
-      if (!sky) return;
-      if (!sky.ok) return tell(sayFault(sky.error));
-      if (!sky.value) return;
+      const world = placeKey(place), sky = skies.need(world, eye.time, { up, ahead, set, ...volumeBytes >= ROOMY_BYTES && { roomy: true } }, radiusPx, { radiusKm: radiusM / 1000, pixelKm: heightM / 1000 / eye.focalPx });
+      const fault = skies.fault(world);
+      if (fault && fault.kind !== 'nothing-there') tell(sayFault(fault));
+      if (!sky?.ok || !sky.value) return;
       drawn.set(address, { set, up, ahead });
       const index = out.space(own), space: Partial<VolumeSpace> = out.spaces[index]!, { volumes, share } = turns.of(address, sky.value, passing, volumeBytes >= ROOMY_BYTES);
       if (space.volumes) space.volumes.push(...volumes);

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { failed, succeeded } from '../../../src/core/result';
 import type { WorldLand } from '../../../src/makers/land/planet-sites/living/gives';
-import { landDate } from '../../../src/session/deep-field/dated-surface';
+import { landDate } from '../../../src/makers/land/planet-sites/living/land-date';
 import { placed, systemFrame } from '../../../src/session/star-systems/scene';
 import { DatedLands } from '../../../src/session/star-systems/lands';
 import type { Answer, PlaceAsked } from '../../../src/universe/address/faces';

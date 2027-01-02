@@ -4,7 +4,7 @@ import { defaultCamera } from '../../../../../src/engine/render/camera/flight/st
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import type { FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
-import { STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
+import { ROWS_A_FRAME_BYTES } from '../../../../../src/engine/render/debug-picture/rows/places';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import type { VolumeBlock } from '../../../../../src/engine/render/picture/volume-store';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
@@ -14,7 +14,7 @@ import { strictGpuDevice, type StrictBuffer } from './strict-device';
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 // source: OURS, waves that take two frames to go over, an air whose next block is missing in two frames of three, and a planet that turns the eye with it
-const SIDE = 32, FRAMES = 120, WAVES = 2 * STAGE_BYTES / 16, TURN = 1e-5, HOOK = 40;
+const SIDE = 32, FRAMES = 120, WAVES = 2 * ROWS_A_FRAME_BYTES / 16, TURN = 1e-5, HOOK = 40;
 
 it('has in each of 120 frames of a running clock all that was in the first, while tables are on their way and blocks come late', async () => {
   const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1), scene = new FlatScene();

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { stellarBudget } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { nebulaeAt } from '../../../../../../src/makers/cosmos/galaxy/laws/nebulae';
-import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, recordFromCensusGalaxy, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { milkyWayRecord, usualSpiralRecord, recordFromCensusGalaxy, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { memberCount, memberStar, structuresAt } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/structures';
 import type { GalaxyLawRecord, GalaxyStructureChild, NebulaChildRecord, StructureChildKind } from '../../../../../../src/makers/cosmos/galaxy/laws/types';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
@@ -21,7 +21,7 @@ const structures = (record: GalaxyLawRecord, kind: StructureChildKind, at = 0n):
 };
 
 describe('nebulae as children of a galaxy', () => {
-  const laws = openGalaxyLaws(USUAL_SPIRAL_RECORD);
+  const laws = openGalaxyLaws(usualSpiralRecord());
   let all: readonly NebulaChildRecord[] = [];
   beforeAll(() => {
     const r = nebulaeAt(laws, 0n, ['hii-region', 'wind-bubble', 'supernova-remnant', 'dark-cloud']);
@@ -53,9 +53,9 @@ describe('nebulae as children of a galaxy', () => {
     expect(sizes[sizes.length >> 1]).toBeLessThan(50); expect(sizes[sizes.length - 1]).toBeLessThan(600);
   });
   it('is read from the moment asked, the same jumped to as before', () => {
-    const later = nebulaeAt(openGalaxyLaws(USUAL_SPIRAL_RECORD), myr(2), ['supernova-remnant']);
+    const later = nebulaeAt(openGalaxyLaws(usualSpiralRecord()), myr(2), ['supernova-remnant']);
     if (!later.ok) throw new Error(later.error.kind);
-    const again = nebulaeAt(openGalaxyLaws(USUAL_SPIRAL_RECORD), myr(2), ['supernova-remnant']);
+    const again = nebulaeAt(openGalaxyLaws(usualSpiralRecord()), myr(2), ['supernova-remnant']);
     expect(again).toEqual(later);
     expect(later.value.map(x => x.address)).not.toEqual(of('supernova-remnant').map(x => x.address));
   });
@@ -95,19 +95,19 @@ describe('clusters, satellites, streams and shells', () => {
   });
   it('gives the Milky Way the clusters and companions it is measured to have', () => {
     // source: Harris 2010: 157 globular clusters. SAGA: a handful of companions down to 1e7 Msun, more below.
-    const globular = structures(MILKY_WAY_RECORD, 'globular-cluster'), satellite = structures(MILKY_WAY_RECORD, 'satellite');
+    const globular = structures(milkyWayRecord(), 'globular-cluster'), satellite = structures(milkyWayRecord(), 'satellite');
     expect(globular.length).toBeGreaterThan(80); expect(globular.length).toBeLessThan(250);
     expect(satellite.length).toBeGreaterThan(2); expect(satellite.length).toBeLessThan(20);
     expect(new Set(globular.map(x => x.address)).size).toBe(globular.length);
   });
   it('keeps their addresses and moves them with the clock', () => {
-    const now = structures(MILKY_WAY_RECORD, 'globular-cluster'), then = structures(MILKY_WAY_RECORD, 'globular-cluster', myr(30));
+    const now = structures(milkyWayRecord(), 'globular-cluster'), then = structures(milkyWayRecord(), 'globular-cluster', myr(30));
     expect(then.map(x => x.address)).toEqual(now.map(x => x.address));
     expect(then[3]!.centreKpc).not.toEqual(now[3]!.centreKpc);
     expect(Math.hypot(...then[3]!.centreKpc)).toBeCloseTo(Math.hypot(...now[3]!.centreKpc), 8);
   });
   it('gives each its stars by number, keeping its mass and light', () => {
-    const cluster = structures(MILKY_WAY_RECORD, 'globular-cluster')[0]!, count = memberCount(cluster);
+    const cluster = structures(milkyWayRecord(), 'globular-cluster')[0]!, count = memberCount(cluster);
     const some = 20000, step = count / some;
     let mass = 0, light = 0, near = 0;
     for (let i = 0; i < some; i++) {
@@ -124,7 +124,7 @@ describe('clusters, satellites, streams and shells', () => {
     expect(memberStar(cluster, count)).toMatchObject({ ok: false, error: { kind: 'not-found' } });
   });
   it('lights young clusters that are the parents of the regions', () => {
-    const own = openGalaxyLaws(USUAL_SPIRAL_RECORD);
+    const own = openGalaxyLaws(usualSpiralRecord());
     const clusters = structuresAt(own, 0n, ['young-cluster']), regions = nebulaeAt(own, 0n, ['hii-region']);
     if (!clusters.ok || !regions.ok) throw new Error('no census');
     const known = new Set(clusters.value.map(x => x.address));
@@ -133,18 +133,18 @@ describe('clusters, satellites, streams and shells', () => {
   it('has streams of small meetings and shells of plunges into spheroids, and none without', () => {
     const met = (record: GalaxyLawRecord, massRatio: number, radiality: number): GalaxyLawRecord => ({ ...record,
       causes: { ...record.causes, lastMeeting: { timeOffsetGyr: -1, massRatio, gasShare: 0.1, radiality, tiltDeg: 30 } } });
-    expect(structures(MILKY_WAY_RECORD, 'stream')).toEqual([]);
-    const stream = structures(met(MILKY_WAY_RECORD, 0.05, 0.4), 'stream')[0]!;
+    expect(structures(milkyWayRecord(), 'stream')).toEqual([]);
+    const stream = structures(met(milkyWayRecord(), 0.05, 0.4), 'stream')[0]!;
     expect(stream.spineKpc).toHaveLength(24);
     const run = (s: GalaxyStructureChild) => s.spineKpc!.slice(1).reduce((a, p, i) => a + Math.hypot(...p.map((v, k) => v - s.spineKpc![i]![k]!)), 0);
-    expect(run(structures(met(MILKY_WAY_RECORD, 0.05, 0.4), 'stream', myr(500))[0]!)).toBeGreaterThan(run(stream));
-    const elliptical = { ...MILKY_WAY_RECORD, causes: { ...MILKY_WAY_RECORD.causes, bulgeShare: 0.95 } };
+    expect(run(structures(met(milkyWayRecord(), 0.05, 0.4), 'stream', myr(500))[0]!)).toBeGreaterThan(run(stream));
+    const elliptical = { ...milkyWayRecord(), causes: { ...milkyWayRecord().causes, bulgeShare: 0.95 } };
     const shells = structures(met(elliptical, 0.15, 0.9), 'shell');
     expect(shells.length).toBeGreaterThan(2);
     for (let i = 1; i < shells.length; i++) {
       expect(shells[i]!.radiusKpc).toBeLessThan(shells[i - 1]!.radiusKpc);
       expect(shells[i]!.plungeAxis![0] * shells[i - 1]!.plungeAxis![0]).toBeLessThanOrEqual(0);
     }
-    expect(structures(met(MILKY_WAY_RECORD, 0.15, 0.9), 'shell')).toEqual([]);
+    expect(structures(met(milkyWayRecord(), 0.15, 0.9), 'shell')).toEqual([]);
   });
 });

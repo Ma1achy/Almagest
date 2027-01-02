@@ -9,7 +9,7 @@ import { regionMembers } from '../../../scene/regions/region-members';
 import { buildGalaxyStructureContext, smoothstep01, tierBudgets, type GalaxyStructureContext } from '../../galaxy-field';
 import { StellarPointWriter } from '../../writer';
 import { SUN_POSITION } from '../../../catalogue/milky-way';
-import { CATALOGUE_LOG_Z, catalogueStars } from '../../../scene/stellar/solar-neighbourhood';
+import { CATALOGUE_LOG_Z, catalogueStars, sunAmongStars } from '../../../scene/stellar/solar-neighbourhood';
 import { pointMeta, writeBaseStars } from './base';
 import { writePoint } from './points';
 
@@ -43,7 +43,8 @@ export function generateBaseStars(
 ): { buf: Float32Array<ArrayBuffer>; count: number } {
   const p = ctx.params;
   const { nStars, nShared, nMade } = rankCounts(ctx, budgetNStellar, countShare);
-  const catalogue = p.solarNeighbourhood ? catalogueStars(galaxyScale(p)) : [];
+  const catalogue = p.solarNeighbourhood ? catalogueStars(galaxyScale(p)).map(star => ({ ...star, seenAt: SUN_POSITION })) : [], sun = p.sun && sunAmongStars(galaxyScale(p));
+  if (sun) catalogue.push({ ...sun, seenAt: [...sun.seenAt] });
   if (nStars <= 0 && !catalogue.length) {
     return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   }
@@ -53,7 +54,7 @@ export function generateBaseStars(
   catalogue.forEach((star, i) => {
     writer.emit({
       x: star.x, y: star.y, z: star.z, sx: .0005, sy: .0005, sz: .0005,
-      qx: SUN_POSITION[0], qy: SUN_POSITION[1], qz: SUN_POSITION[2], qw: 1,
+      qx: star.seenAt[0], qy: star.seenAt[1], qz: star.seenAt[2], qw: 1,
       lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: star.av, microDetail: -1 - star.depth, dustOrNeb: -star.visualScale,
       clsId: +(star.age < 7.5), component: GalacticComponent.DISC, archetype: SourceShape.POINT_STAR,
       provenance: SourceProvenance.PROCEDURAL_SUB_PSF_LOD, seedId: 400000 + i,

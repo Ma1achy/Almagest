@@ -6,6 +6,9 @@ export const buildName = (): string => {
     : 'Development';
 };
 
+// source: seven sweeps of 1 and 2 January 2027 timed the developers' page, where a hand fetches every file by itself, and were read as what a visitor waits for
+export const timedOn = (): string => buildName() === 'Development' ? "developers' page" : 'built ' + buildName();
+
 export const buildVersion = (): string => {
   const v = typeof __ALMAGEST_VERSION__ === 'string' && __ALMAGEST_VERSION__ ? __ALMAGEST_VERSION__ : '0.1.0';
   return `${v} (${buildName()})`;

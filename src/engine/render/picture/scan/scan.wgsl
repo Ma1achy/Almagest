@@ -1,4 +1,4 @@
-struct Scan { width: u32, rowStart: u32, rowCount: u32, laid: u32 }
+struct Scan { width: u32, rowStart: u32, rowCount: u32, laid: u32, brightest: f32 }
 @group(0) @binding(0) var<storage, read> hits: array<u32>;
 @group(0) @binding(1) var<storage, read> light: array<u32>;
 @group(0) @binding(2) var<storage, read_write> found: array<atomic<u32>>;
@@ -8,6 +8,8 @@ const HIT_WORDS = 20u;
 const LIGHT_WORDS = 12u;
 // source: radiance.wgsl pic_hit
 const FAR = 1e37;
+// source: radiance.wgsl FLAG_FILLED
+const FILLED = 128u;
 
 fn noNumber(word: u32) -> bool { return (word & 0x7f800000u) == 0x7f800000u; }
 fn tell(kind: u32, pixel: u32) {
@@ -23,6 +25,11 @@ fn scanPixels(@builtin(global_invocation_id) id: vec3u) {
   if (noNumber(light[shown]) || noNumber(light[shown + 1u]) || noNumber(light[shown + 2u])) { tell(0u, pixel); }
   if (scan.laid == 0u) { return; }
   let at = pixel * HIT_WORDS;
+  // source: things/hits/merge.wgsl, water leaves its triangle below nought in transmission.w
+  if (bitcast<f32>(hits[at + 19u]) < 0.0) {
+    tell(6u, pixel);
+    if ((light[shown + 11u] & FILLED) != 0u) { tell(7u, pixel); }
+  }
   if (noNumber(hits[at])) { tell(1u, pixel); return; }
   let distanceM = bitcast<f32>(hits[at]);
   if (distanceM <= 0.0 || distanceM >= FAR) { return; }
@@ -41,5 +48,13 @@ fn scanPixels(@builtin(global_invocation_id) id: vec3u) {
   }
   if (broken) { tell(1u, pixel); return; }
   if (clear) { tell(3u, pixel); return; }
-  if (dark) { tell(4u, pixel); }
+  if (dark) { tell(4u, pixel); return; }
+  var leaves = 0.0;
+  var comes = 0.0;
+  for (var k = 0u; k < 3u; k++) {
+    leaves = max(leaves, bitcast<f32>(hits[at + 8u + k]) + bitcast<f32>(hits[at + 12u + k]));
+    comes = max(comes, bitcast<f32>(light[shown + k]));
+  }
+  if (comes < BLACK * leaves) { tell(8u, pixel); }
+  if (scan.brightest > 0.0 && comes < FAR && comes > OVER * scan.brightest) { tell(9u, pixel); }
 }

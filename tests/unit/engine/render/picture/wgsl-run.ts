@@ -108,7 +108,7 @@ export function runGpuPicture(
     if (able) {
       walked.set(drawNative(
         composeCode(),
-        [uniform, nonEmptyF32(packed.views), nonEmptyU32(packed.tileData), nonEmptyF32(packed.primitives), new Float32Array(16), nonEmptyF32(packed.surfaceHits), walked, nonEmptyF32(packed.volumeStore)],
+        [uniform, nonEmptyF32(packed.views), nonEmptyU32(packed.tileData), nonEmptyF32(packed.primitives), new Float32Array(16), nonEmptyF32(packed.surfaceHits), walked, nonEmptyF32(packed.volumeStore), nonEmptyF32(packed.skyStore)],
         [count * packed.tilePx, packed.tilePx],
         2,
         6,
@@ -126,6 +126,7 @@ export function runGpuPicture(
           5: packed.surfaceHits,
           6: walked,
           7: packed.volumeStore,
+          8: packed.skyStore,
         },
       });
     }
@@ -395,6 +396,7 @@ export function runGpuBinnedPicture(
           5: matter.surfaceHits,
           6: sparseBuf,
           7: volumeStore,
+          8: binned.volumes.sky.whole(),
         },
       });
     }

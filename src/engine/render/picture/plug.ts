@@ -8,6 +8,7 @@ export default {
   jobs: async () => [(await import('../volume/scene/jobs')).interstellarJobs],
   views: [
     { id: 'exact', label: 'Exact light', sentence: 'Trace every ray without reprojection for side-by-side comparison.', flat: true },
+    { id: 'marched', label: 'Sky marched live', sentence: 'March the galaxies for every pixel instead of reading the kept sky.', flat: true },
     { id: 'plain', aliases: ['plain'], label: 'Light without a look', sentence: 'Show the light through a neutral film, without the look of the picture.', flat: true, alike: 'the picture is plain where no look is laid on it' },
     { id: 'signature', label: 'Signature look', sentence: 'Show the light in the signature look, at any distance.', flat: true },
     { id: 'eye', label: 'Natural eye', sentence: 'Show the light as an eye without limits sees it.', flat: true },

@@ -3,6 +3,7 @@ import { compiled, computePipeline } from '../gpu/pipelines.gpu';
 import type { VolumeFill } from './contract';
 import type { PackedMatter } from './pack';
 import type { VolumeStore } from './volume-store';
+import { partsIn } from '../memory/room';
 import { FILL_STEPS_PER_FRAME, UNIFORM_ALIGN_BYTES } from './work-bounds';
 
 export interface PartFill extends VolumeFill { readonly hookId: number }
@@ -75,7 +76,7 @@ export class VolumeFills {
     }), 'Could not open what fills a volume');
   }
 
-  encode(encoder: GPUCommandEncoder, matter: PackedMatter, volumes: VolumeStore, store: GPUBuffer): void {
+  encode(encoder: GPUCommandEncoder, matter: PackedMatter, volumes: VolumeStore, store: GPUBuffer, stoodMs?: number): void {
     const todo = this.next(matter, volumes, store);
     if (!todo) return;
     const { fill, keys, going } = todo, pipes = this.pipes.get(fill), { device } = this;
@@ -87,8 +88,8 @@ export class VolumeFills {
     }
     if (going.step >= fill.bandsFrom && this.inWork !== going.work) going.step = 0;
     if (going.step < fill.bandsFrom) this.inWork = undefined;
-    const steps = fill.steps.slice(going.step, going.step + FILL_STEPS_PER_FRAME);
-    this.uniform ??= device.createBuffer({ label: 'Fill volumes', size: UNIFORM_ALIGN_BYTES * FILL_STEPS_PER_FRAME, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const steps = fill.steps.slice(going.step, going.step + FILL_STEPS_PER_FRAME * partsIn(stoodMs));
+    this.uniform ??= device.createBuffer({ label: 'Fill volumes', size: UNIFORM_ALIGN_BYTES * FILL_STEPS_PER_FRAME * partsIn(Infinity), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     for (const [i, { first, order, groups }] of steps.entries()) {
       device.queue.writeBuffer(this.uniform, i * UNIFORM_ALIGN_BYTES, Uint32Array.of(volumes.first(keys[0]!), volumes.first(keys[1]!), first, order));
       const pass = encoder.beginComputePass({ label: 'Fill volumes' });

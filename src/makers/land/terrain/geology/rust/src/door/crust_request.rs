@@ -1,11 +1,51 @@
 use super::*;
+use crate::crust::{below_steps, Below};
+use std::{cell::RefCell, future::Future, pin::Pin, task::Poll};
 
-static mut BELOW: Option<crate::crust::Below> = None;
+enum Request {
+    Working(Pin<Box<dyn Future<Output = Below>>>),
+    Ready(Below),
+}
+
+thread_local! {
+    static REQUEST: RefCell<Option<Request>> = const { RefCell::new(None) };
+}
 
 #[no_mangle]
 pub extern "C" fn crust(coarse: usize, fine: usize, every: usize) -> i32 {
+    let status = crust_start(coarse, fine, every);
+    if status != 0 { return status; }
+    loop {
+        let status = crust_step();
+        if status != 1 { return status; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn crust_start(coarse: usize, fine: usize, every: usize) -> i32 {
+    crust_stop();
     make_crust(coarse, fine, every).map_or_else(|fault| fault as i32, |()| 0)
 }
+
+#[no_mangle]
+pub extern "C" fn crust_step() -> i32 {
+    REQUEST.with_borrow_mut(|request| {
+        let Some(Request::Working(work)) = request else { return Fault::MissingInput as i32 };
+        match steps::advance(work.as_mut()) {
+            Poll::Pending => 1,
+            Poll::Ready(below) => {
+                *request = Some(Request::Ready(below));
+                0
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn crust_stop() {
+    REQUEST.set(None);
+}
+
 fn make_crust(coarse: usize, fine: usize, every: usize) -> Result<(), Fault> {
     let r = room_();
     if !matches!(r.len(), 14 | 17) || !r.iter().all(|x| x.is_finite()) || r[1] <= 0.0 {
@@ -45,15 +85,16 @@ fn make_crust(coarse: usize, fine: usize, every: usize) -> Result<(), Fault> {
         interior,
         ..world("terra").expect("terra supplies the base geology record")
     };
-    unsafe { *std::ptr::addr_of_mut!(BELOW) = Some(crate::crust::below(&rc, coarse, fine, every)) };
+    let work = async move { below_steps(&rc, coarse, fine, every).await };
+    REQUEST.set(Some(Request::Working(Box::pin(work))));
     Ok(())
 }
 #[no_mangle]
 pub extern "C" fn crust_part(k: usize) -> i32 {
-    make_crust_part(k).map_or_else(|fault| fault as i32, |()| 0)
+    REQUEST.with_borrow_mut(|request| make_crust_part(request, k)).map_or_else(|fault| fault as i32, |()| 0)
 }
-fn make_crust_part(k: usize) -> Result<(), Fault> {
-    let b = unsafe { (*std::ptr::addr_of_mut!(BELOW)).as_mut().ok_or(Fault::MissingInput)? };
+fn make_crust_part(request: &mut Option<Request>, k: usize) -> Result<(), Fault> {
+    let Some(Request::Ready(b)) = request else { return Err(Fault::MissingInput) };
     hold(std::mem::take(match k {
         0 => &mut b.nodes,
         1 => &mut b.plates,
@@ -63,4 +104,22 @@ fn make_crust_part(k: usize) -> Result<(), Fault> {
         _ => return Err(Fault::InvalidIndex),
     }));
     Ok(())
+}
+
+#[test]
+fn charter_cancel_discards_the_pending_solve_and_hides_partial_output() {
+    *room_() = vec![1.0, 6.371e6, 9.81, 4.5, 0.09, 288.0, 45.0, 0.7, 0.3, 1.0, 0.0, 1.0, 1.0, 30.0];
+    assert_eq!(crust_start(8, 16, 0), 0);
+    assert_eq!(crust_step(), 1);
+    assert_eq!(crust_part(0), Fault::MissingInput as i32);
+    crust_stop();
+    assert_eq!(crust_step(), Fault::MissingInput as i32);
+    assert_eq!(crust_start(8, 16, 0), 0);
+    let mut count = 0;
+    while crust_step() == 1 { count += 1; }
+    assert!(count > 110, "Yield inside the evolution and fine walks");
+    assert_eq!(crust_part(0), 0);
+    assert_eq!(size(), 6 * 17 * 17 * crate::crust::NODE);
+    assert_eq!(crust_start(0, 16, 0), Fault::InvalidRecord as i32);
+    assert_eq!(crust_part(0), Fault::MissingInput as i32);
 }

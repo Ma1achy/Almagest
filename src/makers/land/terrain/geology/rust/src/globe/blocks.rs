@@ -2,22 +2,26 @@ use super::*;
 
 impl Struct {
     pub fn new(rc: &Rec, n: usize) -> Struct {
-        Struct::of(rc, run(rc, 128), n).0
+        let (mut surface, _, _, _) = steps::finish(Struct::of(rc, run(rc, 128), n));
+        surface.date_surface();
+        surface
     }
-    pub fn of(rc: &Rec, cr: Crust, n: usize) -> (Struct, Crust, Vec<u16>) {
+    pub async fn of(rc: &Rec, cr: Crust, n: usize) -> (Struct, Crust, Vec<u16>, Net<1>) {
         let lid = rc.lid();
-        let dir = dirs(n);
+        let dir = dirs_steps(n).await;
         let c = 6 * n * n;
         let rk = (rc.radius * 1e-3) as f32;
-        let nt = net(n, rc.radius, &dir);
+        let nt = net_steps(n, rc.radius, &dir).await;
         let g = &cr.g;
         let bend = |d: V| {
             let mut w = [0f32; 3];
             let mut a = 0.0085;
             let mut l = 700.0;
             for o in 0..5 {
+                let seeds = std::array::from_fn(|k| rc.seed + 200 + 10 * o + k as u32);
+                let shift: V = swell_channels(d, l, seeds);
                 for k in 0..3 {
-                    w[k] += a * swell(d, l, rc.seed + 200 + 10 * o + k as u32)
+                    w[k] += a * shift[k]
                 }
                 a *= 0.56;
                 l *= 0.47
@@ -25,21 +29,19 @@ impl Struct {
             unit([d[0] + w[0], d[1] + w[1], d[2] + w[2]])
         };
         let mut own = vec![0u16; c];
-        let mut mk = |f: f32| vec![f; c];
-        let (mut float, mut thick, mut strain, mut built, mut floor, mut torn) =
-            (mk(0.0), mk(0.0), mk(0.0), mk(1500.0), mk(-1.0), mk(1500.0));
-        drop(mk);
+        let mk = |f: f32| vec![f; c];
+        let (mut float, mut thick, mut strain, mut built, mut floor) =
+            (mk(0.0), mk(0.0), mk(0.0), mk(1500.0), mk(-1.0));
         let ps = [
             P(float.as_mut_ptr()),
             P(thick.as_mut_ptr()),
             P(strain.as_mut_ptr()),
             P(built.as_mut_ptr()),
             P(floor.as_mut_ptr()),
-            P(torn.as_mut_ptr()),
         ];
         let op = own.as_mut_ptr() as usize;
         let (cr_, dr) = (&cr, &dir);
-        par(6 * n, |r| {
+        steps::rows(6 * n, 4, |r| {
             for i in r * n..(r + 1) * n {
                 let d = dr[i];
                 let c0 = bend(d);
@@ -57,55 +59,9 @@ impl Struct {
                         w[4 * z + q] = ww[q] * 0.2
                     }
                 }
-                let mut v = [(0u16, 0f32); 8];
-                for q in 0..20 {
-                    let o = cr_.owner[k[q]];
-                    for z in v.iter_mut() {
-                        if z.1 == 0.0 || z.0 == o {
-                            z.0 = o;
-                            z.1 += w[q];
-                            break;
-                        }
-                    }
-                }
-                let o = v.iter().fold((0, -1.0), |b, z| if z.1 > b.1 { *z } else { b }).0;
+                let (o, t, s, b, mut ag, mate) = super::sampling::sample(cr_, &k, &w);
                 unsafe { *(op as *mut u16).add(i) = o }
-                let (mut t, mut s, mut b, mut wt, mut tr) = (0.0, 0.0, 0.0, 0.0, 0.0);
-                for q in 0..20 {
-                    let z = cr_.cell[k[q]];
-                    let u = w[q] * if cr_.owner[k[q]] == o { 1.0 } else { 0.25 };
-                    t += u * z.thick;
-                    s += u * z.strain;
-                    b += u * (cr_.now - z.built);
-                    tr += u * (cr_.now - z.torn);
-                    wt += u
-                }
-                t /= wt;
-                s /= wt;
-                b /= wt;
-                tr /= wt;
                 // source: transform segments 40-100+ km (search)
-                let (mut ag, mut aw, mut mate) = (0.0, 0.0, o);
-                for q in 0..20 {
-                    let z = cr_.cell[k[q]];
-                    if z.thick > 9.0 && t < 9.0 {
-                        continue;
-                    }
-                    let sg = if cr_.owner[k[q]] == o {
-                        1.0
-                    } else if z.mate == o {
-                        mate = cr_.owner[k[q]];
-                        -1.0
-                    } else {
-                        continue;
-                    };
-                    ag += w[q] * sg * (cr_.now - z.born);
-                    aw += w[q];
-                    if sg > 0.0 && z.mate != o && w[q] > 0.04 {
-                        mate = z.mate
-                    }
-                }
-                let mut ag = if aw > 0.0 { ag / aw } else { 60.0 };
                 let mut rough = 0.0;
                 if mate != o && lid.plates > 1 {
                     let (a, b) = (&cr_.plates[o as usize], &cr_.plates[mate as usize]);
@@ -139,7 +95,9 @@ impl Struct {
                 let dp =
                     if ag < 20.0 { 2600.0 + 365.0 * ag.sqrt() } else { 5651.0 - 2473.0 * exp(-0.0278 * ag) };
                 let sill =
-                    420.0 * (1.0 - smooth(0.0, 90.0, ag) * 0.75) * rough * swell(d, 90.0, 9).abs().sqrt();
+                    if rough == 0.0 { 0.0 } else {
+                        420.0 * (1.0 - smooth(0.0, 90.0, ag) * 0.75) * rough * swell(d, 90.0, 9).abs().sqrt()
+                    };
                 let fl =
                     -dp - sill + t * 168.0 * smooth(0.0, 4.0, t) * (1.0 - smooth(120.0, 160.0, ag) * 0.1);
                 // source: Airy isostasy (densities 3300, 2800 kg/m3 ESTIMATE)
@@ -150,12 +108,12 @@ impl Struct {
                 ps[2].slice(i, 1)[0] = s;
                 ps[3].slice(i, 1)[0] = b;
                 ps[4].slice(i, 1)[0] = if s2 > 0.5 { -1.0 } else { ag };
-                ps[5].slice(i, 1)[0] = tr;
             }
-        });
+        }).await;
+        steps::pause().await;
         let (mut tr, mut rf) = (vec![], vec![]);
-        let mut info: HashMap<u32, (u16, f32)> = HashMap::new();
-        let mut rinfo: HashMap<u32, (u16, f32)> = HashMap::new();
+        let mut convergence = vec![0f32; c];
+        let mut spreading = vec![0f32; c];
         if lid.plates > 1 {
             for i in 0..c {
                 let a = own[i];
@@ -177,13 +135,11 @@ impl Struct {
                     let up =
                         (ca && !cb) || (ca == cb && (a as usize * 7 + 3) % np > (b as usize * 7 + 3) % np);
                     if v > 6.0 && up && !(ca && cb) {
-                        let z = info.entry(i as u32).or_insert((a, 0.0));
-                        z.1 = z.1.max(v);
+                        convergence[i] = convergence[i].max(v);
                         tr.push(i as u32)
                     }
                     if v < -1.5 && ca && cb {
-                        let z = rinfo.entry(i as u32).or_insert((a.min(b), 0.0));
-                        z.1 = z.1.max(-v);
+                        spreading[i] = spreading[i].max(-v);
                         rf.push(i as u32)
                     }
                 }
@@ -230,58 +186,56 @@ impl Struct {
                 let i = cell_of(n, d);
                 if thick[i] > 24.0 {
                     let v = 5.0 * smooth(0.22, 0.12, a.abs() as f32);
-                    rinfo.insert(i as u32, (u16::MAX, v));
+                    spreading[i] = v;
                     rf.push(i as u32)
                 }
             }
         }
         let far = 2.4e6;
-        let (dt, st) = nearest(&nt, &dir, rc.radius, &tr, far);
-        let (dr_, sr) = nearest(&nt, &dir, rc.radius, &rf, far);
-        let mut trench = vec![far; c];
+        let (mut trench, st) = nearest_steps(&nt, &dir, rc.radius, &tr, far).await;
+        let (rift, sr) = nearest_steps(&nt, &dir, rc.radius, &rf, far).await;
+        let mut rift_side = vec![0.0; c];
         let mut speed = vec![0f32; c];
-        let mut rift = vec![far; c];
         let mut open = vec![0f32; c];
         for i in 0..c {
             if st[i] != u32::MAX {
-                let z = info[&st[i]];
-                trench[i] = if own[i] == z.0 { dt[i] } else { -dt[i] - 1.0 };
-                speed[i] = z.1
-            }
-            if sr[i] != u32::MAX {
-                let z = rinfo[&sr[i]];
-                rift[i] = dr_[i];
-                open[i] = z.1
-            }
-        }
-        for i in 0..c {
-            if sr[i] != u32::MAX && dr_[i] < 5e5 {
-                let s = sr[i] as usize;
-                let mut v = [0f32; 3];
-                for q in nt.nb[s] {
-                    if q != u32::MAX && rinfo.contains_key(&q) {
-                        let e = sub(dir[q as usize], dir[s]);
-                        v = if dot(v, e) >= 0.0 { mad(v, e, 1.0) } else { mad(v, e, -1.0) }
-                    }
+                let source = st[i] as usize;
+                if own[i] != own[source] {
+                    trench[i] = -trench[i] - 1.0;
                 }
-                let v = if v[2] < 0.0 || (v[2] == 0.0 && v[0] < 0.0) { scale(v, -1.0) } else { v };
-                if dot(cross(dir[s], v), sub(dir[i], dir[s])) < 0.0 {
-                    rift[i] = -rift[i]
+                speed[i] = convergence[source];
+            }
+            if sr[i] == u32::MAX {
+                continue;
+            }
+            let source = sr[i] as usize;
+            open[i] = spreading[source];
+            let mut v = [0f32; 3];
+            for q in nt.nb[source] {
+                if q != u32::MAX && sr[q as usize] == q {
+                    let e = sub(dir[q as usize], dir[source]);
+                    v = if dot(v, e) >= 0.0 { mad(v, e, 1.0) } else { mad(v, e, -1.0) }
                 }
             }
+            let v = if v[2] < 0.0 || (v[2] == 0.0 && v[0] < 0.0) { scale(v, -1.0) } else { v };
+            let side = dot(cross(dir[source], v), sub(dir[i], dir[source]));
+            rift_side[i] = if side == 0.0 { 0.0 } else { side.signum() };
         }
+        steps::pause().await;
         let edge: Vec<u32> = (0..c)
             .filter(|&i| {
                 strain[i] > 4.0 && nt.nb[i].iter().any(|&q| q != u32::MAX && strain[q as usize] <= 4.0)
             })
             .map(|i| i as u32)
             .collect();
-        let (df, _) = nearest(&nt, &dir, rc.radius, &edge, far);
+        let (df, _) = nearest_steps(&nt, &dir, rc.radius, &edge, far).await;
         let fold: Vec<f32> = (0..c).map(|i| if strain[i] > 4.0 { -df[i] } else { df[i] }).collect();
-        let sm = |a: &[f32], t: usize| {
+        let sm = async |a: &[f32], t: usize| {
             let mut a = a.to_vec();
+            let mut b = vec![0.0; c];
             for _ in 0..t {
-                let b = a.clone();
+                steps::pause().await;
+                std::mem::swap(&mut a, &mut b);
                 for i in 0..c {
                     let (mut s, mut m) = (4.0 * b[i], 4.0);
                     for q in 0..8 {
@@ -297,29 +251,20 @@ impl Struct {
             }
             a
         };
-        let fold = sm(&fold, 3);
-        let rift = {
-            let a: Vec<f32> = rift.iter().map(|x| x.clamp(-6e5, 6e5)).collect();
-            sm(&a, 2)
-        };
-        let speed = sm(&speed, 4);
-        let cover: Vec<f32> = (0..c)
-            .map(|i| {
-                let d = dir[i];
-                let s = swell(d, 1900.0, rc.seed + 300) + 0.5 * swell(d, 800.0, rc.seed + 301);
-                let sag = 900.0 + 2600.0 * smooth(-0.55, 1.0, s) - 1400.0 * smooth(-0.2, -0.75, s);
-                let front = 4200.0
-                    * bell(fold[i].max(0.0) / 1.9e5)
-                    * smooth(-2.5e5, 0.0, fold[i])
-                    * smooth(3.0, 14.0, strain[i] + 6.0);
-                let marg = 2500.0 * smooth(33.0, 24.0, thick[i]);
-                if thick[i] > 12.0 {
-                    (sag + front.max(marg)).max(0.0)
-                } else {
-                    300.0
-                }
-            })
-            .collect();
+        let fold = sm(&fold, 3).await;
+        let speed = sm(&speed, 4).await;
+        let cover = steps::collect(c, 4096, |i| {
+            if thick[i] <= 12.0 { return 300.0; }
+            let d = dir[i];
+            let s = swell(d, 1900.0, rc.seed + 300) + 0.5 * swell(d, 800.0, rc.seed + 301);
+            let sag = 900.0 + 2600.0 * smooth(-0.55, 1.0, s) - 1400.0 * smooth(-0.2, -0.75, s);
+            let front = 4200.0
+                * bell(fold[i].max(0.0) / 1.9e5)
+                * smooth(-2.5e5, 0.0, fold[i])
+                * smooth(3.0, 14.0, strain[i] + 6.0);
+            let marg = 2500.0 * smooth(33.0, 24.0, thick[i]);
+            (sag + front.max(marg)).max(0.0)
+        }).await;
         let bared: Vec<f32> =
             (0..c).map(|i| strain[i].min(40.0) * 330.0 * smooth(0.0, -3.0e5, fold[i] + 6e4)).collect();
         let mut s = Struct {
@@ -332,6 +277,7 @@ impl Struct {
             trench,
             speed,
             rift,
+            rift_side,
             open,
             strain,
             built,
@@ -342,12 +288,14 @@ impl Struct {
             vents: cr.vents.clone(),
             blocks: vec![],
             cracks: vec![],
-            fresh: vec![rc.age; c],
+            fresh: Vec::new(),
             sea: 0.0,
             dir,
         };
-        s.arcs(&nt, &st);
+        steps::pause().await;
+        s.arcs(&nt, &st).await;
+        steps::pause().await;
         s.still();
-        (s, cr, own)
+        (s, cr, own, nt)
     }
 }

@@ -2,7 +2,7 @@ import { permitted } from './guard.mjs';
 
 // GPU_COSTS=Ground: says each new longest time of the passes whose name holds that word
 function longestOf(word) {
-  if (!word) return {};
+  if (!word) return { piece() {} };
   const longest = new Map(), began = performance.now();
   return { piece(what, ms) {
     if (!what.includes(word) || ms <= 1.1 * (longest.get(what) ?? 0)) return;
@@ -11,6 +11,9 @@ function longestOf(word) {
   } };
 }
 export const bareGuard = (job, build) => ({ probing: true, march: false, job, build, lane: process.env.GPU_LANE, ...longestOf(process.env.GPU_COSTS) });
+
+// source: src/core/tape/visitor.ts, the page sums its own pieces, so that none is told to this process for nothing
+export const piecesStay = 'globalThis.gpuPiece = undefined;';
 
 const drawn = page => page.evaluate(async () => { await globalThis.paced?.idle(); });
 

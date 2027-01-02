@@ -3,7 +3,7 @@ import { tide } from '../../../engine/simulate/worlds/grown';
 import { solveBodyEnvironment } from '../../../makers/cosmos/magnetism/face';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../../kinds/land/planet/giants/profile';
 import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../makers/land/planet-sites/living/crust';
-import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, rainAt, readAt } from '../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, rainAt, readAt, readKnownAt } from '../../../makers/land/planet-sites/living/globe';
 import { broadGroundM, mountainsAt } from '../../../kinds/land/planet/living/ground/broad';
 import { hasPlants } from '../../../makers/land/planet-sites/living/of-body';
 import { molar, nitrogen, wet, type Gases } from '../../../makers/land/planet-sites/living/record';
@@ -40,7 +40,7 @@ const plateFlow = (s: FieldSite) => {
 const BOUNDARIES = ['none', 'parting', 'meeting', 'sliding'] as const;
 const company = entries('planet', 'body', 'one planet', 'one formation record', 'satelliteChances → moons and rings');
 const chances = (s: FieldSite) => s.birth.satellites.get(s.body()!.id);
-const gasNames = { o2: 'Oxygen', co2: 'Carbon dioxide', ch4: 'Methane', h2: 'Hydrogen', he: 'Helium', so2: 'Sulphur dioxide' };
+const gasNames = { o2: 'Oxygen', co2: 'Carbon dioxide', ch4: 'Methane', h2: 'Hydrogen', he: 'Helium', so2: 'Sulphur dioxide', ar: 'Argon', co: 'Carbon monoxide' };
 const gases = (s: FieldSite) => {
   const p = s.planet();
   return p && (p.pressure > 0 || p.giant) ? p.gases : undefined;
@@ -174,7 +174,7 @@ export const planetFields = withScience([
     const c = crustAt(s);
     if (!c) return null;
     const i = plateNode(c.n, s.point.dir!);
-    return c.floorAge[i]! >= 0 ? readAt(c.floorAge, c.n, s.point.dir!) : null;
+    return c.floorAge[i]! >= 0 ? readKnownAt(c.floorAge, c.n, s.point.dir!) : null;
   }, ['planet.plate']),
   tectonic('physics', 'folded', 'Time since land was folded', 'Myr', s => {
     const c = crustAt(s);

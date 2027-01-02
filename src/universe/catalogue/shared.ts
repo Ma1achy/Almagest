@@ -5,6 +5,7 @@ import type { CatalogueCauses } from './cosmology';
 import { openCatalogue, type Sky } from './index';
 import { catalogueKey } from './key';
 import { release } from '../kernels';
+import { hostsTold } from './told';
 
 // source: tests/unit/engine/simulate/web/region.test.ts, the 93 tiles about two places make 17 fields with room for them and 199 with 30 MB
 const FIELD_ROOM = 90e6;
@@ -24,5 +25,7 @@ function restSoon(ms: number) {
 
 export function catalogueOf(seed: number, causes?: CatalogueCauses): Sky {
   restSoon(RESTS_MS);
-  return skies.getOrMake(catalogueKey(seed, causes), () => openCatalogue({ seed, causes, fieldRoom: FIELD_ROOM, fieldMade: () => restSoon(RESTS_MS) }));
+  const of = catalogueKey(seed, causes), sky = skies.getOrMake(of, () => openCatalogue({ seed, causes, fieldRoom: FIELD_ROOM, fieldMade: () => restSoon(RESTS_MS) }));
+  for (const tile of hostsTold(of)) sky.holdHosts(tile);
+  return sky;
 }

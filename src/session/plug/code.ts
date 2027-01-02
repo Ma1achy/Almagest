@@ -7,29 +7,38 @@ import type { pluggedJobs } from './jobs';
 
 interface HandAsked { readonly hand: number; readonly hands: number }
 interface Loaded { readonly systems: readonly string[] }
+type When = 'first' | 'later';
 
-const firsts = (list: readonly Plug[]) => list.flatMap(({ id, jobs }) => typeof jobs === 'object' && jobs.first ? [{ id, job: jobs.first }] : []);
+const named = (list: readonly Plug[], when: When) => list.flatMap(({ id, jobs }) => {
+  const job = typeof jobs === 'object' ? jobs[when] : undefined;
+  return job === undefined || typeof jobs !== 'object' ? [] : [{ id, job, reads: jobs.reads }];
+});
 
-const plan = {
+const sector = ({ hand, hands }: HandAsked) => (hand + 0.5) / hands;
+const plans = {
   // source: the code of the land and of its pages, in Node on a resting machine (1 January 2027)
-  estimateMs: 250,
-  sector: ({ hand, hands }: HandAsked) => (hand + 0.5) / hands,
+  load: { first: true as const, estimateMs: 250, sector },
+  // source: ESTIMATE, the seas, the globe and the first air of a world; 3.6 MB a hand more than the 1.9 MB of `load`, by the bundle of 2 January 2027
+  later: { inPieces: true as const, estimateMs: 300, sector },
 };
-const code: Plan = { id: 'code of the makers', jobs: { load: plan } };
+const code: Plan = { id: 'code of the makers', jobs: plans };
 
-export const codeJobs = (open: ReturnType<typeof pluggedJobs>, list: readonly Plug[] = plugs) => ({ ...code, jobs: { load: {
-  ...plan,
-  async run() {
-    for (const { id, job } of firsts(list)) {
+export function codeJobs(open: ReturnType<typeof pluggedJobs>, list: readonly Plug[] = plugs) {
+  const loads = (when: When) => async (): Promise<Loaded> => {
+    for (const { id, job, reads } of named(list, when)) {
       const run = await open(id, job);
       if (!run?.ok) broken(`The work of ${id} did not load: ${run?.error.why ?? 'no system gives it'}`);
+      await reads?.();
     }
-    return { systems: firsts(list).map(({ id }) => id) } satisfies Loaded;
-  },
-} satisfies Job<HandAsked> } });
+    return { systems: named(list, when).map(({ id }) => id) };
+  };
+  return { ...code, jobs: { load: { ...plans.load, run: loads('first') } satisfies Job<HandAsked>, later: { ...plans.later, run: loads('later') } satisfies Job<HandAsked> } };
+}
 
 export function codeAhead(jobs: Pick<Jobs, 'hands' | 'request'>, list: readonly Plug[] = plugs) {
-  for (let hand = 0; hand < jobs.hands; hand++) heard(jobs.request<Loaded>(code, 'load', { hand, hands: jobs.hands }, 'preview'), 'Loading the makers ahead');
+  // source: a jump to the Moon on the chip (2 January 2027), behind all that the far web still wanted the code had come to no hand in some 20 s, and the jump waited for it; one hand after another has it now, so that the others go on meanwhile
+  const load = async () => { for (let hand = 0; hand < jobs.hands; hand++) await jobs.request<Loaded>(code, 'load', { hand, hands: jobs.hands }, 'screen'); };
+  heard(load(), 'Loading the makers ahead');
   // source: OURS, what is the same in every world is made in one hand before any world asks for it
   for (const { id, jobs: of } of list) {
     const resting = typeof of === 'object' ? of.resting : undefined;
@@ -39,7 +48,8 @@ export function codeAhead(jobs: Pick<Jobs, 'hands' | 'request'>, list: readonly 
   }
 }
 
-export async function codeAtRest(jobs: Pick<Jobs, 'request'>, list: readonly Plug[] = plugs) {
+export async function codeAtRest(jobs: Pick<Jobs, 'hands' | 'request'>, list: readonly Plug[] = plugs) {
+  for (let hand = 0; hand < jobs.hands; hand++) await jobs.request<Loaded>(code, 'later', { hand, hands: jobs.hands }, 'perhaps');
   for (const plug of list) {
     if (typeof plug.jobs !== 'object' || !plug.jobs.atRest) continue;
     const { job, plan } = await plug.jobs.atRest();

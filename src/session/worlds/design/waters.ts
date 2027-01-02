@@ -9,7 +9,7 @@ import type { Vector3 } from '../../../core/math/vec';
 import { watersFault } from '../../waters/face';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { imaginedWater, type PlacedWater } from './imagined-waters';
-import type { Design } from './index';
+import type { Design } from './scene';
 
 // source: ESTIMATE, a light air of 1 m/s, as the steam of cloud/land-kinds leans; the designs keep no weather of their own
 const LIGHT_AIR_MS = 1;

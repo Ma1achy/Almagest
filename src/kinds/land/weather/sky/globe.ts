@@ -10,8 +10,9 @@ import { weatherSurfaceM } from '../../../../makers/shared/particles/cover';
 import type { Answer } from '../../../../universe/address/faces';
 
 export const GLOBE_WIDE = 96;
+// source: Earth from space in Node on an M3 (2 January 2027), skies laid from 24, 48 and 96 columns round on the same page: the three upper layers take .65, .75 and .67 per km in the mean at 24, .21, .33 and .44 at 48 and .27, .30 and .40 at 96, and the second of them covers 62, 44 and 40 % of it; the air of 24 took 86 ms, of 48 331 ms, of 96 1.3 s in a hand that knew the world
+export const SKETCH_WIDE = GLOBE_WIDE / 2;
 export const LAND_FIELDS = 6;
-const HIGH = GLOBE_WIDE / 2, PLACES = GLOBE_WIDE * HIGH;
 // source: kinds/land/weather/rust/src/weather.rs (Model::made), layer edges as shares of the surface pressure; fields u, v, sigma speed, T, q, condensation
 const EDGES = [0, 0.10, 0.20, 0.32, 0.45, 0.58, 0.71, 0.83, 0.93, 1];
 const LAYERS = EDGES.slice(1).map((edge, i) => (edge + EDGES[i]!) / 2);
@@ -22,14 +23,15 @@ const VAPOUR_SCALE_M = 2500;
 const DEEP_SEA_M = -3000;
 
 export interface WeatherGlobe {
+  readonly steady?: true;
   readonly radiusM: number;
   readonly surfacePressurePa: number;
   readonly history: Float32Array<ArrayBuffer>;
   readonly land: Float32Array<ArrayBuffer>;
 }
 
-export function directionOn(row: number, column: number): Vector3 {
-  const latitude = Math.PI * ((row + 0.5) / HIGH - 0.5), longitude = 2 * Math.PI * ((column + 0.5) / GLOBE_WIDE - 0.5);
+export function directionOn(row: number, column: number, wide = GLOBE_WIDE): Vector3 {
+  const latitude = Math.PI * ((row + 0.5) / (wide / 2) - 0.5), longitude = 2 * Math.PI * ((column + 0.5) / wide - 0.5);
   return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)];
 }
 
@@ -83,30 +85,31 @@ function layerOf(profile: VerticalColumnArrays, surfacePa: number, layer: number
 const STORMY_MM_DAY = 60;
 const convectiveMmDay = ({ sky: { storm } }: WeatherSample) => STORMY_MM_DAY * storm.intensity;
 
-function toFaces(fields: Float32Array, field: number, along: number, up: number) {
+function toFaces(fields: Float32Array, field: number, along: number, up: number, wide: number) {
+  const high = wide / 2, places = wide * high;
   for (let layer = 0; layer < LAYERS.length; layer++) {
-    const first = (field * LAYERS.length + layer) * PLACES, middles = fields.slice(first, first + PLACES);
-    for (let j = 0; j < HIGH; j++) for (let i = 0; i < GLOBE_WIDE; i++) {
-      const next = middles[Math.min(j + up, HIGH - 1) * GLOBE_WIDE + (i + along) % GLOBE_WIDE]!;
-      fields[first + j * GLOBE_WIDE + i] = (middles[j * GLOBE_WIDE + i]! + next) / 2;
+    const first = (field * LAYERS.length + layer) * places, middles = fields.slice(first, first + places);
+    for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) {
+      const next = middles[Math.min(j + up, high - 1) * wide + (i + along) % wide]!;
+      fields[first + j * wide + i] = (middles[j * wide + i]! + next) / 2;
     }
   }
 }
 
 // source: OURS, as many strips as a common machine has hands; some .2 s each
 export const AIR_STRIPS = 6;
-const STRIP_ROWS = HIGH / AIR_STRIPS, STRIP_PLACES = STRIP_ROWS * GLOBE_WIDE;
 
-export function* airStrip(weather: Weather, waters: Waters, strip: number, truly: (direction: Vector3) => Vector3 = direction => direction): Generator<void, Answer<SkyAirStrip>> {
-  const surface = new Float32Array(SURFACE_FIELDS * STRIP_PLACES), fields = new Float32Array(FIELDS * LAYERS.length * STRIP_PLACES);
-  const land = new Float32Array(LAND_FIELDS * STRIP_PLACES), pressuresPa = new Float64Array(STRIP_PLACES), row = strip * STRIP_ROWS;
-  const spotAt = (direction: Vector3, radiusM: number) => ({ direction, cellM: radiusM ? Math.PI * radiusM / HIGH : 2e5 });
-  const first = weather.at({ ...spotAt(truly(directionOn(0, 0)), 0), heightM: 0 }, 'sustained');
+export function* airStrip(weather: Weather, waters: Waters, strip: number, truly: (direction: Vector3) => Vector3 = direction => direction, wide = GLOBE_WIDE): Generator<void, Answer<SkyAirStrip>> {
+  const high = wide / 2, stripRows = high / AIR_STRIPS, stripPlaces = stripRows * wide;
+  const surface = new Float32Array(SURFACE_FIELDS * stripPlaces), fields = new Float32Array(FIELDS * LAYERS.length * stripPlaces);
+  const land = new Float32Array(LAND_FIELDS * stripPlaces), pressuresPa = new Float64Array(stripPlaces), row = strip * stripRows;
+  const spotAt = (direction: Vector3, radiusM: number) => ({ direction, cellM: radiusM ? Math.PI * radiusM / high : 2e5 });
+  const first = weather.at({ ...spotAt(truly(directionOn(0, 0, wide)), 0), heightM: 0 }, 'sustained');
   if (!first.ok) return first;
   const { radiusM } = first.value;
-  for (let j = 0; j < STRIP_ROWS; j++) {
-    for (let i = 0; i < GLOBE_WIDE; i++) {
-      const place = j * GLOBE_WIDE + i, spot = spotAt(truly(directionOn(row + j, i)), row + place > 0 ? radiusM : 0);
+  for (let j = 0; j < stripRows; j++) {
+    for (let i = 0; i < wide; i++) {
+      const place = j * wide + i, spot = spotAt(truly(directionOn(row + j, i, wide)), row + place > 0 ? radiusM : 0);
       const air = weather.at({ ...spot, heightM: 0 }, 'sustained');
       if (!air.ok) return air;
       const bed = waters.at(spot);
@@ -115,11 +118,11 @@ export function* airStrip(weather: Weather, waters: Waters, strip: number, truly
       pressuresPa[place] = surfacePressurePa;
       const wet = bed.value.surfacePresent ? 1 : 0;
       const under = [surfacePressurePa, Math.max(0, convectiveMmDay(air.value) - STORMS_OF_DECK * DECK_WATER_KG_M2 * deckOf(air.value)), HOURS_A_DAY * air.value.sky.precipitation.groundRateMmH, 0, wet, 0, surfaceTemperatureK];
-      under.forEach((value, field) => { surface[field * STRIP_PLACES + place] = value; });
+      under.forEach((value, field) => { surface[field * stripPlaces + place] = value; });
       if (profile) {
         const scaleM = (profile.heightsM[1]! - profile.heightsM[0]!) / Math.log(profile.pressurePa[0]! / profile.pressurePa[1]!);
         LAYERS.forEach((layer, k) => layerOf(profile, surfacePressurePa, layer, scaleM, veilOf(air.value), deckOf(air.value))
-          .forEach((value, field) => { fields[(field * LAYERS.length + k) * STRIP_PLACES + place] = value; }));
+          .forEach((value, field) => { fields[(field * LAYERS.length + k) * stripPlaces + place] = value; }));
       }
       land[place * LAND_FIELDS] = wet ? DEEP_SEA_M : Math.max(weatherSurfaceM(bed.value), 1);
       land[place * LAND_FIELDS + 3] = wet;
@@ -129,33 +132,36 @@ export function* airStrip(weather: Weather, waters: Waters, strip: number, truly
   return succeeded({ row, radiusM, pressuresPa, surface, fields, land });
 }
 
-export function joinAir(strips: readonly SkyAirStrip[]): WeatherGlobe {
-  const surface = new Float32Array(1 + SURFACE_FIELDS * PLACES), fields = new Float32Array(FIELDS * LAYERS.length * PLACES);
-  const land = new Float32Array(LAND_FIELDS * PLACES), { radiusM } = strips[0]!;
+export function joinAir(strips: readonly SkyAirStrip[], form: 'steady' | 'full' = 'full', wide = GLOBE_WIDE): WeatherGlobe {
+  const high = wide / 2, places = wide * high, stripRows = high / AIR_STRIPS, stripPlaces = stripRows * wide;
+  const surface = new Float32Array(1 + SURFACE_FIELDS * places), fields = new Float32Array(FIELDS * LAYERS.length * places);
+  const land = new Float32Array(LAND_FIELDS * places), { radiusM } = strips[0]!;
   let meanPa = 0;
-  surface[0] = GLOBE_WIDE;
+  surface[0] = wide;
   for (const strip of [...strips].sort((a, b) => a.row - b.row)) {
-    const first = strip.row * GLOBE_WIDE, part = (values: Float32Array, n: number) => values.subarray(n * STRIP_PLACES, (n + 1) * STRIP_PLACES);
-    for (const pressurePa of strip.pressuresPa) meanPa += pressurePa / PLACES;
-    for (let field = 0; field < SURFACE_FIELDS; field++) surface.set(part(strip.surface, field), 1 + field * PLACES + first);
-    for (let n = 0; n < FIELDS * LAYERS.length; n++) fields.set(part(strip.fields, n), n * PLACES + first);
+    const first = strip.row * wide, part = (values: Float32Array, n: number) => values.subarray(n * stripPlaces, (n + 1) * stripPlaces);
+    for (const pressurePa of strip.pressuresPa) meanPa += pressurePa / places;
+    for (let field = 0; field < SURFACE_FIELDS; field++) surface.set(part(strip.surface, field), 1 + field * places + first);
+    for (let n = 0; n < FIELDS * LAYERS.length; n++) fields.set(part(strip.fields, n), n * places + first);
     // source: the maker reads its land from north to south
-    for (let j = 0; j < STRIP_ROWS; j++) land.set(strip.land.subarray(j * GLOBE_WIDE * LAND_FIELDS, (j + 1) * GLOBE_WIDE * LAND_FIELDS), (HIGH - 1 - strip.row - j) * GLOBE_WIDE * LAND_FIELDS);
+    for (let j = 0; j < stripRows; j++) land.set(strip.land.subarray(j * wide * LAND_FIELDS, (j + 1) * wide * LAND_FIELDS), (high - 1 - strip.row - j) * wide * LAND_FIELDS);
   }
-  toFaces(fields, 0, 1, 0);
-  toFaces(fields, 1, 0, 1);
-  const history = new Float32Array(surface.length + SNAPSHOTS * fields.length);
+  toFaces(fields, 0, 1, 0, wide);
+  toFaces(fields, 1, 0, 1, wide);
+  const snapshots = form === 'steady' ? 1 : SNAPSHOTS;
+  const history = new Float32Array(surface.length + snapshots * fields.length);
   history.set(surface);
-  for (let snapshot = 0; snapshot < SNAPSHOTS; snapshot++) history.set(fields, surface.length + snapshot * fields.length);
-  return { radiusM, surfacePressurePa: meanPa, history, land };
+  for (let snapshot = 0; snapshot < snapshots; snapshot++) history.set(fields, surface.length + snapshot * fields.length);
+  return { radiusM, surfacePressurePa: meanPa, history, land, ...form === 'steady' && { steady: true } };
 }
 
-export function* weatherGlobe(weather: Weather, waters: Waters, truly?: (direction: Vector3) => Vector3): Generator<void, Answer<WeatherGlobe>> {
+export function* weatherGlobe(weather: Weather, waters: Waters, truly?: (direction: Vector3) => Vector3, form: 'sketch' | 'full' = 'full'): Generator<void, Answer<WeatherGlobe>> {
+  const wide = form === 'sketch' ? SKETCH_WIDE : GLOBE_WIDE;
   const strips: SkyAirStrip[] = [];
   for (let strip = 0; strip < AIR_STRIPS; strip++) {
-    const made = yield* airStrip(weather, waters, strip, truly);
+    const made = yield* airStrip(weather, waters, strip, truly, wide);
     if (!made.ok) return made;
     strips.push(made.value);
   }
-  return succeeded(joinAir(strips));
+  return succeeded(joinAir(strips, form === 'sketch' ? 'steady' : 'full', wide));
 }

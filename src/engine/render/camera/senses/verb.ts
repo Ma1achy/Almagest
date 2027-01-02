@@ -26,19 +26,20 @@ export async function senseVerb({ args, take, moment }: SenseRequest): Promise<R
   if (!senses.ok) return senses;
   const originM: Vec3 = [x!, y!, z!], first: Vec3 = [dx!, dy!, dz!];
   if (picture) {
-    const made = senses.value.picture({ fromM: originM, forward: first, up: unit(originM), width: more[0]!, height: more[1]!, fovRad: FOV_RAD, reachM: reachM!, cellM: cellM!, heightM: heightM! });
+    const made = await senses.value.picture({ fromM: originM, forward: first, up: unit(originM),
+      width: more[0]!, height: more[1]!, fovRad: FOV_RAD, reachM: reachM!, cellM: cellM!, heightM: heightM! });
     if (!made.ok) return made;
     const { of, ...told } = made.value;
     return succeeded({ ...told, width: more[0]!, height: more[1]!, rgba: Object.fromEntries(Object.entries(of).map(([name, image]) => [name, base64(image.rgba)])) });
   }
   const range = { reachM: reachM!, cellM: cellM!, heightM: heightM! };
   const read = (direction: Vec3) => senses.value.along(sense, originM, direction, range);
-  const initial = read(first);
+  const initial = await read(first);
   if (!initial.ok || !more.length) return initial;
   const samples: SenseSample[] = [{ direction: first, hit: initial.value }];
   for (let i = 0; !picture && i < more.length; i += 3) {
     const direction: Vec3 = [more[i]!, more[i + 1]!, more[i + 2]!];
-    const hit = read(direction);
+    const hit = await read(direction);
     if (!hit.ok) return hit;
     samples.push({ direction, hit: hit.value });
   }

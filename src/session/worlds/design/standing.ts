@@ -19,7 +19,7 @@ export class StandingDesigns {
 
   private readonly near = new WeakMap<Frame, readonly HomedDesign[]>();
 
-  private makers?: typeof import('./index');
+  private makers?: Pick<typeof import('./index'), 'designNamed'> & Pick<typeof import('./scene'), 'sceneOfDesign' | 'seatOf'>;
   private coming = false;
 
   constructor(private readonly galaxyOf: (wish: GalaxyWish) => string | undefined, private readonly wake: () => void = () => {}) {}
@@ -27,7 +27,7 @@ export class StandingDesigns {
   private open() {
     if (this.coming) return;
     this.coming = true;
-    heard(import('./index').then(makers => { this.makers = makers; this.wake(); }), 'The makers of the designed places');
+    heard(Promise.all([import('./index'), import('./scene')]).then(([{ designNamed }, { sceneOfDesign, seatOf }]) => { this.makers = { designNamed, sceneOfDesign, seatOf }; this.wake(); }), 'The makers of the designed places');
   }
 
   *in({ galaxy: { address, frame, stars } }: StarHome, eye: Eye, shown: ReadonlyMap<string, unknown>): Generator<BodyScene> {

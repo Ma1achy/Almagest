@@ -19,7 +19,7 @@ import {
 } from './layout';
 import { buildLayerMap, buildMipChain2D, cloudRows, inHalves, olderRowSteps, starMapSteps, unevenGas } from './maps';
 import { params as gasLaw } from '../../../../makers/cosmos/galaxy/physics/data/params';
-import { galaxyMixture, type GalaxyMixture } from './mixture';
+import { galaxyMixtureSteps, type GalaxyMixture } from './mixture';
 
 export interface GalaxyMatter {
   readonly place: VtPlace;
@@ -65,18 +65,23 @@ export function marchedParts(ctx: GalaxyStructureContext): GalaxyStructureContex
   return placedParts(ctx).map(part => part.ctx);
 }
 
-function preparePart(ctx: GalaxyStructureContext, haloMsun: number, place: VtPlace) {
-  const p = ctx.params, k = ctx.units.kpcPerUnit, mixture = galaxyMixture(ctx);
+type Part = ReturnType<typeof partSteps> extends Generator<void, infer P> ? P : never;
+function* partSteps(ctx: GalaxyStructureContext, haloMsun: number, place: VtPlace) {
+  const p = ctx.params, k = ctx.units.kpcPerUnit, mixture = yield* galaxyMixtureSteps(ctx);
+  yield;
   const dustOn = !!ctx.gas && (p.dust ?? 1) > 0 && p.gasFraction !== 0;
   const radius = Math.max(LEAST_RADIUS, ctx.gas ? (ctx.gas.tables.profiles.rHI + GAS_FOLDS * ctx.gas.tables.profiles.hOut) / k : 0);
   const pattern = stellarPattern(ctx, radius), half = 2 ** Math.ceil(Math.log2(1.05 * radius));
   const halfZ = Math.max(2.2, 0.45 * radius);
-  const layers = inHalves(buildLayerMap(ctx, LAYER_SIDE, half));
+  yield;
+  const layers = inHalves(yield* buildLayerMap(ctx, LAYER_SIDE, half));
   return { ctx, haloMsun, place, k, mixture, dustOn, radius, halfZ, pattern, half, layers };
 }
 
-export function prepareMatter(ctx: GalaxyStructureContext, haloMsun: number) {
-  const parts = placedParts(ctx).map(part => preparePart(part.ctx, haloMsun, part.place));
+export type PreparedMatter = ReturnType<typeof prepareMatterSteps> extends Generator<void, infer M> ? M : never;
+export function* prepareMatterSteps(ctx: GalaxyStructureContext, haloMsun: number) {
+  const parts: Part[] = [];
+  for (const part of placedParts(ctx)) parts.push(yield* partSteps(part.ctx, haloMsun, part.place));
   return {
     at: function* (side: number, older?: readonly (readonly Float32Array[])[]): Generator<void, GalaxyMatter[]> {
       const made: GalaxyMatter[] = [];
@@ -94,10 +99,10 @@ export function prepareMatter(ctx: GalaxyStructureContext, haloMsun: number) {
 export const starSideOf = (side: number) => Math.min(2 * side, STAR_SIDE_MOST);
 
 export function galaxyMatter(ctx: GalaxyStructureContext, side: number, haloMsun = 1e12): GalaxyMatter {
-  return atOnce(matterSteps(preparePart(ctx, haloMsun, VT_IDENTITY), side));
+  return atOnce(matterSteps(atOnce(partSteps(ctx, haloMsun, VT_IDENTITY)), side));
 }
 
-function* matterSteps(part: ReturnType<typeof preparePart>, side: number, older?: readonly Float32Array[]): Generator<void, GalaxyMatter> {
+function* matterSteps(part: Part, side: number, older?: readonly Float32Array[]): Generator<void, GalaxyMatter> {
   const { ctx, haloMsun, place, k, mixture, dustOn, radius, halfZ, pattern, half, layers } = part;
   const p = ctx.params, gasSide = Math.min(side, GAS_SIDE_MOST), starSide = starSideOf(side), tallSide = Math.min(starSide, STAR_SIDE_MOST / 2), starHalf = STAR_MAP_SPAN * half;
   let gas: GasMaps | null = null;

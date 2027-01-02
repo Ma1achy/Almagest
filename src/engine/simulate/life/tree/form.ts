@@ -4,7 +4,8 @@ import { broken, failed, succeeded, type Result } from '../../../../core/result'
 import { isWild } from '../../../../makers/life/flora/trees/wild';
 import { type Place, Skel, type Species, grow, leafArea, wood } from '../../../../makers/life/flora/grow';
 import { GOLD, Mesh, Rand, type Vector3, cross, dot, mad, noise, sat, sub, unit } from '../../../../makers/life/flora/kit';
-import { type Shoot, shoot } from '../../../../makers/life/flora/leaf';
+import type { Shoot } from '../../../../makers/life/flora/leaf';
+import { foliageOf, shootsOf, SHOOT_VARIANTS } from './shoots';
 import { LEAVES, shootForm, shootMaterial, shootRadiiM, shootShares } from './detail';
 import { CORNER, type Put, bunches, corners, repeatBunches, triangles } from '../../../../makers/life/flora/pack';
 import { packHalf2, unpackHalf2 } from '../../../../core/memory/f16';
@@ -24,7 +25,7 @@ export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { ag
 export interface FormKey { species: string; stand: number; g: number; as?: Place; bare?: number; weathered?: { silicaM: number }; log?: { r: number; L: number; ground: readonly number[]; id: number } }
 export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand, k.g, ...k.as || k.bare || k.log ? [k.as ?? 0, k.bare ?? 0, k.log ?? 0, ...k.weathered ? [k.weathered] : []] : []]);
 export const EACH = 64;
-const { wood: WOOD, leaf: LEAF } = shootMaterial, VARIANTS = 4;
+const { wood: WOOD, leaf: LEAF } = shootMaterial;
 export function speciesOf(id: string): Result<Species, { kind: 'tree'; id: string }> {
   const species = (isWild(id) || Object.hasOwn(TREES, id)) && TREES[id];
   return species ? succeeded(species) : failed({ kind: 'tree', id });
@@ -36,25 +37,18 @@ export function placedSpecies(id: string): Species {
 const barkOf = (id: string, seed: number) => id === 'oak' ? undefined : skinOf(TREES[id]!.bark, seed);
 // source: USDA Wood Handbook, wood without bark checks along its grain as it dries, a few millimetres deep
 const checked = (id: string, seed: number) => skinOf({ ...TREES[id]!.bark, kind: 'fibre', cell: 0.35, depth: 0.006, moss: 0, lichen: 0 }, seed);
-const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: Vector3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[];   reachM: number; shoots: Shoot[];   sky: Float64Array }
 export const grownOf = (k: FormKey): Skel => grow(placedSpecies(k.species), placeOf(k));
 export const placeOf = (k: FormKey): Place => ({ ...(k.as ?? { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand }), g: k.g / 10 });
-const variants = new WeakMap<Species, Shoot[]>();
 // source: heap of a hand after the woods of 300 places on a living world (2 January 2027): 33,966 fallen logs of a few nodes each held 87 MB
 const FORM_BYTES = 2600, PUT_BYTES = 160, NODE_BYTES = 200;
 const held = ledger.map<string, Form>('forms of trees', f => FORM_BYTES + PUT_BYTES * EACH * f.bunches.length + NODE_BYTES * f.K.n);
-function shootsOf(S: Species): Shoot[] {
-  let shoots = variants.get(S);
-  if (!shoots) variants.set(S, shoots = Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)));
-  return shoots;
-}
 export function formOf(k: FormKey): Form {
   const name = nameOf(k), had = held.get(name);
   if (had) return had;
-  const own = placedSpecies(k.species), S = k.bare && !own.evergreen && tipOf(own) ? { ...own, shoot: { ...own.shoot, extra: undefined } as Species['shoot'] } : own;
+  const own = placedSpecies(k.species), S = foliageOf(own, k.bare);
   const K = k.log ? lying(k.log) : grow(S, placeOf(k));
   const shoots = shootsOf(S);
   const made = { S, K, shoots, ...gather(K, K.at.length ? shootRadiiM(own, shoots, k.bare) : []) };
@@ -142,8 +136,8 @@ function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'rea
         size,
         tone: sat((a.tint[1] - 0.8) / 0.4),
         lit: a.lit,
-        variant: a.kind % VARIANTS });
-      far = Math.max(far, det.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) + radiiM[a.kind % VARIANTS]! * size);
+        variant: a.kind % SHOOT_VARIANTS });
+      far = Math.max(far, det.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) + radiiM[a.kind % SHOOT_VARIANTS]! * size);
     }
     for (let i = some.length; i < EACH; i++) out.push(null);
     list.push({ at, reachM: far }); reach = Math.max(reach, det.hypot(...at) + far);
@@ -154,7 +148,7 @@ function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'rea
 }
 
 export function leaves(k: FormKey, level: number): Made {
-  const made = repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS);
+  const made = repeatBunches(leafForms(k, level), formOf(k).puts, SHOOT_VARIANTS);
   return level < TRUTH ? heldTo(k, made, level) : made;
 }
 const TRUTH = 6, LAW = LEAVES.first, SIDE = 384, ROUNDS = 3, SAME = 0.005, TURNS = 6, SHARES_AT = 6;
@@ -182,7 +176,7 @@ function seenOf(k: FormKey, made: Made, trunk: Faces): Seen {
 export const woodStep = (level: number): number => Math.max(LEAVES.first + 1, level);
 const trunkOf = (k: FormKey, level: number) => facesOf(timber(k, woodStep(level)), CORNER);
 // source: detail.ts holdCover, each shoot of the coarsest leaves hides as much as the full one, so the crown that they make hides by its own leaf area, where that hangs and how it lies
-export const standingLeaves = (k: FormKey, level: number = LAW): Made => sharedMesh(standingLeaves, level + '/' + nameOf(k), () => level === LAW ? lawful(k) : repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS));
+export const standingLeaves = (k: FormKey, level: number = LAW): Made => sharedMesh(standingLeaves, level + '/' + nameOf(k), () => level === LAW ? lawful(k) : repeatBunches(leafForms(k, level), formOf(k).puts, SHOOT_VARIANTS));
 // source: OURS, so many shoots of the tree as they hang, each by itself from the side, tell how much more or less the coarse ones hide there than the full ones
 const ALONE = 7, ALONE_PX = 96;
 function againstFull(k: FormKey, level: number): number {
@@ -190,12 +184,12 @@ function againstFull(k: FormKey, level: number): number {
   if (!some.length) return 1;
   const pitchM = 2.2 * Math.max(...shootRadiiM(placedSpecies(k.species), f.shoots, k.bare)) * Math.max(...some.map(p => p.size)), from = (i: number) => (i - (ALONE - 1) / 2) * pitchM;
   const apart = some.map((p, i) => ({ ...p, at: [0, from(i % ALONE), from(Math.floor(i / ALONE))] as Vector3 }));
-  const areaOf = (of: number) => { const view = projection(ALONE * ALONE_PX, [0, 0, 0], ALONE * pitchM, 0); drawBunches(repeatBunches(leafForms(k, of), apart, VARIANTS), s => view.draw(s)); return view.sum().area; };
+  const areaOf = (of: number) => { const view = projection(ALONE * ALONE_PX, [0, 0, 0], ALONE * pitchM, 0); drawBunches(repeatBunches(leafForms(k, of), apart, SHOOT_VARIANTS), s => view.draw(s)); return view.sum().area; };
   return areaOf(FINEST) / Math.max(1, areaOf(level));
 }
 const lawful = (k: FormKey): Made => {
   const grown = Math.sqrt(againstFull(k, LAW));
-  return repeatBunches(leafForms(k, LAW), formOf(k).puts.map(p => p && { ...p, size: p.size * grown }), VARIANTS);
+  return repeatBunches(leafForms(k, LAW), formOf(k).puts.map(p => p && { ...p, size: p.size * grown }), SHOOT_VARIANTS);
 };
 export function hides(k: FormKey, level: number = LAW): Seen {
   const made = standingLeaves(k, level), seen = seenOf(k, made, trunkOf(k, level < TRUTH ? level : WOODS.length));
@@ -226,13 +220,13 @@ function heldTo(k: FormKey, made: Made, level: number): Made {
 }
 export function leafForms(k: FormKey, level: number): Made {
   return sharedMesh(leafForms, JSON.stringify([k.species, k.bare ?? 0, level]), () => {
-    const forms = formOf(k).shoots.map(s => shootForm(s, level, k.bare));
-    return withShares(bunches(forms, [], EACH), k, level);
+    const shoots = shootsOf(foliageOf(placedSpecies(k.species), k.bare));
+    const forms = shoots.map(s => shootForm(s, level, k.bare));
+    return withShares(bunches(forms, [], EACH), shoots, level, k.bare);
   });
 }
 
 const FINEST = LEAVES.last;
-const sharesOf = (k: FormKey, level: number) => meanShares(formOf(k).shoots, level, k.bare);
 function meanShares(shoots: readonly Shoot[], level: number, bare?: number) {
   const all = shoots.map(s => shootShares(s, level, bare));
   return { wood: all.reduce((sum, x) => sum + x.wood, 0) / all.length, extra: all.reduce((sum, x) => sum + x.extra, 0) / all.length };
@@ -245,8 +239,9 @@ export function speciesShares(id: string): { wood: number; extra: number } {
   return had;
 }
 // source: tree/draw.wgsl, tree_stood reads the two shares of leaves that stand for twigs and tips left out of a coarser form
-function withShares(made: Made, k: FormKey, level?: number): Made {
-  const full = sharesOf(k, FINEST), own = level === undefined ? { wood: 0, extra: 0 } : sharesOf(k, level), leaf = Math.max(1e-6, 1 - own.wood - own.extra);
+function withShares(made: Made, shoots: readonly Shoot[], level: number, bare?: number): Made {
+  const full = meanShares(shoots, FINEST, bare), own = meanShares(shoots, level, bare);
+  const leaf = Math.max(1e-6, 1 - own.wood - own.extra);
   made.words[SHARES_AT] = packHalf2(Math.max(0, full.wood - own.wood) / leaf, Math.max(0, full.extra - own.extra) / leaf);
   return made;
 }
@@ -304,7 +299,7 @@ function leansOf(s: Shoot): Leans {
 }
 // source: OURS, a blade that stands for many leaves lies as one of them does, drawn by its share of their sheet
 function leanOf(f: Form, p: Put, fraction: number): Vector3 {
-  const { ways, until, all } = leansOf(f.shoots[p.variant % VARIANTS]!), at = until.findIndex(sum => sum >= fraction * all), n = ways[at] ?? [1, 0, 0], y = cross(p.along, p.up);
+  const { ways, until, all } = leansOf(f.shoots[p.variant % SHOOT_VARIANTS]!), at = until.findIndex(sum => sum >= fraction * all), n = ways[at] ?? [1, 0, 0], y = cross(p.along, p.up);
   return unit([0, 1, 2].map(k => p.up[k]! * n[0] + y[k]! * n[1] + p.along[k]! * n[2]) as Vector3);
 }
 export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; all: number } {

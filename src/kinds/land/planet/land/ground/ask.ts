@@ -2,7 +2,7 @@ import { direction, directionInto, texelM } from '../../../../../core/math/geome
 import { TEXEL_PX, WHOLE_AT } from '../../../../../engine/run/level/texels';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
-export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number; roundCoarser?: number }
+export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number; roundCoarser?: number; fineEdge?: boolean }
 // source: ESTIMATE, the least share of its face that ground seen aslant shows, a ridge standing up in it
 export const ASLANT = .05;
 const UNSEEN = 0.075, MARGIN = 1.15;
@@ -17,18 +17,22 @@ function standing(v: GroundView, radius: number, g: Patch, uneven: boolean, unsu
   // source: OURS, the eye is as far from a page as from the flat block between its lowest and its highest ground; over a ball that is not round, from the ball about them
   const along = dot(v.eye, g.mid), beyond = Math.sqrt(Math.max(0, d * d - along * along)) - g.reach, over = Math.max(along - radius - g.high, radius + g.low - g.reach ** 2 / (2 * radius) - along, 0);
   const near = Math.max(uneven ? l - r : Math.max(l - r, Math.hypot(Math.max(0, beyond), over)), unsureKm);
-  return { r, to, l, d, near, stretch: wider * Math.max(...g.mid.map(Math.abs)) ** 1.5 };
+  return { r, to, l, near, stretch: wider * Math.max(...g.mid.map(Math.abs)) ** 1.5 };
+}
+
+// source: a horizon is that of the lowest ground in sight, and what stands higher is seen from farther
+export function overHorizon({ eye }: Pick<GroundView, 'eye'>, radius: number, floor: number, { mid, reach, high }: Pick<Patch, 'mid' | 'reach' | 'high'>): boolean {
+  // source: a chord of length 2 r sin(angle / 2) on a sphere of radius r
+  const d = Math.hypot(...eye), reachRad = 2 * Math.asin(Math.min(1, reach / (2 * radius))), bottom = Math.max(radius + floor, 0.01 * radius);
+  const off = Math.acos(Math.min(1, Math.max(-1, dot(eye, mid) / d))) - reachRad;
+  return off > Math.acos(Math.min(1, bottom / d)) + Math.acos(Math.min(1, bottom / Math.max(radius + high, bottom)));
 }
 
 export function reads(v: GroundView, radius: number, floor: number, texelPx: number, g: Patch, voxel: number, uneven = false, unsureKm = 0): boolean {
-  const { r, to, l, d, near, stretch } = standing(v, radius, g, uneven, unsureKm), width = voxel * stretch, fine = (angle: number) => width > 0.5 * angle * near;
+  const { r, to, l, near, stretch } = standing(v, radius, g, uneven, unsureKm), width = voxel * stretch, fine = (angle: number) => width > 0.5 * angle * near;
   if (!fine(texelPx / v.focalPx)) return false;
   if (l <= Math.max(r, unsureKm)) return true;
-  // source: a chord of length 2 r sin(angle / 2) on a sphere of radius r
-  const reachRad = 2 * Math.asin(Math.min(1, g.reach / (2 * radius)));
-  const bottom = Math.max(radius + floor, 0.01 * radius);
-  const off = Math.acos(Math.min(1, Math.max(-1, dot(v.eye, g.mid) / d))) - reachRad;
-  if (off > Math.acos(Math.min(1, bottom / d)) + Math.acos(Math.min(1, bottom / Math.max(radius + g.high, bottom)))) return false;
+  if (overHorizon(v, radius, floor, g)) return false;
   const ahead = -dot(to, v.axes[2]), wide = Math.asin(Math.min(1, r / l)), beside = (across: number, half: number) => Math.atan2(Math.abs(across), ahead) - Math.atan(MARGIN * half / v.focalPx) - wide;
   return fine(Math.max(texelPx / v.focalPx, Math.min((v.roundCoarser ?? Infinity) * texelPx / v.focalPx, UNSEEN * Math.max(beside(dot(to, v.axes[0]), v.widthPx / 2), beside(dot(to, v.axes[1]), v.heightPx / 2)))));
 }

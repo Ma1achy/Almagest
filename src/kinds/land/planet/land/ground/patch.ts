@@ -10,7 +10,7 @@ import type { Planet } from '../../../../../makers/land/planet-sites/living/reco
 import { lavaSoils, molten, sortOf } from '../../../../../makers/land/planet-sites/made/index';
 import { steep } from '../page/index';
 import { dryRockWarmthK, madeMatter } from '../made/matter';
-import { gatherFor, listOf, matter, sheetPlaces, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { gatherForSteps, listOf, matter, sheetPlaces, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, volcanicHeatAt } from './surface-fields';
 import type { PageJob } from '../page/work';
 
@@ -132,7 +132,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
   const ice = hasIce ? new Float32Array(count) : undefined;
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
   let lowM = Infinity, highM = -Infinity;
-  gatherFor(w, face, level, i * CELLS - 1, j * CELLS - 1, CELLS + 2);
+  yield* gatherForSteps(w, face, level, i * CELLS - 1, j * CELLS - 1, CELLS + 2);
   for (let y = 0, n = 0; y <= side; y++) {
     if (y > 0) yield;
     for (let x = 0; x <= side; x++, n++) {

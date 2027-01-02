@@ -34,6 +34,8 @@ import focusMotionSource from '../../../../../src/engine/render/camera/shaders/f
 import glareSource from '../../../../../src/engine/render/camera/shaders/glare.wgsl?raw';
 import numbersWgsl from '../../../../../src/core/math/numbers.wgsl?raw';
 import lookPackWgsl from '../../../../../src/engine/render/camera/shaders/look-pack.wgsl?raw';
+import photositeWgsl from '../../../../../src/engine/render/camera/shaders/photosite.wgsl?raw';
+import { packPhotosite } from '../../../../../src/engine/render/camera/photosite';
 import sensorWgsl from '../../../../../src/engine/render/camera/shaders/sensor.wgsl?raw';
 
 const sensorSource = numbersWgsl + sensorWgsl;
@@ -343,6 +345,7 @@ export function runCameraWgslChain(
 
   const afterOptics = new Float32Array(current);
 
+  for (const params of packPhotosite(instrument, stages, { width, height, stride, pixelScaleArcsec: input.pixelScaleArcsec })) current = new Float32Array(drawCameraWgslNative(photositeWgsl, [params, current, new Float32Array(stride * height * 4)], [width, height], threads));
   const sensorPack = packSensorParams(instrument, stages, {
     width,
     height,

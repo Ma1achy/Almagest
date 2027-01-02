@@ -8,7 +8,7 @@ use std::{cmp::Ordering, collections::BinaryHeap, collections::VecDeque};
 /* source: ESTIMATE, concavity m=0.45 (0.3-0.6) */
 pub const M: f32 = 0.45;
 #[derive(PartialEq)]
-struct At(f32, u32);
+pub(crate) struct At(pub f32, pub u32);
 impl Eq for At {}
 impl Ord for At {
     fn cmp(&self, o: &Self) -> Ordering {
@@ -21,10 +21,10 @@ impl PartialOrd for At {
     }
 }
 
-pub struct Net {
+pub struct Net<const LENGTHS: usize = 8> {
     pub n: usize,
     pub nb: Vec<[u32; 8]>,
-    pub len: Vec<[f32; 8]>,
+    pub len: Vec<[f32; LENGTHS]>,
     pub area: Vec<f32>,
 }
 impl Net {

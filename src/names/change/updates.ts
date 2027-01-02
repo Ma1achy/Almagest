@@ -1,4 +1,4 @@
-import { AS_MADE } from './gives';
+import { AS_MADE } from '../../universe/address/faces';
 import { commonIn, setCommon, type Common, type Settings } from '../../universe/common';
 import {
   addedId, addressKey, addressScope, bodyAddrKey, cloneAddress, groundTileKey,
@@ -13,7 +13,7 @@ import { mix } from '../../core/random/mix';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { WORLD } from '../place/description/text';
 import type { GalaxyAt } from '../../universe/address/index';
-import { holds, placeKey, placeParts } from '../../universe/address/place-key';
+import { holds, placeKey, placeParts, starKeyOf, touches } from '../../universe/address/place-key';
 
 export { cloneChange, soundChange } from './record';
 export type { ChangeOp, ChangeRecord, ChangeValue, UnplacedChange } from './record';
@@ -75,10 +75,20 @@ export class UniverseChanges {
   private named?: { readonly version: number; readonly state: string };
   get state(): string {
     if (this.named?.version === this.revision) return this.named.state;
-    const text = JSON.stringify([this.own, this.over].map(index => [...index.all].sort(([a], [b]) => a < b ? -1 : 1)));
-    const letters = Array.from(text, letter => letter.codePointAt(0)!), state = this.own.size + this.over.size ? [1, 2].map(from => letters.reduce((h, letter) => mix(h, letter), from)).join('/') : AS_MADE;
+    const state = this.nameOf(() => true);
     this.named = { version: this.revision, state };
     return state;
+  }
+  // source: OURS, a world is made by its star and the bodies beside it, so the edits of its whole star and of its galaxy name it, and those of other stars do not
+  stateAt(address: string): string {
+    const whole = starKeyOf(address) ?? address;
+    return this.nameOf(item => touches([addressKey(item.address)], whole));
+  }
+  private nameOf(counts: (item: ChangeItem) => boolean): string {
+    const all = [this.own, this.over].map(index => [...index.all].filter(([, item]) => counts(item)).sort(([a], [b]) => a < b ? -1 : 1));
+    if (!all.some(({ length }) => length)) return AS_MADE;
+    const letters = Array.from(JSON.stringify(all), letter => letter.codePointAt(0)!);
+    return [1, 2].map(from => letters.reduce((h, letter) => mix(h, letter), from)).join('/');
   }
   get canUndo(): boolean { return this.undoSteps.length > 0; }
   get canRedo(): boolean { return this.redoSteps.length > 0; }

@@ -4,6 +4,7 @@ import { FlatScene } from '../../../../../../src/engine/render/debug-picture/sce
 import { galaxyJobs } from '../../../../../../src/engine/render/web/galaxy-work';
 import { WebTree } from '../../../../../../src/engine/render/web/tree';
 import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { DARK } from '../../../../../../src/engine/run/level/picture-error';
 import { OpenGalaxies } from '../../../../../../src/session/galaxy/galaxies';
 import { addressRow, keyOf, openCatalogue, webTileOf } from '../../../../../../src/universe/catalogue/index';
 import { HOME } from '../../../../../../src/universe/address/home';
@@ -58,6 +59,29 @@ it('gives the galaxy one is at its stars in a small window too, and only that on
   expect(galaxies.open(tree, own, 20)?.stars).toBeTruthy();
   expect(galaxies.open(tree, other, 20)?.first).toBeTruthy();
   expect(galaxies.open(tree, other, 20)?.stars).toBeUndefined();
+});
+
+it('owes the stars of its own galaxy while a sunlit world fills the picture, and makes them once the eye looks into the dark', () => {
+  const sky = openCatalogue({ seed: 1 }), tree = new WebTree([...HOME.cell]), galaxies = new OpenGalaxies(sky, universeFrame());
+  const level = 12, middle = HOME.cell.map(c => Math.floor(c * 4 / 64)) as Vec3;
+  let own = '';
+  for (let x = 0; !own; x++) {
+    const key = { level, cell: [middle[0] + x, middle[1], middle[2]] as Vec3 }, rows = sky.tileRows(key);
+    if (!rows.count) continue;
+    tree.addTile(key, rows);
+    own = keyOf(addressRow(rows, 0));
+  }
+  let number = 0;
+  while (keyOf(addressRow({ address: tree.addressOf(number)! }, 0)) !== own) number++;
+  const rounds = (shows: typeof DARK) => {
+    for (let round = 0; round < 4; round++) { galaxies.begin(own); galaxies.shows = shows; galaxies.open(tree, number, 20); galaxies.make(Infinity); }
+    return galaxies.open(tree, number, 20)!;
+  };
+  const byDay = rounds({ ...DARK, whiteWm2Sr: 188 });
+  expect(byDay.first).toBeDefined();
+  expect(byDay.stars).toBeUndefined();
+  expect(galaxies.waiting).toBe(0);
+  expect(rounds(DARK).stars).toBeDefined();
 });
 
 it('opens the catalogue merger into first stars and then its full catalogue', () => {

@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
 import type { Vector3 } from '../../../../../../../src/core/math/vec';
+import { airLevels } from '../../../../../../../src/core/physics/matter/weather/air-column';
 import { gasScaleM, pressureAtPa } from '../../../../../../../src/core/physics/matter/gas-scale';
 import { succeeded } from '../../../../../../../src/core/result';
 import { skyBandsUm } from '../../../../../../../src/engine/render/light/sky/bands';
 import { airMaterial } from '../../../../../../../src/engine/render/volume/air/profile';
 import { airOver, airUnder } from '../../../../../../../src/kinds/land/planet/living/air/face';
+import { fallOf } from '../../../../../../../src/makers/land/planet-sites/living/column';
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
 import type { Weather } from '../../../../../../../src/makers/land/weather/gives';
 import { valueOf } from '../../../../../names/value';
@@ -18,7 +20,10 @@ const weatherAt = (groundM: number) => ({ at: () => succeeded({ surfacePressureP
 
 it.each([4000, 1500, 0, -2500, -4000])('has the weather\'s pressure at a ground %i m over the mean radius, read from the level where the air begins', groundM => {
   const { air, radiusM, ground } = valueOf(airUnder(weatherAt(groundM), material, world)(spot)), toldPa = pressureAtPa(world.pressure, groundM, scaleM) + stormPa;
-  expect(pressureAtPa(air.pressurePa, meanM + groundM - radiusM, scaleM)).toBeCloseTo(toldPa, 6);
+  // The air grows colder with height as the march has it, and is led up by that law to what the weather says at the ground
+  const law = fallOf({ ...world, pressure: air.pressurePa, warmth: air.temperatureK }), { pressure, warmth } = airLevels(air.pressurePa, gasScaleM(air, world.gravity), law)(meanM + groundM - radiusM);
+  expect(pressure * air.pressurePa / toldPa).toBeCloseTo(1, 6);
+  expect(warmth * air.temperatureK / temperatureK).toBeCloseTo(1, 6);
   expect(ground!.pressurePa).toBe(toldPa);
   expect(radiusM + ground!.overM).toBeCloseTo(meanM + groundM, 6);
   expect(ground!.overM).toBeGreaterThanOrEqual(0);

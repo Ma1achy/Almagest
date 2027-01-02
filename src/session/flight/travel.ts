@@ -19,21 +19,20 @@ import { cross, dot, len, spin, unit } from '../../core/math/vec';
 import { commonIn } from '../../universe/common';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { makeDefaultObs } from '../../engine/render/camera/defaults';
-import { registerObservedBands } from '../../engine/render/debug-picture/light';
-import { observedBands } from '../../engine/render/debug-picture/light/bands';
 import { readSystem, seedSystem, type SavedSystem } from '../star-systems/system';
 import { FlightSystems } from './systems';
 import { groundHeld } from '../things/held-ground';
 import { galaxyDistance } from './galaxy-eye';
-import { causeChainAt } from '../inquiry/causes';
 import { nextTurn } from '../../core/workers/turn';
-import { designSystem, seatOf, type Design } from '../worlds/design';
+import { designSystem } from '../worlds/design/soon';
+import { seatOf, type Design } from '../worlds/design/scene';
 import { placeKey } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
 import { systemFaces } from '../star-systems/births/reader';
 import { systemDateWithPieces } from '../star-systems/births/dated';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { magnetismAt } from '../star-systems/ovals';
+import { untilLoaded } from '../until-loaded';
 import type { BareSession } from '../index';
 
 type BodyFault = { kind: 'body'; id: string; message: string };
@@ -69,15 +68,21 @@ export class BareTravel {
   get land() { return this.sphere(this.target)?.land; }
   get grounded() { const s = this.stars.system; return s ? s.bodies.filter(b => hasGround(s, b)) : []; }
 
+  private causes?: typeof import('../inquiry/causes');
+  private causesAsked = false;
+  private causesSoon() {
+    if (!this.causesAsked) heard(untilLoaded('The causes of a world', () => import('../inquiry/causes')).then(causes => { this.causes = causes; this.session.markDirty(); }), 'The causes of a world');
+    this.causesAsked = true;
+    return this.causes;
+  }
   causeChain(depthBar?: number) {
     const system = this.stars.system, body = system?.bodies.find(b => b.id === this.target);
     if (!system || !body || body.kind === 'star') return undefined;
     const rotation = orbitRotationMatrix(this.camera);
-    return causeChainAt(system, body, [rotation[6]!, rotation[7]!, rotation[8]!], this.clock.now, { depthBar });
+    return this.causesSoon()?.causeChainAt(system, body, [rotation[6]!, rotation[7]!, rotation[8]!], this.clock.now, { depthBar });
   }
 
   constructor(private readonly session: BareSession, private readonly seed: number, outside = session.flightFrames()) {
-    registerObservedBands(observedBands);
     this.obs.universeSeed = seed;
     this.obs.universeAt = outside.scene.id;
 
@@ -128,17 +133,19 @@ export class BareTravel {
   showSystem() {
     if (this.advancing) return;
     this.frames = this.stars.frames(this.outside);
-    if (this.frameTime !== undefined && this.frameTime !== this.clock.now) ride(this.camera, this.frames);
-    this.frameTime = this.clock.now;
+    // source: a walk of the page in Node (2 January 2027), a system at a new date comes some turns after the clock, and an eye that was carried before it came stayed 172,137 radii behind its moon
+    const time = this.stars.scene?.time ?? this.clock.now;
+    if (this.frameTime !== undefined && this.frameTime !== time) ride(this.camera, this.frames);
+    this.frameTime = time;
     this.session.gpu.bodies = this.stars.inPicture ? this.stars.scene : null;
     this.session.markDirty();
   }
 
   setBodies() { this.showSystem(); }
 
-  visitSaved(saved: unknown): boolean {
+  async visitSaved(saved: unknown): Promise<boolean> {
     if (typeof saved === 'object' && saved && 'design' in saved && typeof saved.design === 'string') {
-      const design = designSystem(saved.design);
+      const design = await designSystem(saved.design);
       if (!design) return false;
       this.openDesign(design);
       return true;

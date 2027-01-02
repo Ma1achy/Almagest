@@ -194,8 +194,6 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
         shine += 0.05 * 0.09 / (3.14159265 * c * c) / (4.0 * max(-dot(n_view, d), 1e-3) + 0.2) * l.light * beam * step(0.0, dot(n_view, l.dir));
       }
       made += l.light * beam * micro_sun * made_law(n_seen, l.dir, -d, min(lie.spread, 0.5), soil, lands.bodies[ground].surge, lands.bodies[ground].width);
-    } else if (lands.bodies[ground].surge < 0.0) {
-      made += l.light * beam * micro_sun * land_airless(n_seen, l.dir, -d, lie.sent);
     } else {
       lit += l.light * beam * micro_sun * land_law(n_seen, l.dir, -d, spread);
     }

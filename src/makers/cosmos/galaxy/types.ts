@@ -154,6 +154,7 @@ export interface ProceduralGalaxyParams {
   enableCameraStars?: boolean;
   enablePopulationStars?: boolean;
   solarNeighbourhood?: boolean;
+  sun?: boolean;
 
   bpPseudobulge?: Fraction;
   localBubble?: Fraction;

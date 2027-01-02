@@ -13,6 +13,8 @@ import { NONE } from '../../../../src/universe/common';
 import { valueOf } from '../../names/value';
 
 const STAR = '10/273/448/247/0>11/0/0/0/39', GREEN = valueOf(bandAroundUm(.55));
+// source: A2 with the soils of Mars (2 January 2027) sends back .1122 of the green, its first guess .1120, by chance the same; at .9 um they send back .214 and .241, and A1 .361 and .318
+const INFRARED = valueOf(bandAroundUm(.9));
 
 it('lights a world by its base rock first, and by its own ground as soon as that is weighed, dry or with a sea', async () => {
   vi.stubGlobal('Worker', class {});
@@ -33,9 +35,9 @@ it('lights a world by its base rock first, and by its own ground as soon as that
     const place = { address: `${STAR}>${id}`, moment: 0n }, first = valueOf(await light.of(place));
     expect(first.surfaceM).toBeUndefined();
     await vi.waitFor(() => { expect(told).toContain(place.address); }, { timeout: 200_000, interval: 50 });
-    const then = valueOf(await light.of(place)), share = [first, then].map(one => valueOf(one.takes(GREEN)).reflected);
+    const then = valueOf(await light.of(place)), [share, infrared] = [GREEN, INFRARED].map(band => [first, then].map(one => valueOf(one.takes(band)).reflected)) as [number[], number[]];
     expect(Math.abs(then.surfaceM!)).toBeGreaterThan(1);
-    expect(share[1]).not.toBeCloseTo(share[0]!, 3);
+    expect(infrared[1]).not.toBeCloseTo(infrared[0]!, 3);
     // source: an ocean world keeps its sea and its clouds; without them it sent back half
     if (id === 'A1') expect(Math.abs(share[1]! / share[0]! - 1)).toBeLessThan(.1);
   }

@@ -67,6 +67,12 @@ export interface SurfacePoint {
   readonly placement?: SurfaceHere['placement'];
 }
 export type SurfaceFaces = Pick<Faces, 'picture' | 'light'> & { universe?: UniverseAsked; take: Take; substances?: Faces['substances'] };
+export async function mappedPicture(face: Faces['picture'], asked: PlaceAsked): Promise<Answer<PictureOf>> {
+  const picture = await face.of(asked);
+  if (!picture.ok) return picture;
+  const map = await picture.value.mapSoon?.();
+  return map && !map.ok ? map : picture;
+}
 export async function surfaceFaces(take: Take, universe?: UniverseAsked): Promise<Answer<SurfaceFaces>> {
   const picture = await take('picture');
   if (!picture.ok) return picture;
@@ -109,7 +115,7 @@ export interface KeptPages { readonly deposits: DepositPages; readonly rocks: Ro
 export const keptPages = (waves = new Waves()): KeptPages => ({ deposits: new Map(), rocks: new Map(), waves, changes: 0 });
 
 export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' | 'packed' = 'full', kept = keptPages(), bands?: Bands): Promise<Answer<WithDaylight & { readonly litIn?: Bands } & Pick<PictureOf, 'palette'> & { sample: Sample; rocks?: ReturnType<typeof rockPages>; deposits?: ReturnType<typeof depositPages> }>> {
-  const picture = await faces.picture.of(asked);
+  const picture = await (mode === 'packed' ? faces.picture.of(asked) : mappedPicture(faces.picture, asked));
   if (!picture.ok) return picture;
   const light = await lightAtBody(faces.light, asked, picture.value.design, bands);
   const worker = mode === 'packed' && !picture.value.design && faces.universe;

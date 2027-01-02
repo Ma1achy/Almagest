@@ -45,7 +45,7 @@ it('restores the draw rows of a missed answer on the next still request', () => 
 function stillPage(request: BareRequest, answer: (request: BareRequest) => BareAnswer) {
   const numbers = { pageMs: 9, requests: 0 }, freeRows = new FreeRows();
   const state = { numbers, gpu: {}, records: { changes: () => undefined },
-    host: { picture: { needs: () => false }, light: { revision: 0 } },
+    host: { picture: { needs: () => false }, light: { revision: 0 } }, scene: new FlatScene(),
     questions: {}, forecast: { next: () => [] }, lightPlace: { ask() {} }, rowsAhead: { waitingBytes: 0 }, freeRows,
     othersBytes: 0, nowS: 0, busy: false, answer: undefined as BareAnswer | undefined,
     start() {}, link: { send(data: BareRequest) { pending = data; return succeeded(undefined); } } };

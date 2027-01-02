@@ -189,6 +189,7 @@ export function buildVerticalColumn(spec: VerticalColumnSpec): VerticalColumnArr
       ? spec.q0 * (1 - 0.05 * z / Math.max(mixedDepthM, 100))
       : lerpValue(Math.min(spec.q0 * 0.94, qs), Math.max(0.03, rhTarget) * qs, fadeOut);
     if (z > tropoM) q = Math.min(q, 0.12 * qs);
+    q = Math.min(q, world.mostVapourKgKg ?? Infinity);
     mixingRatio[k] = q;
     relativeHumidity[k] = q / Math.max(qs, 1e-12);
 

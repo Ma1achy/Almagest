@@ -1,19 +1,52 @@
 import { giveUp } from '../../../core/memory/room';
 import { Ranges } from '../volume/tree/ranges';
+import { StoredTable } from './stored-table';
 
 export interface VolumeBlock {
   readonly key: string;
   readonly revision: number;
   readonly data: Float32Array;
+  // source: OURS, large tables with places of their own, so that a whole sky is not copied together for the chip, nor sent again when the block that names them changes
+  readonly tables?: readonly VolumeBlock[];
+  readonly pointers?: readonly VolumePointer[];
+  readonly once?: true;
+  // source: OURS, a sky and its tables lie in a buffer of their own, so that no one buffer has to hold all
+  readonly sky?: true;
   // source: OURS, what of a table that changes with the clock counts as another table, so that the light gathered over it stays while only time goes on
   readonly steady?: string;
   readonly room?: number;
   learn?(answer: Float32Array): void;
 }
 
-interface Held { sent?: number; fresh: boolean; first: number; vec4s: number; revision: number; block: VolumeBlock; used: boolean }
+// source: clouds/region.wgsl, a word of the data that names a place among all words of the store: `base` units into what is counted from `at` words behind the first of the block itself or of one of its tables
+export interface VolumePointer { readonly word: number; readonly base: number; readonly table?: string; readonly at: number; readonly wordsPerUnit: number }
+
+interface Held { told?: string; sent?: number; fresh: boolean; first: number; vec4s: number; revision: number; block: VolumeBlock; used: boolean }
 
 export interface VolumeWrite { readonly vec4: number; readonly data: Float32Array }
+
+export const vec4sOf = ({ data, room = 0 }: Pick<VolumeBlock, 'data' | 'room'>): number => Math.ceil(Math.max(data.length / 4, room));
+
+function point({ data, pointers = [] }: VolumeBlock, first: number, tables: ReadonlyMap<string, number>): string {
+  const words = new Uint32Array(data.buffer, data.byteOffset, data.length);
+  for (const { word, base, table, at, wordsPerUnit } of pointers) words[word] = base + (4 * (table === undefined ? first : tables.get(table)!) + at) / wordsPerUnit;
+  return pointers.length ? [first, ...tables.values()].join() : '';
+}
+
+// source: VolumeStore.place, a block and its tables behind it as they lie in a store where the block begins at `first`
+export function joinedBlock(block: VolumeBlock, first = 0): Float32Array {
+  const places = new Map<string, number>(), { tables = [] } = block;
+  let end = first + vec4sOf(block);
+  for (const table of tables) { places.set(table.key, end); end += vec4sOf(table); }
+  point(block, first, places);
+  const out = new Float32Array(4 * (end - first));
+  for (const [data, at] of [[block.data, first], ...tables.map(table => [table.data, places.get(table.key)!] as const)] as const) out.set(data, 4 * (at - first));
+  return out;
+}
+
+function letGo({ block, revision, sent }: Held): void {
+  if (sent === undefined && revision === block.revision && block instanceof StoredTable) block.letGo();
+}
 
 export const VOLUME_BLOCKS = 4;
 // source: OURS, a smaller block goes over in one write
@@ -27,15 +60,26 @@ export class VolumeStore {
   private readonly held = new Map<string, Held>();
   private leaving: { first: number; vec4s: number }[] = [];
   private stood: ReadonlyMap<string, number> = new Map();
-  staged = false;
+  private far?: VolumeStore;
+  private isStaged = false;
+
+  constructor(private readonly ofSky = false) {}
+
+  get sky(): VolumeStore { return this.ofSky ? this : this.far ??= Object.assign(new VolumeStore(true), { staged: this.isStaged }); }
+  get staged(): boolean { return this.isStaged; }
+  set staged(on: boolean) { this.isStaged = on; if (this.far) this.far.staged = on; }
 
   get vec4s(): number { return Math.max(1, this.ranges.end); }
 
+  // source: OURS, one sky passes into the next while rays read both, so the room for the second is made with the first and not when it comes
+  get forTwoVec4s(): number { return Math.max(this.vec4s, 2 * Math.max(0, ...[...this.held.values()].map(({ vec4s }) => vec4s))); }
+
   biggest(count: number): { key: string; vec4s: number }[] {
-    return [...this.held].map(([key, { vec4s }]) => ({ key, vec4s })).sort((a, b) => b.vec4s - a.vec4s).slice(0, count);
+    return [...this.held, ...this.far?.held ?? []].map(([key, { vec4s }]) => ({ key, vec4s })).sort((a, b) => b.vec4s - a.vec4s).slice(0, count);
   }
 
   begin(): void {
+    this.far?.begin();
     for (const [key, held] of this.held) if (held.used) {
       held.used = false;
       this.held.delete(key);
@@ -44,25 +88,34 @@ export class VolumeStore {
   }
 
   place(block: VolumeBlock): number {
-    const vec4s = Math.ceil(Math.max(block.data.length / 4, block.room ?? 0));
-    const held = this.held.get(block.key);
-    const moves = this.staged && !!held && vec4s > SENT_AT_ONCE_VEC4S && held.revision !== -1 && held.revision !== block.revision;
+    if (block.sky && !this.ofSky) return this.sky.place(block);
+    const vec4s = vec4sOf(block), tables = new Map((block.tables ?? []).map(table => [table.key, this.place(table)]));
+    const held = this.held.get(block.key), stands = held && held.revision === block.revision && (!block.pointers?.length || held.told === [held.first, ...tables.values()].join());
+    const moves = this.staged && !!held && vec4s > SENT_AT_ONCE_VEC4S && held.revision !== -1 && !stands;
     if (held && held.vec4s >= vec4s && !moves) {
+      if (!stands && held.sent === undefined) held.revision = -1;
+      held.told = point(block, held.first, tables);
       held.block = block;
       held.used = true;
+      letGo(held);
       return held.first;
     }
     if (held) this.leave(held);
     const first = this.ranges.take(vec4s);
-    this.held.set(block.key, { first, vec4s, revision: -1, block, used: true, fresh: true, ...this.staged && { sent: 0 } });
+    this.held.set(block.key, { first, vec4s, revision: -1, block, used: true, fresh: true, told: point(block, first, tables), ...this.staged && { sent: 0 } });
     return first;
   }
 
   refresh(latest: { get(key: string): VolumeBlock | undefined }, waits: ReadonlyMap<string, number>): void {
-    for (const held of this.held.values()) if (held.sent === undefined && !waits.has(held.block.key)) held.block = latest.get(held.block.key) ?? held.block;
+    this.far?.refresh(latest, waits);
+    for (const held of this.held.values()) if (held.sent === undefined && !waits.has(held.block.key)) {
+      held.block = latest.get(held.block.key) ?? held.block;
+      letGo(held);
+    }
   }
 
   end(): void {
+    this.far?.end();
     const gone = (key: string, held: Held) => { this.leave(held); this.held.delete(key); }, rested: { readonly key: string; readonly held: Held; readonly bytes: number; readonly wanted: number }[] = [];
     for (const [key, held] of [...this.held]) if (!held.used) {
       if (held.sent !== undefined || held.revision === -1) gone(key, held);
@@ -78,6 +131,7 @@ export class VolumeStore {
   }
 
   settle(): void {
+    this.far?.settle();
     for (const { first, vec4s } of this.leaving) this.ranges.give(first, vec4s);
     this.leaving = [];
     this.stood = new Map([...this.held].map(([key, { first }]) => [key, first]));
@@ -86,6 +140,19 @@ export class VolumeStore {
   // source: OURS, where a block lies in the table that stands, while the next one is on its way to the chip beside it
   standing(key: string): number { return this.stood.get(key) ?? 0; }
 
+  // source: OURS, a table that the page has let go and that lies here no more is asked for, and until it has come the picture that stands goes on
+  lacks(blocks: Iterable<VolumeBlock>): boolean {
+    let lacks = false;
+    for (const block of blocks) {
+      if (block.sky && !this.ofSky) { if (this.sky.lacks([block])) lacks = true; continue; }
+      if (block.tables && this.lacks(block.tables)) lacks = true;
+      if (!(block instanceof StoredTable) || block.isHeld || this.held.get(block.key)?.revision === block.revision) continue;
+      block.ask();
+      lacks = true;
+    }
+    return lacks;
+  }
+
   get waits(): boolean { return [...this.held.values()].some(({ sent }) => sent !== undefined); }
 
   stage(mostBytes: number): VolumeWrite[] {
@@ -93,19 +160,21 @@ export class VolumeStore {
     let left = Math.floor(mostBytes / 16) * 4;
     for (const held of this.held.values()) {
       if (held.sent === undefined || left <= 0) continue;
-      const { block: { data, revision }, first, sent } = held, piece = data.subarray(sent, sent + left);
-      if (piece.length) out.push({ vec4: first + sent / 4, data: piece });
-      left -= piece.length;
-      held.sent = sent + piece.length;
+      const { block, first } = held, { data } = block, piece = data.subarray(held.sent, held.sent + left);
+      if (piece.length) out.push({ vec4: first + held.sent / 4, data: piece });
+      left = Math.floor((left - piece.length) / 4) * 4;
+      held.sent += piece.length;
       if (held.sent < data.length) continue;
       held.sent = undefined;
-      held.revision = revision;
+      held.revision = block.revision;
       held.fresh = true;
+      letGo(held);
     }
     return out;
   }
 
   clear(): void {
+    this.far?.clear();
     this.ranges = new Ranges();
     this.held.clear();
     this.leaving = [];
@@ -119,21 +188,23 @@ export class VolumeStore {
   }
 
   forget(): void {
+    this.far?.forget();
     for (const held of this.held.values()) { held.revision = -1; held.sent = undefined; }
   }
 
   *writes(): Generator<VolumeWrite> {
     for (const held of this.held.values()) {
       const { block, first, revision } = held;
-      if (held.sent !== undefined || revision === block.revision || block.data.length > 4 * held.vec4s) continue;
+      if (held.sent !== undefined || revision === block.revision || vec4sOf(block) > held.vec4s) continue;
       held.revision = block.revision;
       held.fresh = true;
       yield { vec4: first, data: block.data };
+      letGo(held);
     }
   }
 
   renewed(keys: readonly string[]): boolean {
-    let fresh = false;
+    let fresh = this.far?.renewed(keys) ?? false;
     for (const key of keys) {
       const held = this.held.get(key);
       if (held?.fresh) { fresh = true; held.fresh = false; }
@@ -141,13 +212,13 @@ export class VolumeStore {
     return fresh;
   }
 
-  block(key: string): VolumeBlock | undefined { return this.held.get(key)?.block; }
+  block(key: string): VolumeBlock | undefined { return this.held.get(key)?.block ?? this.far?.block(key); }
 
   first(key: string): number { return this.held.get(key)?.first ?? 0; }
 
   whole(): Float32Array {
     const out = new Float32Array(4 * this.vec4s);
-    this.forget();
+    for (const held of this.held.values()) { held.revision = -1; held.sent = undefined; }
     for (const { vec4, data } of this.writes()) out.set(data, 4 * vec4);
     return out;
   }

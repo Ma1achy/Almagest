@@ -38,9 +38,11 @@ export function groundLaw(s: StarSystem, b: Body, oldest: number, icy = b.make =
       ...axis ? { axis } : {} }),
     warm = tide(s, b);
   if (icy) return of('ice', Math.min(oldest, Math.max(.005, .06 * EUROPA_W_M2 / Math.max(warm, 1e-9))));
-  if (b.make === 'cloud') return of('lava', .5);
+  if (b.make === 'cloud') return b.surfaceWarmthK === undefined || b.surfaceWarmthK >= MELTS_K ? of('lava', .5) : null;
   if (b.make !== 'rock') return null;
   if (warm > VENTS_W_M2) return of('io', .001);
   if (b.locked && b.kind === 'planet' && noon(star) > MELTS_K) return of(noon(star) > SEA_K ? 'magma' : 'lava', .05, [1, 0, 0]);
-  return b.air < 50 && b.kind !== 'dwarf' ? of('moon', oldest) : null;
+  if (b.air >= 50 || b.kind === 'dwarf') return null;
+  // source: Wieczorek et al. 2013, the crust of the Moon is thinner on the side it turns to its planet, along x here; ESTIMATE that it is so for other locked bodies, and that a ground which nothing wears is as old as the Moon's, 4.07 of 4.57 Gyr
+  return of('moon', Math.max(oldest, Math.min(4.07, .89 * s.spec.age)), b.locked ? [1, 0, 0] : undefined);
 }

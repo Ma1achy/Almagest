@@ -7,11 +7,20 @@ import { cameraEye, type CameraState } from '../camera/flight/state';
 const DISC_END = 4.6;
 const BACK_WITHIN = 4;
 
+export function galaxyOfSystem({ place }: CameraState): string | undefined {
+  let inSystem = false;
+  for (let own = place?.at.frame ?? null; own; own = own.parent) {
+    inSystem ||= own.kind === 'system';
+    if (own.kind === 'galaxy') return inSystem ? own.id : undefined;
+  }
+  return undefined;
+}
+
 export class WholeGalaxy {
   private outside = false;
 
   seenFrom(camera: CameraState, frames: FlightFrames, galaxy: string): boolean {
-    for (let own = camera.place?.at.frame ?? null; own; own = own.parent) if (own.kind === 'system') return this.outside = false;
+    if (galaxyOfSystem(camera)) return this.outside = false;
     const frame = frames.known.find(({ id }) => id === galaxy);
     if (!frame) return this.outside;
     const distance = len(cameraEye(cameraIn(camera, frames, frame)));

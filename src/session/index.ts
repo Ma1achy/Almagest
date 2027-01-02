@@ -1,3 +1,4 @@
+import { mark } from '../core/tape/start';
 import { rememberStar } from '../search/distance/notes';
 import { shareDraws } from '../search/distance/galaxy';
 import { plannedStepS, type TravelPlan } from '../engine/run/level/forecast';
@@ -22,7 +23,7 @@ import type { ChangeShelf } from '../names/change/shelf';
 import type { UniverseChanges } from '../names/change/updates';
 import { UniverseClock } from '../universe/time/clock';
 import { USUAL_SIGHT, writtenSight, type Sight } from '../universe/time/sight';
-import type { FlightStance } from './flight/eye';
+import type { FlightStance, Unreached } from './flight/eye';
 import { hasWorkers } from '../engine/run/jobs/supply';
 import type { ExpectedPlace, ExpectedPlaces, Expecting } from './expected';
 import { untilLoaded } from './until-loaded';
@@ -39,10 +40,11 @@ import type { BareLook } from './views/index.dev';
 import { freshViewing } from './views/words';
 import type { GalaxyWish } from './galaxy/search';
 import type { BareTravel } from './flight/travel';
+import type { Awaited } from '../engine/render/frame/hosts';
 import type { Destination } from './workers/address';
 import type { NebulaAsk } from './inquiry/nebula';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
-import type { Answer } from '../universe/address/faces';
+import type { Answer, PlaceAsked } from '../universe/address/faces';
 import type { NebulaPlace } from '../makers/cosmos/galaxy/physics/nebular/gives';
 import type { WorldView } from './inquiry/world-view.dev';
 
@@ -91,11 +93,20 @@ export class BareSession {
   expect(from: Expecting, places: readonly ExpectedPlace[]) { this.expecting(expected => { expected.expect(from, places); }); }
   expectTyped(text: string) { this.expecting((expected, { placesIn }) => { expected.expect('typed', placesIn(text)); }); }
   private landingsAhead: readonly LandingWish[] = [];
+  awaited: readonly Awaited[] = [];
   expectLandings(expected: readonly LandingWish[]) {
     this.landingsAhead = expected;
+    this.awaited = expected.flatMap(({ land }) => land?.planet ? [{ planet: land.planet }] : []);
+    this.markDirty();
     if (!this.workerOpened || !this.addressWorker) return;
     for (const { star } of expected) if (star) keepStar(star);
     this.addressWorker.postMessage({ expected });
+  }
+  // source: a jump to the Moon on the chip (2 January 2027), the record of its land was asked for .7 s after the goal was known, when its system stood
+  landAhead(asked: PlaceAsked, star?: LandingWish['star']) {
+    if (!this.addressWorker || !this.workerOpened) return;
+    if (star) keepStar(star);
+    this.addressWorker.postMessage({ landAhead: { asked, star } });
   }
   openLanding(address: string, view: GroundView): 'asked' | 'land comes' | undefined {
     const worker = this.addressWorker, landing = worker && this.workerOpened && this.travel?.landingWish(address);
@@ -130,6 +141,7 @@ export class BareSession {
   look?: BareLook;
   readonly viewing = freshViewing();
   flightStance: FlightStance = {};
+  unreached?: Unreached;
   readStance?: () => FlightStance;
   applyStance?: (stance: FlightStance) => void;
   private currentSight: Sight;
@@ -262,6 +274,7 @@ export class BareSession {
   saveOf: () => number = () => 0;
   saveName?: () => string | undefined;
   kept?: BareChanges;
+  private knownAsked = false;
   private asked?: Promise<BareChanges>;
   onStores?: (shelf: ChangeShelf) => void;
   keeping(): Promise<BareChanges> {
@@ -309,6 +322,7 @@ export class BareSession {
       worker: () => {
         const worker = new Worker(new URL('./workers/address.worker.ts', import.meta.url), { type: 'module' });
         this.addressWorker = worker;
+        mark('frame worker asked');
         this.endDraws?.();
         const sight = this.currentSight;
         this.workerSight = writtenSight(sight);
@@ -429,6 +443,10 @@ export class BareSession {
     const drawn = flat.render(this, this.uncapped, began, behind);
     this.fieldWire.sent();
     if (this.owed) this.markDirty();
+    if (!this.knownAsked && flat.numbers.firstMs !== null) {
+      this.knownAsked = true;
+      this.expecting(expected => { heard(expected.expectKnown(), 'The known worlds could not be expected'); });
+    }
     if (!this.asked && flat.numbers.firstMs !== null) heard(this.keeping(), 'Changes could not be read');
     return drawn;
   }

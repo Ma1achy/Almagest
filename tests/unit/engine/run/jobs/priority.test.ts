@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Errand } from '../../../../../src/engine/run/jobs/priority';
-import { READY, workerCrew, type CrewMessage, type CrewPort } from '../../../../../src/engine/run/jobs/crew';
+import { READY, THROUGH_MS, workerCrew, type CrewMessage, type CrewPort } from '../../../../../src/engine/run/jobs/crew';
 import { planetPlan } from '../../../../../src/kinds/land/planet/requests';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 
@@ -95,6 +95,17 @@ it('leaves what is asked about an expected place behind what is seen, until that
   await next();
   expect(begun).toEqual(['tile0', 'tile1', 'land9']);
   jobs.stop();
+});
+
+it('makes the first forms of a place that was pressed before whatever the view still lacks that is left, and nothing else of it', async () => {
+  const order: string[] = [], jobs = new Jobs({ size: 1, stop() {}, run: async (_, job) => { order.push(job); return {}; } });
+  const source = { id: 'sky', jobs: { held: { estimateMs: 50 }, matter: { estimateMs: 8000, first: true as const, sliceMs: () => 8 }, land: { estimateMs: 60, first: true as const }, crust: { estimateMs: 320 } } };
+  const ask = (job: string, reason: 'frame' | 'screen', px: number, address?: string) => jobs.request(source, job, { address }, reason, undefined, () => px);
+  const all = [ask('held', 'frame', 0), ask('matter', 'frame', 40), ask('crust', 'screen', 0, 'galaxy>star>Moon'), ask('land', 'screen', 0, 'galaxy>star>Moon')];
+  jobs.press('galaxy>star>Moon>ground');
+  await Promise.all(all);
+  jobs.stop();
+  expect(order).toEqual(['held', 'land', 'matter', 'crust']);
 });
 
 it('leaves the galaxy of a star that is only listed behind the picture, also when another star is pressed, and lifts it when that star is', async () => {
@@ -296,4 +307,10 @@ it('makes a first sky before far web and gas that are asked for with the frame a
   expect(order[0]).toBe('held');
   expect(order[1]).toBe('sky');
   expect(order.at(-1)).toBe('hidden');
+});
+
+it('groups plate checkpoints on the worker and hands over as soon as short work may wait no longer', () => {
+  for (const job of [planetPlan.jobs.charter, planetPlan.jobs.crust]) {
+    expect(job.sliceMs()).toBe(THROUGH_MS);
+  }
 });

@@ -23,6 +23,14 @@ export interface AirCells {
   refractiveIndex?: number;
 }
 
+// source: src/kinds/land/weather/rust/src/light/tables/request.rs air_cells, one plane of ground and two layers of four matters
+const CLEAR_LAYERS = 2, CLEAR_PLANES = 1 + 4 * CLEAR_LAYERS;
+
+export function* clearCells(cellM: number): Generator<void, Answer<AirCells>> {
+  yield;
+  return succeeded({ data: new Float32Array(CLEAR_PLANES * VT_INTERIOR ** 2), width: VT_INTERIOR, layers: CLEAR_LAYERS, cellM, layerM: cellM, sea: false, ice: false, rain: false });
+}
+
 function edgeTaper(x: number, y: number, half: number): number {
   const edge = Math.max(Math.abs(x), Math.abs(y)) / half;
   const t = clamp((0.9375 - edge) / (0.9375 - 0.6875), 0, 1);

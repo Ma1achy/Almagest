@@ -18,7 +18,7 @@ export function airRaysShader(): string {
       let includeGround = airParams[4] > 0.5;
       let includeDisc = airParams[5] > 0.5;
       let d = normalize(vec3f(airDirs[3u * i], airDirs[3u * i + 1u], airDirs[3u * i + 2u]));
-      let res = airInterval(AirSegment(0.0, 1e27, true, false, 4096u, 0u, 0.5, false, false), 0u, oKm, d, pxRad, includeGround, includeDisc);
+      let res = airInterval(AirSegment(0.0, 1e27, true, false, 4096u, 0u, 0.5, false, false, 0.0, 1.0), 0u, oKm, d, pxRad, includeGround, includeDisc);
       let o = i * 8u;
       airOut[o] = res.radiance.x;
       airOut[o + 1u] = res.radiance.y;
@@ -51,7 +51,7 @@ export function airFrameShader(): string {
       let across = (f32(id.x) + 0.5 - 0.5 * f32(w)) / focalPx;
       let rise = (0.5 * f32(h) - f32(id.y) - 0.5) / focalPx;
       let d = normalize(fwd + rt * across + upV * rise);
-      let res = airInterval(AirSegment(0.0, 1e27, true, false, 4096u, 0u, 0.5, false, false), 0u, oKm, d, 1.0 / focalPx, true, includeDisc);
+      let res = airInterval(AirSegment(0.0, 1e27, true, false, 4096u, 0u, 0.5, false, false, 0.0, 1.0), 0u, oKm, d, 1.0 / focalPx, true, includeDisc);
       let rgb = airBandsToRgb(0u, res.radiance);
       let o = (id.y * w + id.x) * 6u;
       airOut[o] = rgb.x;

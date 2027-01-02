@@ -3,14 +3,16 @@ import { defaultCamera } from '../../../../../src/engine/render/camera/flight/st
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { succeeded } from '../../../../../src/core/result';
-import { MatterBuffers, STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
+import { CopyBudget } from '../../../../../src/engine/render/memory/room';
+import { MatterBuffers } from '../../../../../src/engine/render/picture/matter-stage.gpu';
+import { ROWS_A_FRAME_BYTES } from '../../../../../src/engine/render/debug-picture/rows/places';
 import { PointPlaces } from '../../../../../src/engine/render/picture/point-places';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
-import { VolumeStore, type VolumeBlock, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
+import { joinedBlock, VolumeStore, type VolumeBlock, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
 import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
-import { strictGpuDevice } from './strict-device';
+import { strictGpuDevice, type StrictBuffer } from './strict-device';
 
 const ramp = (from: number, length: number) => Float32Array.from({ length }, (_, i) => from + i);
 const onto = (chip: Float32Array, writes: readonly VolumeWrite[]) => { for (const { vec4, data } of writes) chip.set(data, 4 * vec4); };
@@ -166,17 +168,18 @@ it('sends 400,000 new points of light over many frames, a few megabytes in each,
     sum += bytes;
     turns++;
   } while (host.lightStats!.lightPrimitiveCount === had && turns < 60);
-  expect(sum).toBeGreaterThan(3 * STAGE_BYTES);
-  expect(most).toBeLessThan(STAGE_BYTES + (1 << 18));
+  expect(sum).toBeGreaterThan(3 * ROWS_A_FRAME_BYTES);
+  expect(most).toBeLessThan(ROWS_A_FRAME_BYTES + (1 << 18));
   expect(turns).toBeGreaterThan(3);
   expect(turns).toBeLessThan(20);
 }, 60_000);
 
-it('goes on with the hits of the matter that stands while the next is on its way, and asks again for rays of two moments', async () => {
+it('goes on with the hits of the matter that stands while the next is on its way, and never sends a ray of two moments', async () => {
   const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas));
   const frames = flightFrames(1), camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = new FlatScene(), space = scene.spaces[scene.space(frames.scene)]!;
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
-  let count = 0, hits = 0;
+  // source: waters/lit-corners.gpu.ts, the hits are drawn from the corners that stand in the light
+  let count = 0, given = 0, stands = 0, hits = 0;
   const comes = (points: number) => {
     count = points;
     const rows = Float32Array.from({ length: 7 * points }, (_, k) => [300 * Math.cos(k), 300 * Math.sin(k), -2000, 0.1, 1e31, 2e30, 2e30][k % 7]!);
@@ -184,7 +187,8 @@ it('goes on with the hits of the matter that stands while the next is on its way
   };
   host.picture.add({ name: 'surface', needs: ['scene'], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {},
     get surfaceRevision() { return String(count); },
-    encodeSurfaceHits(_, { target }) { hits = count; target.markWritten(); return succeeded(undefined); } });
+    giveLight() { given = count; return succeeded(undefined); }, lightStands() { stands = given; },
+    encodeSurfaceHits(_, { target }) { hits = stands; target.markWritten(); return succeeded(undefined); } });
   const input = { scene, camera, frames, reading, force: false }, composed: [number, number][] = [];
   let table = 0;
   const show = () => {
@@ -214,11 +218,14 @@ it('goes on with the hits of the matter that stands while the next is on its way
   comes(300_000);
   show();
   show();
+  const last = composed.length, { lightRestarts } = host.lightStats!;
   comes(200_000);
-  while (hits !== 200_000) show();
-  const { lightRestarts } = host.lightStats!;
-  for (let i = 0; i < 30; i++) show();
-  expect(host.lightStats!.lightRestarts).toBeGreaterThan(lightRestarts);
+  for (let i = 0; i < 60; i++) show();
+  const tables = new Map<number, number>();
+  for (const [seen, rows] of composed.slice(last)) expect(tables.set(seen, tables.get(seen) ?? rows).get(seen), `rows under the hits of ${seen}`).toBe(rows);
+  expect(hits).toBe(200_000);
+  expect(host.lightStats!.lightRestartsTorn).toBe(0);
+  expect(host.lightStats!.lightRestarts! - lightRestarts!).toBeLessThanOrEqual(2);
   host.destroy();
 }, 60_000);
 
@@ -229,6 +236,29 @@ it('keeps on the chip what the eye has turned from, up to its room, and the long
   frame(); frame();
   expect(store.block('first')).toBeUndefined();
   expect(frame(second, third)).toBe(0);
+});
+
+it('points a block at its tables wherever they lie, and sends all in pieces of any size', () => {
+  for (const most of [16, 32, 48, 1 << 20]) {
+    const store = new VolumeStore(), chip = new Float32Array(64), words = new Uint32Array(chip.buffer);
+    const data = new Float32Array(4), table = { key: 'table', revision: 0, data: Float32Array.of(5, 6, 7, 8, 9) };
+    const block: VolumeBlock = { key: 'sky', revision: 1, data, tables: [table], pointers: [{ word: 0, base: 1, table: 'table', at: 0, wordsPerUnit: 1 }, { word: 1, base: 3, at: 0, wordsPerUnit: 1 }] };
+    store.staged = true;
+    const lay = (...blocks: VolumeBlock[]) => {
+      store.begin(); for (const one of blocks) store.place(one); store.end();
+      for (let turn = 0; store.waits && turn < 20; turn++) for (const { vec4, data } of store.stage(most)) chip.set(data, 4 * vec4);
+      store.settle();
+      for (const { vec4, data } of store.writes()) chip.set(data, 4 * vec4);
+      const at = 4 * store.first('sky');
+      expect([chip[words[at]!], words[at + 1]], `${most} bytes`).toEqual([6, at + 3]);
+    };
+    lay(block);
+    lay({ key: 'before', revision: 0, data: new Float32Array(8) }, block);
+    store.clear();
+    lay({ key: 'before', revision: 0, data: new Float32Array(8) }, block);
+    expect([...joinedBlock(block, 2)].slice(4, 9)).toEqual([5, 6, 7, 8, 9]);
+    expect(new Uint32Array(joinedBlock(block, 2).buffer)[0]).toBe(13);
+  }
 });
 
 it('tells where a block lies in the table that stands until the one under way is whole, also when all places are given anew', () => {
@@ -260,7 +290,7 @@ it('shares the remaining frame allowance, switches complete point tables and shr
     points.arrange(lists, 16);
     buffers.begin(points, volumes, index, limit, nowS);
   };
-  const send = (leftBytes = step) => buffers.send(points, volumes, index, Infinity, { leftBytes });
+  const send = (leftBytes = step) => buffers.send(points, volumes, index, Infinity, Object.assign(new CopyBudget(), { leftBytes }));
   begin([low], 0);
   expect(send()).toBe(true);
   buffers.settle(points, volumes, 0);
@@ -290,4 +320,37 @@ it('shares the remaining frame allowance, switches complete point tables and shr
   expect(buffers.prims).not.toBe(old);
   buffers.destroy();
   vi.unstubAllGlobals();
+});
+
+// source: MEASURED, Earth from space on the chip (2 January 2027): one sky is 81.5 MB, the buffer of all volumes grew from 192 to 320 MB when the next sky came, and its first use took 106 ms, over the guard
+it('holds a sky and the one that comes after it in a buffer of their own, each once, however they pass into each other', () => {
+  const SKY = 1 << 15, AIR = 1 << 13, sim = strictGpuDevice(), buffers = new MatterBuffers(sim.device), points = new PointPlaces(16), volumes = new VolumeStore(), index = new Uint32Array(4);
+  volumes.staged = true;
+  const table = (key: string): VolumeBlock => ({ key, revision: 1, data: new Float32Array(4 * SKY).fill(Number(key.at(-1))) }), one = table('sky 1'), two = table('sky 2'), three = table('sky 3');
+  let revision = 0, mostSky = 0;
+  const made = vi.spyOn(sim.device, 'createBuffer'), skiesMade = () => made.mock.calls.filter(([{ label }]) => label === 'Skies').length;
+  const shows = (...tables: VolumeBlock[]) => {
+    volumes.begin();
+    volumes.place({ key: 'air', revision: 1, data: new Float32Array(4 * AIR) });
+    const first = volumes.place({ key: 'clouds/world', revision: ++revision, data: new Float32Array(4 * 4), sky: true, tables, pointers: tables.map(({ key }, word) => ({ word, base: 0, table: key, at: 0, wordsPerUnit: 4 })) });
+    volumes.end();
+    buffers.begin(points, volumes, index, 1 << 28);
+    while (!buffers.send(points, volumes, index, Infinity));
+    buffers.settle(points, volumes);
+    // source: screen.gpu.ts, a small block that changes is written where it stands once the tables stand
+    for (const { vec4, data } of volumes.sky.writes()) sim.device.queue.writeBuffer(buffers.skies!, 16 * vec4, data as Float32Array<ArrayBuffer>);
+    mostSky = Math.max(mostSky, volumes.sky.vec4s);
+    const chip = new Float32Array((buffers.skies as unknown as StrictBuffer).data), heads = new Uint32Array(chip.buffer);
+    return tables.map((_, i) => chip[4 * heads[4 * first + i]!]);
+  };
+  expect(shows(one)).toEqual([1]);
+  expect(skiesMade()).toBe(1);
+  expect(shows(one, two)).toEqual([1, 2]);
+  expect(shows(two)).toEqual([2]);
+  expect(skiesMade(), 'buffers made for a second sky').toBe(1);
+  expect(shows(two, three)).toEqual([2, 3]);
+  expect(shows(three)).toEqual([3]);
+  expect(volumes.vec4s, 'the volumes hold nothing of a sky').toBe(AIR);
+  expect(mostSky / SKY, 'skies that lie there at once').toBeLessThan(3.1);
+  buffers.destroy();
 });

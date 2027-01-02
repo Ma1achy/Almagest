@@ -32,7 +32,7 @@ it('makes in the page\'s own workers the globe of a world', async () => {
   expect('made' in answer && Object.keys(answer.made)).toEqual(['globe']);
 });
 
-it.each(['charter', 'page', 'patch', 'deep', 'held', 'globe', 'crust', 'dry-climate'])('knows in the page\'s own workers the job %s that the ground of a world needs', async job => {
+it.each(['charter', 'page', 'patch', 'deep', 'held', 'globe', 'crust', 'plate-history', 'dry-climate'])('knows in the page\'s own workers the job %s that the ground of a world needs', async job => {
   const reply = await (await hand())(job, null);
   if ('error' in reply) expect(reply.error).not.toMatch(/No job/);
 });
@@ -56,5 +56,7 @@ it('applies earlier worker news before starting a dependent job', async () => {
   finish();
   await Promise.all([news, work]);
   expect(beforeNews).toBe(1);
-  expect(postMessage.mock.calls.at(-1)?.[0]).toEqual({ id: 1, made: { ready: true } });
+  const reply = postMessage.mock.calls.at(-1)?.[0];
+  expect(reply).toEqual({ id: 1, made: { ready: true }, receivedMs: expect.any(Number), madeAtMs: expect.any(Number) });
+  expect(reply.madeAtMs).toBeGreaterThanOrEqual(reply.receivedMs);
 });

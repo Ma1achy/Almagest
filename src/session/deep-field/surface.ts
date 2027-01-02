@@ -32,7 +32,7 @@ export function crustSurface(system: StarSystem, body: Body, inside: InsideProfi
     fromYearsAgo: (planet.age - fromGyr) * 1e9, toYearsAgo: (planet.age - toGyr) * 1e9,
     weather: { ...weatherAt(water.ageGyr, water.airPa, water.warmthK, water.lightWm2, true), heat: water.heatWm2 },
   }));
-  const weathering = { ...current, year: sky.yearS, crust: planet.crust, heat: dated?.now.heatWm2 ?? inside.heat.surfaceFluxWm2, formerSeas };
+  const weathering = { ...current, year: sky.yearS, crust: planet.crust, heat: body.intrinsicFluxWm2 ?? dated?.now.heatWm2 ?? inside.heat.surfaceFluxWm2, formerSeas };
   const craterSpanGyr = dated?.airLostAtGyr === undefined ? undefined : planet.age - dated.airLostAtGyr;
   const shell = !land.small && iceBound(planet, inside) && (!land.made || sortOf(land.made) === 'moon') && groundLaw(system, body, land.oldestGyr, true);
   if (shell) {

@@ -11,13 +11,17 @@ import { resolveWgslImports } from '../../src/engine/render/gpu/wgsl-imports.mjs
 
 import { scalarLaw } from './twin-scalar.mjs';
 import { rustNoise } from './twin-noise.mjs';
+import { hillsTwins } from './law/hills.mjs';
 import { rustWords } from './twin-words.mjs';
+/** A law told for three colours at once, for one of them. */
+const channelLaw = (text, ...rest) => scalarLaw(text.replace(/\bvec3f\(/g, '(').replace(/\bvec3f\b/g, 'f32').replace(/\bclamp\((\w+), ([-\d.]+), ([-\d.]+)\)/g, 'min(max($1, $2), $3)'), ...rest);
 
 const lattice = 'src/core/random/lattice.wgsl';
 const gradient = 'src/core/random/gradient.wgsl';
 const early = 'src/kinds/cosmos/primordial/shaders/early-noise.wgsl';
 const slopes = ['noise_fade', 'noise_slope'];
 export const TWINS = {
+  ...hillsTwins,
   'src/kinds/cosmos/primordial/rust/src/noise.twin.rs': {
     from: early, common: gradient, functions: [...slopes, 'early_hash', 'early_sample', 'early_layers'], emit: rustNoise,
   },
@@ -54,7 +58,7 @@ export const TWINS = {
   'src/engine/simulate/surface/skin.twin.ts': { from: 'src/kinds/life/herb/skin.wgsl', functions: ['herb_even'], wide: true },
   'src/engine/simulate/life/tree/spray.twin.ts': { from: 'src/kinds/life/tree/spray.wgsl', common: 'src/engine/render/shaders/flora.wgsl', functions: ['LIMB_SIDES', 'tree_limb_corner', 'tree_strewn', 'tree_spray_basis', 'tree_spray_vertex', 'tree_spray_corner'], wide: true, exact: true },
   'src/core/physics/matter/hapke.twin.ts': {
-    from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
+    from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide', 'soilGrain', 'soilLight'], emit: channelLaw,
   },
   'src/engine/run/level/share.twin.ts': {
     from: 'src/engine/run/level/share.wgsl', functions: ['coarser_share'], emit: scalarLaw,
@@ -384,7 +388,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
 export function write(root, path) {
   const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples, resolveImports, exact } = TWINS[path];
   const readSource = file => readFileSync(join(root, file), 'utf8');
-  const source = (common ? readSource(common) : '') + (resolveImports ? resolveWgslImports(from, readSource) : readSource(from));
+  const source = (Array.isArray(common) ? common.map(readSource).join('\n') : common ? readSource(common) : '') + (resolveImports ? resolveWgslImports(from, readSource) : readSource(from));
   const imports = Object.entries(uses).map(([fn, file]) => {
     if (!TWINS[file].functions.includes(fn)) throw Error('Export ' + fn + ' from ' + file);
     const location = posix.relative(posix.dirname(path), file).replace(/\.ts$/, '');

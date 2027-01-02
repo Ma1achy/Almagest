@@ -39,7 +39,6 @@
  {"rule":"dev-only","key":"src/engine/simulate/ways/world-source.ts"},
  {"rule":"dev-only","key":"src/engine/sound/listen.ts"},
  {"rule":"dev-only","key":"src/makers/built/ways/closed-form.ts"},
- {"rule":"dev-only","key":"src/session/plug/for-tools.mjs"},
  {"rule":"dev-only","key":"src/ui/inspect/diagnostic-options.mjs"},
  {"rule":"dev-only","key":"src/ui/verbs.mjs"},
  {"rule":"entry-unnamed","key":"camera/telescope/bright.wgsl: compute extractBrightStars","why":"Camera, detector and sensory laws await the shared observation passes. Only tests run it now."},

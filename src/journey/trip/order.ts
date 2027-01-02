@@ -12,6 +12,7 @@ export interface Stop {
 }
 export interface TripOrder {
   readonly from: Stop;
+  readonly via?: readonly Stop[];
   readonly to: Stop;
   readonly pad?: Spot;
   readonly pushMps2: number;
@@ -45,8 +46,18 @@ export function stopOf(text: string): Result<Stop, OrderFault> {
 }
 export const stopText = ({ address, spot }: Stop) => spot ? `${address}@${spotText(spot)}` : address;
 
-export const saved = ({ from, to, pad, pushMps2, departMoment }: TripOrder): string =>
-  JSON.stringify({ version: 1, from: stopText(from), to: stopText(to), ...pad && { pad: spotText(pad) }, pushMps2, depart: written(departMoment) });
+export function stopsOf(texts: readonly string[]): Result<readonly Stop[], OrderFault> {
+  const stops: Stop[] = [];
+  for (const text of texts) {
+    const stop = stopOf(text);
+    if (!stop.ok) return stop;
+    stops.push(stop.value);
+  }
+  return succeeded(stops);
+}
+
+export const saved = ({ from, via, to, pad, pushMps2, departMoment }: TripOrder): string =>
+  JSON.stringify({ version: 1, from: stopText(from), ...via?.length && { via: via.map(stopText) }, to: stopText(to), ...pad && { pad: spotText(pad) }, pushMps2, depart: written(departMoment) });
 
 export function restored(text: string): Result<TripOrder, OrderFault> {
   const parsed = attempt(() => JSON.parse(text) as Record<string, unknown> | null, cause => ({ kind: 'usage', say: 'A saved route is JSON: ' + String(cause) } as const));
@@ -55,10 +66,12 @@ export function restored(text: string): Result<TripOrder, OrderFault> {
   if (record.version !== 1) return use('This saved route is from another version');
   const from = stopOf(String(record.from)), to = stopOf(String(record.to)), depart = read(String(record.depart));
   const pad = record.pad === undefined ? undefined : spotOf(String(record.pad));
+  const via = stopsOf(Array.isArray(record.via) ? record.via.map(String) : []);
   if (!from.ok) return from;
   if (!to.ok) return to;
   if (pad && !pad.ok) return pad;
+  if (!via.ok) return via;
   const pushMps2 = Number(record.pushMps2);
   if (!depart.ok || !(pushMps2 > 0 && Number.isFinite(pushMps2))) return use('A saved route keeps a departure and a positive push');
-  return succeeded({ from: from.value, to: to.value, ...pad && { pad: pad.value }, pushMps2, departMoment: depart.value });
+  return succeeded({ from: from.value, ...via.value.length && { via: via.value }, to: to.value, ...pad && { pad: pad.value }, pushMps2, departMoment: depart.value });
 }

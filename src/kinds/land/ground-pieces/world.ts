@@ -11,7 +11,7 @@ import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { EACH, GROUND_MAKER, LOADS, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, castOf, classM, handLaid, isRiver, levelAt, piecesIn, skinOf, type Maker } from '../../../makers/land/local-ground/core';
 import { isStony } from '../../../makers/land/local-ground/makers';
 
-export interface Patch { maker: Maker; size: number;   shape: number;   hand?: number; widthM: number; reachM: number; seenM: number; dust: readonly [number, number, number, number] }
+export interface Patch { maker: Maker; size: number;   shape: number;   hand?: number; widthM: number; reachM: number; seenM: number; dust: readonly [number, number, number, number]; bare: boolean }
 type Metres = number;
 
 export interface Lump {
@@ -130,13 +130,13 @@ export const groundPieces = worldKind({
         const p = made.there(x, y, z), at = made.uv(p);
         if (at) blocks[sizeOf(w[o + 13]!)]![Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push(lumpOf(maker, w, f, o, made.own(p), over(o)));
       }
-      const { dust, dustSent } = aboutPlace(maker);
+      const { dust, dustSent } = aboutPlace(maker), bare = !body.air;
       if (cell.layer === 0) {
         const h = handLaid(maker), g = new Float32Array(h.buffer), over = overWater(maker, h, g, wet);
-        for (let o = 0; o < h.length; o += PIECE) { const p = made.there(g[o]!, g[o + 1]!, g[o + 2]!); if (!made.uv(p)) continue; const item = patch(HAND + o / PIECE, { frame: cell.frame, offset: [...made.origin] as [number, number, number], turn: made.turn }, { maker, size: 0, shape: -1, hand: h[o + 13]!, widthM: g[o + 3]!, seenM: SEEN * Math.max(g[o + 3]!, 1), dust: [...dustSent, dust] }, [[lumpOf(maker, h, g, o, made.own(p), over(o))]]); if (item) yield item; }
+        for (let o = 0; o < h.length; o += PIECE) { const p = made.there(g[o]!, g[o + 1]!, g[o + 2]!); if (!made.uv(p)) continue; const item = patch(HAND + o / PIECE, { frame: cell.frame, offset: [...made.origin] as [number, number, number], turn: made.turn }, { maker, size: 0, shape: -1, hand: h[o + 13]!, widthM: g[o + 3]!, seenM: SEEN * Math.max(g[o + 3]!, 1), dust: [...dustSent, dust], bare }, [[lumpOf(maker, h, g, o, made.own(p), over(o))]]); if (item) yield item; }
       }
       const own = castOf(maker, 0, 6) !== null;
-      for (let size = 0; size < blocks.length; size++) for (const shape of own && size < ALONE ? new Set(blocks[size]!.flat().map(x => x.shape)) : [-1]) { const item = patch(shape < 0 ? size : USED.length + size * 1000 + shape, { frame: cell.frame, offset: [...made.origin] as [number, number, number], turn: made.turn }, { maker, size, shape, widthM: d, seenM: SEEN * d, dust: [...dustSent, dust] }, shape < 0 ? blocks[size]! : blocks[size]!.map(b => b.filter(x => x.shape === shape))); if (item) yield item; }
+      for (let size = 0; size < blocks.length; size++) for (const shape of own && size < ALONE ? new Set(blocks[size]!.flat().map(x => x.shape)) : [-1]) { const item = patch(shape < 0 ? size : USED.length + size * 1000 + shape, { frame: cell.frame, offset: [...made.origin] as [number, number, number], turn: made.turn }, { maker, size, shape, widthM: d, seenM: SEEN * d, dust: [...dustSent, dust], bare }, shape < 0 ? blocks[size]! : blocks[size]!.map(b => b.filter(x => x.shape === shape))); if (item) yield item; }
     },
   },
   reachM: item => item.data.reachM,
@@ -145,8 +145,8 @@ export const groundPieces = worldKind({
     { error: p => ({ lengthM: 0.05 * p.widthM, light: 0.01 }), needs: { job: 'rough' }, bytes: p => bytesOf(p) },
     { ...cell(0), needs: { job: 'cut' }, bytes: () => 3e6 }, { ...cell(1), needs: { job: 'fine' }, bytes: () => 8e6 }, { ...cell(2), needs: { job: 'own' }, bytes: () => 16e6 },
   ],
-  row: { fixed: { reach: 'f32', dust: 'vec4f', airless: 'f32', keyed: 'u32', mat: 'material' } },
-  fixed: (p: Patch) => ({ reach: p.seenM, dust: p.dust, mat: pieceRock(p.maker), keyed: Number(keyed(p.maker)), airless: p.maker === 'moon' ? 1 : 0 }),
+  row: { fixed: { reach: 'f32', dust: 'vec4f', bare: 'f32', keyed: 'u32', mat: 'material' } },
+  fixed: (p: Patch) => ({ reach: p.seenM, dust: p.dust, mat: pieceRock(p.maker), keyed: Number(keyed(p.maker)), bare: Number(p.bare) }),
   piece: { row: { fixed: { at: 'vec3f', over: 'f32', turn: 'quat', size: 'f32', shape: 'u32', half: 'vec3f', sent: 'u32', ...Object.fromEntries(Array.from({ length: ROUGH_WORDS }, (_, i) => [`far${i}`, 'u32' as const])) } }, values: (s: Lump) => ({ ...Object.fromEntries(s.rough.map((x, i) => [`far${i}`, x])), at: s.at, over: s.over, turn: s.turn, size: s.sizeM, half: s.half, shape: s.shape | Number(s.mirrored) << 15 | Math.round((s.tone + 1) * 127.5) << 16,
     sent: s.sent ? s.sent.reduce((a, x, c) => a | Math.round(255 * Math.sqrt(Math.min(x, 1))) << 8 * c, 0) >>> 0 : 0 }) },
   solid: {

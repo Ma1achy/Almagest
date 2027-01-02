@@ -4,7 +4,7 @@ import { observedBands } from '../../../../../../src/engine/render/debug-picture
 import { channelsOf } from '../../../../../../src/engine/render/picture/bands';
 import { galaxyMixture } from '../../../../../../src/engine/render/volume/galaxies/mixture';
 import { NEBULA_POINT_FLOATS, nebulaPoints, nebulaWatts } from '../../../../../../src/engine/render/volume/nebulae/points';
-import { BASE_GALAXY_RECORDS, proceduralParamsFromRecord } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { baseGalaxyRecords, proceduralParamsFromRecord } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import type { NebulaNear } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/gives';
 import { populationLight } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/diffuse/mixture';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
@@ -28,7 +28,7 @@ it('gives the stars still in their gas to the regions they light, each by its H 
 
 it('draws them once: what the regions hold is not in the light of the clusters', () => {
   for (const i of [5, 7]) {
-    const ctx = buildGalaxyStructureContext(proceduralParamsFromRecord(BASE_GALAXY_RECORDS[i]!), true), { stars, embedded } = galaxyMixture(ctx), all = populationLight(ctx).stars.reduce((sum, { lum1e6LsunR }) => sum + lum1e6LsunR, 0);
+    const ctx = buildGalaxyStructureContext(proceduralParamsFromRecord(baseGalaxyRecords()[i]!), true), { stars, embedded } = galaxyMixture(ctx), all = populationLight(ctx).stars.reduce((sum, { lum1e6LsunR }) => sum + lum1e6LsunR, 0);
     const drawn = stars.reduce((sum, x, at) => sum + (at % 4 === 1 ? x : 0), 0), knots = stars.reduce((sum, x, at) => sum + (at % 4 === 1 && stars[at - 1] === 5 ? x : 0), 0);
     expect(embedded).toBeGreaterThan(0);
     expect((drawn + embedded) / all).toBeCloseTo(1, 6);

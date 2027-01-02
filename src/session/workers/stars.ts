@@ -3,7 +3,7 @@ import type { DrawQuestion, readDraw } from '../../search/distance/service';
 import type { PreparedStars } from '../../search/distance/stellar-index';
 import type { GalaxyRegionsAsk, RegionShareAsk, RegionShareResult } from '../../engine/render/volume/scene/jobs';
 import { attemptAsync, failed, succeeded } from '../../core/result';
-import type { RegionShare, Regions } from '../../makers/cosmos/galaxy/laws/nebulae';
+import type { PackedShare, YoungShares } from '../../makers/cosmos/galaxy/laws/region-shares';
 import { cosmologyIn } from '../../universe/common';
 import type { GalaxyRecord } from '../../universe/interface';
 import { read, written } from '../../universe/time/clock';
@@ -18,7 +18,8 @@ import { inOwnCell } from '../../makers/cosmos/galaxy/subsystems/stars/starfield
 import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 import { CLUSTER_RANK } from '../../makers/cosmos/galaxy/physics/nebular/families';
 import type { StellarRoot } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
-import { galaxyPath, starPath, type StarQuestion, type StarReading } from '../../search/distance/addressed';
+import type { StarQuestion, StarReading } from '../../search/distance/addressed';
+import { galaxyPath, starPath } from '../../search/distance/known';
 import { questionKey, rememberStar } from '../../search/distance/notes';
 import type { Answer } from '../../universe/address/faces';
 import { catalogueCauses } from '../web/recipe';
@@ -106,16 +107,16 @@ async function readPoint(jobs: Jobs, point: PointAsk, reason: Errand): Promise<A
 
 // source: OURS, as many shares as the hands of a laptop
 const SHARES = 6;
-type YoungStars = Answer<readonly (Regions | null)[]>;
+type YoungStars = Answer<YoungShares>;
 export async function crewYoungStars(jobs: Jobs, ask: GalaxyRegionsAsk, known?: GalaxyRecord, reason: Errand = 'screen'): Promise<YoungStars> {
-  const [{ interstellarJobs }, { joinRegions }, record] = await Promise.all([
-    import('../../engine/render/volume/scene/jobs'), import('../../makers/cosmos/galaxy/laws/nebulae'), known ? succeeded(known) : recordFor(jobs, ask)]);
+  const [{ interstellarJobs }, record] = await Promise.all([
+    import('../../engine/render/volume/scene/jobs'), known ? succeeded(known) : recordFor(jobs, ask)]);
   if (!record.ok) return record;
   const shares = await Promise.all(Array.from({ length: SHARES }, async (_, part) =>
     (await jobs.request<RegionShareResult>(interstellarJobs, 'region-share', { ...ask, share: { part, of: SHARES }, record: record.value } satisfies RegionShareAsk, reason)).result));
-  const parts: (readonly (RegionShare | null)[])[] = [];
+  const parts: (readonly (PackedShare | null)[])[] = [];
   for (const share of shares) { if (!share.ok) return share; parts.push(share.value); }
-  return succeeded(parts[0]!.map((first, i) => first && joinRegions(parts.map(part => part[i]!))));
+  return succeeded(parts);
 }
 
 async function youngOf(jobs: Jobs, { seed, how, moment, address }: StarQuestion, finding: ReturnType<typeof queuedRecord>, reason: Errand): Promise<YoungStars> {
@@ -127,7 +128,7 @@ async function youngOf(jobs: Jobs, { seed, how, moment, address }: StarQuestion,
 
 async function recordFor(jobs: Jobs, { seed, how, address, ticks }: GalaxyRegionsAsk): Promise<Answer<GalaxyRecord | undefined>> {
   const { designOf } = await import('../../makers/cosmos/galaxy/laws/catalogue'), moment = read(ticks);
-  if (designOf(how, address)) return succeeded(undefined);
+  if (designOf({ seed, how }, address)) return succeeded(undefined);
   if (!moment.ok) return failed({ kind: 'outside-law', law: 'interstellar clock', says: moment.error.message });
   const now = nowAt(how, moment.value, cosmologyIn(how));
   if (!now.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(now.error) });

@@ -12,12 +12,41 @@ pub struct Page {
 }
 const BL: [usize; 3] = [8, 32, 128];
 
+#[path = "bands.rs"]
+mod bands;
+pub use bands::Bands;
+const SPREAD: usize = 3;
+const NO: [f32; 8] = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+
+fn empty_bounds(n: usize) -> Vec<[f32; 8]> {
+    vec![NO; (n / BL[0] + 1).pow(2)]
+}
+
+fn include_rows(bounds: &mut [[f32; 8]], n: usize, first: usize, rows: &[f32]) {
+    let bl = BL[0];
+    let m = n / bl + 1;
+    for (j, row) in rows.chunks_exact(n * K).enumerate() {
+        for (i, c) in row.chunks_exact(K).enumerate() {
+            let q = &mut bounds[(first + j) / bl * m + i / bl];
+            for (g, l) in LAY.into_iter().enumerate() {
+                if c[l + 2] > 0.0 {
+                    q[2 * g] = q[2 * g].min(c[l]);
+                    q[2 * g + 1] = q[2 * g + 1].max(c[l + 1]);
+                }
+            }
+            if c[11] > 0.5 {
+                q[2] = 0.0;
+                q[3] = q[3].max(c[3])
+            }
+        }
+    }
+}
+
 impl Page {
-    pub(crate) fn slopes(&mut self) {
+    fn slopes(&mut self, output: &std::ops::Range<usize>) {
         let n = self.size;
         let tx = self.texel as f32;
-        let src = P(self.d.as_mut_ptr());
-        let all: &[f32] = src.slice(0, n * n * K);
+        let rows = self.d.len() / (n * K);
         let up = |c: &[f32]| -> f32 {
             let ti = c[8] * (c[7] - c[6]);
             let td = c[5] * (c[4] - c[3]);
@@ -41,13 +70,10 @@ impl Page {
                 c[0]
             }
         };
-        par(n, |j| {
-            if j == 0 || j + 1 >= n {
-                return;
-            }
+        for j in output.start.max(1)..output.end.min(rows - 1) {
             for i in 1..n - 1 {
                 let o = (j * n + i) * K;
-                let at = |a: usize| &all[a..a + K];
+                let at = |a: usize| &self.d[a..a + K];
                 let me = at(o);
                 let (hl, hu) = (lo(me), up(me));
                 let nb = [o - K, o + K, o - n * K, o + n * K];
@@ -67,17 +93,18 @@ impl Page {
                 };
                 let a = if me[2] > 0.0 { g(&lo, hl) } else { (0.0, 0.0) };
                 let b = g(&up, hu);
-                let w = src.slice(o + 16, 4);
+                let w = &mut self.d[o + 16..o + 20];
                 w[0] = a.0;
                 w[1] = a.1;
                 w[2] = b.0;
                 w[3] = b.1;
             }
-        });
+        }
     }
-    pub(crate) fn spread(&mut self) {
+    fn spread(&mut self, output: &std::ops::Range<usize>) {
         let n = self.size;
-        let mut has: Vec<u8> = (0..n * n)
+        let rows = self.d.len() / (n * K);
+        let mut has: Vec<u8> = (0..n * rows)
             .map(|o| {
                 let c = &self.d[o * K..];
                 let mut b = 0;
@@ -89,13 +116,9 @@ impl Page {
                 b
             })
             .collect();
-        for _ in 0..3 {
+        for margin in (1..=SPREAD).rev() {
             let old = has.clone();
-            let (pd, ph) = (P(self.d.as_mut_ptr()), has.as_mut_ptr() as usize);
-            let old = &old;
-            par(n - 2, |j| {
-                let j = j + 1;
-                let all: &[f32] = pd.slice(0, n * n * K);
+            for j in output.start.saturating_sub(margin).max(1)..(output.end + margin).min(rows - 1) {
                 for i in 1..n - 1 {
                     let o = j * n + i;
                     if old[o] == 15 {
@@ -108,100 +131,71 @@ impl Page {
                         let (mut b, mut t, mut m) = (0f32, 0f32, 0f32);
                         for q in [o - 1, o + 1, o - n, o + n, o - n - 1, o - n + 1, o + n - 1, o + n + 1] {
                             if old[q] >> g & 1 == 1 {
-                                b += all[q * K + l];
-                                t += all[q * K + l + 1];
+                                b += self.d[q * K + l];
+                                t += self.d[q * K + l + 1];
                                 m += 1.0;
                             }
                         }
                         if m > 0.0 {
-                            let w = pd.slice(o * K + l, 2);
-                            w[0] = b / m;
-                            w[1] = t / m;
-                            unsafe { *(ph as *mut u8).add(o) |= 1 << g }
+                            self.d[o * K + l] = b / m;
+                            self.d[o * K + l + 1] = t / m;
+                            has[o] |= 1 << g;
                         }
                     }
                 }
-            });
+            }
         }
     }
-    pub(crate) fn bound(&mut self) {
-        const NO: [f32; 8] = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+    fn bound(n: usize, mut fine: Vec<[f32; 8]>) -> Vec<Vec<[f32; 8]>> {
         let join = |a: &mut [f32; 8], b: &[f32; 8]| {
             for q in 0..4 {
                 a[2 * q] = a[2 * q].min(b[2 * q]);
                 a[2 * q + 1] = a[2 * q + 1].max(b[2 * q + 1]);
             }
         };
-        let n = self.size;
-        let mut fine: Vec<[f32; 8]> = vec![];
         let mut m0 = 0;
-        self.span.clear();
+        let mut span = Vec::new();
         for (lv, bl) in BL.into_iter().enumerate() {
             let m = n / bl + 1;
-            let mut a = vec![NO; m * m];
-            if lv == 0 {
-                for j in 0..n {
-                    for i in 0..n {
-                        let c = &self.d[(j * n + i) * K..];
-                        let q = &mut a[j / bl * m + i / bl];
-                        for (g, l) in LAY.into_iter().enumerate() {
-                            if c[l + 2] > 0.0 {
-                                q[2 * g] = q[2 * g].min(c[l]);
-                                q[2 * g + 1] = q[2 * g + 1].max(c[l + 1]);
-                            }
-                        }
-                        if c[11] > 0.5 {
-                            q[2] = 0.0;
-                            q[3] = q[3].max(c[3])
-                        }
-                    }
-                }
-            } else {
+            if lv > 0 {
+                let mut a = vec![NO; m * m];
                 let k = bl / BL[lv - 1];
                 for j in 0..m0 {
                     for i in 0..m0 {
                         join(&mut a[j / k * m + i / k], &fine[j * m0 + i]);
                     }
                 }
+                fine = a;
             }
-            self.span.push(
+            span.push(
                 (0..m * m)
                     .map(|q| {
                         let (x, y) = (q % m, q / m);
                         let mut o = NO;
                         for v in y.saturating_sub(1)..(y + 2).min(m) {
                             for u in x.saturating_sub(1)..(x + 2).min(m) {
-                                join(&mut o, &a[v * m + u]);
+                                join(&mut o, &fine[v * m + u]);
                             }
                         }
                         o
                     })
                     .collect(),
             );
-            fine = a;
             m0 = m;
         }
+        span
     }
 
-    pub(crate) fn pack(&mut self, kind: u32) {
+    fn pack(&mut self, kind: u32, first: usize, rows: std::ops::Range<usize>) {
         let n = self.size;
-        let half = |x: f32| -> f32 {
-            if x == 0.0 || !x.is_finite() {
-                return 0.0;
-            }
-            let e = x.abs().log2().floor().max(-14.0);
-            let q = (e - 10.0).exp2();
-            (x / q).round() * q
-        };
         let u8_ = |x: f32, lo: f32, hi: f32| -> f32 {
-            (((x - lo) / (hi - lo)).clamp(0.0, 1.0) * 255.0).round() / 255.0 * (hi - lo) + lo
+            quantize::byte(x, lo, hi) / 255.0 * (hi - lo) + lo
         };
-        for o in 0..n * n {
-            let c = &mut self.d[o * K..(o + 1) * K];
+        for (o, c) in self.d[rows].chunks_exact_mut(K).enumerate() {
             for k in [0, 1, 3, 4] {
-                c[k] = half(c[k])
+                c[k] = quantize::rounded(c[k])
             }
-            let di = |k: i32| (hash((o % n) as i32, (o / n) as i32, k, 77) & 255) as f32 / 255.0 - 0.5;
+            let di = |k: i32| (hash((o % n) as i32, (first + o / n) as i32, k, 77) & 255) as f32 / 255.0 - 0.5;
             {
                 let th = u8_(c[13] - c[12], 0.0, 2.55);
                 c[12] = u8_(c[12] + di(1) * 0.039, 1.0, 11.0);
@@ -229,6 +223,9 @@ impl Page {
                 u8_(c[9] + di(9) * 0.0063, 0.0, 1.6)
             };
         }
+    }
+    pub fn spans(&self) -> Vec<f32> {
+        self.span.iter().flatten().flatten().copied().collect()
     }
     pub fn axes(&self) -> (V, V) {
         (self.e, self.n)
@@ -267,68 +264,39 @@ impl Page {
     }
 }
 
+impl Page {
+    fn new(c: V, r: f64, half: f64, size: usize) -> Self {
+        let (e, n) = frame(c);
+        Self { c, e, n, texel: 2.0 * half / size as f64, size, r, d: vec![], span: vec![] }
+    }
+
+    fn prepare(&mut self, sky: &Sky, first: usize, rows: std::ops::Range<usize>) {
+        let stride = self.size * K;
+        let output = rows.start / stride..rows.end / stride;
+        self.spread(&output);
+        self.slopes(&output);
+        if sky.packed {
+            self.pack(sky.kind, first, rows);
+        }
+    }
+}
+
 impl Sky {
     pub fn load_page(&mut self, c: V, half: f64, size: usize, d: Vec<f32>) {
-        let (e, n) = frame(c);
-        let mut p = Page {
-            c,
-            e,
-            n,
-            texel: 2.0 * half / size as f64,
-            size,
-            r: self.r,
-            d,
-            span: vec![],
-        };
-        p.spread();
-        p.slopes();
-        if self.packed {
-            p.pack(self.kind);
-        }
-        p.bound();
+        let mut p = Page::new(c, self.r, half, size);
+        p.d = d;
+        p.prepare(self, 0, 0..p.d.len());
+        let mut bounds = empty_bounds(size);
+        include_rows(&mut bounds, size, 0, &p.d);
+        p.span = Page::bound(size, bounds);
         self.pages.push(p);
         self.pages.sort_by(|a, b| a.texel.total_cmp(&b.texel));
     }
 
     pub fn add_page(&mut self, c: V, half: f64, size: usize) {
-        let (e, n) = frame(c);
-        let mut p = Page {
-            c,
-            e,
-            n,
-            texel: 2.0 * half / size as f64,
-            size,
-            r: self.r,
-            d: vec![0f32; size * size * K],
-            span: vec![],
-        };
-        let out = P(p.d.as_mut_ptr());
-        let h = size as f64 * 0.5;
-        let me = &*self;
-        let tx = p.texel;
-        par(size, |j| {
-            let row = out.slice(j * size * K, size * K);
-            let mut f = [0f32; C];
-            for i in 0..size {
-                let (x, y) = ((i as f64 + 0.5 - h) * tx / me.r, (j as f64 + 0.5 - h) * tx / me.r);
-                let t = (x * x + y * y).sqrt();
-                if t > 1.75 {
-                    continue;
-                }
-                let k = if t < 1e-12 { 1.0 } else { t.sin() / t };
-                let d = add(add([c[0] * t.cos(), c[1] * t.cos(), c[2] * t.cos()], e, x * k), n, y * k);
-                me.fine.read(d, &mut f);
-                row[i * K..(i + 1) * K].copy_from_slice(&me.column(d, tx, &f));
-            }
-        });
-        p.spread();
-        p.slopes();
-        if self.packed {
-            p.pack(self.kind)
-        }
-        p.bound();
-        self.pages.push(p);
-        self.pages.sort_by(|a, b| a.texel.total_cmp(&b.texel));
+        let mut columns = vec![0f32; size * size * K];
+        Footprint::new(c, self.r, half, size).lay(self, 0, &mut columns);
+        self.load_page(c, half, size, columns);
     }
 
     pub fn clear(&self, d: V, z: f32, am: f64) -> Option<f64> {

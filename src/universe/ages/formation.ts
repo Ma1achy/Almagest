@@ -5,7 +5,7 @@ import type { Moment } from '../time/clock';
 import type { SystemAgeFault } from './system';
 
 // source: ../births/history.ts systemSettledAgeMyr and ../births/disc.ts, the last impacts end by 110 million years and no disc lives for longer than 26
-const ALL_SETTLED_GYR = .11;
+export const ALL_SETTLED_GYR = .11;
 export class SystemFormation {
   private held?: Result<SystemAtMoment, SystemBirthFault>;
   constructor(private readonly spec: Spec) {}

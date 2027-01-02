@@ -16,6 +16,8 @@ export function withinFace(take: Take, seed: number): Face<WithinOf> {
   return { async of(asked: PlaceAsked): Promise<Answer<WithinOf>> {
     const picture = await atPlace(take, 'picture', asked);
     if (!picture.ok) return picture;
+    const map = await picture.value.mapSoon?.();
+    if (map && !map.ok) return map;
     const catalogue = await atPlace(take, 'substances', asked);
     if (!catalogue.ok) return catalogue;
     const place = placeParts(asked.address);

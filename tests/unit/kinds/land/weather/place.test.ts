@@ -1,3 +1,4 @@
+import { FINE } from '../../../../../src/kinds/land/weather/columns/pages';
 import { expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -40,7 +41,7 @@ it('makes the maps as large as the room lets them, in whole blocks', () => {
   expect(shareFor(9, 1e12)).toBe(1);
 });
 it('gives the trace the sea of the old climate at the right place', () => {
-  const wide = 128, high = 64, fine = new Float32Array(wide * high * 37); for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) { const o = (y * wide + x) * 37, la = 90 - 180 * (y + 0.5) / high, lo = 360 * (x + 0.5) / wide - 180; fine[o + SURFACE_TEMPERATURE] = la > 60 ? 250 : 300; fine[o + WIND_COMPONENT] = lo > 60 && lo < 120 ? 6 : 0; fine[o + WIND_COMPONENT + 1] = lo > 60 && lo < 120 ? 8 : 0; }
+  const wide = 128, high = 64, fine = new Float32Array(wide * high * FINE); for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) { const o = (y * wide + x) * FINE, la = 90 - 180 * (y + 0.5) / high, lo = 360 * (x + 0.5) / wide - 180; fine[o + SURFACE_TEMPERATURE] = la > 60 ? 250 : 300; fine[o + WIND_COMPONENT] = lo > 60 && lo < 120 ? 6 : 0; fine[o + WIND_COMPONENT + 1] = lo > 60 && lo < 120 ? 8 : 0; }
   expect(fineAt(fine, wide, [0, 1, 0], WIND_COMPONENT + 1)).toBeCloseTo(8, 5);
   const m = surfaceMap(fine, wide, 6371), [W, H] = MAP, at = (lon: number, z: number) => 4 * (Math.floor((z + 1) / 2 * H) * W + Math.floor((lon / 360 + 0.5) * W)), two = 4 * W * H;
   expect(m[two + at(90, 0.1) + 2]! / 255 * 40).toBeCloseTo(10, 0); expect(m[two + at(-90, 0.1) + 2]).toBe(0); expect(m[at(0, 0.97) + 3]).toBe(255); expect(m[at(0, 0.97)]).toBe(0); expect(m[at(0, 0.3)]).toBe(255); expect(m[at(0, 0.3) + 3]).toBe(0); expect(m[two + at(0, 0.3)]! / 255 * 400).toBeCloseTo(300, 0);

@@ -20,5 +20,6 @@ export interface Waters {
 }
 
 declare module '../../../universe/address/faces' {
-  interface Faces { readonly waters: Face<Waters> }
+  // source: OURS, the first waters of a world are its seas alone, which stand as soon as its form does, until the climate, the weather and the rivers are there
+  interface Faces { readonly waters: Face<Waters>; readonly 'first-waters': Face<Pick<Waters, 'at' | 'dryAt' | 'holdsNone'>> }
 }

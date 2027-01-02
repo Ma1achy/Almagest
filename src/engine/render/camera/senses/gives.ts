@@ -14,8 +14,8 @@ export interface Sensed {
   readonly returnedByBand?: Bands8;
 }
 export interface Senses {
-  along(sense: Sense, fromM: Vec3, direction: Vec3, range: SenseRange): Answer<Sensed | null>;
-  picture(view: View): Answer<Pictures>;
+  along(sense: Sense, fromM: Vec3, direction: Vec3, range: SenseRange): Promise<Answer<Sensed | null>>;
+  picture(view: View): Promise<Answer<Pictures>>;
 }
 
 declare module '../../../../universe/address/faces' {

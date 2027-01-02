@@ -4,6 +4,9 @@ import type { Common } from '../common';
 import type { Moment } from '../time/clock';
 import type { PlaceKey, WHOLE_UNIVERSE } from './place-key';
 
+// source: OURS, the name of the edits of a place that has none
+export const AS_MADE = 'as made';
+
 export interface Faces {}
 export type FaceName = keyof Faces;
 export type FaceFault =

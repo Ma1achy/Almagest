@@ -1,7 +1,7 @@
 use super::*;
 
 impl Struct {
-    pub(super) fn arcs(&mut self, nt: &Net, st: &[u32]) {
+    pub(super) async fn arcs(&mut self, nt: &Net<1>, st: &[u32]) {
         let mut cand: Vec<(u32, u32)> = (0..nt.n)
             .filter(|&i| {
                 st[i] != u32::MAX && self.speed[i] > 14.0 && {
@@ -13,15 +13,17 @@ impl Struct {
             .map(|i| (hash(i as i32, 3, 9, self.rc.seed), i as u32))
             .collect();
         cand.sort();
-        let mut kept: Vec<(D3, f64)> = vec![];
+        let mut kept: Vec<(D3, f64, f64)> = vec![];
         let mut q = Rng(self.rc.seed + 4242);
-        for (h, i) in cand {
+        for (index, (h, i)) in cand.into_iter().enumerate() {
+            if index % 128 == 0 { steps::pause().await; }
             let gap = (3.2e4 + 6.0e4 * ((h >> 3 & 255) as f64 / 255.0)) / self.rc.radius;
             let d = d3(self.dir[i as usize]);
-            if kept.iter().any(|(e, g)| ddot(*e, d) > cos(gap.min(*g))) {
+            let limit = cos(gap);
+            if kept.iter().any(|(e, g, other)| ddot(*e, d) > if gap < *g { limit } else { *other }) {
                 continue;
             }
-            kept.push((d, gap));
+            kept.push((d, gap, limit));
             let j = q.dir();
             let r = 5e3 / self.rc.radius;
             self.vents.push(Vent {
@@ -31,6 +33,7 @@ impl Struct {
                 kind: 1,
             });
         }
+        steps::pause().await;
         for i in 0..nt.n {
             if self.open[i] > 2.0
                 && self.rift[i].abs() < nt.len[i][0] * 1.4
@@ -48,7 +51,6 @@ impl Struct {
     pub(super) fn still(&mut self) {
         let rc = self.rc.clone();
         let mut q = Rng(rc.seed * 17 + 3);
-        let c = self.dir.len();
         if self.lid.plates == 1 && rc.ice < 0.5 && self.lid.pipe < 0.5 {
             let v0: Vec<Vent> = self.vents.drain(..).collect();
             for v in v0 {
@@ -93,6 +95,12 @@ impl Struct {
         if rc.interior.is_some_and(|inside| inside.volcanic_flux_km3_yr == 0.0) {
             self.vents.clear();
         }
+    }
+
+    pub(super) fn date_surface(&mut self) {
+        let rc = &self.rc;
+        let c = self.dir.len();
+        self.fresh.resize(c, rc.age);
         let turn = if self.lid.lava > 0.0 { (400.0 / self.lid.lava * 1e-3).min(rc.age) } else { rc.age };
         for i in 0..c {
             let d = self.dir[i];

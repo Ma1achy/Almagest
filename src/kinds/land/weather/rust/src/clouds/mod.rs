@@ -1,5 +1,5 @@
 const KEEP: [f32; 4] = [38.0, 0.02, 0.08, 0.33];
-use crate::math::{mix, par, smooth, P};
+use crate::math::{mix, par, smooth};
 use crate::noise::*;
 use crate::weather::*;
 
@@ -28,9 +28,16 @@ pub struct Sky {
 
 #[path = "ground/land.rs"]
 mod land;
+#[path = "ground/footprint.rs"]
+mod footprint;
+pub use footprint::Footprint;
 #[path = "ground/page.rs"]
 mod page;
+#[path = "ground/quantize.rs"]
+pub(crate) mod quantize;
 mod column;
+mod patterns;
+use patterns::warp;
 pub(crate) mod drain;
 mod families;
 pub(crate) mod star_depth;
@@ -39,7 +46,7 @@ pub(crate) mod valley;
 pub(crate) mod wisps;
 mod density;
 pub use land::Land;
-pub use page::Page;
+pub use page::{Bands, Page};
 
 #[inline]
 pub(crate) fn blend(t: f32, f: f32) -> f32 {
@@ -123,7 +130,7 @@ impl Sky {
                 c[8] = t / 6.0;
                 let s = -((deg + 34.0) / 9.0).powi(2)
                     - ((d[1].atan2(d[0]).to_degrees() as f32 + 118.0) / 24.0).powi(2);
-                let q = warp_(p, 90.0, 500.0, 61);
+                let q = warp(p, 90.0, 500.0, 61);
                 let cell = {
                     let (x, y, _) = worley(sc(q, 1.0 / 95.0), 62);
                     (smooth(0.0, 0.5, y - x) - 0.5) * (1.0 - smooth(0.1, 0.3, (tx / 95.0) as f32))
@@ -148,10 +155,10 @@ impl Sky {
                 let sg = la.signum();
                 let wind = unit(add(sc(e, -1.0), n, 0.10 * sg + 0.45 * la));
                 let big = 1.49 * fbm(q, 6500.0, 700.0, cut, 0.7, 21).0;
-                let q2 = warp_(q, 160.0, 1500.0, 26);
+                let q2 = warp(q, 160.0, 1500.0, 26);
                 let s = 1.49 * streak(q2, wind, 9.0, 2400.0, cut, 0.55, 22);
                 let low = smooth(0.75, 0.25, la.abs() as f32);
-                let (x, y, _) = worley(sc(warp_(p, 90.0, 700.0, 27), 1.0 / 330.0), 28);
+                let (x, y, _) = worley(sc(warp(p, 90.0, 700.0, 27), 1.0 / 330.0), 28);
                 let cell = (0.42 - (y - x))
                     * 1.4
                     * low
@@ -175,7 +182,7 @@ impl Sky {
                 c[8] = 6.5 / (c[7] - c[6]);
             }
             3 => {
-                let g = 1.49 * fbm(warp_(p, 60.0, 500.0, 36), 900.0, 5.0, cut, 0.5, 31).0;
+                let g = 1.49 * fbm(warp(p, 60.0, 500.0, 36), 900.0, 5.0, cut, 0.5, 31).0;
                 let s = 1.49 * streak(p, e, 7.0, 420.0, cut, 0.45, 32);
                 let lf = la as f32;
                 let zone =
@@ -197,9 +204,9 @@ impl Sky {
                 let th = f[ch::TH];
                 let lat = d[2] as f32;
                 let g = 0.65 * th
-                    + 0.55 * 1.49 * streak(warp_(p, 1500.0, 16000.0, 46), wl, 7.0, 15000.0, cut, 0.55, 42)
-                    + 0.30 * 1.49 * fbm(warp_(p, 700.0, 6000.0, 47), 5200.0, 100.0, cut, 0.45, 43).0;
-                let (x, y, _) = worley(sc(warp_(p, 1500.0, 9000.0, 48), 1.0 / 7000.0), 49);
+                    + 0.55 * 1.49 * streak(warp(p, 1500.0, 16000.0, 46), wl, 7.0, 15000.0, cut, 0.55, 42)
+                    + 0.30 * 1.49 * fbm(warp(p, 700.0, 6000.0, 47), 5200.0, 100.0, cut, 0.45, 43).0;
+                let (x, y, _) = worley(sc(warp(p, 1500.0, 9000.0, 48), 1.0 / 7000.0), 49);
                 let cell = (smooth(0.0, 0.5, y - x) - 0.5) * smooth(0.25, 0.7, lat.abs());
                 let a = (1560.0 - f[ch::T]) / 190.0 + 0.55 * g + 0.45 * cell;
                 let t = 7.5 * soft(a, 0.03).min(2.0).powf(1.3);
@@ -211,14 +218,6 @@ impl Sky {
         }
         c
     }
-}
-
-fn warp_(p: V, a: f64, l: f64, s: u32) -> V {
-    [
-        p[0] + a * noise(sc(p, 1.0 / l), s) as f64,
-        p[1] + a * noise(sc(p, 1.0 / l), s + 1) as f64,
-        p[2] + a * noise(sc(p, 1.0 / l), s + 2) as f64,
-    ]
 }
 
 #[inline]

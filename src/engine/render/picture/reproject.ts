@@ -103,6 +103,22 @@ const TURN_COS = Math.cos(0.15), STRIDE_GROWTH = 4;
 // source: OURS, a flight does not go a thousand times the way of its last frame, nor a hundredth of the way to the middle of its frame of reference from rest
 const LEAP_STRIDES = 1000, LEAP_SHARE = 0.01;
 
+const leapsFrom = ({ eyeUnits, unitM }: CameraSnap, wayM: number, strideM: number): boolean => wayM > Math.max(LEAP_STRIDES * strideM, LEAP_SHARE * Math.hypot(...eyeUnits) * unitM);
+const wayFrom = (from: CameraSnap, now: CameraSnap, frames: FlightFrames): number => Math.hypot(...reprojectTransform(from, now, frames).deltaEyePrevCamM);
+
+export class EyeLeaps {
+  private last?: CameraSnap;
+  private strideM = 0;
+
+  // source: OURS, an eye that has just opened has come by no flight either
+  see(now: CameraSnap, frames: FlightFrames): boolean {
+    const { last, strideM } = this, wayM = last ? wayFrom(last, now, frames) : 0, leaps = !last || leapsFrom(last, wayM, strideM);
+    this.last = now;
+    this.strideM = leaps ? 0 : wayM;
+    return leaps;
+  }
+}
+
 export class LightPlace {
   private asked?: CameraSnap;
   private light?: CameraSnap;
@@ -113,10 +129,10 @@ export class LightPlace {
   answered(): void { this.light = this.asked; }
 
   isLeft(now: CameraSnap, frames: FlightFrames): boolean {
-    const { light, last } = this, way = (from: CameraSnap) => Math.hypot(...reprojectTransform(from, now, frames).deltaEyePrevCamM);
+    const { light, last } = this, way = (from: CameraSnap) => wayFrom(from, now, frames);
     this.last = now;
-    const strideM = last ? way(last) : 0, leaps = (from: CameraSnap, m: number) => m > Math.max(LEAP_STRIDES * this.strideM, LEAP_SHARE * Math.hypot(...from.eyeUnits) * from.unitM);
-    if (light && leaps(light, way(light))) return true;
+    const strideM = last ? way(last) : 0;
+    if (light && leapsFrom(light, way(light), this.strideM)) return true;
     this.strideM = strideM;
     return false;
   }
