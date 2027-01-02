@@ -1,3 +1,4 @@
+import { once } from '../../../../core/memory/once';
 import * as det from '../../../../core/math/det';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import { uniform } from '../../../../universe/census/chance';
@@ -220,20 +221,23 @@ export function proceduralParamsFromRecord(record: GalaxyLawRecord): ProceduralG
   return p;
 }
 
-export const MILKY_WAY_RECORD: GalaxyLawRecord = recordFromProceduralParams(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'record/milky-way');
+const uneven = (params: ProceduralGalaxyParams, name: string) => once(() => recordFromProceduralParams({ ...params, uneven: 1 }, 'record/' + name));
 
-const uneven = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, uneven: 1 }, 'record/' + name);
+export const milkyWayRecord = once((): GalaxyLawRecord => recordFromProceduralParams(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'record/milky-way'));
+export const usualSpiralRecord = uneven(PRESETS.spiral, 'usual-spiral');
 
-export const USUAL_SPIRAL_RECORD: GalaxyLawRecord = uneven(PRESETS.spiral, 'usual-spiral');
-
-export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
-  USUAL_SPIRAL_RECORD,
-  MILKY_WAY_RECORD,
-  uneven(PRESETS.barred, 'barred-spiral'),
-  uneven(PRESETS.flocculent, 'flocculent-spiral'),
-  recordFromProceduralParams(PRESETS.elliptical, 'record/giant-elliptical'),
-  uneven(PRESETS.antennae_merger, 'long-tails'),
-  uneven(PRESETS.dwarf_irr, 'irregular'),
-  uneven(PRESETS.quenched_s0, 'lenticular'),
-  uneven(PRESETS.edge_on, 'edge-on'),
-];
+// source: MEASURED in Node (2 January 2027, d56c6b0ecf, load 20 to 34), 35 to 40 ms of a hand that opens with the matter of a galaxy went to these nine, of which a visit reads one or none
+const BASE_RECORDS: ReadonlyMap<string, () => GalaxyLawRecord> = new Map([
+  ['usual-spiral', usualSpiralRecord],
+  ['milky-way', milkyWayRecord],
+  ['barred-spiral', uneven(PRESETS.barred, 'barred-spiral')],
+  ['flocculent-spiral', uneven(PRESETS.flocculent, 'flocculent-spiral')],
+  ['giant-elliptical', once(() => recordFromProceduralParams(PRESETS.elliptical, 'record/giant-elliptical'))],
+  ['long-tails', uneven(PRESETS.antennae_merger, 'long-tails')],
+  ['irregular', uneven(PRESETS.dwarf_irr, 'irregular')],
+  ['lenticular', uneven(PRESETS.quenched_s0, 'lenticular')],
+  ['edge-on', uneven(PRESETS.edge_on, 'edge-on')],
+]);
+export const baseGalaxyRecord = (address: string) => BASE_RECORDS.get(address.replace(/^record\//, ''))?.();
+export const baseGalaxyRecordAt = (number: number) => [...BASE_RECORDS.values()][number]?.();
+export const baseGalaxyRecords = once((): readonly GalaxyLawRecord[] => [...BASE_RECORDS.values()].map(record => record()));

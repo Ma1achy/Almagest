@@ -63,6 +63,35 @@ export function starLight(data: Float32Array): number[] {
   return light;
 }
 
+export function starRadiance(data: Float32Array): number[] {
+  const words = new Uint32Array(data.buffer, data.byteOffset, data.length), first = words[airHead.float('optics', 'offSuns')]!, most = skyBandsUm.map(() => 0);
+  for (let i = 0; i < words[airHead.float('sizes', 'sunCount')]!; i++) {
+    const at = first + 4 * i * sun.rows, radiusRad = data[at + 3]!;
+    if (radiusRad > 0) most.forEach((was, band) => { most[band] = Math.max(was, data[at + 4 * sun.at.flux + band]! / (Math.PI * radiusRad * radiusRad)); });
+  }
+  return most;
+}
+
+const NODES = 768, PHASE_WORDS = 16, NODE_TABLE = 14, MUCH_TABLE = 11;
+// source: OURS, what each scatterer sends for as much of it as stands in a place is the same at every height, so it is read where the scatterer is thickest: where a layer ends, one table is nought while the other, of another spacing, is not yet
+export function withStrengths(data: Float32Array): Float32Array {
+  const words = new Uint32Array(data.buffer, data.byteOffset, data.length), air = words[airHead.float('optics', 'offAir')]!, phases = words[airHead.float('optics', 'offPhases')]!;
+  const count = words[airHead.float('globe', 'scatCount')]!, heights = words[airHead.float('harmonics', 'nz')]!;
+  if (!air || !phases) return data;
+  const sent = words[air + NODE_TABLE]! + 5 * NODES, much = words[air + MUCH_TABLE]!;
+  for (let kind = 0; kind < count; kind++) {
+    const muchAt = (node: number) => {
+      const at = node * (heights - 1) / (NODES - 1), low = Math.min(Math.floor(at), heights - 2), here = data[much + low * count + kind]!;
+      return here + (at - low) * (data[much + (low + 1) * count + kind]! - here);
+    };
+    let thickest = 0;
+    for (let node = 1; node < NODES; node++) if (muchAt(node) > muchAt(thickest)) thickest = node;
+    const most = muchAt(thickest);
+    for (let band = 0; band < 4; band++) data[phases + kind * PHASE_WORDS + band] = most > 0 ? data[sent + 4 * (thickest * count + kind) + band]! / most : 0;
+  }
+  return data;
+}
+
 export function packVacuumAir(radiusM: number, albedo: readonly number[], night: readonly number[], lamps: readonly AirLamp[]): Float32Array {
   const out = new Float32Array(4 * (airHead.rows + lamps.length * sun.rows));
   airHead.writeSome({

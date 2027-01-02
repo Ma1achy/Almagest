@@ -13,7 +13,7 @@ const run = (...args: string[]) => {
 };
 it('keeps ten commands in order, isolates sessions, closes, times out and reports a dead session', async () => {
   const open = async (idle = 180) => {
-    const {stdout} = await promisify(execFile)(process.execPath, ['tools/cli/almagest.mjs','open','--on','twin','--idle',String(idle)]);
+    const {stdout} = await promisify(execFile)(process.execPath, ['tools/cli/almagest.mjs','open','--on','twin','--seed','1','--idle',String(idle)]);
     const result = JSON.parse(stdout);
     expect(result.ok,result.error).toBe(true);
     return result.result;

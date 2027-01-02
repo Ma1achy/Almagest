@@ -1,5 +1,6 @@
 import { roomyBuffer } from '../../memory/grown.gpu';
 import { SentBytes } from '../../memory/sent.gpu';
+import { writeInPieces } from '../../memory/transfer.gpu';
 import type { FlatEdits } from './index';
 import { ROWS_A_FRAME_BYTES } from './places';
 
@@ -14,7 +15,7 @@ interface Held<T> { readonly news: T; readonly edits: Edits; readonly words: num
 const wordsIn = (edits: Edits) => edits.reduce((sum, edit) => sum + (edit?.data.length ?? 0), 0);
 
 export function writeRows(queue: GPUQueue, buffer: GPUBuffer, at: number, data: ArrayBuffer, from: number, bytes: number) {
-  queue.writeBuffer(buffer, at, data, from, bytes);
+  writeInPieces(queue, buffer, at, data, from, bytes);
   const sent = SentBytes.of(queue);
   if (sent) sent.rows += bytes;
 }

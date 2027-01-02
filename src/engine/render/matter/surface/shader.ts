@@ -143,8 +143,8 @@ const asking = (text: string, target: Sampled) => target === 'both' ? text
   : text.replace(/sampleVertex\(p, (\w+), fp\)/, target === 'soil' ? 'sampleGround(p, fp, $1)' : 'sampleTriangle(p, $1, fp)');
 
 const unasked = (text: string) => text.replace(/select\(channel, 0u, [^)]*\)/g, '0u');
-// source: ground-rows.ts looseOf, no soil under air lies loose in empty space
-const underAir = (text: string) => text.replace(/^ *(?:skin\.)?optics\.loose = .*\n/gm, '');
+// source: ground-rows.ts looseOf, no soil is loose where rain falls or anything grows
+const boundSoil = (text: string) => text.replace(/^ *(?:skin\.)?optics\.loose = .*\n/gm, '');
 
 function fragmentPass(ground: string, target: Sampled, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
   const rock = !only || only.has('crystal') || only.has('layered');
@@ -215,7 +215,7 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   const only = id ? new Set([id, 'columnar']) : undefined;
   const sample = buildSample(only, { detail: id ? 'near' : 'far', extras: false, mixed: false, read: false, soil }, false, target);
   const deferred = target === 'soil';
-  const whole = unasked(fragmentPass(ground, target, only, !id, true, deferred ? 'resolve' : 'hit', law)), modules = soil ? whole : underAir(whole);
+  const whole = unasked(fragmentPass(ground, target, only, !id, true, deferred ? 'resolve' : 'hit', law)), modules = soil ? whole : boundSoil(whole);
   const traced = deferred ? `
   identityAtPixel = textureLoad(groundIdentity, vec2i(p.pos.xy), 0);
   if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; return GroundHit(); }

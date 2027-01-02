@@ -10,7 +10,11 @@ export const LAID_TITLES: Readonly<Record<LaidName, string>> = { sol: 'Solar Sys
 export const MILKY_WAY = 'Milky Way';
 
 export const laidName = (place: StarPlace | undefined): LaidName | undefined => isHomeStar(place) ? 'sol' : undefined;
-export function laidPlace(name: string): string | undefined {
+export function laidPlace(text: string): string | undefined {
+  const [name = '', ...within] = text.split('>'), place = placeCalled(name);
+  return place && [place, ...within].join('>');
+}
+function placeCalled(name: string): string | undefined {
   const asked = name.trim().toLowerCase(), home = { galaxy: HOME_GALAXY_KEY, star: HOME_SYSTEM_STAR };
   if (asked === MILKY_WAY.toLowerCase()) return HOME_GALAXY_KEY;
   if (asked === 'sol' || asked === LAID_TITLES.sol.toLowerCase()) return placeKey(home);

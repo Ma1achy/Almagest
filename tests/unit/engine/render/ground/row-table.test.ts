@@ -330,10 +330,13 @@ it('counts what all others send into the same bound, and keeps half of the named
 
 it('gives ground as many rows as a long picture can send, also where the page itself was quick, and no quick one more than before', () => {
   const mb = 1 << 20, pages = (frameMs: number, pictureMs: number) => new RowRoom().next(frameMs, 3 * mb, 0, pictureMs).leftBytes;
-  expect(pages(41, 1800)).toBeCloseTo(PAGES_SHARE * 9 * mb);
+  expect(pages(41, 1800) / mb).toBeCloseTo(PAGES_SHARE * (32 - 3));
   expect(pages(41, 41)).toBeCloseTo(PAGES_SHARE * 1.5 * mb);
   expect(pages(6, 1000 / 60)).toBe(new RowRoom().next(6, 3 * mb).leftBytes);
-  expect(new RowRoom().next(41, 0, 0, 1e9).wholeBytes).toBe(12 * mb);
+  const slow = new RowRoom().next(41, 0, 0, 800);
+  expect(new RowRoom().next(41, 0, 0, 300).wholeBytes / mb).toBeCloseTo(300 / 5 / 3);
+  expect(slow.wholeBytes / mb, 'however long it stands').toBe(32);
+  expect(slow.next(6).wholeBytes, 'what a quick picture sends keeps its most').toBe(12 * mb);
 });
 
 it('shares the remaining room across tables even when their edits cannot fit in one chip buffer', () => {

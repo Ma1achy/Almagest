@@ -2,29 +2,66 @@ import { atOnce } from '../../../../core/workers/steps';
 import { asin, cos, exp, log, pow, sin } from '../../../../core/math/det';
 import { Rand, cell, cells, len, noise, scale, shown, smooth, sub, type Vector3 } from '../core.ts';
 import type { World } from '../worlds.ts';
-import { type Crater, exposure, wideCraterSteps } from './craters.ts';
+import { type Crater, exposure, gatherSteps, wideCraterSteps } from './craters.ts';
 import { PER_GYR } from '../../terrain/craters-law';
 import { craterAngle } from '../../terrain/craters-stamp';
 import { blanketBright, stirredM } from '../../terrain/history/laws';
 
-const BEGIN = 1.8, FAINT = 0.02;
+// source: OURS, what a crater throws lies whole from its rim on, and breaks into rays farther out: no dark ring parts the two
+const BEGIN = 0.95, WHOLE = 1.15, FAINT = 0.02;
 interface Rayed { k: Crater; thrownM: number; stirredM: number; bright: number; reach: number; from: number; skew: number }
 // source: Austin et al. 2024, how thick the ejecta of a crater lie, measured .14 (+-.06) R^.77 (+-.08) (r/R)^-2.8 (+-.1), here with the near powers .74 and 3
 const thrownAt = (R: number, r: number, thrown = 0.14 * pow(R, 0.74)) => thrown / (r * r * r);
 // source: Pieters et al. 1985, six radii from Copernicus 20 to 25 percent of the soil of a ray came out of the crater; ESTIMATE that the old soil stirred up with it grows with the .87th power of the way it flew
 const stirredWith = (R: number, r: number) => 0.0256 * pow(R * r / 1000, 0.87);
+// source: Hawke et al. 2004, rays are bright by soil of the highland or by unripe soil that what fell there dug up on the spot; ESTIMATE that half of what it dug up was unripe
+const DUG_UP = 0.5;
 function freshShare(R: number, r: number, deepM: number, thrown?: number): number {
-  const own = thrownAt(R, r, thrown), all = own * (1 + stirredWith(R, r));
+  const own = thrownAt(R, r, thrown), stirred = own * stirredWith(R, r), all = own + stirred;
   // source: OURS, a sheet thinner than impacts turn the ground over gets no fresh soil from below any more
-  return own / (all + deepM) * exp(-deepM / all);
+  return (own + DUG_UP * stirred) / (all + deepM) * exp(-deepM / all);
 }
-// source: measured over 60,000 places, how far the noise of the rays below spreads about its middle
-const SPREAD = 0.95;
+const RAYS = [[2.3, 0.3, 0, 31], [9, 0.55, 0.4, 32], [17, 0.6, 6, 33], [45, 0.5, 11, 34], [110, 0.45, 19, 36]] as const;
+// source: craters-law.ts, strewnCraters, the noise spreads by .87 about its middle; ESTIMATE of how much more lies in a ray than beside it
+const NOISE2 = 0.755, GATHERS = 1.7;
+// How much of the soil the rays last asked for bared is that of their craters, the rest is of the ground they lie on.
+export const bared = { own: 1 };
 const known = new WeakMap<World, readonly Rayed[]>();
 
-// source: Grier et al. 2001 survey the rays of craters of 20 km and more; ESTIMATE, those of smaller ones are too short to draw
+// source: Grier et al. 2001 survey the rays of craters of 20 km and more: those bring up soil of the highland from under the lava
 export function rayed(w: World): readonly Rayed[] {
   return atOnce(raySteps(w));
+}
+
+function thrownBy(k: Crater, most = 60): Rayed {
+  const years = k.n1 / PER_GYR * 1e9, deep = stirredM(years), bright = blanketBright(years);
+  let reach = BEGIN;
+  while (reach < most && bright * freshShare(k.R, reach, deep) > FAINT) reach *= 1.1;
+  // source: Shoemaker 1962, half of all impacts come in under 45 degrees; Gault and Wedekind 1978, under some 15 they throw nothing back the way they came; ESTIMATE between the two
+  const r = new Rand(k.id ^ 0x5ca1ab1e), steep = asin(Math.sqrt(r.u())) * 180 / Math.PI;
+  reach = Math.min(reach, most);
+  return { k, thrownM: 0.14 * pow(k.R, 0.74), stirredM: deep, bright, reach, from: 2 * Math.PI * r.u(), skew: smooth(45, 12, steep) };
+}
+
+// source: LROC WAC_EMP_643NM, calibrated, 3.8 km a pixel: bright dots of highland, some 55 in a million km2 that stand out by half and more, stand in soil that is .18 brighter 8 km out, .11 at 11 km, .06 at 15 and .03 at 19: by the law of the great rays craters of 2 to 5 km throw as much as far. ESTIMATE that what they throw is soil of the ground they stand in
+const LEAST_RAYED_M = 512, MOST_RAYED_M = 2 ** 15, FLIES = 12;
+// source: OURS, pages that lie side by side ask for the same craters: four rounds are kept, none narrower than 3 km
+const LEAST_ROUND_M = 3000, KEPT = 4;
+const kept: { w: World; c: Vector3; rad: number; least: number; all: Rayed[] }[] = [];
+export function* haloSteps(w: World, c: Vector3, rad: number, texel: number): Generator<void, Rayed[]> {
+  const least = Math.max(LEAST_RAYED_M, 2 / 3 * texel);
+  if (!w.craters || least >= MOST_RAYED_M) return [];
+  let round = kept.find(q => q.w === w && q.least <= least && len(sub(c, q.c)) + rad <= q.rad);
+  if (!round) {
+    const found: Crater[] = [], wide = Math.max(LEAST_ROUND_M, 1.2 * rad);
+    yield* gatherSteps(c, wide, w.R, exposure(w.age), w.craters, w.seed + 901, least, found,
+      { reaches: FLIES, visible: n1 => blanketBright(n1 / PER_GYR * 1e9) >= 2 * FAINT, keep: radiusM => 2 * radiusM < MOST_RAYED_M });
+    round = { w, c: [...c], rad: wide, least, all: found.map(k => thrownBy(k, FLIES / 1.5)) };
+    kept.unshift(round);
+    if (kept.length > KEPT) kept.pop();
+  }
+  // source: OURS, a round made for finer pages holds smaller craters too, and a page is the same whichever was made before it
+  return raysNear(round.all, c, rad).filter(({ k }) => k.R >= least);
 }
 
 export function* raySteps(w: World): Generator<void, readonly Rayed[]> {
@@ -34,13 +71,7 @@ export function* raySteps(w: World): Generator<void, readonly Rayed[]> {
   const wide = yield* wideCraterSteps(w, n1 => blanketBright(n1 / PER_GYR * 1e9) >= 2 * FAINT);
   for (let i = 0; i < wide.length; i++) {
     if (i % 128 === 0) yield;
-    const k = wide[i]!;
-    const years = k.n1 / PER_GYR * 1e9, deep = stirredM(years), bright = blanketBright(years);
-    let reach = BEGIN;
-    while (reach < 60 && bright * freshShare(k.R, reach, deep) > FAINT) reach *= 1.1;
-    // source: Shoemaker 1962, half of all impacts come in under 45 degrees; Gault and Wedekind 1978, under some 15 they throw nothing back the way they came; ESTIMATE between the two
-    const r = new Rand(k.id ^ 0x5ca1ab1e), steep = asin(Math.sqrt(r.u())) * 180 / Math.PI;
-    all.push({ k, thrownM: 0.14 * pow(k.R, 0.74), stirredM: deep, bright, reach, from: 2 * Math.PI * r.u(), skew: smooth(45, 12, steep) });
+    all.push(thrownBy(wide[i]!));
   }
   known.set(w, all);
   return all;
@@ -50,20 +81,31 @@ export const raysNear = (rays: readonly Rayed[], c: Vector3, rad: number) => ray
 
 // source: Pieters et al. 1985, the rays of Copernicus are bright because soil of the highland lies on mare; Wilhelms 1987, what flew far struck in chains, patches and clusters. ESTIMATE of how many and how broken
 // How much of the soil at a place is the young soil of rays.
-export function raysAt(rays: readonly Rayed[], p: Vector3, seed: number): number {
-  let old = 1;
+export function raysAt(rays: readonly Rayed[], p: Vector3, seed: number, texelM: number): number {
+  let old = 1, sum = 0, own = 0;
   for (const { k, thrownM, stirredM: deep, bright, reach, from, skew } of rays) {
-    const way = sub(p, k.c), far = len(way) / k.R;
-    if (far < BEGIN || far > 1.5 * reach) continue;
+    const limitM = 1.5 * reach * k.R;
+    if (Math.abs(p[0] - k.c[0]) > limitM || Math.abs(p[1] - k.c[1]) > limitM || Math.abs(p[2] - k.c[2]) > limitM) continue;
+    const way = sub(p, k.c), far = len(way) / k.R, seen = shown(6 * k.R, texelM);
+    if (far < BEGIN || far > 1.5 * reach || seen === 0) continue;
     const a = craterAngle(k, way), back = cos(a - from), r = far * (1 + 0.45 * skew * back);
-    const young = bright * freshShare(k.R, r, deep, thrownM) * (1 - skew * smooth(0.1, 0.85, back));
+    const young = bright * smooth(1.5 * reach, 1.1 * reach, far) * freshShare(k.R, r, deep, thrownM) * (1 - skew * smooth(0.1, 0.85, back));
     if (young < FAINT) continue;
+    sum += young; own += young / (1 + DUG_UP * stirredWith(k.R, r));
     // source: ESTIMATE from Tycho's, rays take in half of the circle at five radii and a tenth at twenty-five
-    const held = Math.min(1, 2.5 / r), gap = held < 0.5 ? SPREAD * pow(-log(2 * held), 0.6) : SPREAD * 2.6 * (0.5 - held);
+    const held = Math.min(1, 2.5 / r), gathers = GATHERS * (1 - held);
     const out = log(far), bent = a + 0.03 * noise(cos(a) * 5, sin(a) * 5, 1.4 * out + k.ph, seed + 35), x = cos(bent), y = sin(bent);
-    const bundle = noise(x * 2.3, y * 2.3, k.ph, seed + 31), ray = noise(x * 9, y * 9, k.ph + 0.4 * out, seed + 32), heap = noise(x * 17, y * 17, 6 * out + k.ph, seed + 33), patch = noise(x * 45, y * 45, 11 * out + k.ph, seed + 34);
-    old *= 1 - young * smooth(BEGIN, 2.6, far) * smooth(gap - 0.5, gap + 0.5, 0.3 * bundle + 0.55 * ray + 0.6 * heap + 0.5 * patch);
+    let broken = 0, spread = 0;
+    for (const [n, much, runs, key] of RAYS) {
+      const part = held < 1 ? shown(2 * far * k.R / n, texelM) : 0;
+      if (part > 0) broken += part * much * noise(x * n, y * n, k.ph + runs * out, seed + key);
+      spread += part * part * much * much;
+    }
+    // source: OURS, rays gather what lies between them and leave as much of it on the whole; what is narrower than a texel lies evenly in it
+    const lies = held < 1 ? 1 - pow(1 - held, exp(gathers * broken - NOISE2 * gathers * gathers * spread / 2)) : 1;
+    old *= 1 - seen * young * smooth(BEGIN, WHOLE, far) * lies;
   }
+  bared.own = sum > 0 ? own / sum : 1;
   return 1 - old;
 }
 

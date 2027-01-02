@@ -6,6 +6,7 @@ import type { Answer } from '../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../universe/web/lattice';
 import type { FlatView } from '../debug-picture/view';
 import { FloatArena, UintArena } from './arena';
+import { SOLID_POINT_FLAG, standsSolid } from './solid-point';
 import { FRAME_POINT_WORDS, SURFACE_HIT_FLOATS, type Bounds, type CustomVolumeGiver, type LightScene, type PackedFramePointBatch, type Projection, type SurfaceHitGrid } from './contract';
 import { discPixelArea } from './disc';
 import { bounds, frameSight } from './projection';
@@ -335,7 +336,7 @@ export function packLightMatter(
     const fp = scene.framePoints[i]!;
     const emitterId = fp.emitterId ?? scene.emitterId(fp.address);
     const mayDedup = emitterId !== 0 && (nonPointEmitters.has(emitterId) || !!scene.surfaceHits);
-    const flags = (fp.transparent ? 1 : 0) | (fp.volumeWhenResolved ? 2 : 0) | (fp.motionPx ? 4 : 0) | (mayDedup ? PT_FLAG_MAY_DEDUP : 0);
+    const flags = (fp.transparent ? 1 : 0) | (fp.volumeWhenResolved ? 2 : 0) | (fp.motionPx ? 4 : 0) | (mayDedup ? PT_FLAG_MAY_DEDUP : 0) | (scene.solidEmitters.has(emitterId) ? SOLID_POINT_FLAG : 0);
     if (!fp.transparent && fp.radiusM > 0) hasOpaque = true;
     if (fp.radiusM > 0 || fp.volumeWhenResolved || fp.motionPx || mayDedup) generalCount++;
     const off = prims.vec4Count;
@@ -718,6 +719,7 @@ export function packLightScene(
     const part = axisOf(frameIdx);
     const centreM = scale(part.camera(sub(position, part.eye)), unitM);
     const distM = len(centreM);
+    if (standsSolid(scene, emitterId, radiusM, distM)) return;
     if (volumeWhenResolved && (radiusM * focalPx >= 0.5 * distM || radiusM >= distM)) {
       const rect = projectCameraBox(scene.view, centreM, radiusM);
       const clipped = clipBounds(rect, width, height);
@@ -1087,6 +1089,20 @@ export function reprojectUniformWords(
 
 export interface PointsPlace { readonly pxInfoOffset: number; readonly ptSlotsOffset: number; readonly focalPx: number }
 
+// source: waters/surface/plain.wgsl, where the corners of the waters lie in the store, and the axes of the eye in the frame of their body
+export interface PlainSeaPlace { readonly corners: number; readonly right: readonly number[]; readonly down: readonly number[]; readonly back: readonly number[]; readonly wm2PerNmgy: readonly number[] }
+
+// source: resolve.wgsl res_high, how many pixels a way passes over the ground of a world, seen from outside its air: the sine of its angle from the world's middle times sinePx, less groundPx
+export interface RimPlace { readonly way: readonly [right: number, down: number, ahead: number]; readonly sinePx: number; readonly groundPx: number; readonly scalePx: number }
+// source: ESTIMATE, the air thins by a factor of e in a fiftieth of the height up to which it is solved: 8 km of the 423 km of Earth
+const SCALES_OF_AIR = 50;
+export function rimOf(eyeM: readonly [right: number, down: number, ahead: number], radiusM: number, outerM: number, focalPx: number): RimPlace | undefined {
+  const farM = Math.hypot(...eyeM);
+  if (farM <= radiusM + outerM) return undefined;
+  const pxPerM = focalPx / Math.sqrt(farM ** 2 - radiusM ** 2);
+  return { way: [eyeM[0] / farM, eyeM[1] / farM, eyeM[2] / farM], sinePx: farM * pxPerM, groundPx: radiusM * pxPerM, scalePx: outerM / SCALES_OF_AIR * pxPerM };
+}
+
 export function resolveUniformWords(
   width: number,
   height: number,
@@ -1099,8 +1115,10 @@ export function resolveUniformWords(
   tailAt = 0,
   apart = 0,
   white = 0,
+  sea?: PlainSeaPlace,
+  rim?: RimPlace,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(16);
+  const words = new Uint32Array(40);
   words[10] = tailAt;
   words[0] = width;
   words[1] = height;
@@ -1114,5 +1132,11 @@ export function resolveUniformWords(
   new Float32Array(words.buffer)[9] = points.focalPx;
   new Float32Array(words.buffer)[12] = white;
   words[11] = apart;
+  if (sea) {
+    const floats = new Float32Array(words.buffer);
+    [sea.right, sea.down, sea.back, sea.wm2PerNmgy].forEach((row, i) => floats.set(row, 16 + 4 * i));
+    words[31] = 1 + sea.corners;
+  }
+  if (rim) new Float32Array(words.buffer).set([...rim.way, 0, rim.sinePx, rim.groundPx, rim.scalePx], 32);
   return words;
 }

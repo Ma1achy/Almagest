@@ -27,7 +27,8 @@ it('flies by number to the catalogue world and reports an absent rank without mo
   Object.assign(session.hosts, { flat: { answer: { reading: { late: [] } }, numbers: { late: 0 }, heldStars: () => [] } });
   session.uncapped = true;
   const steer = new BareSteer(session);
-  const waits = { async turn() { steer.step(STILL, 1 / 60); } };
+  // source: MEASURED in Node (2 January 2027), 924 turns of this flight let no timer and no message come round, so that a land whose maker is still being loaded could never come; a turn of the page waits for a frame
+  const waits = { async turn() { steer.step(STILL, 1 / 60); await new Promise(done => { setTimeout(done, 1); }); } };
   const missing = [9, 1e6, 1e6, 1e6, 0] as const;
   const noStar = numberOf({ galaxy, star: { in: missing } })!;
   await expect(goToPlace(session, steer, waits, [noStar], 15))

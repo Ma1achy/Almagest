@@ -18,7 +18,7 @@ export function barePlace(session: BareSession) {
   if (!flat?.answer) return { busy };
   const frames = session.flightFrames(), here = placeReading(session.camera, frames);
   const stars = travel?.stars, eye = stars?.frame && convert(cameraPlace(session.camera, frames), stars.frame).offset;
-  const near = eye && stars!.balls()!.map(b => ({ name: travel!.targets.find(t => t.id === b.id)?.name ?? b.id,
+  const near = eye && stars!.balls()?.map(b => ({ name: travel!.targets.find(t => t.id === b.id)?.name ?? b.id,
     distanceM: Math.hypot(b.position[0] - eye[0], b.position[1] - eye[1], b.position[2] - eye[2]) })).sort((a, b) => a.distanceM - b.distanceM).slice(0, 8);
   const under = pointerReading.get(session);
   const settings = { view: session.debug.system ?? 'none', widthPx: session.camera.width, heightPx: session.camera.height };

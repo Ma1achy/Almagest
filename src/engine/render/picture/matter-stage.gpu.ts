@@ -2,12 +2,10 @@ import { broken } from '../../../core/result';
 import { retire } from '../gpu/memory/retired.gpu';
 import { roomyBuffer, wholeBytes } from '../memory/grown.gpu';
 import { COPY_BYTES, CopyBudget, StoreRoom, TABLE_STEP_BYTES, tableStepBytes } from '../memory/room';
-import { bufferTransfer, type Transfer } from '../memory/transfer.gpu';
+import { bufferTransfer, writeInPieces, type Transfer } from '../memory/transfer.gpu';
 import type { PlaceCopy, PointPlaces } from './point-places';
 import type { VolumeStore } from './volume-store';
 
-// source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
-export const STAGE_BYTES = 3 << 20;
 // source: MEASURED above a sea world on 31 December 2026, 220 MiB of volumes in use. Steps of one eighth of the binding limit keep that table within 256 MiB on the desktop.
 const VOLUME_STEP_BYTES = 64 << 20;
 // source: picture packing, the prefix reserved by PointPlaces for primitives outside point lists
@@ -110,20 +108,20 @@ export class MatterBuffers {
     let left = mostBytes;
     const aside = pieces.filter(piece => piece.aside);
     for (const { vec4, data, aside: waits } of pieces) {
-      if (!waits) queue.writeBuffer(this.nextPrims!, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
+      if (!waits) writeInPieces(queue, this.nextPrims!, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
       left -= data.byteLength;
     }
     if (aside.length) {
       const from = aside[0]!.vec4, last = aside.at(-1)!, joined = new Float32Array(4 * (last.vec4 - from) + last.data.length);
       for (const { vec4, data } of aside) joined.set(data, 4 * (vec4 - from));
-      queue.writeBuffer(this.aside!, 16 * from, joined);
+      writeInPieces(queue, this.aside!, 16 * from, joined.buffer, 0, joined.byteLength);
     }
     for (const [store, next] of [[volumes, this.nextVolumes!], [volumes.sky, this.nextSkies!]] as const) if (store.waits && left > 0) for (const { vec4, data } of store.stage(left)) {
-      queue.writeBuffer(next, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
+      writeInPieces(queue, next, 16 * vec4, data.buffer, data.byteOffset, data.byteLength);
       left -= data.byteLength;
     }
     const piece = index.subarray(this.indexSent, this.indexSent + Math.max(0, Math.floor(left / 4)));
-    if (piece.length) queue.writeBuffer(this.nextIndex!, 4 * this.indexSent, piece);
+    if (piece.length) writeInPieces(queue, this.nextIndex!, 4 * this.indexSent, piece.buffer, piece.byteOffset, piece.byteLength);
     this.indexSent += piece.length;
     this.budget = budget;
     this.complete = !points.waits && !volumes.waits && !volumes.sky.waits && this.indexSent === index.length && 16 * points.asideNeeds <= budget.leftBytes;

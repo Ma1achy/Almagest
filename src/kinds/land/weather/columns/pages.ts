@@ -3,7 +3,7 @@ import law from './column.wgsl?raw';
 import entry from './tiles.wgsl?raw';
 
 export type Vector3 = readonly [number, number, number];
-export const COLUMN = 24, FINE = 37, INPUTS = FINE + 4;
+export const COLUMN = 24, FINE = 38, INPUTS = FINE + 4;
 export const TILE = 32;
 export const columnCode = () => `${latticeWgsl}${law}\n${entry}`;
 export interface PageAt { c: Vector3; half: number; size: number; radiusKm: number; hours: number }

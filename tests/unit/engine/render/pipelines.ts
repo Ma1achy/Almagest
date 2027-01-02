@@ -1,3 +1,4 @@
+import { plainSea } from '../../../../src/engine/render/waters/plain';
 import { reachableShader } from '../../../../src/engine/render/matter/surface/reachable';
 import { groundPrograms } from './ground/programs';
 import { materialFrame } from '../../../../src/kinds/land/planet/land/page/material';
@@ -18,7 +19,7 @@ export function pipelineTexts(catalogue: Record<string, string>): Record<string,
   const result: Record<string, string> = {
     ...groundPrograms(),
     'ground-sky': surfaceSkyCode(), 'ground-sky-seen': groundSkyCode(),
-    'light-bin': binCode(), 'light-reproject': reprojectCode(), 'light-resolve': resolveCode(), 'light-new-hits': newHitsCode(), 'light-carry': carryCode(), 'light-mean': meanCode(),
+    'light-bin': binCode(), 'light-reproject': reprojectCode(), 'light-resolve': resolveCode(), 'light-new-hits': newHitsCode(), 'light-resolve-sea': resolveCode(plainSea), 'light-new-hits-sea': newHitsCode(plainSea), 'light-carry': carryCode(), 'light-mean': meanCode(),
     'light-expose': exposeCode(), 'light-screen': screenCode(),
     'light-only-air': composeCode([airPart]), 'light-only-water': composeCode([waterPart]),
     'light-only-air-water': composeCode([airPart, waterPart]), 'light-only-water-air': composeCode([waterPart, airPart]),

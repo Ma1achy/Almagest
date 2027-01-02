@@ -6,7 +6,8 @@ import { parse } from '../../../../src/ui/verbs.mjs';
 
 it('draws view and overlay changes at the held eye and date', async () => {
   const graphics = keepingDevice('drawn nowhere');
-  const page = await bareTwin({ size: '64x48', view: 'light-picture/exact' }, settings.define, graphics);
+  // source: app/destination.ts, a visit without a seed flies home to Earth, and this one begins out in its galaxy
+  const page = await bareTwin({ seed: '1', size: '64x48', view: 'light-picture/exact' }, settings.define, graphics);
   const ask = (...words) => page.run(parse(words));
   try {
     await ask('stop');

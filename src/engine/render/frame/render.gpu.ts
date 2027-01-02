@@ -4,7 +4,7 @@ import { FrameWorker } from '../../run/jobs/frame';
 import type { ChipHand } from '../../run/jobs/chip';
 import type { WorkState } from '../../run/memory/port';
 import type { TravelPlan, ForecastRequest } from '../../run/level/forecast';
-import { isUnderWay } from '../../run/level/passing';
+import { PicturesStood, isUnderWay } from '../../run/level/passing';
 import type { BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation';
 import { profileMs } from '../../../core/tape/profile';
 import { makeForecast } from './foresight';
@@ -14,7 +14,8 @@ import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { noteFault } from '../../../core/workers/spawn';
 import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
 import { ASKED_ALONE, TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type CauseChain, type ChangeMark, type GalaxyTime, type HeldQuestion, type Inquiry, type Opening, type WebOpening } from './choice';
-import type { BodyScene } from '../../simulate/worlds/scene';
+import type { BodyScene, Sphere } from '../../simulate/worlds/scene';
+import type { Awaited } from './hosts';
 import { SystemRecords } from '../../run/worlds/records';
 import type { LayerChoice } from '../debug-picture/draws';
 import { FlatScene, WATER_TABLES } from '../debug-picture/scene';
@@ -51,7 +52,8 @@ export interface Visit {
   clock: { now: Moment };
   obs?: { universeSeed?: number };
   galaxyRecord?: ProceduralGalaxyParams;
-  travel?: { obs: BandObservation };
+  travel?: { obs: BandObservation; readonly target?: string; sphere?(id: string): Sphere | undefined };
+  readonly awaited?: readonly Awaited[];
   workState?: WorkState;
   forecast?: TravelPlan<CameraState>;
   worldView?: { readonly depthBar?: number; readonly showCauses: boolean };
@@ -122,6 +124,9 @@ export class BareRenderer {
   private receivedMs = 0;
   private askedMs = 0;
   private nowS = 0;
+  private readonly pictures = new PicturesStood();
+  private ahead: readonly Awaited[] = [];
+  private goal?: Sphere;
   private othersBytes = 0;
   private readonly freeRows = new FreeRows();
   private coming: ReturnType<typeof this.forecast.next> = [];
@@ -465,7 +470,9 @@ export class BareRenderer {
     const start = profileMs(), { numbers, telemetry } = this;
     numbers.prepareMs = start - began;
     this.nowS = began / 1000;
-    const { lease } = this.gpu, copies = new CopyBudget();
+    this.goal = visit.travel?.target ? visit.travel.sphere?.(visit.travel.target) : undefined;
+    this.ahead = visit.awaited ?? [];
+    const { lease } = this.gpu, copies = new CopyBudget(1000 * this.pictures.next(this.nowS));
     const sent = lease && SentBytes.on(lease.device.queue);
     this.host.layers = visit.debug.layers;
     this.host.markOverlays = visit.debug.overlays;
@@ -529,7 +536,7 @@ export class BareRenderer {
   }
 
   draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force: boolean, start: number, reading?: FrameReading, whole = !this.numbers.late, behind = false, copies?: CopyBudget) {
-    const drawn = showFrame(this.hosts, { scene, camera, frames, force, copies, bodies: bodiesOnTheWay(this.gpu.bodies, [{ camera, frames }, ...this.coming]), reading: reading ?? this.answer?.reading }, reading);
+    const drawn = showFrame(this.hosts, { scene, camera, frames, force, copies, bodies: [...new Set([...bodiesOnTheWay(this.gpu.bodies, [{ camera, frames }, ...this.coming]), ...this.goal ? [this.goal] : []])], ahead: this.ahead, reading: reading ?? this.answer?.reading }, reading);
     if (reading && !this.failed) this.numbers.error = reading.faults.join('\n');
     if (!drawn) return;
     if (!this.host.lightMode || this.host.lightShown) this.host.picture.firstShown();

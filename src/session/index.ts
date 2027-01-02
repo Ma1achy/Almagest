@@ -23,7 +23,7 @@ import type { ChangeShelf } from '../names/change/shelf';
 import type { UniverseChanges } from '../names/change/updates';
 import { UniverseClock } from '../universe/time/clock';
 import { USUAL_SIGHT, writtenSight, type Sight } from '../universe/time/sight';
-import type { FlightStance } from './flight/eye';
+import type { FlightStance, Unreached } from './flight/eye';
 import { hasWorkers } from '../engine/run/jobs/supply';
 import type { ExpectedPlace, ExpectedPlaces, Expecting } from './expected';
 import { untilLoaded } from './until-loaded';
@@ -40,6 +40,7 @@ import type { BareLook } from './views/index.dev';
 import { freshViewing } from './views/words';
 import type { GalaxyWish } from './galaxy/search';
 import type { BareTravel } from './flight/travel';
+import type { Awaited } from '../engine/render/frame/hosts';
 import type { Destination } from './workers/address';
 import type { NebulaAsk } from './inquiry/nebula';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
@@ -92,8 +93,11 @@ export class BareSession {
   expect(from: Expecting, places: readonly ExpectedPlace[]) { this.expecting(expected => { expected.expect(from, places); }); }
   expectTyped(text: string) { this.expecting((expected, { placesIn }) => { expected.expect('typed', placesIn(text)); }); }
   private landingsAhead: readonly LandingWish[] = [];
+  awaited: readonly Awaited[] = [];
   expectLandings(expected: readonly LandingWish[]) {
     this.landingsAhead = expected;
+    this.awaited = expected.flatMap(({ land }) => land?.planet ? [{ planet: land.planet }] : []);
+    this.markDirty();
     if (!this.workerOpened || !this.addressWorker) return;
     for (const { star } of expected) if (star) keepStar(star);
     this.addressWorker.postMessage({ expected });
@@ -137,6 +141,7 @@ export class BareSession {
   look?: BareLook;
   readonly viewing = freshViewing();
   flightStance: FlightStance = {};
+  unreached?: Unreached;
   readStance?: () => FlightStance;
   applyStance?: (stance: FlightStance) => void;
   private currentSight: Sight;

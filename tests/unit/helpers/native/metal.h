@@ -79,11 +79,13 @@ template <class V, class... A> static inline V make(A... a) { V o; int i = 0; (l
 namespace metal {
 struct float3x3 { float3 c[3]; float3x3() : c{} {} float3x3(float3 x, float3 y, float3 z) : c{x, y, z} {} float3& operator[](int i) { return c[i]; } const float3& operator[](int i) const { return c[i]; } };
 struct float2x3 { float3 c[2]; float2x3() : c{} {} float2x3(float3 x, float3 y) : c{x, y} {} float3& operator[](int i) { return c[i]; } const float3& operator[](int i) const { return c[i]; } };
+struct float2x4 { float4 c[2]; float2x4() : c{} {} float2x4(float4 x, float4 y) : c{x, y} {} float4& operator[](int i) { return c[i]; } const float4& operator[](int i) const { return c[i]; } };
 struct float2x2 { float2 c[2]; float2x2() : c{} {} float2x2(float2 x, float2 y) : c{x, y} {} float2x2(float a, float b, float d, float e) : c{{a, b}, {d, e}} {} float2& operator[](int i) { return c[i]; } const float2& operator[](int i) const { return c[i]; } };
 static inline float2 operator*(const float2x2& m, float2 v) { return m.c[0] * v.x + m.c[1] * v.y; }
 static inline float2 operator*(float2 v, const float2x2& m) { return float2{dot(v, m.c[0]), dot(v, m.c[1])}; }
 static inline float3 operator*(const float3x3& m, float3 v) { return m.c[0] * v.x + m.c[1] * v.y + m.c[2] * v.z; }
 static inline float3x3 operator*(const float3x3& m, float s) { return {m.c[0] * s, m.c[1] * s, m.c[2] * s}; }
+static inline float2x4 operator*(const float2x4& m, float s) { return {m.c[0] * s, m.c[1] * s}; }
 }
 #ifdef REFERENCE
 // a number in the shader's memory has 32 bits, whatever it is reckoned in

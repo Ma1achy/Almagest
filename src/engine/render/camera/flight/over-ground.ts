@@ -21,6 +21,9 @@ export class EyeOverGround {
   private was?: readonly number[];
   private lastS = 0;
 
+  // source: OURS, an eye held over wide ground falls from the moment that finer ground comes, and not for the time that it stood there
+  stands(nowS: number) { this.lastS = nowS; }
+
   follow(eyeM: readonly number[], altitudeM: number, groundM: number | undefined, whole: boolean, nowS: number) {
     const { was } = this, pausedS = Math.max(0, nowS - this.lastS), leaps = !was || Math.hypot(...eyeM.map((x, k) => x - was[k]!)) > LEAP_M;
     this.was = eyeM;

@@ -11,6 +11,8 @@ import { questionKey, rememberStar } from './notes';
 import { BoundedMap } from '../../core/memory/cache';
 import { attempt, attemptAsync, broken, failed, succeeded } from '../../core/result';
 import { spawn } from '../../core/workers/spawn';
+import { nextTurn } from '../../core/workers/turn';
+import { joinedSteps } from '../../makers/cosmos/galaxy/laws/region-shares';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { Answer, UniverseAsked } from '../../universe/address/faces';
 import { written, type Moment } from '../../universe/time/clock';
@@ -129,7 +131,11 @@ export async function readYoungStars(laws: GalaxyLaws, { seed, how }: UniverseAs
     { seed, how, address: laws.record.address, ticks: written(moment), revision: 0 }), cause => unavailable('star-tree', cause));
   if (!read.ok) return read;
   if (!read.value.ok) return read.value;
-  const drawn = read.value.value;
+  // source: OURS, the worker of the pictures joins them here, and a picture that is asked for goes between two shares
+  const join = joinedSteps(read.value.value);
+  let step = join.next();
+  for (; !step.done; step = join.next()) await nextTurn();
+  const drawn = step.value;
   families(laws, moment).forEach((part, i) => { if (drawn[i]) keepRegions(part.laws, part.moment, drawn[i]); });
   return succeeded(undefined);
 }

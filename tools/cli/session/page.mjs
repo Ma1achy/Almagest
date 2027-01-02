@@ -7,7 +7,7 @@ import { softBrowser, chipBrowser } from '../browser/soft-browser.mjs';
 import { acquireLock } from '../../measure/perf/lib.mjs';
 import { buildId, guardPage, probe, softCanvas } from '../gpu-safe/guard.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
-import { barePage, bareGuard } from './page-guard.mjs';
+import { barePage, bareGuard, piecesStay } from './page-guard.mjs';
 import { watchRefusals } from './refusals.mjs';
 
 const dimensions = size => {
@@ -52,7 +52,10 @@ export async function startPage(on, flags, settings) {
     page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0,500)); });
     const job = 'almagest ' + JSON.stringify(flags);
     if (!chip && !target) await softCanvas(page);
-    if (chip) guard = await guardPage(page, bareGuard(job, buildId('src')));
+    if (chip) {
+      guard = await guardPage(page, bareGuard(job, buildId('src')));
+      if (!process.env.GPU_COSTS) await page.addInitScript({ content: piecesStay });
+    }
     await page.addInitScript({content:'('+recordDevice.toString()+')();('+watchPipelines.toString()+')(GPUDevice.prototype,globalThis.deviceRecord);'});
     if (!target) await page.addInitScript(() => {
       const keys = new Set();

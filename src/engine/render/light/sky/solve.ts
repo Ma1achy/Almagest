@@ -1,6 +1,7 @@
 import { attempt, attemptSteps, failed, succeeded } from '../../../../core/result';
 import { WATER_VAPOUR } from '../../../../core/physics/matter/vapour';
 import { phaseAnglesRad, skyBandsUm } from './bands';
+import { withStrengths } from '../../volume/air/record';
 import { dropPhaseSteps } from './drops';
 import type { Answer } from '../../../../universe/address/faces';
 import type { AirKept, AirLamp, AirSweep, DropSizes, SolveAsk } from '../../../../universe/systems/air/gives';
@@ -138,7 +139,7 @@ export function packedAir(core: AirCore, index: number): Answer<Float32Array> {
     const words = air_pack(index);
     if (words <= 0) return invalid(`Could not pack atmosphere tables (${words}).`);
     const ptr = air_ptr();
-    return succeeded(new Float32Array(core.memory.buffer, ptr, words).slice());
+    return succeeded(withStrengths(new Float32Array(core.memory.buffer, ptr, words).slice()));
   }, why => ({ kind: 'not-loaded' as const, face: 'air', why: String(why) }));
   return built.ok ? built.value : built;
 }

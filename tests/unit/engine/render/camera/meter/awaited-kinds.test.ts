@@ -3,7 +3,7 @@ import { able } from '../../../../helpers/native';
 import { marchedParts } from '../../../../../../src/engine/render/volume/galaxies/matter';
 import { catalogueGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/catalogue';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
-import { BASE_GALAXY_RECORDS } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { baseGalaxyRecords } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { aimCamera, defaultCamera, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
 import { raysThrough } from '../../../../../../src/engine/render/camera/meter/awaited';
 import { NONE } from '../../../../../../src/universe/common';
@@ -17,7 +17,7 @@ const brightest = (light: readonly number[]) => [...light].sort((a, b) => b - a)
 
 it.runIf(able)('expects of six kinds of galaxy, all ways round, the light the marched one gives', async () => {
   const opening = valueOf(await catalogueGalaxyLaws({ seed: 1, how: NONE }).of({ address: '10/273/448/247/0', moment: 0n }));
-  const kinds = [{ name: 'opening', ctx: opening.structure }, ...BASE_GALAXY_RECORDS.map(record => ({ name: record.address, ctx: openGalaxyLaws(record).structure }))];
+  const kinds = [{ name: 'opening', ctx: opening.structure }, ...baseGalaxyRecords().map(record => ({ name: record.address, ctx: openGalaxyLaws(record).structure }))];
   const rows = kinds.flatMap(({ name, ctx }) => {
     const open = openGalaxy(marchedParts(ctx)[0]!, 128);
     return Object.entries(EYES).map(([way, eye]) => {

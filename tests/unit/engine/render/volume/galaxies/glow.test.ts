@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { galaxyMatter } from '../../../../../../src/engine/render/volume/galaxies/matter';
 import { GalaxyHead } from '../../../../../../src/engine/render/volume/galaxies/layout';
-import { BASE_GALAXY_RECORDS, proceduralParamsFromRecord } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { baseGalaxyRecords, proceduralParamsFromRecord } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 
 const half = (h: number) => { const e = (h >> 10) & 31, m = h & 1023; return (h & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -24 * m); };
 
 it('spreads the thin glowing gas of a disc a kiloparsec from the births that light it, and loses none', () => {
-  const side = 128, ctx = buildGalaxyStructureContext(proceduralParamsFromRecord(BASE_GALAXY_RECORDS[5]!), true), { rows } = galaxyMatter(ctx, side);
+  const side = 128, ctx = buildGalaxyStructureContext(proceduralParamsFromRecord(baseGalaxyRecords()[5]!), true), { rows } = galaxyMatter(ctx, side);
   const words = new Uint32Array(rows.buffer), at = 4 * words[GalaxyHead.float('maps', 'gasAux')]!, rMin = rows[GalaxyHead.float('gasGeom', 'rMin')]!, ln = rows[GalaxyHead.float('gasGeom', 'lnSpan')]!;
   let glow = 0, births = 0, uneven = 0, clumped = 0, rings = 0;
   for (let i = 0; i < side; i++) {

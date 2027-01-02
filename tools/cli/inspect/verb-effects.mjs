@@ -83,6 +83,7 @@ export const effects = {
   pops: d => d?.passed === true && list(d.checks) && d.checks.length > 0 &&
     d.checks.every(r => r.name && r.caught === true && finite(r.size) && r.size >= 0) &&
     d.units?.size === 'px-or-ratio' && d.checks.length + ' planted pop checks caught',
+  stalls: d => d.units === 'ms since the page opened' && d.lines.length > 1 && d.lines.every(line => typeof line === 'string' && line) && d.lines.length + ' lines of what held the threads',
   spikes: d => positive(d.overMs) && count(d.frames) && d.frames + ' frames checked against ' + d.overMs + ' ms',
   what: d => same(d.at,[160,120]) && d.hit?.address && positive(d.hit.depthM) && d.hit.depthM + ' m deep',
   facts: d => !!d.address && !!d.name?.full && !!d.name.name && d.numbers.length > 0 &&

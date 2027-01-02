@@ -2,10 +2,10 @@ import { atOnce } from '../../../../core/workers/steps';
 import { stampPatchCraters } from '../../terrain/craters-stamp';
 import { type Vector3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, sat, scale, shown, sector, smooth, faceU, sub, faceV, unit } from '../core.ts';
 import { type Crater, type Ground, basins, gatherSteps, lostCraterSlope, stamp } from './craters.ts';
-import { findLava, lava, titaniumAt, raysAt, raysNear, raySteps, lavaShort, LEAST_WAY } from './mare.ts';
+import { findLava, lava, titaniumAt, raysAt, raysNear, raySteps, haloSteps, bared, lavaShort, LEAST_WAY } from './mare.ts';
 import { ventSteps, ventsNear, type Vents } from './vents.ts';
 import { fallenBlocks, thrownBlocks, track, tracksAt } from './tracks.ts';
-import { Highland, broadHighland, highlandAt, type HighlandPoint } from './highland';
+import { Highland, pondLevel, broadHighland, highlandAt, type HighlandPoint } from './highland';
 import { type Node } from '../network.ts';
 import { type Arc, type Bump, type Round, LEVELS, patchCraterSteps, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, warpLinks } from './height-parts.ts';
 import { type Ground as MapGround, ground } from '../../terrain/relief/sample.ts';
@@ -24,6 +24,8 @@ import { WORLD_FIELDS, FIELDS, type World, macro, prepare, relief } from '../wor
 
 export const HEIGHT_CHANNELS = { slope: 0, a: 1, b: 2, c: 3, d: 4, e: 5, tint: 6, crystal: 7, ice: 8, fresh: 9, stone: 10, damp: 11 } as const;
 export const CHANNELS = 12;
+// source: geometry, a round place of this many texels across its half is as wide as one square texel
+const HOLDS = 1 / Math.sqrt(Math.PI);
 export interface Out { h: number; c: Float64Array }
 
 const big = new WeakMap<World, Crater[]>();
@@ -46,7 +48,8 @@ function* patchGround(w: World, centre: Vector3, rad: number, texel: number, pag
   yield* patchCraterSteps(w, c, rad, texel, big, basins, gatherSteps, craters, page);
   const vents = w.kind === 'moon' ? yield* ventSteps(w, texel) : undefined;
   const rays = vents ? raysNear(yield* raySteps(w), c, rad) : [];
-  return { c, craters, vents, rays };
+  const halos = vents && !page?.horizon ? yield* haloSteps(w, c, rad, texel) : [];
+  return { c, craters, vents, rays, halos };
 }
 
 export function* patchSteps(...args: Parameters<typeof patchGround>): Generator<void, Patch> {
@@ -58,13 +61,13 @@ export function* patchSteps(...args: Parameters<typeof patchGround>): Generator<
 }
 
 export class Patch {
-  w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; rays: ReturnType<typeof raysNear> = []; vents: Vents | null = null; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
+  w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; rays: ReturnType<typeof raysNear> = []; halos: ReturnType<typeof raysNear> = []; vents: Vents | null = null; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
   highland?: Highland;
   constructor(w: World, centre: Vector3, rad: number, texel: number, page?: Round, opened = atOnce(patchGround(w, centre, rad, texel, page))) {
     this.w = w; this.texel = texel;
     const { c, craters } = opened;
     this.craters = craters;
-    if (opened.vents) { this.rays = opened.rays; this.vents = ventsNear(w, c, rad, texel, opened.vents); this.fill(); }
+    if (opened.vents) { this.rays = opened.rays; this.halos = opened.halos; this.vents = ventsNear(w, c, rad, texel, opened.vents); this.fill(); }
     if (w.kind === 'mars') {
       const r = riverOf(w), top = 4; void LEVELS;
       for (let n = 0; n < top; n++) this.links.push(r.spacing(n) > 2.5 * texel ? r.near(n, c, rad * 1.1 + r.spacing(n) * 0.3) : []);
@@ -85,9 +88,8 @@ export class Patch {
       const d = unit(k.c), p = scale(d, w.R);
       macro(w, d, m); findLava(this.craters, p, m[WORLD_FIELDS.flood]!, m[WORLD_FIELDS.aux]!, w.seed);
       k.lavaN1 = lava.way > LEAST_WAY ? lava.n1 : 0;
-      const level = m[WORLD_FIELDS.sand]! + lavaShort(this.over(p, m));
-      const round = this.ponds.find(q => len(sub(p, q.k.c)) < q.k.R);
-      this.ponds.push({ k, level: round ? round.level : level });
+      const level = pondLevel(this.ponds, p, m[WORLD_FIELDS.sand]! + lavaShort(this.over(p, m)));
+      this.ponds.push({ k, level });
     }
   }
   over(p: Vector3, m: Float64Array): number {
@@ -110,18 +112,22 @@ export class Patch {
     if (w.kind === 'moon') { thrownBlocks(w, this.craters, c, rad, texel, this.bumps); fallenBlocks(this.craters, c, rad, texel, this.bumps); }
   }
 
-  all: { craters: Crater[]; links: Node[][]; arcs: Arc[]; bumps: Bump[] } | null = null;
+  all: { halos: ReturnType<typeof raysNear>; craters: Crater[]; links: Node[][]; arcs: Arc[]; bumps: Bump[] } | null = null;
   focus(d: Vector3, rad: number): void {
-    const a = this.all ??= { craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps };
-    const f = focusPatch(this.w, a, d, rad, k => (k.r > 0.05 ? 8 : 1.8) * k.r, riverOf, this.texel);
+    const a = this.all ??= { halos: this.halos, craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps };
+    const f = focusPatch(this.w, a, d, rad, k => Math.max((k.r > 0.05 ? 8 : 1.8) * k.r, k.thrown ? HOLDS * this.texel : 0), riverOf, this.texel);
+    if (a.halos.length) this.halos = raysNear(a.halos, scale(d, this.w.R), rad);
+    // source: OURS, over so small a piece of ground the share hardly changes
+    if (this.rays.length && this.texel <= 4) { raysAt(this.rays, scale(d, this.w.R), this.w.seed, this.texel); this.own = bared.own; }
     this.craters = f.craters; this.links = f.links; this.arcs = f.arcs; this.bumps = f.bumps;
   }
 
   known: number | null = null;
+  own = 1;
   broad(d: Vector3, m: Float64Array, ask = false): number | null {
     const { w, texel } = this;
     // source: OURS, the finest patches of rays are four hundred metres wide: on fine pages they are asked for on the coarse grid
-    if (w.kind === 'moon') return texel > 4 ? null : ask ? 0 : raysAt(this.rays, scale(d, w.R), w.seed);
+    if (w.kind === 'moon') return texel > 4 ? null : ask ? 0 : raysAt(this.rays, scale(d, w.R), w.seed, texel);
     if (w.kind !== 'mars' || texel > 0.7) return null; if (ask) return 0; const p = scale(d, w.R), rel = m[WORLD_FIELDS.relief]!;
     return ridges(p, 12000, 260 * Math.max(rel, 0.03), 0.9, texel, w.seed + 100, 40);
   }
@@ -193,7 +199,13 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         if (w.kind === 'moon') { tracksAt(this.craters, p, texel); h += track.h + track.block; }
         if (heightAlone) break;
         lost.v += lostCraterSlope(texel, g.n1, w.craters!);
-        stone = w.kind === 'rock' ? 0.64 : 0.07 + 0.9 * sat(g.rubble!); c[HEIGHT_CHANNELS.a] = dark; c[HEIGHT_CHANNELS.b] = sat(g.fresh); c[HEIGHT_CHANNELS.d] = w.kind === 'moon' ? sat(this.known ?? raysAt(this.rays, p, s)) : 0; c[HEIGHT_CHANNELS.tint] = mare > 0 ? titaniumAt(p, s) : 0; c[HEIGHT_CHANNELS.e] = g.n1;
+        stone = w.kind === 'rock' ? 0.64 : 0.07 + 0.9 * sat(g.rubble!); c[HEIGHT_CHANNELS.a] = dark; c[HEIGHT_CHANNELS.b] = sat(g.fresh);
+        if (w.kind === 'moon') {
+          const near = raysAt(this.halos, p, s, texel), far = sat(this.known ?? raysAt(this.rays, p, s, texel)), own = this.known === null ? bared.own : this.own;
+          c[HEIGHT_CHANNELS.d] = far * own;
+          c[HEIGHT_CHANNELS.b] = 1 - (1 - c[HEIGHT_CHANNELS.b]!) * (1 - near) * (1 - far * (1 - own));
+        }
+        c[HEIGHT_CHANNELS.tint] = mare > 0 ? titaniumAt(p, s) : 0; c[HEIGHT_CHANNELS.e] = g.n1;
         if (w.kind === 'moon') { c[HEIGHT_CHANNELS.crystal] = sat(g.bared!); c[HEIGHT_CHANNELS.d] = Math.max(c[HEIGHT_CHANNELS.d]!, 0.1 * track.dug); c[HEIGHT_CHANNELS.c] = smooth(0, 0.5, track.block); }
         break;
       }
@@ -253,23 +265,29 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
       case 'ocean': c[HEIGHT_CHANNELS.a] = m[WORLD_FIELDS.T]!; c[HEIGHT_CHANNELS.b] = m[WORLD_FIELDS.rain]!; break;
     }
     if (this.bumps.length && stone > 0.02) {
-      let top = 0, bank = 0, thrown = 0; const tails = w.kind === 'mars' || w.kind === 'earth' && c[HEIGHT_CHANNELS.d]! > 0.1, ex = -d[1] / Math.hypot(d[0], d[1]), ey = d[0] / Math.hypot(d[0], d[1]);
+      let top = 0, bank = 0, thrown = 0, spotted = 0, bare = 0; const tails = w.kind === 'mars' || w.kind === 'earth' && c[HEIGHT_CHANNELS.d]! > 0.1, ex = -d[1] / Math.hypot(d[0], d[1]), ey = d[0] / Math.hypot(d[0], d[1]);
       for (const b of this.bumps) {
         const dx = p[0] - b.p[0], dy = p[1] - b.p[1], dz = p[2] - b.p[2], q = dx * dx + dy * dy + dz * dz, R2 = b.r * 1.75;
         if (tails && b.r > 0.05 && q < 60 * b.r * b.r && stands(w.kind, b, stone)) {
           const a = (dx * ex + dy * ey) / b.r, l = Math.sqrt(Math.max(0, q / (b.r * b.r) - a * a)), L = 3 + 4.5 * ((b.id >>> 3) & 255) / 255; if (a > -0.3 && a < L) { const t = Math.max(0, a - 0.5) / (L - 0.5), v = Math.exp(-((l / (0.85 * (1 - 0.65 * t))) ** 2)) * (1 - t) ** 1.3 * smooth(-0.3, 0.7, a); bank = Math.max(bank, 0.5 * b.h * v); } else if (a <= -0.3 && a > -2.2) h -= 0.09 * b.h * Math.exp(-((l / 0.9) ** 2)) * smooth(-2.2, -1.3, a);
         }
+        const great = b.thrown;
+        // source: LROC NAC M139802338L, of 143 blocks at the foot of Menelaus that outshine the soil by 1.3 half do so by 1.5 and nine by 2: ESTIMATE that soil lies on up to half of their tops
+        const clean = great ? 0.5 + 0.5 * ((b.id >>> 7) & 255) / 255 : 0;
+        // source: OURS, a block too narrow to stand in a texel lights as much of it as it covers
+        if (great && q < HOLDS * HOLDS * texel * texel) spotted += clean * (1 - shown(2 * b.r, texel)) * Math.min(1, b.r * b.r / (HOLDS * HOLDS * texel * texel));
         if (q > R2 * R2) continue;
-        const great = b.thrown; if (!great && !stands(w.kind, b, stone)) continue;
+        if (!great && !stands(w.kind, b, stone)) continue;
         const f = 1 / b.r, X = dx * f, Y = dy * f, Z = dz * f, r = new Rand(b.id), ax = r.dir(), lng = 0.55 + 0.4 * r.u(), k0 = X * ax[0] + Y * ax[1] + Z * ax[2], wob = shown(b.r * 1.1, texel) * 0.13 * noise(X * 1.6, Y * 1.6, Z * 1.6, b.id), t = Math.sqrt(Math.max(0, q * f * f + (1 / (lng * lng) - 1) * (q * f * f - k0 * k0))) * (1 + wob);
         if (t < 1.75) bank = Math.max(bank, 0.16 * b.h * smooth(1.75, 0.9, t)); if (t >= 1.02) continue; const far = great ? shown(2 * b.r, texel) : 1 - smooth(3.5, 6.5, 2 * b.r / texel); if (far <= 0) continue;
         const K = 11; let e = Math.exp(-K * Math.max(0, 1 - t ** 5) ** 0.45); const faces = 4 + (b.id & 3), worn = 0.7 + 0.25 * r.u();
         for (let i = 0; i < faces; i++) { const v = r.dir(), steep = 0.25 + 1.15 * r.u() ** 1.5; e += Math.exp(-K * (worn + 0.25 * r.u() + steep * (0.22 - (X * v[0] + Y * v[1] + Z * v[2])))); }
         const skin = 0.05 * noise(X * 3.1, Y * 3.1, Z * 3.1, b.id + 1) * shown(b.r * 0.6, texel) + 0.028 * noise(X * 7.3, Y * 7.3, Z * 7.3, b.id + 2) * shown(b.r * 0.27, texel) + 0.014 * noise(X * 17, Y * 17, Z * 17, b.id + 3) * shown(b.r * 0.12, texel);
-        const z = far * b.h * (Math.max(0, -Math.log(e) / K) + skin * smooth(1.02, 0.8, t)); if (great) thrown = Math.max(thrown, z); else if (z > top) top = z;
+        const z = far * b.h * (Math.max(0, -Math.log(e) / K) + skin * smooth(1.02, 0.8, t)); if (great) { if (z > thrown) { thrown = z; bare = clean; } } else if (z > top) top = z;
       }
       const on = shown(0.12, texel * 0.8); if (top > bank || bank > 0) { h += Math.max(top, bank) * on; const i = w.kind === 'earth' ? HEIGHT_CHANNELS.e : HEIGHT_CHANNELS.c; if (w.kind !== 'ice' && w.kind !== 'lava' && top > bank) c[i] = Math.max(c[i]!, smooth(0, 0.012, top - bank) * on); }
-      if (thrown > 0) { h += thrown; c[HEIGHT_CHANNELS.c] = Math.max(c[HEIGHT_CHANNELS.c]!, smooth(0, 0.5, thrown)); }
+      if (spotted > 0) c[HEIGHT_CHANNELS.c] = Math.max(c[HEIGHT_CHANNELS.c]!, Math.min(1, spotted));
+      if (thrown > 0) { h += thrown; c[HEIGHT_CHANNELS.c] = Math.max(c[HEIGHT_CHANNELS.c]!, bare * smooth(0, 0.5, thrown)); }
     }
     c[HEIGHT_CHANNELS.stone] = stone; c[HEIGHT_CHANNELS.slope] = Math.min(lost.v, 0.6); out.h = clamp(h, w.bottom, w.top);
   }

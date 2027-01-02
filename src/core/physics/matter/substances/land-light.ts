@@ -20,10 +20,12 @@ export const LAND_LIGHT = {
   'grey-red rock': { rock: true, sent: [0.052, 0.063, 0.074, 0.092, 0.118, 0.131, 0.140, 0.145, 0.138, 0.145, 0.150, 0.145, 0.05] },
   // source: Johnson, J. R. et al. (2006), Spectrophotometric properties of materials observed by Pancam on the Mars Exploration Rovers, 1. Spirit, doi 10.1029/2005JE002494, and 2.
   // source: Opportunity, doi 10.1029/2006JE002762: their single scattering albedos and two-lobed phase functions at 0.432, 0.601, 0.753 and 1.009 um, worked out by Hapke's law for the sun at
-  // source: 30 degrees and the eye above. 'rust dust' is table 2a of Spirit, bright soil in a hollow; 'rusty soil' the mean of 4c, 5c and 6c, soil; 'dusty rock' of 4b, 5b and 6b, rock under
+  // source: 30 degrees and the eye above. 'rusty soil' is the mean of 4c, 5c and 6c, soil; 'dusty rock' of 4b, 5b and 6b, rock under
   // source: dust; 'rusty rock' of 4a, 5a and 6a, the greyest rock that was seen; 'rusty sand' of 3b, 7b, 7d and 9a of Opportunity, dark ripples and plains; 'rusty beds' of 2a, 4b and 8a, its
   // source: bedded outcrop. ESTIMATE between those four and beyond 1.009 um, where they follow the bend of 'dust' above
-  'rust dust': { rock: false, sent: [0.051, 0.062, 0.079, 0.125, 0.217, 0.258, 0.283, 0.279, 0.274, 0.285, 0.293, 0.289, 0.03] },
+  // source: 'rust dust' has the form of table 2a of Spirit, bright soil in a hollow, and 1.4 times its light, so that dust which hides all under it has .287 over the whole light of the
+  // source: sun, near the brightest wide lands on the albedo map of TES (.30; Christensen et al. 2001, Planetary Data System, global_albedo_8ppd)
+  'rust dust': { rock: false, sent: [0.071, 0.087, 0.111, 0.175, 0.304, 0.361, 0.396, 0.391, 0.384, 0.399, 0.410, 0.405, 0.03] },
   'rusty soil': { rock: false, sent: [0.025, 0.030, 0.041, 0.075, 0.153, 0.183, 0.202, 0.202, 0.203, 0.211, 0.217, 0.214, 0.04] },
   'rusty sand': { rock: false, sent: [0.029, 0.036, 0.045, 0.071, 0.118, 0.131, 0.138, 0.136, 0.134, 0.139, 0.143, 0.141, 0.05] },
   'rusty rock': { rock: true, sent: [0.033, 0.041, 0.052, 0.086, 0.148, 0.163, 0.171, 0.167, 0.161, 0.168, 0.172, 0.170, 0.05] },

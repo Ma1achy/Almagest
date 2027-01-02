@@ -3,7 +3,7 @@ import { Passing } from '../../../../../src/engine/run/level/passing';
 import { BodyPrograms, CloudShares, bodiesHeld } from '../../../../../src/engine/render/picture/bodies';
 import type { BodyShaderPart } from '../../../../../src/engine/render/picture/contract';
 
-const part = (id: string, hookId: number): BodyShaderPart & { space: 'body' } => ({ id, space: 'body', hookId, modules: [], spanFn: '', goFn: '', beginFn: '', readingFn: '' });
+const part = (id: string, hookId: number, modules: readonly string[] = ['-'.repeat(hookId)]): BodyShaderPart & { space: 'body' } => ({ id, space: 'body', hookId, modules, spanFn: '', goFn: '', beginFn: '', readingFn: '' });
 const sea = { ...part('sea', 3), cloudless: part('sea without clouds', 3) }, air = { ...part('air', 2), cloudless: part('air without clouds', 2) }, giant = part('giant', 4), offered = [sea, giant, air];
 const ids = (parts: readonly BodyShaderPart[] | undefined) => parts?.map(({ id }) => id).join();
 
@@ -12,26 +12,43 @@ function programs() {
   const all = new BodyPrograms<string>(parts => new Promise(go => { asked.push({ ids: ids(parts)!, done: made => { go(made); } }); }));
   const ask = (...bodies: BodyShaderPart[][]) => { all.ask(bodies, changed); return asked.map(one => one.ids); };
   const drawn = (...parts: BodyShaderPart[]) => ids(all.drawn([{ frame: 1, parts }])[0]?.program.parts);
-  return { all, asked, changed, ask, drawn };
+  const expect = (...bodies: BodyShaderPart[][]) => { all.ask([], changed, bodies); return asked.map(one => one.ids); };
+  return { all, asked, changed, ask, expect, drawn };
 }
 
 it('gives each body the parts that it holds, in the order of the page', () => {
   expect(bodiesHeld(offered, [{ hookId: 2, frame: 5 }, { hookId: 4, frame: 7 }, { hookId: 1, frame: 0 }, { hookId: 3, frame: 5 }]).map(({ frame, parts }) => [frame, ids(parts)])).toEqual([[5, 'sea,air'], [7, 'giant']]);
 });
 
-it('draws a world without its clouds until the program with them stands', async () => {
+it('draws a world first with the least program of it, then without its clouds, then whole', async () => {
   const { all, asked, changed, ask, drawn } = programs();
-  expect(ask([sea, air])).toEqual(['sea without clouds,air without clouds', 'sea,air']);
+  expect(ask([sea, air])).toEqual(['air without clouds', 'sea without clouds,air without clouds']);
   expect(drawn(sea, air)).toBeUndefined();
-  asked[0]!.done('bare');
+  asked[0]!.done('least');
   await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  expect(drawn(sea, air)).toBe('air without clouds');
+  expect(ask([sea, air])).toEqual(['air without clouds', 'sea without clouds,air without clouds', 'sea,air']);
+  asked[1]!.done('bare');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
   expect(drawn(sea, air)).toBe('sea without clouds,air without clouds');
   expect(all.late([{ frame: 1, parts: [sea, air] }])).toEqual(['sea: its program is being made', 'air: its program is being made']);
-  asked[1]!.done('whole');
-  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+  asked[2]!.done('whole');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
   expect(drawn(sea, air)).toBe('sea,air');
   expect(all.late([{ frame: 1, parts: [sea, air] }])).toEqual([]);
-  expect(ask([sea, air], [air])).toHaveLength(2);
+  expect(ask([sea, air], [air])).toHaveLength(3);
+});
+
+it('makes the programs of a place that is only expected one after another, and keeps a place free for what is wanted now', async () => {
+  const { asked, changed, ask, expect: ahead } = programs();
+  expect(ahead([sea, air], [giant])).toEqual(['air without clouds']);
+  expect(ask([giant])).toEqual(['air without clouds', 'giant']);
+  asked[0]!.done('least');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  expect(ahead([sea, air])).toHaveLength(2);
+  asked[1]!.done('giant');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+  expect(ahead([sea, air])).toEqual(['air without clouds', 'giant', 'sea without clouds,air without clouds']);
 });
 
 it('makes no program of another body anew for one that comes into sight', async () => {

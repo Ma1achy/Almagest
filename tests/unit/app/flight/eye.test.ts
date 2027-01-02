@@ -3,6 +3,7 @@ import { valueOf } from '../../names/value';
 import { failed, succeeded } from '../../../../src/core/result';
 import { workerFaults } from '../../../../src/core/workers/spawn';
 import { expect, it } from 'vitest';
+import { placeAgain } from '../../../../src/app/again';
 import { openingSaves, worldDestination, worldQuery } from '../../../../src/app/destination';
 import { BareWorld } from '../../../../src/app/world';
 import { cameraRowsFromQuaternion } from '../../../../src/engine/render/camera/flight/orientation';
@@ -182,4 +183,15 @@ it('opens a saved address, time and eye with the same recipe the shelf shows', (
   expect(Object.fromEntries(query)).toEqual({ save: '2', at: 'kept', time: '42', eye });
   expect(valueOf(worldDestination(query, headers))).toMatchObject({ at: 'kept', seed: 7, start: 'barred', how: { gas: 0.5 } });
   expect(valueOf(worldDestination(query, headers))).toEqual(valueOf(worldDestination(query, world.shelf)));
+});
+
+it('stands again where its visitor was when the page is loaded again, in the same universe alone', () => {
+  const hash = new URLSearchParams({ seed: '7', at: 'later', time: '9', eye: '{}', how: 'gas=0.5' }).toString(), left = { made: 0, view: { hash, universe: 7, moment: '9', name: 'x', when: 1 } };
+  const again = (search: string, made = 0) => Object.fromEntries(placeAgain(new URLSearchParams(search), { ...left, made }));
+  expect(again('seed=7&how=gas=0.5&view=plain&home=1&at=old&time=1')).toEqual({ seed: '7', how: 'gas=0.5', view: 'plain', at: 'later', time: '9', eye: '{}' });
+  expect(again('seed=7')).toEqual({ seed: '7' });
+  expect(again('seed=8&how=gas=0.5')).toEqual({ seed: '8', how: 'gas=0.5' });
+  expect(again('save=3', 3)).toMatchObject({ save: '3', at: 'later' });
+  expect(again('save=3', 4)).toEqual({ save: '3' });
+  expect(placeAgain(new URLSearchParams('seed=7'), null).toString()).toBe('seed=7');
 });

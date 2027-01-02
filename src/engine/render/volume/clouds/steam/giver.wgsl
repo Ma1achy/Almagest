@@ -3,6 +3,9 @@
 // #import ../walk.wgsl
 // source: ../giver.wgsl, ../sunvol.wgsl cloud_only and cloud_walk, for blocks that hold densities alone: no layers of a sky, no fog, no relief
 
+// source: OURS, how steeply a ray that is wider than the lumps goes through the layers; nought for every other ray
+var<private> cloudSlant: f32 = 0.0;
+
 fn giverFlags(base: u32) -> vec4u { return cl_flags(base); }
 fn giverHillLit(base: u32, pKm: vec3f) -> f32 { return 1.0; }
 fn giverFogStar(base: u32, pKm: vec3f, footKm: f32, jit: f32) -> f32 { return 0.0; }

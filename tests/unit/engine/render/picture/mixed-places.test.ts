@@ -338,7 +338,7 @@ it('keeps its rays while large tables are on their way over several frames and t
   const { host, show, comes, solid, scene, frame } = await standing(), frameMs = 16;
   let nowMs = 1e6, revision = 1, ground = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
-  // source: matter-stage.gpu.ts STAGE_BYTES, 3 MB a frame, so that these tables take six
+  // source: debug-picture/rows/places.ts ROWS_A_FRAME_BYTES, 3 MB a frame, so that these tables take six
   const sky = (): VolumeBlock => ({ key: 'sky', revision, data: new Float32Array(1 << 22).fill(revision) });
   solid.giveLight = (_, picture) => {
     picture.add({ kind: 'custom-volume', address: 'world', frame, hookId: 3, bySurface: true, unitM: 1, least: [-6e6, -6e6, -6e6], edge: 1.2e7, params: [1, 0, 0, 100], more: [0, 0, 1, 0], blocks: [scene.volumes.get('sky')!] });

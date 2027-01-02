@@ -28,6 +28,8 @@ it('sends concurrent stellar dates through one worker without generating the gal
   vi.stubGlobal('Worker', Hand);
   const ages = catalogueAges(universe);
   const reads = [asked, { ...asked, address: asked.address.slice(0, -1) + '3' }].map(query => ages.of(query));
+  // source: session/ages/catalogue.ts, the code that asks the worker is loaded with the first star it does not know
+  await vi.waitFor(() => expect(sent).toHaveLength(2), 20_000);
   expect(build).not.toHaveBeenCalled();
   expect(workers).toHaveLength(1);
   expect(sent).toHaveLength(2);

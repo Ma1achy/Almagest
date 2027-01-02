@@ -2,12 +2,8 @@ import { exp } from '../../../../core/math/det';
 import { airLevels, type AirFall, type AirLevel } from '../../../../core/physics/matter/weather/air-column';
 import { gasScaleM } from '../../../../core/physics/matter/gas-scale';
 import { airProperties } from '../../../../universe/systems/air/climate/record';
-import { ozoneOf } from './gas';
+import { ozoneOf, vapourKgM2, vapourScaleM } from './gas';
 import { airOf, molar, nitrogen, wet, type Planet } from './record';
-
-// source: gas.takenAt, vapour column in kg/m² and scale height relative to well mixed dry air
-export const vapourKgM2 = (p: Planet) => wet(p) ? 20 * exp(.062 * (Math.min(p.warmth, 330) - 288)) : 0;
-export const vapourScaleM = (dryScaleM: number) => .27 * dryScaleM;
 
 // source: Robinson and Catling 2014, table 1: what rises gives off the heat of its vapour and cools less than dry gas does, by .6 on the Earth and .77 on Titan; .87 is the mean of the four giants. R / cp: airProperties
 export function fallOf(p: Planet): AirFall {

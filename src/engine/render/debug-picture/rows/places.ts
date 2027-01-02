@@ -1,5 +1,5 @@
 import { giveUp } from '../../../../core/memory/room';
-import { WITH_ROOM } from '../../memory/room';
+import { MOST_A_PICTURE_BYTES, WITH_ROOM } from '../../memory/room';
 
 export function keptPlaces<T>(items: readonly T[], before: (item: T) => number | undefined): T[] {
   const placed: T[] = new Array(items.length), rest: T[] = [], taken = new Uint8Array(items.length);
@@ -28,12 +28,12 @@ const QUICK = .7, UP = 1.25, DOWN = .5;
 // source: OURS, 3 ms a megabyte as above; a frame that is late anyway may spend a fifth of its time on rows
 const MS_A_BYTE = 3 / (1 << 20), OF_LATE = 1 / 5;
 
-// source: OURS, rows and all others share one bound; rows keep half of the named number, so that ground still comes while others send much
-export const besideOthers = (boundBytes: number, othersBytes: number) => Math.max(ROWS_A_FRAME_BYTES / 2, boundBytes - othersBytes);
-
 const rowFactor = (frameMs = FRAME_MS) => frameMs > FRAME_MS ? DOWN : frameMs < QUICK * FRAME_MS ? UP : 1;
-const lateRoomBytes = (stoodMs = 0) => Math.min(MOST_ROWS_BYTES,
-  Math.max(ROWS_A_FRAME_BYTES, stoodMs > FRAME_MS ? OF_LATE * stoodMs / MS_A_BYTE : 0));
+// source: MEASURED, low Earth on the built page (2 January 2027, 1cbbf2d8a8), pictures of .8 s let 2.9 pages in each, and 1,310 that were made waited up to 116 s: what a picture may send goes by the time it stands
+export const lateRoomBytes = (stoodMs = 0) => Math.min(MOST_A_PICTURE_BYTES, Math.max(ROWS_A_FRAME_BYTES, stoodMs > FRAME_MS ? OF_LATE * stoodMs / MS_A_BYTE : 0));
+
+// source: OURS, rows and all others share one bound; rows keep half of what the picture's time can send, so that ground still comes while others send much
+const besideOthers = (boundBytes: number, othersBytes: number, stoodMs: number) => Math.max(lateRoomBytes(stoodMs) / 2, boundBytes - othersBytes);
 
 export interface HeldRows {
   count: number;
@@ -78,8 +78,8 @@ export class RowRoom {
     const used = this.roomBytes - this.leftBytes > this.wholeBytes / 3;
     const timing = rowFactor(frameMs), factor = timing === UP && !used ? 1 : timing;
     const stoodMs = Math.max(frameMs ?? 0, pictureMs ?? 0);
-    const whole = Math.min(MOST_ROWS_BYTES, Math.max(lateRoomBytes(stoodMs), factor * this.wholeBytes));
-    const room = PAGES_SHARE * Math.max(besideOthers(whole, othersBytes), freeBytes) + Math.min(0, this.leftBytes);
+    const whole = Math.max(lateRoomBytes(stoodMs), Math.min(MOST_ROWS_BYTES, factor * this.wholeBytes));
+    const room = PAGES_SHARE * Math.max(besideOthers(whole, othersBytes, stoodMs), freeBytes) + Math.min(0, this.leftBytes);
     return new RowRoom(room, whole, room);
   }
   // source: OURS, what has to come in this frame is owed by the next ones

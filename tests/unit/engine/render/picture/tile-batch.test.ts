@@ -428,3 +428,43 @@ describe.each([1, 16])('from every start, at %i rays a tile', perTile => {
     expect(last === tiles || Math.max(...took.slice(40)) >= BATCH_LATE_MS / 10 && (last >= 8 * most || took1(2 * last) > BATCH_LATE_MS / 5), `${most} then ${last} tiles, ${Math.max(...took.slice(40))} ms`).toBe(true);
   });
 });
+
+// source: MEASURED, Earth from space on the chip (2 January 2027): a batch waited 22 ms for its longest ray, 15 rays went out at a time and each took 384 us; waters came fifteen times in two and a half minutes
+describe('where a batch waits twenty milliseconds and a ray costs half a thousandth of one', () => {
+  const waitMs = 20, rayMs = .0005, tiles = 8160, perTile = 16;
+  const beside = () => { const batch = new TileBatch(true); batch.open('Earth', true, true); return batch; };
+  const fly = (batch: TileBatch, batches: number, of = tiles) => {
+    const waiting: { sent: SentTiles; each: number[] }[] = [], sizes: number[] = [];
+    let first = 0, rays = 0, worst = 0;
+    for (let n = 0; n < batches; n++) {
+      batch.comes({ fineness: 2, tiles: of, stands: true });
+      const sent = batch.next(first, of - first, perTile, ESTIMATE), each = sent.passes.map(({ count }) => waitMs + rayMs * perTile * count);
+      worst = Math.max(worst, each.reduce((a, b) => a + b, 0));
+      rays += sent.count * perTile; sizes.push(sent.count * perTile);
+      first = (first + sent.count) % of;
+      waiting.push({ sent, each });
+      if (waiting.length > 3) { const old = waiting.shift()!; batch.told(old.sent, old.each); }
+    }
+    return { rays, worst, sizes };
+  };
+  it('has a ray in each of two million pixels within a hundred batches', () => {
+    const { rays, worst } = fly(beside(), 100);
+    expect(rays).toBeGreaterThan(1920 * 1080);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+  it('begins no renewal small again, though many small places came before it', () => {
+    const batch = beside();
+    fly(batch, 100);
+    for (let place = 1; place <= 15; place++) { batch.changes(); batch.open(`Earth/place ${place}`, true, true); fly(batch, 6, 2); batch.open('Earth', true, true); }
+    batch.changes();
+    batch.open('Earth/place 16', true, true);
+    const { sizes, worst } = fly(batch, 12);
+    expect(sizes[0]).toBeGreaterThan(1000);
+    expect(sizes.at(-1)).toBeGreaterThan(10_000);
+    expect(worst).toBeLessThanOrEqual(BATCH_LATE_MS);
+  });
+});
+
+it.each([[24, 14], [33, 21], [47, 30], [80, 45], [100, 57]])('sends no frame of rays late beside a world at %i by %i tiles, where dear tiles add up', (across, down) => {
+  for (const chip of [giant, farGiant, ground]) expect(Math.max(...standing(chip, true, true, 3, { across, down }).batchMs)).toBeLessThanOrEqual(BATCH_LATE_MS + 5);
+});

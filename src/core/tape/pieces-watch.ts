@@ -7,7 +7,7 @@ export interface Piece { readonly what: string; readonly startMs: number; readon
 // source: W3C Long Tasks API, work that holds a thread for 50 ms is long; a worker has no observer for it, so each says itself what it begins
 const LONG_MS = 50;
 // source: OURS, the last minutes of an arrival
-const MOST = 400, PARTS = 4;
+const MOST = 400, PARTS = 6;
 // source: OURS, a turn that comes this much later than it was due tells of work that nobody named
 const BEAT_MS = 25;
 

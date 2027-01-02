@@ -85,7 +85,7 @@ async function sendStar(jobs: Jobs, question: StarQuestion) {
 
 async function sendPast(jobs: Jobs, asked: PastAsk) {
   const reader = await attemptAsync(() => import('../ages/past'), unavailable);
-  return reader.ok ? reader.value.pastSoon(jobs, asked) : reader;
+  return reader.ok ? reader.value.pastSoon(jobs, asked, true) : reader;
 }
 
 export function galaxyWorkKey({ seed, causes, how }: CatalogueAsk) {

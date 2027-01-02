@@ -98,6 +98,12 @@ const black = ({ scan, counts }: LiveFacts): DoctorLine[] => {
     { address: at?.join(' '), value: pixels / all, limit: MOST_BLACK, next: `why ${at?.join(' ')}` })] : [];
 };
 
+const bright = ({ scan }: LiveFacts): DoctorLine[] => {
+  const { pixels, at } = scan?.['light brighter than the star'] ?? { pixels: 0 };
+  return pixels ? [line('too bright', 'fails', `${pixels} pixels of solids are brighter than the star that lights them, which no glint can be, the last at ${at?.join(' ')}`,
+    { address: at?.join(' '), value: pixels, limit: 0, next: `why ${at?.join(' ')}` })] : [];
+};
+
 function scanned({ scan, counts }: LiveFacts): DoctorLine[] {
   const out: DoctorLine[] = [], unsound = counts.lightRaysUnsound ?? 0;
   if (unsound) out.push(line('no number', 'fails', `${unsound} rays gave light that is no number`, { value: unsound, limit: 0, next: 'light-picture status' }));
@@ -170,7 +176,7 @@ function off({ without, layers, view }: LiveFacts): DoctorLine[] {
     ...layers ? [line('switched off', 'fails', `Only these layers are drawn: ${layers.join(', ') || 'none'}`, { value: layers.length, next: 'view' })] : []];
 }
 
-export const LIVE_CHECKS = { refused, unlit, undrawn, laying, scanned, black, door, seas, coarse, dropped, home, room, capped, moved, inside, late, off };
+export const LIVE_CHECKS = { refused, unlit, undrawn, laying, scanned, black, bright, door, seas, coarse, dropped, home, room, capped, moved, inside, late, off };
 const ORDER: Record<DoctorLine['state'], number> = { fails: 0, late: 1, healthy: 2 };
 export const worstFirst = (lines: readonly DoctorLine[]) => [...lines].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (b.value ?? 0) - (a.value ?? 0));
 export const liveLines = (facts: LiveFacts, checks: Readonly<Record<string, (facts: LiveFacts) => DoctorLine[]>> = LIVE_CHECKS) => Object.entries(checks).flatMap(([name, check]) => {

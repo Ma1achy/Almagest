@@ -17,7 +17,7 @@ import { catalogueGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { madeGalaxy } from '../../../../../../src/engine/render/web/galaxy-work';
 import { withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { BASE_GALAXY_RECORDS, MILKY_WAY_RECORD, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { baseGalaxyRecords, milkyWayRecord, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { SUN_POSITION } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { fastField } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
@@ -37,7 +37,7 @@ let first: Promise<Open> | undefined;
 const seedOne = () => first ??= catalogueGalaxyLaws({ seed: 1, how: NONE }).of({ address: ADDRESS, moment: 0n })
   .then(laws => openGalaxy(marchedParts(valueOf(laws).structure)[0]!, 256));
 let solar: Open | undefined;
-const milkyWay = () => solar ??= openGalaxy(marchedParts(openGalaxyLaws(MILKY_WAY_RECORD).structure)[0]!, 512);
+const milkyWay = () => solar ??= openGalaxy(marchedParts(openGalaxyLaws(milkyWayRecord()).structure)[0]!, 512);
 
 function difference(a: Picture, b: Picture, block: number): number {
   let sum = 0, n = 0;
@@ -58,7 +58,7 @@ describe('a galaxy marched through the tree', () => {
   });
 
   it('shares the whole light of each band among its stars and gas, for every kind of record', () => {
-    for (const given of [...BASE_GALAXY_RECORDS, recordFromProceduralParams(PRESETS.antennae_merger, 'test/merger')]) {
+    for (const given of [...baseGalaxyRecords(), recordFromProceduralParams(PRESETS.antennae_merger, 'test/merger')]) {
       for (const ctx of marchedParts(openGalaxyLaws(given).structure)) {
         const { colour, matter } = openGalaxy(ctx, 64);
         for (let c = 0; c < 3; c++) {
@@ -75,14 +75,14 @@ describe('a galaxy marched through the tree', () => {
     const points = new Float32Array([
       SUN_POSITION[0] - 0.036, 0.002, 0.006, 0.0008, SUN_POSITION[0] - 0.048, -0.005, 0.012, 0.0010, 0.12, -0.05, 0, 0.0030,
     ]);
-    const drawn = withGenerator(MILKY_WAY_RECORD.drawn!, 'accepted'), turned = madeGalaxy({ ...drawn, hand: 1, winding: -1, barAngleDeg: -drawn.barAngleDeg, warpAngleDeg: -drawn.warpAngleDeg! }).data.structureCtx;
+    const drawn = withGenerator(milkyWayRecord().drawn!, 'accepted'), turned = madeGalaxy({ ...drawn, hand: 1, winding: -1, barAngleDeg: -drawn.barAngleDeg, warpAngleDeg: -drawn.warpAngleDeg! }).data.structureCtx;
     const read = askPoints(openGalaxy(turned, 64), '  let t = galThreads(base, q.xyz, q.w, max(q.w, galCavity(base, q.xyz).wall));\n  told[id.x] = vec4f(t.fine, t.coarse, t.first, 0.0);', points);
     // source: 23 December good march, dust-field.wgsl at the same points, for a disc that turned the other way, NOTES.md section 5
     for (const [i, value] of [[0, 0.0606], [1, 0.0680], [4, 0.0411], [5, 0.0690], [8, 1.4905]] as const) expect(read[i]!).toBeCloseTo(value, 2);
   }, 120000);
 
   it.runIf(able)('draws the lanes of a barred spiral as the generator places its clouds in them', () => {
-    const ctx = marchedParts(openGalaxyLaws(BASE_GALAXY_RECORDS[2]!).structure)[0]!, n = 64;
+    const ctx = marchedParts(openGalaxyLaws(baseGalaxyRecords()[2]!).structure)[0]!, n = 64;
     const points = new Float32Array(Array.from({ length: n }, (_, i) => [2.4 * Math.cos(i) * ((i * .618) % 1), 2.4 * Math.sin(i) * ((i * .618) % 1), .02 * Math.sin(2.3 * i), 10 ** (-3.5 + 2 * ((i * .7548) % 1))]).flat());
     const read = askPoints(openGalaxy(ctx, 64), '  let t = galThreads(base, q.xyz, q.w, q.w);\n  told[id.x] = vec4f(t.fine, t.coarse, t.first, 0.0);', points);
     const laid = fastField({ ...sceneDust(ctx), plane: () => 0 });

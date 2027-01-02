@@ -11,7 +11,7 @@ import { designPlace } from '../engine/render/level/system';
 import { attemptAsync, broken } from '../core/result';
 import type { UnitInterval } from '../core/units';
 import { Arrival } from '../engine/run/level/gives-way';
-import type { Passing } from '../engine/run/level/passing';
+import { PicturesStood, type Passing } from '../engine/run/level/passing';
 import { groundPart, holds, placeKey, placeParts, type PlaceKey, WITHIN } from '../universe/address/place-key';
 import { globeOf, held, heldGlobes, mapNote, type MapNote } from '../makers/land/planet-sites/living/ground/relief';
 import { keyOf } from '../makers/land/planet-sites/living/globe';
@@ -63,6 +63,7 @@ export class FlatBodies {
   private picture = 0;
   arriving = 0;
   private room = new RowRoom();
+  private readonly pictures = new PicturesStood();
   private mostPages = pagesIn();
   private searchFault?: string;
   private readonly nearby = new Map<string, PageMaker<Page | Patch>>();
@@ -292,7 +293,7 @@ export class FlatBodies {
           const key = body && body + WITHIN + groundPart(patch.name);
           return { standing: () => ({ is: patch.slot >= 0 ? 'ready' : level ? 'coarse' : 'missing', frame: own, position: ground.middle(patch) }),
             patch, tile: patch.name, radiusM, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
-            ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined, bare: ground.bareShare } };
+            ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined, bare: ground.bareShare }, overHorizon: () => ground.overHorizon(patch, view) };
         });
       },
       size: ({ patch }) => patch,
@@ -336,15 +337,15 @@ export class FlatBodies {
     if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = RESTING_ROWS; }
     this.mostPages = pagesIn(bufferBytes);
     this.passes = passing;
-    const beforeS = this.nowS;
     this.nowS = passing?.nowS ?? 0;
+    const stoodS = Math.max(0, this.pictures.next(this.nowS));
     if (Math.min(...this.left.values()) < this.nowS - STAYS_S) {
       this.letGo();
       rows?.release(new Set(), 0);
     }
     for (const [address, { picture }] of this.comes) if (picture < this.picture) this.comes.delete(address);
     this.picture++;
-    this.room = this.room.next(frameMs, othersBytes, freeRowsBytes, frameMs === undefined ? undefined : 1000 * Math.max(0, this.nowS - beforeS));
+    this.room = this.room.next(frameMs, othersBytes, freeRowsBytes, frameMs === undefined ? undefined : 1000 * stoodS);
     this.keep.clear();
     for (const key of this.loadingGlobes.keys()) this.loadingGlobes.set(key, 0);
     this.patches = this.late = this.unmade = this.arriving = this.balls.length = this.lacking.length = 0;

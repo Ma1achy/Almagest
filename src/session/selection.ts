@@ -8,6 +8,7 @@ import type { WorkPort } from '../engine/run/memory/port';
 import { connectWork, existingWork } from '../engine/run/jobs/index';
 import { profileMs } from '../core/tape/profile';
 import { STELLAR_POINT_FLOATS } from '../makers/cosmos/galaxy/types';
+import { piecePart } from '../core/tape/pieces';
 import { pieceTold } from '../engine/render/level/choice';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
 import type { SystemView } from '../engine/render/level/system';
@@ -169,6 +170,7 @@ export class BareSelection {
       return { result: { ...last, edits, volumes, reading: { ...last.reading, allocatedRowBytes: 0, ms, isWhole: fullRows }, workerMs: profileMs() - start }, transfer };
     }
     const { reading, tree, stats, count, visited, patches, galaxies, standsFor, web, open, finish } = this.select(data, undefined, coarse, timeFault);
+    for (const [what, ms] of [['cells asked', reading.ms.ask], ['cells chosen', reading.ms.choose], ['levels made', reading.ms.make]] as const) piecePart(what, ms);
     const finishMs = profileMs();
     finish();
     pieceTold(reading, 'marks and worlds drawn', finishMs);

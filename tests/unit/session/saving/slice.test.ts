@@ -2,6 +2,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { openingSaves, worldDestination, worldQuery } from '../../../../src/app/destination';
 import { addressedVisit } from '../../../../src/app/flight/addressed-visit';
 import { BareSteer } from '../../../../src/app/flight/steer';
+import { keepWhatCame } from '../../../../src/app/flight/came-with';
+import { homeWorld } from '../../../../src/app/flight/home';
+import { savesOf } from '../../../../src/ui/saving/door';
 import { pictureDestination, restorePicture } from '../../../../src/app/picture/door';
 import { recovery } from '../../../../src/app/storage/recovery';
 import { BareWorld } from '../../../../src/app/world';
@@ -13,7 +16,8 @@ import type { UniverseSave } from '../../../../src/names/saving/write';
 import { holdEye, readEye } from '../../../../src/session/flight/eye';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
 import { BareSession } from '../../../../src/session/index';
-import { HOME, HOME_GALAXY_KEY } from '../../../../src/universe/address/home';
+import { HOME, HOME_GALAXY_KEY, HOME_SYSTEM_KEY } from '../../../../src/universe/address/home';
+import { LEFT } from '../../../../src/ui/saving/left';
 import { openCatalogue } from '../../../../src/universe/catalogue';
 import { steps } from '../../../../src/universe/time/clock';
 import { TODAY } from '../../../../src/universe/time/now';
@@ -114,6 +118,26 @@ it('stays beside its moon when the clock jumps, and a page opened later stands a
   same(stand(later), stand(page));
 });
 
+it('keeps the save of a star that cannot be shown until the visitor goes somewhere', async () => {
+  const kept = new Map<string, string>(), page = await open(kept);
+  await page.go('Mars');
+  // source: OURS, a date before the universe began
+  page.session.clock.now = steps(-5e17);
+  valueOf(page.world.keep());
+  const left = kept.get(LEFT)!, later = await open(kept);
+  Object.defineProperty(later.session, 'flat', { value: { answer: { reading: {} }, heldStars: () => [] } });
+  await vi.waitFor(async () => { await later.turns(20); expect(later.session.unreached).toBeDefined(); }, 20_000);
+  expect(later.session.unreached!.says).toBe('The star of the saved place cannot be shown at this date. Your save stays as it was');
+  expect(later.session.travel).toBeUndefined();
+  valueOf(later.world.keep());
+  expect(kept.get(LEFT)).toBe(left);
+  expect(new URLSearchParams(later.world.saved().hash).get('eye')).toBe(new URLSearchParams(later.world.shelf.left!.view.hash).get('eye'));
+  later.steer.step({ ...REST, forward: 1 }, .05);
+  expect(later.session.unreached).toBeUndefined();
+  valueOf(later.world.keep());
+  expect(kept.get(LEFT)).not.toBe(left);
+});
+
 it('opens a link at the same place, clock and edits', async () => {
   const page = await open(new Map());
   await page.go('Mars');
@@ -128,4 +152,27 @@ it('opens a link at the same place, clock and edits', async () => {
   await other.turns(20);
   same(stand(other), stand(page));
   expect(other.session.travel!.stars.system!.bodies.find(body => body.id === 'Mars')!.name).toBe('Ares');
+
+  const given = await other.session.keeping();
+  expect(given.store.looking).not.toBeNull();
+  expect(given.store.size).toBe(0);
+  savesOf.set(other.session, other.world);
+  other.world.shelf.list = [];
+  valueOf(await keepWhatCame(other.session));
+  const [made] = other.world.shelf.list, own = (await other.session.keeping()).store;
+  expect(other.world.madeHere()).toBe(made);
+  expect([own.looking, own.size]).toEqual([null, 1]);
+  expect(other.session.travel!.stars.system!.bodies.find(body => body.id === 'Mars')!.name).toBe('Ares');
+  expect((await keepWhatCame(other.session)).ok).toBe(false);
+});
+
+it('offers the world that a universe opened with as the way home', async () => {
+  const page = await open(new Map());
+  expect(homeWorld(page.session)(false)).toEqual({ address: HOME_SYSTEM_KEY + '>Earth', name: 'Earth' });
+  await page.go('Mars');
+  const plain = homeWorld({ obs: { universeSeed: 1 }, travel: page.session.travel } as unknown as BareSession);
+  expect(plain(false)).toBeUndefined();
+  expect(plain(true)).toEqual({ address: HOME_SYSTEM_KEY + '>Mars', name: 'Mars' });
+  page.session.travel!.choose('Moon');
+  expect(plain(true)!.name).toBe('Mars');
 });

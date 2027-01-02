@@ -23,11 +23,12 @@ it('reports the source of material over a generated world', async () => {
       contributors: expect.arrayContaining([expect.objectContaining({ recipe: expect.objectContaining({ layers: expect.anything() }) })]),
       deposition: { kind: 'part-not-in-yet' },
     } });
+    // source: 5469a5be99, this world is rusty, and its ground is of the soils that Pancam measured on Mars
     if (id === 'ground') expect(result).toMatchObject({ why: { contributors: expect.arrayContaining([
       expect.objectContaining({ name: 'pebbles',
         sections: expect.arrayContaining([expect.objectContaining({ design: 'basalt' }), expect.objectContaining({ design: 'shale' }), expect.objectContaining({ design: 'sandstone' })]),
         recipe: expect.objectContaining({ design: 'pebbles' }) }),
-      expect.objectContaining({ name: 'dark sand', recipe: expect.objectContaining({ design: 'dark sand' }) }),
+      expect.objectContaining({ name: 'rusty sand', recipe: expect.objectContaining({ design: 'rusty sand' }) }),
     ]) } });
   }
 });

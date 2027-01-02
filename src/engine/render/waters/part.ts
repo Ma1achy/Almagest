@@ -19,10 +19,15 @@ import surface from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
 import tileRows from './surface/tiles/rows.wgsl?raw';
 import corner from './surface/corner.wgsl?raw';
+import cornerRow from './surface/corner-row.wgsl?raw';
+import { CORNERS_KEY } from './plain';
+import plain from './surface/plain.wgsl?raw';
 import arc from './surface/arc.wgsl?raw';
 import levelUp from './surface/level-up.wgsl?raw';
 import found from './surface/found.wgsl?raw';
 import { WATER_FOUND_ROWS } from './surface/found';
+import { needsSearch } from './surface/search-need';
+import { len } from '../../../core/math/vec';
 import { SHORE_ROWS } from '../../../makers/land/waters/shore/solve';
 import { KNOT_M, KNOTS } from '../../../makers/land/waters/shore/known';
 import { SHORE_HEAD_FLOATS, SHORE_KNOWN, SHORES, shoreKey, shoresKey, shoreWavesKey } from './shores';
@@ -34,7 +39,7 @@ export const foundWords = `const WATER_FOUND_ROWS = ${WATER_FOUND_ROWS}u;`;
 export const shoreWords = `const SHORE_ROWS = ${SHORE_ROWS}u;\nconst SHORE_HEAD = ${SHORE_HEAD_FLOATS / 4}u;\nconst SHORE_KNOTS = ${KNOTS};\nconst SHORE_KNOT_M = ${KNOT_M}.0;`;
 
 const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading' } as const;
-const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, froth, surface, waves, tileRows, waterRows.wgsl(), arc, levelUp, corner, foundWords, found,
+const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, froth, surface, waves, tileRows, waterRows.wgsl(), arc, levelUp, cornerRow, corner, plain, foundWords, found,
   `const WATER_AIR_HOOK = ${airPart.hookId}u;\nconst BUBBLE_ROWS = ${BUBBLE_ROWS}u;\n${seaWords('CUSTOM_VOLS')}`, column];
 export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
   steamy: { ...water, id: 'waters with steam', modules: under(airPart.steamy.modules) },
@@ -44,16 +49,19 @@ export const wavesKey = (frame: number) => 'waters/waves/' + frame;
 export const seenKey = (frame: number) => 'waters/seen/' + frame;
 export const placesKey = (frame: number) => 'waters/places/' + frame;
 export const LACE_KEY = 'waters/lace';
+export const FALL_KEY = 'waters/fall';
 const NOTHING = new Float32Array(0);
+// source: column.wgsl, no place among the rows lies under nought
+const NOT_SEARCHED = -1;
 
 export const waterFrames = ({ water }: Pick<FlatScene, 'water'>): ReadonlySet<number> =>
   new Set(Array.from({ length: water.count }, (_, i) => water.words[i * water.stride + waterRows.float('low') + 3]!));
 
 export const waterOf = (id: string) => id + '>water';
 
-export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: { readonly corners: number; readonly modes: number; readonly given: number }, view?: Pick<FlatView, 'eye'>): Answer<void> {
+export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: { readonly corners: number; readonly modes: number; readonly given: number }, view?: Pick<FlatView, 'eye'>): Answer<ReadonlySet<number>> {
   const immersed = new Map<number, Immersion>();
-  const radii = new Map<number, number>();
+  const radii = new Map<number, number>(), longest = new Map<number, number>(), searched = new Set<number>();
   for (let i = 0; i < water.count; i++) {
     const start = i * water.stride;
     const frame = water.words[start + waterRows.float('low') + 3]!;
@@ -64,10 +72,11 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
       if (crossing && (immersed.get(frame)?.[3] ?? 0) < crossing[3]) immersed.set(frame, crossing);
     }
     radii.set(frame, Math.max(radii.get(frame) ?? 0, radiusM));
+    longest.set(frame, Math.max(longest.get(frame) ?? 0, water.floats[start + waterRows.float('boundary') + 3]!));
   }
   const laceMap = volumes.get(LACE_KEY);
   const blocks = [
-    { key: 'waters/corners', revision: revision.corners, data: water.floats.subarray(0, water.count * water.stride) },
+    { key: CORNERS_KEY, revision: revision.corners, data: water.floats.subarray(0, water.count * water.stride) },
     { key: 'waters/modes', revision: revision.modes, data: waves.floats.subarray(0, waves.count * waves.stride) },
   ];
   for (const [frame, radiusM] of radii) {
@@ -76,14 +85,16 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
     const shores = volumes.get(shoresKey(frame)), solved = Array.from({ length: 2 * SHORES }, (_, i) => shores && volumes.get((i < SHORES ? shoreKey : shoreWavesKey)(frame, i % SHORES))).filter(block => block !== undefined);
     const radius = radiusM / unitM, tiles = volumes.get(wavesKey(frame));
     if (!tiles) { picture.comesLate(waterPart.hookId, { address: waterOf(id), what: 'waves', waitsFor: [wavesKey(frame)] }); continue; }
+    const isSearched = !view || needsSearch({ altitudeM: len(view.eye(frame)) - radiusM, longestM: longest.get(frame)!, focalPx: picture.view.focalPx, hasShore: !!shores });
+    if (isSearched) searched.add(frame);
     picture.add({
       kind: 'custom-volume', address: waterOf(id), frame, hookId: waterPart.hookId, unitM,
       bySurface: true,
       least: [-radius, -radius, -radius], edge: 2 * radius, blocks: [...blocks, tiles],
-      kept: [{ key: seenKey(frame), revision: 1, room: WATER_FOUND_ROWS * picture.view.width * picture.view.height, data: NOTHING }, ...laceMap ? [laceMap] : [], ...solved],
+      kept: [...isSearched ? [{ key: seenKey(frame), revision: 1, room: WATER_FOUND_ROWS * picture.view.width * picture.view.height, data: NOTHING }] : [], ...laceMap ? [laceMap] : [], ...solved],
       rows(firstOf) {
         const head = shores?.data ?? NOTHING, data = new Float32Array(4 + head.length);
-        data.set([firstOf(seenKey(frame))!, head.length / SHORE_HEAD_FLOATS]);
+        data.set([isSearched ? firstOf(seenKey(frame))! : NOT_SEARCHED, head.length / SHORE_HEAD_FLOATS, volumes.get(FALL_KEY)?.data[0] ?? 0]);
         data.set(head, 4);
         for (let at = 4; at < data.length; at += SHORE_HEAD_FLOATS) {
           data[at + 3] = firstOf(shoreKey(frame, data[at + 3]!))!;
@@ -95,5 +106,5 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
       params: [...picture.channels.wm2PerNmgy, water.count / 3],
     });
   }
-  return succeeded(undefined);
+  return succeeded(searched);
 }

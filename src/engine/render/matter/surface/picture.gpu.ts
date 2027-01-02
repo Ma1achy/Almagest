@@ -90,6 +90,9 @@ export const surfaceLater = (...given: Parameters<typeof openSurface>): Host<Fla
 
 type Cached = 'pending' | GPURenderPipeline | PipelineFault;
 
+// source: MEASURED, the browser reads the text of a ground shader in 30 to 100 ms; OURS, no more than a third of a picture goes to that
+const HANDS_OVER_MS = 250;
+
 class SurfaceHost implements Host<Frame> {
   readonly name = 'surface';
   get needs() { return this.ready.ok ? ['scene', 'reading', 'surface', 'material', 'bindMatter', 'views', 'pass'] as const : []; }
@@ -110,7 +113,8 @@ class SurfaceHost implements Host<Frame> {
   private programsWait = false;
   get waiting(): boolean { return this.pagesWait || this.programsWait; }
   private skyComes = false;
-  private handedOver = false;
+  private handedOver = 0;
+  private stoodMs = 0;
   drawnRows = 0;
   private laid = { groundPages: 0, groundPagesUnbounded: 0, groundStripPagesUncut: 0, groundStripPages: 0, groundPieces: 0, groundPasses: 0 };
   get counts() { return this.laid; }
@@ -142,9 +146,9 @@ class SurfaceHost implements Host<Frame> {
       return cached;
     }
     if (!this.ready.ok) return 'pending';
-    // source: OURS, the browser reads a shader's text before it does anything else, 30 to 100 ms for the ground's, so a frame hands over one
-    if (this.handedOver) { this.programsWait = true; return 'pending'; }
-    this.handedOver = true;
+    // source: OURS, the browser reads a shader's text before it does anything else, 30 to 100 ms for the ground's, so a frame hands over one, and one that stands long one for each quarter of a second
+    if (this.handedOver > this.stoodMs / HANDS_OVER_MS) { this.programsWait = true; return 'pending'; }
+    this.handedOver++;
     const { vertex, format, ground } = this.ready.value;
     const mod = attempt(() => this.device.createShaderModule({ label: key, code: code(ground) }),
       cause => ({ kind: 'pipeline', label: key, message: 'Could not open ' + key + '. ' + String(cause), cause } as const));
@@ -186,7 +190,8 @@ class SurfaceHost implements Host<Frame> {
 
   prepare(frame: Frame) {
     this.pagesWait = this.programsWait = false;
-    this.handedOver = false;
+    this.handedOver = 0;
+    this.stoodMs = frame.copies?.stoodMs ?? 0;
     this.drawnRows = 0;
     this.ranges.length = 0;
     this.draws = undefined;
@@ -227,14 +232,14 @@ class SurfaceHost implements Host<Frame> {
           const law = seesLaws(surface.bands) ? lawFor(program.law) : undefined;
           if (!law) return undefined;
           const text = lawText(law.id, () => surface.wake());
-          const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' + (program.airless ? ' airless' : '') + (part ? ', ' + part : '') : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
-            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands), part, program.airless), () => surface.wake(), true);
+          const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' + (program.loose ? ' loose' : '') + (part ? ', ' + part : '') : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
+            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands), part, program.loose), () => surface.wake(), true);
           if (!pipe || pipe === 'pending') { this.programsWait = true; return 'coming'; }
           if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
           return pipe;
         }
         const pipe = stage === 'soil' || stage === 'triangles'
-          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage, undefined, part, stage === 'triangles' || program.airless && 'alone'), () => surface.wake(), stage === 'soil')
+          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage, undefined, part, stage === 'triangles' || program.loose && 'alone'), () => surface.wake(), stage === 'soil')
           : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil', undefined, part), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
         if (pipe === 'pending') this.programsWait = true;

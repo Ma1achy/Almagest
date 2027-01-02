@@ -6,7 +6,7 @@ const survey: NonNullable<LiveFacts['survey']> = { late: [], coarse: [], caps: [
 const surface = { laid: [BODY], coming: [], refused: [], shaders: { 'Ground far': 'ready' as const }, counts: {} };
 const solid = { laid: ['world'], coming: [], refused: [], shaders: { 'oak shade': 'ready' as const, 'oak depth': 'ready' as const, 'oak hit': 'ready' as const }, counts: { placed: 9, drawnInstances: 9, forms: 2, formsHere: 2 } };
 const none = { pixels: 0 };
-const scan = { 'light that is no number': none, 'solids that are no number': none, solids: { pixels: 1000 }, things: { pixels: 80 }, 'solids known to depth but not to be seen': none, 'solids that send no light': none, 'solids in light shown black': none, water: { pixels: 500 }, 'water that no ray has met': { pixels: 20, at: [3, 4] as const } };
+const scan = { 'light that is no number': none, 'solids that are no number': none, solids: { pixels: 1000 }, things: { pixels: 80 }, 'solids known to depth but not to be seen': none, 'solids that send no light': none, 'solids in light shown black': none, 'light brighter than the star': none, water: { pixels: 500 }, 'water that no ray has met': { pixels: 20, at: [3, 4] as const } };
 const sound: LiveFacts = { survey, without: [], refusals: [], hosts: { surface, solid }, soils: [BODY], lit: true, scan, counts: {}, view: 'light', nowMs: 60_000 };
 const refusal = { maker: 'stuffs/deposits', key: 'stuffs|deposits|1/14/3/4', kind: 'failed', why: "Error: No job 'deposits' of 'stuffs'", times: 4, atMs: 0 };
 const stage = { of: 'world', from: 'coarse', to: 'solved', pages: 40, mostM: 3, medianM: 1.29, reliefM: 4, shoreShare: 0, at: '1/9/3/4' };
@@ -30,6 +30,7 @@ const planted: readonly [check: keyof typeof LIVE_CHECKS, says: RegExp, state: '
   ['scanned', /12 rays gave light that is no number/, 'fails', { counts: { lightRaysUnsound: 12 } }],
   ['scanned', /known to depth but not to be seen: 300 pixels, 30% of all with a solid, the last at 7 9/, 'fails', { scan: { ...scan, 'solids known to depth but not to be seen': { pixels: 300, at: [7, 9] } } }],
   ['black', /20% of the picture is black where a solid stands in light, the last at 7 9/, 'fails', { scan: { ...scan, 'solids in light shown black': { pixels: 200, at: [7, 9] } }, counts: { lightPixels: 1000 } }],
+  ['bright', /5 pixels of solids are brighter than the star that lights them, which no glint can be, the last at 1086 272/, 'fails', { scan: { ...scan, 'light brighter than the star': { pixels: 5, at: [1086, 272] } } }],
   ['door', /Newer matter, such as waters, air or clouds, has waited 120 s for the picture to take it/, 'fails', { counts: { lightOwedMs: 120_000 } }],
   ['seas', /No pixel shows water, but 70% of the ground of world lies under it: 8788 triangles are laid for the light, and no pixel is marked by them/, 'fails', { scan: { ...scan, water: none }, counts: { waterTriangles: 13_515, lightWaterTriangles: 8788 } }],
   ['seas', /70% .*: 13515 triangles are in the scene, and none is laid for the light/, 'fails', { scan: { ...scan, water: none }, counts: { waterTriangles: 13_515 } }],

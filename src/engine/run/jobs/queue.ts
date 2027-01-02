@@ -1,5 +1,6 @@
 import type { PlaceAsked, UniverseAsked } from '../../../universe/address/faces';
 import { lawsOf } from '../../../core/runtime/build';
+import { piecePart } from '../../../core/tape/pieces';
 import { profileMs } from '../../../core/tape/profile';
 import { canWait, givesWay, canStart, chance, compare, inTurn, isAhead, isFirstForm, lack, leads, pressed, needed, order, rank, roomForUnseen, roomToWait, unseen, reasonOf, SHORT_MS, urgency, type Errand, type Reason } from './priority';
 export { PERHAPS_PX, SHORT_MS, type Reason } from './priority';
@@ -579,7 +580,8 @@ export class Jobs {
   private finish(w: Wish, made: object, ms: number, guessed: boolean, fresh = false): void {
     const { key, source: { id }, plan } = w, visible = rank(w) >= urgency.screen;
     const piece = plan.piece?.(w.data), row = this.measures.row(id, w.job, w.data, piece?.level), coarse = row.level === 0;
-    const size = pieceBytes(made);
+    const sizeMs = profileMs(), size = pieceBytes(made);
+    piecePart('sized', profileMs() - sizeMs);
     if (!size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
     if (fresh) {
       const world = plan.on?.(w.data);
@@ -587,7 +589,9 @@ export class Jobs {
         row.plannedMs = w.source.jobs![w.job]!.estimateMs;
         if (world) this.measures.learn(row, world, ms);
       }
+      const keepMs = profileMs();
       if (plan.keep && plan.estimateMs >= DEAR_MS && ms >= DEAR_MS && !refused(made)) this.shelf?.give(nameOnShelf(w.source, w.plan, w.key), made, { ms, coarse, ...plan.ofView && { ofView: true } });
+      piecePart('kept for another visit', profileMs() - keepMs);
       this.measures.made(row, made, ms, size.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
       if (visible) this.measures.used(made);
     }

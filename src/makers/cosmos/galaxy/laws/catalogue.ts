@@ -12,10 +12,10 @@ import type { GalaxyRecord } from '../../../../universe/interface';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { openGalaxyLaws, type GalaxyLaws } from './face';
 import { designedRecord } from './designed';
-import { BASE_GALAXY_RECORDS, recordFromCensusGalaxy } from './records';
+import { baseGalaxyRecord, recordFromCensusGalaxy } from './records';
 
 export const designOf = (universe: UniverseAsked, address: string) =>
-  BASE_GALAXY_RECORDS.find(record => record.address === address || record.address === 'record/' + address) ?? designedRecord(universe, address);
+  baseGalaxyRecord(address) ?? designedRecord(universe, address);
 
 export function lawsOfRecord(seed: number, { galaxy, address }: GalaxyRecord, moment: Moment, structure?: GalaxyStructureContext): GalaxyLaws {
   const formation = recall(galaxy);

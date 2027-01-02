@@ -13,7 +13,7 @@ import { hitCode, type HitKind } from '../picture/within-pixel/hit-code';
 import { WORKGROUP_2D } from '../picture/work-bounds';
 import type { BodySpace } from '../volume/scene/bodies';
 import code from './pass.wgsl?raw';
-import { BALLS_BYTES, ballsIn, ballWords } from './rows';
+import { BALLS_BYTES, ballsIn, ballWords, standAsBalls } from './rows';
 
 const codeOf = (kind: HitKind) => rayStart + hitCode(code, kind);
 export const ballsCode = codeOf('whole'), ballsLookCode = codeOf('look');
@@ -42,8 +42,10 @@ class BallHost implements Host<FlatFrame> {
   get surfaceRevision() { return this.stands; }
 
   // source: OURS, the same number on a hit as on the light of the body: the picture then shows the hit alone
-  giveLight({ scene: { spaces } }: FlatFrame, scene: LightScene): Answer<void> {
+  giveLight(frame: FlatFrame, scene: LightScene): Answer<void> {
+    const { spaces } = frame.scene;
     this.numbers = new Map((spaces as readonly BodySpace[]).flatMap(({ emitters }) => emitters ?? []).filter(({ light }) => light).map(({ address }) => [address, scene.emitterId(address)]));
+    if (frame.points) for (const address of standAsBalls(frame, frame.points.view)) scene.solidEmitters.add(scene.emitterId(address));
     return succeeded(undefined);
   }
 

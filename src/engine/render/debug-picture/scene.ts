@@ -30,7 +30,6 @@ export const waterRows = new Table('WATER', {
   high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1, foam: 1, level: 1,
 } as const);
 export const WATER_VERTEX_WORDS = 4 * waterRows.rows;
-export interface WaterBlock { readonly floats: Float32Array; readonly words: Uint32Array; readonly from: Uint8Array; readonly order: Uint16Array }
 const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);
 
 function position(rows: FlatRows, at: number, frame: number, p: ArrayLike<number>, from: number, colour: number) {
@@ -80,6 +79,8 @@ export class FlatScene {
   readonly soilSlots = new Map<Uint32Array, number>();
   readonly soilTiles = new Map<string, number>();
   readonly soilRuns = new RunPlaces();
+  readonly waterRuns = new RunPlaces();
+  readonly waveRuns = new RunPlaces();
   readonly reliefPlaces = new FreePlaces<Float32Array>();
   readonly spectra = new Spectra();
   readonly solids = new SolidScene();
@@ -226,9 +227,6 @@ export class FlatScene {
       if (position(r, i, frame, xyz, o, colour)) r.dirty(i);
     }
   }
-
-  waveTable(rows: Float32Array) { return this.waves.lay(new Uint32Array(rows.buffer, rows.byteOffset, rows.length)); }
-  waterBlock({ words, order }: WaterBlock) { this.water.lay(words, order); }
 
   pass(from: ArrayLike<number>, [begins, ends]: Shows) {
     const word = passingWord(passingStep(begins), passingStep(ends));

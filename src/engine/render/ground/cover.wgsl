@@ -2,8 +2,8 @@ struct Soils { low: vec4f, high: vec4f }
 // source: relief.ts packCoverShares, fifteen parts shared by eight soils
 fn texelSoils(row: u32, at: vec2u, share: f32) -> Soils {
   let word = reliefPages[row].soils[at.y * RELIEF_STORE + at.x];
-  let parts = mat2x4f(vec4f((vec4u(word) >> vec4u(0u, 4u, 8u, 12u)) & vec4u(15u)), vec4f((vec4u(word) >> vec4u(16u, 20u, 24u, 28u)) & vec4u(15u))) * (share / 15.0);
-  return Soils(parts[0], parts[1]);
+  let part = share / 15.0;
+  return Soils(vec4f((vec4u(word) >> vec4u(0u, 4u, 8u, 12u)) & vec4u(15u)) * part, vec4f((vec4u(word) >> vec4u(16u, 20u, 24u, 28u)) & vec4u(15u)) * part);
 }
 // source: Strugar 2010 (CDLOD), how far a place has gone from the page above to its own, by its own distance alone, so that pages of two levels agree where they meet
 fn reliefAbove(page: u32) -> u32 { return pages[max(pages[page].edges >> 8u, 1u) - 1u].relief * min(pages[page].edges >> 8u, 1u); }

@@ -1,6 +1,7 @@
 import { timedOn } from '../../../core/runtime/build';
 import { succeeded } from '../../../core/result';
 import { tellPieces, watchPieces } from '../../../core/tape/pieces-watch';
+import { startPictures, tellPictures } from '../../../core/tape/visitor';
 import { profileMs } from '../../../core/tape/profile';
 import { programs } from '../../../engine/render/gpu/pipelines.gpu';
 import { inquired, liveIn, type Answer } from '../../agent-tools/answer';
@@ -31,9 +32,10 @@ export async function stallsAsked(ask: VerbAsk): Answer {
   if (!live.ok) return live;
   const asked = await inquired<Waiting>(live.value, { of: 'late', ...start && { restart: true } });
   if (!asked.ok) return asked;
-  if (start) { watchPieces(); return succeeded({ started: true, next: 'go PLACE --arrive, then stalls' }); }
+  if (start) { watchPieces(); startPictures(); return succeeded({ started: true, next: 'go PLACE --arrive, then stalls' }); }
   const { pieces, startedMs } = asked.value, own = tellPieces();
   const lines = [
+    ...tellPictures() ?? [],
     ...own ? pieceLines('page', own, ms => ms) : ['The page has not been watched. Use stalls start, or timeline start'],
     ...pieces ? pieceLines('frame worker', pieces, ms => ms + startedMs - performance.timeOrigin) : ['The frame worker has not been watched. Use stalls start, or timeline start'],
     ...programLines(programs, profileMs()),

@@ -60,7 +60,7 @@ export function thrownBlocks(w: World, craters: readonly Crater[], c: Vector3, r
     if (most < THROWN_M || k.depth < soilM || k.fill > 0.5 || away > rad + 4 * k.R) continue;
     const [e, n] = basis(scale(k.c, 1 / len(k.c))), d = sub(c, k.c), x0 = d[0] * e[0] + d[1] * e[1] + d[2] * e[2], y0 = d[0] * n[0] + d[1] * n[1] + d[2] * n[2], R = len(k.c);
     for (let D = THROWN_M; D < most; D *= 2) {
-      if (D < texel) continue;
+      if (D < texel / 2) continue;
       const left = exp(-years / stoneLife(D, 1)), number = (pow(most / D, 2.8) - Math.max(1, pow(most / (2 * D), 2.8))) * left;
       if (number <= 0) continue;
       const side = Math.max(12 * D, 0.1 * k.R), from = (v: number) => Math.floor((v - rad - D) / side), to = (v: number) => Math.floor((v + rad + D) / side), edge = Math.ceil(4 * k.R / side);
@@ -78,6 +78,8 @@ export function thrownBlocks(w: World, craters: readonly Crater[], c: Vector3, r
   }
 }
 
+// source: LROC NAC M139802338L, half a metre a pixel: 434 bright dots on 300 m of the belt in Menelaus, a third of them a metre wide and more
+const FEWER = 1.3;
 export function fallenBlocks(craters: readonly Crater[], c: Vector3, rad: number, texel: number, out: Bump[]): void {
   for (const k of craters) {
     if (k.R < 4000) break;
@@ -90,11 +92,11 @@ export function fallenBlocks(craters: readonly Crater[], c: Vector3, rad: number
     for (let j = Math.floor(at - reach); j <= at + reach; j++) {
       // source: OURS, crowded in one place and bare in the next, and one in the mean: the noise spreads by .87 about its middle
       const cell = ((j % cells) + cells) % cells, here = exp(0.8 * noise(cell / 6, 0.5, 0.5, k.id | 0) - 0.24);
-      for (let D = THROWN_M; D < 16; D *= 2) {
-        if (D < texel) continue;
+      for (let D = THROWN_M / 2; D < 16; D *= 2) {
+        if (D < texel / 2) continue;
         const r = new Rand(hash4(cell, Math.round(D), k.id | 0, 91));
-        for (let q = r.poisson(40 * each * here * (pow(D, -2.8) - pow(2 * D, -2.8))); q > 0; q--) {
-          const a = (cell + r.u()) / cells * 2 * Math.PI, way = [0, 1, 2].map(i => cos(a) * east[i]! + sin(a) * north[i]!) as Vector3, d = footOf(k, scale(way, k.R)) * k.R + 28 * (r.u() + r.u() + r.u() - 1.3), width = D * pow(1 - r.u() * (1 - pow(2, -2.8)), -1 / 2.8);
+        for (let q = r.poisson(40 * each * here * (D < THROWN_M ? pow(D, -FEWER) - 1 : pow(D, -2.8) - pow(2 * D, -2.8))); q > 0; q--) {
+          const a = (cell + r.u()) / cells * 2 * Math.PI, way = [0, 1, 2].map(i => cos(a) * east[i]! + sin(a) * north[i]!) as Vector3, d = footOf(k, scale(way, k.R)) * k.R + 20 * (r.u() + r.u() + r.u() - 1.3), width = D * pow(1 - r.u() * (1 - pow(2, -2.8)), -1 / 2.8);
           const p: Vector3 = [0, 1, 2].map(i => k.c[i]! + d * way[i]!) as Vector3;
           out.push({ p: scale(p, R / len(p)), r: width / 2, h: width * (0.45 + 0.3 * r.u()), id: hash4(r.s, 5, 6, 8), thrown: true });
         }

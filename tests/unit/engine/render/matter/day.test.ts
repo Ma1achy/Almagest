@@ -145,6 +145,7 @@ it('checks the seed 1 arrival and follows the original polar site through winter
   readings[3] = s.incident.shadow;
 }`;
   const picture = valueOf(await valueOf(await take('picture')).of({ address, moment: 0n }));
+  if (picture.mapSoon) valueOf(await picture.mapSoon());
   const spot = valueOf(picture.surface(noon.spot));
   const page = spot.page!;
   const palette = valueOf(picture.palette!(page.names));

@@ -28,6 +28,12 @@ const MOST_APART = 300;
 // source: a line changes the ground on both its sides as far as the ramp of a page reaches, a quarter of its width; a wider page beside it does not change
 const LINE_REACHES = 1 + 2 * RAMP / CELLS;
 type Seen = (slot: number, reaches: number) => boolean;
+const boxOf = ({ face, level, i, j }: PageName, out: Float64Array, at = 0) => {
+  const wide = two(level);
+  out.set(onFace(face, (2 * i + 1) / wide - 1, (2 * j + 1) / wide - 1), at);
+  out[at + 3] = 1 / wide;
+};
+const NOBODY: ReadonlySet<number> = new Set();
 const EDGE = 1e-9, NODES = CELLS + 1, FINEST = two(26);
 
 export interface Stored { readonly stage: number; readonly corners: () => Sheet; readonly texels?: Sheet; readonly letGo?: () => void }
@@ -286,10 +292,10 @@ export class AgreedGround {
     return out;
   }
 
-  private ripen(pages: readonly Standing[], view: GroundView, nowS: number, changed: Set<number>, pace: Pace, most: number, seen: Seen | undefined, stoodS: number, feetOverM: number) {
+  private ripen(pages: readonly Standing[], view: GroundView, nowS: number, changed: Set<number>, pace: Pace, most: number, seen: Seen | undefined, stoodS: number, feetOverM: number, paid: ReadonlySet<number>) {
     // source: OURS, what comes and what leaves has changed these already, and they are laid in this frame whatever passes; one with new ground of its own is counted where it comes, and here for the quarter of a page that it changes beside it, measured on a turn
     let forced = 0;
-    if (most < Infinity) for (const slot of changed) if (this.standing[slot]) forced += this.laid[slot] ? 1 : 1 / 4;
+    if (most < Infinity) for (const slot of changed) if (this.standing[slot] && !paid.has(slot)) forced += this.laid[slot] ? 1 : 1 / 4;
     const passing = new Map<number, { kept: Kept; ripe: number; joint: number }[]>(), pausedS = nowS - this.lastS;
     this.lastS = nowS;
     const eyeM = view.eye.map(x => 1000 * x), fadeS = pace === 'soft' ? FADE : QUICK_S, quick = pace === 'whole' || passesUnseen(stoodS, fadeS);
@@ -327,7 +333,9 @@ export class AgreedGround {
       if (ripe < 1 || joint < 1) this.moving = true;
     }
     // source: OURS, while more pass than a frame can lay, each step would take the turn of another, so the one whose turn it is arrives
-    const crowded = passing.size > most - forced, turn = this.inTurn(passing, most - forced);
+    let unpaid = 0;
+    for (const slot of passing.keys()) unpaid += Number(!paid.has(slot));
+    const crowded = unpaid > most - forced, turn = this.inTurn(passing, most - forced, paid);
     this.moved = new Set(turn);
     for (const slot of turn) {
       for (const { kept, ...share } of passing.get(slot)!) {
@@ -351,16 +359,18 @@ export class AgreedGround {
   }
 
   // source: OURS, a ground passes further only in a frame that has room for all pages it touches, so that every line is told alike by both its pages; the widest first, for finer ones wait for it, then the longest waiting, and with it those that add the fewest pages to what it touches
-  private inTurn(passing: ReadonlyMap<number, readonly { readonly kept: Kept }[]>, most: number) {
+  private inTurn(passing: ReadonlyMap<number, readonly { readonly kept: Kept }[]>, most: number, paid: ReadonlySet<number>) {
     if (most === Infinity) return [...passing.keys()];
-    if (most < 1) return [];
+    // source: OURS, pages that came at once in this picture have their room already, and that of those beside them
+    const out = [...passing.keys()].filter(slot => paid.has(slot));
+    if (most < 1) return out;
     const waited = new Map(Array.from(passing, ([slot, all]) => [slot, Math.min(...all.map(({ kept }) => kept.movedS))]));
     const levelOf = (slot: number) => this.standing[slot]!.name.level;
     // source: OURS, a wider page beside it does not hold this ground, so nothing of it changes there
-    const turn = [...passing.keys()].sort((a, b) => levelOf(a) - levelOf(b) || waited.get(a)! - waited.get(b)!).map(slot => ({ slot, beside: this.beside(slot).filter(other => levelOf(other) >= levelOf(slot)) }));
-    const touched = new Set<number>(), out: number[] = [], adds = ({ beside }: typeof turn[number]) => beside.reduce((sum, other) => sum + Number(!touched.has(other)), 0);
+    const turn = [...passing.keys()].filter(slot => !paid.has(slot)).sort((a, b) => levelOf(a) - levelOf(b) || waited.get(a)! - waited.get(b)!).map(slot => ({ slot, beside: this.beside(slot).filter(other => levelOf(other) >= levelOf(slot)) }));
+    const touched = new Set<number>(), adds = ({ beside }: typeof turn[number]) => beside.reduce((sum, other) => sum + Number(!touched.has(other) && !paid.has(other)), 0);
     for (let next: typeof turn[number] | undefined = turn.shift(); next; ) {
-      for (const other of next.beside) touched.add(other);
+      for (const other of next.beside) if (!paid.has(other)) touched.add(other);
       out.push(next.slot);
       let least = most - touched.size + 1, at = -1;
       for (const [n, one] of turn.entries()) { const more = adds(one); if (more < least) { least = more; at = n; if (!more) break; } }
@@ -369,13 +379,13 @@ export class AgreedGround {
     return out;
   }
 
-  private boxed({ slot, name: { face, level, i, j } }: Standing) {
-    const wide = two(level);
-    this.boxes.set(onFace(face, (2 * i + 1) / wide - 1, (2 * j + 1) / wide - 1), 4 * slot);
-    this.boxes[4 * slot + 3] = 1 / wide;
-  }
+  private boxed({ slot, name }: Standing) { boxOf(name, this.boxes, 4 * slot); }
 
-  beside(slot: number) { return this.near(this.pages, new Set([slot]), this.boxes).map(page => page.slot); }
+  beside(slot: number, name?: PageName) {
+    const box = name && new Float64Array(4);
+    if (box) boxOf(name, box);
+    return this.near(this.pages, new Set([box ? 0 : slot]), box ?? this.boxes).map(page => page.slot);
+  }
 
   // source: on a cube two squares of its faces meet when their middles are no further apart along any axis than their two half widths
   private near(pages: readonly Standing[], slots: ReadonlySet<number>, boxes: Float64Array, noWider = false) {
@@ -393,7 +403,7 @@ export class AgreedGround {
     });
   }
 
-  *settle(pages: readonly Standing[], view: GroundView, nowS: number, lay: (slot: number, sheet: Sheet) => void, pace: Pace = 'soft', most = Infinity, seen?: Seen, stoodS = 0, feetOverM = 0): Generator<void, void> {
+  *settle(pages: readonly Standing[], view: GroundView, nowS: number, lay: (slot: number, sheet: Sheet) => void, pace: Pace = 'soft', most = Infinity, seen?: Seen, stoodS = 0, feetOverM = 0, paid: ReadonlySet<number> = NOBODY): Generator<void, void> {
     const { changed, standing } = this, left = new Set(this.pages.map(({ slot }) => slot)), dirty = new Set<number>();
     const alike = (a: Standing | undefined, b: Standing) => !!a && a.covered === b.covered && a.name.level === b.name.level && a.name.face === b.name.face && a.name.i === b.name.i && a.name.j === b.name.j;
     for (const page of pages) { left.delete(page.slot); if (!alike(standing[page.slot], page)) changed.add(page.slot); }
@@ -412,7 +422,7 @@ export class AgreedGround {
     // source: OURS, where no ground stood before there is nothing to pass from, and waiting for room would only show the wide ground under a fine page
     const room = this.pages.length ? most : Infinity;
     this.pages = pages;
-    this.ripen(pages, view, nowS, changed, pace, room, seen, stoodS, feetOverM);
+    this.ripen(pages, view, nowS, changed, pace, room, seen, stoodS, feetOverM, paid);
     if (changed.size) mark(changed);
     changed.clear();
     if (!dirty.size) { this.freeCorners(); return; }

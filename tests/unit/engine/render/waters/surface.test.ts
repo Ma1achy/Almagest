@@ -9,11 +9,12 @@ import { scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { fresnel } from '../../../../../src/core/physics/light/fresnel.twin';
 import { failed, succeeded } from '../../../../../src/core/result';
 import type { Spot } from '../../../../../src/universe/address/faces';
-import { FlatScene, WATER_VERTEX_WORDS } from '../../../../../src/engine/render/debug-picture/scene';
+import { FlatScene, WATER_VERTEX_WORDS, waterRows } from '../../../../../src/engine/render/debug-picture/scene';
 import { GROUND_SIDE } from '../../../../../src/engine/render/debug-picture/surface/sphere';
 import { resolveWgslModule } from '../../../../../src/engine/render/gpu/wgsl-modules';
 import type { GroundSamples } from '../../../../../src/engine/render/matter/gives';
-import { grainsFallM, nameWater, packWater } from '../../../../../src/engine/render/waters/pack';
+import { layWater } from '../../../../../src/engine/render/waters/lay';
+import { nameWater, packWater } from '../../../../../src/engine/render/waters/pack';
 import { tileWaves } from '../../../../../src/engine/render/waters/record';
 import { waterTile } from '../../../../../src/engine/render/waters/tile';
 import { openWaters } from '../../../../../src/makers/land/waters/face';
@@ -52,8 +53,7 @@ function record(windMS: number, bedM: number) {
   } };
   const ground = page(bedM), tile = valueOf(waterTile(ground, water, (spot, reading) => waterLightAt({ incident }, spot, reading)));
   const waves = tileWaves(ground, tile), packed = packWater(tile, waves), faces = packed.order.length / 3;
-  let table = 0;
-  nameWater(packed, { frame: 0, fallM: grainsFallM(0n), bubbled: new Map(), table: () => table++ });
+  nameWater(packed, 0, 0);
   const first = WATER_VERTEX_WORDS * packed.order[0]!, words = [...packed.floats.slice(first + 8, first + WATER_VERTEX_WORDS)];
   expect(faces).toBeGreaterThan(0);
   // As the eye sees it from so far that every wave is in the spread: level water, and the slopes of all its waves.
@@ -173,11 +173,11 @@ it('from below shows the old sea\'s bright circle: sky inside it, the water mirr
 
 it('carries its corners from the worker to the page unchanged', () => {
   const made = new FlatScene(), page_ = new FlatScene();
-  nameWater(open.packed, { frame: 0, fallM: grainsFallM(0n), bubbled: new Map(), table: rows => made.waveTable(rows) });
-  made.waterBlock(open.packed);
+  layWater(made, [{ key: 'one', frame: 0, water: open.packed }]);
   const transfer: ArrayBuffer[] = [];
   page_.apply(structuredClone({ spaces: made.spaces, edits: made.take(transfer) }, { transfer }));
-  expect(page_.water.count).toBe(3 * open.faces);
+  expect(page_.water.count).toBeGreaterThanOrEqual(3 * open.faces);
+  expect(page_.water.count % 3).toBe(0);
   expect([...page_.water.floats.slice(8, WATER_VERTEX_WORDS)]).toEqual([...open.packed.floats.slice(WATER_VERTEX_WORDS * open.packed.order[0]! + 8, WATER_VERTEX_WORDS * (open.packed.order[0]! + 1))]);
   const { rows } = open.waves[0]!;
   expect([...page_.waves.floats.slice(0, 4 * rows.length)].map(x => x + 0)).toEqual(rows.flat().map(x => Math.fround(x) + 0));
@@ -191,4 +191,24 @@ it('tells the waves of a corner the same for every tile that meets there', () =>
 
 it('tells the whole slope of the sea to a pixel that draws none of it', () => {
   for (const { waves, tile } of [open, still]) expect(waves[0]!.slopeVariance / tile.corners[0]!.reading.wave.totalSlopeVariance).toBeCloseTo(1, 1);
+});
+
+it('sends a tile once while it stands, whatever comes and goes beside it', () => {
+  const scene = new FlatScene(), one = open.packed, other = packWater(still.tile, still.waves), third = packWater(open.tile, open.waves);
+  const lay = (...tiles: [string, typeof one][]) => { scene.clear(); layWater(scene, tiles.map(([key, water]) => ({ key, frame: 0, water }))); scene.take([]); return scene.water.version; };
+  const rows = () => [...scene.water.words.subarray(0, scene.water.count * scene.water.stride)];
+  lay(['a', one], ['b', other], ['c', third]);
+  const whole = rows(), all = lay(['a', one], ['b', other], ['c', third]);
+  expect(lay(['c', third], ['a', one], ['b', other])).toBe(all);
+  const without = lay(['a', one], ['c', third]);
+  expect(rows().slice(0, one.order.length * WATER_VERTEX_WORDS)).toEqual(whole.slice(0, one.order.length * WATER_VERTEX_WORDS));
+  expect(without - all, 'only the place of the one that left is written').toBeLessThanOrEqual(2 * other.order.length);
+  for (let at = 0; at < scene.water.count; at++) expect(scene.water.floats[at * WATER_VERTEX_WORDS + waterRows.float('boundary') + 2]).toBeGreaterThan(0);
+  lay(['a', one], ['b', other], ['c', third]);
+  expect(rows()).toEqual(whole);
+});
+
+it('lays no water in a quarter that finer tiles hide', () => {
+  const whole = packWater(open.tile, open.waves), part = packWater(open.tile, open.waves, 0, 0b0010);
+  expect(part.order.length / whole.order.length).toBe(.75);
 });

@@ -17,7 +17,7 @@ fn depth_of(water_kg_m2: f32, radius_m: f32) -> f32 {
     1.5 * water_kg_m2 / (1000.0 * radius_m)
 }
 
-// A column holds no more cloud than its air has water for; its sheets give way all alike
+// source: OURS, a column holds no more cloud than its air has water for; its sheets give way all alike
 fn hold_water(c: &mut Col, vapour_kg_m2: f32, surface_k: f32) {
     let low_m = mix(ICE_M, DROP_M, smooth(240.0, 254.0, surface_k));
     let sheets = [(0, 1, 2, low_m), (3, 4, 5, low_m), (12, 13, 14, low_m), (6, 7, 8, ICE_M)];

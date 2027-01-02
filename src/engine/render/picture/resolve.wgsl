@@ -7,6 +7,8 @@ struct ResolveParams {
   rowStart: u32, rowCount: u32, leftAt: u32, pxInfoOffset: u32,
   ptSlotsOffset: u32, focalPx: f32, tailAt: u32, apart: u32,
   white: f32, pad0: u32, pad1: u32, pad2: u32,
+  seaRight: vec4f, seaDown: vec4f, seaBack: vec4f, seaBands: vec4f,
+  rimWay: vec4f, rim: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> resolve_cfg: ResolveParams;
@@ -169,24 +171,26 @@ fn res_forget() {
   found.low = vec3f(1e38);
 }
 
-// source: OURS, whose ray may stand for a pixel that none of its own kind is near to: 1 takes one at any depth, 2, for water, also one that has met land without any
-var<private> res_loose: u32;
+// source: OURS, a pixel that no ray of its own depth is near to takes one at any depth
+var<private> res_loose: bool;
+// source: OURS, a pixel of the sky over the air of a world, into which the light of that air is not laid
+var<private> res_over_air: bool;
 
 fn res_take(nIdx: u32, weight: f32, lone: bool) {
   let nb = sparse_rad[nIdx];
-  let apartBy = pic_layer(nIdx, resolve_cfg.hasSurfaceHits) ^ asks.layer;
-  if ((nb.flags & FLAG_TRACED) == 0u || (apartBy & ~select(0u, LAYER_CROSSING, res_loose == 2u)) != 0u) { return; }
+  if ((nb.flags & FLAG_TRACED) == 0u || pic_layer(nIdx, resolve_cfg.hasSurfaceHits) != asks.layer) { return; }
+  if (res_over_air && res_high(i32(nIdx % resolve_cfg.width), i32(nIdx / resolve_cfg.width)) < RIM_SCALES * resolve_cfg.rim.z) { return; }
   let own = pic_kept(nb.samples, nb.flags);
   if (own >= 1.0) { return; }
   let light = nb.radiance * (1.0 - own);
   var depthM = nb.depthM;
   if (asks.hasHit != 0u) { depthM = surface_grid[5u * nIdx].x; }
-  if (asks.hasHit != 0u && res_loose == 0u) {
+  if (asks.hasHit != 0u && !res_loose) {
     let otherSide = bitcast<u32>(surface_grid[5u * nIdx + 1u].w) & 12u;
     if (((asks.side | otherSide) & 4u) != 0u && (asks.side != otherSide || asks.id != bitcast<u32>(surface_grid[5u * nIdx].w))) { return; }
   }
   var wt = weight;
-  if (res_loose == 0u && asks.hasHit != 0u && asks.depthM < 1e37 && depthM < 1e37) {
+  if (!res_loose && asks.hasHit != 0u && asks.depthM < 1e37 && depthM < 1e37) {
     let dDiff = abs(depthM - asks.depthM) / max(asks.depthM, 1e-6);
     if (dDiff > LAYER_TOLERANCE) { return; }
     wt *= exp(-dDiff * 4.0);
@@ -287,16 +291,52 @@ fn res_wider(px: i32, py: i32, w: i32, h: i32, step: i32, share: f32) {
 const PULL_FROM = 32;
 const PULL_TO = 1024;
 const LEAST_PULL = 0.01;
-fn res_pull(px: i32, py: i32, w: i32, h: i32, loosest: u32) {
-  for (res_loose = 1u; res_loose <= loosest; res_loose++) {
-    for (var step = PULL_FROM; step <= PULL_TO; step *= 2) {
-      res_forget();
-      res_wider(px, py, w, h, step, 1.0);
-      if (found.w >= LEAST_PULL && found.radW > 0.0) { res_loose = 0u; return; }
+fn res_pull(px: i32, py: i32, w: i32, h: i32) {
+  res_loose = true;
+  for (var step = PULL_FROM; step <= PULL_TO; step *= 2) {
+    res_forget();
+    res_wider(px, py, w, h, step, 1.0);
+    if (found.w >= LEAST_PULL && found.radW > 0.0) { break; }
+  }
+  res_loose = false;
+}
+
+// source: OURS, the air of a world seen from outside it thins within a few pixels, less than rays lie apart, but it is the same all along the limb: so a pixel there is laid from the rays that pass as high over the ground as its own does, and not from those beside it
+const RIM_SCALES = 12.0;
+const RIM_REACH = 6;
+const RIM_STEP = 8;
+const RIM_WIDE_PX = 24.0;
+fn res_high(px: i32, py: i32) -> f32 {
+  let way = normalize(vec3f(f32(px) + 0.5 - 0.5 * f32(resolve_cfg.width), f32(py) + 0.5 - 0.5 * f32(resolve_cfg.height), resolve_cfg.focalPx));
+  let along = dot(way, resolve_cfg.rimWay.xyz);
+  return select(1e9, sqrt(max(0.0, 1.0 - along * along)) * resolve_cfg.rim.x - resolve_cfg.rim.y, along > 0.0);
+}
+fn res_along_rim(px: i32, py: i32, w: i32, h: i32) -> bool {
+  if (resolve_cfg.rim.x <= 0.0) { return false; }
+  let high = res_high(px, py);
+  let scale = resolve_cfg.rim.z;
+  if (high < -1.0 || high > RIM_SCALES * scale) { return false; }
+  let like = max(1.0, 0.5 * scale);
+  let first = i32(LEAST_FIXED);
+  let near = vec2i((px - first) / RIM_STEP, (py - first) / RIM_STEP);
+  res_forget();
+  for (var j = -RIM_REACH; j <= RIM_REACH; j++) {
+    for (var i = -RIM_REACH; i <= RIM_REACH; i++) {
+      let n = (near + vec2i(i, j)) * RIM_STEP + first;
+      if (n.x < 0 || n.y < 0 || n.x >= w || n.y >= h) { continue; }
+      let off = vec2f(n - vec2i(px, py)) / RIM_WIDE_PX;
+      let other = (res_high(n.x, n.y) - high) / like;
+      res_take(u32(n.y * w + n.x), exp(-0.5 * (dot(off, off) + other * other)), false);
     }
   }
-  res_loose = 0u;
+  return found.count >= NEAR_ENOUGH && found.w >= LEAST_PULL && found.radW > 0.0;
 }
+
+struct Over { light: vec3f, through: vec3f }
+// source: shader-code.ts puts the plain sea here where the waters are known to the program
+// #place plain_sea
+fn res_plain_sea(idx: u32, px: i32, py: i32, over: Over) -> Over { return over; }
+// #end plain_sea
 
 struct Around { traced: u32, known: u32 }
 fn res_around(px: i32, py: i32, w: i32, h: i32) -> Around {
@@ -339,7 +379,10 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   var whole = false;
   var came = false;
   var near: Gathered;
-  loop {
+  res_over_air = !hasHit && resolve_cfg.rim.x > 0.0 && res_high(px, py) > RIM_SCALES * resolve_cfg.rim.z;
+  let along = !hasHit && !res_over_air && res_along_rim(px, py, w, h);
+  if (along) { near = found; whole = true; came = true; }
+  while (!along) {
     res_forget();
     whole = res_lattice(px, py, w, h, blockPx);
     came = whole;
@@ -371,11 +414,17 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   let unmet = !traced && !history_real(selfPix.flags);
   // source: OURS, only before a solid: a sky without a ray near it may well be dark, and the edge of a world's air does not shine into it
   if (unmet && hasHit && (found.w <= 0.0 || found.radW <= 0.0)) {
-    // source: OURS, land takes no light of the sea, whose rays let nothing of a ground through; water takes that of land only where nothing stood in its pixel
-    res_pull(px, py, w, h, select(1u, 2u, (layer & LAYER_CROSSING) != 0u && (selfPix.flags & FLAG_HISTORY_VALID) == 0u));
+    res_pull(px, py, w, h);
   }
   var shown = selfPix;
-  if (found.w <= 0.0 || found.radW <= 0.0) { return shown; }
+  if (found.w <= 0.0 || found.radW <= 0.0) {
+    if (unmet && (layer & LAYER_CROSSING) != 0u && (selfPix.flags & FLAG_HISTORY_VALID) == 0u) {
+      let sea = res_plain_sea(idx, px, py, Over(selfPix.radiance, selfPix.transmission));
+      shown.radiance = sea.light;
+      shown.transmission = sea.through;
+    }
+    return shown;
+  }
 
   shown.radiance = found.rad / found.radW;
   // source: OURS, above the film's white the mean of the bright rays looks the same and keeps their light, which the glow reads; it begins a little under white, so that no step shows

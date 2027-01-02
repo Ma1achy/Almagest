@@ -16,10 +16,13 @@ import { GROUND_CELL_M, groundLocation } from './soil';
 
 export { GROUND_CELL_M, groundLocation };
 export interface GroundPlace { seed: number; gravity: number; ageGyr: number; air: boolean; rainMm: number }
-// source: OURS, what of each ground is loose when nothing but grains and empty space makes it. Grains lie loose in a bed of their own; frost and ice that
+// source: Johnson et al. 2006 (Spirit, doi 10.1029/2005JE002494), dust, soil and sand of Mars send light back as loose grains do, two lobes of .24 to .35 and .29 to .73 and a surge of 1 and .07 wide, all but the numbers of the Moon's soil (hapke.wgsl).
+// Under air that brings no rain and where nothing grows, no water and no leaf binds or covers the grains.
+const isDry = ({ air, rainMm }: GroundPlace, soils: readonly string[]) => !air || rainMm === 0 && !soils.includes('leaves');
+// source: OURS, what of each ground is loose when nothing but grains makes it. Grains lie loose in a bed of their own; frost and ice that
 // lay bare to small impacts for ages are fine grains too (Buratti and Veverka 1984, the soils of Saturn's moons); blue ice is a clean new break.
 const FROST = new Set(['old ice', 'ice stain', 'first ice stain', 'dry ice', 'snow', 'old snow', 'sulphur']);
-const looseOf = (name: string, r: MaterialRow, air: boolean) => air ? 0 : Number(FROST.has(name) || r.family === family('grains') && r.form !== GRAINS_ON_SURFACE);
+const looseOf = (name: string, r: MaterialRow, dry: boolean) => Number(dry && (FROST.has(name) || r.family === family('grains') && r.form !== GRAINS_ON_SURFACE));
 export const GROUND_WORDS = 1024;
 const HEAD_NUMBERS = 12 + 10 * 8;
 export const NEAR_BYTES = 4 * (HEAD_NUMBERS + 4 * GROUND_WORDS);
@@ -102,7 +105,7 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     const make = Object.hasOwn(build, name) ? build[name] : isRecipe(name) ? RECIPES[name] : isMixture(name) ? () => mixtureRecipe(name) : undefined;
     if (!make) return null;
     const own = lives(make());
-    const row = varied({ ...own, loose: looseOf(name, own, w.air) }, byName(w.seed, 'land', name));
+    const row = varied({ ...own, loose: looseOf(name, own, isDry(w, soils)) }, byName(w.seed, 'land', name));
     const ready = patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
     if (ready.family === family('grains') && (!ready.layers?.pieces.spacingM || ready.form === LOOSE_GRAINS)) return broken(`The bed '${name}' needs layers and a ground between its pieces`);
     return ready;

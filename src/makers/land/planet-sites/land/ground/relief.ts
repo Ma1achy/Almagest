@@ -7,7 +7,7 @@ import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../core/ma
 import type { TileAt } from '../../../../../universe/address/place-key';
 import { tape } from '../../../../../core/tape/writer';
 import { REACH, basins, exposure, gather, lostCraterSlope, stamp, type Crater, type CraterLaw, type Ground } from '../craters';
-import { add, clamp, cross, dot, fbm, hash4, len, lost, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
+import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
 import type { Substance } from '../spectra';
 import { climateOf, lies, weathered, type Weathered } from '../weathered';
 import { makersOfPlaces } from '../../made/designed';
@@ -15,6 +15,7 @@ import { waterCode, lieOf, type PlacedLand } from '../../made/placed';
 import { grows, type Lie } from '../../site-place';
 import { FIRST, insideOf, type Inside } from '../inside';
 import { stampPatchCraters } from '../../../terrain/craters-stamp';
+import { TONGUE_M, shieldFlows, tongueForm } from '../../../terrain/landforms/fire/shield-flows';
 import { impactTrace } from '../../../terrain/landforms/impact';
 import { FIELDS, RELIEF_FIELDS, plateRelief } from '../../../terrain/landforms/plate-relief';
 import { heightForms } from '../../../terrain/landforms/causes';
@@ -163,9 +164,11 @@ export interface Sheet {
 export { reliefOf } from './tangent';
 export { FIELDS, RELIEF_FIELDS };
 
+// source: the climate that Almagest solves for Mars (makers/land/planet-sites/living/dry-climate.ts, by latitude and month, 2 January 2027): in the season of the strongest wind it crosses the equator towards the summer side and turns east there, and from 15 degrees on it blows east
+// ESTIMATE of how little it strays from that, so that tails of sand lie all one way on one latitude
 function wind(d: Vector3, seed: number): Vector3 {
-  const e = cross([0, 0, 1], d), n = cross(d, e), a = 0.7 * noise(d[0] * 1.9, d[1] * 1.9, d[2] * 1.9, seed + 70), b = 0.7 * noise(d[0] * 1.9, d[1] * 1.9, d[2] * 1.9, seed + 74);
-  const v = add(scale(e, 1.5 * smooth(0.25, 0.6, Math.abs(d[2])) - 0.75 + 0.5 * a), scale(n, 0.35 * smooth(-0.2, 0.2, -d[2]) - 0.17 + 0.7 * b));
+  const e = cross([0, 0, 1], d), n = cross(d, e), a = noise(d[0] * 1.9, d[1] * 1.9, d[2] * 1.9, seed + 70), b = noise(d[0] * 1.9, d[1] * 1.9, d[2] * 1.9, seed + 74), z = Math.abs(d[2]);
+  const v = add(scale(e, 0.9 * smooth(0.1, 0.3, z) * smooth(0.99, 0.9, z) - 2 * d[2] * smooth(0.25, 0.1, z) + 0.2 * a), scale(n, -0.85 * smooth(0.32, 0.1, z) + 0.2 * b));
   return scale(v, 1 / Math.sqrt(dot(v, v) + 0.06));
 }
 function drawn(p: Vector3, to: Vector3, l0: number, H: number, texel: number, seed: number, lmin: number, which?: (waveM: number) => boolean): number {
@@ -314,7 +317,9 @@ function* wild(w: World, face: number, level: number, x0: number, y0: number, nx
         ? fbm(p, Math.max(R * 0.08, 2), body.roughScale, 0.78, texel, w.seed + 130, 0.01)
         : (ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40)
           + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01)) * Math.min(1, R / 2.5e5);
-      const heightM = out.m[o]! + g.h + fine;
+      const flows = body || !w.inside.shields.length ? 0 : TONGUE_M * shieldFlows(w.inside.shields, R, d, texel, w.seed + 90).tongues;
+      if (flows && trace?.index === i) trace.forms.push(tongueForm(flows, w));
+      const heightM = out.m[o]! + g.h + fine + flows;
       out.h[i] = body ? Math.max(heightM, -0.95 * R) : heightM;
       out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
       out.age[i] = g.n1; out.fresh[i] = sat(g.fresh); out.rubble[i] = body ? sat(Math.max(g.rubble, body.shape.form.blocks)) : g.rubble;
@@ -323,8 +328,8 @@ function* wild(w: World, face: number, level: number, x0: number, y0: number, nx
         const q = scale(add(p, scale(k.c, -1)), 1 / k.R), s = dot(q, to), t = dot(q, side), r = hypot(s, t);
         if (Math.abs(t) > 1.5 || s > long || s < -0.8) continue;
         const f = noise(s * 0.9, t * 3.1, k.ph, k.id | 0), edge = 0.85 * Math.sqrt(Math.max(1 - s / long, 0)) + 0.1 * f;
-        if (s > 0 && s < long && r > 0.9) clear *= 1 - smooth(edge + 0.3, edge - 0.3, Math.abs(t) + 0.16 * noise(s * 1.3, t * 7, k.ph, (k.id | 0) + 1)) * pow(1 - s / long, 0.8) * smooth(0.9, 1.2, r);
-        if (k.R > 7000 && r < 0.75) dry *= 1 - smooth(0.42, 0.34, hypot(s - 0.22, t) + 0.06 * noise(s * 6, t * 6, k.ph, (k.id | 0) + 2) + 0.05 * f);
+        if (s > 0 && s < long && r > 0.9) clear *= 1 - smooth(edge + 0.3, edge - 0.3, Math.abs(t) + 0.16 * shown(k.R / 7, texel) * noise(s * 1.3, t * 7, k.ph, (k.id | 0) + 1)) * pow(1 - s / long, 0.8) * smooth(0.9, 1.2, r);
+        if (k.R > 7000 && r < 0.75) dry *= 1 - smooth(0.52, 0.24, hypot(s - 0.22, t) + 0.06 * shown(k.R / 6, texel) * noise(s * 6, t * 6, k.ph, (k.id | 0) + 2) + 0.05 * f);
       }
       out.wake[i] = 1 - clear; out.held[i] = 1 - dry;
     }
@@ -369,9 +374,40 @@ export interface Matter {
 const LIES = new Float64Array(4);
 const below = (x: number) => 1 / (1 + exp(-1.7 * x));
 
+// source: the albedo map of TES (Christensen et al. 2001; Planetary Data System, global_albedo_8ppd) has two humps between 55 degrees south and north, at .14 and .25, and fewer places between.
+// source: Kok et al. 2012, The physics of wind-blown sand and dust, section 4: dust clings too fast for the wind alone and is thrown up by sand that hops. So where sand moves a place is swept, and where it does not dust buries it.
+// ESTIMATE of how still it must be, so that as much of the world is bright as TES found there, and of how much dust lies on either. Where sand comes in thinly a border is a wide mixture, and where the ground itself stops it, a sharp one.
+// Dust holds on slopes up to those on which loose ground slides, so mountains show through it by their shade and not by a line round each; what it leaves bare there is rock and no sand.
+const LIFTED = 0.1, SWEPT = 0.12, MIXED = 0.5, ROCK = [0, 1, 5] as const;
+function sweptOrBuried(q: Float64Array, still: number, unseen: number, tan: number, fresh: number, waves: number, mottle: number, mixes: number) {
+  const wide = SWEPT + MIXED * smooth(-0.3, 0.5, mixes) + unseen, settled = smooth(-wide, wide, still - LIFTED), thin = 0.03 + 0.42 * sat(0.32 + 0.75 * mottle), thick = 1 - 0.46 * sat(0.66 - 0.45 * waves - 0.35 * mottle);
+  const steep = smooth(0.12, 0.5, tan), cover = mix(thin, thick, settled) * (1 - 0.4 * steep) * smooth(0.75, 0.45, tan) * (1 - 0.8 * fresh), others = (1 - cover) / Math.max(1 - q[2]!, 1e-6);
+  for (let n = 0; n < 6; n++) q[n] = n === 2 ? cover : q[n]! * others;
+  const grains = 0.8 * steep * (q[3]! + q[4]!), rock = ROCK.reduce<number>((sum, n) => sum + q[n]!, 0);
+  q[3]! *= 1 - 0.8 * steep; q[4]! *= 1 - 0.8 * steep;
+  if (rock > 1e-6) for (const n of ROCK) q[n]! *= 1 + grains / rock;
+  else q[5]! += grains;
+}
+
+// source: ESTIMATE of each part. Thin air on high ground lifts no sand (Kok et al. 2012, the threshold grows as the air thins), so a high swell keeps its dust; wind that falls down the slope between high and low land sweeps it; sand gathers in low floors and is thrown up there.
+// Winds of the middle latitudes are the strongest (dry-climate.ts). What the forms leave open goes by the ragged waves, which stand for where sand comes from.
+function stillness(h: number, low: number, rift: number, local: number, z: number, waves: number, streaks: number): number {
+  return 1.0 * smooth(1800, 4200, h) + 0.1 * low - 2 * low * (1 - low) - 0.4 * rift + (local < 0 ? 0.5 : 0.25) * local + 0.7 * smooth(0.5, 0.2, z) - 0.3 * smooth(0.25, 0.45, z) * smooth(0.95, 0.75, z) + 0.62 * waves + 0.05 * streaks;
+}
+
 // source: OURS, what a place on dry ground has from its wide surroundings alone: ten noises with so many waves to a radian, the wind, and the bands of what the wind drew out
-const NOISES = [[14, 41], [90, 42], [5, 43], [1.7, 47], [4.1, 48], [5.3, 49], [26, 73], [3.3, 51], [21, 52], [40, 53]] as const, WIND_AT = NOISES.length, DRAWN_AT = WIND_AT + 3, BROAD = DRAWN_AT + 1;
-const DRAWN_FROM_M = 700e3, DRAWN_TO_M = 300;
+const NOISES = [[14, 41], [90, 42], [5, 43], [1.7, 47], [4.1, 48], [5.3, 49], [26, 73], [3.3, 51], [21, 52], [40, 53]] as const, WIND_AT = NOISES.length, DRAWN_AT = WIND_AT + 3, RAGGED_AT = DRAWN_AT + 1, BROAD = RAGGED_AT + 1;
+const DRAWN_FROM_M = 80e3, DRAWN_TO_M = 300;
+// source: Mandelbrot 1983, a border is ragged at every size where what makes it has waves of every size, each so much weaker as it is shorter; ESTIMATE of how much, and of the widest against the radius of the world
+const RAGGED_WIDE = 0.6, RAGGED_H = 0.62, RAGGED_TO_M = 300;
+function ragged(w: World, d: Vector3, texel: number, which?: (waveM: number) => boolean): number {
+  let s = 0;
+  for (let o = 0, l = RAGGED_WIDE * w.radiusM, a = 1; l >= RAGGED_TO_M; o++, l /= 2, a *= pow2(-RAGGED_H)) {
+    const seen = which && !which(l) ? 0 : shown(l, texel), f = w.radiusM / l;
+    if (seen > 0) s += seen * a * noise(d[0] * f + 0.37 * o, d[1] * f + 0.71 * o, d[2] * f + 0.13 * o, w.seed + 300 + o);
+  }
+  return s;
+}
 // source: wind(), its steps with the latitude are narrower than its noise; ESTIMATE, a quarter of a radian
 const WIND_WAVES = 4;
 const noiseOf = (w: World, d: Vector3, k: number) => { const [f, seed] = NOISES[k]!; return noise(d[0] * f, d[1] * f, d[2] * f, w.seed + seed); };
@@ -398,11 +434,13 @@ export function broadOver(w: World, { face, level, i, j }: TileAt, from: number,
   for (const [k, [f]] of NOISES.entries()) if (slow(radiusM / f)) pass(nodeLevelOf(radiusM, radiusM / f), 1, k, (d, out) => { out[0] = noiseOf(w, d, k); });
   if (slow(windWave)) pass(nodeLevelOf(radiusM, windWave), 3, WIND_AT, (d, out) => { out.set(wind(d, w.seed)); });
   for (let waveM = DRAWN_FROM_M; waveM >= DRAWN_TO_M; waveM /= 2) if (slow(waveM)) pass(nodeLevelOf(radiusM, waveM), 1, DRAWN_AT, (d, out) => { out[0] = drawnOf(w, d, wind(d, w.seed), 0, l => l === waveM); });
+  for (let waveM = RAGGED_WIDE * radiusM; waveM >= RAGGED_TO_M; waveM /= 2) if (slow(waveM)) pass(nodeLevelOf(radiusM, waveM), 1, RAGGED_AT, (d, out) => { out[0] = ragged(w, d, 0, l => l === waveM); });
   return (x, y) => {
     const near = all.subarray(BROAD * ((y - from) * side + x - from), BROAD * ((y - from) * side + x - from + 1)), d = wayAt(level, i * CELLS + x, j * CELLS + y);
     for (const k of quick) near[k] = noiseOf(w, d, k);
     if (!slow(windWave)) near.set(wind(d, w.seed), WIND_AT);
     near[DRAWN_AT]! += drawnOf(w, d, [near[WIND_AT]!, near[WIND_AT + 1]!, near[WIND_AT + 2]!], texel, waveM => !slow(waveM));
+    near[RAGGED_AT]! += ragged(w, d, texel, waveM => !slow(waveM));
     return near;
   };
 }
@@ -412,6 +450,7 @@ function broadAt(w: World, d: Vector3, texel: number) {
   const blows = wind(d, w.seed);
   HERE.set(blows, WIND_AT);
   HERE[DRAWN_AT] = drawnOf(w, d, blows, texel);
+  HERE[RAGGED_AT] = ragged(w, d, texel);
   return HERE;
 }
 
@@ -440,7 +479,7 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
   const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016), wall = below((tan - 0.5) / spread), rift = m[o + RELIEF_FIELDS.rift]!, low = m[o + RELIEF_FIELDS.low]!, fresh = 0.75 * s.fresh[i]!;
   const pile = h + 420 * wide[0]! + 90 * wide[1]!, bed = (thick: number, k: number) => shown(2 * thick, texel * Math.max(tan, 0.02)) * noise(0.5, 0.5, pile / thick, seed + k);
   const laid = sat(0.25 + 0.5 * smooth(0.02, 0.35, rift) + 0.25 * smooth(0.5, 1.5, wide[2]!) + 0.3 * low - 0.25), hard = sat(0.5 + 0.35 * bed(900, 44) + 0.3 * bed(210, 45) + 0.25 * bed(38, 46));
-  const local = clamp((h - m[o]!) / 1200, -1, 1), still = 0.75 * wide[3]! + 0.45 * wide[4]! + 0.45 + 0.8 * smooth(2500, 6000, h) - 0.3 * low + 0.5 * wide[DRAWN_AT]! + 0.6 * local;
+  const local = clamp((h - m[o]!) / 1200, -1, 1), still = stillness(h, low, rift, local, Math.abs(d[2]), wide[RAGGED_AT]!, wide[DRAWN_AT]!);
   const calm = still - 1.1 * tanh(still / 0.4) * s.wake[i]!, climbs = smooth(0.55, 0.3, tan), much = 0.1 * exp(-1.9 * calm) + 0.5 * m[o + RELIEF_FIELDS.sand]! * rift + 0.6 * s.held[i]!, supply = climbs * much / (1 + 0.8 * much);
   LIES.fill(0);
   for (const [t, q] of [[tan, 0.5], [Math.abs(tan - 1.2 * spread), 0.25], [tan + 1.2 * spread, 0.25]] as const) { lies(w.weathered, 0, t, supply, h, q * (1 - laid), LIES); lies(w.weathered, 1, t, supply, h, q * laid, LIES); }
@@ -455,9 +494,15 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
   q[3] = soil * old + 0.1 * bare * laid;
   q[4] = sand + soil * (1 - old);
   q[5] = 0.9 * bare * laid * (1 - hard);
+  if (w.rusty) {
+    const shield = shieldFlows(w.inside.shields, w.radiusM, d, texel, seed + 90), unseen = 0.3 * 0.62 * pow(Math.min(1, 3 * texel / (RAGGED_WIDE * w.radiusM)), RAGGED_H);
+// source: OURS, waves of every width that belong to no form: 4 to 90 to a radian, each so much weaker as it is shorter
+    const mottle = 0.5 * wide[4]! + 0.45 * wide[2]! + 0.27 * wide[0]! + 0.19 * wide[6]! + 0.15 * wide[9]! + 0.1 * wide[1]!;
+    sweptOrBuried(q, calm - 0.5 * s.held[i]! - 1.3 * shield.foot, unseen, tan, fresh, wide[RAGGED_AT]!, mottle + 0.07 * wide[DRAWN_AT]! + 0.35 * local + 0.4 * shield.tongues, 0.6 * wide[3]! - 0.5 * wide[7]! + 0.4 * wide[5]! - 0.3 * wide[8]!);
+  }
   out.loose = sat(1 - bare);
   // source: Golombek & Rapp 1997
-  const k = clamp(0.045 * exp(0.5 * wide[9]!) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4);
+  const k = clamp(0.045 * exp(0.5 * wide[9]!) * (1 - 0.8 * q[2]!) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4);
   out.cover = stoneBands(k);
 }
 

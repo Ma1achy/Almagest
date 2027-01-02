@@ -44,8 +44,8 @@ export class BareWorld implements PageWorld {
   name() { return this.address() ?? 'Opening'; }
 
   saved(): SavedWorldView {
-    const at = this.address(), eye = this.pending ?? eyeOf(this.session), time = String(this.session.clock.now);
-    if (this.before !== null && !this.pending) eye.camera.azDeg = this.before;
+    const { unreached } = this.session, at = unreached?.address || this.address(), eye = this.pending ?? unreached?.eye ?? eyeOf(this.session), time = String(unreached?.moment ?? this.session.clock.now);
+    if (this.before !== null && !this.pending && !unreached) eye.camera.azDeg = this.before;
     const hash = new URLSearchParams({ seed: String(this.universe), ...at ? { at } : {}, time, eye: JSON.stringify(eye) });
     const id = this.madeHere()?.id;
     if (id) hash.set('save', String(id));
@@ -107,12 +107,14 @@ export class BareWorld implements PageWorld {
     return Promise.resolve();
   }
   keep(): Result<void, SaveFault> {
+    if (this.session.unreached) return succeeded(undefined);
     const view = this.saved(), made = this.madeHere(), left = this.shelf.leave({ made: made?.id ?? 0, view });
     if (!left.ok) return left;
     if (!made) return succeeded(undefined);
     made.last = compactMadeLast(view);
     return this.shelf.write();
   }
+  stand(id: number) { this.entered = id; }
   enter(id: number): Result<{ reloads: boolean }, SaveFault> {
     const made = this.shelf.of(id);
     if (!made) return failed({ kind: 'no such save' });

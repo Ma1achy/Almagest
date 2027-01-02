@@ -4,10 +4,10 @@ import { valueOf } from '../../../../names/value';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { gasLevelsMatterAt, starTreePopulationAt } from '../../../../../../src/makers/cosmos/galaxy/laws/local/matter';
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
-import { USUAL_SPIRAL_RECORD } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { usualSpiralRecord } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 
 it('reads the gas mass and stellar population at the same place and time', () => {
-  const laws = openGalaxyLaws(USUAL_SPIRAL_RECORD);
+  const laws = openGalaxyLaws(usualSpiralRecord());
   const positionKpc = [6, 2, 0] as const;
   const state = valueOf(galaxyAt(laws, positionKpc));
   const matter = valueOf(gasLevelsMatterAt(laws, positionKpc));
@@ -20,7 +20,7 @@ it('reads the gas mass and stellar population at the same place and time', () =>
 });
 
 it('samples the dated stellar bands without evaluating the full gravitational potential at each child', () => {
-  const laws = openGalaxyLaws(USUAL_SPIRAL_RECORD);
+  const laws = openGalaxyLaws(usualSpiralRecord());
   const potential = vi.spyOn(gravity, 'potentialAtPointKm2S2');
   try {
     for (const position of [[0, 0, 0], [2, -3, 0.1], [40, 3, 5]] as const) {

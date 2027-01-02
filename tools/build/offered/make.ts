@@ -48,7 +48,7 @@ export async function offeredOpening(): Promise<Record<string, string>> {
   const { first } = galaxyJobs.jobs, { spectrum } = interstellarJobs.jobs, { record: made, params } = answer.value;
   const marks = galaxyAsk(galaxyWorkKey(ask), galaxy, params, made.eta), lit = { address: galaxy, params: galaxyRecordOf(galaxy, dated.value.galaxy.record).galaxyParams! };
   kept[offeredName(first.keep, jobKey(galaxyJobs, 'first', marks))] = textWithArrays(first.run(marks));
-  kept[offeredName(spectrum.keep, jobKey(interstellarJobs, 'spectrum', lit))] = textWithArrays(spectrum.run(lit));
+  kept[offeredName(spectrum.keep, jobKey(interstellarJobs, 'spectrum', lit))] = textWithArrays(await spectrum.run(lit));
   for (const id of worldsKnown(laidSystem('sol').bodies)) {
     const asked = { address: HOME_SYSTEM_KEY + '>' + id, moment: 0n }, { plan, job, keep, data } = landWish(universe, asked), result = await worldLandAt(take, asked);
     if (!result.ok) broken(`The land of ${id} is not made: ${sayFault(result.error)}`);

@@ -24,7 +24,7 @@ import arc from './surface/arc.wgsl?raw';
 import levelUp from './surface/level-up.wgsl?raw';
 import lattice from '../../../core/random/lattice.wgsl?raw';
 import pass from './pass.wgsl?raw';
-import type { FlatFrame, Host, HostState, LayingNote } from '../frame/hosts';
+import type { Awaited, FlatFrame, Host, HostState, LayingNote } from '../frame/hosts';
 import type { Lease } from '../gpu/lease.gpu';
 import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import { NEAR_M } from '../debug-picture/view';
@@ -73,9 +73,10 @@ async function prepareWater(device: GPUDevice, crossing = false): Promise<Ready>
   });
 }
 
-const wetAhead = ({ bodies }: FlatFrame) => !!bodies?.some(({ planet }) => planet && wet(planet));
+const bringsWater = ({ planet }: Awaited) => !!planet && wet(planet);
+const wetAhead = ({ bodies }: FlatFrame) => !!bodies?.some(bringsWater);
 export const waterLater = ({ device }: Lease): Host<FlatFrame> => laterHost({
-  name: 'water', needs: ['scene', 'surface', 'views', 'pass'], laysHits: true, asks: ({ scene }) => scene.water.count > 0,
+  name: 'water', needs: ['scene', 'surface', 'views', 'pass'], laysHits: true, asks: ({ scene }) => scene.water.count > 0, volumeShaderParts: () => [waterPart], expects: bringsWater,
   async open() {
     const [drawn, crossing, hits, finder] = await Promise.all([prepareWater(device), prepareWater(device, true), ThingHits.open(device), WaterFinder.open(device)]);
     return new WaterHost(device, drawn, crossing, hits, finder);
@@ -117,6 +118,7 @@ class WaterHost implements Host<FlatFrame> {
   }
 
   volumeShaderParts() { return [waterPart]; }
+  expects(body: Awaited) { return bringsWater(body); }
 
   wouldLight({ scene }: FlatFrame): readonly LitBody[] {
     const of = scene.water.version + '/' + scene.water.count;
@@ -128,10 +130,6 @@ class WaterHost implements Host<FlatFrame> {
     this.lit.give(scene.water, scene.spaces);
     const tiles = scene.volumes.get(SURF_KEY);
     if (tiles) this.finder.fill(tiles.data);
-    this.given = { laced: !!scene.volumes.get(LACE_KEY), waters: scene.spaces.flatMap((_, frame) => {
-      const tiles = scene.volumes.get(wavesKey(frame));
-      return tiles ? [{ frame, revision: tiles.revision }] : [];
-    }) };
     const { corners, modes } = this.told;
     for (const [told, { version, count }] of [[corners, scene.water], [modes, scene.waves]] as const) {
       const now = version + '/' + count;
@@ -139,7 +137,12 @@ class WaterHost implements Host<FlatFrame> {
       told.of = now;
       told.revision++;
     }
-    return waterVolumes(scene, picture, { corners: corners.revision, modes: modes.revision, given: ++this.told.given }, points?.view);
+    const given = waterVolumes(scene, picture, { corners: corners.revision, modes: modes.revision, given: ++this.told.given }, points?.view), searched = given.ok ? given.value : new Set<number>();
+    this.given = { laced: !!scene.volumes.get(LACE_KEY), waters: scene.spaces.flatMap((_, frame) => {
+      const tiles = scene.volumes.get(wavesKey(frame));
+      return tiles ? [{ frame, revision: tiles.revision, isSearched: searched.has(frame) }] : [];
+    }) };
+    return given.ok ? succeeded(undefined) : given;
   }
 
   get hitsStand() { return this.crossing.ok && this.lit.stands; }
@@ -177,7 +180,7 @@ class WaterHost implements Host<FlatFrame> {
     if (looks) return succeeded([]);
     this.laidRows = count / 3;
     step.note?.('water, joined', this.hits.drawn);
-    const waters = this.standing.waters.flatMap(water => { const view = this.lit.viewOf(water.frame, scene.spaces); return view === undefined ? [] : [{ ...water, view }]; });
+    const waters = this.standing.waters.filter(({ isSearched }) => isSearched).flatMap(water => { const view = this.lit.viewOf(water.frame, scene.spaces); return view === undefined ? [] : [{ ...water, view }]; });
     const seen = this.standing.waters.map(({ frame }) => `${frame} through view ${this.lit.viewOf(frame, scene.spaces) ?? 'none'}`);
     this.hitsSay = `${count / 3} triangles drawn through views ${through.join()}${lost ? `, ${lost} of them without a width for ${bodies.join(', ')}, which the newest scene does not have` : ''}; waves of ${seen.join(', ') || 'no water'}`;
     const found = this.finder.encode(step, { views, triangles: count / 3, laced: this.standing.laced, waters, rise: this.rise });

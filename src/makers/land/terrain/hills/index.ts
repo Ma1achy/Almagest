@@ -21,7 +21,7 @@ interface Core extends Exports {
   broad(seed: number, ageGyr: number, x: number, y: number, z: number, width: number): number;
 }
 
-const kernel = wasmCore<Core>('hills', () => new URL('./hills.wasm', import.meta.url), 'd7b351587552');
+const kernel = wasmCore<Core>('hills', () => new URL('./hills.wasm', import.meta.url), '0297aaf0ac3d');
 const loaded = new WeakSet<Core>();
 const packed = new WeakMap<Core, object>();
 const width = sampleFields.length;

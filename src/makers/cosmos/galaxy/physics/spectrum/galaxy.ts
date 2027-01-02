@@ -3,7 +3,7 @@ import { solarLuminosityErgS } from '../../../../../core/physics/constants';
 import type { Kiloparsecs, Gauss } from '../../laws/types';
 import { SED_TABLE as sed } from '../../spectrum/emission/stellar-spectra';
 import dustIr from '../data/light/dust-ir.json';
-import { HA_E, LINE_SHARE, NEB_CONT, NEBULA_LOG_AGE } from '../../spectrum/emission/nebular';
+import { HA_E, LINE_UMS, lineShares, nebularContinuum, NEBULA_LOG_AGE } from '../../spectrum/emission/nebular';
 import { populationLight, type PopulationLight } from '../../subsystems/stars/diffuse/mixture';
 import { DIG_FRACTION } from '../dust/gas/grid/map-parts';
 import { ringDust, sandwich } from '../dust-budget';
@@ -87,13 +87,13 @@ export function embeddedStars(): (nu: number) => number {
 
 // source: OURS, a line as an even band, narrower than any window that asks for one
 const LINE_LN = 2e-4;
-export const LINE_NUS: readonly number[] = LINE_SHARE[0]![0]!.flatMap(([um]) => [-.51, -.49, .49, .51].map(at => nuOfUm(um) * det.exp(at * LINE_LN)));
+export const LINE_NUS: readonly number[] = LINE_UMS.flatMap(um => [-.51, -.49, .49, .51].map(at => nuOfUm(um) * det.exp(at * LINE_LN)));
 
 interface Line { readonly nu: number; readonly ergS: number }
 
 function gasLines(light1e6LsunR: number): Line[] {
   const lines = new Map<number, number>();
-  for (const [z, a, w] of held(NEBULA_LOG_AGE, 0)) for (const [um, share] of LINE_SHARE[z]![a]!) {
+  for (const [z, a, w] of held(NEBULA_LOG_AGE, 0)) for (const [um, share] of lineShares()[z]![a]!) {
     lines.set(um, (lines.get(um) ?? 0) + 1e6 * light1e6LsunR * w * share * HA_E[z]![a]!);
   }
   return [...lines].filter(([, e]) => e > 0).map(([um, e]) => ({ nu: nuOfUm(um), ergS: SOLAR_LNU * nuOfUm(um) * e }));
@@ -173,7 +173,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   const b = stellarBudget(params), { stars, ionised1e6LsunR } = populationLight(ctx, true), isYoung = ({ population }: PopulationLight) => population === 5 || population === 7;
   const oldRow = mixedRow(sed.scrubber.star_cont, stars.filter(row => !isYoung(row))), youngRow = mixedRow(sed.scrubber.star_cont, stars.filter(isYoung));
   const old = (nu: number) => lnuOf(oldRow, nu), young = (nu: number) => lnuOf(youngRow, nu);
-  const gasLight = ionised1e6LsunR / DIG_FRACTION, gasRow = mixedRow(NEB_CONT, [{ population: 5, lum1e6LsunR: gasLight, logAge: NEBULA_LOG_AGE, logZ: 0 }]), lines = gasLines(gasLight);
+  const gasLight = ionised1e6LsunR / DIG_FRACTION, gasRow = mixedRow(nebularContinuum(), [{ population: 5, lum1e6LsunR: gasLight, logAge: NEBULA_LOG_AGE, logZ: 0 }]), lines = gasLines(gasLight);
   const lineLnu = (nu: number) => lines.reduce((sum, line) => sum + (Math.abs(det.log(nu / line.nu)) < LINE_LN / 2 ? line.ergS / LINE_LN / nu : 0), 0);
 
   const absTau = (nu: number, tau: number) => { const d = dustOptics(nu); return tau * d.k * Math.sqrt((1 - d.albedo) * (1 - d.albedo * d.g)); };

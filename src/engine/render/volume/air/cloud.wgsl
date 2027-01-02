@@ -124,9 +124,7 @@ fn airAskedAt(base: u32, atKm: f32, p: vec3f, q: vec3f, d: vec3f, lvlK: f32) -> 
   let fMist = airV4(phaseBase + (scatCount + 2u) * AIR_PHASE_WORDS + 4u);
   let fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
   let most = airStrongest(base, h * 1e3, u);
-  let node = airNodeAt(base, h);
-  var air = airMixAt(base, h);
-  asked.thick = airBmax(air.ext);
+  asked.thick = airBmax(airMixAt(base, h).ext);
   for (var i = 0u; i < sunCount; i++) {
     let sunOff = sunBase + i * AIR_SUN_WORDS;
     let sunD = airV3(sunOff);
@@ -149,8 +147,8 @@ fn airAskedAt(base: u32, atKm: f32, p: vec3f, q: vec3f, d: vec3f, lvlK: f32) -> 
         td = select(vec4f(0.0), bent, fbar > vec4f(0.0));
       }
       for (var z = 0u; z < scatCount; z++) {
-        let ph = airScatterPhase(base, phaseBase + z * AIR_PHASE_WORDS, c, td);
-        asked.direct[z] += airNodeSca(node, z) / max(air.much[z], 1e-20) * ph * (0.25 / AIR_PI) * e * sunE * sh;
+        let kind = phaseBase + z * AIR_PHASE_WORDS;
+        asked.direct[z] += airV4(kind) * airScatterPhase(base, kind, c, td) * (0.25 / AIR_PI) * e * sunE * sh;
       }
     }
     if (ms > -0.42) {
@@ -184,26 +182,19 @@ fn airBetween(asked: array<AirAsked, 2>, share: f32, air: AirMix, scatCount: u32
   return AirLocalSample(direct * shade + max(later, vec4f(0.0)), mixed.ext);
 }
 
-fn airAtmosphere(base: u32, p: vec3f, q: vec3f, d: vec3f, shade: f32, coarseShare: f32) -> AirLocalSample {
-  let h = max(q.z, 0.0);
-  if (airHeadU32(base, AIR_H_HAS_SOLVED) == 0u) { return AirLocalSample(vec4f(0.0), vec4f(0.0)); }
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let lvlK = coarseShare * airLevelInside(base, q);
-  let asked = airAskedAt(base, 0.0, p, q, d, lvlK);
-  var seen = airBetween(array<AirAsked, 2>(asked, asked), 0.0, airMixAt(base, h), scatCount, shade);
-  if (lvlK > 0.0) {
-    let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
-    let node = airNodeAt(base, h);
-    let pair = airFieldBlend(base, q, false);
-    let f = pair[0];
-    let c = pair[1];
-    let df0 = f.m0 - c.m0;
-    let dfl = -((f.m1 - c.m1) * d.x + (f.m2 - c.m2) * d.y + (f.m3 - c.m3) * d.z);
-    for (var z = 0u; z < scatCount; z++) {
-      let g = airV4(phaseBase + z * AIR_PHASE_WORDS + 8u);
-      seen.radiance += coarseShare * airNodeSca(node, z) * (df0 + 3.0 * g * dfl);
-    }
-    seen.radiance = max(seen.radiance, vec4f(0.0));
+// What the coarse clouds of an air add to its own light from all round, or take away
+fn airAmongClouds(base: u32, q: vec3f, d: vec3f, scatCount: u32) -> vec4f {
+  let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
+  let node = airNodeAt(base, max(q.z, 0.0));
+  let pair = airFieldBlend(base, q, false);
+  let f = pair[0];
+  let c = pair[1];
+  let df0 = f.m0 - c.m0;
+  let dfl = -((f.m1 - c.m1) * d.x + (f.m2 - c.m2) * d.y + (f.m3 - c.m3) * d.z);
+  var more = vec4f(0.0);
+  for (var z = 0u; z < scatCount; z++) {
+    let g = airV4(phaseBase + z * AIR_PHASE_WORDS + 8u);
+    more += airNodeSca(node, z) * (df0 + 3.0 * g * dfl);
   }
-  return seen;
+  return more;
 }

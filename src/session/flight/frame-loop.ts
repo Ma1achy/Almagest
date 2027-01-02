@@ -1,5 +1,7 @@
 import type { BareSession } from '../index';
 import { pieceBegins } from '../../core/tape/pieces';
+import type { PicturesUnderGuard } from '../../core/tape/visitor';
+import { heard } from '../../core/workers/spawn';
 import { profileMs } from '../../core/tape/profile';
 
 type FrameLoop = Pick<BareSession, 'markDirty' | 'wantsFrame' | 'onWake' | 'uncapped' | 'gpu' | 'ready' | 'flat'>;
@@ -33,10 +35,14 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
   };
   const stir = () => { awake = nowMs(); if (!raf) schedule(); };
   let shownAt = -Infinity;
+  let pictures: PicturesUnderGuard | undefined;
+  // source: tools/cli/gpu-safe/paced.js, only a page under the guard has it, and only that one loads who counts its pieces
+  if ('paced' in globalThis) heard(import('../../core/tape/visitor').then(({ watchPictures }) => { pictures = watchPictures(nowMs); }), 'What counts the pieces of a picture under the guard');
   const tick = (now: number) => {
     raf = 0;
     if (!session.ready) return;
     pieceBegins('frame of the page');
+    pictures?.begin();
     const free = !!uncapped(), flat = session.flat;
     if (flat) {
       flat.host.offscreen = free;
@@ -55,6 +61,7 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
     } catch (error) {
       gpu.frameFailed(error);
     }
+    if (pictures) heard(pictures.end(), 'The pieces of a picture under the guard');
     if (due || session.wantsFrame()) awake = now;
     if (!gpu.faults.stopped && (free || now - awake < AWAKE_MS)) schedule();
   };

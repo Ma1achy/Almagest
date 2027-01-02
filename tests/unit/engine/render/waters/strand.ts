@@ -15,14 +15,14 @@ import { waterVertex, waveTable } from '../../../helpers/water';
 // source: coast/shots.rs strand, whose seed is 4; land_surf answers 29 numbers a node
 const NODES = 160, GIVEN = 29, SEED = 4, R = 1e5;
 export const width = 64, height = 48;
-export interface Coast { readonly shores: number; readonly upM: number; readonly windMS: number; readonly seconds: number; readonly raised?: boolean }
+export interface Coast { readonly shores: number; readonly upM: number; readonly windMS: number; readonly seconds: number; readonly raised?: boolean; readonly isSeen?: boolean }
 
 export async function strand() {
   await seaCore.soon();
   const [land, solved] = seaCore.ask(core => { core.land(0, NODES); const land = answer(core); core.land_map(); return [land, answer(core)]; });
   const [, middleX, middleY, halfM, heightM, periodS, way] = land as unknown as number[], rows = new Float32Array(32 * NODES * NODES);
   for (let i = 0; i < NODES * NODES; i++) rows.set(solved.subarray(GIVEN * i, GIVEN * (i + 1)), 32 * i);
-  return ({ shores, upM, windMS, seconds, raised }: Coast) => {
+  return ({ shores, upM, windMS, seconds, raised, isSeen }: Coast) => {
     const scene = new LightScene({ width, height, focalPx: 400 }, visibleBands, valueOf(channelsOf(visibleBands))), flat = new FlatScene();
     const grid = scene.surfaceHits = createSurfaceHitGrid(width, height);
     const body = flat.space(childFrame(universeFrame(), { id: 'water', kind: 'body', unitPc: PC_PER_KM / 1000 })), words = new Float32Array(waterRows.rows * 4);
@@ -42,7 +42,7 @@ export async function strand() {
       if ((x + y) % 4 === 0) grid.data[20 * i] = 0;
       grid.data[20 * i + 11] = u; grid.data[20 * i + 15] = v; grid.data[20 * i + 19] = -1;
     }
-    valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1, given: 1 }));
+    valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1, given: 1 }, isSeen ? { eye: () => [eyeX, 0, -R - upM] } : undefined));
     const view = new FlatView(); view.rows.next(); view.rows.floats.set(defaultViewRows(scene.view)); view.rows.floats.set([eyeX, 0, -R - upM]);
     return { scene, view };
   };

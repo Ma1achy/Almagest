@@ -26,6 +26,7 @@ import { openCatalogue } from '../../../../src/universe/catalogue';
 import { commonIn, NONE } from '../../../../src/universe/common';
 import { laidSystem } from '../../../../src/universe/systems/laid';
 import { bodyOf } from '../../../../src/universe/systems/record';
+import { steps } from '../../../../src/universe/time/clock';
 import { TODAY } from '../../../../src/universe/time/now';
 import { valueOf } from '../../names/value';
 
@@ -65,6 +66,8 @@ it('comes to the same Earth by name, by address, by a pick, by a save and by the
   for (const name of ['Sol', 'Moon', 'Mars']) expect(await go(name)).toMatchObject({ ok: true, value: { kind: 'system', galaxy: HOME_GALAXY_KEY } });
   expect(addressed('Earth')).toEqual({ ok: true, value: EARTH });
   expect(addressed('moon')).toEqual({ ok: true, value: 'moon' });
+  expect(addressed('Mars>ground 0/2/1/1')).toEqual({ ok: true, value: HOME_SYSTEM_KEY + '>Mars>ground 0/2/1/1' });
+  expect(addressed('Sol>Mars')).toEqual({ ok: true, value: HOME_SYSTEM_KEY + '>Mars' });
 
   const { star } = valueOf(await readStar({ ...first, address: HOME_SYSTEM_KEY, moment }));
   const asked = valueOf(await atPlace(take, 'ages', { address: EARTH, moment }));
@@ -99,6 +102,14 @@ it('makes a page of the ground of Earth from its address', async () => {
   console.log({ systemMs, groundMs, heldMB: (process.memoryUsage().heapUsed - heap) / 1e6, midM: page.midM });
   expect(Math.abs(len(sub([ground.radiusM, 0, 0], [earth.radius, 0, 0]))) / earth.radius).toBeLessThan(0.01);
   expect(page.height.every(Number.isFinite)).toBe(true);
+});
+
+it('dates the Sun from its record: as old as it is today, a white dwarf long after, and nothing before its birth', async () => {
+  const at = async (seconds: number) => valueOf(await atPlace(facesOf(first), 'ages', { address: HOME_SYSTEM_KEY, moment: steps(seconds) }));
+  expect((await at(0)).ageGyr).toBe(4.6);
+  expect((await at(3e8)).ageGyr).toBeCloseTo(4.6 + 3e8 / 31557600e9, 12);
+  expect(await at(3e17)).toMatchObject({ phase: 'what is left', stage: 'white-dwarf' });
+  expect((await at(-3e17)).phase).toBe('not yet');
 });
 
 it('says why there is no Sun in a universe without the real sky', async () => {

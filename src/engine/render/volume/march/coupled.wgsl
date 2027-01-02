@@ -98,7 +98,9 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
       }
       var f: VolumeSkySample;
       for (var look = 0u; look < 2u; look++) {
+        cloudSlant = select(0.0, am, cloudsWide);
         f = giverCloudExt(cfg, p + dLocal * (dt * mix(hz, 0.5, small)), foot, hasFog);
+        cloudSlant = 0.0;
         sample.reads += 1u;
         if (look > 0u) { break; }
         let k = f.drops + f.ice;

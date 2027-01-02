@@ -22,9 +22,10 @@ interface PlateRelief {
   readonly elapsedGyr?: number;
 }
 
+export const SHIELD_GYR = 0.6;
 const FORMS = {
   swell: { id: 'uplift swell', name: 'uplift', ageGyr: 2.6, why: 'Broad uplift raised the crust' },
-  shield: { id: 'shield volcano', name: 'shield and summit pit', ageGyr: 0.6, why: 'Volcanism built a shield and cut a summit pit' },
+  shield: { id: 'shield volcano', name: 'shield and summit pit', ageGyr: SHIELD_GYR, why: 'Volcanism built a shield and cut a summit pit' },
   rift: { id: 'rift valley', name: 'extension', ageGyr: 0.7, why: 'Rifting lowered the crust' },
 } as const;
 

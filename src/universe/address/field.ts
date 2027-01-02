@@ -1,3 +1,4 @@
+import { once } from '../../core/memory/once';
 import { atOnce } from '../../core/workers/steps';
 // source: early-universe/web.py
 import { TILE, type Vec3 } from '../interface';
@@ -55,7 +56,7 @@ function gainsOf(law: Cosmology, band: number, n: number): Gains {
 }
 
 export interface Ball { reach: number; at: Int8Array; weight: Float64Array }
-export const BALLS: Ball[] = RADII.map(R => {
+export const balls = once((): readonly Ball[] => RADII.map(R => {
   const m = Math.ceil(R + 0.5), at: number[] = [], weight: number[] = [];
   let sum = 0;
   for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let k = -m; k <= m; k++) {
@@ -64,7 +65,7 @@ export const BALLS: Ball[] = RADII.map(R => {
     if (q) { at.push(i, j, k); weight.push(q); sum += q; }
   }
   return { reach: m, at: Int8Array.from(at), weight: Float64Array.from(weight, w => w / sum) };
-});
+}));
 const ways: [number, number, number, number][] = [[1, 0, 0, 6 / 26], [Math.SQRT1_2, Math.SQRT1_2, 0, 12 / 26], [Math.sqrt(1 / 3), Math.sqrt(1 / 3), Math.sqrt(1 / 3), 8 / 26]];
 function ballWave(b: Ball, kRadPerCell: number) {
   let s = 0;
@@ -73,7 +74,7 @@ function ballWave(b: Ball, kRadPerCell: number) {
 }
 const BALL_STEPS = 48;
 let ballTables: Float64Array[] | undefined;
-const ballTable = () => ballTables ??= BALLS.map(b => Float64Array.from({ length: BALL_STEPS + 2 }, (_, i) => ballWave(b, i * KTOP_RAD_PER_CELL / BALL_STEPS)));
+const ballTable = () => ballTables ??= balls().map(b => Float64Array.from({ length: BALL_STEPS + 2 }, (_, i) => ballWave(b, i * KTOP_RAD_PER_CELL / BALL_STEPS)));
 function smoothed(law: Cosmology, band: number, n: number) {
   const { smooth: smoothGains } = heardUnder(law), key = band * 1000 + n, old = smoothGains.get(key);
   if (old) return old;
@@ -92,7 +93,7 @@ function coarseTerms() {
     return s;
   };
   const rows = 40, ks = Array.from({ length: rows }, (_, i) => (i + 1) / rows * PI / 2);
-  return coarse = BALLS.map(b => {
+  return coarse = balls().map(b => {
     const A = Array.from({ length: 3 }, () => [0, 0, 0, 0]);
     for (const k of ks) { const l = lap(k), v = [l, l * l, l * l * l], y = ballWave(b, k / 2) - 1, w = k < 1.2 ? 1 : 0.3; for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) A[i]![j]! += w * v[i]! * v[j]!; A[i]![3]! += w * v[i]! * y; } }
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== j) { const f = A[j]![i]! / A[i]![i]!; for (let q = i; q < 4; q++) A[j]![q]! -= f * A[i]![q]!; }

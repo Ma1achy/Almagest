@@ -17,7 +17,8 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
   };
   const run = async words => { const [verb, ...args] = words.split(' '); return call('do', { verb, args }); };
   try {
-    await call('open', { on: 'twin' });
+    // source: app/destination.ts, a visit without a seed flies home to Earth, and this one begins out in its galaxy
+    await call('open', { on: 'twin', seed: '1' });
     const eye = async () => (await run('where')).data;
     const move = async (words, withinS) => {
       const [verb, ...args] = words.split(' ');

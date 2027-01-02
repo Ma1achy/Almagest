@@ -5,7 +5,7 @@ import { pieceBytes, toldBytes } from '../memory/usage';
 import { noteFault, resolveFault, spawn } from '../../../core/workers/spawn';
 import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
-import { pieceBegins } from '../../../core/tape/pieces';
+import { pieceBegins, piecePart } from '../../../core/tape/pieces';
 import { mark } from '../../../core/tape/start';
 import { profileMs } from '../../../core/tape/profile';
 import { handCount } from '../../../core/workers/cores';
@@ -317,7 +317,9 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       const limit = replay?.get(topic) ?? 2;
       if (old.length >= limit) news.splice(news.indexOf(old[0]!), 1);
       news.push({ topic, name, value });
+      const tellMs = profileMs();
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
+      piecePart('told to all hands', profileMs() - tellMs);
     },
     run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken, first, lacked) => new Promise((yes, no) => give({ first, unbroken, lacked, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
     stop: () => {

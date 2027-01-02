@@ -15,7 +15,7 @@ afterEach(() => vi.clearAllMocks());
 const opened = (seed, change) => {
   const how = howOf(change || null);
   if (!how.ok) throw Error(how.error.why);
-  return { camera: defaultCamera(), debug: {}, obs: { universeSeed: Number(seed), ...how.value } };
+  return { camera: defaultCamera(), debug: {}, keeping: async () => undefined, faces: async () => undefined, obs: { universeSeed: Number(seed), ...how.value } };
 };
 const shots = ['petrova-arc', 'bone-town', 'merger-tails', 'portrait-spiral'].map(shotNamed);
 

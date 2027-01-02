@@ -87,7 +87,7 @@ function lay(k: Crater, r: number, z: number, w: number, g: CraterGround): void 
 const BOWL_TEXELS = 1.4;
 export const leastBowlRadiusM = (texelM: number) => BOWL_TEXELS * texelM / 2;
 export const bowlWeight = (radiusM: number, texelM: number) => smooth(BOWL_TEXELS, 2.8, 2 * radiusM / texelM);
-const LIT = 0.02, WALL_LEFT = 0.3, WALL_DEPTH_M = 40;
+const LIT = 0.02, WALL_LEFT = 0.3, WALL_DEPTH_M = 40, CREST = 0.07;
 export const blocksRemain = (n1: number, lastN1: number) => n1 <= 9 * lastN1;
 
 export function showsStamp(k: Crater, texelM: number, heightAlone: boolean) {
@@ -132,6 +132,14 @@ export function stampDetailed(
       // source: LROC NAC M139802338L and WAC_EMP_643NM, the ground turns brighter at the foot of Menelaus and goes on to do so up its wall, a fifth at the foot and two fifths above. A simple bowl is steep near its rim and flat in its middle
       const ring = near * mix(climbs * mix(0.6, 1, smooth(floor, 0.5 * (1 + floor), at)), smooth(0.25, 0.7, at), bowl) * smooth(1.04, 0.96, at);
       g.bared! += (1 - g.bared!) * stands * steep * Math.min(1, ring * (1 + 0.12 * noise(ca * 1.7, sa * 1.7, k.ph, (k.id | 0) + 60)) + (0.87 - 0.1 * bowl) * (1 - floor * floor) * spot);
+    }
+  }
+  if (airless && !g.heightAlone && k.complex > 0 && k.left > WALL_LEFT && inside && near > 0) {
+    // source: LROC WAC_EMP_643NM, calibrated, 3.8 km a pixel: round eleven old craters of 44 to 188 km, Petavius to Sacrobosco, the ground at the top of the wall is on average .08 brighter than that about them, in patches that spread by .1; ESTIMATE that the scarp there stays too steep for soil however worn the rest is
+    const crest = near * smooth(0.78 - edge, 0.92, at) * smooth(1.06 + edge, 0.97, at) * 0.18 / (0.18 + edge);
+    if (crest > 0) {
+      const patchy = noise(ca * 1.4, sa * 1.4, k.ph, (k.id | 0) + 65) + 0.7 * noise(ca * 3.7, sa * 3.7, k.ph, (k.id | 0) + 66) + 0.5 * shown(k.R / 11, texel) * noise(ca * 11, sa * 11, k.ph, (k.id | 0) + 67);
+      g.bared! += (1 - g.bared!) * stands * k.complex * crest * smooth(WALL_LEFT, 0.6, k.left) * Math.min(0.5, k.wall + CREST * Math.max(0, 1 + 1.6 * patchy));
     }
   }
   if (w <= 0) return;
@@ -245,7 +253,8 @@ export function stampDetailed(
   z += 1.1 * basin * H * massif * smooth(0.6, 0.95, r) * smooth(1.9, 1.3, r);
   if (k.fill > 0) {
     const level = H - D * (1 - k.fill), q = 0.06 * D, dz = z - level;
-    z = 0.5 * (z + level + Math.sqrt(dz * dz + q * q)) - 0.5 * q;
+    // source: OURS, beyond the rim what rounds the edge of the fill fades out, or the ground drops by a thirtieth of the crater's depth where its reach ends, a thin line round every filled basin
+    z += (0.5 * (level - z + Math.sqrt(dz * dz + q * q)) - 0.5 * q) * smooth(REACH, 1, r);
     if (z > 0) {
       z *= 1 - k.fill * sat(
         0.8 + 0.6 * noise(ca * 2.2, sa * 2.2, k.ph, I + 23) + 0.35 * noise(ca * 6, sa * 6, k.ph, I + 24),

@@ -72,3 +72,32 @@ it('keeps staged words through another edit and until their rows are shown', () 
   expect(rows.ahead).toBeUndefined();
   table.destroy();
 });
+
+it('grows a large table by the time that goes by, in few steps, where pictures stand long as where they come quickly', () => {
+  const pictures = (stoodMs: number) => {
+    const { device, encoder } = strictGpuDevice(), rows = new FlatRows(1 << 18), table = new RowTable(device, 'Ground relief');
+    rows.upTo(1);
+    table.send(rows);
+    let count = 0, copiedBytes = 0, mostBytes = 0;
+    for (let n = 2; n <= 64; n++) {
+      rows.upTo(n);
+      while (!table.fits(rows.bytes)) {
+        const before = encoder.copyBufferToBuffer.mock.calls.length;
+        table.prepare(rows, rows.bytes, new CopyBudget(stoodMs));
+        const copies = encoder.copyBufferToBuffer.mock.calls.slice(before).map(call => call[4]);
+        mostBytes = Math.max(mostBytes, ...copies);
+        copiedBytes = Math.max(copiedBytes, copies.reduce((sum, bytes) => sum + bytes, 0));
+        count += Number(!table.fits(rows.bytes));
+      }
+    }
+    const { made } = table;
+    table.destroy();
+    return { count, made, copiedBytes, mostBytes };
+  };
+  const quick = pictures(1000 / 60), slow = pictures(800);
+  expect(slow.count).toBeLessThan(quick.count / 6);
+  expect(slow.copiedBytes, 'a picture').toBe(32 << 20);
+  expect(slow.mostBytes, 'a submission').toBeLessThanOrEqual(4 << 20);
+  expect(quick.count * 1000 / 60).toBeLessThan(3000);
+  expect(quick.made).toBeLessThan(20);
+});

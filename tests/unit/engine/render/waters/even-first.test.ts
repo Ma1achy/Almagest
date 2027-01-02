@@ -5,6 +5,7 @@ import type { FlatFrame, Host } from '../../../../../src/engine/render/frame/hos
 import { waterLater } from '../../../../../src/engine/render/waters/pass.gpu';
 import { wavesKey } from '../../../../../src/engine/render/waters/part';
 import { isUnderWay, Passing } from '../../../../../src/engine/run/level/passing';
+import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { strictGpuDevice } from '../picture/strict-device';
 import { waterVertex, waveTable } from '../../../helpers/water';
 
@@ -67,4 +68,10 @@ it('keeps the even sea when the search cannot be made', async () => {
   await settle('refused');
   expect([frame(16), frame(16)]).toEqual([0, 0]);
   expect(host.waiting).toBe(false);
+});
+
+it('asks for the light of a world with seas before its water is open, and for none of a dry one', () => {
+  const later = waterLater({ device: {} } as never);
+  expect([WORLDS.wet, WORLDS.dry].map(planet => later.expects!({ planet: { ...planet, seed: 1 } }))).toEqual([true, false]);
+  expect(later.volumeShaderParts!().map(({ id }) => id)).toEqual(['waters']);
 });

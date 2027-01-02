@@ -189,6 +189,8 @@ fn cl_layer(zz: f32, b: f32, t: f32, rb: f32, rt: f32) -> f32 {
   return min((zz - b) / rb, 1.0) * min((t - zz) / rt, 1.0);
 }
 
+// source: OURS, how steeply a ray that is wider than the lumps goes through the layers; nought for every other ray
+var<private> cloudSlant: f32 = 0.0;
 struct PageLumps {
   near: bool,
   nw: f32,
@@ -208,6 +210,23 @@ fn page_fill(l: PageLumps, k: f32, profile: f32, heap0: f32, solid: f32) -> f32 
   let ks = max(solid, 1.25 * k);
   let f = clamp((full / ks - 0.13) * 3.4 + 0.10, 0.0, 1.15);
   return select(full, mix(m, ks * cl_sm(-l.wd, l.wd, f - l.u) * cl_sm(0.0, 0.12, f), select(0.0, heap, heap >= 0.02)), l.near && full > 0.0);
+}
+
+// source: page_fill, the share of a layer that holds cloud once its lumps or its tears are finer than the ray, and how far the cloud goes on between two gaps; what is there has the extinction of whole cloud
+const PAGE_LUMP_KM = 3.4;
+// source: ESTIMATE, the tears of an even sheet are this wide in every direction, so that a ray through a deep one meets several
+const PAGE_TEAR_KM = 0.4;
+fn page_cover(l: PageLumps, k: f32, heap0: f32, solid: f32) -> vec2f {
+  let heap = select(0.0, min(heap0, 1.0), min(heap0, 1.0) >= 0.02);
+  let heaps = clamp((k / max(solid, 1.25 * k) - 0.13) * 3.4 + 0.10, 0.0, 1.0);
+  let cover = mix(k / max(PAGE_SHEET, 1.25 * k), heaps, heap);
+  return vec2f(mix(1.0, clamp(cover, 0.02, 1.0), select(1.0, l.fineLost, l.near)), mix(PAGE_TEAR_KM, PAGE_LUMP_KM, heap));
+}
+// source: OURS, the mean of what broken cloud lets through is that of its gaps and its clouds, and not that of their mean depth; a slanting ray leaves a cloud by its side
+fn page_thinned(mean: f32, k: f32, highKm: f32, cover: vec2f) -> f32 {
+  let depth = k * min(min(highKm, cover.y) / max(cloudSlant, 0.02), cover.y / sqrt(max(1.0 - cloudSlant * cloudSlant, 1e-4)));
+  if (cloudSlant <= 0.0 || depth <= 1e-4) { return mean; }
+  return mean * -log(1.0 - cover.x * (1.0 - exp(-depth / cover.x))) / depth;
 }
 
 // source: OURS, up to four looks at the page in one loop: the place, the place its lumps are pushed to, the one its strands are drawn to, and the head its ice falls from. One read serves all, and only what is asked again later is carried on
@@ -361,6 +380,8 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
     }
     lo = mix(lo, e, l.nw * cl_sm(0.0, 0.015, c.d.w));
   }
+  let low = page_cover(l, c.a.z, c.c.z * 1.3, 30.0);
+  lo = page_thinned(lo, c.a.z, h1, low);
   var de = 0.0;
   if (c.b.y > 0.0 && h2 > 0.0) {
     let rb = min(0.10 * h2, 0.25);
@@ -377,6 +398,8 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
     }
     de = mix(de, e, l.nw);
   }
+  let tall = page_cover(l, c.b.y, cl_sm(0.36, 0.6, c.c.y), 17.0);
+  de = page_thinned(de, c.b.y, h2, tall);
   var mi = 0.0;
   if (mid.z > 0.0 && z > mid.x && z < mid.y) {
     let x = (z - mid.x) / (mid.y - mid.x);

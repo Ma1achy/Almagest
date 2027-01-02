@@ -1,5 +1,6 @@
 import { succeeded } from '../../../core/result';
 import { watchPieces } from '../../../core/tape/pieces-watch';
+import { startPictures, tellPictures } from '../../../core/tape/visitor';
 import { inquired, liveIn, type Answer } from '../../agent-tools/answer';
 import type { VerbAsk } from '../../plug/contract';
 import type { Waiting } from '../aside';
@@ -15,7 +16,7 @@ export async function timelineAsked(ask: VerbAsk): Answer {
   const asked = await inquired<Waiting>(live.value, { of: 'late', ...start && { restart: true, spans: true } });
   if (!asked.ok) return asked;
   const { arrival, late, room, homes, nowMs } = asked.value;
-  if (start) { watchPieces(); return succeeded({ started: true, next: 'go PLACE --arrive, then timeline or stalls' }); }
+  if (start) { watchPieces(); startPictures(); return succeeded({ started: true, next: 'go PLACE --arrive, then timeline or stalls' }); }
   if (!arrival) return succeeded({ says: 'No work has been asked for yet', rows: [] });
   const { rows, sinceMs, spans, spansDropped } = arrival, chain = longestChain(spans ?? []), known = knownChain(chain), waits = waitsBetween(spans ?? []).slice(0, SHOWN);
   const first = known[0], last = known.at(-1), workMs = known.reduce((sum, { begunMs, doneMs }) => sum + doneMs - begunMs, 0);
@@ -25,7 +26,7 @@ export async function timelineAsked(ask: VerbAsk): Answer {
   const marks = [...homeMoves.map(move => ({ atMs: move.atMs, says: homeSays(move, `at ${Math.round(move.atMs)} ms`) })), ...moves.map(({ atMs, things, placed, dropped, errorPx, bytes }) => ({ atMs, says: `${Math.round(atMs)} ms: ${things} things of ${placed} copies, ${dropped} left out, forms wrong by up to ${Number(errorPx.toPrecision(3))} px, ${Math.round(bytes / 1e6)} MB` }))].sort((a, b) => a.atMs - b.atMs);
   const page = timedOn(), onPage = (line: string) => /\d ms\b/.test(line) ? `[${page}] ${line}` : line;
   return succeeded({ page, says: onPage(says),
-    lines: [says, ...marks.map(mark => mark.says),
+    lines: [says, ...tellPictures() ?? [], ...marks.map(mark => mark.says),
       ...barsOf(rows, sinceMs), ...atWorkSays(arrival.atWork ?? []), ...codeSays(arrival.dear), ...waysSay(spans ?? [], arrival.dear), ...chainSays(chain),
       ...waits.map(({ waiting, heldBy, ms, times }) => `${waiting} waited beside ${heldBy} at work, ${Math.round(ms)} ms in ${times} times`)].map(onPage),
     sinceMs, homeMoves, moves, rows, late, chain, waits, spansDropped, units: Object.fromEntries(['sinceMs', 'askedMs', 'begunMs', 'doneMs', 'waitedMs'].map(name => [name, 'ms, ' + page])) });

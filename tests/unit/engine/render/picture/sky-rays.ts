@@ -16,7 +16,7 @@ import type { DrawnNebula } from '../../../../../src/engine/render/volume/nebula
 import { transport, transportProgram } from '../../../../../src/kinds/land/planet/living/air/transport';
 import { BODIES } from '../../../../../src/makers/built/towns/wind/body';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
-import { BASE_GALAXY_RECORDS, proceduralParamsFromRecord } from '../../../../../src/makers/cosmos/galaxy/laws/records';
+import { baseGalaxyRecords, proceduralParamsFromRecord } from '../../../../../src/makers/cosmos/galaxy/laws/records';
 import { buildGalaxyStructureContext } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { oldEarthAir } from '../../../kinds/land/weather/earth-air';
 import { openGalaxy } from '../volume/galaxies/run';
@@ -33,7 +33,7 @@ async function airAt(sunDeg: number, thin: boolean) {
 }
 
 export function skyRays() {
-  const ctx = buildGalaxyStructureContext(proceduralParamsFromRecord(BASE_GALAXY_RECORDS[1]!), true);
+  const ctx = buildGalaxyStructureContext(proceduralParamsFromRecord(baseGalaxyRecords()[1]!), true);
   const { matter, colour, cells, chip } = openGalaxy(ctx, 64);
   const channels = valueOf(channelsOf(visibleBands));
   const bands = { key: 'bands', revision: 1, data: colour };

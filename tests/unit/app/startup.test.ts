@@ -14,6 +14,8 @@ const page = vi.hoisted(() => ({
   opened: vi.fn(),
   restored: vi.fn(async () => ({ ok: true })),
   session: {
+    keeping: async () => undefined,
+    faces: async () => undefined,
     saveOf: () => 0,
     clock: { now: 0n },
     camera: {},

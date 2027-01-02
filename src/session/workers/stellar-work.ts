@@ -7,6 +7,7 @@ import { StarField } from '../../search/distance/field';
 import { catalogueStar } from '../../search/distance/reading';
 import type { PreparedStars } from '../../search/distance/stellar-index';
 import type { StarNear, TreeStar } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
+import { joinedShares } from '../../makers/cosmos/galaxy/laws/region-shares';
 import type { NearAsk, RootAsk, TreeAsk } from './catalogue-plan';
 
 export function* stellarRootSteps({ question, draw, young }: RootAsk) {
@@ -16,7 +17,7 @@ export function* stellarRootSteps({ question, draw, young }: RootAsk) {
   const field = catalogue.model(path.value.home, draw);
   if (!field.ok) return field;
   yield;
-  const result = yield* field.value.rootSteps(young);
+  const result = yield* field.value.rootSteps(young && joinedShares(young));
   if (!result.ok) return result;
   const { positions, rest, anchors } = result.value;
   return succeeded({ rest, anchors, positions: { ...positions, atPc: positions.atPc.slice() } });
@@ -28,7 +29,7 @@ export function* starsNearSteps({ question, ask: { points, withinPc, most }, dra
   const field = catalogueAt(question.seed, question.how, path.value.now, question.moment).model(path.value.home, draw);
   if (!field.ok) return field;
   yield;
-  const tree = yield* field.value.branchSteps(young);
+  const tree = yield* field.value.branchSteps(joinedShares(young));
   if (!tree.ok) return tree;
   const { cells, clusters } = tree.value, out: (readonly StarNear[])[] = [];
   for (const at of points) {

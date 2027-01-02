@@ -1,11 +1,13 @@
 import type { AirLevel } from '../../../../core/physics/matter/weather/air-column';
 import { asin, cos, exp, positivePower, sin } from '../../../../core/math/det';
 import { CARBON, depthAt, grown, METHANE, OXYGEN, OZONE, VAPOUR, type DepthTable } from '../../../../core/physics/light/gas/depths';
-import { vapourKgM2, vapourScaleM } from './column';
 import type { Planet } from './record';
 import { wet } from './record';
 
 export const airWarmth = (p: Planet, lapse: number, hM: number) => Math.max(p.warmth - lapse * Math.max(hM, 0), 0.74 * p.warmth);
+// source: takenAt, vapour column in kg/m² and scale height relative to well mixed dry air
+export const vapourKgM2 = (p: Planet) => wet(p) ? 20 * exp(.062 * (Math.min(p.warmth, 330) - 288)) : 0;
+export const vapourScaleM = (dryScaleM: number) => .27 * dryScaleM;
 // source: Kasting et al. 1985, the ozone of an air falls far more slowly than its oxygen; here as a share of the Earth's
 export const ozoneOf = (p: Planet) => positivePower(Math.min((p.gases.o2 ?? 0) / 0.21 * p.pressure / p.gravity / 10300, 1), 0.4);
 // source: Van Heuklon 1979, Solar Energy 22, 63: 235 + (150 + 40 season) sin^2(1.28 latitude) Dobson units in the north and 235 + (100 + 30 season) sin^2(1.5 latitude) in the south, most of it 41 degrees of the star's way after the spring of either half. Here the mean of both halves, over the mean of the whole ball, for the winds of the heights carry it from the warm belt to the poles on any world; without seasons its winter heaps none up

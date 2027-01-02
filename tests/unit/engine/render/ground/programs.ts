@@ -26,7 +26,7 @@ export function groundPrograms() {
   for (const { id } of FAMILIES) {
     for (const stage of ['relief', 'stones'] as const) stages['ground-' + stage + '-' + id] = surfaceGeometryCode(ground, stage, id);
     for (const target of ['soil', 'triangles'] as const) stages['ground-' + target + '-' + id] = surfaceHitCode(ground, id, target, undefined, undefined, target === 'triangles');
-    stages['ground-soil-' + id + '-airless'] = surfaceHitCode(ground, id, 'soil', undefined, undefined, 'alone');
+    stages['ground-soil-' + id + '-loose'] = surfaceHitCode(ground, id, 'soil', undefined, undefined, 'alone');
   }
   return stages;
 }

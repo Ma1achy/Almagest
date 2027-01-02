@@ -532,6 +532,13 @@ let mut ring = ((near * mix((climbs * mix(0.6f64, 1f64, smooth(floor, (0.5f64 * 
 (g.bared += ((((1f64 - g.bared) * stands) * steep) * f64::min(1f64, ((ring * (1f64 + (0.12f64 * gradientNoise3D((ca * 1.7f64), (sa * 1.7f64), k.ph, (((k.id as i64 as i32 as f64) + 60f64) as i64 as u32), table)))) + (((0.87f64 - (0.1f64 * bowl)) * (1f64 - (floor * floor))) * spot)))));
 } }
 } }
+if (((((airless && !g.heightAlone) && (k.complex > 0f64)) && (k.left > 0.3f64)) && inside) && (near > 0f64)) { {
+let mut crest = ((((near * smooth((0.78f64 - edge), 0.92f64, at)) * smooth((1.06f64 + edge), 0.97f64, at)) * 0.18f64) / (0.18f64 + edge));
+if (crest > 0f64) { {
+let mut patchy = ((gradientNoise3D((ca * 1.4f64), (sa * 1.4f64), k.ph, (((k.id as i64 as i32 as f64) + 65f64) as i64 as u32), table) + (0.7f64 * gradientNoise3D((ca * 3.7f64), (sa * 3.7f64), k.ph, (((k.id as i64 as i32 as f64) + 66f64) as i64 as u32), table))) + ((0.5f64 * shown((k.R / 11f64), texel)) * gradientNoise3D((ca * 11f64), (sa * 11f64), k.ph, (((k.id as i64 as i32 as f64) + 67f64) as i64 as u32), table)));
+(g.bared += ((((((1f64 - g.bared) * stands) * k.complex) * crest) * smooth(0.3f64, 0.6f64, k.left)) * f64::min(0.5f64, (k.wall + (0.07f64 * f64::max(0f64, (1f64 + (1.6f64 * patchy))))))));
+} }
+} }
 if (w <= 0f64) { return; }
 if !told { {
 lay(k, r, ((k.rim * ((1f64 / ((r * r) * r)) - (1f64 / ((3f64 * 3f64) * 3f64)))) / (1f64 - (1f64 / ((3f64 * 3f64) * 3f64)))), w, g);
@@ -649,7 +656,7 @@ if (k.fill > 0f64) { {
 let mut level = (H - (D * (1f64 - k.fill)));
 let mut q = (0.06f64 * D);
 let mut dz = (z - level);
-(z = ((0.5f64 * ((z + level) + f64::sqrt(((dz * dz) + (q * q))))) - (0.5f64 * q)));
+(z += (((0.5f64 * ((level - z) + f64::sqrt(((dz * dz) + (q * q))))) - (0.5f64 * q)) * smooth(3f64, 1f64, r)));
 if (z > 0f64) { {
 (z *= (1f64 - (k.fill * sat(((0.8f64 + (0.6f64 * gradientNoise3D((ca * 2.2f64), (sa * 2.2f64), k.ph, ((I + 23f64) as i64 as u32), table))) + (0.35f64 * gradientNoise3D((ca * 6f64), (sa * 6f64), k.ph, ((I + 24f64) as i64 as u32), table)))))));
 } }

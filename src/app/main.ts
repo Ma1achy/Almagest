@@ -17,7 +17,6 @@ import { arrivesHome, FIRST_PLACE, openingSaves, saveFor, worldDestination, worl
 import { pictureMode } from './picture/mode';
 import { firstLightWaiting } from '../engine/render/frame/light-readiness';
 import { barePlace } from './place-reading';
-import { addressedVisit } from './flight/addressed-visit';
 import { installJobPort } from '../session/workers/job-port';
 import { pageReader } from '../session/workers/page-reader';
 import { keepOffCatalogue } from '../universe/catalogue/access';
@@ -40,7 +39,8 @@ const startsOutside = !location.search && !door;
 const asked = location.search || (door ? '?' : '');
 const { shelf, fault } = openingSaves(asked, store);
 if (fault) noteFault('The list of saves could not be read', fault.kind);
-const query = worldQuery(asked, shelf);
+const opens = worldQuery(asked, shelf), isAgain = location.search && !door && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+const query = isAgain && !asksForTools(opens, false) ? (await import('./again')).placeAgain(opens, openingSaves('', store).shelf.left) : opens;
 const eyeText = query.get('eye'), eyes = eyeText ? await import('./flight/eye') : undefined;
 const { uncapped, lightView } = pictureMode(query);
 const destination = door ? succeeded((await import('./picture/door')).pictureDestination(door)) : worldDestination(query, shelf);
@@ -93,15 +93,22 @@ function launch(place: import('../session/workers/address').Destination, time: M
   const visit = visitControls(session, canvas, query, () => !!title?.digicam.outside, () => {
     heard(loadTitle().then(() => { title?.enter(); }), 'The title screen could not be opened');
   });
-  Object.assign(globalThis, { almagestVisit: addressedVisit(session, visit.steer) });
+  type Visits = ReturnType<typeof import('./flight/addressed-visit').addressedVisit>;
+  const visits = () => import('./flight/addressed-visit').then(({ addressedVisit }) => addressedVisit(session, visit.steer));
+  Object.assign(globalThis, { almagestVisit: {
+    view: async (name: string) => (await visits()).view(name),
+    go: async (request: Parameters<Visits['go']>[0]) => (await visits()).go(request),
+  } });
 
   let isHome = !arrivesHome(query) || !!eye || !!door;
+  // source: OURS, a page that flies home has its flight at hand when the first picture stands
+  if (!isHome) heard(visits(), 'The flight home could not be loaded');
   const goHome = async () => {
     await visit.steer();
     if (session.camera.goToFlight) return;
     mark('first place asked');
     const askedMs = performance.now();
-    const went = await addressedVisit(session, visit.steer).go({ address: FIRST_PLACE, flags: {}, withinS: HOME_WITHIN_S, arrive: true });
+    const went = await (await visits()).go({ address: FIRST_PLACE, flags: {}, withinS: HOME_WITHIN_S, arrive: true });
     mark('first place reached');
     if (went.ok) for (const [what, ms] of Object.entries(went.value.waitedMs)) mark('first place, ' + what + ' known', askedMs + ms);
     else noteFault('The first place could not be opened', went.error.message);
@@ -140,6 +147,7 @@ function launch(place: import('../session/workers/address').Destination, time: M
       else if (openingLight && !title?.digicam.outside) status.value = openingLight;
       else if (session.findingStart) status.value = 'Finding the opening galaxy';
       else if (kept) status.value = kept;
+      else if (session.unreached) status.value = session.unreached.says;
       else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
     }, undefined, () => performance.now());
     await connected;

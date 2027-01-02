@@ -26,6 +26,9 @@ import type { Sphere } from '../../simulate/worlds/scene';
 import { hostAccess, orderHosts, resourceName, type SURFACE_HITS } from './order';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'ball' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+// source: OURS, what tells of a world which programs its light will need, known before anything of it stands in the scene
+export type Awaited = Pick<Sphere, 'planet' | 'air' | 'ring'>;
+
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
@@ -39,6 +42,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   frames: FlightFrames;
   scene: FlatScene;
   readonly bodies?: readonly Sphere[];
+  readonly ahead?: readonly Awaited[];
   force: boolean;
   readonly reading?: FrameReading & BareEnds;
 }
@@ -76,7 +80,7 @@ export interface Host<F> {
   hitsAside?(): void;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   clouded?(): Clouded;
-  expects?(body: Sphere): boolean;
+  expects?(body: Awaited): boolean;
   // source: later.ts, what opens the part itself, where it is asked for now
   comes?(frame: F, shown: boolean, lit: boolean): (() => Promise<Host<F>>) | undefined;
   prepare(frame: F): boolean;
@@ -265,7 +269,7 @@ export class Hosts<F> {
     return parts.map(part => part[sky] ?? part);
   }
 
-  expectedBodies(bodies: readonly Sphere[] = []): readonly (readonly GpuVolumeShaderPart[])[] {
+  expectedBodies(bodies: readonly Awaited[] = []): readonly (readonly GpuVolumeShaderPart[])[] {
     return bodies.map(body => this.active.flatMap(({ host }) => host.expects?.(body) ? host.volumeShaderParts?.() ?? [] : []));
   }
 

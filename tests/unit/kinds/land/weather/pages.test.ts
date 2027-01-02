@@ -11,7 +11,7 @@ it('groups the cloud ground sources under their module paths', () => {
     expect(modules).toContain(`#[path = "ground/${module}.rs"]
 mod ${module};`);
     expect(readFileSync(new URL(`ground/${module}.rs`, clouds), 'utf8')).toContain(`pub struct ${exported}`);
-    expect(modules).toContain(`pub use ${module}::${exported};`);
+    expect(modules).toMatch(new RegExp(`pub use ${module}::(\\{[^}]*\\b)?${exported}\\b`));
   }
 });
 

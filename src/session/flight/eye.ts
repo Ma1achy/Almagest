@@ -1,6 +1,7 @@
 import { type CameraState } from '../../engine/render/camera/flight/state';
 import { screenRows } from '../../engine/render/camera/flight/orientation';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
+import type { Moment } from '../../universe/time/clock';
 import type { BareSession } from '../index';
 import { compactSavedSystem } from '../star-systems/compact';
 import { convert, type FramePosition, type Vec3 } from '../../core/physics/frames/coordinates';
@@ -87,7 +88,26 @@ export function holdEye(session: BareSession, eye: Eye): void {
 
 type EyeFault = { kind: 'saved star' | 'saved frame' | 'body'; message: string };
 
+const UNREACHED: Readonly<Record<EyeFault['kind'], string>> = {
+  'saved star': 'The star of the saved place cannot be shown at this date',
+  'saved frame': 'The saved place cannot be found here',
+  body: 'The world of the saved place is not in this system',
+};
+export interface Unreached { readonly says: string; readonly eye: Eye; readonly address: string; readonly moment: Moment }
+
+// source: the coordinator, 2 January 2027, a place that cannot be reached never costs its save: it stays kept until the visitor goes somewhere by themselves
 export async function visitEye(session: BareSession, eye: Eye): Promise<Result<void, EyeFault>> {
+  const { address, clock: { now: moment } } = session;
+  session.unreached = undefined;
+  const reached = await reachEye(session, eye);
+  if (reached.ok) return reached;
+  if (reached.error.kind === 'saved star') session.leave();
+  session.unreached = { says: UNREACHED[reached.error.kind] + '. Your save stays as it was', eye, address, moment };
+  session.markDirty();
+  return reached;
+}
+
+async function reachEye(session: BareSession, eye: Eye): Promise<Result<void, EyeFault>> {
   if (eye.star) {
     const travel = await session.visit(), { system, body, at, rows } = eye.star;
     if (system === undefined || !await travel.visitSaved(system)) return failed({ kind: 'saved star', message: 'The saved star does not stand at this time' });

@@ -354,7 +354,7 @@ export function exactTilesPerSlice(tilePx: number, generalCount: number, lampCou
 
 // source: OURS, milliseconds of the chip for one submission that count as too long; the guard's limit is a hundred
 export const BATCH_LATE_MS = 60;
-const BATCH_REACH_MS = 48;
+const BATCH_REACH_MS = 47;
 // source: OURS, what a batch that mostly waits is meant to take
 const BATCH_AIM_MS = 50;
 // source: MEASURED at 960 x 600 (30 December 2026), sixteen rays of one tile through the dearest program
@@ -376,7 +376,7 @@ const CLIMB = 2.1, CLIMB_JUDGED = 3, WAIT_MS = 30, WAIT_SHARE = .9;
 // source: OURS, beside a world two of the dearest tiles, 27 ms each, are still under the guard
 const WORLD_CLIMB_TILES = 2;
 // source: MEASURED, Earth from space at 1920 x 1080 (2 January 2027), batches of 15 rays took 27 ms each for a minute and a half: one long ray makes all others wait, and batches of one size cannot tell a wait from a dear ray. OURS, batches whose sizes differ by less than this tell nothing, and then one of half the size goes out, which is early whatever the answer
-const TELLING = 1.5, WAIT_TOLD = .3;
+const TELLING = 1.5, WAIT_TOLD = .3, LIKE_SIZE = 4, LEARNT = 128;
 // source: OURS, the longest that one pass is meant to take
 const PASS_MS = 28;
 // source: OURS, a processor has no other work to give way to, and each frame costs it more than its rays do
@@ -522,7 +522,7 @@ export class TileBatch {
     if (this.key === key) return;
     const met = this.left.get(key), carries = !met && this.times.length > 0 && worlds && this.worlds && !!this.key && baseOf(this.key) === baseOf(key), waitedMs = carries ? this.waitedMs : 0;
     // source: OURS, a place of new matter beside a world is marched by the program of the picture round it: it knows what that costs, and grows from there only by what its own rays have taken
-    const known = met ?? { times: carries ? this.times.slice(-JUDGED).map(one => ({ ...one, perTile: 0 })) : [], seen: [] };
+    const known = met ?? { times: carries ? this.times.slice(-LEARNT).map(one => ({ ...one, perTile: 0 })) : [], seen: [] };
     this.left.delete(key);
     if (this.key !== undefined) this.left.set(this.key, { times: this.times, seen: this.seen });
     this.key = key;
@@ -552,8 +552,14 @@ export class TileBatch {
     if (since.length) return (this.byWall ? WALL_GROWTH : BATCH_GROWTH) * Math.max(first, ...since.map(({ rays }) => rays));
     const recent = this.times.slice(-JUDGED);
     // source: OURS, with other tables the longest ray may be twice as long and all of them DEARER times as dear
-    const safe = this.worlds ? (BATCH_LATE_MS - 2 * this.wait(recent)) / DEARER * this.pace(recent, this.wait(recent)) : 0;
+    const safe = this.worlds ? (BATCH_LATE_MS - 2 * this.waitedMs) / DEARER / this.learntRayMs() : 0;
     return Math.max(first, safe, BATCH_LATE_MS / DEARER / this.dearestRayMs(recent.slice(-CLIMB_JUDGED)));
+  }
+
+  // source: OURS, what a ray costs beside the wait, as the largest batches of this matter have told it: small ones only tell the wait, and would begin small again for ever
+  private learntRayMs(): number {
+    const kept = this.times.slice(-LEARNT), most = Math.max(...kept.map(one => one.rays));
+    return Math.max(1e-5, ...kept.filter(one => one.rays * LIKE_SIZE >= most).map(one => this.priced(one, Math.min(this.waitedMs, one.ms)) / one.rays));
   }
 
   private priced({ ms, fineness }: BatchTime, wait = 0): number { return (ms - wait) * FINER_COST ** Math.max(0, this.coming.fineness - fineness); }
@@ -596,7 +602,8 @@ export class TileBatch {
   private passRays(latest: readonly BatchTime[], rays: number): number {
     const recent = this.times.slice(-JUDGED), wait = this.worlds ? Math.min(PASS_MS / 2, this.wait(recent)) : 0;
     if (this.waits(recent) || this.tellsNothing(recent)) return rays;
-    const rayMs = this.dearestRayMs(latest, wait), fits = Math.max(1, Math.floor((BATCH_AIM_MS - rays * rayMs) / Math.max(wait, 1e-3)));
+    const rayMs = this.dearestRayMs(latest, wait), all = this.worlds ? Math.min(this.waitedMs, ...latest.map(one => one.ms)) : 0;
+    const fits = Math.max(1, Math.floor((BATCH_AIM_MS - rays * this.dearestRayMs(latest, all)) / Math.max(all, 1e-3)));
     return Math.max((PASS_MS - wait) / rayMs, this.worlds ? rays / fits : 0);
   }
 
@@ -606,7 +613,14 @@ export class TileBatch {
     const latest = recent.slice(-CLIMB_JUDGED), wait = this.wait(recent), few = Math.max(...latest.map(one => one.rays));
     // source: OURS, where the wait alone is that long a smaller batch is no earlier
     if (wait > BATCH_REACH_MS) return few;
-    return Math.min((BATCH_AIM_MS - wait) / this.dearestRayMs(latest, wait), CLIMB * few);
+    // source: OURS, priced beside the wait as it was learnt, and after a change of tables by those since then. A batch much smaller than the latest tells nothing of them: its one long ray is no dearer among many
+    const like = (this.since?.length ? this.since : recent).filter(one => one.rays * LIKE_SIZE >= few).map(one => ({ rays: one.rays, ms: Math.max(1e-4, this.priced(one, Math.min(this.waitedMs, one.ms))) }));
+    if (!like.length) return few;
+    const meanMs = like.reduce((sum, { ms }) => sum + ms, 0) / like.reduce((sum, { rays }) => sum + rays, 0);
+    // source: Cox & Lewis (1966), the index of dispersion: of dear tiles that come by chance the variance over the mean is what one of them takes; where a long ray only makes the others wait it falls to nought as the batch grows
+    const oneMs = like.reduce((sum, { rays, ms }) => sum + (ms - meanMs * rays) ** 2 / (meanMs * rays), 0) / like.length, chance = oneMs * DEVIATIONS ** 2 / 4;
+    const meantMs = (Math.sqrt(chance + BATCH_AIM_MS - wait) - Math.sqrt(chance)) ** 2;
+    return Math.min(meantMs / meanMs, CLIMB * few);
   }
 
   private wait(recent: readonly BatchTime[]): number {
@@ -623,7 +637,7 @@ export class TileBatch {
     const spread = sizes.reduce((sum, one) => sum + (one - rays) ** 2, 0);
     const rayMs = recent.reduce((sum, one) => sum + (one.rays - rays) * (one.ms - ms), 0) / spread, off = recent.reduce((sum, one) => sum + (one.ms - ms - rayMs * (one.rays - rays)) ** 2, 0) / n;
     // source: OURS, batches whose times lie this share of their mean off one line hold unlike tiles, and tell no wait
-    if (off <= (WAIT_TOLD * ms) ** 2) this.waitedMs = Math.max(0, ms - rays * rayMs);
+    if (off <= (WAIT_TOLD * ms) ** 2) this.waitedMs = Math.max(0, Math.min(ms - rays * rayMs, ...recent.map(one => one.ms)));
   }
 
   private pace(recent: readonly BatchTime[], wait: number): number {

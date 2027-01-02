@@ -1,13 +1,17 @@
 // source: OURS, a quarter to spare, so that a few more make no new table
 export const WITH_ROOM = 1.25;
 
-// source: chip store budget, at most four MiB of old contents per picture
+// source: chip store budget, at most four MiB of old contents in the time of one picture at 60 a second
 export const COPY_BYTES = 4 << 20;
+const PICTURE_MS = 1000 / 60;
+// source: OURS, however long a picture stands, no more than this is copied or sent in it, in submissions of COPY_BYTES
+export const MOST_A_PICTURE_BYTES = 32 << 20;
 // source: surface page size and the 16,384 vec4 prefix in the picture's point table
 export const DEFAULT_PAGE_SLOT_BYTES = 4096;
 export const TABLE_STEP_BYTES = 16 * (1 << 14);
+// source: OURS, a large table grows by an eighth to a quarter of itself: each growth copies all of it, and the ground of low Earth, 170 MB in steps of 4 MB, would take 950 pictures of copies
 export const tableStepBytes = (bytes: number) =>
-  bytes <= DEFAULT_PAGE_SLOT_BYTES ? DEFAULT_PAGE_SLOT_BYTES : bytes <= TABLE_STEP_BYTES ? TABLE_STEP_BYTES : COPY_BYTES;
+  bytes <= DEFAULT_PAGE_SLOT_BYTES ? DEFAULT_PAGE_SLOT_BYTES : bytes <= TABLE_STEP_BYTES ? TABLE_STEP_BYTES : Math.max(COPY_BYTES, 2 ** Math.floor(Math.log2(bytes)) / 4);
 export const chunkBytes = (remaining: number, allowed: number, alignment = 4) =>
   Math.min(remaining, Math.floor(allowed / alignment) * alignment);
 
@@ -40,6 +44,12 @@ export class StoreRoom extends Underuse {
   }
 }
 
+// source: OURS, work that is parted over pictures so that a quick one stays quick: one that stands long does the parts of those that it takes the place of, but of no more than four, for what a part takes of the chip is not timed
+const MOST_PARTS = 4;
+export const partsIn = (stoodMs = 0) => Math.min(MOST_PARTS, Math.max(1, Math.floor(stoodMs / PICTURE_MS)));
+
 export class CopyBudget {
-  leftBytes = COPY_BYTES;
+  leftBytes: number;
+  // source: OURS, a picture that stands long has the time of many for its copies
+  constructor(readonly stoodMs = 0) { this.leftBytes = Math.min(MOST_A_PICTURE_BYTES, COPY_BYTES * Math.max(1, stoodMs / PICTURE_MS)); }
 }

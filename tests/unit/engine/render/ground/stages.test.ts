@@ -40,7 +40,7 @@ it('bounds each pipeline and compiles only the requested geometry or shading law
 it('keeps pending pages coarse independently and shares one shade across different solids', () => {
   const { soil } = new FlatScene();
   const names = ['dust', 'granite'];
-  const rows = groundRows(names, { seed: 4, ageGyr: 3, gravity: 4, rainMm: 0, air: true });
+  const rows = groundRows(names, { seed: 4, ageGyr: 3, gravity: 4, rainMm: 300, air: true });
   for (let i = 0; i < 5; i++) {
     const start = soil.next(), node = start + HEADER + FACETS * FACET_WORDS;
     soil.floats[node] = 1;
@@ -83,11 +83,11 @@ it('draws a page by its mean light alone once every feature of its soils is smal
   expect([...plan.bare], 'programs without materials bind no table of them').toEqual(['Ground distant']);
   expect(plan.shading.get('Ground distant soil')).toEqual([{ firstPage: 0, pages: 1, vertices: 96 }]);
   expect(plan.geometry.get('Ground relief grains')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
-  expect(plan.shading.get('Ground soil shading grains airless')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
+  expect(plan.shading.get('Ground soil shading grains loose')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
   const named = groups.map(group => ({ ...group, batch: { ...batch, law: { id: 'w-europa-ridges', radiusM: 1.561e6 } } }));
   const without = groundDraws(soil, named, new Set(), program => program.stage === 'law' ? undefined : programName(program), vi.fn());
-  expect([...without.shading.keys()], 'a place whose law is not in keeps the light of its soils').toEqual(['Ground distant soil', 'Ground soil shading grains airless']);
+  expect([...without.shading.keys()], 'a place whose law is not in keeps the light of its soils').toEqual(['Ground distant soil', 'Ground soil shading grains loose']);
   const asked = groundDraws(soil, named, new Set(), programName, vi.fn());
   expect([...asked.geometry.keys()]).toEqual(['Ground distant', 'Ground relief grains']);
-  expect([...asked.shading.keys()]).toEqual(['Ground law w-europa-ridges 1561000 airless']);
+  expect([...asked.shading.keys()]).toEqual(['Ground law w-europa-ridges 1561000 loose']);
 });

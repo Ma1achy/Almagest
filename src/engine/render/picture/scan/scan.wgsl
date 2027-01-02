@@ -1,4 +1,4 @@
-struct Scan { width: u32, rowStart: u32, rowCount: u32, laid: u32 }
+struct Scan { width: u32, rowStart: u32, rowCount: u32, laid: u32, brightest: f32 }
 @group(0) @binding(0) var<storage, read> hits: array<u32>;
 @group(0) @binding(1) var<storage, read> light: array<u32>;
 @group(0) @binding(2) var<storage, read_write> found: array<atomic<u32>>;
@@ -56,4 +56,5 @@ fn scanPixels(@builtin(global_invocation_id) id: vec3u) {
     comes = max(comes, bitcast<f32>(light[shown + k]));
   }
   if (comes < BLACK * leaves) { tell(8u, pixel); }
+  if (scan.brightest > 0.0 && comes < FAR && comes > OVER * scan.brightest) { tell(9u, pixel); }
 }

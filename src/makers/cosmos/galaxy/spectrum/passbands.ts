@@ -19,7 +19,7 @@ import { TAU_V_PER_H, umOfNu } from '../../../../core/physics/light/spectrum/dom
 import { channelNote, type ChannelNote, channelBand, inTable, longWave } from '../physics/spectrum/passband';
 import { type BandObservation, bands } from './observation';
 import { RED_GLOW_SED } from './emission/red-glow';
-import { NEB_MAX_LOG_AGE, HA_E, NEB_CONT, LINE_SHARE, type NebularGroup, inGroup } from './emission/nebular';
+import { NEB_MAX_LOG_AGE, HA_E, nebularContinuum, lineShares, type NebularGroup, inGroup } from './emission/nebular';
 
 let nebularGroup: NebularGroup = null;
 let studyLines: readonly (readonly [number, number])[] | null = null;
@@ -46,16 +46,16 @@ export function displayLine(band: string, z: number) {
 }
 
 function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
-  if (studyLines) { const sum = studyLines.reduce((s, [um, share]) => s + share * lineWeight(um), 0); return LINE_SHARE.map((row, iz) => row.map((_, ia) => (HA_E[iz]?.[ia] ?? 0) * sum)); }
+  if (studyLines) { const sum = studyLines.reduce((s, [um, share]) => s + share * lineWeight(um), 0); return lineShares().map((row, iz) => row.map((_, ia) => (HA_E[iz]?.[ia] ?? 0) * sum)); }
   const weights = new Map<number, number>();
   const weightAt = (um: number) => {
     let weight = weights.get(um);
     if (weight === undefined) weights.set(um, weight = lineWeight(um));
     return weight;
   };
-  return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
+  return lineShares().map((row, iz) => row.map((lines, ia) => {
     let cont = 0;
-    const spec = NEB_CONT[iz]![ia]!;
+    const spec = nebularContinuum()[iz]![ia]!;
     for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
     let line = 0;
     lines.forEach(([um, share], i) => { if (!nebularGroup || inGroup[i] === nebularGroup) line += share * weightAt(um); });
@@ -150,7 +150,7 @@ function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: numbe
   const dust = (t: number[][][]) => t.map((row) => row.map((v, u) => dot(v) + v[last]! * tail.dust[u]! + tail.spin[u]!));
   return {
     sc: s.star_cont.map((row) => row.map((v) => dot(v) + v[last]! * tail.star)),
-    sn: neb.map((row, z) => row.map((v, a) => v + (raw.grids.log10_age_yr[a]! <= NEB_MAX_LOG_AGE ? NEB_CONT[z]![a]![last]! * tail.neb : 0))),
+    sn: neb.map((row, z) => row.map((v, a) => v + (raw.grids.log10_age_yr[a]! <= NEB_MAX_LOG_AGE ? nebularContinuum()[z]![a]![last]! * tail.neb : 0))),
     dd: dust(s.dust_diff), dp: dust(s.dust_pdr), glow: dot(RED_GLOW_SED),
     kExt: channelExtinction(b).k,
   };

@@ -48,6 +48,16 @@ function start(t: Terrain, a: HighlandPoint, heightAlone: boolean) {
   g.blocks = heightAlone ? undefined : blocks.start(Math.min(g.n1, exposure(w.age)));
 }
 
+// source: OURS, the widest crater has the last word on the level in it and gives way to those on its rim, so no level ends at a line across a smaller crater
+export function pondLevel(ponds: Terrain['ponds'], p: Vector3, level: number): number {
+  for (let i = ponds.length - 1; i >= 0; i--) {
+    const { k, level: own } = ponds[i]!;
+    if (Math.abs(p[0] - k.c[0]) >= k.R || Math.abs(p[1] - k.c[1]) >= k.R || Math.abs(p[2] - k.c[2]) >= k.R) continue;
+    level = mix(own, level, smooth(0.85, 1, len(sub(p, k.c)) / k.R));
+  }
+  return level;
+}
+
 function flood(t: Terrain, a: HighlandPoint, roughM: number, broadM: number) {
   const { w, texel } = t, { p, fields: m, g, age } = a;
   a.h = m[WORLD_FIELDS.h]! + (g.h + roughM);
@@ -56,11 +66,7 @@ function flood(t: Terrain, a: HighlandPoint, roughM: number, broadM: number) {
   const over = m[WORLD_FIELDS.sand]! - (m[WORLD_FIELDS.h]! + broadM);
   let lv = m[WORLD_FIELDS.sand]! + lavaShort(over, a.flow);
   a.h -= sunkUnder(over, a.flow);
-  for (const { k, level } of t.ponds) {
-    if (Math.abs(p[0] - k.c[0]) >= k.R || Math.abs(p[1] - k.c[1]) >= k.R || Math.abs(p[2] - k.c[2]) >= k.R) continue;
-    const r = len(sub(p, k.c)) / k.R;
-    if (r < 1) { lv = mix(level, lv, smooth(0.85, 1, r)); break; }
-  }
+  lv = pondLevel(t.ponds, p, lv);
   const soft = Math.max(12, texel * 0.05), depthM = lv - a.h;
   const mare = a.mare = smooth(-soft, soft, depthM);
   if (!g.heightAlone) a.dark = soilShare(depthM, p, w.seed) * (1 - dustShare(depthM, p, w.seed));

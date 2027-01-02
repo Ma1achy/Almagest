@@ -15,7 +15,7 @@ import type { VolumeBlock } from '../../picture/volume-store';
 import { cloudBlock, cloudModules, steamModules } from '../clouds/block';
 import { flamesIn, liveRows } from '../clouds/live';
 import type { VolumeBoundRecord, VolumeSpace } from '../march/layout';
-import { starLight } from './record';
+import { starLight, starRadiance } from './record';
 import { airLaws, airModules } from './laws';
 import part from './part.wgsl?raw';
 
@@ -132,6 +132,8 @@ function giveLight(held: ReturnType<typeof keptClouds>, lives: Lives, { scene, r
       if (!block) { picture.comesLate(airPart.hookId, { address, what: 'solved air', waitsFor: [key] }); continue; }
       const radius = (radiusM + outerKm * 1e3) / Math.min(...toBall) / unitM;
       const seenBands = cameraBands(channels, shown, starKelvin(starLight(block.data)), toBall, picture.cloudsShown?.(frame), (space as Partial<VolumeSpace>).cloudsTurned);
+      const disc = starRadiance(block.data);
+      for (const channel of [0, 1, 2]) picture.brightestWm2Sr = Math.max(picture.brightestWm2Sr, disc.reduce((sum, x, band) => sum + x * seenBands.data[(ROWS.light + channel) * ROW + band]!, 0));
       const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;

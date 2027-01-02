@@ -3,7 +3,9 @@ import { defaultCamera } from '../../../../../src/engine/render/camera/flight/st
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { succeeded } from '../../../../../src/core/result';
-import { MatterBuffers, STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
+import { CopyBudget } from '../../../../../src/engine/render/memory/room';
+import { MatterBuffers } from '../../../../../src/engine/render/picture/matter-stage.gpu';
+import { ROWS_A_FRAME_BYTES } from '../../../../../src/engine/render/debug-picture/rows/places';
 import { PointPlaces } from '../../../../../src/engine/render/picture/point-places';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { joinedBlock, VolumeStore, type VolumeBlock, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
@@ -166,8 +168,8 @@ it('sends 400,000 new points of light over many frames, a few megabytes in each,
     sum += bytes;
     turns++;
   } while (host.lightStats!.lightPrimitiveCount === had && turns < 60);
-  expect(sum).toBeGreaterThan(3 * STAGE_BYTES);
-  expect(most).toBeLessThan(STAGE_BYTES + (1 << 18));
+  expect(sum).toBeGreaterThan(3 * ROWS_A_FRAME_BYTES);
+  expect(most).toBeLessThan(ROWS_A_FRAME_BYTES + (1 << 18));
   expect(turns).toBeGreaterThan(3);
   expect(turns).toBeLessThan(20);
 }, 60_000);
@@ -288,7 +290,7 @@ it('shares the remaining frame allowance, switches complete point tables and shr
     points.arrange(lists, 16);
     buffers.begin(points, volumes, index, limit, nowS);
   };
-  const send = (leftBytes = step) => buffers.send(points, volumes, index, Infinity, { leftBytes });
+  const send = (leftBytes = step) => buffers.send(points, volumes, index, Infinity, Object.assign(new CopyBudget(), { leftBytes }));
   begin([low], 0);
   expect(send()).toBe(true);
   buffers.settle(points, volumes, 0);

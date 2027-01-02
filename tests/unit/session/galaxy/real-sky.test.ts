@@ -6,7 +6,7 @@ import { buildGalaxyStructureContext } from '../../../../src/makers/cosmos/galax
 import { generateBaseStars } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/catalogue';
 import { STELLAR_POINT_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { realNearStars } from '../../../../src/makers/shared/laid/real-sky';
-import { MILKY_WAY_RECORD } from '../../../../src/makers/cosmos/galaxy/laws/records';
+import { milkyWayRecord } from '../../../../src/makers/cosmos/galaxy/laws/records';
 import { tiered } from '../../../../src/session/galaxy/scene';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
 import { HOME } from '../../../../src/universe/address/home';
@@ -24,7 +24,7 @@ const homeIn = (how: Common) => {
 it('draws the measured Milky Way with the catalogue\'s stars and the Sun when the real sky is switched on, and only generated ones otherwise', () => {
   const generated = homeIn(NONE), real = homeIn(laid);
   expect(generated.solarNeighbourhood ?? false).toBe(false);
-  expect(real).toEqual({ ...tiered(structuredClone(MILKY_WAY_RECORD.drawn!), 'desktop_96k'), solarNeighbourhood: true, sun: true });
+  expect(real).toEqual({ ...tiered(structuredClone(milkyWayRecord().drawn!), 'desktop_96k'), solarNeighbourhood: true, sun: true });
   const starsOf = (params: typeof real) => generateBaseStars(buildGalaxyStructureContext(params), 1e-3, 0, 0);
   const none = starsOf(generated), drawn = starsOf(real), catalogue = realNearStars();
   expect(drawn.count - none.count).toBe(catalogue.length + 1);

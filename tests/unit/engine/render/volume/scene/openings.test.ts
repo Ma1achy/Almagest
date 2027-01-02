@@ -6,12 +6,12 @@ import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { NONE } from '../../../../../../src/universe/common';
 import { succeeded } from '../../../../../../src/core/result';
 import { madeGalaxy } from '../../../../../../src/engine/render/web/galaxy-work';
-import { BASE_GALAXY_RECORDS } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { baseGalaxyRecords } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
 
 it('gives the rows of another design at the same address another name', async () => {
   const names = await Promise.all([0, 2].map(async design => {
-    const ctx = madeGalaxy(BASE_GALAXY_RECORDS[design]!.drawn!).data.structureCtx, wake = vi.fn(), volumes = new VolumeShelf();
+    const ctx = madeGalaxy(baseGalaxyRecords()[design]!.drawn!).data.structureCtx, wake = vi.fn(), volumes = new VolumeShelf();
     const queue = { request: () => Promise.resolve({ result: succeeded([galaxyMatter(ctx, 64)]) }), peek: () => undefined };
     const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, wake, () => 0, queue as never), frame = sceneFrame(ctx.units.kpcPerUnit), tell = vi.fn();
     matters.prepare('here', 0n, 10);
@@ -24,7 +24,7 @@ it('gives the rows of another design at the same address another name', async ()
 }, 120000);
 
 it('goes back to a coarser map of a galaxy once that has its cells under a pixel, and not before', async () => {
-  const ctx = madeGalaxy(BASE_GALAXY_RECORDS[0]!.drawn!).data.structureCtx, wake = vi.fn(), sides: number[] = [], made = galaxyMatter(ctx, 64);
+  const ctx = madeGalaxy(baseGalaxyRecords()[0]!.drawn!).data.structureCtx, wake = vi.fn(), sides: number[] = [], made = galaxyMatter(ctx, 64);
   const queue = { request: (_: unknown, __: unknown, { side }: { side: number }) => { sides.push(side); return Promise.resolve({ result: succeeded([{ ...made, side }]) }); }, peek: () => undefined };
   const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, wake, () => 0, queue as never), frame = sceneFrame(ctx.units.kpcPerUnit), tell = vi.fn();
   const seen = async (radiusPx: number) => {
@@ -48,7 +48,7 @@ it('goes back to a coarser map of a galaxy once that has its cells under a pixel
 }, 120000);
 
 it('sends the stars of a galaxy once while a finer map passes in over a coarser one, and those of a changed galaxy beside the old', async () => {
-  const ctx = madeGalaxy(BASE_GALAXY_RECORDS[0]!.drawn!).data.structureCtx, made = galaxyMatter(ctx, 64), at = { revision: 0 };
+  const ctx = madeGalaxy(baseGalaxyRecords()[0]!.drawn!).data.structureCtx, made = galaxyMatter(ctx, 64), at = { revision: 0 };
   const queue = { request: (_: unknown, __: unknown, { side }: { side: number }) => Promise.resolve({ result: succeeded([{ ...made, side, mixture: structuredClone(made.mixture) }]) }), peek: () => undefined };
   const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, vi.fn(), () => at.revision, queue as never), frame = sceneFrame(ctx.units.kpcPerUnit);
   const home = { address: 'here', galaxy: { frame }, radiusM: 1, distanceM: 2, camera: {} } as never, out = { volumes: new VolumeShelf(), space: () => 0 } as never, eye = { time: 0n, focalPx: 1, frames: flightFrames(1) } as never;

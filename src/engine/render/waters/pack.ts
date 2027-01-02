@@ -1,8 +1,8 @@
 import { add, dot, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
-import { waterRows, WATER_VERTEX_WORDS as WORDS, type WaterBlock } from '../debug-picture/scene';
-import { gridFaces, GROUND_SIDE } from '../debug-picture/surface/sphere';
+import { waterRows, WATER_VERTEX_WORDS as WORDS } from '../debug-picture/scene';
+import { gridFaces, GROUND_SIDE, isQuarterCovered } from '../debug-picture/surface/sphere';
 import { drawnOut } from './foam/drawn-out';
 import { hems } from './hems';
 import { clipWet, levelWith } from './shore-clip';
@@ -10,7 +10,7 @@ import type { CornerWaves } from './record';
 import type { WaterTile } from './tile';
 
 const word = (name: keyof typeof waterRows.at) => waterRows.float(name);
-const LOW = word('low'), TABLE = word('location'), DEPTH = TABLE + 3, BUBBLES = word('spectrum') + 3, FALL = word('grains') + 3, FRAME = LOW + 3;
+const LOW = word('low'), TABLE = word('location'), DEPTH = TABLE + 3, BUBBLES = word('spectrum') + 3, FRAME = LOW + 3;
 
 const { body, emission } = PARTICLE_DESIGNS.plankton!.parts;
 const GRAIN_RADIUS_M = (body.diameterRangeM[0] + body.diameterRangeM[1]) / 4;
@@ -58,24 +58,34 @@ function cornerRow(tile: WaterTile, waves: CornerWaves, at: number, from: number
   return row;
 }
 
-export interface PackedWater extends WaterBlock { readonly openSides: number; readonly waves: PackedWaves }
-interface PackedWaves {
-  readonly rows: Float32Array;
-  readonly starts: Uint32Array;
-  readonly colours: readonly string[];
-  readonly tables: Float64Array;
-  readonly bubbles: Float64Array;
+// source: OURS, the rows of the waves of a tile stand together, and those of its bubbles once for each colour of its water
+export interface PackedWaves { readonly rows: Float32Array; readonly tables: Uint32Array; readonly bubbles: Uint32Array }
+export interface PackedWater {
+  readonly openSides: number;
+  readonly covered: number;
+  readonly floats: Float32Array;
+  readonly words: Uint32Array;
+  readonly from: Uint8Array;
+  readonly order: Uint16Array;
+  readonly waves: PackedWaves;
 }
 
 function packWaves(corners: readonly CornerWaves[]): PackedWaves {
-  const starts = new Uint32Array(2 * corners.length + 1);
-  corners.forEach(({ rows, bubbles }, i) => { starts[2 * i + 1] = starts[2 * i]! + 4 * rows.length; starts[2 * i + 2] = starts[2 * i + 1]! + 4 * bubbles.length; });
-  const rows = new Float32Array(starts.at(-1)!);
-  corners.forEach(({ rows: waves, bubbles }, i) => [...waves, ...bubbles].forEach((row, n) => row.forEach((x, k) => { rows[starts[2 * i]! + 4 * n + k] = x + 0; })));
-  return { rows, starts, colours: corners.map(({ bubbles }) => bubbles[1] + '/' + bubbles.at(-1)), tables: new Float64Array(corners.length), bubbles: new Float64Array(corners.length) };
+  const all: (readonly number[])[] = [], tables = new Uint32Array(corners.length), bubbled = new Map<string, number>();
+  const put = (rows: readonly (readonly number[])[]) => { const first = all.length; for (const row of rows) all.push(row); return first; };
+  const bubbles = Uint32Array.from(corners, ({ rows, bubbles }, i) => {
+    tables[i] = put(rows);
+    const colour = bubbles[1] + '/' + bubbles.at(-1), at = bubbled.get(colour) ?? put(bubbles);
+    bubbled.set(colour, at);
+    return at;
+  });
+  const rows = new Float32Array(4 * all.length);
+  all.forEach((row, n) => row.forEach((x, k) => { rows[4 * n + k] = x + 0; }));
+  return { rows, tables, bubbles };
 }
 
-export function packWater(tile: WaterTile, waves: readonly CornerWaves[], openSides = 0): PackedWater {
+export function packWater(tile: WaterTile, waves: readonly CornerWaves[], openSides = 0, covered = 0): PackedWater {
+  const isHidden = (square: number) => isQuarterCovered(covered, square % (GROUND_SIDE + 1), Math.floor(square / (GROUND_SIDE + 1)), GROUND_SIDE);
   const { pointsM, corners, crestM } = tile, count = corners.length, order: number[] = [], places = new Int32Array(count * count).fill(-1);
   known = 0;
   const emit = (a: number, b: number, c: number) => { order.push(a, b, c); };
@@ -99,12 +109,14 @@ export function packWater(tile: WaterTile, waves: readonly CornerWaves[], openSi
   if (crestM) {
     // source: OURS, a second sheet over the highest crests, or a breaker that stands over the horizon of a low eye would have no pixel to be drawn in
     const over = corners.map((_, at) => cornerRow(tile, waves[at]!, at, at, scale(pointsM[at]!, 1 + crestM / len(pointsM[at]!)), crestM + (tile.raisedM?.[at] ?? 0)));
-    gridFaces(GROUND_SIDE, (a, b, c) => {
+    gridFaces(GROUND_SIDE, (a, b, c, square) => {
+      if (isHidden(square)) return;
       const [first, second, third] = [over[a], over[b], over[c]];
       if (first !== undefined && second !== undefined && third !== undefined) emit(first, second, third);
     });
   }
-  if (tile.raisedM) gridFaces(GROUND_SIDE, (a, b, c) => {
+  if (tile.raisedM) gridFaces(GROUND_SIDE, (a, b, c, square) => {
+    if (isHidden(square)) return;
     const [first, second, third] = [cornerOf(a, a), cornerOf(b, b), cornerOf(c, c)];
     if (first !== undefined && second !== undefined && third !== undefined && [a, b, c].some(at => corners[at]!.clearanceM >= 0)) emit(first, second, third);
   });
@@ -124,7 +136,7 @@ export function packWater(tile: WaterTile, waves: readonly CornerWaves[], openSi
       made[row * WORDS + DEPTH] = 0;
       offFrom(row, from, pointM);
       return row;
-    }, emit);
+    }, emit, isHidden);
   }
   const floats = new Float32Array(known * WORDS), from = new Uint8Array(known);
   for (let row = 0; row < known; row++) {
@@ -133,23 +145,15 @@ export function packWater(tile: WaterTile, waves: readonly CornerWaves[], openSi
     for (let k = 0; k < 3; k++) { const x = made[at + k]!, near = Math.fround(x); floats[at + k] = near + 0; floats[at + LOW + k] = x - near + 0; }
     from[row] = made[at + TABLE]!;
   }
-  return { openSides, floats, words: new Uint32Array(floats.buffer), from, order: Uint16Array.from(order), waves: packWaves(waves) };
+  return { openSides, covered, floats, words: new Uint32Array(floats.buffer), from, order: Uint16Array.from(order), waves: packWaves(waves) };
 }
 
-export interface WaterNames { readonly frame: number; readonly fallM: number; table(rows: Float32Array): number; readonly bubbled: Map<string, number> }
-// source: OURS, of all its words only the places of its waves, its frame and the fall of its grains change from picture to picture
-export function nameWater({ floats, words, from, waves: { rows, starts, colours, tables, bubbles } }: PackedWater, { frame, fallM, table, bubbled }: WaterNames) {
-  for (let i = 0; i < tables.length; i++) {
-    tables[i] = table(rows.subarray(starts[2 * i], starts[2 * i + 1]));
-    const at = bubbled.get(colours[i]!) ?? table(rows.subarray(starts[2 * i + 1], starts[2 * i + 2]));
-    bubbled.set(colours[i]!, at);
-    bubbles[i] = at;
-  }
+// source: OURS, of all its words only the places of its waves and its frame change from picture to picture
+export function nameWater({ floats, words, from, waves: { tables, bubbles } }: PackedWater, frame: number, wavesAt: number) {
   for (let row = 0; row < from.length; row++) {
     const at = row * WORDS;
-    floats[at + TABLE] = tables[from[row]!]!;
-    floats[at + BUBBLES] = bubbles[from[row]!]!;
-    floats[at + FALL] = fallM;
+    floats[at + TABLE] = wavesAt + tables[from[row]!]!;
+    floats[at + BUBBLES] = wavesAt + bubbles[from[row]!]!;
     words[at + FRAME] = frame;
   }
 }

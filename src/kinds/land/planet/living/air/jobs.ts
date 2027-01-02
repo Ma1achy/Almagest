@@ -89,10 +89,10 @@ const spotKey = ({ seed, how, address, ticks, revision, spot, whole, changes }: 
 // source: OURS, weather.wasm in Node on an M3: 6.4 s to solve an air, 4 s for the light of rain, 0.7 s to dress it with its clouds
 export const airJobs = { id: 'planet-air', jobs: {
   optics: { estimateMs: 1500, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-optics-10', key: spotKey, world: worldOf },
-  first: { estimateMs: 2000, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-first-10', world: worldOf },
+  first: { estimateMs: 2000, opens: 15000, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-first-11', world: worldOf },
   keep: { estimateMs: 6400, opens: 1500, sliceMs: () => SLICE_MS, keep: 'air-keep-1', remember: true, key: solveKey },
   phase: { estimateMs: 4000, sliceMs: () => SLICE_MS, keep: 'air-phase-1', remember: true },
-  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-dress-10', key: spotKey, world: worldOf },
+  solve: { estimateMs: 1500, opens: 0, sliceMs: () => SLICE_MS, alone: sameHand, keep: 'air-dress-11', key: spotKey, world: worldOf },
 } } satisfies Plan;
 
 export function openAirJobs(takeFor: (universe: UniverseAsked) => Take) {

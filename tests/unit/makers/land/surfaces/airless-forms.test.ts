@@ -1,15 +1,17 @@
 import { expect, it } from 'vitest';
+import { atOnce } from '../../../../../src/core/workers/steps';
 import { add, cross, len, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { oldWorld } from '../../../../../src/makers/land/planet-sites/made';
 import { gather, exposure, type Crater, type Ground, stamp, strewnCraters, wideCraters } from '../../../../../src/makers/land/surfaces/relief/craters';
 import { THROWN_M, fallenBlocks, thrownBlocks, track, tracksAt } from '../../../../../src/makers/land/surfaces/relief/tracks';
-import { titaniumAt } from '../../../../../src/makers/land/surfaces/relief/mare';
+import { bared, haloSteps, raysAt, titaniumAt } from '../../../../../src/makers/land/surfaces/relief/mare';
 import { Rand } from '../../../../../src/makers/land/surfaces/core';
 import { ventRelief, ventsNear, ventsOf } from '../../../../../src/makers/land/surfaces/relief/vents';
 import { youngSpot } from '../../../../../src/makers/land/surfaces/colour';
 import { prepare } from '../../../../../src/makers/land/surfaces/worlds';
 import { PER_GYR, crept } from '../../../../../src/makers/land/terrain/craters-law';
 import { Patch } from '../../../../../src/makers/land/surfaces/relief/height';
+import { pondLevel } from '../../../../../src/makers/land/surfaces/relief/highland';
 import { footOf } from '../../../../../src/makers/land/terrain/craters-stamp';
 import { regolith, stoneLife } from '../../../../../src/makers/land/terrain/history/laws';
 
@@ -126,7 +128,9 @@ it('gathers fallen blocks in a belt at the foot of the walls of wide craters', (
   const wide = { ...found.find(k => k.R > 1.2e4 && k.R < 3e4)!, fill: 0, n1: .05 * PER_GYR }, L = .6 * wide.complex * wide.R, out = unit(wide.c), east = unit(cross([0, 0, 1], out)), blocks: Parameters<typeof fallenBlocks>[4] = [];
   for (let a = 0; a < 6.28; a += .2) fallenBlocks([wide], add(wide.c, scale(add(scale(east, Math.cos(a)), scale(cross(out, east), Math.sin(a))), L)), 300, .5, blocks);
   // source: LROC NAC M139802338L, 300 to 500 blocks of more than a metre on 500 m of the belt in Menelaus
-  const perM = blocks.length / (32 * 840);
+  const perM = blocks.filter(b => b.r >= .5).length / (32 * 840);
+  // source: LROC NAC M139802338L, 434 bright dots on 300 m of it, down to blocks of half a metre
+  expect(blocks.length / (32 * 840)).toBeGreaterThan(1); expect(blocks.length / (32 * 840)).toBeLessThan(3);
   expect(perM).toBeGreaterThan(.3); expect(perM).toBeLessThan(1.5);
   for (const b of blocks) { const way = add(b.p, scale(wide.c, -1)); expect(Math.abs(len(way) - footOf(wide, way) * wide.R), 'from the foot of the wall').toBeLessThan(70); }
   const old: typeof blocks = []; fallenBlocks([{ ...wide, n1: 6 * PER_GYR }], add(wide.c, scale(east, L)), 300, .5, old); expect(old).toHaveLength(0);
@@ -248,4 +252,26 @@ it('leaves small craters plain bowls: no pattern in the brightness of their soil
     const round = Array.from({ length: 24 }, (_, i) => light(.5, i * .2618)); expect(Math.max(...round) - Math.min(...round), `${k.R} m`).toBeLessThan(.1);
     for (let r = .05; r < 3.1; r += .05) expect(Math.abs(light(r, 1) - light(r - .05, 1)), `${k.R} m at ${r}`).toBeLessThan(.12);
   }
+});
+
+it('lays bright soil far round small young craters, less of it the farther out and with no dark ring', () => {
+  const found = [[1, 0, 0], [0, -1, 0], [0, 0, 1]].flatMap(d => atOnce(haloSteps(moon, scale(d as Vector3, moon.R), 5e5, 2000)));
+  const young = found.filter(({ k, bright, skew }) => k.R > 1000 && k.R < 2500 && bright > .6 && skew < .1); expect(young.length).toBeGreaterThan(3);
+  for (const one of young) {
+    const { k } = one, out = unit(k.c), east = unit(cross([0, 0, 1], out)), north = cross(out, east);
+    const light = (r: number) => { let sum = 0; for (let a = 0; a < 40; a++) sum += raysAt([one], add(k.c, scale(add(scale(east, Math.cos(a * Math.PI / 20)), scale(north, Math.sin(a * Math.PI / 20))), r * k.R)), moon.seed, 1); return sum / 40; };
+    const ways = [1.2, 2, 3, 5, 8, 12].map(light); ways.forEach((v, i) => { if (i) expect(v, `${k.R} m, ${i}`).toBeLessThan(ways[i - 1]! + .03); });
+    expect(ways[0]).toBeGreaterThan(.4); expect(ways[3]).toBeGreaterThan(.02); expect(bared.own).toBeLessThanOrEqual(1);
+    // what a wide texel shows is as bright as what narrow ones do
+    const wide = [2.5, 4].map(r => { let sum = 0; for (let a = 0; a < 40; a++) sum += raysAt([one], add(k.c, scale(add(scale(east, Math.cos(a * Math.PI / 20)), scale(north, Math.sin(a * Math.PI / 20))), r * k.R)), moon.seed, k.R); return sum / 40; });
+    wide.forEach((v, i) => expect(Math.abs(v - light([2.5, 4][i]!)), `${k.R} m from afar`).toBeLessThan(.15));
+  }
+});
+
+it('floods a crater on the rim of a wider one to one level, and not half of it', () => {
+  const made = (x: number, R: number) => ({ c: [moon.R, x, 0] as Vector3, R }) as Crater, wide = { k: made(0, 3e5), level: -8900 };
+  const small = { k: made(3e5, 4e4), level: 0 }; small.level = pondLevel([wide], small.k.c, -1500); expect(small.level).toBeCloseTo(-1500);
+  const at = (x: number) => pondLevel([wide, small], [moon.R, x, 0], -1500);
+  for (let x = 2e5; x < 3.6e5; x += 500) expect(Math.abs(at(x) - at(x - 500)), `${x} m out`).toBeLessThan(130);
+  expect(at(1e5)).toBe(-8900); expect(at(3.05e5)).toBeCloseTo(-1500);
 });
