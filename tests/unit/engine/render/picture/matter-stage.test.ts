@@ -335,6 +335,8 @@ it('holds a sky and the one that comes after it in a buffer of their own, each o
     buffers.begin(points, volumes, index, 1 << 28);
     while (!buffers.send(points, volumes, index, Infinity));
     buffers.settle(points, volumes);
+    // source: screen.gpu.ts, a small block that changes is written where it stands once the tables stand
+    for (const { vec4, data } of volumes.sky.writes()) sim.device.queue.writeBuffer(buffers.skies!, 16 * vec4, data as Float32Array<ArrayBuffer>);
     mostSky = Math.max(mostSky, volumes.sky.vec4s);
     const chip = new Float32Array((buffers.skies as unknown as StrictBuffer).data), heads = new Uint32Array(chip.buffer);
     return tables.map((_, i) => chip[4 * heads[4 * first + i]!]);

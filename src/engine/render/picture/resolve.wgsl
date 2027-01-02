@@ -369,7 +369,8 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
     for (var step = 16; found.w <= 0.0 && step <= 256; step *= 2) { whole = res_lattice(px, py, w, h, step); }
   }
   let unmet = !traced && !history_real(selfPix.flags);
-  if (unmet && (found.w <= 0.0 || found.radW <= 0.0)) {
+  // source: OURS, only before a solid: a sky without a ray near it may well be dark, and the edge of a world's air does not shine into it
+  if (unmet && hasHit && (found.w <= 0.0 || found.radW <= 0.0)) {
     // source: OURS, land takes no light of the sea, whose rays let nothing of a ground through; water takes that of land only where nothing stood in its pixel
     res_pull(px, py, w, h, select(1u, 2u, (layer & LAYER_CROSSING) != 0u && (selfPix.flags & FLAG_HISTORY_VALID) == 0u));
   }

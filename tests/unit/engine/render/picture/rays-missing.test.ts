@@ -47,7 +47,7 @@ it.runIf(able).each(cases)('lays a sky without a black pixel, a hole or an edge 
 describe('ground seen low over it, of whose tiles few have had a ray', () => {
   const WIDE = 480, HIGH = 320, TILE = 16, OWN = .05, AIR = .2, THROUGH = .8, WHOLE = AIR + THROUGH * OWN, across = WIDE / TILE, tiles = across * HIGH / TILE;
   const light = (had: number, sea: (x: number, y: number) => boolean) => {
-    const rays = new Float32Array(WIDE * HIGH * WORDS), flags = new Uint32Array(rays.buffer), hits = new Float32Array(WIDE * HIGH * 20), marks = new Uint32Array(hits.buffer), spread = tileSpread(tiles), came = new Set(Array.from({ length: had }, (_, i) => i * spread % tiles));
+    const rays = new Float32Array(WIDE * HIGH * WORDS), flags = new Uint32Array(rays.buffer), hits = new Float32Array(WIDE * HIGH * 20), marks = new Uint32Array(hits.buffer), spread = tileSpread(tiles, across), came = new Set(Array.from({ length: had }, (_, i) => i * spread % tiles));
     for (let i = 0; i < WIDE * HIGH; i++) {
       const x = i % WIDE, y = Math.floor(i / WIDE), depthM = 3e6 / (y + 2), crosses = sea(x, y), ray = came.has(Math.floor(y / TILE) * across + Math.floor(x / TILE)) && x % STRIDE === FIRST && y % STRIDE === FIRST;
       hits.set([depthM, 0, 0, 0, 0, 1, 0, 0, OWN, OWN, OWN, 0, 0, 0, 0, 0, 0, 0, 0, crosses ? -7 : 0], 20 * i);
@@ -65,4 +65,14 @@ describe('ground seen low over it, of whose tiles few have had a ray', () => {
     expect(dark / shown.length, 'the share of dark pixels').toBe(0);
     expect(glaring, 'pixels brighter than any ray').toBe(0);
   });
+});
+
+it.runIf(able)('carries no light of a far ray into a sky that has none of its own', () => {
+  const WIDE = 1040, HIGH = 32, rays = new Float32Array(WIDE * HIGH * WORDS), flags = new Uint32Array(rays.buffer), bright = 20 * WIDE + 20;
+  for (let i = 0; i < WIDE * HIGH; i++) rays.set([0, 0, 0, 1e38, 1, 1, 1], WORDS * i);
+  rays.fill(5, WORDS * bright, WORDS * bright + 3);
+  flags[WORDS * bright + 11] = TRACED | HISTORY;
+  const out = drawNative(resolveCode(), [resolveUniformWords(WIDE, HIGH, STRIDE, false, 0, HIGH), rays, new Float32Array(20), new Float32Array(WIDE * HIGH * HISTORY_PIXEL_BYTES / 4), new Float32Array(rays.length), new Uint32Array(3), new Uint32Array(WIDE * HIGH)], [WIDE, HIGH], 3, 4);
+  expect(out[WORDS * bright]).toBeCloseTo(5, 3);
+  for (const x of [600, 800, 1030]) expect(out[WORDS * (20 * WIDE + x)], `${x} px`).toBe(0);
 });

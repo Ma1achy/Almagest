@@ -19,7 +19,7 @@ const ground: Chip = { tileMs: (_, v) => v > .5 ? 4 : .5, baseMs: 5 };
 interface Flown { readonly sent: SentTiles; readonly ms: number; readonly each: readonly number[]; readonly sweep: number }
 
 function look(batch: TileBatch, chip: Chip, { across, down }: Size, waiting: Flown[] = [], late = 3) {
-  const tiles = across * down, spread = tileSpread(tiles), flown: Flown[] = [];
+  const tiles = across * down, spread = tileSpread(tiles, across), flown: Flown[] = [];
   const cost = (i: number) => { const tile = i * spread % tiles; return chip.tileMs((tile % across + .5) / across, (Math.floor(tile / across) + .5) / down) / 16; };
   raySweeps(tiles, TILE_PX, 4, perTile => batch.room(perTile, ESTIMATE)).forEach(({ stride, share }, sweep) => {
     const perTile = raysPerTile(TILE_PX, stride) * share;
@@ -128,7 +128,7 @@ it('stays under the guard where each finer sweep is up to twice as dear, and the
 
 /** The frames a standing eye waits until each pixel has its ray, and the longest of them. */
 function standing(chip: Chip, worlds = false, volumes = true, late = 3, { across, down }: Size = large) {
-  const batch = new TileBatch(true), tiles = across * down, spread = tileSpread(tiles), waiting: { told: SentTiles; ms: number }[] = [];
+  const batch = new TileBatch(true), tiles = across * down, spread = tileSpread(tiles, across), waiting: { told: SentTiles; ms: number }[] = [];
   batch.open('here', volumes, worlds);
   const cost = (i: number) => { const tile = i * spread % tiles; return chip.tileMs((tile % across + .5) / across, (Math.floor(tile / across) + .5) / down) / 16; };
   const batchMs: number[] = [];
@@ -266,6 +266,14 @@ it('begins at a place of new matter beside a world where the picture round it st
   }
 });
 
+it('begins small at a place beside a world of which nothing has been timed yet', () => {
+  const batch = new TileBatch(true);
+  batch.open('Earth', true, true);
+  batch.open('Earth/place 1', true, true);
+  batch.comes({ fineness: 0, tiles: 40, stands: true });
+  expect(batch.next(0, 40, 1, ESTIMATE).rays).toBeLessThanOrEqual(16);
+});
+
 it('holds each tile once in its passes', () => {
   for (const count of [1, 57, 400, 2280]) for (const perTile of [1, 3, 16]) {
     const passes = passesOf({ first: 7, count }, perTile);
@@ -275,7 +283,7 @@ it('holds each tile once in its passes', () => {
 
 it('visits every tile once, and any eighth of a sweep lies in all sixteen parts of the frame', () => {
   for (const [across, down] of [[60, 38], [30, 17], [68, 39], [100, 63], [120, 68], [240, 135], [1, 1], [4, 4]] as const) {
-    const tiles = across * down, spread = tileSpread(tiles), order = Array.from({ length: tiles }, (_, i) => i * spread % tiles);
+    const tiles = across * down, spread = tileSpread(tiles, across), order = Array.from({ length: tiles }, (_, i) => i * spread % tiles);
     expect(new Set(order).size).toBe(tiles);
     if (tiles < 500) continue;
     const share = Math.ceil(tiles / 8);
@@ -283,6 +291,16 @@ it('visits every tile once, and any eighth of a sweep lies in all sixteen parts 
       const parts = new Set(order.slice(from, from + share).map(tile => 4 * Math.floor(4 * Math.floor(tile / across) / down) + Math.floor(4 * (tile % across) / across)));
       expect(parts.size, `${across} x ${down} from ${from}`).toBe(16);
     }
+  }
+});
+
+it.each([[120, 68], [60, 38], [30, 17]])('spreads the first tiles of a frame of %i by %i evenly, however few have come', (across, down) => {
+  const tiles = across * down, spread = tileSpread(tiles, across);
+  for (const came of [8, 16, 32, 64, 128, 256, 512, 1024, 2048].filter(n => n <= tiles / 3)) {
+    const at = Array.from({ length: came }, (_, i) => { const tile = i * spread % tiles; return [tile % across, Math.floor(tile / across)] as const; });
+    let nearest = Infinity;
+    at.forEach(([x, y], i) => { for (const [u, v] of at.slice(0, i)) nearest = Math.min(nearest, Math.hypot(x - u, y - v)); });
+    expect(nearest / Math.sqrt(2 * tiles / Math.sqrt(3) / came), `${came} tiles`).toBeGreaterThan(.45);
   }
 });
 

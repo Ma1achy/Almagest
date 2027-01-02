@@ -464,11 +464,35 @@ export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays
 
 export const coverSweeps = (sweeps: readonly RaySweep[]) => sweeps.filter(({ rays }) => rays === 'missing').length;
 
-export function tileSpread(tiles: number): number {
-  const shares = (a: number, b: number): number => b ? shares(b, a % b) : a;
-  let step = Math.max(1, Math.round(tiles * GOLDEN));
-  while (shares(tiles, step) !== 1) step++;
-  return step;
+// source: OURS, the tiles that come first lie as far from each other as they can, whether eight have come or a third of all: their least distance is held against that of a hexagonal lattice of as many points
+const SPREAD_TRIED = 96, SPREAD_FROM = 8;
+const spreads = new BoundedMap<string, number>(64);
+
+function evenness(tiles: number, across: number, step: number): number {
+  const down = Math.ceil(tiles / across);
+  let least = 1, nearest = Infinity;
+  for (let i = 1, n = SPREAD_FROM; n <= tiles / 3; n *= 2) {
+    for (; i < n; i++) {
+      const slot = i * step % tiles, x = slot % across, y = Math.floor(slot / across);
+      for (const [dx, dy] of [[x, y], [x - across, y + 1], [x, y - down], [x - across, y + 1 - down]] as const) nearest = Math.min(nearest, dx * dx + dy * dy);
+    }
+    least = Math.min(least, Math.sqrt(nearest * n * Math.sqrt(3) / 2 / tiles));
+  }
+  return least;
+}
+
+export function tileSpread(tiles: number, across: number): number {
+  const shares = (a: number, b: number): number => b ? shares(b, a % b) : a, key = tiles + '/' + across, known = spreads.get(key);
+  if (known) return known;
+  let best = 1, most = -1;
+  for (let k = 1; k <= Math.min(SPREAD_TRIED, tiles); k++) {
+    let step = Math.max(1, Math.round(tiles * (k * GOLDEN % 1)));
+    while (shares(tiles, step) !== 1) step++;
+    const even = evenness(tiles, across, step);
+    if (even > most) { most = even; best = step; }
+  }
+  spreads.set(key, best);
+  return best;
 }
 
 // source: MEASURED at 480 x 300 above a sea world (31 December 2026), a batch of one tile took 8 to 15 ms for half a minute and then 35 to 60 for another ten seconds, the same tiles by the same program: what took so long in the good time stays under the guard in the bad one
@@ -496,7 +520,7 @@ export class TileBatch {
 
   open(key: string, volumes: boolean, worlds = false): void {
     if (this.key === key) return;
-    const met = this.left.get(key), carries = !met && worlds && this.worlds && !!this.key && baseOf(this.key) === baseOf(key), waitedMs = carries ? this.waitedMs : 0;
+    const met = this.left.get(key), carries = !met && this.times.length > 0 && worlds && this.worlds && !!this.key && baseOf(this.key) === baseOf(key), waitedMs = carries ? this.waitedMs : 0;
     // source: OURS, a place of new matter beside a world is marched by the program of the picture round it: it knows what that costs, and grows from there only by what its own rays have taken
     const known = met ?? { times: carries ? this.times.slice(-JUDGED).map(one => ({ ...one, perTile: 0 })) : [], seen: [] };
     this.left.delete(key);

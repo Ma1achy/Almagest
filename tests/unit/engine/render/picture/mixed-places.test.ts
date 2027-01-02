@@ -392,6 +392,24 @@ it('throws no rays away and comes to a whole picture while waters come one after
   host.destroy();
 }, 120_000);
 
+it('gives every tile one ray before any has a second, also where rays become dear within the first sweep', async () => {
+  const { host, show } = await standing(), tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16);
+  let nowMs = 1e6, room = 1e6;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  vi.spyOn(TileBatch.prototype, 'room').mockImplementation(() => room);
+  slow(40);
+  const strides = new Set<number>();
+  for (let i = 0; i < 2; i++) { nowMs += 16; show(); }
+  room = 40;
+  for (let i = 0; i < tiles / 40 - 4; i++) {
+    nowMs += 16;
+    show();
+    strides.add(host.lightStats!.lightStride!);
+  }
+  expect([...strides]).toEqual([16]);
+  host.destroy();
+}, 120_000);
+
 // source: MEASURED, Earth and Mars from space on the chip (2 January 2027): two minutes after the arrival 627 pages of ground, 15,260 triangles of water and the air were ready, and the picture wore the first previews of the ground alone
 describe('a world whose first ground stands', () => {
   const HOOK = 3, EVERY = 12, WITHIN = 700;

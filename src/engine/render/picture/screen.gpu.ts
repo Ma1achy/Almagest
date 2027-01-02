@@ -1477,7 +1477,12 @@ export class LightScreen {
     const catching = this.mainCovered && !this.frameTurn && this.liveTileCursor === this.liveSweepStart ? this.catching[0] : undefined, area = catching?.area, tiles = catching?.tiles ?? geom.tileCount;
     this.batch.open(catching ? cost + PLACE + catching.id : cost, matter.customCount > 0, worlds);
     if (catching) catching.sweeps ??= sweepsFor(tiles);
-    const { lists, costView } = this, spread = tileSpread(tiles), waits = !!lists && !lists.ready(costView, geom.tileCount);
+    else if (!this.mainCovered && this.livePhase === 0) {
+      // source: OURS, a first sweep that was planned finer while rays were cheap goes on with one ray a tile where they have become dear, so that no tile has a second before all have one
+      const now = sweepsFor(geom.tileCount);
+      if (now[0]!.stride > this.liveSweep.stride) this.liveSweeps = now;
+    }
+    const { lists, costView } = this, spread = tileSpread(tiles, area?.wide ?? geom.tilesX), waits = !!lists && !lists.ready(costView, geom.tileCount);
     const idle = this.liveSettled, firstTile = catching ? catching.cursor : this.liveTileCursor, sweepStart = catching ? 0 : this.liveSweepStart;
     const roundNow = catching ? 0 : this.liveRound, phaseNow = catching ? 0 : this.livePhase;
     const tileAt = tileOrder(tiles, spread, geom.tilesX, area);

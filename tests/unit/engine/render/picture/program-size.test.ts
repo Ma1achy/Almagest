@@ -29,11 +29,12 @@ const BUDGET: Readonly<Record<string, readonly [Space, readonly VolumeShaderPart
   'air, clouds and water': ['body', [airPart, waterPart], 50_000, 950],
 };
 
-it.each(Object.entries(BUDGET))('keeps the program of %s in its budget, with seven storage buffers', (_, [space, parts, lines, branches]) => {
+it.each(Object.entries(BUDGET))('keeps the program of %s in its budget, with eight storage buffers', (_, [space, parts, lines, branches]) => {
   const code = composeCode(parts, space), size = programSize(code, 'composeTile');
   expect(size.inlined).toBeLessThan(lines);
   expect(size.branches).toBeLessThan(branches);
-  expect(code.match(/var<storage/g)).toHaveLength(7);
+  // source: WebGPU, every device gives a stage eight; the eighth holds the skies, so that no one buffer holds all tables of the light
+  expect(code.match(/var<storage/g)).toHaveLength(8);
   for (const other of ['fn galGo', 'fn airInterval']) expect(code.includes(other)).toBe(parts.some(({ modules }) => modules.some(code => code.includes(other))));
 });
 
