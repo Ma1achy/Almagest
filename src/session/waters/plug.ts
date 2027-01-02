@@ -4,7 +4,7 @@ export default {
   id: 'waters',
   name: 'Seas and standing water',
   ticket: 'waters',
-  reads: ['planet', 'crust', 'climate', 'weather', 'waters', 'light', 'changes', 'ages', 'star-tree'],
+  reads: ['planet', 'crust', 'world-land', 'climate', 'weather', 'waters', 'light', 'changes', 'ages', 'star-tree'],
   finders: [
     { names: ['seas', 'world with seas'], read: async ask => (await import('./find')).findSeas(ask) },
   ],

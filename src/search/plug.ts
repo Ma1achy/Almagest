@@ -2,7 +2,7 @@ import type { Plug } from '../session/plug/contract';
 
 export default {
   id: 'catalogue-hunt', name: 'Hunt', ticket: 'debug-hunt',
-  reads: ['facts', 'web', 'ages', 'star-tree', 'native-peoples', 'hole-records', 'nebulae'],
+  reads: ['facts', 'web', 'ages', 'star-tree', 'native-peoples', 'hole-records', 'nebulae', 'nebula-location'],
   verbs: [{
     order: 69, name: 'find', calculates: true, words: '[WHAT [near ADDRESS]]', inputs: 'what? near? address?', example: 'find barred spiral over 4e10 suns within 100 Mpc',
     help: 'Find places and things by name, kind or catalogue number at the date of the visit. Use find kinds to list recorded kinds, near ADDRESS for the search centre, and --within for parsecs. Galaxies accept stellar mass, star formation, age, arms, bars, inclination and distance. --budget bounds the number of full galaxy records examined.',

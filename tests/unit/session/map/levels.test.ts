@@ -4,6 +4,7 @@ import ages from '../../../../src/session/ages/plug';
 import { stopOf } from '../../../../src/journey/trip/order';
 import { zoomed } from '../../../../src/session/map/camera';
 import map from '../../../../src/session/map/plug';
+import { starAround } from '../../../../src/search/distance/around';
 import type { Plug } from '../../../../src/session/plug/contract';
 import { facesFor } from '../../../../src/session/plug/faces';
 import { HOME } from '../../../../src/universe/address/home';
@@ -33,6 +34,7 @@ const sky: Plug = {
       starsPerPc3: () => succeeded(.1),
       branches: { cells: [], clusters: [], star: () => succeeded({ address: star, place: [14, -1, 0, 0, 16403], atPc: [8000, 0, 0], massSun: .08, ageGyr: 6, lightLsunR: .16, ironDex: 0 }) } as never,
     }) }) },
+    'star-around': { from: ['star-tree'], open: async (take, universe) => starAround(take, universe) },
     ground: { open: async () => ({ of: async () => succeeded({
       radiusM, at: ({ direction }) => succeeded({ reliefM: 10, figureRiseM: 0, normal: direction, rockId: 'basalt', looseM: 0, flowM3S: direction[2] > 0 ? 3 : 0 }),
     }) }) },
