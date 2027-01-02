@@ -4,7 +4,7 @@ import type { ClosedDayPiece } from '../day/plan';
 import type { GroupWindowPlan } from '../day/window';
 import type { ClimateReading, PlaceFaces } from '../faces';
 import { makeBeingId, type BeingId } from '../day/lives';
-import type { Vec3M } from '../math';
+import type { FlatM, Vec3M } from '../math';
 import type { ScheduledMeeting } from '../day/meetings';
 import type { MindActivity, MindRecord } from '../record';
 import type { MindChangeStore } from './store';
@@ -80,6 +80,8 @@ export interface BeingMeetingState {
   readonly decisionAt: Moment;
   readonly decisionPlaceM: Vec3M;
 }
+
+export type PlannedPlace = Pick<BeingSnapshot, 'id' | 'shoulderHeightM'> & { readonly placeM: FlatM };
 
 export interface BeingSnapshot {
   readonly id: BeingId;

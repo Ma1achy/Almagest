@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { latticeBark } from '../../../../core/random/lattice.twin';
 // source: cloud/living-places adea8756b living-ground/bark.ts
 import { type Vector3, mix, sat, smooth } from './kit';
@@ -57,9 +58,9 @@ export function relief(b: BarkSpec, u: number, v: number): { h: number; c: Vecto
     case 'fibre': {
       const x = u + 0.035 * fb(u, v, 4, 3, 1) + 0.010 * fb(u, v, 14, 6, 3), a = per(x, v, 6, 1, 11) + 0.35 * per(x, v, 13, 2, 12), b2 = per(x + 0.4, v, 11, 2, 21) + 0.4 * per(x, v, 23, 3, 22), cr = smooth(0.0, 0.5, Math.abs(a)) * (0.6 + 0.4 * smooth(0, 0.3, Math.abs(b2))), f = fb(x, v, 48, 4, 60, 4), g = fb(x, v, 19, 2, 65, 3); h = 0.08 + 0.66 * cr + 0.20 * g * cr + 0.12 * f; w = 0.85 * (1 - cr); t = 0.95 + 0.5 * f + 0.3 * g; odd = smooth(0.15, 0.7, g + 0.4 * f); break; }
     case 'peel': { const a = fb(u + 0.1 * fb(u, v, 3, 2, 8), v, 4, 2, 11, 5), b2 = fb(u, v + 0.06 * a, 6, 3, 21, 5), s = smooth(0.02, 0.06, a), q = smooth(0.12, 0.17, b2); h = 0.4 + 0.18 * s + 0.2 * q + 0.06 * fine; odd = s * (1 - q) * 0.9; w = q * 0.75; t = 0.92 + 0.22 * fb(u, v, 9, 2, 44) + 0.10 * fine - 0.25 * smooth(0.03, 0.0, Math.abs(a - 0.04)); break; }
-    case 'ring': { const n = 9, y = v * n + 0.25 * fb(u, v, 3, 3, 2), j = Math.floor(y), z = y - j, ck = smooth(0.62, 0.9, 1 - Math.abs(per(u + 0.02 * fb(u, v, 8, 8, 4), v, 30, 4, 12))); h = 0.35 + 0.45 * z ** 0.6 * smooth(1, 0.88, z) - 0.25 * ck + 0.16 * fine; w = Math.max(smooth(0.16, 0.0, z), ck * 0.7) * 0.9; t = 0.8 + 0.3 * h2(md(j, n), 0, 3) + 0.4 * fine; odd = smooth(0.2, 0.6, fb(u, v, 4, 6, 40)); break; }
+    case 'ring': { const n = 9, y = v * n + 0.25 * fb(u, v, 3, 3, 2), j = Math.floor(y), z = y - j, ck = smooth(0.62, 0.9, 1 - Math.abs(per(u + 0.02 * fb(u, v, 8, 8, 4), v, 30, 4, 12))); h = 0.35 + 0.45 * det.pow(z, 0.6) * smooth(1, 0.88, z) - 0.25 * ck + 0.16 * fine; w = Math.max(smooth(0.16, 0.0, z), ck * 0.7) * 0.9; t = 0.8 + 0.3 * h2(md(j, n), 0, 3) + 0.4 * fine; odd = smooth(0.2, 0.6, fb(u, v, 4, 6, 40)); break; }
     case 'hide': { const f = fb(u, v, 3, 9, 11, 5), g = fb(u, v, 5, 3, 21, 4); h = 0.5 + 0.35 * f + 0.25 * g + 0.10 * fine; w = 0.6 * smooth(-0.1, -0.45, f); t = 0.95 + 0.25 * g + 0.2 * fine; odd = smooth(0.12, 0.35, fb(u, v, 5, 5, 50, 5)); break; }
-    case 'rib': { const d = Math.min(u, 1 - u), k = v * 3, z = Math.abs(k - Math.floor(k) - 0.5), a = Math.hypot(d * 2.2, z * 0.75); h = 0.5 + 0.03 * fine + 0.3 * smooth(0.12, 0.05, a); odd = smooth(0.13, 0.08, a); w = 0.7 * smooth(0.25, 0.5, d); t = 0.95 + 0.14 * fine; break; }
+    case 'rib': { const d = Math.min(u, 1 - u), k = v * 3, z = Math.abs(k - Math.floor(k) - 0.5), a = det.hypot(d * 2.2, z * 0.75); h = 0.5 + 0.03 * fine + 0.3 * smooth(0.12, 0.05, a); odd = smooth(0.13, 0.08, a); w = 0.7 * smooth(0.25, 0.5, d); t = 0.95 + 0.14 * fine; break; }
   }
   const c: Vector3 = [0, 0, 0];
   for (let i = 0; i < 3; i++) {

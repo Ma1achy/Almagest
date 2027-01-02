@@ -39,6 +39,7 @@ import {
 } from './pack';
 import { deformMotionReference, rasterMotionReference } from './reference';
 import { blurCode, deformCode, rasterCode } from './shader-code';
+import { laterHost } from '../frame/later';
 
 type BufferUse = 'uniform' | 'read' | 'write';
 const BUFFER_TYPES: Readonly<Record<BufferUse, GPUBufferBindingType>> = {
@@ -422,6 +423,10 @@ export async function openMotionHost({ device }: Lease, take?: Take): Promise<Ho
   const opened = await openMotionPass(device);
   return new MotionHost(opened, device, take);
 }
+
+export const motionLater = (lease: Lease, take?: Take): Host<FlatFrame> => laterHost({
+  name: 'body', needs: ['scene', 'camera', 'frames', 'reading'], asks: frame => !!extractFrameMotionScene(frame), open: () => openMotionHost(lease, take),
+});
 
 export class MotionHost implements Host<FlatFrame> {
   readonly name = 'body';

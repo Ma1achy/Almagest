@@ -14,13 +14,14 @@ import { answer, type Reply } from '../../../../src/names/picture/worker';
 import { placeHash, WORLD, type PlaceRecord } from '../../../../src/names/place';
 import { SAVE_FORMAT } from '../../../../src/names/saving/format';
 import type { UniverseSave } from '../../../../src/names/saving/write';
+import { starAtAddress } from '../../../../src/search/distance/addressed';
 import { FieldSource, fieldSite } from '../../../../src/search/field/site';
 import type { Plug, Visit } from '../../../../src/session/plug/contract';
 import { facesFor } from '../../../../src/session/plug/faces';
 import { PictureAlbum } from '../../../../src/ui/picture/album';
 import { HOME } from '../../../../src/universe/address/home';
 import { placeKey } from '../../../../src/universe/address/place-key';
-import { NONE } from '../../../../src/universe/common';
+import { commonIn, NONE } from '../../../../src/universe/common';
 import { SECOND } from '../../../../src/universe/time/clock';
 import { valueOf } from '../value';
 
@@ -70,7 +71,7 @@ function sampleSave(changes: ChangeRecord[] = []): UniverseSave {
 
 const sampleChange: ChangeRecord = {
   op: 'set',
-  address: { galaxy: HOME, star: { seed: 55, at: [0, 0, 0], light: 1, age: 4.5, metals: 0, in: [8, 12, 3, 0, 17] }, body: 'A1' },
+  address: { galaxy: HOME, star: { in: [8, 12, 3, 0, 17] }, body: 'A1' },
   field: '@stars.temperature',
   value: 6100,
   since: String(MOMENT),
@@ -78,6 +79,23 @@ const sampleChange: ChangeRecord = {
 };
 
 describe('doors codec and face', () => {
+  it('reopens a catalogue star bit for bit from its saved place and date', async () => {
+    const address = '10/273/448/247/0>9/0/1/1/2';
+    const save = { ...sampleSave(), seed: 1, imagined: 0, moment: 0n };
+    save.view = { scene: { galaxy: HOME }, camera: cameraToPlace(defaultCamera()), state: address };
+    const original = valueOf(starAtAddress({ seed: save.seed, how: commonIn(save), address, moment: save.moment }));
+    const { star } = original;
+    save.changes = [{ ...sampleChange, address: { galaxy: HOME, star }, since: String(save.moment) }];
+    const png = valueOf(await markDoor(valueOf(await encodePng(canvas())), save));
+    const restored = valueOf(await readDoor(png)).save;
+    expect(restored.changes).toStrictEqual([{ ...sampleChange, address: { galaxy: HOME, star: { in: star.in } }, since: '0' }]);
+    expect(restored.moment).toBe(save.moment);
+    expect(addressFromSave(restored)).toBe(address);
+    expect(valueOf(starAtAddress({
+      seed: restored.seed, how: commonIn(restored), address: addressFromSave(restored), moment: restored.moment,
+    }))).toStrictEqual(original);
+  });
+
   it('round-trips a UniverseSave through PNG, stripped pixels, QR code, dot strip, and short links', async () => {
     const reader: Plug = { id: 'reader', name: 'Reader', ticket: 'test', reads: ['doors'] };
     const take = facesFor([doorsPlug, reader], { seed: SEED, how: NONE })(reader);

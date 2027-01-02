@@ -5,8 +5,8 @@ export default {
   id: 'map',
   name: 'Map',
   ticket: '202',
-  reads: ['map', 'births', 'works', 'journeys', 'web', 'star-tree', 'ground', 'ways'],
-  gives: { map: { from: ['births', 'works', 'journeys', 'web', 'star-tree', 'ground', 'ways'], open: async take => (await import('./face')).mapFace(take) } },
+  reads: ['map', 'births', 'works', 'journeys', 'web', 'star-tree', 'star-around', 'ground', 'ways'],
+  gives: { map: { from: ['births', 'works', 'journeys', 'web', 'star-tree', 'star-around', 'ground', 'ways'], open: async take => (await import('./face')).mapFace(take) } },
   doctor: () => ({ of: 'map view', state: 'late', says: 'The map answers from the web of galaxies to the ground; the page does not draw it yet', next: 'map view web' }),
   verbs: [{
     name: 'map', words: 'NAME [ADDRESS]|view [ADDRESS]|pick ADDRESS X Y|course FROM TO|why ADDRESS MARK', inputs: 'name-or-action address? x-or-destination? y?', readsAll: true,

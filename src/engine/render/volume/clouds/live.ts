@@ -5,6 +5,7 @@ import type { VolumeBoundRecord } from '../march/layout';
 import type { Moment } from '../../../../universe/time/clock';
 import type { FlatSpace } from '../../debug-picture/scene';
 import { pointIn } from '../../light/near-lamps';
+import { alongAxes } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { cloudClock } from './puffs';
 
 // source: OURS, a fire near clouds: a rod that shines evenly, W per steradian and micrometre in the bands of the air
@@ -34,11 +35,11 @@ export function flamesIn(spaces: readonly FlatSpace[], body: Frame): Flame[] {
 
 // source: OURS, a trail that is made again each second must lie where it lay, and single precision holds half a metre at the radius of a world: what lies between the two origins is worked out here
 type Origin = Pick<VolumeBoundRecord, 'up' | 'surfaceM' | 'dense'>;
-export interface Column { readonly east: Vector3; readonly up: Vector3; readonly radiusM: number }
-// source: air/part.wgsl airSpan, kilometres from the ground under the eye, along east, north and up
-export function liveRows(flames: readonly Flame[], clock: Moment | undefined, { east, up, radiusM }: Column, moving: readonly Origin[] = []): Float32Array {
+export interface Column { readonly east: Vector3; readonly up: Vector3; readonly radiusM: number; readonly toBall?: Vector3 }
+// source: air/part.wgsl airSpan, kilometres from the ground under the eye, along east, north and up, in the space where the figure of the world is a ball
+export function liveRows(flames: readonly Flame[], clock: Moment | undefined, { east, up, radiusM, toBall }: Column, moving: readonly Origin[] = []): Float32Array {
   const axes = [east, cross(up, east), up] as const, out = new Float32Array(4 + 12 * flames.length + 4 * moving.length), offsets = 1 + 3 * flames.length;
-  const local = (atM: Vector3): Vector3 => { const fromM = sub(atM, scale(up, radiusM)); return axes.map(axis => dot(axis, fromM) / 1000) as Vector3; };
+  const local = (atM: Vector3): Vector3 => { const fromM = sub(alongAxes(atM, toBall), scale(up, radiusM)); return axes.map(axis => dot(axis, fromM) / 1000) as Vector3; };
   out.set([flames.length, clock === undefined ? 0 : cloudClock(clock), moving.length ? offsets : 0]);
   moving.forEach(({ up: over, surfaceM, dense }, i) => {
     const apart = sub(scale(up, radiusM), scale(over, surfaceM)), [e, n] = eastNorth(over);

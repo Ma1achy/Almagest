@@ -14,7 +14,7 @@ async function groundCrew(wake: (news?: News) => void) {
 }
 
 export function pageCrew(wake: (news?: News) => void) {
-  installJobPort();
+  installJobPort('frame worker');
   const jobs = work();
   return { jobs, ground: () => groundCrew(wake), opened: (star: StarNote) => rememberStar(star, jobs) };
 }

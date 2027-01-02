@@ -1,5 +1,6 @@
 import { observer } from '../../../core/physics/light/cie';
 import { perUm, planckUm, radiationUmK } from '../../../core/physics/light/planck';
+import { filmCurveWords } from '../picture/camera';
 import { filmFrameFromInstrument, projectRadianceToFilmLayers } from '../film/record';
 import { clampRange as clamp, DEFAULT_VISIBLE_BANDS, PHOTOPIC_LM_PER_W, type LightBand } from './capture/input';
 import { focusBreathingScale, sensorPitchMm } from './capture/focus';
@@ -120,6 +121,12 @@ export function toneModeForInstrument(instrument: InstrumentRecord, alreadySrgb:
   return TONE_MODE.natural;
 }
 
+// source: ISO 12232, the speed of a sensor by saturation: it is full at 78 / S lux seconds. H = pi / 4 L T t / N^2
+export function fullAtCdM2({ medium, tone, lens }: InstrumentRecord, { fNumber, exposureS, iso }: { readonly fNumber: number; readonly exposureS: number; readonly iso: number }): number | undefined {
+  if (medium.kind !== 'digital' || medium.architecture !== 'cmos_abg' || tone.kind !== 'natural') return undefined;
+  return 78 / iso * 4 * fNumber ** 2 / (Math.PI * lens.transmission * exposureS);
+}
+
 export interface BridgePackOptions {
   readonly width: number;
   readonly height: number;
@@ -210,9 +217,12 @@ export function packBridgeParams(
     eyeTintVec = [tone.balance[0], tone.balance[1], tone.balance[2], 0];
   }
 
+  // source: picture/camera.ts, the curve is white where the sensor is full, and can bend only a stop beyond where its straight part would be
+  const full = stages.medium === false ? undefined : fullAtCdM2(instrument, instrument.exposure);
+  const { knee, whiteScale } = filmCurveWords({ grey: key, contrast, toe: 0, latitude: Math.max(1 + Math.log2(1 / key) / contrast, full ? Math.log2(full / whiteSpan) : shoulder) });
   f32.set([
-    mat[0], mat[1], mat[2], 0,
-    mat[3], mat[4], mat[5], 0,
+    mat[0], mat[1], mat[2], knee,
+    mat[3], mat[4], mat[5], whiteScale,
     mat[6], mat[7], mat[8], 0,
     key, contrast, shoulder, saturation,
     flashCoeff, flashTint[0], flashTint[1], flashTint[2],
@@ -455,7 +465,6 @@ export function packSensorParams(
   const viewportSr = opts.pixelScaleArcsec * opts.pixelScaleArcsec * STERADIANS_PER_ARCSEC2;
   const photositeArcsec = (detector.pixelSizeUm * 1e-3 / Math.max(lens.focalLengthMm, 1e-3)) * ARCSEC_PER_RADIAN;
   const photositeSr = photositeArcsec * photositeArcsec * STERADIANS_PER_ARCSEC2;
-  const effectivePixelSr = Math.min(viewportSr, photositeSr);
   const photositesPerPixel = Math.max(1, viewportSr / Math.max(photositeSr, 1e-30));
 
   const frames = Math.max(1, Math.round(opts.stackCount));
@@ -470,7 +479,7 @@ export function packSensorParams(
 
   const conv = bands.map((band, index) => {
     const qe = clamp(detector.qeByBand[index % detector.qeByBand.length] ?? 0.7, 0.001, 1);
-    const perRad = photonsPerM2SrS(1, band.wavelengthUm) * areaM2 * lens.transmission * qe * effectivePixelSr * opts.exposureS;
+    const perRad = photonsPerM2SrS(1, band.wavelengthUm) * areaM2 * lens.transmission * qe * photositeSr * opts.exposureS;
     const gain = Math.max(1e-30, proj[index * 4]!);
     return perRad / gain;
   });
@@ -506,6 +515,7 @@ export function packSensorParams(
     detector.offsetAdu, detector.prnu / Math.sqrt(photositesPerPixel), bleedStrength, cosmicProb,
   ]);
   seedU32.set([opts.seed >>> 0, frames >>> 0, 0, 0]);
+  new Float32Array(buf, 72, 1)[0] = fullAtCdM2(instrument, { ...opts, iso: instrument.exposure.iso }) ?? 0;
   gapsU32.set([hLo >>> 0, hHi >>> 0, vLo >>> 0, vHi >>> 0]);
   return { buffer: buf, active: true };
 }

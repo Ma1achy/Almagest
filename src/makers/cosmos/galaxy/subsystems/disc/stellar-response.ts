@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { evalArmBranchAngleAtR, evalFlocculentResponse } from './features';
 import { spurResponse } from './spurs';
@@ -31,9 +32,9 @@ export function evalSpiralResponse(
     let dPhi = ((phi - phiArm) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
     if (residuals) residuals[k] = dPhi;
     if (dPhi * chi > 0) dPhi *= 1.42;
-    const outerGate = Math.exp(-Math.max(r - av.rMax, 0) * 1.4);
-    const segMod = 1 + (.23 + .43 * smoothstep01(.95, 1.6, r)) * Math.sin(4.6 * Math.log(Math.max(r, .18)) + av.beat);
-    const resp = av.amp * segMod * outerGate * Math.exp(-0.5 * (dPhi / sigPhi) ** 2);
+    const outerGate = det.exp(-Math.max(r - av.rMax, 0) * 1.4);
+    const segMod = 1 + (.23 + .43 * smoothstep01(.95, 1.6, r)) * det.sin(4.6 * det.log(Math.max(r, .18)) + av.beat);
+    const resp = av.amp * segMod * outerGate * det.exp(-0.5 * det.whole((dPhi / sigPhi), 2));
     if (resp > bestRidge) {
       bestRidge = resp;
       bestArm = k;
@@ -45,8 +46,8 @@ export function evalSpiralResponse(
     const phiBr = evalArmBranchAngleAtR(ctx, br, r, phaseOffsetRad);
     let dPhi = ((phi - phiBr) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
     if (dPhi * chi > 0) dPhi *= 1.35;
-    const forkEnv = smoothstep01(br.rFork, br.rFork + 0.22, r) * Math.exp(-Math.max(r - br.rMax, 0) * 1.7);
-    const resp = br.amp * forkEnv * Math.exp(-0.5 * (dPhi / (sigPhi * 0.78)) ** 2);
+    const forkEnv = smoothstep01(br.rFork, br.rFork + 0.22, r) * det.exp(-Math.max(r - br.rMax, 0) * 1.7);
+    const resp = br.amp * forkEnv * det.exp(-0.5 * det.whole((dPhi / (sigPhi * 0.78)), 2));
     if (resp > bestRidge) {
       bestRidge = resp;
       bestArm = br.parentArmIdx;
@@ -65,10 +66,10 @@ export function evalSpiralResponse(
     floccTan = fl.tangentAngle;
   }
 
-  let pitchLocal = Math.atan(ctx.tanPitch * (ctx.arms[bestArm]?.pitchMult ?? 1));
+  let pitchLocal = det.atan(ctx.tanPitch * (ctx.arms[bestArm]?.pitchMult ?? 1));
   if (ctx.wBar > 1e-3) {
     const r0 = barTipRadius(ctx);
-    const u = Math.min(Math.max(Math.log(Math.max(r, r0) / r0), 0.0), 0.5);
+    const u = Math.min(Math.max(det.log(Math.max(r, r0) / r0), 0.0), 0.5);
     const pBar = (1.0 - 0.5 * ctx.wBar) * pitchLocal + ctx.wBar * pitchLocal * u;
     pitchLocal = pBar;
   }

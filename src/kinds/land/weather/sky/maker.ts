@@ -3,12 +3,14 @@ import { direction, faceOf } from '../../../../core/math/geometry/cube';
 import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import type { SkySeen } from '../../../../engine/render/volume/clouds/gives';
 import { CLOUD_VOX_MAX, type CloudPageInput, type CloudSkyInput, type CloudVolInput, type CloudVoxInput } from '../../../../engine/render/volume/clouds/pack';
-import type { Core } from '../core';
+import type { Layer } from './layer';
 import { GLOBE_WIDE, type WeatherGlobe } from './globe';
 import type { DepthPlan, PagePlan, SkyPlan, TowerPlan } from './plan';
 
 const LIVING_WORLD = 0, TOP_KM = 19;
 const SEED_WORDS = 6;
+// source: kinds/land/weather/rust/src/noise.rs, the block of noise has so many cells a side
+const BILLOW_SIDE = 128;
 // source: OURS, one drift for the texture of all clouds within an eighth of a radian, so that a moving eye finds them where they were
 const DRIFT_CELLS = 8;
 
@@ -20,13 +22,13 @@ const FOLLOWERS = 3, SWELL_KM = 3, FINEST_KM = 0.06, NEAREST_KM = 10;
 export interface SkyWorld { readonly globe: WeatherGlobe; readonly hours: number; readonly spinRadS: number; readonly gravityMS2: number }
 export interface LitSky extends SkySeen { readonly sun: Vector3 }
 
-function words(core: Core): Float32Array<ArrayBuffer> {
+function words(core: Layer['core']): Float32Array<ArrayBuffer> {
   return new Float32Array(core.memory.buffer, core.at(), core.size()).slice();
 }
 
 const vectorAt = (values: Float32Array, at: number): Vector3 => [values[at]!, values[at + 1]!, values[at + 2]!];
 
-function put(core: Core, ...parts: readonly Float32Array[]) {
+function put(core: Layer['core'], ...parts: readonly Float32Array[]) {
   let at = core.room(parts.reduce((sum, part) => sum + part.length, 0));
   for (const part of parts) {
     new Float32Array(core.memory.buffer, at, part.length).set(part);
@@ -52,13 +54,12 @@ export function boxesOf({ halfKm, cells, topKm }: TowerPlan, storms: readonly Pi
 
 export class SkyMaker {
   private readonly radiusKm: number;
-  private billows?: Float32Array;
+  private readonly core: Layer['core'];
 
-  constructor(private readonly core: Core, private readonly world: SkyWorld) {
+  constructor(private readonly layer: Layer, private readonly world: SkyWorld) {
+    this.core = layer.core;
     this.radiusKm = world.globe.radiusM / 1000;
   }
-
-  get radiusM() { return this.world.globe.radiusM; }
 
   private along({ up, ahead }: SkySeen, km: number): Vector3 {
     const level = add(ahead, up, -dot(ahead, up)), length = Math.hypot(...level);
@@ -103,9 +104,9 @@ export class SkyMaker {
     });
   }
 
-  private pages(seen: SkySeen, plans: readonly PagePlan[]): CloudPageInput[] {
+  private *pages(seen: SkySeen, plans: readonly PagePlan[]): Generator<void, CloudPageInput[]> {
     const { core } = this, laid = plans.map(plan => ({ ...plan, c: this.along(seen, plan.aheadKm) }));
-    for (const { c, halfKm, size } of laid) madeRecord(core.lay(...c, halfKm, size), 'a page of clouds');
+    for (const { c, halfKm, size } of laid) { madeRecord(core.lay(...c, halfKm, size), 'a page of clouds'); yield; }
     return laid.map(({ c, halfKm, size }, index) => {
       madeRecord(core.packed(index, 0, size), 'a packed page of clouds');
       const page = new Uint32Array(words(core).buffer);
@@ -120,23 +121,25 @@ export class SkyMaker {
     return { c, halfKm, nx: cells, nz: levels, topKm, depths: words(core) };
   }
 
-  make(seen: LitSky, plan: SkyPlan): CloudSkyInput {
+  *make(seen: LitSky, plan: SkyPlan): Generator<void, CloudSkyInput> {
     const { core } = this;
     this.open(seen, plan);
     madeRecord(core.bare(), 'a bare sky');
     madeRecord(core.vox_clear(), 'a bare sky');
+    yield;
     let grown = 0;
     const storms = plan.storms ? this.stormsAbout(seen, plan.storms.reachKm) : [];
     if (plan.heaps) grown += Number(this.grown(seen.up, plan.heaps, 0.9 * plan.heaps.halfKm, 0, false) >= 0);
-    for (const [i, box] of (plan.storms ? boxesOf(plan.storms, storms) : []).entries()) grown += Number(this.grown(storms[i]!.at, box, 0, box.halfKm - EDGE_KM, true) >= 0);
+    yield;
+    for (const [i, box] of (plan.storms ? boxesOf(plan.storms, storms) : []).entries()) { grown += Number(this.grown(storms[i]!.at, box, 0, box.halfKm - EDGE_KM, true) >= 0); yield; }
     const vox = this.voxels(grown);
-    const sheets = this.pages(seen, plan.pages);
+    const sheets = yield* this.pages(seen, plan.pages);
     const lit = dot(seen.up, seen.sun) > -0.1;
-    const vols = lit ? plan.depths.map(depth => this.depth(seen, depth)) : [];
+    const vols: CloudVolInput[] = [];
+    if (lit) for (const depth of plan.depths) { vols.push(this.depth(seen, depth)); yield; }
     madeRecord(core.flow(...broadly(seen.up)), 'the drift of clouds');
     const flowKmH = vectorAt(words(core), 0);
-    if (!this.billows) { core.lumps(); this.billows = words(core); }
     return { radiusKm: this.radiusKm, topKm: TOP_KM, hours: this.world.hours, eyeDir: seen.up, flowKmH,
-      starDir: seen.sun, quality: 1, lean: true, drawClouds: true, shafts: true, sheets, billows: this.billows.slice(), vox, vols };
+      starDir: seen.sun, quality: 1, lean: true, drawClouds: true, shafts: true, sheets, isHalved: true, billowSide: BILLOW_SIDE, billows: this.layer.billows.slice(), vox, vols };
   }
 }

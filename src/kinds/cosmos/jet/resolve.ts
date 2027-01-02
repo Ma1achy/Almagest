@@ -131,7 +131,7 @@ export async function resolveJet(
   }
 
   const seed = drawnSeed(universe.seed, galRecord.address);
-  return succeeded(buildGalacticHeartJet({
+  const jet = buildGalacticHeartJet({
     address: asked.address,
     seed,
     moment: asked.moment,
@@ -151,7 +151,8 @@ export async function resolveJet(
     ambientTemperatureK,
     ambientMagneticMicroG,
     galaxyVelocityKmS: ambientVelocityKmS,
-  }));
+  });
+  return jet.ok ? jet : failed({ kind: 'outside-law', law: jet.error.what, says: jet.error.says });
 }
 
 export async function compareHeartEpochs(

@@ -12,7 +12,7 @@ import { placeKey, placeParts, touches } from '../../../../universe/address/plac
 import { DatedReading, DAYLIGHT_LASTS } from '../../../../universe/address/readings';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { FlatFrame } from '../../frame/hosts';
-import { withNearLamps } from '../../light/near-lamps';
+import { daylightIn, withNearLamps } from '../../light/near-lamps';
 import { vertexAt } from './vertex';
 import { atPlace, keptPages, type KeptPages, type SurfaceFaces, type SurfacePoint } from './answers';
 import { spaceAt } from '../../debug-picture/scene';
@@ -22,7 +22,7 @@ interface Ready extends SurfaceRange { points: SurfacePoint[] }
 type Opened = Awaited<ReturnType<typeof atPlace>>;
 type Mode = 'deposits' | 'packed';
 type Ground = Extract<Opened, { ok: true }>['value'];
-interface Place { used: boolean; readonly address: string; readonly kept: KeptPages; readonly reading: DatedReading<Ground> }
+interface Place { used: boolean; readonly address: string; readonly kept: KeptPages; readonly reading: DatedReading<Ground>; bands: Bands }
 // source: ESTIMATE, the grounds of a few worlds that the eye has turned from
 const MOST_RESTED = 8;
 type Reading = NonNullable<FlatFrame['reading']>;
@@ -85,14 +85,16 @@ export class SurfacePatches {
     }
   }
 
-  private ask(asked: PlaceAsked, mode: Mode, tell: (address: string, error: AnswerFault) => void) {
+  private ask(asked: PlaceAsked, mode: Mode, bands: Bands, tell: (address: string, error: AnswerFault) => void) {
     const { address, moment } = asked, key = mode + ' ' + address;
     let place = this.places.get(key);
-    if (!place) this.places.set(key, place = { used: true, address, kept: keptPages(this.waves), reading: new DatedReading(DAYLIGHT_LASTS) });
+    if (!place) this.places.set(key, place = { used: true, address, kept: keptPages(this.waves), reading: new DatedReading(DAYLIGHT_LASTS), bands });
+    // source: OURS, light in other bands is made beside the picture, which stays in the bands before until then
+    if (place.bands !== bands) { place.bands = bands; place.reading.renew(); }
     const { kept, reading } = place;
     place.used = true;
     const opened = reading.at(moment, async () => {
-      const answer = await attemptAsync(() => atPlace(this.faces, asked, mode, kept), cause => ({ kind: 'not-loaded', face: 'surface', why: String(cause) } as const));
+      const answer = await attemptAsync(() => atPlace(this.faces, asked, mode, kept, bands), cause => ({ kind: 'not-loaded', face: 'surface', why: String(cause) } as const));
       return answer.ok ? answer.value : answer;
     }, () => { this.wake(); });
     if (opened?.ok && reading.fault) tell(address, reading.fault);
@@ -123,7 +125,7 @@ export class SurfacePatches {
     }
     if (reading?.soil) for (const [index, batch] of reading.soil.batches.entries()) {
       const { address } = batch;
-      const opened = this.ask({ address, moment: reading.eye.time }, 'packed', tell);
+      const opened = this.ask({ address, moment: reading.eye.time }, 'packed', bands, tell);
       if (!opened) { this.waiting = this.unopened = true; coming.add(address); continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const { daylight, palette } = opened.value;
@@ -132,16 +134,16 @@ export class SurfacePatches {
         continue;
       }
       if (batch.missing) tell(address, { kind: 'part-not-in-yet', what: batch.missing });
-      const sky = daylight(bands);
+      const sky = daylight(opened.value.litIn ?? bands);
       if (!sky.ok) { tell(address, sky.error); continue; }
       const recipes = palette(batch.names);
       if (!recipes.ok) { tell(address, recipes.error); continue; }
       const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM, this.wake);
       if (deposits && !deposits.ok) tell(address, deposits.error);
       else if (deposits?.value) { this.waiting = true; coming.add(address); }
-      const solids = new Map<number, SolidStage>();
+      const solids = new Map<number, SolidStage>(), own = frame.scene.spaces[batch.frame]!.frame;
       if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error), solids)) this.waiting = true;
-      this.soil.push({ index, batch, solids, sky: withNearLamps({ ...sky.value, centreM: [0, 0, 0] }, frame.scene.spaces[batch.frame]!.frame, frame.scene.spaces), toBall: batch.toBall, ...recipes.value });
+      this.soil.push({ index, batch, solids, sky: withNearLamps(daylightIn(sky.value, own, own, batch.toBall), own, frame.scene.spaces), ...recipes.value });
       this.covered.push(...batch.ranges);
     }
     if (reading && (!reading.soil || reading.soil.other)) for (const [i, item] of (reading.made ?? []).entries()) {
@@ -158,7 +160,7 @@ export class SurfacePatches {
       if (parent && parts.value.ground && parent.level < parts.value.ground.level)
         above.set(item.address, placeKey({ ...parts.value, ground: parent }));
       const address = placeKey(item.page ? { ...parts.value, ground: undefined } : parts.value);
-      const opened = this.ask({ address, moment: reading.eye.time }, 'deposits', tell);
+      const opened = this.ask({ address, moment: reading.eye.time }, 'deposits', bands, tell);
       if (!opened) { this.waiting = this.unopened = true; coming.add(address); continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const cellM = reading.choices[i]!.distanceM / reading.eye.focalPx;

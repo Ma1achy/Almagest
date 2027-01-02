@@ -5,6 +5,7 @@ import { breathOf, livesIn, MEDIA } from '../../../makers/life/biospheres/habita
 import type { SpeciesRecord } from '../../../makers/life/biospheres/record';
 import type { PlaceSpecies, PlaceWeb } from '../../../makers/life/biospheres/web';
 import { GILLS, type Habits, type Shares } from '../../../makers/life/creatures/media';
+import type { HomeWorld } from '../../../makers/life/creatures/genome/species';
 import type { WorldLimitsInput } from '../../../makers/life/creatures/growth/types';
 import type { Answer, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import { atPlace } from '../../run/fields/addressed';
@@ -27,6 +28,7 @@ const dryKgKm2Yr = (carbonGM2Yr: number) => carbonGM2Yr * 1000 / 0.45;
 
 interface HabitatReading {
   readonly world: WorldLimitsInput;
+  readonly home: Omit<HomeWorld, 'seed'>;
   readonly windVectorMS: Spot['direction'];
   readonly orbitalPeriodS: number;
 }
@@ -49,7 +51,8 @@ export async function bodyHabitat(take: Take, asked: PlaceAsked, imaginedLife: b
     !brightest || star.fluxWm2 > brightest.fluxWm2 ? star : brightest, undefined);
   if (!sun) return failed({ kind: 'part-not-in-yet', what: 'starlight for body growth' });
   const waters = await atPlace(take, 'waters', asked);
-  const { airShares, gravityMS2 } = planet.value;
+  const { airShares, gravityMS2, airPa, meanK, body } = planet.value;
+  const home = { gravityMS2, pressurePa: airPa, airKgM3: airDensityAtKgM3(airShares, airPa, meanK), oxygenShare: airShares.o2 ?? 0, starTempK: sun.teffK, fluxWm2: sun.fluxWm2, tidallyLocked: body.locked };
   return succeeded({
     at(web: PlaceWeb, species: PlaceSpecies, media: Shares, spot: Spot): Answer<HabitatReading> {
       const wet = media.water > 0.95;
@@ -82,7 +85,7 @@ export async function bodyHabitat(take: Take, asked: PlaceAsked, imaginedLife: b
         depthM: Math.max(0, -depthM), imaginedLife,
       };
       return succeeded({
-        world, orbitalPeriodS: sky.yearS,
+        world, home, orbitalPeriodS: sky.yearS,
         windVectorMS: [air.value.wind.eastMS, air.value.wind.northMS, air.value.wind.upMS],
       });
     },

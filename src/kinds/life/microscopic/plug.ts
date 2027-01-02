@@ -4,15 +4,15 @@ export default {
   id: 'inward',
   name: 'Inward: cells, atoms and nuclei',
   ticket: '70',
-  reads: ['inward', 'substances', 'bodies', 'minerals', 'life'],
+  reads: ['inward', 'substances', 'bodies', 'minerals', 'life', 'waters'],
   gives: {
     inward: {
-      from: ['substances', 'bodies', 'minerals', 'life'],
+      from: ['substances', 'bodies', 'minerals', 'life', 'waters'],
       open: async (take, universe) => (await import('./inward/face')).openInward(take, universe),
     },
   },
   world: {
-    under: ['ground', { level: 'things' }],
+    under: ['ground', { level: 'things' }, { level: 'waters' }],
     open: async host => (await import('./inward/world')).inwardWorld(host),
   },
   fields: {

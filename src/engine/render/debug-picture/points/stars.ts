@@ -37,8 +37,9 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
   }
 }
 
-const OLD_STAR = 0xffffd8ad;
-const NEAR_STAR = 0xffa0a0ff;
+export const CATALOGUE_STAR = 0xffffffff;
+export const OLD_STAR = 0xffffd8ad;
+export const NEAR_STAR = 0xffa0a0ff;
 
 export class FlatFirstStars {
   constructor(private readonly places: Float32Array) {}
@@ -106,9 +107,9 @@ export class FlatStars {
     const visible = sight && stellarFrustum(sight);
     if (shown < catalogue) {
       starList(out, frame, base.baseStars, Math.min(shown, order.length), OLD_STAR, order, undefined, 0, visible, lightShown);
-      if (data.foreground) starList(out, frame, data.foreground, Math.max(0, shown - order.length), 0xffffffff, undefined, undefined, 0, visible, lightShown);
+      if (data.foreground) starList(out, frame, data.foreground, Math.max(0, shown - order.length), CATALOGUE_STAR, undefined, undefined, 0, visible, lightShown);
     } else {
-      if (data.foreground) starList(out, frame, data.foreground, this.foregroundCount, 0xffffffff, undefined, undefined, 0, visible, lightShown);
+      if (data.foreground) starList(out, frame, data.foreground, this.foregroundCount, CATALOGUE_STAR, undefined, undefined, 0, visible, lightShown);
       starList(out, frame, base.baseStars, base.baseCount, OLD_STAR, undefined, undefined, 0, visible, lightShown);
     }
     this.fixed = { out, frame, first, end: marks.count, view, pass: marks.pass, shown, lit: out.litStars, marked, from, to: out.spectra.count, lightShown };
@@ -126,9 +127,10 @@ export class FlatStars {
     starList(out, frame, records, count, NEAR_STAR, undefined, this.nearWeights);
   }
 
-  drawField(out: FlatScene, frame: number, camera: CameraState, most: number) {
-    if (!USE_GAS_FIELD) return;
-    const count = Math.min(most, this.field.project(this.data, camera, this.reserved));
-    starList(out, frame, this.field.list, count, 0xffffb99e, undefined, undefined, 0, stellarFrustum(stellarView(camera)));
+  // source: stellar/field.ts, whose own law says which of them stand and gives the light of the others to the glow; a cut by the room for marks would change with every turn of the eye
+  drawField(out: FlatScene, frame: number, camera: CameraState, lightShown: UnitInterval = 1) {
+    if (!USE_GAS_FIELD || !lightShown) return;
+    const count = this.field.project(this.data, camera, this.reserved);
+    starList(out, frame, this.field.list, count, 0xffffb99e, undefined, undefined, 0, stellarFrustum(stellarView(camera)), lightShown);
   }
 }

@@ -21,7 +21,7 @@ import {
 import type { CompiledBody, EnvironmentSpec } from '../../../makers/shared/motion/record';
 import { rolledTurns } from '../../../makers/shared/motion/way';
 import { JOINT_WORDS, setJoint } from '../../run/things/joints';
-import { clampRotationToLimits } from './ik';
+import { clampRotationToLimits } from './limbs/ik';
 import type { MotionPose } from './pose';
 import type { MotionLevel, PosedJoint } from './reach';
 import { jointRows } from './rows';

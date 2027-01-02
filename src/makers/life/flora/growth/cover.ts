@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { Mesh, type Vector3, cross, len, scale, sub } from './kit';
 
 type SquareMetres = number;
@@ -79,7 +80,7 @@ function areasOf(p: Patch, at: Float64Array): Float64Array {
     const [a, b, c] = [3 * p.index[3 * f]!, 3 * p.index[3 * f + 1]!, 3 * p.index[3 * f + 2]!];
     const ux = at[b]! - at[a]!, uy = at[b + 1]! - at[a + 1]!, uz = at[b + 2]! - at[a + 2]!;
     const vx = at[c]! - at[a]!, vy = at[c + 1]! - at[a + 1]!, vz = at[c + 2]! - at[a + 2]!;
-    return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+    return det.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
   });
 }
 
@@ -96,7 +97,7 @@ const spread = <T>(all: readonly T[], n: number): T[] => Array.from({ length: n 
 function fitting(parts: readonly Patch[], wider: number, roomM: Metres): number {
   const fits = (w: number) => parts.every(p => {
     const at = widened(p, w);
-    return p.corners.every((_, i) => Math.hypot(at[3 * i]! + p.middle[0], at[3 * i + 1]! + p.middle[1], at[3 * i + 2]! + p.middle[2]) <= roomM);
+    return p.corners.every((_, i) => det.hypot(at[3 * i]! + p.middle[0], at[3 * i + 1]! + p.middle[1], at[3 * i + 2]! + p.middle[2]) <= roomM);
   });
   if (wider <= 1 || fits(wider)) return wider;
   let low = 1, high = wider;

@@ -16,11 +16,11 @@ export function boneVisits(names, bones = records) {
 }
 
 export async function proveBones(ask, open, progress) {
-  const { on, size = '960x600', within } = ask.flags;
+  const { on, size = '960x600', within, built } = ask.flags;
   const rows = [], lines = [], summary = { bones: 0, linked: 0, right: 0, fails: 0, elapsedMs: 0 };
   let build;
   for (const { flags, names } of boneVisits(ask.args.slice(1))) {
-    const visit = await open({ name: 'open', args: [], flags: { on, size, ...within && { within }, ...flags } });
+    const visit = await open({ name: 'open', args: [], flags: { on, size, ...within && { within }, ...built && { built }, ...flags } });
     try {
       for (const name of names) {
         const told = await visit.run({ name: 'proof', args: ['bones', name], flags: { ...within && { within } } });

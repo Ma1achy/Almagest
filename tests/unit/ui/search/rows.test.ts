@@ -84,6 +84,7 @@ it('makes a weak wish only after resting over a result and preserves a later cou
   const visit = {
     forecast: undefined as Plan,
     anticipate(plan: Plan) { this.forecast = plan; },
+    expect: vi.fn(),
     markDirty: vi.fn(),
   };
   const hover = new SearchHover(visit);
@@ -97,7 +98,9 @@ it('makes a weak wish only after resting over a result and preserves a later cou
   expect(visit.forecast).toBeUndefined();
   hover.frame(1200);
   expect(visit.forecast?.search).toEqual({ address, dwellMs: 200 });
+  expect(visit.expect.mock.calls).toEqual([['over', [{ address }]]]);
   row.over!(null);
+  expect(visit.expect).toHaveBeenLastCalledWith('over', []);
   expect(visit.forecast).toBeUndefined();
   row.over!(1);
   hover.frame(2000);

@@ -74,15 +74,26 @@ export function packFields(relief: Float32Array, x: number, y: number, { slopeVa
   fieldsOf(relief)[y * FIELD_SIDE + x] = (byte(Math.sqrt(slopeVariance)) | byte(wet) << 8 | byte(pebbles) << 16 | byte(water) << 24) >>> 0;
 }
 
+const isTold = (codes: Uint8Array) => {
+  const words = new Uint32Array(codes.buffer, codes.byteOffset, HEAT_WORDS);
+  for (let k = 0; k < HEAT_WORDS; k++) if (words[k]) return true;
+  return false;
+};
+
 // source: soils in the low eight bits, the highest says that a page has fields of its own
 export const FIELDS_PRESENT = 0x80000000;
 export const HEAT_PRESENT = 0x40000000, TONE_PRESENT = 0x20000000;
 export function soilsPresent(relief: Float32Array): number {
   let present = 0;
   for (let k = FIELDS_AT; k < FIELDS_AT + FIELD_SIDE ** 2 && !present; k++) if (relief[k] !== 0) present = FIELDS_PRESENT;
-  if (heatOf(relief).some(code => code > 0)) present |= HEAT_PRESENT;
-  if (toneOf(relief).some(code => code > 0)) present |= TONE_PRESENT;
-  if (!isPainted(relief)) for (const word of coverOf(relief)) for (let i = 0; i < 8; i++) if (word >>> SHARE_BITS * i & PARTS) present |= 1 << i;
+  if (isTold(heatOf(relief))) present |= HEAT_PRESENT;
+  if (isTold(toneOf(relief))) present |= TONE_PRESENT;
+  if (!isPainted(relief)) {
+    const cover = coverOf(relief);
+    let all = 0;
+    for (let k = 0; k < cover.length; k++) all |= cover[k]!;
+    for (let i = 0; i < 8; i++) if (all >>> SHARE_BITS * i & PARTS) present |= 1 << i;
+  }
   return present >>> 0;
 }
 
@@ -91,21 +102,17 @@ export function pageRelief(page: Pick<Page, 'height'>, side: number, texelM: num
   const result = new Float32Array(RELIEF_WORDS);
   const offsets = result.subarray(BOUNDS_WORDS, COVER_AT);
   const step = CELLS / side;
+  const { height } = page;
   let bendM = 0;
-  const height = (x: number, y: number) => page.height[2 * ((y + 1) * STORE + x + 1)]!;
-  for (let y = 0; y <= CELLS; y++) {
-    for (let x = 0; x <= CELLS; x++) {
-      const a = Math.min(x - x % step, CELLS - step), b = Math.min(y - y % step, CELLS - step);
-      const u = (x - a) / step, v = (y - b) / step;
-      const right = height(a + step, b), down = height(a, b + step);
-      if (x === a && y === b) {
-        const acrossDiagonal = height(a, b) + height(a + step, b + step) - right - down;
-        bendM = Math.max(bendM, Math.abs(acrossDiagonal) / step);
-      }
-      const base = u + v <= 1
-        ? (1 - u - v) * height(a, b) + u * right + v * down
-        : (u + v - 1) * height(a + step, b + step) + (1 - v) * right + (1 - u) * down;
-      offsets[(y + 1) * STORE + x + 1] = height(x, y) - base;
+  for (let b = 0; b < CELLS; b += step) for (let a = 0; a < CELLS; a += step) {
+    const corner = (x: number, y: number) => height[2 * ((y + 1) * STORE + x + 1)]!;
+    const own = corner(a, b), right = corner(a + step, b), down = corner(a, b + step), far = corner(a + step, b + step);
+    bendM = Math.max(bendM, Math.abs(own + far - right - down) / step);
+    const wide = a + step === CELLS ? step : step - 1, tall = b + step === CELLS ? step : step - 1;
+    for (let y = 0; y <= tall; y++) for (let x = 0, at = (b + y + 1) * STORE + a + 1; x <= wide; x++, at++) {
+      const u = x / step, v = y / step;
+      const base = u + v <= 1 ? (1 - u - v) * own + u * right + v * down : (u + v - 1) * far + (1 - v) * right + (1 - u) * down;
+      offsets[at] = height[2 * at]! - base;
     }
   }
   const bounds = computePageBounds(offsets, 0, 1, texelM);
@@ -118,12 +125,12 @@ export function pageRelief(page: Pick<Page, 'height'>, side: number, texelM: num
     result[at + 1]! += marginM;
     result[at + 2]! += slope;
   }
-  for (let k = 0; k < TEXELS_PER_PAGE; k++) offsets[k] = page.height[2 * k]!;
+  for (let k = 0; k < TEXELS_PER_PAGE; k++) offsets[k] = height[2 * k]!;
   // source: the highest corner of each block in the heights of its page, what a ray must clear to pass over it
   for (let b = 0; b < BLOCKS_PER_PAGE; b++) {
     const x0 = b % BLOCK_SIDE * BLOCK_CELLS, y0 = Math.floor(b / BLOCK_SIDE) * BLOCK_CELLS;
     let topM = -Infinity;
-    for (let y = y0; y <= y0 + BLOCK_CELLS; y++) for (let x = x0; x <= x0 + BLOCK_CELLS; x++) topM = Math.max(topM, height(x, y));
+    for (let y = y0; y <= y0 + BLOCK_CELLS; y++) for (let x = x0, at = (y + 1) * STORE + x0 + 1; x <= x0 + BLOCK_CELLS; x++, at++) if (offsets[at]! > topM) topM = offsets[at]!;
     result[4 + 4 * b + 3] = topM;
   }
   return result;
@@ -160,6 +167,11 @@ export function cornerSheet(heightM: ArrayLike<number>, shares: ArrayLike<number
     packFields(relief, x, y, { slopeVariance: 0, wet: mean('wet'), pebbles: mean('pebbles'), water: mean('water') });
   }
   return { relief, middleM };
+}
+
+export function sameHeights(a: Sheet, b: Sheet): boolean {
+  const mine = heightsOf(a.relief), other = heightsOf(b.relief);
+  return a.middleM === b.middleM && mine.length === other.length && mine.every((heightM, k) => heightM === other[k]);
 }
 
 export function sheetsApartM(own: Sheet, above: Sheet, levels: number, { i, j }: { readonly i: number; readonly j: number }) {
@@ -205,7 +217,15 @@ function paintsMixed(paints: readonly Paint[]) {
   return out;
 }
 
-const total = new Float64Array(TEXELS_PER_PAGE);
+// source: OURS, the one word of a page that is the same all over, as most are seen from high up
+function oneWord(words: Uint32Array) {
+  const first = words[0]!;
+  for (let k = 1; k < words.length; k++) if (words[k] !== first) return undefined;
+  return first;
+}
+const oneOf = (words: readonly (number | undefined)[]) => words.every(word => word === words[0]) ? words[0] : undefined;
+
+const total = new Float64Array(TEXELS_PER_PAGE), upper = new Float64Array(STORE), lower = new Float64Array(STORE);
 // source: Clark 1976, a page seen through the window of one some levels above it; each texel has its own share of each
 export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number): Sheet {
   const only = parts.length === 1 ? parts[0]! : undefined;
@@ -223,20 +243,27 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
     return { wide, x0, y0, x: along(x0), y: along(y0), heights: heightsOf(sheet.relief), soils: coverOf(sheet.relief), planes: [heatOf(sheet.relief), toneOf(sheet.relief)], fields: fieldsOf(sheet.relief), middleM: sheet.middleM, weights, painted: isPainted(sheet.relief) };
   });
   const sum = total.fill(0);
-  for (const { x: across, y: down, heights, middleM, weights } of read) for (let y = 0, at = 0; y < STORE; y++) {
-    const row = down.at[y]! * STORE, t = down.part[y]!;
-    for (let x = 0; x < STORE; x++, at++) {
-      const w = weights ? weights[at]! : 1;
-      if (!w) continue;
-      const o = row + across.at[x]!, s = across.part[x]!;
-      const above = heights[o]! + s * (heights[o + 1]! - heights[o]!);
-      const h = t ? above + t * (heights[o + STORE]! + s * (heights[o + STORE + 1]! - heights[o + STORE]!) - above) : above;
-      sum[at]! += w * (middleM + h);
+  for (const { wide, x: across, y: down, heights, middleM, weights } of read) if (wide === 1) {
+    for (let at = 0; at < TEXELS_PER_PAGE; at++) sum[at]! += (weights ? weights[at]! : 1) * (middleM + heights[at]!);
+  } else {
+    const along = (row: number, out: Float64Array) => {
+      for (let x = 0; x < STORE; x++) { const o = row * STORE + across.at[x]!; out[x] = heights[o]! + across.part[x]! * (heights[o + 1]! - heights[o]!); }
+      return out;
+    };
+    let above = along(down.at[0]!, upper), below = along(down.at[0]! + 1, lower);
+    for (let y = 0, at = 0; y < STORE; y++) {
+      const t = down.part[y]!, moved = y && down.at[y]! - down.at[y - 1]!;
+      if (moved) { const free = above; above = below; below = along(down.at[y]! + 1, free); }
+      for (let x = 0; x < STORE; x++, at++) {
+        const w = weights ? weights[at]! : 1;
+        if (w) sum[at]! += w * (middleM + (above[x]! + t * (below[x]! - above[x]!)));
+      }
     }
   }
-  const middleM = sum[(CELLS / 2 + 1) * STORE + CELLS / 2 + 1]!, height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE), mixed = new Float64Array(8);
-  for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
-    height[2 * at] = sum[at]! - middleM;
+  const middleM = sum[(CELLS / 2 + 1) * STORE + CELLS / 2 + 1]!, height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE), mixed = new Float64Array(8), word = oneOf(read.map(({ soils }) => oneWord(soils)));
+  for (let at = 0; at < TEXELS_PER_PAGE; at++) height[2 * at] = sum[at]! - middleM;
+  if (word !== undefined) cover.fill(word);
+  else for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
     let first = -1, alike = true;
     for (let k = 0; k < read.length; k++) {
       const { weights, soils, x: across, y: down } = read[k]!;
@@ -259,7 +286,7 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
   if (paints.length) setPaint(relief, paintsMixed(paints));
   else coverOf(relief).set(cover);
   [heatOf(relief), toneOf(relief)].forEach((plane, k) => {
-    if (!read.some(({ planes }) => planes[k]!.some(code => code > 0))) return;
+    if (!read.some(({ planes }) => isTold(planes[k]!))) return;
     // source: cover.wgsl pageTone, a page that tells no tone is drawn as its soils are, so beside one that does it counts as that and not as nothing, which would be the darkest tone of all
     const untold = k === 1 ? toneOver(1) : 0;
     for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
@@ -273,6 +300,8 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
       plane[at] = Math.round(sum);
     }
   });
+  const field = oneOf(read.map(({ fields }) => oneWord(fields)));
+  if (field !== undefined) { to.fill(field); return { relief, middleM }; }
   const nodes = read.map(({ wide, x0, y0 }) => [x0, y0].map(from => {
     const u = Float64Array.from({ length: FIELD_SIDE }, (_, n) => (from / 2 + n) / wide), at = Int32Array.from(u, x => Math.min(FIELD_SIDE - 2, Math.floor(x)));
     return { at, part: u.map((x, n) => x - at[n]!) };

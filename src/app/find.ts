@@ -19,8 +19,11 @@ export function findOnPage(session: BareSession, canvas: HTMLCanvasElement, came
     const findEye = placeOfVisit(session), moment = session.clock.now;
     const obs = session.travel?.obs ?? session.obs;
     const [{ findPlaces }, { take }] = await Promise.all([import('../search/find/verb'), session.faces()]);
-    return findPlaces({ args: [words], flags: { tags, ...nearby && { nearby: 'true' } }, address, moment,
+    session.expectTyped(words);
+    const found = await findPlaces({ args: [words], flags: { tags, ...nearby && { nearby: 'true' } }, address, moment,
       seed: seedOf(obs), how: commonIn(obs), take: take(search), findEye, findStop, findProgress });
+    if (found.ok) session.expect('found', found.value.matches.map(({ address }) => ({ address })));
+    return found;
   };
   camera.find = searchRows({
     ask, stream: ask,

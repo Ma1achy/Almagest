@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { inWordsOf } from '../../../names/stand-in';
+import { standIns } from '../../../names/stand-in';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { runSettlementsVerb } from '../../../../../src/engine/simulate/settlements/verb';
 import { routedRegions, worldRoutes } from '../../../../../src/engine/simulate/settlements/world/routes';
@@ -12,7 +12,7 @@ import { momentAtElapsedYears } from '../../../../../src/makers/built/settlement
 import type { WayBetween } from '../../../../../src/makers/built/ways/gives';
 import type { LifeEvolution } from '../../../../../src/makers/life/biospheres/gives';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
-import type { FaceName, PlaceAsked, Spot, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Spot, Take } from '../../../../../src/universe/address/faces';
 import { NONE, carried } from '../../../../../src/universe/common';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { EARTH_KG, EARTH_M } from '../../../../../src/universe/systems/record';
@@ -36,39 +36,38 @@ function fixture(polar = false, toolUsers: LifeEvolution['toolUsers'] = succeede
   const oreBank = ({ direction: [x, y, z] }: Spot) => Math.sin(9000 * x + 7000 * y + 4000 * z);
   const counts = new Map<string, { field: string; op: 'set'; value: string; since: string }>();
   const reliefAt = vi.fn((spot: Spot) => succeeded(onLand(spot) ? 25 : -25));
-  const readers = inWordsOf({
-    changes: (address: string) => ({ version: counts.size, records: counts.has(address) ? [counts.get(address)!] : [] }),
-    ages: () => ({ ageGyr: born.spec.age, body, system: { system } }),
-    life: () => ({
-      evolution: { stage: 'complex', why: 'known complex life', complexLifeSince: 0n, toolUsers },
-      history: () => succeeded({ complexLifeSince: 0n, woodShare: 0.65, fossilFuelJ: 4.2e22, rainMYr: 1 }),
-      web: () => succeeded({ cover: { share: 0.65 } }),
-    }),
-    minerals: () => ({
-      reserves: () => succeeded({ waterShare: 0.65, arableShare: 0.35, oreRichness: 0.8, uraniumKg: 7.9e9, reliefM: 840 }),
-      profile: { airSea: { gases: { o2: 0.21 } } },
-      at: (spot: Spot) => succeeded({ ores: { gradeShare: oreBank(spot) > 0.7 ? 0.9 : 0 }, soil: { fertility: 0.85 } }),
-    }),
-    crust: () => ({}),
-    interior: () => ({ heat: { surfaceFluxWm2: 0.087 } }),
-    ground: () => ({ radiusM: body.radius, reliefAt, at: (spot: Spot) => succeeded({ reliefM: onLand(spot) ? 25 : -25, figureRiseM: 0 }) }),
-    waters: () => ({ at: (spot: Spot) => succeeded(!onLand(spot) ? { surfacePresent: true, bodyKind: 'sea', liquid: 'water', depthM: 25 }
-      : polar || oreBank(spot) > 0.4 ? { surfacePresent: true, bodyKind: 'river', liquid: 'water' }
-        : { surfacePresent: false, bodyKind: 'none', liquid: null }) }),
-    ways: () => ({ between: way }),
-    climate: () => ({ at: () => succeeded({ annualMeanKelvin: 287, annualRainMYr: 1 }) }),
-  });
   const dates: bigint[] = [];
-  const take = vi.fn(async (name: FaceName) => {
-    if (name === 'native-peoples') return succeeded(await settlementPlug.gives['native-peoples'].open(take as unknown as Take, universe));
-    const reader = readers[name as keyof typeof readers];
-    return reader ? succeeded({ of: async ({ address, moment }: PlaceAsked) => {
-      if (name === 'life') dates.push(moment);
-      return succeeded(reader(address));
-    } })
-      : failed({ kind: 'not-in-yet', face: name, asker: 'fixture' });
-  });
-  return { take: take as unknown as Take, way, dates, counts, reliefAt };
+  let nativeFace: ReturnType<typeof settlementPlug.gives['native-peoples']['open']> | undefined;
+  const host: { take: Take } = {
+    take: standIns({
+      'native-peoples': { of: async (asked: PlaceAsked) => (await (nativeFace ??= settlementPlug.gives['native-peoples'].open(host.take, universe))).of(asked) },
+      changes: ({ address }: PlaceAsked) => ({ version: counts.size, records: counts.has(address) ? [counts.get(address)!] : [] }),
+      ages: { ageGyr: born.spec.age, body, system: { system } },
+      life: ({ moment }: PlaceAsked) => {
+        dates.push(moment);
+        return {
+          evolution: { stage: 'complex', why: 'known complex life', complexLifeSince: 0n, toolUsers },
+          history: () => succeeded({ complexLifeSince: 0n, woodShare: 0.65, fossilFuelJ: 4.2e22, rainMYr: 1 }),
+          web: () => succeeded({ cover: { share: 0.65 } }),
+        };
+      },
+      minerals: {
+        reserves: () => succeeded({ waterShare: 0.65, arableShare: 0.35, oreRichness: 0.8, uraniumKg: 7.9e9, reliefM: 840 }),
+        profile: { airSea: { gases: { o2: 0.21 } } },
+        at: (spot: Spot) => succeeded({ ores: { gradeShare: oreBank(spot) > 0.7 ? 0.9 : 0 }, soil: { fertility: 0.85 } }),
+      },
+      crust: {},
+      interior: { heat: { surfaceFluxWm2: 0.087 } },
+      ground: { radiusM: body.radius, reliefAt, at: (spot: Spot) => succeeded({ reliefM: onLand(spot) ? 25 : -25, figureRiseM: 0 }) },
+      waters: { at: (spot: Spot) => succeeded(!onLand(spot) ? { surfacePresent: true, bodyKind: 'sea', liquid: 'water', depthM: 25 }
+        : polar || oreBank(spot) > 0.4 ? { surfacePresent: true, bodyKind: 'river', liquid: 'water' }
+          : { surfacePresent: false, bodyKind: 'none', liquid: null }) },
+      ways: { between: way },
+      climate: { at: () => succeeded({ annualMeanKelvin: 287, annualRainMYr: 1 }) },
+    }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' })),
+  };
+  vi.spyOn(host, 'take');
+  return { take: host.take, way, dates, counts, reliefAt };
 }
 
 it('leaves a place empty before complex life and preserves a missing provider reason', async () => {
@@ -78,18 +77,18 @@ it('leaves a place empty before complex life and preserves a missing provider re
   expect(vi.mocked(take).mock.calls.flat()).toEqual(['ages', 'life']);
 
   const missing = failed({ kind: 'part-not-in-yet', what: 'the dated life web' });
-  const withoutLife = (async (name: FaceName) => name === 'life' ? succeeded({ of: async () => missing }) : take(name)) as Take;
+  const withoutLife = standIns({ life: { of: async () => missing } }, undefined, take);
   const missingReader = await settlementPlug.gives['native-peoples'].open(withoutLife, universe);
   expect(await missingReader.of({ address, moment: 1n })).toEqual(missing);
 });
 
 it('explains an airless native habitat without asking the life web', async () => {
   const { take } = fixture();
-  const withoutAir = (async (name: FaceName) => {
-    if (name === 'ages') return succeeded({ of: async () => succeeded({ body: { ...body, air: 0 }, system: { system } }) });
-    if (name === 'native-peoples') return succeeded(await settlementPlug.gives['native-peoples'].open(withoutAir, universe));
-    return take(name);
-  }) as Take;
+  let airlessNative: ReturnType<typeof settlementPlug.gives['native-peoples']['open']> | undefined;
+  const withoutAir: Take = standIns({
+    ages: { body: { ...body, air: 0 }, system: { system } },
+    'native-peoples': { of: async (asked: PlaceAsked) => (await (airlessNative ??= settlementPlug.gives['native-peoples'].open(withoutAir, universe))).of(asked) },
+  }, undefined, take);
   const answer = await settlementPlug.verbs[0]!.answer({
     ...universe, address: null, flags: { address }, moment: 0n, args: ['native'], take: withoutAir,
   });
@@ -97,7 +96,7 @@ it('explains an airless native habitat without asking the life web', async () =>
   expect(take).not.toHaveBeenCalled();
   const populations = await settlementPlug.gives.peoples.open(withoutAir, universe);
   expect(await populations.of({ address, moment: 0n })).toEqual(failed({
-    kind: 'nothing-there', address, what: 'air pressure that can support settlements',
+    kind: 'nothing-there', address, what: 'air and warmth that can support settlements',
   }));
   expect(take).not.toHaveBeenCalled();
   const imagined = await settlementPlug.gives.peoples.open(withoutAir, { ...universe, how: { ...how, imagined: 1 } });
@@ -133,7 +132,7 @@ it('reads supplies at the earliest known tool-using lineage and keeps a failed o
   const datedAges = { of: async (place: PlaceAsked) => place.moment === 50n
     ? failed({ kind: 'nothing-there', address, what: 'dated host star' } as const)
     : knownAges.value.of(place) };
-  const missingOrigin = (async (name: FaceName) => name === 'ages' ? succeeded(datedAges) : take(name)) as Take;
+  const missingOrigin = standIns({ ages: datedAges }, undefined, take);
   const cannotReadOrigin = await settlementPlug.gives['native-peoples'].open(missingOrigin, universe);
   expect(await cannotReadOrigin.of(asked)).toMatchObject({
     ok: false, error: { kind: 'outside-law', law: 'native origin', says: expect.stringContaining('dated host star') },
@@ -188,7 +187,7 @@ it('reads the same ore and water settlement as a ruin two thousand years later',
   expect(regionAfter.town(former)).toEqual(regionBefore.town(connected));
   expect(ruins.find(ruin => ruin.address === connected.address)!.formerSite.approaches).toEqual(connected.approaches);
 
-  const withPeople = (async (face: FaceName) => face === 'peoples' ? succeeded(peopleFace) : take(face)) as Take;
+  const withPeople = standIns({ peoples: peopleFace }, undefined, take);
   const networks = await networkPlug.gives.networks.open(withPeople, universe);
   const first = await networks.of({ address, moment: before });
   const verb = { ...universe, flags: { address }, address: null, moment: after, args: ['summary'], take: withPeople };
@@ -202,7 +201,7 @@ it('reads the same ore and water settlement as a ruin two thousand years later',
     formerTown: { footprintM2: expect.any(Number), streets: expect.any(Number) },
     remainingBuildings: { kind: 'part-not-in-yet' },
   } } });
-  const withNetworks = (async (face: FaceName) => face === 'networks' ? succeeded(networks) : withPeople(face)) as Take;
+  const withNetworks = standIns({ networks }, undefined, withPeople);
   expect(await networkPlug.verbs[0]!.answer({ ...verb, take: withNetworks })).toMatchObject({
     ok: true, value: { data: { towns: 0 }, missingOrbit: { kind: 'not-in-yet', face: 'works' } },
   });

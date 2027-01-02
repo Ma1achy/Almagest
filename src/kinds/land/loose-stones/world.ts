@@ -44,7 +44,7 @@ export const looseStones = worldKind({
   under: ['body'],
   settings: { amount: { default: 1, range: [0, 3], help: 'Stones on the ground, times what the place would have.' } },
   place: {
-    layers: WIDTHS.map(w => ({ cellM: CELL * w, reachM: SEEN * w, carried: true as const })),
+    layers: WIDTHS.map(w => ({ cellM: CELL * w, reachM: SEEN * w, carried: true as const, local: 'relief' as const })),
     *items(ctx, cell) {
       const body = ctx.body, d = WIDTHS[cell.layer ?? 0]!;
       if (!body) return;

@@ -22,7 +22,7 @@ export function facesFor(list: readonly Plug[], universe: UniverseAsked, dated =
   }
   function hearing<F extends FaceName>(given: Faces[F], from: readonly FaceName[], asker: string): Faces[F] {
     const own = given as Face<unknown>;
-    // source: worldFor holds four worlds per worker. Only immutable jobs share dated answers.
+    // source: worldFor holds four worlds per worker. Only the hands share dated answers, for they hear of no change.
     const readings = dated && new BoundedMap<string, ReturnType<typeof own.of>>(4);
     const heardFrom: Face<unknown> = {
       of: asked => {

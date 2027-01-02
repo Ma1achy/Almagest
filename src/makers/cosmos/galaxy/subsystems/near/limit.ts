@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../types';
 import { LIMIT_STEP_MAG, NearWord } from './view';
 
@@ -32,7 +33,7 @@ export class NearRows {
     this.records[at + NearWord.lum1e6LsunR] = lum1e6LsunR;
     this.records[at + NearWord.fraction] = fraction;
     const light = lum1e6LsunR * fraction;
-    this.records[at + Word.log_amp] = light + Math.log(-Math.expm1(-light));
+    this.records[at + Word.log_amp] = light + det.log(-det.expm1(-light));
   }
 
   private trim() {
@@ -40,13 +41,13 @@ export class NearRows {
     const scores = new Float64Array(this.count), light = new Float64Array(this.count);
     const seed = (i: number) => this.words[i * STRIDE + Word.seed_id]!;
     // source: Pogson's magnitude scale, with the same mean extinction as the cone's cut.
-    const margin = 10 ** (.4 * LIMIT_STEP_MAG);
+    const margin = det.pow10((.4 * LIMIT_STEP_MAG));
     const order = new Uint32Array(this.count);
     for (let i = 0; i < this.count; i++) {
       const at = i * STRIDE, r = this.records;
-      const distance = Math.hypot(r[at]! - this.eye[0]!, r[at + 1]! - this.eye[1]!, r[at + 2]! - this.eye[2]!);
+      const distance = det.hypot(r[at]! - this.eye[0]!, r[at + 1]! - this.eye[1]!, r[at + 2]! - this.eye[2]!);
       const log = r[at + Word.log_amp]!;
-      light[i] = Math.max(0, log) + Math.log1p(Math.exp(-Math.abs(log)));
+      light[i] = Math.max(0, log) + det.log1p(det.exp(-Math.abs(log)));
       scores[i] = light[i]! / this.faintestAt(distance) * (this.previous.has(seed(i)) ? margin : 1);
       order[i] = i;
     }

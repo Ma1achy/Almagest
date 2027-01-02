@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { megaparsecCm, solarLuminosityErgS } from '../../../../../core/physics/constants';
 import { broken } from '../../../../../core/result';
 import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../../core/physics/light/spectrum/domain';
@@ -12,9 +13,9 @@ export const TABLE_UM = [0.1, 1000] as const;
 const LYMAN_UM = 0.0911267;
 
 export function gaussianBand(centreUm: number, sigma = DEFAULT_BAND_SIGMA, n = 49): Passband {
-  const lo = Math.log(centreUm * (1 - 3 * sigma)), hi = Math.log(centreUm * (1 + 3 * sigma));
-  const um = Array.from({ length: n }, (_, i) => Math.exp(lo + (hi - lo) * i / (n - 1)));
-  const w = um.map((x) => Math.exp(-0.5 * ((x / centreUm - 1) / sigma) ** 2) / x), sum = w.reduce((a, b) => a + b, 0);
+  const lo = det.log(centreUm * (1 - 3 * sigma)), hi = det.log(centreUm * (1 + 3 * sigma));
+  const um = Array.from({ length: n }, (_, i) => det.exp(lo + (hi - lo) * i / (n - 1)));
+  const w = um.map((x) => det.exp(-0.5 * det.whole(((x / centreUm - 1) / sigma), 2)) / x), sum = w.reduce((a, b) => a + b, 0);
   return { nu: um.map(nuOfUm), weight: w.map((v) => v / sum) };
 }
 
@@ -32,8 +33,8 @@ export function wavelengthLabel(um: number) {
   const n = (v: number) => String(Number(v.toPrecision(3)));
   const eV = Number((1.23984198 / um).toPrecision(3));
   if (eV >= 30) {
-    const k = Math.min(Math.floor(Math.log10(eV) / 3 + 1e-9), 6);
-    return `${n(eV / 1e3 ** k)} ${['', 'k', 'M', 'G', 'T', 'P', 'E'][k]}eV`;
+    const k = Math.min(Math.floor(det.log10(eV) / 3 + 1e-9), 6);
+    return `${n(eV / det.pow(1e3, k))} ${['', 'k', 'M', 'G', 'T', 'P', 'E'][k]}eV`;
   }
   if (um < 1e3) return `${um.toFixed(2)} µm`;
   if (um < 1e4) return `${n(um / 1e3)} mm`;
@@ -42,7 +43,7 @@ export function wavelengthLabel(um: number) {
 export const inTable = (b: Passband) => b.nu.every((nu) => umOfNu(nu) >= TABLE_UM[0] && umOfNu(nu) <= TABLE_UM[1]);
 
 /** Dust temperature at heating U (Draine & Li 2007 grains, 18 K at U = 1). */
-const dustT = (log10U: number) => 18 * 10 ** (log10U / 5.7);
+const dustT = (log10U: number) => 18 * det.pow10((log10U / 5.7));
 // source: Absorbed power per hydrogen at U = 1 divided by visual optical depth per hydrogen.
 const P1_PER_TAU = 4.47e-24 / 4.88e-22;
 const LSUN = solarLuminosityErgS, MPC = megaparsecCm, NMGY = 3.631e-29;
@@ -51,10 +52,10 @@ export const DUST_TABLE_UNIT = 1e6 * LSUN / (4 * Math.PI * MPC * MPC) / NMGY;
 export function longWave(nu: number, log10U: readonly number[]) {
   const nu0 = nuOfUm(TABLE_UM[1]);
   return {
-    star: (nu / nu0) ** 2,
+    star: det.whole((nu / nu0), 2),
     neb: freeFreeEmissivity(nu, 8000) / freeFreeEmissivity(nu0, 8000),
     dust: log10U.map((u) => dustTail(nu, nu0, dustT(u), DUST_BETA)),
-    spin: log10U.map((u) => 4 * Math.PI * spinningDust(nu) / (P1_PER_TAU * 10 ** u) * DUST_TABLE_UNIT),
+    spin: log10U.map((u) => 4 * Math.PI * spinningDust(nu) / (P1_PER_TAU * det.pow10(u)) * DUST_TABLE_UNIT),
   };
 }
 
@@ -118,12 +119,12 @@ export function channelNote(b: Passband, z = 0): ChannelNote {
 }
 
 function splitCount(b: Passband) {
-  const lo = Math.log(Math.min(...b.nu)), hi = Math.log(Math.max(...b.nu));
+  const lo = det.log(Math.min(...b.nu)), hi = det.log(Math.max(...b.nu));
   for (let n = 2; n < 64; n *= 2) {
     let bad = 0;
     for (let i = 0; i < n; i++) {
       const x = lo + (i + 0.5) / n * (hi - lo);
-      if (channelTransport(topHat(umOfNu(Math.exp(x)), (hi - lo) / n, 12)).spread > MAX_SPREAD) bad++;
+      if (channelTransport(topHat(umOfNu(det.exp(x)), (hi - lo) / n, 12)).spread > MAX_SPREAD) bad++;
     }
     if (bad <= 1) return n;
   }

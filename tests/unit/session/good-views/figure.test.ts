@@ -22,8 +22,8 @@ it('sees a plain on a world that spins fast, and no mountain in its bulge', () =
     expect(sight.groundHeightM).toBeCloseTo(plainM, 3);
     expect(sight.reliefM).toBeLessThan(0.01);
     expect(sight.standSlopeSin).toBeLessThan(1e-6);
-    // source: MEASURED, the solved figure of this world, the fastest of the catalogue, lies up to 2.8 degrees off square to its own pull
-    expect(Math.abs(stand.pitchDeg)).toBeLessThan(3);
+    // source: OURS, the eye looks down to the place it aims at on the plain by its own height over the way there, and by nothing of the figure
+    expect(stand.pitchDeg + Math.asin(1.7 / sight.targetDistanceM) * 180 / Math.PI).toBeCloseTo(0, 1);
     expect(dot(basis.up, plumbUp(datum, direction))).toBeCloseTo(1, 10);
     expect(dot(sub([...stand.eyeM] as Vector3, scale(direction, radiusM + riseM + plainM)), direction)).toBeCloseTo(1.7, 1);
   }

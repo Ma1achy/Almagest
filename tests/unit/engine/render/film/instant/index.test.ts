@@ -20,7 +20,8 @@ it('keeps sealed roll-film bodies bit-identical to the audited parameters', () =
     expect(instantParameters(frame(id))[7], id).toBe(0);
   }
 });
-const BASE_PORTRA = 'c76d692c8716';
+// source: 14caa9874 averages the grain over a pixel, its three numbers alone changed
+const BASE_PORTRA = '8fa2c3b7851d';
 
 it('leaves roll-film parameters untouched by the instant and leak controls', () => {
   for (const id of ['portra','trix','velvia_50'] as FilmId[]) {

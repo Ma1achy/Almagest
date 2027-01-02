@@ -247,7 +247,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
     const rgM = gravityRadius(last.massSun * solarMassKg);
     const lobes = lobesOf(history, [0, 0, 1], rgM, 3e9, 4);
 
-    const restarted = buildGalacticHeartJet({
+    const restarted = valueOf(buildGalacticHeartJet({
       address: '10/24/-26/-27/0',
       seed: 101,
       moment: 0n,
@@ -267,7 +267,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       ambientTemperatureK: 3e7,
       ambientMagneticMicroG: 8,
       galaxyVelocityKmS: [50, 0, 0],
-    });
+    }));
     expect(restarted.causes.restarted).toBe(true);
     expect(restarted.tubes.some(t => t.label.includes('restarted-inner'))).toBe(true);
     expect(restarted.dustRing).toBeDefined();
@@ -277,7 +277,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
     const eqEscape = torusEscapeAtDirection(table, [1, 0, 0]);
     expect(polarEscape).toBeGreaterThan(eqEscape * 5);
 
-    const tail = buildGalacticHeartJet({
+    const tail = valueOf(buildGalacticHeartJet({
       address: '10/24/-26/-27/1',
       seed: 102,
       moment: 0n,
@@ -296,7 +296,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       ambientTemperatureK: 5e7,
       ambientMagneticMicroG: 6,
       galaxyVelocityKmS: [1500, 0, 0],
-    });
+    }));
     expect(tail.causes.sourceKind).toBe('bent-radio-tail');
     const northTip = tail.tubes[0]!.nodes[tail.tubes[0]!.nodes.length - 1]!.position;
     const southTip = tail.tubes[1]!.nodes[tail.tubes[1]!.nodes.length - 1]!.position;
@@ -383,7 +383,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
     const sw = storedFlowHandoverWeights(50);
     expect(sw.volume + sw.point).toBeCloseTo(1, 10);
 
-    const record = buildGalacticHeartJet({
+    const record = valueOf(buildGalacticHeartJet({
       address: '10/24/-26/-27/0',
       seed: 7,
       moment: 0n,
@@ -402,7 +402,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       ambientTemperatureK: 3e7,
       ambientMagneticMicroG: 10,
       galaxyVelocityKmS: [30, 0, 0],
-    });
+    }));
     const radioImg = marchJetSystem(record, {
       eyeUnit: [0, 140, 0],
       lookAtUnit: [0, 0, 0],
@@ -453,7 +453,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       ambientMagneticMicroG: 6,
       galaxyVelocityKmS: [0, 0, 0] as [number, number, number],
     };
-    const activeRec = buildGalacticHeartJet({
+    const activeRec = valueOf(buildGalacticHeartJet({
       ...baseInput,
       massSun: peak.massSun,
       spin: peak.spin,
@@ -462,8 +462,8 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       jetPowerW: peak.jetPowerW,
       lobes: activeLobes,
       history: history.slice(0, 3),
-    });
-    const dormantRec = buildGalacticHeartJet({
+    }));
+    const dormantRec = valueOf(buildGalacticHeartJet({
       ...baseInput,
       massSun: dormant.massSun,
       spin: dormant.spin,
@@ -472,7 +472,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       jetPowerW: dormant.jetPowerW,
       lobes: oldLobes,
       history,
-    });
+    }));
     expect(activeRec.causes.sourceKind).toBe('edge-brightened-double');
     expect(activeRec.tubes.some(t => t.label.startsWith('jet-'))).toBe(true);
     expect(activeRec.tubes.some(t => t.label.startsWith('hotspot-'))).toBe(true);
@@ -484,7 +484,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       activeRec.tubes[0]!.nodes[40]!.radius / activeRec.reachUnit,
     );
 
-    const tail = buildGalacticHeartJet({
+    const tail = valueOf(buildGalacticHeartJet({
       ...baseInput,
       massSun: 1.5e8,
       spin: 0.72,
@@ -495,7 +495,7 @@ describe('galactic-heart FR-I/II lobes, bent tails, restarted relics, dusty ring
       haloMassMsun: 2.2e14,
       ambientHydrogenCm3: 6e-3,
       galaxyVelocityKmS: [1450, 0, 0],
-    });
+    }));
     const northNodes = tail.tubes[0]!.nodes;
     for (let i = 1; i < northNodes.length; i++) {
       expect(northNodes[i]!.position[0]).toBeLessThanOrEqual(northNodes[i - 1]!.position[0] + 1e-6);

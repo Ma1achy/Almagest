@@ -1,10 +1,10 @@
 import type { BareRenderer } from '../../engine/render/frame/render.gpu';
 import { kinds } from '../../engine/render/debug-picture/draws';
-import type { PanelName } from '../../engine/render/views/view-forms.dev';
+import { chipMemoryPanel } from '../../engine/render/memory/view.dev';
+import type { Panel, PanelName, PanelRow } from '../../engine/render/views/view-forms.dev';
 import { seconds, type Moment } from '../../universe/time/clock';
 
-export interface PanelRow { label: string; value: number; unit: string; note?: string }
-export interface Panel { rows: PanelRow[]; line?: readonly number[]; note?: string }
+export type { Panel, PanelRow };
 export interface Beat { atS: number; gapMs: number; parts: Readonly<Record<string, number>> }
 
 const ms = (label: string, value: number, note?: string): PanelRow => ({ label, value, unit: 'ms', ...note && { note } });
@@ -99,5 +99,7 @@ export function panelOf(name: PanelName, flat: BareRenderer, now: Moment, beats:
     case 'failing': return failing(flat);
     case 'lag': return lag(beats);
     case 'clock': return clock(flat, now);
+    case 'chip-owners': return chipMemoryPanel('owners');
+    case 'chip-leaks': return chipMemoryPanel('leaks');
   }
 }

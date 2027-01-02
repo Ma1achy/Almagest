@@ -200,7 +200,7 @@ it('requires a worker constructor to be used and follows URLs held in a variable
 it('finds both stages of the bare pipelines and the field survey used by the sky tools', () => {
   const shader = 'src/engine/render/debug-picture/pass.wgsl', survey = 'src/universe/address/field-survey.ts';
   const tools = ['tools/measure/universe/first-sky.ts'];
-  const files = [shader, 'src/engine/render/debug-picture/pass.gpu.ts', 'src/engine/render/debug-picture/draws.ts', 'src/engine/render/debug-picture/code.ts', survey, ...tools];
+  const files = [shader, 'src/engine/render/debug-picture/pass.gpu.ts', 'src/engine/render/debug-picture/bare-draws.gpu.ts', 'src/engine/render/debug-picture/draws.ts', 'src/engine/render/debug-picture/code.ts', survey, ...tools];
   const rows = run({
     'src/main.ts': "import './engine/render/debug-picture/pass.gpu';",
     ...Object.fromEntries(files.map(file => [file, readFileSync(file, 'utf8')])),

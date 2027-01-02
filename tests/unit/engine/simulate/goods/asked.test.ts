@@ -1,12 +1,11 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../../../src/core/result';
 import type { Goods } from '../../../../../src/makers/built/goods/shape';
 import { ALL_PEOPLE_BASES, deriveWorldPeople, momentAtElapsedYears } from '../../../../../src/makers/built/settlements';
 import { dwellersOf } from '../../../../../src/engine/simulate/dwellers/dweller';
 import { dwellersAsked } from '../../../../../src/engine/simulate/dwellers/asked';
 import { economyAt } from '../../../../../src/engine/simulate/goods/economy-at';
 import { goodsAsked } from '../../../../../src/engine/simulate/goods/asked';
-import type { Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 // @ts-expect-error plain JavaScript, without types
 import { judged } from '../../../../../tools/cli/inspect/every-verb.mjs';
 import { EARTH } from '../../../makers/built/settlements/civilisation-worlds';
@@ -17,8 +16,7 @@ it('answers the goods and one dweller of a people with what the check of every v
     { forcePresent: true, origin: 'native', originMoment: 0n, baseRecord: ALL_PEOPLE_BASES.find(p => p.family === 'human')!, development: { choosesToStay: false } })!;
   const moment = momentAtElapsedYears(0n, 9800), all = valueOf(economyAt(people, moment)), address = '10/35/-9/-16/0>9/0/1/1/69>A1';
   const goods: Goods = { all, at: town => all.towns.find(t => t.town.address === town) };
-  const given = { goods, dwellers: dwellersOf(people, all, moment, 86400) };
-  const take = (async (name: keyof typeof given) => succeeded({ of: async () => succeeded(given[name]) })) as unknown as Take;
+  const take = standIns({ goods, dwellers: dwellersOf(people, all, moment, 86400) });
   const ask = (...args: string[]) => ({ args, flags: { address }, address: null, moment, take });
   const summary = valueOf(await goodsAsked(ask('summary'))) as { massBalance: { inKg: number; outKg: number } };
   const seen = { args: ['summary', '--address', address] };

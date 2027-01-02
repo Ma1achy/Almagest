@@ -1,3 +1,4 @@
+import { coverOf } from '../../../cosmos/strange/of-body';
 import { sub, unit, TAU } from '../../../../core/math/vec';
 import { places } from '../../../../universe/systems/orbits/orbit';
 import { periodOf, type Body, type StarSystem } from '../../../../universe/systems/record';
@@ -21,7 +22,7 @@ export function orbitSources(system: StarSystem, members: readonly { body: Body;
     const sunDir = primaryId ? unit(sub(positions.get(primaryId)!, positions.get(id)!)) : undefined;
     const world = isEmitterRecord(record) && record.family === 'worlds-day-night';
     const address = world ? withoutIncidentReflection(record) : record;
-    candidates.push({ id, address, radiusM: radius, positionAt, sunDir, emission: workedEmission(address, id, built) });
+    candidates.push({ id, address, radiusM: radius, covers: coverOf(system, body, moment), positionAt, sunDir, emission: workedEmission(address, id, built) });
     if (world && id !== observerId) {
       reflectors.push({ id, address: record, positionAt, crossSectionAreaM2: Math.PI * radius ** 2, mode: 'reflect' });
     }

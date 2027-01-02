@@ -16,13 +16,14 @@ import {
 import { SURVEY_PRESETS } from './survey-presets.gen';
 import { channelMixFor, whiteOf } from './band-colours';
 import { CONE_PARTS, coneOf, coneSamples } from '../../../../core/physics/light/filters/cones';
+import { bandWidthHz } from '../../../../core/physics/light/spectrum/bands';
 import { bandRedshift, bands, resolveBandWavelengthsUm, type BandObservation } from './observation';
 import { channelWidths, transportKey } from './observation-key';
 import { displayLine, interpBandZ, scrubberBandTables, customTables, integrateSed } from './passbands';
 
 export { channelWidths, transportKey };
 
-export type LayerResponse = (channel: number, redshiftZ: number) => { restUm: number; weights: Float64Array };
+export type LayerResponse = (channel: number, redshiftZ: number) => { restUm: number; weights: Float64Array; lineWeight?: (restUm: number) => number };
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {
   const d2 = Math.max(distanceMpc * distanceMpc, 1e-12);
@@ -70,6 +71,23 @@ export function channelBands(obs: BandObservation, response?: LayerResponse): [u
     if (mix?.length) return mix.flatMap(t => spread(t.bandId, bands.get(t.bandId)?.effectiveWavelengthUm ?? um, t.weight));
     return spread(obs.surveyPreset === 'custom_lambda' ? '' : obs.bandIds[c] ?? '', um, 1);
   });
+}
+
+// source: the mean of f_nu over a filter, on the wavelengths of the table of stars, dust and gas
+function throughFilter({ filters }: BandObservation, channel: number, z: number) {
+  const all = filters?.[channel]?.windows, windows = all?.filter(({ line }) => !line);
+  if (!all || !windows) return undefined;
+  const grid = SED_TABLE.scrubber.wavelength_um, weights = new Float64Array(grid.length), even = windows.reduce((sum, { band, weight }) => sum + weight * bandWidthHz(band), 0);
+  let restUm = 0;
+  for (const { band, weight } of windows) {
+    const share = weight * bandWidthHz(band) / even, um = Math.sqrt(band.umLo * band.umHi) / (1 + z);
+    const j = Math.min(grid.length - 1, Math.max(1, grid.findIndex(x => x >= um))), part = Math.min(1, Math.max(0, (um - grid[j - 1]!) / (grid[j]! - grid[j - 1]!)));
+    weights[j - 1]! += (1 - part) * share;
+    weights[j]! += part * share;
+    restUm += share * um;
+  }
+  const lineWeight = (rest: number) => { const um = rest * (1 + z); return all.reduce((sum, { band, weight }) => um >= band.umLo && um < band.umHi ? sum + weight / um : sum, 0); };
+  return { restUm, weights, lineWeight };
 }
 
 export function compileBandLut(obs: BandObservation, fspsOnly = false, response?: LayerResponse): CompiledBandLut {
@@ -162,8 +180,8 @@ export function compileBandLut(obs: BandObservation, fspsOnly = false, response?
       }
     } else {
       const bid = obs.bandIds[c] ?? '';
-      const layer = response?.(c, bandRedshift(obs));
-      const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
+      const layer = response?.(c, bandRedshift(obs)) ?? throughFilter(obs, c, bandRedshift(obs));
+      const tab = layer ? integrateSed(layer.weights, attenuationKLambda(layer.restUm), layer.lineWeight) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
           ? interpBandZ(bid, bandRedshift(obs), fspsOnly)
           : customTables(obs, c);

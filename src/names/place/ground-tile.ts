@@ -1,5 +1,5 @@
 import { STORE } from '../../core/math/geometry/cube';
-import { cloneAddress, soundAddress, type ChangeAddress, type GroundTileId } from '../change/address';
+import { cloneAddress, compactAddress, soundAddress, type ChangeAddress, type GroundTileId } from '../change/address';
 import { fromText, toText } from './description/text';
 import { soundStamp } from '../change/record';
 import { broken } from '../../core/result';
@@ -148,7 +148,7 @@ export interface SerializedGroundTile {
 
 export function serializeGroundTile(tile: GroundTileDiff): SerializedGroundTile {
   return {
-    address: cloneAddress(tile.address) as GroundTileDiff['address'],
+    address: compactAddress(tile.address) as GroundTileDiff['address'],
     data: toText(packTileData(tile.side, tile.scaleM, tile.deltas)),
     since: tile.since ?? '0', order: tile.order ?? 0,
   };
@@ -173,6 +173,16 @@ export function deserializeGroundTile(raw: unknown): GroundTileDiff | null {
 export function cloneGroundTile(tile: GroundTileDiff): GroundTileDiff {
   return {
     address: cloneAddress(tile.address) as GroundTileDiff['address'],
+    side: tile.side,
+    scaleM: tile.scaleM,
+    deltas: tile.deltas.slice(),
+    ...tile.since !== undefined ? { since: tile.since, order: tile.order } : {},
+  };
+}
+
+export function compactGroundTile(tile: GroundTileDiff): GroundTileDiff {
+  return {
+    address: compactAddress(tile.address) as GroundTileDiff['address'],
     side: tile.side,
     scaleM: tile.scaleM,
     deltas: tile.deltas.slice(),

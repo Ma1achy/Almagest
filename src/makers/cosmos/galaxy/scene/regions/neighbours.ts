@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
 import { gatherEffect, clumpColumn, type Gather } from '../../physics/gas/gather';
 import { random } from '../../physics/gas/clouds';
@@ -40,9 +41,9 @@ export function starPlaces(
   if (limit >= PLACES) {
     const out: { at: V3; order: number }[] = [];
     for (let i = 0; i < PLACES; i++) {
-      const u = (a: number) => random(seed, key, 4 * i + a), z = 2 * u(0) - 1, f = hand * 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z), r = cloud.radius * Math.cbrt(u(2)) * pc;
-      const at: V3 = [cloud.at[0] + r * s * Math.cos(f), cloud.at[1] + r * s * Math.sin(f), cloud.at[2] + r * z];
-      out.push({ at, order: Math.log(Math.max(1e-300, u(3))) / Math.max(1e-30, n(at, widthPc) ** 1.5) });
+      const u = (a: number) => random(seed, key, 4 * i + a), z = 2 * u(0) - 1, f = hand * 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z), r = cloud.radius * det.cbrt(u(2)) * pc;
+      const at: V3 = [cloud.at[0] + r * s * det.cos(f), cloud.at[1] + r * s * det.sin(f), cloud.at[2] + r * z];
+      out.push({ at, order: det.log(Math.max(1e-300, u(3))) / Math.max(1e-30, det.pow(n(at, widthPc), 1.5)) });
     }
     return out.sort((a, b) => b.order - a.order).map(o => o.at);
   }
@@ -56,11 +57,11 @@ export function starPlaces(
     const z = 2 * random(seed, key, 4 * i) - 1;
     const f = hand * 2 * Math.PI * random(seed, key, 4 * i + 1);
     const s = Math.sqrt(1 - z * z);
-    const r = cloud.radius * Math.cbrt(random(seed, key, 4 * i + 2)) * pc;
-    xs[i] = cx + r * s * Math.cos(f);
-    ys[i] = cy + r * s * Math.sin(f);
+    const r = cloud.radius * det.cbrt(random(seed, key, 4 * i + 2)) * pc;
+    xs[i] = cx + r * s * det.cos(f);
+    ys[i] = cy + r * s * det.sin(f);
     zs[i] = cz + r * z;
-    logUs[i] = Math.log(Math.max(1e-300, random(seed, key, 4 * i + 3)));
+    logUs[i] = det.log(Math.max(1e-300, random(seed, key, 4 * i + 3)));
     orderIdx[i] = i;
   }
   orderIdx.sort((a, b) => logUs[b]! - logUs[a]! || a - b);
@@ -70,11 +71,11 @@ export function starPlaces(
     const index = orderIdx[k]!;
     const logU = logUs[index]!;
     const threshold = top.length === limit ? top[limit - 1]!.order : -Infinity;
-    const minNeeded = threshold < 0 && logU < 0 ? (logU / threshold) ** (2 / 3) : 0;
+    const minNeeded = threshold < 0 && logU < 0 ? det.pow((logU / threshold), (2 / 3)) : 0;
     probe[0] = xs[index]!; probe[1] = ys[index]!; probe[2] = zs[index]!;
     const density = n(probe, widthPc, minNeeded);
     if (minNeeded > 0 && density === 0) continue;
-    const order = logU / Math.max(1e-30, density ** 1.5);
+    const order = logU / Math.max(1e-30, det.pow(density, 1.5));
     if (top.length === limit && (order < threshold || (order === threshold && index > top[limit - 1]!.index))) continue;
     let pos = top.length;
     while (pos > 0 && (order > top[pos - 1]!.order || (order === top[pos - 1]!.order && index < top[pos - 1]!.index))) pos--;
@@ -100,14 +101,14 @@ export function settle(
     const z = 2 * random(seed, key, 600 + 4 * i) - 1;
     const f = hand * 2 * Math.PI * random(seed, key, 600 + 4 * i + 1);
     const s = Math.sqrt(1 - z * z);
-    const r = WALK.from * (WALK.to / WALK.from) ** (i / (WALK.n - 1)) * 2 * random(seed, key, 600 + 4 * i + 2) * pc;
+    const r = WALK.from * det.pow((WALK.to / WALK.from), (i / (WALK.n - 1))) * 2 * random(seed, key, 600 + 4 * i + 2) * pc;
     const u3 = random(seed, key, 600 + 4 * i + 3);
-    probe[0] = best[0] + r * s * Math.cos(f);
-    probe[1] = best[1] + r * s * Math.sin(f);
+    probe[0] = best[0] + r * s * det.cos(f);
+    probe[1] = best[1] + r * s * det.sin(f);
     probe[2] = best[2] + r * z;
-    const minNeeded = was > 0 && u3 > 0 ? was * (u3 ** (2 / 3)) : 0;
+    const minNeeded = was > 0 && u3 > 0 ? was * (det.pow(u3, (2 / 3))) : 0;
     const now = n(probe, widthPc, minNeeded);
-    if (u3 * was ** 1.5 < now ** 1.5) { best = [probe[0], probe[1], probe[2]]; was = now; }
+    if (u3 * det.pow(was, 1.5) < det.pow(now, 1.5)) { best = [probe[0], probe[1], probe[2]]; was = now; }
   }
   return { at: best, n: was };
 }

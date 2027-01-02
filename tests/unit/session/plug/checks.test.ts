@@ -8,7 +8,7 @@ import { worldLevels } from '../../../../src/session/levels';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { readPlugs } from '../../../../src/session/plug/read.mjs';
 import type { BareRequest } from '../../../../src/engine/render/frame/choice';
-import type { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import type { OpenWorld, WorldAsk } from '../../../../src/engine/render/level/open-world';
 import type { Cell, Eye, WorldLevel } from '../../../../src/engine/render/level/world';
 import { fieldList } from '../../../../src/search/field/list.dev';
@@ -30,6 +30,7 @@ import { commonIn, cosmologyIn, NONE, sameLaws, setCommon, type Settings } from 
 import primordial from '../../../../src/kinds/cosmos/primordial/plug';
 import { positionAt, UNIVERSE_CELL_PC, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { cosmicGyrAt, momentFromDeltaGyr } from '../../../../src/universe/time/now';
+import { standIns } from '../../names/stand-in';
 
 declare module '../../../../src/universe/address/faces' {
   interface Faces { testWarmth: Face<number>; testWind: Face<number>; testWoods: Face<number> }
@@ -46,7 +47,7 @@ const request = { debug: {} } as BareRequest, asked = { request } as WorldAsk, e
 const settle = () => new Promise(done => setTimeout(done, 5));
 
 it.each([
-  [CENSUS_VIEW, () => censusWorld({ take: vi.fn() as Take, wake() {} })],
+  [CENSUS_VIEW, () => censusWorld({ take: standIns({}), wake() {} })],
   [READY_VIEW, readyWorld],
 ] as const)('opens the view %s by the id that the list of views gives it', (name, open) => {
   const view = viewNamed(name);
@@ -256,7 +257,7 @@ it('tells of a system that throws or takes a strange name, and the others stand'
   expect(Object.keys(worlds.levels(asked).levels)).toEqual(['good']);
   expect(worlds.levels(asked).roots).toEqual(['good']);
   expect(worlds.faults.join('\n')).toMatch(/thief: name the level ground thief or thief\/[^]*thrown: Error: no star/);
-  worlds.draw({} as FlatScene, { ...request, debug: { system: 'good/marks' } } as BareRequest);
+  worlds.draw(new FlatScene(), { ...request, debug: { system: 'good/marks' } } as BareRequest);
   expect(drawn).toEqual(['marks']);
 });
 

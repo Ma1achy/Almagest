@@ -1,14 +1,16 @@
 import { broken } from '../../../core/result';
-import type { CrewPort } from './crew';
+import type { CrewOwner, CrewPort } from './crew';
+import type { Jobs } from './queue';
 
-export const workerSupply: { make(): CrewPort; replay?: ReadonlyMap<string, number> } = {
+interface WorkerSupply { make(): CrewPort; replay?: ReadonlyMap<string, number>; owner?: CrewOwner; tellWorld?: Jobs['tellWorld'] }
+let supply: WorkerSupply = {
   make() { return broken('Supply the workers before asking for a job'); },
 };
 let supplied = false;
+export const workerSupply = () => supply;
 export const hasWorkers = () => supplied && typeof Worker !== 'undefined';
 
-export function supplyWorkers(make: () => CrewPort, replay?: ReadonlyMap<string, number>): void {
-  workerSupply.make = make;
-  workerSupply.replay = replay;
+export function supplyWorkers(make: () => CrewPort, replay?: ReadonlyMap<string, number>, owner?: CrewOwner, tellWorld?: Jobs['tellWorld']): void {
+  supply = { make, replay, owner, tellWorld };
   supplied = true;
 }

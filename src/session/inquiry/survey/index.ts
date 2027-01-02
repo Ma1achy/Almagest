@@ -27,9 +27,9 @@ function late(reading: FrameReading, selection: BareSelection): LateKind[] {
   return [...kinds.values()].sort((a, b) => b.names.length - a.names.length);
 }
 
-function coarse({ choices }: FrameReading): Coarse[] {
+function coarse({ choices }: FrameReading, about: (address: string) => unknown): Coarse[] {
   const rows = new Map<string, Coarse>();
-  for (const { level, address, errorPx, radiusPx } of choices) if (errorPx > 1 && radiusPx > 1) {
+  for (const { level, address, errorPx, radiusPx } of choices) if (errorPx > 1 && radiusPx > 1 && !(about(address) as { finest?: boolean } | undefined)?.finest) {
     const row = rows.get(level);
     if (!row) rows.set(level, { level, count: 1, address, errorPx });
     else { row.count++; if (errorPx > row.errorPx) { row.address = address; row.errorPx = errorPx; } }
@@ -56,7 +56,7 @@ function caps({ ground }: BareSelection): Cap[] {
 
 export function surveyed(selection: BareSelection, reading: FrameReading) {
   const work = existingWork();
-  return { late: late(reading, selection), coarse: coarse(reading), caps: caps(selection),
+  return { late: late(reading, selection), coarse: coarse(reading, address => selection.about(address)), caps: caps(selection),
     stages: (selection.ground?.grounds ?? []).flatMap(({ frame, stages }) => stages.map(row => ({ of: frame, ...row }))),
     inside: (selection.ground?.grounds ?? []).flatMap(({ frame, eyeOverM }) => eyeOverM !== undefined && eyeOverM < 0 ? [{ of: frame, underM: -eyeOverM }] : []),
     refusals: work?.refusals.list ?? [], refusalsDropped: work?.refusals.dropped ?? 0, ground: selection.ground?.retries ?? [],

@@ -1,5 +1,5 @@
 import { CELLS, direction, nodeAt } from '../../../core/math/geometry/cube';
-import { dot, len, sub, type Vector3 } from '../../../core/math/vec';
+import { dot, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { bubbleLight } from '../../../makers/land/waters/light/bubbles';
@@ -34,7 +34,7 @@ export function tileWaves(page: Bed, tile: WaterTile): CornerWaves[] {
 // source: OURS, a round world leaves the row empty, and its up is the way from its middle to the last bit
 const levelRow = (up: Vector3 | undefined) => up ? [...up, 1] : [0, 0, 0, 0];
 
-function waterCorner(tile: WaterTile, waves: CornerWaves, table: number, bubbles: number, at: number, from: number, pointM: Vector3, now: Moment): WaterVertex | undefined {
+function waterCorner(tile: WaterTile, waves: CornerWaves, table: number, bubbles: number, at: number, from: number, pointM: Vector3, now: Moment, raisedM = tile.raisedM?.[at] ?? 0): WaterVertex | undefined {
   const { reading: water, light } = tile.corners[from]!;
   if (!light || !water.liquidRecord) return undefined;
   const { extinctionLmsPerM, deepReflectanceLms, extinctionSpreadLms, pigmentScatteringPerM } = water.column.optics;
@@ -50,7 +50,7 @@ function waterCorner(tile: WaterTile, waves: CornerWaves, table: number, bubbles
   const fallM = cellM * phase(now, rate(cellM / settlingMS));
   return { pointM, words: [
     table, 0, 0, Math.max(0, tile.corners[at]!.clearanceM),
-    ...light.sun, tile.raisedM?.[at] ?? 0,
+    ...light.sun, raisedM,
     ...light.beamNmgy, water.wave.foamShare,
     ...light.skyNmgy, water.wave.freshFoamShare,
     ...extinctionLmsPerM, water.liquidRecord.refractiveIndex,
@@ -75,6 +75,15 @@ export function waterFaces(tile: WaterTile, pointsM: readonly Vector3[], corners
     words.splice(1, 2, dot(away, along), dot(away, across));
     return { pointM, words };
   };
+  if (tile.crestM) {
+    // source: OURS, a second sheet over the highest crests, or a breaker that stands over the horizon of a low eye would have no pixel to be drawn in
+    const { crestM } = tile;
+    const over = (at: number) => waterCorner(tile, corners[at]!, tables[at]!.table, tables[at]!.bubbles, at, at, scale(pointsM[at]!, 1 + crestM / len(pointsM[at]!)), now, crestM + (tile.raisedM?.[at] ?? 0));
+    gridFaces(GROUND_SIDE, (a, b, c) => {
+      const first = over(a), second = over(b), third = over(c);
+      if (first && second && third) emit(first, second, third);
+    });
+  }
   if (tile.raisedM) {
     gridFaces(GROUND_SIDE, (a, b, c) => {
       const found = [a, b, c].map(at => cornerOf(at, at)), [first, second, third] = found;

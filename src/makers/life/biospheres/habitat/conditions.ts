@@ -65,6 +65,8 @@ export interface ConditionsFrom {
 
 export const PATCH_M = 5000;
 const WAYS = 8;
+// source: ESTIMATE, the slope of a patch of kilometres and the sea beyond it do not hang on landforms narrower than this, and the ground would read the rock, water and cover of each of those for every point
+const ROUND_CELL_M = 300;
 const FAR_RINGS_M = [2e4, 6e4, 2e5, 6e5, 2e6];
 // source: light on the top of the air over a day at the Earth's equator, mean of the year, W/m2 (Hartmann, Global Physical Climatology)
 const FULL_LIGHT_WM2 = 417;
@@ -142,7 +144,7 @@ export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
     const spanM = Math.max(PATCH_M, cellM), outer = ringAt(dir, spanM / world.radiusM);
     const cardinal: number[] = [];
     for (const index of [0, 2, 4, 6]) {
-      const h = from.heightAt(outer[index]!, cellM);
+      const h = from.heightAt(outer[index]!, Math.max(ROUND_CELL_M, cellM));
       if (!h.ok) return h;
       cardinal.push(h.value);
     }
@@ -163,7 +165,7 @@ export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
     const spanM = Math.max(PATCH_M, cellM), patch = spanM / world.radiusM, rings = [0.5, 1].map(k => ringAt(dir, k * patch));
     const all: { dir: Dir3; h: number }[] = [];
     for (const direction of [dir, ...rings.flat()]) {
-      const height = from.heightAt(direction, cellM);
+      const height = from.heightAt(direction, direction === dir ? cellM : Math.max(ROUND_CELL_M, cellM));
       if (!height.ok) return height;
       all.push({ dir: direction, h: height.value });
     }
@@ -177,7 +179,7 @@ export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
     const toNorth = rise(WAYS / 4), slope = Math.hypot(rise(0), toNorth);
     const within = (sought: (h: number) => boolean): Answer<number> => {
       for (const ring of FAR_RINGS_M) for (const aside of ringAt(dir, ring / world.radiusM)) {
-        const h = from.heightAt(aside, cellM);
+        const h = from.heightAt(aside, Math.max(ROUND_CELL_M, cellM));
         if (!h.ok) return h;
         if (sought(h.value)) return succeeded(ring);
       }
@@ -201,11 +203,14 @@ export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
       landWithinM: landWithin.value, waterWithinM: waterWithin.value,
     });
   };
+  let last: { readonly made: object; readonly place: Place } | undefined;
   return {
     heightAt: (dir, cellM) => from.heightAt(dir, cellM),
     at(dir, date, cellM = PATCH_M) {
       const since = spanStart(date), made = kept.getOrMake(`${dir.join()}@${since}/${cellM}`, () => make(dir, since, cellM));
-      return made.ok ? succeeded({ ...made.value, date }) : made;
+      if (!made.ok) return made;
+      if (last?.made !== made.value || last.place.date !== date) last = { made: made.value, place: { ...made.value, date } };
+      return succeeded(last.place);
     },
     dryAt(dir, date, cellM = PATCH_M) {
       const since = spanStart(date), key = `${dir.join()}@${since}/${cellM}`;

@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
 import { barRow } from '../flow/bar-row';
@@ -30,7 +31,7 @@ import { barFeathers, barLane } from './lanes';
 // source: Nieten+2006 (astro-ph/0512563)
 export const ARM_SHARE = .7;
 
-export const leverArm = (ctx: GalaxyStructureContext, r: number) => Math.max(.35, r * ctx.tanPitch / Math.hypot(1, ctx.tanPitch));
+export const leverArm = (ctx: GalaxyStructureContext, r: number) => Math.max(.35, r * ctx.tanPitch / det.hypot(1, ctx.tanPitch));
 
 export function armShock(
   ring: ReturnType<typeof spiralRing>, phi: number, r: number, width: number, sheetWidth?: number,
@@ -60,9 +61,9 @@ export function ringProfile(ctx: GalaxyStructureContext, params: ReturnType<type
   const fragmentsGain = 1 + p.floccWeight * ctx.wFlocc * fl;
   const nuclear = 1 + smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) *
     (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)) *
-    gaussian(Math.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
-      ctx.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth);
-  const ringRadius = sceneR * (1 - oval * Math.cos(2 * (phi - ctx.barAngleRad)));
+    gaussian(det.sin(Math.max(p.nuclearArms, arms) * (phi - ctx.barAngleRad -
+      ctx.winding * det.log(sceneR / p.nuclearInner) / p.nuclearTangent) / 2) / p.nuclearWidth);
+  const ringRadius = sceneR * (1 - oval * det.cos(2 * (phi - ctx.barAngleRad)));
   const crowding = 1 + 2 * Math.max(0, ctx.params.ring) *
     gaussian((ringRadius - ring) / (.08 * ring));
   return (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding;
@@ -100,7 +101,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       (1 + featherSum(feathers, wandered) * patchGain(LANE_SIGMA, log, gate));
     patchy[i] = patchGain(LANE_SIGMA, log, gate);
     lanes[i] = lane * compression * patchy[i]!;
-    fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
+    fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * (fl * fl);
     W[i] = ringProfile(ctx, params, phi, fl, shock - 1) * (flow ? barWeight(barProfile, ctx.hand * (phi - ctx.barAngleRad), flow.density) : 1);
   }
   const { hi, h2, cold } = distributeGas(m, g, r, params, ARM_SHARE, W, HI, H2, lanes, fragments);

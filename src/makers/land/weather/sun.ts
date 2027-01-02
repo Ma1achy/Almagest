@@ -13,7 +13,7 @@ export const sinDeclinationAt = (world: WeatherWorld, moment: Moment): number =>
 export const seasonalJetFactor = (hemisphereSinDeclination: number): number =>
   1 - (0.22 / 0.398) * hemisphereSinDeclination;
 
-export const hourAngleAt = (world: WeatherWorld, dir: Vector3, moment: Moment): number =>
+export const hourAngleAt = (world: Pick<WeatherWorld, 'sky'>, dir: Vector3, moment: Moment): number =>
   2 * Math.PI * seasonStateAt(world.sky, moment).noonTurn + world.sky.spinWay * Math.atan2(dir[1], dir[0]);
 
 export function sunElevationRad(world: WeatherWorld, dir: Vector3, moment: Moment, earlierRad = 0): number {

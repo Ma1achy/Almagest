@@ -1,5 +1,5 @@
 // source: coast/sea.rs Loc, what the solved map of a shore says of a place: when a wave is there, which way it runs, how high it stands and how far it is past breaking for four sizes, the wave thrown back, the currents and the slope
-struct ShoreMap { slot: u32, first: u32, nodes: u32, halfM: f32, middle: vec2f, heightM: f32, periodS: f32, way: vec2f, gravity: f32, seed: u32, wave: f32, waves: i32, secondS: f32 }
+struct ShoreMap { slot: u32, first: u32, nodes: u32, halfM: f32, middle: vec2f, heightM: f32, periodS: f32, way: vec2f, gravity: f32, seed: u32, wave: f32, waves: i32, secondS: f32, windOutM: f32, known: u32, firstKnot: i32, knownWaves: i32 }
 struct ShorePlace {
   at: vec2f, timeS: f32, bedM: f32,
   high: vec4f, past: vec4f,

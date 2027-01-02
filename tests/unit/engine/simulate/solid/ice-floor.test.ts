@@ -7,7 +7,8 @@ import type { ContactGround } from '../../../../../src/engine/simulate/solid/giv
 import { STAND, STILL, visitor, type Visitor } from '../../../../../src/engine/simulate/solid/visitor';
 import type { WaterReading } from '../../../../../src/makers/land/waters/face';
 import type { Waters } from '../../../../../src/makers/land/waters/gives';
-import type { Face, Faces, Take } from '../../../../../src/universe/address/faces';
+import type { Face, Faces } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 
 const asked = { address: placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1' }), moment: 0n };
@@ -28,7 +29,7 @@ async function over(ice: (eastM: number) => number) {
         iceCarriesKg: iceCarriesKg(iceThicknessM, iceCoverShare, gravityMS2) } as unknown as WaterReading);
     } }) } as unknown as Face<Waters>,
   };
-  const face = await openContact((async (name: keyof typeof faces) => succeeded(faces[name])) as Take);
+  const face = await openContact(standIns(faces));
   const contact = await face.of(asked);
   if (!contact.ok) expect.fail(JSON.stringify(contact.error));
   return contact.value;

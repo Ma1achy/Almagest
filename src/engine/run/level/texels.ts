@@ -4,3 +4,5 @@ export const TEXEL_PX = 1.2;
 export const STILL_TEXEL_PX = 1;
 // source: between the two it is whole before its own parts come
 export const WHOLE_AT = 1.8;
+// source: OURS, what moves by less than a tenth of a pixel has not moved
+export const UNSEEN_PX = .1;

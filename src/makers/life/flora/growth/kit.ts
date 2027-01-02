@@ -1,5 +1,6 @@
 // source: cloud/living-places adea8756b living-ground/kit.ts
 // Meshes, placements and the scene file read by draw/. z is up; metres.
+import * as det from '../../../../core/math/det';
 import { type Vector3, Rand, basis, cross, dot, mad, scale, sub, unit } from './core';
 export { type Vector3, Rand, basis, cross, dot, mad, scale, sub, unit };
 export { add, len, mix, sat, smooth, clamp, hash4, noise } from './core';
@@ -13,7 +14,7 @@ export class Mesh {
   tri(a: number, b: number, c: number, mat: number): void { this.f.push3(a, b, c); this.m.push(mat); }
   get nt(): number { return this.m.length; }
   at(i: number): Vector3 { return [this.p.a[3 * i]!, this.p.a[3 * i + 1]!, this.p.a[3 * i + 2]!]; }
-  area(pass: (m: number) => boolean): number { let s = 0; for (let i = 0; i < this.nt; i++) { if (!pass(this.m[i]!)) continue; const a = this.at(this.f.a[3 * i]!), b = this.at(this.f.a[3 * i + 1]!), c = this.at(this.f.a[3 * i + 2]!), k = cross(sub(b, a), sub(c, a)); s += Math.hypot(k[0], k[1], k[2]) / 2; } return s; }
+  area(pass: (m: number) => boolean): number { let s = 0; for (let i = 0; i < this.nt; i++) { if (!pass(this.m[i]!)) continue; const a = this.at(this.f.a[3 * i]!), b = this.at(this.f.a[3 * i + 1]!), c = this.at(this.f.a[3 * i + 2]!), k = cross(sub(b, a), sub(c, a)); s += det.hypot(k[0], k[1], k[2]) / 2; } return s; }
   add(o: Mesh, m: Affine, col: Vector3 = [1, 1, 1]): void {
     const b = this.nv, n = o.nv; for (let i = 0; i < n; i++) { const j = 3 * i; this.vert(transformPoint(m, [o.p.a[j]!, o.p.a[j + 1]!, o.p.a[j + 2]!]), turn(m, [o.q.a[j]!, o.q.a[j + 1]!, o.q.a[j + 2]!]), o.t.a[j]!, o.t.a[j + 1]!, [o.c.a[j]! * col[0], o.c.a[j + 1]! * col[1], o.c.a[j + 2]! * col[2]], o.t.a[j + 2]!); }
     for (let i = 0; i < o.nt; i++) this.tri(b + o.f.a[3 * i]!, b + o.f.a[3 * i + 1]!, b + o.f.a[3 * i + 2]!, o.m[i]!);
@@ -25,9 +26,9 @@ export const frame = (x: Vector3, y: Vector3, z: Vector3, o: Vector3, s = 1): Af
 export const transformPoint = (m: Affine, p: Vector3): Vector3 => [m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2] + m[3]!, m[4]! * p[0] + m[5]! * p[1] + m[6]! * p[2] + m[7]!, m[8]! * p[0] + m[9]! * p[1] + m[10]! * p[2] + m[11]!];
 export const turn = (m: Affine, p: Vector3): Vector3 => unit([m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2], m[4]! * p[0] + m[5]! * p[1] + m[6]! * p[2], m[8]! * p[0] + m[9]! * p[1] + m[10]! * p[2]]);
 export const mul = (a: Affine, b: Affine): Affine => { const o: number[] = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o.push(a[4 * r]! * b[c]! + a[4 * r + 1]! * b[4 + c]! + a[4 * r + 2]! * b[8 + c]! + (c === 3 ? a[4 * r + 3]! : 0)); return o; };
-export function along(d: Vector3, up: Vector3, o: Vector3, s = 1): Affine { const z = unit(d); let y = cross(z, up); if (Math.hypot(y[0], y[1], y[2]) < 1e-3) y = basis(z)[0]; y = unit(y); return frame(cross(y, z), y, z, o, s); }
-export const spin = (a: number): Affine => [Math.cos(a), -Math.sin(a), 0, 0, Math.sin(a), Math.cos(a), 0, 0, 0, 0, 1, 0];
-export const rot = (v: Vector3, k: Vector3, a: number): Vector3 => { const c = Math.cos(a), s = Math.sin(a), x = cross(k, v), d = dot(k, v) * (1 - c); return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d]; };
+export function along(d: Vector3, up: Vector3, o: Vector3, s = 1): Affine { const z = unit(d); let y = cross(z, up); if (det.hypot(y[0], y[1], y[2]) < 1e-3) y = basis(z)[0]; y = unit(y); return frame(cross(y, z), y, z, o, s); }
+export const spin = (a: number): Affine => [det.cos(a), -det.sin(a), 0, 0, det.sin(a), det.cos(a), 0, 0, 0, 0, 1, 0];
+export const rot = (v: Vector3, k: Vector3, a: number): Vector3 => { const c = det.cos(a), s = det.sin(a), x = cross(k, v), d = dot(k, v) * (1 - c); return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d]; };
 
 export interface Material {
   kind: number;
@@ -60,12 +61,12 @@ export class Scene {
 export function tube(M: Mesh, pts: Vector3[], rad: number[], sides: number, mat: number, o: { reps?: number; per?: number; v0?: number; cap?: boolean; col?: Vector3; tone?: (i: number) => Vector3; bulge?: (i: number, a: number, r: number, n: Vector3) => number; open?: number } = {}): number {
   const n = pts.length, reps = o.reps ?? 1, per = o.per ?? 1; let x: Vector3 = [0, 0, 0], v = o.v0 ?? 0, prev = -1;
   for (let i = 0; i < n; i++) {
-    const d = unit(sub(pts[Math.min(i + 1, n - 1)]!, pts[Math.max(i - 1, 0)]!)); if (i === 0) x = basis(d)[0]; else { x = unit(mad(x, d, -dot(x, d))); v += Math.hypot(...sub(pts[i]!, pts[i - 1]!)) / per; } const y = cross(d, x), base = M.nv, col = o.tone ? o.tone(i) : o.col ?? [1, 1, 1];
-    for (let k = 0; k <= sides; k++) { const a = TAU * (k % sides) / sides, c = Math.cos(a), s = Math.sin(a), nn: Vector3 = [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s], r = o.bulge ? o.bulge(i, a, rad[i]!, nn) : rad[i]!; M.vert(mad(pts[i]!, nn, r), nn, reps * k / sides, v, col, o.open ?? 1); }
+    const d = unit(sub(pts[Math.min(i + 1, n - 1)]!, pts[Math.max(i - 1, 0)]!)); if (i === 0) x = basis(d)[0]; else { x = unit(mad(x, d, -dot(x, d))); v += det.hypot(...sub(pts[i]!, pts[i - 1]!)) / per; } const y = cross(d, x), base = M.nv, col = o.tone ? o.tone(i) : o.col ?? [1, 1, 1];
+    for (let k = 0; k <= sides; k++) { const a = TAU * (k % sides) / sides, c = det.cos(a), s = det.sin(a), nn: Vector3 = [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s], r = o.bulge ? o.bulge(i, a, rad[i]!, nn) : rad[i]!; M.vert(mad(pts[i]!, nn, r), nn, reps * k / sides, v, col, o.open ?? 1); }
     if (prev >= 0) for (let k = 0; k < sides; k++) { M.tri(prev + k, prev + k + 1, base + k + 1, mat); M.tri(prev + k, base + k + 1, base + k, mat); } prev = base;
   }
   if (o.bulge && n > 2) {
-    const w = sides + 1, b0 = M.nv - n * w; for (let i = 0; i < n; i++) for (let k = 0; k <= sides; k++) { const j = k % sides, P = (a: number, b: number) => M.at(b0 + Math.min(n - 1, Math.max(0, a)) * w + (b + sides) % sides), q = b0 + i * w + k, m = cross(sub(P(i, j + 1), P(i, j - 1)), sub(P(i + 1, j), P(i - 1, j))), l = Math.hypot(m[0], m[1], m[2]); if (l > 1e-12) { const f = m[0] * M.q.a[3 * q]! + m[1] * M.q.a[3 * q + 1]! + m[2] * M.q.a[3 * q + 2]! < 0 ? -l : l; M.q.a[3 * q] = m[0] / f; M.q.a[3 * q + 1] = m[1] / f; M.q.a[3 * q + 2] = m[2] / f; } } }
+    const w = sides + 1, b0 = M.nv - n * w; for (let i = 0; i < n; i++) for (let k = 0; k <= sides; k++) { const j = k % sides, P = (a: number, b: number) => M.at(b0 + Math.min(n - 1, Math.max(0, a)) * w + (b + sides) % sides), q = b0 + i * w + k, m = cross(sub(P(i, j + 1), P(i, j - 1)), sub(P(i + 1, j), P(i - 1, j))), l = det.hypot(m[0], m[1], m[2]); if (l > 1e-12) { const f = m[0] * M.q.a[3 * q]! + m[1] * M.q.a[3 * q + 1]! + m[2] * M.q.a[3 * q + 2]! < 0 ? -l : l; M.q.a[3 * q] = m[0] / f; M.q.a[3 * q + 1] = m[1] / f; M.q.a[3 * q + 2] = m[2] / f; } } }
   if (o.cap) { const d = unit(sub(pts[n - 1]!, pts[n - 2]!)), c = M.vert(mad(pts[n - 1]!, d, rad[n - 1]! * 0.5), d, 0.5, v, o.tone ? o.tone(n - 1) : o.col, o.open ?? 1); for (let k = 0; k < sides; k++) M.tri(prev + k, prev + k + 1, c, mat); } return v;
 }
 export function resmooth(M: Mesh): void { const key = new Map<string, number>(), id = new Int32Array(M.nv); let n = 0; for (let i = 0; i < M.nv; i++) { const k = `${Math.round(M.p.a[3 * i]! * 2e4)},${Math.round(M.p.a[3 * i + 1]! * 2e4)},${Math.round(M.p.a[3 * i + 2]! * 2e4)}`; let j = key.get(k); if (j === undefined) { j = n++; key.set(k, j); } id[i] = j; }

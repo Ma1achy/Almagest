@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { isPlace, type StarPlace } from './index';
+import { isPlace, type StarPlace } from './star-place';
 
 export interface TileAt { readonly face: number; readonly level: number; readonly i: number; readonly j: number }
 export interface PlaceParts {
@@ -44,6 +44,17 @@ export function placeParts(key: string): Result<PlaceParts, PlaceKeyFault> {
     } else return refused;
   }
   return succeeded({ galaxy, star, body, ...ground && { ground }, ...thing && { thing } });
+}
+
+let lastBody: { readonly within: string; readonly key: string } | undefined;
+// source: OURS, the last body is remembered, for a picture asks this of hundreds of pages and things of one world
+export function bodyKeyOf(key: string): PlaceKey | undefined {
+  if (lastBody && (key === lastBody.key || key.startsWith(lastBody.within))) return lastBody.key;
+  const parts = placeParts(key);
+  if (!parts.ok || !parts.value.body) return;
+  const { galaxy, star, body } = parts.value, own = placeKey({ galaxy, star, body });
+  lastBody = { within: own + WITHIN, key: own };
+  return own;
 }
 
 export const holds = (outer: string, inner: string) => inner === outer || inner.startsWith(outer + WITHIN);

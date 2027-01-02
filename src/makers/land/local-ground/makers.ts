@@ -8,8 +8,10 @@ import { LIVING, LIVING_REACH, farOf, grownAt, isWork, livingPlace, type LivingI
 import { CROWNS_M } from '../../life/flora/sites/places';
 import {
   BED, GROUND, MAKERS as STONY, REACH, WIDE, aboutPlace, baseAt, bedAt,
-  groundAt, groundHere, isRiver, levelAt, LOADS, type Maker as StonyId,
+  dryOrLevel, groundAt, groundHere, isRiver, levelAt, LOADS, type Maker as StonyId,
 } from './core';
+import { alienGlobe, globeLevel } from '../../life/alien/sites/globe';
+import { holdMakers } from '../planet-sites/made/designed';
 import { recordedPlace } from './kept';
 import { type LandName, nicheHere } from './niches';
 
@@ -102,11 +104,7 @@ export function broadAt(m: Maker, points: ArrayLike<number>): Float32Array {
     const l = levelAt(m, points);
     return baseAt(m, points).map((z, i) => Math.max(z, l[i]!));
   }
-  if (!isLiving(m)) {
-    const { water } = aboutPlace(m);
-    const z = baseAt(m, points);
-    return water === null ? z : z.map(x => Math.max(x, water));
-  }
+  if (!isLiving(m)) return dryOrLevel(m, points);
   const p = livingPlace(m);
   return Float32Array.from({ length: points.length / 2 }, (_, i) => p.base(points[2 * i]!, points[2 * i + 1]!));
 }
@@ -171,3 +169,6 @@ export function fullAt(m: Maker, points: ArrayLike<number>, sample: number, heig
   }
   return out;
 }
+
+export const designedMakers = { makerHere, reachOf, deepAt, broadAt, hiddenAt, fullAt, alienGlobe, globeLevel };
+holdMakers(designedMakers);

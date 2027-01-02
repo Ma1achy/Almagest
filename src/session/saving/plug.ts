@@ -11,12 +11,13 @@ export default {
     },
   },
   changes: {
-    sight: { of: 'galaxy' as const, name: 'Way of seeing time', unit: 'everywhere, light-running or light-stopped@ticks@cellMpc@offsetPc' },
+    sight: { of: 'galaxy' as const, name: 'Way of seeing time', unit: 'everywhere, light-running or light-stopped@ticks@cellMpc@offsetPc', usual: 'everywhere' },
   },
   fields: {
     science: 'generation' as const,
     open: () => import('./fields').then(module => module.savingFields),
   },
+  world: { when: {}, open: async host => (await import('./views/marks.dev')).savingMarksView(host) },
   views: [{
     id: 'marks',
     label: 'Saved changes',

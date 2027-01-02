@@ -22,7 +22,9 @@ export interface LookForm {
   readonly colours: readonly string[];
   readonly stepped?: boolean;
 }
-export type PanelName = 'passes' | 'writes' | 'time' | 'dropped' | 'memory' | 'waits' | 'failing' | 'lag' | 'clock';
+export interface PanelRow { label: string; value: number; unit: string; note?: string }
+export interface Panel { rows: PanelRow[]; line?: readonly number[]; note?: string }
+export type PanelName = 'passes' | 'writes' | 'time' | 'dropped' | 'memory' | 'waits' | 'failing' | 'lag' | 'clock' | 'chip-owners' | 'chip-leaks';
 export interface OnBare {
   readonly label?: string;
   readonly sentence?: string;
@@ -53,6 +55,11 @@ const gas = waits('gas and dust in the new picture'), light = waits('light on su
 const air = waits('air, sea and clouds in the new picture'), shapes = waits('things with a shape in the new picture: they stand as marks and axes');
 const oneLevel = waits('a second level of it: it is drawn in one');
 
+export const PLUG_WAITS: Readonly<Record<string, string>> = {
+  'laid-records/real-sky': 'a real-sky catalogue blend overlay on the bare engine',
+  'rock-wall/rock-faces': 'vertical cliff and overhang geometry in the bare picture',
+};
+
 const material = (id: SurfaceChannel) => materialForm(id, heat);
 const provided = (face: 'picture' | 'substances' | 'light') =>
   (plugCards as readonly { gives?: Readonly<Record<string, unknown>> }[]).some(plug => plug.gives?.[face]);
@@ -62,7 +69,15 @@ const styles = { material, triangle, gas, light, count, tiles, HEAT, TILES, heat
 declare module '../../../core/plugs/views' {
   interface ViewCard {
     readonly onBare?: OnBare | ((palette: typeof styles) => OnBare);
+    readonly alike?: string;
   }
+}
+
+export function plugViewForm(owner: string, card: ViewCard): OnBare | undefined {
+  if (card.onBare) return typeof card.onBare === 'function' ? card.onBare(styles) : card.onBare;
+  const fullId = card.id.includes('/') ? card.id : `${owner}/${card.id}`;
+  const waiting = PLUG_WAITS[fullId];
+  return waiting ? waits(waiting) : undefined;
 }
 
 export function formOf(owner: string, card: ViewCard, has = provided): OnBare | undefined {

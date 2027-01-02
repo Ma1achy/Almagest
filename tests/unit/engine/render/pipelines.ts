@@ -6,6 +6,7 @@ import { binCode, carryCode, meanCode, reprojectCode, composeCode, resolveCode, 
 import { clearHitsCode, clearComposeCode } from '../../../../src/engine/render/clear/shader-code';
 import { galaxyPart } from '../../../../src/engine/render/volume/galaxies/part';
 import { airPart } from '../../../../src/engine/render/volume/air/part';
+import { evenCode, findCode } from '../../../../src/engine/render/waters/surface/find.gpu';
 import { waterPart } from '../../../../src/engine/render/waters/part';
 import { NEAR_M } from '../../../../src/engine/render/debug-picture/view';
 import { SAMPLES } from '../../../../src/engine/render/things/pipes.gpu';
@@ -21,12 +22,10 @@ export function pipelineTexts(catalogue: Record<string, string>): Record<string,
     'light-expose': exposeCode(), 'light-screen': screenCode(),
     'light-only-air': composeCode([airPart]), 'light-only-water': composeCode([waterPart]),
     'light-only-air-water': composeCode([airPart, waterPart]), 'light-only-water-air': composeCode([waterPart, airPart]),
-    'light-cloudless-air': composeCode([airPart.cloudless], 'body'), 'light-cloudless-water': composeCode([waterPart.cloudless], 'body'),
-    'light-steamy-air': composeCode([airPart.steamy], 'body'), 'light-steamy-water-air': composeCode([waterPart.steamy, airPart.steamy], 'body'),
-    'light-cloudless-water-air': composeCode([waterPart.cloudless, airPart.cloudless], 'body'),
     'light-air': composeCode([galaxyPart, airPart]), 'light-water': composeCode([galaxyPart, waterPart]),
     'light-air-water': composeCode([galaxyPart, airPart, waterPart]),
     'light-water-air': composeCode([galaxyPart, waterPart, airPart]),
+    'sea-find': findCode(), 'sea-even': evenCode(),
     'clear-hits': clearHitsCode(), 'clear-compose': clearComposeCode(),
   };
   for (const target of ['soil', 'triangles'] as const) {

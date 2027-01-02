@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../../universe/catalogue/shared';
 import { len, sub, type Vector3 } from '../../../core/math/vec';
 import { convert, UNIVERSE_CELL_PC, type Frame } from '../../../core/physics/frames/coordinates';
 import { parsecM } from '../../../core/physics/constants';
@@ -24,7 +25,7 @@ import { gasRecordFromAddress, gasRecordNear } from './gas/record';
 import { addYoungGalaxyToScene } from './gas/young/march';
 import { youngSceneFromAddress, youngSceneNear } from './gas/young/record';
 import { addDarkAgesToScene } from './web/journey';
-import { held, type ClusterHalo } from './web/map';
+import { type ClusterHalo } from './web/map';
 import { DARK, flight } from './web/flight';
 
 export const PRIMORDIAL_VIEWS = new Set([
@@ -195,7 +196,7 @@ export class PrimordialPictureHost implements Host<FlatFrame> {
     }
 
     if (wantsEarlyGalaxy) {
-      const sky = held(context.seed).sky;
+      const sky = catalogueOf(context.seed);
       const targetZ = Math.max(1.5, eyeZ);
       let built = undefined;
       if (context.address) {
@@ -221,12 +222,12 @@ export class PrimordialPictureHost implements Host<FlatFrame> {
         telescope: SPACE_TELESCOPE_10MIN,
         hiddenAddresses: openGalaxies,
         meanTable: context.deepFieldMean,
-      }, held(context.seed).sky);
+      }, catalogueOf(context.seed));
       if (!deep.ok) return deep;
     }
 
     if ((wantsBubbles || (eyeZ >= 5 && eyeZ <= 25)) && earlyReady()) {
-      const sky = held(context.seed).sky;
+      const sky = catalogueOf(context.seed);
       const bubbleZ = Math.max(6, Math.min(22, eyeZ || 11));
       const recordResult = context.address
         ? gasRecordFromAddress(sky, context.seed, context.address, bubbleZ)

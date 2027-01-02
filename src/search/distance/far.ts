@@ -1,11 +1,10 @@
 import type { GalaxyDraw } from '../../session/galaxy/draw';
 import { BoundedMap } from '../../core/memory/cache';
 import { noteFault } from '../../core/workers/spawn';
+import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 import { galaxyScene, tiered } from '../../session/galaxy/scene';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
-import { recall } from '../../universe/census/formation';
-import { openGalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
-import { recordFromCensusGalaxy } from '../../makers/cosmos/galaxy/laws/records';
+import { lawsOfRecord } from '../../makers/cosmos/galaxy/laws/catalogue';
 import { keyOf } from '../../universe/rows';
 import type { GalaxyAt } from '../../universe/address/index';
 import { isAddress, type StarAt, type Vector3 } from '../../names/place/where';
@@ -39,6 +38,7 @@ export class FarStars {
   point(g: Address, place: StarPlace, draw?: GalaxyDraw, cache?: PointCache) {
     const field = this.model(g, draw, cache?.record);
     if (!field.ok) return field;
+    if (cache?.root && !draw && !isComposed(field.value.params)) field.value.onlyCells(cache.root.anchors);
     const star = field.value.lookup(place, cache);
     return star.ok ? succeeded({ star: star.value, unitPc: field.value.unitPc }) : star;
   }
@@ -72,10 +72,7 @@ export class FarStars {
     const params = draw?.ctx.params ?? galaxyScene(galaxy, seed, undefined, this.now.eta, law);
     const field = sharedField(params, galaxySeed(this.universe, address), oldestStar(lawsAt(this.how, this.now, law)), {
       seed: this.universe, galaxy: name, moment: when.value,
-      laws: structure => {
-        const formation = recall(galaxy);
-        return openGalaxyLaws(recordFromCensusGalaxy(galaxy, seed, name, when.value, { formation }), { formation, structure });
-      },
+      laws: structure => lawsOfRecord(this.universe, record.value, when.value, structure),
     }, draw);
     this.fields.set(key, field);
     return succeeded(field);

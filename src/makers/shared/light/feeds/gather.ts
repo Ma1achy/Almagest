@@ -517,7 +517,7 @@ export async function gatherWorldGlow(
       direction: dir,
       areaM2: cellAreaM2,
       radiusM,
-      heightM: Math.max(0, heightM),
+      heightM: riseM + Math.max(0, heightM),
       sample: weatherSample,
       o2Share,
       co2Share,

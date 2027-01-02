@@ -16,7 +16,7 @@ it('shows the air it has while the air of a new date or of another spot is under
   const wake = vi.fn(), world = airWorld({ take: async () => succeeded(air), wake, seed: 1, how: undefined } as unknown as WorldHost);
   const body = { own, place: { galaxy: 'g', star: [0, 0, 0, 0, 0], body: 'b' }, distanceM: 7e6, sphere: { radiusM: 6e6, albedo: 0.3 } };
   const draw = (seconds: number, eastM = 0) => {
-    const time = steps(seconds), request = { pictureBands: {}, debug: {}, time } as never, out = new FlatScene(), eye = { at: { frame: own, offset: [7e6, eastM, 0] }, time, focalPx: 800 } as never;
+    const time = steps(seconds), request = { address: 'g', pictureBands: {}, debug: {}, time } as never, out = new FlatScene(), eye = { at: { frame: own, offset: [7e6, eastM, 0] }, time, focalPx: 800 } as never;
     world.begin!(request);
     const level = world.levels({ request } as never)['planet-air/volume']!, count = [...level.here(body as never, eye) ?? []].map(item => level.flat(item, eye, out, 1, 1)).length;
     expect(count).toBe(1);
@@ -53,7 +53,7 @@ it('passes in an air that comes after its world was seen, and asks for pictures 
   const world = airWorld({ take: async () => succeeded(air), wake: () => {}, seed: 1, how: undefined } as unknown as WorldHost), time = steps(0);
   const body = { own, place: { galaxy: 'g', star: [0, 0, 0, 0, 0], body: 'b' }, distanceM: 7e6, sphere: { radiusM: 6e6, albedo: 0.3 } };
   const shownAt = (nowS: number) => {
-    const passing = new Passing(nowS), request = { pictureBands: {}, debug: {}, time, passing } as never, out = new FlatScene();
+    const passing = new Passing(nowS), request = { address: 'g', pictureBands: {}, debug: {}, time, passing } as never, out = new FlatScene();
     world.begin!(request);
     const level = world.levels({ request } as never)['planet-air/volume']!;
     for (const item of level.here(body as never, { at: { frame: own, offset: [7e6, 0, 0] }, time, focalPx: 800 } as never) ?? []) level.flat(item, {} as never, out, 1, 1);

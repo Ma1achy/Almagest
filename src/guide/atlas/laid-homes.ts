@@ -10,7 +10,7 @@ export default worlds.filter(w => !missing(w)).map((w): LaidHome => ({
   id: `atlas-${w.id}`,
   name: w.name,
   kind: 'Atlas world',
-  source: 'src/guide/atlas/data/worlds.json',
+  source: 'src/makers/shared/atlas-worlds.json',
   author: 'owner',
   replaces: ['system-bodies'],
   leavesToSeed: ['ground-relief', 'weather', 'sky-background'],

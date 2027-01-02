@@ -1,3 +1,4 @@
+import { waited } from '../../core/tape/waits';
 import { failed, succeeded } from '../../core/result';
 import type { Vector3 } from '../../core/math/vec';
 import { atPlace } from '../../engine/run/fields/addressed';
@@ -12,11 +13,12 @@ import { outward } from '../../universe/systems/orbits/outward';
 import { designNamed, type Design } from '../worlds/design';
 import type { SavedSystem } from '../star-systems/system';
 import { spacePlace, type NebulaReader, type SpacePlace } from './space-place';
-import { addressSite, type AddressSite } from './site';
+import { openVisit } from '../../search/distance/galaxy';
+import { addressSite, siteSoon, type AddressSite, type SiteSoon } from './site';
 
 interface SystemTarget {
   readonly body?: string;
-  readonly site?: AddressSite;
+  readonly site?: AddressSite | SiteSoon;
   readonly piece?: { readonly centreM: Vector3; readonly radiusM: number };
 }
 
@@ -51,7 +53,7 @@ export async function flightTarget(take: Take, universe: UniverseAsked, asked: P
     const target = { kind: 'system' as const, address, galaxy, body, design };
     if (!ground && !thing && !direction) return succeeded(target);
     if (!member?.land) return absent('solid ground');
-    const site = await addressSite(take, { ...asked, address }, place.value, member.radiusM, direction);
+    const site = await waited('jump: the height of the site', addressSite(take, { ...asked, address }, place.value, member.radiusM, direction));
     return site.ok ? succeeded({ ...target, site: site.value }) : site;
   }
   if (!catalogueAddress(galaxy).ok) return absent(`catalogue galaxy ${galaxy}`);
@@ -61,15 +63,15 @@ export async function flightTarget(take: Take, universe: UniverseAsked, asked: P
     if (!found.ok) return found;
     return found.value.kind === 'free world' ? succeeded({ kind: 'drifter', address, galaxy, atGalaxyUnits: found.value.atGalaxyUnits, radiusM: found.value.radiusM }) : absent('free world');
   }
-  const space = await spacePlace(take, { ...asked, address }, place.value, nebulaOf);
+  const space = await waited('jump: the place in space', spacePlace(take, { ...asked, address }, place.value, nebulaOf));
   if (!space.ok) return space;
   if (space.value) return succeeded({ kind: 'space', address, galaxy, ...space.value });
   const starAt = { ...asked, address: placeKey({ galaxy, star }) };
-  const age = await atPlace(take, 'ages', starAt);
+  const age = await waited('jump: the star at its date', atPlace(take, 'ages', starAt));
   if (!age.ok) return age;
   const { system } = age.value;
   if (!system || age.value.phase === 'gone' || age.value.phase === 'not yet' && system.formation?.stage !== 'cloud') return absent('star at this date');
-  const reference = age.value.catalogue ? succeeded(age.value) : await atPlace(take, 'ages', { ...starAt, moment: 0n });
+  const reference = age.value.catalogue ? succeeded(age.value) : await waited('jump: the place of the star in the catalogue', atPlace(take, 'ages', { ...starAt, moment: 0n }));
   if (!reference.ok) return reference;
   const { catalogue } = reference.value;
   if (!catalogue) return absent('catalogue position for the star at this date');
@@ -90,6 +92,7 @@ export async function flightTarget(take: Take, universe: UniverseAsked, asked: P
     const peoples = await atPlace(take, 'peoples', { ...asked, address: placeKey({ galaxy, star, body }) });
     return peoples.ok ? succeeded(target) : peoples;
   }
-  const site = await addressSite(take, { ...asked, address }, place.value, member.radius, direction);
+  const here = { ...asked, address };
+  const site = await waited('jump: the height of the site', (async () => thing || !openVisit() ? addressSite(take, here, place.value, member.radius, direction) : siteSoon(take, universe, here, place.value, member.radius, direction))());
   return site.ok ? succeeded({ ...target, site: site.value }) : site;
 }

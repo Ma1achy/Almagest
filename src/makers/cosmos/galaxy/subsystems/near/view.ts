@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { inReach, nearThreshold } from '../../scene/stellar/near-light';
 import { ownedByCatalogue, proceduralShare } from '../../scene/stellar/solar-neighbourhood';
@@ -31,11 +32,11 @@ const ROUND_RAD = .12, STANDS = 1e-5;
 const PASSES = [.1, .5] as const;
 // source: NearGroups' magnitude step for rebuilding the cone.
 export const LIMIT_STEP_MAG = .05;
-const turn = (a: readonly number[], b: readonly number[]) => Math.acos(Math.max(-1, Math.min(1, a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!)));
+const turn = (a: readonly number[], b: readonly number[]) => det.acos(Math.max(-1, Math.min(1, a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!)));
 
 export function nearMotion(picture: NearView, was: NearView | undefined, stood: number[] | undefined, reach: number, step: number) {
   const { eye, ahead, half, limit } = picture;
-  const moved = (before: number[]) => Math.hypot(...before.map((x, i) => x - eye[i]!)) / reach;
+  const moved = (before: number[]) => det.hypot(...before.map((x, i) => x - eye[i]!)) / reach;
   const distance = (view: NearView) => moved(view.eye);
   const flies = stood && moved(stood) > STANDS;
   const room = Math.min(.25 * half + .07, 2 * half);

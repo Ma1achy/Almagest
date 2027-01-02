@@ -24,7 +24,8 @@ export function releaseVisit(page, timeout) {
     if (shot && !shot.address) usage(shot.reason ?? 'This shot has no address');
     const { within, arrive, ...asked } = flags;
     const route = { address: shot?.address ?? name, flags: shot ? shotFlags(shot, asked) : asked,
-      withinS: Number(within ?? timeout / 1000), arrive: arrive === true };
+      withinS: Number(within ?? timeout / 1000), arrive: arrive === true,
+      ...shot && { shot: { name, seed: shot.seed, settings: shot.settings } } };
     const result = await page.evaluate(flight => globalThis.almagestVisit?.go(flight), route);
     if (!result?.ok) usage(result?.error.message ?? 'Flight by address is unavailable in this build');
     return result.value;
@@ -54,6 +55,6 @@ export function releaseVisit(page, timeout) {
       const bytes = flags.page === true ? await page.screenshot({ timeout }) : await canvas.screenshot({ timeout });
       return { at, value: { png: bytes.toString('base64'), width: at.settings.widthPx, height: at.settings.heightPx, view: at.settings.view } };
     }
-    usage('Use the published page for this action, or run the command on the development engine');
+    throw Object.assign(Error(`${name} is unavailable because this built page does not expose window.almagest tools. Open with ?tools=1 on a build that includes them, or use the development server.`), { status: 2, kind: 'missing-tool' });
   };
 }

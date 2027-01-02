@@ -3,13 +3,14 @@ import { interpolateAt } from '../../../../../../src/core/physics/light/emission
 import { cie } from '../../../../../../src/core/physics/light/cie';
 import { planckUm } from '../../../../../../src/core/physics/light/planck';
 import { skyBandsUm, skyShares, starKelvin, starShares } from '../../../../../../src/engine/render/light/sky/bands';
-import { um as sixteenUm, skies } from '../../../../../fixtures/weather/sixteen-skies.json';
+import sixteen from '../../../../../fixtures/weather/sixteen-skies.json';
 
 const SEEN_UM = Array.from({ length: 81 }, (_, i) => .38 + .005 * i);
 const seen = (light: (um: number) => number) => {
   const [x, y, z] = SEEN_UM.reduce<[number, number, number]>((sum, um) => { const [a, b, c] = cie(um), l = light(um); return [sum[0] + a * l, sum[1] + b * l, sum[2] + c * l]; }, [0, 0, 0]);
   return { x: x / (x + y + z), y: y / (x + y + z), light: y };
 };
+const { um: sixteenUm, skies } = sixteen;
 const logs = sixteenUm.map(Math.log);
 const errors = (kelvin: number, read: (bands: readonly number[]) => (um: number) => number) => skies.map(({ sky, upDeg, asideDeg, ofStar }) => {
   const truth = (um: number) => Math.exp(interpolateAt(logs, ofStar.map(Math.log), Math.log(um))) * planckUm(um, kelvin);

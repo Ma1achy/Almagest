@@ -95,3 +95,25 @@ it('collects standing things after every habitat regardless of plug order', () =
   make(world, reading, choose(world, reading, roots, { budget: 2, errorPx: 1 }), new FlatScene());
   expect(order).toEqual(['reef', 'things']);
 });
+
+it.each(['here', 'size', 'children', 'attached', 'flat', 'keep', 'picturePage'])('loses one kind and draws every other when that kind throws in %s', where => {
+  const drawn: string[] = [], breaks = (name: string) => { if (name === where) throw Error('planted in ' + name); };
+  const cell = (address: string, broken: boolean) => ({ address, ...broken && { picturePage: () => { breaks('picturePage'); return undefined; } } });
+  const level = (id: string, children: string[], broken = false) => {
+    const may = (name: string) => { if (broken) breaks(name); };
+    return {
+      here: () => { may('here'); return [cell(id, broken)]; },
+      size: () => { may('size'); return { distanceM: 1, radiusM: 2, errorM: children.length ? 2 : 0 }; },
+      children: () => { may('children'); return []; }, attached: () => { may('attached'); return children; },
+      keep: () => may('keep'), flat: () => { may('flat'); drawn.push(id); },
+    };
+  };
+  const world: World = { roots: ['meadow', 'sky'], levels: {
+    meadow: level('meadow', ['cells', 'grass']), grass: level('grass', []), sky: level('sky', []), cells: level('cells', ['grass'], true) } };
+  const reading = { ...emptyReading({ ...makeTestEye(universeFrame(), [0, 0, 0], 0n), focalPx: 1 }), made: [] };
+  const chosen = choose(world, reading, ask(world, reading, { address: 'eye' }, world.roots), { budget: 20, errorPx: 1 });
+  make(world, reading, chosen, new FlatScene());
+  expect(drawn).toEqual(expect.arrayContaining(['meadow', 'grass', 'sky']));
+  expect(reading.faults.length).toBeGreaterThan(0);
+  for (const told of reading.faults) expect(told).toMatch(/^cells .*planted in /);
+});

@@ -3,12 +3,12 @@ import { planckUm } from '../../../../core/physics/light/planck';
 import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { pile } from '../../../../core/physics/matter/substances/pile';
 import { WATER, waterOptics } from '../../surfaces/sea';
-import { packed } from './sea-shine.json';
+import shine from './sea-shine.json';
 import { ANGLES, WINDS, WIND_STEP_MS } from './sea-shine';
 import type { ClimateSky } from '../../../../universe/systems/air/climate/sky';
 
 // source: sea-shine.ts, laid down by tools/build/tables/sea-shine.ts and held to it by sea-shine.test.ts
-const table = new Float32Array(Uint8Array.from(atob(packed), c => c.charCodeAt(0)).buffer);
+const table = new Float32Array(Uint8Array.from(atob(shine.packed), c => c.charCodeAt(0)).buffer);
 
 export function oceanInterfaceReflectance(cosine: number, windMS: number): number {
   if (windMS === 0) return fresnel(cosine, WATER.n);

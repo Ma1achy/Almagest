@@ -4,9 +4,7 @@ import { KIND_COUNT } from '../../simulate/web/moments';
 import { LIGHT_TOP_SUN } from '../../simulate/web/entries';
 
 const FORM_COLOURS = Array.from({ length: KIND_COUNT }, (_, i) => levelColour(i, 0, KIND_COUNT - 1));
-// source: flight-marks.ts minimum light and logarithmic halo-mass floor/ceiling from universe/catalogue/hosts.ts
 const DIMMEST = 0.12;
-// source: universe/census/galaxy.ts r-band luminosity at LEAST[2] (4e9 Msun) and LEAST[0] (3e11 Msun)
 const LIGHT_FLOOR_SUN = 1e7;
 
 export function haloStrength(haloMassSun: number) {

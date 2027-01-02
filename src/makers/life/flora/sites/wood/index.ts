@@ -2,7 +2,7 @@ import { putBounded } from '../../../../../core/memory/cache';
 import { ledger } from '../../../../../core/memory/ledger';
 import type { Place } from '../../growth/grow';
 import type { Species as TreeSpecies } from '../../growth/grow';
-import { type Stem, life, shade, sharedForm, wood as stems } from '../../places/place';
+import { type Stem, life, shade, shadeRadiusM, sharedForm, wood as stems } from '../../places/place';
 import type { Site } from '../site';
 
 export type { Stem };
@@ -42,7 +42,8 @@ export class Stems<L extends { x: number; y: number } = never> {
   private lastLight?: { i: number; j: number; read: (x: number, y: number) => number };
   private readonly shade = new Map<string, (x: number, y: number) => number>();
   constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>,   private readonly tileM = 96, private readonly roundM = ROUND_M,
-    private readonly asking?: (x0: number, y0: number, x1: number, y1: number) => Generator<undefined, Stand<L>>) {}
+    private readonly asking?: (x0: number, y0: number, x1: number, y1: number) => Generator<undefined, Stand<L>>,
+    private readonly crownRadiusM?: Metres) {}
   private about(i: number, j: number) { const x = i * this.tileM, y = j * this.tileM; return [x - this.roundM, y - this.roundM, x + this.tileM + this.roundM, y + this.tileM + this.roundM] as const; }
   private own(i: number, j: number, all: Stand<L>): Stand<L> {
     const { tileM } = this, mine = (p: { x: number; y: number }) => Math.floor(p.x / tileM) === i && Math.floor(p.y / tileM) === j, { light } = all;
@@ -60,11 +61,12 @@ export class Stems<L extends { x: number; y: number } = never> {
     }
   }
   *readyLight(x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
-    for (let j = Math.floor(y0 / this.tileM); j * this.tileM < y1; j++) for (let i = Math.floor(x0 / this.tileM); i * this.tileM < x1; i++) {
+    const sideM = this.lightSideM;
+    for (let j = Math.floor(y0 / sideM); j * sideM < y1; j++) for (let i = Math.floor(x0 / sideM); i * sideM < x1; i++) {
       if (this.shade.has(`${i},${j}`)) continue;
-      const X = i * this.tileM, Y = j * this.tileM;
-      yield* this.ready(X - LIT_M, Y - LIT_M, X + this.tileM + LIT_M, Y + this.tileM + LIT_M);
-      this.light(X, Y);
+      const x = i * sideM, y = j * sideM;
+      yield* this.ready(...this.lightSources(x, y));
+      this.light(x, y);
       yield;
     }
   }
@@ -75,11 +77,25 @@ export class Stems<L extends { x: number; y: number } = never> {
     return out;
   }
   fallen(x0: number, y0: number, x1: number, y1: number): L[] { const out: L[] = []; for (const t of this.over(x0, y0, x1, y1)) for (const s of t.fallen ?? []) if (s.x >= x0 && s.x < x1 && s.y >= y0 && s.y < y1) out.push(s); return out; }
+  private get lightSideM(): Metres {
+    return this.crownRadiusM === undefined ? this.tileM : this.tileM / 8;
+  }
+  private lightSources(x: Metres, y: Metres): [Metres, Metres, Metres, Metres] {
+    const tileM = this.tileM, left = Math.floor(x / tileM) * tileM, top = Math.floor(y / tileM) * tileM;
+    const sideM = this.lightSideM, padM = this.crownRadiusM === undefined ? LIT_M : shadeRadiusM(this.crownRadiusM);
+    return [
+      Math.max(left - LIT_M, x - padM),
+      Math.max(top - LIT_M, y - padM),
+      Math.min(left + tileM + LIT_M, x + sideM + padM),
+      Math.min(top + tileM + LIT_M, y + sideM + padM),
+    ];
+  }
   light(x: number, y: number): number {
-    const i = Math.floor(x / this.tileM), j = Math.floor(y / this.tileM);
+    const sideM = this.lightSideM, i = Math.floor(x / sideM), j = Math.floor(y / sideM);
     if (this.lastLight?.i === i && this.lastLight.j === j) return this.lastLight.read(x, y);
-    const k = `${i},${j}`, far = LIT_M, X = i * this.tileM, Y = j * this.tileM;
-    const read = this.shade.get(k) ?? this.tile(i, j).light ?? putBounded(this.shade, k, shade(this.in(X - far, Y - far, X + this.tileM + far, Y + this.tileM + far), X, Y, this.tileM), KEPT);
+    const k = `${i},${j}`, left = i * sideM, top = j * sideM;
+    const fromStand = () => this.crownRadiusM === undefined ? this.tile(i, j).light : undefined;
+    const read = this.shade.get(k) ?? fromStand() ?? putBounded(this.shade, k, shade(this.in(...this.lightSources(left, top)), left, top, sideM), KEPT);
     this.lastLight = { i, j, read };
     return read(x, y);
   }

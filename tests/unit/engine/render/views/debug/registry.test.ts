@@ -41,5 +41,5 @@ it('has one choice for the photograph, the cells, the snapshots and the bare pic
   const offered = Object.values(viewControl(s).options);
   expect(offered.filter(id => isSnapshot(viewByName(id)!))).toEqual([]);
   expect(offered).toContain('bare');
-  expect(isSnapshot(viewByName('steps')!)).toBe(true);
+  expect(isSnapshot(viewByName('empty')!)).toBe(true);
 });

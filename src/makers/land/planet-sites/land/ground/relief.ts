@@ -2,12 +2,13 @@ import { stoneBands } from '../../../terrain/relief/detail/cover';
 // source: cloud/planet-land-2 planet-surfaces/worlds.ts, height.ts
 import { exp, hypot, log2, pow, pow2, tanh, two } from '../../../../../core/math/det';
 import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import { tape } from '../../../../../core/tape/record';
+import type { TileAt } from '../../../../../universe/address/place-key';
+import { tape } from '../../../../../core/tape/writer';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from '../craters';
 import { add, clamp, cross, dot, fbm, hash4, len, lost, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
 import type { Substance } from '../spectra';
 import { climateOf, lies, weathered, type Weathered } from '../weathered';
-import { globeLevel } from '../../../../life/alien/sites/globe';
+import { makersOfPlaces } from '../../made/designed';
 import { waterCode, lieOf, type PlacedLand } from '../../made/placed';
 import { grows, type Lie } from '../../site-place';
 import { FIRST, insideOf, type Inside } from '../inside';
@@ -26,7 +27,7 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from '../../made/index';
 import { madeHeights } from '../../made/heights';
 import type { Planet } from '../../living/record';
-import type { Charter } from '../../living/globe';
+import type { Charter, Globe, SettledCharter } from '../../living/globe';
 import { globeOf, livingPlaces, livingSheet, type Living, type Forming, type LivingSheet } from '../../living/ground/relief';
 import { LIVE, livingMatter } from '../../living/ground/soils';
 import { boundsOf, formOf, reach as formReach, type Form, type SmallBody } from '../../../../cosmos/small-bodies/form';
@@ -77,7 +78,7 @@ export function unevenOf(land: Pick<Land, 'small' | 'datum'> | undefined, radius
   const { top, bottom } = endsOf(land, radiusM);
   return Math.max(Math.abs(top), Math.abs(bottom)) > 0.05 * radiusM;
 }
-export function world(land: Land, radiusM: number, map?: Charter): World {
+export function world(land: Land, radiusM: number, map?: Charter | SettledCharter | Globe): World {
   if (land.small) {
     const { body, stuff } = land.small;
     const form = formOf(body);
@@ -121,8 +122,8 @@ export function world(land: Land, radiusM: number, map?: Charter): World {
       law: emptyLaw,
       basins: [],
       weathered: EMPTY_WEATHERED,
-      ...map ? { forming: { planet: land.planet, radiusM, globe: map, ...grows(land) && { grown: true } } }
-        : { living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } },
+      ...map && !('seasonal' in map) ? { forming: { planet: land.planet, radiusM, globe: map, ...grows(land) && { grown: true } } }
+        : { living: { planet: land.planet, radiusM, globe: map ?? globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } },
     });
   }
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6,
@@ -135,7 +136,7 @@ export function world(land: Land, radiusM: number, map?: Charter): World {
 }
 // source: OURS, a place whose height is recorded lies where it lies before anything of its world is known
 export function recordedLie({ place }: Pick<Land, 'place'>): { lie: Lie; level: number } | undefined {
-  const level = place && (place.level ?? (place.alien && globeLevel(place.alien.id)));
+  const level = place && (place.level ?? (place.alien && makersOfPlaces().globeLevel(place.alien.id)));
   return level === undefined || level === null ? undefined : { lie: lieOf(place!, direction), level };
 }
 function settled(w: World): World {
@@ -164,10 +165,11 @@ function wind(d: Vector3, seed: number): Vector3 {
   const v = add(scale(e, 1.5 * smooth(0.25, 0.6, Math.abs(d[2])) - 0.75 + 0.5 * a), scale(n, 0.35 * smooth(-0.2, 0.2, -d[2]) - 0.17 + 0.7 * b));
   return scale(v, 1 / Math.sqrt(dot(v, v) + 0.06));
 }
-function drawn(p: Vector3, to: Vector3, l0: number, H: number, texel: number, seed: number, lmin: number): number {
+function drawn(p: Vector3, to: Vector3, l0: number, H: number, texel: number, seed: number, lmin: number, which?: (waveM: number) => boolean): number {
   let s = 0;
   const decay = pow2(-H);
   for (let o = 0, l = l0, a = 1; l >= lmin; o++, l /= 2, a *= decay) {
+    if (which && !which(l)) continue;
     const w = shown(l, texel);
     if (w <= 0) break;
     let v = 0;
@@ -208,6 +210,13 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
   const out = compose(w, face, level, wild(w, face, level, x0, y0, nx, ny, trace), heightOnly);
   if (w.traces && trace) w.traces.forms.push(...heightForms([...trace.impact.forms(), ...trace.forms]));
   return out;
+}
+// source: OURS, the slope of a place needs the eight points round it and its height does not: the one in the middle of three by three, as sheet has it
+export function middleReliefM(w: World, face: number, level: number, x0: number, y0: number): number {
+  const planet = w.living ?? w.forming, alone = planet && !w.made && !w.skins?.length && !w.traces && !tape ? livingPlaces(planet, face, level, x0, y0, 3, 3) : undefined;
+  alone?.fill(4);
+  const page = alone ? compose(w, face, level, alone.sheet) : sheet(w, face, level, x0, y0, 3, 3);
+  return (page.reliefM ?? page.h)[4]!;
 }
 export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
   const planet = w.living ?? w.forming;
@@ -350,7 +359,53 @@ export interface Matter {
 const LIES = new Float64Array(4);
 const below = (x: number) => 1 / (1 + exp(-1.7 * x));
 
-export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3, texel: number, out: Matter): void {
+// source: OURS, what a place on dry ground has from its wide surroundings alone: ten noises with so many waves to a radian, the wind, and the bands of what the wind drew out
+const NOISES = [[14, 41], [90, 42], [5, 43], [1.7, 47], [4.1, 48], [5.3, 49], [26, 73], [3.3, 51], [21, 52], [40, 53]] as const, WIND_AT = NOISES.length, DRAWN_AT = WIND_AT + 3, BROAD = DRAWN_AT + 1;
+const DRAWN_FROM_M = 700e3, DRAWN_TO_M = 300;
+// source: wind(), its steps with the latitude are narrower than its noise; ESTIMATE, a quarter of a radian
+const WIND_WAVES = 4;
+const noiseOf = (w: World, d: Vector3, k: number) => { const [f, seed] = NOISES[k]!; return noise(d[0] * f, d[1] * f, d[2] * f, w.seed + seed); };
+const drawnOf = (w: World, d: Vector3, blows: Vector3, texel: number, which?: (waveM: number) => boolean) => drawn(scale(d, w.radiusM), blows, DRAWN_FROM_M, 0.55, texel, w.seed + 50, DRAWN_TO_M, which);
+
+// source: a wave of height 1 that is passed on in straight lines between n places along it is wrong by at most (2 pi / n)^2 / 8 of its height, 2 % for 16
+const PLACES_A_WAVE = 16;
+const nodeLevelOf = (radiusM: number, waveM: number) => Math.max(0, Math.ceil(log2(texelM(radiusM, 0) * PLACES_A_WAVE / waveM)));
+
+export function broadOver(w: World, { face, level, i, j }: TileAt, from: number, side: number): ((x: number, y: number) => Float64Array) | undefined {
+  if (w.living || w.small || w.minerals) return undefined;
+  const { radiusM } = w, texel = texelM(radiusM, level), slow = (waveM: number) => level > nodeLevelOf(radiusM, waveM) + 1, all = new Float64Array(BROAD * side * side);
+  const wayAt = (at: number, x: number, y: number) => direction(face, nodeAt(at, x), nodeAt(at, y));
+  const pass = (at: number, wide: number, into: number, value: (d: Vector3, out: Float64Array) => void) => {
+    const step = two(level - at), x0 = i * CELLS + from, y0 = j * CELLS + from, a0 = Math.floor(x0 / step), b0 = Math.floor(y0 / step);
+    const across = Math.floor((x0 + side - 1) / step) - a0 + 2, down = Math.floor((y0 + side - 1) / step) - b0 + 2, nodes = new Float64Array(wide * across * down), own = new Float64Array(wide);
+    for (let b = 0; b < down; b++) for (let a = 0; a < across; a++) { value(wayAt(at, a0 + a, b0 + b), own); nodes.set(own, wide * (b * across + a)); }
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      const u = (x0 + x) / step - a0, v = (y0 + y) / step - b0, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, k0 = wide * (b * across + a), k1 = k0 + wide * across, to = BROAD * (y * side + x) + into;
+      for (let k = 0; k < wide; k++) all[to + k]! += (1 - t) * ((1 - s) * nodes[k0 + k]! + s * nodes[k0 + wide + k]!) + t * ((1 - s) * nodes[k1 + k]! + s * nodes[k1 + wide + k]!);
+    }
+  };
+  const quick = NOISES.flatMap(([f], k) => slow(radiusM / f) ? [] : [k]), windWave = radiusM / WIND_WAVES;
+  for (const [k, [f]] of NOISES.entries()) if (slow(radiusM / f)) pass(nodeLevelOf(radiusM, radiusM / f), 1, k, (d, out) => { out[0] = noiseOf(w, d, k); });
+  if (slow(windWave)) pass(nodeLevelOf(radiusM, windWave), 3, WIND_AT, (d, out) => { out.set(wind(d, w.seed)); });
+  for (let waveM = DRAWN_FROM_M; waveM >= DRAWN_TO_M; waveM /= 2) if (slow(waveM)) pass(nodeLevelOf(radiusM, waveM), 1, DRAWN_AT, (d, out) => { out[0] = drawnOf(w, d, wind(d, w.seed), 0, l => l === waveM); });
+  return (x, y) => {
+    const near = all.subarray(BROAD * ((y - from) * side + x - from), BROAD * ((y - from) * side + x - from + 1)), d = wayAt(level, i * CELLS + x, j * CELLS + y);
+    for (const k of quick) near[k] = noiseOf(w, d, k);
+    if (!slow(windWave)) near.set(wind(d, w.seed), WIND_AT);
+    near[DRAWN_AT]! += drawnOf(w, d, [near[WIND_AT]!, near[WIND_AT + 1]!, near[WIND_AT + 2]!], texel, waveM => !slow(waveM));
+    return near;
+  };
+}
+const HERE = new Float64Array(BROAD);
+function broadAt(w: World, d: Vector3, texel: number) {
+  for (let k = 0; k < NOISES.length; k++) HERE[k] = noiseOf(w, d, k);
+  const blows = wind(d, w.seed);
+  HERE.set(blows, WIND_AT);
+  HERE[DRAWN_AT] = drawnOf(w, d, blows, texel);
+  return HERE;
+}
+
+export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3, texel: number, out: Matter, near?: Float64Array): void {
   out.water = s.poolsM ? waterCode(s.poolsM[i]!) : undefined;
   if (w.living) return livingMatter(w.living, d, s as LivingSheet, i, rise, texel, out);
   if (w.small) {
@@ -370,18 +425,19 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
     out.cover = stoneBands(k);
     return;
   }
-  const o = i * FIELDS, m = s.m, h = (s.reliefM ?? s.h)[i]!, seed = w.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), p = scale(d, w.radiusM), tan = len(rise), blows = wind(d, seed), rubble = s.rubble[i]!;
+  const wide = near ?? broadAt(w, d, texel), blows: Vector3 = [wide[WIND_AT]!, wide[WIND_AT + 1]!, wide[WIND_AT + 2]!];
+  const o = i * FIELDS, m = s.m, h = (s.reliefM ?? s.h)[i]!, seed = w.seed, tan = len(rise), rubble = s.rubble[i]!;
   const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016), wall = below((tan - 0.5) / spread), rift = m[o + RELIEF_FIELDS.rift]!, low = m[o + RELIEF_FIELDS.low]!, fresh = 0.75 * s.fresh[i]!;
-  const pile = h + 420 * n(14, 41) + 90 * n(90, 42), bed = (thick: number, k: number) => shown(2 * thick, texel * Math.max(tan, 0.02)) * noise(0.5, 0.5, pile / thick, seed + k);
-  const laid = sat(0.25 + 0.5 * smooth(0.02, 0.35, rift) + 0.25 * smooth(0.5, 1.5, n(5, 43)) + 0.3 * low - 0.25), hard = sat(0.5 + 0.35 * bed(900, 44) + 0.3 * bed(210, 45) + 0.25 * bed(38, 46));
-  const local = clamp((h - m[o]!) / 1200, -1, 1), still = 0.75 * n(1.7, 47) + 0.45 * n(4.1, 48) + 0.45 + 0.8 * smooth(2500, 6000, h) - 0.3 * low + 0.5 * drawn(p, blows, 700e3, 0.55, texel, seed + 50, 300) + 0.6 * local;
+  const pile = h + 420 * wide[0]! + 90 * wide[1]!, bed = (thick: number, k: number) => shown(2 * thick, texel * Math.max(tan, 0.02)) * noise(0.5, 0.5, pile / thick, seed + k);
+  const laid = sat(0.25 + 0.5 * smooth(0.02, 0.35, rift) + 0.25 * smooth(0.5, 1.5, wide[2]!) + 0.3 * low - 0.25), hard = sat(0.5 + 0.35 * bed(900, 44) + 0.3 * bed(210, 45) + 0.25 * bed(38, 46));
+  const local = clamp((h - m[o]!) / 1200, -1, 1), still = 0.75 * wide[3]! + 0.45 * wide[4]! + 0.45 + 0.8 * smooth(2500, 6000, h) - 0.3 * low + 0.5 * wide[DRAWN_AT]! + 0.6 * local;
   const calm = still - 1.1 * tanh(still / 0.4) * s.wake[i]!, climbs = smooth(0.55, 0.3, tan), much = 0.1 * exp(-1.9 * calm) + 0.5 * m[o + RELIEF_FIELDS.sand]! * rift + 0.6 * s.held[i]!, supply = climbs * much / (1 + 0.8 * much);
   LIES.fill(0);
   for (const [t, q] of [[tan, 0.5], [Math.abs(tan - 1.2 * spread), 0.25], [tan + 1.2 * spread, 0.25]] as const) { lies(w.weathered, 0, t, supply, h, q * (1 - laid), LIES); lies(w.weathered, 1, t, supply, h, q * laid, LIES); }
   const rock = LIES[0]!, coat = LIES[1]!, moving = LIES[2]!;
   const bare = Math.max(rock, fresh, 0.3 * rubble), rest = (1 - bare) / Math.max(1 - rock, 1e-6);
-  const veil = clamp(1 + 0.22 * n(5.3, 49) + 0.12 * n(26, 73) - 0.25 * local - 1.6 * clamp(dot(rise, blows), -0.25, 0.35) - 0.45 * rubble, 0.15, 1.45), dust = Math.min(coat * veil, 1 - moving - rock) * rest, sand = moving * rest, soil = Math.max(1 - bare - dust - sand, 0);
-  const old = sat(0.55 + 0.4 * n(3.3, 51) + 0.2 * n(21, 52)) * smooth(1e-4, 4e-3, s.age[i]!);
+  const veil = clamp(1 + 0.22 * wide[5]! + 0.12 * wide[6]! - 0.25 * local - 1.6 * clamp(dot(rise, blows), -0.25, 0.35) - 0.45 * rubble, 0.15, 1.45), dust = Math.min(coat * veil, 1 - moving - rock) * rest, sand = moving * rest, soil = Math.max(1 - bare - dust - sand, 0);
+  const old = sat(0.55 + 0.4 * wide[7]! + 0.2 * wide[8]!) * smooth(1e-4, 4e-3, s.age[i]!);
   const q = out.share;
   q[0] = bare * (1 - laid);
   q[1] = bare * laid * hard;
@@ -391,7 +447,7 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
   q[5] = 0.9 * bare * laid * (1 - hard);
   out.loose = sat(1 - bare);
   // source: Golombek & Rapp 1997
-  const k = clamp(0.045 * exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4);
+  const k = clamp(0.045 * exp(0.5 * wide[9]!) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4);
   out.cover = stoneBands(k);
 }
 

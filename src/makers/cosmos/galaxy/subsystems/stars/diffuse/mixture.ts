@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { randF32 } from '../../../../../../core/random/rng';
 import { STREAM_PHOTO_STELLAR } from '../../../../../../universe/stream/names';
 import { groupsPlaced, isAccepted, showcaseRegions } from '../../../generator';
@@ -22,14 +23,14 @@ export interface PopulationLight { readonly population: number; readonly lum1e6L
 
 const BAR_IDS = 200000, BAR_ROWS = 640, STARS = 8400;
 const OLDEST_MYR = 12;
-const KNOT_LOG_AGE = Math.log10(KNOT_LIFE) + 6;
+const KNOT_LOG_AGE = det.log10(KNOT_LIFE) + 6;
 
 // source: e0d9805e3 generator/accepted/diffuse-stellar.ts and subsystems/diffuse-stellar.ts, the ages of the bar's stars and how they crowd at its ends
 function barStars(plan: ReturnType<typeof stellarPlan>, lum1e6LsunR: number): PopulationLight[] {
   const { ctx, p, seed, mix, mixing, barVal, light, catalogue } = plan;
   if (!(lum1e6LsunR > 0)) return [];
   const ansae = mix(.97, .68) * barVal * (.5 + .5 * light.bulgeFraction);
-  const imbalance = mixing * .16 * Math.sin(ctx.arms[0]!.beat) * smoothstep01(0, .45, p.vary ?? .42);
+  const imbalance = mixing * .16 * det.sin(ctx.arms[0]!.beat) * smoothstep01(0, .45, p.vary ?? .42);
   const shifts = [0, 1, 2, 3].map(j => randF32(seed, STREAM_PHOTO_STELLAR, BAR_IDS, j)), alpha = 1 / (catalogue ? 1.2207440846057596 : 1.1673039782614187);
   const axisRatio = Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)), rows: PopulationLight[] = [];
   let whole = 0;
@@ -37,9 +38,9 @@ function barStars(plan: ReturnType<typeof stellarPlan>, lum1e6LsunR: number): Po
     const id = BAR_IDS + i, mode = randF32(seed, STREAM_PHOTO_STELLAR, id, 6);
     if (mode < .09) continue;
     const drawn = randF32(seed, STREAM_PHOTO_STELLAR, id, 5);
-    const along = (shifts[0]! + i * alpha) % 1, u = catalogue ? 2 * along - 1 : barPoint(along, (shifts[3]! + i * alpha ** 4) % 1, axisRatio)[0], au = Math.abs(u);
-    const line = catalogue ? Math.hypot(1, barHookDeriv(au)) * (1 - mix(.48, .55) * au ** 6) : 1;
-    const weight = (line + ansae * Math.exp(-(((au - .90) / .075) ** 2))) * (1 + imbalance * u * smoothstep01(.62, .90, au));
+    const along = (shifts[0]! + i * alpha) % 1, u = catalogue ? 2 * along - 1 : barPoint(along, (shifts[3]! + i * det.whole(alpha, 4)) % 1, axisRatio)[0], au = Math.abs(u);
+    const line = catalogue ? det.hypot(1, barHookDeriv(au)) * (1 - mix(.48, .55) * det.whole(au, 6)) : 1;
+    const weight = (line + ansae * det.exp(-(det.whole(((au - .90) / .075), 2)))) * (1 + imbalance * u * smoothstep01(.62, .90, au));
     const logAge = mode > .95 ? 9.1 + .4 * drawn : 9.9 - .21 * au + .28 * (drawn - .5);
     whole += weight;
     rows.push({ population: 2, lum1e6LsunR: weight, logAge, logZ: -.1 });
@@ -62,7 +63,7 @@ function youngStars(ctx: GalaxyStructureContext, { clusters }: Births): Populati
   const p = ctx.params, placed = groupsPlaced(p) && !!ctx.gas;
   return clusters.flatMap(({ lum1e6LsunR, logAgeYr: logAge, logZSolar: logZ, center }) => {
     if (placed || !isAccepted(p)) return [{ population: logAge < KNOT_LOG_AGE ? 5 : 7, lum1e6LsunR, logAge, logZ }];
-    const inner = 1 - smoothstep01(.33, .73, Math.hypot(center[0], center[1]));
+    const inner = 1 - smoothstep01(.33, .73, det.hypot(center[0], center[1]));
     return [{ population: 5, lum1e6LsunR: lum1e6LsunR * (1 - inner), logAge, logZ }, { population: 7, lum1e6LsunR: lum1e6LsunR * inner, logAge, logZ }];
   });
 }
@@ -71,13 +72,13 @@ function youngStars(ctx: GalaxyStructureContext, { clusters }: Births): Populati
 function ionisedLight(ctx: GalaxyStructureContext, light1e6LsunR: number, { donors }: Births): number {
   const { gas } = ctx, showcase = showcaseRegions(ctx.params), { sfActivity } = emissionBudget(ctx.params, {});
   if (!gas?.tables?.mH2 || !(light1e6LsunR > 0)) return 0;
-  const sites = donors.filter(({ logAgeYr }) => logAgeYr < 6 + Math.log10(OLDEST_MYR)).map(donor => {
+  const sites = donors.filter(({ logAgeYr }) => logAgeYr < 6 + det.log10(OLDEST_MYR)).map(donor => {
     const site = ionisingSite(gas, donor, showcase ? showcaseGas.locate : undefined);
     return { ...site, weight: site.weight * (1 - smoothstep01(9, OLDEST_MYR, site.ageMyr)) };
   }), photons = sites.reduce((sum, { weight }) => sum + weight, 0), rate = absorbedRate(gas, showcase ? sfActivity : smoothstep01(0, .05, sfActivity));
   if (!(photons > 0)) return 0;
   return DIG_FRACTION * sites.reduce((sum, { weight, ageMyr, logZ }) => {
-    const share = weight / photons, logAge = 6 + Math.log10(1 + 2 * Math.tanh((ageMyr - 1) / 2));
+    const share = weight / photons, logAge = 6 + det.log10(1 + 2 * det.tanh((ageMyr - 1) / 2));
     return sum + light1e6LsunR * share * nebularFraction(rate * share, light1e6LsunR * share, logAge, logZ);
   }, 0);
 }

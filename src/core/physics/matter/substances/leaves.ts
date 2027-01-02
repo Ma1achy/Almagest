@@ -1,3 +1,5 @@
+import { dearly } from '../../../tape/dear';
+import * as det from '../../../math/det';
 import { pile } from './pile';
 import { RGB_EDGES_UM } from '../../light/colour/crossing';
 import { absorb, type Pigment } from '../../light/colour/pigment';
@@ -18,18 +20,18 @@ const over = (c: Three) => [c[2]! * 0.8, c[2]!, c[1]!, c[1]!, c[0]!, c[0]!];
 // source: Kubelka and Munk 1931, a layer of scatter S and loss K, and a pile of such layers without end.
 export function back(S: number, K: number): number {
   const a = 1 + K / S, b = Math.sqrt(a * a - 1), x = b * S;
-  return x < 1e-6 ? S / (1 + S) : x > 20 ? 1 / (a + b) : Math.sinh(x) / (a * Math.sinh(x) + b * Math.cosh(x));
+  return x < 1e-6 ? S / (1 + S) : x > 20 ? 1 / (a + b) : det.sinh(x) / (a * det.sinh(x) + b * det.cosh(x));
 }
 export function through(S: number, K: number): number {
   const a = 1 + K / S, b = Math.sqrt(a * a - 1), x = b * S;
-  return x < 1e-6 ? 1 / (1 + S) : x > 20 ? 0 : b / (a * Math.sinh(x) + b * Math.cosh(x));
+  return x < 1e-6 ? 1 / (1 + S) : x > 20 ? 0 : b / (a * det.sinh(x) + b * det.cosh(x));
 }
 
 function lossOf(law: (S: number, K: number) => number, S: number, wanted: number): number {
   let lo = -14, hi = 14;
   for (let i = 0; i < 50; i++) {
     const m = (lo + hi) / 2;
-    if (law(S, Math.exp(m)) > wanted) lo = m; else hi = m;
+    if (law(S, det.exp(m)) > wanted) lo = m; else hi = m;
   }
   return lo;
 }
@@ -37,17 +39,21 @@ function lossOf(law: (S: number, K: number) => number, S: number, wanted: number
 // source: a sheet reflects and passes the mean of its light over a band, and not the light of its mean loss
 // source: one loss stands for both sides, that which misses the two lights by the least squares
 export function sheetLossPerM(mean: (of: (um: number) => number) => number, lossPerMAt: (um: number) => number, scatterPerM: number, sheetM: number): number {
+  return dearly('loss in a leaf', scatterPerM + '/' + sheetM, () => lossOfSheet(mean, lossPerMAt, scatterPerM, sheetM));
+}
+
+function lossOfSheet(mean: (of: (um: number) => number) => number, lossPerMAt: (um: number) => number, scatterPerM: number, sheetM: number): number {
   const S = scatterPerM * sheetM;
   const sides = [back, through].map(law => ({ law, light: mean(um => law(S, lossPerMAt(um) * sheetM)) }));
   const losses = sides.map(({ law, light }) => lossOf(law, S, light));
   const off = (at: number) =>
-    sides.reduce((sum, { law, light }) => sum + (law(S, Math.exp(at)) - light) ** 2, 0);
+    sides.reduce((sum, { law, light }) => sum + det.whole((law(S, det.exp(at)) - light), 2), 0);
   let lo = Math.min(...losses), hi = Math.max(...losses);
   for (let i = 0; i < 40; i++) {
     const third = (hi - lo) / 3;
     if (off(lo + third) < off(hi - third)) hi -= third; else lo += third;
   }
-  return Math.exp((lo + hi) / 2) / sheetM;
+  return det.exp((lo + hi) / 2) / sheetM;
 }
 const layer = (wavelengthUm: readonly number[], S: number, K: readonly number[]): ThinLight => ({ wavelengthUm,
   sent: K.map(k => pile(1 + k / S)), lossPerM: K.map(k => k / LEAF_M), scatterPerM: S / LEAF_M, sheetM: LEAF_M });
@@ -58,7 +64,7 @@ export function slabOf(refl: Three, tran: Three): { S: number; K: number[] } {
     T = Math.min(tran[k]!, 0.999 - R),
     a = (1 + R * R - T * T) / (2 * R),
     b = Math.sqrt(Math.max(a * a - 1, 1e-9)),
-    S = Math.asinh(b * R / T) / b;
+    S = det.asinh(b * R / T) / b;
   return { S, K: fittedLoss(S, refl) };
 }
 

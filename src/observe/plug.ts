@@ -14,6 +14,7 @@ export default {
       state: 'used', source: 'Directional twilight, airglow, zodiacal and cloud model', reads: [], faces: ['weather'],
       from: async (asked, take) => (await import('./field')).skyBrightnessField(asked, take) },
   ] },
+  world: { when: {}, open: async host => (await import('./sky/view.dev')).observingSkyView(host) },
   views: [
     { id: 'observing-sky', label: 'Observing sky', sentence: 'Directional sky brightness and seeing above the telescope.', scale: 'mag/arcsec²' },
   ],

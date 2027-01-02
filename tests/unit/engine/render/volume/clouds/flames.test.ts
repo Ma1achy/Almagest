@@ -18,13 +18,23 @@ const probe = `
 @group(0) @binding(1) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(2) var<storage, read> points: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> found: array<vec4f>;
+fn flamesSeen(region: CloudRegion, x: vec3f, d: vec3f) -> vec4f {
+  var sent = vec4f(0.0);
+  for (var i = 0u; i < flameCount(); i++) {
+    let flame = flameAt(region, x, i);
+    var depths = vec2f(0.0);
+    for (var leg = 0u; leg < 2u * u32(flameCounts(flame)); leg++) { depths[leg] = giverWalk(region.cfg, flameWalk(flame, x, leg, 0.05, 0.5)); }
+    sent += flameSends(region, flame, d, depths.x, depths.y, vec4f(1.0));
+  }
+  return sent;
+}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let at = points[id.x].xyz;
   let region = cloudRegion(0u, at, vec3f(0.0, 1.0, 0.0), 0.0);
-  found[id.x] = flameLight(region, region.axes * at + region.offsetKm, vec3f(0.0, 1.0, 0.0), 0.05, 0.5, vec4f(1.0));
+  found[id.x] = flamesSeen(region, region.axes * at + region.offsetKm, vec3f(0.0, 1.0, 0.0));
 }`;
 function lightAt(xs: readonly number[], perKm: number, flames: readonly Flame[] = []) {
-  const record = packDenseVolume({ up, halfM: HALF, lowM: 0, topM: 200, cellM: 8, extinctionPerKm: () => perKm }, radiusM, { leastM: [-HALF, -HALF, radiusM - 2], sizeM: [2 * HALF, 2 * HALF, 2 * HALF] }, up);
+  const record = packDenseVolume({ up, halfM: HALF, lowM: 0, topM: 200, cellM: 8, column: () => () => perKm }, radiusM, { leastM: [-HALF, -HALF, radiusM - 2], sizeM: [2 * HALF, 2 * HALF, 2 * HALF] }, up);
   const frame = childFrame(universeFrame(), { id: 'smoke', kind: 'body', unitPc: PC_PER_KM / 1000 }), space: VolumeSpace = { cell: [0, 0, 0], frame, volumes: [record] };
   const { block, count } = valueOf(cloudBlock(space, 'smoke', 1))!, live = liveRows(flames, undefined, { east: [1, 0, 0], up, radiusM }), store = new Float32Array(block.data.length + 16 + live.length);
   store.fill(radiusM / 1000, 0, 16);

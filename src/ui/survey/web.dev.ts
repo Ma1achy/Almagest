@@ -1,13 +1,15 @@
-import { cameraFocalPx, defaultCamera } from '../../engine/render/camera/flight/state';
+import { catalogueOf } from '../../universe/catalogue/shared';
+import { defaultCamera } from '../../engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { universeFrame, UNIVERSE_CELL_PC } from '../../core/physics/frames/coordinates';
 import { FlatScene } from '../../engine/render/debug-picture/scene';
-import { emptyWebSelection, webFrustum, webLevel } from '../../engine/render/level/web';
+import { emptyWebSelection, webLevel } from '../../engine/render/level/web';
 import { WebTree } from '../../engine/render/web/tree';
+import { webMarkPoints, webMarkWeights } from '../../engine/render/web/sample.dev';
 import { makeFrame } from '../../engine/render/frame/world';
 import { loadWeb } from '../../session/flight/load.dev';
 import { webCentreMpc } from '../../session/flight/web';
-import { openCatalogue, placeOf } from '../../universe/catalogue/index';
+import { placeOf } from '../../universe/catalogue/index';
 import { TILE_PERIODS_MPC, webSeams } from '../../universe/web/seams.dev';
 import type { Finding } from '../inspect/body-faults.dev';
 import { testCondition } from '../universe/conditions.dev';
@@ -19,7 +21,7 @@ export function surveyWeb({ flags }: Request) {
   const [seed] = (flags.seeds ?? '1:1').split(':').map(Number);
   if (!Number.isSafeInteger(seed) || seed! < 1) usage('Use --seeds with a positive integer seed');
 
-  const sky = openCatalogue({ seed: seed! });
+  const sky = catalogueOf(seed!);
   const origin = placeOf(webCentreMpc).cell;
   const root = universeFrame();
   const space = { frame: root, cell: origin };
@@ -60,10 +62,9 @@ export function surveyWeb({ flags }: Request) {
     spaces: [space],
     levels: { web: webLevel({ tree, space, camera, selection }) },
   };
-  makeFrame(world, { address: 'web', time: 0n, camera, frames }, { errorPx: 1, budget: 8192 }, new FlatScene());
-  const { eyeMpc } = webFrustum(camera, frames, space, origin);
-  const sample = tree.drawnSample(selection.chosenCells, eyeMpc, cameraFocalPx(camera));
-  const drawn = webSeams(sample.pointsMpc, sample.weights, periods);
+  const scene = new FlatScene();
+  makeFrame(world, { address: 'web', time: 0n, camera, frames }, { errorPx: 1, budget: 8192 }, scene);
+  const drawn = webSeams(webMarkPoints(scene, tree, camera, frames, 0), webMarkWeights(tree, selection.chosenCells), periods);
 
   const stepSent = new Set<number>();
   const stepScene = new FlatScene();

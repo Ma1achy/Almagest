@@ -24,21 +24,22 @@ const pass = new Proxy({}, { get: () => () => undefined }) as GPURenderPassEncod
 const encoder = { beginRenderPass: () => pass, beginComputePass: () => pass, clearBuffer() {}, copyBufferToBuffer() {} } as unknown as GPUCommandEncoder;
 
 async function standing(until: () => Promise<void> = async () => {}) {
-  const { device, write } = mockGpuDevice(), { scene: galaxy } = flightFrames(1);
+  const { device, write, buffers } = mockGpuDevice(), { scene: galaxy } = flightFrames(1);
   Object.assign(device.limits, { minUniformBufferOffsetAlignment: 256 });
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, QUERY_RESOLVE: 8, MAP_READ: 16, UNIFORM: 32, INDIRECT: 64, INDEX: 128, VERTEX: 256 });
   const system = '10/273/448/247/0>11/0/0/0/39', ground = childFrame(galaxy, { id: system + '/A1/ground', kind: 'body', unitPc: 1e-16 });
   const daylight = succeeded({ radiusM: 1e6, scaleM: 1e4, angles: 0, lamps: [], occluders: [] });
+  const bindings = vi.spyOn(device, 'createBindGroup'), textures = vi.spyOn(device, 'createTexture');
   const host = await openThings({ device } as unknown as Lease, (async () => { await until(); return succeeded({ daylight: () => daylight }); }) as unknown as LightAt, async () => succeeded(''));
   const scene = new FlatScene(), view = new FlatView(), camera = defaultCamera(64, 48), frames = { scene: galaxy, known: [galaxy, ground] };
   const item: SolidItem = { key: 'herb', frame: ground.id, at: [0, 0, 1e6], radiusM: 1, words: new Uint32Array(4), placed: new Float32Array(32) };
   scene.solids.apply({ programs: [{ id: 'herb', source: 'herb' }], materials: [], forms: [[0, { program: 0, slot: 0, levels: [{ level: 0, errorM: 0, needs: [], corners: 3 }] }]], meshes: [],
     items: [item], gone: { meshes: [], items: [] }, view: { errorPx: 1, leastPx: 1 } });
-  return { host, scene, view, camera, frames, galaxy, ground, write };
+  return { host, scene, view, camera, frames, galaxy, ground, write, bindings, buffers, textures };
 }
 
 it('lays the hits again when the frame of the things gets its row, and has the things in that laying', async () => {
-  const { host, scene, view, camera, frames, galaxy, ground, write } = await standing();
+  const { host, scene, view, camera, frames, galaxy, ground, write, bindings, buffers } = await standing();
   const laying = async (rows: readonly typeof ground[]) => {
     scene.spaces.length = 0;
     for (const frame of [galaxy, ...rows]) scene.space(frame);
@@ -58,6 +59,16 @@ it('lays the hits again when the frame of the things gets its row, and has the t
   expect([without.ready, withRow.ready]).toEqual([0, 1]);
   expect(withRow.key).not.toBe(without.key);
   expect(again.key).toBe(withRow.key);
+  const vertices = () => bindings.mock.calls.map(([desc]) => desc).filter(desc => desc.label === 'Things placed')
+    .flatMap(desc => [...desc.entries].filter(entry => entry.binding === 6).map(entry => entry.resource)).at(-1);
+  const before = vertices();
+  const key = 'mesh';
+  scene.solids.forms.push({ program: 0, slot: 0, levels: [{ level: 1, errorM: 1, needs: [key], mesh: key, corners: 3 }] });
+  scene.solids.meshes.set(key, { key, words: new Uint32Array(1 << 20), index: new Uint32Array(3) });
+  await laying([ground]);
+  const last = buffers.mock.calls.map(([desc]) => desc.label).lastIndexOf('Chip mesh vertices');
+  expect(vertices()).toHaveProperty('buffer', buffers.mock.results[last]!.value);
+  expect(vertices()).not.toEqual(before);
 });
 
 it('is waited for, and so laid again, after a laying that lost the things', async () => {
@@ -120,4 +131,14 @@ it('is whole while its daylight is renewed, and asks for the frame that brings t
   await new Promise(done => setImmediate(done));
   expect(await show(2n)).toEqual(succeeded([]));
   expect(host.waiting).toBe(false);
+});
+
+it('opens the solid host without a buffer over 16 MiB or an unused shadow map', async () => {
+  const { host, buffers, textures } = await standing();
+  expect(buffers.mock.calls.filter(([desc]) => desc.size > 16 << 20)).toEqual([]);
+  const sizes = textures.mock.calls.flatMap(([desc]) => desc.label === 'Things shade' ? [desc.size] : []);
+  expect(sizes).toEqual([[1, 1, 3]]);
+  const bytes = buffers.mock.calls.reduce((sum, [desc]) => sum + desc.size, 0);
+  expect(host.bytes).toBe(bytes + 4 + 3 * 4);
+  host.destroy();
 });

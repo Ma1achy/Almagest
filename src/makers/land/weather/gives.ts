@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { AuroralOval } from '../../cosmos/magnetism/records';
 import type { CandidateLightSource } from '../../shared/light/sources/records';
+import type { WindSample } from './sky/wind';
 import type { WeatherSample } from './sky/column';
 import type { Answer, Spot } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
@@ -17,6 +18,7 @@ export interface WeatherLampContext {
 
 export interface Weather {
   at(spot: Spot, wind?: 'sustained', events?: 'lightning'): Answer<WeatherSample & { readonly densityKgM3?: number }>;
+  windAt?(spot: Spot): Answer<WindSample>;
   windMS(spot: Spot): Answer<Vec3>;
   rainAt?(spot: Spot, moment: Moment): Answer<number>;
   dated?(spot: Spot, moment: Moment): Answer<WeatherSample>;

@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import { starSeed, type StarPlace } from '../../../../../universe/address';
 import { YEAR_S, seconds, type Moment } from '../../../../../universe/time/clock';
@@ -210,7 +211,7 @@ export function groupSpreadSummary(
     let maxPair = 0;
     for (let i = 0; i < cores.length; i++) {
       for (let j = 0; j < i; j++) {
-        const d = Math.hypot(
+        const d = det.hypot(
           cores[i]![0] - cores[j]![0],
           cores[i]![1] - cores[j]![1],
           cores[i]![2] - cores[j]![2],

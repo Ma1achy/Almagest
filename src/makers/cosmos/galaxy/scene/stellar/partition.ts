@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { STELLAR_POINT_FLOATS as stride, Word } from '../../types';
 import { f16BitsToF32 } from '../../presets/procedural/half';
 import { catalogueShare, measuredPowerKpc2, ownedByCatalogue, proceduralShare } from './solar-neighbourhood';
@@ -19,12 +20,12 @@ export class PopulationWeights {
     for (let i = 0; i < base.length; i += stride) {
       const visualScale = -base[i + Word.dust_or_neb]!;
       const a = base[i + Word.log_amp]!, index = i / stride;
-      const lum1e6LsunR = a <= -22 ? 0 : a > 20 ? a : Math.log1p(Math.exp(a));
+      const lum1e6LsunR = a <= -22 ? 0 : a > 20 ? a : det.log1p(det.exp(a));
       if (visualScale > 0) {
         const age = f16BitsToF32(words[i + Word.spec01]! & 65535);
         const extinctionMag = f16BitsToF32(words[i + Word.spec23]! & 65535);
         const sun = i + Word.quat;
-        const distance = Math.hypot(base[i]! - base[sun]!, base[i+1]! - base[sun+1]!, base[i+2]! - base[sun+2]!);
+        const distance = det.hypot(base[i]! - base[sun]!, base[i+1]! - base[sun+1]!, base[i+2]! - base[sun+2]!);
         const powerKpc2 = measuredPowerKpc2(visualScale, age, extinctionMag, distance * (kpcPerUnit ?? 1));
         local.push({ index, lum1e6LsunR, powerKpc2 });
       } else if (kpcPerUnit && ownedByCatalogue(base[i]!, base[i+1]!, base[i+2]!, lum1e6LsunR, kpcPerUnit)) {
@@ -56,7 +57,7 @@ export class PopulationWeights {
         let share = 1;
         if (scale && eye) {
           const i = index * stride, height = base[i+2]! - eye[2]!;
-          const distanceKpc = Math.hypot(base[i]! - eye[0]!, base[i+1]! - eye[1]!, height) * scale;
+          const distanceKpc = det.hypot(base[i]! - eye[0]!, base[i+1]! - eye[1]!, height) * scale;
           share = powerKpc2 === undefined ? proceduralShare(distanceKpc, height * scale, lum1e6LsunR)
             : catalogueShare(distanceKpc, height * scale, powerKpc2);
         }
@@ -72,7 +73,7 @@ export class PopulationWeights {
       if (logAmp <= -22) continue;
       let lum = lums[i]!;
       if (amp[i] !== logAmp) {
-        lum = lums[i] = logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
+        lum = lums[i] = logAmp > 20 ? logAmp : det.log1p(det.exp(logAmp));
         amp[i] = logAmp;
       }
       if (i < split && base[(i-first)*stride + Word.dust_or_neb]! < 0) measured += lum;

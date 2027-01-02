@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { broken } from '../../../../../core/result';
 import { nuOfUm, NU_MAX, NU_MIN, type Basis } from '../../../../../core/physics/light/spectrum/domain';
 import { freeFreeOpacity } from '../../../../../core/physics/light/gas/freefree';
@@ -7,10 +8,10 @@ export interface Passband { nu: number[]; weight: number[] }
 
 export function topHat(centreUm: number, dLn = 0, n = 48): Passband {
   const c = nuOfUm(centreUm);
-  const lo = c * Math.exp(-dLn / 2), hi = c * Math.exp(dLn / 2);
+  const lo = c * det.exp(-dLn / 2), hi = c * det.exp(dLn / 2);
   if (!(lo >= NU_MIN && hi <= NU_MAX)) broken(`passband ${centreUm} um leaves the domain (${NU_MIN} Hz to 1e20 eV)`, RangeError);
   if (dLn === 0) return { nu: [c], weight: [1] };
-  return { nu: Array.from({ length: n }, (_, i) => lo * Math.exp((i + 0.5) / n * dLn)), weight: Array(n).fill(1 / n) };
+  return { nu: Array.from({ length: n }, (_, i) => lo * det.exp((i + 0.5) / n * dLn)), weight: Array(n).fill(1 / n) };
 }
 
 export interface ChannelTransport {
@@ -42,8 +43,8 @@ export function channelTransport(b: Passband, oh = 8.69, rV = 3.1, Te = 8000): C
     s.lo = Math.min(s.lo, total); s.hi = Math.max(s.hi, total);
   });
   const matched = (x: number[]) => {
-    const low = Math.min(...x), lost = x.reduce((q, v, i) => q - b.weight[i]! / s.w * Math.expm1((low - v) * MATCH_COLUMN), 0);
-    return low - Math.log1p(-lost) / MATCH_COLUMN;
+    const low = Math.min(...x), lost = x.reduce((q, v, i) => q - b.weight[i]! / s.w * det.expm1((low - v) * MATCH_COLUMN), 0);
+    return low - det.log1p(-lost) / MATCH_COLUMN;
   };
   return {
     dust: { k: s.k / s.w, albedo: s.k > 0 ? s.a / s.k : 0, g: s.a > 0 ? s.g / s.a : 0 },

@@ -1,7 +1,7 @@
 import { attempt } from '../../../core/result';
 import { serveChip, type ChipHand } from './chip';
 import { spawn } from '../../../core/workers/spawn';
-import { browserShelf } from '../memory/shelf';
+import { browserShelf } from '../memory/held';
 import type { PageWord, WorkPort, WorkState } from '../memory/port';
 
 type FrameMessage<Reading, Opening, WebOpening, Beside> = Reading | Beside | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { aside: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
@@ -14,6 +14,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
   private statePort?: MessagePort;
   private receiver?: (message: FrameMessage<Reading, Opening, WebOpening, Beside>) => void;
   private refused?: string;
+  private early: FrameMessage<Reading, Opening, WebOpening, Beside>[] = [];
   private pending = false;
   private discard = false;
   chip?: ChipHand;
@@ -32,12 +33,13 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
       return;
     }
     if (this.receiver) this.receiver(message);
-    else if ('wake' in message && message.news) this.parts.learn(message.news);
+    else if ('wake' in message) { if (message.news) this.parts.learn(message.news); } else if (!('refused' in message) && !('reading' in message)) this.early.push(message);
   }
 
   attach(receiver: (message: FrameMessage<Reading, Opening, WebOpening, Beside>) => void) {
     this.receiver = receiver;
     if (this.refused) receiver({ refused: this.refused });
+    for (const message of this.early.splice(0)) receiver(message);
   }
 
   detach() {

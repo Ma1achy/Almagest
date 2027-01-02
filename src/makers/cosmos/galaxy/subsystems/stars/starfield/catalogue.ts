@@ -1,4 +1,6 @@
+import * as det from '../../../../../../core/math/det';
 import { copyPointRecords, STELLAR_POINT_FLOATS, SourceShape, GalacticComponent, SourceProvenance, Word } from '../../../types';
+import { starCountOf } from '../../../scene/crowd';
 import { placeBaseCatalogue, type DeformationMap } from '../../../scene/deformation';
 import type { GalaxyScene } from '../../../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../../../scene/stellar/populations';
@@ -11,7 +13,11 @@ import { CATALOGUE_LOG_Z, catalogueStars } from '../../../scene/stellar/solar-ne
 import { pointMeta, writeBaseStars } from './base';
 import { writePoint } from './points';
 
-export function rankCounts({ params: p, wEllip }: GalaxyStructureContext, budgetNStellar: number, countShare: number) {
+// source: Kroupa 2001 MNRAS 322 231: about 2% of stars by number exceed 1.5 Msun
+const BRIGHT_TAIL_STAR_SHARE = 0.02;
+
+export function rankCounts(ctx: GalaxyStructureContext, budgetNStellar: number, countShare: number) {
+  const { params: p, wEllip } = ctx;
   const isScrub = budgetNStellar > 1800 && budgetNStellar <= 3500;
   const budgets = tierBudgets(p.qualityTier, isScrub);
   const rawTarget = budgetNStellar < 1000 ? 0 : budgets.baseResolvedStars;
@@ -21,8 +27,9 @@ export function rankCounts({ params: p, wEllip }: GalaxyStructureContext, budget
   );
   const ellipMult = 0.22 + 0.78 * smoothstep01(0.0, 0.45, sfSignal);
   const countMult = wEllip * ellipMult + (1.0 - wEllip) * 1.0;
-  const nStars = Math.round(rawTarget * countMult * countShare);
-  const nShared = rawTarget ? Math.round(tierBudgets(undefined).baseResolvedStars * countMult * countShare) : 0, nMade = Math.max(nStars, nShared);
+  const maxBright = Math.max(0, Math.floor(BRIGHT_TAIL_STAR_SHARE * starCountOf(ctx)));
+  const nStars = Math.min(maxBright, Math.round(rawTarget * countMult * countShare));
+  const nShared = rawTarget ? Math.min(maxBright, Math.round(tierBudgets(undefined).baseResolvedStars * countMult * countShare)) : 0, nMade = Math.max(nStars, nShared);
 
   return { nStars, nShared, nMade };
 }
@@ -80,7 +87,7 @@ export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<Ar
   const pc = 1000 * gas.kpcPerUnit, all = regionMembers(ctx);
   const writer = new StellarPointWriter(all.length);
   for (const { c, s } of all) writePoint(writer, c.centre[0] + s.at[0] / pc, c.centre[1] + s.at[1] / pc, c.centre[2] + s.at[2] / pc,
-      gas.ionised.mappedStars * c.massMsun / hii.mass * s.light, 6 + Math.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * GalacticComponent.DISC + 1]!, 500000 + writer.count);
+      gas.ionised.mappedStars * c.massMsun / hii.mass * s.light, 6 + det.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * GalacticComponent.DISC + 1]!, 500000 + writer.count);
   return { buf: writer.buf.subarray(0, writer.count * STELLAR_POINT_FLOATS) as Float32Array<ArrayBuffer>, count: writer.count };
 }
 

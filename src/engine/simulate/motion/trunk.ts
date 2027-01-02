@@ -5,7 +5,7 @@ import type { CompiledBody, CompiledLeg, WheelChainRecord } from '../../../maker
 import { footSpeedMps } from '../../../makers/shared/motion/stride-table';
 import { rolledTurns, type WaySample } from '../../../makers/shared/motion/way';
 import { contactShare, footAt, type FootContactState, type Ground, type Stepping } from './footholds';
-import { clampRotationToLimits, longestReachM } from './ik';
+import { clampRotationToLimits, longestReachM } from './limbs/ik';
 
 export interface WheelContactState {
   chainId: string;
@@ -74,7 +74,7 @@ function lieOver(points: readonly Vec3[], sample: WaySample, stiffnessM2: number
   return { heightM: midZ - alongX * midX - alongY * midY, pitchRad: -datan(alongX), rollRad: datan(alongY) };
 }
 
-const REACH_ROUNDS = 16;
+const REACH_ROUNDS = 16, FULL_SHARE = 0.985;
 
 function withinReach(
   body: CompiledBody,
@@ -85,7 +85,8 @@ function withinReach(
   const rootRestM = body.joints[0]!.restWorldM;
   const hips = feet.map(f => {
     const leg = body.legs[f.legIndex]!;
-    return { fromRootM: qTurn(vSub(leg.restHipM, rootRestM), worldRot), reachM: 0.975 * maxReachWithinLimits(body, leg), footM: f.worldPosM };
+    const { limb } = leg;
+    return { fromRootM: qTurn(vAdd(vSub(leg.restHipM, rootRestM), limb?.soleM ?? [0, 0, 0]), worldRot), reachM: limb ? FULL_SHARE * limb.mostM : 0.975 * maxReachWithinLimits(body, leg), footM: f.worldPosM };
   });
   let at = trunkPosM;
   for (let round = 0; round < REACH_ROUNDS; round++) {
@@ -149,7 +150,8 @@ export function placeTrunk<E extends Fault>(stepping: Stepping<E>, sample: WaySa
   const mostLeanM = 0.15 * body.hipHeightM, wantedLean = vLen([overFeet * supX, overFeet * supY, 0]) / mostLeanM;
   const lean = overFeet / Math.sqrt(1 + wantedLean * wantedLean);
 
-  const crouchWalkM = !body.legs.length ? 0 : body.hipHeightM * (0.025 + 0.035 * gait.runShare + 0.25 * sample.crouchShare + 0.14 * sample.grazeShare);
+  const foldsM = Math.min(...body.legs.map(({ limb, restHipM, restFootM }) => limb ? 0.5 * Math.max(0, vLen(vSub(vAdd(restHipM, limb.soleM), restFootM)) - limb.leastM) : Infinity));
+  const crouchWalkM = !body.legs.length ? 0 : Math.min(foldsM, body.hipHeightM * (0.025 + 0.035 * gait.runShare + 0.25 * sample.crouchShare + 0.14 * sample.grazeShare));
   const rootTilt = clampRotationToLimits(
     qEulerZyx(0, slopePitchRad + sway.tiltRad[1] + 0.22 * sample.grazeShare, slopeRollRad + bankRollRad + sway.tiltRad[0]),
     body.joints[0]!.record.limitsRad,

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { byName, childOf, draw } from '../../../../core/random/chain';
 import { stream } from '../../../../core/stream';
@@ -6,40 +7,56 @@ import { inTheWay } from '../../alien/vegetation/stand';
 import { faceOf } from '../../../../core/math/geometry/cube';
 import { hash4 } from '../../../land/terrain/noise';
 import { Causes, causeOf, fireOf, type Here } from '../../../land/planet-sites/living/ground/causes';
-import { keyOf, type Living as Planet } from '../../../land/planet-sites/living/ground/relief';
+import { type Living as Planet } from '../../../land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../land/planet-sites/living/globe';
 import { PLANT } from '../herbs/records';
 import { TAU, type Vector3, mix, noise, sat, scale, smooth, unit } from '../kit';
 import { meanOf } from '../herbs/carpet';
-import { SHEDS } from '../herbs/litter';
+import { ALWAYS, SHEDS } from '../herbs/litter';
+import { WARM_WANTS } from '../herbs/tropics';
 import { APART, SALT } from '../herbs/wants';
-import '../growth/flora';
-import '../forest/more-places';
-import { BUSHES, SPECIES } from '../growth/species';
-import { WANTS } from '../places/place';
+import { earthBushes, earthTrees } from '../growth/species/earth';
+import { SPECIES } from '../growth/species';
+import { EARTH_HERBS, WANTS as DRAWN } from '../places/place';
 import { patchMean, patchShare } from './patch';
 import type { Species } from '../growth/grow';
-import { INVENTED, TREES } from '../trees/all';
-import { homeOf, isWild, kindsNear, type Home } from '../trees/wild';
+import { TREES } from '../trees/all';
+import { homeOf, isWild, kindsNear, WILD_CROWN_RADIUS_M, type Home } from '../trees/wild';
 import { type Borne, breathing, freed, freeing, onTrees, readyOnTree } from './borne';
 import { type Cause, closure, litterMass } from './causes/cause';
 import { type Country, earth, rockTone } from './causes/land';
 import { clumps, even, type Wanted } from './causes/points';
-import { type Fallen, type Kind, type Recipe, wood } from './causes/stand';
+import { type Fallen, type Kind, type Recipe, widestCrownM, wood } from './causes/stand';
 import { BANDS, litter, type Log, type Sprout } from './wood/floor';
 import type { Grown, Living } from './places';
-import { type Site, type Spot, bell } from './site';
+import { type Spot, bell } from './site';
 import { Stems, type Stem, grownFor } from './wood';
 import { landPlantEra } from './era';
 import { atOnce } from '../../../cosmos/galaxy/slices';
 
 const lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
 
-const NOT_WILD = /^(dusk|heavy|charred|laden|first|young)-|^(date|oak-of-the-north)$|:/;
-const wild = (all: Readonly<Record<string, Species>>) => Object.values(all).filter(S => !INVENTED.has(S.name) && !NOT_WILD.test(S.name)).sort((a, b) => a.name < b.name ? -1 : 1);
-const TALL_ONES = wild(SPECIES), LOW_ONES = wild(BUSHES);
+const STAND_CROWN_M = widestCrownM(Math.max(WILD_CROWN_RADIUS_M, ...earthTrees.map(s => s.R), ...earthBushes.map(s => s.R)));
 const suits = (S: Species, T: number, wet: number) => bell((T - S.niche.T) / S.niche.dT) * bell((wet - S.niche.wet) / S.niche.dw);
-const ELSEWHERE = new Set([...APART, 'sunflower', 'bracket', 'lichen']), SMALL = Object.keys(WANTS).filter(k => k in PLANT && !k.includes(':') && !ELSEWHERE.has(k) || k === 'twigs').sort();
+const ELSEWHERE = new Set([...APART, 'sunflower', 'bracket', 'lichen']), KNOWN = EARTH_HERBS.filter(k => k in PLANT && !ELSEWHERE.has(k) || k === 'twigs');
+export const WANTS: typeof DRAWN = { ...DRAWN, ...WARM_WANTS };
+const SMALL = [...KNOWN, ...Object.keys(WARM_WANTS).filter(k => !KNOWN.includes(k)).sort()];
 export const HERBS: readonly string[] = SMALL;
+const LEAVES = [...SHEDS, ...ALWAYS] as readonly string[], shed = new BoundedMap<string, string | null>(1000);
+export function shedOf(S: Species): string | null {
+  let n = shed.get(S.name);
+  if (n !== undefined) return n;
+  n = LEAVES.includes(S.name) ? S.name : null;
+  if (!n && (S.form === 'crown' || S.form === 'whorl') && S.leaf.shape !== 'needle') {
+    const far = (k: string) => {
+      const a = SPECIES[k]!.leaf, b = S.leaf;
+      return Math.abs(det.log(a.L / b.L)) + Math.abs(det.log(a.W / a.L / (b.W / b.L))) + (a.shape === b.shape ? 0 : 0.5);
+    };
+    n = LEAVES.reduce((a, k) => far(k) < far(a) ? k : a);
+  }
+  shed.set(S.name, n);
+  return n;
+}
 const WADES_M: Readonly<Record<string, number>> = { reed: 0.8, cattail: 0.6, 'water-lily': 1.6, iris: 0.12, sedge: 0.12, 'marsh-marigold': 0.08, horsetail: 0.35, samphire: 0.05 };
 const MAT = new Set(['sward', 'fescue', 'meadow', 'lawn', 'moss', 'feather-moss', 'haircap', 'reindeer-lichen', 'sphagnum', 'bilberry', 'heather', 'feathergrass', 'tussock', 'sedge', 'reed']);
 
@@ -58,11 +75,11 @@ export const kinOf = (h: Home): UnitShare =>
 export function companyOf(s: Step, home?: Home): Recipe {
   const k = `${nameOf(s)}${home ? JSON.stringify(home) : ''}`, had = companies.get(k); if (had) return had;
   const c = causeFor(s), here = (S: Species) => 0.03 + 0.97 * smooth(0.4, 0.65, draw(byName(s.flora, 'species', S.name), 'flora.reached')), old = [0, 0.5, 1][s.age]!;
-  const pick = (all: readonly Species[], weigh: (S: Species) => number, most: number, least: number): Kind[] => { const w = all.map(S => ({ name: S.name, share: weigh(S) })).sort((a, b) => b.share - a.share || (a.name < b.name ? -1 : 1)), top = w[0]?.share ?? 0; return top < least ? [] : w.filter(x => x.share > 0.25 * top).slice(0, most).map(x => ({ name: x.name, share: (x.share / top) ** 1.6 })); };
+  const pick = (all: readonly Species[], weigh: (S: Species) => number, most: number, least: number): Kind[] => { const w = all.map(S => ({ name: S.name, share: weigh(S) })).sort((a, b) => b.share - a.share || (a.name < b.name ? -1 : 1)), top = w[0]?.share ?? 0; return top < least ? [] : w.filter(x => x.share > 0.25 * top).slice(0, most).map(x => ({ name: x.name, share: det.pow((x.share / top), 1.6) })); };
   const kin = home ? 0.55 * kinOf(home) : 1, own = (layer: number) => home ? kindsNear(home, c.T, c.wet, layer).map(n => TREES[n]!) : [], own2 = [...own(0), ...own(1)], ours = new Set(own2), much = (S: Species) => ours.has(S) ? here(S) : kin * here(S);
-  const fresh = [...own2, ...kin > 0.02 ? TALL_ONES : []].filter(S => !(S.niche as { salt?: boolean }).salt), r: Recipe = {
+  const fresh = [...own2, ...kin > 0.02 ? earthTrees : []].filter(S => !(S.niche as { salt?: boolean }).salt), r: Recipe = {
     kinds: pick(fresh, S => suits(S, c.T, c.wet) * much(S) * mix(1.15 - S.niche.shade, 0.35 + 0.65 * S.niche.shade, old), 6, 0.02),
-    first: pick(fresh, S => suits(S, c.T, c.wet) * much(S) * smooth(0.35, 0.05, S.niche.shade), 2, 0.05), bushes: pick([...own(2), ...kin > 0.02 ? LOW_ONES : []], S => suits(S, c.T, c.wet) * (isWild(S.name) ? 1 : kin) * here(S), 4, 0.02),
+    first: pick(fresh, S => suits(S, c.T, c.wet) * much(S) * smooth(0.35, 0.05, S.niche.shade), 2, 0.05), bushes: pick([...own(2), ...kin > 0.02 ? earthBushes : []], S => suits(S, c.T, c.wet) * (isWild(S.name) ? 1 : kin) * here(S), 4, 0.02),
     young: 60 + 420 * closure(c),
     brush: mix(300, c.T < 2 ? 3400 : 700, smooth(0.45, 0.05, closure(c))) * smooth(0.03, 0.1, c.wet),
   };
@@ -70,13 +87,13 @@ export function companyOf(s: Step, home?: Home): Recipe {
 }
 const between = (v: number): [number, number] => { const i = Math.floor(v); return [i, smooth(0.34, 0.66, v - i)]; };
 
-const won = (k: number, best: number): number => k <= 0 || best <= 0 ? 0 : Math.min(1, (k / best) ** 1.6) * smooth(0.14, 0.3, k / best);
+const won = (k: number, best: number): number => k <= 0 || best <= 0 ? 0 : Math.min(1, det.pow((k / best), 1.6)) * smooth(0.14, 0.3, k / best);
 export const LIES = { snow: 2, soil: 5, litter: 6, green: 7, moss: 10, sand: 11, rock: 12 } as const;
 interface Load { all: number;   best: number; chief: { q: number; k: number }[] }
 const CHIEF = 7;
 const takes = SMALL.map(name => {
   const W = WANTS[name]!, plant = PLANT[name as keyof typeof PLANT];
-  return Math.min(1, patchMean(W) * W.n * (W.s ?? 1) ** 2 * Math.min(0.3, plant.reach * plant.reach));
+  return Math.min(1, patchMean(W) * W.n * det.whole((W.s ?? 1), 2) * Math.min(0.3, plant.reach * plant.reach));
 });
 const SQUARE_M = 8, WOOD_PAD_M = 26, ASKED_PAST_M = 24, CAUSES_OF_LAND = ['warmth', 'water', 'years', 'floraA', 'floraB', 'floraC', 'bank'] as const;
 const unsalted = (h: Here) => 1 - 0.9 * smooth(0.1, 0.5, h.salt);
@@ -85,7 +102,7 @@ const HERB_NEEDS = {
   light: (W: (typeof WANTS)[string], light: number) => bell((light - W.light[0]) / W.light[1]),
   warmth: (W: (typeof WANTS)[string], h: Here) => bell((h.T + 0.1 * (h.swing - SWING) - W.T[0]) / W.T[1]),
   soil: (h: Here) => smooth(0, 0.2, h.soil),
-  slope: (h: Here) => smooth(1.7, 0.8, Math.hypot(h.gx, h.gy)),
+  slope: (h: Here) => smooth(1.7, 0.8, det.hypot(h.gx, h.gy)),
   salt: (name: string, h: Here) => SALT.has(name) ? h.salt >= 0.08 : h.salt <= 0.35,
 } as const;
 export class Growth {
@@ -93,6 +110,7 @@ export class Growth {
   readonly home?: Home;
   readonly landPlants: boolean;
   readonly alien: AlienLand | null;
+  private readonly woodSpots = new WeakMap<Here, Spot>();
   constructor(readonly planet: Planet) {
     const p = planet.planet;
     this.landPlants = landPlantEra(p);
@@ -101,14 +119,17 @@ export class Growth {
     const of = (name: string) => stream(p.seed, `flora.${name}`) >>> 8;
     this.s = { rag: of('rag'), fine: of('fine'), flora: of('flora'), home: of('home'), carpet: of('carpet') };
     const { rag: s, flora: f } = this.s, rag = (x: number, y: number, k: number) => 0.3 * noise(x / 420, y / 420, k, s) + 0.1 * noise(x / 90, y / 90, k + 9, s);
-    this.causes = new Causes(planet, (h, d, x, y, o) => { o[0] = (h.T + 0.32 * h.swing) / STEP_K + rag(x, y, 1); o[1] = Math.max(0, h.wet / STEP_WET + rag(x, y, 2) * smooth(0, 0.1, h.wet)); o[2] = Math.min(1.999, Math.max(0, Math.log(h.age / AGES_OF_WOOD[0]) / Math.log(3.27))); for (let k = 0; k < 3; k++) o[3 + k] = smooth(-0.05, 0.05, noise(d[0] * 5 + 40 * k, d[1] * 5, d[2] * 5, f)); }); }
+    this.causes = new Causes(planet, (h, d, x, y, o) => { o[0] = (h.T + 0.32 * h.swing) / STEP_K + rag(x, y, 1); o[1] = Math.max(0, h.wet / STEP_WET + rag(x, y, 2) * smooth(0, 0.1, h.wet)); o[2] = Math.min(1.999, Math.max(0, det.log(h.age / AGES_OF_WOOD[0]) / det.log(3.27))); for (let k = 0; k < 3; k++) o[3 + k] = smooth(-0.05, 0.05, noise(d[0] * 5 + 40 * k, d[1] * 5, d[2] * 5, f)); }); }
   get sowing(): number { return this.s.carpet; }
   claimed(face: number, x: Metres, y: Metres, h: Here = this.causes.at(face, x, y)): UnitShare {
     return this.alien ? claim(this.alien, h, this.causes.dir(face, x, y)) : 0;
   }
   stays(face: number, x: number, y: number, id: number): boolean { return !this.alien || U(id, 78) >= this.claimed(face, x, y); }
   spot(face: number, x: number, y: number): Here & Spot {
-    const h = this.causes.at(face, x, y), s = this.s.fine, k = 1 - Math.min(1, Math.max(0, 1 - h.bank / 14));
+    return this.finerSpot(this.causes.at(face, x, y));
+  }
+  private finerSpot(h: Here): Here & Spot {
+    const { x, y } = h, s = this.s.fine, k = 1 - Math.min(1, Math.max(0, 1 - h.bank / 14));
     return Object.assign({ ...h }, { z: h.h, wet: sat(h.wet + (0.05 * noise(x / 9, y / 9, 6, s) + 0.06 * noise(x / 31, y / 31, 7, s)) * smooth(0.03, 0.2, h.wet) * k), soil: sat(h.soil + (0.18 * noise(x / 13, y / 13, 8, s) + 0.1 * noise(x / 3.7, y / 3.7, 9, s)) * smooth(0, 0.3, h.soil)) });
   }
   steps(face: number, x: number, y: number, h: Here = this.causes.at(face, x, y)): { step: Step; share: number }[] {
@@ -121,10 +142,18 @@ export class Growth {
     return out;
   }
   open(h: Here): UnitShare {
-    return h.whole * (1 - h.snow) * smooth(1.15, 0.6, Math.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * unsalted(h);
+    return h.whole * (1 - h.snow) * smooth(1.15, 0.6, det.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * unsalted(h);
   }
   private land(face: number, step: Step): Country {
-    const c = causeFor(step), seed = childOf(childOf(this.causes.seed, 'community', step.flora), 'stand', ((step.warm + 64) * 64 + step.wet) * 4 + step.age) >>> 8, at = (x: number, y: number) => this.spot(face, x, y);
+    const c = causeFor(step), seed = childOf(childOf(this.causes.seed, 'community', step.flora), 'stand', ((step.warm + 64) * 64 + step.wet) * 4 + step.age) >>> 8;
+    const habitat = (x: Metres, y: Metres) => this.causes.forWood(face, x, y);
+    const at = (x: Metres, y: Metres): Spot => {
+      const h = habitat(x, y), kept = this.woodSpots.get(h);
+      if (kept) return kept;
+      const spot = this.finerSpot(h);
+      this.woodSpots.set(h, spot);
+      return spot;
+    };
     const part = (v: number, k: number) => {
       const i = Math.floor(v);
       if (k !== i && k !== i + 1) return 0;
@@ -136,7 +165,7 @@ export class Growth {
       climate = part(warmth, step.warm) * part(water, step.wet) * part(years, step.age);
       return climate > 0;
     };
-    return { cause: c, seed, cover: 1, at, bank: (x, y) => this.causes.at(face, x, y).bank, base: 0, high: (x, y) => this.causes.at(face, x, y).h, ice: () => 0,
+    return { cause: c, seed, cover: 1, at, bank: (x, y) => habitat(x, y).bank, base: 0, high: (x, y) => habitat(x, y).h, ice: () => 0,
       land: (x, y) => {
         const h = this.causes.forWood(face, x, y, takes);
         if (!h || h.bank < 0) return 0;
@@ -188,7 +217,7 @@ export class Growth {
       fallen.push(...W.fallen);
     }
     yield;
-    const G = 12, cells = new Map<number, { x: number; y: number; of: number; size: number; s: Stem }[]>(), size = (s: Stem) => s.S.H * Math.min(1, s.age) ** 0.5;
+    const G = 12, cells = new Map<number, { x: number; y: number; of: number; size: number; s: Stem }[]>(), size = (s: Stem) => s.S.H * det.pow(Math.min(1, s.age), 0.5);
     const cellOf = (i: number, j: number) => i * 0x100000 + j;
     if (here.size > 1) for (const { s, of } of all) if (!s.bush) {
       const k = cellOf(Math.floor(s.x / G), Math.floor(s.y / G)), l = cells.get(k), one = { x: s.x, y: s.y, of, size: size(s), s };
@@ -201,7 +230,7 @@ export class Growth {
         if (t.size < own) break;
         if (t.of === of || t.size === own && t.s.id <= s.id) continue;
         const wide = s.bush ? 0.3 + t.s.S.D : Math.min(G, 0.42 * (s.R + t.s.R)), dx = t.x - s.x, dy = t.y - s.y;
-        if (Math.abs(dx) < wide && Math.abs(dy) < wide && Math.hypot(dx, dy) < wide) return false;
+        if (Math.abs(dx) < wide && Math.abs(dy) < wide && det.hypot(dx, dy) < wide) return false;
       }
       return true;
     };
@@ -211,7 +240,7 @@ export class Growth {
   stand(face: number, large = false, minimumBushM = 0): Stems<Fallen> {
     const k = `${face},${large},${minimumBushM}`; let s = this.stems.get(k);
     const mixing = (x0: number, y0: number, x1: number, y1: number) => this.mixing(face, x0, y0, x1, y1, large, minimumBushM);
-    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => atOnce(mixing(x0, y0, x1, y1)), standTileM(large), 14, mixing));
+    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => atOnce(mixing(x0, y0, x1, y1)), standTileM(large), 14, mixing, STAND_CROWN_M));
     return s;
   }
   light(face: number, x: number, y: number): number { if (!this.landPlants) return 1; const s = this.stand(face), a = Math.floor(x - 0.5) + 0.5, b = Math.floor(y - 0.5) + 0.5, p = x - a, q = y - b; return mix(mix(s.light(a, b), s.light(a + 1, b), p), mix(s.light(a, b + 1), s.light(a + 1, b + 1), p), q); }
@@ -255,12 +284,12 @@ export class Growth {
   carpet(face: number, x: number, y: number, light: number, sample: number): { cover: number; sent: Vector3 } {
     const l = sat(light), by = new Map<number, number>(), sent: Vector3 = [0, 0, 0], held = this.held(face, this.causes.at(face, x, y), light); let leaf = 0;
     for (const { i, j, w } of this.round(x, y)) for (const [o, m] of [[1, l], [0, 1 - l]] as const) if (w * m > 0.01) for (const c of this.loadAt(face, i, j, o).chief) by.set(c.q, (by.get(c.q) ?? 0) + w * m * c.k);
-    for (const [q, k] of by) { const W = WANTS[SMALL[q]!]!, m = meanOf(SMALL[q]!), shown = smooth(1.2 * W.patch, 0.4 * W.patch, sample), a = held(k) * W.n * (W.s ?? 1) ** 2 * m.leafM2 * (shown > 0 ? mix(patchMean(W), this.patch(q, x, y), shown) : patchMean(W)); leaf += a; for (let c = 0; c < 3; c++) sent[c]! += a * m.sent[c]!; }
-    return leaf > 0 ? { cover: 1 - Math.exp(-1.3 * leaf), sent: scale(sent, 1 / leaf) } : { cover: 0, sent };
+    for (const [q, k] of by) { const W = WANTS[SMALL[q]!]!, m = meanOf(SMALL[q]!), shown = smooth(1.2 * W.patch, 0.4 * W.patch, sample), a = held(k) * W.n * det.whole((W.s ?? 1), 2) * m.leafM2 * (shown > 0 ? mix(patchMean(W), this.patch(q, x, y), shown) : patchMean(W)); leaf += a; for (let c = 0; c < 3; c++) sent[c]! += a * m.sent[c]!; }
+    return leaf > 0 ? { cover: 1 - det.exp(-1.3 * leaf), sent: scale(sent, 1 / leaf) } : { cover: 0, sent };
   }
 }
 
-export const treesAt = (growth: Growth, face: number, h: Here): readonly Species[] => { if (!growth.landPlants) return []; const { home } = growth, own = growth.steps(face, h.x, h.y).map(({ step }) => companyOf(step, home)).flatMap(c => [...c.kinds, ...c.first ?? [], ...c.bushes ?? []]).map(k => TREES[k.name]!); return [...own, ...home ? [0, 1, 2].flatMap(layer => kindsNear(home, h.T, h.wet, layer).map(n => TREES[n]!)) : [], ...!home || kinOf(home) > 0.02 ? [...TALL_ONES, ...LOW_ONES] : []].filter((S, i, all) => all.indexOf(S) === i); };
+export const treesAt = (growth: Growth, face: number, h: Here): readonly Species[] => { if (!growth.landPlants) return []; const { home } = growth, own = growth.steps(face, h.x, h.y).map(({ step }) => companyOf(step, home)).flatMap(c => [...c.kinds, ...c.first ?? [], ...c.bushes ?? []]).map(k => TREES[k.name]!); return [...own, ...home ? [0, 1, 2].flatMap(layer => kindsNear(home, h.T, h.wet, layer).map(n => TREES[n]!)) : [], ...!home || kinOf(home) > 0.02 ? [...earthTrees, ...earthBushes] : []].filter((S, i, all) => all.indexOf(S) === i); };
 export const treeGround = (h: Here) => ({ snow: 1 - h.snow, salt: unsalted(h), 'dry ground': h.whole });
 export const herbNeeds = (name: string, h: Here, light: number) => { const W = WANTS[name]!; return { warmth: HERB_NEEDS.warmth(W, h), water: HERB_NEEDS.water(W, h), light: HERB_NEEDS.light(W, light), slope: HERB_NEEDS.slope(h), soil: HERB_NEEDS.soil(h), salt: Number(HERB_NEEDS.salt(name, h)), snow: 1 - h.snow }; };
 
@@ -276,19 +305,19 @@ export function thrown(name: string, band: number): { few: boolean; fat: number;
 }
 export function stands(name: string, deepM: number): boolean { return name === 'water-lily' ? deepM >= 0.15 && deepM <= WADES_M[name]! : deepM <= (WADES_M[name] ?? 0); }
 export class Ground implements Living {
-  readonly herbs = HERBS; readonly sheds: readonly string[] = SHEDS; readonly autumn = 0; readonly sky = {};
+  readonly herbs = HERBS; readonly sheds = LEAVES; readonly autumn = 0; readonly sky = {};
   readonly view = { eye: [0, 0, 0] as Vector3, look: [1, 0, 0] as Vector3, fov: 60 };
   private readonly loose = new Map<string, Borne[]>();
   constructor(readonly of: Growth, readonly face: number, private readonly level: Level) {}
-  *ready(box: readonly [number, number, number, number], { large = false, minimumBushM = 0, shade = false, padM = 0, borne = false } = {}): Generator<undefined, void> {
+  *ready(box: readonly [number, number, number, number], { large = false, minimumBushM = 0, shade = false, padM = 0 } = {}): Generator<undefined, void> {
     const [x0, y0, x1, y1] = [box[0] - padM, box[1] - padM, box[2] + padM, box[3] + padM];
     yield* this.of.causes.ready(this.face, x0, y0, x1, y1);
     yield* this.of.stand(this.face, large, minimumBushM).ready(x0, y0, x1, y1);
-    if (shade) yield* this.of.stand(this.face).readyLight(...box);
-    if (borne) {
-      for (const t of this.trees(...box)) { yield* readyOnTree(t.stem.S, t.E); yield; }
-      this.loose.set(box.join(), yield* freeing(this.land, LOOSE, ...box));
-    }
+    if (shade) yield* this.of.stand(this.face).readyLight(box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1);
+  }
+  *readyBorne(box: readonly [number, number, number, number]): Generator<undefined, void> {
+    for (const t of this.trees(...box)) { yield* readyOnTree(t.stem.S, t.E); yield; }
+    this.loose.set(box.join(), yield* freeing(this.land, LOOSE, ...box));
   }
   base(x: number, y: number): number { return this.level.high(x, y); }
   deep(x: number, y: number): number { return this.level.deep(x, y); }
@@ -312,20 +341,25 @@ export class Ground implements Living {
       if (k <= 0 || draw > of.held(face, p, light)(k) * patch * amount * area || !of.stays(face, t.x, t.y, t.id)) continue;
       const deep = p.bank < 12 ? this.level.deep(t.x, t.y) : 0, lily = name === 'water-lily'; if (!stands(name, deep)) continue;
       const z = this.level.high(t.x, t.y) - (lily || !deep ? 0 : deep);
-      yield { x: t.x, y: t.y, z: z - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: (W.s ?? 1) * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };
+      yield { x: t.x, y: t.y, z: z - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: (W.s ?? 1) * det.exp(0.28 * (Math.sqrt(-2 * det.log(1 - U(t.id, 2))) * det.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
   *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {
     if (!this.of.landPlants) return;
-    if (!fine) { yield* onTrees(this.trees(x0, y0, x1, y1)); for (const s of this.loose.get([x0, y0, x1, y1].join()) ?? freed(this.land, LOOSE, x0, y0, x1, y1)) { const h = this.of.causes.at(this.face, s.at[0], s.at[1]); if (h.bank > 0 && U(Math.round(s.at[0] * 64) ^ Math.round(s.at[1] * 64) << 9, 3) < (0.08 + 0.92 * Math.max(smooth(0.6, 0.15, h.soil), smooth(0.25, 0.6, Math.hypot(h.gx, h.gy)))) * this.of.causes.crowds(this.face, s.at[0], s.at[1])) yield s; } }
+    if (!fine) { yield* onTrees(this.trees(x0, y0, x1, y1)); for (const s of this.loose.get([x0, y0, x1, y1].join()) ?? freed(this.land, LOOSE, x0, y0, x1, y1)) { const h = this.of.causes.at(this.face, s.at[0], s.at[1]); if (h.bank > 0 && U(Math.round(s.at[0] * 64) ^ Math.round(s.at[1] * 64) << 9, 3) < (0.08 + 0.92 * Math.max(smooth(0.6, 0.15, h.soil), smooth(0.25, 0.6, det.hypot(h.gx, h.gy)))) * this.of.causes.crowds(this.face, s.at[0], s.at[1])) yield s; } }
     else { const h = this.of.causes.at(this.face, (x0 + x1) / 2, (y0 + y1) / 2); if (h.salt > 0.05 && h.T > 20) yield* breathing({ ...this.land, water: 0 }, x0, y0, x1, y1); }
   }
-  *litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> { const site: Site = this.land; yield* litter(site, this.of.stand(this.face), 1, x0, y0, x1, y1); }
+  *litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> {
+    // source: cause.ts litterMass, standing litter share thins in hot wet climates where leaves rot in months
+    for (const l of litter(this.land, this.of.stand(this.face), 1, x0, y0, x1, y1, shedOf)) {
+      if (l.own < 0.25 + 0.75 * litterMass(causeOf(this.of.causes.at(this.face, l.x, l.y))) && this.of.stays(this.face, l.x, l.y, Math.round(l.own * 0xffffff))) yield l;
+    }
+  }
   *logs(x0: number, y0: number, x1: number, y1: number): Iterable<Log> {
-    for (const s of this.of.stand(this.face).fallen(x0, y0, x1, y1)) { const z = this.level.high(s.x, s.y); yield { x: s.x, y: s.y, z, turn: s.turn, species: s.S.name, log: { r: Math.round(1000 * s.r) / 1000, L: Math.round(100 * s.L) / 100, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.level.high(s.x + Math.cos(s.turn) * s.L * t, s.y + Math.sin(s.turn) * s.L * t) - z)) / 1000), id: s.id } }; }
+    for (const s of this.of.stand(this.face).fallen(x0, y0, x1, y1)) { const z = this.level.high(s.x, s.y); yield { x: s.x, y: s.y, z, turn: s.turn, species: s.S.name, log: { r: Math.round(1000 * s.r) / 1000, L: Math.round(100 * s.L) / 100, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.level.high(s.x + det.cos(s.turn) * s.L * t, s.y + det.sin(s.turn) * s.L * t) - z)) / 1000), id: s.id } }; }
   }
   ground(x: number, y: number, sample: number, land?: Vector3): { z: number; sent: Vector3; way: number } {
-    const h = this.of.spot(this.face, x, y), c = causeOf(h), n = noise(x / 2.3, y / 2.3, 1, 9) * (sample < 1.2 ? 1 : 0) + noise(x / 11, y / 11, 1, 10) * (sample < 6 ? 1 : 0) + noise(x / 75, y / 75, 1, 11), d = noise(x / 0.33, y / 0.33, 2, 12) * smooth(0.16, 0.08, sample), sl = Math.hypot(h.gx, h.gy);
+    const h = this.of.spot(this.face, x, y), c = causeOf(h), n = noise(x / 2.3, y / 2.3, 1, 9) * (sample < 1.2 ? 1 : 0) + noise(x / 11, y / 11, 1, 10) * (sample < 6 ? 1 : 0) + noise(x / 75, y / 75, 1, 11), d = noise(x / 0.33, y / 0.33, 2, 12) * smooth(0.16, 0.08, sample), sl = det.hypot(h.gx, h.gy);
     const under = h.bank < 0 ? 0 : sat(1.3 - 1.5 * this.of.light(this.face, x, y)) * Math.min(1, litterMass(c)), soil = land ? lerp(land, earth(c), 0.75 * smooth(0.1, 0.5, h.soil)) : earth(c);
     let v = scale(soil, 1 + 0.16 * n + 0.1 * d);
     v = lerp(v, scale(lerp([0.115, 0.074, 0.042], [0.06, 0.042, 0.027], smooth(0.35, 0.75, h.wet)), 1 + 0.25 * d), under);
@@ -347,23 +381,23 @@ const EASY = 0.35, ASIDE_M = 200, FEET_M = 0.6;
 export const STEEP = 0.6;
 export function slopeAt(g: Growth, d: Vector3, highM?: (d: Vector3, cellM: Metres) => Metres): number {
   const c = g.causes, f = faceOf([...d]), [x, y] = c.onFace(f.face, f.u, f.v);
-  const h = c.at(f.face, x, y), wide = Math.hypot(h.gx, h.gy);
+  const h = c.at(f.face, x, y), wide = det.hypot(h.gx, h.gy);
   if (!highM) return wide;
   const at = (a: number, b: number) => highM(c.dir(f.face, x + a, y + b), FEET_M / 2);
-  return Math.max(wide, Math.hypot(at(FEET_M, 0) - at(-FEET_M, 0), at(0, FEET_M) - at(0, -FEET_M)) / (2 * FEET_M));
+  return Math.max(wide, det.hypot(at(FEET_M, 0) - at(-FEET_M, 0), at(0, FEET_M) - at(0, -FEET_M)) / (2 * FEET_M));
 }
 export function clearing(g: Growth, d: Vector3, high?: (d: Vector3, cellM: number) => number, roomM = 2.5, dryM = 3): Vector3 | null {
   const c = g.causes, f = faceOf([...d]); let [x, y] = c.onFace(f.face, f.u, f.v), aside = false;
-  if (slopeAt(g, d) > EASY) for (let r = 8, n = 0; r <= ASIDE_M && !aside; r += 8) for (let k = 0, m = Math.ceil(0.8 * r / 8) + 5; k < m && !aside; k++, n++) { const a = 2 * Math.PI * k / m + r, px = x + r * Math.cos(a), py = y + r * Math.sin(a), h = c.at(f.face, px, py); if (h.bank >= dryM && h.h > 0 && Math.hypot(h.gx, h.gy) <= EASY) { x = px; y = py; aside = true; } }
+  if (slopeAt(g, d) > EASY) for (let r = 8, n = 0; r <= ASIDE_M && !aside; r += 8) for (let k = 0, m = Math.ceil(0.8 * r / 8) + 5; k < m && !aside; k++, n++) { const a = 2 * Math.PI * k / m + r, px = x + r * det.cos(a), py = y + r * det.sin(a), h = c.at(f.face, px, py); if (h.bank >= dryM && h.h > 0 && det.hypot(h.gx, h.gy) <= EASY) { x = px; y = py; aside = true; } }
   const R = 25, stems = g.stand(f.face).in(x - R - 6, y - R - 6, x + R + 6, y + R + 6);
   const others = g.alien ? [...inTheWay(g.alien, c, f.face, x - R - 6, y - R - 6, x + R + 6, y + R + 6)] : [];
   let best: Vector3 | null = null, most = -Infinity;
   for (let k = 0; k < 220; k++) {
-    const r = R * Math.sqrt(k / 220), a = k * 2.399963, px = x + r * Math.cos(a), py = y + r * Math.sin(a), h = c.at(f.face, px, py); if (h.bank < dryM) continue;
-    let room = roomM; for (const s of stems) room = Math.min(room, Math.hypot(s.x - px, s.y - py) - (s.bush ? s.R : 0.5 * s.S.D * Math.min(1, s.age)));
-    for (const s of others) room = Math.min(room, Math.hypot(s.x - px, s.y - py) - s.R);
-    room -= 5 * Math.max(0, Math.hypot(h.gx, h.gy) - EASY); if (room <= most + 1e-9) continue;
-    const spot = k || aside ? c.dir(f.face, px, py) : d; room -= 5 * Math.max(0, slopeAt(g, spot, high) - Math.max(EASY, Math.hypot(h.gx, h.gy)));
+    const r = R * Math.sqrt(k / 220), a = k * 2.399963, px = x + r * det.cos(a), py = y + r * det.sin(a), h = c.at(f.face, px, py); if (h.bank < dryM) continue;
+    let room = roomM; for (const s of stems) room = Math.min(room, det.hypot(s.x - px, s.y - py) - (s.bush ? s.R : 0.5 * s.S.D * Math.min(1, s.age)));
+    for (const s of others) room = Math.min(room, det.hypot(s.x - px, s.y - py) - s.R);
+    room -= 5 * Math.max(0, det.hypot(h.gx, h.gy) - EASY); if (room <= most + 1e-9) continue;
+    const spot = k || aside ? c.dir(f.face, px, py) : d; room -= 5 * Math.max(0, slopeAt(g, spot, high) - Math.max(EASY, det.hypot(h.gx, h.gy)));
     if (room > most + 1e-9) { most = room; best = spot; if (room >= roomM) break; }
   }
   return best;

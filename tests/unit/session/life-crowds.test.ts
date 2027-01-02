@@ -3,7 +3,8 @@ import { succeeded } from '../../../src/core/result';
 import { livingPlanet } from '../../../src/makers/land/planet-sites/living/of-body';
 import { openCrowds, TAKEN, type Crowds } from '../../../src/session/life-web/crowds';
 import { openLife } from '../../../src/session/life-web/face';
-import type { Take } from '../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../src/universe/address/faces';
+import { standIns } from '../names/stand-in';
 import { placeKey } from '../../../src/universe/address/place-key';
 import { NONE, MOST } from '../../../src/universe/common';
 import { makeSystem } from '../../../src/universe/systems/make';
@@ -14,20 +15,15 @@ const month = { monthKelvin: 285, annualRainMYr: 0.9, annualRunoffMYr: 0.3, rain
 
 function takeFor(body: typeof sea, how = NONE, heightM = 300) {
   const planet = livingPlanet(system, body), records: { field: string; value: string; since: string }[] = [];
-  const answers: Record<string, unknown> = {
+  const take: Take = standIns({
+    life: { of: (asked: PlaceAsked) => openLife(take, { how, seed: 11 }).of(asked) },
     changes: { version: 0, records },
     ages: { body, system: { system }, ageGyr: system.spec.age },
     ground: { heatAt: () => succeeded(0.09), reliefAt: () => succeeded(heightM) },
     minerals: { profile: { airSea: { gases: planet.gases, pressurePa: planet.pressure, temperatureK: planet.warmth, ageGyr: system.spec.age, sea: {} } }, at: () => succeeded({ soil: { fertility: 0.8 } }) },
     climate: { yearAt: () => succeeded(Array.from({ length: 12 }, () => month)) },
     waters: { at: () => succeeded({ surfacePresent: false }) },
-  };
-  const take = (async (name: string) => succeeded({
-    of: async (asked: { address: string; moment: bigint }) => {
-      if (name === 'life') return openLife(take, { how, seed: 11 }).of(asked);
-      return succeeded(answers[name]);
-    },
-  })) as unknown as Take;
+  });
   const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: body.id });
   return { take, address, records };
 }

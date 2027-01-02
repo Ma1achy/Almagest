@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { webRegion, webTile } from '../../../../../src/engine/simulate/web/work';
+import { webRegion, webTile, webTileJobs } from '../../../../../src/engine/simulate/web/work';
 import { tilesRound } from '../../../../../src/session/web/reach';
 import * as field from '../../../../../src/universe/address/field';
 
@@ -15,8 +15,11 @@ it('makes the fields of the tiles about two places once, however the tiles alter
   expect(vi.mocked(field.region).mock.calls.length).toBeLessThan(30);
 });
 
-it('gives every tile of one field the same region, and others another', () => {
-  const inside = [[9, 2, 3, 2], [10, 5, 6, 4], [11, 11, 15, 8], [12, 16, 31, 23]].map(([level, x, y, z]) => webRegion({ level: level!, cell: [x!, y!, z!] }));
-  expect(new Set(inside).size).toBe(1);
-  expect(webRegion({ level: 9, cell: [3, 3, 2] })).not.toBe(inside[0]);
+it('sends the tiles under one cell of level 8 to one hand, and prefers that hand for those that share the coarsest field', () => {
+  const ask = (level: number, x: number, y: number, z: number) => ({ seed: 1, level, cell: [x, y, z] as [number, number, number] }), { alone } = webTileJobs.jobs.tile;
+  const inside = [ask(8, 1, 1, 1), ask(9, 2, 3, 2), ask(10, 5, 6, 4), ask(11, 11, 15, 8), ask(12, 16, 31, 23)], beside = ask(8, 2, 1, 1);
+  expect(new Set(inside.map(alone)).size).toBe(1);
+  expect(alone(beside)).not.toBe(alone(inside[0]!));
+  expect(new Set([...inside, beside, ask(6, 0, 0, 0)].map(webRegion)).size).toBe(1);
+  expect(webRegion(ask(6, 1, 0, 0))).not.toBe(webRegion(beside));
 });

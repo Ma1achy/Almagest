@@ -78,8 +78,11 @@ function classifyChemistry(body: Body | undefined, inside: InsideProfile | undef
   return 'silicate';
 }
 
+// source: OURS, a ball drawn a thousand pixels wide would stand five pixels off its figure at this flattening; the Earth has 0.0034, Saturn 0.098
+export const LEAST_FLATTENING = 0.01;
+
 function classifyFigure(body: Body | undefined, inside: InsideProfile | undefined): FigureKind {
-  if (inside && inside.shape.flattening >= 0.14) return 'oblate';
+  if (inside && inside.shape.flattening >= LEAST_FLATTENING) return 'oblate';
   if (body?.twin && body.orbit && body.orbit.a < body.radius * 3.5) return 'contact-binary';
   if (body?.locked && body.orbit && body.orbit.a > 0 && body.orbit.a < body.radius * 260) return 'tidal-egg';
   return 'sphere';
@@ -210,6 +213,7 @@ export function deriveRecordFromFaces(
       massKg,
       spinPeriodS,
       momentOfInertiaFactor: interior?.shape.momentOfInertiaFactor ?? template.shape.momentOfInertiaFactor,
+      evenShare: interior?.shape.evenShare,
       companionMassKg: hostMassKg,
       companionDistanceM: hostDistM,
       ...(figureKind === 'contact-binary' && body?.about && system && {

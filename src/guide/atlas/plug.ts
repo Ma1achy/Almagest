@@ -12,7 +12,7 @@ export default {
     return { of: 'atlas worlds', state: 'healthy', says: `Seed ${seed}: atlas worlds met at ${share} times the usual share.`, next: 'atlas meet' };
   },
   verbs: [{
-    order: 62,
+    order: 71,
     name: 'atlas',
     calculates: true,
     words: 'list|page|on|meet [world|body]',

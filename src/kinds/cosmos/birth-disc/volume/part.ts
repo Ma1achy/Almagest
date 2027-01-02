@@ -1,5 +1,6 @@
 import radiationRatio from '../../../../core/physics/light/emission/ratio.wgsl?raw';
 import crowded from '../../../../core/math/geometry/crowded.wgsl?raw';
+import erf from '../../../../core/math/integration/erf.wgsl?raw';
 import rayStep from '../../../../core/math/integration/ray-step.wgsl?raw';
 import type { Vector3 } from '../../../../core/math/vec';
 import { parsecM } from '../../../../core/physics/constants';
@@ -12,17 +13,19 @@ import { litBodies } from '../../../../engine/render/picture/lit-bodies';
 import { keptOf, placedRows, type NamedRows } from '../../../../engine/render/picture/named-rows';
 import { contentMark } from '../../../../engine/render/picture/steady-blocks';
 import type { Answer } from '../../../../universe/address/faces';
+import { boiledPart, fronts, giveFronts } from '../boiled/part';
 import disc from './disc.wgsl?raw';
 import { HOLLOW, NEAR_AU } from './winds';
 
 const WIND_CONSTANTS = Object.entries({ ...HOLLOW, near: NEAR_AU }).map(([name, value]) => `const BIRTH_WIND_${name.toUpperCase()}: f32 = ${value.toFixed(4)};`).join('\n');
 
 export interface DiscSpace extends FlatSpace {
+  boiledFronts?: { readonly address: string; readonly centre: Vector3; readonly halfUnits: number; readonly rows: NamedRows }[];
   birthDiscs?: { readonly address: string; readonly centre: Vector3; readonly halfUnits: number; readonly rows: NamedRows }[];
 }
 
 export const birthPart: BodyShaderPart = {
-  id: 'birth-discs', space: 'body', hookId: 8, modules: [rayStep, crowded, radiationRatio, WIND_CONSTANTS, disc],
+  id: 'birth-discs', space: 'body', hookId: 8, modules: [rayStep, erf, crowded, radiationRatio, WIND_CONSTANTS, disc],
   spanFn: 'birth_span', goFn: 'birth_go', beginFn: 'birth_begin', readingFn: 'birth_reading',
 };
 
@@ -34,10 +37,13 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
       least: centre.map(x => x - halfUnits) as Vector3, edge: 2 * halfUnits, params: [0, 0, 0, 0],
       blocks: [contentMark(rows.points.map(({ key }) => key))], kept, rows: first => placedRows(rows, wm2PerNmgy as Vector3, first) });
   }
+  giveFronts(scene.spaces, picture, wm2PerNmgy as Vector3);
   return succeeded(undefined);
 }
 
+const discs = litBodies<DiscSpace>(birthPart.hookId, ({ birthDiscs }) => birthDiscs);
+
 export function birthHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [birthPart], wouldLight: litBodies<DiscSpace>(birthPart.hookId, ({ birthDiscs }) => birthDiscs), giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [birthPart, boiledPart], wouldLight: frame => [...discs(frame), ...fronts.wouldLight(frame)], giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

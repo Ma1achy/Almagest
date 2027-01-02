@@ -1,0 +1,30 @@
+import { expect, it, vi } from 'vitest';
+import { addressedMaker } from '../../../../../../../src/kinds/land/planet/land/page/addressed';
+import type { PageJob } from '../../../../../../../src/kinds/land/planet/land/page/work';
+import { NONE } from '../../../../../../../src/universe/common';
+
+it('makes near ground at once without its districts, opens those once, and then asks for ground with them', async () => {
+  const asked: { job: PageJob; done(page: string, ms: number): void; refuse(why: string): void }[] = [], wake = vi.fn();
+  const source = { universe: { seed: 1, how: NONE }, asked: { address: '10/35/-9/-16/0>9/0/1/1/69>A1', moment: 5n }, take: vi.fn(), roofReady: () => false };
+  const maker = addressedMaker<string>(source as never, { stop() {}, ask(job, done, refuse) { asked.push({ job, done, refuse }); } }, wake);
+  const job = { land: { seed: 1, gravity: 9, oldestGyr: 4 }, radiusM: 6e6, face: 0, i: 0, j: 0 }, got = vi.fn(), ask = (level: number) => { maker.ask({ ...job, level }, got, () => {}); };
+  ask(3);
+  expect(asked.at(-1)!.job, 'far ground has no districts').not.toHaveProperty('plain');
+  for (const level of [14, 15, 16]) ask(level);
+  await vi.waitFor(() => { expect(asked.some(({ job }) => job.district)).toBe(true); });
+  const plain = asked.filter(({ job }) => job.plain), opening = asked.filter(({ job }) => job.district);
+  expect(plain.map(({ job }) => job.level)).toEqual([14, 15, 16]);
+  expect(opening).toHaveLength(1);
+  plain[0]!.done('plain', 2);
+  expect(got).toHaveBeenCalledWith('plain', 2);
+  expect(maker.districted).toBe(false);
+  opening[0]!.refuse('later');
+  ask(17);
+  await vi.waitFor(() => { expect(asked.filter(({ job }) => job.district), 'districts that did not open are tried again').toHaveLength(2); });
+  asked.filter(({ job }) => job.district)[1]!.done('whole', 900);
+  expect(maker.districted).toBe(true);
+  expect(wake).toHaveBeenCalledOnce();
+  ask(18);
+  expect(asked.at(-1)!.job).toMatchObject({ level: 18, district: { address: source.asked.address, ticks: '5' } });
+  expect(asked.at(-1)!.job).not.toHaveProperty('plain');
+});

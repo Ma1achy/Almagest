@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { BoundedMap } from '../../../../../../core/memory/cache';
 
 export interface MgeShell15 {
@@ -37,13 +38,13 @@ export function solveSersicMge15(
   if (cached) return cached;
 
   const K = 15;
-  const sigMin = 0.0028 * Math.pow(n, -0.78) * re;
+  const sigMin = 0.0028 * det.pow(n, -0.78) * re;
   const sigMax = (1.15 + 1.25 * n) * re;
   const gamma = n < 1.8 ? Math.max(0.75, 0.78 + 0.22 * ((n - 1.0) / 0.8)) : 1.0;
   const sigmas = new Float64Array(K);
   for (let k = 0; k < K; k++) {
-    const u = Math.pow(k / (K - 1), gamma);
-    sigmas[k] = sigMin * Math.pow(sigMax / sigMin, u);
+    const u = det.pow(k / (K - 1), gamma);
+    sigmas[k] = sigMin * det.pow(sigMax / sigMin, u);
   }
 
   const M = 128;
@@ -52,10 +53,10 @@ export function solveSersicMge15(
   const bn = ciottiSersicBn(n);
   const rb = 0.045 * re * cb;
   for (let i = 0; i < M; i++) {
-    const r = 0.003 * re * Math.pow(6.2 / 0.003, i / (M - 1));
+    const r = 0.003 * re * det.pow(6.2 / 0.003, i / (M - 1));
     rGrid[i] = r;
-    const rCore = rb > 1e-6 ? Math.hypot(r, rb) : r;
-    target[i] = Math.exp(-bn * (Math.pow(rCore / re, 1.0 / n) - 1.0));
+    const rCore = rb > 1e-6 ? det.hypot(r, rb) : r;
+    target[i] = det.exp(-bn * (det.pow(rCore / re, 1.0 / n) - 1.0));
   }
 
   const A = new Float64Array(M * K);
@@ -65,7 +66,7 @@ export function solveSersicMge15(
     let norm2 = 0.0;
     for (let i = 0; i < M; i++) {
       const r2 = rGrid[i]! * rGrid[i]!;
-      const v = Math.exp((-0.5 * r2) / s2) / (2.0 * Math.PI * s2 * Math.max(target[i]!, 1e-30));
+      const v = det.exp((-0.5 * r2) / s2) / (2.0 * Math.PI * s2 * Math.max(target[i]!, 1e-30));
       A[i * K + k] = v;
       norm2 += v * v;
     }
@@ -125,7 +126,7 @@ export function evalMgeSurfaceBrightness(
     let sum = 0.0;
     for (const sh of shells) {
       const s2 = sh.sigma * sh.sigma;
-      sum += (sh.lumFrac / (2.0 * Math.PI * s2)) * Math.exp((-0.5 * r2) / s2);
+      sum += (sh.lumFrac / (2.0 * Math.PI * s2)) * det.exp((-0.5 * r2) / s2);
     }
     return sum;
   };

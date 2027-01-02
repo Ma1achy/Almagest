@@ -53,6 +53,9 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
     for (const child of levels.here(item, eye)) if (!made(child, eye, errorPx)) all = false;
     return all;
   }
+  // source: VtTree.cell holds signed 32-bit indices with two root cells on either side plus the outer shell.
+  const finest = ({ node, rootLevel, tree, edgeM, clouds }: Volume) => clouds.finestM !== undefined && edgeM / VT_INTERIOR <= clouds.finestM ||
+    tree.level(node) >= Math.min(VT_LEVEL_MAX, rootLevel + 29);
   const levels: WorldLevel<Volume, Atmosphere | Volume> = {
     *here(parent) {
       const { place, own, radiusM, clouds, giant, galaxy = place.galaxy } = parent;
@@ -97,10 +100,7 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       return { distanceM, radiusM: Math.sqrt(3) * edgeM / 2, errorM };
     },
     children(item, eye) {
-      const { node, rootLevel, tree, edgeM, clouds } = item;
-      if (clouds.finestM !== undefined && edgeM / VT_INTERIOR <= clouds.finestM) return [];
-      // source: VtTree.cell holds signed 32-bit indices with two root cells on either side plus the outer shell.
-      if (tree.level(node) >= Math.min(VT_LEVEL_MAX, rootLevel + 29)) return [];
+      if (finest(item)) return [];
       return outlines || !ahead || finerStand(item, eye) ? ['cloud-volumes/cells'] : [];
     },
     flat(item, eye, out, radiusPx, errorPx) {
@@ -134,7 +134,7 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       if (!('maxExtinctionPerM' in volume)) return broken('A lit cloud volume needs its extinction bound');
       const active = volume.maxExtinctionPerM > 0 || volume.maxEmissionPerM > 0;
       drawn.set(address, {
-        level, leastM, mostM, edgeM,
+        level, leastM, mostM, edgeM, finest: finest(item),
         lamps: volume.lamps.length,
         puffs: volume.extras?.[2] ? volume.extras[2].length / 8 : 0,
         fillMs,

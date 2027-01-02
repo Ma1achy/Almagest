@@ -2,7 +2,8 @@ import { solarLuminosityW } from '../../core/physics/constants';
 import { draw } from '../../core/random/chain';
 import { SECOND, YEAR_S, window, words, type Moment } from '../time/clock';
 import * as det from '../../core/math/det';
-import { clamp, smooth } from '../systems/chance';
+import { clamp } from '../systems/chance';
+import { cavityHalfRad } from '../systems/discs/envelope';
 import { AU, SUN_KG, SUN_M } from '../systems/record';
 import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { CloudCoreState, InfallState, JetKnot, ProtostellarJetState, YsoClass } from './types';
@@ -11,9 +12,8 @@ const SUN_W = solarLuminosityW;
 const DEG_RAD = Math.PI / 180;
 // source: Konyves et al. 2015, A&A 584, A91 (arXiv:1507.05926), star-to-core mass efficiency ~0.40
 export const CORE_TO_STAR_EFFICIENCY = 0.40;
-// source: Fischer et al. 2017, ApJ 840, 69 (arXiv:1704.05847), Orion envelope depletion half-life and infall timescale
+// source: Fischer et al. 2017, ApJ 840, 69 (arXiv:1704.05847), Orion envelope depletion half-life
 const ENVELOPE_HALF_LIFE_MYR = 0.11;
-const INFALL_FREEFALL_YEARS = 2.2e4;
 
 export function cloudCoreAt(totalTargetStarsKg: number, dustToGasRatio: number, ageMyr: number): CloudCoreState {
   const coreMassKg = totalTargetStarsKg / CORE_TO_STAR_EFFICIENCY;
@@ -98,16 +98,12 @@ export function infallStateAt(
   const envelopeStage = ysoClass === 'class-0' || ysoClass === 'class-I' || ysoClass === 'flat';
   const envelopeMassKg = !envelopeStage || ageMyr > 12 * halfLife ? 0 : initialEnvelopeKg * det.pow(0.5, ageMyr / halfLife);
   const active = envelopeStage && envelopeMassKg > 1e-3 * targetStarKg;
-  // source: Fischer et al. 2017 (arXiv:1704.05847), M_dot = M_env * sqrt((M_env + M_*) / M_sun) / 2.2e4 yr
-  const baseInfallKgPerS = active
-    ? (envelopeMassKg * Math.sqrt((envelopeMassKg + currentStarKg) / SUN_KG)) / (INFALL_FREEFALL_YEARS * YEAR_S)
-    : 0;
+  // source: mass is kept: what falls in is what the envelope loses, by half each half-life. The rate of arXiv:1704.05847, section 3, holds for the mass within 2500 au, not for the whole core
+  const infallKgPerS = active ? envelopeMassKg * Math.LN2 / (halfLife * 1e6 * YEAR_S) : 0;
   const outburstFactor = outburstFactorAt(seed, moment, ysoClass);
-  const infallKgPerS = baseInfallKgPerS * (0.85 + 0.15 * outburstFactor);
-  // source: Fischer et al. 2017, L_acc = 0.8 G M_* M_dot / R_*
-  const accretionLuminosityWatts = 0.8 * G * currentStarKg * (baseInfallKgPerS * outburstFactor) / Math.max(starRadiusM, 0.2 * SUN_M);
-  // source: Frank et al. 2014 (arXiv:1402.3553), cavity full angle 20-50 deg (Class 0), 80-120 deg (Class I), 100-160 deg (Class II)
-  const cavityHalfAngleRad = DEG_RAD * (16 + 62 * smooth(0, 0.9, ageMyr));
+  // source: Fischer et al. 2017, L_acc = 0.8 G M_* M_dot / R_*; the star takes its share of what falls, the rest leaves by its flow
+  const accretionLuminosityWatts = 0.8 * G * currentStarKg * (CORE_TO_STAR_EFFICIENCY * infallKgPerS * outburstFactor) / Math.max(starRadiusM, 0.2 * SUN_M);
+  const cavityHalfAngleRad = cavityHalfRad(1e6 * ageMyr);
   const envelopeRadiusAu = active ? 2400 * (0.45 + 0.55 * det.pow(0.5, ageMyr / (3 * halfLife))) : 0;
   const centrifugalRadiusAu = clamp(0.85 * discScaleAu, 12, 320);
   const streamers = active
@@ -157,7 +153,7 @@ export function jetStateAt(
   const viscousAccretionKgPerS = ysoClass === 'class-III' || discGasKg <= 0
     ? 0
     : discGasKg / Math.max(2 * discLifetimeMyr * 1e6 * YEAR_S, YEAR_S);
-  const totalAccretionKgPerS = (infall.infallKgPerS + viscousAccretionKgPerS) * infall.outburstFactor;
+  const totalAccretionKgPerS = (CORE_TO_STAR_EFFICIENCY * infall.infallKgPerS + viscousAccretionKgPerS) * infall.outburstFactor;
   // source: jets quench once accretion falls below ~1e-10 M_sun/yr (Frank et al. 2014, arXiv:1402.3553)
   const thresholdKgPerS = 1e-10 * SUN_KG / YEAR_S;
   if (totalAccretionKgPerS < thresholdKgPerS || ysoClass === 'class-III' || ysoClass === 'starless-core') {

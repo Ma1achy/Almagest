@@ -1,10 +1,14 @@
-import { jobTimes, makerMs } from './measure';
-import { noteFault, spawn } from '../../../core/workers/spawn';
+import type { DearWork } from '../../../core/tape/dear';
+import { dearWork, makerMs, workedFromMs } from './measure';
+import { jobTimes } from '../profile/job-times';
+import { pieceBytes, toldBytes } from '../memory/usage';
+import { noteFault, resolveFault, spawn } from '../../../core/workers/spawn';
 import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
 import { profileMs } from '../../../core/tape/profile';
-import { isMobile } from '../../../core/runtime/browser';
-import { arraysOf, SHORT_MS, type Crew, type JobSource, type Opened, type Slice } from './queue';
+import { handCount } from '../../../core/workers/cores';
+import { arraysToGive, SHORT_MS, type Crew, type JobSource, type Opened, type Slice } from './queue';
+import { isKeptHere, keepHere } from '../../../core/memory/kept';
 import { AHEAD_MS } from '../level/forecast';
 
 export { AHEAD_MS };
@@ -16,15 +20,18 @@ export interface Paused { id: number; paused: true; part?: object }
 export interface Fetching { id: number; fetching: boolean }
 export interface Waiting { id: number; waits: boolean }
 export const READY = { id: 0, ready: true } as const;
-// source: OURS, a job that no one may put off still lets short work in after so long
-export const THROUGH_MS = 20;
+// source: OURS, a job that no one may put off still lets short work in within half a frame of sixty a second
+export const THROUGH_MS = 8;
 // source: an unlisted shore in the twin, pieces of the far web of 60 to 90 ms kept every hand full for 1.35 s before the record of the galaxy
 const LEAD_WAITS_MS = 100;
 export interface CrewNews { topic: string; value: unknown }
-export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
+export type CrewReply = { id: number; made: object; ms?: number; atMs?: number; workedFromMs?: number; bytes?: number; dear?: readonly DearWork[] } | { id: number; error: string };
 interface Call {
   through?: (stop: () => void) => void;
   unbroken?: boolean;
+  lacked?: () => boolean;
+  first?: boolean;
+  givenMs?: number;
   behind?: boolean;
   shared?: string;
   lost?: number;
@@ -69,9 +76,12 @@ const LATE_MS = 1000;
 // source: OURS, a longer pause of whoever holds the queue is one of its own and not of its frames
 const MOST_AWAY_MS = 500;
 
-export function handCount(cores = globalThis.navigator?.hardwareConcurrency ?? 4, mobile = isMobile()): number {
-  const pageThreads = cores > 8 ? 4 : mobile || cores > 4 ? 2 : 1;
-  return Math.max(1, cores - pageThreads);
+// source: an arrival at a shore on the twin (1 January 2027): five of the page's own six hands made 2.7 s of work in 26 s, and one 10.7 s; whatever shows on the ground came from the crew of the frame worker
+const PAGE_HANDS = 2;
+export type CrewOwner = 'page' | 'frame worker';
+export function handsOf(owner: CrewOwner, both = handCount()): number {
+  const page = both > PAGE_HANDS + 1 ? PAGE_HANDS : 1;
+  return owner === 'page' ? page : Math.max(1, both - page);
 }
 
 export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = profileMs, replay?: ReadonlyMap<string, number>): Crew {
@@ -82,11 +92,23 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   let next = 1, started = 0;
   const mayRestart = (call: Call) => !call.move?.length && !call.sentPart;
   const waitsOver = (h: Hand) => [...h.waiting].map(([id, { call, limit }]) => { limit.cancel(); h.waiting.delete(id); return call; });
+  // source: OURS, a first form that has stood behind other work on a hand for as long as it takes to make is given anew to the first hand that is free; the old hand may still make it, and is not heard. What is alone keeps its hand, for its place would be opened a second time
+  const isOverdue = (c: Call) => !!c.first && c.alone === undefined && mayRestart(c) && c.givenMs !== undefined && nowMs() - c.givenMs >= costMs(c.source, c.job, c.estimateMs);
+  const relieve = (free: Hand) => {
+    if (free.gone || free.calls.size) return;
+    for (const h of all) for (const [id, c] of [...h.calls].slice(1)) {
+      if (!isOverdue(c) || c.unbroken && isKept(free)) continue;
+      h.calls.delete(id);
+      give(c, free);
+      return;
+    }
+  };
   const waits = (h: Hand, { id, waits: begins }: Waiting) => {
     const call = h.calls.get(id), before = h.waiting.get(id);
     if (begins && call) {
       const limit = deadlineAction(nowMs);
       h.calls.delete(id);
+      call.givenMs = undefined;
       h.waiting.set(id, { call, limit });
       limit.at(nowMs() + START_MS, () => {
         h.waiting.delete(id);
@@ -99,6 +121,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       h.calls.set(id, before.call);
     }
     watch(h);
+    relieve(h);
   };
   const lose = (h: Hand, why: string) => {
     if (h.gone) return;
@@ -150,6 +173,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       }
       const c = h.calls.get(r.id);
       h.calls.delete(r.id); watch(h);
+      relieve(h);
       if (!c) return;
       for (const scene of ('made' in r ? r.made as Opened : 'paused' in r ? r.part as Opened | undefined : undefined)?.opened ?? []) h.holds.add(scene);
       if ('paused' in r && c.pause) {
@@ -167,9 +191,13 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         h.paused.set(id, { call: c, slice });
         c.pause(slice, r.part);
       } else if ('made' in r) {
+        if (c.lost) resolveFault('A worker stopped. Trying the work again.');
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
         if (r.atMs !== undefined && r.ms !== undefined) jobTimes.log?.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
         if (r.ms !== undefined) makerMs.set(r.made, r.ms);
+        if (r.workedFromMs !== undefined) workedFromMs.set(r.made, r.workedFromMs - performance.timeOrigin);
+        if (r.bytes) toldBytes.set(r.made, r.bytes);
+        if (r.dear) dearWork.set(r.made, r.dear);
         if (r.ms !== undefined && r.atMs !== undefined) heard(r.atMs + r.ms);
         c.yes(r.made);
       }
@@ -184,14 +212,16 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const heard = (endedMs: number) => { const ms = Math.min(MOST_AWAY_MS, Math.max(0, performance.timeOrigin + profileMs() - endedMs)); awayMs = Math.max(ms, (7 * awayMs + ms) / 8); };
   const costMs = (source: string, job: string, estimateMs: number) => took.get(source + '|' + job) ?? estimateMs;
   const cost = (h: Hand, counts: (c: Call) => boolean) => { let ms = 0; for (const c of h.calls.values()) if (counts(c)) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  // source: a cold jump to Mars on the twin (1 January 2027), the widest pages of the ground stood 2.4 s behind the record of a galaxy, which is made in one piece, while another hand had nothing to do
+  const letsIn = (c: Call) => !!c.through && !c.unbroken;
   // source: slices.ts, short work on a hand that makes one of the longest ways waits until that lets it in
-  const load = (h: Hand) => cost(h, c => !c.through) + ([...h.calls.values()].some(c => c.through) ? THROUGH_MS : 0), whole = (h: Hand) => cost(h, () => true);
-  // source: a cold jump to Mars on the twin (1 January 2027), the first page of the ground rested between two slices when a galaxy of 14.8 s took its hand, and what has begun on a hand goes on only there
-  const isKept = (h: Hand) => [...h.paused.values()].some(({ slice }) => slice.lacked?.());
+  const load = (h: Hand) => cost(h, c => !letsIn(c)) + ([...h.calls.values()].some(letsIn) ? THROUGH_MS : 0), whole = (h: Hand) => cost(h, () => true);
+  // source: a cold jump to Mars on the twin (1 January 2027), the first page of the ground rested between two slices when a galaxy of 14.8 s took its hand, and what has begun on a hand goes on only there; one to the meadow, where the galaxy was laid behind the first piece of the sky and took the hand for 6.6 s in its first pause
+  const isKept = (h: Hand) => [...h.calls.values()].some(c => c.estimateMs > SHORT_MS && c.lacked?.()) || [...h.paused.values()].some(({ call }) => call.lacked?.());
   let shortHands = hands;
-  const isLong = (c: Call) => c.estimateMs > SHORT_MS && !c.through;
+  const isLong = (c: Call) => c.estimateMs > SHORT_MS && !letsIn(c);
   const forShort = () => {
-    const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => [...h.calls.values()].some(c => !c.through));
+    const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => [...h.calls.values()].some(c => !letsIn(c)));
     return held.length < shortHands ? free : held.slice(0, shortHands);
   };
   const isLate = (h: Hand) => h.calls.size > 0 && load(h) <= awayMs;
@@ -199,21 +229,29 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const give = (c: Call, hand?: Hand) => {
     try {
       const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
-      const long = isLong(c) || !!c.through, weight = long ? whole : load, local = preferred(c.sector), at = long ? all : forShort(), some = at.length ? at : all, open = c.unbroken ? some.filter(x => !isKept(x)) : some, from = open.length ? open : some;
-      const more = all.length < hands && (long || at.filter(x => x.calls.size).length < shortHands);
+      const long = isLong(c) || !!c.through, weight = long ? whole : load, local = preferred(c.sector), at = long ? all : forShort(), some = at.length ? at : all, open = c.unbroken ? some.filter(x => !isKept(x)) : some;
+      const more = all.length < hands && (long || at.filter(x => x.calls.size).length < shortHands), from = open.length || more ? open : some;
       const h = hand ?? own ?? (c.behind ? all.filter(isLate).sort((a, b) => load(a) - load(b))[0] : undefined) ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => x.ready && !x.calls.size) ?? from.find(x => !x.calls.size)
         ?? (more || !from.length ? start() : from.reduce((a, b) => weight(b) < weight(a) ? b : a)),
         id = next++;
-      if (c.alone !== undefined) h.holds.add(c.alone);
-      h.calls.set(id, c);
-      if (h.ready && h.calls.size === 1) watch(h);
-      const shared = c.shared;
-      const input = shared && (c.data as Record<string, object>)[shared];
+      // source: the same page of 2 January 2027, a question without data broke here after the hand had it in its list: nobody answered, and a sound hand was ended for it every 20 s
+      const { shared } = c, given = shared !== undefined && typeof c.data === 'object' && c.data ? c.data as Record<string, object | undefined> : undefined;
+      const input = given?.[shared!];
       let data = c.data;
-      if (input && shared && h.input === input) {
-        const { [shared]: omitted, ...rest } = c.data as Record<string, unknown>;
+      if (input && h.input === input) {
+        const { [shared!]: omitted, ...rest } = given!;
         data = rest;
       }
+      if (c.alone !== undefined) h.holds.add(c.alone);
+      h.calls.set(id, c);
+      if (c.first && h.calls.size > 1) {
+        c.givenMs = nowMs();
+        deadlineAction(nowMs).at(c.givenMs + costMs(c.source, c.job, c.estimateMs), () => {
+          const free = h.calls.has(id) ? all.find(x => x.ready && !x.calls.size) : undefined;
+          if (free) relieve(free);
+        });
+      }
+      if (h.ready && h.calls.size === 1) watch(h);
       const sent = attempt(() => h.worker.postMessage({
         id, source: c.source, job: c.job, data, ...input && { shared }, ...c.through ? { through: true } : c.pause && { slices: true },
       } satisfies CrewCall, c.move ?? []), cause => ({ kind: 'send', cause } as const));
@@ -256,7 +294,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken) => new Promise((yes, no) => give({ unbroken, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
+    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken, first, lacked) => new Promise((yes, no) => give({ first, unbroken, lacked, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
     stop: () => {
       for (const h of all.splice(0)) {
         h.deadline.cancel();
@@ -270,6 +308,12 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   };
 }
 
+export function weighed(made: object): { bytes?: number } {
+  if (made instanceof Promise) return {};
+  const size = pieceBytes(made);
+  return size.ok ? { bytes: size.value } : {};
+}
+
 export function answer(
   sources: readonly JobSource[],
   prepared?: (source: JobSource, job: string, data: unknown) => object | undefined
@@ -279,7 +323,7 @@ export function answer(
       const owner = sources.find(k => k.id === source), work = owner?.jobs?.[job];
       if (!work) return { reply: { id, error: `No job '${job}' of '${source}'` }, move: [] };
       const start = profileMs(), made = prepared?.(owner!, job, data) ?? work.run(data);
-      return { reply: { id, made, ms: profileMs() - start, atMs: performance.timeOrigin + start }, move: arraysOf(made) };
+      return { reply: { id, made, ms: profileMs() - start, atMs: performance.timeOrigin + start, workedFromMs: performance.timeOrigin + start, ...weighed(made) }, move: arraysToGive(made) };
     } catch (e) { return { reply: { id, error: e instanceof Error ? e.stack ?? e.message : String(e) }, move: [] }; }
   };
 }
@@ -290,9 +334,12 @@ export function answerJobs(sources: readonly JobSource[], prepared?: Parameters<
     const start = profileMs(), result = run(call), { reply } = result;
     if ('made' in reply && reply.made instanceof Promise) {
       try {
-        reply.made = await reply.made;
+        const made: object = await reply.made;
+        if (isKeptHere(reply.made)) keepHere(made);
+        reply.made = made;
         reply.ms = profileMs() - start;
-        result.move = arraysOf(reply.made);
+        Object.assign(reply, weighed(reply.made));
+        result.move = arraysToGive(reply.made);
       } catch (error) {
         return { reply: { id: call.id, error: String(error) }, move: [] };
       }

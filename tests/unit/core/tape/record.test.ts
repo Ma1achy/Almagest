@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { record, tape } from '../../../../src/core/tape/record';
+import { record } from '../../../../src/core/tape/record.dev';
+import { tape } from '../../../../src/core/tape/writer';
 
 it('hands callers only a frozen writer and restores it after a nested recording', () => {
   const outer = record(() => {

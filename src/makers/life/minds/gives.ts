@@ -8,10 +8,15 @@ import type { MindsSummary } from '../biospheres/minds';
 import type { SpeciesPopulation } from './yield';
 import type { AnimalInventory } from './inventory';
 
-export interface MindNow { readonly individual: number; readonly species: string; readonly atM: Vec3; readonly doing: string; readonly why: string }
+export interface MindNow { readonly address: string; readonly individual: number; readonly species: string; readonly atM: Vec3; readonly doing: string; readonly why: string }
 export interface MindMovement { readonly individual: BodyAsked; readonly way: MotionWay }
+export interface Wanted { of(species: string): boolean }
+export interface LiveHerds {
+  near(spot: Spot, radiusM: number, most: number, wanted?: Wanted): Answer<readonly MindNow[]>;
+  movement(individual: string): Answer<MindMovement>;
+}
 export interface Minds {
-  movement?(individual: string): Answer<MindMovement>;
+  herds?(): Promise<Answer<LiveHerds>>;
   near(spot: Spot, radiusM: number, most: number): Answer<readonly MindNow[]>;
   numbers?(spot: Spot, areaM2: number): Answer<MindsSummary>;
   census?(spot: Spot, areaM2: number, species: string): Answer<readonly SpeciesPopulation[]>;

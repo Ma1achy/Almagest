@@ -3,7 +3,7 @@ import { streamOf } from '../../../../core/stream/index';
 import { cos, sin } from '../../../../core/math/det';
 import { SECOND, words, type Moment } from '../../../../universe/time/clock';
 import { isFemaleBeing, lifeInSlotAtYear, type BeingId } from './lives';
-import { addVec3, mixVec3, TAU_RAD, turnFlatVec3, type Vec3M } from '../math';
+import { addVec3, mixVec3, TAU_RAD, turnFlatVec3, unraised, type FlatM, type Vec3M } from '../math';
 import { meetingDurationSeconds, type MeetingKind, type MeetingParticipant, type ScheduledMeeting } from './meetings';
 import type { OpenGround } from '../open-ground';
 import type { MindRecord } from '../record';
@@ -25,7 +25,8 @@ export interface SlotYearHolder {
   readonly until: Moment | null;
   readonly huntedAt: ScheduledMeeting | null;
 }
-export interface GroupHome { readonly centerM: Vec3M; readonly radiusM: number }
+// source: MEASURED 2 January 2027, two heights of three that a tile of herds read were those of homes and goals, and nobody asked for them: a plan is flat, and a height is read where an animal stands
+export interface GroupHome { readonly centerM: FlatM; readonly radiusM: number }
 export interface YearBook {
   readonly year: bigint;
   readonly births: readonly BirthEntry[];
@@ -47,16 +48,16 @@ export function groupHomeOf({ seed, ground }: MindWorld, record: MindRecord, gro
   const spreadM = Math.min(0.32 * ground.face.sideM, Math.max(400, record.bonds.homeRadiusM * 1.4));
   const angle = TAU_RAD * (groupIndex / Math.max(1, groupCount) + share(speciesSeed));
   const radial = groupCount === 1 ? 0.25 : 0.65 + 0.3 * share(streamOf(speciesSeed, 0x686f6d65, groupIndex));
-  return { centerM: ground.nearestOpen([spreadM * radial * cos(angle), spreadM * radial * sin(angle), 0]), radiusM: record.bonds.homeRadiusM };
+  return { centerM: ground.nearestOpen([spreadM * radial * cos(angle), spreadM * radial * sin(angle)]), radiusM: record.bonds.homeRadiusM };
 }
 
-function openNear(ground: OpenGround, centreM: Vec3M, radiusM: number, seed: number, changes: Parameters<OpenGround['isOpenAt']>[2]): Vec3M {
+function openNear(ground: OpenGround, centreM: FlatM | Vec3M, radiusM: number, seed: number, changes: Parameters<OpenGround['isOpenAt']>[2]): Vec3M {
   for (let attempt = 0; attempt < 40; attempt++) {
     const angle = TAU_RAD * share(streamOf(seed, 0x6f70656e, attempt * 2)), away = radiusM * Math.sqrt(share(streamOf(seed, 0x6f70656e, attempt * 2 + 1)));
     const x = centreM[0] + away * cos(angle), y = centreM[1] + away * sin(angle);
     if (ground.isOpenAt(x, y, changes)) return ground.on(x, y);
   }
-  return ground.nearestOpen(centreM, changes);
+  return ground.on(...ground.nearestOpen(centreM, changes));
 }
 
 interface Holder { pop: SpeciesPopulation; group: number; slot: number; id: BeingId; diedYear: bigint }
@@ -73,8 +74,10 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
   const [yearLow, yearHigh] = words(year), yearSeed = streamOf(streamOf(seed, 0x79626f6b, yearLow), 0x79626b68, yearHigh);
   const { daySteps } = grid;
   const at = (day: number, dayShare: number): Moment => (firstDay + BigInt(day)) * daySteps + BigInt(Math.floor(dayShare * 2 ** 20)) * daySteps / 1048576n;
+  const named = new Map<string, number>();
+  const speciesOf = (id: string) => { const known = named.get(id) ?? byName(seed, 'species', id); named.set(id, known); return known; };
   const wordOf = (id: BeingId, salt: number) => {
-    const [low, high] = words(id.bornYear), species = byName(seed, 'species', id.speciesId);
+    const [low, high] = words(id.bornYear), species = speciesOf(id.speciesId);
     return streamOf(streamOf(streamOf(species ^ salt, 0x62696430, (id.groupIndex << 16) | id.slotIndex), 0x62696431, low), 0x62696432, high) >>> 0;
   };
   const chance = (id: BeingId, salt: number) => wordOf(id, salt) / 4294967296;
@@ -87,8 +90,12 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
     drawsUsed += life.drawsUsed;
     holders.push({ pop, group, slot, id: life.span.id, diedYear: life.span.diedYear });
   }
-  const homes = new Map(populations.flatMap(pop => Array.from({ length: pop.groupCount }, (_, g) => [`${pop.record.id}:${g}`, groupHomeOf(world, pop.record, g, pop.groupCount)] as const)));
-  const homeOf = (h: Holder) => homes.get(`${h.pop.record.id}:${h.group}`)!;
+  const homes = new Map<string, GroupHome>();
+  const homeOf = ({ pop, group }: Holder) => {
+    const key = `${pop.record.id}:${group}`, home = homes.get(key) ?? groupHomeOf(world, pop.record, group, pop.groupCount);
+    homes.set(key, home);
+    return home;
+  };
   const adult = (h: Holder) => h.id.bornYear <= year - BigInt(Math.max(1, h.pop.record.bonds.maturityYears));
   const female = (h: Holder) => isFemaleBeing(seed, h.pop.record, h.id);
 
@@ -132,8 +139,13 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
     const start = at(day, (part + within) / parts);
     return { start, end: start + BigInt(meetingDurationSeconds(kind)) * SECOND };
   };
-  const add = (meeting: Omit<ScheduledMeeting, 'goods'> & { goods?: readonly string[] }, a: Holder, b: Holder) => {
-    const whole = { goods: [], ...meeting };
+  // source: OURS, of the hundreds of meetings of a year a picture wants the few of now, so the ground is read for where one is held when it is asked
+  const add = (meeting: Omit<ScheduledMeeting, 'goods' | keyof Held> & { goods?: readonly string[] }, held: () => Held, a: Holder, b: Holder) => {
+    let places: Held | undefined;
+    const at = () => places ??= held();
+    const whole: ScheduledMeeting = { goods: [], ...meeting,
+      get placeM() { return at().placeM; }, get gatherAM() { return at().gatherAM; }, get gatherBM() { return at().gatherBM; },
+      get afterPlaceAM() { return at().afterPlaceAM; }, get afterPlaceBM() { return at().afterPlaceBM; } };
     meetings.push(whole);
     for (const h of [a, b]) {
       taken.add(windowKey(h, meeting.start));
@@ -143,21 +155,41 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
     return whole;
   };
 
-  const hunters = holders.filter(h => h.pop.record.needs.diet === 'hunt' && h.id.bornYear < year);
+  const hunters = holders.filter(h => h.pop.record.needs.diet === 'hunt' && h.id.bornYear < year), packs = new Map<string, readonly (readonly [SpeciesPopulation, readonly Holder[]])[]>();
+  const packsAfter = (prey: string) => {
+    const known = packs.get(prey) ?? populations.flatMap(pop => pop.record.needs.preyIds.includes(prey) ? [[pop, hunters.filter(h => h.pop === pop)] as const] : []);
+    packs.set(prey, known);
+    return known;
+  };
+  // source: OURS, lots are drawn among all who could hunt there, and who draws the lowest goes; only a lower lot than the lowest so far is asked whether it can come
+  const hunterOf = (victim: Holder, start: Moment, end: Moment, huntSeed: number) => {
+    let chosen: Holder | undefined, lowest = Infinity;
+    for (const [pop, pack] of packsAfter(victim.pop.record.id)) {
+      if (!pack.length) continue;
+      const species = byName(huntSeed, 'species', pop.record.id);
+      for (const h of pack) {
+        const lot = streamOf(species, 0x77686f30, h.group * 256 + h.slot) >>> 0;
+        if (lot < lowest && there(h, start, end)) { chosen = h; lowest = lot; }
+      }
+    }
+    return chosen;
+  };
   const huntOn = (victim: Holder, day: number, huntSeed: number, caught: boolean) => {
     const partShare = share(streamOf(huntSeed, 0x77707274, 0)) < 0.5 ? 0.25 : 0.67;
     const { start, end } = spanOf(victim, 'hunt', day, partShare, 0.45 + 0.2 * share(streamOf(huntSeed, 0x776f6666, 0)));
     if (!there(victim, start, end) || caught && (lastEnd.get(victim.id.key) ?? start - 1n) >= start) return undefined;
-    const order = (h: Holder) => streamOf(byName(huntSeed, 'species', h.pop.record.id), 0x77686f30, h.group * 256 + h.slot) >>> 0;
-    const hunter = hunters.filter(h => h.pop.record.needs.preyIds.includes(victim.pop.record.id) && there(h, start, end)).sort((a, b) => order(a) - order(b))[0];
+    const hunter = hunterOf(victim, start, end, huntSeed);
     if (!hunter) return undefined;
-    const changes = store.activeAt(start), home = homeOf(victim), placeM = openNear(ground, home.centerM, home.radiusM * 0.85, huntSeed ^ 0x111, changes);
-    const denAngle = TAU_RAD * share(streamOf(huntSeed, 0x64656e30, 0));
-    const denM = openNear(ground, addVec3(placeM, [HUNT_DEN_M * cos(denAngle), HUNT_DEN_M * sin(denAngle), 0]), 7, huntSeed ^ 0x444, changes);
-    return add({ id: `hunt:${year}:${victim.id.key}:${day}`, kind: 'hunt', seed: huntSeed, start, end, placeM, gatherAM: denM, gatherBM: placeM,
-      afterPlaceAM: caught ? placeM : openNear(ground, mixVec3(placeM, homeOf(hunter).centerM, 0.35), 140, huntSeed ^ 0x333, changes),
-      afterPlaceBM: openNear(ground, addVec3(placeM, turnFlatVec3([150, 0, 0], denAngle + 0.5 * TAU_RAD)), 90, huntSeed ^ 0x222, changes),
-      sideA: side(hunter, 'predator'), sideB: side(victim, 'prey'), outcome: caught ? 'caught' : 'escaped' }, hunter, victim);
+    const changes = store.activeAt(start);
+    return add({ id: `hunt:${year}:${victim.id.key}:${day}`, kind: 'hunt', seed: huntSeed, start, end,
+      sideA: side(hunter, 'predator'), sideB: side(victim, 'prey'), outcome: caught ? 'caught' : 'escaped' }, () => {
+      const home = homeOf(victim), placeM = openNear(ground, home.centerM, home.radiusM * 0.85, huntSeed ^ 0x111, changes);
+      const denAngle = TAU_RAD * share(streamOf(huntSeed, 0x64656e30, 0));
+      return { placeM, gatherBM: placeM,
+        gatherAM: openNear(ground, addVec3(placeM, [HUNT_DEN_M * cos(denAngle), HUNT_DEN_M * sin(denAngle), 0]), 7, huntSeed ^ 0x444, changes),
+        afterPlaceAM: caught ? placeM : openNear(ground, mixVec3(placeM, unraised(homeOf(hunter).centerM), 0.35), 140, huntSeed ^ 0x333, changes),
+        afterPlaceBM: openNear(ground, addVec3(placeM, turnFlatVec3([150, 0, 0], denAngle + 0.5 * TAU_RAD)), 90, huntSeed ^ 0x222, changes) };
+    }, hunter, victim);
   };
   const safeDays = Math.max(4, Math.floor(0.17 * days)), turnDays = (days - safeDays - 2) / Math.max(1, prey.length);
   prey.forEach((victim, turn) => {
@@ -175,17 +207,20 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
   const meet = (kind: 'mating' | 'market' | 'quarrel', id: string, meetSeed: number, day: number, partShare: number, a: Holder, b: Holder, spreadM: number, outcome: ScheduledMeeting['outcome']) => {
     const { start, end } = spanOf(a, kind, day, partShare, 0.4);
     if (!there(a, start, end) || !there(b, start, end) || a.pop === b.pop && a.group === b.group) return;
-    const changes = store.activeAt(start), [homeA, homeB] = [homeOf(a), homeOf(b)];
+    const changes = store.activeAt(start);
     const market = kind === 'market' ? changes.filter(c => c.kind === 'market').at(-1) : undefined;
-    const placeM = market ? ground.on(market.placeM[0], market.placeM[1]) : openNear(ground, mixVec3(homeA.centerM, homeB.centerM, 0.5), spreadM, meetSeed ^ 0x44, changes);
-    const angle = TAU_RAD * share(streamOf(meetSeed, 0x61786973, 0)), axis: Vec3M = [cos(angle), sin(angle), 0];
-    const camp = (h: Holder, sign: number) => ground.on(...flat(addVec3(placeM, axis, sign * CAMP_SPACINGS * h.pop.record.body.spacingM)));
     const goods = (h: Holder) => h.pop.record.trade.goods.slice(0, 2);
-    add({ id, kind, seed: meetSeed, start, end, placeM, gatherAM: camp(a, -1), gatherBM: camp(b, 1),
-      afterPlaceAM: openNear(ground, homeA.centerM, homeA.radiusM * 0.45, meetSeed ^ 0x45, changes),
-      afterPlaceBM: openNear(ground, homeB.centerM, homeB.radiusM * 0.45, meetSeed ^ 0x46, changes),
+    add({ id, kind, seed: meetSeed, start, end,
       sideA: side(a, ROLES[kind][0]), sideB: side(b, ROLES[kind][1]), outcome,
-      goods: kind === 'market' ? market?.goods ?? [...new Set([...goods(a), ...goods(b)])] : [] }, a, b);
+      goods: kind === 'market' ? market?.goods ?? [...new Set([...goods(a), ...goods(b)])] : [] }, () => {
+      const [homeA, homeB] = [homeOf(a), homeOf(b)];
+      const placeM = market ? ground.on(market.placeM[0], market.placeM[1]) : openNear(ground, mixVec3(unraised(homeA.centerM), unraised(homeB.centerM), 0.5), spreadM, meetSeed ^ 0x44, changes);
+      const angle = TAU_RAD * share(streamOf(meetSeed, 0x61786973, 0)), axis: Vec3M = [cos(angle), sin(angle), 0];
+      const camp = (h: Holder, sign: number) => ground.on(...flat(addVec3(placeM, axis, sign * CAMP_SPACINGS * h.pop.record.body.spacingM)));
+      return { placeM, gatherAM: camp(a, -1), gatherBM: camp(b, 1),
+        afterPlaceAM: openNear(ground, homeA.centerM, homeA.radiusM * 0.45, meetSeed ^ 0x45, changes),
+        afterPlaceBM: openNear(ground, homeB.centerM, homeB.radiusM * 0.45, meetSeed ^ 0x46, changes) };
+    }, a, b);
   };
   for (const pop of populations) {
     if (!pop.groupCount) continue;
@@ -227,5 +262,6 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
   return { year, births, deaths, meetings: kept, holders: places, drawsUsed };
 }
 
+type Held = Pick<ScheduledMeeting, 'placeM' | 'gatherAM' | 'gatherBM' | 'afterPlaceAM' | 'afterPlaceBM'>;
 const flat = (v: Vec3M): [number, number] => [v[0], v[1]];
 const ROLES = { mating: ['suitor', 'mate'], market: ['seller', 'buyer'], quarrel: ['challenger', 'rival'] } as const;

@@ -22,6 +22,10 @@ export function censusTileAt(direction: Spot['direction'], radiusM: number): Til
   return { face, level, i: at(u), j: at(v) };
 }
 
+export function tileSpot(address: string, { face, level, i, j }: TileAt, radiusM: number): Spot {
+  return { direction: [...cellMiddle({ frame: address, level, at: [face, i, j] }, radiusM).dir], cellM: texelM(radiusM, level) };
+}
+
 export async function inventoryAt(take: Take, asked: PlaceAsked, life: Life, where: Spot | TileAt): Promise<Answer<AnimalInventory>> {
   const parts = placeParts(asked.address);
   if (!parts.ok || !parts.value.body) {
@@ -40,8 +44,7 @@ export async function inventoryAt(take: Take, asked: PlaceAsked, life: Life, whe
       face < 0 || face >= 6 || Math.min(i, j) < 0 || Math.max(i, j) >= 2 ** level) {
     return failed({ kind: 'outside-law', law: 'animal census tile', says: 'Give a direction or a tile at the census scale.' });
   }
-  const { dir } = cellMiddle({ frame: asked.address, level, at: [face, i, j] }, radiusM);
-  const spot: Spot = { direction: [...dir], cellM: texelM(radiusM, level) };
+  const spot = tileSpot(asked.address, tile, radiusM);
   const numbers = life.numbers(spot, cubeCellAreaM2(tile, radiusM));
   return numbers.ok ? animalInventory({ galaxy, star, body }, tile, spot, numbers.value) : numbers;
 }

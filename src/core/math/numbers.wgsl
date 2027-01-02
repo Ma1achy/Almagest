@@ -5,7 +5,7 @@ fn log_little(x: f32) -> f32 {
   return little * (1.0 - little * (0.5 - little / 3.0));
 }
 fn log_one_plus(x: f32) -> f32 { return select(log(1.0 + x), log_little(x), abs(x) < LOG_LITTLE); }
-fn log_one_plus3(x: vec3f) -> vec3f { return vec3f(log_one_plus(x.x), log_one_plus(x.y), log_one_plus(x.z)); }
+fn log_one_plus3(x: vec3f) -> vec3f { return select(vec3f(log(1.0 + x.x), log(1.0 + x.y), log(1.0 + x.z)), x * (1.0 - x * (0.5 - x / 3.0)), abs(x) < vec3f(LOG_LITTLE)); }
 fn softplus(x: f32) -> f32 { return log_one_plus(exp(-abs(x))) + max(x, 0.0); }
 
 // source: Box and Muller (1958), how many widths from the middle a normal draw in two dimensions lies, of a share between nought and one

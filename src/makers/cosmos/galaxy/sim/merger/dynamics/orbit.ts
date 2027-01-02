@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { MERGER_F0 } from '../settings';
 import { type MergerGalFrame } from '../records';
 import { clamp } from './gravity';
@@ -16,10 +17,10 @@ function discFrameInOrbitBasis(
 } {
   const s = (spinDeg * Math.PI) / 180;
   const om = (nodeDeg * Math.PI) / 180;
-  const cs = Math.cos(s);
-  const ss = Math.sin(s);
-  const co = Math.cos(om);
-  const so = Math.sin(om);
+  const cs = det.cos(s);
+  const ss = det.sin(s);
+  const co = det.cos(om);
+  const so = det.sin(om);
 
   const e1: [number, number, number] = [
     co * iOrb[0] + so * jOrb[0],
@@ -33,7 +34,7 @@ function discFrameInOrbitBasis(
   let nx = cs * lOrb[0] + ss * px;
   let ny = cs * lOrb[1] + ss * py;
   let nz = cs * lOrb[2] + ss * pz;
-  const nl = Math.max(Math.hypot(nx, ny, nz), 1e-8);
+  const nl = Math.max(det.hypot(nx, ny, nz), 1e-8);
   nx /= nl;
   ny /= nl;
   nz /= nl;
@@ -41,7 +42,7 @@ function discFrameInOrbitBasis(
   let e2x = ny * e1[2] - nz * e1[1];
   let e2y = nz * e1[0] - nx * e1[2];
   let e2z = nx * e1[1] - ny * e1[0];
-  const l2 = Math.max(Math.hypot(e2x, e2y, e2z), 1e-8);
+  const l2 = Math.max(det.hypot(e2x, e2y, e2z), 1e-8);
   e2x /= l2;
   e2y /= l2;
   e2z /= l2;
@@ -59,8 +60,8 @@ export function initialOrbit(inputs: ReturnType<typeof mergerInputs>) {
     arms2, bar1, bar2, bulgeParam
   } = inputs;
   const tl = (tiltDeg * Math.PI) / 180;
-  const ctl = Math.cos(tl);
-  const stl = Math.sin(tl);
+  const ctl = det.cos(tl);
+  const stl = det.sin(tl);
   const iOrb: [number, number, number] = [1.0, 0.0, 0.0];
   const jOrb: [number, number, number] = [0.0, ctl, stl];
   const lOrb: [number, number, number] = [0.0, -stl, ctl];
@@ -75,7 +76,7 @@ export function initialOrbit(inputs: ReturnType<typeof mergerInputs>) {
       fr.n[0] * lOrb[0] + fr.n[1] * lOrb[1] + fr.n[2] * lOrb[2];
     // Shen et al. (2003) / IllustrisTNG observed size-mass scaling `R_d ~ M^0.33` (satellites have lower surface density
     // `Sigma ~ M / R_d^2 ~ M^0.34` and realistic Roche/Jacobi tidal stripping susceptibility!):
-    const sizeScale = Math.pow(M, 0.33);
+    const sizeScale = det.pow(M, 0.33);
     const rd = 0.37 * sizeScale;
     const bulgeFrac =
       ty === 'elliptical'
@@ -109,28 +110,28 @@ export function initialOrbit(inputs: ReturnType<typeof mergerInputs>) {
   const gals: [MergerGalFrame, MergerGalFrame] = [makeGalFrame(0), makeGalFrame(1)];
 
   const mBulgePair = gals[0].mass * gals[0].bulgeFrac + gals[1].mass * gals[1].bulgeFrac;
-  const aBulgePair = Math.hypot(gals[0].aBulge, gals[1].aBulge);
+  const aBulgePair = det.hypot(gals[0].aBulge, gals[1].aBulge);
   const mDiscPair =
     gals[0].mass * (1.0 - gals[0].bulgeFrac) + gals[1].mass * (1.0 - gals[1].bulgeFrac);
-  const aDiscPair = Math.hypot(
+  const aDiscPair = det.hypot(
     gals[0].aDisc + gals[0].bDisc,
     gals[1].aDisc + gals[1].bDisc,
   );
   const mHaloPair = gals[0].mHalo + gals[1].mHalo;
-  const aHaloPair = Math.hypot(gals[0].aHalo, gals[1].aHalo);
-  const sHaloPair = 0.5 * Math.hypot(gals[0].soft, gals[1].soft);
+  const aHaloPair = det.hypot(gals[0].aHalo, gals[1].aHalo);
+  const sHaloPair = 0.5 * det.hypot(gals[0].soft, gals[1].soft);
 
   const pairPotential = (r: number): number => {
-    const phiB = mBulgePair / Math.hypot(r, aBulgePair);
-    const phiD = mDiscPair / Math.hypot(r, aDiscPair);
-    const rEff = Math.hypot(r, sHaloPair);
+    const phiB = mBulgePair / det.hypot(r, aBulgePair);
+    const phiD = mDiscPair / det.hypot(r, aDiscPair);
+    const rEff = det.hypot(r, sHaloPair);
     const phiH = mHaloPair / (rEff + aHaloPair);
     return phiB + phiD + phiH;
   };
   const pairRadialAccelMag = (r: number): number => {
     const qb = r * r + aBulgePair * aBulgePair;
     const qd = r * r + aDiscPair * aDiscPair;
-    const rEff = Math.hypot(r, sHaloPair);
+    const rEff = det.hypot(r, sHaloPair);
     const rPlusA = rEff + aHaloPair;
     return (
       r *
@@ -144,14 +145,14 @@ export function initialOrbit(inputs: ReturnType<typeof mergerInputs>) {
   const vEsc2Peri = 2.0 * pairPotential(rp);
   const fEcc =
     mEcc <= 1.05
-      ? clamp(0.16 + 0.54 * Math.pow((mEcc - 0.5) / 0.55, 1.35), 0.14, 0.72)
+      ? clamp(0.16 + 0.54 * det.pow((mEcc - 0.5) / 0.55, 1.35), 0.14, 0.72)
       : clamp(0.72 + 0.65 * (mEcc - 1.05), 0.72, 1.15);
   const vp2 = vc2Peri + fEcc * Math.max(vEsc2Peri - vc2Peri, 0.0);
   const vp = Math.sqrt(Math.max(vp2, 1e-6));
   const hOrb = rp * vp;
   const eRel = 0.5 * vp2 - pairPotential(rp);
 
-  let rr0Target = (2.0 * rp) / (1.0 + Math.cos(MERGER_F0));
+  let rr0Target = (2.0 * rp) / (1.0 + det.cos(MERGER_F0));
   if (eRel < -1e-5) {
     let lo = rp * 1.05;
     let hi = Math.max(rr0Target * 2.5, 24.0);
@@ -168,10 +169,10 @@ export function initialOrbit(inputs: ReturnType<typeof mergerInputs>) {
   const vtInit = hOrb / rr0;
   const vrInit = -Math.sqrt(Math.max(vTot2Init - vtInit * vtInit, 1e-6));
 
-  const ox = rr0 * Math.cos(MERGER_F0);
-  const oy = rr0 * Math.sin(MERGER_F0);
-  const ovx = vrInit * Math.cos(MERGER_F0) - vtInit * Math.sin(MERGER_F0);
-  const ovy = vrInit * Math.sin(MERGER_F0) + vtInit * Math.cos(MERGER_F0);
+  const ox = rr0 * det.cos(MERGER_F0);
+  const oy = rr0 * det.sin(MERGER_F0);
+  const ovx = vrInit * det.cos(MERGER_F0) - vtInit * det.sin(MERGER_F0);
+  const ovy = vrInit * det.sin(MERGER_F0) + vtInit * det.cos(MERGER_F0);
   const vRadAvg = Math.max(0.58 * Math.abs(vrInit) + 0.32 * vp, 0.25);
   const t0 = (rr0 - rp) / vRadAvg;
   return { iOrb, jOrb, lOrb, gals, pairRadialAccelMag, ox, oy, ovx, ovy, t0 };

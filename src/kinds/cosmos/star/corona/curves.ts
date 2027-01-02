@@ -1,6 +1,7 @@
 import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 // source: cloud/stars-look-3 stars-look/threads.py
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { starCanopy, starNetwork, type StarField } from '../noise';
 import type { Draw } from '../../../../makers/cosmos/magnetism/star/sun-groups';
 
@@ -25,12 +26,16 @@ function hAlphaNonLteSource(r: number, heightMm: number, spic: number): number {
   return (1 - eps) * jBar + eps * bRatio;
 }
 
-export function spicules(star: SpiculeStar, cam: CurveEye, d: Draw, reach = .17, points = 14): Curves {
+export const spicules = (star: SpiculeStar, cam: CurveEye, d: Draw, reach = .17, points = 14): Curves =>
+  atOnce(spiculesSteps(star, cam, d, reach, points));
+
+export function* spiculesSteps(star: SpiculeStar, cam: CurveEye, d: Draw, reach = .17, points = 14): Generator<void, Curves> {
   const mm = star.mm / star.spic, D = Math.hypot(...cam.eye), near = unit(cam.eye), even = (a: number, b: number) => a + (b - a) * d.u(), logn = (mean: number, wide: number) => mean * Math.exp(wide * d.n());
   const tan = Math.acos(Math.min(1 / D, 1)), half = Math.atan(cam.half), a0 = sum([1, cam.ahead], [-dot(cam.ahead, near), near]), a = Math.hypot(...a0) > 1e-6 ? unit(a0) : cam.right, b = cross(near, a);
   const wide = half * D < 1 ? Math.min(Math.PI, D > 1.6 ? 1.3 * half * D : 1.3 * half * Math.sqrt(Math.max(D * D - 1, 1e-6)) + .03) : Math.PI, area = 4 * wide * reach * (D > 1.6 ? Math.sin(Math.max(tan, .1)) : 1), bushes = Math.floor(Math.min(area * mm * mm / 62, 60000));
   const p0 = unit(sum([Math.cos(tan), near], [Math.sin(tan), a])), e2 = cross(p0, b), out: number[] = [], all: Vector3 = [.06 * d.n(), .06 * d.n(), 0];
   for (let i = 0, found = 0; i < 5 * bushes && found < bushes; i++) {
+    if ((i & 15) === 0) yield;
     const th = tan + even(-reach, reach), az = even(-wide, wide), c = D > 1.6 ? sum([Math.cos(th), near], [Math.sin(th) * Math.cos(az), a], [Math.sin(th) * Math.sin(az), b]) : unit(sum([1, p0], [even(-reach, reach), e2], [az, b]));
     if (starNetwork(c, .2, star.seed, star.super, star.hours) <= d.u() * 1.05) continue;
     found++; const [e, f] = level(c), many = clamp(Math.trunc(logn(9, .7)), 2, 40), lean = [.19 * d.n() + all[0], .19 * d.n() + all[1]], size = logn(1, .35), high = logn(1, .22), glow = .18 * d.n();
@@ -56,7 +61,10 @@ function wave(d: Draw, k: number) {
 }
 export interface Curtain { mid: Vector3; along: Vector3;   length?: number; height?: number; thick?: number; threads?: number; points?: number; depth?: number; feet?: number }
 // source: cloud/stars-look-3 chromo.py (prominence)
-export function curtain(star: Pick<SpiculeStar, 'mm' | 'hours'>, c: Curtain, d: Draw): Curves {
+export const curtain = (star: Pick<SpiculeStar, 'mm' | 'hours'>, c: Curtain, d: Draw): Curves =>
+  atOnce(curtainSteps(star, c, d));
+
+export function* curtainSteps(star: Pick<SpiculeStar, 'mm' | 'hours'>, c: Curtain, d: Draw): Generator<void, Curves> {
   const { length = 150, height = 42, thick = 2.6, threads: n = 11000, points: m = 72, depth = 1, feet: nf = 5 } = c, mm = star.mm, t = star.hours * 3.6, even = (a: number, b: number) => a + (b - a) * d.u(), logn = (mean: number, wide: number) => mean * Math.exp(wide * d.n());
   const mid = unit(c.mid), ax = unit(sum([1, c.along], [-dot(c.along, mid), mid])), sd = cross(mid, ax), hl = length / 2, feet = Array.from({ length: nf }, (_, i) => (-.86 + 1.72 * i / (nf - 1)) * hl + .045 * length * d.n()).sort((a, b) => a - b), fw = feet.map(() => even(2.2, 5.5));
   const bubbles = feet.slice(1).map((f, i) => { const gap = f - feet[i]!; return { x: (f + feet[i]!) / 2 + .06 * d.n() * gap, r: clamp(gap * even(.20, .46), 3, 15) * (d.u() < .55 ? 1 : .35), flat: even(.95, 1.7), lean: .35 * d.n(),
@@ -70,6 +78,7 @@ export function curtain(star: Pick<SpiculeStar, 'mm' | 'hours'>, c: Curtain, d: 
     out.set([p[0] * r, p[1] * r, p[2] * r, w, em, em * hAlphaNonLteSource(high, Math.max(z, 0), 1) * light], at); at += 6;
   };
   for (let i = 0; i < n; i++) {
+    yield;
     const k = pick(), x0 = clamp(k.at + .5 * d.n() * k.wide, -hl * .985, hl * .985), hx = crest(x0), f = feet.reduce((b, v, j) => Math.abs(x0 - v) < Math.abs(x0 - feet[b]!) ? j : b, 0), near = Math.exp(-(((x0 - feet[f]!) / (1.6 * fw[f]!)) ** 2)), down = d.u() < near * .9 + .06;
     const h0 = hx * d.u() ** .42, lo = Math.max(down ? 0 : Math.min(h0 * even(.1, .85), h0 - 2.5), 0), hi = Math.max(h0, lo + 2.5), stand = .42 * d.n() * fw[f]!, own = wave(d, 5), y0 = d.n() * thick, slip = [3.2, 5, 9, 1.7].map(l => ({ l: logn(l, .3), p: d.u() * 2 * Math.PI })), bright = .85 * d.n(), shift = 3 * d.n(), w0 = logn(.34, .5), bulge = even(.5, 2), bp = d.u(), source = .34 * d.n();
     for (let j = 0; j < m; j++) {
@@ -88,6 +97,7 @@ export function curtain(star: Pick<SpiculeStar, 'mm' | 'hours'>, c: Curtain, d: 
     }
   }
   for (let i = 0; i < extra; i++) {
+    yield;
     const x0 = even(-.85 * hl, .85 * hl), h = crest(x0) * even(.45, 1.02), span = logn(15, .45), own = wave(d, 3), knot = wave(d, 6), y0 = d.n() * thick, bright = -.4 + .7 * d.n(), w0 = logn(.34, .3) / 1.665, source = Math.exp(.34 * d.n());
     for (let j = 0; j < m; j++) {
       const u = j / (m - 1), v = u * 2 - 1, x = x0 + span * v, z = h + (.10 * span + 1) * (v * v - .3) + .4 * mids(x, h) + .35 * own(u), clear = bubbles.every(b => Math.hypot(x - b.x, z * .92) / b.r > 1.1);
@@ -99,11 +109,15 @@ export function curtain(star: Pick<SpiculeStar, 'mm' | 'hours'>, c: Curtain, d: 
 
 export interface FibrilEye extends CurveEye { up: Vector3;   wide: number; high: number }
 // source: cloud/stars-look-3 chromo.py (fibrils); per in Mm^-2
-export function fibrils(star: SpiculeStar & { net: number; field: StarField }, cam: FibrilEye, d: Draw, per = .38, points = 16, most = 150000): Curves {
+export const fibrils = (star: SpiculeStar & { net: number; field: StarField }, cam: FibrilEye, d: Draw, per = .38, points = 16, most = 150000): Curves =>
+  atOnce(fibrilsSteps(star, cam, d, per, points, most));
+
+export function* fibrilsSteps(star: SpiculeStar & { net: number; field: StarField }, cam: FibrilEye, d: Draw, per = .38, points = 16, most = 150000): Generator<void, Curves> {
   const mm = star.mm, D = Math.hypot(...cam.eye), near = unit(cam.eye), [e0, f0] = level(near), least = D > 1 ? 1 / D : -1, even = (a: number, b: number) => a + (b - a) * d.u(), logn = (mean: number, wide: number) => mean * Math.exp(wide * d.n()), h0 = .0045 * 696 / mm;
   const low = (p: Vector3) => unit(starCanopy(star.field, p, h0, star.seed, star.super, star.net));
   const tries = 240000, roots: Vector3[] = []; let on = 0;
   for (let i = 0; i < tries; i++) {
+    if ((i & 255) === 0) yield;
     const c = even(least, 1), a = even(0, 2 * Math.PI), s = Math.sqrt(1 - c * c), p = sum([c, near], [s * Math.cos(a), e0], [s * Math.sin(a), f0]), w = sum([1, p], [-1, cam.eye]), z = dot(w, cam.ahead);
     if (Math.abs(dot(w, cam.right)) >= z * cam.wide * 1.06 || Math.abs(dot(w, cam.up)) >= z * cam.high * 1.06) continue;
     if (starNetwork(p, .17, star.seed, star.super, star.hours) > .35 + .5 * d.u()) { on++; roots.push(p); }
@@ -111,8 +125,9 @@ export function fibrils(star: SpiculeStar & { net: number; field: StarField }, c
   const area = 2 * Math.PI * (1 - least) * on / tries, n = Math.floor(Math.min(area * mm * mm * per, 9000));
   const step = Math.sqrt(area / Math.max(on, 1)), root = Array.from({ length: on ? n : 0 }, (_, i): Vector3 => { const p = roots[i % on]!; if (i < on) return p; const [e, f] = level(p); return unit(sum([1, p], [step * even(-.5, .5), e], [step * even(-.5, .5), f])); });
   const many = root.map(() => clamp(Math.trunc(logn(11, .7)), 3, 60)), all = many.reduce((a, b) => a + b, 0), keep = Math.min(1, most / Math.max(all, 1)), out: number[] = [];
-  root.forEach((c, i) => {
-    const [e, f] = level(c), way = low(c), ca = Math.atan2(dot(way, f), dot(way, e)), fan = logn(.75, .4), size = logn(1, .25);
+  for (let i = 0; i < root.length; i++) {
+    yield;
+    const c = root[i]!, [e, f] = level(c), way = low(c), ca = Math.atan2(dot(way, f), dot(way, e)), fan = logn(.75, .4), size = logn(1, .25);
     for (let j = Math.max(1, Math.trunc(many[i]! * keep)); j > 0; j--) {
       const a = ca + d.n() * fan + (d.u() < .32 ? Math.PI : 0), length = clamp(logn(5.6, .45) * size, 1.6, 17) / mm, ds = length / (points - 1), bend = .10 * d.n(), rise = logn(.8, .45), arch = d.u() < .85, own = wave(d, 4), life = logn(.09, .4), turn = star.hours / life + d.u(), alive = Math.sin(Math.PI * (turn - Math.floor(turn))) ** .6, w0 = logn(.27, .30), deep = .42 * alive * Math.exp(-.25 + .7 * d.n()), light = .15 * d.n();
       let g = sum([Math.cos(a), e], [Math.sin(a), f]), q = unit(sum([1, c], [even(.1, 1.1) / mm, g])), b: Vector3 = g;
@@ -123,6 +138,6 @@ export function fibrils(star: SpiculeStar & { net: number; field: StarField }, c
         g = unit(sum([1, g], [.16, b], [bend * .35, cross(q, g)])); g = unit(sum([1, g], [-dot(q, g), q])); q = unit(sum([1, q], [ds, g]));
       }
     }
-  });
+  }
   return { points, data: Float32Array.from(out) };
 }

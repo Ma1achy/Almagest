@@ -5,7 +5,7 @@ import type { FarmRegion, FieldBoundary } from '../../../../../src/makers/built/
 import { localToSphereDir } from '../../../../../src/makers/built/settlements/world';
 import type { WayBetween } from '../../../../../src/makers/built/ways/gives';
 import { placeKey } from '../../../../../src/universe/address/place-key';
-import type { Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 
 const place = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as const, body: 'A1' };
 const asked = { address: placeKey(place), moment: 0n };
@@ -18,11 +18,11 @@ const plot: FieldBoundary = {
 
 it('asks the existing route finder for a way to the field edge using the chosen mover', async () => {
   const radiusM = 6_371_000;
-  const take = (async () => succeeded({ of: async () => succeeded({ between: async (query: WayBetween) => {
+  const take = standIns({ ways: { between: async (query: WayBetween) => {
     expect(query).toEqual({ from: localToSphereDir(region.centre, -60, 7, radiusM),
       to: localToSphereDir(region.centre, -20, 7, radiusM), mover: 'walker', layer: 'ground' });
     return succeeded({ totalDistanceM: 42 });
-  } }) })) as unknown as Take;
+  } } });
   expect(await accessTo(take, asked, region, plot, radiusM, 'walker')).toMatchObject({
     ok: true, value: { entryM: [-20, 7], route: { totalDistanceM: 42 } },
   });
@@ -34,16 +34,16 @@ it('reports only the solved flows delivered to the addressed field and retains m
     { id: 'town', role: 'user', childScopeAddress: plot.settlement },
   ] }];
   const fault = failed({ kind: 'part-not-in-yet', what: 'the dated canal flow' });
-  const take = (async () => succeeded({ of: async () => succeeded({
+  const take = standIns({ networks: {
     nets: () => succeeded(nets), flow: () => succeeded({
       nodeFlows: { plot: { delivered: 6, shortfall: 2 }, town: { delivered: 30, shortfall: 0 } },
       linkFlows: { canal: { toNodeId: 'plot', fromNodeId: 'well', flowOut: 6 } },
     }),
-  }) })) as unknown as Take;
+  } });
   expect(await irrigationAt(take, asked, plot.address)).toMatchObject({ ok: true, value: [
     { net: 'water', inlet: 'plot', deliveredLps: 6, shortfallLps: 2, links: [{ toNodeId: 'plot', flowOut: 6 }] },
   ] });
-  const unavailable = (async () => succeeded({ of: async () => succeeded({ nets: () => succeeded(nets), flow: () => fault }) })) as unknown as Take;
+  const unavailable = standIns({ networks: { nets: () => succeeded(nets), flow: () => fault } });
   expect(await irrigationAt(unavailable, asked, plot.address)).toEqual(fault);
   expect(await irrigationAt(take, asked, plot.address + '/missing')).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
 });

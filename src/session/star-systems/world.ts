@@ -2,7 +2,7 @@ import { spinWay } from '../../core/physics/orbits/period';
 import { bond, colour } from '../../engine/simulate/worlds/light/reflect';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { ringPart } from '../../engine/simulate/worlds/system/ring';
-import { smallBodyOf } from '../../makers/cosmos/small-bodies/population';
+import { shapeMiddleM, smallBodyOf } from '../../makers/cosmos/small-bodies/population';
 import { STUFF } from '../../makers/cosmos/small-bodies/substance';
 import type { Moment } from '../../universe/time/clock';
 import { isSmallBody, gravity, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
@@ -16,7 +16,7 @@ export function worldPart(s: StarSystem, b: Body, positionM: Vector3, [x, y, z]:
   const lies = positionM;
   if (small) {
     const rows = [x, y, z];
-    small.form.mass.forEach((m, k) => { for (let q = 0; q < 3; q++) lies[q]! -= m * b.radius * rows[k]![q]!; });
+    shapeMiddleM(s, b).forEach((m, k) => { for (let q = 0; q < 3; q++) lies[q]! += m * rows[k]![q]!; });
   }
   const { land, air, planet } = asked ? surfaceWith(s, b, asked.recipe) : surfaceOf(s, b, moment);
   return { id: b.id, moon: b.kind === 'moon', position: lies, radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),

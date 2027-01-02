@@ -28,6 +28,7 @@ import { bandsKey } from '../../picture/bands';
 import { RELIEF_AT, SOIL_WORDS, TILE_AT } from './soil';
 import type { LightPart } from './light-parts';
 import type { GroundReadings, GroundStand, GroundWords } from '../../views/ground/readings.gpu';
+import { laterHost } from '../../frame/later';
 
 export interface SurfacePass {
   readonly hits?: boolean;
@@ -82,6 +83,10 @@ const WHOLE = {
 export async function openSurface(lease: Lease, take: Take, ground: string, universe?: UniverseAsked): Promise<Host<FlatFrame>> {
   return new SurfaceHost(lease.device, await prepareSurface(lease.device, take, ground, universe), await ThingHits.open(lease.device));
 }
+
+export const surfaceLater = (...given: Parameters<typeof openSurface>): Host<FlatFrame> => laterHost({
+  name: 'surface', needs: ['scene', 'reading', 'surface', 'material', 'bindMatter', 'views', 'pass'], laysHits: true, asks: ({ scene }) => scene.patches.count > 0, open: () => openSurface(...given),
+});
 
 type Cached = 'pending' | GPURenderPipeline | PipelineFault;
 

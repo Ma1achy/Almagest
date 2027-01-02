@@ -2,11 +2,12 @@ import { expect, it } from 'vitest';
 import { dot, unit, type Vector3 } from '../../../../../../src/core/math/vec';
 import { succeeded } from '../../../../../../src/core/result';
 import { arraysOf } from '../../../../../../src/engine/run/memory/buffers';
-import { packSkyVolumeBound } from '../../../../../../src/engine/render/volume/clouds/pack';
+import { inHalves, packSkyVolumeBound } from '../../../../../../src/engine/render/volume/clouds/pack';
 import type { Core } from '../../../../../../src/kinds/land/weather/core';
-import { deckAloft, directionOn, GLOBE_WIDE, veilAloft, weatherGlobe } from '../../../../../../src/kinds/land/weather/sky/globe';
+import { AIR_STRIPS, airStrip, deckAloft, directionOn, GLOBE_WIDE, joinAir, veilAloft, weatherGlobe } from '../../../../../../src/kinds/land/weather/sky/globe';
 import { SkyMaker } from '../../../../../../src/kinds/land/weather/sky/maker';
 import type { SkyPlan } from '../../../../../../src/kinds/land/weather/sky/plan';
+import { atOnce } from '../../../../../../src/makers/cosmos/galaxy/slices';
 import type { Waters } from '../../../../../../src/makers/land/waters/gives';
 import type { Weather } from '../../../../../../src/makers/land/weather/gives';
 import type { Spot } from '../../../../../../src/universe/address/faces';
@@ -33,8 +34,20 @@ const plan: SkyPlan = { fineWide: 64, fineReachKm: 2000,
   pages: [{ halfKm: 60, size: 96, aheadKm: 0 }, { halfKm: 400, size: 64, aheadKm: 0 }], depths: [{ halfKm: 60, cells: 32, levels: 8, topKm: 17, aheadKm: 0 }],
   heaps: { halfKm: 13, cells: 48, topKm: 4 }, storms: { halfKm: 26, cells: 64, topKm: 17.5, reachKm: 48 } };
 
+function layerOf() {
+  const core = loadWasm<Core>(wasmUrl);
+  core.lumps();
+  return { core, billows: inHalves(new Float32Array(core.memory.buffer, core.at(), core.size())) };
+}
+const globeOf = (air: Weather, sea: Waters) => atOnce(weatherGlobe(air, sea));
+
+it('joins the strips of a globe to the same weather in whatever order they come', () => {
+  const strips = Array.from({ length: AIR_STRIPS }, (_, strip) => valueOf(atOnce(airStrip(weather, waters, strip))));
+  expect(joinAir(strips.reverse())).toEqual(valueOf(globeOf(weather, waters)));
+});
+
 it('reads the weather of a globe from south to north and west to east, as the simulated states were kept', () => {
-  const globe = valueOf(weatherGlobe(weather, waters)), places = GLOBE_WIDE ** 2 / 2;
+  const globe = valueOf(globeOf(weather, waters)), places = GLOBE_WIDE ** 2 / 2;
   expect(globe.history).toHaveLength(1 + 7 * places + 17 * 6 * 9 * places);
   expect(globe.history.every(Number.isFinite)).toBe(true);
   expect(globe.surfacePressurePa).toBeCloseTo(surfacePressurePa, 0);
@@ -45,8 +58,8 @@ it('reads the weather of a globe from south to north and west to east, as the si
 });
 
 it('lays the same sky each time, with its finest page first and storms grown where the weather is stormy', () => {
-  const globe = valueOf(weatherGlobe(weather, waters)), seen = { up: stormy, ahead: stormy, set: 0, sharp: 0, sun: stormy };
-  const make = () => new SkyMaker(loadWasm<Core>(wasmUrl), { globe, hours: 48, spinRadS: 7.29e-5, gravityMS2: 9.81 }).make(seen, plan);
+  const globe = valueOf(globeOf(weather, waters)), seen = { up: stormy, ahead: stormy, set: 0, sharp: 0, sun: stormy };
+  const make = () => atOnce(new SkyMaker(layerOf(), { globe, hours: 48, spinRadS: 7.29e-5, gravityMS2: 9.81 }).make(seen, plan));
   const sky = make(), again = make();
   expect(sky.sheets.map(({ halfKm, size, words }) => [halfKm, size, words.length])).toEqual([[60, 96, 96 * 96 * 8], [400, 64, 64 * 64 * 8]]);
   expect(sky.sheets.map(({ words }) => Buffer.from(words.buffer).equals(Buffer.from(again.sheets[sky.sheets.findIndex(s => s.words === words)]!.words.buffer)))).toEqual([true, true]);
@@ -56,11 +69,11 @@ it('lays the same sky each time, with its finest page first and storms grown whe
 }, 60000);
 
 it('sends one sky after another away from the maker that made them, each whole', () => {
-  const globe = valueOf(weatherGlobe(weather, waters)), seen = { up: stormy, ahead: stormy, set: 0, sharp: 0, sun: stormy };
-  const maker = new SkyMaker(loadWasm<Core>(wasmUrl), { globe, hours: 48, spinRadS: 7.29e-5, gravityMS2: 9.81 });
+  const globe = valueOf(globeOf(weather, waters)), seen = { up: stormy, ahead: stormy, set: 0, sharp: 0, sun: stormy };
+  const maker = new SkyMaker(layerOf(), { globe, hours: 48, spinRadS: 7.29e-5, gravityMS2: 9.81 });
   const bare: SkyPlan = { ...plan, heaps: undefined, storms: undefined };
   const sent = [0, 1].map(() => {
-    const record = packSkyVolumeBound({ sky: maker.make(seen, bare), leastM: [-1, -1, -1], sizeM: [2, 2, 2], up: seen.up, minStepM: 0, maxSteps: 1, maxExtinctionPerM: 1, lamps: [] });
+    const record = packSkyVolumeBound({ sky: atOnce(maker.make(seen, bare)), leastM: [-1, -1, -1], sizeM: [2, 2, 2], up: seen.up, minStepM: 0, maxSteps: 1, maxExtinctionPerM: 1, lamps: [] });
     return structuredClone(record, { transfer: arraysOf(record) });
   });
   expect(sent[1]!.extras!.map(part => part.length)).toEqual(sent[0]!.extras!.map(part => part.length));
@@ -74,7 +87,7 @@ it('moistens the air aloft and lets it condense where the page has a veil of ice
   }
   expect(levels[4]!.humidity).toBeLessThan(1.05);
   const veiled = { at: (spot: Spot) => { const air = valueOf(weather.at(spot, 'sustained')); return succeeded({ ...air, sky: { ...air.sky, sheets: [{ cover: 0.8, baseM: 9000, topM: 10000, iceShare: 1 }] } }); } } as unknown as Weather;
-  const places = GLOBE_WIDE ** 2 / 2, first = 1 + 7 * places, dry = valueOf(weatherGlobe(weather, waters)).history, moist = valueOf(weatherGlobe(veiled, waters)).history;
+  const places = GLOBE_WIDE ** 2 / 2, first = 1 + 7 * places, dry = valueOf(globeOf(weather, waters)).history, moist = valueOf(globeOf(veiled, waters)).history;
   const at = (history: Float32Array, field: number, layer: number) => history[first + (field * 9 + layer) * places + places / 2]!;
   expect(at(moist, 5, 2)).toBeGreaterThan(10 * at(dry, 5, 2));
   expect(at(moist, 4, 2)).toBeGreaterThan(at(dry, 4, 2));
@@ -87,7 +100,7 @@ it('moistens the middle air where the page has a deck, and takes the rain that t
     expect(levels[i]!.humidity).toBeGreaterThan(levels[i - 1]!.humidity);
     expect(levels[i]!.condensedPerS).toBeGreaterThan(levels[i - 1]!.condensedPerS);
   }
-  const under = (sheets: object[]) => valueOf(weatherGlobe({ at: (spot: Spot) => { const air = valueOf(weather.at(spot, 'sustained')); return succeeded({ ...air, sky: { ...air.sky, sheets } }); } } as unknown as Weather, waters)).history;
+  const under = (sheets: object[]) => valueOf(globeOf({ at: (spot: Spot) => { const air = valueOf(weather.at(spot, 'sustained')); return succeeded({ ...air, sky: { ...air.sky, sheets } }); } } as unknown as Weather, waters)).history;
   const clear = under([]), decked = under([{ cover: 0.9, baseM: 4000, iceShare: 0 }]), places = GLOBE_WIDE ** 2 / 2, first = 1 + 7 * places;
   // source: rust/src/weather.rs, the fifth of nine layers holds the middle deck, humidity is the fifth field and condensation the sixth
   const mean = (values: Float32Array, field: number, layer: number) => values.subarray(first + (field * 9 + layer) * places, first + (field * 9 + layer + 1) * places).reduce((sum, x) => sum + x, 0) / places;

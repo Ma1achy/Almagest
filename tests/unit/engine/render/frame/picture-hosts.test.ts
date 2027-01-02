@@ -5,15 +5,19 @@ import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene'
 import type { PicturePart } from '../../../../../src/engine/render/frame/guests';
 import type { FlatFrame, HostName } from '../../../../../src/engine/render/frame/hosts';
 import { PictureHosts } from '../../../../../src/engine/render/frame/picture-hosts';
+import { BareRenderer } from '../../../../../src/engine/render/frame/render.gpu';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { Lease, type GpuContext } from '../../../../../src/engine/render/gpu/context.gpu';
 import type { Plug } from '../../../../../src/session/plug/contract';
 import { picturesOf } from '../../../../../src/session/plug/pictures';
 import { BareSelection } from '../../../../../src/session/selection';
+import { changeWorldView, type WorldView } from '../../../../../src/session/inquiry/world-view.dev';
+import inspection from '../../../../../src/session/inquiry/plug';
 import { NONE } from '../../../../../src/universe/common';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { simulated } from '../../../session/device';
 import { openWeb } from '../web/open';
+import { sessionFor } from './session';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -45,6 +49,21 @@ async function planted(cards: Plug[], run: () => Promise<void>) {
   planned = cards;
   try { await run(); } finally { planned = []; }
 }
+
+it('opens the page renderer even when earlier parts carry a stage constructor', async () => {
+  const { device, canvas } = simulated(), lease = new Lease(device, 0, vi.fn());
+  const { gpu } = sessionFor(1, defaultCamera());
+  const stage = vi.fn();
+  class StageRenderer extends BareRenderer {
+    constructor(...args: ConstructorParameters<typeof BareRenderer>) { super(...args); stage(); }
+  }
+  const parts = { worker: () => new Worker('test'), learn: vi.fn(), Renderer: StageRenderer };
+  const pictures = new PictureHosts(parts);
+  expect((await pictures.open(lease, gpu, canvas)).ok).toBe(true);
+  expect(pictures.flat).toBeInstanceOf(BareRenderer);
+  expect(stage).not.toHaveBeenCalled();
+  pictures.destroy();
+});
 
 it('clears a resolved surface error on the held reading without another worker message', async () => {
   const { open, pictures, reading, drawFrame } = visit();
@@ -141,8 +160,10 @@ it('retains the worker selection for a host that needs it without asking again f
     render();
     const { result, transfer } = world.answer(sent[0]!);
     deliver(structuredClone(result, { transfer }));
-    render();
-    expect(seen).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ address: 'changes', level: 'changes' })]));
+    await vi.waitFor(() => {
+      render();
+      expect(seen).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ address: 'changes', level: 'changes' })]));
+    });
     expect(sent[0]!.picture).toBe(true);
     expect(sent[0]!.look).toBeUndefined();
     seen.mockClear();
@@ -161,4 +182,53 @@ it('places standing solids between water and points with the optical passes last
     expect(log).toEqual(order.map(name => 'open ' + name));
     pictures.destroy();
   });
+});
+
+it('sends pressure changes and the world cause panel for a still visit', async () => {
+  const { open, pictures, sent, deliver } = visit();
+  const frames = flightFrames(1), world = new BareSelection(undefined, undefined, undefined, openWeb());
+  const worldView: WorldView = { showCauses: false, redraw() {} };
+  const causeChain = vi.fn(() => ({
+    bodyId: 'A1', bodyName: 'Giant', kind: 'gas giant', latDeg: 0, lonDeg: 0,
+    depthBar: worldView.depthBar, steps: [{ stage: 'Warmth', value: 'Cloud deck', from: ['pressure'] }],
+  }));
+  const state = {
+    address: frames.scene.id, camera: defaultCamera(320, 240), clock: { now: 0n },
+    debug: { ...DEBUG, system: 'bare' }, flightFrames: () => frames, worldView, causeChain,
+  };
+  const control = inspection.verbs.find(verb => verb.name === 'world-view')!;
+  const ask = (args: string[]) => control.answer({
+    args, flags: {}, address: state.address, moment: 0n, seed: 1, how: NONE,
+    take: async name => ({ ok: false, error: { kind: 'not-in-yet', face: name, asker: 'test' } }),
+    visit: {
+      worldView: args => changeWorldView(worldView, args), camera: () => state.camera, look() {}, setMoment() {},
+      go: async () => ({ ok: true, value: undefined }), change: async () => ({ ok: true, value: undefined }),
+    },
+  });
+  expect((await open()).ok).toBe(true);
+  try {
+    const render = () => pictures.flat!.render(state, false, performance.now());
+    const reply = () => {
+      const { result, transfer } = world.answer(sent.at(-1)!);
+      deliver(structuredClone(result, { transfer }));
+    };
+    await render();
+    expect(sent[0]!.depthBar).toBeUndefined();
+    expect(causeChain).not.toHaveBeenCalled();
+    reply();
+    await expect(ask(['depth', '10'])).resolves.toMatchObject({ ok: true, value: { depthBar: 10 } });
+    await expect(ask(['causes', 'on'])).resolves.toMatchObject({ ok: true, value: { showCauses: true } });
+    await render();
+    expect(sent[1]).toMatchObject({ depthBar: 10, viewChanged: true, cause: { depthBar: 10 } });
+    reply();
+    expect(world.out.letters.count).toBeGreaterThan(0);
+    await expect(ask(['depth', '0'])).resolves.toMatchObject({ ok: false, error: { kind: 'usage' } });
+    expect(worldView.depthBar).toBe(10);
+    await expect(ask(['causes', 'off'])).resolves.toMatchObject({ ok: true, value: { showCauses: false } });
+    await render();
+    expect(sent[2]).toMatchObject({ depthBar: 10, viewChanged: true });
+    expect(sent[2]!.cause).toBeUndefined();
+  } finally {
+    pictures.destroy();
+  }
 });

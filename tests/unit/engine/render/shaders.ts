@@ -26,9 +26,6 @@ import { blurCode, domeCode } from '../../../../src/kinds/land/weather/march/dom
 import { towardCode } from '../../../../src/kinds/land/weather/march/fill';
 import { mapCodes } from '../../../../src/kinds/land/weather/columns/windows';
 import { viewCode } from '../../../../src/engine/render/light/lens/view-rows';
-import { boiledCode } from '../../../../src/kinds/cosmos/birth-disc/belts/boiled';
-import { fieldCode } from '../../../../src/kinds/cosmos/birth-disc/belts/rows';
-import { beltsCode } from '../../../../src/kinds/cosmos/birth-disc/belts';
 import { bakeCode } from '../../../../src/engine/render/matter/surface/tiles';
 import { waterCode } from '../../../../src/engine/render/waters/pass.gpu';
 import firstLightWgsl from '../../../../src/kinds/cosmos/primordial/background/first-light.wgsl?raw';
@@ -38,7 +35,6 @@ import earlyStampsWgsl from '../../../../src/kinds/cosmos/primordial/web/stamps.
 import { drawnShader } from '../../../../src/engine/render/drawn/records';
 import { galaxyPart } from '../../../../src/engine/render/volume/galaxies/part';
 import { gatherCode, meterCode, pyramidCode, toneCode } from '../../../../src/engine/render/camera/developed/code';
-import { giantPart } from '../../../../src/kinds/land/planet/giants/globe/part';
 import { airPart } from '../../../../src/engine/render/volume/air/part';
 import { waterPart } from '../../../../src/engine/render/waters/part';
 import { sheetBuildCode } from '../../../../src/engine/render/volume/nebulae/sheet-job';
@@ -76,10 +72,9 @@ export const shaders = (): Record<string, string> => ({
   'star-of-none': starComposeCode([]), 'hole-march': marchCode(false), 'hole-march-fed': marchCode(true), 'hole-hits': hitsCode(),
   'volume-clouds': cloudVolumeCode(), 'volume-clouds-sweep': cloudSweepCode(), 'light-fill-galaxies': galaxyPart.fill!.modules.join('\n'),
   ...Object.fromEntries((['cells', 'marks', 'page'] as const).map(k => [`drawn-${k}`, drawnShader(k)])), 'light-compose': composeCode([]),
-  'light-compose-galaxies': composeCode([galaxyPart]), 'look-gather': gatherCode(), 'look-meter': meterCode(), 'look-pyramid': pyramidCode(), 'look-tone': toneCode(), 'light-compose-air': composeCode([airPart], 'body'), 'light-compose-giants': composeCode([giantPart], 'body'), 'light-compose-waters': composeCode([airPart, waterPart], 'body'), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
+  'light-compose-galaxies': composeCode([galaxyPart]), 'look-gather': gatherCode(), 'look-meter': meterCode(), 'look-pyramid': pyramidCode(), 'look-tone': toneCode(), 'light-compose-waters': composeCode([airPart, waterPart], 'body'), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
   'volume-remnant': volumeCode(remnantMedium), 'volume-remnant-sweep': volumeSweepCode(remnantMedium),
   'film-leak': leakSource, 'film-instant': instantSource, 'look-rows': flat + rowsCode, 'look-census': flat + rowsCode + censusCode, 'look-paint': paintCode, 'gas-maps': latticeWgsl + gasMaps, 'gas-maps-accepted': acceptedGasMaps,
-  'birth-boiled': boiledCode(), 'birth-belts': beltsCode(), 'birth-field': fieldCode(),
   'star-threads': `${erfWgsl}\n${curvesWgsl}\n${threadsWgsl}`, 'star-threads-kept': threadsKeepWgsl,
   'hole-stars': `@group(0) @binding(0) var<uniform> star_bend: StarBend;\n@group(0) @binding(1) var<storage, read_write> stars: array<vec4f>;\n${holeStarsWgsl}\n@compute @workgroup_size(1) fn place(@builtin(global_invocation_id) g: vec3u) { let s = star_seen(stars[g.x].xyz, false); stars[g.x] = vec4f(s.at, s.gain); }`,
   matter: `${matterCode()}
@@ -102,6 +97,7 @@ export const shaders = (): Record<string, string> => ({
 
 /** The calls that take their shader from a variable, and the compiled texts that it can hold. */
 export const throughVariables: Readonly<Record<string, readonly string[]>> = {
+  'engine/render/waters/surface/find.gpu.ts code()': ['sea-find', 'sea-even'],
   'app/measure/capture/screen-stamp.gpu.ts stampCode(dot)': ['app/measure/capture/screen-stamp.gpu.ts stampCode'],
   'engine/render/balls/host.gpu.ts text': ['engine/render/balls/host.gpu.ts ballsCode', 'engine/render/balls/host.gpu.ts ballsLookCode'],
   'engine/render/camera/developed/chain.gpu.ts code': ['look-gather', 'look-meter', 'look-pyramid', 'look-tone'],

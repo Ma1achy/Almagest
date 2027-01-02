@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { nfwIntegral } from '../../../../core/physics/dynamics/nfw';
 // source: docs/objects/lensing-system.md §3.1, ellipsoidal density (w/π)(s² + m²)⁻² and mass πw/s.
 import { G, H0 } from '../../../../core/physics/dynamics/units';
@@ -9,13 +10,13 @@ export type Vec3 = [number, number, number];
 export const termMass = (t: Term) => Math.PI*t.w/t.s;
 export const massOf = (terms: readonly Term[]) => terms.reduce((a, t) => a+termMass(t), 0);
 export const densityOf = (terms: readonly Term[], m: number) =>
-  terms.reduce((a, t) => a+t.w/(Math.PI*(t.s*t.s+m*m)**2), 0);
+  terms.reduce((a, t) => a+t.w/(Math.PI*det.whole((t.s*t.s+m*m), 2)), 0);
 export const enclosedOf = (terms: readonly Term[], m: number) =>
-  terms.reduce((a, t) => a+2*t.w*(Math.atan(m/t.s)/t.s-m/(m*m+t.s*t.s)), 0);
+  terms.reduce((a, t) => a+2*t.w*(det.atan(m/t.s)/t.s-m/(m*m+t.s*t.s)), 0);
 
 export function termColumn(t: Term, b: number, z0: number, z1: number): number {
   const a2 = t.s*t.s+b*b, a = Math.sqrt(a2);
-  const F = (z: number) => z === Infinity ? Math.PI/2/a : z === -Infinity ? -Math.PI/2/a : z/(a2+z*z)+Math.atan(z/a)/a;
+  const F = (z: number) => z === Infinity ? Math.PI/2/a : z === -Infinity ? -Math.PI/2/a : z/(a2+z*z)+det.atan(z/a)/a;
   return t.w/(2*Math.PI*a2)*(F(z1)-F(z0));
 }
 
@@ -44,13 +45,13 @@ export function coreAndSkirt(b: DarkBody): [DarkBody, DarkBody] {
 
 export function bodyDensity(b: DarkBody, p: Vec3): number {
   const q = apply3(b.map, p.map((x, i) => x-b.centre[i]!));
-  return b.scale*densityOf(b.terms, Math.hypot(...q));
+  return b.scale*densityOf(b.terms, det.hypot(...q));
 }
 
 export function bodyColumn(b: DarkBody, eye: Vec3, dir: Vec3, t0 = 0, t1 = Infinity): number {
   const o = apply3(b.map, eye.map((x, i) => x-b.centre[i]!)), d = apply3(b.map, dir);
-  const len = Math.hypot(...d), z = (o[0]*d[0]+o[1]*d[1]+o[2]*d[2])/len;
-  const r = o.map((x, i) => x-z*d[i]!/len), near = Math.hypot(...r);
+  const len = det.hypot(...d), z = (o[0]*d[0]+o[1]*d[1]+o[2]*d[2])/len;
+  const r = o.map((x, i) => x-z*d[i]!/len), near = det.hypot(...r);
   return b.scale/len*b.terms.reduce((a, t) => a+termColumn(t, near, z+t0*len, z+t1*len), 0);
 }
 
@@ -60,8 +61,8 @@ export const REACH_COLUMN = 1000;
 export const CLUMP_COLUMN = 4e3;
 
 export function bodyReach(b: DarkBody, limit = REACH_COLUMN): number {
-  const { map } = b, longest = 1/Math.min(...[0, 3, 6].map(i => Math.hypot(map[i]!, map[i+1]!, map[i+2]!)));
-  const chord = (r: number) => b.scale*longest*b.terms.reduce((a, t) => a+t.w/(2*(t.s*t.s+r*r)**1.5), 0);
+  const { map } = b, longest = 1/Math.min(...[0, 3, 6].map(i => det.hypot(map[i]!, map[i+1]!, map[i+2]!)));
+  const chord = (r: number) => b.scale*longest*b.terms.reduce((a, t) => a+t.w/(2*det.pow((t.s*t.s+r*r), 1.5)), 0);
   let lo = 0, hi = Math.max(...b.terms.map(t => t.s));
   while (chord(hi) > limit && hi < 1e7) hi *= 2;
   for (let i = 0; i < 24; i++) { const r = (lo+hi)/2; if (chord(r) > limit) lo = r; else hi = r; }
@@ -71,9 +72,9 @@ export function bodyReach(b: DarkBody, limit = REACH_COLUMN): number {
 export function drawnShare(b: DarkBody, reach: number): number {
   let shown = 0, all = 0;
   for (const { w, s } of b.terms) {
-    const e = Math.hypot(s, reach);
+    const e = det.hypot(s, reach);
     all += Math.PI*w/s;
-    shown += Math.PI*w*(1/s-1/e)-Math.PI*reach*reach*w/(2*e**3);
+    shown += Math.PI*w*(1/s-1/e)-Math.PI*reach*reach*w/(2*det.whole(e, 3));
   }
   return shown/all;
 }
@@ -84,30 +85,30 @@ export interface HaloShape { m200: number; c200: number; r200: number; rs: numbe
 
 /** Radius where the profile steepens (Diemer & Kravtsov 2014, eq. 6): (1.9 - 0.18 nu) R200m. */
 export function haloShape(m200: number, c200: number): HaloShape {
-  const r200 = Math.cbrt(G*m200/(100*H0*H0)), rs = r200/c200;
+  const r200 = det.cbrt(G*m200/(100*H0*H0)), rs = r200/c200;
   let lo = r200, hi = 4*r200;
   for (let i = 0; i < 40; i++) {
     const r = (lo+hi)/2;
-    if (nfwIntegral(r/rs)/nfwIntegral(c200)*(r200/r)**3 > params.omegaM) lo = r; else hi = r;
+    if (nfwIntegral(r/rs)/nfwIntegral(c200)*det.whole((r200/r), 3) > params.omegaM) lo = r; else hi = r;
   }
   // source: ESTIMATE, Planck cosmology peak height from memory (~5%)
-  const nu = .87*10**(.155*Math.log10(m200/1e12)+.022*Math.log10(m200/1e12)**2);
+  const nu = .87*det.pow10((.155*det.log10(m200/1e12)+.022*det.whole(det.log10(m200/1e12), 2)));
   return { m200, c200, r200, rs, edge: (1.9-.18*Math.min(nu, 4))*lo };
 }
 
-const RADII = 260, R0 = 1e-4, SPAN = Math.log(12/R0);
+const RADII = 260, R0 = 1e-4, SPAN = det.log(12/R0);
 export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
   const r = new Float64Array(RADII), dark = new Float64Array(RADII);
   const amp = (1-BARYON_FRACTION)*h.m200/nfwIntegral(h.c200);
   // Truncated NFW (Baltz et al. 2009) whose edge at 0.8 of that radius follows
   // the steepening of simulated haloes. Mass by Simpson over each log step.
   const cut = .8*h.edge;
-  const shell = (x: number) => amp*(x/h.rs)**2/(1+x/h.rs)**2/(1+(x/cut)**2);
+  const shell = (x: number) => amp*det.whole((x/h.rs), 2)/det.whole((1+x/h.rs), 2)/(1+det.whole((x/cut), 2));
   const step = SPAN/(RADII-1);
   for (let i = 0; i < RADII; i++) {
-    r[i] = R0*h.edge*Math.exp(i*step);
+    r[i] = R0*h.edge*det.exp(i*step);
     if (!i) { dark[0] = amp*nfwIntegral(r[0]!/h.rs); continue; }
-    const mid = r[i]!*Math.exp(-step/2);
+    const mid = r[i]!*det.exp(-step/2);
     dark[i] = dark[i-1]!+step/6*(shell(r[i-1]!)+4*shell(mid)+shell(r[i]!));
   }
   const lift = (1-BARYON_FRACTION)*h.m200/logSample(r, dark, h.r200);
@@ -118,31 +119,31 @@ export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
     const bary = baryons(r[i]!);
     let now = m;
     for (let k = 0; k < 60; k++) {
-      const next = 1.023*m*(m/(1-BARYON_FRACTION)/(now+bary))**-.54;
+      const next = 1.023*m*det.pow((m/(1-BARYON_FRACTION)/(now+bary)), -.54);
       if (Math.abs(next-now) < 1e-9*now) break;
       now = .5*(now+next);
     }
     return now;
   });
   for (let i = 0; i < RADII; i++) {
-    const u = Math.min(1, Math.max(0, Math.log(r[i]!/h.r200)/Math.log(h.edge/h.r200))), f = u*u*(3-2*u);
+    const u = Math.min(1, Math.max(0, det.log(r[i]!/h.r200)/det.log(h.edge/h.r200))), f = u*u*(3-2*u);
     mass[i] = mass[i]!*(1-f)+dark[i]!*f;
     if (i) mass[i] = Math.max(mass[i-1]!*(1+1e-9), mass[i]!);
   }
   return { r, mass };
 }
 function logSample(r: Float64Array, y: Float64Array, x: number) {
-  const u = Math.min(r.length-1.000001, Math.max(0, Math.log(x/r[0]!)/Math.log(r[1]!/r[0]!))), i = Math.floor(u);
-  return y[i]!*(y[i+1]!/y[i]!)**(u-i);
+  const u = Math.min(r.length-1.000001, Math.max(0, det.log(x/r[0]!)/det.log(r[1]!/r[0]!))), i = Math.floor(u);
+  return y[i]!*det.pow((y[i+1]!/y[i]!), (u-i));
 }
 export type RadialMass = ReturnType<typeof haloProfile>;
 
 export function fitTerms(density: (r: number) => number, scales: readonly number[], lo: number, hi: number, samples = 90, ridge = 1e-5): Term[] {
   const n = scales.length, A = Array.from({ length: n }, () => new Float64Array(n+1));
   for (let k = 0; k < samples; k++) {
-    const r = lo*(hi/lo)**(k/(samples-1)), rho = density(r);
+    const r = lo*det.pow((hi/lo), (k/(samples-1))), rho = density(r);
     if (!(rho > 0)) continue;
-    const row = scales.map(s => (s*s/(s*s+r*r))**2/Math.PI/rho*density(s));
+    const row = scales.map(s => det.whole((s*s/(s*s+r*r)), 2)/Math.PI/rho*density(s));
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) A[i]![j]! += row[i]!*row[j]!;
       A[i]![n]! += row[i]!;
@@ -159,14 +160,14 @@ export function fitTerms(density: (r: number) => number, scales: readonly number
       for (let k = i; k <= n; k++) A[j]![k]! -= f*A[i]![k]!;
     }
   }
-  return scales.map((s, i) => ({ s, w: A[i]![n]!/A[i]![i]!*density(s)*s**4 }));
+  return scales.map((s, i) => ({ s, w: A[i]![n]!/A[i]![i]!*density(s)*det.whole(s, 4) }));
 }
 
 export function profileDensity(p: RadialMass) {
-  const n = p.r.length, step = Math.log(p.r[1]!/p.r[0]!), rho = new Float64Array(n);
+  const n = p.r.length, step = det.log(p.r[1]!/p.r[0]!), rho = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i-1), b = Math.min(n-1, i+1);
-    rho[i] = (p.mass[b]!-p.mass[a]!)/((b-a)*step)/(4*Math.PI*p.r[i]!**3);
+    rho[i] = (p.mass[b]!-p.mass[a]!)/((b-a)*step)/(4*Math.PI*det.whole(p.r[i]!, 3));
   }
   return (r: number) => logSample(p.r, rho, r);
 }
@@ -174,7 +175,7 @@ export function profileDensity(p: RadialMass) {
 export const HALO_TERMS = 10;
 export function haloTerms(h: HaloShape, profile: RadialMass, n = HALO_TERMS): Term[] {
   const s0 = .0055*h.rs, s1 = h.edge;
-  const terms = fitTerms(profileDensity(profile), Array.from({ length: n }, (_, i) => s0*(s1/s0)**(i/(n-1))), 1.3*s0, 2.2*h.edge);
+  const terms = fitTerms(profileDensity(profile), Array.from({ length: n }, (_, i) => s0*det.pow((s1/s0), (i/(n-1)))), 1.3*s0, 2.2*h.edge);
   const k = profile.mass[profile.mass.length-1]!/massOf(terms);
   return terms.map(t => ({ s: t.s, w: t.w*k }));
 }
@@ -183,14 +184,14 @@ export function haloTerms(h: HaloShape, profile: RadialMass, n = HALO_TERMS): Te
  * Binney & Tremaine (2008), eq. 2.132, whose integral closes for this density. */
 export function termSpeedSquared(t: Term, R: number, q = 1, a = 1): number {
   const s = t.s*a, k = Math.sqrt(R*R+(1-q*q)*s*s), x = k/q;
-  return 2*G*t.w*a*R*R*(Math.atan2(x, s)/s-x/(s*s+x*x))/k**3;
+  return 2*G*t.w*a*R*R*(det.atan2(x, s)/s-x/(s*s+x*x))/det.whole(k, 3);
 }
 
 const GL = gaussLegendre(48);
 function gaussLegendre(n: number) {
   const out: [number, number][] = [];
   for (let i = 0; i < n; i++) {
-    let x = Math.cos(Math.PI*(i+.75)/(n+.5)), d = 1;
+    let x = det.cos(Math.PI*(i+.75)/(n+.5)), d = 1;
     for (let k = 0; k < 100; k++) {
       let p0 = 1, p1 = x;
       for (let j = 2; j <= n; j++) [p0, p1] = [p1, ((2*j-1)*x*p1-(j-1)*p0)/j];
@@ -206,10 +207,10 @@ function gaussLegendre(n: number) {
 
 // source: Binney & Tremaine eq. 2.140
 export function termPotential(t: Term, R: number, z: number, q = 1, a = 1): number {
-  const s = t.s*a, L = Math.max(s, Math.hypot(R, z));
+  const s = t.s*a, L = Math.max(s, det.hypot(R, z));
   let sum = 0;
   for (const [x, w] of GL) {
-    const u = L*x/(1-x), du = L/(1-x)**2, tau = u*u;
+    const u = L*x/(1-x), du = L/det.whole((1-x), 2), tau = u*u;
     const m2 = R*R/(1+tau/(s*s))+z*z/(q*q+tau/(s*s));
     sum += w*2*u*du/((s*s+m2)*(1+tau/(s*s))*Math.sqrt(q*q+tau/(s*s)));
   }
@@ -218,7 +219,7 @@ export function termPotential(t: Term, R: number, z: number, q = 1, a = 1): numb
 
 /** Axis ratios with gas and stars, inside and outside about 30 kpc for the Milky Way (Chua et al. 2019, 1910.04045 table means). */
 export const INNER_SHAPE = [.94, .71] as const, OUTER_SHAPE = [.89, .74] as const;
-const semiAxes = ([b, c]: readonly [number, number]): Vec3 => { const k = Math.cbrt(b*c); return [1/k, b/k, c/k]; };
+const semiAxes = ([b, c]: readonly [number, number]): Vec3 => { const k = det.cbrt(b*c); return [1/k, b/k, c/k]; };
 
 export interface GalaxyHalo {
   shape: HaloShape;
@@ -246,7 +247,7 @@ export function haloPotential(h: GalaxyHalo, R: number, z: number): number {
 export function haloDensity(h: GalaxyHalo, R: number, z = 0): number {
   const at = (t: Term, { a, q }: { a: number; q: number }) => {
     const m2 = (R*R+z*z/(q*q))/(a*a);
-    return t.w/(Math.PI*(t.s*t.s+m2)**2)/(a*a*a*q);
+    return t.w/(Math.PI*det.whole((t.s*t.s+m2), 2))/(a*a*a*q);
   };
   const i = spheroid(h.inner), o = spheroid(h.outer);
   return h.terms.reduce((v, t, k) => v+at(t, k < h.split ? i : o), 0);

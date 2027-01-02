@@ -1,3 +1,4 @@
+import { CELL_SPACING_M, GENERATIONS, LEAST_INTENSE, MORE_INTENSE, GROWN_AT, FADES_AT, cellChance, ALIVE, MEAN_STRENGTH, STORM_RADIUS_M, LAND_KG, TROPICAL_LAND_KG, SEA_KG, TO_GROUND } from '../../../../../core/physics/matter/weather/storm-flashes';
 import { gasSoundMS } from '../../../../../core/physics/matter/gas-scale';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { SECOND, seconds, steps, window, type Moment } from '../../../../../universe/time/clock';
@@ -54,23 +55,14 @@ export function speedOfSoundMS(world: WeatherWorld, temperatureK: number): numbe
   return gasSoundMS(gamma, rDry * Math.max(temperatureK, 20));
 }
 
-// source: whole-weather ground.rs, storms stand on a shifting lattice of 24 km, in two generations that overlap
-const CELL_SPACING_M = 24000, GENERATIONS = 2, LEAST_INTENSE = 0.6, MORE_INTENSE = 0.4, GROWN_AT = 0.25, FADES_AT = 0.72;
-const cellChance = (activity: number): number => 0.12 + 0.45 * activity;
 const spacingOf = (world: WeatherWorld): number => CELL_SPACING_M * clampValue(depthScaleRatio(world), 0.4, 6);
-const ALIVE = GROWN_AT / 2 + (FADES_AT - GROWN_AT) + (1 - FADES_AT) / 2, MEAN_STRENGTH = LEAST_INTENSE + MORE_INTENSE / 2, STORM_RADIUS_M = 3200;
 const stormsPerKm2 = (world: WeatherWorld, stormIntensity: number): number =>
   GENERATIONS * cellChance(stormIntensity) / (spacingOf(world) / 1000) ** 2 * ALIVE;
-// source: Petersen and Rutledge 1998, J. Geophys. Res. 103, 14025, abstract: the rain that comes with one flash to the ground, 1e8 kg over the middle of a continent, 4e8 over tropical land, 1e10 over the tropical ocean
-const LAND_KG = 1e8, TROPICAL_LAND_KG = 4e8, SEA_KG = 1e10;
-// source: whole-weather ground.rs, the share of flashes that reach the ground
-const TO_GROUND = 0.28;
 export function flashesPerKm2H(world: WeatherWorld, stormIntensity: number, rainMmH: number, landShare: number, tropicalShare: number): number {
   const wetShare = stormsPerKm2(world, stormIntensity) * Math.PI * (STORM_RADIUS_M * clampValue(depthScaleRatio(world), 0.4, 6) / 1000) ** 2;
   const landKg = LAND_KG * (TROPICAL_LAND_KG / LAND_KG) ** tropicalShare;
   return rainMmH * wetShare * 1e6 * (landShare / landKg + (1 - landShare) / SEA_KG) / TO_GROUND;
 }
-
 export function convectiveCellsAt(
   world: WeatherWorld,
   dir: Vector3,

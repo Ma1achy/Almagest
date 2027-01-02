@@ -1,3 +1,5 @@
+import { ledger } from '../../../../core/memory/ledger';
+import * as det from '../../../../core/math/det';
 import type { Vector3 } from '../../../../core/physics/matter/types';
 import type { PieceGroup } from '../../../../makers/shared/records/things';
 import { dimensions, stubM } from '../../../../makers/life/flora/growth/grow';
@@ -9,7 +11,9 @@ export interface Part { number: number }
 const HELD = 1.05;
 const WOOD = 0, LEAVES = 1, CROWN = 2;
 interface Common { form: FormKey; pieces: Part[]; groups: PieceGroup[]; reachM: number; crown: Vector3; thickM: number }
-const shared = new Map<string, Common>();
+// source: the same heap, 44 MB of the parts of fallen logs, each of which lies in one place only
+const COMMON_BYTES = 1300, BUNCH_BYTES = 400;
+const shared = ledger.map<string, Common>('parts of trees', ({ groups }) => COMMON_BYTES + BUNCH_BYTES * groups.length);
 export function partsOf(key: FormKey): Common {
   const name = nameOf(key), had = shared.get(name);
   if (had) return had;
@@ -19,8 +23,7 @@ export function partsOf(key: FormKey): Common {
     pieces: [{ number: 0 }, ...f.bunches.map((_, number) => ({ number })), { number: 0 }],
     groups: [{ ...all, mesh: WOOD, ...!key.log && { postM: f.K.D / 2 } }, ...f.bunches.map(b => ({ count: 1, at: b.at, reachM: b.reachM * HELD, mesh: LEAVES })), { ...all, mesh: CROWN }],
   };
-  shared.set(name, withSprays(made));
-  return made;
+  return shared.set(name, withSprays(made));
 }
 // source: OURS, the ball of a tree holds its finished leaves and the sprays that stand for them, whichever reach farther
 function withSprays(made: Common): Common {
@@ -39,7 +42,7 @@ export function wholeOf(form: FormKey): Common {
   if (had) return had;
   const K = dimensions(species, placeOf(form));
   const dead = form.as?.snag && stubM(placeOf(form), K), high = dead || K.H;
-  const reachM = Math.hypot(high, K.R, K.D), all = { at: [0, 0, 0] as const, reachM: reachM * 1.02, count: 1 };
+  const reachM = det.hypot(high, K.R, K.D), all = { at: [0, 0, 0] as const, reachM: reachM * 1.02, count: 1 };
   const made: Common = {
     form, reachM, crown: dead ? [0, 0.95 * dead, dead] : [K.R, K.base, K.H], thickM: K.D / 2,
     pieces: [{ number: 0 }, { number: 0 }],

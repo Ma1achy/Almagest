@@ -11,7 +11,7 @@ export async function popsVerb(ask: VerbAsk): Promise<Result<unknown, VerbFault>
     const { liveIn, inquired } = await import('../agent-tools/answer');
     const live = liveIn(ask);
     if (!live.ok) return live;
-    const result = await inquired<import('../inquiry').Waiting>(live.value, { of: 'late' });
+    const result = await inquired<import('../inquiry/aside').Waiting>(live.value, { of: 'late' });
     if (!result.ok) return result;
     return succeeded({ landings: result.value?.landings, units: { heightMoves: 'count', largestPx: 'px' } });
   }

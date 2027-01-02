@@ -6,10 +6,10 @@ export default {
   id: 'minds',
   name: 'Animal lives',
   ticket: 'exact-minds',
-  reads: ['life', 'ground', 'minds'],
+  reads: ['life', 'ground', 'waters', 'climate', 'happenings', 'minds'],
   gives: { minds: {
-    from: ['life', 'ground'],
-    open: take => import('./face').then(m => m.openMinds(take)),
+    from: ['life', 'ground', 'waters', 'climate', 'happenings'],
+    open: (take, universe) => import('./face').then(m => m.openMinds(take, universe)),
   } },
   fields: { async open() {
     const [{ texelM }, { succeeded }, { sayFault }, { animalDensity }] = await Promise.all([

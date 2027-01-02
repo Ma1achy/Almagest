@@ -38,7 +38,7 @@ export interface MindRegionReader {
 }
 
 export function buildFarSummary(region: MindRegionReader, time: Moment): RegionFarSummary {
-  const { grid, climate, ground, seed: regionSeed } = region.world;
+  const { grid, climate, ground } = region.world;
   const day = grid.dayOf(time);
   const year = grid.yearOfDay(day);
   const book = region.yearBook(year);
@@ -65,7 +65,7 @@ export function buildFarSummary(region: MindRegionReader, time: Moment): RegionF
       for (let s = 0; s < slotsInGroup(pop, g); s++) {
         const { alive } = region.isSlotAliveAt(rec, g, s, time);
         if (!alive) continue;
-        const act = memberActivityAt(regionSeed, plan, s, time).activity;
+        const act = memberActivityAt(plan, s, time).activity;
         groupDoing[act]++;
         speciesDoing[act]++;
         totalDoing[act]++;
@@ -156,7 +156,7 @@ export function buildBeingLifeHistory(
   const diedAt = solvedHunt?.decisionAt ?? death.at;
   const deathPlaceM = solvedHunt?.decisionPlaceM
     ?? region.beingAt(span.id, diedAt - SECOND)?.positionM
-    ?? groupHomeOf(region.world, rec, target.groupIndex, pop.groupCount).centerM;
+    ?? region.world.ground.on(...groupHomeOf(region.world, rec, target.groupIndex, pop.groupCount).centerM);
   const actualDiedYear = lastYear;
 
   const lifeMeetings: BeingLifeHistory['meetings'][number][] = [];
@@ -216,7 +216,7 @@ export function buildGroupDayLine(
 
   for (let w = 0; w < countWin; w++) {
     const plan = region.groupWindowPlan(rec, groupIndex, firstWin + BigInt(w));
-    pieces.push(...closedPiecesOfWindow(plan));
+    pieces.push(...closedPiecesOfWindow(plan, region.world.ground));
     if (plan.meeting) meetings.push(plan.meeting);
     const stepsCount = Math.max(2, samplesPerWindow);
     for (let k = 0; k < stepsCount; k++) {

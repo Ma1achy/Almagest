@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test } from 'vitest';
+import { atlasWorlds } from '../../../../src/makers/shared/records/families/atlas-world';
 import order from '../../../../src/guide/atlas/data/order.json';
 import { all, shown, write } from '../../../../src/guide/atlas/record';
 import { faults, idle, open, SOURCES, together } from '../../../../src/guide/atlas/check';
@@ -31,4 +34,12 @@ test('draws the same sketches and marks and makes the same mixes as the old prog
   const sha = (l: string[]) => createHash('sha256').update(l.join('\n')).digest('hex');
   assert.equal(sha(ws.map(w => panel(w))), '310717bec951d877dc106843c62864da6d1e4b1d5920e666887cbfd9655c813e'); assert.equal(sha(ws.map(w => mark(w))), '0f005e28b00fe1eb511e9b2e4755143b05f250e06fd8458d707a437faecdce8e');
   assert.equal(sha([sheet(ws.slice(0, 32), 'x')]), '6890d6b4aee92a2ba0c139f71fe16e9c7251094522b50694435348e5600efb43'); assert.equal(drawn(ws, 2000, 7).filter(x => !x.out.left.length).length, 1495);
+});
+test('shares one atlas-worlds.json table with makers without a duplicate copy', () => {
+  assert.equal(existsSync(resolve('src/makers/shared/atlas-worlds.json')), true);
+  assert.equal(existsSync(resolve('src/guide/atlas/data/worlds.json')), false);
+  assert.equal(existsSync(resolve('src/makers/shared/records/families/atlas-worlds.json')), false);
+  assert.match(readFileSync(resolve('src/guide/atlas/record.ts'), 'utf8'), /makers\/shared\/atlas-worlds\.json/);
+  const makerWorlds = atlasWorlds.originals().map(entry => ({ id: entry.body.id, seed: entry.body.seed }));
+  assert.deepEqual(ws.map(w => ({ id: w.id, seed: w.seed })), makerWorlds);
 });

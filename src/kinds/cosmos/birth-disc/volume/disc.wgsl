@@ -1,12 +1,12 @@
 // #import ../../../../core/math/integration/ray-step.wgsl
+// #import ../../../../core/math/integration/erf.wgsl
 // #import ../../../../core/math/geometry/crowded.wgsl
 // #import ../../../../core/physics/light/emission/ratio.wgsl
 // #import ../../../../engine/render/shaders/phase.wgsl
 // source: 5e7786bb6 kinds/cosmos/birth-disc/march.wgsl after planet-discs-3/light.py; astronomical units
 const BIRTH_STEPS: f32 = 768.0;
-// source: MEASURED on the disc of seed 23 from 12 degrees above it, beside a picture of four times as many steps: a ray that grows its steps in thinner air than this, and three times at most, comes to the lit faces with half the error that it had at five times and ten times this air, for a twelfth more steps
+// source: MEASURED on the disc of seed 23 from 12 degrees above it, beside a picture of four times as many steps: a ray that grows its steps in thinner air than row 13 tells, and three times at most, comes to the lit faces with half the error that it had at five times and ten times this air, for a twelfth more steps
 const BIRTH_GROWS: f32 = 3.0;
-const BIRTH_THIN: f32 = 3e-5;
 const BIRTH_SCALE: f32 = 1.0 / 65536.0;
 
 struct BirthRay { from_star: vec3f, way: vec3f, at: f32, end: f32, seed: f32, grow: f32, reads: u32, through: vec3f }
@@ -70,6 +70,32 @@ fn birth_grid(row: u32, at: BirthAt) -> vec4f {
   }
   return sum * BIRTH_SCALE;
 }
+// source: photoreal/tools/objects/planet-discs-2/sand.py. The sheet is thinner than a step, so a step is told how much of it lies between its ends, at the place where it goes through
+fn birth_sheet(row: u32, from_star: vec3f, way: vec3f, at: f32, ds: f32) -> f32 {
+  let n = volume_store[row + 4u].xyz;
+  let law = volume_store[row + 3u];
+  let middle = from_star + (at + 0.5 * ds) * way;
+  let first = birth_sheet_cell(row, middle, n, law);
+  let face = vec3f(first.zw, 0.0);
+  let up = sqrt(max(1.0 - dot(face, face), 0.0));
+  let high = dot(middle.xy, face.xy) + middle.z * up;
+  let rise = dot(way.xy, face.xy) + way.z * up;
+  let met = clamp(-high / (select(-1.0, 1.0, rise >= 0.0) * max(abs(rise), 1e-9)), -0.5 * ds, 0.5 * ds);
+  let sheet = birth_sheet_cell(row, middle + met * way, n, law);
+  let wide = 0.70710678 / max(sheet.y, 1e-4);
+  let half_ = 0.5 * abs(rise) * ds;
+  if (half_ * wide < 0.1) { return sheet.x * wide * 0.56418958 * exp(-min(high * high * wide * wide, 80.0)); }
+  return sheet.x * 0.25 * (erf((high + half_) * wide) - erf((high - half_) * wide)) / half_;
+}
+fn birth_sheet_cell(row: u32, p: vec3f, n: vec3f, law: vec4f) -> vec4f {
+  let radius = log(max(length(p), law.x) / law.x) / law.y - 0.5;
+  let e = birth_eight(vec3f(radius, 0.0, fract(atan2(p.y, p.x) / 6.2831853) * n.z - 0.5), n);
+  let wide = u32(n.z);
+  let base = bitcast<u32>(volume_store[row + 4u].w);
+  let first = u32(n.y) * u32(n.x) * wide;
+  return mix(mix(birth_cell(base, first + e.i.x * wide + e.i.z), birth_cell(base, first + e.i.x * wide + e.k.z), e.f.z),
+    mix(birth_cell(base, first + e.k.x * wide + e.i.z), birth_cell(base, first + e.k.x * wide + e.k.z), e.f.z), e.f.x);
+}
 struct BirthMany { shone: vec3f, flux: vec3f }
 fn birth_many(row: u32, r: f32, at: BirthAt) -> BirthMany {
   let size = volume_store[row + 14u];
@@ -99,6 +125,28 @@ fn birth_wind(row: u32, p: vec3f, r: f32) -> vec3f {
   return volume_store[row + 16u].rgb * exp(-r / BIRTH_WIND_NEAR) + volume_store[row + 17u].rgb * hollow;
 }
 
+// source: ../../../../universe/births/grains.ts rimOf. OURS, its face stands for a ring of soft lights as wide as they are apart, each no smaller than the pixel that sees it; where the whole rim is less than a pixel, one of them
+const BIRTH_RIM_LIGHTS: u32 = 24u;
+fn birth_rim(rim: vec4f, from_star: vec3f, way: vec3f, nearest: f32) -> vec3f {
+  let past = from_star + nearest * way;
+  let pixel = 0.5 * nearest / compose_cfg.focalPx;
+  let small = pixel > 2.0 * rim.w;
+  let wide2 = pixel * pixel + rim.w * rim.w * select(0.0324, 0.5, small);
+  if (dot(past, past) > pow(select(rim.w, 0.0, small) + 4.5 * sqrt(wide2), 2.0)) { return vec3f(0.0); }
+  var sum = 0.0;
+  if (small) { sum = exp(-0.5 * dot(past, past) / wide2); }
+  else {
+    for (var k = 0u; k < BIRTH_RIM_LIGHTS; k++) {
+      let turn = f32(k) * 6.2831853 / f32(BIRTH_RIM_LIGHTS);
+      let away = rim.w * vec3f(cos(turn), sin(turn), 0.0) - past;
+      let along = dot(away, way);
+      sum += exp(-0.5 * (dot(away, away) - along * along) / wide2);
+    }
+    sum /= f32(BIRTH_RIM_LIGHTS);
+  }
+  return rim.rgb * sum / (6.2831853 * wide2);
+}
+
 fn birth_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let row = birth_rows_at(primOff);
   let law = volume_store[row + 3u];
@@ -115,8 +163,11 @@ fn birth_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let star = volume_store[row + 11u];
   let lit = volume_store[row + 14u].x > 0.0;
   let visible = volume_store[row + 12u].xy;
-  let heat = volume_store[row + 13u].xyz;
+  let heat = volume_store[row + 13u];
+  let sand = volume_store[row + 18u];
+  let rim = volume_store[row + 20u];
   var ray = birth_rays[slot];
+  let nearest = -dot(ray.from_star, ray.way);
   let to = min(toM / au, ray.end);
   var through = vec3f(1.0);
   var light = vec3f(0.0);
@@ -129,13 +180,14 @@ fn birth_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     var ds = 0.8 * ray.grow * min(law.y, 0.04) * select(2.2, 1.0, flat_ < 0.55 && r < law.w) * max(r, 0.7 * law.x);
     if (blows) { ds = min(ds, 0.1 * (r + 1.0)); }
     if (ray.at < 80.0) { ds = min(ds, 0.02 + 0.022 * ray.at); }
-    // source: OURS, a ray that has spent its steps goes on in longer ones, so that no dust behind is lost
-    ds = max(ds, (ray.end - ray.at) / max(BIRTH_STEPS - f32(ray.reads), 1.0));
+    // source: OURS, a ray that has spent three quarters of its steps goes on in longer ones, so that no dust behind is lost. From the first step on it would stride over the bright middle of a disc
+    if (f32(ray.reads) > 0.75 * BIRTH_STEPS) { ds = max(ds, (ray.end - ray.at) / max(BIRTH_STEPS - f32(ray.reads), 1.0)); }
     ds = min(ray_step(ray.at, ds, 0.0), max(to - ray.at, RAY_LEAST_SHARE * abs(ray.at)));
     let p = ray.from_star + (ray.at + ds * fract(ray.seed + f32(ray.reads) * 0.61803399)) * ray.way;
     ray.at += ds;
     ray.reads += 1u;
     birth_steps += 1u;
+    if (rim.w > 0.0 && ray.at > nearest && ray.at - ds <= nearest) { light += through * birth_rim(rim, ray.from_star, ray.way, nearest); }
     let away = length(p) + 1e-6;
     if (away < law.x) { continue; }
     if (blows) { lines += through * birth_wind(row, p, away) * ds; }
@@ -146,10 +198,12 @@ fn birth_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     let ks = held.x * sca_s;
     let km = held.y * sca_m;
     let grains = held.x * abs_s + held.y * abs_m;
-    let kt = ks + km + grains;
+    var sheet = vec3f(0.0);
+    if (sand.w > 0.0) { sheet = sand.rgb * birth_sheet(row, ray.from_star, ray.way, ray.at - ds, ds); }
+    let kt = ks + km + grains + sheet;
     let depth = kt * ds;
     let most = max(depth.x, max(depth.y, depth.z));
-    if (most < 1e-9) { ray.grow = min(ray.grow * 1.3, BIRTH_GROWS); continue; }
+    if (most < heat.w / 3e4) { ray.grow = min(ray.grow * 1.3, BIRTH_GROWS); continue; }
     reads += 1u;
     let mu = -dot(p, ray.way) / away;
     let direct = star.xyz / (away * away) * exp(-min(held.z * (abs_s + sca_s) + held.w * (abs_m + sca_m), vec3f(80.0)));
@@ -169,11 +223,12 @@ fn birth_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
       let middle = pow(heat.y * pow(away, -0.41), 4.0);
       let kelvin = pow(skin * exp(-min(tau * 0.6, 60.0)) + middle * (0.55 + 0.45 * exp(-min(tau * 0.02, 50.0))) + pow(heat.z, 4.0), 0.25);
       sent += grains * radiation_ratio(warm / volume_store[row + 8u].w, warm / kelvin);
+      if (sand.w > 0.0) { sent += sheet * volume_store[row + 19u].rgb * radiation_ratio(warm / volume_store[row + 8u].w, warm / pow(middle + pow(heat.z, 4.0), 0.25)); }
     }
     let taken = select(depth, 1.0 - exp(-depth), depth > vec3f(1e-3));
     light += through * sent * select(vec3f(1.0), taken / max(depth, vec3f(1e-30)), depth > vec3f(1e-3)) * ds;
     through *= 1.0 - taken;
-    ray.grow = select(max(ray.grow * 0.6, 1.0), min(ray.grow * 1.3, BIRTH_GROWS), most < BIRTH_THIN);
+    ray.grow = select(max(ray.grow * 0.6, 1.0), min(ray.grow * 1.3, BIRTH_GROWS), most < heat.w);
     ray.through *= 1.0 - taken;
     if (max(ray.through.x, max(ray.through.y, ray.through.z)) < 3e-3) { ray.at = ray.end; through = vec3f(0.0); }
   }

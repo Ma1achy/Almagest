@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { coldGasShare } from '../../../../universe/census/gas';
 import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 import { isAccepted } from '../generator';
@@ -26,9 +27,9 @@ export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
  * table's young stars are per mass formed on the Kroupa scale of measured
  * rates: its 0.1-0.2 um light over 100 Myr is Kennicutt & Evans (2012)'s. Under
  * 12 Myr it is 12-24 % below FSPS (MIST, Kroupa); see DESIGN.md section 16. */
-export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML(6 + Math.log10(Math.max(1, ageMyr)), 0);
+export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML(6 + det.log10(Math.max(1, ageMyr)), 0);
 
-const metalsOfMass = (stellarMass: number) => .24 * (Math.tanh(Math.log10(Math.max(1, stellarMass)) - 10.4) - Math.tanh(Math.log10(5e10) - 10.4));
+const metalsOfMass = (stellarMass: number) => .24 * (det.tanh(det.log10(Math.max(1, stellarMass)) - 10.4) - det.tanh(det.log10(5e10) - 10.4));
 /** log Z (solar 0) of a thin disc's stars, `lengths` scale lengths out. The Milky
  * Way's are solar on average at the Sun, 8.2 kpc out, and fall by .06 dex a kpc
  * (Bland-Hawthorn & Gerhard 2016 sec. 5.3), .156 in a scale length of 2.6 kpc.
@@ -115,7 +116,9 @@ export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
 }
 
 export function lightFor(p: ProceduralGalaxyParams, stellarMass: number): number {
-  return isAccepted(p) && !p.ages ? stellarMass * acceptedLightPerMass(p) : lightOfMass(p, stellarMass).light;
+  const known = starAges(p);
+  if (known && known.massPerLight > 0) return stellarMass / known.massPerLight;
+  return isAccepted(p) ? stellarMass * acceptedLightPerMass(p) : lightOfMass(p, stellarMass).light;
 }
 
 const budgets = new Map<string, ReturnType<typeof solveBudget>>();
@@ -162,7 +165,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   const x = Math.min(1, Math.max(0, (bulgeFraction - 0.5) / 0.1));
   const mix = x * x * (3 - 2 * x);
   const m200 = x > 0 && x < 1
-    ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
+    ? det.pow(spiralHaloMass(stellarMass, seed), (1 - mix)) * det.pow(abundanceMatch(stellarMass, seed), mix)
     : undefined;
   const phases = physical ? gasPhases(p, stellarMass, bulgeFraction) : null;
   return {

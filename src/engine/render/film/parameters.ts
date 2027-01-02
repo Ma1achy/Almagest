@@ -111,31 +111,61 @@ export function transfer(temperatureC: number, minutes: number | undefined, id: 
 }
 
 // source: fit to freefilmgrain.org/grain/35mm-400t (frame 0, 24.9 mm)
+const DYE_CLOUDS = [[1, 11.56], [-.9105, 14.15]] as const;
 // source: fit to pinga's HexaMono 400 (Pixls.us, CC BY-SA 4.0)
+const SILVER_GRAINS = [[.69981, 5.2568], [.30019, 13.3181]] as const;
+// source: ISO 10505, root mean square granularity through a round aperture of 48 um
+const APERTURE_UM = 48;
+const DYE_REACH_UM = 49, SILVER_REACH_UM = 42, MOST_TAPS = 14;
+
+function grainCorrelation(silver: boolean, scale: number) {
+  const parts = silver ? SILVER_GRAINS : DYE_CLOUDS;
+  return parts.flatMap(([a,x])=>parts.map(([b,y])=>({share: a*b, um: Math.hypot(x,y)*scale})));
+}
+
+function betweenPixels(awayUm: number, pitch: number, sigma: number) {
+  // source: Simpson's rule on each slope of the triangle that two pixels make
+  const steps = 2*Math.max(4,Math.ceil(2*pitch/sigma));
+  let sum = 0;
+  for (let i=1-steps;i<steps;i++) sum += (i%2 ? 4 : 2)*(1-Math.abs(i)/steps)*Math.exp(-.5*((awayUm+i*pitch/steps)/sigma)**2);
+  return sum/(3*steps*sigma*Math.sqrt(2*Math.PI));
+}
+
+function apertureVariance(parts: ReturnType<typeof grainCorrelation>) {
+  const steps = 256;
+  let sum = 0;
+  for (let i=0;i<steps;i++) {
+    const r = (i+.5)/steps, overlap = Math.acos(r)-r*Math.sqrt(1-r*r);
+    for (const {share,um} of parts) sum += share*Math.exp(-.5*(r*APERTURE_UM/um)**2)/(um*um)*r*overlap;
+  }
+  return sum*8/(steps*Math.PI**2);
+}
+
+// source: the grain of the film averaged over square pixels, 1 through the aperture of its rating: the filter whose square is the power of that average, by the theorem of Wiener and Khinchin
 export function grainKernel(pitch: number, silver: boolean, scale=1) {
-  const radius = Math.min(14, Math.floor((silver ? 42 : 49)/pitch));
-  const kernel = new Float32Array(radius*radius+1);
-  const gaussian = (r2:number, sigma:number) => Math.exp(-.5*r2*pitch*pitch/sigma**2)/sigma**2;
-  for (let i=0;i<kernel.length;i++) {
-    kernel[i] = silver
-      ? .69981*gaussian(i,5.2568)+.30019*gaussian(i,13.3181)
-      : gaussian(i,11.56*scale)-.9105*gaussian(i,14.15*scale);
+  const parts = grainCorrelation(silver,scale), widest = Math.max(...parts.map(part=>part.um));
+  const radius = Math.min(MOST_TAPS,Math.ceil((silver ? SILVER_REACH_UM : DYE_REACH_UM)*scale/pitch));
+  const reach = Math.ceil(1+6*widest/pitch), half = Math.max(16,reach+radius);
+  const wave = Array.from({length: 2*half},(_,i)=>Math.cos(Math.PI*i/half));
+  const wrapped = (u: number, n: number) => wave[u*n%(2*half)]!;
+  const spectra = parts.map(({um})=>{
+    const rows = Array.from({length: reach+1},(_,n)=>(n ? 2 : 1)*betweenPixels(n*pitch,pitch,um));
+    return Array.from({length: half+1},(_,u)=>rows.reduce((sum,v,n)=>sum+v*wrapped(u,n),0));
+  });
+  const norm = 1/Math.sqrt(apertureVariance(parts)), share = (u: number) => (u && u<half ? 1 : .5)/half;
+  const along = Array.from({length: half+1},(_,u)=>{
+    const amplitude = Array.from({length: half+1},(_,v)=>
+      share(v)*Math.sqrt(Math.max(0,parts.reduce((sum,part,i)=>sum+part.share*spectra[i]![u]!*spectra[i]![v]!,0))));
+    return Array.from({length: radius+1},(_,y)=>amplitude.reduce((sum,v,i)=>sum+v*wrapped(i,y),0));
+  });
+  const weights = new Float32Array(radius*radius+1), met = new Uint8Array(weights.length);
+  for (let y=0;y<=radius;y++) for (let x=0;x<=y;x++) {
+    const r2 = x*x+y*y;
+    if (r2>=weights.length) continue;
+    const weight = norm*along.reduce((sum,row,u)=>sum+share(u)*wrapped(u,x)*row[y]!,0);
+    weights[r2]! += (weight-weights[r2]!)/++met[r2]!;
   }
-  const n = Math.ceil(24/pitch);
-  const width = 2*(radius+n)+1;
-  const response = new Float64Array(width*width);
-  let area = 0;
-  for (let y=-n;y<=n;y++) for (let x=-n;x<=n;x++) {
-    const a = Math.min(1,Math.max(0,24/pitch+.5-Math.hypot(x,y)));
-    if (!a) continue;
-    area += a;
-    for (let j=-radius;j<=radius;j++) for (let i=-radius;i<=radius;i++) {
-      const k = i*i+j*j;
-      if (k<kernel.length) response[(y+j+n+radius)*width+x+i+n+radius]! += a*kernel[k]!;
-    }
-  }
-  const norm = area/Math.sqrt(response.reduce((s,v)=>s+v*v,0));
-  return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
+  return {radius, weights};
 }
 
 // source: data/parts/ageing.json, radiation and thermal fog, toe speed and contrast loss

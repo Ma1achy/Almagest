@@ -28,8 +28,11 @@ interface Entry extends Residence {
   usedMs: number;
 }
 
+// source: an arrival on the twin (1 January 2027), .3 s of the worker that makes the pictures went into counting what the makers sent it; each maker now tells the bytes of its own
+export const toldBytes = new WeakMap<object, number>();
+
 export function pieceBytes(value: object) {
-  const bytes = madeBytes(value);
+  const bytes = toldBytes.get(value) ?? madeBytes(value);
   // source: the ledger estimates records without buffers by their UTF-16 JSON code units
   return bytes ? succeeded(bytes) : attempt(() => JSON.stringify(value, (_, part: unknown) => typeof part === 'bigint' ? String(part) : part).length * 2, cause => ({ kind: 'size', cause } as const));
 }

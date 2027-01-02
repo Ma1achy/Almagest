@@ -1,15 +1,8 @@
 import { galaxyLightPlan } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
-import {
-  cameraRotationMatrix,
-  defaultCamera,
-  orbitDragScreenDelta,
-  panOrbitScreenDelta,
-  projectPoint3DToScreen,
-  zoomOrbitAtScreenPoint,
-  screenPointToGalaxyTarget3D,
-} from '../../../../../../src/engine/render/camera/flight/state';
+import { cameraRotationMatrix, defaultCamera, projectPoint3DToScreen } from '../../../../../../src/engine/render/camera/flight/state';
+import { orbitDragScreenDelta, panOrbitScreenDelta, zoomOrbitAtScreenPoint, screenPointToGalaxyTarget3D } from '../../../../../../src/engine/render/camera/flight/steering';
 import { computeSharedViewDepthSlabs } from '../../../../../../src/engine/render/camera/flight/depth-slabs';
 import { fbm3d, vnoise2d } from '../../../../../../src/universe/stream/noise';
 import { pcg4d, randF32 } from '../../../../../../src/core/random/rng';

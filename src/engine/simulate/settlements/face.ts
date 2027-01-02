@@ -1,7 +1,8 @@
 import { townSurvey } from '../../../makers/built/settlements/town/survey';
 import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded } from '../../../core/result';
-import { settledAirFits } from '../../../makers/built/settlements/people';
+import { gravity } from '../../../universe/systems/record';
+import { maySettle } from '../../../makers/built/settlements/people';
 import { firstTownAddress, type WorldCivilisation } from '../../../makers/built/settlements/world';
 import type { Peoples, SettlementScope } from '../../../makers/built/settlements/gives';
 import type { Answer, Face, Take, UniverseAsked } from '../../../universe/address/faces';
@@ -25,11 +26,12 @@ export async function openPeoples(take: Take, { how }: UniverseAsked): Promise<F
     const address = placeKey({ galaxy, star, body }), world = { ...asked, address };
     const native = await atPlace(take, 'native-peoples', world);
     if (!native.ok && (native.error.kind !== 'nothing-there' || !star)) return native;
-    if (!native.ok && how.imagined <= 0) {
+    if (!native.ok) {
       const age = await atPlace(take, 'ages', world);
       if (!age.ok) return age;
-      if (age.value.body && !settledAirFits(age.value.body.air)) {
-        return failed({ kind: 'nothing-there', address, what: 'air pressure that can support settlements' });
+      const here = age.value.body;
+      if (here && !maySettle(here, gravity(here), how.imagined > 0)) {
+        return failed({ kind: 'nothing-there', address, what: 'air and warmth that can support settlements' });
       }
     }
     const held = native.ok ? native : await atPlace(take, 'civilisations', { address: placeKey({ galaxy, star }), moment: world.moment });

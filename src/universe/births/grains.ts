@@ -5,11 +5,12 @@ import type { BirthDisc } from '../systems/orbits/birth-disc';
 import { clamp } from '../systems/chance';
 import { condensation, condensates, freezeK, type Condensate } from '../systems/orbits/condensation';
 import { AU, SUN_KG } from '../systems/record';
+import { solarLuminosityW, stefanWm2K4 } from '../../core/physics/constants';
 import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { GrainProfileAtRadius } from './types';
 
 // source: Birnstiel, Klahr & Ercolano 2012, A&A 539, A148, turbulent viscosity and monomer radius
-const ALPHA_TURB = 1e-3;
+export const ALPHA_TURB = 1e-3;
 const MONOMER_MM = 1e-4;
 const MAX_PEBBLE_MM = 50;
 // source: Birnstiel et al. 2012, silicate fragmentation threshold ~1 m/s, sticky water-ice ~10 m/s
@@ -84,6 +85,67 @@ export function heightAt(hostKg: number, temperatureK: number, radiusM: number):
   return { soundMs, omega, aspect: soundMs / (omega * radiusM) };
 }
 
+// source: Mathis, Rumpl & Nordsieck 1977, dn/da as a^-3.5, so the mass below a grows as its root
+export const massBetween = (fromMm: number, toMm: number, mostMm: number): number => {
+  const root = (mm: number) => Math.sqrt(clamp(mm, MONOMER_MM, mostMm));
+  return (root(toMm) - root(fromMm)) / Math.max(Math.sqrt(mostMm) - Math.sqrt(MONOMER_MM), 1e-12);
+};
+
+// source: Birnstiel, Klahr & Ercolano 2012, A&A 539, A148, the Stokes number of a grain in the middle of a disc
+const stokesOf = (grainRho: number, grainMm: number, gasKgM2: number) => Math.PI * grainRho * grainMm * 1e-3 / (2 * Math.max(gasKgM2, 1e-4));
+
+// source: photoreal/tools/objects/planet-discs-3/light.py, the skin of a disc one au from a star of one sun, and its middle, K
+export const MIDDLE_K = 88, SKIN_K = 285;
+export const middleK = (light: number, au: number): number => MIDDLE_K * det.pow(light, .25) * det.pow(au, -.41);
+
+export interface Rim { readonly au: number; readonly share: number }
+// source: arXiv:1006.3485 (Dullemond & Monnier 2010, section 3.1, equations 1 to 6), grains are gone where a wall that faces the star would be hotter than 1500 K, and it shines as a black body of that heat. Its face ends where starlight comes through eight scale heights of its dust, of which a gram takes 10^4 cm2 and a hundredth of the gas is made: some 4.5 to 5.5 heights up, by how much gas there is
+export const RIM_K = 1500;
+const RIM_M2_PER_KG = 10, RIM_DEEP = 8;
+const rimM = (light: number) => Math.sqrt(light * solarLuminosityW / (4 * Math.PI * stefanWm2K4 * det.whole(RIM_K, 4)));
+export const rimAu = (light: number): number => rimM(light) / AU;
+// source: Lynden-Bell & Pringle 1974, the column of the gas as r^-1 exp(-r / bendAu)
+export function rimOf({ light, hostKg, gasKg, bendAu }: { readonly light: number; readonly hostKg: number; readonly gasKg: number; readonly bendAu: number }): Rim {
+  const m = rimM(light), gasKgM2 = gasKg / (2 * Math.PI * bendAu * AU * m), deep = RIM_DEEP * gasKgM2 * RIM_M2_PER_KG / Math.sqrt(2 * Math.PI);
+  const rise = Math.sqrt(2 * det.log(Math.max(deep, 1))) * heightAt(hostKg, RIM_K, m).aspect;
+  return { au: m / AU, share: rise / Math.sqrt(1 + rise * rise) };
+}
+
+// source: OURS, a disc has its form from its planets, its warps and the gas that falls in, and no noise is laid over it: pictures of SPHERE show smooth faces
+const SMOOTH = { turb: 0, billow: 0, corr: 0, rag: 0, edgew: 0, halo: 0, inner_rag: 0 } as const;
+
+export interface LaidDisc {
+  readonly hostKg: number;
+  readonly kelvinAt: (au: number) => number;
+  readonly dustKg: number;
+  readonly gasKg: number;
+  readonly mostGrainMm: number;
+  readonly scaleAu: number;
+  // source: Lynden-Bell & Pringle 1974, its column as exp(-(r / bendAu)^taper)
+  readonly bendAu: number;
+  readonly taper: number;
+  // source: Shakura & Sunyaev 1973, alpha
+  readonly alpha: number;
+  readonly years: number;
+}
+// source: src/kinds/cosmos/birth-disc/optics.ts, the sizes of its two kinds of fine grains, mm; all that is larger lies in a settled sheet
+const FINE_MM = 4e-4, MEDIUM_MM = 6e-3;
+export function laidByLaw({ hostKg, kelvinAt, dustKg, gasKg, mostGrainMm, scaleAu, bendAu, taper, alpha, years }: LaidDisc): Readonly<Record<'h100' | 'flare' | 'sig_s' | 'sig_m' | 'sand' | 'settle' | 'mostmm' | 'warm' | 'alpha' | 'drift' | keyof typeof SMOOTH, number>> {
+  const aspectAt = (au: number) => heightAt(hostKg, kelvinAt(au), au * AU).aspect, far = aspectAt(100), steps = 256, end = det.pow(18.42, 1 / taper);
+  let spread = 0;
+  for (let i = 0; i < steps; i++) spread += det.exp(-det.pow((i + .5) / steps * end, taper)) * end / steps;
+  const areaM2 = Math.max(2 * Math.PI * scaleAu * bendAu * spread * AU * AU, 1), column = (fromMm: number, toMm: number) => dustKg * massBetween(fromMm, toMm, mostGrainMm) / areaM2 / 10;
+  return {
+    h100: clamp(100 * far, 3.2, 20), flare: clamp(det.log(far / aspectAt(20)) / det.log(5), 0, 0.5),
+    sig_s: column(0, FINE_MM), sig_m: column(FINE_MM, MEDIUM_MM), sand: dustKg * massBetween(MEDIUM_MM, mostGrainMm, mostGrainMm) / SUN_KG,
+    // source: Dubrulle, Morfill & Sterzik 1995, by St / alpha, here for a grain of one millimetre where the disc is one scale wide
+    settle: stokesOf(ICY_GRAIN_RHO, 1, gasKg / areaM2) / alpha, mostmm: mostGrainMm, alpha, warm: SKIN_K / MIDDLE_K,
+    // source: Kepler's third law, the angle that the gas at one au has gone round since then
+    drift: 2 * Math.PI * Math.sqrt(hostKg / SUN_KG) * years,
+    ...SMOOTH,
+  };
+}
+
 export function grainProfileAt(ctx: GrainContext, radiusAu: number): GrainProfileAtRadius {
   const rAu = Math.max(radiusAu, 0.01);
   const rM = rAu * AU;
@@ -134,7 +196,7 @@ export function grainProfileAt(ctx: GrainContext, radiusAu: number): GrainProfil
   const pebbleShare = Math.max(0, 1 - subMicronShare - micronShare);
 
   // source: Dubrulle, Morfill & Sterzik 1995 & Tazaki et al. 2024 (arXiv:2412.07523), vertical dust settling H_d = H_g / sqrt(1 + St / alpha)
-  const stSmall = (Math.PI * grainRho * 1e-6) / (2 * Math.max(gasSurfaceKgM2, 1e-4));
+  const stSmall = stokesOf(grainRho, 1e-3, gasSurfaceKgM2);
   const smallDustScaleHeightAu = Math.max(0.01 * rAu, gasScaleHeightAu / Math.sqrt(1 + stSmall / ALPHA_TURB));
   const pebbleScaleHeightAu = Math.max(0.005 * rAu, gasScaleHeightAu / Math.sqrt(1 + stMax / ALPHA_TURB));
 

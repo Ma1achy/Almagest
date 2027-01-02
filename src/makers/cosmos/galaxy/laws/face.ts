@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { clamp } from '../../../../core/math/vec';
 import { ISM_OFFSET, SOLAR_OH } from '../../../../core/physics/light/spectrum/abundances';
 import { bellDraw, inSpace } from '../../../../core/random/chain';
@@ -53,10 +54,10 @@ export function openGalaxyLaws(
   const baryonsAt = (rKpc: number) => {
     const rd = Math.max(0.25, record.shape.discScaleKpc);
     const rg = 1.7 * rd;
-    const discShare = (x: number) => 1 - (1 + x) * Math.exp(-x);
+    const discShare = (x: number) => 1 - (1 + x) * det.exp(-x);
     const discStars = record.causes.stellarMassMsun * (1 - record.causes.bulgeShare) * discShare(rKpc / rd);
     const rb = Math.max(0.08, record.shape.bulgeRadiusKpc * 0.55);
-    const bulgeStars = record.causes.stellarMassMsun * record.causes.bulgeShare * (rKpc / (rKpc + rb)) ** 2;
+    const bulgeStars = record.causes.stellarMassMsun * record.causes.bulgeShare * det.whole((rKpc / (rKpc + rb)), 2);
     const gasMass = (record.causes.hiMassMsun + record.causes.h2MassMsun) * discShare(rKpc / rg);
     return discStars + bulgeStars + gasMass;
   };
@@ -102,8 +103,8 @@ export function buildLocalInventory(
     ? -0.65 * laws.record.causes.ohGradientDexPerKpc * (0.5 * rd - radiusKpc)
     : 0;
   const verticalFall = -0.045 * Math.min(6, Math.abs(heightAboveWarpKpc));
-  const cellX = Math.floor((radiusKpc * Math.cos(azimuthRad)) / 1.0);
-  const cellY = Math.floor((radiusKpc * Math.sin(azimuthRad)) / 1.0);
+  const cellX = Math.floor((radiusKpc * det.cos(azimuthRad)) / 1.0);
+  const cellY = Math.floor((radiusKpc * det.sin(azimuthRad)) / 1.0);
   const scatterCellSeed = inSpace(laws.record.seed, 'place', 1, cellX, cellY, 0);
   const scatterDex = 0.035 * clamp(bellDraw(scatterCellSeed, 'chem.scatter'), -2.2, 2.2) + 0.018 * (armRidge - 0.3);
   const enrichmentStepDex = clamp(
@@ -136,10 +137,10 @@ export function buildLocalInventory(
 export function circularSpeedAtKpc(laws: GalaxyLaws, rKpc: number): number {
   if (rKpc <= 1e-5) return 0;
   const v2 =
-    laws.contractedHalo.circularSpeed(rKpc) ** 2 +
+    det.whole(laws.contractedHalo.circularSpeed(rKpc), 2) +
     laws.potential.stars.speedSquared(rKpc) +
     laws.potential.gas.speedSquared(rKpc) +
-    laws.potential.bulge.circularSpeed(rKpc) ** 2;
+    det.whole(laws.potential.bulge.circularSpeed(rKpc), 2);
   return Math.sqrt(Math.max(0, v2));
 }
 

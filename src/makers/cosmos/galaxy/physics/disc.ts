@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { G } from '../../../../core/physics/dynamics/units';
 export { Hernquist as Bulge } from './halo';
 
@@ -27,30 +28,30 @@ export class Disc {
   }
 
   surfaceDensity(r: number): number {
-    return this.mass * Math.exp(-r / this.rd) / (2 * Math.PI * this.rd ** 2);
+    return this.mass * det.exp(-r / this.rd) / (2 * Math.PI * det.whole(this.rd, 2));
   }
 
   potential(r: number, z = 0): number {
-    const d = Math.hypot(z, this.b);
+    const d = det.hypot(z, this.b);
     let phi = 0;
-    for (const { gm, a } of this.terms) phi -= gm / Math.hypot(r, a + d);
+    for (const { gm, a } of this.terms) phi -= gm / det.hypot(r, a + d);
     return phi;
   }
 
   density(r: number, z: number): number {
-    const d = Math.hypot(z, this.b);
+    const d = det.hypot(z, this.b);
     let rho = 0;
     for (const { gm, a } of this.terms) {
-      const h2 = (a + d) ** 2;
-      rho += gm * (a * r * r + (a + 3 * d) * h2) / (r * r + h2) ** 2.5;
+      const h2 = det.whole((a + d), 2);
+      rho += gm * (a * r * r + (a + 3 * d) * h2) / det.pow((r * r + h2), 2.5);
     }
-    return rho * this.b ** 2 / (4 * Math.PI * G * d ** 3);
+    return rho * det.whole(this.b, 2) / (4 * Math.PI * G * det.whole(d, 3));
   }
 
   speedSquared(r: number): number {
     let sum = 0;
     for (const { gm, a } of this.terms) {
-      const s = r * r + (a + this.b) ** 2;
+      const s = r * r + det.whole((a + this.b), 2);
       sum += gm / (s * Math.sqrt(s));
     }
     return r * r * sum;
@@ -59,13 +60,13 @@ export class Disc {
 
 export function bar(r: number, angle: number, length: number, amplitude: number): number {
   const x = r / length;
-  return -amplitude * x * x * (2 / (1 + x * x)) ** 2.5 * Math.cos(2 * angle);
+  return -amplitude * x * x * det.pow((2 / (1 + x * x)), 2.5) * det.cos(2 * angle);
 }
 
 export function spiral(x: number, angle: number, arms: number, tanPitch: number,
   strength: number, v2: number): number {
   if (x === 0) return 0;
   const k = arms / tanPitch;
-  return strength * v2 / k * (x / 2) ** 2 * Math.exp(2 - x) *
-    Math.cos(arms * angle - k * Math.log(x / 2));
+  return strength * v2 / k * det.whole((x / 2), 2) * det.exp(2 - x) *
+    det.cos(arms * angle - k * det.log(x / 2));
 }

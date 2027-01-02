@@ -1,3 +1,4 @@
+import { CloudShares } from './bodies';
 import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
@@ -54,6 +55,8 @@ const BYTES_PER_ROW = 16;
 const VOLUME_SHARE = 0.8, NEBULAE_SHARE = 0.1;
 
 export class Collector {
+  readonly clouds = new CloudShares();
+  cloudsKey = '';
   readonly light = new FrameLight();
   dark = false;
   private readonly colours = new GalaxyColours();
@@ -229,7 +232,7 @@ export class Collector {
       this.lastSpectraPass = spectra.pass;
     }
     const spaces = scene.spaces as (LuminousSpace & BodySpace)[];
-    let sig = `${this.dark}|${this.bodyTurn}|${this.light.revision}|${this.spectraRevision}|${spectra.count}|${spaces.length}`;
+    let sig = `${this.dark}|${this.bodyTurn}|${this.light.revision}|${this.spectraRevision}|${spectra.count}|${spaces.length}|${this.cloudsKey}`;
     for (let i = 0; i < spaces.length; i++) {
       const s = spaces[i]!;
       if (s.light) {
@@ -326,6 +329,7 @@ export class Collector {
       const before = stood.get(hookId + '|' + address), at = before ? placeOf(before.frameId) : -1;
       return at < 0 ? undefined : { ...before!.giver, frame: at };
     };
+    out.cloudsShown = at => this.clouds.of(spaces[at]!.frame.id);
     const sent = hosts.giveLight(frame, out, channels.value);
     if (!sent.ok) return sent;
     this.late = out.late;

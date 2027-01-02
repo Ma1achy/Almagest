@@ -26,12 +26,12 @@ export interface FieldView {
 }
 
 type Answer = Extract<ReturnType<typeof fieldAnswer>, { ok: true }>['value'];
-export interface FieldPage extends Colours {
+export type FieldPage = Colours & {
   field: string; shape: Field['shape']; unit: string; state: Field['state'];
   geometry: 'points' | 'line' | 'page'; positionUnit: string; seed?: number; log: boolean;
   positions: Float64Array<ArrayBuffer>; ids: string[]; side: number; flow?: Float64Array;
   depthBar?: number; pointer?: Answer; eye?: Answer;
-}
+};
 type WidthFault = { kind: 'width'; half?: number; units: string; message: string };
 export type PageFault = WidthFault | PointFault | ColourFault | UnknownField
   | { kind: 'side'; side: number; message: string } | { kind: 'face'; face: number; message: string }

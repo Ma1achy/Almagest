@@ -53,9 +53,11 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
   scene.line(frame, [0,0,0], [1,0,0], 0xffffffff);
   scene.mark(frame, 1, 1, 0, 0xffffffff, 2);
   scene.text(SCREEN, [0,0,0], 'Late', 0xffffffff);
-  const chunk = new Uint32Array(65536 * scene.marks.stride);
-  for (let i = 0; i < 6_000_000; i += 65536) host.webMarks.add(chunk, scene.marks.stride);
-  host.webMarks.count = 6_000_000;
+  const { stride } = scene.marks;
+  const first = 500_000, following = 1, rest = 6_000_000 - first - following;
+  host.webMarks.receive({ spans: Uint32Array.of(1, first, 2, following, 3, rest),
+    words: new Uint32Array(6_000_000 * stride), drawn: Uint32Array.of(1, 2, 3) }, stride);
+  host.webMarks.uploadReceived();
   host.draw(scene, camera, frames);
   await host.time!.pending;
   expect(host.time!.ms).toBe(12);
@@ -72,7 +74,7 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
   expect(encoder.copyBufferToBuffer.mock.calls[0]![4]).toBe(stamps.byteLength);
   passes.length = 0;
   write.mockClear();
-  host.webMarks.count = 500_001;
+  host.webMarks.update({ drawn: Uint32Array.of(1, 2) }, stride);
   host.draw(scene, camera, frames);
   await host.time!.pending;
   expect(passes).toHaveLength(2);
@@ -80,7 +82,7 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
   expect(host.time!.ms).toBe(2);
   expect(write).not.toHaveBeenCalled();
   passes.length = 0;
-  host.webMarks.count = 500_000;
+  host.webMarks.update({ drawn: Uint32Array.of(1) }, stride);
   host.draw(scene, camera, frames);
   await host.time!.pending;
   expect(passes).toHaveLength(1);
@@ -96,14 +98,27 @@ it('splits across worker deliveries and preserves every mark in order without ti
   const rows = new Uint32Array(500_002 * stride);
   rows[499_999 * stride] = 41;
   rows[500_000 * stride] = 42;
-  host.webMarks.add(rows.subarray(0, 499_999 * stride), stride);
-  host.webMarks.add(rows.subarray(499_999 * stride), stride);
-  expect(write.mock.calls.map(call => call[2][0])).toEqual([0, 41, 42]);
-  host.webMarks.count = 500_002;
+  host.webMarks.update({ spans: Uint32Array.of(1, 499_999), words: rows.subarray(0, 499_999 * stride), drawn: Uint32Array.of(1) }, stride);
+  host.webMarks.update({ spans: Uint32Array.of(2, 3), words: rows.subarray(499_999 * stride), drawn: Uint32Array.of(1, 2) }, stride);
+  expect(write.mock.calls.map(call => call[2][0])).toEqual([0, 41]);
+  expect(write.mock.calls[1]![2][stride]).toBe(42);
   host.draw(scene, defaultCamera(), flightFrames(1));
-  expect(draw.mock.calls).toEqual([[4, 499_999], [4, 1], [4, 2]]);
+  expect(draw.mock.calls).toEqual([[4, 499_999], [4, 1], [4, 2, 0, 1]]);
   expect(encoder.beginRenderPass).toHaveBeenCalledTimes(2);
   expect(encoder.resolveQuerySet).not.toHaveBeenCalled();
+  host.destroy();
+});
+
+it('draws two catalogue passes from one uploaded cell that fits a device binding', async () => {
+  const { device, canvas, draw, write } = simulated();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
+  const count = 500_001, { stride } = scene.marks;
+  write.mockClear();
+  host.webMarks.receive({ spans: Uint32Array.of(1, count), words: new Uint32Array(count * stride), drawn: Uint32Array.of(1) }, stride);
+  host.webMarks.uploadReceived();
+  expect(write).toHaveBeenCalledOnce();
+  host.draw(scene, defaultCamera(), flightFrames(1));
+  expect(draw.mock.calls).toEqual([[4, 500_000], [4, 1, 0, 500_000]]);
   host.destroy();
 });
 
@@ -148,17 +163,16 @@ it('draws equal-sized catalogue replacements in a still view', async () => {
   host.destroy();
 });
 
-it.each([false, true])('reports the marks drawn by each replay pass (selected slices: %s)', async selected => {
+it.each([false, true])('reports the marks drawn by each replay pass (two deliveries: %s)', async deliveredTwice => {
   const { device, canvas, draw } = simulated();
   const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
   const stride = scene.marks.stride, words = new Uint32Array(500_001 * stride);
-  if (selected) {
+  if (deliveredTwice) {
     const split = 499_999 * stride;
     host.webMarks.update({ spans: Uint32Array.of(1, 499_999), words: words.subarray(0, split), drawn: Uint32Array.of(1) }, stride);
     host.webMarks.update({ spans: Uint32Array.of(2, 2), words: words.subarray(split), drawn: Uint32Array.of(1, 2) }, stride);
   } else {
-    host.webMarks.add(words, stride);
-    host.webMarks.count = 500_001;
+    host.webMarks.update({ spans: Uint32Array.of(1, 500_001), words, drawn: Uint32Array.of(1) }, stride);
   }
   host.draw(scene, defaultCamera(), flightFrames(1));
   draw.mockClear();
@@ -167,6 +181,44 @@ it.each([false, true])('reports the marks drawn by each replay pass (selected sl
     { name: 'Catalogue marks 0', rows: 500_000 },
     { name: 'Catalogue marks 1', rows: 1 },
   ]);
-  expect(draw.mock.calls.map(([, count]) => count)).toEqual(selected ? [499_999, 1, 1] : [500_000, 1]);
+  expect(draw.mock.calls.map(([, count]) => count)).toEqual(deliveredTwice ? [499_999, 1, 1] : [500_000, 1]);
+  host.destroy();
+});
+
+it('binds the new view table to unchanged rows when more frames come into view', async () => {
+  const { device, canvas, buffers } = simulated();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
+  const frames = flightFrames(1), camera = defaultCamera();
+  scene.space(frames.scene);
+  scene.line(0, [0, 0, 0], [1, 0, 0], 0xffffffff);
+  const groups = vi.spyOn(device, 'createBindGroup');
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  const first = scene.spaces[0]!;
+  while (scene.spaces.length * 96 <= 4096) scene.spaces.push(first);
+  groups.mockClear();
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  const views = buffers.mock.calls.flatMap(([desc], i) => desc.label === 'Flat view' ? [buffers.mock.results[i]!.value] : []);
+  expect(views).toHaveLength(2);
+  const bound = groups.mock.calls.flatMap(([desc]) => [...desc.entries].map(entry => entry.resource));
+  expect(bound).toContainEqual({ buffer: views[1] });
+  expect(bound).not.toContainEqual({ buffer: views[0] });
+  host.destroy();
+});
+
+it('charges both row buffers to the host while a direct draw waits for the larger table', async () => {
+  const { device, canvas } = simulated();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
+  const frames = flightFrames(1), camera = defaultCamera(), step = 4 << 20;
+  scene.space(frames.scene);
+  const count = 2 * step / (4 * scene.lines.stride);
+  scene.lines.upTo(count);
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  const first = host.bytes;
+  scene.lines.upTo(count + 2);
+  scene.lines.dirty(count * scene.lines.stride, (count + 2) * scene.lines.stride);
+  expect(host.draw(scene, camera, frames)).toBe(false);
+  expect(host.bytes).toBe(first + 3 * step);
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  expect(host.bytes).toBe(first + step);
   host.destroy();
 });

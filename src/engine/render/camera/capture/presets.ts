@@ -3,6 +3,7 @@ import type { PhysicalCameraConfig } from '../../../run/config/camera';
 import type { PhysicalCameraPresetId, SurveyPresetId } from '../../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
 import { SURVEY_PRESETS } from '../../../../makers/cosmos/galaxy/spectrum/survey-presets.gen';
 import type { FilmId } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
+import { FILM } from '../../picture/camera';
 import { CLEAN_LENS_CONDITION, LENS_DESIGNS } from './lenses';
 import { PRESS_RELEASES } from './press-records';
 import {
@@ -326,7 +327,7 @@ export function builtInInstrumentRecords(): Readonly<Record<string, InstrumentRe
       chipGaps: [],
       sources: ESTIMATED_SENSOR_SOURCES,
     },
-    tone: { kind: 'natural', whiteKelvin: 5600, keyLuminance: 0.18, contrast: 1.15, shoulder: 3.5, saturation: 1.08 },
+    tone: { kind: 'natural', whiteKelvin: 5600, keyLuminance: 0.18, contrast: FILM.contrast, shoulder: 3.5, saturation: 1.08 },
   };
 
   const camera50: InstrumentRecord = {
@@ -359,7 +360,7 @@ export function builtInInstrumentRecords(): Readonly<Record<string, InstrumentRe
       chipGaps: [],
       sources: ESTIMATED_SENSOR_SOURCES,
     },
-    tone: { kind: 'natural', whiteKelvin: 5772, keyLuminance: 0.18, contrast: 1.08, shoulder: 3.5, saturation: 1.02 },
+    tone: { kind: 'natural', whiteKelvin: 5772, keyLuminance: 0.18, contrast: FILM.contrast, shoulder: 3.5, saturation: 1.02 },
   };
 
   // source: OURS, a Petzval of 1840 as portraits were taken with it, wide open and set to a sitter; what is far lies in turning discs

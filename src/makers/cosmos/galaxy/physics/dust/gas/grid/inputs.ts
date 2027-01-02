@@ -1,3 +1,4 @@
+import * as det from '../../../../../../../core/math/det';
 import { barRow } from '../../../gas/flow/bar-row';
 import { isAccepted } from '../../../../generator';
 import { barFront as catalogueFront, ringParameters as catalogueRing } from '../../../../generator/gas/field';
@@ -85,7 +86,7 @@ export function gasInputs(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: 
       fleece, spurs, p.floccWeight * c.wFlocc, 3 * Math.max(0, Math.min(1, c.params.flocc)),
       spurEnd, width, gain, drift,
       smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) * (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)),
-      Math.max(p.nuclearArms, arms) / 2, c.barAngleRad + c.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent, p.nuclearWidth,
+      Math.max(p.nuclearArms, arms) / 2, c.barAngleRad + c.winding * det.log(sceneR / p.nuclearInner) / p.nuclearTangent, p.nuclearWidth,
       ring, oval, 2 * Math.max(0, c.params.ring), c.barAngleRad,
       ...barRow(c, bar, sceneR, p.barMinimum),
       centre, n > 64 ? laneShare : 0, hi, h2,

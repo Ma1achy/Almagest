@@ -174,13 +174,6 @@ export class BareTravel {
     return star ? this.stars.ofStar(star) : undefined;
   }
 
-  pick(xPx: number, yPx: number) {
-    const star = this.find(xPx, yPx);
-    if (!star) return false;
-    this.stars.open(star);
-    return this.go('');
-  }
-
   private placeAmongStars(eye: readonly number[]): readonly number[] {
     if (this.stars.system) return eye;
     const far: number[] = [];
@@ -273,7 +266,7 @@ export class BareTravel {
     const id = this.target, scene = this.stars.scene, galaxy = scene?.frame.parent?.id;
     if (!id || !scene?.of || !galaxy || address !== placeKey({ galaxy, star: scene.of, body: id })) return;
     const sphere = this.sphere(id);
-    if (!sphere?.land?.planet || sphere.land.planet.giant || sphere.land.small || sphere.groundDesign) return;
+    if (!sphere || sphere.planet?.giant || sphere.land?.small || sphere.groundDesign) return;
     const star = starNote({ seed: this.seed, how: commonIn(this.obs), address: placeKey({ galaxy, star: scene.of }), moment: referenceAt(scene.of, this.clock.now) });
     return { frame: groundOf(scene, id), land: sphere.land, radiusM: sphere.radiusM, asked: { address, moment: this.clock.now }, star };
   }
@@ -281,7 +274,10 @@ export class BareTravel {
   private foresee(id: string) {
     const scene = this.stars.scene, galaxy = scene?.frame.parent?.id;
     if (this.stars.focus.design) return;
-    this.session.anticipate(id && scene?.of && galaxy ? { search: { address: placeKey({ galaxy, star: scene.of, body: id }), dwellMs: SEARCH_DWELL_MS } } : undefined);
+    if (scene?.of && galaxy) this.session.expect('view', this.grounded.map(body => ({ address: placeKey({ galaxy, star: scene.of!, body: body.id }) })));
+    const chosen = id && scene?.of && galaxy ? placeKey({ galaxy, star: scene.of, body: id }) : undefined;
+    this.session.expect('chosen', chosen ? [{ address: chosen }] : []);
+    this.session.anticipate(chosen ? { search: { address: chosen, dwellMs: SEARCH_DWELL_MS } } : undefined);
   }
 
   go(id: string) {

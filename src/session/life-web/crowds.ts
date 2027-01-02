@@ -10,7 +10,7 @@ import { cellLevel } from '../../engine/run/things/ground/strewn';
 import { faceOf } from '../../core/math/geometry/cube';
 import type { SphereCell } from '../../makers/life/biospheres/fields';
 import { seasonAt } from '../../makers/life/biospheres/habitat/world';
-import { planetOf } from '../deep-field/dated-surface';
+import { planetAt } from './chronology';
 import type { Changes } from '../../names/change/gives';
 import type { Answer, AnswerFault, Face, Spot, Take, UniverseAsked } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
@@ -74,7 +74,7 @@ export function openCrowds(take: Take, { how }: UniverseAsked): Face<Crowds> {
       if (!kept.ok) return kept;
       const taken = takenOf(kept.value);
       if (!taken.ok) return taken;
-      const planet = planetOf(system.system, body, asked.moment);
+      const planet = await planetAt(take, on, system.system, body);
       if (!planet) return failed({ kind: 'part-not-in-yet', what: 'the inside or past of this world' });
       const radiusM = body.radius, seed = worldSeed(system.system, body);
       const imagined = how.imagined > 0 && body.carries?.imagined !== undefined;

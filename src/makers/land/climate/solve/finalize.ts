@@ -1,8 +1,8 @@
 import { EARTH_YEAR_S, clamp, sat, smooth } from '../../../../universe/systems/air/climate/math';
 import { beltAt, beltMeans } from '../belts';
-import { MONTHS, type ClimateSolution, type SolverState } from './state';
+import { MONTHS, type AnnualBudget, type ClimateSolution, type SolverState } from './state';
 
-export function finalize(st: SolverState): ClimateSolution {
+export function finalize(st: SolverState, { radiationBalanceWm2, budget }: AnnualBudget): ClimateSolution {
   const g = st.grid, c = g.c;
   const meanTempK = new Float32Array(c);
   const meanSeaLevelK = new Float32Array(c);
@@ -113,7 +113,7 @@ export function finalize(st: SolverState): ClimateSolution {
     upwellingMS: st.rise,
     iceGrowthKgM2Yr: st.ice,
     glacierIce,
-    radiationBalanceWm2: st.balance,
-    budget: st.bud,
+    radiationBalanceWm2,
+    budget,
   };
 }

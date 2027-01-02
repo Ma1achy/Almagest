@@ -3,6 +3,7 @@ import type { Moment } from '../../../../universe/time/clock';
 import type { Common } from '../../../../universe/common';
 import { origins, type Law, type Origin } from '../../../../universe/web/origins';
 import { developmentAt, LANDING_HEADS, LONGEST_LIFE, settleYears } from '../development';
+import { PEOPLE_AGE_GYR } from '../../../../universe/systems/air/oxygen';
 import { buildOrbitalNets } from '../orbit-nets';
 import { deriveWorldPeople, isWorldHabitableForPeople, type CivilisationSnapshot, type WorldCauses, type WorldPeopleRecord } from './index';
 import { evaluateCivilisationAt } from './evaluate';
@@ -44,6 +45,10 @@ export function expeditionSites(galaxySeed: number, how: Common, at: SpacePoint3
 
 export const homesNearExpedition = <T>(stars: { near(at: SpacePoint3Pc, withinPc: Parsec, most: number): readonly T[] }, at: SpacePoint3Pc) =>
   stars.near(at, HOME_WITHIN_PC, HOMES_ASKED);
+// source: OURS, a star and its worlds are told to the same age but for the rounding of the two ways to it
+const AGE_SLACK_GYR = 0.01;
+export const mayHaveSent = ({ ageGyr }: { readonly ageGyr: number }) => ageGyr + AGE_SLACK_GYR >= PEOPLE_AGE_GYR;
+export const nearExpeditions = (sites: readonly Origin[]) => ({ points: sites.map(({ at }) => at), withinPc: HOME_WITHIN_PC, most: HOMES_ASKED });
 
 export function politiesNear({ galaxySeed, stars, how }: PolityScene, at: SpacePoint3Pc, now: Moment) {
   const born = expeditionSites(galaxySeed, how, at, now);

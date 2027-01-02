@@ -25,3 +25,10 @@ it('names which parts of the first light picture are still being made', () => {
   expect(firstLightWaiting({ debug: {}, flat })).toBeUndefined();
   expect(firstLightWaiting({ debug: { system: 'normals' } })).toBeUndefined();
 });
+
+it('says that the draws of a bare view are still coming', () => {
+  const host = { drawsWaiting: 'Waiting for the draws of this view' as string | undefined }, flat = { startup: {}, host } as BareRenderer;
+  expect(firstLightWaiting({ debug: { system: 'normals' }, flat })).toBe('Waiting for the draws of this view');
+  host.drawsWaiting = undefined;
+  expect(firstLightWaiting({ debug: { system: 'normals' }, flat })).toBeUndefined();
+});

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { placedAnimal } from './placement';
 import { onSite, type KindScene } from '../../../run/things/scene';
 import { after, sizeTurn, type Animal, type Part } from './kind';
@@ -19,7 +20,7 @@ const CLIPS: Readonly<Record<string, number>> = { run: 2, glide: 2, walk: 4.5, h
 export function castItems(file: string): { being: Being; at: [number, number, number]; turn: Quat }[] {
   const { text, pull } = CASTS[file]!, place = placeOf(file);
   return bodiesOf(text).filter(l => SIZES[`${file} ${l.name}`]).map(l => {
-    const [x = 0, y = 0, z = 0] = l.opt.at?.map(Number) ?? [], a = Number(l.opt.yaw?.[0] ?? 0) * rad, c = Math.cos(a), s = Math.sin(a);
+    const [x = 0, y = 0, z = 0] = l.opt.at?.map(Number) ?? [], a = Number(l.opt.yaw?.[0] ?? 0) * rad, c = det.cos(a), s = det.sin(a);
     return {
       being: { design: `${file} ${l.name}`, pose: '', cast: { file, name: l.name, pull, ...file in CLIPS && l.kind === 'animal' && { film: CLIPS[file]! } } },
       at: [x, y, z + (place ? heightAt(place, x, y) : 0)],
@@ -50,7 +51,7 @@ export function castScene(file: string, like?: string): KindScene<Animal, Part> 
     }, get to() {
       return seen().to;
     }, get fovDeg() {
-      return 2 / rad * Math.atan(Math.tan(seen().fov * rad / 2) * size[1]! / size[0]!);
+      return 2 / rad * det.atan(det.tan(seen().fov * rad / 2) * size[1]! / size[0]!);
     }, sun: { heightDeg: sunEl, azimuthDeg: ((90 - sunAz) % 360 + 360) % 360 },
   };
 }
@@ -66,14 +67,14 @@ export function spotScene(name: string): KindScene<Animal, Part> {
   };
 }
 export function sheetScene(world: string, plant?: true): KindScene<Animal, Part> {
-  const c = Math.cos((plant ? -17.5 : -35) * rad), b = Math.sin((plant ? -17.5 : -35) * rad), turn = after(HERE.turn, sizeTurn([c, -b, 0, 0, b, c, 0, 0, 0, 0, 1, 0]).turn);
+  const c = det.cos((plant ? -17.5 : -35) * rad), b = det.sin((plant ? -17.5 : -35) * rad), turn = after(HERE.turn, sizeTurn([c, -b, 0, 0, b, c, 0, 0, 0, 0, 1, 0]).turn);
   return {
     name: `${plant ? 'plants' : 'sheet'} ${world}`, heavy: true, like: [`creature-generator-images/sheets/${plant
-      ? `plants-${world}` : `${world}-coat`}`], eye: [0, -40, 6.4], to: [0, 0, 0], fovDeg: 2 / rad * Math.atan(3.1 * 1.35 / 40),
+      ? `plants-${world}` : `${world}-coat`}`], eye: [0, -40, 6.4], to: [0, 0, 0], fovDeg: 2 / rad * det.atan(3.1 * 1.35 / 40),
         sun: plant ? { heightDeg: 33, azimuthDeg: 157 } : { heightDeg: 37, azimuthDeg: 205 },
     get items() {
       return Array.from({ length: 64 }, (_, i) => ({ world, seed: i + 1, ...plant && { plant } })).filter(a => BRED[bredKey(a)]).flatMap(a => {
-        const s = BRED[bredKey(a)]!, size = 1 / Math.max((s.hi[2] - s.lo[2]) * 1.12, (Math.hypot(s.hi[0] - s.lo[0], s.hi[1] - s.lo[1])) * 0.75 * 1.1), i = a.seed - 1;
+        const s = BRED[bredKey(a)]!, size = 1 / Math.max((s.hi[2] - s.lo[2]) * 1.12, (det.hypot(s.hi[0] - s.lo[0], s.hi[1] - s.lo[1])) * 0.75 * 1.1), i = a.seed - 1;
         return placedAnimal(
           i,
           { frame: HERE.frame, offset: [(i % 8 - 3.5) * 4 / 3, 0, (3.5 - Math.floor(i / 8)) - 0.5 * size * (s.hi[2] + s.lo[2])], turn },
@@ -85,11 +86,11 @@ export function sheetScene(world: string, plant?: true): KindScene<Animal, Part>
   };
 }
 export function groupScene(name: string): KindScene<Animal, Part> {
-  const g = GROUPS[name]!, c = Math.cos(g.yawDeg * rad), s = Math.sin(g.yawDeg * rad), turn = after(HERE.turn, sizeTurn([c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0]).turn), [x, y, z] = g.sun;
+  const g = GROUPS[name]!, c = det.cos(g.yawDeg * rad), s = det.sin(g.yawDeg * rad), turn = after(HERE.turn, sizeTurn([c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0]).turn), [x, y, z] = g.sun;
   return {
     name, heavy: true, like: [`creature-generator-images/${g.like}`], eye: g.eye, to: g.to, fovDeg: g.fovDeg, sun: {
-      heightDeg: Math.asin(z / Math.hypot(x, y, z)) / rad,
-      azimuthDeg: (Math.atan2(x, y) / rad + 360) % 360 },
+      heightDeg: det.asin(z / det.hypot(x, y, z)) / rad,
+      azimuthDeg: (det.atan2(x, y) / rad + 360) % 360 },
     get items() { return g.who.flatMap(({ a, at }, i) => placedAnimal(i, { frame: HERE.frame, offset: [...at], turn }, { design: bredKey(a), pose: '', bred: a })); },
   };
 }

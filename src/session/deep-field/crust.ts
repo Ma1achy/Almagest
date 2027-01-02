@@ -1,22 +1,20 @@
 import { isSmallBody } from '../../universe/systems/record';
 import { eastNorth } from '../../core/physics/frames/stand';
-import { add, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { add, len, scale, unit, type Vector3 } from '../../core/math/vec';
 import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
 import type { WorldState } from '../../makers/cosmos/interiors/past/record';
-import { crustOf, plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
+import { plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
 import type { Crust, CrustPlace, PlateEdge } from '../../makers/land/planet-sites/living/gives';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
-import { held } from '../../makers/land/planet-sites/living/ground/relief';
-import { geologySoon } from '../../makers/land/terrain/geology';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Take } from '../../universe/address/faces';
 import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { YEAR_S } from '../../universe/time/clock';
 import { bodyAsked } from './body';
 import { atPlace } from '../../engine/run/fields/addressed';
-import { globeSoon } from './globe';
+import { crustSoon, globeSoon } from './globe';
 
 async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
   if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
@@ -25,11 +23,7 @@ async function groundFromInterior(address: PlaceKey, system: StarSystem, body: B
   if (isSmallBody(body)) return failed({ kind: 'nothing-there', address, what: 'a planetary crust on this small body' });
   const planet = livingPlanet(system, body, inside, dated);
   if (!planet.tectonics) return failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
-  const crust = held(planet, inside.shape.meanRadiusM)?.crust;
-  if (crust) return succeeded(crust);
-  const ready = await geologySoon();
-  if (!ready.ok) return failed({ kind: 'not-loaded', face: 'crust', why: ready.error.message });
-  return succeeded(crustOf(planet, inside.shape.meanRadiusM));
+  return crustSoon(planet, inside.shape.meanRadiusM, address);
 }
 
 const edges: readonly PlateEdge[] = ['none', 'spreading', 'meeting', 'sliding'];
@@ -54,8 +48,8 @@ function crustSampler(crust: CrustGrid, radiusM: number): Crust {
     for (let row = 0; row < crust.vents.length; row += VENT_ROW) {
       const radius = crust.vents[row + 6]!;
       if (crust.vents[row + 5] === 3 || radius < cellM / 2) continue;
-      const vent = [crust.vents[row]!, crust.vents[row + 1]!, crust.vents[row + 2]!] as const;
-      if (len(sub(up, vent)) * radiusM <= radius + cellM / 2) {
+      const x = up[0] - crust.vents[row]!, y = up[1] - crust.vents[row + 1]!, z = up[2] - crust.vents[row + 2]!;
+      if (Math.sqrt(x * x + y * y + z * z) * radiusM <= radius + cellM / 2) {
         nearVent = true;
         break;
       }
@@ -103,7 +97,7 @@ export function crustFrom(take: Take): Faces['crust'] {
       return succeeded({ surface, at: () => absent });
     }
     if (surface?.land.planet && planet?.tectonics) {
-      const globe = await globeSoon(planet, surface.radiusM);
+      const globe = await globeSoon(planet, surface.radiusM, asked.address);
       if (!globe.ok) return globe;
       const grid = globe.value.crust;
       if (!grid) return failed({ kind: 'part-not-in-yet', what: 'a plate grid for this surface' });

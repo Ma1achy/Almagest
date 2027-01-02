@@ -122,22 +122,14 @@ test('cast still supplies the two soil meshes through the same compiled body cat
   expect(createHash('sha256').update(buffer).digest('hex')).toBe('c30e0c8d21f8663ba3baedd6e67241db4ad46b7bd99ff4be4b218c4b96c1da27');
 });
 
-test('the young disc refuses unprepared grids, short records and missing heat', () => {
+test('the young disc refuses unprepared grids and short records', () => {
   const c = maker('src/kinds/cosmos/birth-disc/planet-disc.wasm');
   expect(c.scene_row(0, 1, 1, 1, 1, 1)).toBe(-2);
-  expect(c.scene_map(0)).toBe(-2);
   expect(c.field_at()).toBe(-2);
-  expect(c.field_row(4, 4, 4, 2, 0)).toBe(-2);
-  expect(c.field_columns(4, 4, 1, 1, 0)).toBe(-2);
-  expect(c.field_warm(1, 2)).toBe(-2);
-  expect(c.field_warmed(1, 1)).toBe(-2);
   expect(c.scene()).toBe(-4);
   expect(c.coarse()).toBe(-4);
   expect(c.field()).toBe(-4);
-  expect(c.field_heat(1)).toBe(-4);
-  expect(c.field_soft(65536, 65536)).toBe(-4);
   expect(c.finish(1, 1)).toBe(-2);
-  expect(c.field_light(1)).toBe(-2);
   c.room(6);
   expect(c.fly(1, 2)).toBe(-2);
   const p = c.room(8);

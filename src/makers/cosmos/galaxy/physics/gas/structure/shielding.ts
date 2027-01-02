@@ -1,7 +1,8 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import { normalise } from './azimuth';
 
-const molecular = (x: number) => { const q = x > 0 ? x ** SHIELD_INDEX : 0; return q / (1 + q); };
+const molecular = (x: number) => { const q = x > 0 ? det.pow(x, SHIELD_INDEX) : 0; return q / (1 + q); };
 /**
  * H2 / HI grows as (column / shielding column)^1.3: simulations that follow
  * the H2 chemistry (Gnedin & Draine 2014 arXiv:1406.4129, eq. 9:
@@ -13,15 +14,15 @@ export const shielding = { SHIELD_INDEX: 1.3, SHIELD_STEPS: 8 } as const;
 export const { SHIELD_INDEX } = shielding;
 const { SHIELD_STEPS } = shielding;
 function equalColumn(total: Float64Array, ratio: number) {
-  let log = Math.log(total.reduce((a, x) => a + x, 0) / total.length) - Math.log(ratio) / SHIELD_INDEX;
+  let log = det.log(total.reduce((a, x) => a + x, 0) / total.length) - det.log(ratio) / SHIELD_INDEX;
   for (let k = 0; k < SHIELD_STEPS; k++) {
-    const scale = Math.exp(-log);
+    const scale = det.exp(-log);
     let dense = 0, rest = 0, slope = 0;
     for (const x of total) { const f = molecular(x * scale); dense += x * f; rest += x * (1 - f); slope += x * f * (1 - f); }
     if (!(dense > 0 && rest > 0)) break;
-    log += (Math.log(dense / rest) - Math.log(ratio)) / (SHIELD_INDEX * slope * (1 / dense + 1 / rest));
+    log += (det.log(dense / rest) - det.log(ratio)) / (SHIELD_INDEX * slope * (1 / dense + 1 / rest));
   }
-  return Math.exp(log);
+  return det.exp(log);
 }
 export function shield(HI: Float64Array, H2: Float64Array, hi: number, h2: number) {
   if (!(hi > 0 && h2 > 0)) return 0;

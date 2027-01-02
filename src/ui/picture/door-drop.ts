@@ -1,14 +1,15 @@
-import { howText } from '../../app/settings';
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
 import { readDoor, readDoorLink, type DoorSource } from '../../names/picture/doors/codec';
 import { addressFromSave, dateCaption, placeToCamera } from '../../names/picture/doors/save-place';
 import { SIGN, type Picture } from '../../names/picture/png';
 import type { Missing } from '../../names/place';
-import { saveFromJson, type UniverseSave } from '../../names/saving/write';
+import { saysOfSave } from '../../names/saving/fault';
+import type { UniverseSave } from '../../names/saving/write';
 import type { Visit } from '../../session/plug/contract';
 import type { SavedWorldView } from '../../session/world-face';
 import type { AnswerFault } from '../../universe/address/faces';
-import { commonIn } from '../../universe/common';
+import { savedWorldViewOf } from '../saving/view';
+import { readFile } from '../universe/list';
 
 export interface DroppedFileInput {
   readonly name: string;
@@ -51,8 +52,9 @@ export async function openDroppedFile(
     if (linked.ok) return succeeded({ kind: 'link', save: linked.value.save, from: linked.value.from, missing: linked.value.missing });
   }
 
-  const jsonSave = saveFromJson(text);
-  if (jsonSave) return succeeded({ kind: 'save', save: jsonSave, text, from: 'json', missing: [] });
+  const jsonSave = readFile(text);
+  if (jsonSave.ok) return succeeded({ kind: 'save', save: jsonSave.value.save, text, from: 'json', missing: [] });
+  if (jsonSave.error.kind !== 'foreign file') return failed({ kind: 'unrecognized', message: saysOfSave(jsonSave.error) });
 
   const fallback = await readDoor(bytes, decode);
   if (fallback.ok) return succeeded({ kind: 'picture', save: fallback.value.save, from: fallback.value.from, missing: fallback.value.missing });
@@ -61,39 +63,14 @@ export async function openDroppedFile(
 
 export function savedWorldViewFromDoor(save: UniverseSave, widthPx: number, heightPx: number, whenMs: number): SavedWorldView {
   const place = addressFromSave(save);
-  const query = new URLSearchParams({
-    seed: String(save.seed),
-    at: place,
-    time: String(save.moment),
-  });
-  if (save.view) {
-    const cam = placeToCamera(save.view.camera, widthPx, heightPx);
-    const held = {
-      mode: cam.mode,
-      azDeg: cam.azDeg,
-      inclDeg: cam.inclDeg,
-      paDeg: cam.paDeg,
-      orbitDistance: cam.orbitDistance,
-      zoom: cam.zoom,
-      panGal: cam.panGal,
-      flyPos: cam.flyPos,
-      flyQuat: cam.flyQuat,
-      fovYDeg: cam.fovYDeg,
-      flySpeed: cam.flySpeed,
-    };
-    query.set('eye', JSON.stringify({ camera: held }));
-  }
-  const laws = howText(commonIn(save));
-  if (laws) query.set('how', laws);
-  if (save.start && save.start !== 'spiral') query.set('start', save.start);
-  return {
-    hash: query.toString(),
-    universe: save.seed,
-    moment: String(save.moment),
+  return savedWorldViewOf(save, {
+    address: place,
     name: save.name || place,
-    when: whenMs,
-    ...(save.changes.length ? { changes: save.changes } : {}),
-  };
+    whenMs,
+    widthPx,
+    heightPx,
+    includeChanges: true,
+  })!;
 }
 
 export interface AppliedDoor {

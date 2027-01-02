@@ -116,7 +116,7 @@ it('answers the agent cards through the visit operations they need', async () =>
   const state = { camera: { widthPx: 24 } }, history = { lines: 1, text: 'where' };
   const copied = vi.fn(async () => ({ copied: true }));
   const agent = {
-    state: () => state, page: () => controls, history: () => history, copyHistory: copied,
+    state: () => state, status: () => ({ systemCount: 1 }), page: () => controls, history: () => history, copyHistory: copied,
     clearHistory: () => ({ cleared: 1 }), read: path => path, check: condition => ({ condition }),
     set: (path, value) => ({ path, value }),
   };

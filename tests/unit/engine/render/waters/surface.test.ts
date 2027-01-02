@@ -81,7 +81,7 @@ function shade(words: readonly number[], under: boolean) {
 @group(0) @binding(1) var<storage, read> eyes: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> answer: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let w = WaterAt(vec3f(${up.join(', ')}), given[0].w, given[0].xyz, given[1].w, given[1].xyz, given[4].w, given[2].xyz, given[2].w, given[3].xyz, given[3].w, water_loss(given[4], given[9], given[10], given[11]), given[5].w, given[5].xyz);
+  let w = WaterAt(vec3f(${up.join(', ')}), given[0].w, given[0].xyz, given[1].w, given[1].xyz, given[4].w, given[2].xyz, given[2].w, given[3].xyz, given[3].w, water_loss(given[4], given[9], given[10], given[11]), given[5].w, given[5].xyz, 0.0, 1.0, 1.0);
   let eye = eyes[id.x];
   var seen: WaterSeen;
   if (dot(eye.xyz, w.up) >= 0.0) { seen = water_above(w, eye.xyz); } else { seen = water_under(w, eye.xyz, eye.w); }

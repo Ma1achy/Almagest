@@ -55,6 +55,7 @@ struct GalRay {
   start: f32,
   nebulae: u32,
   darkClouds: u32,
+  draw: f32,
   own: vec3f,
   measures: bool,
   bare: vec3f,
@@ -84,6 +85,7 @@ fn galOpen(slot: u32, base: u32, colour: u32, tree: u32, o: vec3f, d: vec3f, beg
   ray.leaveAt = begin;
   ray.sheetAt = -1.0;
   ray.leastH = 0.02;
+  ray.draw = galGrainDraw(base, o, d, pixel);
   gal_rays[slot] = ray;
 }
 
@@ -231,14 +233,12 @@ fn galGrainCell(p: vec3f, level: f32) -> f32 {
   return normal_radius((f32(u >> 8u) + 0.5) / 16777216.0) * cos(GAL_TWO_PI * f32(v >> 8u) / 16777216.0);
 }
 
-fn galGrainDraw(slot: u32) -> f32 {
-  let o = gal_rays[slot].o;
-  let d = gal_rays[slot].d;
+fn galGrainDraw(base: u32, o: vec3f, d: vec3f, pixel: f32) -> f32 {
   let at = max(-dot(o, d), 1.0);
-  let level = log2(at * gal_rays[slot].pixel);
+  let level = log2(at * pixel);
   let low = floor(level);
   let f = level - low;
-  let p = galOwnSide(gal_rays[slot].base, o + d * at);
+  let p = galOwnSide(base, o + d * at);
   let weights = vec2f(1.0 - f, f);
   var cells = vec2f(0.0);
   for (var i = 0u; i < 2u; i++) { cells[i] = galGrainCell(p, low + f32(i)); }
@@ -252,7 +252,7 @@ fn galGrain(slot: u32) -> vec3f {
   gal_rays[slot].starry = vec3f(0.0);
   gal_rays[slot].grain = vec3f(0.0);
   if (gal_rays[slot].measures || !any(spread > vec3f(0.0))) { return vec3f(0.0); }
-  let draw = galGrainDraw(slot);
+  let draw = gal_rays[slot].draw;
   let variance = min(log_one_plus3(spread / max(mean * mean, vec3f(1e-30))), vec3f(1.0));
   return mean * (exp(sqrt(variance) * draw - 0.5 * variance) - vec3f(1.0));
 }

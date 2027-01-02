@@ -3,7 +3,8 @@ import { failed, succeeded } from '../../../../../src/core/result';
 import { buildCivilisationFromRecord, deriveWorldPeople, momentAtElapsedYears } from '../../../../../src/makers/built/settlements';
 import { ruinOf } from '../../../../../src/makers/built/settlements/ruin';
 import plug from '../../../../../src/makers/built/settlements/plug';
-import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 import { EARTH } from './civilisation-worlds';
 import { plainGround } from './settlement-ground';
@@ -45,12 +46,13 @@ it('reads ruin materials and losses from the building face and preserves missing
     fallenStones: 24, regrowth: succeeded({ coverShare: 0.7, heightM: 0.2, producers: [] }),
     losses: { cover: 1, timber: 0.9, floor: 0.6 } };
   const missing = { kind: 'part-not-in-yet', what: 'timber weathering' } as const;
-  const take = (async (face: string) => succeeded(face === 'peoples'
-    ? { of: async () => succeeded({ people: record, world: async () => succeeded(ruins) }) }
-    : { of: async (where: PlaceAsked) => {
+  const take = standIns({
+    peoples: { people: record, world: async () => succeeded(ruins) },
+    buildings: { of: async (where: PlaceAsked) => {
       askedBuildings.push(where);
       return askedBuildings.length === 1 ? succeeded(decay) : failed(missing);
-    } })) as Take;
+    } },
+  });
   const moment = ruins.snapshot.moment;
   const answer = await plug.verbs[0]!.answer({ address: EARTH.bodyAddress, args: ['remains', site.address],
     flags: { many: '2' }, seed: 1, how: NONE, moment, take });

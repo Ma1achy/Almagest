@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { lightSpeedKmS } from '../../../../../../core/physics/constants';
 // source: ESTIMATE, Case B 10^4 K + Herbig-Haro ratios from memory (+-50%)
 type Groups = readonly (readonly (readonly [number, number])[])[];
@@ -13,12 +14,12 @@ const um = (ghz: number) => lightSpeedKmS / ghz;
 export function radioWeights(restUm: number): [number, number, number] {
   if (!(restUm >= RADIO.shortestUm)) return [0, 0, 0];
   const nu = um(restUm),
-    x = Math.log(nu),
-    at = RADIO.ghz.map(Math.log),
+    x = det.log(nu),
+    at = RADIO.ghz.map(det.log),
     i = x < at[1]! ? 0 : 1,
     f = Math.min(Math.max((x - at[i]!) / (at[i + 1]! - at[i]!), 0), 1),
     out: [number, number, number] = [0, 0, 0];
-  out[i] = (1 - f) * (RADIO.ghz[i]! / nu) ** RADIO.slope; out[i + 1] = f * (RADIO.ghz[i + 1]! / nu) ** RADIO.slope; return out;
+  out[i] = (1 - f) * det.pow((RADIO.ghz[i]! / nu), RADIO.slope); out[i + 1] = f * det.pow((RADIO.ghz[i + 1]! / nu), RADIO.slope); return out;
 }
 export const FLOW_SPECTRA = { shock: SHOCK, radio: RADIO.ghz.map(g => [[um(g), 1]] as const) } as const satisfies Record<string, Groups>;
 export type FlowSpectrum = keyof typeof FLOW_SPECTRA;

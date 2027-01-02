@@ -21,7 +21,7 @@ export interface FieldLinesDrawCounts {
 }
 
 export function drawFieldLines(
-  out: FlatScene,
+  out: Pick<FlatScene, 'line'>,
   frame: number,
   model: FieldModel,
   options: FieldLinesDrawOptions = {},

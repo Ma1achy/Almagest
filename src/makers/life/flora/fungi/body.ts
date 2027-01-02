@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { meshOf, partsOf, type FungiPart } from '../fungi';
 import { fungusKind } from './records';
@@ -9,7 +10,7 @@ export type BodyFault =
 export interface FungusBody { readonly words: string; readonly parts: readonly (FungiPart & { readonly part: number })[] }
 
 // source: a seed crosses into the maker as a 32 bit float, exact up to here
-export const SEEDS = 2 ** 24;
+export const SEEDS = det.whole(2, 24);
 // source: makers/life/flora/fungi/src/scenes.rs, "study": the floor is the first mesh, the body the next
 const FLOOR_MESH = 0;
 

@@ -156,8 +156,8 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
   const hubbleRec = { ...instrumentFromCameraPreset('hst_acs'), exposure: { ...records.hubble!.exposure, exposureS: 30, stackCount: 1 } };
   const webbRec = { ...instrumentFromCameraPreset('jwst_nircam'), exposure: { ...records.webb!.exposure, exposureS: 30, stackCount: 1 } };
 
-  const seenByPixelArcsec2 = ({ medium, lens }: InstrumentRecord) => medium.kind === 'digital'
-    ? Math.min(baseField.pixelScaleArcsec, medium.pixelSizeUm * 1e-3 / lens.focalLengthMm * ARCSEC_PER_RADIAN) ** 2 : expect.fail('Compare the pixels of digital cameras.');
+  const photositeArcsec2 = ({ medium, lens }: InstrumentRecord) => medium.kind === 'digital'
+    ? (medium.pixelSizeUm * 1e-3 / lens.focalLengthMm * ARCSEC_PER_RADIAN) ** 2 : expect.fail('Compare the pixels of digital cameras.');
   const eye = once(() => runCameraWgslChain(groundField, records.eye!, {}, 1));
   const phone = once(() => runCameraWgslChain(groundField, phoneRec, {}, 1));
   const garden = once(() => runCameraWgslChain(groundField, gardenRec, {}, 1));
@@ -187,8 +187,9 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
     const phoneMeanE = meanElectrons(phoneResult);
     const gardenMeanE = meanElectrons(gardenTelescope);
     const hubbleMeanE = meanElectrons(hubbleSpace);
-    expect(gardenMeanE).toBeGreaterThan(phoneMeanE * 100);
-    expect(hubbleMeanE / seenByPixelArcsec2(hubbleRec)).toBeGreaterThan(8 * gardenMeanE / seenByPixelArcsec2(gardenRec));
+    // source: 294d406bc, a camera counts by its own photosite, and that of a phone sees some thousand times the sky of a telescope's
+    expect(gardenMeanE / photositeArcsec2(gardenRec)).toBeGreaterThan(100 * phoneMeanE / photositeArcsec2(phoneRec));
+    expect(hubbleMeanE / photositeArcsec2(hubbleRec)).toBeGreaterThan(8 * gardenMeanE / photositeArcsec2(gardenRec));
   }, 60000);
 
   it('counts the electrons of an empty sky and their noise', () => {
@@ -211,9 +212,9 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
       ...records['garden-newton']!,
       exposure: { ...records['garden-newton']!.exposure, exposureS: 5, stackCount: 1 },
     }, { lensAndStars: false }, 1);
-    expect(meanElectrons(hstShort) / seenByPixelArcsec2(hstRecord)).toBeGreaterThan(100 * meanElectrons(gardenShort) / seenByPixelArcsec2(gardenRec));
+    expect(meanElectrons(hstShort) / photositeArcsec2(hstRecord)).toBeGreaterThan(100 * meanElectrons(gardenShort) / photositeArcsec2(gardenRec));
 
-    const pixelSr = seenByPixelArcsec2(hstRecord) * STERADIANS_PER_ARCSEC2;
+    const pixelSr = photositeArcsec2(hstRecord) * STERADIANS_PER_ARCSEC2;
     const skyWm2SrG = skyField.radiance[1]!;
     const qeG = hstRecord.medium.kind === 'digital' ? hstRecord.medium.qeByBand[1]! : 0.7;
     const expectedSkyE = photonsPerM2SrS(skyWm2SrG, DEFAULT_VISIBLE_BANDS[1]!.wavelengthUm) * effectiveCollectingAreaM2(hubbleRec.lens, hstShort.metered.fNumber, hubbleRec.pupil) * qeG * pixelSr * 5;
@@ -228,7 +229,7 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
     }
     const meanG = samplesG.reduce((s, v) => s + v, 0) / samplesG.length;
     const varianceG = samplesG.reduce((s, v) => s + (v - meanG) ** 2, 0) / samplesG.length;
-    const photositesPerPixel = skyField.pixelScaleArcsec ** 2 / seenByPixelArcsec2(hstRecord);
+    const photositesPerPixel = skyField.pixelScaleArcsec ** 2 / photositeArcsec2(hstRecord);
     const expectedSigmaE = Math.sqrt((expectedSkyE + darkE + readNoiseE * readNoiseE) / photositesPerPixel);
     expect(Math.abs(meanG - expectedSkyE) / expectedSkyE).toBeLessThan(0.15);
     expect(Math.abs(Math.sqrt(varianceG) - expectedSigmaE) / expectedSigmaE).toBeLessThan(0.25);

@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { unevenArms, unevenParams } from '../../physics/gas/flow/uneven';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../../physics/galaxy-model';
 import { GalaxyPotential } from '../../physics/potential';
@@ -39,7 +40,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const requested = Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
   const pitchRad = params.pitchOffsetDeg !== undefined ? model.pitchRad : potential?.pitchRad ?? (model.profiles ? .8 * requested + .2 * model.pitchRad : requested);
-  const tanPitch = Math.tan(pitchRad);
+  const tanPitch = det.tan(pitchRad);
 
   const floccClamped = Math.min(Math.max(params.flocc, 0.0), 1.0);
   const baseVary = params.vary !== undefined ? Math.min(Math.max(params.vary, 0.0), 1.5) : 0.42;
@@ -66,7 +67,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
   const rCorotation = potential
     ? potential.findResonances(potential.omegaSpiral).cr[0]! / scale
     : legacyCr;
-  const omegaPattern = potential?.omegaSpiral ?? 1.0 / Math.hypot(rCorotation, rCoreRot);
+  const omegaPattern = potential?.omegaSpiral ?? 1.0 / det.hypot(rCorotation, rCoreRot);
 
   const arms: ArmVariation[] = [];
   const nA = Math.max(1, armsEff);
@@ -90,7 +91,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     const wiggleFreq = 1.6 + 2.2 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 7);
     const wigglePhase = 2 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, idx, 8);
     const beat = wigglePhase + time * (.012 + .006 * gPh);
-    const wave = Math.sqrt(vary) * (1 + .42 * smoothstep01(.3, .7, vary)) * (.8 + .2 * shear) * (.75 + .25 * Math.cos(beat));
+    const wave = Math.sqrt(vary) * (1 + .42 * smoothstep01(.3, .7, vary)) * (.8 + .2 * shear) * (.75 + .25 * det.cos(beat));
     arms.push({ pitchMult: pm, amp: amp * smoothstep01(k,k+1,params.arms),
       phase, rMax, wiggleAmp, wiggleFreq, wigglePhase, wave, beat });
   }
@@ -103,13 +104,13 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
   const spurs: SpurVariation[] = [];
   const spursPerArm = 24;
   const nSpurs = params.scaffoldOnly ? 0 : Math.min(96, armsEff * spursPerArm);
-  const armPitchDeg = (Math.atan(tanPitch) * 180) / Math.PI;
+  const armPitchDeg = (det.atan(tanPitch) * 180) / Math.PI;
   for (let s = 0; s < nSpurs; s++) {
     const idx = 300 + s;
     const armIdx = Math.floor(s / spursPerArm);
     const jInArm = s % spursPerArm;
     const nInArm = spursPerArm;
-    const clusterWarp = 0.075 * Math.sin(2.7 * jInArm + (seed % 37) * 0.21);
+    const clusterWarp = 0.075 * det.sin(2.7 * jInArm + (seed % 37) * 0.21);
     const uJ = Math.min(
       Math.max(
         (jInArm + 0.5 + 0.92 * (randF32(seed, STREAM_PHOTO_VARIATION, idx, 0) - 0.5)) / nInArm + clusterWarp,
@@ -117,15 +118,15 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
       ),
       0.985,
     );
-    const r0 = rBarMin * Math.pow(rSpurMax / Math.max(rBarMin, 0.14), uJ);
+    const r0 = rBarMin * det.pow(rSpurMax / Math.max(rBarMin, 0.14), uJ);
     const deltaLaunchDeg = 34.0 + 20.0 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 1);
     const launchDeg = Math.min(armPitchDeg + deltaLaunchDeg, 74.0);
     const uLen = randF32(seed, STREAM_PHOTO_VARIATION, idx, 2);
     spurs.push({
       armIdx,
       r0,
-      length: (0.20 + 0.56 * Math.pow(uLen, 1.28)) * (0.72 + 0.22 * r0),
-      launchTanPitch: Math.tan((launchDeg * Math.PI) / 180),
+      length: (0.20 + 0.56 * det.pow(uLen, 1.28)) * (0.72 + 0.22 * r0),
+      launchTanPitch: det.tan((launchDeg * Math.PI) / 180),
       shearFactor: 0.48 + 0.45 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 3),
       amp: arms[armIdx]!.amp * (.62 + .38 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 4)),
       meanderPhase: 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, idx, 5),
@@ -145,7 +146,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
         parentArmIdx,
         rFork,
         rMax: Math.min(rFork + 0.95 + 0.75 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 2), 3.35),
-        tanPitchBranch: Math.tan(branchPitchRad),
+        tanPitchBranch: det.tan(branchPitchRad),
         amp: arms[parentArmIdx]!.amp * (.48 + .24 * randF32(seed, STREAM_PHOTO_VARIATION, idx, 3)),
         wigglePhase: 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, idx, 4),
       });
@@ -158,7 +159,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     for (let w = 0; w < 96; w++) {
       const idx = 700 + w;
       const uR = randF32(seed, STREAM_PHOTO_VARIATION, idx, 0);
-      const r0 = 0.24 + 2.95 * Math.pow(uR, 0.78);
+      const r0 = 0.24 + 2.95 * det.pow(uR, 0.78);
       flocWavelets.push({
         r0,
         phi0: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, idx, 1) - winding * time * .023 / (.35 + r0),
@@ -236,20 +237,20 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
         const width = (.026 + .032 * radius) * (.6 + .8 * u(5));
         return { radius, phi, tang, width, shock: kin.shockGate };
       };
-      const past = site(.18 + 2.78 * u(1) ** .87, false);
-      tier2Centers.push({x: past.radius * Math.cos(past.phi), y: past.radius * Math.sin(past.phi),
+      const past = site(.18 + 2.78 * det.pow(u(1), .87), false);
+      tier2Centers.push({x: past.radius * det.cos(past.phi), y: past.radius * det.sin(past.phi),
         r: past.radius, r2: past.width, tang: past.tang});
-      const draw = -.51 * Math.log(Math.max(1e-8, u(1) * u(13)));
-      const r = .12 + 3 * Math.tanh(draw / 3);
+      const draw = -.51 * det.log(Math.max(1e-8, u(1) * u(13)));
+      const r = .12 + 3 * det.tanh(draw / 3);
       const { radius, phi, tang, width, shock } = site(r, true);
-      const mass = Math.exp(3.4 * u(2) - .62 * radius) * (.4 + .6 * shock);
+      const mass = det.exp(3.4 * u(2) - .62 * radius) * (.4 + .6 * shock);
       const children = 2 + Math.floor(4 * u(6));
       for (let j = 0; j < children; j++) {
         const id = 2000 + 6 * g + j;
         const along = width * (randF32(seed, STREAM_PHOTO_VARIATION, id, 0) - .5) * 3;
         const across = width * (randF32(seed, STREAM_PHOTO_VARIATION, id, 1) - .5);
-        const rShock = Math.max(.08, radius + along * Math.sin(pitchRad) + across);
-        hubs.push({rShock, phiShock: phi + winding * along * Math.cos(pitchRad) / radius,
+        const rShock = Math.max(.08, radius + along * det.sin(pitchRad) + across);
+        hubs.push({rShock, phiShock: phi + winding * along * det.cos(pitchRad) / radius,
           tangentAngle: tang, radius: width * .45, gmaScale: width, armIdx: k,
           isSpurOrBranch: scattered, massWeight: mass * (.2 + u(7 + j))});
       }
@@ -263,10 +264,10 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
       const kinB = evalSpiralKinematics(ctxObj, tc.r);
       const uAge = randF32(seed, STREAM_PHOTO_VARIATION, bId, 0);
       const driftPhi = kinB.driftPerUnitTime * (0.26 + 0.52 * uAge);
-      const phiB = Math.atan2(tc.y, tc.x) + driftPhi;
+      const phiB = det.atan2(tc.y, tc.x) + driftPhi;
       bubbles.push({
-        x: tc.r * Math.cos(phiB),
-        y: tc.r * Math.sin(phiB),
+        x: tc.r * det.cos(phiB),
+        y: tc.r * det.sin(phiB),
         radius: Math.min(Math.max(tc.r2 * (0.85 + 1.15 * uAge), 0.034), 0.13),
         harmA2: 0.16 + 0.14 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 1),
         harmP2: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 2),
@@ -278,11 +279,11 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     }
     for (let b = 0; b < 22; b++) {
       const bId = 3200 + b;
-      const rRel = 0.36 + 2.05 * Math.pow(randF32(seed, STREAM_PHOTO_VARIATION, bId, 0), 0.85);
+      const rRel = 0.36 + 2.05 * det.pow(randF32(seed, STREAM_PHOTO_VARIATION, bId, 0), 0.85);
       const phiRel = hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 1);
       bubbles.push({
-        x: rRel * Math.cos(phiRel),
-        y: rRel * Math.sin(phiRel),
+        x: rRel * det.cos(phiRel),
+        y: rRel * det.sin(phiRel),
         radius: 0.062 + 0.115 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 2),
         harmA2: 0.20 + 0.14 * randF32(seed, STREAM_PHOTO_VARIATION, bId, 3),
         harmP2: hand * 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, bId, 4),

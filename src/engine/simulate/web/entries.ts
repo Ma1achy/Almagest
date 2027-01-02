@@ -1,10 +1,9 @@
 import { tileName } from '../../../universe/rows';
 import { type Vec3, PC_PER_KM, UNIVERSE_CELL_PC } from '../../../core/physics/frames/coordinates';
-import { DEEPEST, LEAST } from '../../../universe/catalogue/hosts';
+import { DEEPEST } from '../../../universe/catalogue/hosts';
 import { FINEST } from '../../../universe/web/tree';
 import { type FarEntries, type LatticeCell, ENTRY_BYTES } from '../../../universe/interface';
 import { pickRows } from '../../../universe/catalogue/entries';
-import { COARSEST } from '../../../universe/address/field';
 import { GROW_S, growFrom } from '../../run/level/growth';
 
 // source: universe/census/galaxy.ts r-band luminosity at LEAST[2] (4e9 Msun) and LEAST[0] (3e11 Msun)
@@ -27,12 +26,9 @@ function lagrangian12(gLevel: number, addr: number, tieBit = 0) {
   return (addr << shift) + (shift > 0 ? 1 << (shift - 1) : 0) - 4;
 }
 
-type WebStyle = 'web' | 'neighbours';
-
 export abstract class WebEntries<Node extends { parent?: Node }> {
   originCell: Vec3;
   readonly unitMpc: number;
-  readonly style: WebStyle;
   private capacity = 0;
   count = 0;
   private high = 0;
@@ -61,10 +57,9 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
   protected indices = 0;
   protected retired: number[] = [];
 
-  constructor(originCell: Vec3 = [0, 0, 0], unitPc = 1, style: WebStyle = 'web') {
+  constructor(originCell: Vec3 = [0, 0, 0], unitPc = 1) {
     this.originCell = [...originCell];
     this.unitMpc = unitPc / UNIVERSE_CELL_PC;
-    this.style = style;
   }
 
   get nodes(): Node[] { return this.at.flatMap(level => [...level.values()]); }
@@ -256,38 +251,6 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
     for (const { first, count } of this.blocks.values()) for (let g = first; g < first + count; g++)
       this.place(g, this.placesMpc[3 * g]!, this.placesMpc[3 * g + 1]!, this.placesMpc[3 * g + 2]!);
     for (const [k, leaf] of this.leaves) this.dirty.set(k, leaf.cell);
-  }
-
-  setPositions(positions: Float64Array, count: number, keys?: readonly string[]) {
-    for (const [k, leaf] of this.leaves) this.dirty.set(k, leaf.cell);
-    this.leaves.clear();
-    this.blocks.clear();
-    this.growing.clear();
-    this.tiles.clear();
-    this.spare = [];
-    this.count = this.high = 0;
-    this.deliveries = 1;
-    if (!count) return;
-    this.take(count);
-    this.blocks.set(0, { first: 0, count, tile: '' });
-    const scale = this.unitMpc, [ox, oy, oz] = this.originCell;
-    for (let i = 0; i < count; i++) {
-      const mx = positions[3 * i]! * scale;
-      const my = positions[3 * i + 1]! * scale;
-      const mz = positions[3 * i + 2]! * scale;
-      this.place(i, mx + ox, my + oy, mz + oz);
-      this.haloMassSun[i] = LEAST[0];
-      this.lightSun[i] = LIGHT_TOP_SUN;
-      this.form[i] = 0;
-      this.delivery[i] = 0;
-      const key = keys?.[i];
-      const parts = key ? key.split('/') : undefined;
-      const gLevel = parts && parts.length >= 4 ? Number(parts[0]) : NaN;
-      if (Number.isInteger(gLevel) && gLevel >= COARSEST && gLevel <= DEEPEST)
-        this.bin(i, lagrangian12(gLevel, Number(parts![1]), i), lagrangian12(gLevel, Number(parts![2]), i >>> 1), lagrangian12(gLevel, Number(parts![3]), i >>> 2));
-      else this.bin(i, Math.floor(mx * 8), Math.floor(my * 8), Math.floor(mz * 8));
-    }
-    this.count = count;
   }
 
   protected abstract invalidate(node: Node): void;

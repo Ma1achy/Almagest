@@ -3,7 +3,10 @@ import { altitudeOver, type Figured } from '../../makers/land/planet-sites/land/
 import type { StarNote } from '../../search/distance/notes';
 import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
 import type { PlaceAsked } from '../../universe/address/faces';
-import { finestLevel, texelM } from '../../core/math/geometry/cube';
+import { faceOf, finestLevel, onFace, texelM } from '../../core/math/geometry/cube';
+import { two } from '../../core/math/det';
+import { TEXEL_PX } from '../../engine/run/level/texels';
+import { RAMP_SHARE } from '../../kinds/land/planet/land/ground/agreed';
 import { tileForDirection } from '../../universe/address/tile-spot';
 import type { GroundView } from '../../kinds/land/planet/land/ground/ask';
 import { FACES, root } from '../../kinds/land/planet/land/page/first';
@@ -12,9 +15,12 @@ import type { PageName, PageTable } from '../../kinds/land/planet/land/page/tabl
 export interface LandingWish {
   frame: string;
   radiusM: number;
-  land: Land;
+  // source: session/star-systems/lands.ts, the land of a world comes after the world itself
+  land?: Land;
   asked: PlaceAsked;
   star?: StarNote;
+  // source: OURS, what the eye will see once its ground is there
+  view?: GroundView;
 }
 
 export function landingTiles(radiusM: number, eyeKm: GroundView['eye']): PageName[] {
@@ -23,6 +29,31 @@ export function landingTiles(radiusM: number, eyeKm: GroundView['eye']): PageNam
     path.push({ ball: 0, ...tileForDirection(eyeKm, radiusM, texelM(radiusM, level)) });
   }
   return path;
+}
+
+// source: OURS, the ground of a page passes over in its outer quarter to what it shares with those beside it, so where the eye stands in one the pages beside it tell its ground too; only the finest page that is drawn there does so, and the wider ones count as what those stand on
+export function feetTiles(radiusM: number, eyeKm: GroundView['eye'], from = 1, to = finestLevel(radiusM)): PageName[] {
+  const { face, u, v } = faceOf(eyeKm), pages = new Map<string, PageName>();
+  const add = (name: PageName) => {
+    for (let { face, level, i, j } = name; level > 0; level--, i >>= 1, j >>= 1) {
+      const key = [face, level, i, j].join();
+      if (pages.has(key)) return;
+      pages.set(key, { ball: 0, face, level, i, j });
+    }
+  };
+  for (const name of landingTiles(radiusM, eyeKm)) add(name);
+  for (let level = Math.max(1, from); level <= Math.min(to, finestLevel(radiusM)); level++) {
+    const off = 2 * RAMP_SHARE / two(level), cellM = texelM(radiusM, level);
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) add({ ball: 0, ...tileForDirection(onFace(face, u + x * off, v + y * off), radiusM, cellM) });
+  }
+  return [...pages.values()].sort((a, b) => a.level - b.level);
+}
+
+// source: choose.ts, a page is parted while its texels are wider than half of those asked for
+export function finestUnder({ focalPx }: Pick<GroundView, 'focalPx'>, radiusM: number, clearanceM: number): number {
+  let level = 0;
+  while (level < finestLevel(radiusM) && texelM(radiusM, level + 1) > .5 * TEXEL_PX / focalPx * clearanceM) level++;
+  return level;
 }
 
 // source: start preparing the descent within three body radii, measured from the centre.

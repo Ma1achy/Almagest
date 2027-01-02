@@ -1,5 +1,6 @@
 import * as det from '../../../core/math/det';
 import { clamp, len, unit, type Vector3 } from '../../../core/math/vec';
+import { equatorRadiusM } from '../../../core/physics/dynamics/figure';
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 import type { FigureSolution, StrangeFault } from './record';
 
@@ -50,8 +51,12 @@ export function figureRadiusM(figure: FigureSolution, direction: Vector3): numbe
   return radius.ok ? radius.value : broken('Give the body a finite nonzero cube direction.');
 }
 
+interface Balled { readonly radiusM: number; readonly land?: { readonly datum?: { readonly figure: FigureSolution } }; readonly planet?: { readonly flattening?: number } }
 // source: OURS, lengths along the axes of a figure times these turn its ellipsoid into the ball of its mean radius, horizons and straight rays kept; a pair of touching lobes has no such ball
-export function toBall({ radiusM, land }: { readonly radiusM: number; readonly land?: { readonly datum?: { readonly figure: FigureSolution } } }): Vector3 | undefined {
+export function toBall({ radiusM, land, planet }: Balled): Vector3 | undefined {
   const figure = land?.datum?.figure;
-  return figure && !figure.lobeSeparationM ? [radiusM / figure.axisXM, radiusM / figure.axisYM, radiusM / figure.axisZM] : undefined;
+  if (figure) return figure.lobeSeparationM ? undefined : [radiusM / figure.axisXM, radiusM / figure.axisYM, radiusM / figure.axisZM];
+  if (!planet?.flattening) return undefined;
+  const wide = radiusM / equatorRadiusM(radiusM, planet.flattening);
+  return [wide, wide, wide / (1 - planet.flattening)];
 }

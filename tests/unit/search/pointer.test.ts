@@ -10,7 +10,7 @@ import { succeeded } from '../../../src/core/result';
 import { pictureAddress } from '../../../src/session/inquiry/picture-address';
 import { readFacts } from '../../../src/session/inquiry/facts/verb';
 import type { StarPlace } from '../../../src/universe/address';
-import type { Take } from '../../../src/universe/address/faces';
+import { standIns } from '../names/stand-in';
 
 it('reads the picked ground tile on the date of the picture and asks the facts face for its causes', async () => {
   const galaxy = '10/273/448/247/0', moment = 19n;
@@ -19,8 +19,10 @@ it('reads the picked ground tile on the date of the picture and asks the facts f
   expect(address).toBe(galaxy + '>8/12/3/0/17>A1>ground 3/9/14/501>thing tree-5');
   const why = vi.fn(() => succeeded([{ stage: 'ground', value: 'Basalt' }]));
   const of = vi.fn(async () => succeeded({ name: { name: 'Slope' }, why }));
-  const take = vi.fn(async () => succeeded({ of }));
-  expect(await readFacts(take as unknown as Take, { address: address!, moment }, '')).toEqual(
+  const host = { take: standIns({ facts: { of } }) };
+  vi.spyOn(host, 'take');
+  const { take } = host;
+  expect(await readFacts(take, { address: address!, moment }, '')).toEqual(
     succeeded({ name: { name: 'Slope' }, steps: [{ stage: 'ground', value: 'Basalt' }] }),
   );
   expect(take).toHaveBeenCalledExactlyOnceWith('facts');

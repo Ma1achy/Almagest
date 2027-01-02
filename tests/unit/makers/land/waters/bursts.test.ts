@@ -14,7 +14,7 @@ async function shore(wallM: number) {
   const middle = shoreFrame(tile, RADIUS_M, () => 0).middle, [east] = eastNorthAt(middle);
   const bed = (way: Vector3) => { const x = dot(way, east) * RADIUS_M; return x < -40 ? wallM : -6; };
   const frame = shoreFrame(tile, RADIUS_M, bed), bedM = Float32Array.from([...shoreNodes(frame, RADIUS_M)], bed);
-  const hard = bedM.map(z => Number(z > 0)), sea = { heightM: HIGH_M, periodS: PERIOD_S, directionRad: Math.PI };
+  const hard = bedM.map(z => Number(z > 0)), sea = { heightM: HIGH_M, periodS: PERIOD_S, directionRad: Math.PI, windMS: 0, windRad: 0 };
   return { frame, east, map: solveShore(frame, RADIUS_M, sea, bedM, hard, 0, 9.8) };
 }
 

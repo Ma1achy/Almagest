@@ -7,6 +7,7 @@
  * dust field, coarse to fine. Each slot still forms one complex, so nothing
  * above that scale changes.
  */
+import * as det from '../../../../../core/math/det';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import { vtDustField } from '../dust/gas/eddy';
@@ -27,13 +28,13 @@ export interface SceneDust extends DustFieldParams { turn: ShearFn; plane(x: num
 export function sceneDust(ctx: GalaxyStructureContext): SceneDust {
   const f = vtDustField(ctx, ctx.params, true, ctx.gas ? layerRows(ctx.gas) : undefined);
   return { topPeriod: f[0]!, ratio: f[1]!, shear: f[2]!, vertical: f[3]!, strength: f[4]!, core: f[5]!, regime: 1, drive: [f[6]!, f[7]!],
-    phase: [f[8]!, f[9]!, f[10]!], hand: ctx.hand, flat: f[11] === 1, lanes: f[31]! > 0, turn: sceneShear(ctx)!, plane: (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x), x, y) };
+    phase: [f[8]!, f[9]!, f[10]!], hand: ctx.hand, flat: f[11] === 1, lanes: f[31]! > 0, turn: sceneShear(ctx)!, plane: (x, y) => evalYoungMidplaneZ(ctx, det.hypot(x, y), det.atan2(y, x), x, y) };
 }
 
 function layerRows(gas: AnalyticDiscGas) {
-  const g = new Float32Array(4 * (4 + 2 * GAS_TABLE)), k = gas.kpcPerUnit, r0 = .02, span = Math.log(gas.tables.maxR / r0);
+  const g = new Float32Array(4 * (4 + 2 * GAS_TABLE)), k = gas.kpcPerUnit, r0 = .02, span = det.log(gas.tables.maxR / r0);
   g[0] = r0 / k; g[1] = span;
-  for (let i = 0; i < GAS_TABLE; i++) g[4 * (4 + 2 * i)] = verticalAt(gas.tables.vertical, r0 * Math.exp(span * (i + .5) / GAS_TABLE)).H2.rms / 1000 / k;
+  for (let i = 0; i < GAS_TABLE; i++) g[4 * (4 + 2 * i)] = verticalAt(gas.tables.vertical, r0 * det.exp(span * (i + .5) / GAS_TABLE)).H2.rms / 1000 / k;
   return g;
 }
 
@@ -49,11 +50,11 @@ export function clump(dust: SceneDust, seed: number, id: number, from: V3, pc: n
     const o = p;
     let sum = 0;
     for (let j = 0; j < n; j++, lane += 5) {
-      const u = (a: number) => random(seed, id, lane + a), g = Math.sqrt(-2 * Math.log(Math.max(1e-9, u(0)))) * scatter * pc;
+      const u = (a: number) => random(seed, id, lane + a), g = Math.sqrt(-2 * det.log(Math.max(1e-9, u(0)))) * scatter * pc;
       const t = 2 * Math.PI * u(1);
-      const h = Math.sqrt(-2 * Math.log(Math.max(1e-9, u(2)))) * Math.cos(2 * Math.PI * u(3)) * height * pc;
-      const c: V3 = [o[0] + g * Math.cos(t), o[1] + (dust.hand ?? 1) * g * Math.sin(t), o[2] + h];
-      const w = density(c, width * pc) ** 1.5;
+      const h = Math.sqrt(-2 * det.log(Math.max(1e-9, u(2)))) * det.cos(2 * Math.PI * u(3)) * height * pc;
+      const c: V3 = [o[0] + g * det.cos(t), o[1] + (dust.hand ?? 1) * g * det.sin(t), o[2] + h];
+      const w = det.pow(density(c, width * pc), 1.5);
       sum += w;
       if (u(4) * sum < w) p = c;
     }
@@ -73,7 +74,7 @@ export function birthplace(gas: AnalyticDiscGas, dust: SceneDust, slot: number, 
   if (known) return placed(known);
   const seed = gas.frame.params.seed >>> 0, pc = 1 / (1000 * gas.kpcPerUnit), id = 65536 * (generation + 16) + slot;
   const height = share * verticalAt(gas.tables.vertical, r).H2.rms, radius = r / gas.kpcPerUnit;
-  const p = clump(dust, seed, id, [radius * Math.cos(phi), radius * Math.sin(phi), 0], pc,
+  const p = clump(dust, seed, id, [radius * det.cos(phi), radius * det.sin(phi), 0], pc,
     LEVELS.map((l, k) => k ? l : { ...l, height: Math.min(l.scatter, height) }));
   births.at.set(key, p);
   return placed(p);

@@ -1,3 +1,4 @@
+import * as det from '../../../../../../../core/math/det';
 import type { Vec3 } from '../../../../../../../core/physics/frames/coordinates';
 import { broken, failed, succeeded } from '../../../../../../../core/result';
 import { isPlace, type StarPlace } from '../../../../../../../universe/address';
@@ -48,8 +49,8 @@ export function cellDrifter(galaxy: string, drifter: StellarBranches['drifter'],
 function* samples(level: number, cell: Vec3, end: number, count: number) {
   for (let i = 0; i < count; i++) {
     for (let depth = level; depth <= end; depth++) {
-      const size = 2 ** (depth - level);
-      if (i >= size ** 3) continue;
+      const size = det.pow2((depth - level));
+      if (i >= det.whole(size, 3)) continue;
       const at = (axis: number) => {
         let index = cell[axis]!, bits = i >> axis;
         for (let j = level; j < depth; j++, bits >>= 3) index = 2 * index + (bits & 1);
@@ -87,7 +88,7 @@ export function resolveBlock(field: StarBlocks, level: number, cell: Vec3, budge
 export function ownerOf(cells: readonly StarCell[], level: number, x: number, y: number, z: number) {
   let layer = cells;
   while (layer.length && layer[0]!.level <= level) {
-    const step = 2 ** (level - layer[0]!.level);
+    const step = det.pow2((level - layer[0]!.level));
     const cell = layer.find(({ cell: [a, b, c] }) => a === Math.floor(x / step) && b === Math.floor(y / step) && c === Math.floor(z / step));
     if (!cell || step === 1) return cell;
     layer = cell.children();

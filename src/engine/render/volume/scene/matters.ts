@@ -20,7 +20,7 @@ import { galaxyRoots } from '../tree/content';
 import type { VtTree } from '../tree';
 import { ownShare } from './opening';
 import { starSideOf } from '../galaxies/matter';
-import { interstellarJobs, type GalaxyMatterAsk, type GalaxyMatterResult, type OlderStarsResult } from './jobs';
+import { FIRST_SIDE, interstellarJobs, type GalaxyMatterAsk, type GalaxyMatterResult, type OlderStarsResult } from './jobs';
 
 export type MatterQueue = Pick<Jobs, 'request' | 'peek'> & Partial<Pick<Jobs, 'kept' | 'hands'>>;
 
@@ -44,7 +44,6 @@ interface Kept {
 export const GALAXIES_KEPT = 64;
 // source: a galaxy's gas and stars turn over in some hundred million years, far longer than this.
 const LASTS: Moment = 1_000_000n * YEAR_STEPS;
-const FIRST_SIDE = 64;
 // source: OURS, three cells of the map of stars a pixel at every step; the last, 62 MB, is for a galaxy that fills the picture
 const SIDES = [128, 256, 512, 1024] as const;
 

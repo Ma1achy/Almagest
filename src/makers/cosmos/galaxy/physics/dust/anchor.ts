@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { GAMER_BANDS, GAMER_K, GAMER_OFFSETS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies } from './gamer';
 
 type V = readonly [number, number, number];
@@ -18,7 +19,7 @@ const carries = (bits: number) => { const e = (bits >>> 23) & 255; return e > 0 
 export function dustAnchor(field: ArrayLike<number>, turns: TurnTable | null, origin: V): Float32Array {
   const out = new Float32Array(4 * DUST_ANCHOR_ROWS), bits = new Uint32Array(out.buffer);
   const top = field[0]!, ratio = field[1]!, shear = field[2]!, vertical = field[3]!;
-  const r0 = Math.hypot(origin[0], origin[1]), sign = turns?.winding ?? 1;
+  const r0 = det.hypot(origin[0], origin[1]), sign = turns?.winding ?? 1;
   let angle = 0, u0 = 0, i0 = 0, past = 0, rate = 0;
   if (turns) {
     const R = Math.max(turns.maxR, 1e-6), a = turns.knots;
@@ -33,7 +34,7 @@ export function dustAnchor(field: ArrayLike<number>, turns: TurnTable | null, or
   const frequency = gamerFrequencies(ratio).map(v => v / top);
   out.set(frequency, 4 * DUST_ANCHOR_FREQ);
   [1, DUST_CLOUD_SHEAR].forEach((part, set) => {
-    const turn = sign * angle * shear * part, c = Math.cos(turn), s = Math.sin(turn), first = set * DUST_ANCHOR_SET;
+    const turn = sign * angle * shear * part, c = det.cos(turn), s = det.sin(turn), first = set * DUST_ANCHOR_SET;
     out.set([c, s], 4 * (DUST_ANCHOR_TURN + first));
     const q = [c * origin[0] - s * origin[1], s * origin[0] + c * origin[1], origin[2] * vertical];
     frequency.forEach((f, k) => {

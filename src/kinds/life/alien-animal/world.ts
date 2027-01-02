@@ -3,14 +3,15 @@ import { animalsOf } from '../../../makers/life/alien/species/animals';
 import { drop } from '../../../makers/life/alien/habitats/land.ts';
 import { placedScene } from '../../../makers/life/alien/sites/placement';
 import { bodyWarmth } from '../../../makers/life/alien/species/warm';
-import { madeCell } from '../../../engine/run/things/ground/made';
+import { madeCell, recordedCell } from '../../../engine/run/things/ground/made';
 import { placedCasts } from '../../../engine/simulate/life/fauna/cast-placed';
 import { after, animalKind, sizeTurn } from '../../../engine/simulate/life/fauna/kind';
 
 const casts = placedCasts(true);
 export const alienAnimal = animalKind('alien-animal', {
   imagined: true, wanted: s => s.spheres.some(x => x.land?.place?.alien) ? {} : casts.wanted!(s),
-  place: { layers: [{ cellM: 1500, reachM: 4000 }], *items(ctx, cell) {
+  place: { layers: [{ ...casts.place.layers[0]!, early: (body, cell) => body.land?.place?.alien
+    ? !!recordedCell(body, cell) : !!casts.place.layers[0]!.early?.(body, cell) }], *items(ctx, cell) {
     const made = ctx.body && madeCell(ctx.body, cell), view = ctx.body?.land?.place?.alien; if (made && !view) yield* casts.place.items(ctx, cell); if (!made || !view) return;
     const there = placedScene(view);
     if (!there) return;

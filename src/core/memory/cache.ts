@@ -1,3 +1,5 @@
+import { keepHere } from './kept';
+
 export interface BoundedOptions<K, V> {
   readonly maxBytes?: number;
   readonly sizeOf?: (value: V, key: K) => number;
@@ -6,7 +8,7 @@ export interface BoundedOptions<K, V> {
 
 export function putBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number): V {
   if (map.has(key)) map.delete(key);
-  map.set(key, value);
+  map.set(key, keepHere(value));
   while (map.size > limit) {
     const oldest = map.keys().next();
     if (oldest.done) break;
@@ -46,7 +48,7 @@ export class BoundedMap<K, V> implements ReadonlyMap<K, V> {
       this.entriesMap.delete(key);
     }
     const entryBytes = this.options?.sizeOf ? this.options.sizeOf(value, key) : 0;
-    this.entriesMap.set(key, value);
+    this.entriesMap.set(key, keepHere(value));
     if (entryBytes) {
       this.sizes.set(key, entryBytes);
       this.usedBytes += entryBytes;

@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../core/memory/cache';
 import { attemptAsync, type Result } from '../../core/result';
 import { slices } from '../../engine/run/memory/slices';
 import { plugs } from './cards';
@@ -15,8 +16,10 @@ export const giverOf = (list: readonly Plug[], source: string) => list.find(p =>
 export function pluggedJobs(list: readonly Plug[] = plugs, tell?: Parameters<typeof slices>[3]) {
   const all = list === plugs ? plugs : [...list, ...plugs.filter(p => !list.some(item => item.id === p.id))];
   const held = new Map<string, Promise<Result<Run, JobFault>>>();
+  // source: OURS, a hand hears of no change, so what it read of a dated world stands for every job of every kind; the universes of a visit and of a few comparisons
+  const faces = new BoundedMap<string, ReturnType<typeof facesFor>>(4);
   async function open(key: string, plug: Plug, group?: 'eager' | 'rest'): Promise<Result<Run, JobFault>> {
-    const takeFor: TakeFor = (universe, dated) => facesFor(all, universe, dated)(plug);
+    const takeFor: TakeFor = universe => faces.getOrMake(JSON.stringify([universe.seed, universe.how]), () => facesFor(all, universe, true))(plug);
     const load = () => typeof plug.jobs === 'function' ? plug.jobs(takeFor) : plug.jobs!.open(group, takeFor);
     const run = await attemptAsync(async () => slices(await load(), undefined, undefined, tell), (why): JobFault => ({ kind: 'not-loaded', system: plug.name, why: String(why) }));
     if (!run.ok) held.delete(key);

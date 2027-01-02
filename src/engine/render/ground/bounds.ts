@@ -45,9 +45,25 @@ function boundsOf({ heightM, steepAt, rockAt }: Ground): PageBounds {
 
 const LEAST_M = 1e-6;
 export function computePageBounds(heightM: Float32Array, midM: number, strideFloats: number, texelWidthM: number, rockAt?: (x: number, y: number) => number): PageBounds {
-  const at = (x: number, y: number) => midM + heightM[((y + 1) * STORE + x + 1) * strideFloats]!, wideM = Math.max(texelWidthM, LEAST_M);
-  return boundsOf({ heightM: at, rockAt,
-    steepAt: (x, y, h, east, north) => Math.SQRT2 * Math.max(east ? Math.abs(at(x + 1, y) - h) / wideM : 0, north ? Math.abs(at(x, y + 1) - h) / wideM : 0) });
+  const wideM = Math.max(texelWidthM, LEAST_M), blocks = new Float32Array(BLOCKS_PER_PAGE * 4), down = STORE * strideFloats;
+  let lowM = Infinity, highM = -Infinity, maxSteep = 0;
+  for (let b = 0; b < BLOCKS_PER_PAGE; b++) {
+    const x0 = b % BLOCK_SIDE * BLOCK_CELLS, y0 = Math.floor(b / BLOCK_SIDE) * BLOCK_CELLS;
+    let low = Infinity, high = -Infinity, most = 0, rock = 0;
+    for (let y = y0; y <= y0 + BLOCK_CELLS; y++) for (let x = x0, at = ((y + 1) * STORE + x0 + 1) * strideFloats; x <= x0 + BLOCK_CELLS; x++, at += strideFloats) {
+      const h = midM + heightM[at]!;
+      if (h < low) low = h;
+      if (h > high) high = h;
+      const east = x < x0 + BLOCK_CELLS ? Math.abs(midM + heightM[at + strideFloats]! - h) : 0, north = y < y0 + BLOCK_CELLS ? Math.abs(midM + heightM[at + down]! - h) : 0;
+      if (east > most) most = east;
+      if (north > most) most = north;
+      if (rockAt) rock = Math.max(rock, rockAt(x + 1, y + 1));
+    }
+    const steep = Math.SQRT2 * (most / wideM);
+    blocks.set([low, high, steep, rock], 4 * b);
+    lowM = Math.min(lowM, low); highM = Math.max(highM, high); maxSteep = Math.max(maxSteep, steep);
+  }
+  return { lowM, highM, maxSteep, blocks };
 }
 
 export function computeSpherePageBounds(page: Page, radiusM: number, face: number, level: number, i: number, j: number): PageBounds {

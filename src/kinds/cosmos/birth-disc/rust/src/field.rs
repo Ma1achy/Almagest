@@ -1,7 +1,6 @@
 // source: cloud/discs-systems field.py, transfer.py
-use crate::grid::blur1;
 use crate::noise::disc_value;
-use crate::many::{turn, Coarse, Mt, AUCM};
+use crate::many::AUCM;
 use std::f64::consts::PI;
 
 pub const NP: usize = 40;
@@ -21,7 +20,6 @@ const RHOENV: usize = 16;
 const CC: usize = 17;
 const CAVK: usize = 18;
 const NOISE: usize = 19;
-const ROUT: usize = 20;
 const SEED: usize = 21;
 const SHARP: usize = 23;
 
@@ -52,7 +50,7 @@ impl Field {
     }
     fn surface(&self, r: f64) -> (f64, f64) {
         let p = &self.p;
-        if r < p[RIN] * 0.75 || r > p[ROUT] {
+        if r < p[RIN] * 0.75 {
             return (0.0, 0.0);
         }
         let x = r / p[RC];
@@ -103,13 +101,14 @@ impl Field {
         let v = p[RHOENV] * x.powf(-1.5) / (1.0 + (mu / m0).min(1.0)).sqrt() / den.max(0.08);
         let rr = r * (1.0 - mu * mu).max(0.0).sqrt();
         let c = r * mu / (p[CAVK] * rr.powf(1.5) + 1e-9);
-        v * (1.0 / (1.0 + c.powi(10)) + 2e-3) * (-(r / p[RENV]).powi(2)).exp()
+        // source: OURS, the envelope passes into the cloud that it falls out of, as r^-1.5 without an end; field.py let it end at its own radius
+        v * (1.0 / (1.0 + c.powi(10)) + 2e-3)
     }
 
     pub fn dens(&self, x: f64, y: f64, z: f64) -> (f64, f64) {
         let p = &self.p;
         let r = (x * x + y * y + z * z).sqrt();
-        if r < p[RIN] * 0.75 || r > p[ROUT] {
+        if r < p[RIN] * 0.75 {
             return (0.0, 0.0);
         }
         let mut env = if p[RHOENV] > 0.0 { self.infall(r, z / r) } else { 0.0 };
@@ -149,95 +148,4 @@ impl Field {
         };
         (ds + env, dl)
     }
-    pub fn walls(&self, nr: usize, nt: usize) -> (Vec<f64>, Vec<f64>) {
-        let p = &self.p;
-        let (a, b) = (p[RIN] * 0.75, p[ROUT]);
-        let n1 = nr / 5;
-        let n2 = nr - n1;
-        let two = p[RIN] * 2.0;
-        let r = (0..=n1)
-            .map(|i| a + (two - a) * (i as f64 / n1 as f64))
-            .chain((1..=n2).map(|i| two * (b / two).powf(i as f64 / n2 as f64)))
-            .collect();
-        (r, self.angles(nt, 0.35, 0.0))
-    }
-    fn angles(&self, nt: usize, k0: f64, rim: f64) -> Vec<f64> {
-        let p = &self.p;
-        let hr = p[H100] * (p[RC] * 0.3 / 100.0).powf(p[FLARE]) / (p[RC] * 0.3);
-        let k = (PI / 2.0 / (k0 * hr)).asinh();
-        let mut t: Vec<f64> =
-            (0..=nt).map(|j| PI / 2.0 + k0 * hr * (k * (-1.0 + 2.0 * j as f64 / nt as f64)).sinh()).collect();
-        t[0] = rim;
-        t[nt] = PI - rim;
-        t
-    }
-    pub fn fill(&self, r: &[f64], th: &[f64], nf: usize, ns: usize, i: usize) -> Vec<f64> {
-        let nt = th.len() - 1;
-        let mut out = Vec::with_capacity(nt * nf * 2);
-        let ph = |k: usize| 2.0 * PI * k as f64 / nf as f64;
-        for j in 0..nt {
-            for k in 0..nf {
-                let (mut a, mut b) = (0.0, 0.0);
-                for q in 0..ns * ns {
-                    let ra = r[i] + (r[i + 1] - r[i]) * ((q % ns) as f64 + 0.5) / ns as f64;
-                    let t = th[j] + (th[j + 1] - th[j]) * ((q / ns) as f64 + 0.5) / ns as f64;
-                    let f = ph(k) + (ph(k + 1) - ph(k)) * ((q as f64 * 0.618034) % 1.0);
-                    let (u, v) = self.dens(ra * t.sin() * f.cos(), ra * t.sin() * f.sin(), ra * t.cos());
-                    a += u;
-                    b += v;
-                }
-                out.push(a / (ns * ns) as f64);
-                out.push(b / (ns * ns) as f64);
-            }
-        }
-        out
-    }
-    fn ways(&self, n: usize) -> Vec<f64> {
-        let p = &self.p;
-        let (a, two) = (p[RIN] * 0.6, p[RIN] * 2.0);
-        (0..60)
-            .map(|i| a + (two - a) * (i as f64 / 59.0))
-            .chain((1..n).map(|i| two * (p[ROUT] / two).powf(i as f64 / (n - 1) as f64)))
-            .collect()
-    }
-
-    pub fn columns(&self, n: usize, m: usize, nf: usize, seg: usize, j: usize) -> Vec<f32> {
-        let r = self.ways(n);
-        let t = self.angles(m, 0.7, 1e-4)[j];
-        let (st, ct) = (t.sin(), t.cos());
-        let mut out = vec![0f32; r.len() * nf * 2];
-        let put = |v: f64| ((v as f32) as f64 + 1e-12).ln() as f32;
-        for k in 0..nf {
-            let f = 2.0 * PI * k as f64 / nf as f64;
-            let (dx, dy) = (st * f.cos(), st * f.sin());
-            let (mut a, mut b) = (0.0, 0.0);
-            out[k * 2] = put(0.0);
-            out[k * 2 + 1] = put(0.0);
-            for i in 1..r.len() {
-                let d = (r[i] - r[i - 1]) / seg as f64;
-                for q in 0..seg {
-                    let e = r[i - 1] + (q as f64 + 0.5) * d;
-                    let (u, v) = self.dens(e * dx, e * dy, e * ct);
-                    a += u * d;
-                    b += v * d;
-                }
-                out[(i * nf + k) * 2] = put(a * AUCM);
-                out[(i * nf + k) * 2 + 1] = put(b * AUCM);
-            }
-        }
-        out
-    }
 }
-
-pub fn cells(f: &Field, nr: usize, nt: usize, nf: usize, rho: Vec<f64>) -> Coarse {
-    let (r, th) = f.walls(nr, nt);
-    Coarse::of(r, th, nf, rho)
-}
-
-#[path = "heat.rs"]
-mod heat;
-pub use heat::Heat;
-#[path = "light.rs"]
-mod light;
-pub use light::light;
-pub use light::soft;

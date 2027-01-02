@@ -19,13 +19,14 @@ export interface ShoreMap {
   readonly levelM: number;
   readonly figureRiseM?: number;
   readonly lateS: number;
+  readonly windOutMS: number;
   readonly seaward: Vector3;
 }
 
 // source: OURS, the solver of the coast lets waves in from the sea side alone; those that run along a shore or off the land come round to it lower
 const MOST_ASLANT_RAD = 0.7, LEAST_SHARE = 0.15;
 
-export function solveShore(frame: ShoreFrame, radiusM: number, { heightM, periodS, directionRad }: ShoreSea, bedM: Float32Array, hard: Float32Array, levelM: number, gravityMS2: number): ShoreMap {
+export function solveShore(frame: ShoreFrame, radiusM: number, { heightM, periodS, directionRad, windMS, windRad }: ShoreSea, bedM: Float32Array, hard: Float32Array, levelM: number, gravityMS2: number): ShoreMap {
   const [east, north] = eastNorthAt(frame.middle), runs: Vector3 = add(scale(east, Math.cos(directionRad)), scale(north, Math.sin(directionRad)));
   const aslant = Math.atan2(-dot(runs, frame.along), -dot(runs, frame.out)), turned = clamp(aslant, -MOST_ASLANT_RAD, MOST_ASLANT_RAD);
   const share = Math.sqrt(Math.max(LEAST_SHARE ** 2, Math.cos(Math.max(0, Math.abs(aslant) - MOST_ASLANT_RAD)))), angle = Math.PI + turned;
@@ -50,5 +51,6 @@ export function solveShore(frame: ShoreFrame, radiusM: number, { heightM, period
   for (let i = 0; i < count; i++) if (bedM[i]! < Math.min(-0.8 * high, bedM[sea]!)) sea = i;
   const across = (n: number) => ((n + 0.5) / SHORE_NODES * 2 - 1) * SHORE_HALF_M / radiusM;
   const seaward = unit(add(frame.middle, add(scale(frame.out, across(sea % SHORE_NODES)), scale(frame.along, across(Math.floor(sea / SHORE_NODES))))));
-  return { frame, seaward, radiusM, rows, heightM: high, periodS, way, levelM, lateS: (kx * from[0] + ky * from[1]) * periodS / (2 * Math.PI) };
+  return { frame, seaward, radiusM, rows, heightM: high, periodS, way, levelM, lateS: (kx * from[0] + ky * from[1]) * periodS / (2 * Math.PI),
+    windOutMS: windMS * dot(add(scale(east, Math.cos(windRad)), scale(north, Math.sin(windRad))), frame.out) };
 }

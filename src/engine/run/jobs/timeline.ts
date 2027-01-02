@@ -1,3 +1,5 @@
+import type { DearWork } from '../../../core/tape/dear';
+
 export interface TimelineRow {
   maker: string;
   level: number | null;
@@ -18,17 +20,18 @@ export interface TimelineRow {
   firstSeenMs?: number;
 }
 
-export interface TimelineSpan { readonly maker: string; readonly level: number | null; readonly key: string; readonly askedMs: number; readonly begunMs: number; readonly doneMs: number; readonly workMs: number; readonly parent?: string }
+export interface TimelineSpan { readonly maker: string; readonly level: number | null; readonly key: string; readonly askedMs: number; readonly begunMs: number; readonly workedFromMs?: number; readonly doneMs: number; readonly workMs: number; seenMs?: number; readonly parent?: string }
 // source: OURS, some ten times the pieces of an arrival on the ground
 const MOST_SPANS = 32_768;
 
-interface Kept { row: TimelineRow; ms: number; seen?: true }
+interface Kept { row: TimelineRow; ms: number; seen?: true; span?: TimelineSpan }
 
 export class WorkTimeline {
   private fromMs = 0;
   private readonly rows = new Map<string, TimelineRow>();
   private made = new WeakMap<object, Kept>();
   private readonly byKey = new Map<string, Kept>();
+  private readonly works: (DearWork & { by: string })[] = [];
   private spans?: TimelineSpan[];
   spansDropped = 0;
 
@@ -39,13 +42,16 @@ export class WorkTimeline {
     this.rows.clear();
     this.made = new WeakMap();
     this.byKey.clear();
+    this.works.length = 0;
   }
 
   ended(span: TimelineSpan) {
     if (!this.spans) return;
     if (this.spans.length >= MOST_SPANS) { this.spansDropped++; return; }
     const { fromMs } = this;
-    this.spans.push({ ...span, askedMs: span.askedMs - fromMs, begunMs: span.begunMs - fromMs, doneMs: span.doneMs - fromMs });
+    const own = { ...span, askedMs: span.askedMs - fromMs, begunMs: span.begunMs - fromMs, ...span.workedFromMs !== undefined && { workedFromMs: span.workedFromMs - fromMs }, doneMs: span.doneMs - fromMs }, kept = this.byKey.get(span.key);
+    this.spans.push(own);
+    if (kept) kept.span = own;
   }
 
   private row(maker: string, level: number | null, nowMs: number) {
@@ -83,6 +89,8 @@ export class WorkTimeline {
     }
   }
 
+  dear(by: string, works: readonly DearWork[]) { for (const work of works) this.works.push({ ...work, by }); }
+
   seen(what: object | string, nowMs: number) {
     const kept = typeof what === 'string' ? this.byKey.get(what) : this.made.get(what);
     if (!kept || kept.seen) return;
@@ -90,9 +98,10 @@ export class WorkTimeline {
     kept.row.seenMs += kept.ms;
     kept.row.seen++;
     kept.row.firstSeenMs ??= nowMs - this.fromMs;
+    if (kept.span) kept.span.seenMs = nowMs - this.fromMs;
   }
 
   report(nowMs: number) {
-    return { sinceMs: nowMs - this.fromMs, ...this.spans && { spans: this.spans, spansDropped: this.spansDropped }, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
+    return { sinceMs: nowMs - this.fromMs, dear: this.works, ...this.spans && { spans: this.spans, spansDropped: this.spansDropped }, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
   }
 }

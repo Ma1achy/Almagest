@@ -1,13 +1,16 @@
 import type { visitBar } from '../flight/bar';
 import { listedOverlays, showOverlay } from '../../session/views/overlays.dev';
 import { heard } from '../../core/workers/spawn';
-import { viewByName } from '../../engine/render/views/debug/views.dev';
+import { plugView, viewByName, type View } from '../../engine/render/views/debug/views.dev';
 import { selectedView, selectPlugView, selectView } from '../../engine/render/views/view-choice.dev';
-import { bareView, findViews, notInYet, viewOptions } from './cards.dev';
+import { bareView, findViews, notInYet, plugDrawsOnBare, plugNotInYet, plugViewNeeds, viewOptions } from './cards.dev';
 import { limiting } from '../../engine/render/views/limits.dev';
 import { setLimits } from '../../session/views/words';
 import type { viewWords } from '../../session/views/view-words.dev';
 import type { BareSession } from '../../session/index';
+import type { ViewCard } from '../../session/plug/contract';
+
+type RegisteredPlugView = ViewCard & Parameters<typeof plugViewNeeds>[0];
 
 export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, flight: ReturnType<typeof visitBar>, asked?: ReturnType<typeof viewWords>) {
   const { bar, message } = flight, key = document.createElement('ul'), { debug } = session;
@@ -57,16 +60,46 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
     list.value = now;
     beside.replaceChildren(new Option('Nothing beside', ''), ...options.filter(o => o.beside).map(o => new Option(o.label, o.id)));
   };
-  const show = (name: string) => {
-    if (viewNamed?.(name)) { viewNamed(name)!(); return; }
+  const show = (name: string, waitIfMissing = false) => {
+    const plugShow = viewNamed?.(name);
+    if (plugShow) { plugShow(waitIfMissing); return; }
     const found = bareView(name);
     if (!found.ok) { message.textContent = found.error.message; return; }
     const view = found.value;
     if (!view) { message.textContent = notInYet(viewByName(name)!); return; }
+    waitingView = undefined;
     message.textContent = '';
     selectView(session, view.id);
   };
-  let viewNamed: ((name: string) => (() => void) | undefined) | undefined;
+  let viewNamed: ((name: string) => ((waitIfMissing: boolean) => void) | undefined) | undefined;
+  let plugViewOf: ((name: string) => View | undefined) | undefined;
+  let waitingView: RegisteredPlugView | undefined;
+  const applyPlugView = (own: RegisteredPlugView, waitIfMissing: boolean) => {
+    if (!plugDrawsOnBare(own)) { message.textContent = plugNotInYet(own); return; }
+    const missingParent = plugViewNeeds(own, session.flat?.answer?.reading);
+    if (missingParent) {
+      if (waitIfMissing) {
+        waitingView = own;
+        message.textContent = `Waiting: ${missingParent}`;
+      } else {
+        message.textContent = missingParent;
+      }
+      return;
+    }
+    waitingView = undefined;
+    message.textContent = '';
+    selectPlugView(session, own);
+    if (waitIfMissing) session.markDirty();
+  };
+  const checkWaitingView = () => {
+    if (!waitingView) return;
+    if (choseView || selectedView(session) !== 'none') {
+      if (!choseView && message.textContent?.startsWith('Waiting: ')) message.textContent = '';
+      waitingView = undefined;
+      return;
+    }
+    applyPlugView(waitingView, true);
+  };
   fill();
   const wanted = asked?.ok ? asked.value.view : '';
   if (asked && !asked.ok) message.textContent = asked.error.say;
@@ -74,16 +107,20 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   const known = !!wanted && !!viewByName(wanted);
   if (wanted && known) show(wanted);
   heard(import('../../session/plug/register').then(({ viewNamed: find, viewsOn }) => {
+    plugViewOf = name => {
+      const own = find(name);
+      return own && plugView(own.system.id, own);
+    };
     viewNamed = name => {
       const own = find(name);
-      return own && (() => selectPlugView(session, own));
+      return own && (waitIfMissing => { applyPlugView(own, waitIfMissing); });
     };
     options = viewOptions(viewsOn(session.obs));
     fill();
-    if (wanted && !known && !choseView) show(wanted);
+    if (wanted && !known && !choseView) show(wanted, true);
   }), 'The views of the systems could not be loaded');
   debug.fillCells = query.get('fill') === '1';
-  const chooseView = (name: string) => { choseView = true; show(name); };
+  const chooseView = (name: string) => { choseView = true; waitingView = undefined; show(name); };
   list.onchange = () => { chooseView(list.value); };
   search.oninput = fill;
   search.onkeydown = event => { if (event.key === 'Enter' && list.options[0] && !list.options[0].disabled) { chooseView(list.options[0].value); fill(); } };
@@ -124,9 +161,10 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   });
   let lookFetched = false;
   const steerLook = () => {
+    checkWaitingView();
     Object.assign(session.viewing, { beside: beside.value, split: Number(split.value), strength: Number(strength.value) });
     const id = selectedView(session);
-    if (lookFetched || !(id !== 'none' && viewByName(id)?.onBare) && !beside.value && !limiting(session.viewing)) return;
+    if (lookFetched || !(id !== 'none' && (viewByName(id)?.onBare || plugViewOf?.(id)?.onBare)) && !beside.value && !limiting(session.viewing)) return;
     lookFetched = true;
     heard(import('../../session/views/index.dev').then(({ BareLook }) => { session.look ??= new BareLook(session); session.markDirty(); }), 'The views could not be loaded');
   };
@@ -148,6 +186,7 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   const fieldShown = new Option('', 'field');
   fieldShown.disabled = true;
   const view = () => {
+    checkWaitingView();
     for (const show of toggles) show();
     if (lastOverlays !== debug.overlays) {
       lastOverlays = debug.overlays;
@@ -160,7 +199,7 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
     } else if (fieldShown.parentNode) fieldShown.remove();
     const shown = names ? fieldShown.value : id;
     if (list.value !== shown) list.value = shown;
-    return id === 'none' ? undefined : viewByName(id);
+    return id === 'none' ? undefined : viewByName(id) ?? plugViewOf?.(id);
   };
   return { bar, message, button, key, beside, steerLook, view };
 }

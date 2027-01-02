@@ -41,6 +41,7 @@ it('carries hidden state on the first message before the worker can dispatch gue
   try {
     expect(request.workState).toBe('hidden');
     expect(transfer).toEqual([request.statePort]);
+    expect(request.chipPort).toBeUndefined();
   } finally { request.statePort.close(); link.close(); }
 });
 
@@ -71,4 +72,19 @@ it('sends workState without crashing when MessageChannel returns non-transferabl
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('keeps the opening of a place that comes before there is a picture to hear it', async () => {
+  const { FrameWorker } = await import('../../../../../src/engine/run/jobs/frame');
+  const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: (_: { data: unknown }) => {} }, learn = vi.fn(), heard: unknown[] = [];
+  const link = new FrameWorker<{ reading: unknown; coarse: boolean }, string>({ worker: () => worker, learn } as never);
+  worker.onmessage({ data: { wake: true, news: 'stars' } });
+  worker.onmessage({ data: { opened: 'home' } });
+  link.attach(message => { heard.push(message); });
+  expect(learn).toHaveBeenCalledExactlyOnceWith('stars');
+  expect(heard).toEqual([{ opened: 'home' }]);
+  link.detach();
+  link.attach(message => { heard.push(message); });
+  expect(heard).toHaveLength(1);
+  link.close();
 });

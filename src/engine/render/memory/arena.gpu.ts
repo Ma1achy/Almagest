@@ -1,6 +1,10 @@
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
-import { freeRetired, retire } from '../gpu/memory/retired.gpu';
-import { textureBytes } from '../gpu/memory/size';
+import { GpuMemoryTracker } from '../gpu/memory/tracker.gpu';
+import { freeRetired } from '../gpu/memory/retired.gpu';
+import { heard } from '../../../core/workers/spawn';
+import { atlasBacking, bufferBacking } from './backing.gpu';
+import { wholeBytes } from './grown.gpu';
+import { chunkBytes, CopyBudget } from './room';
 import { defaultStoreBudget, MemoryLedger } from './ledger';
 import type {
   AllocationHandle,
@@ -37,52 +41,43 @@ interface PendingUpload {
   readonly totalBytes: number;
 }
 
-const ALIGN_BYTES = 16;
-const alignUp = (bytes: number) => Math.max(ALIGN_BYTES, Math.ceil(bytes / ALIGN_BYTES) * ALIGN_BYTES);
+type StoreKind = ResourceKind | 'index';
+const storesInOrder = ['mesh', 'index', 'instance', 'brick', 'page', 'texture'] satisfies StoreKind[];
+
+function openBackings(device: GPUDevice, budget: StoreBudget, side: number, cols: number, layers: number) {
+  return {
+    mesh: bufferBacking(device, 'Chip mesh vertices', budget.meshVertexBytes, GPUBufferUsage.VERTEX),
+    index: bufferBacking(device, 'Chip mesh indices', budget.meshIndexBytes, GPUBufferUsage.INDEX),
+    instance: bufferBacking(device, 'Chip instances', budget.instanceBytes),
+    brick: bufferBacking(device, 'Chip bricks', budget.brickSlots * budget.brickSlotBytes),
+    page: bufferBacking(device, 'Chip pages', budget.pageSlots * budget.pageSlotBytes),
+    texture: atlasBacking(device, side, cols, layers),
+  };
+}
 
 export class ChipStore {
-  readonly ledger: MemoryLedger;
-  private readonly meshVertexBuf: GPUBuffer;
-  private readonly meshIndexBuf: GPUBuffer;
-  private readonly instanceBuf: GPUBuffer;
-  private readonly brickBuf: GPUBuffer;
-  private readonly pageBuf: GPUBuffer;
-  private readonly textureAtlas: GPUTexture;
-  private readonly textureAtlasBytes: number;
-  private readonly textureTileSide: number;
-  private readonly textureCols: number;
-  private readonly textureTilesPerLayer: number;
+  private lastFrame?: number;
+  private copies = new CopyBudget();
+  private lost?: GPUDeviceLostInfo;
   private readonly queue: PendingUpload[] = [];
   private readonly unsubscribeEvict: () => void;
   private destroyed = false;
 
   private constructor(
     private readonly device: GPUDevice,
-    ledger: MemoryLedger,
-    buffers: {
-      meshVertexBuf: GPUBuffer;
-      meshIndexBuf: GPUBuffer;
-      instanceBuf: GPUBuffer;
-      brickBuf: GPUBuffer;
-      pageBuf: GPUBuffer;
-      textureAtlas: GPUTexture;
-      textureAtlasBytes: number;
-      textureTileSide: number;
-      textureCols: number;
-      textureTilesPerLayer: number;
-    },
+    readonly ledger: MemoryLedger,
+    private readonly stores: ReturnType<typeof openBackings>,
+    private readonly textureTileSide: number,
+    private readonly textureCols: number,
+    private readonly textureTilesPerLayer: number,
   ) {
-    this.ledger = ledger;
-    this.meshVertexBuf = buffers.meshVertexBuf;
-    this.meshIndexBuf = buffers.meshIndexBuf;
-    this.instanceBuf = buffers.instanceBuf;
-    this.brickBuf = buffers.brickBuf;
-    this.pageBuf = buffers.pageBuf;
-    this.textureAtlas = buffers.textureAtlas;
-    this.textureAtlasBytes = buffers.textureAtlasBytes;
-    this.textureTileSide = buffers.textureTileSide;
-    this.textureCols = buffers.textureCols;
-    this.textureTilesPerLayer = buffers.textureTilesPerLayer;
+    if ('lost' in device) {
+      const ref = new WeakRef(this);
+      heard(device.lost.then(info => {
+        const store = ref.deref();
+        if (store) { store.lost = info; store.destroy(); }
+      }), 'Could not release chip stores after losing the device');
+    }
     this.unsubscribeEvict = ledger.subscribeEvict(handle => this.prunePending(handle));
   }
 
@@ -96,8 +91,8 @@ export class ChipStore {
       chosen.brickSlots * chosen.brickSlotBytes,
       chosen.pageSlots * chosen.pageSlotBytes,
     );
-    if (largestBuf > limit) {
-      return failed({ kind: 'device-limit', bytes: largestBuf, limitBytes: limit });
+    if (wholeBytes(largestBuf) > limit) {
+      return failed({ kind: 'device-limit', bytes: wholeBytes(largestBuf), limitBytes: limit });
     }
     const maxLayers = Math.max(1, device.limits.maxTextureArrayLayers ?? 256);
     const maxDim = Math.max(64, Math.min(device.limits.maxTextureDimension2D ?? 2048, 2048));
@@ -107,64 +102,19 @@ export class ChipStore {
     const layers = Math.max(1, Math.min(maxLayers, Math.ceil(chosen.textureSlots / tilesPerLayer)));
     const effectiveSlots = Math.min(chosen.textureSlots, layers * tilesPerLayer);
     const effectiveBudget = effectiveSlots === chosen.textureSlots ? chosen : { ...chosen, textureSlots: effectiveSlots };
-    const texDesc: GPUTextureDescriptor = {
-      label: 'Chip texture atlas',
-      size: [texSide * cols, texSide * cols, layers],
-      format: 'rgba8unorm',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-    };
-    const created = attempt(() => {
-      const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
-      const meshVertexBuf = device.createBuffer({
-        label: 'Chip mesh vertices',
-        size: alignUp(chosen.meshVertexBytes),
-        usage: GPUBufferUsage.VERTEX | storage,
-      });
-      const meshIndexBuf = device.createBuffer({
-        label: 'Chip mesh indices',
-        size: alignUp(chosen.meshIndexBytes),
-        usage: GPUBufferUsage.INDEX | storage,
-      });
-      const instanceBuf = device.createBuffer({
-        label: 'Chip instances',
-        size: alignUp(chosen.instanceBytes),
-        usage: storage,
-      });
-      const brickBuf = device.createBuffer({
-        label: 'Chip bricks',
-        size: alignUp(chosen.brickSlots * chosen.brickSlotBytes),
-        usage: storage,
-      });
-      const pageBuf = device.createBuffer({
-        label: 'Chip pages',
-        size: alignUp(chosen.pageSlots * chosen.pageSlotBytes),
-        usage: storage,
-      });
-      const textureAtlas = device.createTexture(texDesc);
-      return {
-        meshVertexBuf,
-        meshIndexBuf,
-        instanceBuf,
-        brickBuf,
-        pageBuf,
-        textureAtlas,
-        textureAtlasBytes: textureBytes(texDesc),
-        textureTileSide: texSide,
-        textureCols: cols,
-        textureTilesPerLayer: tilesPerLayer,
-      };
-    }, cause => ({ kind: 'device-fault', label: 'ChipStore.open', cause } as const));
+    const created = attempt(() => openBackings(device, effectiveBudget, texSide, cols, layers),
+      (cause): StoreFault => ({ kind: 'device-fault', label: 'ChipStore.open', cause }));
     if (!created.ok) return created;
     const ledger = new MemoryLedger(effectiveBudget, onEvict);
-    return succeeded(new ChipStore(device, ledger, created.value));
+    return succeeded(new ChipStore(device, ledger, created.value, texSide, cols, tilesPerLayer));
   }
 
-  get meshVertices(): GPUBuffer { return this.meshVertexBuf; }
-  get meshIndices(): GPUBuffer { return this.meshIndexBuf; }
-  get instances(): GPUBuffer { return this.instanceBuf; }
-  get bricks(): GPUBuffer { return this.brickBuf; }
-  get pages(): GPUBuffer { return this.pageBuf; }
-  get textures(): GPUTexture { return this.textureAtlas; }
+  get meshVertices(): GPUBuffer { return this.stores.mesh.resource; }
+  get meshIndices(): GPUBuffer { return this.stores.index.resource; }
+  get instances(): GPUBuffer { return this.stores.instance.resource; }
+  get bricks(): GPUBuffer { return this.stores.brick.resource; }
+  get pages(): GPUBuffer { return this.stores.page.resource; }
+  get textures(): GPUTexture { return this.stores.texture.resource; }
 
   textureSlotOrigin(slot: number): readonly [number, number, number] {
     const layer = Math.floor(slot / this.textureTilesPerLayer);
@@ -175,21 +125,64 @@ export class ChipStore {
   }
 
   get allocatedGpuBytes(): number {
-    return this.meshVertexBuf.size
-      + this.meshIndexBuf.size
-      + this.instanceBuf.size
-      + this.brickBuf.size
-      + this.pageBuf.size
-      + this.textureAtlasBytes;
+    return Object.values(this.stores).reduce((total, store) => total + store.bytes, 0);
+  }
+
+  due(nowS: number): boolean { return Object.values(this.stores).some(store => store.due(nowS)); }
+  get changing(): boolean { return Object.values(this.stores).some(store => store.changing); }
+
+  allocations() {
+    const memory = GpuMemoryTracker.of(this.device);
+    const stores = storesInOrder.map(kind => {
+      const store = this.stores[kind];
+      return { kind, endBytes: this.ledger.end(kind) * this.stride(kind), allocatedBytes: store.bytes, changing: store.changing };
+    });
+    return {
+      allocatedGpuBytes: this.allocatedGpuBytes, stores,
+      device: memory && { ...memory.snapshot(), active: memory.active, byLabel: memory.byLabel() },
+    };
+  }
+
+  private stride(kind: StoreKind): number {
+    switch (kind) {
+      case 'brick': return this.ledger.budget.brickSlotBytes;
+      case 'page': return this.ledger.budget.pageSlotBytes;
+      case 'texture': return this.textureTileSide ** 2 * 4;
+      case 'mesh': case 'index': case 'instance': return 1;
+    }
+  }
+
+  private writtenEndBytes(kind: StoreKind): number {
+    const stride = this.stride(kind);
+    let end = this.ledger.readyEnd(kind) * stride;
+    for (const { handle, primaryOffsetBytes, secondaryOffsetBytes } of this.queue) {
+      if (!primaryOffsetBytes || this.ledger.get(handle.kind, handle.key)?.generation !== handle.generation) continue;
+      if (kind === handle.kind) end = Math.max(end, handle.offset * stride + primaryOffsetBytes);
+      if (kind === 'index' && secondaryOffsetBytes) end = Math.max(end, handle.secondaryOffset + secondaryOffsetBytes);
+    }
+    return end;
+  }
+
+  private fits(handle: AllocationHandle): boolean {
+    return this.stores[handle.kind].fits((handle.offset + handle.units) * this.stride(handle.kind))
+      && this.stores.index.fits(handle.secondaryOffset + handle.secondaryUnits);
   }
 
   claimAndStage(spec: AllocationSpec, slice: UploadSlice): Result<AllocationHandle, StoreFault> {
+    if (this.lost) return failed({ kind: 'device-fault', label: 'ChipStore', cause: this.lost });
     if (this.destroyed) return failed({ kind: 'invalid-request', says: 'Store is destroyed.' });
     if (spec.kind !== 'texture' && slice.primaryData.byteLength % 4 !== 0) {
       return failed({ kind: 'invalid-request', says: 'Buffer upload byteLength must be a multiple of 4 bytes.' });
     }
     if (slice.secondaryData && slice.secondaryData.byteLength % 4 !== 0) {
       return failed({ kind: 'invalid-request', says: 'Secondary index upload byteLength must be a multiple of 4 bytes.' });
+    }
+    if (slice.kind !== spec.kind || slice.key !== spec.key || (slice.secondaryData && spec.kind !== 'mesh')) {
+      return failed({ kind: 'invalid-request', says: 'Stage data with the claimed kind and key, and indices only for meshes.' });
+    }
+    if (spec.kind !== 'texture' && (slice.primaryData.byteLength > (spec.units ?? spec.bytes / this.stride(spec.kind)) * this.stride(spec.kind)
+      || (slice.secondaryData?.byteLength ?? 0) > (spec.secondaryUnits ?? spec.secondaryBytes ?? 0))) {
+      return failed({ kind: 'invalid-request', says: 'Claim enough space for both parts of the upload.' });
     }
     const hadBefore = this.ledger.has(spec.kind, spec.key);
     const claimed = this.ledger.claim(spec);
@@ -209,20 +202,31 @@ export class ChipStore {
     return claimed;
   }
 
-  flushUploads(frame: number, maxBytes = this.ledger.budget.maxUploadBytesPerFrame): Result<FlushResult, StoreFault> {
+  flushUploads(frame: number, maxBytes = this.ledger.budget.maxUploadBytesPerFrame, nowS?: number, copies?: CopyBudget): Result<FlushResult, StoreFault> {
+    if (this.lost) return failed({ kind: 'device-fault', label: 'ChipStore', cause: this.lost });
     if (this.destroyed) return failed({ kind: 'invalid-request', says: 'Store is destroyed.' });
-    const budget = Math.max(ALIGN_BYTES, maxBytes);
+    if (this.lastFrame !== frame) {
+      this.copies = copies ?? new CopyBudget();
+      this.lastFrame = frame;
+    }
+    const budget = Math.max(wholeBytes(0), maxBytes);
     let uploadedBytes = 0;
     let uploadedItems = 0;
 
     const written = attempt(() => {
-      while (this.queue.length > 0 && uploadedBytes < budget) {
-        const job = this.queue[0]!;
+      for (const kind of storesInOrder) {
+        const need = this.ledger.end(kind) * this.stride(kind);
+        this.stores[kind].advance(need, () => this.writtenEndBytes(kind), this.copies, nowS);
+      }
+      let at = 0;
+      while (at < this.queue.length && uploadedBytes < budget) {
+        const job = this.queue[at]!;
         const live = this.ledger.get(job.handle.kind, job.handle.key);
         if (!live || live.generation !== job.handle.generation) {
-          this.queue.shift();
+          this.queue.splice(at, 1);
           continue;
         }
+        if (!this.fits(job.handle)) { at++; continue; }
         const remainingBudget = budget - uploadedBytes;
         const primaryLeft = job.slice.primaryData.byteLength - job.primaryOffsetBytes;
         if (primaryLeft > 0) {
@@ -230,8 +234,8 @@ export class ChipStore {
             if (primaryLeft > remainingBudget && uploadedBytes > 0) break;
             const extent = job.slice.textureExtent ?? [this.textureTileSide, this.textureTileSide, 1];
             const origin = this.textureSlotOrigin(job.handle.offset);
-            this.device.queue.writeTexture(
-              { texture: this.textureAtlas, origin: [origin[0], origin[1], origin[2]] },
+            this.stores.texture.write(texture => this.device.queue.writeTexture(
+              { texture, origin: [origin[0], origin[1], origin[2]] },
               job.slice.primaryData.buffer,
               {
                 offset: job.slice.primaryData.byteOffset,
@@ -239,21 +243,21 @@ export class ChipStore {
                 rowsPerImage: job.slice.rowsPerImage ?? extent[1],
               },
               [extent[0], extent[1], extent[2]],
-            );
+            ));
             job.primaryOffsetBytes = job.slice.primaryData.byteLength;
             uploadedBytes += primaryLeft;
           } else {
-            const chunk = this.chunkBytes(primaryLeft, remainingBudget, uploadedBytes === 0);
+            const chunk = chunkBytes(primaryLeft, remainingBudget);
             if (chunk <= 0) break;
-            const target = this.bufferFor(job.handle.kind);
-            const baseByte = this.primaryByteOffset(job.handle);
-            this.device.queue.writeBuffer(
+            const store = this.stores[job.handle.kind];
+            const baseByte = job.handle.offset * this.stride(job.handle.kind);
+            store.write(target => this.device.queue.writeBuffer(
               target,
               baseByte + job.primaryOffsetBytes,
               job.slice.primaryData.buffer,
               job.slice.primaryData.byteOffset + job.primaryOffsetBytes,
               chunk,
-            );
+            ));
             job.primaryOffsetBytes += chunk;
             uploadedBytes += chunk;
           }
@@ -263,15 +267,15 @@ export class ChipStore {
         if (job.primaryOffsetBytes >= job.slice.primaryData.byteLength && secondaryData) {
           const secLeft = secondaryData.byteLength - job.secondaryOffsetBytes;
           if (secLeft > 0 && uploadedBytes < budget) {
-            const chunk = this.chunkBytes(secLeft, budget - uploadedBytes, uploadedBytes === 0);
+            const chunk = chunkBytes(secLeft, budget - uploadedBytes);
             if (chunk > 0) {
-              this.device.queue.writeBuffer(
-                this.meshIndexBuf,
+              this.stores.index.write(target => this.device.queue.writeBuffer(
+                target,
                 job.handle.secondaryOffset + job.secondaryOffsetBytes,
                 secondaryData.buffer,
                 secondaryData.byteOffset + job.secondaryOffsetBytes,
                 chunk,
-              );
+              ));
               job.secondaryOffsetBytes += chunk;
               uploadedBytes += chunk;
             }
@@ -281,15 +285,18 @@ export class ChipStore {
         const donePrimary = job.primaryOffsetBytes >= job.slice.primaryData.byteLength;
         const doneSecondary = !secondaryData || job.secondaryOffsetBytes >= secondaryData.byteLength;
         if (donePrimary && doneSecondary) {
-          this.queue.shift();
+          this.queue.splice(at, 1);
           const marked = this.ledger.markReady(job.handle.kind, job.handle.key, true);
-          if (marked.ok) uploadedItems++;
+          if (!marked.ok) return marked;
+          uploadedItems++;
         } else {
           break;
         }
       }
-    }, cause => ({ kind: 'device-fault', label: 'ChipStore.flushUploads', cause } as const));
+      return succeeded(undefined);
+    }, (cause): StoreFault => ({ kind: 'device-fault', label: 'ChipStore.flushUploads', cause }));
     if (!written.ok) return written;
+    if (!written.value.ok) return written.value;
 
     const { remainingBytes, remainingItems } = this.pendingTotals();
     this.ledger.noteUploads(uploadedBytes, remainingBytes, remainingItems, frame);
@@ -306,8 +313,8 @@ export class ChipStore {
     this.unsubscribeEvict();
     this.queue.length = 0;
     this.ledger.clear();
-    retire(this.device, this.meshVertexBuf, this.meshIndexBuf, this.instanceBuf, this.brickBuf, this.pageBuf, this.textureAtlas);
-    freeRetired(this.device);
+    for (const store of Object.values(this.stores)) store.destroy();
+    if (this.lost) freeRetired(this.device);
   }
 
   private prunePending(evicted: AllocationHandle): void {
@@ -320,32 +327,6 @@ export class ChipStore {
       }
     }
     if (changed) this.syncPending(evicted.lastUsedFrame);
-  }
-
-  private bufferFor(kind: Exclude<ResourceKind, 'texture'>): GPUBuffer {
-    switch (kind) {
-      case 'mesh': return this.meshVertexBuf;
-      case 'instance': return this.instanceBuf;
-      case 'brick': return this.brickBuf;
-      case 'page': return this.pageBuf;
-    }
-  }
-
-  private primaryByteOffset(handle: AllocationHandle): number {
-    switch (handle.kind) {
-      case 'mesh': return handle.offset;
-      case 'instance': return handle.offset;
-      case 'brick': return handle.offset * this.ledger.budget.brickSlotBytes;
-      case 'page': return handle.offset * this.ledger.budget.pageSlotBytes;
-      case 'texture': return handle.offset * this.ledger.budget.textureSlotBytes;
-    }
-  }
-
-  private chunkBytes(remaining: number, allowed: number, allowOversize: boolean): number {
-    if (remaining <= allowed) return remaining;
-    const aligned = Math.floor(allowed / 4) * 4;
-    if (aligned >= 4) return aligned;
-    return allowOversize ? remaining : 0;
   }
 
   private pendingTotals(): { remainingBytes: number; remainingItems: number } {

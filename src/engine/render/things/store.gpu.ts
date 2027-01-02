@@ -3,6 +3,7 @@ import { NONE } from '../../../core/physics/matter/types';
 import { succeeded, type Result } from '../../../core/result';
 import { INSTANCE_WORDS, type CrowdArchetypeSpec, type PackedInstances } from '../crowds/types';
 import { ChipStore } from '../memory/arena.gpu';
+import type { CopyBudget } from '../memory/room';
 import { defaultStoreBudget } from '../memory/ledger';
 import type { AllocationHandle, StoreFault } from '../memory/types';
 import type { Passing } from '../../run/level/passing';
@@ -24,7 +25,11 @@ export class ThingStore {
   private tableKey = '';
   private laid = '';
   private placed?: PackedInstances & { readonly items: readonly SolidItem[] };
-  waiting = false;
+  private clock?: Passing;
+  private uploading = false;
+  get waiting(): boolean {
+    return this.uploading || this.store.changing || !!this.clock && this.store.due(this.clock.nowS);
+  }
   readonly arrivals = new Arrivals();
   without: readonly string[] = [];
 
@@ -52,7 +57,28 @@ export class ThingStore {
     return this.store.ledger.has('mesh', key) ? this.store.ledger.drop('mesh', key, frame) : succeeded(undefined);
   }
 
-  update(scene: SolidScene, material: (row: MaterialRow) => number, frame: number): StoreFault | undefined {
+  empty(frame: number, clock?: Passing, copies?: CopyBudget): StoreFault | undefined {
+    if (this.held.size) {
+      this.store.ledger.clear();
+      this.held.clear();
+      this.rows.clear();
+      this.counting = 0;
+      this.table = [];
+      this.tableKey = '';
+      this.placed = undefined;
+      this.without = [];
+    }
+    return this.flush(frame, clock, copies);
+  }
+
+  private flush(frame: number, clock?: Passing, copies?: CopyBudget): StoreFault | undefined {
+    this.clock = clock;
+    const flushed = this.store.flushUploads(frame, UPLOAD_BYTES, clock?.nowS, copies);
+    this.uploading = flushed.ok && flushed.value.remainingItems > 0;
+    return flushed.ok ? undefined : flushed.error;
+  }
+
+  update(scene: SolidScene, material: (row: MaterialRow) => number, frame: number, clock?: Passing, copies?: CopyBudget): StoreFault | undefined {
     let fault: StoreFault | undefined;
     const tell = (result: Result<unknown, StoreFault>) => { if (!result.ok) fault ??= result.error; };
     const wanted = new Set<string>(), without: string[] = [];
@@ -71,9 +97,10 @@ export class ThingStore {
     for (const row of this.rows.values()) tell(this.stage(row.key, row.item.words, undefined, frame, 0, true));
     let corners = 0;
     for (const form of scene.forms) for (const level of form?.levels ?? []) if (!level.mesh || !scene.meshes.get(level.mesh)?.index.length) corners = Math.max(corners, level.corners);
-    if (corners > this.counting) {
+    const counting = corners ? 2 ** Math.ceil(Math.log2(corners)) : 0;
+    if (counting !== this.counting) {
       if (this.counting) tell(this.release('counting/' + this.counting, frame));
-      this.counting = 2 ** Math.ceil(Math.log2(corners));
+      this.counting = counting;
     }
     if (this.counting) tell(this.stage('counting/' + this.counting, new Uint32Array(1), Uint32Array.from({ length: this.counting }, (_, i) => i), frame, 0, true));
     for (const mesh of [...scene.meshes.values()].filter(({ key }) => wanted.has(key)).sort((a, b) => a.words.length - b.words.length)) {
@@ -89,10 +116,12 @@ export class ThingStore {
       this.tableKey = 'materials/' + this.serial++;
     }
     if (table.length) tell(this.stage(this.tableKey, Uint32Array.from(table), undefined, frame, -1, true));
-    const flushed = this.store.flushUploads(frame, UPLOAD_BYTES);
-    tell(flushed);
-    this.waiting = flushed.ok && flushed.value.remainingItems > 0;
-    return fault;
+    const uploadFault = this.flush(frame, clock, copies);
+    return uploadFault ?? fault;
+  }
+
+  get tablesReady(): boolean {
+    return (!this.table.length || this.ready(this.tableKey)) && (!this.counting || this.ready('counting/' + this.counting));
   }
 
   get materials(): number { return (this.store.ledger.get('mesh', this.tableKey)?.offset ?? 0) / 4; }

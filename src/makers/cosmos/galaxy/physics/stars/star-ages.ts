@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import type { ProceduralGalaxyParams } from '../../types';
 
 export interface AgeLayer { share: number; logAge: number; metals: number; slope: number; scale: number }
@@ -24,11 +25,11 @@ export function discShares(s: StarAges) {
   const [a, b, c, d] = s.layers;
   return { young: a.share + STILL_CLUMPED * b.share, drifting: (1 - STILL_CLUMPED) * b.share + c.share, old: d.share };
 }
-const thin = (x: number) => 1 / (1 + Math.exp((x - 3) / 0.35));
+const thin = (x: number) => 1 / (1 + det.exp((x - 3) / 0.35));
 let kept = 0;
-for (let i = 0; i < 2000; i++) { const x = (i + 0.5) * 0.01; kept += x * Math.exp(-x) * thin(x) * 0.01; }
+for (let i = 0; i < 2000; i++) { const x = (i + 0.5) * 0.01; kept += x * det.exp(-x) * thin(x) * 0.01; }
 export function mixedDisc(parts: readonly { weight: number; scale: number }[], r: number) {
   let sum = 0, w = 0;
-  for (const p of parts) { const x = r / p.scale; sum += p.weight * Math.exp(-x) * thin(x) / (2 * Math.PI * p.scale ** 2 * kept); w += p.weight; }
+  for (const p of parts) { const x = r / p.scale; sum += p.weight * det.exp(-x) * thin(x) / (2 * Math.PI * det.whole(p.scale, 2) * kept); w += p.weight; }
   return w > 0 ? sum / w : 0;
 }

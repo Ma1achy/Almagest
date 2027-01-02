@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { putBounded } from '../../../../../core/memory/cache';
 import type { GalaxyLaws } from '../face';
 import { seconds, YEAR_S, type Moment } from '../../../../../universe/time/clock';
@@ -51,8 +52,8 @@ export function buildMeetingParcelGrid(
     const dustLeft = placed.map?.dustRemaining ?? 1;
 
     for (let ir = 0; ir < nR; ir++) {
-      const r0 = maxRKpc * (ir / nR) ** 1.3;
-      const r1 = maxRKpc * ((ir + 1) / nR) ** 1.3;
+      const r0 = maxRKpc * det.pow((ir / nR), 1.3);
+      const r1 = maxRKpc * det.pow(((ir + 1) / nR), 1.3);
       const rKpc = 0.5 * (r0 + r1);
       const drKpc = r1 - r0;
       const rScene = rKpc / progenitorKpc;
@@ -64,7 +65,7 @@ export function buildMeetingParcelGrid(
         : 0;
       const localOh = profiles ? oh12(profiles, rKpc) : 8.69;
       const dustSigma = gasSigma * dustToGas(localOh);
-      const starSigma = (discStellarMass / (2 * Math.PI * (rdKpc * 1000) ** 2)) * Math.exp(-rKpc / rdKpc);
+      const starSigma = (discStellarMass / (2 * Math.PI * det.whole((rdKpc * 1000), 2))) * det.exp(-rKpc / rdKpc);
       if (gasSigma + starSigma <= 0) continue;
 
       const parcelGas = gasSigma * areaPc2;
@@ -73,8 +74,8 @@ export function buildMeetingParcelGrid(
 
       for (let ip = 0; ip < nPhi; ip++) {
         const phi = (ip + 0.5) * dPhi;
-        const px = rScene * Math.cos(phi);
-        const py = rScene * Math.sin(phi);
+        const px = rScene * det.cos(phi);
+        const py = rScene * det.sin(phi);
         const pz = evalDiscWarpZ(ctx, rScene, phi);
         const worldGas = mapPositionKpc(placed.map, context.kpcPerSceneUnit, [px, py, pz], false, 'gas', 0, sample, 'flow');
         const stretch = sample.stretch;
@@ -142,7 +143,7 @@ export function sampleMeetingMatter(
   pointKpc: Vec3Kpc,
   starburstGain = 1,
 ): CarriedMeetingMatter {
-  const cellAreaPc2 = (grid.cellKpc * 1000) ** 2;
+  const cellAreaPc2 = det.whole((grid.cellKpc * 1000), 2);
   const ix = Math.floor(pointKpc[0] / grid.cellKpc);
   const iy = Math.floor(pointKpc[1] / grid.cellKpc);
   const iz = Math.floor(pointKpc[2] / grid.cellKpc);
@@ -161,7 +162,7 @@ export function sampleMeetingMatter(
   }
   const gasColumn = entry.gasMassMsun / cellAreaPc2;
   // source: Bigiel et al. 2008 AJ 136 2846 atomic-to-molecular transition near 10-12 Msun/pc^2
-  const molecularShare = gasColumn > 0 ? 1 / (1 + (11 / gasColumn) ** 2.2) : 0;
+  const molecularShare = gasColumn > 0 ? 1 / (1 + det.pow((11 / gasColumn), 2.2)) : 0;
   const invWeight = 1 / entry.weight;
   return {
     gasColumnMsunPc2: gasColumn,

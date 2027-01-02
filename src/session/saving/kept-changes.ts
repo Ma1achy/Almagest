@@ -1,7 +1,7 @@
 import type { ChangeMark } from '../../engine/render/frame/choice';
 import { failed, succeeded, type Result } from '../../core/result';
 import { commonIn } from '../../universe/common';
-import { galaxyAddrKey, soundGalaxy, starAddrKey, type ChangeAddress } from '../../names/change/address';
+import { galaxyAddrKey, isFullStar, soundGalaxy, starAddrKey, type ChangeAddress } from '../../names/change/address';
 import { ChangeShelf } from '../../names/change/shelf';
 import type { ChangeRecord, UniverseChanges } from '../../names/change/updates';
 import type { GroundTileDiff } from '../../names/place/ground-tile';
@@ -9,8 +9,11 @@ import { buildSave, saveHash, saveToJson, type OpenSaveResult, type SaveResolver
 import type { AnswerFault } from '../../universe/address/faces';
 import { HOME } from '../../universe/address/home';
 import type { GalaxyAt } from '../../universe/address/index';
+import { placeKey } from '../../universe/address/place-key';
 import type { Sight } from '../../universe/time/sight';
+import type { Plug } from '../plug/contract';
 import { visitEye } from '../flight/eye';
+import { designNamed } from '../worlds/design';
 import { eyeIn, savedView, sightInView } from './view';
 import { addressOf } from '../galaxy/scene';
 import { bareChangeList, ChangeMarks, type BareChangeEntry } from './changes';
@@ -20,6 +23,8 @@ import { groupedChangeEntries, openSavedChanges, revertSavingKey } from './histo
 import { removeRoute, routesInStore, saveRoute, type NewSavedRoute, type SavedRoute } from './routes';
 import { encodeSight, saveSight, SIGHT_FIELD, sightInStore } from './sight';
 import type { BareSession } from '../index';
+
+const starReader: Plug = { id: 'saving-star', name: 'Saved star lookup', ticket: 'saves', reads: ['ages'] };
 
 export class BareChanges {
   readonly shelf = new ChangeShelf();
@@ -57,7 +62,29 @@ export class BareChanges {
     if (!star) { this.session.leave(); return true; }
     const travel = await this.session.visit(), open = travel.stars.address?.star;
     if (!open || starAddrKey(galaxy, open) !== starAddrKey(galaxy, star)) {
-      travel.stars.open({ ...star, mass: 1, star: true });
+      if (isFullStar(star)) {
+        travel.stars.open({ ...star, mass: 1, star: true });
+      } else {
+        const starAddress = placeKey({ galaxy: target, star: star.in });
+        const { take } = await this.session.faces();
+        const ages = await take(starReader)('ages');
+        if (!ages.ok) return false;
+        const reading = await ages.value.of({ address: starAddress, moment: this.session.clock.now });
+        if (!reading.ok || !reading.value.catalogue || !reading.value.system) return false;
+        const cat = reading.value.catalogue;
+        const unitPc = this.session.sceneUnitPc || 1;
+        travel.stars.open({
+          seed: reading.value.system.system.spec.seed,
+          mass: cat.massSun,
+          age: cat.ageGyr,
+          metals: cat.ironDex,
+          light: cat.lightLsunR,
+          at: [cat.atPc[0] / unitPc, cat.atPc[1] / unitPc, cat.atPc[2] / unitPc],
+          in: star.in,
+          star: true,
+          ...(cat.progenitorMassSun !== undefined ? { dead: cat.progenitorMassSun } : {}),
+        });
+      }
       const dated = await travel.stars.ready;
       if (dated && !dated.ok) return false;
     }
@@ -103,11 +130,12 @@ export class BareChanges {
 
   save(): UniverseSave {
     const { session } = this;
-    const currentSight = this.sight();
+    const name = session.saveName?.();
     return buildSave({
       changes: this.store, moment: session.clock.now,
-      view: savedView(session, currentSight.ok ? currentSight.value : undefined),
+      view: savedView(session),
       start: session.start === 'spiral' ? undefined : session.start,
+      ...(name ? { name } : {}),
     });
   }
 
@@ -122,7 +150,7 @@ export class BareChanges {
       return failed({ kind: 'foreign universe', expected: store.universe, actual: result.changes.universe });
     }
     const { view, moment } = result.save, previous = session.clock.now, scene = view?.scene;
-    if (scene && (!('galaxy' in scene) || !soundGalaxy(scene.galaxy) || !('cell' in scene.galaxy))) {
+    if (scene && ('galaxy' in scene ? !soundGalaxy(scene.galaxy) || !('cell' in scene.galaxy) : !designNamed(scene.id))) {
       return failed({ kind: 'saved scene', message: 'Choose a saved view of the catalogue' });
     }
     const viewSight = sightInView(view);

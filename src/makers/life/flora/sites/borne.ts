@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
 import { atOnce } from '../../../cosmos/galaxy/slices';
 import type { Quat } from '../../../../core/physics/matter/types';
@@ -19,7 +20,7 @@ function names(sc: Scene, thin: number, star?: number): Map<number, { plant: str
   return out;
 }
 function placed(plant: string, form: number, m: Affine): Borne {
-  const size = Math.hypot(m[2]!, m[6]!, m[10]!), r = [0, 1, 2, 4, 5, 6, 8, 9, 10].map(i => m[i]! / size);
+  const size = det.hypot(m[2]!, m[6]!, m[10]!), r = [0, 1, 2, 4, 5, 6, 8, 9, 10].map(i => m[i]! / size);
   return { plant, form, at: transformPoint(m, [0, 0, 0]), turn: mat3ToQuat(r), size };
 }
 export const bears = (E: Place): boolean => !!(E.ivy || E.epi || E.snag);
@@ -40,7 +41,7 @@ export function* readyOnTree(S: Species, E: Place): Generator<undefined, void> {
 }
 export function* onTrees(all: Iterable<{ x: number; y: number; z: number; turn: number; size: number; E: Place; stem: { S: Species } }>): Iterable<Borne> {
   for (const t of all) {
-    const c = Math.cos(t.turn), s = Math.sin(t.turn), half = [Math.sin(t.turn / 2), Math.cos(t.turn / 2)] as const;
+    const c = det.cos(t.turn), s = det.sin(t.turn), half = [det.sin(t.turn / 2), det.cos(t.turn / 2)] as const;
     for (const b of onTree(t.stem.S, t.E)) {
       const [x, y, z] = b.at, [qx, qy, qz, qw] = b.turn;
       yield { ...b, size: b.size * t.size, at: [t.x + t.size * (c * x - s * y), t.y + t.size * (s * x + c * y), t.z + t.size * z], turn: [half[1] * qx - half[0] * qy, half[1] * qy + half[0] * qx, half[1] * qz + half[0] * qw, half[1] * qw - half[0] * qz] };

@@ -1,11 +1,10 @@
+import { catalogueOf } from '../../../../universe/catalogue/shared';
 import { requireCatalogueWork } from '../../../../universe/catalogue/access';
-import { BoundedMap } from '../../../../core/memory/cache';
 import { boltzmannJK, lightSpeedUmS, megaparsecCm, protonKg, solarLuminosityErgS } from '../../../../core/physics/constants';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { noteFault } from '../../../../core/workers/spawn';
 // source: cloud/early-universe web_view.py (Region, matter)
-import { catalogueKey } from '../../../../universe/catalogue/key';
-import { keyOf, openCatalogue, placeOf, type Sky } from '../../../../universe/catalogue/index';
+import { keyOf, placeOf, type Sky } from '../../../../universe/catalogue/index';
 import type { CatalogueCauses } from '../../../../universe/catalogue/cosmology';
 import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { clear } from '../../../../universe/kernels';
@@ -86,9 +85,6 @@ export interface BlockMade {
   halos: Float32Array<ArrayBuffer>;
 }
 
-const CATALOGUE_CACHE = new BoundedMap<string, { seed: number; sky: Sky }>(4);
-export const held = (seed: number, causes?: CatalogueCauses) => CATALOGUE_CACHE.getOrMake(catalogueKey(seed, causes),
-  () => ({ seed, sky: openCatalogue({ seed, causes, fieldRoom: 70e6, hostRoom: 12e6 }) }));
 type ClusterCatalogue = Pick<Sky, 'hosts'> & Partial<Pick<Sky, 'law'>>;
 
 export function halosInChecked(sky: ClusterCatalogue, cornerMpc: Vec3, wideMpc: number, z: number): Result<ClusterHalo[], CellFault> {
@@ -149,7 +145,7 @@ export function halosIn(sky: ClusterCatalogue, cornerMpc: Vec3, wideMpc: number,
   return checked.value.map(h => [...h.firstMpc, h.lagrangianMpc, ...h.nowMpc, h.r200Mpc, h.temperatureMk, 0, 0, 0]);
 }
 
-export function blockOf({ seed, z, cell }: BlockAsk, sky: Sky = held(seed).sky): BlockMade {
+export function blockOf({ seed, z, cell }: BlockAsk, sky: Sky = catalogueOf(seed)): BlockMade {
   const D = cosmos.growth(z), D2 = cosmos.growth2(z), corner = cell.map(c => c * BLOCK) as Vec3;
   const lo = cell.map(c => c * POINTS - MARGIN) as Vec3, knot = sky.knot(9, cell.map(c => Math.floor(c * BLOCK / TILE)) as Vec3), r = region(seed, LEVEL, lo, SIDE, knot.total, false);
   const f = pack(r.total, lo, SIDE, lo, SIDE); clear();
@@ -169,7 +165,7 @@ export function blockOf({ seed, z, cell }: BlockAsk, sky: Sky = held(seed).sky):
 // source: universe/sky/index.ts; erg/s/Hz
 const SUN = .71 * solarLuminosityErgS / (lightSpeedUmS / .6166);
 export interface PeopleAsk { seed: number; z: number; at: Vec3; radius: number; from?: number; to?: number }
-export function peopleOf({ seed, z, at, radius, from: low, to: high }: PeopleAsk, sky: Sky = held(seed).sky): { rows: Float32Array<ArrayBuffer> } {
+export function peopleOf({ seed, z, at, radius, from: low, to: high }: PeopleAsk, sky: Sky = catalogueOf(seed)): { rows: Float32Array<ArrayBuffer> } {
   const place = placeOf(at), e = sky.around(place, radius, { etaNow: z > 0 ? cosmos.etaMpc(z) : cosmos.etaNowMpc, s: 0, origin: place }, LEAST_HALO), from = between({ cell: [0, 0, 0], offset: [0, 0, 0] }, place), seen = readEntries(e, place, 20000).filter(s => { const x = s.at[0] + from[0]; return x >= (low ?? -Infinity) && x < (high ?? Infinity); }), rows = new Float32Array(12 * seen.length);
   seen.forEach((s, i) => {
     const size = Math.max(s.discKpc * (1 - s.ball[4]!) + s.ballKpc * s.ball[4]!, 1e-3) * 1e-3 * (1 + z), rgb = filmRgb(um => spectrumAt(s, um) * SUN * s.fade);

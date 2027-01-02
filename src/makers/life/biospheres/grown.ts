@@ -40,6 +40,8 @@ export function mediaDrawn(seed: number, home: PlaceConditions, byTheSea: boolea
 
 // source: heaviest living fliers some 15 kg, extinct ones some 70 (Chatterjee & Templin 2007), more in thick air and under a weak pull
 const FLYING_KG = 15;
+// source: ESTIMATE, a made walker stands on four legs, the number its legs' thickness is reckoned with
+const LEGS = 4;
 const LIMBS: Readonly<Record<Medium, readonly [name: string, tag: string]>> = { land: ['legs', 'walking'], water: ['paddles', 'swimming'], climb: ['grasping toes', 'climbing'], air: ['wings', 'flying'], burrow: ['digging claws', 'digging'] };
 
 export function branchGrown(world: LifeWorld, seed: number, ask: BranchAsk): SpeciesRecord {
@@ -73,7 +75,7 @@ export function branchGrown(world: LifeWorld, seed: number, ask: BranchAsk): Spe
     name: LIMBS[m][0], kind: 'locomotion', tags: [LIMBS[m][1]],
     quantities: {
       share: quantity(livesIn(media, m), 'share', 0, 1), speedMS: quantity(skill * pace[m], 'm/s', 0, 45),
-      spanM: quantity(m === 'air' ? Math.sqrt(LAWS.wing(massKg, pull, airBar, Math.max(2, pace.air)) / skill) : heightM * 0.6, 'm', 0.005, 25), radiusM: quantity(LAWS.leg(massKg, pull, Math.max(0.05, heightM * 0.6), 4), 'm', 0.001, 1.2),
+      spanM: quantity(m === 'air' ? Math.sqrt(LAWS.wing(massKg, pull, airBar, Math.max(2, pace.air)) / skill) : heightM * 0.6, 'm', 0.005, 25), radiusM: quantity(LAWS.leg(massKg, pull, Math.max(0.05, heightM * 0.6), LEGS), 'm', 0.001, 1.2), ...m === 'land' && { count: quantity(LEGS, 'legs', 0, 12) },
     },
   });
   const parts: PartRecord[] = role === 'producer' ? [

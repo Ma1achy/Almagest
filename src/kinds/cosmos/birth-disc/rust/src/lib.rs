@@ -7,6 +7,7 @@ mod grid;
 mod many;
 mod noise;
 mod second;
+mod spread;
 
 mod request;
 use disc::{Rec, COUNT};
@@ -21,7 +22,7 @@ struct Held {
     scene: Option<Scene>,
     coarse: Option<many::Coarse>,
     field: field::Field,
-    heat: Option<field::Heat>,
+    spread: spread::Spread,
 }
 thread_local! { static HELD: RefCell<Held> = RefCell::new(Held::default()); }
 fn with<T>(f: impl FnOnce(&mut Held) -> T) -> T {
@@ -111,39 +112,76 @@ pub extern "C" fn scene_row(j: usize, nr: usize, scale: f64, fr: usize, ft: usiz
         grouping(s.shape, [fr, ft, ff])?;
         let mut g = vec![0f32; s.shape[0] * s.shape[2] * 4];
         s.row(j, &mut g);
-        let c = s.coarse(j, &g, [fr, ft, ff]);
-        let kept = &g[..nr * s.shape[2] * 4];
-        h.out.clear();
-        if scale > 0.0 {
-            for &x in kept {
-                h.out.extend_from_slice(&half((x as f64 * scale) as f32).to_le_bytes());
-            }
-        } else {
-            for x in kept {
-                h.out.extend_from_slice(&x.to_le_bytes());
+        let (c, wide) = (grid::coarse(s.shape, j, &g, [fr, ft, ff]), s.shape[2]);
+        give_row(h, &g[..nr * wide * 4], scale, &c);
+        Ok(0)
+    })
+}
+#[no_mangle]
+pub extern "C" fn sand_row() -> i32 {
+    request(|h| {
+        let s = h.scene.as_ref().ok_or(Fault::Missing)?;
+        let [nr, _, nf] = s.shape;
+        let mut g = Vec::with_capacity(4 * nr * nf);
+        let radii: Vec<f64> = (0..nr).map(|i| s.r0 * (s.dl * (i as f64 + 0.5)).exp()).collect();
+        let plain: Vec<f64> = radii.iter().map(|&r| disc::sand_at(&s.p, &s.d, r, 0.0)[0]).collect();
+        let mut gathered = plain.clone();
+        disc::gather(&s.p, &s.planets, &radii, &mut gathered);
+        for (i, &r) in radii.iter().enumerate() {
+            for k in 0..nf {
+                let phi = 2.0 * std::f64::consts::PI * (k as f64 + 0.5) / nf as f64;
+                let mut cell = disc::sand_at(&s.p, &s.d, r, phi);
+                if plain[i] > 0.0 {
+                    cell[0] *= gathered[i] / plain[i];
+                }
+                g.extend(cell.map(|x| x as f32));
             }
         }
-        while h.out.len() % 8 != 0 {
-            h.out.push(0);
+        give_row(h, &g, 1.0, &[]);
+        Ok(0)
+    })
+}
+fn give_row(h: &mut Held, kept: &[f32], scale: f64, sums: &[f64]) {
+    h.out.clear();
+    if scale > 0.0 {
+        for &x in kept {
+            h.out.extend_from_slice(&half((x as f64 * scale) as f32).to_le_bytes());
         }
-        for x in c {
+    } else {
+        for x in kept {
             h.out.extend_from_slice(&x.to_le_bytes());
+        }
+    }
+    while h.out.len() % 8 != 0 {
+        h.out.push(0);
+    }
+    for x in sums {
+        h.out.extend_from_slice(&x.to_le_bytes());
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn spread() -> i32 {
+    request(|h| {
+        h.spread = spread_record(&h.room)?;
+        if h.spread.belts.is_empty() {
+            field_ready(&h.field)?;
         }
         Ok(0)
     })
 }
 #[no_mangle]
-pub extern "C" fn scene_map(which: usize) -> i32 {
+pub extern "C" fn spread_row(j: usize, nr: usize, scale: f64, fr: usize, ft: usize, ff: usize) -> i32 {
     request(|h| {
-        if which > 1 {
+        let shape = h.spread.shape;
+        if j >= shape[1] || nr > shape[0] {
             return Err(Fault::Index);
         }
-        let s = h.scene.take().ok_or(Fault::Missing)?;
-        let m = if which == 0 { &s.m } else { &s.d };
-        give(h, &m.v);
-        let n = m.n;
-        h.scene = Some(s);
-        Ok(n as i32)
+        grouping(shape, [fr, ft, ff])?;
+        let g = h.spread.row(&h.field, j);
+        let c = grid::coarse(shape, j, &g, [fr, ft, ff]);
+        give_row(h, &g[..nr * shape[2] * 4], scale, &c);
+        Ok(0)
     })
 }
 #[no_mangle]

@@ -23,6 +23,17 @@ it('keeps to its limit: what was wanted longest ago goes', async () => {
   expect([...r.all.keys()].sort()).toEqual(['a', 'c', 'd', 'e', 'f', 'g', 'h', 'i']);
   await s.through('big', async () => made(1, 3)); await s.settled(); expect(r.all.has('big')).toBe(false);
 });
+it('gives what hangs on the view a small share, in which it pushes out only its own kind', async () => {
+  const r = room(); let t = 0; const s = new Shelf(r, 128 * 1024, () => ++t), views = Array.from({ length: 40 }, (_, i) => 'view' + i);
+  for (let i = 0; i < 120; i++) { s.give('land' + i, made(1)); await s.settled(); }
+  for (const name of views) { s.give(name, made(1), { ofView: true }); await s.settled(); }
+  expect([...r.all.keys()].filter(name => name.startsWith('land'))).toHaveLength(120);
+  const left = views.filter(name => r.all.has(name));
+  expect(left.length).toBeLessThanOrEqual(8);
+  expect(left).toEqual(views.slice(-left.length));
+  for (let i = 120; i < 140; i++) { s.give('land' + i, made(1)); await s.settled(); }
+  expect(views.filter(name => r.all.has(name))).toEqual(left);
+});
 it('leaves nothing behind for a thing that another page has dropped', async () => {
   const r = room(), s = new Shelf(r); await s.through('a', async () => made(1)); await s.settled();
   const read = r.get; r.get = async n => { const x = await read(n); r.all.delete(n); return x; };

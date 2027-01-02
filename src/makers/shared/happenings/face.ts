@@ -2,6 +2,11 @@ import { failed, succeeded, unhandled } from '../../../core/result';
 import type { Answer, AnswerFault, Face, PlaceAsked, Take, UniverseAsked } from '../../../universe/address/faces';
 import { placeKey, placeParts, WHOLE_UNIVERSE, type PlaceKey } from '../../../universe/address/place-key';
 import type { Dated } from '../../../universe/ages/face';
+import { kinOf } from '../../../universe/ages/galaxy';
+import type { Sky } from '../../../universe/catalogue';
+import { catalogueOf } from '../../../universe/catalogue/shared';
+import { catalogueAddress } from '../../../universe/catalogue/address';
+import { galaxiesOf } from '../../../universe/census/causes';
 import { bodyOf, stars, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { YEAR_S, type Moment } from '../../../universe/time/clock';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
@@ -12,7 +17,6 @@ import { falls } from './ground';
 import { changesAsHappenings, type ChangeEntry } from './laws/changes';
 import { crustLaws } from './laws/crust';
 import { compactFlares, geomagneticStorms, stellarFlareActivity, stellarFlares } from './laws/flares';
-import { mindMigrations } from './laws/migrations';
 import { peopleHappenings, workHappenings } from './laws/peoples';
 import { galaxyTransients, systemTransients } from './laws/transients';
 import { waterHappenings } from './laws/waters';
@@ -25,7 +29,7 @@ import { skySightLaws } from './laws/sky-sights';
 import type { Weather } from '../../land/weather/gives';
 import { fireRiskOf } from '../../../core/physics/matter/weather/fire-weather';
 import type { BodyEnvironment } from '../../cosmos/magnetism/face';
-import { lives } from './lives';
+import { joinings, lives } from './lives';
 import { novae } from './novae';
 import { overlaps, type Happening, type HappeningLaw, type Span, type Told } from './record';
 import { eclipses, tides } from './sky';
@@ -288,22 +292,6 @@ async function addWorldLaws(
     }
   }
 
-  if (universe.how.imagined > 0) {
-    const mindsFace = await take('minds');
-    if (!mindsFace.ok) {
-      const hard = noteMissing(missing, 'migration', mindsFace.error);
-      if (hard) return hard;
-    } else {
-      const minds = await mindsFace.value.of({ address: worldAddress, moment });
-      if (!minds.ok) {
-        const hard = noteMissing(missing, 'migration', minds.error);
-        if (hard) return hard;
-      } else {
-        laws.push(mindMigrations(worldAddress, moment, minds.value));
-      }
-    }
-  }
-
   if (universe.how.peoples > 0) {
     const peoplesFace = await take('peoples');
     if (!peoplesFace.ok) {
@@ -324,6 +312,7 @@ async function addWorldLaws(
 }
 
 export function openHappenings(take: Take, universe: UniverseAsked): Face<Happenings> {
+  let sky: Sky | undefined;
   return {
     async of(asked: PlaceAsked): Promise<Answer<Happenings>> {
       const { address, moment } = asked;
@@ -353,6 +342,9 @@ export function openHappenings(take: Take, universe: UniverseAsked): Face<Happen
         if (!aged.ok) return aged;
         const dated = datedLaw(galaxyAddress, 'galaxy-age', aged.value.changes);
         if (dated) laws.push(dated);
+        const at = catalogueAddress(galaxy), kin = at.ok ? kinOf(sky ??= catalogueOf(universe.seed, galaxiesOf(universe.how)), at.value) : undefined;
+        if (kin?.ok) laws.push(joinings(kin.value, universe.how));
+        else missing.push({ kind: 'joining', what: kin && kin.error.kind === 'address-not-found' ? kin.error.why : 'a catalogue address of the galaxy' });
         const galaxyRecord = aged.value.galaxy?.record;
         if (galaxyRecord) {
           laws.push(...galaxyTransients(galaxyAddress, universe.seed, galaxyRecord.galaxy));

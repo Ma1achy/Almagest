@@ -94,7 +94,7 @@ export async function readStar(ask: StarQuestion): Promise<Answer<StarReading>> 
   const draw = read && now.ok && parts.ok && parts.value.star
     ? read({ address: parts.value.galaxy, etaMpc: now.value.eta }) : undefined;
   const shelf = browserShelf();
-  const rootKey = shelf && parts.ok && parts.value.star?.[0] ? 'stellar-root-1/' + questionKey({ ...ask, address: parts.value.galaxy }) : undefined;
+  const rootKey = shelf && parts.ok && parts.value.star?.[0] ? 'stellar-root-3/' + questionKey({ ...ask, address: parts.value.galaxy }) : undefined;
   const root = rootKey ? await shelf!.take(rootKey) as StellarRoot | undefined : undefined;
   const local = localCatalogue() && draw ? await draw.read() : undefined;
   if (local && !local.ok) return local;

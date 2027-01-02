@@ -200,7 +200,7 @@ it('writes sight atomically, full design recipes, and validated routes through a
   expect(store.folded().changes).toEqual([]);
   expect(store.redo()).toBe(true);
   value(await changeCard.answer(ask(['sight', 'everywhere'])));
-  expect(store.folded().changes).toHaveLength(1);
+  expect(store.folded().changes).toEqual([]);
   expect(value(sightInStore(store, HOME))).toEqual({ mode: 'everywhere' });
 
   const badAddr = await changeCard.answer(ask(['sight', 'light-running'], { address: 'not-a-place' }));

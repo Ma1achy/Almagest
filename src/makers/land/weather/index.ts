@@ -37,6 +37,7 @@ export {
 
 export {
   weatherAt,
+  windOfColumn,
   type WeatherSample,
 } from './sky/column';
 

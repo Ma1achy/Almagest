@@ -10,6 +10,7 @@ import type { SurfacePass } from '../matter/surface/picture.gpu';
 import type { LightPart } from '../matter/surface/light-parts';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
+import { heard } from '../../../core/workers/spawn';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { BareEnds } from '../debug-picture/draws';
@@ -19,8 +20,10 @@ import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
 import type { GroundWords } from '../views/ground/readings.gpu';
 import type { Unshaded } from '../ground/unshaded/count.gpu';
+import type { CopyBudget } from '../memory/room';
 import type { Passing } from '../../run/level/passing';
 import type { Sphere } from '../../simulate/worlds/scene';
+import { hostAccess, orderHosts, resourceName, type SURFACE_HITS } from './order';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'ball' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
@@ -30,6 +33,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   standing?: StandingShade;
   readonly forLight?: boolean;
   readonly passing?: Passing;
+  readonly copies?: CopyBudget;
   matterFor?(pass: PicturePass['pass']): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;
@@ -55,7 +59,8 @@ export interface HostState {
 
 export interface Host<F> {
   readonly name: HostName;
-  readonly needs: readonly Need<F>[];
+  readonly needs: readonly (Need<F> | typeof SURFACE_HITS)[];
+  readonly writes?: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
   // source: OURS, what this part would give were the picture laid now: the picture is laid anew when it changes, and what is not laid yet is told as late
@@ -72,6 +77,8 @@ export interface Host<F> {
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   clouded?(): Clouded;
   expects?(body: Sphere): boolean;
+  // source: later.ts, what opens the part itself, where it is asked for now
+  comes?(frame: F, shown: boolean, lit: boolean): (() => Promise<Host<F>>) | undefined;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
@@ -100,26 +107,42 @@ export interface LayingNote { readonly says: string; readonly laid: boolean; rea
 export interface Laying { readonly atMs: number; readonly again: boolean; readonly ready: boolean; readonly aside?: true; readonly note: LayingNote }
 const LAYINGS_KEPT = 24;
 
-export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
+export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown }
+  | { kind: 'pass-dependencies'; hosts: readonly HostName[]; message: string; cause?: never };
 export interface Guest<F> {
   name: HostName;
   attached?(): void;
   load(): Promise<Result<Host<F>, HostFault>>;
 }
 
+export interface HostReading {
+  readonly name: HostName;
+  readonly reads: readonly string[];
+  readonly writes: readonly string[];
+  drawn: boolean;
+  prepareMs: number;
+  drawMs: number;
+  bytes: number;
+  chipMs: number | null;
+}
+
 export class Hosts<F> {
-  private readonly active: { host: Host<F>; ready: boolean }[] = [];
+  private readonly active: { host: Host<F>; ready: boolean; opening?: true }[] = [];
   private readonly layings = new Map<HostName, Laying[]>();
   // source: OURS, the one law of the solids in light: a laying that had to leave out what the scene holds is not whole, whichever part it was, and is asked for again
   hitsLack: readonly HitsLack[] = [];
   lookLack: readonly HitsLack[] = [];
-  readonly readings: { name: HostName; drawn: boolean; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
+  readonly readings: HostReading[] = [];
   private generation = 0;
   trace?: HitTrace;
+  private shown = false;
+  joined?: () => void;
 
   add(host: Host<F>) {
+    const { reads, writes } = hostAccess(host);
     this.active.push({ host, ready: false });
-    this.readings.push({ name: host.name, drawn: false, prepareMs: 0, drawMs: 0, bytes: 0, chipMs: null });
+    this.readings.push({ name: host.name, reads: reads.map(resourceName), writes: writes.map(resourceName),
+      drawn: false, prepareMs: 0, drawMs: 0, bytes: 0, chipMs: null });
   }
 
   async open(guests: readonly Guest<F>[], enabled: ReadonlySet<HostName>): Promise<Result<void, HostFault>> {
@@ -127,12 +150,20 @@ export class Hosts<F> {
     const generation = this.generation;
     let opened = false;
     try {
-      for (const guest of guests) {
-        if (!enabled.has(guest.name)) continue;
-        const loaded = await guest.load();
-        if (!loaded.ok) return loaded;
-        if (generation !== this.generation) { loaded.value.destroy(); return succeeded(undefined); }
-        this.add(loaded.value);
+      const wanted = guests.filter(({ name }) => enabled.has(name)), loads = await Promise.all(wanted.map(guest => guest.load()));
+      const failure = loads.find(loaded => !loaded.ok);
+      if (failure || generation !== this.generation) {
+        for (const loaded of loads) if (loaded.ok) loaded.value.destroy();
+        return failure && !failure.ok ? failure : succeeded(undefined);
+      }
+      const found = loads.flatMap((loaded, index) => loaded.ok ? [{ host: loaded.value, guest: wanted[index]! }] : []);
+      const order = orderHosts(found);
+      if (!order.ok) {
+        for (const { host } of found.reverse()) host.destroy();
+        return order;
+      }
+      for (const { host, guest } of order.value) {
+        this.add(host);
         guest.attached?.();
       }
       opened = true;
@@ -228,8 +259,8 @@ export class Hosts<F> {
     return parts.map(part => part[sky] ?? part);
   }
 
-  expectedParts(bodies: readonly Sphere[] = []): readonly GpuVolumeShaderPart[] {
-    return this.active.flatMap(({ host }) => host.expects && bodies.some(body => host.expects!(body)) ? host.volumeShaderParts?.() ?? [] : []);
+  expectedBodies(bodies: readonly Sphere[] = []): readonly (readonly GpuVolumeShaderPart[])[] {
+    return bodies.map(body => this.active.flatMap(({ host }) => host.expects?.(body) ? host.volumeShaderParts?.() ?? [] : []));
   }
 
   showPart(part?: LightPart) { for (const { host } of this.active) host.showPart?.(part); }
@@ -242,9 +273,26 @@ export class Hosts<F> {
     return undefined;
   }
 
+  // source: OURS, the first picture waits for the parts that it draws and for no other
+  get firstWaits() { return !this.shown && this.active.some(({ host }) => host.comes && host.waiting); }
+  firstShown() { this.shown = true; }
+
+  private call(part: Hosts<F>['active'][number], frame: F, lit: boolean): void {
+    const open = part.host.comes?.(frame, this.shown, lit), { generation } = this;
+    if (!open || part.opening) return;
+    part.opening = true;
+    heard(open().then(host => {
+      if (generation !== this.generation) { host.destroy(); return; }
+      part.host.destroy();
+      part.host = host;
+      this.joined?.();
+    }), `The part ${part.host.name} of the picture could not open`);
+  }
+
   prepare(frame: F) {
     for (let i = 0; i < this.active.length; i++) {
       const part = this.active[i]!, start = profileMs();
+      this.call(part, frame, false);
       part.ready = part.host.prepare(frame);
       this.readings[i]!.prepareMs = profileMs() - start;
     }
@@ -253,6 +301,7 @@ export class Hosts<F> {
   prepareForLight(frame: F) {
     for (let i = 0; i < this.active.length; i++) {
       const part = this.active[i]!;
+      this.call(part, frame, true);
       const participates = !!(part.host.giveLight || part.host.encodeSurfaceHits || part.host.volumeShaderParts);
       if (!participates) {
         part.ready = false;
@@ -300,6 +349,7 @@ export class Hosts<F> {
 
   destroy() {
     this.generation++;
+    this.shown = false;
     this.trace?.destroy();
     this.trace = undefined;
     while (this.active.length) this.active.pop()!.host.destroy();

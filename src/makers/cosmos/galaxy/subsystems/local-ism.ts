@@ -1,5 +1,6 @@
 // source: Planck (0.02-0.04 A_V toward poles)
 // Data and sources: makers/cosmos/galaxy/physics/data/gas/local-ism.json; the Sun from milky-way.ts.
+import * as det from '../../../../core/math/det';
 import { params as gas } from '../physics/data/params';
 import mixture from '../physics/data/gas/cloud-mixture.json';
 import localIsm from '../physics/data/gas/local-ism.json';
@@ -45,17 +46,17 @@ export interface Complex {
 // source: Planck
 export function localParents(kpcPerUnit: number): Complex[] {
   const sun = sunScene(kpcPerUnit);
-  const fwhm = 1 / (2 * Math.sqrt(2 * Math.log(2)));
+  const fwhm = 1 / (2 * Math.sqrt(2 * det.log(2)));
   return localIsm.clouds.map((c) => {
     const f = galacticDirection(c.l, c.b);
     // source: tools/studies/milky-way/complexes.py, with the in-plane half-turn of galacticDirection.
     const east = galacticDirection(c.l + 90, 0);
     const north = cross(f, east);
     const pa = c.paDeg * Math.PI / 180;
-    const major = north.map((n, i) => Math.cos(pa) * n + Math.sin(pa) * east[i]!);
-    const minor = north.map((n, i) => -Math.sin(pa) * n + Math.cos(pa) * east[i]!);
+    const major = north.map((n, i) => det.cos(pa) * n + det.sin(pa) * east[i]!);
+    const minor = north.map((n, i) => -det.sin(pa) * n + det.cos(pa) * east[i]!);
     const d = c.dPc / 1000 / kpcPerUnit;
-    const width = (deg: number) => d * Math.tan(deg * Math.PI / 180) * fwhm;
+    const width = (deg: number) => d * det.tan(deg * Math.PI / 180) * fwhm;
     const sMin = width(c.minDeg);
     const sMaj = width(c.majDeg);
     return {
@@ -74,12 +75,12 @@ export function nearClouds(kpcPerUnit: number): Complex[] {
   const turn = (v: number[]) => [0, 1, 2].map(i => basis.reduce((s, e, a) => s + v[a]! * e[i]!, 0)) as Vec;
   return [...nearby.parts, ...beyond.parts].map(q => {
     const major = turn(q.slice(7, 10)), rough = turn(q.slice(10, 13));
-    const along = rough.reduce((s, x, i) => s + x * major[i]!, 0), long = Math.hypot(...major);
-    const second = rough.map((x, i) => x - along * major[i]! / long ** 2), size = Math.hypot(...second);
+    const along = rough.reduce((s, x, i) => s + x * major[i]!, 0), long = det.hypot(...major);
+    const second = rough.map((x, i) => x - along * major[i]! / (long * long)), size = det.hypot(...second);
     const a = major.map(x => x / long), b = second.map(x => x / size);
     return { name: 'near', centre: turn(q.slice(1, 4)).map((x, i) => sun[i]! + unit * x) as Vec,
       axes: [a, b, [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!]],
-      sigma: q.slice(4, 7).map(x => x * unit) as Vec, mass: q[0]! * unit ** 2 };
+      sigma: q.slice(4, 7).map(x => x * unit) as Vec, mass: q[0]! * (unit * unit) };
   });
 }
 export const NEAR_WARM = nearby.warmKept;

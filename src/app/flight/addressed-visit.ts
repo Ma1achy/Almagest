@@ -2,6 +2,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import type { BareSession } from '../../session/index';
 import type { VerbFault } from '../../session/plug/contract';
 import { pictureMode } from '../picture/mode';
+import { shotUniverse, type OtherUniverse, type ShotUniverse } from './shot-universe';
 import type { BareSteer } from './steer';
 
 interface FlightRequest {
@@ -9,6 +10,7 @@ interface FlightRequest {
   readonly flags: Readonly<Record<string, string>>;
   readonly withinS: number;
   readonly arrive: boolean;
+  readonly shot?: ShotUniverse;
 }
 
 type VisitFault = { readonly kind: 'not-ready' | 'view' | 'flight'; readonly message: string };
@@ -25,12 +27,15 @@ export function addressedVisit(session: BareSession, steer: () => Promise<BareSt
       session.markDirty();
       return succeeded({ view: lightView ?? 'none' });
     },
-    async go(request: FlightRequest): Promise<Result<Arrival, VisitFault>> {
+    async go(request: FlightRequest): Promise<Result<Arrival & { shot?: ShotUniverse }, VisitFault | OtherUniverse>> {
+      const taken = request.shot && shotUniverse(session.obs, request.shot);
+      if (taken && !taken.ok) return taken;
       const controls = await steer();
       if (!controls) return failed({ kind: 'not-ready', message: 'Wait for the first picture' } as const);
       const { goAddress } = await import('../../ui/flight/address');
       const result = await goAddress(session, controls, {}, request.address, request.flags, request.withinS, !request.arrive);
-      return result.ok ? result : failed({ kind: 'flight', message: await flightWords(result.error) });
+      if (result.ok) return succeeded({ ...result.value, ...taken && { shot: taken.value } });
+      return failed({ kind: 'flight', message: await flightWords(result.error) });
     },
   };
 }

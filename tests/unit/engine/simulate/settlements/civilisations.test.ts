@@ -1,9 +1,11 @@
 import { expect, it, vi } from 'vitest';
+import type { StarsNearAsk } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/gives';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { arrivalYears, buildCivilisationFromRecord, deriveWorldPeople, evaluateCivilisationAt, expeditionSites, LANDING_HEADS, lightTravelTicksForPc, momentAtElapsedYears, settleYears, starFromPeoples, type Polity } from '../../../../../src/makers/built/settlements';
 import plugin from '../../../../../src/makers/built/settlements/plug';
 import { galaxySeed, type StarPlace } from '../../../../../src/universe/address';
-import type { FaceName, PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { catalogueAddress } from '../../../../../src/universe/catalogue/address';
 import { NONE } from '../../../../../src/universe/common';
@@ -32,24 +34,22 @@ it('uses the star tree and a dated native record to claim a reachable star after
   })!;
   const record = { ...derived, fall: { years: 120000, cause: 'test collapse' } };
   expect(record.plan.steps.stars.firstReachedYears).toBeLessThan(100000);
-  const home = { address: motherKey, place: mother, atPc: motherAt };
+  const home = { address: motherKey, place: mother, atPc: motherAt, ageGyr: 5 };
   const target = { address: daughterKey, place: daughter, atPc: daughterAt };
   const native = vi.fn(async ({ address }: PlaceAsked) => address.startsWith(motherKey) ? succeeded(record)
     : failed({ kind: 'nothing-there', address, what: 'native peoples' }));
   const near = vi.fn((atPc: readonly number[]) => atPc.every((coord, i) => coord === launch.at[i]) ? [home] : []);
   const tree = { branches: { star: () => succeeded(target) }, near };
-  let face: Awaited<ReturnType<typeof plugin.gives.civilisations.open>>;
-  const take = vi.fn(async (name: FaceName) => {
-    switch (name) {
-      case 'star-tree': return succeeded({ of: async () => succeeded(tree) });
-      case 'ages': return succeeded({ of: async ({ address }: PlaceAsked) => succeeded({ system: { system: {
-        bodies: address.startsWith(motherKey) ? [body] : [],
-      } } }) });
-      case 'native-peoples': return succeeded({ of: native });
-      case 'civilisations': return succeeded(face);
-      default: return failed({ kind: 'not-in-yet', face: name, asker: 'fixture' });
-    }
-  }) as unknown as Take;
+  let face!: Awaited<ReturnType<typeof plugin.gives.civilisations.open>>;
+  const take: Take = standIns({
+    'star-tree': tree,
+    'star-around': { star: target, near: async ({ points }: StarsNearAsk) => succeeded(points.map(near)) },
+    ages: ({ address }: PlaceAsked) => ({ system: { system: {
+      bodies: address.startsWith(motherKey) ? [body] : [],
+    } } }),
+    'native-peoples': { of: native },
+    civilisations: { of: (asked: PlaceAsked) => face.of(asked) },
+  }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' }));
   face = await plugin.gives.civilisations.open(take, host);
   expect(await face.of({ address: daughterKey, moment: before })).toMatchObject({ ok: true, value: { status: 'nobody' } });
   expect(await face.of({ address: daughterKey, moment: after })).toMatchObject({
@@ -108,17 +108,16 @@ it('compares borders and dated agreements between the peoples actually holding t
   ];
   const own = deriveWorldPeople(EARTH, { peoplesRarity: 1 }, { originMoment: 0n, forcePresent: true })!;
   const treaty = (other: string) => ({ field: '@settlements.treatyWith', value: other, since: String(signedAt) });
-  const take = (async (face: FaceName) => {
-    if (face === 'civilisations') return succeeded({ of: async ({ address, moment }: PlaceAsked) => {
+  const take = standIns({
+    civilisations: ({ address, moment }: PlaceAsked) => {
       const star = places.find(place => place.address === address)!;
-      return succeeded(starFromPeoples(star, moment, [], [own], { beginnings: 0, starsAsked: 1 }));
-    } });
-    if (face === 'changes') return succeeded({ of: async ({ address }: PlaceAsked) => succeeded({
+      return starFromPeoples(star, moment, [], [own], { beginnings: 0, starsAsked: 1 });
+    },
+    changes: ({ address }: PlaceAsked) => ({
       records: address === motherKey ? [treaty(daughterKey), { field: '@settlements.atWarWith', value: daughterKey, since: String(declaredAt) }]
         : [treaty(motherKey)],
-    }) });
-    return failed({ kind: 'not-in-yet', face, asker: 'fixture' });
-  }) as Take;
+    }),
+  }, face => ({ kind: 'not-in-yet', face, asker: 'fixture' }));
   const ask = (moment: bigint) => plugin.verbs[1].answer({ ...host, take, moment, address: motherKey, args: ['relation', daughterKey], flags: {} });
   expect(await ask(now)).toMatchObject({ ok: true, value: { holders: [motherKey, daughterKey], territory: 'different peoples', treaty: 'signed by both', war: 'none recorded' } });
   expect(await ask(declaredAt)).toMatchObject({ ok: true, value: { war: 'declared' } });

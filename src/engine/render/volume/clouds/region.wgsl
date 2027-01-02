@@ -33,6 +33,9 @@ fn cloudRegion(primOff: u32, eyeKm: vec3f, d: vec3f, atKm: f32) -> CloudRegion {
   var taken = 0u;
   for (var i = 0u; i < count; i++) {
     let row = i * CLOUD_CELL_ROWS;
+    let joined = cl_config(row + CLOUD_CELL_JOINED);
+    // source: OURS, one sky passes into the next by the share of the rays that read it, so that their mean is the mix of both
+    if (joined.y > 0.0 && (joined.y == 1.0) != (airLot < airCloudsTurned)) { continue; }
     let least = cl_config(row + CLOUD_CELL_LEAST);
     let cell = cl_config(row + CLOUD_CELL_SIZE);
     let sizeM = cell.xyz;
@@ -50,7 +53,7 @@ fn cloudRegion(primOff: u32, eyeKm: vec3f, d: vec3f, atKm: f32) -> CloudRegion {
       region.ray = ray;
       region.stepKm = cell.w * 1e-3;
       region.cfg = bitcast<u32>(least.w);
-      let faces = vec3u(u32(cl_config(row + CLOUD_CELL_JOINED).x));
+      let faces = vec3u(u32(joined.x));
       region.joinedLow = vec3f((faces >> vec3u(0u, 1u, 2u)) & vec3u(1u));
       region.joinedHigh = vec3f((faces >> vec3u(3u, 4u, 5u)) & vec3u(1u));
     }

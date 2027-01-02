@@ -11,6 +11,7 @@ import type { WorldSites } from '../worlds/sites';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Moment } from '../../../universe/time/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from '../fields/index';
+import type { PlaceTerrain } from '../fields/terrain';
 import type { Job } from '../jobs/queue';
 import type { Growing } from './skeleton';
 import type { Joints } from './joints';
@@ -26,7 +27,7 @@ export interface PlaceContext<S = unknown> {
   whole?: boolean;
   seed: number;
   settings: S;
-  body?: { id: string; radiusM: number; gravity: number; land?: Land };
+  body?: { id: string; radiusM: number; gravity: number; land?: Land; terrain?: PlaceTerrain };
   fields: Fields;
   chance(n: number, question: number): UnitInterval;
   chanceIn(cell: Cell): (n: number, question: number) => UnitInterval;
@@ -78,7 +79,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   imagined?: true;
 
   place?: {
-    layers: readonly { cellM: number; reachM: number; fromM?: number; goneM?: number; givesWay?: GivesWay; applies?(land?: Land): boolean; carried?: true; early?(body: NonNullable<PlaceContext['body']>, cell: Cell): boolean }[];
+    layers: readonly { cellM: number; reachM: number; fromM?: number; goneM?: number; givesWay?: GivesWay; applies?(land?: Land): boolean; carried?: true; local?: 'relief' | 'climate'; early?(body: NonNullable<PlaceContext['body']>, cell: Cell): boolean }[];
     items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>>;
     steps?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P> | Share<Item<R, P>> | undefined>;
     counts?(item: Item<R, P>): number;

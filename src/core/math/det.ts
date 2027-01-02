@@ -85,6 +85,7 @@ export function log1p(x: number) {
 }
 export function pow(x: number, y: number): number {
   if (y === 0) return 1;
+  if (y === 1) return x;
   if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
   if (x === 0) return y < 0 ? Infinity : 0;
   if (x < 0) {
@@ -111,15 +112,28 @@ export function cbrt(x: number): number {
   return Math.sign(x) * (r + (a / (r * r) - r) / 3);
 }
 
-export function hypot(x = 0, y = 0, z = 0) {
-  const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
-  if (scale === 0 || scale === Infinity) return scale;
-  if (Number.isNaN(scale)) return Math.abs(x) === Infinity || Math.abs(y) === Infinity || Math.abs(z) === Infinity ? Infinity : NaN;
+export function hypot(x = 0, y = 0, z = 0, ...values: number[]) {
+  let scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+  if (scale === Infinity || (Number.isNaN(scale) &&
+    (Math.abs(x) === Infinity || Math.abs(y) === Infinity || Math.abs(z) === Infinity))) return Infinity;
+  for (const value of values) {
+    const magnitude = Math.abs(value);
+    if (magnitude === Infinity) return Infinity;
+    scale = Math.max(scale, magnitude);
+  }
+  if (scale === 0 || Number.isNaN(scale)) return scale;
   x /= scale; y /= scale; z /= scale;
-  // source: Kahan compensated summation of the scaled squares.
-  const first = x * x, second = y * y, sum = first + second;
-  const lost = second - (sum - first);
-  return scale * Math.sqrt(sum + (z * z + lost));
+  // source: Kahan compensated summation of squares scaled by the largest magnitude.
+  const first = x * x, second = y * y;
+  let sum = first + second, lost = second - (sum - first), square = z * z;
+  for (const value of values) {
+    const corrected = square + lost, next = sum + corrected;
+    lost = corrected - (next - sum);
+    sum = next;
+    const scaled = value / scale;
+    square = scaled * scaled;
+  }
+  return scale * Math.sqrt(sum + (square + lost));
 }
 export function whole(x: number, n: number) {
   let product = 1;
@@ -147,6 +161,21 @@ export function asinh(x: number) {
   if (a > 1e150) return Math.sign(x) * (log(a) + (LN2_A + LN2_B));
   const square = a * a;
   return Math.sign(x) * log1p(a + square / (1 + Math.sqrt(1 + square)));
+}
+// source: fdlibm e_acosh, log1p((x-1) + sqrt((x-1)(x+1))) and log(x) + log(2) for large x.
+export function acosh(x: number) {
+  if (x < 1) return NaN;
+  if (x >= 268435456) return log(x) + (LN2_A + LN2_B);
+  const delta = x - 1;
+  return log1p(delta + Math.sqrt(delta * (x + 1)));
+}
+// source: fdlibm e_atanh, half of log1p(2|x|/(1-|x|)), split near zero to keep the leading term.
+export function atanh(x: number) {
+  const a = Math.abs(x);
+  if (a > 1) return NaN;
+  const twice = 2 * a;
+  const ratio = a < 0.5 ? twice + twice * a / (1 - a) : twice / (1 - a);
+  return Math.sign(x) * (0.5 * log1p(ratio));
 }
 
 const HALF_PI = 1.5707963267948966, HALF_PI_LOW = 6.123233995736766e-17;

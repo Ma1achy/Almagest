@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { smoothstep01 as smooth01 } from '../../../../../core/math/smooth';
 export { smooth01 };
 import { tidalPlace } from '../placement';
@@ -77,12 +78,12 @@ export class TidalSheet {
     const col = (c: number, e: Vec3) => s * (R[c]! * e[0] + R[3 + c]! * e[1] + R[6 + c]! * e[2]);
     this.ab = new Float64Array([col(0, e1), col(1, e1), col(0, e2), col(1, e2)]);
     const psi = m.flow.psi ?? new Float64Array(m.flow.nR);
-    this.cosPsi = psi.map(Math.cos);
-    this.sinPsi = psi.map(Math.sin);
+    this.cosPsi = psi.map(det.cos);
+    this.sinPsi = psi.map(det.sin);
     const L: Vec3 = m.orbitNormal ? [...m.orbitNormal] : [...m.n];
     const d = e1[0] * L[0] + e1[1] * L[1] + e1[2] * L[2];
     let E1: Vec3 = [e1[0] - d * L[0], e1[1] - d * L[1], e1[2] - d * L[2]];
-    let l1 = Math.hypot(E1[0], E1[1], E1[2]);
+    let l1 = det.hypot(E1[0], E1[1], E1[2]);
     if (l1 < 1e-6) {
       E1 = [...e2];
       l1 = 1;
@@ -97,7 +98,7 @@ export class TidalSheet {
       const t: Vec3 = Math.abs(A[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
       const dd = t[0] * A[0] + t[1] * A[1] + t[2] * A[2];
       let B1: Vec3 = [t[0] - dd * A[0], t[1] - dd * A[1], t[2] - dd * A[2]];
-      const lb = Math.hypot(B1[0], B1[1], B1[2]);
+      const lb = det.hypot(B1[0], B1[1], B1[2]);
       B1 = [B1[0] / lb, B1[1] / lb, B1[2] / lb];
       const B2: Vec3 = [A[1] * B1[2] - A[2] * B1[1], A[2] * B1[0] - A[0] * B1[2], A[0] * B1[1] - A[1] * B1[0]];
       this.plunge = { A: [...A], B1, B2 };
@@ -116,7 +117,7 @@ export class TidalSheet {
       if (rr[mid]! <= r) lo = mid;
       else hi = mid;
     }
-    const t = Math.log(r / rr[lo]!) / Math.log(rr[hi]! / rr[lo]!);
+    const t = det.log(r / rr[lo]!) / det.log(rr[hi]! / rr[lo]!);
     return vc[lo]! + t * (vc[hi]! - vc[lo]!);
   }
 
@@ -126,13 +127,13 @@ export class TidalSheet {
     if (role === 'star') {
       const u = this.uni;
       seedUniforms(seed, u);
-      const x = Math.hypot(px, py) / SCENE_RD;
+      const x = det.hypot(px, py) / SCENE_RD;
       const pl = this.plunge;
       const rem = this.m.remnant;
       const aH = REMNANT_HERNQUIST_A * SCENE_RD * s;
-      const spacing = (r: number) => Math.cbrt(Math.max(r, 1e-3 * aH)) * (r + aH);
+      const spacing = (r: number) => det.cbrt(Math.max(r, 1e-3 * aH)) * (r + aH);
       const sizeAt = (r: number) => Math.min(Math.max(
-        (spacing(r) / spacing(2.414 * aH)) * Math.exp(-0.5 * (x - 1.68)), 0.6), 3.0) * Math.cbrt(REMNANT_THICKEN);
+        (spacing(r) / spacing(2.414 * aH)) * det.exp(-0.5 * (x - 1.68)), 0.6), 3.0) * det.cbrt(REMNANT_THICKEN);
       const shape = (f1: Vec3, f2: Vec3, f3: Vec3, k1: number, k2: number, k3: number) => {
         for (let k = 0; k < 3; k++) {
           Jr[k * 3] = s * k1 * f1[k]!;
@@ -145,13 +146,13 @@ export class TidalSheet {
         // its apocentre, so after coalescence the population phase-wraps: stars pile up at their
         // turning points in interleaved shells on alternate sides that move outward with time
         // (Quinn 1984). Each star moves continuously; nothing is re-drawn as time advances.
-        const ra = s * Math.hypot(px, py) * (1.1 + 0.6 * u[4]!);
+        const ra = s * det.hypot(px, py) * (1.1 + 0.6 * u[4]!);
         const period = (2 * Math.PI * ra) / Math.max(this.remnantVc(ra), 1e-6);
         const phase = Math.max(rem.timeSinceCoalescence, 0) / period + SHELL_PHASE_SPREAD * u[2]!;
-        const xs = ra * Math.sin(2 * Math.PI * phase);
+        const xs = ra * det.sin(2 * Math.PI * phase);
         const th = SHELL_OPENING * Math.sqrt(u[0]!);
         const ps = 2 * Math.PI * u[1]!;
-        const ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(ps), sp = Math.sin(ps);
+        const ct = det.cos(th), st = det.sin(th), cp = det.cos(ps), sp = det.sin(ps);
         const dir: Vec3 = [0, 0, 0], t1: Vec3 = [0, 0, 0];
         for (let k = 0; k < 3; k++) {
           dir[k] = ct * pl.A[k]! + st * (cp * pl.B1[k]! + sp * pl.B2[k]!);
@@ -162,13 +163,13 @@ export class TidalSheet {
         const k = sizeAt(ra);
         shape(t1, t2, dir, k * SHELL_TANGENTIAL, k * SHELL_TANGENTIAL, k / (SHELL_TANGENTIAL * SHELL_TANGENTIAL));
       } else {
-        const q = 0.93 * Math.sqrt(1 - (1 + x) * Math.exp(-x));
+        const q = 0.93 * Math.sqrt(1 - (1 + x) * det.exp(-x));
         const r = (aH * q) / (1 - q);
         const cz = 2 * u[0]! - 1;
         const sz = Math.sqrt(Math.max(0, 1 - cz * cz));
         const ph = 2 * Math.PI * u[1]!;
-        const a = r * sz * Math.cos(ph);
-        const b = r * sz * Math.sin(ph);
+        const a = r * sz * det.cos(ph);
+        const b = r * sz * det.sin(ph);
         const h = r * REMNANT_FLATTENING * cz;
         for (let k = 0; k < 3; k++) out[k] = c[k]! + a * E1[k]! + b * E2[k]! + h * L[k]!;
         const k = sizeAt(r);
@@ -176,15 +177,15 @@ export class TidalSheet {
       }
       return;
     }
-    const R = Math.hypot(px, py);
+    const R = det.hypot(px, py);
     const rs = SETTLED_GAS_CONTRACT * R;
     const w = SETTLED_GAS_WARP * smooth01(1.0 * SCENE_RD, 3.0 * SCENE_RD, rs);
     let g: Vec3 = [L[0] + w * (sY * n[0] - L[0]), L[1] + w * (sY * n[1] - L[1]), L[2] + w * (sY * n[2] - L[2])];
-    const gl = Math.hypot(g[0], g[1], g[2]) || 1;
+    const gl = det.hypot(g[0], g[1], g[2]) || 1;
     g = [g[0] / gl, g[1] / gl, g[2] / gl];
     const d = E1[0] * g[0] + E1[1] * g[1] + E1[2] * g[2];
     let f1: Vec3 = [E1[0] - d * g[0], E1[1] - d * g[1], E1[2] - d * g[2]];
-    const fl = Math.hypot(f1[0], f1[1], f1[2]) || 1;
+    const fl = det.hypot(f1[0], f1[1], f1[2]) || 1;
     f1 = [f1[0] / fl, f1[1] / fl, f1[2] / fl];
     const f2: Vec3 = [g[1] * f1[2] - g[2] * f1[1], g[2] * f1[0] - g[0] * f1[2], g[0] * f1[1] - g[1] * f1[0]];
     const kc = s * SETTLED_GAS_CONTRACT;
@@ -236,8 +237,8 @@ export class TidalSheet {
     const f = this.m.flow;
     const { e1, e2, coreSim: c } = this.m;
     const nR = f.nR;
-    const R = Math.hypot(a, b);
-    const theta = Math.atan2(b, a);
+    const R = det.hypot(a, b);
+    const theta = det.atan2(b, a);
     const invR = R > 1e-9 ? 1 / R : 0;
     const dRa = a * invR, dRb = b * invR;
     const dTa = -b * invR * invR, dTb = a * invR * invR;
@@ -317,7 +318,7 @@ export class TidalSheet {
     let nx = jx[1] * jy[2] - jx[2] * jy[1];
     let ny = jx[2] * jy[0] - jx[0] * jy[2];
     let nz = jx[0] * jy[1] - jx[1] * jy[0];
-    const nl = Math.hypot(nx, ny, nz);
+    const nl = det.hypot(nx, ny, nz);
     if (nl < 1e-12) {
       nx = R[2]!;
       ny = R[5]!;
@@ -335,7 +336,7 @@ export class TidalSheet {
   cellSize(px: number, py: number): number {
     const f = this.m.flow;
     const s = this.m.simPerCanonical;
-    const R = Math.hypot(px, py);
+    const R = det.hypot(px, py);
     const Rs = R * s;
     let k = 0;
     while (k < f.nR - 2 && f.refR[k + 1]! < Rs) k++;

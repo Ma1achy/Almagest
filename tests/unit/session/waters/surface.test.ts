@@ -111,9 +111,13 @@ it('attaches to the ground and opens every visible body independently at the pic
   await woke;
   expect(seen).toEqual(cells.map(({ address }) => ({ address: placeKey(bodyPlace(address)), moment: eye.time })));
 
-  world.begin?.(ask.request);
   const scene = new FlatScene();
-  for (const cell of cells) for (const chosen of level.here(cell, eye)) level.flat(chosen, eye, scene, 20, 2);
+  // source: MADE_MS of engine/render/waters/world.ts, a picture without hands makes the tiles that its share of time has room for and the next one goes on
+  for (let pictures = 0; pictures < cells.length; pictures++) {
+    world.begin?.(ask.request);
+    scene.clear();
+    for (const cell of cells) for (const chosen of level.here(cell, eye)) level.flat(chosen, eye, scene, 20, 2);
+  }
   world.drawView?.(scene, 'surface', ask.request);
   expect(scene.spaces.map(space => space.frame.id)).toEqual(['A1', 'A2']);
   expect(scene.patches.count).toBe(2 * 6 * GROUND_SIDE ** 2);

@@ -6,7 +6,7 @@ import type { Bands } from '../../../../../src/core/physics/light/emission/bands
 import { NONE } from '../../../../../src/universe/common';
 import { momentAtCosmicGyr } from '../../../../../src/universe/ages/cosmic-time';
 import { openCatalogue } from '../../../../../src/universe/catalogue/index';
-import { held } from '../../../../../src/kinds/cosmos/primordial/web/map';
+import { catalogueOf } from '../../../../../src/universe/catalogue/shared';
 import { addressRow, keyOf } from '../../../../../src/universe/rows';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
@@ -231,7 +231,7 @@ describe('primordial light-picture integration', () => {
   });
 
   it('solves clearing reionisation bubbles, first-star and quasar halos into LightScene volumes and points with GPU parity', () => {
-    const sky = held(1).sky;
+    const sky = catalogueOf(1);
     const rows = sky.tileRows({ level: 10, cell: [0, 0, 0] });
     const addrKey = keyOf(addressRow(rows, 0));
     const built = valueOf(gasRecordFromAddress(sky, 1, addrKey, 11));
@@ -258,7 +258,7 @@ describe('primordial light-picture integration', () => {
   });
 
   it('exposes a 10-minute (600 s) space telescope deep field with band PSF blur, optical glare, deduplication, resolution invariance, and EBL', async () => {
-    const sky = held(1).sky;
+    const sky = catalogueOf(1);
     const meanTable = await loadDeepFieldBackground(sky, SPACE_TELESCOPE_10MIN.faintFluxLimit);
     const ask = {
       seed: 1,
@@ -386,7 +386,7 @@ describe('primordial light-picture integration', () => {
   });
 
   it.skipIf(!nativeAble)('executes gas/clouds.wgsl, slab.wgsl, and develop.wgsl natively with film parity', () => {
-    const sky = held(1).sky;
+    const sky = catalogueOf(1);
     const gasRec = valueOf(gasRecordNear(sky, 1, [0, 0, 0], 11));
     const gasSolved = {
       record: gasRec,

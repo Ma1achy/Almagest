@@ -2,7 +2,7 @@ import { grey, MAX_PIXELS, targets, type Target } from '../../print/see';
 import type { Picture } from '../png';
 import { tileSize } from '../read/mark';
 
-const ALPHA_BLOCK_PX = 64;
+export const ALPHA_BLOCK_PX = 64;
 const BLUE: readonly [number, number, number] = [64, 156, 255];
 const GREEN: readonly [number, number, number] = [64, 214, 128];
 const AMBER: readonly [number, number, number] = [255, 168, 38];

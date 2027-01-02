@@ -1,18 +1,15 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { BoundedMap } from '../../core/memory/cache';
 import { broken } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
 import { planetOf, surfaceOf } from '../../session/deep-field/dated-surface';
-import { lapse } from '../../makers/land/planet-sites/living/globe';
-import { wet, type Planet } from '../../makers/land/planet-sites/living/record';
-import { groundRelief, type World } from '../../makers/land/planet-sites/land/ground/relief';
-import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
+import { climateOver } from '../../makers/land/planet-sites/living/dry-climate';
 import { faceOf } from '../../core/math/geometry/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
 import { lives } from '../../session/star-systems/scene';
 import { causeLevel } from '../../makers/land/planet-sites/living/ground/slope-warmth';
 import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
-import { openCatalogue } from '../../universe/catalogue/index';
 import type { TileAt } from '../../universe/address/place-key';
 import { read, type Moment } from '../../universe/time/clock';
 import { cosmologyIn, NONE, sameCosmology, specIn, withLife, type Common, type Cosmology } from '../../universe/common';
@@ -57,16 +54,6 @@ export interface FieldPoint {
   groundLevel?: number;
 }
 
-const climates = new WeakMap<World, WorldClimate>();
-export function climateOver(w: World, p: Planet): WorldClimate {
-  const had = climates.get(w);
-  if (had) return had;
-  const high = groundRelief(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
-  const made = buildWorldClimate(climateRecordFromPlanet(p, w.radiusM, laws), d => high([...d]));
-  climates.set(w, made);
-  return made;
-}
-
 function once<T>(make: () => T) {
   let result: { value: T } | undefined;
   return () => (result ??= { value: make() }).value;
@@ -85,7 +72,7 @@ export class FieldSource {
   constructor(readonly seed: number, private readonly initial: Common = NONE, private readonly now = nowIn(initial), private readonly moment: Moment = 0n,
     private readonly changes?: UniverseChanges) {
     this.cosmos = cosmologyIn(initial);
-    this.sky = openCatalogue({ seed, causes: galaxiesOf(initial) });
+    this.sky = catalogueOf(seed, galaxiesOf(initial));
     this.how = lawsAt(initial, now);
     this.far = new FarStars(this.sky, seed, initial, now);
     if (sameCosmology(initial, NONE)) {

@@ -1,5 +1,6 @@
+import * as det from '../../../../../core/math/det';
 import { APART, SALT } from '../../../../../makers/life/flora/herbs/wants';
-import { WANTS } from '../../../../../makers/life/flora/places/place';
+import { EARTH_HERBS, WANTS } from '../../../../../makers/life/flora/places/place';
 import { sat, smooth } from '../../../../../makers/land/terrain/noise';
 import type { CensusEntry } from '../form';
 import { seasonOf, type Habit } from '../season';
@@ -17,7 +18,8 @@ const ELSEWHERE: ReadonlySet<string> = new Set(['moss', 'lichen', 'toadstool', '
 
 export function herbEntries(at: Floor, counted: ReadonlySet<string>): CensusEntry[] {
   const { face, under, yearPhase, salty } = at, growing = face.monthlyWarmthC.filter(c => c > 5), warm = growing.length ? growing.reduce((a, c) => a + c, 0) / growing.length : face.meanWarmthC;
-  const fits = Object.entries(WANTS).filter(([name]) => !APART.has(name) && !ELSEWHERE.has(name) && !counted.has(name)).map(([name, want]) => {
+  const fits = EARTH_HERBS.filter(name => !APART.has(name) && !ELSEWHERE.has(name) && !counted.has(name)).map(name => {
+    const want = WANTS[name]!;
     const soil = smooth(0, 0.22, face.soilShare), slope = smooth(1.6, 0.8, face.slope), brine = SALT.has(name) ? smooth(0, 0.35, salty) : 1 - 0.85 * salty;
     return { name, want, fit: bell(face.wetness, want.wet) * bell(under, want.light) * bell(warm, want.T) * soil * slope * brine };
   }).filter(({ fit }) => fit > 0.002);
@@ -26,7 +28,7 @@ export function herbEntries(at: Floor, counted: ReadonlySet<string>): CensusEntr
     // source: neighbours share the ground in proportion to how well each does (a lottery for room, Sale 1977)
     const perM2 = want.n * fit * fit / Math.max(all, fit), habit = annual(name);
     const one = form(name, name, MOSSES.has(name) ? 'moss' : 'herb', { heightM: 0.25 * (want.s ?? 1), widthM: 0.2 * (want.s ?? 1), patchM: want.patch * 4, habit, lifeYr: habit === 'annual' ? 1 : 6 });
-    return { form: one, perM2, cover: sat(perM2 * Math.PI * (one.widthM / 2) ** 2), leaf: seasonOf(habit, face, yearPhase), why: `wet ${face.wetness.toFixed(2)}, light ${under.toFixed(2)}, warmth ${warm.toFixed(0)} C` };
+    return { form: one, perM2, cover: sat(perM2 * Math.PI * det.whole((one.widthM / 2), 2)), leaf: seasonOf(habit, face, yearPhase), why: `wet ${face.wetness.toFixed(2)}, light ${under.toFixed(2)}, warmth ${warm.toFixed(0)} C` };
   });
 }
 

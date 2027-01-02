@@ -59,6 +59,7 @@ function makeGalaxyFlatScene(frames: ReturnType<typeof flightFrames>, starCount:
 it('shows a complete picture every moving frame in flight, settles when still, and switches cleanly to exact mode', async () => {
   const sim = strictGpuDevice({ stats: { lit: 200, totalSamples: 800, maxSamples: 8, refWm2Sr: 0.4 } });
   const host = valueOf(await FlatHost.create(sim.device, sim.canvas));
+  expect(sim.buffers.mock.calls.filter(([desc]) => desc.size > 16 << 20)).toEqual([]);
   const wake = vi.fn();
   host.onPicture = wake;
   const frames = flightFrames(1);

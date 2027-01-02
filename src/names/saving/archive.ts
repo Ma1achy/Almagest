@@ -1,25 +1,27 @@
-import { commonIn, KINDS, LAW_KEYS, setCommon, type Settings } from '../../universe/common';
+import { commonIn, isLawInRange, KINDS, LAW_KEYS, setCommon, type Kind, type LawKey, type Settings } from '../../universe/common';
+import { isStart, type Start } from '../../universe/starts';
 import {
-  galaxyAddrKey, soundAddress, soundGround,
-  type ChangeAddress, type GroundTileId,
+  compactStar, galaxyAddrKey, isFullStar, soundAddress, soundGround,
+  type ChangeAddress, type ChangeStar, type GroundTileId,
 } from '../change/address';
 import { soundChange, type ChangeOp, type ChangeRecord, type ChangeValue } from '../change/updates';
 import { packTileData, unpackTileData, type GroundTileDiff } from '../place/ground-tile';
 import { fromText, toText } from '../place/description/text';
 import type { SaveView, UniverseSave } from './write';
-import { MOST_CHANGES, MOST_POINTS, MOST_TILES } from './check';
+import { MOST_CHANGES, MOST_POINTS, MOST_TILES, soundView } from './check';
 import { isUniverse } from '../../core/random/universe';
 import type { GalaxyAt } from '../../universe/address/index';
-import { starKey, type StarAt } from '../place/where';
+import { starKey } from '../place/where';
 import { attempt, broken } from '../../core/result';
 import type { SaveFault } from './fault';
 import { ByteReader, ByteWriter, crc32, MAGIC, readGalaxy, readStar, writeGalaxy, writeStar } from './bytes';
 
 export const MAX_PACKED_SAVE_BYTES = 16 * 1024 * 1024;
-const STARTS = ['spiral', 'barred', 'elliptical', 'cluster', 'void'] as const;
-const COMMON_KEYS = [...KINDS, ...LAW_KEYS] as const;
+const COMMON_SET = new Set<string>([...KINDS, ...LAW_KEYS]);
 const UNKNOWN_WORLD = 255;
 const SYSTEM_SETTINGS = 1 << 6;
+const MAX_NAME_BYTES = 160;
+const MAX_STRING_BYTES = 480;
 const OPS: readonly ChangeOp[] = ['set', 'add', 'remove'];
 
 export function packSave(save: UniverseSave): Uint8Array {
@@ -30,22 +32,21 @@ export function packSave(save: UniverseSave): Uint8Array {
   w.u8(save.format);
   w.u8(save.world ?? UNKNOWN_WORLD);
   const how = commonIn(save);
-  const commonEntries = COMMON_KEYS.flatMap((k, idx) => {
-    const v = how[k];
-    if (k === 'imagined' || k === 'peoples') return v ? [[idx, v] as const] : [];
-    return v !== undefined ? [[idx, v] as const] : [];
-  });
-  const systems = Object.entries(how.systems ?? {});
+  const commonEntries: [Kind | LawKey, number][] = [
+    ...KINDS.flatMap(key => how[key] ? [[key, how[key]] as [Kind | LawKey, number]] : []),
+    ...LAW_KEYS.flatMap(key => how[key] !== undefined ? [[key, how[key]!] as [Kind | LawKey, number]] : []),
+  ].sort(([a], [b]) => a < b ? -1 : 1);
+  const systems = Object.entries(how.systems ?? {}).sort(([a], [b]) => a < b ? -1 : 1);
   const flags = (systems.length ? SYSTEM_SETTINGS : 0) | (save.start ? 1 : 0) | (save.name ? 2 : 0) | (commonEntries.length ? 4 : 0)
     | (save.view ? 8 : 0) | (save.changes.length ? 16 : 0) | (save.tiles.length ? 32 : 0);
   w.u8(flags);
   w.u32(save.seed);
   w.bigvarint(save.moment);
-  if (save.start) w.u8(Math.max(0, STARTS.indexOf(save.start)));
+  if (save.start) w.str(save.start);
   if (save.name) w.str(save.name);
   if (commonEntries.length) {
     w.u8(commonEntries.length);
-    for (const [idx, v] of commonEntries) { w.u8(idx); w.f64(v); }
+    for (const [key, value] of commonEntries) { w.str(key); w.f64(value); }
   }
   if (systems.length) {
     w.varint(systems.length);
@@ -55,7 +56,7 @@ export function packSave(save: UniverseSave): Uint8Array {
 
   if (save.changes.length || save.tiles.length) {
     const galaxies: GalaxyAt[] = [], galaxyMap = new Map<string, number>();
-    const stars: StarAt[] = [], starMap = new Map<string, number>();
+    const stars: ChangeStar[] = [], starMap = new Map<string, number>();
     const strings: string[] = [], stringMap = new Map<string, number>();
 
     const internGalaxy = (g: GalaxyAt) => {
@@ -64,10 +65,13 @@ export function packSave(save: UniverseSave): Uint8Array {
       if (idx === undefined) { idx = galaxies.length; galaxies.push(g); galaxyMap.set(k, idx); }
       return idx;
     };
-    const internStar = (s: StarAt) => {
-      const k = `${starKey(s)}|${s.age}|${s.metals}|${s.light ?? ''}|${s.crowd ?? ''}|${s.dead ?? ''}`;
+    const internStar = (s: ChangeStar) => {
+      const compact = compactStar(s);
+      const k = isFullStar(compact)
+        ? `${starKey(compact)}|${compact.age}|${compact.metals}|${compact.light ?? ''}|${compact.crowd ?? ''}|${compact.dead ?? ''}`
+        : starKey(compact);
       let idx = starMap.get(k);
-      if (idx === undefined) { idx = stars.length; stars.push(s); starMap.set(k, idx); }
+      if (idx === undefined) { idx = stars.length; stars.push(compact); starMap.set(k, idx); }
       return idx;
     };
     const internStr = (s: string) => {
@@ -159,17 +163,19 @@ function unpackBody(bytes: Uint8Array): UniverseSave | null {
   const seed = r.u32();
   if (!isUniverse(seed)) return null;
   const moment = r.bigvarint();
-  const start = flags & 1 ? STARTS[r.u8()] : undefined;
+  const rawStart = flags & 1 ? r.str(32) : undefined;
+  const start: Start | undefined = isStart(rawStart) ? rawStart : undefined;
   if ((flags & 1) && !start) return null;
-  const name = flags & 2 ? r.str(120) : undefined;
+  const name = flags & 2 ? r.str(MAX_NAME_BYTES) : undefined;
   const common: Settings = {};
   if (flags & 4) {
     const count = r.u8();
-    const raw: Settings = {};
+    const raw: Settings = {}, seen = new Set<string>();
     for (let i = 0; i < count; i++) {
-      const key = COMMON_KEYS[r.u8()];
-      if (!key) return null;
-      raw[key] = r.f64();
+      const key = r.str(64), value = r.f64();
+      if (!COMMON_SET.has(key) || seen.has(key) || !isLawInRange(key, value)) return null;
+      seen.add(key);
+      raw[key as Kind | LawKey] = value;
     }
     setCommon(common, commonIn(raw));
   }
@@ -178,25 +184,25 @@ function unpackBody(bytes: Uint8Array): UniverseSave | null {
     if (count > r.left) return null;
     for (let i = 0; i < count; i++) {
       const key = r.str(r.left), value = r.f64();
-      if (!Number.isFinite(value) || entries.has(key)) return null;
+      if (!isLawInRange(key, value) || entries.has(key)) return null;
       entries.set(key, value);
     }
     setCommon(common, commonIn({ ...common, systems: Object.fromEntries(entries) }));
   }
   let saveView: SaveView | undefined;
   if (flags & 8) {
-    const parsed = JSON.parse(r.str(1 << 20)) as SaveView;
-    if (!parsed || typeof parsed !== 'object' || !parsed.scene || !parsed.camera) return null;
+    const parsed: unknown = JSON.parse(r.str(1 << 20));
+    if (!soundView(parsed)) return null;
     saveView = parsed;
   }
 
   const changes: ChangeRecord[] = [];
   const tiles: GroundTileDiff[] = [];
   if (flags & (16 | 32)) {
-    const list = <T>(read: () => T): T[] => { let n = r.varint(); if (n > r.left || n > MOST_CHANGES) n = r.fail(); return Array.from({ length: n }, read); };
+    const list = <T>(read: () => T, limit = MOST_CHANGES): T[] => { let n = r.varint(); if (n > r.left || n > limit) n = r.fail(); return Array.from({ length: n }, read); };
     const galaxies = list(() => readGalaxy(r));
     const stars = list(() => readStar(r));
-    const strings = list(() => r.str(256));
+    const strings = list(() => r.str(MAX_STRING_BYTES), MOST_CHANGES * 4);
 
     if (flags & 16) {
       const count = r.varint();

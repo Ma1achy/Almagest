@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 export const DEG = Math.PI / 180;
 export const ARCSEC = DEG / 3600;
 
@@ -226,7 +227,7 @@ export const LMC: MeasuredGalaxy = {
 // Leroy et al. 2008 (arXiv:0810.2556, Table 1 at 8.0 Mpc, rescaled here to
 // 8.58 Mpc): log M* = 10.6, stellar scale length 2.8 kpc, log M_HI = 9.5,
 // log M_H2 = 9.4 (taken to include helium), SFR 3.125 Msun/yr.
-const M51_D2 = (8.58 / 8.0) ** 2;
+const M51_D2 = det.whole((8.58 / 8.0), 2);
 export const M51: MeasuredGalaxy = {
   id: 'real_m51',
   label: 'Real · Whirlpool (M51 + NGC 5195)',
@@ -236,7 +237,7 @@ export const M51: MeasuredGalaxy = {
   inclinationDeg: 22,
   recedingPaDeg: 173,
   nearSidePaDeg: 83,
-  stellarMassMsun: 10 ** 10.6 * M51_D2,
+  stellarMassMsun: det.pow10(10.6) * M51_D2,
   bulgeMassFraction: 0.1,
   bulgeSersicN: 1.5,
   bulgeReKpc: 0.6,
@@ -250,7 +251,7 @@ export const M51: MeasuredGalaxy = {
   ringsKpc: [],
   sfrMsunPerYr: 3.125 * M51_D2,
   sfrRangeMsunPerYr: [2.5, 4.5],
-  hydrogenMassMsun: (10 ** 9.5 + 10 ** 9.4 / HELIUM_FACTOR) * M51_D2,
+  hydrogenMassMsun: (det.pow10(9.5) + det.pow10(9.4) / HELIUM_FACTOR) * M51_D2,
   dustMassMsun: null,
   metallicityGradientDexPerKpc: null,
   gasOH: null,
@@ -271,7 +272,7 @@ export const M51: MeasuredGalaxy = {
 // from MNRAS 516, 1741 (2022), Table 1. All values checked except the
 // proxies/estimates listed in unverified. Null means no value adopted.
 const NEEDLE_KPC = 11900 * ARCSEC;
-const NEEDLE_D2 = (11.9 / 12.0781322) ** 2;
+const NEEDLE_D2 = det.whole((11.9 / 12.0781322), 2);
 export const NGC4565: MeasuredGalaxy = {
   id: 'real_ngc4565',
   label: 'Real · Needle Galaxy (NGC 4565)',
@@ -303,7 +304,7 @@ export const NGC4565: MeasuredGalaxy = {
   sfrMsunPerYr: 0.9208 * NEEDLE_D2,
   sfrRangeMsunPerYr: [0.7244 * NEEDLE_D2, 1.1172 * NEEDLE_D2],
   // source: De Looze et al.
-  hydrogenMassMsun: (1.8e10 + 2.9e9) * (11.9 / 16.9) ** 2,
+  hydrogenMassMsun: (1.8e10 + 2.9e9) * det.whole((11.9 / 16.9), 2),
   dustMassMsun: 1.209e8 * NEEDLE_D2,
   metallicityGradientDexPerKpc: null,
   gasOH: null,
@@ -316,7 +317,7 @@ export const NGC4565: MeasuredGalaxy = {
 };
 
 const M106_KPC = 7600 * ARCSEC;
-const M106_D2 = (7.6 / 7.620789565) ** 2;
+const M106_D2 = det.whole((7.6 / 7.620789565), 2);
 export const M106: MeasuredGalaxy = {
   id: 'real_m106',
   label: 'Real · M106 (NGC 4258)',
@@ -349,7 +350,7 @@ export const M106: MeasuredGalaxy = {
   sfrMsunPerYr: 1.043 * M106_D2,
   sfrRangeMsunPerYr: [0.7555 * M106_D2, 1.3305 * M106_D2],
   // source: Ponomareva Tables 1, 6; Krause et al. p. 1041
-  hydrogenMassMsun: 5.55e9 * (7.6 / 7.31) ** 2 + 1e9 * (7.6 / 7.2) ** 2,
+  hydrogenMassMsun: 5.55e9 * det.whole((7.6 / 7.31), 2) + 1e9 * det.whole((7.6 / 7.2), 2),
   dustMassMsun: 7.534e7 * M106_D2,
   metallicityGradientDexPerKpc: -0.010,
   // Bresolin 2011 (arXiv:1101.0369) eq. 2: R23 on the Pilyugin & Thuan

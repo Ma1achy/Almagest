@@ -25,6 +25,7 @@ import type { TreePicture } from '../volume/scene/look';
 import type { Span } from '../../run/profile/span-log.dev';
 import type { WebLightUpdate } from '../picture/contract';
 import type { StructurePiece } from './structure-pieces';
+import type { RowWait } from '../debug-picture/rows/places';
 
 export interface ChangeMark {
   frame: string;
@@ -40,10 +41,10 @@ export interface FlatItems {
 }
 // source: two answers of 10 ms under a turn of 290 degrees a second, in a view 60 degrees high
 export const TURN_ROOM = 1 / 8;
-export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
+export interface EyeThen {   inS: number; coarse?: true; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
 export interface HeldPart { readonly tile?: string; readonly place?: string; readonly body?: string }
-export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'survey' } | { readonly of: 'held'; readonly parts: readonly HeldPart[]; readonly name?: string } | { readonly of: 'late'; readonly restart?: true; readonly spans?: true } | { readonly of: 'asks' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'survey' } | { readonly of: 'held'; readonly parts: readonly HeldPart[]; readonly name?: string } | { readonly of: 'late'; readonly brief?: true; readonly restart?: true; readonly spans?: true } | { readonly of: 'asks' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
   | { readonly of: 'galaxy-address'; readonly address: string }
   | { readonly of: 'nebula'; readonly address: string; readonly galaxy: string; readonly moment: Moment }
@@ -67,10 +68,12 @@ export interface BareRequest {
     measure?: boolean;
     look?: boolean;
   viewChanged: boolean;
+  rowsSeen?: number;
   nowS?: number;
   passing?: Passing;
   frameMs?: number;
   othersBytes?: number;
+  freeRowsBytes?: number;
   afresh?: boolean;
   camera: CameraState;
     room?: number;
@@ -87,6 +90,14 @@ export interface BareRequest {
 }
 export type GalaxyTime = Result<GalaxyAxes & { epoch: number }, RecordFault>;
 
+export interface JobQueueCounts {
+  readonly waiting: number;
+  readonly running: number;
+  readonly requested: number;
+  readonly made: number;
+  readonly failed: number;
+  readonly memoryBytes?: number;
+}
 export interface BareAnswer {
   galaxyTime?: GalaxyTime;
   epoch?: number;
@@ -98,10 +109,12 @@ export interface BareAnswer {
   memory?: Record<string, number>;
   spans?: Span[];
     queue?: unknown;
+    jobs?: JobQueueCounts;
   asked?: readonly AskedJob[];
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
   rowsBytes?: number;
+  rowsHeld?: RowWait;
   volumes?: VolumeNews;
   solids?: SolidEdit;
   stars?: CameraStarfieldStats;

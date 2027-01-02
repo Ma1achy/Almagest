@@ -1,3 +1,4 @@
+import { foldedLimb, type FoldedLimb } from './folding';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { PI, dsin, vAdd, vLen, vSub, vUnit, type Vec3 } from './det';
 
@@ -155,6 +156,7 @@ export interface CompiledLeg {
   jointIndices: readonly number[];
   linkLengthsM: readonly number[];
   totalReachM: number;
+  limb?: FoldedLimb;
   minReachM: number;
   restHipM: Vec3;
   restFootM: Vec3;
@@ -321,7 +323,8 @@ function assembled(record: BodyRecord, ordered: readonly JointRecord[]): Compile
       const b = compiledJoints[jointIndices[k + 1]!]!.restWorldM;
       linkLengthsM.push(Math.max(1e-4, vLen(vSub(b, a))));
     }
-    const totalReachM = linkLengthsM.reduce((s, l) => s + l, 0);
+    const limb = foldedLimb(jointIndices.slice(1).map(i => compiledJoints[i]!.record.restOffsetM), jointIndices.map(i => compiledJoints[i]!.record.limitsRad));
+    const totalReachM = limb ? limb.mostM + vLen(limb.soleM) : linkLengthsM.reduce((s, l) => s + l, 0);
     const longestLink = Math.max(...linkLengthsM);
     const minReachM = Math.max(0.05 * totalReachM, 2 * longestLink - totalReachM);
     const hipJoint = compiledJoints[jointIndices[0]!]!;
@@ -332,6 +335,7 @@ function assembled(record: BodyRecord, ordered: readonly JointRecord[]): Compile
       jointIndices,
       linkLengthsM,
       totalReachM,
+      ...limb && { limb },
       minReachM,
       restHipM: hipJoint.restWorldM,
       restFootM: footJoint.restWorldM,
@@ -350,7 +354,7 @@ function assembled(record: BodyRecord, ordered: readonly JointRecord[]): Compile
   const legPairCount = legs.length ? Math.max(...legs.map(l => l.chain.pair)) + 1 : 0;
   const canGallop = legs.some(l => !!l.chain.canGallop) && legPairCount === 2;
   const hipHeightM = legs.length
-    ? legs.reduce((s, l) => s + Math.max(0.05, l.restHipM[2] - l.restFootM[2] + l.soleRadiusM), 0) / legs.length
+    ? legs.reduce((s, l) => s + Math.max(1e-3, l.restHipM[2] - l.restFootM[2] + l.soleRadiusM), 0) / legs.length
     : Math.max(0.1, maxZ - Math.min(0, minZ));
   const heightM = Math.max(0.05, maxZ - minZ);
 

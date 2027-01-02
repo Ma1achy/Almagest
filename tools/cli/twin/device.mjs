@@ -3,9 +3,9 @@ export function keepingDevice(vendor = 'twin') {
   const info = { vendor, architecture: 'no chip' };
   const texture = (size = [1, 1], label = '') => ({ label, width: size[0], height: size[1], createView: () => ({}), destroy() {} });
   const buffer = ({ size, label, usage, mappedAtCreation = false }) => {
-    const data = new ArrayBuffer(size);
+    let made;
     const created = {
-      label, size, usage, data, mapState: mappedAtCreation ? 'mapped' : 'unmapped',
+      label, size, usage, get data() { return made ??= new ArrayBuffer(size); }, mapState: mappedAtCreation ? 'mapped' : 'unmapped',
       destroy() { created.mapState = 'unmapped'; },
       mapAsync() {
         created.mapState = 'pending';
@@ -13,7 +13,7 @@ export function keepingDevice(vendor = 'twin') {
       },
       unmap() { created.mapState = 'unmapped'; },
       getMappedRange(offset = 0, bytes = size - offset) {
-        return offset === 0 && bytes === size ? data : data.slice(offset, offset + bytes);
+        return offset === 0 && bytes === size ? created.data : created.data.slice(offset, offset + bytes);
       },
     };
     return created;

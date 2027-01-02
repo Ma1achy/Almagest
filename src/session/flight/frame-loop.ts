@@ -61,6 +61,7 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
   gpu.onChange = () => {
     cancelAnimationFrame(raf);
     raf = 0;
+    if (gpu.paused) session.flat?.restFrameRate();
     session.markDirty();
     schedule();
   };

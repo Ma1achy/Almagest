@@ -16,7 +16,7 @@ import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { screenColourMatrix } from '../../../../../src/engine/render/picture/shader-code';
 import { sumsOf } from '../../../../../src/engine/simulate/light/visible-bands';
 import { channelsOf as giantChannels, columnsHere, columnsSoon } from '../../../../../src/kinds/land/planet/giants/look';
-import { EYE, tile, PLACES } from '../../../../../src/kinds/land/planet/giants/columns';
+import { EYE, tile, PLACES } from '../../../../../src/engine/simulate/light/columns';
 import { KINDS } from '../../../../../src/kinds/land/planet/giants/kinds';
 import { reflects } from '../../../../../src/kinds/cosmos/ring/tilted';
 import { bandOf, type MadeThing } from '../../../../../src/makers/built/made/things';

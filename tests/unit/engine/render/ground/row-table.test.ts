@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
+import { broken } from '../../../../../src/core/result';
 import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
-import type { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
+import { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
 import { PAGES_SHARE, ROWS_A_FRAME_BYTES, RowRoom } from '../../../../../src/engine/render/debug-picture/rows/places';
 import { RowsAhead } from '../../../../../src/engine/render/debug-picture/rows/ahead.gpu';
-import { RowTable } from '../../../../../src/engine/render/debug-picture/rows/upload.gpu';
+import { RowTable, prepareRowTables, rowsNeedRoom } from '../../../../../src/engine/render/debug-picture/rows/upload.gpu';
+import { CopyBudget } from '../../../../../src/engine/render/memory/room';
 import { SentBytes } from '../../../../../src/engine/render/memory/sent.gpu';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import { RELIEF_WORDS } from '../../../../../src/engine/render/ground/relief';
@@ -39,6 +41,11 @@ function chip(most = 1 << 30) {
   return { device, writes, made };
 }
 
+function sendPrepared(table: RowTable, rows: FlatRows) {
+  while (table.buffer && !table.fits(rows.bytes)) table.prepare(rows, rows.bytes, new CopyBudget());
+  return table.send(rows);
+}
+
 const pageAt = (n: number) => ({ tile: { face: 0, level: 6, i: 3 * (n % 20), j: 3 * Math.floor(n / 20) }, names: ['dust'], radiusM: 1e6, pointsM: Array.from({ length: 25 }, (_, k) => [1e6, 10 * (k % 5), 10 * Math.floor(k / 5)]),
   rows: new Uint32Array(SOIL_WORDS - HEADER).fill(n + 1), relief: new Float32Array(RELIEF_WORDS).fill(n + 1) });
 
@@ -57,8 +64,8 @@ it('writes one row when the ground grows by one page, also where the table has t
     writes.length = 0;
     gathered(worker, pages);
     page.apply({ spaces: [], edits: worker.take([]) });
-    soil.send(page.soil);
-    relief.send(page.relief);
+    sendPrepared(soil, page.soil);
+    sendPrepared(relief, page.relief);
   };
   send();
   for (let n = 40; n < 90; n++) {
@@ -124,13 +131,16 @@ const R = 1e6;
 function flown() {
   const height = rough(R), scene = new FlatScene(), page = new FlatScene();
   const { device, writes } = chip(), tables = [page.patches, page.soil, page.relief].map((rows, n) => ({ rows, table: new RowTable(device, 'rows ' + n) }));
+  interface Answer { edits: ReturnType<FlatScene['take']>; names: Set<string>; lacking: boolean; whole: boolean }
+  const ahead = new RowsAhead<Answer>(() => device, () => device.limits.maxStorageBufferBindingSize, () => [0, 5, 8],
+    [], edits => rowsNeedRoom(page.tables, edits), true);
+  let pictured: Pick<Answer, 'names' | 'lacking' | 'whole'> = { names: new Set(), lacking: true, whole: false };
   let frames = 0;
   const world = () => new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, { stop() {}, ask: (job, done) => { done(patchFrom(height, job as unknown as PageName), 0); } } as PageMaker<Patch>);
   const view = (at: Vec3, up = 3000) => ({ ...over(at, up, R), focalPx: 260, widthPx: 400, heightPx: 260 });
   const [one, two] = [{ ground: world(), view: view([1, .2, .1]) }, { ground: world(), view: view([.1, 1, .3]) }];
   let nowS = 0, most = 0, room = new RowRoom();
-  const frame = ({ ground, view }: typeof one) => {
-    nowS += 1 / 60;
+  const select = ({ ground, view }: typeof one): Answer => {
     scene.clear();
     const patches = ground.select(view, true, nowS, room = room.next()), made: object[] = [], shown = new Set<string>();
     for (const patch of patches) {
@@ -141,28 +151,44 @@ function flown() {
     }
     ground.end();
     gatherSoil({ made, faults: [], bytes: 0 } as unknown as FrameReading, scene);
-    page.apply({ spaces: [], edits: scene.take([]) });
+    return { edits: scene.take([]), names: shown, lacking: patches.some(({ slot }) => slot < 0), whole: ground.whole };
+  };
+  const frame = (at: typeof one) => {
+    nowS += 1 / 60;
     writes.length = 0;
-    for (const { rows, table } of tables) if (rows.count) table.send(rows);
+    const draw = (answer: Answer, staged?: Parameters<FlatScene['applyRows']>[1]) => {
+      page.applyRows(answer.edits, staged);
+      for (const { rows, table } of tables) if (rows.count) table.send(rows);
+      pictured = answer;
+    };
+    if (!ahead.holds) {
+      const answer = select(at);
+      if (!ahead.hold(answer)) draw(answer);
+    }
+    if (ahead.holds) {
+      const next = ahead.next(0, edits => !prepareRowTables(page.tables, edits, new CopyBudget(), nowS).waiting);
+      if (next && !('laterRows' in next.news)) draw(next.news, next.ahead);
+    }
     const bytes = writes.reduce((sum, write) => sum + write.bytes, 0);
     if (++frames % 10 === 0) for (const { rows, table } of tables) if (rows.count) {
       const length = rows.count * rows.stride;
       expect(Buffer.compare(Buffer.from(wordsOf(table.buffer).buffer, 0, 4 * length), Buffer.from(rows.words.buffer, 0, 4 * length)), 'the chip holds every row of the page in the same frame').toBe(0);
     }
-    if (ground.whole) for (let face = 0; face < 6; face++) expect(shown.has(face + '/0/0/0')).toBe(true);
-    for (const name of shown) {
+    const { names, whole, lacking } = pictured;
+    if (whole) for (let face = 0; face < 6; face++) expect(names.has(face + '/0/0/0')).toBe(true);
+    for (const name of names) {
       const [face, level, i, j] = name.split('/').map(Number) as [number, number, number, number];
-      if (level) expect(shown.has([face, level - 1, i >> 1, j >> 1].join('/'))).toBe(true);
+      if (level) expect(names.has([face, level - 1, i >> 1, j >> 1].join('/'))).toBe(true);
     }
     most = Math.max(most, bytes);
-    return { bytes, names: shown, pages: shown.size, lacking: patches.some(({ slot }) => slot < 0) };
+    return { bytes, names, pages: names.size, lacking: lacking || ahead.holds };
   };
   const settle = (at: typeof one) => {
     let last = frame(at);
     for (let n = 0, quiet = 0; n < 400 && quiet < 4; n++) { quiet = last.bytes || last.lacking || at.ground.passing ? 0 : quiet + 1; last = frame(at); }
     return last;
   };
-  return { one, two, frame, settle, view, most: () => most, close() { one.ground.close(); two.ground.close(); } };
+  return { one, two, frame, settle, view, most: () => most, close() { ahead.close(); one.ground.close(); two.ground.close(); } };
 }
 
 it('stays within its bytes a frame on a jump, with the coarser ground in the picture until the finer has come', () => {
@@ -243,7 +269,7 @@ it('brings more rows than a frame may send in parts, draws the last whole rows m
   const pages = Array.from({ length: 200 }, (_, n) => pageAt(n)), image = () => tables.map(({ table }) => table.buffer && wordsOf(table.buffer).slice());
   const lay = (news: News, parts?: Parameters<FlatScene['apply']>[1]) => {
     page.apply(news, parts);
-    for (const { rows, table } of tables) table.send(rows);
+    for (const { rows, table } of tables) sendPrepared(table, rows);
     for (const { rows, table } of tables) expect(Buffer.compare(Buffer.from(wordsOf(table.buffer).buffer, 0, rows.bytes), Buffer.from(rows.words.buffer, 0, rows.bytes))).toBe(0);
     shown.push(news.n);
   };
@@ -280,7 +306,7 @@ it('does not let the first ground wait for the water, which follows in parts', (
   while (ahead.holds) {
     writes.length = 0;
     const next = ahead.next();
-    if (next) { page.applyRows(next.news.edits, next.ahead); for (const [table, rows] of [[soil, page.soil], [relief, page.relief], [water, page.water]] as const) table.send(rows); }
+    if (next) { page.applyRows(next.news.edits, next.ahead); for (const [table, rows] of [[soil, page.soil], [relief, page.relief], [water, page.water]] as const) sendPrepared(table, rows); }
     expect(writes.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
     counts.push([page.relief.count, page.water.count]);
   }
@@ -299,4 +325,38 @@ it('counts what all others send into the same bound, and keeps half of the named
   const mb = 2 ** 20;
   expect(new RowRoom().next(undefined, mb).leftBytes).toBeCloseTo(PAGES_SHARE * 2 * mb);
   expect(new RowRoom().next(undefined, 50 * mb).leftBytes).toBeCloseTo(PAGES_SHARE * 1.5 * mb);
+});
+
+it('gives ground as many rows as a long picture can send, also where the page itself was quick, and no quick one more than before', () => {
+  const mb = 1 << 20, pages = (frameMs: number, pictureMs: number) => new RowRoom().next(frameMs, 3 * mb, 0, pictureMs).leftBytes;
+  expect(pages(41, 1800)).toBeCloseTo(PAGES_SHARE * 9 * mb);
+  expect(pages(41, 41)).toBeCloseTo(PAGES_SHARE * 1.5 * mb);
+  expect(pages(6, 1000 / 60)).toBe(new RowRoom().next(6, 3 * mb).leftBytes);
+  expect(new RowRoom().next(41, 0, 0, 1e9).wholeBytes).toBe(12 * mb);
+});
+
+it('shares the remaining room across tables even when their edits cannot fit in one chip buffer', () => {
+  const deviceBytes = 64, { device, writes } = chip(deviceBytes), worker = [new FlatRows(1), new FlatRows(1)];
+  const page = worker.map(() => new FlatRows(1)), tables = page.map((_, n) => new RowTable(device, 'table ' + n));
+  const ahead = new RowsAhead<{ edits: ReturnType<FlatRows['take']>[]; rowsBytes: number }>(() => device, () => deviceBytes, () => [0, 1], [], undefined, true);
+  for (const [n, rows] of worker.entries()) for (let i = 0; i < 12; i++) {
+    const at = rows.next();
+    rows.words[at] = n * 12 + i + 1;
+    rows.dirty(at);
+  }
+  expect(ahead.hold({ edits: worker.map(rows => rows.take()), rowsBytes: deviceBytes })).toBe(true);
+  const other = device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(other, 0, new Uint32Array(4).buffer, 0, 16);
+  expect(ahead.next(16)).toBeUndefined();
+  expect(writes.reduce((total, { bytes }) => total + bytes, 0)).toBe(deviceBytes);
+  writes.length = 0;
+  const staged = ahead.next();
+  if (!staged) broken('The next frame can fit the rest of the rows');
+  for (const [n, rows] of page.entries()) {
+    rows.apply(staged.news.edits[n]!, staged.ahead?.[n]);
+    const table = tables[n]!;
+    table.send(rows);
+    expect(wordsOf(table.buffer).slice(0, rows.count)).toEqual(worker[n]!.words.slice(0, rows.count));
+  }
+  expect(writes.reduce((total, { bytes }) => total + bytes, 0)).toBe(48);
 });

@@ -1,5 +1,6 @@
 import { valueOf } from '../../../names/value';
 import { expect, it, vi } from 'vitest';
+import { BareSteer } from '../../../../../src/app/flight/steer';
 import { findPlace } from '../../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
@@ -25,7 +26,9 @@ it('tells an agent on the bare page what is under the eye and ahead, and what is
   const opened = trip.stars.open({ ...star, star: true, mass: 1 });
   await expect(opened.ready).resolves.toMatchObject({ ok: true });
   const id = place.where.body!;
-  expect(trip.go(id)).toBe(true);
+  const steer = new BareSteer(session);
+  expect(steer.go(id)).toBe(true);
+  steer.finishCourse();
   await vi.waitFor(() => expect(trip.sphere(id)?.land, 'the land of a world comes after its star').toBeDefined(), { timeout: 300_000, interval: 50 });
   const ground = trip.ground(id)!, radiusM = trip.sphere(id)!.radiusM, up: Vec3 = [0.36, 0.48, 0.8];
   trip.put({ at: up.map(x => x * (radiusM + 30000)) as Vec3, rows: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, ground);

@@ -27,6 +27,8 @@ export interface NebulaNear { readonly address: string; readonly kind: NebulaKin
   readonly hot?: { readonly temperatureK: number; readonly emissionCm3: number; readonly oxygenOh12: number };
   readonly synchrotronErgPerSHz?: number;
 }
+export type NebulaPlace = Pick<NebulaNear, 'atPc' | 'radiusPc'>;
+
 export interface GasPlace {
   readonly gasMsunPc3: number;
   readonly atomicCm3: number; readonly molecularCm3: number; readonly ionisedCm3: number; readonly temperatureK: number; readonly dustPerGas: number; readonly flowKmS: Vec3;
@@ -50,5 +52,5 @@ export interface Nebulae extends GasLevels {
 }
 
 declare module '../../../../../universe/address/faces' {
-  interface Faces { readonly nebulae: Face<Nebulae>; readonly 'gas-levels': Face<GasLevels> }
+  interface Faces { readonly nebulae: Face<Nebulae>; readonly 'gas-levels': Face<GasLevels>; readonly 'nebula-location': Face<NebulaPlace> }
 }

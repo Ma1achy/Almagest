@@ -4,7 +4,8 @@ import {sample, type Medium} from '../../../../makers/cosmos/galaxy/spectrum/fil
 
 export const bands = [365,390,415,440,460,480,500,520,540,555,570,580,589,596,605,620,635,650,670,695,720,760,810,870];
 export const bins = 1501;
-// source: ESTIMATE, legacy prior
+// source: ESTIMATE, scatter per um and how far forward it goes: one of three coatings that fit 49 crops of night scans alike within 5 %, so a measure of neither
+// source: OURS, half to twice that scatter moves the light returned in CineStill from 13 to 21 %, its ring by .7 stop at most and 20 um
 export const coating = {um:17, scatter:.12, g:.72};
 
 export const negative800 = {...coating, peakOD:[.25,.6,1.4], back:((2.2-1.5)/(2.2+1.5))**2};

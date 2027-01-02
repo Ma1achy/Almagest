@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { broken } from '../../../../../../core/result';
 import { faintCeiling, sampleLocalStar } from '../../../scene/stellar/star-counts';
 import {
@@ -44,7 +45,7 @@ export interface PrefetchedStarfieldCell {
 // source: an exponential layer above and below its plane, cut where a thousandth of it is left
 const laplace = (u: number, height: number) => {
   const side = 2 * u - 1;
-  return -Math.sign(side) * height * 0.85 * Math.log(Math.max(1 - Math.abs(side) * 0.96, 1e-3));
+  return -Math.sign(side) * height * 0.85 * det.log(Math.max(1 - Math.abs(side) * 0.96, 1e-3));
 };
 // source: OURS, a star that would fall outside its cell is turned back at the wall; held at the wall it would draw the cell, and the plane of the disc is a wall
 const inCell = (at: number, least: number, size: number) => {
@@ -136,8 +137,8 @@ export class StarfieldCells extends StarfieldModel {
     const cy = minY + 0.5 * cellSize;
     const cz = minZ + 0.5 * cellSize;
 
-    const rMid = Math.hypot(cx, cy);
-    const phiMid = Math.atan2(cy, cx);
+    const rMid = det.hypot(cx, cy);
+    const phiMid = det.atan2(cy, cx);
     const zMidplane = evalDiscWarpZ(ctx, rMid, phiMid);
     const zProbe = Math.min(Math.max(zMidplane, minZ), maxZ);
     const peakDens = evalLocalGalaxyDensity3D(ctx, cx, cy, zProbe, this.mergerVol);
@@ -158,7 +159,7 @@ export class StarfieldCells extends StarfieldModel {
     const hzDisc = Math.max(p.thick * 0.62, 0.018);
     const slabFill = Math.min(1.0, (2.2 * hzDisc) / Math.max(cellSize, 1e-5));
     const effectiveDens = peakDens.totalDens * (0.35 + 0.65 * slabFill);
-    const subParsecVolTaper = level <= 6 ? 1.0 : Math.max(0.06, Math.pow(0.58, level - 6));
+    const subParsecVolTaper = level <= 6 ? 1.0 : Math.max(0.06, det.pow(0.58, level - 6));
     const sampling = ctx.gas ? 1 + 12 * smoothstep01(1, 4, level) : 1;
     const fieldTargetStars = Math.min(maxFieldStars, Math.max(0, Math.round(effectiveDens * 68 * sampling * subParsecVolTaper)));
     if (fieldTargetStars <= 0) {
@@ -168,7 +169,7 @@ export class StarfieldCells extends StarfieldModel {
 
     const writer = this.cellWriter;
     writer.count = 0;
-    const levelLumScale = (p.intrinsicLum1e6LsunR / 18000) * 0.072 * Math.pow(3.03, -level);
+    const levelLumScale = (p.intrinsicLum1e6LsunR / 18000) * 0.072 * det.pow(3.03, -level);
     const metaOffset = 2 * Math.min(level, 7);
     const localLF = p.localIsm && p.enablePopulationStars !== false && levelLumScale < faintCeiling;
 
@@ -197,12 +198,12 @@ export class StarfieldCells extends StarfieldModel {
 
       if (hubCount && uPop < 0.58 * peakDens.sfFrac) {
         const hub = hubs[trial % hubCount]!;
-        const rEffHub = cellSize * 0.09 * Math.sqrt(Math.max(Math.pow(Math.max(u32ToF01(h0), 0.08), -1.6) - 1.0, 0.01));
+        const rEffHub = cellSize * 0.09 * Math.sqrt(Math.max(det.pow(Math.max(u32ToF01(h0), 0.08), -1.6) - 1.0, 0.01));
         const thH = 2.0 * Math.PI * u32ToF01(h1);
         const czH = 2.0 * u32ToF01(h2) - 1.0;
         const szH = Math.sqrt(Math.max(1.0 - czH * czH, 0.0));
-        x = inCell(hub[0] + rEffHub * szH * Math.cos(thH), minX, cellSize);
-        y = inCell(hub[1] + rEffHub * szH * Math.sin(thH), minY, cellSize);
+        x = inCell(hub[0] + rEffHub * szH * det.cos(thH), minX, cellSize);
+        y = inCell(hub[1] + rEffHub * szH * det.sin(thH), minY, cellSize);
         z = inCell(hub[2] + rEffHub * czH * 0.7, minZ, cellSize);
       } else if (
         cellSize > 2.5 * hzDisc &&
@@ -220,7 +221,7 @@ export class StarfieldCells extends StarfieldModel {
       if (uAccept > acceptProb) continue;
 
       const uLum = u32ToF01(h5);
-      const rCyl = Math.hypot(x, y);
+      const rCyl = det.hypot(x, y);
       const [baseAge, logZ, qGateLoc] = evalTngStellarPopulation(ctx, rCyl, Math.abs(z), loc.sfFrac, uPop);
       let age = baseAge;
       const sfCut = loc.sfFrac > 0.05 ? loc.sfFrac * 0.62 : 0.0;
@@ -238,10 +239,10 @@ export class StarfieldCells extends StarfieldModel {
         lum = sampleLocalStar(uLum, levelLumScale);
       } else {
         const supergiantTail =
-          uLum > 0.964 ? 26.0 * Math.pow((uLum - 0.964) / 0.036, 2.35) : 0.0;
-        const giantBranch = 3.2 * Math.pow(uLum, 6.2);
+          uLum > 0.964 ? 26.0 * det.pow((uLum - 0.964) / 0.036, 2.35) : 0.0;
+        const giantBranch = 3.2 * det.pow(uLum, 6.2);
         const physCeil = maxPhysicalStarLum1e6LsunR(ageNow) * 3.4;
-        const rawLum = levelLumScale * mainSequenceWeight(uLum) * (0.085 + 1.15 * Math.pow(uLum, 2.15) + giantBranch + supergiantTail);
+        const rawLum = levelLumScale * mainSequenceWeight(uLum) * (0.085 + 1.15 * det.pow(uLum, 2.15) + giantBranch + supergiantTail);
         const rEdd = rawLum / Math.max(physCeil, 1e-12);
         lum = physCeil * (rEdd / (1.0 + rEdd));
       }
@@ -258,10 +259,10 @@ export class StarfieldCells extends StarfieldModel {
         const ageB = Math.min(10.05, age + 0.45 * (1.0 - qB));
         const companionAge = stellarAgeLogYears(ageB, elapsedMyr);
         if (companionAge === undefined) continue;
-        const bx = x + sepB * Math.cos(angB);
-        const by = y + sepB * Math.sin(angB);
+        const bx = x + sepB * det.cos(angB);
+        const by = y + sepB * det.sin(angB);
         const bz = z + sepB * binaryVerticalScale * (uPop - 0.5);
-        const companion = Math.max(lum * Math.pow(qB, 2.2), 1e-10);
+        const companion = Math.max(lum * det.pow(qB, 2.2), 1e-10);
         writePoint(writer, bx, by, bz, companion, companionAge, logZ, .00015,
           dynamicMeta[metaOffset + +(companionAge < 7.6)]!, cellHash + companionRank + trial);
       }

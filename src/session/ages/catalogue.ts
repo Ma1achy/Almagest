@@ -5,6 +5,7 @@ import { catalogueStar } from '../../search/distance/reading';
 import { keyOf } from '../../universe/rows';
 import { referenceAt, STELLAR_REFERENCES } from '../../search/distance/notes';
 import { readStar } from '../../search/distance/service';
+import { pastHere } from './past';
 import { specOf } from '../../search/find/match';
 import { lifeOfSystem } from '../../universe/ages/system';
 import { stars } from '../../universe/systems/record';
@@ -40,6 +41,8 @@ export function catalogueAges({ seed, how }: UniverseAsked) {
     const { unitPc, star } = found.value;
     const row = catalogueStar(name, unitPc, star);
     const spec = specIn({ ...specOf(star), mass: row.massSun }, lawsAt(how, now.value, law));
+    const past = await pastHere({ seed, how }, spec);
+    if (!past.ok) return past;
     let life: ReturnType<typeof lifeOfSystem> | undefined;
     return succeeded({ spec, referenceMoment, async catalogueAt(moment: PlaceAsked['moment']): Promise<Answer<CatalogueStar>> {
       if (moment === referenceMoment) return succeeded(row);

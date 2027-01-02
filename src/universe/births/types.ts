@@ -4,7 +4,6 @@ import type { Moment } from '../time/clock';
 import type { Common } from '../common';
 import type { Address } from '../interface';
 import type { Condensate } from '../systems/orbits/condensation';
-import type { FieldDisc } from '../systems/discs/field';
 import type { Belt, Body, Orbit, Spec, StarSystem, Vector3 } from '../systems/record';
 
 export type BirthStage = 'cloud' | 'falling-gas' | 'disc' | 'belts' | 'finished' | 'drifter';
@@ -138,8 +137,8 @@ export interface BoiledDiscState {
   readonly fuvFluxG0: number;
   readonly ionizingPhotonsPerS: number;
   readonly awayFromHotStar: Vector3;
-  readonly rimBrightnessNmgySr: number;
-  readonly boiledRow: readonly number[];
+  readonly ionizingFluxM2S: number;
+  readonly seed: number;
 }
 
 export interface HostDiscState {
@@ -173,7 +172,6 @@ export interface HostDiscState {
   readonly infall: InfallState;
   readonly jet: ProtostellarJetState;
   readonly boiled: BoiledDiscState | null;
-  readonly fieldDisc: FieldDisc;
   readonly youngDiscParams: Readonly<Record<string, number>>;
 }
 

@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest';
+import { able, runNative } from '../../../helpers/native';
+import phase from '../../../../../src/engine/render/shaders/phase.wgsl?raw';
+import shaft from '../../../../../src/engine/render/matter/surface/shaft.wgsl?raw';
+import { packSunlight, type LitGround } from '../../../../../src/engine/render/matter/surface/sunlight';
 import { dot, len, sub, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { parsecM } from '../../../../../src/core/physics/constants';
 import { convert, convertVector, positionAt } from '../../../../../src/core/physics/frames/coordinates';
@@ -26,17 +30,27 @@ it('lights a body in flight by the day of the world under it, on its own axes', 
   expect(len(own.occluders[0]!.positionM as Vector3)).toBeCloseTo(len(SUN), -3);
 });
 
-it('counts the height of a craft from the sea level under it on a flattened world, in the turned frame of the craft', () => {
-  // source: WGS 84, the half axes of the Earth
-  const axes: Vector3 = [6378137, 6378137, 6356752.314], ball = axes.map(x => day.radiusM / x) as Vector3, unitM = ground.unitPc * parsecM;
-  for (const atM of [[0, 0, 0], [3, -40, 12]] as Vector3[]) {
-    const own = daylightIn(day, ground, ride, atM, ball), at = convert(positionAt(ride, atM.map(x => x / (ride.unitPc * parsecM)) as Vector3), ground).offset.map(x => x * unitM) as Vector3;
-    const levelM = 1 / Math.hypot(...unit(at).map((x, k) => x / axes[k]!)), inOwn = len(sub(atM, own.centreM));
-    expect(Math.abs(levelM - day.radiusM)).toBeGreaterThan(1000);
-    expect(inOwn - own.radiusM).toBeCloseTo(len(at) - levelM, 1);
-    expect(own.occluders[0]!.radiusM).toBe(day.occluders[0]!.radiusM);
-  }
-  expect(daylightIn(day, ground, ground, [0, 0, 0], ball).radiusM).toBe(day.radiusM);
+// source: the half axes of the Earth, WGS 84, and of a moon drawn out by its world
+it.runIf(able).each([['flattened by its spin', [6378137, 6378137, 6356752.314]], ['drawn out by a tide', [6.55e6, 6.35e6, 6.217e6]]] as [string, Vector3][])('counts the height of a craft from the sea level under it on a world %s, in the turned frame of the craft', (_, axes) => {
+  const ball = axes.map(x => day.radiusM / x) as Vector3, unitM = ground.unitPc * parsecM;
+  const own = daylightIn(day, ground, ride, ball), group: LitGround = { batch: { address: '', frame: 0, names: [], firstPage: 0, pages: 0, vertices: 0, ranges: [] }, index: 0, age: 0, rows: [], sky: own };
+  const light = packSunlight([group], 1, { exposure: 1 }, Object.assign(() => 0, { inspect() {} }));
+  const code = `@group(0) @binding(0) var<storage, read> sunlight: array<vec4u>;
+@group(0) @binding(1) var<storage, read> ways: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> answer: array<vec4f>;
+${phase}${shaft}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let way = ways[id.x].xyz; answer[id.x] = vec4f(levelUp(atmosphere(0u), way), figureRiseM(atmosphere(0u), way)); }`;
+  const places: Vector3[] = [[0, 0, 0], [3, -40, 12], [4e6, 0, 0], [0, 5e6, -7e6]], fromMiddle = places.map(atM => sub(atM, own.centreM));
+  const shown = runNative(code, [light, new Float32Array(fromMiddle.flatMap(v => [...unit(v), 0])), new Float32Array(4 * places.length)], places.length);
+  places.forEach((atM, i) => {
+    const at = convert(positionAt(ride, atM.map(x => x / (ride.unitPc * parsecM)) as Vector3), ground).offset.map(x => x * unitM) as Vector3;
+    const levelM = 1 / Math.hypot(...unit(at).map((x, k) => x / axes[k]!)), up = convertVector(unit(at.map((x, k) => x / axes[k]! ** 2) as Vector3), ground, ride) as Vector3;
+    if (i < 2) expect(Math.abs(levelM - day.radiusM)).toBeGreaterThan(1000);
+    expect(Math.abs(len(fromMiddle[i]!) - own.radiusM - shown[4 * i + 3]! - (len(at) - levelM))).toBeLessThan(0.1);
+    expect(len(sub([shown[4 * i]!, shown[4 * i + 1]!, shown[4 * i + 2]!], up))).toBeLessThan(1e-6);
+  });
+  expect(own.occluders[0]!.radiusM).toBe(day.occluders[0]!.radiusM);
+  expect(daylightIn(day, ground, ground, ball).swell![0]).toBeCloseTo(ball[0] - 1, 12);
 });
 
 it('lets a flame light what is near by the square of its distance, in each frame', () => {

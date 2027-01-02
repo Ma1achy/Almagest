@@ -4,9 +4,9 @@ import { brightOf, lawOf as madeLawOf } from '../../../../../makers/land/planet-
 import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
 import { len, unit } from '../../../../../core/math/vec';
 import { datumRadiusM } from '../../../../../makers/land/planet-sites/land/ground/datum';
-import { soilRows } from '../../../../../engine/render/matter/surface/soil';
-import { coverOf, heatCode, heatOf, lightTold, packCoverShares, pageRelief, toneCode, toneOf, toneOver } from '../../../../../engine/render/ground/relief';
-import { CELLS, STORE, texelM } from '../../../../../core/math/geometry/cube';
+import { nodeFields, soilRows } from '../../../../../engine/render/matter/surface/soil';
+import { cornerSheet, type Sheet, coverOf, heatCode, heatOf, lightTold, packCoverShares, pageRelief, toneCode, toneOf, toneOver } from '../../../../../engine/render/ground/relief';
+import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { whole } from '../../../../../core/math/det';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { GroundSamples } from '../../../../../engine/render/matter/gives';
@@ -35,6 +35,29 @@ const lawOf = (land: Land) => LAWS[siteOf(land.made)?.site ?? ''];
 
 // source: flora/sites/places.ts CROWNS_M, where a texel is wider than a crown the crowns are the ground that is seen, and nearer the floor under them
 const seenAt = (names: readonly string[], texel: number): string[] => names.map(name => name === 'leaves' && texel >= CROWNS_M[0] ? 'crowns' : name);
+
+export function patchMesh(radiusM: number, { face, level, i, j }: TileAt & { ball?: number }, page: Pick<Page, 'height' | 'midM'> | Patch) {
+  const positions: Vec3[] = [];
+  for (let y = 0; y <= CELLS; y += CELLS / SIDE) for (let x = 0; x <= CELLS; x += CELLS / SIDE) {
+    const d = direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y));
+    const h = 'heightM' in page ? page.heightM[positions.length]! : page.midM + page.height[2 * ((y + 1) * STORE + x + 1)]!;
+    const r = radiusM + h;
+    positions.push([d[0] * r, d[1] * r, d[2] * r]);
+  }
+  return positions;
+}
+
+export const middleOf = (page: Page | Patch) => 'heightM' in page ? (page.lowM + page.highM) / 2 : page.midM;
+export function cornersOf(radiusM: number, level: number, page: Page | Patch, { names, shares, rows }: Pick<GroundSamples, 'names' | 'shares' | 'rows'>): Sheet {
+  const middleM = middleOf(page), row = SIDE + 1;
+  const heightM = 'heightM' in page ? page.heightM : Float64Array.from({ length: row * row }, (_, n) => middleM + page.height[2 * ((Math.floor(n / row) * CELLS / SIDE + 1) * STORE + n % row * CELLS / SIDE + 1)]!);
+  const fieldsAt = (n: number) => { const [wet, , pebbles, water] = nodeFields(rows!, n); return { wet: wet!, pebbles: pebbles!, water: water! }; };
+  return cornerSheet(heightM, names.length ? shares : [], fieldsAt, SIDE, texelM(radiusM, level));
+}
+// source: OURS, the hand that makes a page lays its texels too, so that the worker of the pictures only joins them to those beside it
+export function withSheet(land: Land, radiusM: number, tile: TileAt, page: Patch): Patch {
+  return { ...page, sheet: cornersOf(radiusM, tile.level, page, groundSamples(land, radiusM, tile, page, patchMesh(radiusM, tile, page))) };
+}
 
 export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: Page | Patch, pointsM: Vec3[]): GroundSamples {
   const law = lawOf(land);

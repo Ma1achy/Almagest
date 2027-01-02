@@ -9,6 +9,7 @@ import { entries } from '../../../../src/search/field';
 import { sampledMap } from '../../../../src/search/field/map';
 import { discMaps } from '../../../../src/session/map/annulus';
 import type { Take } from '../../../../src/universe/address/faces';
+import { standIns } from '../../names/stand-in';
 
 it('accepts a named surface field alongside the navigation map actions', () => {
   expect(parse(['map', 'height', '10/35/-9/-16/0>9/0/1/1/69>A1', '--ago', '0.115', '--over', 'wind']).args).toHaveLength(2);
@@ -43,12 +44,13 @@ it('unrolls an axisymmetric ring with the outer edge at the top', () => {
 });
 
 it('reads an accretion disc temperature and height from the disc profile', async () => {
-  const take = (async (face: string) => {
+  const base = standIns({
+    'disc-profile': [{ radiusM: 100, heightM: 10, temperatureK: 1000 }, { radiusM: 300, heightM: 20, temperatureK: 200 }],
+  });
+  const take: Take = face => {
     expect(face).toBe('disc-profile');
-    return succeeded({ of: async () => succeeded([
-      { radiusM: 100, heightM: 10, temperatureK: 1000 }, { radiusM: 300, heightM: 20, temperatureK: 200 },
-    ]) });
-  }) as Take;
+    return base(face);
+  };
   const disc = valueOf(await discMaps(take, { address: '10/35/-9/-16/0', moment: 0n }));
   expect(disc.maps.map(map => map.annulus!.read(200, 0))).toEqual([600, 15]);
 });

@@ -1,8 +1,7 @@
 // source: cloud/ground-close, living-ground (src/makers/land/local-ground)
 import { GROUND, isRiver } from '../../local-ground/core';
-import { broadAt, deepAt, fullAt, hiddenAt, makerHere, reachOf, type Maker } from '../../local-ground/makers';
+import type { Maker } from '../../local-ground/makers';
 import type { AlienView } from '../../../life/alien/sites/index';
-import { alienGlobe } from '../../../life/alien/sites/globe';
 import type { RockPlace } from '../../../life/alien/rock-world/index';
 import type { IsleView } from '../../../life/alien-seas/isles';
 import type { SeaView } from '../../../life/alien-seas/places';
@@ -11,6 +10,8 @@ import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { mix, smooth } from '../../terrain/noise';
 import { gradientNoise2D } from '../../terrain/lava-places/noise';
 import { PAINTED, PAINT_UM } from '../land/paint';
+import { groundHere } from '../../local-ground/core';
+import { makersOfPlaces, placeHere } from './designed';
 import { wideOf, type Strewn } from './strewn';
 import { onPlace, type Lie } from '../site-place';
 
@@ -34,15 +35,15 @@ export interface PlacedLand {
 export const WIDEST_PAINT_M = 400;
 export function lieOf(p: PlacedLand, direction: (face: number, u: number, v: number) => Vector3): Lie {
   const mid = direction(...p.at), turn = standing(mid, p.heading);
-  return { mid, x: [...inFrame(turn, [1, 0, 0])] as Vector3, y: [...inFrame(turn, [0, 1, 0])] as Vector3, reachM: 0.96 * reachOf(p.maker) };
+  return { mid, x: [...inFrame(turn, [1, 0, 0])] as Vector3, y: [...inFrame(turn, [0, 1, 0])] as Vector3, reachM: 0.96 * makersOfPlaces().reachOf(p.maker) };
 }
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const waitsForPlace = (land: { place?: PlacedLand; strewn?: Strewn }, onHere?: () => void): boolean => [land.place?.maker, land.strewn && wideOf(land.strewn)].filter(m => m && !makerHere(m, onHere)).length > 0;
+export const waitsForPlace = (land: { place?: PlacedLand; strewn?: Strewn }, onHere?: () => void): boolean => [!!land.place && !placeHere(land.place.maker, onHere), !!land.strewn && !groundHere(onHere, wideOf(land.strewn))].includes(true);
 
 export const waterCode = (depthM: number): number => depthM <= 0 ? 0 : depthM < 0.03 ? depthM / 0.06 : 0.5 + 0.5 * Math.sqrt(Math.min(depthM / 60, 1));
 
 const globeOf = (p: PlacedLand, l: Lie) => {
-  const g = p.alien && alienGlobe(p.alien.id);
+  const g = p.alien && makersOfPlaces().alienGlobe(p.alien.id);
   return g ? (d: Vector3, fp: number) => g([dot(d, l.x), dot(d, l.y), dot(d, l.mid)], fp) : null;
 };
 function hillAt(x: number, y: number): number {
@@ -57,7 +58,7 @@ function hillAt(x: number, y: number): number {
   );
 }
 export function placeHeightM(p: PlacedLand, { lie, level }: { readonly lie: Lie; readonly level: number }, d: Vector3, radiusM: number): number {
-  return level + broadAt(p.maker, [dot(d, lie.x) * radiusM, dot(d, lie.y) * radiusM])[0]!;
+  return level + makersOfPlaces().broadAt(p.maker, [dot(d, lie.x) * radiusM, dot(d, lie.y) * radiusM])[0]!;
 }
 export function broaden(p: PlacedLand, l: Lie, level: number, radiusM: number, n: number, at: (i: number) => Vector3, h: Float64Array, water?: Float32Array): void {
   const globe = globeOf(p, l);
@@ -66,7 +67,7 @@ export function broaden(p: PlacedLand, l: Lie, level: number, radiusM: number, n
   const which: number[] = [], share: number[] = [], points: number[] = [];
   for (let i = 0; i < n; i++) { const q = onPlace(l, at(i), radiusM); if (q.share > 0) { which.push(i); share.push(q.share); points.push(q.x, q.y); } }
   if (!which.length) return;
-  const z = broadAt(p.maker, points), deep = (water || p.bed) && deepAt(p.maker, points), lies = p.bed ? deep : null;
+  const z = makersOfPlaces().broadAt(p.maker, points), deep = (water || p.bed) && makersOfPlaces().deepAt(p.maker, points), lies = p.bed ? deep : null;
   which.forEach((i, k) => { h[i] = mix(h[i]!, level + z[k]! - (lies?.[k] ?? 0), share[k]!); if (water) water[i] = water[i]! * (1 - share[k]!) + (share[k]! > 0.5 && !p.bed ? waterCode(deep?.[k] ?? 0) : 0); });
 }
 export function paint(p: PlacedLand, l: Lie, level: number, radiusM: number, texel: number, n: number, at: (i: number) => Vector3, wet = false, heightOnly = false): { share: Float32Array; h: Float64Array; sent: Float32Array; way: Uint8Array; water: Float32Array;   hidden?: Float32Array } {
@@ -75,10 +76,10 @@ export function paint(p: PlacedLand, l: Lie, level: number, radiusM: number, tex
   const globe = globeOf(p, l), whole = globe && Array.from({ length: n }, (_, i) => out.share[i]! < 1 ? globe(at(i), texel / radiusM) : null);
   const under = () => { whole?.forEach((s, i) => { if (!s) return; const k = out.share[i]!; out.h[i] = mix(s.h, out.h[i]!, k); for (let c = 0; c < 3; c++) out.sent[3 * i + c] = mix(s.c[c]!, out.sent[3 * i + c]!, k); if (k < 0.5) out.water[i] = 0; out.share[i] = 1; }); return out; };
   if (!which.length) return under();
-  const trees = wet && !heightOnly ? hiddenAt(p.maker, points, texel) : null; if (trees) { const all = out.hidden = new Float32Array(n); which.forEach((i, k) => { all[i] = trees[k]!; }); }
-  const g = fullAt(p.maker, points, texel, heightOnly), own = isRiver(p.maker), deep = wet && !own && !p.bed ? deepAt(p.maker, points) : null;
+  const trees = wet && !heightOnly ? makersOfPlaces().hiddenAt(p.maker, points, texel) : null; if (trees) { const all = out.hidden = new Float32Array(n); which.forEach((i, k) => { all[i] = trees[k]!; }); }
+  const g = makersOfPlaces().fullAt(p.maker, points, texel, heightOnly), own = isRiver(p.maker), deep = wet && !own && !p.bed ? makersOfPlaces().deepAt(p.maker, points) : null;
   const damp = 0.9 * (p.wetRock ?? 0), darker = (r: number) => r + (r / (1.777 * (1 - r) + r) - r) * damp;
   which.forEach((i, k) => { const o = GROUND * k; out.h[i] = level + g[o]!; for (let c = 0; c < 3; c++) out.sent[3 * i + c] = darker(g[o + 1 + c]!); out.way[i] = g[o + 5]!; if (deep && deep[k]! > 0) { out.water[i] = waterCode(deep[k]!); out.h[i]! += deep[k]!; } if (own && wet) out.water[i] = g[o + 6]! > 0 ? Math.max(waterCode(g[o + 6]!), 0.5) : 0.5 * g[o + 7]!; });
   return under();
 }
-export const paints = (p: PlacedLand, texel: number): boolean => texel < WIDEST_PAINT_M || !!p.alien && !!alienGlobe(p.alien.id);
+export const paints = (p: PlacedLand, texel: number): boolean => texel < WIDEST_PAINT_M || !!p.alien && !!makersOfPlaces().alienGlobe(p.alien.id);

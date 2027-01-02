@@ -1,10 +1,11 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { catalogueTile } from '../../engine/simulate/web/work';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { profileMs } from '../../core/tape/profile';
 import { universeFrame } from '../../core/physics/frames/coordinates';
 import type { Opening } from '../../engine/render/frame/choice';
 import { isUniverse, USUAL_UNIVERSE } from '../../core/random/universe';
-import { keyOf, openCatalogue, placeOf, webTileOf, type Sky } from '../../universe/catalogue';
+import { keyOf, placeOf, webTileOf, type Sky } from '../../universe/catalogue';
 import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
 import { HOME } from '../../universe/address/home';
 import { NONE, type Common } from '../../universe/common';
@@ -60,7 +61,7 @@ export function openingAt({ at, seed, start: starting = 'spiral', how = NONE, ti
 export async function openAddress(data: Destination): Promise<Result<Extract<ReturnType<typeof atGalaxy>, { ok: true }>['value'], OpeningFault>> {
   const start = profileMs(), visit = openingAt(data);
   if (!visit.ok) return visit;
-  const { now, causes, centre, starting, observer } = visit.value, sky = openCatalogue({ seed: data.seed, causes });
+  const { now, causes, centre, starting, observer } = visit.value, sky = catalogueOf(data.seed, causes);
   let { address } = visit.value;
   if (!address) {
     const found = await firstGalaxy(starting, now, wish => sky.pick(wish, centre), () => false);

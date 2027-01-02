@@ -7,6 +7,7 @@ import { channelBands } from '../../../../makers/cosmos/galaxy/spectrum/transpor
 
 export function observedBands(obs: BandObservation): Bands {
   const z = bandRedshift(obs), curves = !!obs.look && obs.bandIds.every(id => coneOf(id) >= 0);
+  if (obs.filters) return { channels: channelBands(obs), z, filters: obs.filters };
   const mix = obs.look && channelMixFor(obs);
   if (mix) return { channels: channelBands(obs), z, filters: mix.map((terms, c) => ({ id: terms.map(({ bandId, weight }) => bandId + '*' + +weight.toFixed(4)).join('+') || obs.bandIds[c]!,
     windows: terms.flatMap(({ bandId, weight, nebularDeltaOnly }) => mixedWindows(bandId, weight, !!nebularDeltaOnly, z)) })) };

@@ -2,6 +2,8 @@ import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
 import { cameraFocalPx } from '../camera/flight/state';
 import type { FlatFrame, Host } from '../frame/hosts';
+import { laterHost } from '../frame/later';
+import { SURFACE_HITS } from '../frame/order';
 import { computePipeline, type Compiled } from '../gpu/pipelines.gpu';
 import rayStart from '../picture/grain/ray-start.wgsl?raw';
 import { rayStartWords } from '../picture/grain/ray-start';
@@ -17,9 +19,11 @@ const codeOf = (kind: HitKind) => rayStart + hitCode(code, kind);
 export const ballsCode = codeOf('whole'), ballsLookCode = codeOf('look');
 const LABEL = 'Balls without ground';
 
+const ballsOf = (frame: FlatFrame) => frame.points ? ballsIn(frame, frame.points.view) : [];
+
 class BallHost implements Host<FlatFrame> {
   readonly name = 'ball';
-  readonly needs = [] as const;
+  readonly needs: Host<FlatFrame>['needs'] = [SURFACE_HITS];
   readonly chipMs = null;
   private readonly uniform: GPUBuffer;
   private readonly ranks: GPUBuffer;
@@ -44,7 +48,7 @@ class BallHost implements Host<FlatFrame> {
   }
 
   prepare(frame: FlatFrame): boolean {
-    const balls = frame.points ? ballsIn(frame, frame.points.view) : [];
+    const balls = ballsOf(frame);
     this.stands = balls.map(({ address, ground, light }) => [address, ground?.toFixed(3) ?? '', ...light.ownWm2Sr, ...light.suns.flatMap(({ sentWm2Sr, toward }) => [...sentWm2Sr, ...toward])].map(x => typeof x === 'number' ? x.toPrecision(3) : x).join(':')).join();
     return balls.length > 0;
   }
@@ -72,7 +76,10 @@ class BallHost implements Host<FlatFrame> {
   destroy() { this.ranks.destroy(); this.uniform.destroy(); }
 }
 
-export async function openBalls({ device }: { readonly device: GPUDevice }): Promise<Host<FlatFrame>> {
+interface OnDevice { readonly device: GPUDevice }
+export const ballsLater = (on: OnDevice): Host<FlatFrame> => laterHost({ name: 'ball', needs: [SURFACE_HITS], laysHits: true, asks: frame => ballsOf(frame).length > 0, open: () => makeBalls(on) });
+
+async function makeBalls({ device }: OnDevice): Promise<Host<FlatFrame>> {
   const open = async (label: string, text: string) => {
     const module: Result<GPUShaderModule, { kind: 'pipeline'; label: string; message: string; cause: unknown }> = attempt(() => device.createShaderModule({ label, code: text }), cause => ({ kind: 'pipeline', label, cause, message: 'Could not read the shader of ' + label }));
     return module.ok ? await computePipeline(device, label, { label, layout: 'auto', compute: { module: module.value, entryPoint: 'ballsStand' } }) : module;

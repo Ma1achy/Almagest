@@ -7,20 +7,14 @@ import { heartAddress } from '../../kinds/cosmos/black-hole/heart';
 import { isPrimordial } from '../../makers/cosmos/holes/primordial';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import type { PlaceParts } from '../../universe/address/place-key';
-import type { NebulaNear } from '../../makers/cosmos/galaxy/physics/nebular/gives';
+import type { NebulaPlace } from '../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { NebulaAsk } from '../inquiry/nebula';
 
 export interface SpacePlace { readonly atPc: Vec3; readonly radiusM: number }
 
-type Nebula = Pick<NebulaNear, 'atPc' | 'radiusPc'>;
-export type NebulaReader = (asked: NebulaAsk) => Promise<Answer<Nebula>>;
+export type NebulaReader = (asked: NebulaAsk) => Promise<Answer<NebulaPlace>>;
 
-const fromFace = (take: Take): NebulaReader => async ({ address, galaxy, moment }) => {
-  const nebulae = await atPlace(take, 'nebulae', { address: galaxy, moment });
-  if (!nebulae.ok) return nebulae;
-  const found = nebulae.value.children.find(record => record.address === address);
-  return found ? succeeded(found) : failed({ kind: 'nothing-there', address, what: 'nebula at this date' });
-};
+const fromFace = (take: Take): NebulaReader => ({ address, moment }) => atPlace(take, 'nebula-location', { address, moment });
 
 export async function spacePlace(take: Take, asked: PlaceAsked, { galaxy, star, body, ground, thing }: PlaceParts, nebulaOf = fromFace(take)): Promise<Answer<SpacePlace | undefined>> {
   if (!star || ground || thing) return succeeded(undefined);

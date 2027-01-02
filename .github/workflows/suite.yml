@@ -44,13 +44,60 @@ jobs:
         with:
           name: design-homes
           path: src/session/worlds/design/homes.gen.json
-      - run: npx vite build
+      - run: node --experimental-strip-types tools/measure/build/page.mjs
+        id: page
         env: { NODE_OPTIONS: '--max-old-space-size=8192' }
         if: always()
+      - name: The built page names no folder of a machine
+        run: |
+          if grep -rlE "$GITHUB_WORKSPACE|/home/runner|/Users/|/Volumes/" dist; then exit 1; fi
+        id: clean
+        if: always() && steps.page.outcome == 'success'
+      - name: Name the built page
+        run: echo "name=dist-$(echo "$GITHUB_REF_NAME" | tr '/' '-')-${GITHUB_SHA::9}" >> "$GITHUB_OUTPUT"
+        id: named
+        if: always() && steps.clean.outcome == 'success'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.named.outputs.name }}
+          path: |
+            dist
+            !dist/**/*.map
+          retention-days: 2
+          if-no-files-found: error
+        if: always() && steps.named.outcome == 'success'
+      - uses: actions/cache@v4
+        if: always()
+        id: naga
+        with: { path: ~/.cargo/bin/naga, key: naga-30.0.0-ubuntu-24.04 }
+      - run: cargo install naga-cli --version 30.0.0 --locked
+        if: always() && steps.naga.outputs.cache-hit != 'true'
+      - run: npm run laid:out
+        if: always()
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
       - run: npx playwright install --with-deps chromium-headless-shell
-        if: always()
-      - run: npm run chrome:wgsl
-        if: always()
+      - run: npm run chrome:wgsl -- --part=${{ matrix.part }}/6
+  unread:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npm run unread -- --progress
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

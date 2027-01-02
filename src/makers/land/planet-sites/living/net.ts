@@ -56,7 +56,7 @@ function make(side: number): Net {
   return { side, dirs, same, beside, near, dir };
 }
 
-// source: OURS, the nets of the crust and of the rivers, for two sizes of each
+// source: OURS, the globe, its crust, its climate and one more
 const made = new BoundedMap<number, Net>(4);
 export const netOf = (side: number): Net => made.getOrMake(side, () => make(side));
 

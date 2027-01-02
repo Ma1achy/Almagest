@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest';
-import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
 import { growthOf } from '../../../../../src/makers/life/flora/sites/grown';
@@ -9,6 +8,7 @@ import { herb } from '../../../../../src/kinds/life/herb/world';
 import { tree } from '../../../../../src/kinds/life/tree/world';
 import { farWood } from '../../../../../src/kinds/life/forest-canopy/world';
 import { filmGround } from '../../simulate/life/film-ground';
+import { digest } from '../../../names/digits';
 import { start, program } from '../things/worker';
 import type { Item } from '../../../../../src/makers/shared/records/things';
 import type { Tree } from '../../../../../src/engine/simulate/life/tree/record';
@@ -16,9 +16,6 @@ import type { Wood, FarTree } from '../../../../../src/kinds/life/forest-canopy/
 import type { Bed, Herb } from '../../../../../src/kinds/life/herb/world';
 import type { AnyKind } from '../../../../../src/engine/run/things/kind';
 
-const tenDigits = (_: string, v: unknown) =>
-  typeof v === 'number' && Number.isFinite(v) ? Number(Math.abs(v) >= 1 ? v.toPrecision(10) : v.toFixed(10)) + 0 : v;
-const digest = (data: unknown) => createHash('sha256').update(JSON.stringify(data, tenDigits)).digest('hex');
 const positions = (items: Item<Tree, object>[]) => items.map(({ n, place, data }) => [n, place, data.form, data.size, data.own, data.open, data.tallM]);
 
 it('compares item hashes to ten digits across machines while catching tenth-digit drift', () => {
@@ -63,7 +60,9 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
           expect((items as Item<Wood, FarTree>[]).every(t => t.data.gather === 2)).toBe(true);
         }
         if (kind === herb) {
-          expect(parts.groundN ?? 0).toBeLessThan(10);
+          expect(Object.keys(parts.groundOf ?? {}).length).toBeLessThan(10);
+          // source: causes.ts BLOCK and BLOCKS_PER_SIDE, a tile is made in blocks since d422ff2d7, 64 of them at most
+          expect(parts.groundN ?? 0).toBeLessThan(10 * 64);
           for (const item of items as Item<Bed, Herb>[]) {
             expect(item.data.largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
           }
@@ -72,8 +71,8 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
           expect(digest(full.items)).toBe(digest((local(request(false)) as Placed).items));
-          // source: full tree rows at the landing found by filmGround from the seeded sea-world sample.
-          expect(digest(full.items)).toBe('425877e5fa01e1767796bf91d16f6d53609e378a7c60a09696917a1f6a077fc0');
+          // source: full tree rows at the landing found by filmGround from the seeded sea-world sample; the exact arithmetic of f466f0906 moved no place by more than 2 nm and no other number by more than 8 in 10^9.
+          expect(digest(full.items)).toBe('a8cfcc05d86508bc6231d3c7232229561fa0ef1b79ed843e36c8abdbb8ef2c31');
           expect(digest(positions(items as Item<Tree, object>[]))).toBe(digest(positions(full.items as Item<Tree, object>[])));
           expect(items.some(t => t.whole)).toBe(true);
         }

@@ -1,7 +1,8 @@
 import { mulberry32 } from '../../../../core/random/mulberry';
 import { gaussian } from '../../../../core/random/scene';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import type { Draw } from '../../../../makers/cosmos/magnetism/star/sun-groups';
-import { curtain, fibrils, spicules, type Curtain, type CurveEye, type Curves, type FibrilEye, type SpiculeStar } from './curves';
+import { curtain, curtainSteps, fibrils, fibrilsSteps, spiculesSteps, type Curtain, type CurveEye, type Curves, type FibrilEye, type SpiculeStar } from './curves';
 
 export type CurveAsk = { readonly seed: number; readonly points: number } & (
   | { readonly of: 'fibrils'; readonly star: Parameters<typeof fibrils>[0]; readonly eye: FibrilEye; readonly per: number; readonly most: number }
@@ -13,11 +14,13 @@ function seededDraw(seed: number): Draw {
   return { u, n: () => gaussian(u) };
 }
 
-export function curvesOf(ask: CurveAsk): Curves {
+export function* curvesSteps(ask: CurveAsk): Generator<void, Curves> {
   const draw = seededDraw(ask.seed);
   switch (ask.of) {
-    case 'fibrils': return fibrils(ask.star, ask.eye, draw, ask.per, ask.points, ask.most);
-    case 'spicules': return spicules(ask.star, ask.eye, draw, ask.reach, ask.points);
-    case 'curtain': return curtain(ask.star, { ...ask.curtain, points: ask.points }, draw);
+    case 'fibrils': return yield* fibrilsSteps(ask.star, ask.eye, draw, ask.per, ask.points, ask.most);
+    case 'spicules': return yield* spiculesSteps(ask.star, ask.eye, draw, ask.reach, ask.points);
+    case 'curtain': return yield* curtainSteps(ask.star, { ...ask.curtain, points: ask.points }, draw);
   }
 }
+
+export const curvesOf = (ask: CurveAsk): Curves => atOnce(curvesSteps(ask));

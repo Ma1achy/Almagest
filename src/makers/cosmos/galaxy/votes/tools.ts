@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Catalogue } from './decode';
 import { fieldValue, type Field } from './fields';
@@ -83,7 +84,7 @@ export function nearest(
   if (!Number.isFinite(raDeg) || !Number.isFinite(decDeg)) return null;
   let best = -1;
   let bd = 1e9;
-  const cd = Math.cos((decDeg * Math.PI) / 180);
+  const cd = det.cos((decDeg * Math.PI) / 180);
   for (let k = 0; k < cat.n; k++) {
     const dx = raDiff(cat.ra[k] as number, raDeg) * cd;
     const dy = (cat.dec[k] as number) - decDeg;
@@ -167,8 +168,8 @@ export function filter(cat: Catalogue, q: Query): Result<QueryResult, QueryFault
   const test = type?.value;
   const where = q.where ?? [];
   const cone = q.cone;
-  const cd = cone ? Math.cos((cone.dec * Math.PI) / 180) : 1;
-  const r2 = cone ? (cone.radiusArcsec / 3600) ** 2 : 0;
+  const cd = cone ? det.cos((cone.dec * Math.PI) / 180) : 1;
+  const r2 = cone ? det.whole((cone.radiusArcsec / 3600), 2) : 0;
   const offset = q.offset ?? 0;
   const limit = q.limit ?? 100;
   const page: number[] = [];

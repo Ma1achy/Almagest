@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import table from './grain-optics.json';
 import { NATIVE_CURVES as BANDS } from '../filters/cones';
 
@@ -9,11 +10,11 @@ import { NATIVE_CURVES as BANDS } from '../filters/cones';
 // (core/physics/light/dust/composition.ts rVFromDensity). Every filter, line and film layer
 // reads this one curve.
 
-const LOG_LAM = table.lambdaUm.map(Math.log);
+const LOG_LAM = table.lambdaUm.map(det.log);
 const INV_RV = table.rV.map((r) => 1 / r);
 
 function at(rows: number[][], lamUm: number, rV: number) {
-  const x = Math.log(Math.min(Math.max(lamUm, table.lambdaUm[0]!), table.lambdaUm[table.lambdaUm.length - 1]!));
+  const x = det.log(Math.min(Math.max(lamUm, table.lambdaUm[0]!), table.lambdaUm[table.lambdaUm.length - 1]!));
   const n = LOG_LAM.length;
   const step = (LOG_LAM[n - 1]! - LOG_LAM[0]!) / (n - 1);
   const i = Math.min(Math.floor((x - LOG_LAM[0]!) / step), n - 2);
@@ -39,7 +40,7 @@ export function bandGrainOptics(bandId: string, redshiftZ = 0, rV = 3.1): BandOp
   for (let i = 0; i < c.um.length; i++) {
     const obs = c.um[i]!;
     const lo = c.um[Math.max(i - 1, 0)]!, hi = c.um[Math.min(i + 1, c.um.length - 1)]!;
-    const d = 0.5 * Math.log(hi / lo) * c.t[i]! / (c.response === 'energy' ? obs : 1);
+    const d = 0.5 * det.log(hi / lo) * c.t[i]! / (c.response === 'energy' ? obs : 1);
     const rest = obs / (1 + redshiftZ);
     const kk = grainK(rest, rV), a = grainAlbedo(rest, rV);
     w += d; k += d * kk; s += d * kk * a; gs += d * kk * a * grainG(rest, rV);

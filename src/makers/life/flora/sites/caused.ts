@@ -1,4 +1,5 @@
 // source: cloud/living-places
+import * as det from '../../../../core/math/det';
 import { leafColour, season } from '../../../../core/physics/light/colour/pigment';
 import { rec709Luma } from '../../../../core/physics/light/srgb.twin';
 import { TAU, type Vector3, mix, noise, sat, scale, smooth, unit } from '../kit';
@@ -38,13 +39,13 @@ function thrive(name: string, W: (typeof WANTS)[string], q: number, L: Land, p: 
     if (name === 'water-lily' ? deep < 0.15 : deep > (WET[name] ?? -0.03)) return 0;
   }
   if (L.bank && !(name in WET) && L.bank(xM, yM) < 0.4 + 0.5 * U(Math.round(xM * 97 + yM * 31), 4)) return 0;
-  const most = bell((p.wet - W.wet[0]) / W.wet[1]) * bell((p.T - W.T[0]) / W.T[1]) * smooth(0, 0.2, p.soil) * smooth(1.7, 0.8, Math.hypot(p.gx, p.gy));
+  const most = bell((p.wet - W.wet[0]) / W.wet[1]) * bell((p.T - W.T[0]) / W.T[1]) * smooth(0, 0.2, p.soil) * smooth(1.7, 0.8, det.hypot(p.gx, p.gy));
   if (1.000001 * most < Math.max(least, 0.01)) return 0;
   const light01 = light(), k = bell((p.wet - W.wet[0]) / W.wet[1])
     * bell((light01 - W.light[0]) / W.light[1])
     * bell((p.T - W.T[0]) / W.T[1])
     * smooth(0, 0.2, p.soil)
-    * smooth(1.7, 0.8, Math.hypot(p.gx, p.gy));
+    * smooth(1.7, 0.8, det.hypot(p.gx, p.gy));
   if (k < 0.01) return 0;
   return k * patchShare(W, q, xM, yM, L.seed);
 }
@@ -61,7 +62,7 @@ export class CausedPlace implements Living {
   }
     get middle(): readonly [number, number] { return this.o.eye; }
   get view(): Living['view'] { const s = this.o.seen, own = this.o.eye; if (s) { const z = s.over ? this.land.high(s.eye[0], s.eye[1], 0.05) : 0, at = (p: Vector3): Vector3 => [p[0] - own[0], p[1] - own[1], p[2] + z]; return { eye: at(s.eye), look: at(s.look), fov: s.fov }; }
-    const { eye, high, to, fov = 60 } = this.o, z = this.o.at ? this.o.at[2] : this.land.high(...eye, 0.1) + high, a = to[0] * Math.PI / 180, e = to[1] * Math.PI / 180; return { eye: [0, 0, z], look: [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), z + Math.sin(e)], fov }; }
+    const { eye, high, to, fov = 60 } = this.o, z = this.o.at ? this.o.at[2] : this.land.high(...eye, 0.1) + high, a = to[0] * Math.PI / 180, e = to[1] * Math.PI / 180; return { eye: [0, 0, z], look: [det.cos(a) * det.cos(e), det.sin(a) * det.cos(e), z + det.sin(e)], fov }; }
   get sky(): Living['sky'] { return (this.o.view ?? {}) as Living['sky']; }
   private bed(x: number, y: number, sample: number): number { return this.land.high(x + this.o.eye[0], y + this.o.eye[1], sample); }
   base(x: number, y: number): number { return Math.max(this.bed(x, y, 0.5), this.land.water ?? -Infinity); }
@@ -75,7 +76,7 @@ export class CausedPlace implements Living {
     const P = this.o, L = this.land, c = L.cause, X = x + P.eye[0], Y = y + P.eye[1];
     const { z, path } = this.surface(x, y, sample);
     const n = noise(X / 2.3, Y / 2.3, 1, 9) * (sample < 1.2 ? 1 : 0) + noise(X / 11, Y / 11, 1, 10) * (sample < 6 ? 1 : 0) + noise(X / 75, Y / 75, 1, 11), d = noise(X / 0.33, Y / 0.33, 2, 12) * smooth(0.16, 0.08, sample);
-    const e = Math.max(0.4, sample), sl = Math.hypot(L.high(X + e, Y, sample) - L.high(X - e, Y, sample), L.high(X, Y + e, sample) - L.high(X, Y - e, sample)) / (2 * e), under = sat(1.3 - 1.5 * this.stems.light(X, Y)) * this.mass;
+    const e = Math.max(0.4, sample), sl = det.hypot(L.high(X + e, Y, sample) - L.high(X - e, Y, sample), L.high(X, Y + e, sample) - L.high(X, Y - e, sample)) / (2 * e), under = sat(1.3 - 1.5 * this.stems.light(X, Y)) * this.mass;
     let v = scale(this.soil, 1 + 0.16 * n + 0.10 * d);
     v = lerp(v, scale(this.mould, 1 + 0.25 * d), under);
     v = lerp(v, this.mossy, 0.6 * smooth(0.55, 0.85, c.wet) * smooth(-0.1, 0.6, n * 0.5 + 0.35 * d + 0.4 * (c.wet - 0.5)) * smooth(18, 6, c.T));
@@ -90,13 +91,13 @@ export class CausedPlace implements Living {
     if (P.tint) v = P.tint(X, Y, z, sl, v, sample);
     const { wet = 0, snow = 0 } = (P.view ?? {}) as { wet?: number; snow?: number };
     if (wet) v = scale(v, 1 - wet * (0.52 - 0.35 * rec709Luma(v)));
-    if (snow) v = lerp(v, [0.84, 0.86, 0.885], smooth(0.92 - 0.75 * snow, 1.08 - 0.75 * snow, 1 / Math.hypot(1, sl) + 0.22 * noise(X * 3, Y * 3, 0, 1) * smooth(0.3, 0.1, sample) + 0.6));
+    if (snow) v = lerp(v, [0.84, 0.86, 0.885], smooth(0.92 - 0.75 * snow, 1.08 - 0.75 * snow, 1 / det.hypot(1, sl) + 0.22 * noise(X * 3, Y * 3, 0, 1) * smooth(0.3, 0.1, sample) + 0.6));
     return { z, sent: v };
   }
   *trees(x0: number, y0: number, x1: number, y1: number, large = false): Iterable<Grown> {
     const [a, b] = this.o.eye;
     for (const s of (large ? this.big : this.stems).in(x0 + a, y0 + b, x1 + a, y1 + b)) {
-      const r = Math.hypot(s.x - a, s.y - b);
+      const r = det.hypot(s.x - a, s.y - b);
       if ((this.o.keep?.(s) ?? true) && r > (s.bush ? 0.5 + s.R * 0.8 : s.S.D * s.age * 0.6 + (s.age < 0.3 ? 0.9 + s.R * 0.4 : 0.6))) yield { x: s.x - a, y: s.y - b, z: s.z - 0.05, stem: s, look: turnOf(this.o.looks?.(s) ?? this.o.look), ...grownFor(s, this.o.browse, ownSpot(s, r)) };
     }
   }
@@ -105,11 +106,11 @@ export class CausedPlace implements Living {
     const familyM = Math.max(0.25, W.patch * 0.14), sown = !few ? even(L.seed + 41, 600 + q * 3 + f, dens / (fat * fat) * 1.25, ...box)
       : familyM > EVERYWHERE_M ? even(L.seed + 41, 600 + q * 3, dens * 1.5, ...box) : clumps(L.seed + 40, 600 + q * 3, dens * 1.5, 4.5, familyM, ...box);
     for (const t of sown) {
-      if (Math.hypot(t.x - a, t.y - b) < (clear ?? 0.5) * (W.n > 15 ? 0.7 : 1) + (TALL_M[name] ?? 0)) continue;
+      if (det.hypot(t.x - a, t.y - b) < (clear ?? 0.5) * (W.n > 15 ? 0.7 : 1) + (TALL_M[name] ?? 0)) continue;
       const p = L.at(t.x, t.y), chance = U(t.id, 1), unworn = 1 - 0.93 * (this.o.path?.(t.x, t.y) ?? 0), share = amount * unworn;
       const k = share > 0 ? thrive(name, W, q, L, p, t.x, t.y, () => this.stems.light(t.x, t.y), chance / share) : 0;
       if (chance > k * share) continue;
-      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: wide * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k * unworn)), form: t.id & 3, own: U(t.id, 4) };
+      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: wide * det.exp(0.28 * (Math.sqrt(-2 * det.log(1 - U(t.id, 2))) * det.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k * unworn)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
   *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {
@@ -129,6 +130,6 @@ export class CausedPlace implements Living {
   *litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> { const [a, b] = this.o.eye; for (const s of litter(this.land, this.stems, this.sheds.length ? this.o.litter ?? 1 : 0, x0 + a, y0 + b, x1 + a, y1 + b)) { s.x -= a; s.y -= b; yield s; } }
   *logs(x0: number, y0: number, x1: number, y1: number): Iterable<Log> {
     const [a, b] = this.o.eye;
-    for (const s of this.stems.fallen(x0 + a, y0 + b, x1 + a, y1 + b)) if (Math.hypot(s.x - a, s.y - b) > 0.5 * s.L + 0.5) yield { x: s.x - a, y: s.y - b, z: s.z, turn: s.turn, species: s.S.name, log: { r: Math.round(1000 * s.r) / 1000, L: Math.round(100 * s.L) / 100, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.land.high(s.x + Math.cos(s.turn) * s.L * t, s.y + Math.sin(s.turn) * s.L * t, 0.5) - s.z)) / 1000), id: s.id } };
+    for (const s of this.stems.fallen(x0 + a, y0 + b, x1 + a, y1 + b)) if (det.hypot(s.x - a, s.y - b) > 0.5 * s.L + 0.5) yield { x: s.x - a, y: s.y - b, z: s.z, turn: s.turn, species: s.S.name, log: { r: Math.round(1000 * s.r) / 1000, L: Math.round(100 * s.L) / 100, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.land.high(s.x + det.cos(s.turn) * s.L * t, s.y + det.sin(s.turn) * s.L * t, 0.5) - s.z)) / 1000), id: s.id } };
   }
 }

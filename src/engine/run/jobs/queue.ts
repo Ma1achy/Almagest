@@ -1,8 +1,10 @@
+import type { PlaceAsked, UniverseAsked } from '../../../universe/address/faces';
 import { lawsOf } from '../../../core/runtime/build';
 import { profileMs } from '../../../core/tape/profile';
-import { canWait, givesWay, canStart, chance, compare, isAhead, isFirstForm, lack, leads, needed, order, rank, roomForUnseen, roomToWait, unseen, SHORT_MS, urgency, type Reason } from './priority';
+import { canWait, givesWay, canStart, chance, compare, inTurn, isAhead, isFirstForm, lack, leads, pressed, needed, order, rank, roomForUnseen, roomToWait, unseen, reasonOf, SHORT_MS, urgency, type Errand, type Reason } from './priority';
 export { PERHAPS_PX, SHORT_MS, type Reason } from './priority';
-import { makerMs, WorkMeasures } from './measure';
+import { tellDear } from '../../../core/tape/dear';
+import { dearWork, makerMs, workedFromMs, WorkMeasures } from './measure';
 import { noteFault } from '../../../core/workers/spawn';
 import { Setbacks } from './setbacks';
 import { Refusals } from './refusals';
@@ -10,8 +12,9 @@ import { WorkTimeline } from './timeline';
 import type { WorkState } from '../memory/port';
 import type { WorkShelf } from '../memory/shelf';
 import { pieceBytes, type Memory } from '../memory/usage';
+import { offeredName } from '../memory/offered';
 import { madeBytes } from '../memory/buffers';
-export { arraysOf, madeBytes } from '../memory/buffers';
+export { arraysOf, arraysToGive, madeBytes } from '../memory/buffers';
 
 export interface Piece {
   level: number;
@@ -20,15 +23,29 @@ export interface Piece {
   inputs: readonly string[];
 }
 export interface Opened { readonly opened?: readonly string[] }
+export interface WorldOf { readonly universe: UniverseAsked; readonly address: PlaceAsked['address']; readonly ticks: string }
 export interface JobPlan<R = unknown> {
+  world?(r: R): WorldOf | undefined;
   estimateMs: number;
+  on?(r: R): object;
   openingMs?(data: R): number | undefined;
   hungMs?: number;
   opens?: number;
+  // source: OURS, a plan without its maker says here that the work can be put aside, so that hands at rest may begin it
+  inPieces?: true;
+  atRest?: true;
   sliceMs?(data: R): number;
   // source: OURS, set for the cheap true form that a kind shows before its fine ones
   first?: true;
+  // source: OURS, set instead where a kind makes its coarse and its fine forms by one job
+  isFirst?(data: R): boolean;
   keep?: string;
+  // source: OURS, work that leaves its hand ready and answers nothing else has nothing to keep
+  readies?: true;
+  // source: OURS, an answer about a few seconds that will not come back is not kept on disk; the plan says why, for how many seconds it holds and how many bytes it has at least, and tests/unit/engine/run/jobs/dear-work.test.ts holds it to that
+  passes?: { readonly why: string; readonly holdsS: number; readonly leastBytes: number };
+  // source: OURS, an answer whose key holds the eye is seldom asked for twice, and has a small share of the shelf to itself
+  ofView?: true;
   into?: string;
   remember?: boolean;
   piece?(r: R): Piece;
@@ -37,6 +54,7 @@ export interface JobPlan<R = unknown> {
   sector?(r: R): number;
   shared?: string;
   move?(r: R): ArrayBuffer[];
+  tells?(r: R, made: object): { readonly topic: string; readonly name: string; readonly value: unknown } | undefined;
   // source: OURS, a plan that comes with its maker tells here that the work is made in steps
   steps?(r: R): unknown;
 }
@@ -46,8 +64,7 @@ export interface Job<R = unknown, M extends object = object> extends JobPlan<R> 
 export interface Plan { id: string; revision?: number; jobs?: Readonly<Record<string, JobPlan>>;
     run?(job: string, data: unknown, errorPx?: number): Promise<object> }
 export interface JobSource extends Plan { jobs?: Readonly<Record<string, Job>> }
-// source: OURS, the queue says by lacked that the picture still lacks what rests here
-export interface Slice { ready(): boolean; resume(): void; drop(): void; lacked?(): boolean }
+export interface Slice { ready(): boolean; resume(): void; drop(): void }
 export interface Crew {
   readonly size: number;
   readonly hands?: number;
@@ -72,7 +89,10 @@ export interface Crew {
     shared?: string,
     behind?: boolean,
     through?: (stop: () => void) => void,
-    unbroken?: boolean
+    unbroken?: boolean,
+    first?: boolean,
+    // source: OURS, told for work that is made in slices: whether the picture still lacks it, so that nothing in one piece takes its hand in a pause
+    lacked?: () => boolean
   ): Promise<object>;
   stop(): void;
 }
@@ -94,7 +114,10 @@ export interface Wish {
   startedMs?: number;
   spentMs?: number;
   store?: 'reading' | 'read';
+  telling?: true;
+  kind?: string;
 }
+const setAside = (w: Wish) => w.store === 'reading' || !!w.telling;
 // source: OURS, a piece of a picture; what takes longer would hold up a more wanted one too long
 const MOST_BEHIND_MS = 200;
 const texts = new WeakMap<object, string>();
@@ -113,7 +136,8 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
 }
 const no = (answer: unknown) => !!answer && typeof answer === 'object' && 'ok' in answer && answer.ok === false;
 const refused = (made: object) => no(made) || 'result' in made && no(made.result);
-const nameOnShelf = (source: Plan, { keep }: JobPlan, key: string) => `${lawsOf(source.id)}|${keep}|${key}`;
+export const shelfName = (source: string, keep: string, key: string) => `${lawsOf(source)}|${offeredName(keep, key)}`;
+const nameOnShelf = (source: Plan, { keep }: JobPlan, key: string) => shelfName(source.id, keep!, key);
 const UNREAD = 'Saved work cannot be read. It will be made again.';
 export const workCancelled = Object.freeze(new DOMException('Work cancelled', 'AbortError'));
 
@@ -127,6 +151,8 @@ const LONGEST_GUESS_MS = 5000;
 const LEADS_SHARE = 2 / 3;
 // source: OURS, two batches of the chip, one at work and one to follow
 const MOST_APART = 32;
+
+const starPart = (address: string) => address.split('>', 2).join('>');
 
 export class Jobs {
   private readonly asked = new Map<string, Wish>();
@@ -159,7 +185,7 @@ export class Jobs {
 
   restartTimeline(spans = false) { this.timeline.restart(this.clockMs(), spans); }
   drawn(made: object | string) { this.timeline.seen(made, this.clockMs()); }
-  arrival() { return this.timeline.report(this.clockMs()); }
+  arrival() { this.timeline.dear('its own thread', tellDear()); return this.timeline.report(this.clockMs()); }
   private lineOf(w: Wish): [string, number | null, number] {
     const { maker, level } = this.measures.row(w.source.id, w.job, w.data, w.plan.piece?.(w.data).level);
     return [maker, level, this.clockMs()];
@@ -168,7 +194,7 @@ export class Jobs {
   private wish(key: string, source: Plan, job: string, data: unknown): Wish {
     const initial = source.jobs![job]!;
     const row = this.measures.row(source.id, job, data, initial.piece?.(data).level);
-    const measured = row.plannedMs !== undefined && row.made && row.ms ? row.ms / row.made : initial.estimateMs;
+    const world = initial.on?.(data), measured = world ? this.measures.tookMs(row, world) ?? initial.estimateMs : row.plannedMs !== undefined && row.made && row.ms ? row.ms / row.made : initial.estimateMs;
     const sliceMs = initial.estimateMs <= SHORT_MS && measured > SHORT_MS ? initial.sliceMs?.(data) : undefined;
     const estimateMs = initial.openingMs?.(data) ?? (sliceMs ? Math.min(sliceMs, measured) : measured);
     const plan = estimateMs === initial.estimateMs ? initial : { ...initial, estimateMs };
@@ -194,8 +220,39 @@ export class Jobs {
     if (visible) this.measures.used(made);
   }
 
-  request<T extends object>(source: Plan, job: string, data: unknown, reason: Reason, signal?: AbortSignal, errorPx = () => 0): Promise<T> {
+  tellWorld?: (world: WorldOf) => Promise<unknown> | undefined;
+
+  // source: OURS, whatever is asked about a place that is only expected waits behind all that someone sees or has pressed, until the place itself is pressed
+  private expected?: string;
+  // source: OURS, a queue that works for this one hears of it too, for it cannot know who is only expected
+  private alsoExpects?: (address: string | undefined) => void;
+  tellExpected(tell: (address: string | undefined) => void): () => void {
+    this.alsoExpects = tell;
+    if (this.expected !== undefined) tell(this.expected);
+    return () => { if (this.alsoExpects === tell) this.alsoExpects = undefined; };
+  }
+  expect(address: string): () => void {
+    this.expected = address;
+    this.alsoExpects?.(address);
+    return () => { if (this.expected === address) this.pressed(); };
+  }
+  // source: OURS, a press elsewhere leaves an expected place behind, and only one on the same star lifts the work for it
+  pressed(address = this.expected): void {
+    if (this.expected === undefined || starPart(address!) !== starPart(this.expected)) return;
+    this.expected = undefined;
+    this.alsoExpects?.(undefined);
+    this.turned();
+    this.next();
+  }
+  private isExpected(data: unknown, errand: Errand): boolean {
+    if (this.expected === undefined) return false;
+    const { address, question } = (typeof data === 'object' && data || {}) as { address?: unknown; question?: { address?: unknown } }, of = typeof errand === 'string' ? question?.address ?? address : errand.of;
+    return typeof of === 'string' && of.includes('>') && (of === this.expected || this.expected.startsWith(of + '>'));
+  }
+
+  request<T extends object>(source: Plan, job: string, data: unknown, errand: Errand, signal?: AbortSignal, errorPx = () => 0): Promise<T> {
     if (signal?.aborted || this.stopped) return Promise.reject(workCancelled);
+    const reason = reasonOf(errand);
     const key = jobKey(source, job, data);
     const made = this.memory?.get(key, urgency[reason] > urgency.perhaps) ?? this.done.get(source.id)?.find(d => d.key === key && !d.part)?.made;
     if (made) {
@@ -204,6 +261,7 @@ export class Jobs {
     }
     const active = this.running.get(key);
     const w = active ?? this.pending.get(key) ?? this.wish(key, source, job, data);
+    if (!active) this.tell(w);
     return new Promise<T>((resolve, reject) => {
       const leave = () => {
         signal?.removeEventListener('abort', abort);
@@ -211,23 +269,27 @@ export class Jobs {
       };
       const abort = () => {
         leave();
-        this.reorder(w);
-        if (!needed(w)) { this.unpend(w); w.slice?.drop(); w.stop?.(); }
+        if (needed(w)) { if (this.pending.get(w.key) === w) this.pend(w); }
+        else { this.unpend(w); w.slice?.drop(); w.stop?.(); }
         reject(workCancelled);
       };
+      const ahead = this.isExpected(data, errand), { expected } = this;
+      const still = () => this.expected === expected;
       const waiter: Waiter = {
-        reason, errorPx, done: value => { leave(); resolve(value as T); }, fail: error => { leave(); reject(error); },
+        get reason() { return ahead && still() ? 'chosen' : reason; }, errorPx, done: value => { leave(); resolve(value as T); }, fail: error => { leave(); reject(error); },
       };
       signal?.addEventListener('abort', abort, { once: true });
       w.waiters.add(waiter);
       if (!active) this.pend(w);
-      if (w.short) this.startShort(); else this.next();
+      if (!w.short) this.next(); else if (!this.shortsFull || this.mayBeShort(w, this.perhapsLeft(), new Map())) this.startShort();
     });
   }
 
+  private isMade(source: string, key: string): boolean { return !!this.done.get(source)?.some(d => d.key === key && !d.part); }
+
   ask(source: JobSource, job: string, data: unknown, priority: number, sector?: number, late = false, screen = false): string {
     const key = jobKey(source, job, data);
-    if (this.stopped || this.setbacks.waits(key) || this.done.get(source.id)?.some(d => d.key === key && !d.part)) return key;
+    if (this.stopped || this.setbacks.waits(key) || this.isMade(source.id, key)) return key;
     const w = this.asked.get(key) ?? this.wish(key, source, job, data);
     w.screen ||= screen;
     w.priority = Math.max(w.priority ?? -Infinity, priority);
@@ -250,7 +312,7 @@ export class Jobs {
   begin(...sources: readonly JobSource[]): void {
     const ids = new Set(sources.map(s => s.id));
     this.longs = this.shorts = undefined;
-    for (const w of this.running.values()) if (ids.has(w.source.id) && !this.asked.has(w.key) && 'steps' in w.plan) w.priority = undefined;
+    for (const w of this.running.values()) if (ids.has(w.source.id) && !this.asked.has(w.key) && w.plan.steps) w.priority = undefined;
     for (const [key, w] of this.pending) if (ids.has(w.source.id) && !this.asked.has(key)) {
       w.priority = undefined;
       if (!needed(w)) { this.unpend(w); w.slice?.drop(); }
@@ -258,11 +320,12 @@ export class Jobs {
     for (const [key, w] of this.asked) if (ids.has(w.source.id)) {
       this.asked.delete(key);
       const had = this.running.get(key) ?? this.pending.get(key);
-      if (!had) this.pend(w);
+      // source: OURS, whoever asks in steps may have had the answer come between its asking and this
+      if (!had) { if (!this.isMade(w.source.id, key)) this.pend(w); }
       else {
         if (this.pending.has(key) && !had.slice) {
           this.waiting += Number(w.short) - Number(had.short);
-          had.plan = w.plan;
+          had.plan = w.plan; had.kind = undefined;
           had.short = w.short;
         }
         had.priority = w.priority;
@@ -274,13 +337,33 @@ export class Jobs {
     this.next();
   }
 
+  // source: OURS, the wish stands in the queue with its rank while the hands hear of its world, so that it is counted, can be dropped and can come from the shelf without that world
+  private readonly tellings = new Map<Promise<unknown>, Wish[]>();
+  private tell(w: Wish): void {
+    const world = w.telling || w.slice ? undefined : w.plan.world?.(w.data), told = world && this.tellWorld?.(world);
+    if (!told) return;
+    w.telling = true;
+    const others = this.tellings.get(told);
+    if (others) { others.push(w); return; }
+    const all = [w];
+    this.tellings.set(told, all);
+    const ready = () => {
+      this.tellings.delete(told);
+      for (const one of all) {
+        one.telling = undefined;
+        if (!this.stopped && this.pending.get(one.key) === one) this.pend(one);
+      }
+      this.next();
+    };
+    told.then(ready, (why: unknown) => { this.say('The hands could not be told of a world; each opens it by itself.', why); ready(); });
+  }
   private read(w: Wish, shelf: Pick<WorkShelf, 'take'>): void {
     w.store = 'reading';
     const ready = (made?: object) => {
       w.store = 'read';
       if (this.stopped || this.pending.get(w.key) !== w) return;
-      this.reorder(w);
-      if (made) {
+      if (!made) this.pend(w);
+      else {
         this.unpend(w);
         this.measures.row(w.source.id, w.job, w.data, w.plan.piece?.(w.data).level).kept++;
         this.finish(w, made, w.plan.estimateMs, rank(w) === urgency.perhaps);
@@ -291,12 +374,12 @@ export class Jobs {
     shelf.take(nameOnShelf(w.source, w.plan, w.key)).then(ready, (why: unknown) => { this.say(UNREAD, why); ready(); });
   }
   private pend(w: Wish): void {
-    if (this.pending.get(w.key) !== w) { this.pending.set(w.key, w); if (w.short) this.waiting++;
+    if (this.pending.get(w.key) !== w) { this.pending.set(w.key, w); if (w.short) this.waiting++; if (w.apart) this.aparts.add(w);
       if (w.askedMs === undefined) { const line = this.lineOf(w); w.askedMs = line[2]; this.timeline.asked(...line); }
       if (this.shelf && w.plan.keep && w.plan.estimateMs >= DEAR_MS && !w.store) this.read(w, this.shelf); }
     else if (w.short) this.shorts = this.shorts?.filter(x => x !== w); else this.longs = this.longs?.filter(x => x !== w);
     const list = w.short ? this.shorts : this.longs;
-    if (!list || w.apart || w.store === 'reading') return;
+    if (!list || w.apart || setAside(w)) return;
     let low = 0, high = list.length;
     while (low < high) { const mid = low + high >> 1; if (compare(list[mid]!, w) <= 0) low = mid + 1; else high = mid; }
     list.splice(low, 0, w);
@@ -304,18 +387,19 @@ export class Jobs {
   private unpend(w: Wish): void {
     if (this.pending.get(w.key) !== w) return;
     this.pending.delete(w.key);
+    this.aparts.delete(w);
     if (w.short) this.waiting--;
-    this.reorder(w);
+    const list = w.short ? this.shorts : this.longs, at = list?.indexOf(w) ?? -1;
+    if (at >= 0) list!.splice(at, 1);
     if (!needed(w)) this.timeline.dropped(...this.lineOf(w));
   }
-  private reorder(w: Wish): void { if (w.short) this.shorts = undefined; else this.longs = undefined; }
   turned() { this.shorts = this.longs = undefined; }
   private rest(w: Wish): void {
     if (this.running.get(w.key) !== w) return;
     this.running.delete(w.key);
     if (!w.short && !w.behind && !w.apart) this.long--;
   }
-  private pendingOf(short: boolean): Wish[] { return [...this.pending.values()].filter(w => !w.apart && w.short === short && w.store !== 'reading').sort(compare); }
+  private pendingOf(short: boolean): Wish[] { return inTurn([...this.pending.values()].filter(w => !w.apart && w.short === short && !setAside(w))); }
 
   control(state: WorkState) {
     if (state === 'pressure') { this.memory?.pressure(); return; }
@@ -331,21 +415,23 @@ export class Jobs {
 
   private next(): void { this.startApart(); this.startLong(); this.startShort(); }
 
+  private readonly aparts = new Set<Wish>();
   private startApart(): void {
     if (this.hidden || this.stopped) return;
-    const waiting = [...this.pending.values()].filter(w => w.apart && w.store !== 'reading');
+    if (!this.aparts.size) return;
+    const waiting = [...this.aparts].filter(w => !setAside(w));
     if (!waiting.length) return;
     let room = MOST_APART;
     for (const w of this.running.values()) if (w.apart) room--;
-    for (const w of waiting.sort(compare).slice(0, Math.max(0, room))) this.start(w);
+    for (const w of inTurn(waiting).slice(0, Math.max(0, room))) this.start(w);
   }
 
   private startLong(): void {
     if (this.hidden || this.stopped || this.pending.size === this.waiting) return;
     const list = this.longs ??= this.pendingOf(false);
     while (list.length) {
-      let i = this.busy < this.hands || this.long < this.hands && list.some(leads) && this.turnOfLead(list) ? this.turn(list) : -1;
-      const behind = i < 0 && !this.waiting && !list.some(leads) && !!this.crew.behind?.();
+      let i = this.busy < this.hands || this.long < this.hands && this.turnOfLead(list) ? this.turn(list) : -1;
+      const behind = i < 0 && !this.waiting && !!this.crew.behind?.() && !list.some(leads);
       if (behind) i = list.findIndex(w => this.mayLieBehind(w));
       if (i < 0 || this.hands === 1 && this.outranked(list[i]!)) break;
       list[i]!.behind = behind;
@@ -358,7 +444,7 @@ export class Jobs {
     return !!first && isAhead(first);
   }
   private mayLieBehind(w: Wish): boolean {
-    return canStart(w) && !this.isLate(w) && !w.slice && w.alone === undefined && !('steps' in w.plan) && w.plan.estimateMs <= MOST_BEHIND_MS;
+    return canStart(w) && !this.isLate(w) && !w.slice && w.alone === undefined && !w.plan.steps && w.plan.estimateMs <= MOST_BEHIND_MS;
   }
   private outranked(w: Wish): boolean {
     if (this.shortsDue <= 0) return false;
@@ -366,20 +452,20 @@ export class Jobs {
     return !!first && compare(first, w) < 0;
   }
   private shortsDue = Infinity;
+  // source: an arrival on the twin (1 January 2027), each of 256 pages asked for in one choice went through all that waited; where none of those found a hand only the new one can
+  private shortsFull = false;
+  private mayBeShort(w: Wish, perhaps: number, room: Map<string, boolean>): boolean {
+    const asked = (name: string, has: () => boolean) => { let known = room.get(name); if (known === undefined) room.set(name, known = has()); return known; };
+    if (unseen(w) && !asked('', () => roomForUnseen(this.hands, this.running, this.pending)) || rank(w) === urgency.perhaps && perhaps <= 0) return false;
+    const { source: { id }, job, plan: { estimateMs } } = w;
+    return asked(w.kind ??= `${id}|${job}|${estimateMs}`, () => this.crew.ahead!(id, job, estimateMs));
+  }
   private startShort(): void {
     if (this.hidden || this.stopped || !this.waiting) return;
     const list = this.shorts ??= this.pendingOf(true);
     for (;;) {
-      const perhaps = this.perhapsLeft();
-      let spare: boolean | undefined;
-      const room = new Map<string, boolean>();
-      const ahead = ({ source: { id }, job, plan: { estimateMs } }: Wish) => {
-        const kind = `${id}|${job}|${estimateMs}`;
-        let has = room.get(kind);
-        if (has === undefined) room.set(kind, has = this.crew.ahead!(id, job, estimateMs));
-        return has;
-      };
-      const i = list.findIndex(w => (!unseen(w) || (spare ??= roomForUnseen(this.hands, this.running, this.pending))) && (rank(w) !== urgency.perhaps || perhaps > 0) && ahead(w));
+      const perhaps = this.perhapsLeft(), room = new Map<string, boolean>(), i = list.findIndex(w => this.mayBeShort(w, perhaps, room));
+      this.shortsFull = i < 0;
       if (i < 0) return;
       if (this.hands === 1 && this.pending.size > this.waiting) {
         const long = (this.longs ??= this.pendingOf(false)).find(w => rank(w) >= urgency.going);
@@ -392,9 +478,10 @@ export class Jobs {
   private start(w: Wish): void {
     const id = w.source.id, { estimateMs, hungMs, move } = w.plan;
     this.pending.delete(w.key);
+    this.aparts.delete(w);
     if (w.short) { this.waiting--;
     this.shortsDue -= estimateMs; } else if (!w.apart) { if (!w.behind) this.long++;
-    this.shortsDue = SHORTS_SHARE * ('steps' in w.plan ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
+    this.shortsDue = SHORTS_SHARE * (w.plan.steps ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
     this.running.set(w.key, w);
     if (w.slice) {
       const slice = w.slice;
@@ -420,7 +507,6 @@ export class Jobs {
         for (const f of this.hear) f();
       }
       if (needed(w) && !this.stopped) {
-        slice.lacked = () => !canWait(w);
         w.slice = slice;
         this.pend(w);
       } else slice.drop();
@@ -434,7 +520,7 @@ export class Jobs {
       w.startedMs = this.clockMs();
       return needed(w) && !this.stopped
       ? w.source.run?.(w.job, w.data, lack(w)) ?? this.crew.run(id, w.job, w.data, estimateMs, w.alone, w.sector, move?.(w.data), pause, hungMs, w.plan.shared, w.behind,
-        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined, !givesWay(w)) : Promise.reject(workCancelled);
+        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined, !givesWay(w), isFirstForm(w), w.plan.sliceMs || w.plan.steps ? () => !canWait(w) : undefined) : Promise.reject(workCancelled);
     };
     const cached = this.memory?.get(w.key, !guessed);
     (cached ? Promise.resolve(cached) : run()).then(made => {
@@ -442,6 +528,7 @@ export class Jobs {
       if (cached) this.hit(w.source, w.job, w.data, made, rank(w) >= urgency.screen);
       const ms = makerMs.get(made) ?? (w.startedMs === undefined ? estimateMs : (w.spentMs ?? 0) + this.clockMs() - w.startedMs);
       this.finish(w, made, ms, guessed, !cached);
+      if (!cached) this.timeline.dear(this.lineOf(w)[0], dearWork.get(made) ?? []);
       end();
     }, (error: unknown) => {
       if (this.stopped) return;
@@ -464,8 +551,12 @@ export class Jobs {
     const size = pieceBytes(made);
     if (!size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
     if (fresh) {
-      if (makerMs.has(made)) row.plannedMs = w.source.jobs![w.job]!.estimateMs;
-      if (plan.keep && plan.estimateMs >= DEAR_MS && ms >= DEAR_MS && !refused(made)) this.shelf?.give(nameOnShelf(w.source, w.plan, w.key), made, { ms, coarse });
+      const world = plan.on?.(w.data);
+      if (makerMs.has(made)) {
+        row.plannedMs = w.source.jobs![w.job]!.estimateMs;
+        if (world) this.measures.learn(row, world, ms);
+      }
+      if (plan.keep && plan.estimateMs >= DEAR_MS && ms >= DEAR_MS && !refused(made)) this.shelf?.give(nameOnShelf(w.source, w.plan, w.key), made, { ms, coarse, ...plan.ofView && { ofView: true } });
       this.measures.made(row, made, ms, size.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
       if (visible) this.measures.used(made);
     }
@@ -478,19 +569,33 @@ export class Jobs {
     }
     this.refusals.answered(`${id}/${w.job}`, key, made, this.clockMs());
     this.timeline.done(...this.lineOf(w), { key, ms: fresh ? ms : 0, value: made, ahead: !visible });
-    this.timeline.ended({ maker: row.maker, level: row.level, key, askedMs: w.askedMs ?? this.clockMs(), begunMs: w.begunMs ?? this.clockMs(), doneMs: this.clockMs(), workMs: fresh ? ms : 0, parent: piece?.parent });
+    this.timeline.ended({ maker: row.maker, level: row.level, key, askedMs: w.askedMs ?? this.clockMs(), begunMs: w.begunMs ?? this.clockMs(), workedFromMs: fresh ? workedFromMs.get(made) : undefined, doneMs: this.clockMs(), workMs: fresh ? ms : 0, parent: piece?.parent });
     this.count.made++;
+    const note = plan.tells?.(w.data, made);
+    if (note) this.know(note.topic, note.name, note.value);
     for (const a of w.waiters) a.done(made);
   }
 
   private get busy(): number {
-    return this.long + (this.short ? Math.min(this.waiting ? Math.floor(this.hands / 2) : 1, this.hands - 1) : 0);
+    return this.long + (this.short ? Math.min(!this.shortWaits ? 1 : this.shortsFirst ? this.hands - 1 : Math.floor(this.hands / 2), this.hands - 1) : 0);
+  }
+  // source: a cold jump to Mars on the twin (1 January 2027), three of six hands were kept for 3 s for five short jobs of which none could begin: what is read from the disk, waits for its world or is not seen keeps no hand
+  private get shortWaits(): boolean {
+    if (!this.waiting) return false;
+    const [short] = this.shorts ??= this.pendingOf(true);
+    return !!short && !unseen(short);
+  }
+  // source: an arrival on the twin (1 January 2027), 282 wide pages of its ground came over 3.3 s from two or three hands, while the others began long work that the picture lacked less
+  private get shortsFirst(): boolean {
+    const [short] = this.shorts ??= this.pendingOf(true), [long] = this.longs ??= this.pendingOf(false);
+    return !!short && !!long && !leads(long) && compare(short, long) < 0;
   }
   private get quiet(): boolean {
     for (const map of [this.running, this.pending]) for (const w of map.values()) if (rank(w) !== urgency.perhaps) return false;
     return true;
   }
   private mayStart(w: Wish): boolean {
+    if (w.plan.atRest && (this.lacks || this.running.size || [...this.pending.values()].some(other => !other.plan.atRest))) return false;
     if (this.hands > 1 && rank(w) === urgency.going && this.long >= this.hands - 1 &&
         ![...this.running.values()].some(other => rank(other) >= urgency.screen)) return false;
     if (canStart(w)) return true;
@@ -508,9 +613,9 @@ export class Jobs {
   private longNext(): number {
     const room = this.hands - this.busy;
     let perhaps = this.perhapsLeft(), late = this.lateLeft(), next = 0;
-    for (const w of this.pending.values()) {
-      if (next >= room) break;
-      if (w.short || w.apart || unseen(w) || w.store === 'reading' || !this.mayStart(w) || rank(w) === urgency.perhaps && perhaps-- <= 0 || this.isLate(w) && late-- <= 0) continue;
+    for (const w of this.longs ??= this.pendingOf(false)) {
+      if (next >= room || unseen(w)) break;
+      if (!this.mayStart(w) || rank(w) === urgency.perhaps && perhaps-- <= 0 || this.isLate(w) && late-- <= 0) continue;
       next++;
     }
     return next;
@@ -532,17 +637,26 @@ export class Jobs {
     for (const w of this.running.values()) if (w.stop) heads--;
     let spare: boolean | undefined;
     let first = -1, local = -1, steal = -1;
+    // source: OURS, one picking asks the crew once for each kind of hand, and not for each of thousands that wait
+    const free = new Map<string | undefined, (boolean | undefined)[]>();
+    const mayTake = (w: Wish) => {
+      const { alone } = w, ahead = isAhead(w), unbroken = !givesWay(w);
+      let asked = free.get(alone);
+      if (!asked) free.set(alone, asked = []);
+      return asked[2 * Number(ahead) + Number(unbroken)] ??= this.crew.available?.(alone, undefined, ahead, unbroken) !== false;
+    };
     for (let i = 0; i < list.length; i++) {
       const w = list[i]!;
-      if (unseen(w) && !(spare ??= roomForUnseen(this.hands, this.running, this.pending))) continue;
-      if (w.slice ? !w.slice.ready() : this.crew.available?.(w.alone, undefined, isAhead(w), !givesWay(w)) === false) continue;
+      // source: OURS, order() lays all that no picture shows at the end, so the first of them without room ends the picking
+      if (unseen(w) && !(spare ??= roomForUnseen(this.hands, this.running, this.pending))) break;
+      if (w.slice ? !w.slice.ready() : !pressed(w) && !mayTake(w)) continue;
       if (last && rank(w) <= urgency.marked && !(this.short && rank(w) === urgency.perhaps)) continue;
       if (!this.mayStart(w) || perhaps <= 0 && rank(w) === urgency.perhaps || !hasRoom(w)) continue;
       // source: a cold jump to the meadow on the twin (1 January 2027), the charter of its world, .11 s of work, stood 12.7 s behind two galaxies and two airs, for they held all places of the longest ways
-      if (late <= 0 && this.isLate(w) || heads <= 0 && leads(w) && !isFirstForm(w)) continue;
+      if (late <= 0 && this.isLate(w) || heads <= 0 && leads(w) && !pressed(w) && !isFirstForm(w)) continue;
       if (first < 0) first = i;
       if (order(w) < order(list[first]!) && (w.waiters.size || list[first]!.waiters.size)) break;
-      const match = w.slice || this.crew.available?.(w.alone, w.sector, isAhead(w), !givesWay(w)) !== false;
+      const match = w.slice || pressed(w) || this.crew.available?.(w.alone, w.sector, isAhead(w), !givesWay(w)) !== false;
       if ((held.get(w.source.id) ?? 0) >= most) {
         if (local < 0 && match) local = i;
         continue;
@@ -565,6 +679,12 @@ export class Jobs {
   hopeless(key: string): boolean { return this.setbacks.waits(key); }
   get faults() { return this.setbacks.told; }
   get active(): number { return this.running.size + this.pending.size; }
+  // source: OURS, an arrival asks for one thing after another, and between two of them no hand has work: the hands are at rest only once a picture came out that lacks nothing
+  private lacks = false;
+  pictureLacks(lacks: boolean): void {
+    this.lacks = lacks;
+    if (!lacks) this.next();
+  }
   stamp(nowMs: number) {
     this.memory?.trim();
     this.measures.elapsed(nowMs - (this.nowMs ?? nowMs));
@@ -583,11 +703,12 @@ export class Jobs {
     const now = this.nowMs ?? 0;
     for (const [running, map] of [[true, this.running], [false, this.pending]] as const) for (const w of map.values())
       yield { key: w.key, short: w.short, source: w.source.id, job: w.job, data: w.data, waitedMs: now - (w.since ?? now), askedPx: lack(w), askedBy: [...w.waiters].map(a => a.reason),
-        state: running ? 'at a worker' : !w.slice ? 'waiting for a hand' : w.slice.ready() ? 'resting, its worker free' : 'resting, its worker busy' };
+        state: running ? 'at a worker' : w.telling ? 'waiting for its world' : !w.slice ? 'waiting for a hand' : w.slice.ready() ? 'resting, its worker free' : 'resting, its worker busy' };
   }
   get retries() { return this.setbacks.retries; }
+  counts() { return { waiting: this.pending.size, running: this.running.size, requested: this.asked.size, ...this.count }; }
   status() {
-    return { waiting: this.pending.size, running: this.running.size, requested: this.asked.size, ...this.count, ahead: { ...this.measures.report(), memory: this.memory?.usage() } };
+    return { ...this.counts(), ahead: { ...this.measures.report(), memory: this.memory?.usage() } };
   }
   list(): AskedJob[] {
     const say = (wish: Wish, state: AskedJob['state']): AskedJob => {
@@ -606,6 +727,7 @@ export class Jobs {
     for (const w of [...this.pending.values(), ...this.running.values()]) for (const a of w.waiters) a.fail(workCancelled);
     this.longs = this.shorts = undefined; this.waiting = this.long = 0;
     this.pending.clear();
+    this.aparts.clear();
     this.running.clear();
     this.asked.clear();
     this.done.clear();

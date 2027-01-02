@@ -27,7 +27,7 @@ it.runIf(able)('CHECK-crossing keeps the solid and the interface in either order
 @group(0) @binding(0) var<storage, read_write> hits: array<PictureHit>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let crossing = bitcast<vec4u>(vec4f(0.25, 0.5, 0, -17));
-  let bed = bitcast<vec4u>(vec4f(0, 1, 0, 8));
+  let bed = vec4u(pack2x16snorm(vec2f(0.0, 1.0)), (pack2x16snorm(vec2f(0.0, 0.0)) & 0xffffu) | (pack2x16unorm(vec2f(0.0, 1.0)) & 0xffff0000u), 0u, bitcast<u32>(8.0));
   let light = vec4u(bitcast<vec3u>(vec3f(32, 8, 2)), 73u);
   let first = nearerThing(hits[id.x], select(crossing, bed, id.x == 1u), light, vec3f(1.0));
   hits[id.x] = nearerThing(first, select(bed, crossing, id.x == 1u), light, vec3f(1.0));

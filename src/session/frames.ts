@@ -1,6 +1,6 @@
 import { heard } from '../core/workers/spawn';
 import { existingWork } from '../engine/run/jobs/index';
-import { jobTimes } from '../engine/run/jobs/measure';
+import { jobTimes } from '../engine/run/profile/job-times';
 import { anyVectorOverlayActive } from '../engine/run/config/debug-overlay';
 import type { BareRequest, GalaxyTime, Inquiry } from '../engine/render/frame/choice';
 import type { DarkTime } from '../universe/time/now';
@@ -38,8 +38,12 @@ export async function answerFrame(selection: BareSelection, request: BareRequest
     result.told = inquiry ? await inquiry(result) : null;
   }
   result.groundLevels = selection.ground?.levels;
-  if (request.look) result.queue = existingWork()?.status();
-  if (request.debug.items) result.asked = existingWork()?.list();
+  const work = existingWork();
+  if (work) {
+    result.jobs = { ...work.counts(), memoryBytes: work.memory?.bytes };
+    if (request.look) result.queue = work.status();
+  }
+  if (request.debug.items) result.asked = work?.list();
   if (request.measure) {
     const { workerBytes } = await import('./workers/bytes.dev');
     result.memory = { ...selection.memory(existingWork()), ...await workerBytes(existingWork()) };

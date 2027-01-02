@@ -3,7 +3,7 @@ import { phase, rate, seconds, YEAR_S, type Moment } from '../../../../universe/
 import { clamp, noise, sat, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { periodOf, type StarSystem } from '../../../../universe/systems/record';
-import { tideAt, type TideReading } from './tides';
+import { NO_TIDE, tideAt, type TideReading } from './tides';
 
 export interface RiverPlace { readonly reach: number; readonly along: number }
 
@@ -123,6 +123,7 @@ export function seasonalStorageOffsetM(inputs: LevelInputs, yearTurn: number): {
   };
 }
 
+export const MOST_SURGE_M = 4.5;
 // source: Pugh 1987 inverse barometer (-deltaP / (rho g)) + coastal wind setup tau_w L_shelf / (rho g H_shelf)
 export function stormSurgeAt(
   inputs: LevelInputs,
@@ -142,7 +143,7 @@ export function stormSurgeAt(
   const windSetupM = coastalProximity * climate.airDensityKgM3 * dragCoeff * windSpeed * onshoreWind * shelfLengthM
     / Math.max(inputs.liquidDensityKgM3 * inputs.gravityMS2 * effectiveShelfDepthM, 500);
 
-  return clamp(inverseBarometerM + windSetupM, -4.5, 4.5);
+  return clamp(inverseBarometerM + windSetupM, -MOST_SURGE_M, MOST_SURGE_M);
 }
 
 // source: OURS: the table stands at the sea, a river or a lake where they meet the ground, and inland lies deeper the drier the place; no flow of the ground is solved.
@@ -201,13 +202,13 @@ export function levelAt(
   shoreNormalNorth: number,
   climate: LocalClimateForLevel & { readonly airDensityKgM3: number },
   inland: InlandWaterHit,
-  at: Moment,
+  at: Moment | undefined,
 ): LevelReading {
-  const yearPhase = yearPhaseAt(inputs, at);
-  const secularM = secularSeaLevelM(inputs, at);
-  const { eustaticSeaM } = seasonalStorageOffsetM(inputs, yearPhase);
-  const tide = tideAt(inputs.system, inputs.bodyId, dir, at);
-  const surgeM = stormSurgeAt(inputs, climate, shoreNormalEast, shoreNormalNorth);
+  const yearPhase = at === undefined ? 0 : yearPhaseAt(inputs, at);
+  const secularM = at === undefined ? 0 : secularSeaLevelM(inputs, at);
+  const eustaticSeaM = at === undefined ? 0 : seasonalStorageOffsetM(inputs, yearPhase).eustaticSeaM;
+  const tide = at === undefined ? NO_TIDE : tideAt(inputs.system, inputs.bodyId, dir, at);
+  const surgeM = at === undefined ? 0 : stormSurgeAt(inputs, climate, shoreNormalEast, shoreNormalNorth);
   const seaStillM = secularM + eustaticSeaM + tide.heightM + surgeM;
   const floodM = inland.stageOffsetM ?? 0;
 

@@ -1,9 +1,9 @@
+import { catalogueOf } from '../../../universe/catalogue/shared';
 import { noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, succeeded } from '../../../core/result';
 import { unit } from '../../../engine/simulate/solid/geometry/vec';
 import { universeFrame } from '../../../core/physics/frames/coordinates';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
-import { openCatalogue } from '../../../universe/catalogue';
 import { selectedView } from '../../../engine/render/views/view-choice.dev';
 import { resolveStar } from '../../../search/distance/far';
 import { specOf } from '../../../search/find/match';
@@ -49,7 +49,7 @@ export async function bench({ session, request: { live, args, flags, seed, how }
     if (!Number.isFinite(heightM) || prior.some(row => row.originHeightM !== heightM)) return unusable('Use one measured ground height for ' + place.id);
     for (const row of rows) if (row.place === place.id) row.originHeightM = heightM;
   }
-  const sky = openCatalogue({ seed }), root = universeFrame();
+  const sky = catalogueOf(seed), root = universeFrame();
   const before = { frame: session.flightFrames().scene, params: session.params };
   const saved = eyeOf(session), start = structuredClone(camera), instant = clock.now, capped = session.uncapped;
   const opened = await meter(session, live);

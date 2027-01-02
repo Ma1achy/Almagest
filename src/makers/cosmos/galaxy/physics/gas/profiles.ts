@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { params as p } from '../data/params';
 import { normal } from '../halo';
 import type { GasMasses } from './masses';
@@ -8,14 +9,14 @@ const area = 2 * Math.PI * 1e6;
 // covariance. Gaussian posterior in ln radii, with xGASS IQR converted
 // to sigma. Broeils & Rhee 1997 A&A 324, 877 §3 (1.7 +/- 0.5).
 export function coupledDisc(rd: number, masses: GasMasses, anchored = false) {
-  const optical = p.r25OverRd * rd * Math.exp(p.r25Scatter * normal(masses.seed, 4));
-  const atomic = 10 ** (p.wangSlope * Math.log10(masses.mHIH) + p.wangIntercept) / 2;
-  const vGas = masses.measured ? 0 : (p.wangSlope * Math.LN10 * .96 / 1.349) ** 2;
-  const vDisc = anchored ? 0 : .5 ** 2;
-  const vOpt = p.r25Scatter ** 2;
-  const residual = Math.log(atomic / (1.7 * optical)) / (vDisc + vOpt + vGas + (.5 / 1.7) ** 2);
-  const mHIH = masses.mHIH * Math.exp(-residual * vGas / p.wangSlope);
-  return { rd: rd * Math.exp(residual * vDisc), r25: optical * Math.exp(residual * (vOpt + vDisc)),
+  const optical = p.r25OverRd * rd * det.exp(p.r25Scatter * normal(masses.seed, 4));
+  const atomic = det.pow10((p.wangSlope * det.log10(masses.mHIH) + p.wangIntercept)) / 2;
+  const vGas = masses.measured ? 0 : det.whole((p.wangSlope * Math.LN10 * .96 / 1.349), 2);
+  const vDisc = anchored ? 0 : (.5 * .5);
+  const vOpt = det.whole(p.r25Scatter, 2);
+  const residual = det.log(atomic / (1.7 * optical)) / (vDisc + vOpt + vGas + det.whole((.5 / 1.7), 2));
+  const mHIH = masses.mHIH * det.exp(-residual * vGas / p.wangSlope);
+  return { rd: rd * det.exp(residual * vDisc), r25: optical * det.exp(residual * (vOpt + vDisc)),
     masses: { ...masses, mHIH, mHI: p.helium * mHIH } };
 }
 
@@ -26,7 +27,7 @@ export function coupledDisc(rd: number, masses: GasMasses, anchored = false) {
 // molecular ring peaking at 4-6 kpc; and an exponential decline beyond,
 // about 1.5 Msun/pc^2 at the solar circle.
 const MW_CMZ = 5e7, MW_CMZ_SCALE = .1;
-const MW_H2_SHAPE = (r: number) => (r < 5 ? Math.exp(-.5 * ((r - 5) / 1.3) ** 2) : Math.exp(-(r - 5) / 2.5));
+const MW_H2_SHAPE = (r: number) => (r < 5 ? det.exp(-.5 * det.whole(((r - 5) / 1.3), 2)) : det.exp(-(r - 5) / 2.5));
 function milkyWayMolecular(mH2: number) {
   const step = .005, n = 12001;
   let ring = 0;
@@ -40,7 +41,7 @@ function milkyWayMolecular(mH2: number) {
   const cmz = Math.min(MW_CMZ, mH2);
   for (let i = 0; i <= n; i++) {
     const x = i * step / MW_CMZ_SCALE;
-    outside[i]! += cmz * (1 + x) * Math.exp(-x);
+    outside[i]! += cmz * (1 + x) * det.exp(-x);
   }
   return { step, outside, scale, cmz, kms: undefined as number | undefined };
 }
@@ -63,7 +64,7 @@ function milkyWayMolecular(mH2: number) {
 export const NUCLEAR_RING = { radius: .12, width: .034, share: .7 } as const;
 export interface Bar { length: number; strength: number; ageGyr: number }
 const SWEEP_GYR = 1 / Math.LN10, SWEEP_WIDTH = 1.3 / 5, SWEPT_CORE = .05;
-export const sweptShare = (bar: Bar) => 1 - Math.exp(-(bar.strength ** 2) * Math.max(0, bar.ageGyr) / SWEEP_GYR);
+export const sweptShare = (bar: Bar) => 1 - det.exp(-(det.whole(bar.strength, 2)) * Math.max(0, bar.ageGyr) / SWEEP_GYR);
 interface Swept { step: number; outside: Float64Array; share: number; length: number; scale: number; core: number; coreScale: number }
 function sweptMolecular(mH2: number, l: number, bar: Bar): Swept {
   const step = .005, n = Math.ceil(Math.max(20 * l, 2 * bar.length) / step), share = sweptShare(bar);
@@ -83,20 +84,21 @@ function sweptMolecular(mH2: number, l: number, bar: Bar): Swept {
   }
   return s;
 }
-const coreColumn = (s: Swept, r: number) => s.core * ((1 - NUCLEAR_RING.share) * Math.exp(-r / s.coreScale) / (area * s.coreScale ** 2)
-  + NUCLEAR_RING.share * Math.exp(-.5 * ((r / s.length - NUCLEAR_RING.radius) / NUCLEAR_RING.width) ** 2) / (s.length ** 2 * area * Math.sqrt(2 * Math.PI) * NUCLEAR_RING.radius * NUCLEAR_RING.width));
+const coreColumn = (s: Swept, r: number) => s.core * ((1 - NUCLEAR_RING.share) * det.exp(-r / s.coreScale) / (area * det.whole(s.coreScale, 2))
+  + NUCLEAR_RING.share * det.exp(-.5 * det.whole(((r / s.length - NUCLEAR_RING.radius) / NUCLEAR_RING.width), 2))
+    / (det.whole(s.length, 2) * area * Math.sqrt(2 * Math.PI) * NUCLEAR_RING.radius * NUCLEAR_RING.width));
 function sweptColumn(s: Swept, l: number, r: number) {
-  const disc = Math.exp(-r / l), u = r / s.length;
-  const kept = u < 1 ? disc + s.share * (Math.exp(-s.length / l - .5 * ((1 - u) / SWEEP_WIDTH) ** 2) - disc) : disc;
+  const disc = det.exp(-r / l), u = r / s.length;
+  const kept = u < 1 ? disc + s.share * (det.exp(-s.length / l - .5 * det.whole(((1 - u) / SWEEP_WIDTH), 2)) - disc) : disc;
   return s.scale * kept + coreColumn(s, r);
 }
 
 type MolecularData = { readonly masses: GasMasses; readonly lH2: number; readonly ring?: ReturnType<typeof milkyWayMolecular>; readonly swept?: Swept };
 
 export function molecularColumn(g: MolecularData, r: number) {
-  if (g.ring) return g.ring.scale * MW_H2_SHAPE(r) + g.ring.cmz * Math.exp(-r / MW_CMZ_SCALE) / (area * MW_CMZ_SCALE ** 2);
+  if (g.ring) return g.ring.scale * MW_H2_SHAPE(r) + g.ring.cmz * det.exp(-r / MW_CMZ_SCALE) / (area * (MW_CMZ_SCALE * MW_CMZ_SCALE));
   if (g.swept) return sweptColumn(g.swept, g.lH2, r);
-  return g.masses.mH2 * Math.exp(-r / g.lH2) / (area * g.lH2 ** 2);
+  return g.masses.mH2 * det.exp(-r / g.lH2) / (area * det.whole(g.lH2, 2));
 }
 
 // Nakanishi & Sofue 2016 PASJ 68, 5, Fig. 4 (filled circles).
@@ -122,9 +124,9 @@ function atomicProfile(mass: number) {
 }
 
 export function atomicColumn(g: Pick<GasProfiles, 'atomic' | 'hi0' | 'rb' | 'hOut'>, r: number) {
-  if (!g.atomic) return g.hi0 * Math.exp(-Math.max(0, r - g.rb) / g.hOut);
+  if (!g.atomic) return g.hi0 * det.exp(-Math.max(0, r - g.rb) / g.hOut);
   const u = Math.max(0, r - .5), i = Math.floor(u);
-  return g.atomic.scale * (i >= last ? mwHI[last]! * Math.exp((last - u) / tail)
+  return g.atomic.scale * (i >= last ? mwHI[last]! * det.exp((last - u) / tail)
     : mwHI[i]! + (u - i) * (mwHI[i + 1]! - mwHI[i]!));
 }
 
@@ -150,7 +152,7 @@ export class GasProfiles {
     this.lH2 = rd * p.lH2OverRd;
     if (!molecularRing && bar && sweptShare(bar) > 1e-6) this.swept = sweptMolecular(masses.mH2, this.lH2, bar);
     this.r25 = r25;
-    this.rWang = 10 ** (p.wangSlope * Math.log10(mHIH) + p.wangIntercept) / 2;
+    this.rWang = det.pow10((p.wangSlope * det.log10(mHIH) + p.wangIntercept)) / 2;
     if (molecularRing) {
       this.atomic = atomicProfile(mHI);
       this.rb = last + .5;
@@ -165,7 +167,7 @@ export class GasProfiles {
       this.rHI = hi;
       this.hiProfileClamped = false;
     } else {
-      this.rHI = this.rWang * 10 ** p.hiSizeOffset;
+      this.rHI = this.rWang * det.pow10(p.hiSizeOffset);
       // Wang+2014 MNRAS 441, 2159. Fix the measured outer length
       // and solve for the join instead of forcing a break at R25.
       const h = this.hOut = .18 * this.rHI;
@@ -173,7 +175,7 @@ export class GasProfiles {
       let lo = 0, hi = this.rHI;
       for (let i = 0; i < 50; ++i) {
         const b = (lo + hi) / 2;
-        if (column(b) * Math.exp((b - this.rHI) / h) < p.helium) lo = b;
+        if (column(b) * det.exp((b - this.rHI) / h) < p.helium) lo = b;
         else hi = b;
       }
       const b = this.rb = Math.max(hi, Math.sqrt(Math.max(0, 2 * mHI / (area * p.hiCap) - h*h)) - h);
@@ -218,7 +220,7 @@ export class GasProfiles {
       const a = shaped.outside[i]!, b = shaped.outside[i + 1]!;
       return a + (u - i) * (b - a);
     }
-    if (phase === 'H2') return this.masses.mH2 * (1 + r / this.lH2) * Math.exp(-r / this.lH2);
+    if (phase === 'H2') return this.masses.mH2 * (1 + r / this.lH2) * det.exp(-r / this.lH2);
     if (this.atomic && r < this.rb) {
       const j = Math.floor(r + .5), end = j + .5;
       return this.atomic.outside[j]! + segment(r, this.sigmaHI(r), this.sigmaHI(end), end - r);

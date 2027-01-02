@@ -4,7 +4,7 @@ import { help, schema } from './forms.mjs';
 
 const version=JSON.parse(readFileSync(new URL('../../package.json',import.meta.url))).version;
 export const localBuild='local '+version;
-const next={doctor:['frame','dump','lod'],dump:['gen','survey'],survey:['doctor','dump'],look:['pixel','frame'],frame:['lod','record'],watch:['stats'],record:['read','stamp'],stats:['diff'],open:['doctor','state'],help:['doctor','open']};
+const next={doctor:['status','frame','dump','lod'],status:['doctor','why-late','frame'],dump:['gen','survey'],survey:['doctor','dump'],look:['pixel','frame'],frame:['lod','record'],watch:['stats'],record:['read','stamp'],stats:['diff'],open:['doctor','status','state'],help:['doctor','open']};
 const weight={error:0,warning:1,info:2};
 export function findingsOf(value) {
   const findings=Array.isArray(value?.findings)?[...value.findings]:[];
@@ -14,7 +14,7 @@ export function findingsOf(value) {
   if (ground?.late>0) report('warning',ground.coarser===undefined ? ground.late+' things late.' : ground.late+' ground patches late. Worst shortfall is '+ground.coarser+' levels.',ground.late,'lod ground');
   if (ground?.faults?.refused) report('error',ground.faults.refused+' ground pages refused.',ground.faults.refused,'lod ground');
   if (ground?.faults?.taken) report('warning',ground.faults.taken+' visible ground pages displaced.',ground.faults.taken,'lod ground');
-  if (frame?.queue?.failed) report('error',frame.queue.failed+' maker jobs failed.',frame.queue.failed,'gen trace');
+  if (frame?.queue?.failed) report('error',frame.queue.failed+' maker jobs failed.',frame.queue.failed,'why-late');
   if (frame?.errors?.length) report('error',frame.errors.length+' engine errors. First was '+frame.errors[0],frame.errors.length,'frame');
   const bad=value?.nonFinite ?? value?.numbers?.nonFinite;
   if (bad>0) report('error',bad+' non-finite values.',bad,'frame');
@@ -24,7 +24,7 @@ export function findingsOf(value) {
 export function failure(argv,error,at={}) {
   const status=error?.status ?? 1, message=error?.message ?? String(error);
   return {ok:false,what:argv[0] ?? 'help',at:location(at),units:{},summary:{status},data:null,
-    findings:[{severity:'error',text:message,value:status,next:'help'}],pictures:[],next:['help'],asked:argv,error:message,status};
+    findings:[{severity:'error',text:message,value:status,next:'help'}],pictures:[],next:['help'],asked:argv,error:message,...error?.kind && {kind:error.kind},status};
 }
 export async function engineFailure(argv,error,engine) {
   let at;
@@ -73,6 +73,7 @@ export async function answerFor(ask,argv,engine,register,provided,progress) {
 function unitsFor(name) {
   switch (name) {
     case 'state': case 'frame': case 'doctor': case 'lod': return {frameMs:'ms',cpuMs:'ms',liveBytes:'bytes',late:'pages',coarser:'levels'};
+    case 'status': return {chipBytes:'bytes',writtenBytes:'bytes',allocatedRowBytes:'bytes',workerBytes:'bytes',chipLedgerBytes:'bytes',rayMs:'ms',longestMs:'ms',settledMs:'ms',referenceWm2Sr:'W/(m^2*sr)'};
     case 'where': case 'go': case 'orbit': case 'walk': return {seconds:'s',heightM:'m',latitudeDeg:'degrees',longitudeDeg:'degrees',unitPc:'pc'};
     case 'find': return {distancePc:'pc',radiusM:'m',dateS:'s',cover:'share'};
     case 'hunt': return {checked:'candidates',seedsDone:'seeds',distancePc:'pc',radiusM:'m',massKg:'kg',temperatureK:'K',hostK:'K',ringInnerM:'m',ringOuterM:'m',discScaleKpc:'kpc',tiltDeg:'deg',beforeSun:'r-band Suns',afterSun:'r-band Suns',changeSun:'r-band Suns',worstRatio:'density ratio',atMpc:'Mpc',widthMpc:'Mpc'};

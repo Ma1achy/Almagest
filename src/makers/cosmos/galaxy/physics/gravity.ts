@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { add, magnitude, scale } from '../../../../core/math/vec';
 import { gravityM3KgS2, kiloparsecM, parsecM, solarMassKg } from '../../../../core/physics/constants';
 import { commonFrame, convertVector, positionAt, separationPc, universeFrame, type Frame, type FramePosition, type Vec3 } from '../../../../core/physics/frames/coordinates';
@@ -142,7 +143,7 @@ function webPull(masses: WebMasses, query: WebPull) {
     const radiusM = profileInEyeAxes.kind === 'opaque-sphere' ? profileInEyeAxes.radiusM : 0;
     if (distanceM <= radiusM) return pending(`an interior gravity profile at ${record.address}`);
     // source: Newton's shell theorem, exterior acceleration GM/r² towards the centre.
-    pullMS2 = add(pullMS2, offsetM, gravityM3KgS2 * record.massKg / distanceM ** 3);
+    pullMS2 = add(pullMS2, offsetM, gravityM3KgS2 * record.massKg / det.whole(distanceM, 3));
   }
   return succeeded({ pullMS2, coverageErrorMS2 });
 }

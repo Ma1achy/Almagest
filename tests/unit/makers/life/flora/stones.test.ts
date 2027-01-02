@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Scene } from '../../../../../src/makers/life/flora/growth/kit';
 import { lying } from '../../../../../src/makers/life/flora/places/place';
-import { record } from '../../../../../src/core/tape/record';
+import { record } from '../../../../../src/core/tape/record.dev';
 
 function field(scene: Scene) {
   const site = { at: () => ({ z: 0, gx: 0, gy: 0, T: 20, wet: 0.4, soil: 0.1 }), seed: 37, cover: 0 };

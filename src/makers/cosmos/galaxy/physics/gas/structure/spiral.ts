@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../../core/physics/dynamics/units';
@@ -8,7 +9,7 @@ import { bins, turn } from './azimuth';
 
 export function spiralRing(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, winding: number) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
-  const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
+  const sin = ctx.tanPitch / det.hypot(1, ctx.tanPitch);
   const omega = m.sample('omega', r), pattern = m.sample('omega', ctx.rCorotation * m.kpcPerUnit);
   const mach = r * (omega - pattern) * sin / p.cEff;
   const limit = p.qsUnbarredMax + ctx.wBar * (p.qsBase + p.qsSlope - p.qsUnbarredMax);

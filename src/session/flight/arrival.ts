@@ -1,3 +1,4 @@
+import { cores } from '../../core/workers/cores';
 import { noteFault } from '../../core/workers/spawn';
 import { catalogueWorker } from '../../universe/web/pool';
 import { recordBuild } from '../../core/runtime/build';
@@ -66,6 +67,5 @@ export async function openUniverse(host: Host, at?: string, start?: Start, made?
 }
 
 function createUniverse(host: Host, seed: number, how: Common) {
-  const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-  return new Universe(host, catalogueWorker, Math.max(1, Math.min(4, cores - 2)), seed, how);
+  return new Universe(host, catalogueWorker, Math.max(1, Math.min(4, cores() - 2)), seed, how);
 }

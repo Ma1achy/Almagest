@@ -67,6 +67,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let w2 = gone.z * dd * cloudMeanTrans4(wAir + vec4f(q2 * dd));
   result.gone = gone * past_;
   let q2i = q2 * mix(1.0, 1.35, wi);
+  let toEye = tc + min(0.5 * dd, 1.0);
   let fStep4 = (tcl * dd) * cloudMeanTrans4(wAir + vec4f(dd));
 
   var cloudAccum4 = vec4f(0.0);
@@ -77,69 +78,100 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   var anySunLit = false;
 
   let most = airStrongest(base, max(zx, 0.0) * 1e3, airLocal(region.axes, ux));
-  for (var li = 0u; li < lamps; li++) {
-    let sun = sunBase + li * AIR_SUN_WORDS;
-    let sunDir = airV3(sun);
-    let sunE = airV4(sun + 4u);
-    if (!airLampCounts(sunE, most)) { continue; }
-    let s = region.axes * sunDir;
-    let cs = dot(d, sunDir);
-    let ms = dot(ux, s);
-    if (ms > -0.42) {
-      let moments = airHarmonics(base, max(zx, 0.0) * 1e3, ms);
-      skyJCache += max(airHarmonic(moments, 0u), vec4f(0.0)) * sunE;
-      skyHCache += airHarmonic(moments, 1u) * sunE;
-    }
-    let direct = airLit(base, max(zx, 0.0) * 1e3, ms) * sunE;
-    let ground = airLit(base, 20.0, ms) * sunE;
-    groundSunFluxCache += ground * max(ms, 0.0);
-    let nl = select(7u, 8u, foot < 1.2) + select(0u, 6u, ms < 0.16);
-    let level = select(max(ms, 0.05), max(dot(faceN, s), 0.06 + 0.25 * max(ms, 0.0)), hasSlope);
-    let icy = !grown && ((foot > 0.09 && icyT > 4.0) || (lean && cs < 0.80 && icyT < 6.0)) && zx > c[6] && zx < c[7];
-    var own = ownBase;
-    if (icy) { own = vec2f(c[8] * (c[7] - zx), c[7] - zx); }
-    else if (sheet) { own = vec2f(c[2] * (c[1] - zx), c[1] - zx); }
-    let slant = own.y / max(ms, 0.02);
+  // source: OURS, the flames near the clouds take their turns after the stars, so that the walk through the clouds stands once; without a flame there are none
+  var flames = vec4f(0.0);
+  for (var li = 0u; li < lamps + flameCount(); li++) {
+    let isFlame = li >= lamps;
+    var sun: u32;
+    var sunDir: vec3f;
+    var s: vec3f;
+    var cs: f32;
+    var ms: f32;
+    var direct: vec4f;
+    var ground: vec4f;
+    var nl: u32;
+    var level: f32;
+    var icy: bool;
+    var slant: f32;
+    var own: vec2f;
+    var walk: CloudWalk;
+    var flame: Flame;
     var ts = 300.0;
     var tb = 0.0;
     var fg = 0.0;
-    var walk = CloudWalk(x, s, foot, nl, first, hz, 4u - 2u * u32(lean && tc > 1.2), WALK_STAR);
+    if (isFlame) {
+      flame = flameAt(region, x, li - lamps);
+      ts = 0.0;
+    } else {
+      sun = sunBase + li * AIR_SUN_WORDS;
+      sunDir = airV3(sun);
+      let sunE = airV4(sun + 4u);
+      if (!airLampCounts(sunE, most)) { continue; }
+      s = region.axes * sunDir;
+      cs = dot(d, sunDir);
+      ms = dot(ux, s);
+      if (ms > -0.42) {
+        let moments = airHarmonics(base, max(zx, 0.0) * 1e3, ms);
+        skyJCache += max(airHarmonic(moments, 0u), vec4f(0.0)) * sunE;
+        skyHCache += airHarmonic(moments, 1u) * sunE;
+      }
+      direct = airLit(base, max(zx, 0.0) * 1e3, ms) * sunE;
+      ground = airLit(base, 20.0, ms) * sunE;
+      groundSunFluxCache += ground * max(ms, 0.0);
+      nl = select(7u, 8u, foot < 1.2) + select(0u, 6u, ms < 0.16);
+      level = select(max(ms, 0.05), max(dot(faceN, s), 0.06 + 0.25 * max(ms, 0.0)), hasSlope);
+      icy = !grown && ((foot > 0.09 && icyT > 4.0) || (lean && cs < 0.80 && icyT < 6.0)) && zx > c[6] && zx < c[7];
+      own = ownBase;
+      if (icy) { own = vec2f(c[8] * (c[7] - zx), c[7] - zx); }
+      else if (sheet) { own = vec2f(c[2] * (c[1] - zx), c[1] - zx); }
+      slant = own.y / max(ms, 0.02);
+      walk = CloudWalk(x, s, foot, nl, first, hz, 4u - 2u * u32(lean && tc > 1.2), WALK_STAR);
+    }
     for (var leg = 0u; leg < 2u; leg++) {
-      if (leg == 0u && ms > -0.13) {
-        anySunLit = true;
-        ts = 0.0;
-        if (icy && ms > 0.03) {
-          ts = own.x / level;
-          walk = CloudWalk(x + ux * (own.y + 0.05), s, foot, nl, longStep, hz, 4u, WALK_SOFT);
-        } else if (((far && slant < 3.0 * tx) || (sheet && slant < 12.0 * tx)) && ms > 0.03) {
-          ts = own.x / ms;
-          walk = CloudWalk(x + s * (own.y / ms + 0.02), s, foot, nl, longStep, hz, 4u, WALK_SOFT);
-        }
-        result.shadowSteps += 1u;
-      }
-      if (leg == 1u) {
-        if (hasFog && ms > -0.03) { fg = giverFogStar(cfg, x, foot, hz); }
-        ts += fg;
-        if (ms <= -0.13) { break; }
-        if (sheet || foot > 1.67 * swap) {
-          for (var i = 0u; i < 4u; i++) {
-            let b = CL_GIVER_LAY[i];
-            tb += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0);
+      if (isFlame) {
+        if (!flameCounts(flame)) { break; }
+        walk = flameWalk(flame, x, leg, foot, hz);
+      } else {
+        if (leg == 0u && ms > -0.13) {
+          anySunLit = true;
+          ts = 0.0;
+          if (icy && ms > 0.03) {
+            ts = own.x / level;
+            walk = CloudWalk(x + ux * (own.y + 0.05), s, foot, nl, longStep, hz, 4u, WALK_SOFT);
+          } else if (((far && slant < 3.0 * tx) || (sheet && slant < 12.0 * tx)) && ms > 0.03) {
+            ts = own.x / ms;
+            walk = CloudWalk(x + s * (own.y / ms + 0.02), s, foot, nl, longStep, hz, 4u, WALK_SOFT);
           }
-          tb /= max(ms, 0.08);
-          break;
+          result.shadowSteps += 1u;
         }
-        let whole = giverWholeDepth(cfg, x, s);
-        if (whole >= 0.0) {
-          tb = max(whole - ts, 0.0);
-          break;
+        if (leg == 1u) {
+          if (hasFog && ms > -0.03) { fg = giverFogStar(cfg, x, foot, hz); }
+          ts += fg;
+          if (ms <= -0.13) { break; }
+          if (sheet || foot > 1.67 * swap) {
+            for (var i = 0u; i < 4u; i++) {
+              let b = CL_GIVER_LAY[i];
+              tb += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0);
+            }
+            tb /= max(ms, 0.08);
+            break;
+          }
+          let whole = giverWholeDepth(cfg, x, s);
+          if (whole >= 0.0) {
+            tb = max(whole - ts, 0.0);
+            break;
+          }
+          walk = CloudWalk(x, -s, foot * 2.0, 4u, first * 1.6, hz, 4u, WALK_ALONG);
         }
-        walk = CloudWalk(x, -s, foot * 2.0, 4u, first * 1.6, hz, 4u, WALK_ALONG);
       }
-      if (ms > -0.13) {
+      if (isFlame || ms > -0.13) {
         let depth = giverWalk(cfg, walk);
         if (leg == 0u) { ts += depth; } else { tb = depth; }
       }
+    }
+    if (isFlame) {
+      flames += flameSends(region, flame, d, ts, tb, al);
+      continue;
     }
     if (fg > 0.0 || giverFogLid(cfg, ux) > zx) { tb += 6.0 + fg; }
     let m0 = mix(level, max(level, 0.30 + 0.65 * exp(-min(ts * q2, 40.0))), heap);
@@ -167,11 +199,11 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     let msp = max(ms, 0.0);
     let loss4 = cloudSimilarityLoss4(al, ts * m0 * q2);
     let bounce4 = fStep4 * cloudGroundBounce4(td, tt, msp, groundAlbedo, mv) * loss4;
-    let steam4 = fStep4 * steamSends(cs, ts, tb, al);
+    let steam4 = fStep4 * steamSends(cs, toEye, ts, tb, al);
     cloudAccum4 += mix(direct * (sharp4 * al * al + loss4 * soft4) + ground * bounce4, direct * steam4, steam) * hill;
   }
 
-  cloudAccum4 += fStep4 * flameLight(region, x, d, foot, hz, al);
+  cloudAccum4 += fStep4 * flames;
   var skyAboveTau = minTs;
   var skyBelowTau = minTb;
   if (!anySunLit) {
@@ -204,6 +236,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let diffuse4 = skyDown4 * cloudSkyDiffuse4(dSky, tSky, groundAlbedo, mv)
     + skyUpAir4 * cloudSubAirDiffuse(dSky, tSky, mv);
   let ambLoss4 = cloudSimilarityLoss4(al, skyAboveTau * minM0 * q2);
-  result.radiance = cloudAccum4 + diffuse4 * ambLoss4 * fStep4;
+  let around = steamFromAround(toEye, skyAboveTau, -mv, maxMs, skyDown4, max(skyJCache - 2.0 * skyHCache, vec4f(0.0)));
+  result.radiance = cloudAccum4 + mix(diffuse4 * ambLoss4, around * cloudSimilarityLoss4(al, toEye * q2), steam) * fStep4;
   return result;
 }

@@ -100,19 +100,25 @@ it('spreads the cloud of the pad as far as in the photograph of STS-100', async 
 });
 
 it('is as wide in the mean as the smoke behind the boosters of STS-121 and STS-100', async () => {
-  // source: MEASURED, metres behind the nozzles and across: NASA KSC-06pp1467 some 8 s after lift-off, a second later here so that the cloud of the pad lies farther behind, and KSC01pp0824 some 21 s after it
-  const seen = [[9, [[60, 28], [93, 40], [135, 49]]], [21.5, [[92, 41], [280, 74], [400, 84], [640, 95], [800, 128]]]] as const, shares: number[] = [];
+  // source: MEASURED, metres behind the nozzles and across, each the mean over some 90 m: NASA KSC01pp0824 some 21 s after lift-off, and KSC-06pp1467 some 8 s after it, a second later here so that the cloud of the pad lies farther behind
+  const seen = [[21.5, [[92, 41], [262, 85], [390, 87], [505, 83], [620, 97], [720, 105], [810, 136], [905, 137], [1000, 149]]], [9, [[60, 28], [93, 40]]]] as const, shares: number[] = [];
   for (const [timeS, rows] of seen) {
     const moment = steps(timeS), record = await trailMadeAt(moment), { ground, from, way } = nozzleAt(moment), fire = sceneOfDesign(design, moment).fires!.find(({ rides }) => rides === 'booster-right')!;
     const other = pointIn(fireFrame(sceneOfDesign(design, moment), fire)!, fire.plumes[0]!.at, ground) as Vector3, middle = scale(add(from, other), 0.5) as Vector3, apart = unit(sub(other, from)), look = unit([way[1] * apart[2] - way[2] * apart[1], way[2] * apart[0] - way[0] * apart[2], way[0] * apart[1] - way[1] * apart[0]]);
+    const STEP = 3, sides = Array.from({ length: 101 }, (_, i) => STEP * (i - 50)), deep = Array.from({ length: 21 }, (_, k) => 6 * (k - 10));
     for (const [behindM, acrossM] of rows) {
-      const STEP = 3, sides = Array.from({ length: 101 }, (_, i) => STEP * (i - 50)), deep = Array.from({ length: 21 }, (_, k) => 6 * (k - 10));
-      const found = perKmAt(record, moment, sides.flatMap(side => deep.map(depth => add(add(add(middle, way, behindM), apart, side), look, depth) as Vector3)));
-      const hidden = sides.filter((_, i) => found.slice(21 * i, 21 * i + 21).reduce((sum, { perKm }) => sum + perKm * 0.006, 0) > 1);
-      shares.push((Math.max(...hidden) - Math.min(...hidden) + STEP) / acrossM);
+      let all = 0;
+      for (let w = -4; w <= 4; w++) {
+        const found = perKmAt(record, moment, sides.flatMap(side => deep.map(depth => add(add(add(middle, way, behindM + 12 * w), apart, side), look, depth) as Vector3)));
+        const hidden = sides.filter((_, i) => found.slice(21 * i, 21 * i + 21).reduce((sum, { perKm }) => sum + perKm * 0.006, 0) > 1);
+        all += (hidden.length ? Math.max(...hidden) - Math.min(...hidden) + STEP : 0) / 9;
+      }
+      shares.push(all / acrossM);
     }
   }
   const mean = shares.reduce((sum, x) => sum + x, 0) / shares.length;
-  console.log(JSON.stringify({ shares: shares.map(x => +x.toFixed(2)), mean }));
+  console.log(JSON.stringify({ widths: seen.flatMap(([, rows]) => rows.map(([behindM, acrossM]) => ({ behindM, acrossM }))).map(({ behindM, acrossM }, i) => [behindM, acrossM, Math.round(acrossM * shares[i]!)]), shares: shares.map(x => +x.toFixed(2)), mean }));
   expect(Math.abs(mean - 1)).toBeLessThan(0.1);
+  const low = shares.slice(5, 9).reduce((sum, x) => sum + x, 0) / 4;
+  expect(Math.abs(low - 1), 'the old smoke of the slow craft').toBeLessThan(0.15);
 }, 120_000);

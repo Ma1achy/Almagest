@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
-import type { Face, Take } from '../../../../../src/universe/address/faces';
+import type { Face } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import type { Waters } from '../../../../../src/makers/land/waters/gives';
 import type { Things } from '../../../../../src/engine/run/things/gives';
 import plug from '../../../../../src/engine/simulate/solid/plug';
@@ -36,13 +37,12 @@ it('queries placed solids and preserves a missing shape rather than reporting a 
   const changes: import('../../../../../src/universe/address/faces').Faces['changes'] = {
     of: async () => succeeded({ state: 'as made', version: 0, records: [], value: () => undefined, tile: () => undefined }),
   };
-  const faces = { changes, things, waters };
-  const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
+  const take = standIns({ changes, things, waters });
   const face = await plug.gives.contact.open(take);
   const contact = await face.of(asked);
   if (!contact.ok) expect.fail(JSON.stringify(contact.error));
   expect(contact.value.sweep([-3, 0, radiusM + 1], [6, 0, 0], 0.2)).toMatchObject({ ok: true, value: { what: 'trunk', stuffId: 'oak bark' } });
-  const toolTake = (async () => succeeded(face)) as Take;
+  const toolTake = standIns({ contact: face });
   await expect(plug.verbs[0]!.answer({
     args: ['sweep-at', address, '-3', '0', String(radiusM + 1), '6', '0', '0', '0.2'], flags: {},
     seed: 9, how: NONE, moment: asked.moment, address: null, take: toolTake,

@@ -21,7 +21,7 @@ import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
 import { mostLight } from '../address/bounds';
 import { COARSEST, sample, spacing, TIDE } from '../address/field';
 import { squeeze, type PullTile } from '../web/squeeze';
-import { DEEPEST, hostBytes, lawHosts, LAW_LEVELS, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
+import { DEEPEST, hostBytes, lawHosts, LAW_LEVELS, LEAST, peakHosts, pathFor, shortOf, SUBS, type HostTile } from './hosts';
 import { ENTRY_BYTES, KNOTS, TILE, type Address, type RecordFault, type PickFault, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type Haloes, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from '../interface';
 import { atLimit as fadeOf } from '../units';
 import { axisOf, beyond, lightAt, packEntry, placeEntry, recordOf, turnOf } from '../time/light';
@@ -88,7 +88,7 @@ const STEPS = 180, D0_MPC = 0.01, LN_RATIO = log(1.5e6) / STEPS, RATIO = exp(LN_
 const shellMpc = Array.from({ length: STEPS + 2 }, (_, i) => D0_MPC * whole(RATIO, i));
 const SLACK_MPC = 0.25, TURN_RAD = 0.05;
 
-export interface Options { seed?: number; causes?: CatalogueCauses;   hostRoom?: number; fieldRoom?: number }
+export interface Options { seed?: number; causes?: CatalogueCauses;   hostRoom?: number; fieldRoom?: number; fieldMade?: () => void }
 
 export class Sky implements Catalogue {
   readonly law;
@@ -105,7 +105,7 @@ export class Sky implements Catalogue {
   constructor(private readonly o: Options = {}) {
     this.seed = o.seed ?? 1;
     this.room = o.hostRoom ?? 26e6;
-    this.web = new Web(this.seed, o.fieldRoom ?? 30e6);
+    this.web = new Web(this.seed, o.fieldRoom ?? 30e6, o.fieldMade);
     this.law = catalogueCosmology(o.causes);
     this.epochs = new CatalogueEpochs(this.law);
     this.key = catalogueKey(this.seed, o.causes);
@@ -124,6 +124,16 @@ export class Sky implements Catalogue {
     const t = level <= FINEST ? peakHosts(this.web.knot(level, cell), this.seed, this.law) : lawHosts(this.web.knot(FINEST, under(cell, two(level - FINEST))), level, cell, this.seed, this.law);
     this.tiles.set(k, t); this.hostBytes += hostBytes(t);
     return succeeded(t);
+  }
+  hostsOf(at: Address): Result<HostTile, RecordFault> {
+    const host = this.hostAt(at);
+    return host.ok ? succeeded(host.value.t) : host;
+  }
+  holdHosts(t: HostTile) {
+    const k = `${t.level}/${t.cell[0]}/${t.cell[1]}/${t.cell[2]}`;
+    if (this.tiles.has(k)) return;
+    this.tiles.set(k, t);
+    this.hostBytes += hostBytes(t);
   }
   private trim() {
     if (this.litBytes > this.room / 2) { this.families.clear(); this.litBytes = 0; }
@@ -428,7 +438,9 @@ export class Sky implements Catalogue {
     const x: Vec3 = [0, 0, 0], found: Found[] = [], made = this.web.made;
     const least = webFloor(level), below = level > COARSEST ? webFloor(level - 1) : Infinity;
     for (let from = COARSEST; from <= level; from++) {
-      const down = two(level - from), tile = this.hosts(from, cell.map(c => Math.floor(c / down)) as Vec3);
+      const down = two(level - from), own = cell.map(c => Math.floor(c / down)) as Vec3;
+      if (!this.tiles.has(`${from}/${own.join('/')}`)) yield* this.web.openSteps(Math.min(from, FINEST), own.map(v => Math.floor(v / two(Math.max(0, from - FINEST)))) as Vec3);
+      const tile = this.hosts(from, own);
       if (!tile.ok) { noteFault(tile.error.message, String(tile.error.index)); continue; }
       const t = tile.value;
       yield;
@@ -698,6 +710,7 @@ export class Sky implements Catalogue {
   }
   save(): ArrayBuffer {
     const head: unknown[] = [], parts: Uint8Array[] = [];
+    for (const [k, t] of this.tiles) { const short = shortOf(t); if (short) noteFault('A tile of galaxies is not whole and cannot be saved', `${k}, ${t.count} galaxies: ${short}`); }
     for (const t of this.tiles.values()) { head.push([t.level, t.cell, t.count, t.top, t.below ? 1 : 0]); for (const a of [t.at, t.box, t.below, t.name, t.pull, t.pull2, t.logM, t.speed, t.born, t.lattice, t.slot]) if (a) parts.push(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)); }
     const h = new TextEncoder().encode(JSON.stringify([2, this.seed, head, this.key])), size = parts.reduce((s, p) => s + p.length, 4 + h.length), out = new Uint8Array(size);
     new DataView(out.buffer).setUint32(0, h.length, true); out.set(h, 4);

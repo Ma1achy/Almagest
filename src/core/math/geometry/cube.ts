@@ -19,7 +19,11 @@ export function directionInto(d: Vector3, face: number, u: number, v: number): V
 }
 export function faceOf(d: Vector3): { face: number; u: number; v: number } {
   const m = d.map(Math.abs), a = m[0]! >= m[1]! && m[0]! >= m[2]! ? 0 : m[1]! >= m[2]! ? 1 : 2;
-  return { face: 2 * a + Number(d[a]! < 0), u: d[(a + 1) % 3]! / m[a]!, v: d[(a + 2) % 3]! / m[a]! };
+  return faceCoordinates(2 * a + Number(d[a]! < 0), d);
+}
+export function faceCoordinates(face: number, d: Vector3): { face: number; u: number; v: number } {
+  const axis = axisOf(face), length = Math.abs(d[axis]!);
+  return { face, u: d[(axis + 1) % 3]! / length, v: d[(axis + 2) % 3]! / length };
 }
 export const nodeAt = (level: number, n: number) => n / (CELLS / 2 * two(level)) - 1;
 export const texelM = (radiusM: number, level: number) => radiusM / (CELLS / 2 * two(level));

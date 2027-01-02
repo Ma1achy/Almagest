@@ -20,9 +20,11 @@ export function hollow(p: Passage): Cave & { passage: Passage } {
   return { ...boundOf(bore), what: p.kind, stuff: p.lining, passage: p, hollows: [bore] };
 }
 
+export type PassageSteps = (...at: Parameters<NonNullable<Ground['passagesNear']>>) => Generator<void, Answer<readonly PlacedPassage[]>>;
+
 export function openings(terrain: World,
   minerals: Minerals, water: Answer<Waters>, climate: Answer<Climate>,
-  layersAt: (d: Vector3, reachM: number, cellM: number) => Answer<Pick<World, 'skins' | 'reliefSites'>>): NonNullable<Ground['passagesNear']> {
+  layerSteps: (d: Vector3, reachM: number, cellM: number) => Generator<void, Answer<Pick<World, 'skins' | 'reliefSites'>>>): PassageSteps {
   const cellM = 2 * PASSAGE_REACH_M;
   const level = finestLevel(terrain.radiusM);
   const finestM = texelM(terrain.radiusM, level);
@@ -32,7 +34,7 @@ export function openings(terrain: World,
     if (!water.ok) return water;
     if (!climate.ok) return climate;
     const spot: Spot = { direction: [...dir], cellM };
-    const wet = water.value.at(spot);
+    const wet = water.value.at({ ...spot, mean: true });
     if (!wet.ok) return wet;
     if (wet.value.bodyKind !== 'ground-water') return succeeded(undefined);
     const rock = minerals.at(spot);
@@ -41,12 +43,12 @@ export function openings(terrain: World,
     if (!air.ok) return air;
     return succeeded(passageAt(spot.direction, terrain.radiusM, wet.value, rock.value, air.value, heightM));
   }
-  return (atM, radiusM): Answer<readonly PlacedPassage[]> => {
+  return function* (atM, radiusM): Generator<void, Answer<readonly PlacedPassage[]>> {
     if (!water.ok) return water;
     if (!climate.ok) return climate;
     if (!(len(atM) > 0 && Number.isFinite(len(atM)) && radiusM >= 0 && radiusM < cellM * CELLS))
       return failed({ kind: 'outside-law', law: 'cave search', says: 'Use a finite position and a local radius in metres.' });
-    const local = layersAt(unit(atM), radiusM + 2 * cellM, finestM);
+    const local = yield* layerSteps(unit(atM), radiusM + 2 * cellM, finestM);
     if (!local.ok) return local;
     const heightM = groundHeight({ ...terrain, ...local.value }, level);
     const cells = groundFootprint(terrain.radiusM, unit(atM), radiusM + cellM, cellM);
@@ -56,6 +58,7 @@ export function openings(terrain: World,
       if (len(sub(atM, cave.c)) <= radiusM + cave.r) passages.push({ ...passage, seed });
     }
     for (const site of local.value.reliefSites ?? []) {
+      yield;
       if (len(sub(site.centre, unit(atM))) * terrain.radiusM > radiusM + cellM) continue;
       for (const part of site.parts) {
         if (part.profile !== 'flow') continue;
@@ -64,6 +67,7 @@ export function openings(terrain: World,
       }
     }
     for (const { dir, tile } of cells) {
+      yield;
       const passage = dug.getOrMake([tile.face, tile.level, tile.i, tile.j].join('/'), () => digAt(dir, heightM));
       if (!passage.ok) return passage;
       if (passage.value) offer(passage.value, inCell(terrain.seed, 'land', tile.face, tile.level, tile.i, tile.j));
@@ -72,9 +76,9 @@ export function openings(terrain: World,
   };
 }
 
-export function roofSites(terrain: World, mid: Vector3, reachM: number, cellM: number,
-  passagesNear: NonNullable<Ground['passagesNear']>): Answer<readonly PlacedPassage[]> {
+export function* roofSites(terrain: World, mid: Vector3, reachM: number, cellM: number,
+  passageSteps: PassageSteps): ReturnType<PassageSteps> {
   if (cellM > OPENING_M / 4) return succeeded([]);
   const { heightM } = elevation(terrain, mid, cellM);
-  return passagesNear(scale(mid, terrain.radiusM + heightM), reachM + PASSAGE_REACH_M);
+  return yield* passageSteps(scale(mid, terrain.radiusM + heightM), reachM + PASSAGE_REACH_M);
 }

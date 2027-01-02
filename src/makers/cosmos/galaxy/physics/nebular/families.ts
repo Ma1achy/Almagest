@@ -1,9 +1,10 @@
+import * as det from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { scale } from '../../../../../core/math/vec';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { StarPlace } from '../../../../../universe/address';
 import { seconds, YEAR_S, type Moment } from '../../../../../universe/time/clock';
-import { placeOfCensus } from '../../laws/nebulae';
+import { placeOfCensus } from '../../laws/birth-place';
 import { openGalaxyLaws, type GalaxyLaws } from '../../laws/face';
 import { recordFromProceduralParams } from '../../laws/records';
 import { mapPositionKpc, meetingElapsedMyr, sceneAtMyr } from '../../laws/structure/meetings';
@@ -54,6 +55,6 @@ function familiesAt(laws: GalaxyLaws, moment: Moment): Family[] {
 }
 
 // source: address/index.ts uses low ranks for field stars, companions and remnants, births/drifters.ts reserves 8192..9215.
-export const CLUSTER_RANK = 2 ** 31;
+export const CLUSTER_RANK = det.whole(2, 31);
 export const clusterPlace = (part: number, slot: number, generation: number, cluster: number, rank: number): StarPlace =>
   [part + 1, slot, generation, cluster, CLUSTER_RANK + rank];

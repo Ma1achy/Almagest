@@ -5,7 +5,9 @@ import { inGalaxy, nearestRegions } from '../reading';
 import { childrenOf, type Born } from './children';
 import { families } from './families';
 import { gasAtBirth } from './regions/birth-gas';
-import type { GasLevels, Nebulae } from './gives';
+import { atOnce } from '../../slices';
+import { nebulaLocation } from './location';
+import type { GasLevels, Nebulae, NebulaPlace } from './gives';
 
 export function gasLevels(take: Take) {
   return inGalaxy<GasLevels>(take, (laws, { moment }) => succeeded({ gas: (atPc, cellPc) => volumeAt(laws, moment, atPc, cellPc) }));
@@ -27,4 +29,8 @@ export function nebulae(take: Take) {
       },
     });
   });
+}
+
+export function nebulaPlaces(take: Take) {
+  return inGalaxy<NebulaPlace>(take, (laws, { moment, address }, { galaxy }) => atOnce(nebulaLocation(laws, moment, address, galaxy)));
 }

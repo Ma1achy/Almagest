@@ -8,6 +8,7 @@
 //   [4 k + 1] unit major axis, w its sigma (scene units); largest sigma
 //   [4 k + 2] unit second axis, w sigma
 //   [4 k + 3] unit third axis, w sigma
+import * as det from '../../../../../core/math/det';
 import { localParents, type Complex } from '../../subsystems/local-ism';
 import { type AnalyticDiscGas } from '../gas/field';
 import { radialPair } from '../gas/structure/columns';
@@ -27,7 +28,7 @@ export interface NamedCloud {
 
 function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
   return localParents(k).map(c => {
-    const r = Math.hypot(c.centre[0], c.centre[1]) * k;
+    const r = det.hypot(c.centre[0], c.centre[1]) * k;
     const dg = radialPair(gas.tables, r).dg;
     return { ...c, gasMsun: dg ? c.mass * k * k * 1e6 / (KAPPA_D * dg) : 0, rKpc: r };
   });

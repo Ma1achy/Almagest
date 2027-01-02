@@ -16,7 +16,7 @@ struct CloudRegion {
 
 // source: cubic Hermite partition of unity over the three-sample support of airLevelInside.
 fn cloudCoverage(region: CloudRegion, atKm: f32, footKm: f32) -> vec2f {
-  if (!region.present || region.stepKm == 0.0) { return vec2f(f32(region.present), 1e30); }
+  if (!region.present || region.stepKm == 0.0) { return vec2f(f32(region.present) * airCloudsShown, 1e30); }
   let offset = region.fromLeastKm + region.ray * atKm;
   let nearest = min(offset + region.joinedLow * 1e9, region.sizeKm - offset + region.joinedHigh * 1e9);
   let gap = min(nearest.x, min(nearest.y, nearest.z));
@@ -24,7 +24,7 @@ fn cloudCoverage(region: CloudRegion, atKm: f32, footKm: f32) -> vec2f {
   let width = min(3.0 * max(region.stepKm, footKm), 0.5 * min(size.x, min(size.y, size.z)));
   let share = smoothstep(0.0, width, gap);
   let stride = max(nearest - vec3f(width), vec3f(width / 3.0)) / max(abs(region.ray), vec3f(1e-12));
-  return vec2f(share, min(stride.x, min(stride.y, stride.z)));
+  return vec2f(share * airCloudsShown, min(stride.x, min(stride.y, stride.z)));
 }
 
 struct CloudSample {

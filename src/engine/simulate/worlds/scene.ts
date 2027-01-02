@@ -1,6 +1,6 @@
 import { standingOn } from '../../../makers/land/planet-sites/land/ground/datum';
 import { temperatureKFromPower } from '../../../core/physics/light/stellar';
-import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
+import { astronomicalUnitM, parsecM, solarRadiusM } from '../../../core/physics/constants';
 import type { CandelaPerM2, Degrees, Kelvin, Metres, MetresPerSecond2, ThermalInertiaJPerM2KRootS } from '../../../core/units';
 import type { StoredFlowPlacement } from '../../../makers/cosmos/jets/record';
 import type { AuroraOver } from '../../../makers/cosmos/aurora/curtains';
@@ -31,9 +31,12 @@ import type { StarHost } from '../../../makers/life/star-life/spread/host';
 import type { GasStarLook } from '../../../universe/systems/stars/gas-star-look';
 import { DISC_RG, FEEDING } from '../../../universe/systems/stars/hole';
 import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../../universe/systems/stars/feeding/hole-disc';
-import { BELTS, type BeltKind } from '../../../universe/systems/discs/belts';
-import { FIELDS, isField, type FieldKind } from '../../../universe/systems/discs/field';
-import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../../makers/cosmos/discs/planet-forming-disc';
+import { BELTS, type BeltKind, type Belts } from '../../../universe/systems/discs/belts';
+import { laidByLaw, middleK, rimOf } from '../../../universe/births/grains';
+import { SUN_KG } from '../../../universe/systems/record';
+import { YOUNG_DISCS } from '../../../universe/systems/stars/young';
+import { FIELDS, isField, type FieldDisc, type FieldKind } from '../../../universe/systems/discs/field';
+import { BIRTH_KINDS, birthOf, birthParameter, gasShareOf, stirringOf, type Birth, type BoiledFront, type BirthKind } from '../../../makers/cosmos/discs/planet-forming-disc';
 import type { SystemDust } from './system/dust';
 import type { Bent } from '../light/lens/scene';
 import type { RingWorld } from '../../../makers/built/made/core';
@@ -65,7 +68,7 @@ export interface Sphere {
   gassy?: GasStarLook;
   life?: StarLived;
   hole?: { disc: HoleDisc; axes: number[] };
-  birth?: { disc: Birth | 'boiled' | BeltKind | FieldKind; axes: number[]; since: Moment };
+  birth?: { disc: YoungDisc; axes: number[]; since: Moment };
   albedo?: number;
   // source: lunar soil for the default thermal inertia
   inertia?: ThermalInertiaJPerM2KRootS;
@@ -99,6 +102,7 @@ export interface BodyScene {
   rides?: readonly Ride[];
   fires?: readonly Fire[];
   of?: StarPlace;
+  designed?: readonly Frame[];
   omittedBalls?: number;
   omittedGrounds?: number;
   omittedAir?: number;
@@ -162,11 +166,32 @@ export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodySc
 export const starRadius = (lum: number, kelvin: Kelvin): Metres => Math.sqrt(lum) * (5772 / kelvin) ** 2 * SUN_RADIUS_M;
 export type DiscKind = BirthKind | 'boiled' | BeltKind | FieldKind;
 export const isDisc = (x: unknown): x is DiscKind => x === 'boiled' || (BIRTH_KINDS as readonly unknown[]).includes(x) || typeof x === 'string' && Object.hasOwn(BELTS, x) || isField(x);
-export const youngDisc = (kind: DiscKind, params: Readonly<Record<string, number>> = {}) => (BIRTH_KINDS as readonly string[]).includes(kind)
-  ? birthOf(kind as BirthKind, params) : kind as 'boiled' | BeltKind | FieldKind;
-export const starOf = (d: ReturnType<typeof youngDisc>): {
+export type YoungDisc = Birth | Belts | FieldDisc;
+// source: Lynden-Bell & Pringle 1974 and Andrews et al. 2009, a disc that spreads thins as exp(-r / R); half of its dust lies within as many au as with the steeper edge that the named ones were drawn with, whose largest grains keep their reach
+const SPREADS = .66;
+// source: ESTIMATE, the named discs have no age: discs with rings are seen from half a million years to some six million (arXiv:2001.05007), those that gas still falls on are younger
+const yearsOf = (kind: BirthKind) => kind === 'young' || kind === 'infall' ? 2e5 : 1e6;
+function laidNamed(kind: BirthKind): Readonly<Record<string, number>> {
+  const [, light, , suns] = YOUNG_DISCS[kind]!, drawn = birthOf(kind), at = (name: string) => birthParameter(drawn, name), gasKg = gasShareOf(kind) * suns * SUN_KG, rd = SPREADS * at('rd');
+  // source: ESTIMATE, a hundredth of the gas is dust, as between the stars
+  return { rd, taper: 1, sandr: at('sandr') / SPREADS, ...laidByLaw({ hostKg: suns * SUN_KG, kelvinAt: au => middleK(light, au), dustKg: .01 * gasKg, gasKg, mostGrainMm: at('mostmm'), scaleAu: at('rs'), bendAu: rd, taper: 1, alpha: stirringOf(kind), years: yearsOf(kind) }) };
+}
+// source: 5e7786bb6 kinds/cosmos/birth-disc/belts/boiled.ts after photoreal/tools/objects/planet-discs-3/proplyd.py, the nearest of its ten; the hot star is told by the axes of the disc. Its light is that of 10^49 photons a second .047 pc away, as universe/births/disc.ts has it
+const BOILED: BoiledFront = { frontAu: 210, tailAu: 1500, discAu: 88, toHotStar: [.7676057, 0, .64092237], photonsM2S: 1e49 / (4 * Math.PI * (.047 * parsecM) ** 2), seed: 5 };
+function boiledDisc(params: Readonly<Record<string, number>>): Birth {
+  const [, light, kelvin] = YOUNG_DISCS.boiled!, disc = birthOf('snow', { ...laidNamed('snow'), snowd: 0, rs: BOILED.discAu / 2, rd: BOILED.discAu, taper: 5, sandr: 1, ...params });
+  return { ...disc, lum: light, teff: kelvin, front: BOILED };
+}
+// source: ../../../kinds/cosmos/birth-disc/rust/src/field.rs, where its column bends down
+const FIELD_BEND = 2;
+export function youngDisc(kind: DiscKind, params: Readonly<Record<string, number>> = {}): YoungDisc {
+  if (!(BIRTH_KINDS as readonly string[]).includes(kind) && kind !== 'boiled' && !isField(kind)) return BELTS[kind as BeltKind];
+  const [, light, , suns] = YOUNG_DISCS[kind]!, hostKg = suns * SUN_KG, field = isField(kind) ? FIELDS[kind] : undefined, disc = field ?? (kind === 'boiled' ? boiledDisc(params) : birthOf(kind as BirthKind, { ...laidNamed(kind as BirthKind), ...params }));
+  return { ...disc, rim: rimOf({ light, hostKg, gasKg: gasShareOf('kind' in disc ? disc.kind : kind === 'age-1' ? 'main' : 'young') * hostKg, bendAu: 'kind' in disc ? birthParameter(disc, 'rd') : disc.p[FIELD_BEND]! }) };
+}
+export const starOf = (d: YoungDisc): {
   lum: number;
-  teff: number } => d === 'boiled' ? { lum: 1, teff: 4000 } : isField(d) ? FIELDS[d] : typeof d === 'string' ? BELTS[d] : d;
+  teff: number } => d;
 export function birthScene(kind: DiscKind, params: Readonly<Record<string, number>> = {}): BodyScene {
   const disc = youngDisc(kind, params),
     star = starOf(disc),

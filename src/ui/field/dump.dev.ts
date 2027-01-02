@@ -11,13 +11,15 @@ import { addressOfVisit } from '../../session/inquiry/visit-address';
 import { gridOf, type GridAsk } from './grid/asked.dev';
 
 async function gridAway(ask: GridAsk, take: Awaited<ReturnType<BareSession['faces']>>['take']): Promise<Awaited<ReturnType<typeof gridOf>>> {
-  if (typeof Worker === 'undefined') return gridOf(ask, take);
-  return new Promise(answer => {
-    const worker = spawn('a grid of a field', () => new Worker(new URL('./grid/field.worker.ts', import.meta.url), { type: 'module' }),
-      why => { worker.terminate(); answer(unusable('The field could not be read: ' + why)); });
-    worker.onmessage = ({ data }: MessageEvent<Awaited<ReturnType<typeof gridOf>>>) => { worker.terminate(); answer(data); };
-    worker.postMessage(ask);
-  });
+  if (import.meta.env.DEV && typeof Worker !== 'undefined') {
+    return new Promise(answer => {
+      const worker = spawn('a grid of a field', () => new Worker(new URL('./grid/field.worker.ts', import.meta.url), { type: 'module' }),
+        why => { worker.terminate(); answer(unusable('The field could not be read: ' + why)); });
+      worker.onmessage = ({ data }: MessageEvent<Awaited<ReturnType<typeof gridOf>>>) => { worker.terminate(); answer(data); };
+      worker.postMessage(ask);
+    });
+  }
+  return gridOf(ask, take);
 }
 
 export async function dumpAsked(session: BareSession, args: readonly string[], flags: Readonly<Record<string, string>>): Answer {

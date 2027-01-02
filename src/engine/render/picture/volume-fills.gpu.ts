@@ -22,7 +22,10 @@ export class VolumeFills {
 
   constructor(private readonly device: GPUDevice, private readonly fills: readonly PartFill[], private readonly wake: () => void) {}
 
-  moved(store: GPUBuffer): void { for (const one of this.filled.values()) one.store = store; }
+  moved(store: GPUBuffer | undefined): void {
+    if (store) for (const one of this.filled.values()) one.store = store;
+    else this.filled.clear();
+  }
 
   done(colour: string): boolean { return !!this.filled.get(colour)?.whole; }
 

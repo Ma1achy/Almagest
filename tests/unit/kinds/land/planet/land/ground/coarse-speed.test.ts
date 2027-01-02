@@ -67,7 +67,7 @@ describe('coarsest globe speed and worker job slicing', () => {
         expect(made.page).toEqual(direct.page);
       }
       console.log(`${c.name} 6xL0: total=${Math.round(totalMs)}ms, maxSlice=${Math.round(maxSliceMs)}ms, pauses=${pauses}`);
-      expect(pauses).toBe(6 * (SIDE + 1));
+      expect(pauses, 'one before each page, one for each row after the first, and one before its sheet').toBe(6 * (SIDE + 2));
       expect(Number.isFinite(totalMs)).toBe(true);
       expect(Number.isFinite(maxSliceMs)).toBe(true);
     }

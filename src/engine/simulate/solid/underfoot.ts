@@ -17,14 +17,12 @@ type Query = { universe: UniverseAsked; address: string; ticks: string; cell: Ca
 const interval = SECOND / tick(SECOND);
 const plan = { id: 'solid-contact', jobs: {
   // source: the same dated waters and weather as the ground district.
-  underfoot: { estimateMs: 1000, keep: 'walking-water-4', alone: ({ address }: Query) => 'ground ' + address },
+  underfoot: { world: (asked: Query) => asked, estimateMs: 1000, keep: 'walking-water-4', alone: ({ address }: Query) => 'ground ' + address },
 } } satisfies Plan;
 
-export function waterJobs(takeFor: (universe: UniverseAsked, dated: boolean) => Take) {
-  const sources = new BoundedMap<string, Take>(4);
+export function waterJobs(takeFor: (universe: UniverseAsked) => Take) {
   async function run({ universe, address, ticks, cell, cellM }: Query): Promise<Answer<WalkingWater>> {
-    const take = sources.getOrMake(JSON.stringify(universe), () => takeFor(universe, true));
-    const water = await atPlace(take, 'waters', { address, moment: BigInt(ticks) });
+    const water = await atPlace(takeFor(universe), 'waters', { address, moment: BigInt(ticks) });
     if (!water.ok) return water;
     const read = water.value.at({ direction: unit(cellMiddleM(cell, cellM)), cellM });
     if (!read.ok) return read;

@@ -22,3 +22,11 @@ it('keeps the newest even when it is too much alone, for it is in use', () => {
   woods.set('next', 10);
   expect(ledger.byOwner()).toEqual({ woods: 10 });
 });
+
+it('counts no longer what its keeper gave back', () => {
+  const ledger = new Ledger(100), woods = ledger.map<string, number>('woods', bytes => bytes);
+  woods.set('a', 40);
+  woods.delete('a');
+  woods.delete('a');
+  expect([woods.has('a'), ledger.bytes]).toEqual([false, 0]);
+});

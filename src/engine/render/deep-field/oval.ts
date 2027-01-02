@@ -16,7 +16,7 @@ export interface OvalDrawCounts {
 }
 
 export function drawAuroralOval(
-  out: FlatScene,
+  out: Pick<FlatScene, 'line' | 'triangle' | 'mark'>,
   frame: number,
   oval: AuroralOval,
   radiusM: number,

@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { lightSpeedCmS, solarLuminosityErgS } from '../../../../../../core/physics/constants';
 import type { lineAbundance } from './line-abundance';
 import grid from '../../data/gas/nebular-lines.json';
@@ -28,7 +29,7 @@ const HYDROGEN: Partial<Record<GridLine, 'Ha' | 'Hb' | 'Hg' | 'Hd' | 'Paa' | 'Pa
 };
 const GRID_SOLAR_OH = 8.69;
 // source: Byler+2017 Table 1; Garcia-Rojas+2006 (M16, M20, NGC 3603)
-const SULPHUR = 10 ** (6.96 - 7.21);
+const SULPHUR = det.pow10((6.96 - 7.21));
 
 export const nebularRestUm = (line: GridLine) => grid.vacuumAngstrom[line] * 1e-4;
 
@@ -54,26 +55,26 @@ export function nebularTemperature(oh: number, neCm3 = 10, phase: Phase = 'ionis
 }
 
 export function stromgrenLogU(q: number, nCm3: number, alphaB = 2.585e-13) {
-  const r = Math.cbrt(3 * q / (4 * Math.PI * alphaB * nCm3 * nCm3));
-  return Math.log10(q / (4 * Math.PI * r * r * nCm3 * C_CM_S));
+  const r = det.cbrt(3 * q / (4 * Math.PI * alphaB * nCm3 * nCm3));
+  return det.log10(q / (4 * Math.PI * r * r * nCm3 * C_CM_S));
 }
 
 // source: Byler+2017 sec. 2 (1e19 cm, 100 cm^-3)
 export function gridLogU(logEdge: number) {
-  const mean = 2.25 * 10 ** logEdge;
+  const mean = 2.25 * det.pow10(logEdge);
   let lo = -5, hi = 0;
-  for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (shellMeanU(10 ** m) < mean) lo = m; else hi = m; }
+  for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (shellMeanU(det.pow10(m)) < mean) lo = m; else hi = m; }
   return (lo + hi) / 2;
 }
 function shellMeanU(u0: number) {
-  const X3 = 1 + 3 * u0 * C_CM_S / (2.585e-13 * 100 * 1e19), X = Math.cbrt(X3);
-  return u0 * 3 * (X3 * (X - 1) - (X3 * X - 1) / 4) / (X3 - 1) ** 2;
+  const X3 = 1 + 3 * u0 * C_CM_S / (2.585e-13 * 100 * 1e19), X = det.cbrt(X3);
+  return u0 * 3 * (X3 * (X - 1) - (X3 * X - 1) / 4) / det.whole((X3 - 1), 2);
 }
 
 // source: fit to cloud/nebula-physics tables/zones.json (rms 2.5%)
 export function denseO3(n: number, starK = 45000) {
   const g = (x: number) => x / (x + 350), T = Math.min(45000, Math.max(32000, starK));
-  return Math.exp((1.61 + 0.82 * (45000 - T) / 13000) * (g(n) - g(100)));
+  return det.exp((1.61 + 0.82 * (45000 - T) / 13000) * (g(n) - g(100)));
 }
 
 function trilinear(table: number[][][], z: number, a: number, u: number) {
@@ -84,13 +85,13 @@ function trilinear(table: number[][][], z: number, a: number, u: number) {
     return [hi - 1, hi, (v - axis[hi - 1]!) / (axis[hi]! - axis[hi - 1]!)] as const;
   };
   const [i0, i1, fi] = at(grid.log10ZSolar, z);
-  const [j0, j1, fj] = at(grid.ageYr.map(Math.log10), Math.log10(a));
+  const [j0, j1, fj] = at(grid.ageYr.map(det.log10), det.log10(a));
   const [k0, k1, fk] = at(grid.log10U, u);
   let s = 0;
   for (const [i, wi] of [[i0, 1 - fi], [i1, fi]] as const)
     for (const [j, wj] of [[j0, 1 - fj], [j1, fj]] as const)
       for (const [k, wk] of [[k0, 1 - fk], [k1, fk]] as const) s += wi * wj * wk * table[i]![j]![k]!;
-  return 10 ** s;
+  return det.pow10(s);
 }
 
 export function nebularLines(state: NebularState): Record<GridLine, number> {
@@ -114,7 +115,7 @@ export function nebularLines(state: NebularState): Record<GridLine, number> {
 
 export function continuumOverHa(oh: number, ageYr: number) {
   const logZ = oh - GRID_SOLAR_OH;
-  const zs = continuum.log10ZSolar, ages = continuum.ageYr.map(Math.log10);
+  const zs = continuum.log10ZSolar, ages = continuum.ageYr.map(det.log10);
   const at = (axis: number[], x: number) => {
     const v = Math.min(Math.max(x, axis[0]!), axis[axis.length - 1]!);
     let hi = 1;
@@ -122,11 +123,11 @@ export function continuumOverHa(oh: number, ageYr: number) {
     return [hi - 1, hi, (v - axis[hi - 1]!) / (axis[hi]! - axis[hi - 1]!)] as const;
   };
   const [i0, i1, fi] = at(zs, logZ);
-  const [j0, j1, fj] = at(ages, Math.log10(ageYr));
+  const [j0, j1, fj] = at(ages, det.log10(ageYr));
   const ha = trilinear(grid.log10LperQ.Ha, logZ, ageYr, -2.5);
   const t = continuum.log10LnuPerQ;
-  return t[i0]![j0]!.map((_, b) => 10 ** ((1 - fi) * ((1 - fj) * t[i0]![j0]![b]! + fj * t[i0]![j1]![b]!) +
-    fi * ((1 - fj) * t[i1]![j0]![b]! + fj * t[i1]![j1]![b]!)) / ha);
+  return t[i0]![j0]!.map((_, b) => det.pow10(((1 - fi) * ((1 - fj) * t[i0]![j0]![b]! + fj * t[i0]![j1]![b]!) +
+    fi * ((1 - fj) * t[i1]![j0]![b]! + fj * t[i1]![j1]![b]!))) / ha);
 }
 
 export function lineBandFlux(lines: Record<GridLine, number>, bandId: string, z = 0, vKms = 0) {

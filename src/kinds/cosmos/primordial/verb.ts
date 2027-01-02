@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../../universe/catalogue/shared';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { sayFault, type AnswerFault, type Take } from '../../../universe/address/faces';
 import type { AddressedVerbAsk } from '../../../universe/address/verb';
@@ -10,7 +11,6 @@ import { earlySoon } from './core';
 import { solveGasVolume } from './gas/march';
 import { gasRecordFromAddress, gasRecordNear } from './gas/record';
 import { homeToFirstLight } from './web/journey';
-import { held } from './web/map';
 
 export type PrimordialVerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 
@@ -46,7 +46,7 @@ export async function deepFieldAsked(ask: PrimordialVerbAsk): Promise<Result<obj
   if (maxSlices !== undefined && !(maxSlices >= 1 && Number.isFinite(maxSlices))) {
     return failed({ kind: 'usage', say: 'Supply --slices as a positive integer.' });
   }
-  const sky = held(ask.seed).sky;
+  const sky = catalogueOf(ask.seed);
   const meanTable = await loadDeepFieldBackground(sky, SPACE_TELESCOPE_10MIN.faintFluxLimit);
   const deepAsk = {
     seed: ask.seed,
@@ -82,7 +82,7 @@ export async function bubbleAsked(ask: PrimordialVerbAsk): Promise<Result<object
   const address = ask.flags.address ?? ask.args[0] ?? ask.address;
   const loaded = await earlySoon();
   if (!loaded.ok) return failed({ kind: 'not-loaded', face: 'primordial', why: loaded.error.message });
-  const sky = held(ask.seed).sky;
+  const sky = catalogueOf(ask.seed);
   const recordResult = address
     ? gasRecordFromAddress(sky, ask.seed, address, z)
     : gasRecordNear(sky, ask.seed, [0, 0, 0], z);

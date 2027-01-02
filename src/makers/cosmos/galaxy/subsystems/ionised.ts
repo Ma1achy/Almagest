@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import type { showcaseGas } from '../generator/gas/hii-nebulae';
 import { MILKY_WAY } from '../catalogue/milky-way';
 import { DIG_FRACTION } from '../physics/dust/gas/grid/maps';
@@ -34,11 +35,11 @@ export function emitIonisedGas(ctx: GalaxyStructureContext, count: number,
   const measured = !showcase && reynolds ? Math.min(1, gas.frame.params.localIsm ?? 0) : 0;
   for (const donor of donors) {
     if (donor.id.candidateIndex >= ranks || sites.length >= count) break;
-    if (donor.logAgeYr >= 6 + Math.log10(12)) continue;
+    if (donor.logAgeYr >= 6 + det.log10(12)) continue;
     const site = ionisingSite(gas, donor, showcase?.locate);
     site.weight *= 1 - smoothstep01(9, 12, site.ageMyr);
     if (measured) site.weight *= 1 - measured *
-      (1 - smoothstep01(1, 1.2, Math.hypot(site.x * gas.kpcPerUnit - MILKY_WAY.r0Kpc, site.y * gas.kpcPerUnit)));
+      (1 - smoothstep01(1, 1.2, det.hypot(site.x * gas.kpcPerUnit - MILKY_WAY.r0Kpc, site.y * gas.kpcPerUnit)));
     photons += site.weight;
     sites.push(site);
   }
@@ -51,7 +52,7 @@ export function emitIonisedGas(ctx: GalaxyStructureContext, count: number,
   const wim = regions.reduce((a, r) => a + (r.diffuse ? r.share : 0), 0);
   const local = regions.reduce((a, r) => a + (r.diffuse ? 0 : r.share), 0);
   const diffuseOf = (age: number) => reynolds ? DIG_FRACTION : .10 + .25 * smoothstep01(1, 6, age);
-  const ages = (age: number) => Math.log10(1 + 2 * Math.tanh((age - 1) / 2)) + 6;
+  const ages = (age: number) => det.log10(1 + 2 * det.tanh((age - 1) / 2)) + 6;
   const budget = { photons: 0, regions: 0, diffuse: 0, away: 0, stay: 0 };
   for (const [i, s] of sites.entries()) {
     const share = s.weight / photons, away = diffuseOf(s.ageMyr), line = light * share * nebularFraction(rate * share, light * share, ages(s.ageMyr), s.logZ);
@@ -84,7 +85,7 @@ export function emitIonisedGas(ctx: GalaxyStructureContext, count: number,
     const diffuse = diffuseOf(s.ageMyr);
     const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
     // source: ESTIMATE, wind power from O-star Q
-    const shell = 28 * (s.q / 1e49 / s.density) ** .2 * s.ageMyr ** .6;
+    const shell = 28 * det.pow((s.q / 1e49 / s.density), .2) * det.pow(s.ageMyr, .6);
     bubbles.push({ parentRank: s.id, x: s.x, y: s.y, z: s.z, radius: shell / pc, aspect: 1.3, angleRad: s.tangent,
       harmA2: .12, harmP2: s.id * 2.4, harmA3: .09, harmP3: s.id * 3.7 });
     if (ctx.anchors.length < 1600) ctx.anchors.push({ x: s.x, y: s.y, z: s.z, radius: radius / pc,
@@ -95,7 +96,7 @@ export function emitIonisedGas(ctx: GalaxyStructureContext, count: number,
     const secondary = .20 + .20 * split;
     const lag = .5 + 3 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 17);
     const cleared = .18 + .14 * split;
-    const tertiary = cleared * Math.exp(-lag / 2);
+    const tertiary = cleared * det.exp(-lag / 2);
     for (let j = 0; j < parts; j++) {
       const dig = parts > 1 && j === parts - 1;
       const compact = j === 2 ? tertiary : j === 1 ? secondary :
@@ -108,14 +109,14 @@ export function emitIonisedGas(ctx: GalaxyStructureContext, count: number,
       ledger.mappedStars += (showcase ? lum * (1 - fNeb) : lum) * stars * (1 - loose);
       const q = rate * share * fraction;
       const scatter = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 8);
-      const clump = 2 ** ((j === 1 ? -.25 : -1.25) + 3.4 * scatter);
+      const clump = det.pow2(((j === 1 ? -.25 : -1.25) + 3.4 * scatter));
       const density = dig ? .2 : s.density * clump;
       record(q * (dig ? inDiffuse : inSmooth + (1 - unmapped) * kept), density, dig);
     }
   }
   for (const r of regions) {
     const share = r.share * (r.diffuse ? inDiffuse : 1), q = share * rate;
-    const volume = (Math.sqrt(2 * Math.PI) * r.sigma * pc * PC_CM) ** 3;
+    const volume = det.whole((Math.sqrt(2 * Math.PI) * r.sigma * pc * PC_CM), 3);
     const density = r.diffuse ? .2 : Math.sqrt(q / (ALPHA_B * volume));
     record(q, density, r.diffuse);
   }

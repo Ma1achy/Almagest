@@ -6,6 +6,7 @@ export class SentBytes {
   rows = 0;
   private seen = 0;
   private seenRows = 0;
+  rowsInFrame = 0;
 
   static on(queue: GPUQueue) {
     const had = counted.get(queue);
@@ -26,9 +27,12 @@ export class SentBytes {
 
   static of(queue: GPUQueue) { return counted.get(queue); }
 
+  get inFrame() { return this.total - this.seen; }
+
   // source: OURS, what stars, matter, crowds and all others but the rows have sent since the last frame
   others() {
     const others = this.total - this.seen - (this.rows - this.seenRows);
+    this.rowsInFrame = this.rows - this.seenRows;
     this.seen = this.total;
     this.seenRows = this.rows;
     return others;

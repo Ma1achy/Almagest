@@ -1,25 +1,24 @@
-import { add, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
+import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
 import { convert, convertVector, positionAt, type Frame } from '../../../core/physics/frames/coordinates';
-import { alongAxes } from '../../../makers/land/planet-sites/land/ground/datum-radius';
+import { swellOf, type Swell } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { FlatSpace } from '../debug-picture/scene';
 
 export interface NearLamp { readonly positionM: Vector3; readonly radiusM: number; readonly nmgyAt1M: Vector3 }
 export interface LampSpace extends FlatSpace { readonly nearLamps: NearLamp[] }
-export interface DaylightIn extends Daylight { readonly centreM: Vector3; readonly near?: number }
+export interface DaylightIn extends Daylight { readonly centreM: Vector3; readonly near?: number; readonly swell?: Swell }
 
 const metresOf = (frame: Frame) => frame.unitPc * parsecM;
 export const pointIn = (from: Frame, positionM: Readonly<Vector3>, to: Frame): Vector3 =>
   scale(convert(positionAt(from, scale(positionM, 1 / metresOf(from))), to).offset as Vector3, metresOf(to)) as Vector3;
 
 // source: sunlight.ts packSunlight, places of suns and balls count from the middle of the body, on the axes of the frame that is lit
-// A frame of its own is turned against the axes of a flattened body, so the sea level under the thing stands for the whole figure there
-export function daylightIn(day: Daylight, ground: Frame, own: Frame, atM: Readonly<Vector3> = [0, 0, 0], toBall?: Vector3): DaylightIn {
-  if (ground === own) return { ...day, centreM: [0, 0, 0] };
+export function daylightIn(day: Daylight, ground: Frame, own: Frame, toBall?: Vector3): DaylightIn {
+  if (ground === own) return { ...day, centreM: [0, 0, 0], ...toBall && { swell: swellOf(toBall) } };
   const turned = (v: Readonly<Vector3>) => convertVector(v, ground, own) as Vector3;
-  return { ...day, centreM: pointIn(ground, [0, 0, 0], own), radiusM: day.radiusM / (toBall ? len(alongAxes(unit(pointIn(own, atM, ground)), toBall)) : 1),
-    occluders: day.occluders.map(ball => ({ ...ball, positionM: turned(ball.positionM) })),
+  return { ...day, centreM: pointIn(ground, [0, 0, 0], own), ...toBall && { swell: swellOf(toBall, turned) },
+    occluders: day.occluders.map(ball => ({ ...ball, positionM: turned(ball.positionM), ...ball.stretch && { stretch: turned(ball.stretch) } })),
     lamps: day.lamps.map(lamp => ({ ...lamp, disc: { ...lamp.disc, positionM: turned(lamp.disc.positionM) } })) };
 }
 

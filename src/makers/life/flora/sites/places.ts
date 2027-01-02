@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { treeDistanceM } from '../places/place';
 import { leafColour, season } from '../../../../core/physics/light/colour/pigment';
 import { type Vector3, mix, noise, sat, scale, smooth } from '../kit';
@@ -60,7 +61,7 @@ const within = (stems: readonly Stem[], x0: number, y0: number, x1: number, y1: 
 function makesRoom(o: Setup, s: Stem): boolean {
   if (o.keep && !o.keep(s)) return false;
   if (o.high > 40) return true;
-  const r = Math.hypot(s.x - o.eye[0], s.y - o.eye[1]), planted = !!o.stems;
+  const r = det.hypot(s.x - o.eye[0], s.y - o.eye[1]), planted = !!o.stems;
   const foot = r > s.S.D * 0.9 + (s.bush ? 1.4 : 0.7) || s.bush && planted;
   const crown = planted || r > 1.25 * s.R || s.age > 0.55 && !s.bush && r > 0.45 * s.R + 0.8;
   return foot && crown;
@@ -86,7 +87,7 @@ export class LivingPlace implements Living {
   get view(): { eye: Vector3; look: Vector3; fov: Degrees } {
     const { eye, high, to, fov = this.o.view?.fov as number | undefined ?? 62, site } = this.o;
     const z = site.at(...eye).z + high, a = to[0] * Math.PI / 180, e = to[1] * Math.PI / 180;
-    return { eye: [0, 0, z], look: [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), z + Math.sin(e)], fov };
+    return { eye: [0, 0, z], look: [det.cos(a) * det.cos(e), det.sin(a) * det.cos(e), z + det.sin(e)], fov };
   }
   get foot(): readonly [number, number] { return this.o.eye; }
   between(): Scene {
@@ -102,11 +103,11 @@ export class LivingPlace implements Living {
     const { eye, site } = this.o, X = x + eye[0], Y = y + eye[1], p = site.at(X, Y);
     const small = (m: number) => smooth(0.5 * m, 0.25 * m, sampleM);
     const z = p.z + (this.o.relief ?? 0.03) * (small(1 / 1.7) * noise(X * 1.7, Y * 1.7, 1, 5) + 0.5 * small(1 / 5.1) * noise(X * 5.1, Y * 5.1, 3, 6));
-    const base = this.colour(X, Y, p, Math.hypot(x, y), sampleM);
+    const base = this.colour(X, Y, p, det.hypot(x, y), sampleM);
     return { z, sent: this.o.tint?.(X, Y, p, base) ?? base };
   }
   private colour(x: number, y: number, p: Spot, r: number, sample: number): Vector3 {
-    const o = this.o, l = this.stems.light(x, y), bare = lerp(o.soil ?? [0.075, 0.054, 0.037], o.litterColour ?? [0.125, 0.078, 0.045], sat(1.35 - l * 1.4) * (o.litter ?? 1)), n = noise(x / 2.3, y / 2.3, 1, 9) + noise(x / 11, y / 11, 1, 10), slope = Math.hypot(p.gx, p.gy);
+    const o = this.o, l = this.stems.light(x, y), bare = lerp(o.soil ?? [0.075, 0.054, 0.037], o.litterColour ?? [0.125, 0.078, 0.045], sat(1.35 - l * 1.4) * (o.litter ?? 1)), n = noise(x / 2.3, y / 2.3, 1, 9) + noise(x / 11, y / 11, 1, 10), slope = det.hypot(p.gx, p.gy);
     const green = (o.grass === null ? 0 : 1) * smooth(0.25, 0.9, l) * smooth(0.1, 0.35, p.wet) * smooth(0.02, 0.25, p.soil) * smooth(1.5, 0.8, slope), far = mix(0.30, 0.92, smooth(8, o.herb ?? 90, r));
     const c = lerp(lerp(bare, lerp(this.grass, scale(this.grass, 0.72), sat(0.5 + 0.5 * n)), green * far), [0.16, 0.15, 0.135], smooth(0.25, 0.05, p.soil)), w = smooth(...CROWNS_M, sample), near = scale(c, (1 + 0.18 * n) * (1 - 0.35 * smooth(0.8, 1, p.wet)));
     return w > 0 ? lerp(near, scale(this.crown, 1 + 0.3 * noise(x / 65, y / 65, 4, 19)), w * sat(denseAt(o.site, x, y, p, 1, sample) * 1.15)) : near;
@@ -114,7 +115,7 @@ export class LivingPlace implements Living {
   *trees(x0: number, y0: number, x1: number, y1: number, large = false): Iterable<Grown> {
     const [a, b] = this.o.eye;
     for (const s of (large ? this.big : this.stems).in(x0 + a, y0 + b, x1 + a, y1 + b)) {
-      const r = Math.hypot(s.x - a, s.y - b);
+      const r = det.hypot(s.x - a, s.y - b);
       yield { x: s.x - a, y: s.y - b, z: s.z - 0.05, stem: s, look: turnOf(this.o.looks?.(s) ?? this.o.look), ...grownFor(s, this.o.browse, ownSpot(s, r), this.o.place) };
     }
   }
@@ -129,5 +130,5 @@ export class LivingPlace implements Living {
     for (const s of [...this.logs(x0, y0, x1, y1)].flatMap(l => onLog(site, TREES[l.species]!, l.x + a, l.y + b, l.turn, l.log.r, l.log.L, l.log.id)).concat(stones(site, this.o.stones ?? 0.3, x0 + a, y0 + b, x1 + a, y1 + b))) yield { ...s, at: [s.at[0] - a, s.at[1] - b, s.at[2]] };
   }
   *litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> { const [a, b] = this.o.eye; for (const s of litter(this.o.site, this.stems, this.o.litter ?? 1, x0 + a, y0 + b, x1 + a, y1 + b)) { s.x -= a; s.y -= b; yield s; } }
-  *logs(x0: number, y0: number, x1: number, y1: number): Iterable<Log> { const [a, b] = this.o.eye; for (const s of logs(this.o.site, this.stems, x0 + a, y0 + b, x1 + a, y1 + b)) if (Math.hypot(s.x - a, s.y - b) > 0.5 * s.log.L + 0.5) { s.x -= a; s.y -= b; yield s; } }
+  *logs(x0: number, y0: number, x1: number, y1: number): Iterable<Log> { const [a, b] = this.o.eye; for (const s of logs(this.o.site, this.stems, x0 + a, y0 + b, x1 + a, y1 + b)) if (det.hypot(s.x - a, s.y - b) > 0.5 * s.log.L + 0.5) { s.x -= a; s.y -= b; yield s; } }
 }

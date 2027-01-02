@@ -3,6 +3,7 @@ import paints from '../../../../../src/core/physics/light/colour/paints.json';
 import { back, slabOf } from '../../../../../src/core/physics/matter/substances/leaves';
 import { fieldsWith, type GroundNow } from '../../../../../src/engine/run/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
+import { people, WORLDS } from '../../../../../src/makers/life/alien/earth/worlds';
 import { PLANTS } from '../../../../../src/makers/life/flora/herbs/plants';
 import { slotsOf } from '../../../../../src/makers/life/flora/herbs/slots';
 import { RIVER, WANTS } from '../../../../../src/makers/life/flora/herbs/wants';
@@ -21,6 +22,8 @@ function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {
 }
 
 it('the written list says what the makers make', () => {
+  // source: makers/life/alien/earth/worlds.ts, the herbs of other worlds are made when one of them is asked for
+  for (const world of Object.values(WORLDS)) people(world);
   expect(Object.keys(paints.plants).sort()).toEqual(Object.keys(PLANTS).sort());
   for (const id of Object.keys(RIVER)) expect(slotsOf(id).map(s => s.name)).toEqual(PLANT[id as PlantId].slots.map(s => s.name));
 });

@@ -13,6 +13,7 @@ const dated = ({ date }) => Number.isSafeInteger(date) || ticks(date);
 const overlayRows = d => list(d?.overlays) && new Set(d.overlays.map(row => row.name)).size === d.overlays.length &&
   d.overlays.every(row => row.name && row.label && row.shows && finite(row.strength) && row.strength >= 0 && row.strength <= 1 && typeof row.through === 'boolean');
 
+const placed = text => /^-?\d+\/.+>/.test(text ?? '');
 export const effects = {
   ...builtEffects,
   ...landEffects,
@@ -30,6 +31,10 @@ export const effects = {
     d.shots.some(shot => dated(shot) && shot.address && Number.isSafeInteger(shot.seed) && positive(shot.lensDeg) &&
       shot.eye?.spotDeg?.length === 2 && shot.eye.spotDeg.every(finite)) && d.shots.length + ' dated picture records',
   state: d => finite(d.seconds) && typeof d.held === 'boolean' && d.seconds + ' s, held ' + d.held,
+  status: d => d?.systems && typeof d.systems === 'object' && count(d.systemCount) && d.light && typeof d.light.active === 'boolean' &&
+    d.jobs && count(d.jobs.waiting) && count(d.jobs.running) && count(d.jobs.failed) &&
+    d.bytes && count(d.bytes.chipBytes) && count(d.bytes.workerBytes) && list(d.faults) &&
+    d.systemCount + ' active systems, ' + d.jobs.waiting + ' queued jobs, ' + d.faults.length + ' faults',
   where: (d, c) => d.address && c.units.seconds === 's' && positive(d.fovYDeg) && d.fovYDeg + ' degrees',
   seed: d => d.universe === 1 && Number.isSafeInteger(d.galaxy) && 'seed 1, galaxy ' + d.galaxy,
   time: (d, c) => d.after - d.before === 1 && c.seconds === d.after && d.before + ' to ' + d.after + ' s',
@@ -128,6 +133,7 @@ export const effects = {
   births: d => d.address === 'system:79' && d.reasons.length && d.reasons.length + ' reasons for system 79',
   stuff: d => d.id === 'steel' && positive(d.massShares.Fe) && d.massShares.Fe + ' iron mass fraction',
   universes: d => d.universes.some(u => u.here && u.seed === 1) && 'visiting seed 1',
+  expect: (d, c) => d.expected?.startsWith(c.args[0]) && placed(c.args[0]) && 'heard ' + d.expected,
   go: (d, c) => moved(d) && c.pose.body && d.bodies.includes(c.pose.body) && 'body reached',
   near: d => d.some(b => b.kind === 'star') && d.length + ' bodies',
   happenings: d => d.address && d.kinds.some(Boolean) && d.kinds.length + ' event kinds',
@@ -142,7 +148,6 @@ export const effects = {
   life: d => ['producer','eater','hunter','decomposer'].every(role => finite(d.energyWm2[role]) && d.energyWm2[role] >= 0) && d.kinds.every(k => finite(k.perKm2)) && d.energyWm2.producer + ' W per square metre from producers',
   minerals: d => d.body && Object.values(d.minerals).every(positive) && Math.abs(Object.values(d.minerals).reduce((s,v) => s+v,0)-1) < 1e-6 && Object.keys(d.minerals).length + ' mineral shares sum to one',
   walk: d => d.walking && d.body && 'on foot on a body',
-  goto: (d, c) => moved(d) && c.pose.body === null && !c.pose.star && 'left the star',
   copy: d => positive(d.copied) && d.copied + ' lines copied',
   export: d => positive(d.lines) && d.text.length > 0 && d.lines + ' lines of text',
   clear: d => positive(d.cleared) && d.cleared + ' lines removed',

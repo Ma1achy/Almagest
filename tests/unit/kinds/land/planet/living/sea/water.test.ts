@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { soaks } from '../../../../../../../src/makers/land/planet-sites/living/gas';
-import { keyOf } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
 import { DEPTHS, HEIGHTS, KEPT, SOURCES, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, seaIn, sentUp, waterOf, waterSteps, type Water } from '../../../../../../../src/makers/land/planet-sites/living/water';
 

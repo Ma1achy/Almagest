@@ -16,10 +16,10 @@ alias Whole = PictureHit;
 // #place hits
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { putHit(id.x, whole[id.x]); }`, 'look');
 
-export const FOCAL_PX = 1000, PICTURE = RADIANCE_PIXEL_BYTES / 4, LIGHT = HISTORY_PIXEL_BYTES / 4, TRACED = 2, KNOWN = 4;
+export const FOCAL_PX = 1000, PICTURE = RADIANCE_PIXEL_BYTES / 4, LIGHT = HISTORY_PIXEL_BYTES / 4, TRACED = 2, KNOWN = 4, MOVED = 1;
 const words = (floats: Float32Array) => new Uint32Array(floats.buffer);
 
-export type Seen = (x: number, y: number) => { readonly depthM: number; readonly light: number; readonly through?: number; readonly water?: number } | undefined;
+export type Seen = (x: number, y: number) => { readonly depthM: number; readonly light: number; readonly through?: number; readonly water?: number; readonly movedPx?: readonly [number, number] } | undefined;
 export type Before = (solid: boolean) => { readonly light: number; readonly through: number };
 export interface Star { readonly x: number; readonly y: number; readonly wm2: number }
 
@@ -52,7 +52,8 @@ export class Looked {
       const hit = seen(x + .5 + right, y + .5 + down), at = SURFACE_HIT_FLOATS * (y * this.width + x);
       if (!hit) continue;
       const through = hit.through ?? 0;
-      grid.set([hit.depthM, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, hit.light, hit.light, hit.light, 0, through, through, through, -(hit.water ?? 0)], at);
+      grid.set([hit.depthM, ...hit.movedPx ?? [0, 0], 0, 0, 0, 1, 0, 0, 0, 0, 0, hit.light, hit.light, hit.light, 0, through, through, through, -(hit.water ?? 0)], at);
+      if (hit.movedPx) words(grid)[at + 7] = MOVED;
     }
     return grid;
   }
@@ -86,12 +87,12 @@ export class Looked {
     return seen.filter((_, i) => i % PICTURE === 0);
   }
 
-  first(seen: Seen, place: readonly [number, number], movedPx?: number, asideM = 0): Float32Array {
+  first(seen: Seen, place: readonly [number, number], movedPx?: number, asideM = 0, useSurfaceMotion = true): Float32Array {
     const { width, height } = this;
     this.hits = this.solids(seen, place);
     if (movedPx !== undefined) {
       const c = Math.cos(movedPx / FOCAL_PX), s = Math.sin(movedPx / FOCAL_PX);
-      const uniform = reprojectUniformWords(width, height, movedPx !== 0 || asideM !== 0, false, FOCAL_PX, FOCAL_PX, 0, true, [c, 0, s], [0, 1, 0], [-s, 0, c], [asideM, 0, 0], 0, height);
+      const uniform = reprojectUniformWords(width, height, movedPx !== 0 || asideM !== 0, false, FOCAL_PX, FOCAL_PX, 0, true, [c, 0, s], [0, 1, 0], [-s, 0, c], [asideM, 0, 0], 0, height, [], 0, useSurfaceMotion);
       const bound = () => [uniform, new Float32Array(this.pixels * LIGHT), this.hits, new Float32Array(PICTURE * this.pixels), new Float32Array(PICTURE * this.pixels), this.shown, this.carried, this.stood, new Float32Array(this.pixels)];
       const carried = drawNative(this.carry, bound(), this.size, 2, 6);
       this.stood = drawNative(this.carry, bound(), this.size, 2, 8);

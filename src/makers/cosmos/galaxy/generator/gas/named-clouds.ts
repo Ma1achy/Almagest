@@ -1,4 +1,5 @@
 // source: commit f69cebb74
+import * as det from '../../../../../core/math/det';
 import { groupsPlaced } from '../index';
 import { localParents } from '../../subsystems/local-ism';
 import { cloudCatalogue, random } from '../../physics/gas/clouds';
@@ -14,7 +15,7 @@ export const GMC_COUNT = 64;
 
 function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
   return localParents(k).map(c => {
-    const r = Math.hypot(c.centre[0], c.centre[1]) * k;
+    const r = det.hypot(c.centre[0], c.centre[1]) * k;
     const dg = radialPair(gas.tables, r).dg;
     return { ...c, gasMsun: dg ? c.mass * k * k * 1e6 / (KAPPA_D * dg) : 0, rKpc: r };
   });
@@ -30,8 +31,8 @@ export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = 
     const rms = verticalAt(t.vertical, c.r).H2.rms / 1000 / k;
     const sz = Math.min(s, .9 * rms), spread = Math.sqrt(Math.max(0, rms * rms - sz * sz));
     const u = Math.max(1e-9, random(seed, i, 11));
-    const dz = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random(seed, i, 12)) * spread;
-    const x = c.r * Math.cos(c.phi) / k, y = c.r * Math.sin(c.phi) / k;
+    const dz = Math.sqrt(-2 * det.log(u)) * det.cos(2 * Math.PI * random(seed, i, 12)) * spread;
+    const x = c.r * det.cos(c.phi) / k, y = c.r * det.sin(c.phi) / k;
     out.push({ centre: [x, y, evalYoungMidplaneZ(ctx, c.r / k, c.phi) + dz],
       mass: KAPPA_D * pair.dg * (1 - t.ep) * c.mass / (1e6 * k * k),
       axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], sigma: [s, s, sz], gasMsun: c.mass, rKpc: c.r, name: `GMC ${i}` });

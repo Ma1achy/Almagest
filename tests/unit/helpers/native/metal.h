@@ -63,6 +63,10 @@ template <class T, class C> static inline T select(T a, T b, C c) { if constexpr
 template <class C> static inline bool all(C c) { if constexpr (std::is_same_v<C, bool>) return c; else { bool r = true; for (int i = 0; i < N<C>; i++) r = r && c[i]; return r; } }
 template <class C> static inline bool any(C c) { if constexpr (std::is_same_v<C, bool>) return c; else { bool r = false; for (int i = 0; i < N<C>; i++) r = r || c[i]; return r; } }
 static inline float2 unpack_snorm2x16_to_float(uint w) { auto f = [](int16_t x) { float q = x / 32767.0f; return q < -1 ? -1.0f : q; }; return float2{f((int16_t)(w & 0xffff)), f((int16_t)(w >> 16))}; }
+// source: WGSL 17.9, pack2x16unorm, each part held between nought and one and rounded to 65535 steps
+static inline uint pack_float_to_unorm2x16(float2 v) { uint w = 0; for (int i = 0; i < 2; i++) { float x = v[i] < 0 ? 0 : v[i] > 1 ? 1 : v[i]; w |= uint(0.5f + 65535.0f * x) << (16 * i); } return w; }
+// source: WGSL 17.9, pack2x16snorm, each part held between minus one and one and rounded to 32767 steps
+static inline uint pack_float_to_snorm2x16(float2 v) { uint w = 0; for (int i = 0; i < 2; i++) { float x = v[i] < -1 ? -1 : v[i] > 1 ? 1 : v[i]; w |= (uint(int(std::floor(0.5f + 32767.0f * x))) & 0xffffu) << (16 * i); } return w; }
 static inline float2 unpack_unorm2x16_to_float(uint w) { return float2{(w & 0xffff) / 65535.0f, (w >> 16) / 65535.0f}; }
 // source: WGSL 17.9, pack4x8unorm, each part held between nought and one and rounded to 255 steps
 static inline uint pack_float_to_unorm4x8(float4 v) { uint w = 0; for (int i = 0; i < 4; i++) { float x = v[i] < 0 ? 0 : v[i] > 1 ? 1 : v[i]; w |= uint(0.5f + 255.0f * x) << (8 * i); } return w; }

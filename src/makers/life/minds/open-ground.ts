@@ -1,6 +1,6 @@
 import { cos, sin } from '../../../core/math/det';
 import type { PlaceGround } from './faces';
-import { clampScalar, hypot2, TAU_RAD, type Vec3M } from './math';
+import { clampScalar, hypot2, TAU_RAD, type FlatM, type Vec3M } from './math';
 import type { MindChange } from './memory/store';
 
 const EDGE_M = 80;
@@ -20,14 +20,14 @@ export class OpenGround {
       !blocksOf(changes).some(({ placeM, radiusM }) => hypot2(xM - placeM[0], yM - placeM[1]) <= radiusM);
   }
 
-  nearestOpen(centreM: Vec3M, changes: readonly MindChange[] = []): Vec3M {
+  nearestOpen([xM, yM]: FlatM | Vec3M, changes: readonly MindChange[] = []): FlatM {
     for (let radius = 0; radius < this.face.sideM; radius += LOOK_STEP_M) {
       for (let k = 0; k < (radius ? LOOK_WAYS : 1); k++) {
-        const x = centreM[0] + radius * cos(TAU_RAD * k / LOOK_WAYS), y = centreM[1] + radius * sin(TAU_RAD * k / LOOK_WAYS);
-        if (this.isOpenAt(x, y, changes)) return this.on(x, y);
+        const x = xM + radius * cos(TAU_RAD * k / LOOK_WAYS), y = yM + radius * sin(TAU_RAD * k / LOOK_WAYS);
+        if (this.isOpenAt(x, y, changes)) return [x, y];
       }
     }
-    return this.on(centreM[0], centreM[1]);
+    return [xM, yM];
   }
 
   foodAt(xM: number, yM: number, changes: readonly MindChange[] = []): number {

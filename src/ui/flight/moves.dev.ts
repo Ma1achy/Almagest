@@ -1,3 +1,4 @@
+import { shotUniverse } from '../../app/flight/shot-universe';
 import type { BareSteer } from '../../app/flight/steer';
 import { cameraRotationMatrix } from '../../engine/render/camera/flight/state';
 import { numberOf, isNumber } from '../../names/number';
@@ -92,6 +93,8 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
   const words = args.join(' ');
   const shot = designShot(words);
   if (shot && !shot.address) return usage(shot.reason ?? 'This shot has no address');
+  const taken = shot && shotUniverse(s.obs, { name: words, seed: shot.seed, settings: shot.settings });
+  if (taken && !taken.ok) return usage(taken.error.message);
   const whole = shot?.address ?? words;
   const flightFlags = shot ? shotFlags(shot, flags) : flags;
   const numbered = isNumber(whole), explicit = shot || numbered || designNamed(whole) || whole.includes(WITHIN) || catalogueAddress(whole).ok || /^-?\d+\//.test(whole);
@@ -121,7 +124,7 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
     const went = await (await import('./address')).goAddress(s, steer, waits, pointAddress ?? whole,
       pointAddress ? { ...flightFlags, spot: point.join(',') } : flightFlags, within, settles);
     if (!went.ok) return usage(went.error.kind === 'usage' ? went.error.say : sayFault(went.error));
-    return { before, after: whereOf(s, steer), ...went.value, bodies: s.travel?.stars.focus.design?.scene.spheres.map(body => body.id) ?? s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
+    return { before, after: whereOf(s, steer), ...went.value, ...taken && { shot: taken.value }, bodies: s.travel?.stars.focus.design?.scene.spheres.map(body => body.id) ?? s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
   }
   if (flightOptions) usage('Give a design or an address with distance, height, aim, lens or date');
   const small = !GOES.has(low) && !bodyNamed(whole.toLowerCase()) ? await goSmall(s, steer, waits, whole, mostMs) : false;

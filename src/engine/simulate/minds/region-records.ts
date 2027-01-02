@@ -1,16 +1,19 @@
 import type { PlaceWeb } from '../../../makers/life/biospheres/web';
-import { animalBaseId } from '../../../makers/life/fauna/cast/matching';
-import { BASE_MIND_RECORDS } from '../../../makers/life/minds/bases';
+import { kinOf } from '../../../makers/life/minds/kin/record';
 import type { MindRecord } from '../../../makers/life/minds/record';
+
+// source: BIPM SI brochure, 0 degrees Celsius is 273.15 K
+const ZERO_C = 273.15;
 
 export function regionRecords({ species, meals }: PlaceWeb): ReadonlyMap<string, MindRecord> {
   const mobile = new Set(species.filter(({ record }) => record.role === 'eater' || record.role === 'hunter').map(({ record }) => record.id));
   const records = new Map<string, MindRecord>();
-  for (const { record, variant, homeRangeM2, speedMS } of species) {
+  for (const one of species) {
+    const { record, variant, homeRangeM2, speedMS } = one;
     if (!mobile.has(record.id)) continue;
-    const baseId = animalBaseId(record.baseDesign.originalName);
-    const base = BASE_MIND_RECORDS.find(candidate => candidate.baseId === baseId);
-    if (!base || record.origin === 'imagined' && base.category !== 'imagined') continue;
+    const base = kinOf(one);
+    if (!base) continue;
+    const taller = record.body.heightM.value * variant.heightScale / base.body.shoulderM;
     const speedScale = speedMS / base.body.cruiseSpeedMps;
     records.set(record.id, {
       ...base, id: record.id, label: record.name,
@@ -20,9 +23,11 @@ export function regionRecords({ species, meals }: PlaceWeb): ReadonlyMap<string,
         shoulderM: record.body.heightM.value * variant.heightScale,
         cruiseSpeedMps: speedMS,
         topSpeedMps: base.body.topSpeedMps * speedScale,
+        spacingM: base.body.spacingM * taller,
       },
       needs: {
         ...base.needs,
+        warmthRangeK: [record.needs.coldestMonthC.min + ZERO_C, record.needs.warmestMonthC.max + ZERO_C],
         preyIds: meals.filter(meal => meal.eaterId === record.id && mobile.has(meal.foodId)).map(meal => meal.foodId),
       },
       fears: {

@@ -77,17 +77,17 @@ it('checks the remembered opening address before reuse and searches when its rec
     if (job === 'pick') return succeeded(HOME);
     return catalogueWork.jobs.record.run(data as Parameters<typeof catalogueWork.jobs.record.run>[0]);
   });
-  const shelf = { take: vi.fn(async () => stored), give: vi.fn() };
-  const jobs = new Jobs({ size: 1, run, stop() {} }, undefined, shelf);
+  const shelf = { take: vi.fn(async (key: string) => key.startsWith('["opening galaxy"') ? stored : undefined), give: vi.fn() };
+  const jobs = new Jobs({ size: 1, run, stop() {} }, undefined, shelf), another = new Jobs({ size: 1, run, stop() {} }, undefined, shelf);
   try {
     const ready = await initialGalaxy(jobs, catalogue, options);
     expect(ready).toMatchObject({ ok: true, value: { opened: stored } });
     expect(run.mock.calls.map(([, job]) => job)).toEqual(['record']);
     run.mockClear();
     run.mockImplementationOnce(async () => failed({ kind: 'halo', address: HOME, message: 'The stored halo is gone' }));
-    const recovered = await initialGalaxy(jobs, catalogue, options);
+    const recovered = await initialGalaxy(another, catalogue, options);
     expect(recovered).toMatchObject({ ok: true, value: { opened: stored } });
     expect(run.mock.calls.map(([, job]) => job)).toEqual(['record', 'pick', 'record']);
     expect(shelf.give).toHaveBeenCalledWith(expect.any(String), stored);
-  } finally { jobs.stop(); }
+  } finally { jobs.stop(); another.stop(); }
 });

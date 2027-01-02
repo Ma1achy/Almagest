@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import type { Mat3 } from './map';
 
 export function symEigen3(S: Mat3, V: Mat3, w: Float64Array): void {
@@ -66,7 +67,7 @@ export function canonicalDegenerateBasis(V: Mat3, w: Float64Array): void {
   let vx = (e === 0 ? 1 : 0) - d * ux;
   let vy = (e === 1 ? 1 : 0) - d * uy;
   let vz = (e === 2 ? 1 : 0) - d * uz;
-  const n = Math.hypot(vx, vy, vz);
+  const n = det.hypot(vx, vy, vz);
   vx /= n;
   vy /= n;
   vz /= n;

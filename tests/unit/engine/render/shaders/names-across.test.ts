@@ -9,7 +9,6 @@ const names = (path: string, shader: string) => {
 };
 
 it.each([
-  ['universe/address/field.ts', 'kinds/cosmos/birth-disc/belts/field.wgsl'],
   ['engine/render/drawn/marks/coats.ts', 'engine/render/drawn/paint/shaders/oil.wgsl'],
   ['core/physics/matter/types.ts', 'engine/render/matter/base.wgsl'],
   ['session/galaxy/star.ts', 'kinds/cosmos/star/shaders/star.wgsl'],

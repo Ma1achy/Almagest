@@ -8,6 +8,7 @@ import { placeParts } from '../../universe/address/place-key';
 import type { Waits } from './settled';
 import { picturePort } from '../picture/port';
 import { visitTools } from './visit-tools.dev';
+import { changeWorldView } from '../../session/inquiry/world-view.dev';
 
 export function commandVisit(s: BareSession, waits: Waits, steer: () => Promise<BareSteer>,
   show: (name: string, withinS?: number) => Promise<unknown>, faces: Awaited<ReturnType<BareSession['faces']>>): Visit {
@@ -16,6 +17,7 @@ export function commandVisit(s: BareSession, waits: Waits, steer: () => Promise<
   return {
     tools,
     pictures: picturePort.get(s),
+    worldView: args => changeWorldView(s.worldView, args),
     camera: () => structuredClone(s.camera),
     seenThrough: () => s.flat?.host.instrument?.reading,
     look(camera) { Object.assign(s.camera, camera); s.markDirty(); },

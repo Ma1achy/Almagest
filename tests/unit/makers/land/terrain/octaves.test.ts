@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { record } from '../../../../../src/core/tape/record';
+import { record } from '../../../../../src/core/tape/record.dev';
 import * as surface from '../../../../../src/makers/land/surfaces/core';
 import { Rand, fbm, lost, NOISE_G2 } from '../../../../../src/makers/land/terrain/noise';
 

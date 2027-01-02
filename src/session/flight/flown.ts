@@ -25,7 +25,6 @@ import { SIDE } from '../things/ground';
 import { EndlessWeb, workedTiles } from '../web/stream';
 import { openAddress } from '../workers/address';
 import { OpenUniverse } from '../world';
-import { StandingDesigns } from '../worlds/design/standing';
 import { ClockedCrew, turn } from './clocked-crew';
 
 export type Visit = 'cold' | 'warm' | 'reload';
@@ -81,9 +80,7 @@ async function openPage(seed: number, sources: readonly JobSource[], makers: Map
   const galaxies = new OpenGalaxies(sky, root, jobs, undefined, clock, now);
   const web = new EndlessWeb(workedTiles(jobs, seed), undefined, { population: epoch => sky.standPopulation(epoch), reach: NEAR_REACH }, seed, () => { jobs.turned(); });
   const ground = new FlatBodies(() => {}, () => pageMaker(SIDE, jobs), () => jobs);
-  const universe = new OpenUniverse(web, galaxies);
-  universe.designs = new StandingDesigns(wish => galaxies.placeOfWish(wish));
-  const selection = new BareSelection(ground, undefined, undefined, universe);
+  const selection = new BareSelection(ground, undefined, undefined, new OpenUniverse(web, galaxies));
   web.prime(near.key, near, now);
   galaxies.useEpoch(now);
   galaxies.hold(galaxy, opened.params, 0, near.key, emissionEtaMpc);

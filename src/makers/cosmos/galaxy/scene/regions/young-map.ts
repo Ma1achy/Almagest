@@ -1,14 +1,15 @@
 // source: physics/stars/young.ts, knots under 10 Myr and older skirt in populations 5 and 7.
+import * as det from '../../../../../core/math/det';
 import { atOnce } from '../../slices';
 import { KNOT_LIFE } from '../../physics/galaxy-model';
 
 export const half = (h: number) => {
   const e = (h >> 10) & 31, m = h & 1023, s = h & 32768 ? -1 : 1;
-  return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024;
+  return e ? s * det.pow2((e - 15)) * (1 + m / 1024) : s * det.whole(2, -14) * m / 1024;
 };
 
 export function youngClass(pop: number, id: number, logAge: number): number {
-  if (pop === 5 || (pop === 3 && id % 5 === 3 && logAge < 8.002)) return logAge < Math.log10(KNOT_LIFE) + 6 ? 5 : 7;
+  if (pop === 5 || (pop === 3 && id % 5 === 3 && logAge < 8.002)) return logAge < det.log10(KNOT_LIFE) + 6 ? 5 : 7;
   return pop === 3 && logAge < 9.002 ? 6 : pop;
 }
 
@@ -16,7 +17,7 @@ const KX = new Float32Array(4096), KY = new Float32Array(4096);
 function kernel(k: Float32Array, c: number, s: number, n: number): [number, number] {
   const lo = Math.ceil(c - 3 * s), m = Math.max(0, Math.min(Math.floor(c + 3 * s) - lo + 1, n));
   let sum = 0;
-  for (let i = 0; i < m; i++) sum += k[i] = Math.exp(-.5 * ((lo + i - c) / s) ** 2);
+  for (let i = 0; i < m; i++) sum += k[i] = det.exp(-.5 * det.whole(((lo + i - c) / s), 2));
   for (let i = 0; i < m; i++) k[i]! /= sum;
   return [lo, m];
 }
@@ -44,7 +45,7 @@ export function* youngFaceSteps(rows: Float32Array, n: number, half: number, sta
     const o = 5 * i;
     const s = Math.max(rows[o + 2]! / texel, .7), z = s > 2.2 ? 2 : 1;
     for (const c of [0, 1]) {
-      const l = rows[o + 3 + c]! / (texel * z) ** 2;
+      const l = rows[o + 3 + c]! / det.whole((texel * z), 2);
       if (!l) continue;
       w[0] = l; w[1] = stand ? l * stand[2 * i]! : 0; w[2] = stand ? l * stand[2 * i + 1]! : 0;
       lay(z > 1 ? wide : map, 6, 3 * c, n / z, n / z, (rows[o]! + half) / (texel * z) - .5, (rows[o + 1]! + half) / (texel * z) - .5, s / z, s / z, w, false);
@@ -68,12 +69,12 @@ export function* youngFaceSteps(rows: Float32Array, n: number, half: number, sta
 export function youngPolar(rows: Float32Array, na: number, nr: number, r0: number, ln: number): Float32Array<ArrayBuffer> {
   const map = new Float32Array(2 * na * nr), da = 2 * Math.PI / na, dr = ln / nr;
   for (let i = 0; i < rows.length; i += 5) {
-    const r = Math.max(Math.hypot(rows[i]!, rows[i + 1]!), r0), s = rows[i + 2]! / r;
-    lay(map, 2, 0, na, nr, Math.atan2(rows[i + 1]!, rows[i]!) / da - .5, Math.log(r / r0) / dr - .5, Math.max(s / da, .7), Math.max(s / dr, .7),
+    const r = Math.max(det.hypot(rows[i]!, rows[i + 1]!), r0), s = rows[i + 2]! / r;
+    lay(map, 2, 0, na, nr, det.atan2(rows[i + 1]!, rows[i]!) / da - .5, det.log(r / r0) / dr - .5, Math.max(s / da, .7), Math.max(s / dr, .7),
       [rows[i + 3]!, rows[i + 4]!], true);
   }
   for (let j = 0; j < nr; j++) {
-    const area = r0 ** 2 * Math.exp(2 * ln * j / nr) * (Math.exp(2 * dr) - 1) / 2 * da;
+    const area = (r0 * r0) * det.exp(2 * ln * j / nr) * (det.exp(2 * dr) - 1) / 2 * da;
     for (let k = 2 * j * na; k < 2 * (j + 1) * na; k++) map[k]! /= area;
   }
   return map;

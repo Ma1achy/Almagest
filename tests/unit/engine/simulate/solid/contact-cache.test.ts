@@ -6,7 +6,8 @@ import type { ContactGround } from '../../../../../src/engine/simulate/solid/giv
 import { openContact } from '../../../../../src/engine/simulate/solid/face';
 import { STEP_SECONDS, STILL, visitor } from '../../../../../src/engine/simulate/solid/visitor';
 import type { WaterReading } from '../../../../../src/makers/land/waters/face';
-import type { Faces, Take } from '../../../../../src/universe/address/faces';
+import type { Faces, PlaceAsked } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { steps } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
@@ -59,7 +60,7 @@ function footing(dry = false) {
       });
     } },
   };
-  const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
+  const take = standIns(faces);
   return { open: () => openContact(take), readWater, readDeck, heightsRead, opens: () => opened, waterOpens: () => waterOpens, nearby: () => nearby,
     dig: (date: bigint) => { dates = [date]; version++; } };
 }
@@ -174,10 +175,12 @@ it('uses one worker water reading in a footprint and clock tick, then reads agai
   const { NONE } = await import('../../../../../src/universe/common');
   const { Jobs } = await import('../../../../../src/engine/run/jobs/queue');
   const moments: bigint[] = [];
-  const water = waterJobs(() => (async () => succeeded({ async of({ moment }: { moment: bigint }) {
-    moments.push(moment);
-    return succeeded({ at: () => succeeded({ surfacePresent: true, surfaceLevelM: 3, flowVectorBodyMS: [1, 0, 0] }) });
-  } })) as Take)[0]!.jobs.underfoot;
+  const water = waterJobs(() => standIns({
+    waters: ({ moment }: PlaceAsked) => {
+      moments.push(moment);
+      return { at: () => succeeded({ surfacePresent: true, surfaceLevelM: 3, flowVectorBodyMS: [1, 0, 0] }) };
+    },
+  }))[0]!.jobs.underfoot;
   const jobs = new Jobs({ size: 1, stop() {}, async run(_, name, data) {
     expect(name).toBe('underfoot');
     return water.run(data as Parameters<typeof water.run>[0]);

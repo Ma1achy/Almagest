@@ -1,6 +1,6 @@
 import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded } from '../../../core/result';
-import { deriveWorldPeople, isWorldHabitableForPeople, settledWarmthFits } from '../../../makers/built/settlements/people';
+import { deriveWorldPeople, isWorldHabitableForPeople, mayRaisePeople, settledWarmthFits } from '../../../makers/built/settlements/people';
 import type { NativePeople } from '../../../makers/built/settlements/gives';
 import { evaluateCivilisationAt } from '../../../makers/built/settlements/people/evaluate';
 import { celsiusToKelvin } from '../../../makers/built/settlements/units';
@@ -44,6 +44,7 @@ export async function openNativePeoples(take: Take, { seed, how }: UniverseAsked
     const { body, system } = ages.value;
     if (!body || !system || (body.kind !== 'planet' && body.kind !== 'moon')) return absent('a world for native peoples');
     if (body.air === 0) return absent('air for native peoples on this surface');
+    if (!mayRaisePeople({ air: body.air, ageGyr: ages.value.ageGyr })) return absent('air or an age for native peoples');
     if (carried(system.system, body, 'peoples', how) === null) return absent('native peoples at this rarity');
     const life = await atPlace(take, 'life', asked);
     if (!life.ok) return life;

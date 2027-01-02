@@ -11,6 +11,7 @@ import type { Fields } from './index';
 import { materialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { substance } from '../../../core/physics/matter/substances/index';
 import { newFields } from './stubs';
+import type { PlaceTerrain } from './terrain';
 
 export interface GroundNow {
   relief(d: Vector3): Metres;
@@ -36,15 +37,21 @@ export function fieldsWith(on: readonly AnyKind[], ground: GroundNow): Fields {
 
 const worlds = new BoundedMap<string, World>(4);
 export const heldWorlds = (): ReadonlyMap<string, World> => worlds;
-export function worldFor(land: Land, radiusM: number): World {
+const earlyWorlds = new WeakMap<PlaceTerrain, BoundedMap<string, World>>();
+export function worldFor(land: Land, radiusM: number, terrain?: PlaceTerrain): World {
   const key = JSON.stringify([land, radiusM]);
+  if (terrain) {
+    let held = earlyWorlds.get(terrain);
+    if (!held) earlyWorlds.set(terrain, held = new BoundedMap(worlds.limit));
+    return held.getOrMake(key, () => world(land, radiusM, terrain));
+  }
   return worlds.getOrMake(key, () => world(land, radiusM));
 }
 const pages = new WeakMap<World, BoundedMap<string, GroundNow>>();
 
-export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell): GroundNow {
+export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell, terrain?: PlaceTerrain): GroundNow {
   if (!land) return LEVEL_GROUND;
-  const w = worldFor(land, radiusM);
+  const w = worldFor(land, radiusM, terrain);
   let cache = pages.get(w);
   if (!cache) pages.set(w, cache = new BoundedMap(64));
   const key = `${cell.level},${cell.at.join()}`;
@@ -76,7 +83,8 @@ function groundPage(w: World, cell: Cell): GroundNow {
   const relief = (d: Vector3) => read(d, w.datum ? 'reliefM' : 'h') ?? (outside ??= groundRelief(w, cell.level))([...d]), broken = (d: Vector3) => read(d, 'rubble') ?? 0;
   const pools = w.reliefSites?.some(site => site.parts.some(part => part.profile === 'pools'));
   const pool = (d: Vector3) => pools ? read(d, 'poolsM') ?? 0 : 0;
-  const ocean = w.living && holdsSea(w.living.planet);
+  const planet = w.living ?? w.forming;
+  const ocean = planet && holdsSea(planet.planet);
   const water = (d: Vector3) => {
     const depthM = pool(d);
     if (depthM > 0) return relief(d) + depthM;
@@ -85,7 +93,7 @@ function groundPage(w: World, cell: Cell): GroundNow {
     if (h < 0) return 0;
     return (read(d, 'water') ?? 0) > 0.125 ? h : null;
   };
-  if (!w.living || !ocean) return pools ? { relief, broken, depth: pool, water } : { relief, broken };
+  if (!ocean) return pools ? { relief, broken, depth: pool, water } : { relief, broken };
   const depth = (d: Vector3) => {
     const depthM = pool(d);
     if (depthM > 0) return depthM;
@@ -94,6 +102,7 @@ function groundPage(w: World, cell: Cell): GroundNow {
     const v = read(d, 'water') ?? 0;
     return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2);
   };
+  if (!w.living) return { relief, broken, depth, water };
   const { globe } = w.living, seasons = (d: Vector3) => sampleClimateMonths(globe.seasonal, d, relief(d), finerClimate(globe, [...d]));
   const climate = (d: Vector3) => {
     const year = seasons(d), mean = (of: (m: ClimateMonthEntry) => number) => year.reduce((sum, m) => sum + of(m), 0) / year.length;

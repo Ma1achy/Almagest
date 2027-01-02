@@ -40,6 +40,7 @@ export interface Planet {
   still?: boolean;
   lean?: number;
   giant?: boolean;
+  flattening?: number;
   like?: 'jupiter' | 'saturn' | 'neptune' | 'uranus' | 'hot' | 'veiled' | 'puffy' | 'helium' | 'spinner' | 'dwarf' | 'losing';
   clouds?: 'off' | 'cheap' | 'usual' | 'fine' | 'still';
   weather?: 'first-earth';
@@ -96,10 +97,10 @@ export const WORLDS = {
   wet: { seed: 11, gravity: 9.6, age: 4.4, water: 0.68, warmth: 288, pressure: 101325, gases: { o2: 0.2, co2: 0.0004 }, haze: 0.1, hazeKind: 'salt', day: 86164, tilt: 0.4 },
   dry: { seed: 4, gravity: 3.71, age: 3.85, water: 0, warmth: 215, pressure: 700, gases: { co2: 0.96 }, haze: 0.4, hazeKind: 'dust', day: 88775, tilt: 0.44 },
   thick: { seed: 23, gravity: 12.5, age: 3, water: 0.35, warmth: 318, pressure: 6e5, gases: { co2: 0.55, ch4: 0.001 }, haze: 0.35, hazeKind: 'tar', day: 210000, tilt: 0.2 },
-  giant: { seed: 7, gravity: 10.44, age: 4.5, water: 0, warmth: 95, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38362, tilt: 0.466, lean: 1.12, giant: true, like: 'saturn' },
+  giant: { seed: 7, gravity: 10.44, age: 4.5, water: 0, warmth: 95, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38362, tilt: 0.466, lean: 1.12, giant: true, like: 'saturn', flattening: 0.09796 },
 } as const satisfies Record<string, Planet>;
 // source: von Zahn et al. 1998 (helium), Wong et al. 2004 (methane), Seiff et al. 1998 (165 K at the 1 bar of `pressure`), NASA Jupiter fact sheet
-export const JUPITER = { seed: 5, gravity: 24.8, age: 4.5, water: 0, warmth: 165, pressure: 1e5, gases: { h2: 0.862, he: 0.136, ch4: 0.002 }, haze: 0, hazeKind: 'tar', day: 35730, tilt: 0.0546, lean: 0, giant: true, like: 'jupiter' } as const satisfies Planet;
+export const JUPITER = { seed: 5, gravity: 24.8, age: 4.5, water: 0, warmth: 165, pressure: 1e5, gases: { h2: 0.862, he: 0.136, ch4: 0.002 }, haze: 0, hazeKind: 'tar', day: 35730, tilt: 0.0546, lean: 0, giant: true, like: 'jupiter', flattening: 0.06487 } as const satisfies Planet;
 export type WorldName = keyof typeof WORLDS;
 
 export function sunsOf(job: Pick<StandJob<unknown>, 'ways' | 'lights' | 'dayS'>): (t: number) => Sun[] {

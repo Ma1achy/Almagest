@@ -1,4 +1,3 @@
-import { patchLamp, patchLamps } from './patches';
 import { gasTakes } from '../../../makers/shared/light/adapters/sky/absorption';
 import { scale, unit } from '../../../core/math/vec';
 import { attemptAsync, failed, succeeded } from '../../../core/result';
@@ -12,12 +11,10 @@ import { sourcesForPlace } from '../../../makers/shared/light/sources/place';
 import { isEmitterRecord, matterEmissionOf, type EmitterRecord, type MatterEmission } from '../../../makers/shared/light/adapters/emit';
 import type { GatheredWorldGlow, GlowFeedNote, PlacedEmitter } from '../../../makers/shared/light/feeds/gather';
 import { placedToCandidates } from '../../../makers/shared/light/feeds/levels';
-import { stationLights, townLights } from './built';
 import { recipeHeatEmission } from './matter-spectrum';
-import { nebulaLights } from './nebulae';
-import { surfaceLight } from './surface';
 
 const DEFAULT_SPOT: Spot = { direction: [1, 0, 0], cellM: 1000, heightM: 0 };
+const notLoaded = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'light', why: String(cause) });
 
 async function worldGlow(
   take: Take,
@@ -46,7 +43,9 @@ async function worldGlow(
   if (!wantTowns || gathered.value.emitters.some(item => item.record.family === 'towns')) {
     return gathered;
   }
-  const towns = await townLights(take, world);
+  const built = await attemptAsync(() => import('./built'), notLoaded);
+  if (!built.ok) return built;
+  const towns = await built.value.townLights(take, world);
   const notes: GlowFeedNote[] = [...gathered.value.notes];
   const emitters: PlacedEmitter[] = [...gathered.value.emitters];
   if (towns.ok && towns.value.length > 0) {
@@ -110,9 +109,12 @@ async function collect(
   const place = placeParts(world.address);
   if (!place.ok || patches.length && !place.value.body || feeds.some(feed => feed === 'gas' ? !!place.value.star : !place.value.body))
     return failed({ kind: 'outside-law', law: 'Light', says: 'Use a galaxy for gas and a body for local lamps.' });
-  const tiles = await patchLamps(take, world, patches);
+  const tiles = patches.length
+    ? await attemptAsync(() => import('./patches').then(({ patchLamps }) => patchLamps(take, world, patches)), notLoaded)
+    : succeeded({ ok: true as const, value: { candidates: [] as CandidateLightSource[], reflectors: [] } });
   if (!tiles.ok) return tiles;
-  const { candidates, reflectors } = tiles.value;
+  if (!tiles.value.ok) return tiles.value;
+  const { candidates, reflectors } = tiles.value.value;
   const systemCandidates: CandidateLightSource[] = [];
   let shells: readonly CandidateLightSource[] | undefined;
 
@@ -130,14 +132,20 @@ async function collect(
   for (const feed of unique) {
     if (feed === 'fire' || feed === 'weather' || feed === 'life') continue;
     if (feed === 'works') {
-      const found = await stationLights(take, world);
+      const built = await attemptAsync(() => import('./built'), notLoaded);
+      if (!built.ok) return built;
+      const found = await built.value.stationLights(take, world);
       if (!found.ok) return found;
       systemCandidates.push(...found.value.systemCandidates);
       shells = found.value.shells;
       continue;
     }
-    const read = feed === 'networks' ? townLights : nebulaLights;
-    const lamps = await read(take, world);
+    const loader = feed === 'networks'
+      ? attemptAsync(() => import('./built').then(m => m.townLights), notLoaded)
+      : attemptAsync(() => import('./nebulae').then(m => m.nebulaLights), notLoaded);
+    const read = await loader;
+    if (!read.ok) return read;
+    const lamps = await read.value(take, world);
     if (!lamps.ok) return lamps;
     for (const lamp of lamps.value) candidates.push(lamp);
   }
@@ -158,6 +166,9 @@ async function patchLight(take: Take, base: Face<LightOf>, asked: PlaceAsked, pa
     }
     return failed({ kind: 'part-not-in-yet', what: 'emission and material at ' + asked.address });
   }
+  const loaded = await attemptAsync(() => Promise.all([import('./surface'), import('./patches')]), notLoaded);
+  if (!loaded.ok) return loaded;
+  const [{ surfaceLight }, { patchLamp }] = loaded.value;
   const patch = await surfaceLight(take, world, ground, asked.address, !!thing);
   if (!patch.ok) return patch;
   const parent = await base.of(world);
@@ -187,7 +198,9 @@ export function datedLight(take: Take, universe: UniverseAsked): Face<LightOf> {
     const answer = await base.of(asked);
     if (!answer.ok) {
       if (!body || answer.error.kind !== 'nothing-there') return answer;
-      const clouds = await nebulaLights(take, { ...asked, address: galaxy }, asked.address);
+      const nebulae = await attemptAsync(() => import('./nebulae'), notLoaded);
+      if (!nebulae.ok) return nebulae;
+      const clouds = await nebulae.value.nebulaLights(take, { ...asked, address: galaxy }, asked.address);
       if (!clouds.ok) return clouds;
       const cloud = clouds.value[0];
       if (!cloud) return answer;

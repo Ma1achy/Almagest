@@ -141,7 +141,8 @@ mover<Ground>('ground', (p, t, sys, since, elapsed) => {
   const X = turned(p.from), Y = turned(p.ahead), Z = cross(X, Y), ca = turnCos(a), sa = turnSin(a), cb = turnCos(b), sb = turnSin(b);
   const out = add(scale(add(scale(X, ca), Y, sa), cb), Z, sb), on = add(scale(X, -sa), Y, ca), over = add(scale(add(scale(X, ca), Y, sa), -sb), Z, cb);
   const v = add(add(scale(out, h1 + climbs), on, high * cb * a1), over, high * b1);
-  return { r: scale(out, high), v: add(v, cross(g.w, scale(out, high))) };
+  const middle = sys.middle(p.frame, g), r = middle ? add(scale(out, high), middle) : scale(out, high);
+  return { r, v: add(v, cross(g.w, r)) };
 });
 
 interface Flown<P extends Piece = Piece> { readonly pieces: readonly P[] }

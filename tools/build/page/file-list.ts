@@ -1,30 +1,26 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gamutTable } from '../../../src/engine/render/gpu/gamut';
 import type { Plugin } from 'vite';
 import { skyMeans } from './means';
 
-const isArms = (id: string) => id.endsWith('/data/roberts-table.txt?raw');
+export const BUILD_RECORD_FILE = 'build-source.json';
 
-export function fileList(): Plugin {
-  let arms: string, name: string;
+export interface BuildRecord {
+  readonly mode: 'build';
+  readonly commit: string | null;
+  readonly dirty: boolean | null;
+}
+
+export function fileList(buildRecord?: BuildRecord): Plugin {
   return {
     name: 'file-list', apply: 'build', enforce: 'post',
     async config() {
-      arms = 'export default ' + JSON.stringify(readFileSync('src/makers/cosmos/galaxy/physics/gas/data/roberts-table.txt', 'utf8')) + ';';
-      name = 'arm-table-' + createHash('sha256').update(arms).digest('hex').slice(0, 16) + '.js';
-      const rollupOptions = {
-        external: isArms, makeAbsoluteExternalsRelative: false as const,
-        output: { paths: (id: string) => isArms(id) ? './' + name : id },
-      };
       return {
         define: { __ALMAGEST_SKY_MEANS__: JSON.stringify(await skyMeans()) },
-        worker: { format: 'es' as const, rollupOptions },
-        build: { rollupOptions },
       };
     },
     buildStart() {
-      this.emitFile({ type: 'asset', fileName: 'assets/' + name, source: arms });
+      if (buildRecord) this.emitFile({ type: 'asset', fileName: BUILD_RECORD_FILE, source: JSON.stringify(buildRecord, null, 2) + '\n' });
       for (const [name, path] of Object.entries({ srgb: 'public/aces/srgb.bin', p3: 'public/aces/p3.bin' })) {
         const table = gamutTable(readFileSync(path));
         if (!table.ok) return this.error(`Invalid ACES LUT length for ${name}. Expected ${table.error.required} bytes, got ${table.error.bytes}.`);

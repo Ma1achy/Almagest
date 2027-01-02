@@ -5,7 +5,7 @@
 struct ReprojectParams {
   width: u32, height: u32, hasHistory: u32, resetHistory: u32,
   focalPx: f32, prevFocalPx: f32, frameIndex: u32, hasSurfaceHits: u32,
-  prevRightFromCurr: vec4f,
+  prevRightFromCurr: vec3f, useSurfaceMotion: u32,
   prevDownFromCurr: vec4f,
   prevBackFromCurr: vec4f,
   deltaEyePrevCamM: vec4f,
@@ -21,7 +21,7 @@ struct ReprojectParams {
 const REPROJ_MAX_PRIO: u32 = 65535u;
 
 fn reproj_eye() -> EarlierEye {
-  return EarlierEye(reproj_cfg.prevRightFromCurr, reproj_cfg.prevDownFromCurr, reproj_cfg.prevBackFromCurr, reproj_cfg.deltaEyePrevCamM,
+  return EarlierEye(vec4f(reproj_cfg.prevRightFromCurr, 0.0), reproj_cfg.prevDownFromCurr, reproj_cfg.prevBackFromCurr, reproj_cfg.deltaEyePrevCamM,
     0.5 * vec2f(f32(reproj_cfg.width), f32(reproj_cfg.height)), reproj_cfg.focalPx, reproj_cfg.prevFocalPx);
 }
 fn reproj_way(px: u32, py: u32) -> vec3f { return earlier_way(reproj_eye(), px, py); }
@@ -63,7 +63,7 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
     let s1 = surface_grid[5u * idx + 1u];
     if (pic_hit(s0.x)) {
       estDepthM = s0.x;
-      if ((bitcast<u32>(s1.w) & 1u) != 0u) {
+      if (reproj_cfg.useSurfaceMotion != 0u && (bitcast<u32>(s1.w) & 1u) != 0u) {
         surfMot = s0.yz;
         hasSurfMot = true;
       }

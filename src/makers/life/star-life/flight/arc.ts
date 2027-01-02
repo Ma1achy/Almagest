@@ -1,8 +1,9 @@
+import { atOnce } from '../../../cosmos/galaxy/slices';
 import { PHYSICS, cellShadowM2, driveLobePerSr, FIRST_PASS_CELL } from '../constants';
 import { PcgGenerator, clampRange, linearInterp, smoothStep } from '../random';
 import { KEPT, PLACES, POINTS, WAY, type Strand } from '../growth/strand';
 import type { ArcMagneticField, Vec3 } from '../growth/surface-noise';
-import { makeCloths, type Cloths } from '../growth/veil';
+import { makeClothsSteps, type Cloths } from '../growth/veil';
 import { Lines, addScaled3, cross3, dot3, length3, makeList, unit3 } from './field-lines';
 
 export interface ArcAsk {
@@ -45,10 +46,11 @@ const HARMONICS = makeList(9, mode => ({
   sin: WAY.map(x => Math.sin(Math.PI * (mode + 1) * x)),
 }));
 
-function randomWaves(gen: PcgGenerator, count: number, modes: number, falloff = 0.8): Float64Array[] {
+function* randomWavesSteps(gen: PcgGenerator, count: number, modes: number, falloff = 0.8): Generator<void, Float64Array[]> {
   const curves = makeList(count, () => new Float64Array(PLACES));
   let varianceSum = 0;
   for (let mode = 1; mode <= modes; mode++) {
+    yield;
     const amp = mode ** -falloff;
     varianceSum += amp * amp;
     const cosWeights = makeList(count, () => gen.gauss());
@@ -74,7 +76,9 @@ const strandTangents = (points: readonly Vec3[]): Vec3[] =>
     return unit3(addScaled3(next, -1, prev));
   });
 
-export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
+export const strands = (ask: ArcAsk, outbound: boolean): Strand[] => atOnce(strandsSteps(ask, outbound));
+
+export function* strandsSteps(ask: ArcAsk, outbound: boolean): Generator<void, Strand[]> {
   const strandCount = outbound ? ask.strands : Math.floor(ask.strands / 2);
   const gen = new PcgGenerator([ask.seed, outbound ? 1 : 0]);
   const tracer = new Lines(ask.field);
@@ -94,10 +98,11 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   if (outbound) {
     while (roots.length < tuftCount) {
       const trials = makeList(300, (): Vec3 => unit3([gen.gauss() * 0.34, gen.gauss() * 0.34, gen.gauss() * 0.05 + 1]));
-      roots.push(...trials.filter(dir => {
+      for (const dir of trials) {
+        yield;
         const traced = tracer.line(addScaled3([0, 0, 0], 1.0005, dir), 40);
-        return traced.open && length3(traced.at[39]!) > 2;
-      }));
+        if (traced.open && length3(traced.at[39]!) > 2) roots.push(dir);
+      }
     }
   } else {
     const latitudes = makeList(tuftCount, () => drawNormal(0, 0.40));
@@ -114,12 +119,14 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
     const jitter: Vec3 = [drawNormal(0, 0.034), drawNormal(0, 0.034), drawNormal(0, 0.034)];
     return unit3(addScaled3(roots[owner]!, tuftSpread[owner]!, jitter));
   });
-  const footLines = footDirs.map(foot => {
+  const footLines: Vec3[][] = [];
+  for (const foot of footDirs) {
+    yield;
     const traced = tracer.line(addScaled3([0, 0, 0], 1.0005, foot), 40);
-    return traced.open && length3(traced.at[0]!) < 1.05 && length3(traced.at[39]!) > 2
+    footLines.push(traced.open && length3(traced.at[0]!) < 1.05 && length3(traced.at[39]!) > 2
       ? traced.at
-      : makeList(40, step => addScaled3([0, 0, 0], 1 + 1.4 * step / 39, foot));
-  });
+      : makeList(40, step => addScaled3([0, 0, 0], 1 + 1.4 * step / 39, foot)));
+  }
 
   const sign = outbound ? 1 : -1;
   const poleAxis: Vec3 = [0, 0, 1];
@@ -127,7 +134,9 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   const radialToPlanet = unit3(planetPos);
   const tangentOrbit = cross3(poleAxis, radialToPlanet);
 
-  const guideCurves = footLines.map((startChain): { readonly W: Vec3[]; readonly long: number } => {
+  const guideCurves: { readonly W: Vec3[]; readonly long: number }[] = [];
+  for (const startChain of footLines) {
+    yield;
     const offOrbit = gen.gauss() * planetRadii * 0.42;
     const offPole = gen.gauss() * planetRadii * 0.42;
     const endPos = addScaled3(addScaled3(planetPos, offOrbit, tangentOrbit), offPole, poleAxis);
@@ -161,20 +170,20 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
     for (let i = 1; i < poly.length; i++) cumLen[i] = cumLen[i - 1]! + length3(addScaled3(poly[i]!, -1, poly[i - 1]!));
     const totalLen = cumLen[poly.length - 1]!;
     const coords = [0, 1, 2].map(axis => Float64Array.from(poly, pt => pt[axis]!));
-    return {
+    guideCurves.push({
       long: totalLen,
       W: Array.from(WAY, (frac): Vec3 => [
         linearInterp(frac * totalLen, cumLen, coords[0]!),
         linearInterp(frac * totalLen, cumLen, coords[1]!),
         linearInterp(frac * totalLen, cumLen, coords[2]!),
       ]),
-    };
-  });
+    });
+  }
 
   const envelope = WAY.map(frac => midHalfWidth * (4 * frac * (1 - frac)) ** 0.85);
   const subGens = makeList(4, idx => new PcgGenerator([gen.integer(1 << 30), idx]));
-  const braidWaves = [randomWaves(subGens[0]!, tuftCount, 5), randomWaves(subGens[1]!, tuftCount, 5)];
-  const soloWaves = [randomWaves(subGens[2]!, strandCount, 9), randomWaves(subGens[3]!, strandCount, 9)];
+  const braidWaves = [yield* randomWavesSteps(subGens[0]!, tuftCount, 5), yield* randomWavesSteps(subGens[1]!, tuftCount, 5)];
+  const soloWaves = [yield* randomWavesSteps(subGens[2]!, strandCount, 9), yield* randomWavesSteps(subGens[3]!, strandCount, 9)];
   const lumpPhase1 = makeList(tuftCount, () => 6.28 * gen.random());
   const lumpPhase2 = makeList(tuftCount, () => 6.28 * gen.random());
   const lumpPhase2Jitter = makeList(strandCount, () => drawNormal(0, 0.5));
@@ -184,7 +193,10 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   const shareSum = rawShares.reduce((acc, val) => acc + val, 0);
   const turnPoint = makeList(strandCount, () => 0.5 + drawNormal(0, 0.022));
 
-  return guideCurves.map(({ W: baseCurve, long }, idx): Strand => {
+  const out: Strand[] = [];
+  for (let idx = 0; idx < guideCurves.length; idx++) {
+    yield;
+    const { W: baseCurve, long } = guideCurves[idx]!;
     const baseTan = strandTangents(baseCurve);
     const displaced = baseCurve.map((pt, step): Vec3 => {
       const sideA = unit3(cross3(baseTan[step]!, poleAxis));
@@ -216,7 +228,7 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
       dens[step] = cellRatePerS * rawShares[idx]! / shareSum / (Math.PI * (wide[step]! * starRadiusM) ** 2 * speedMps);
       push[step] = smoothStep(0, 0.035, Math.abs(frac - turnPoint[idx]!));
     }
-    return {
+    out.push({
       W: displaced,
       wide,
       dens,
@@ -225,8 +237,9 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
       phase: [lumpPhase1[tuftOwner[idx]!]!, lumpPhase2[tuftOwner[idx]!]! + lumpPhase2Jitter[idx]!, lumpPhase3[idx]!],
       own: tuftOwner[idx]!,
       share: rawShares[idx]! / shareSum,
-    };
-  });
+    });
+  }
+  return out;
 }
 
 export function lumpAt(
@@ -277,15 +290,18 @@ export function lineLight(opticalDepthPerRadius: number, shinePerShadowWm2: numb
   return driveMag > 0 ? opticalDepthPerRadius * shinePerShadowWm2 * driveMag * driveLobePerSr(dot3(driveFace, toObserver) / driveMag) : 0;
 }
 
-export function makeArc(ask: ArcAsk): ArcMade {
-  const waySets = [strands(ask, true), strands(ask, false)] as const;
+export const makeArc = (ask: ArcAsk): ArcMade => atOnce(arcSteps(ask));
+
+export function* arcSteps(ask: ArcAsk): Generator<void, ArcMade> {
+  const waySets = [yield* strandsSteps(ask, true), yield* strandsSteps(ask, false)] as const;
   const totalStrands = waySets[0].length + waySets[1].length;
   const points = new Float32Array(totalStrands * POINTS * 8);
   const strandRows = new Float32Array(totalStrands * 4);
   const distRadii = ask.au * PHYSICS.astronomicalUnitM / ask.radiusM;
   let strandIdx = 0;
-  waySets.forEach((set, isInbound) => {
-    for (const strand of set) {
+  for (let isInbound = 0; isInbound < waySets.length; isInbound++) {
+    for (const strand of waySets[isInbound]!) {
+      if ((strandIdx & 63) === 0) yield;
       for (let ptIdx = 0; ptIdx < POINTS; ptIdx++) {
         const sampleIdx = ptIdx * KEPT;
         const pos = strand.W[sampleIdx]!;
@@ -307,8 +323,8 @@ export function makeArc(ask: ArcAsk): ArcMade {
       }
       strandRows.set([...strand.phase, isInbound ? 0 : 1], 4 * strandIdx++);
     }
-  });
-  const { paths, rows: cloths, middle } = makeCloths(waySets);
+  }
+  const { paths, rows: cloths, middle } = yield* makeClothsSteps(waySets);
   return {
     paths,
     cloths,

@@ -41,3 +41,22 @@ it('runs the sound strips worker with the actual seeded sound law', async () => 
     await visit.close();
   }
 }, 60_000);
+
+it('starts a worker from its source path without a name in the twin', async () => {
+  const visit = await bareTwin({ size: '64x48', seed: '1' }, settings.define);
+  try {
+    const lens = new URL('../../../src/engine/render/camera/lens/exposure.worker.ts', import.meta.url);
+    const worker = new Worker(lens, { type: 'module' });
+    const answer = new Promise((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = ({ message }) => reject(Error(message));
+    });
+    worker.postMessage({ settings: { width: 0, height: 1, stride: 0 }, sources: [] });
+    await expect(answer).resolves.toMatchObject({ answer: { ok: false, error: { kind: 'outside-law', law: 'lens' } }, coarse: true });
+    const elsewhere = new URL('./exposure.worker.ts', import.meta.url);
+    expect(() => new Worker(elsewhere)).toThrow('This worker is not in the twin');
+    expect(visit.faults).toEqual([]);
+  } finally {
+    await visit.close();
+  }
+}, 60_000);

@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { defaultDustFieldParams, dustFieldUniform, inverseWeight } from '../field';
 import { GAS_TABLE } from './grid/maps';
 import { params as gasPriors } from '../../data/params';
@@ -12,7 +13,7 @@ export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: numb
 const EDDY_PER_HEIGHT = 3.7;
 export function eddyDrive(g: Float32Array, topPeriod: number): [number, number] {
   const size = (i: number) => g[GasParams.float('profile') + 8 * i]! * EDDY_PER_HEIGHT / topPeriod,
-    radius = (i: number) => g[GasParams.float('geom', 'rMin')]! * Math.exp(g[GasParams.float('geom', 'lnSpan')]! * (i + .5) / GAS_TABLE);
+    radius = (i: number) => g[GasParams.float('geom', 'rMin')]! * det.exp(g[GasParams.float('geom', 'lnSpan')]! * (i + .5) / GAS_TABLE);
   let k = 0;
   while (k < GAS_TABLE - 1 && size(k) < 1) k++;
   let j = k;

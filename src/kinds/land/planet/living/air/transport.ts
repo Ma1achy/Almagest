@@ -58,7 +58,7 @@ function march(core: Maker, index: number, heightM: number, seed: number): AirVi
 export const transport = (...from: Parameters<typeof transportSteps>): Answer<AirView> => atOnce(transportSteps(...from));
 
 export function* transportSteps(module: WebAssembly.Module, profile: Float32Array, lamps: AirLamp[], cells: AirCells,
-  heightM: number, seed: number, nightWm2SrUm?: readonly number[], kept?: AirKept): Generator<void, Answer<AirView>> {
+  heightM: number, seed: number, nightWm2SrUm?: readonly number[], kept?: AirKept, first?: boolean, groundM = 0): Generator<void, Answer<AirView>> {
   const made = instantiateWasmModule<Maker>('sky light', module);
   if (!made.ok) return failed(fault(made.error.message));
   const core = made.value;
@@ -66,7 +66,7 @@ export function* transportSteps(module: WebAssembly.Module, profile: Float32Arra
     const solved = yield* solveAirSteps(core, {
       opticalProfile: profile, lamps, nightWm2SrUm,
       radiusUm: cells.radiusUm, variance: cells.variance, refractiveIndex: cells.refractiveIndex,
-      includeIce: cells.ice && cells.pristineIce !== false, includeRain: cells.rain, kept,
+      includeIce: cells.ice && cells.pristineIce !== false, includeRain: cells.rain, kept, first,
     });
     if (!solved.ok) return solved;
     yield;
@@ -84,7 +84,7 @@ export function* transportSteps(module: WebAssembly.Module, profile: Float32Arra
     const cellStats = stats(at);
     yield;
     const surfaceAt = core.air_room(12);
-    const surfaceStatus = core.air_surface(index, 0);
+    const surfaceStatus = core.air_surface(index, groundM);
     if (surfaceStatus < 0) return invalid('Check the surface irradiance height (' + surfaceStatus + ').');
     const surfaceRow = new Float32Array(core.memory.buffer, surfaceAt, 12);
     const surface: AirSurfaceLight = {
@@ -97,7 +97,7 @@ export function* transportSteps(module: WebAssembly.Module, profile: Float32Arra
       volume: { radiusM: profile[6]!, topM: profile[7]!, opticalProfile: profile, cells: { width, cellM, layerM, sea, ice, rain } },
       surface,
       emission: { oxygenCdM2: profile[9]!, nightWm2SrUm: nightWm2SrUm ? [...nightWm2SrUm] : [0, 0, 0, 0] },
-      rays: march(core, index, heightM, seed),
+      rays: march(core, index, groundM + heightM, seed),
       pack: () => packedAir(core, index),
     });
   })(), fault);

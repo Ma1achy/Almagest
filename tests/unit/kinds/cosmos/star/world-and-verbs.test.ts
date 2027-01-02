@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { solarMassKg } from '../../../../../src/core/physics/constants';
 import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { CONE_PARTS, coneSamples } from '../../../../../src/core/physics/light/filters/cones';
-import { failed, succeeded } from '../../../../../src/core/result';
+import { failed } from '../../../../../src/core/result';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import type { Sight } from '../../../../../src/engine/render/picture/projection';
 import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
@@ -17,6 +17,7 @@ import { pulsarWebFromCompact, starRecordFromSphere, type StarSpace } from '../.
 import { prominences } from '../../../../../src/kinds/cosmos/star/corona/prominences';
 import { sunNow } from '../../../../../src/kinds/cosmos/star/sun/sunspots';
 import { starWorld } from '../../../../../src/kinds/cosmos/star/levels';
+import { standIns } from '../../../names/stand-in';
 
 const AXES = [1, 0, 0, 0, 1, 0, 0, 0, 1] as const;
 
@@ -125,15 +126,9 @@ describe('star world, verbs, H-alpha layers, and multi-star isolation', () => {
       air: 0,
       warmth: 6100,
     };
-    const take: Take = (async (face: string) => {
-      if (face === 'ages') {
-        return succeeded({
-          of: async () => succeeded({ stage: 'giant', body: mockBody, ageGyr: 0.1 }),
-        });
-      }
-      if (face === 'star-life') return failed({ kind: 'part-not-in-yet', what: 'star-life' } as const);
-      return failed({ kind: 'part-not-in-yet', what: face } as const);
-    }) as Take;
+    const take: Take = standIns({
+      ages: { stage: 'giant', body: mockBody, ageGyr: 0.1 },
+    }, face => ({ kind: 'not-in-yet', face, asker: 'star-test' }));
 
     const noAddr = await inspectStellarVariable(take, null, 0n);
     expect(noAddr.ok).toBe(false);

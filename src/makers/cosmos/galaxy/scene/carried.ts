@@ -1,3 +1,4 @@
+import * as exactMath from '../../../../core/math/det';
 import type { DeformationMap, MapSample } from './deformation';
 import { KAPPA_D } from '../physics/gas/light/metallicity';
 import { atomicColumn, molecularColumn } from '../physics/gas/profiles';
@@ -61,11 +62,11 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
     const x = out.x[0] - c[0], y = out.x[1] - c[1], z = out.x[2] - c[2];
     for (let k = 0; k < 3; k++) to[o + k] = inv * (R[3 * k]! * x + R[3 * k + 1]! * y + R[3 * k + 2]! * z);
   };
-  const radiusAt = (i: number) => radius * (i / nR) ** 1.35, W = nF + 1, P = new Float64Array(3 * (nR + 1) * W), relax = new Float32Array((nR + 1) * W);
+  const radiusAt = (i: number) => radius * exactMath.pow((i / nR), 1.35), W = nF + 1, P = new Float64Array(3 * (nR + 1) * W), relax = new Float32Array((nR + 1) * W);
   for (let i = 0; i <= nR; i++) for (let j = 0; j <= nF; j++) {
     const r = Math.max(radiusAt(i), 1e-4), f = 2 * Math.PI * j / nF, o = i * W + j;
     out.relax = 0;
-    map.map(r * Math.cos(f), r * Math.sin(f), 0, false, out, false, 'gas', 0);
+    map.map(r * exactMath.cos(f), r * exactMath.sin(f), 0, false, out, false, 'gas', 0);
     relax[o] = out.relax ?? 0;
     const x = out.x[0] - c[0], y = out.x[1] - c[1], z = out.x[2] - c[2];
     for (let k = 0; k < 3; k++) P[3 * o + k] = inv * (R[3 * k]! * x + R[3 * k + 1]! * y + R[3 * k + 2]! * z);
@@ -88,7 +89,7 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
     return b;
   };
   let offset = 0, given = 0;
-  const t2 = (d: number) => { const a = Math.abs(d); return a < .5 ? .75 - a * a : a < 1.5 ? .5 * (1.5 - a) ** 2 : 0; };
+  const t2 = (d: number) => { const a = Math.abs(d); return a < .5 ? .75 - a * a : a < 1.5 ? .5 * exactMath.whole((1.5 - a), 2) : 0; };
   const drop = (x: number, y: number, z: number, m: number, ch: number) => {
     const u = x / h - .5, v = y / h - .5, w = z / h - .5, a = Math.round(u), b = Math.round(v), e = Math.round(w), k = m / (h * h * h);
     for (let r = -1; r <= 1; r++) for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
@@ -99,14 +100,14 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
   const wide = 1.4 * h, tall = REACH * h, wide2 = wide * wide, loose = new Float64Array(3), N0 = [0, 0, 0], C0 = [0, 0, 0], cell = [0, 0, 0], far = [0, 0, 0];
   for (let i = 0; i < nR && !full; i++) for (let j = 0; j < nF; j++) {
     const a = 3 * (i * W + j), b = a + 3, d = a + 3 * W, e = d + 3, r0 = radiusAt(i), r1 = radiusAt(i + 1);
-    const len = (p: number, q: number) => Math.hypot(P[q]! - P[p]!, P[q + 1]! - P[p + 1]!, P[q + 2]! - P[p + 2]!);
+    const len = (p: number, q: number) => exactMath.hypot(P[q]! - P[p]!, P[q + 1]! - P[p + 1]!, P[q + 2]! - P[p + 2]!);
     const nu = Math.min(MOST_ACROSS, Math.ceil(Math.max(len(a, d), len(b, e)) / (.95 * h))) || 1, nv = Math.min(MOST_ACROSS, Math.ceil(Math.max(len(a, b), len(d, e)) / (.95 * h))) || 1;
     for (let iu = 0; iu < nu; iu++) {
       const u = (iu + .5) / nu, r = r0 + u * (r1 - r0), dr = (r1 - r0) / nu, df = 2 * Math.PI / nF / nv, area0 = r * dr * df;
       const sg = src.gas(r), ss = src.stars(r);
       if (!(sg > 0 || ss > 0)) continue;
       for (let iv = 0; iv < nv; iv++) {
-        const v = (iv + .5) / nv, f = 2 * Math.PI * (j + v) / nF, cf = Math.cos(f), sf = Math.sin(f);
+        const v = (iv + .5) / nv, f = 2 * Math.PI * (j + v) / nF, cf = exactMath.cos(f), sf = exactMath.sin(f);
         const w00 = (1 - u) * (1 - v), w01 = (1 - u) * v, w10 = u * (1 - v), w11 = u * v;
         const p = [0, 1, 2].map(k => w00 * P[a + k]! + w01 * P[b + k]! + w10 * P[d + k]! + w11 * P[e + k]!) as [number, number, number];
         const kr = 1 / (r1 - r0), kf = nF / (2 * Math.PI * r);
@@ -117,7 +118,7 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
           V1 = kf * ((1 - u) * (P[b + 1]! - P[a + 1]!) + u * (P[e + 1]! - P[d + 1]!)),
           V2 = kf * ((1 - u) * (P[b + 2]! - P[a + 2]!) + u * (P[e + 2]! - P[d + 2]!));
         let n0 = U1 * V2 - U2 * V1, n1 = U2 * V0 - U0 * V2, n2 = U0 * V1 - U1 * V0;
-        const cross = Math.hypot(n0, n1, n2), area = Math.max(cross, LEAST_AREA);
+        const cross = exactMath.hypot(n0, n1, n2), area = Math.max(cross, LEAST_AREA);
         if (cross > 1e-9) { n0 /= cross; n1 /= cross; n2 /= cross; } else { n0 = n1 = 0; n2 = 1; }
         const rel = w00 * relax[a / 3]! + w01 * relax[b / 3]! + w10 * relax[d / 3]! + w11 * relax[e / 3]!;
         given += sg * area0;
@@ -132,9 +133,9 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
         N0[0] = n0; N0[1] = n1; N0[2] = n2;
         const m0 = Math.abs(n0), m1 = Math.abs(n1), m2 = Math.abs(n2), K = m2 >= m0 && m2 >= m1 ? 2 : m1 >= m0 ? 1 : 0, A = (K + 1) % 3, B = (K + 2) % 3;
         for (let k = 0; k < 3; k++) C0[k] = p[k]! / h - .5;
-        const ra = wide * Math.sqrt(1 - N0[A]! ** 2) + tall * Math.abs(N0[A]!),
-          rb = wide * Math.sqrt(1 - N0[B]! ** 2) + tall * Math.abs(N0[B]!),
-          rk = wide * Math.sqrt(1 - N0[K]! ** 2) + tall * Math.abs(N0[K]!);
+        const ra = wide * Math.sqrt(1 - exactMath.whole(N0[A]!, 2)) + tall * Math.abs(N0[A]!),
+          rb = wide * Math.sqrt(1 - exactMath.whole(N0[B]!, 2)) + tall * Math.abs(N0[B]!),
+          rk = wide * Math.sqrt(1 - exactMath.whole(N0[K]!, 2)) + tall * Math.abs(N0[K]!);
         for (let ia = Math.ceil(C0[A]! - ra / h); ia <= C0[A]! + ra / h; ia++) for (let ib = Math.ceil(C0[B]! - rb / h); ib <= C0[B]! + rb / h; ib++) {
           const fa = (ia - C0[A]!) * h, fb = (ib - C0[B]!) * h, side = N0[A]! * fa + N0[B]! * fb, flat = fa * fa + fb * fb;
           const e0 = (-tall - side) / N0[K]!, e1 = (tall - side) / N0[K]!, from = Math.max(-rk, Math.min(e0, e1)), upto = Math.min(rk, Math.max(e0, e1));
@@ -146,7 +147,7 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
             if (!to) continue;
             const du = U0 * far[0]! + U1 * far[1]! + U2 * far[2]!, dv = V0 * far[0]! + V1 * far[1]! + V2 * far[2]!;
             const su = (gvv * du - uv * dv) / det, sv = (guu * dv - uv * du) / det;
-            const q = 1 - flat2 / wide2, t = off / h, g = weight * q * q * Math.exp(-1.4 * t * t);
+            const q = 1 - flat2 / wide2, t = off / h, g = weight * q * q * exactMath.exp(-1.4 * t * t);
             const X = r * cf + su * cf - sv * sf, Y = r * sf + su * sf + sv * cf;
             to[offset]! += g; to[offset + 1]! += g * X; to[offset + 2]! += g * Y; to[offset + 3]! += g * off;
             to[offset + 4]! += g * (X * X + Y * Y + off * off); to[offset + 5]! += g / area;
@@ -198,12 +199,12 @@ function pack(level: number, h: number, held: Float32Array[], bricks: Map<number
   }
   return {
     given, level, edge: N * h, left: 1, starsStay: false, born: false, cells: Int32Array.from(cells), texels,
-    lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30)
+    lo, hi, kept: laid * exactMath.whole(h, 3) / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30)
   };
 }
 
 // source: Bigiel et al. (2008), H I -> H2 at 9–14 Msun/pc^2
-const born = (column: number, half = 12) => column / (1 + (half / column) ** 3);
+const born = (column: number, half = 12) => column / (1 + exactMath.whole((half / column), 3));
 
 const SPREAD = .35;
 export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: number) => number, radius: number, seed: number): (x: number, y: number, id: number) => readonly [number, number, number] {
@@ -219,7 +220,7 @@ export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: num
   };
   for (let i = 0; i < nR; i++) for (let j = 0; j < nF; j++) {
     const o = 3 * (i * nF + j), r = radius * (i + .5) / nR, f = turn * (j + .5) / nF, m = r * column(r);
-    at[0].set([r * Math.cos(f), r * Math.sin(f), 0], o);
+    at[0].set([r * exactMath.cos(f), r * exactMath.sin(f), 0], o);
     map.map(at[0][o]!, at[0][o + 1]!, 0, false, s, true, 'gas', 0);
     for (let k = 0; k < 3; k++) at[1][o + k] = (R[3 * k]! * (s.x[0] - c[0]) + R[3 * k + 1]! * (s.x[1] - c[1]) + R[3 * k + 2]! * (s.x[2] - c[2])) / where.scale;
     for (const q of [0, 1] as const) round(at[q], o, (cell, w) => lattice[q].set(cell, (lattice[q].get(cell) ?? 0) + m * w));
@@ -239,14 +240,14 @@ export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: num
   return (x, y, id) => {
     const u = (l: number) => randF32(seed, STREAM_PHOTO_VARIATION, 15400 + l, id);
     if (u(0) >= SPREAD) {
-      const i = Math.floor(Math.hypot(x, y) / radius * nR), j = Math.min(nF - 1, Math.floor((Math.atan2(y, x) / turn + 1) % 1 * nF));
+      const i = Math.floor(exactMath.hypot(x, y) / radius * nR), j = Math.min(nF - 1, Math.floor((exactMath.atan2(y, x) / turn + 1) % 1 * nF));
       return [x, y, i < nR ? light[i * nF + j]! : 1];
     }
     const want = u(1) * mass;
     let lo = 0, hi = sum.length - 1;
     while (lo < hi) { const m = lo + hi >> 1; if (sum[m]! < want) lo = m + 1; else hi = m; }
     const r = radius * (Math.floor(lo / nF) + u(2)) / nR, f = turn * (lo % nF + u(3)) / nF;
-    return [r * Math.cos(f), r * Math.sin(f), light[lo]!];
+    return [r * exactMath.cos(f), r * exactMath.sin(f), light[lo]!];
   };
 }
 export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, where: VtPlace): void {
@@ -292,6 +293,6 @@ export function carriedGas(ctx: GalaxyStructureContext, map: DeformationMap | nu
   const { t, column, radius, k } = discGas(ctx);
   const field = carry({ map, place, radius: radius / k,
     gas: r => KAPPA_D * radialPair(t, r * k).dg * column(r * k),
-    stars: r => Math.exp(-r / SCENE_RD) / (2 * Math.PI * SCENE_RD ** 2) }, most);
+    stars: r => exactMath.exp(-r / SCENE_RD) / (2 * Math.PI * (SCENE_RD * SCENE_RD)) }, most);
   return field ? { ...field, left: map.dustRemaining ?? 1, starsStay: !!map.starsStay, born: !!map.smooth } : undefined;
 }

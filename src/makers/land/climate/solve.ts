@@ -1,10 +1,13 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { seaWorldAlbedo } from '../../../core/physics/light/gas/planet-albedo';
-import { gridOf } from './grid';
+import { ClimateGrid, gridOf } from './grid';
 import { greenhouseFromWarmth, redness, type ClimateRecord } from '../../../universe/systems/air/climate/record';
+import { transferBetween } from './solve/transfer';
 import { finalize } from './solve/finalize';
-import { MONTHS, makeState, type ClimateSolution, type SolveOptions } from './solve/state';
+import { makeState, type ClimateSolution, type SolveOptions } from './solve/state';
 import { runYears } from './solve/years';
+
+const ACCELERATE = false;
 
 function firstGreenhouse(record: ClimateRecord): number {
   if ('greenhouse' in record.warmth) return record.warmth.greenhouse;
@@ -33,7 +36,19 @@ export function* solveClimateSteps(
   options: SolveOptions = {},
 ): Generator<void, ClimateSolution> {
   const n = options.n ?? 16;
-  const g = gridOf(n);
+  return yield* solveOnGrids(record, elevationM, options, n, n >= 16 && (n & 1) === 0);
+}
+
+export function* solveOnGrids(
+  record: ClimateRecord,
+  elevationM: (dir: Vector3) => number,
+  options: Omit<SolveOptions, 'n'>,
+  mesh: number | ClimateGrid,
+  twoLevels: boolean,
+): Generator<void, ClimateSolution> {
+  const accelerate = options.accelerate ?? ACCELERATE;
+  const g = typeof mesh === 'number' ? gridOf(mesh) : mesh;
+  const n = g.n;
   const c = g.c;
   const h = new Float32Array(c);
   const depth = new Float32Array(c);
@@ -53,60 +68,27 @@ export function* solveClimateSteps(
   }
   yield;
 
-  if (n >= 16 && (n & 1) === 0) {
+  if (twoLevels) {
     const m = n >> 1;
     const s2 = coarsen(sea, n);
     for (let i = 0; i < s2.length; i++) s2[i] = s2[i]! > 0.5 ? 1 : 0;
     const h2 = coarsen(h, n, sea);
     for (let i = 0; i < h2.length; i++) h2[i] = h2[i]! * (1 - s2[i]!);
     const d2 = coarsen(depth, n);
-    const coarse = makeState(record, firstGreenhouse(record), m, h2, d2, s2);
-    yield* runYears(coarse, options.coarseYears ?? 4, true);
+    const coarse = makeState(record, firstGreenhouse(record), typeof mesh === 'number' ? m : new ClimateGrid(m), h2, d2, s2);
+    const coarseYear = yield* runYears(coarse, options.coarseYears ?? 4, true, 0, accelerate);
 
-    const fine = makeState(record, coarse.greenhouse, n, h, depth, sea);
-    const cg = coarse.grid, lapse = record.lapseKM;
-    const upsample = (src: Float32Array, dst: Float32Array) => {
-      for (let i = 0; i < c; i++) dst[i] = cg.read(src, g.dir[3 * i]!, g.dir[3 * i + 1]!, g.dir[3 * i + 2]!);
-    };
-    const coarseH = new Float32Array(c);
-    upsample(coarse.h, coarseH);
-
-    for (let mo = 0; mo < MONTHS; mo++) {
-      upsample(coarse.t[mo]!, fine.t[mo]!);
-      for (let i = 0; i < c; i++) fine.t[mo]![i] = Math.max(40, fine.t[mo]![i]! + lapse * (coarseH[i]! - fine.h[i]!));
-      upsample(coarse.snow[mo]!, fine.snow[mo]!);
-      upsample(coarse.soil[mo]!, fine.soil[mo]!);
-      upsample(coarse.cloud[mo]!, fine.cloud[mo]!);
-      upsample(coarse.vap[mo]!, fine.vap[mo]!);
-      upsample(coarse.gust[mo]!, fine.gust[mo]!);
-      upsample(coarse.rain[mo]!, fine.rain[mo]!);
-      const cw = coarse.wind3[mo]!, fw = fine.wind3[mo]!;
-      const idx = new Int32Array(4), wt = new Float32Array(4);
-      for (let i = 0; i < c; i++) {
-        cg.four(g.dir[3 * i]!, g.dir[3 * i + 1]!, g.dir[3 * i + 2]!, idx, wt);
-        let vx = 0, vy = 0, vz = 0;
-        for (let q = 0; q < 4; q++) {
-          const k = idx[q]!, wq = wt[q]!;
-          vx += cw[3 * k]! * wq; vy += cw[3 * k + 1]! * wq; vz += cw[3 * k + 2]! * wq;
-        }
-        fw[3 * i] = vx; fw[3 * i + 1] = vy; fw[3 * i + 2] = vz;
-      }
-    }
-    upsample(coarse.low, fine.low);
-    upsample(coarse.parch, fine.parch);
-    upsample(coarse.ground, fine.ground);
-    upsample(coarse.store, fine.store);
-    upsample(coarse.ice, fine.ice);
-    fine.back = coarse.back;
+    const fine = makeState(record, coarse.greenhouse, mesh, h, depth, sea);
+    transferBetween(coarse, fine);
     yield;
 
-    yield* runYears(fine, options.fineYears ?? 2, false);
-    return finalize(fine);
+    const year = yield* runYears(fine, options.fineYears ?? 2, false, coarseYear.returnHeatWm2, accelerate);
+    return finalize(fine, year);
   }
 
-  const state = makeState(record, firstGreenhouse(record), n, h, depth, sea);
-  yield* runYears(state, options.coarseYears ?? 5, true);
-  return finalize(state);
+  const state = makeState(record, firstGreenhouse(record), mesh, h, depth, sea);
+  const year = yield* runYears(state, options.coarseYears ?? 5, true, 0, accelerate);
+  return finalize(state, year);
 }
 
 export function solveClimate(

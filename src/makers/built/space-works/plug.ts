@@ -11,14 +11,14 @@ export default {
     return openSpaceWorks(host, (frame, system) => orbitFrame(frame, orbitAxesInScene(outward(system))));
   } },
   onlyWith: 'peoples',
-  reads: ['births', 'peoples', 'journeys', 'works', 'ages', 'holes', 'town-impact', 'worked-light', 'networks', 'space-timetable', 'enclosure-allotments'],
+  reads: ['births', 'peoples', 'journeys', 'works', 'ages', 'holes', 'town-impact', 'ground-mean', 'worked-light', 'networks', 'space-timetable', 'enclosure-allotments'],
   gives: {
     works: {
       from: ['births', 'peoples', 'journeys'],
       open: (take, universe) => import('../../../engine/simulate/space-works/face').then(module => module.openWorks(take, universe)),
     },
     'worked-light': {
-      from: ['ages', 'holes', 'works', 'town-impact'],
+      from: ['ages', 'holes', 'works', 'town-impact', 'ground-mean'],
       open: (take, universe) => import('../../../engine/simulate/space-works/light').then(module => module.openWorkedLight(take, universe)),
     },
     'space-timetable': {

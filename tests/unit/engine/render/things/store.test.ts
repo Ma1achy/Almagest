@@ -44,3 +44,37 @@ it('keeps the marks of a tree while its sprays come in, all four steps at once, 
   expect(last.slice(-4).map(([, ripe]) => ripe)).toEqual([1, 1, 1, 1]);
   store.destroy();
 });
+
+it('returns the mesh rooms after a minute with no things and loads them again on return', () => {
+  const store = valueOf(ThingStore.open(mockGpuDevice().device)), scene = new SolidScene(), clock = new Passing();
+  expect(store.store.allocatedGpuBytes).toBe(84);
+  const key = 'trees';
+  scene.meshes.set(key, { key, words: new Uint32Array(1 << 20), index: new Uint32Array(12) });
+  scene.forms.push({ program: 0, slot: 0, levels: [{ level: 1, errorM: 1, mesh: key, needs: [key], corners: 12 }] });
+  expect(store.update(scene, () => 0, 1, clock)).toBeUndefined();
+  const occupied = store.store.allocatedGpuBytes;
+  expect(occupied).toBe((8 << 20) + 52);
+  expect(store.empty(2, clock.frame(1))).toBeUndefined();
+  expect(store.store.allocatedGpuBytes).toBe(occupied);
+  clock.frame(61);
+  expect(store.waiting).toBe(true);
+  expect(store.empty(3, clock)).toBeUndefined();
+  expect(store.store.allocatedGpuBytes).toBe(84);
+  expect(store.update(scene, () => 0, 4, clock)).toBeUndefined();
+  expect(store.store.ledger.isReady('mesh', key)).toBe(true);
+  store.destroy();
+});
+
+it('releases surplus counting indices when a smaller form remains on the page', () => {
+  const store = valueOf(ThingStore.open(mockGpuDevice().device)), scene = new SolidScene(), clock = new Passing();
+  const change = (corners: number, frame: number, nowS: number) => {
+    scene.forms[0] = { program: 0, slot: 0, levels: [{ level: 0, errorM: 1, needs: [], corners }] };
+    expect(store.update(scene, () => 0, frame, clock.frame(nowS))).toBeUndefined();
+    return store.store.meshIndices.size;
+  };
+  expect(change(1500000, 1, 0)).toBe(8 << 20);
+  expect(change(3, 2, 1)).toBe(8 << 20);
+  expect(change(3, 3, 61)).toBe(16);
+  expect(store.tablesReady).toBe(true);
+  store.destroy();
+});

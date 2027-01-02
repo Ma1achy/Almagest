@@ -9,6 +9,7 @@ import { type CameraState } from '../../../src/engine/render/camera/flight/state
 import { convert, convertVector, PC_PER_KM } from '../../../src/core/physics/frames/coordinates';
 import { groundOf } from '../../../src/engine/simulate/surface/frame';
 import type { Maker } from '../../../src/makers/land/local-ground/makers';
+import '../../../src/makers/land/local-ground/makers';
 import { direction, faceOf, finestLevel } from '../../../src/core/math/geometry/cube';
 import { groundHeight, world as worldOf } from '../../../src/makers/land/planet-sites/land/ground/relief';
 import { wet } from '../../../src/makers/land/planet-sites/living/record';

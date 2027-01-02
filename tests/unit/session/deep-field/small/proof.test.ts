@@ -43,7 +43,10 @@ beforeAll(async () => {
   await page.settle();
   const star = [...travel.stars.nearestFirst([0, 0, 0], 2000)].find(star => star.seed === STAR.seed)!;
   travel.stars.open(travel.stars.withElements({ ...star, mass: 1, star: true }));
-  await travel.stars.ready;
+  // source: session/visit.ts, its hands answer only while the page turns
+  let isReady = false;
+  void travel.stars.ready.then(() => { isReady = true; });
+  while (!isReady) await page.turn();
   expect(travel.go('')).toBe(true);
   await page.settle();
   const list = await listed(['list']);

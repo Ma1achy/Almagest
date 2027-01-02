@@ -1,8 +1,9 @@
 import { clamp, dot, len, scale, sub, unit } from '../../core/math/vec';
 import { failed, succeeded } from '../../core/result';
 import { bandsOf, BAND_HZ } from '../../makers/shared/sound/wave/bands';
-import { WHOLE_UNIVERSE } from '../../universe/address/place-key';
+import { groundPart, placeKey, placeParts, thingPart, WHOLE_UNIVERSE, WITHIN, type TileAt } from '../../universe/address/place-key';
 import type { Answer, Face, Spot, Take, UniverseAsked } from '../../universe/address/faces';
+import type { Moment } from '../../universe/time/clock';
 import { atPlace } from '../run/fields/addressed';
 import { solidOf } from '../simulate/matter/surface/solid';
 import type { Contact } from '../simulate/solid/gives';
@@ -27,6 +28,62 @@ function rayFrom(contact: Answer<Contact>, asked: SoundRay): Answer<SoundHit | n
   return succeeded({ ...hit.value, distanceM: len(sub(hit.value.atM, fromM)) });
 }
 
+interface SoundChangeRecord {
+  readonly op: string;
+  readonly field: string;
+  readonly since: string;
+  readonly address?: { readonly ground?: TileAt; readonly thing?: string };
+}
+
+interface SoundChanges {
+  readonly records: readonly SoundChangeRecord[];
+  readonly placements?: readonly SoundChangeRecord[];
+  readonly tileDates?: readonly (Moment | undefined)[];
+}
+
+const isNonAcousticField = (field: string) => field === 'name' || field.startsWith('@saving.');
+
+function changeTargetText(address: string, record: SoundChangeRecord): string {
+  const ground = record.address?.ground, thing = record.address?.thing;
+  const parsed = placeParts(address);
+  if (parsed.ok) {
+    const targetGround = ground ?? parsed.value.ground;
+    const targetThing = thing ?? parsed.value.thing;
+    return placeKey({
+      galaxy: parsed.value.galaxy,
+      ...(parsed.value.star ? { star: parsed.value.star } : {}),
+      ...(parsed.value.body !== undefined ? { body: parsed.value.body } : {}),
+      ...(targetGround ? { ground: targetGround } : {}),
+      ...(targetThing !== undefined ? { thing: targetThing } : {}),
+    });
+  }
+  const base = ground ? `${address}${WITHIN}${groundPart(ground)}` : address;
+  return thing ? `${base}${WITHIN}${thingPart(thing)}` : base;
+}
+
+function workerMissingChanges(address: string, changes: SoundChanges, moment: Moment): string[] {
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  const note = (label: string) => {
+    if (!seen.has(label)) {
+      seen.add(label);
+      missing.push(label);
+    }
+  };
+  for (const list of [changes.records, changes.placements ?? []]) {
+    for (const record of list) {
+      if (BigInt(record.since) > moment) continue;
+      if (record.op === 'set' && isNonAcousticField(record.field)) continue;
+      const what = record.op === 'set' ? record.field : record.op;
+      note(`${what} at ${changeTargetText(address, record)}`);
+    }
+  }
+  if (changes.tileDates?.some(since => since === undefined || since <= moment)) {
+    note(`ground tile edits at ${address}`);
+  }
+  return missing;
+}
+
 export function openSound(take: Take, universe: UniverseAsked): Face<Sound> {
   const { seed } = universe;
   return {
@@ -37,7 +94,8 @@ export function openSound(take: Take, universe: UniverseAsked): Face<Sound> {
           async universe(address: string): Promise<Answer<UniverseAsked>> {
             const changes = await atPlace(take, 'changes', { address, moment: asked.moment });
             if (!changes.ok) return changes;
-            if (changes.value.records.length) return failed({ kind: 'part-not-in-yet', what: 'saved world changes on sound workers' });
+            const missing = workerMissingChanges(address, changes.value, asked.moment);
+            if (missing.length) return failed({ kind: 'part-not-in-yet', what: `${missing.join(', ')} on sound workers` });
             return succeeded(universe);
           },
           world: needPlace(), around: async () => needPlace(), sources: needPlace, ray: needPlace, medium: needPlace,
@@ -73,6 +131,7 @@ export function openSound(take: Take, universe: UniverseAsked): Face<Sound> {
         return hit.value ? echoOf(hit.value, query, heightM) : succeeded(null);
       };
       return succeeded({
+        ...(contact.ok && contact.value.missing?.length ? { missing: contact.value.missing } : {}),
         world: failed({ kind: 'part-not-in-yet', what: 'contact rays and media for the acoustics solver' }),
         ray, echo, echoOf, matterOf, medium,
         watersAt: spot => {

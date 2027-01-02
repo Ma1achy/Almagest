@@ -10,4 +10,4 @@ export async function inSlices<T>(work: Generator<void, T>, ms = SLICE_MS): Prom
     await breath();
   }
 }
-export function atOnce<T>(work: Generator<void, T>): T { for (;;) { const step = work.next(); if (step.done) return step.value; } }
+export { atOnce } from '../../../core/workers/steps';

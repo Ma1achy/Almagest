@@ -1,10 +1,9 @@
 import { valueOf } from '../../names/value';
 import { openWeb } from '../../engine/render/web/open';
-import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
 import { designNamed } from '../../../../src/session/worlds/design';
 import { facingRows } from '../../../../src/engine/render/camera/flight/orientation';
-import { cameraIn, viewAxes } from '../../../../src/engine/render/camera/flight/view-axes';
+import { viewAxes } from '../../../../src/engine/render/camera/flight/view-axes';
 import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { cameraPlace, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
@@ -21,17 +20,16 @@ import { FlatBodies } from '../../../../src/session/bodies';
 import { BareSelection } from '../../../../src/session/selection';
 import { BareSteer } from '../../../../src/app/flight/steer';
 import { STILL } from '../../../../src/ui/controls/pilot';
-import type { BareSession } from '../../../../src/session/index';
+import { sessionFor } from '../../engine/render/frame/session';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { placeParts } from '../../../../src/universe/address/place-key';
 import { wordOf } from '../../../../src/universe/address/index';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { keyOf, openCatalogue } from '../../../../src/universe/catalogue/index';
-import { steps, UniverseClock } from '../../../../src/universe/time/clock';
+import { steps } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
 import { momentAtCosmicGyr } from '../../../../src/universe/ages/cosmic-time';
 import { stateAt } from '../../../../src/universe/ages/face';
-import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { failed, succeeded } from '../../../../src/core/result';
 import { specOf } from '../../../../src/search/find/match';
 
@@ -44,27 +42,33 @@ function visit() {
   record.set(star.at);
   words[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const scene = { ...flightFrames(1).scene, id: keyOf(place.where.galaxy) };
-  const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
-    flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? { scene, known: [scene] }, gpu: { bodies: null },
-    flat: { heldStars: () => [record] }, markDirty: vi.fn(), anticipate: vi.fn(), notice: vi.fn(), travel: undefined as BareTravel | undefined };
-  const trip = new BareTravel(session as unknown as BareSession, place.seed);
+  const session = sessionFor(place.seed, camera, { address: keyOf(place.where.galaxy), params: PRESETS.spiral });
+  const trip = session.travel = new BareTravel(session, place.seed);
+  const steer = new BareSteer(session);
+  vi.spyOn(session, 'survey').mockResolvedValue(trip);
+  vi.spyOn(session, 'anticipate');
+  vi.spyOn(trip, 'renderer', 'get').mockReturnValue({ structure: null, getStructureAnchors: () => [], heldStars: function* () { yield record; } });
   const read = vi.spyOn(trip, 'readDate').mockImplementation(async ({ address, moment }) => {
     const found = stateAt({ spec: specOf(star) }, moment);
     if (!found.ok || !found.value.system) return failed({ kind: 'nothing-there', address, what: 'star system' });
     const { system, phase, stage, born } = found.value;
     return succeeded({ ...system, phase, stage, born });
   });
-  session.travel = trip;
-  return { session, trip, star, read };
+  return { session, trip, steer, star, read };
 }
 
 it('picks a field word at the eye and uses the catalogue address to open its system', async () => {
-  const { trip, star, session, read } = visit();
-  expect(trip.pick(0, 0)).toBe(false);
-  expect(trip.pick(160, 120)).toBe(true);
+  const { trip, steer, star, session, read } = visit();
+  expect(await steer.pick(0, 0, 'star')).toBe(false);
+  let dateReady = () => {};
+  const date = read.getMockImplementation()!, held = new Promise<void>(done => { dateReady = done; });
+  read.mockImplementation(async ask => { await held; return date(ask); });
+  const picking = steer.pick(160, 120, 'star');
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
   expect(session.gpu.bodies).toBeNull();
-  await trip.stars.ready;
+  dateReady();
+  expect(await picking).toBe(true);
+  steer.finishCourse();
   expect(read).toHaveBeenCalledWith({ address: placeKey({ galaxy: session.address, star: star.in }), moment: session.clock.now });
   expect(trip.stars.system?.spec.seed).toBe(star.seed);
   expect(trip.targets.length).toBeGreaterThan(0);
@@ -75,13 +79,13 @@ it('picks a field word at the eye and uses the catalogue address to open its sys
 });
 
 it('uses the benchmark star with its own age and light, enters a turning ground and asks for pages', async () => {
-  const { trip, star, session } = visit(), { camera, clock } = session;
+  const { trip, steer, star, session } = visit(), { camera, clock } = session;
   trip.stars.open({ ...star, star: true, mass: 1 });
   await trip.stars.ready;
-  trip.go(valueOf(findPlace('ground')).where.body!);
+  expect(steer.go(valueOf(findPlace('ground')).where.body!)).toBe(true);
+  steer.finishCourse();
   // source: session/star-systems/lands.ts, a body stands without its land until the dated land that it asked for is made
   await vi.waitFor(() => { expect(trip.land).toBeDefined(); }, 60_000);
-  const steer = new BareSteer(session as unknown as BareSession);
   const wait = (seconds: number) => { for (let i = 0; i < seconds * 120; i++) steer.step(STILL, 1 / 120); };
   expect(steer.land()).toBe(true);
   wait(30);
@@ -114,21 +118,22 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   const at = cameraPlace(camera, trip.flightFrames());
   expect(Math.hypot(...convert(at, solid.ground).offset) - radiusM - groundM).toBeCloseTo(1.7);
   expect(ownerBytes(trip.buffers()).heldGrounds).toBeGreaterThan(0);
-  trip.go('');
+  expect(steer.go('')).toBe(true);
+  steer.finishCourse();
   expect(trip.target).toBe('');
   expect(camera.place!.at.frame.id).toBe(trip.stars.frame!.id);
   trip.leave();
 });
 
 it('refuses an unknown body before changing target or moving the camera', async () => {
-  const { trip, session } = visit();
-  expect(trip.pick(160, 120)).toBe(true);
-  await trip.stars.ready;
+  const { trip, steer, session } = visit();
+  expect(await steer.pick(160, 120, 'star')).toBe(true);
+  steer.finishCourse();
   const before = structuredClone(session.camera), target = trip.target;
   const failure = { ok: false, error: { kind: 'body', id: 'absent' } };
   expect(trip.berth('absent')).toMatchObject(failure);
   expect(trip.choose('absent')).toMatchObject(failure);
-  expect(trip.go('absent')).toBe(false);
+  expect(steer.go('absent')).toBe(false);
   expect(trip.target).toEqual(target);
   expect(session.camera).toEqual(before);
   const { id } = trip.targets.find(body => body.kind === 'planet')!;
@@ -177,15 +182,8 @@ it('opens a design at once and lays the galaxy of its own round it when that is 
   const turn = 1.1, turned = [Math.cos(turn), Math.sin(turn), 0, -Math.sin(turn), Math.cos(turn), 0, 0, 0, 1];
   const root = { ...session.flightFrames().scene.parent! };
   const galaxy = childFrame(root, { id: '10/365/249/259/0', kind: 'galaxy', unitPc: 1800, cell: [3, 1, 2], rotation: turned, radius: 40 });
-  let found: (axes: unknown) => void = () => {};
-  Object.assign(session, {
-    axesNear: (wish: unknown) => { expect(wish).toEqual(design.home.wish); return new Promise(done => { found = done; }); },
-    useAxes: ({ frame: scene }: { frame: typeof galaxy }) => {
-      Object.assign(session.camera, cameraIn(session.camera, session.flightFrames(), scene));
-      session.address = scene.id;
-      trip.inScene({ scene, known: [scene] });
-    },
-  });
+  let found: (axes: ReturnType<typeof succeeded<{ frame: typeof galaxy; params: typeof session.params }>>) => void = () => {};
+  vi.spyOn(session, 'axesNear').mockImplementation(wish => { expect(wish).toEqual(design.home.wish); return new Promise(done => { found = done; }); });
   const host = trip.openDesign(design);
   expect(host.frame, 'the ground does not wait for its galaxy').toBe(frame);
   trip.put({ at: look!.eye, rows: facingRows(look!.fwd, look!.up).flat() }, host.frame!);
@@ -215,14 +213,7 @@ it('looks the same way each time it comes back to a design, whichever galaxy it 
     const turn = 1.1 + n;
     return childFrame(root, { id: `10/${n}/1/1/0`, kind: 'galaxy', unitPc: 1800, cell: [30 * n, 1, 2], rotation: [Math.cos(turn), 0, Math.sin(turn), 0, 1, 0, -Math.sin(turn), 0, Math.cos(turn)], radius: 40 });
   });
-  Object.assign(session, {
-    axesNear: async (wish: unknown) => succeeded({ frame: galaxies[designs.findIndex(design => design.home.wish === wish)]!, params: session.params }),
-    useAxes: ({ frame: scene }: { frame: (typeof galaxies)[0] }) => {
-      Object.assign(session.camera, cameraIn(session.camera, session.flightFrames(), scene));
-      session.address = scene.id;
-      trip.inScene({ scene, known: galaxies });
-    },
-  });
+  vi.spyOn(session, 'axesNear').mockImplementation(async wish => succeeded({ frame: galaxies[designs.findIndex(design => design.home.wish === wish)]!, params: session.params }));
   for (const n of [0, 1, 0, 1]) {
     const design = designs[n]!, { look } = design.scene, host = trip.openDesign(design);
     trip.put({ at: look!.eye, rows: facingRows(look!.fwd, look!.up).flat() }, host.frame!);

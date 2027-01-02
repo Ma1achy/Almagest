@@ -3,7 +3,7 @@ import { draw } from '../../../core/random/chain';
 import { broken } from '../../../core/result';
 import { builtDesignNames, designedBuilt } from './built';
 import { designedGiant, giantDesignNames } from './giants';
-import { designedGround, groundDesignNames, imaginedDesignNames } from './ground';
+import { designedGround, groundDesignNames } from './ground';
 import { designedPetrova, petrovaDesignNames } from './petrova';
 import { designedStar, starDesignNames } from './star';
 import { starPlace } from '../../../universe/address';
@@ -11,11 +11,10 @@ import { placeKey, starPart } from '../../../universe/address/place-key';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { Moment } from '../../../universe/time/clock';
 import { designHome, designSeed, type DesignHome, type DesignPlace } from './home';
-import type { BodyScene } from '../../../engine/simulate/worlds/scene';
+import { systemFrames, type BodyScene } from '../../../engine/simulate/worlds/scene';
 
 const designs = new Map<string, Design>();
 export const designNames = [...groundDesignNames, ...builtDesignNames, ...giantDesignNames, ...starDesignNames, ...petrovaDesignNames];
-const known = new Set([...designNames, ...imaginedDesignNames]);
 
 export interface Design {
   readonly seed: number;
@@ -43,6 +42,7 @@ function made(name: string): Shown | undefined {
   return { name: planet.name, seed, body: world.id, scene: { ...scene, spheres }, ...planet.at && { at: planet.at } };
 }
 
+const framed = (scene: BodyScene): BodyScene => ({ ...scene, designed: systemFrames(scene).known });
 // source: ESTIMATE, the designs were exposed for their own dark ground, not for a card in the sun; by the meter's estimate of the ground, awaited.ts groundLevel, three stops leave each as bright as its old picture down to ground of five hundredths
 const OLD_PICTURE_STOPS = 3;
 const withOldPicture = new Set(designNames);
@@ -64,12 +64,10 @@ export function designNamed(name: string): Design | undefined {
   const place = { seed: worldSeed, at: original.frame.offset, reachM: frame.radius * frame.unitPc * 1000 / PC_PER_KM };
   const design = { seed: worldSeed, place, home: designHome(name, place), name: shown.name, address: placeKey({ galaxy: name, star, body }), body,
     ...shown.at && { at: shown.at }, ...shown.system && { system: shown.system },
-    scene: { ...original, ...withOldPicture.has(name) && { sunlitStops: original.sunlitStops ?? OLD_PICTURE_STOPS }, frame, of: star } };
+    scene: framed({ ...original, ...withOldPicture.has(name) && { sunlitStops: original.sunlitStops ?? OLD_PICTURE_STOPS }, frame, of: star }) };
   designs.set(name, design);
   return design;
 }
-
-export const isDesigned = (key: string) => known.has(key.split('>')[0]!);
 
 export function designSystem(key: string): Design | undefined {
   const [name, star, ...rest] = key.split('>');
@@ -80,7 +78,7 @@ export function designSystem(key: string): Design | undefined {
 
 export function sceneOfDesign(design: Design, time: Moment, frame: Frame = design.scene.frame): BodyScene {
   const { spheres, rides, fires, look } = design.at?.(time, frame) ?? {};
-  return { ...design.scene, ...spheres && { spheres }, ...rides && { rides }, ...fires && { fires }, ...look && { look }, frame, time };
+  return framed({ ...design.scene, ...spheres && { spheres }, ...rides && { rides }, ...fires && { fires }, ...look && { look }, frame, time });
 }
 
 export function seatOf({ home, scene }: Design, galaxy: Frame): Frame {

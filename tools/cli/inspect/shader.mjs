@@ -1,5 +1,4 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { createServer } from 'vite';
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { nearest,usage } from '../../../src/ui/verbs.mjs';
 import { settings } from '../session/driver.mjs';
@@ -71,6 +70,7 @@ export function runShader(code,input) {
   return results(spec,output,'wgsl_reflect');
 }
 async function source(files,key) {
+  const { createServer } = await import('vite');
   const server = await createServer({...settings,server:{...settings.server,middlewareMode:true}});
   try {
     const {resolveWgslModule} = await server.ssrLoadModule('/src/engine/render/gpu/wgsl-modules.ts');
@@ -78,6 +78,9 @@ async function source(files,key) {
   } finally { await server.close(); }
 }
 export async function shader(host,on,[action,...parts],flags) {
+  if (on !== 'twin' && !host.profiled) {
+    throw Object.assign(Error(`shader ${action ?? 'list'} needs a visit that records graphics shaders (open without --page bare on chip or screen, or use --on twin).`), { status: 2, kind: 'missing-tool' });
+  }
   const files = on === 'twin' ? readdirSync('src',{recursive:true}).map(String).filter(f=>f.endsWith('.wgsl')).sort()
     : await host.profiled.evaluate(()=>[...globalThis.deviceRecord.shaders.keys()]);
   const origin = on === 'twin' ? 'source with imports' : 'device';

@@ -1,7 +1,7 @@
 import { succeeded } from '../../../core/result';
 import { inquired, liveIn, type Answer } from '../../agent-tools/answer';
 import type { VerbAsk } from '../../plug/contract';
-import type { Waiting } from '../index';
+import type { Waiting } from '../aside';
 import { homeSays } from './homes';
 import { barsOf, chainSays, longestChain, waitsBetween } from './chain';
 

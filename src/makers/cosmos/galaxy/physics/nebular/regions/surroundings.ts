@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { parsecCm, solarMassG } from '../../../../../../core/physics/constants';
 import { rbAround, rbBlast, rbBlend, rbColumn, rbDensity, rbLayer, rbStepsR, rbTarget, rbWeight } from '../../remnant/front.twin';
 import { balmerHalpha, blastSpeed, blastRadius } from '../../../../../../core/physics/dynamics/remnant';
@@ -14,7 +15,8 @@ export interface Surroundings {
   layer: { z: number; height: number };
   grain: number;
 }
-const { exp, log10, sqrt, min, max, cos, sin, PI } = Math;
+const { exp, log10, cos, sin } = det;
+const { sqrt, min, max, PI } = Math;
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const clamp = (x: number, a: number, b: number) => min(b, max(a, x));
 const step = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -54,8 +56,8 @@ export function carryFront(e: Surroundings, t: number, n: number, E: number, M: 
   let now = min(t, 0.02);
   while (now < t) {
     let V = 0, lost = 0;
-    for (let i = 0; i < k; i++) { V += r[i]! ** 3; if (cool[i]) lost += 1 / k; }
-    const R = Math.cbrt(V / k), push = 22.36 * sqrt(E * (1 - 0.7 * lost) / n) * R ** -1.5;
+    for (let i = 0; i < k; i++) { V += det.whole(r[i]!, 3); if (cool[i]) lost += 1 / k; }
+    const R = det.cbrt(V / k), push = 22.36 * sqrt(E * (1 - 0.7 * lost) / n) * det.pow(R, -1.5);
     let top = 1e-9;
     for (let i = 0; i < k; i++) {
       const d = dirs[i]!, distance = r[i]!;
@@ -119,11 +121,11 @@ export function paces(e: Surroundings, R: number, steps: number, stretch = 0, ax
 }
 
 export function sectorLight(e: Surroundings, R: number, V: number, n: number, soft: number, steps = 32, dirs = SECTORS, nitrogen = 1) {
-  const s = paces(e, R, steps, 0, [0, 0, 1], dirs), mean = s.v.reduce((a, x) => a + x, 0) / dirs.length, area = 4 * PI * parsecCm ** 2;
+  const s = paces(e, R, steps, 0, [0, 0, 1], dirs), mean = s.v.reduce((a, x) => a + x, 0) / dirs.length, area = 4 * PI * (parsecCm * parsecCm);
   let ha = 0, o3 = 0, n2 = 0, s2 = 0, share = 0, fast = 0;
   for (const [z, w] of [[-1.732, 1 / 6], [0, 2 / 3], [1.732, 1 / 6]] as const) for (let i = 0; i < dirs.length; i++) {
-    const g = min(6, s.ln[i]! + 1.1 * soft * z), v = V / mean * s.v[i]! * exp(-0.55 * soft * z), v7 = v / 100, N = n * exp(g), a = w / dirs.length * area * s.r[i]! ** 2;
-    const x = cooled(n * s.column[i]! * exp(1.1 * soft * z), v), hb = 7.44e-6 * v7 ** 2.41 * N * step(0.5, 0.75, v7), k = shockLines(v, x);   // source: ESTIMATE, cutoff
+    const g = min(6, s.ln[i]! + 1.1 * soft * z), v = V / mean * s.v[i]! * exp(-0.55 * soft * z), v7 = v / 100, N = n * exp(g), a = w / dirs.length * area * det.whole(s.r[i]!, 2);
+    const x = cooled(n * s.column[i]! * exp(1.1 * soft * z), v), hb = 7.44e-6 * det.pow(v7, 2.41) * N * step(0.5, 0.75, v7), k = shockLines(v, x);   // source: ESTIMATE, cutoff
     ha += a * hb * k.ha; o3 += a * hb * k.o3; n2 += a * hb * nitrogen * k.n2; s2 += a * hb * k.s2;
     fast += a * balmerHalpha(v, 0.15 * N) * step(1.5, 2.5, v7);
     share += w / dirs.length * step(-0.1, 0.4, x) * step(0.4, 0.7, v7);

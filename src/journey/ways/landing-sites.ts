@@ -17,7 +17,6 @@ import {
   wayCellWidthM,
 } from '../../makers/built/ways/tiles';
 import type { System } from '../worlds/system';
-import { dot, scale, sub, unit } from '../../core/math/vec';
 
 export interface LandingSite {
   worldId: string;
@@ -65,12 +64,7 @@ function sitePassable(ship: WayBodyRecord, s: GroundSample): { ok: boolean; why:
 function sunElevationSine(sys: System, worldId: string, latRad: number, lonRad: number, tS: number): number {
   const sun = sys.stars()[0];
   if (!sun) return 1;
-  const w = sys.get(worldId);
-  const spotWorld = sys.spot(worldId, latRad, lonRad, 0, tS).r;
-  const upWorld = unit(spotWorld);
-  const sunFromWorld = sys.from(worldId, sun.id, tS).r;
-  const toSun = unit(sub(sunFromWorld, scale(upWorld, w.radius)));
-  return dot(upWorld, toSun);
+  return sys.highOver(worldId, sys.spot(worldId, latRad, lonRad, 0, tS), sun.id, tS);
 }
 
 export function chooseLandingSites(

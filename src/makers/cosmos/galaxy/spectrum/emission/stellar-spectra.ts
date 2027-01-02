@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { kiloparsecM, lightSpeedUmS, solarLuminosityErgS } from '../../../../../core/physics/constants';
 import mastar from '../../../../../generated/mastar.json';
 import sedTableRaw from '../../../../../generated/default_sed_v2.json';
@@ -46,8 +47,8 @@ export const raw: SedTableV2 = sedTableRaw;
 export const wavelengths = raw.scrubber.wavelength_um;
 
 const bol = raw.grids.bol_uv_nir_per_lr_cont.map(row => row.slice());
-export const solarLnu = 4 * Math.PI * (kiloparsecM ** 2) * 3.631e-20 * 10 ** (-.4 * 4.65);
-export const dLog = Math.log(wavelengths[1]! / wavelengths[0]!);
+export const solarLnu = 4 * Math.PI * ((kiloparsecM * kiloparsecM)) * 3.631e-20 * det.pow10((-.4 * 4.65));
+export const dLog = det.log(wavelengths[1]! / wavelengths[0]!);
 const star_cont = raw.scrubber.star_cont.map((row, z) => row.map((spec, a) =>
   spec.map((flux, i) => {
     const um = wavelengths[i]!;
@@ -101,7 +102,7 @@ export function scrubberWeights(lamObsUm: number, redshiftZ: number, relBandwidt
       bestDist = dist;
       bestIdx = l;
     }
-    const val = Math.exp(-0.5 * ((lamObs - lamObsUm) / sigma) ** 2) / Math.max(lamObs, 1e-6);
+    const val = det.exp(-0.5 * det.whole(((lamObs - lamObsUm) / sigma), 2)) / Math.max(lamObs, 1e-6);
     w[l] = val;
     wSum += val;
   }
@@ -126,7 +127,7 @@ export const weightedGrid = (w: Float64Array, cube: number[][][]): number[][] =>
 export function integratedBlend(scale: number) {
   const grid = SED_TABLE.scrubber.wavelength_um;
   const i = grid.findIndex(x => x >= .65);
-  const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
+  const width = .5 * det.log(grid[i + 1]! / grid[i - 1]!);
   const factor = width * scale;
   return SED_TABLE.scrubber.star_neb_delta.map(row => row.map(v =>
     factor * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));

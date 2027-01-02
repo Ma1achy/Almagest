@@ -37,11 +37,14 @@ export function writeCounts(counts) {
   return `{\n${files.join(',\n')}\n}\n`;
 }
 
+export const writeUnread = list => `[\n${[...list].sort((a, b) => a.key.localeCompare(b.key)).map(x => ` ${JSON.stringify(x)}`).join(',\n')}\n]\n`;
+
 export const LISTS = {
   'tools/checks/slop/slop.json': { merge: mergedCounts, write: writeCounts },
   'tools/checks/rules.json': { merge: (...sides) => mergedEntries(...sides, ruleName), write: writeRules },
   'tools/checks/slop/promises.json': { merge: (...sides) => mergedEntries(...sides, e => e.text), write: list => `${JSON.stringify(list, null, 1)}\n` },
   'tools/checks/dead/dead.json': { merge: mergedGroups, write: groups => `${JSON.stringify(groups, null, 2)}\n` },
+  'tools/checks/unread/unread.json': { merge: (...sides) => mergedEntries(...sides, e => e.key), write: writeUnread },
 };
 
 export function settle(root) {

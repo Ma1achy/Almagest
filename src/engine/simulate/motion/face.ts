@@ -3,26 +3,29 @@ import { dot, scale } from '../../../core/math/vec';
 import { failed, succeeded } from '../../../core/result';
 import { eastNorthAt } from '../../../makers/land/waters/compass';
 import type { BodyAsked } from '../../../makers/life/creatures/gives';
-import type { Motion, MotionOnGround } from '../../../makers/shared/motion/gives';
+import type { Motion, MotionInAir, MotionOnGround } from '../../../makers/shared/motion/gives';
 import { compileBody } from '../../../makers/shared/motion/record';
 import type { MotionWay } from '../../../makers/shared/motion/way';
 import type { Answer, Face, Take, UniverseAsked } from '../../../universe/address/faces';
+import { placeParts } from '../../../universe/address/place-key';
 import { atPlace } from '../../run/fields/addressed';
 import { airDensityAtKgM3 } from '../creatures/habitat';
 import { contactGround } from './contact-ground';
 
 export function openMotion(take: Take, { seed }: UniverseAsked): Face<Motion> {
   return { async of(asked): Promise<Answer<Motion>> {
-    const [bodies, ground, contact, planet, weather, minds] = await Promise.all([
-      atPlace(take, 'bodies', asked), atPlace(take, 'ground', asked), atPlace(take, 'contact', asked),
+    const [bodies, ground, planet, weather, minds] = await Promise.all([
+      atPlace(take, 'bodies', asked), atPlace(take, 'ground', asked),
       atPlace(take, 'planet', asked), atPlace(take, 'weather', asked), atPlace(take, 'minds', asked),
     ]);
+    const parts = placeParts(asked.address);
+    if (!parts.ok) return failed({ kind: 'outside-law', law: 'motion', says: 'Give the address of a world or of an animal census tile.' });
+    const herds = !minds.ok ? minds : minds.value.herds && parts.value.ground ? await minds.value.herds() : undefined;
     if (!bodies.ok) return bodies;
     if (!ground.ok) return ground;
-    if (!contact.ok) return contact;
     if (!planet.ok) return planet;
     if (!weather.ok) return weather;
-    const at = (askedBody: BodyAsked, way: MotionWay): Answer<MotionOnGround> => {
+    const inAir = (askedBody: BodyAsked, way: MotionWay): Answer<MotionInAir> => {
       const grown = bodies.value.grown(askedBody);
       if (!grown.ok) return grown;
       if (way.kind === 'still' && !grown.value.living.ways.land.can) {
@@ -46,16 +49,23 @@ export function openMotion(take: Take, { seed }: UniverseAsked): Face<Motion> {
         environment: { gravityMps2: gravityMS2, airDensityKgM3: airDensityAtKgM3(airShares, pressurePa, temperatureK), seed },
         wind: { meanMps: windMps, speedMps: Math.hypot(...windMps), yawRad: atan2(windMps[1], windMps[0]),
           roughness: wind.roughnessM, canopyHeightM: body.heightM, seed, waves: [] },
-        heightAt: contactGround(ground.value, contact.value, asked.address, frame,
-          Math.min(spot.cellM, body.heightM), body.heightM),
       });
     };
-    const posed = (id: string): Answer<MotionOnGround> => {
-      if (!minds.ok) return minds;
-      const move = minds.value.movement?.(id);
-      if (!move) return failed({ kind: 'part-not-in-yet', what: 'daily routes for live herds' });
-      return move.ok ? at(move.value.individual, move.value.way) : move;
+    // source: OURS, what a foot may meet is every kind of thing that lies on a ground; a herd plans its ways without it
+    const at = async (askedBody: BodyAsked, way: MotionWay): Promise<Answer<MotionOnGround>> => {
+      const moving = inAir(askedBody, way);
+      if (!moving.ok) return moving;
+      const contact = await atPlace(take, 'contact', asked);
+      if (!contact.ok) return contact;
+      const { body, frame } = moving.value;
+      return succeeded({ ...moving.value, heightAt: contactGround(ground.value, contact.value, asked.address, frame,
+        Math.min(askedBody.spot.cellM, body.heightM), body.heightM) });
     };
-    return succeeded({ of: posed, at, posed });
+    const followed = <T>(id: string, tell: (individual: BodyAsked, way: MotionWay) => T): T | Extract<Answer<never>, { ok: false }> => {
+      const move = herds?.ok ? herds.value.movement(id) : herds;
+      if (!move) return failed({ kind: 'part-not-in-yet', what: 'daily routes for live herds' });
+      return move.ok ? tell(move.value.individual, move.value.way) : move;
+    };
+    return succeeded({ of: id => followed(id, inAir), at, posed: async id => followed(id, at) });
   } };
 }

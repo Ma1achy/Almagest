@@ -67,6 +67,11 @@ export interface HostTile {
     top: number;
     below?: Float64Array;
 }
+const EACH = { at: 3, name: 2, pull: 3, pull2: 3, logM: 1, speed: 1, born: 1, lattice: 3, slot: 1 } as const;
+export const shortOf = (t: HostTile): string => [
+  ...Object.entries(EACH).filter(([list, each]) => t[list as keyof typeof EACH].length !== each * t.count).map(([list]) => `${list} ${t[list as keyof typeof EACH].length}`),
+  ...t.box.length === 6 ? [] : [`box ${t.box.length}`], ...!t.below || t.below.length === 48 * SUBS ? [] : [`below ${t.below.length}`],
+].join(', ');
 export const hostBytes = (t: HostTile) => 3500 + t.count * (8 + 24 + 12 + 12 + 4 + 4 + 4 + 1 + 12);
 
 interface Row { name: Name; x: Vec3; p: Vec3; p2: Vec3; logM: number; speed: number; born: number; slot: number; cell: Vec3 }

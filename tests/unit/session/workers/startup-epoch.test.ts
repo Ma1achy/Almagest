@@ -10,9 +10,9 @@ import { litNowAt, TODAY } from '../../../../src/universe/time/now';
 import { valueOf } from '../../names/value';
 import { pageWorker } from './worker';
 
-const startup = vi.hoisted(() => ({ epochs: [] as number[], release: undefined as (() => void) | undefined }));
+const startup = vi.hoisted(() => ({ epochs: [] as number[], release: undefined as (() => void) | undefined, isReleased: false }));
 vi.mock('../../../../src/kinds/land/planet/land/page/maker', async original => {
-  await new Promise<void>(done => { startup.release = done; });
+  if (!startup.isReleased) await new Promise<void>(done => { startup.release = done; });
   return original();
 });
 vi.mock('../../../../src/session/web/stream', async original => {
@@ -38,6 +38,7 @@ it('cannot rewind the web when the first makers arrive after the clock advances'
     await ask({ ...request, time: 0n });
     await ask({ ...request, time });
   } finally {
+    startup.isReleased = true;
     startup.release?.();
     await vi.dynamicImportSettled();
   }

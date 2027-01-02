@@ -19,19 +19,6 @@ struct BridgeParams {
 @group(0) @binding(1) var<storage, read> plane_in: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> screen_out: array<u32>;
 
-fn filmic_anchored(y: f32, key: f32, contrast: f32, shoulder: f32) -> f32 {
-  if (!(y > 0.0)) { return 0.0; }
-  let safe_key = clamp(key, 0.02, 0.85);
-  let u = pow(y / safe_key, max(0.2, contrast));
-  let white_stops = max(1.5, shoulder);
-  let w = exp2(white_stops);
-  let w2 = w * w;
-  let boost = 1.0 + 1.0 / w2;
-  let mapped_u = u * (1.0 + u / w2);
-  let denom = mapped_u + (1.0 / safe_key - 1.0) * boost;
-  return clamp(mapped_u / max(1e-12, denom), 0.0, 1.0);
-}
-
 fn pack_rgba8(srgb: vec3f) -> u32 {
   let c = clamp(srgb, vec3f(0.0), vec3f(1.0)) * 255.0;
   let r = u32(floor(c.r + 0.5));
@@ -114,13 +101,11 @@ fn pack_screen(@builtin(global_invocation_id) gid: vec3u) {
     srgb = linear_to_srgb(lin);
   } else {
     let key = bridge.tone.x;
-    let contrast = bridge.tone.y;
-    let shoulder = bridge.tone.z;
     let saturation = bridge.tone.w;
     let scale = key / max(bridge.vignette.y, 1e-12);
     let scaled = max(vec3f(0.0), px - vec3f(bridge.vignette.z)) * scale;
     let y_lin = rec709_luma(scaled);
-    let mapped_y = filmic_anchored(y_lin, key, contrast, shoulder);
+    let mapped_y = neutral_film(y_lin, key, bridge.tone.y, 0.0, bridge.layer_r.w, bridge.layer_g.w);
     let ratio = select(0.0, mapped_y / y_lin, y_lin > 1e-12);
     let desat = clamp((mapped_y - 0.65) / 0.35, 0.0, 1.0);
     let eff_sat = saturation * (1.0 - 0.85 * desat * desat);

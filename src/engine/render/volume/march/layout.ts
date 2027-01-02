@@ -60,6 +60,7 @@ export interface VolumeBoundRecord {
   readonly sharedBillows?: boolean;
   readonly dense?: boolean;
   readonly live?: boolean;
+  readonly turn?: 'comes' | 'goes';
 }
 
 export interface VolumeOffset {
@@ -78,6 +79,7 @@ export function placeVolumeOffsets(record: VolumeBoundRecord, firstWord: readonl
 
 export interface VolumeSpace extends FlatSpace {
   readonly volumes: VolumeBoundRecord[];
+  cloudsTurned?: number;
 }
 
 export function packLamp(target: Float32Array, words: Uint32Array, at: number, lamp: VolumeLampRecord) {

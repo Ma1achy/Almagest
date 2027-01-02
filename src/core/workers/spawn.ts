@@ -1,13 +1,41 @@
 import { logMessage } from '../messages/log';
 
 export const workerFaults: string[] = [];
-const KEPT = 40, said = new Set<string>();
+const KEPT = 40, resolved = new Set<string>();
+const headlineOf = (text: string) => text.split('\n')[0] ?? '';
+
 export function noteFault(what: string, detail = ''): void {
-  if (said.has(what)) return;
+  const headline = headlineOf(what);
+  const already = workerFaults.some(entry => headlineOf(entry) === headline);
+  resolved.delete(headline);
+  if (already) return;
   const text = detail ? `${what}\n${detail}` : what;
-  if (workerFaults.length < KEPT) { said.add(what); workerFaults.push(text); }
+  if (workerFaults.length < KEPT) workerFaults.push(text);
   console.error(text);
   logMessage(what, 'error');
+}
+
+export function resolveFault(what: string): void {
+  const headline = headlineOf(what);
+  if (workerFaults.some(entry => headlineOf(entry) === headline)) resolved.add(headline);
+}
+
+export function readWorkerFaults(): { readonly standing: readonly string[]; readonly past: readonly string[] } {
+  const standing: string[] = [], past: string[] = [];
+  const present = new Set<string>(), seenStanding = new Set<string>(), seenPast = new Set<string>();
+  for (const entry of workerFaults) {
+    const headline = headlineOf(entry);
+    if (!headline) continue;
+    present.add(headline);
+    if (resolved.has(headline)) {
+      if (!seenPast.has(headline)) { seenPast.add(headline); past.push(headline); }
+    } else if (!seenStanding.has(headline)) {
+      seenStanding.add(headline);
+      standing.push(headline);
+    }
+  }
+  for (const headline of resolved) if (!present.has(headline)) resolved.delete(headline);
+  return { standing, past };
 }
 export interface WorkerErrors {
   onerror?: ((e: ErrorEvent) => void) | null;

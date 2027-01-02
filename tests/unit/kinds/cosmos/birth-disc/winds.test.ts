@@ -12,7 +12,7 @@ import { defaultViewRows } from '../../../../../src/engine/render/picture/pack';
 import { BIRTH_KINDS, birthOf } from '../../../../../src/makers/cosmos/discs/planet-forming-disc';
 import { takenSunsOf } from '../../../../../src/makers/cosmos/discs/slow-winds';
 import { birthRecordFromHostDisc } from '../../../../../src/kinds/cosmos/birth-disc/from-birth';
-import { CELLS_HELD } from '../../../../../src/kinds/cosmos/birth-disc/volume/grid';
+import { CELLS_HELD } from '../../../../../src/kinds/cosmos/birth-disc/volume/dust';
 import { birthHost, birthPart, type DiscSpace } from '../../../../../src/kinds/cosmos/birth-disc/volume/part';
 import { discRows } from '../../../../../src/kinds/cosmos/birth-disc/volume/rows';
 import { reachAu, windLight } from '../../../../../src/kinds/cosmos/birth-disc/volume/winds';
@@ -58,7 +58,7 @@ it.runIf(able)('sends out the light of its hollow wind and no more, from a cone 
   const flat = new FlatScene(), frame = childFrame(universeFrame(), { id: 'young', kind: 'system', unitPc: PC_PER_KM / 1000 }), space = flat.spaces[flat.space(frame)]! as DiscSpace, [radii, rows, round] = CELLS_HELD.shape, channels = valueOf(channelsOf(near));
   const block = { key: 'none', revision: 1, data: new Float32Array(2 * radii * rows * round) };
   flat.volumes.hold(block);
-  space.birthDiscs = [{ address: 'disc', centre: [0, 0, 0], halfUnits: reachAu(disc) * AU, rows: { key: 'rows', revision: 1, ...discRows({ birth: disc, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1], centre: [0, 0, 0], bands: near, grid: { shape: CELLS_HELD.shape, data: block.data, block } }) } }];
+  space.birthDiscs = [{ address: 'disc', centre: [0, 0, 0], halfUnits: reachAu(disc) * AU, rows: { key: 'rows', revision: 1, ...discRows({ birth: { ...disc, rim: undefined }, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1], centre: [0, 0, 0], bands: near, grid: { sand: false, shape: CELLS_HELD.shape, data: block.data, block } }) } }];
   const awayM = 1e5 * AU, focalPx = W * awayM / (3000 * AU), scene = new LightScene({ width: W, height: W, focalPx }, near, channels), row = Float32Array.from(defaultViewRows(scene.view)), eyeM: Vector3 = [awayM, 0, 0];
   valueOf(birthHost().giveLight!({ scene: flat } as never, scene, channels));
   row.set(eyeM); row.set([0, 1, 0], 8); row.set([0, 0, -1], 12); row.set([1, 0, 0], 16);

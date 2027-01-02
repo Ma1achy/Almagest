@@ -17,7 +17,8 @@ function level(id: WorkId, v: Omit<WorkView, 'level'>): number {
   levels.set(k, Math.round(l * 1000) / 1000); return levels.get(k)!;
 }
 it.runIf(process.env.WORK_VIEWS)('writes', () => { writeFileSync(new URL('../../../../../../src/makers/built/towns/scenes/views.json', import.meta.url), `{\n${WORKS.map(id => { const v = said(id); return `${JSON.stringify(id)}:${JSON.stringify({ level: level(id, v), ...v })}`; }).join(',\n')}\n}\n`); });
-it('says what the records say', () => {
+it('says what the records say', async () => {
+  await import('../../../../../../src/makers/land/local-ground/makers');
   for (const id of WORKS) { const { level: l, ...v } = WORK_VIEWS[id]!; expect(JSON.parse(JSON.stringify(said(id))), id).toEqual(v); expect(l, id).toBeTypeOf('number'); }
   for (const id of ['b-cottage', 'b-light'] as const) expect(level(id, said(id))).toBeCloseTo(WORK_VIEWS[id]!.level, 2);
 });

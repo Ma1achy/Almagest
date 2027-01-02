@@ -16,6 +16,7 @@ export default {
     const { arableGroundField } = await import('./reserve-tools');
     return [...planetMineralFields, ...groundMineralFields, arableGroundField];
   } },
+  world: { when: {}, open: async host => (await import('./view.dev')).mineralsView(host) },
   views: [
     { id: 'iron', label: 'Iron', sentence: 'Show iron mass share and iron-oxide ore belts across a world.', scale: 'Mass share (0 to 1)' },
     { id: 'ores', label: 'Ores', sentence: 'Show dominant ore kind and grade by plate edges, vents and floor age.', scale: 'Ore grade share (0 to 1)' },

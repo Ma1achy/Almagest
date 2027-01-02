@@ -106,26 +106,34 @@ it('gives a store of volumes that is full the room of what it holds and a step o
     megabytes.forEach((mb, i) => store.place({ key: `gas ${i}`, revision: 0, data: new Float32Array(4), room: mb << 16 }));
     store.end();
     buffers.begin(points, store, index, limit);
-    buffers.send(points, store, index, Infinity);
+    const before = buffers.volumes;
+    let sent = false;
+    for (let frame = 0; !sent && frame < 128; frame++) {
+      const at = submitted.length;
+      sent = buffers.send(points, store, index, Infinity);
+      expect(submitted.slice(at).reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(4 << 20);
+      expect(buffers.volumes).toBe(before);
+    }
+    expect(sent).toBe(true);
     buffers.settle(points, store);
   };
   hold(62);
-  expect(made).toEqual([128]);
+  expect(made).toEqual([64]);
   hold(62, 60);
-  expect(made).toEqual([128]);
+  expect(made).toEqual([64, 128]);
   submitted.length = 0;
   hold(62, 60, 60);
-  expect(made).toEqual([128, 192]);
-  expect(Math.max(...submitted)).toBeLessThanOrEqual(8 << 20);
+  expect(made).toEqual([64, 128, 192]);
+  expect(Math.max(...submitted)).toBeLessThanOrEqual(4 << 20);
   expect(submitted.reduce((sum, bytes) => sum + bytes)).toBe(128 << 20);
   hold(62, 60, 60, 38);
-  expect(made).toEqual([128, 192, 256]);
+  expect(made).toEqual([64, 128, 192, 256]);
   hold(62, 60, 60, 38, 290);
-  expect(made).toEqual([128, 192, 256, 512]);
+  expect(made).toEqual([64, 128, 192, 256, 512]);
   limit = 128 << 20;
   store.clear();
   hold(8);
-  expect(made.at(-1)).toBe(32);
+  expect(made.at(-1)).toBe(8);
   vi.unstubAllGlobals();
 });
 
@@ -241,4 +249,45 @@ it('tells where a block lies in the table that stands until the one under way is
   const before = store.standing('waves');
   store.clear();
   expect(store.standing('waves')).toBe(before);
+});
+
+it('shares the remaining frame allowance, switches complete point tables and shrinks after releasing the tail', () => {
+  const sim = strictGpuDevice(), buffers = new MatterBuffers(sim.device), points = new PointPlaces(16), volumes = new VolumeStore();
+  const index = new Uint32Array(4), limit = 128 << 20, step = 4 << 20;
+  const list = (key: string, bytes: number) => ({ key, id: {}, parts: [new Float32Array(bytes / 4).fill(7)] });
+  const low = list('low', step + 16), high = list('high', 3 * step);
+  const begin = (lists: typeof low[], nowS: number) => {
+    points.arrange(lists, 16);
+    buffers.begin(points, volumes, index, limit, nowS);
+  };
+  const send = (leftBytes = step) => buffers.send(points, volumes, index, Infinity, { leftBytes });
+  begin([low], 0);
+  expect(send()).toBe(true);
+  buffers.settle(points, volumes, 0);
+  expect(buffers.volumes!.size).toBe(16);
+  const old = buffers.prims!;
+  expect(old.size).toBe(2 * step);
+  begin([low, high], 1);
+  expect(send(step / 2)).toBe(false);
+  expect(sim.encoder.copyBufferToBuffer.mock.calls.at(-1)![4]).toBe(step / 2);
+  expect(send()).toBe(false);
+  expect(buffers.prims).toBe(old);
+  expect(send()).toBe(true);
+  buffers.settle(points, volumes, 1);
+  const large = buffers.prims!;
+  expect(large.size).toBe(5 * step);
+  begin([low], 2);
+  expect(send()).toBe(true);
+  buffers.settle(points, volumes, 2);
+  expect(buffers.due(61.99)).toBe(false);
+  expect(buffers.due(62)).toBe(true);
+  begin([low], 62);
+  expect(send()).toBe(false);
+  expect(buffers.prims).toBe(large);
+  expect(send()).toBe(true);
+  buffers.settle(points, volumes, 62);
+  expect(buffers.prims!.size).toBe(2 * step);
+  expect(buffers.prims).not.toBe(old);
+  buffers.destroy();
+  vi.unstubAllGlobals();
 });

@@ -37,8 +37,8 @@ it('filters draws and replays without losing the picture, catalogue storage or o
     },
   } } }, { address: frames.scene.id, camera, frames, time: 0n }, { budget: 1, errorPx: 1 }, scene);
   scene.line(0, [0,0,0], [0,1,0], 2);
-  host.webMarks.add(new Uint32Array(12), 12);
-  host.webMarks.count = 1;
+  const { stride } = scene.marks;
+  host.webMarks.update({ spans: Uint32Array.of(1, 1), words: new Uint32Array(stride), drawn: Uint32Array.of(1) }, stride);
   const frame = { camera, frames, scene, reading, force: false };
   const shown = () => {
     expect(host.prepare(frame)).toBe(true);
@@ -57,5 +57,17 @@ it('filters draws and replays without losing the picture, catalogue storage or o
   expect(shown()).toEqual(['Patches', 'Lines']);
   expect(write).not.toHaveBeenCalled();
   expect(host.prepare(frame)).toBe(false);
+  host.destroy();
+});
+
+it('tells that it waits for the draws of the bare view, and draws once they have come', async () => {
+  const { device, canvas } = simulated(), host = valueOf(await FlatHost.create(device, canvas, false, true, true));
+  const frames = flightFrames(1), scene = new FlatScene(GLYPHS);
+  scene.line(scene.space(frames.scene), [0, 0, 0], [1, 0, 0], 1);
+  const frame = { camera: defaultCamera(), frames, scene, force: false };
+  expect(host.prepare(frame)).toBe(false);
+  expect(host.drawsWaiting).toBe('Waiting for the draws of this view');
+  await vi.waitFor(() => { expect(host.prepare(frame)).toBe(true); });
+  expect(host.drawsWaiting).toBeUndefined();
   host.destroy();
 });

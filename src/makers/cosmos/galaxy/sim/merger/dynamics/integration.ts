@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { MERGER_DT } from '../settings';
 import { accelFromGalaxy3D } from './gravity';
 import type { MergerRun } from '../records';
@@ -22,7 +23,7 @@ export function tracerSteps({ inputs, orbit, cores, tracers }: MergerRun) {
       const G = gals[refGal[k]! as 0 | 1];
       for (let a = 0; a < 3; a++) refX[k * 3 + a] = refX[k * 3 + a]! + refV[k * 3 + a]! * MERGER_DT;
       const x = refX[k * 3]!, y = refX[k * 3 + 1]!, z = refX[k * 3 + 2]!;
-      const ang = Math.atan2(
+      const ang = det.atan2(
         x * G.e2[0] + y * G.e2[1] + z * G.e2[2],
         x * G.e1[0] + y * G.e1[1] + z * G.e1[2],
       );
@@ -54,8 +55,8 @@ export function tracerSteps({ inputs, orbit, cores, tracers }: MergerRun) {
     const ind1x = coreTrackAcc[co + 3]! - a1Out[0];
     const ind1y = coreTrackAcc[co + 4]! - a1Out[1];
     const ind1z = coreTrackAcc[co + 5]! - a1Out[2];
-    const invBindR20 = 1.0 / Math.pow(1.35 * gals[0].rmax, 2);
-    const invBindR21 = 1.0 / Math.pow(1.35 * gals[1].rmax, 2);
+    const invBindR20 = 1.0 / det.whole(1.35 * gals[0].rmax, 2);
+    const invBindR21 = 1.0 / det.whole(1.35 * gals[1].rmax, 2);
 
     for (let i = 0; i < nTracers; i++) {
       const o = i * 3;

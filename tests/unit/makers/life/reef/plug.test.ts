@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { failed, succeeded } from '../../../../../src/core/result';
+import { succeeded } from '../../../../../src/core/result';
+import { standIns } from '../../../names/stand-in';
 import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import type { Common } from '../../../../../src/universe/common';
@@ -91,14 +92,9 @@ function mockWater(overrides: {
 }
 
 function makeTake(water: WaterReading | null): Take {
-  return (async (face: string) => {
-    if (face === 'waters' && water) {
-      return succeeded({
-        of: async () => succeeded({ at: () => succeeded(water) }),
-      });
-    }
-    return failed({ kind: 'not-in-yet', face, asker: 'reef' });
-  }) as Take;
+  return standIns({
+    waters: water ? { at: () => succeeded(water) } : undefined,
+  }, face => ({ kind: 'not-in-yet', face, asker: 'reef' }));
 }
 
 describe('reef plug, map fields, CLI/MCP verb, doctor, and Almagest static rules', () => {

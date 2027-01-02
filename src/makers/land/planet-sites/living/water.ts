@@ -6,6 +6,7 @@ import { fresnel as mirror } from '../../../../core/physics/light/fresnel.twin';
  * Tables: absorption of pure water, Pope and Fry 1997 and Mason and others 2016; turning by angle, Petzold 1972; pigment, Bricaud and others 1995: all as the old maker read them
  * in the open package `jerlov` 1.45. Over 0.725 um PRIOR; past 0.95 um the drops' table (gas.ts).
  */
+import { once } from '../../../../core/memory/once';
 import { smooth } from '../../../life/flora/kit';
 import { soaks } from './gas';
 import type { Planet } from './record';
@@ -72,13 +73,13 @@ export const byShore = (w: Water, deepM: number, river: number): Water => {
 export const DEPTHS = 16, UPS = 16;
 export const depthAt = (k: number, deepest: number): number => { const q = k / (DEPTHS - 1); return deepest * q * q; };
 const cosAt = (o: number) => -1 + 2 * (o + 0.5) / UPS;
-const ROUND = (() => {
+const round = once(() => {
   const N = 48, of = (f: (c: number) => number, whole: number) => Array.from({ length: UPS }, (_, b) => {
     const row = Array.from({ length: UPS }, (_, a) => { let s = 0; for (const e of [-0.3, 0, 0.3]) { const u = cosAt(a) + e * 2 / UPS, v = cosAt(b), r = Math.sqrt((1 - u * u) * (1 - v * v)); for (let i = 0; i < N; i++) s += f(u * v + r * cos(2 * Math.PI * (i + 0.5) / N)); } return s; }), all = row.reduce((x, y) => x + y, 0);
     return row.map(x => x / all * whole);
   });
   return { molecules: of(byMolecules, 1), grains: of(byGrains, 1 - KEPT) };
-})();
+});
 export interface Lit {   along: Float64Array;   turned: Float64Array; rounds: number }
 export function solve(o: { takes: number; molecules: number; grains: number }, sun: number, sky: (cosDown: number) => number, deepest: number, floor: number, index = 1.34): Lit {
   const K = DEPTHS, D = UPS, om = 4 * Math.PI / D, k_ = o.takes + o.molecules + o.grains * (1 - KEPT), z = Array.from({ length: K }, (_, k) => depthAt(k, deepest)), beam = (d: number) => sun > 0 ? exp(-k_ * d / sun) : 0;
@@ -86,6 +87,7 @@ export function solve(o: { takes: number; molecules: number; grains: number }, s
   const fm = own(byMolecules, 1), fg = own(byGrains, 1 - KEPT), first = new Float64Array(K * D), along = new Float64Array(K * D), j = new Float64Array(K * D);
   for (let k = 0; k < K; k++) for (let a = 0; a < D; a++) first[k * D + a] = (o.molecules * fm[a]! + o.grains * fg[a]!) * beam(z[k]!);
   j.set(first);
+  const around = round();
   let rounds = 0;
   for (; rounds < 200; rounds++) {
     const old = along.slice();
@@ -96,7 +98,7 @@ export function solve(o: { takes: number; molecules: number; grains: number }, s
       else { let e = beam(z[K - 1]!) * Math.max(sun, 0); for (let b = 0; b < D; b++) if (cosAt(b) < 0) e -= cosAt(b) * om * old[(K - 1) * D + b]!; along[(K - 1) * D + a] = e * floor / Math.PI; for (let k = K - 2; k >= 0; k--) along[k * D + a] = step(along[(k + 1) * D + a]!, k + 1, k); }
     }
     let off = 0, most = 1e-30;
-    for (let k = 0; k < K; k++) for (let a = 0; a < D; a++) { let s = first[k * D + a]!; for (let b = 0; b < D; b++) s += along[k * D + b]! * (ROUND.molecules[b]![a]! * o.molecules + ROUND.grains[b]![a]! * o.grains); j[k * D + a] = s; off = Math.max(off, Math.abs(along[k * D + a]! - old[k * D + a]!)); most = Math.max(most, along[k * D + a]!); }
+    for (let k = 0; k < K; k++) for (let a = 0; a < D; a++) { let s = first[k * D + a]!; for (let b = 0; b < D; b++) s += along[k * D + b]! * (around.molecules[b]![a]! * o.molecules + around.grains[b]![a]! * o.grains); j[k * D + a] = s; off = Math.max(off, Math.abs(along[k * D + a]! - old[k * D + a]!)); most = Math.max(most, along[k * D + a]!); }
     if (off < 2e-4 * most) break;
   }
   return { along, turned: j.map((x, i) => x - first[i]!), rounds };

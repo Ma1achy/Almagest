@@ -144,7 +144,7 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const grains = !far && (!only || only.has('grains'));
   const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'tone') : cover;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
-  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, lightParts, deposits, varyings, law ? withoutBlocks(passage, 'told') : passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
+  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, lightParts, deposits, varyings, withoutBlocks(passage, ...law ? ['told'] : [], ...target === 'triangles' ? ['under'] : []), fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
   const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
@@ -243,7 +243,8 @@ export function surfaceReadCode(ground: string, only: ReadonlySet<string> | unde
   const options: MatterCodeOptions = only
     ? { detail: 'near', extras: false, mixed: false, read: true }
     : { detail: 'far', extras: false, mixed: false, read: true };
-  return reachableShader([buildSample(only, options, true, target), fragmentPass(ground, target, true, only, !only), footprint, read].join('\n'));
+  const whole = fragmentPass(ground, target, true, only, !only), seen = target === 'soil' ? withoutBlocks(whole, 'air', 'transmission') : whole;
+  return withoutUnread(reachableShader([buildSample(only, options, true, target), seen, footprint, read].join('\n')));
 }
 
 export function surfaceSamplingCode(ground: string, standing = false): string {

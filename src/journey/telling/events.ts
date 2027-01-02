@@ -1,7 +1,7 @@
 import { cos } from '../../core/math/det';
 import { crossings } from '../route/clear';
 import { along, pieceAt, type AnyPiece, type Burn, type Coast, type EventKind, type JourneyEvent } from '../ship/record';
-import type { System, World } from '../worlds/system';
+import type { Stand, System, World } from '../worlds/system';
 import { add, angle, asin, clamp, dot, len, PI, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 
 export interface Sight { t: number; frame: string;   r: Vector3; v: Vector3;   to: Map<string, { r: Vector3; v: Vector3; d: number }> }
@@ -71,14 +71,14 @@ export function events(sys: System, list: AnyPiece[], steps = walk(sys, list)): 
       const a = night(p), c = night(q); if (a * c >= 0) continue; const t = root(night, p, q, [b.id, sun]);
       say('shadows', t, 0.16 * b.radius / Math.max(len(q.to.get(b.id)!.v), 1), b.id, 0.55 + 0.2 * (1 - h / low), c < 0 ? `Morning light and long shadows on ${b.name}` : `Evening shadows on ${b.name}`);
     }
-    const spot = (s: Sight, dir: Vector3) => { const w = s.to.get(b.id)!, g = add(w.r, dir, b.radius); return { d: len(g), up: -dot(unit(g), dir) }; };
+    const spot = (s: Sight, { r, up }: Stand) => { const g = add(s.to.get(b.id)!.r, r); return { d: len(g), up: -dot(unit(g), up) }; };
     if (b.storm || b.aurora) {
-      const g = (s: Sight, lat: number, lon: number) => unit(sys.spot(b.id, lat, lon, 0, s.t).r);
-      const watchFor = (kind: EventKind, dir: (s: Sight) => Vector3, w: number, day: boolean, says: string) => {
-        let top = 0, k = 0; for (let i = 0; i < steps.length; i++) { const s = steps[i]!, D = dir(s), e = spot(s, D), sunUp = dot(D, unit(sub(s.to.get(sun)?.r ?? [1, 0, 0], s.to.get(b.id)!.r))); const v = e.up > 0.05 && (day ? sunUp > 0.02 : sunUp < -0.1) ? clamp(w / e.d, 0, 1) * Math.sqrt(e.up) : 0; if (v > top) { top = v; k = i; } }
+      const g = (s: Sight, lat: number, lon: number) => sys.spot(b.id, lat, lon, 0, s.t);
+      const watchFor = (kind: EventKind, stand: (s: Sight) => Stand, w: number, day: boolean, says: string) => {
+        let top = 0, k = 0; for (let i = 0; i < steps.length; i++) { const s = steps[i]!, D = stand(s), e = spot(s, D), sunUp = dot(D.up, unit(sub(s.to.get(sun)?.r ?? [1, 0, 0], s.to.get(b.id)!.r))); const v = e.up > 0.05 && (day ? sunUp > 0.02 : sunUp < -0.1) ? clamp(w / e.d, 0, 1) * Math.sqrt(e.up) : 0; if (v > top) { top = v; k = i; } }
         if (top > 0.12) say(kind, steps[k]!.t, 0.5 * b.radius / Math.max(len(steps[k]!.to.get(b.id)!.v), 1), b.id, 0.45 + 0.5 * top, says, { size: top }); };
       if (b.storm) watchFor('storm', s => g(s, b.storm!.lat, b.storm!.lon), b.storm.size, true, `Over ${b.storm.name} on ${b.name}`);
-      if (b.aurora) for (const s of [1, -1]) watchFor('aurora', x => { const w = x.to.get(b.id)!, me = unit(scale(w.r, -1)), z = unit(b.pole), e = unit(add(me, z, -dot(me, z))); return unit(add(scale(z, s * 0.92), e, 0.39)); }, b.radius * 0.5, false, `Aurora round the ${s > 0 ? 'north' : 'south'} of ${b.name}`);
+      if (b.aurora) for (const s of [1, -1]) watchFor('aurora', x => { const w = x.to.get(b.id)!, me = unit(scale(w.r, -1)), z = unit(b.pole), e = unit(add(me, z, -dot(me, z))); return sys.spotToward(b.id, unit(add(scale(z, s * 0.92), e, 0.39)), 0, x.t); }, b.radius * 0.5, false, `Aurora round the ${s > 0 ? 'north' : 'south'} of ${b.name}`);
     }
   }
   const last = list[list.length - 1]!; if (last.kind !== 'ground') { const w = sys.get(last.frame); say('arrive', lastBurn(list) ?? last.t1, 60, w.id, 0.6, `In orbit round ${w.name}`); }

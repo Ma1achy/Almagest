@@ -26,7 +26,27 @@ const KARMAN = 0.4;
 const stressAt10m = (roughM: number) => whole(KARMAN / log(10 / roughM), 2);
 const SEA_STRESS = stressAt10m(0.0002), LAND_STRESS = stressAt10m(0.03);
 
-export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Float32Array): void {
+const LATITUDE_BELTS = 90, LONGITUDE_BELTS = 36;
+
+export function windColumns(st: SolverState, heightM: Float32Array) {
+  const g = st.grid, c = g.c;
+  const relief = new Float32Array(3 * c);
+  if (st.record.pressurePa >= 1) {
+    for (let i = 0; i < c; i++) g.gradAt(heightM, i, relief, 3 * i);
+  }
+  return {
+    relief,
+    wide: new Float32Array(c),
+    belt: new Float32Array(LATITUDE_BELTS), beltWeight: new Float32Array(LATITUDE_BELTS), beltCopy: new Float32Array(LATITUDE_BELTS),
+    warm: new Float32Array(LONGITUDE_BELTS), warmLat: new Float32Array(LONGITUDE_BELTS),
+    warmCopy: new Float32Array(LONGITUDE_BELTS), warmLatCopy: new Float32Array(LONGITUDE_BELTS),
+    itcz: new Float32Array(LONGITUDE_BELTS),
+    gradP: new Float32Array(3), gradT: new Float32Array(3),
+    gives: new Float32Array(c), pushed: new Float32Array(c), still: new Float32Array(4 * c),
+  };
+}
+
+export function blowMonth(st: SolverState, m: number, sl: Float32Array, columns: ReturnType<typeof windColumns>): void {
   const g = st.grid, r = st.record, c = g.c;
   const u3 = st.wind3[m]!, uE = st.windE[m]!, uN = st.windN[m]!;
   const gu = st.gust[m]!, us = st.upslope[m]!, hvOut = st.heave[m]!;
@@ -37,12 +57,12 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   }
 
   const om = r.sky.spinWay * spinRadS(r);
-  const B = 90;
+  const B = LATITUDE_BELTS;
   const wideRounds = Math.max(1, Math.round(9 * (g.n / 32) * (g.n / 32)));
-  const wide = g.wide(sl, wideRounds);
+  const wide = g.wide(sl, wideRounds, columns.wide);
 
-  const z = beltMeans(g, wide, B);
-  const zTmp = new Float32Array(B);
+  const z = beltMeans(g, wide, B, undefined, columns.belt, columns.beltWeight);
+  const zTmp = columns.beltCopy;
   for (let s = 0; s < 3; s++) {
     zTmp.set(z);
     for (let k = 0; k < B; k++) {
@@ -64,8 +84,8 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   let peak = -1e9;
   for (let k = 0; k < B; k++) if (z[k]! > peak) peak = z[k]!;
 
-  const Q = 36;
-  const mt0 = new Float32Array(Q), mt1 = new Float32Array(Q);
+  const Q = LONGITUDE_BELTS;
+  const mt0 = columns.warm.fill(0), mt1 = columns.warmLat.fill(0);
   const lon = g.lon;
   const invTau = 1 / TAU;
   for (let i = 0; i < c; i++) {
@@ -74,7 +94,7 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
     mt0[q] = mt0[q]! + e;
     mt1[q] = mt1[q]! + e * g.lat[i]!;
   }
-  const o0 = new Float32Array(Q), o1 = new Float32Array(Q);
+  const o0 = columns.warmCopy, o1 = columns.warmLatCopy;
   for (let s = 0; s < 8; s++) {
     o0.set(mt0); o1.set(mt1);
     for (let q = 0; q < Q; q++) {
@@ -83,7 +103,7 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
       mt1[q] = 0.5 * o1[q]! + 0.25 * (o1[qp]! + o1[qm]!);
     }
   }
-  const itczQ = new Float32Array(Q);
+  const itczQ = columns.itcz;
   for (let q = 0; q < Q; q++) itczQ[q] = 0.5 * mt1[q]! / Math.max(mt0[q]!, 1e-20);
 
   const half = hadleyEdgeRad(om);
@@ -119,30 +139,31 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
 
   const r1 = 1 / r.radiusM;
   const kk = swing ? 0.35 : 1.0;
+  const scale = -kk * r1 / rho;
   const pushAt = (i: number, out: Float32Array) => {
     g.gradAt(p, i, out, 0);
-    const scale = -kk * r1 / rho;
     out[0] = out[0]! * scale; out[1] = out[1]! * scale; out[2] = out[2]! * scale;
   };
   // source: OURS, the speed at which the stress of the ground, the turning and the push of the pressure stand in balance
-  const frictionAt = (i: number, [ex, ey, ez]: ArrayLike<number> & Iterable<number>, f: number) => {
-    const holds = mix(LAND_STRESS, SEA_STRESS, st.sea[i]!) / heldM, push = ex! * ex! + ey! * ey! + ez! * ez!, f2 = f * f;
+  const frictionAt = (i: number, ex: number, ey: number, ez: number, f: number) => {
+    const holds = mix(LAND_STRESS, SEA_STRESS, st.sea[i]!) / heldM, push = ex * ex + ey * ey + ez * ez, f2 = f * f;
     return holds * Math.sqrt(2 * push / (f2 + Math.sqrt(f2 * f2 + 4 * holds * holds * push) + 1e-30));
   };
-  const gradP = new Float32Array(3), gradT = new Float32Array(3), gradH = new Float32Array(3);
+  const { gradP, gradT, relief, gives, pushed, still } = columns;
   const hv = st.sHv;
   const beta = 2 * Math.abs(om) * r1;
   const eastVec = g.eastVec, northVec = g.northVec;
 
   // source: the back pressure of Lindzen and Nigam 1987, told by Back and Bretherton 2009 as what keeps the inflow from gathering in one place: air that runs together lifts the layer near the ground and weighs against the push; ESTIMATE, for half an hour before the clouds carry it off. Solved as the pressure at which both stand, for a finer grid would else gather all in one cell
   const { sDif: spreads, sOwn: own, sB: b, sKs: across, sX: held } = st;
-  const reachM2 = r.gravityMS2 * CLOUDS_TAKE_S * kk * LAYERS_HELD * heldM, gives = new Float32Array(c), pushed = p.slice(), still = new Float32Array(4 * c);
+  const reachM2 = r.gravityMS2 * CLOUDS_TAKE_S * kk * LAYERS_HELD * heldM;
+  pushed.set(p);
   // source: OURS, without water the air near the ground is mixed to the same lapse as the air over it, so that lifting it costs no weight and nothing holds the inflow back
   for (let round = 0; r.hasWater && round < BACK_ROUNDS; round++) {
     for (let i = 0; i < c; i++) {
       const f = 2 * om * g.dir[3 * i + 2]!;
       pushAt(i, gradP);
-      const fric = frictionAt(i, gradP, f) + 1e-7;
+      const fric = frictionAt(i, gradP[0]!, gradP[1]!, gradP[2]!, f) + 1e-7;
       gives[i] = reachM2 * r1 * r1 * fric / (fric * fric + f * f);
     }
     for (let i = 0; i < c; i++) {
@@ -165,7 +186,7 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
     pushAt(i, gradP);
     const ex = gradP[0]!, ey = gradP[1]!, ez = gradP[2]!;
     const cx = dy * ez - dz * ey, cy = dz * ex - dx * ez, cz = dx * ey - dy * ex;
-    const fric = frictionAt(i, gradP, f);
+    const fric = frictionAt(i, ex, ey, ez, f);
     const dn = 1 / (fric * fric + f * f + 1e-30);
     let vx = (ex * fric - cx * f) * dn;
     let vy = (ey * fric - cy * f) * dn;
@@ -190,8 +211,7 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
       vx += evx * sr; vy += evy * sr; vz += evz * sr;
     }
 
-    g.gradAt(hs, i, gradH, 0);
-    const ghx = gradH[0]! * r1, ghy = gradH[1]! * r1, ghz = gradH[2]! * r1;
+    const ghx = relief[3 * i]! * r1, ghy = relief[3 * i + 1]! * r1, ghz = relief[3 * i + 2]! * r1;
     const slopeMag = Math.sqrt(ghx * ghx + ghy * ghy + ghz * ghz);
     if (slopeMag > 1e-5) {
       const nx = ghx / slopeMag, ny = ghy / slopeMag, nz = ghz / slopeMag;
@@ -227,6 +247,6 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
     hvOut.fill(0);
   } else {
     const blurRounds = Math.max(1, Math.round((g.n / 32) * (g.n / 32)));
-    hvOut.set(g.blur(hv, blurRounds));
+    g.blur(hv, blurRounds, hvOut);
   }
 }

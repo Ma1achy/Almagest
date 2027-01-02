@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { haPerMillionLsunR, SED_TABLE } from './emission/stellar-spectra';
 import {
   BAND_LUT_HEADER_VEC4S,
@@ -72,7 +73,7 @@ export function nebularGroupLight(obs: BandObservation): Float32Array {
   return out;
 }
 export function nebulaUnit(): [number, number, number] {
-  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH, ageYr: 10 ** NEBULA_LOG_AGE, neCm3: 10 }), ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0);
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH, ageYr: det.pow10(NEBULA_LOG_AGE), neCm3: 10 }), ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0);
   return [ha * l.OIII5007 / l.Ha, ha, ha * l.NII6584 / l.Ha];
 }
 
