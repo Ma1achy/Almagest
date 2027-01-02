@@ -1,4 +1,5 @@
-import { keyOf, openCatalogue, type Sky } from '../../../../../universe/catalogue/index';
+import { catalogueOf } from '../../../../../universe/catalogue/shared';
+import { keyOf, type Sky } from '../../../../../universe/catalogue/index';
 import type { Address, GalaxyRecord, Vec3 } from '../../../../../universe/interface';
 import { addressRow } from '../../../../../universe/rows';
 import { failed, succeeded, type Result } from '../../../../../core/result';
@@ -78,7 +79,7 @@ export function youngSceneFromAddress(
   redshift: number,
   options: { readonly sky?: Sky; readonly inclinationDeg?: number; readonly azimuthDeg?: number; readonly afar?: Afar } = {},
 ): Result<YoungGalaxySceneRecord, AnswerFault> {
-  const sky = options.sky ?? openCatalogue({ seed });
+  const sky = options.sky ?? catalogueOf(seed);
   const etaMpc = redshift > 0 ? defaultCosmology().etaMpc(redshift) : defaultCosmology().etaNowMpc;
   const loaded = sky.recordNow(address, etaMpc, true);
   if (!loaded.ok) {

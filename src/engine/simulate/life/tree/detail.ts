@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { drawShoot, type Alike, type LeafSpec, type Shoot } from '../../../../makers/life/flora/leaf';
 import type { Species } from '../../../../makers/life/flora/grow';
 import { sat, type Mesh } from '../../../../makers/life/flora/kit';
@@ -11,7 +12,7 @@ const nearM = ({ shape }: LeafSpec): readonly number[] => shape === 'feather' ||
 const LEAST_M = 1e-6, HAIR = 1.0001;
 export const treeErrorM = (leaf: LeafSpec, spraysM = Infinity): readonly number[] => {
   const all = nearM(leaf).map(x => Math.max(x, LEAST_M)), better = all.findIndex(x => x < spraysM);
-  return all.map((x, i) => i < better ? all[better]! * HAIR ** (better - i) : x);
+  return all.map((x, i) => i < better ? all[better]! * det.pow(HAIR, (better - i)) : x);
 };
 // source: MEASURED on the 220 kinds of tree (1 January 2027), triangles of one bunch of leaves at each of those steps, by the middle of the kinds alike; the wood on nine of them
 const BUNCH = { feather: [512, 2200, 11900, 45000, 195000], needle: [960, 3650, 12700, 78000, 110000], other: [1024, 1920, 5120, 21000, 106000] } as const;
@@ -39,7 +40,7 @@ function shootLevel(leaf: LeafSpec, level: number): number {
   if (leaf.shape === 'needle' || leaf.shape === 'fan' || leaf.shape === 'feather') return chosen;
   // source: makers/life/flora/growth/leaf.ts leaf(), a circular midrib. The finest simplified blade has two chords, each subtending half the curl.
   const curl = leaf.curl ?? 0.4;
-  const sagittaM = curl > 0 ? leaf.L / curl * (1 - Math.cos(curl / 4)) : 0;
+  const sagittaM = curl > 0 ? leaf.L / curl * (1 - det.cos(curl / 4)) : 0;
   return sagittaM > CURL_M ? 0 : chosen;
 }
 
@@ -82,7 +83,7 @@ function coverM2(p: Float32Array, f: Uint32Array, widthM: number, stands: boolea
     seen.draw({ p, f });
     area += seen.sum().area;
   }
-  return area * (widthM / side) ** 2 / axes.length;
+  return area * det.whole((widthM / side), 2) / axes.length;
 }
 // source: OURS, a coarser shoot grows about its own middle until it hides as much as the full one, so a crown holds its cover and its shade
 export function holdCover(mesh: Mesh, full: Mesh, stands = false): void {
@@ -117,7 +118,7 @@ export function shootRadiiM(species: Species, shoots: Shoot[], bare = 0) {
     for (let level: number = LEAVES.first; level <= LEAVES.last; level++) {
       const points = told(shoot, level, bare).p.get();
       for (let i = 0; i < points.length; i += 3) {
-        squared = Math.max(squared, points[i]! ** 2 + points[i + 1]! ** 2 + points[i + 2]! ** 2);
+        squared = Math.max(squared, det.whole(points[i]!, 2) + det.whole(points[i + 1]!, 2) + det.whole(points[i + 2]!, 2));
       }
     }
     return Math.sqrt(squared);

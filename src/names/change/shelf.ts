@@ -58,7 +58,8 @@ export class ChangeShelf {
   }
   async remove(save: number): Promise<Result<void, SaveFault>> {
     const key = saveKey(save);
-    this.stores.delete(key);
-    return this.kept ? this.kept.remove(key) : succeeded(undefined);
+    const done = this.kept ? await this.kept.remove(key) : succeeded(undefined);
+    if (done.ok) this.stores.delete(key);
+    return done;
   }
 }

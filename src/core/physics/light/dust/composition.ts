@@ -4,6 +4,7 @@
 // fraction. The volume calls `dust_optics` (dust-composition.wgsl) per
 // sample with coefficients packed here once per band set, so every mode
 // shares one code path: only the band wavelengths differ.
+import * as det from '../../../math/det';
 import optics from './optics.json';
 
 const P = optics.params;
@@ -14,8 +15,8 @@ function f99UV(x: number, rV: number) {
   const { x0, gamma, c3, c4, c2: c2c, c1: c1c } = P.f99UV.value;
   const c2 = c2c[0]! + c2c[1]! / rV;
   const c1 = c1c[0]! + c1c[1]! * c2;
-  const d = x * x / ((x * x - x0 * x0) ** 2 + x * x * gamma * gamma);
-  const f = x >= 5.9 ? 0.5392 * (x - 5.9) ** 2 + 0.05644 * (x - 5.9) ** 3 : 0;
+  const d = x * x / (det.whole((x * x - x0 * x0), 2) + x * x * gamma * gamma);
+  const f = x >= 5.9 ? 0.5392 * det.whole((x - 5.9), 2) + 0.05644 * det.whole((x - 5.9), 3) : 0;
   return c1 + c2 * x + c3 * d + c4 * f + rV;
 }
 
@@ -49,7 +50,7 @@ function spline(xs: number[], ys: number[], x: number) {
   let i = 0;
   while (i < n - 2 && x > xs[i + 1]!) i++;
   const t = x - xs[i]!, u = xs[i + 1]! - x, hi = h[i]!;
-  return (m[i]! * u ** 3 + m[i + 1]! * t ** 3) / (6 * hi)
+  return (m[i]! * det.whole(u, 3) + m[i + 1]! * det.whole(t, 3)) / (6 * hi)
     + (ys[i]! / hi - m[i]! * hi / 6) * u + (ys[i + 1]! / hi - m[i + 1]! * hi / 6) * t;
 }
 
@@ -68,10 +69,10 @@ export const f99Relative = (lamUm: number, rV: number) => f99(lamUm, rV) / f99(0
 function draine(key: 'albedo' | 'g', lamUm: number, rV: number) {
   const t = P.draineOptics.value;
   const lam = t.lambdaUm, rows = t[key];
-  const l = Math.log(Math.min(Math.max(lamUm, lam[0]!), lam[lam.length - 1]!));
+  const l = det.log(Math.min(Math.max(lamUm, lam[0]!), lam[lam.length - 1]!));
   let i = 0;
-  while (i < lam.length - 2 && l > Math.log(lam[i + 1]!)) i++;
-  const u = (l - Math.log(lam[i]!)) / (Math.log(lam[i + 1]!) - Math.log(lam[i]!));
+  while (i < lam.length - 2 && l > det.log(lam[i + 1]!)) i++;
+  const u = (l - det.log(lam[i]!)) / (det.log(lam[i + 1]!) - det.log(lam[i]!));
   const inv = 1 / Math.min(Math.max(rV, 3.1), 5.5);
   const r = t.rV;
   let j = 0;
@@ -85,7 +86,7 @@ export const draineG = (lamUm: number, rV: number) => draine('g', lamUm, rV);
 
 export function rVFromDensity(nH: number) {
   const [lo, hi] = P.rVDensityLog10nH.value as [number, number];
-  const x = Math.min(Math.max((Math.log10(Math.max(nH, 1e-6)) - lo) / (hi - lo), 0), 1);
+  const x = Math.min(Math.max((det.log10(Math.max(nH, 1e-6)) - lo) / (hi - lo), 0), 1);
   return P.rVDiffuse.value + (P.rVDense.value - P.rVDiffuse.value) * x * x * (3 - 2 * x);
 }
 

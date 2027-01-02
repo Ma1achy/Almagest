@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { findPlace } from '../../../../../src/app/measure/routes/places.dev';
-import { succeeded } from '../../../../../src/core/result';
 import { PREVENT_FIELD } from '../../../../../src/makers/shared/happenings/laws/changes';
 import { UniverseChanges } from '../../../../../src/names/change/updates';
 import { resolveStar } from '../../../../../src/search/distance/far';
@@ -18,7 +17,6 @@ const YEAR = steps(YEAR_S);
 const DAY = steps(86400);
 
 const worldEventsPlug = plugs.find(p => p.id === 'world-events')!;
-const withoutMinds = plugs.filter(plug => !plug.gives?.minds);
 
 function openWith(seed: number, how = NONE, list: readonly Plug[] = plugs) {
   return facesFor(list, { seed, how })(worldEventsPlug);
@@ -48,7 +46,7 @@ describe('happenings face on a seeded universe (#7)', () => {
     const gal = await face.value.of({ address: galaxy, moment: 0n });
     expect(gal.ok).toBe(true);
     if (gal.ok) {
-      expect(gal.value.kinds).toEqual(expect.arrayContaining(['supernova', 'kilonova']));
+      expect(gal.value.kinds).toEqual(expect.arrayContaining(['supernova', 'kilonova', 'joining']));
       const nextSn = gal.value.next(0n, { kind: 'supernova' });
       expect(nextSn.ok).toBe(true);
     }
@@ -139,9 +137,9 @@ describe('happenings face on a seeded universe (#7)', () => {
     expect(edits.ok && edits.value.happenings.length).toBeGreaterThan(0);
   });
 
-  it('reports not-in-yet for minds, peoples, and works when imagined/peoples are enabled without givers', async () => {
+  it('reports not-in-yet for peoples and works when peoples are enabled without givers', async () => {
     const how = { imagined: 1, peoples: 1 };
-    const list = withoutMinds.filter(plug => !plug.gives?.peoples && !plug.gives?.works);
+    const list = plugs.filter(plug => !plug.gives?.peoples && !plug.gives?.works);
     const take = openWith(rockPlace.seed, how, list);
     const face = await take('happenings');
     expect(face.ok).toBe(true);
@@ -149,39 +147,9 @@ describe('happenings face on a seeded universe (#7)', () => {
     const world = await face.value.of({ address: rockAddress, moment: 0n });
     expect(world.ok).toBe(true);
     if (!world.ok) return;
-    expect(world.value.missing.map(m => m.kind)).toEqual(expect.arrayContaining(['migration', 'milestone', 'work']));
-    const refused = world.value.next(0n, { kind: 'migration' });
+    expect(world.value.missing.map(m => m.kind)).toEqual(expect.arrayContaining(['milestone', 'work']));
+    const refused = world.value.next(0n, { kind: 'milestone' });
     expect(refused).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
-  });
-
-  it('reads minds when a minds giver is plugged in', async () => {
-    const how = { imagined: 1, peoples: 0 };
-    const mockMinds: Plug = {
-      id: 'test-minds',
-      name: 'Test minds',
-      ticket: 'test',
-      gives: {
-        minds: {
-          open: async () => ({
-            of: async () => succeeded({
-              near: () => succeeded([
-                { individual: 1, species: 'elk', atM: [6.371e6, 0, 0], doing: 'migrating south', why: 'winter onset' },
-              ]),
-            }),
-          }),
-        },
-      },
-    };
-    const take = openWith(rockPlace.seed, how, [...withoutMinds, mockMinds]);
-    const face = await take('happenings');
-    expect(face.ok).toBe(true);
-    if (!face.ok) return;
-    const world = await face.value.of({ address: rockAddress, moment: 0n });
-    expect(world.ok).toBe(true);
-    if (!world.ok) return;
-    expect(world.value.kinds).toContain('migration');
-    const seen = world.value.between({ from: 0n, to: SECOND, area: { middle: [1, 0, 0], radiusM: 5000 } }, 'migration');
-    expect(seen.ok && seen.value.happenings[0]?.label).toBe('elk migration');
   });
 
   it('refuses invalid place addresses as a value', async () => {

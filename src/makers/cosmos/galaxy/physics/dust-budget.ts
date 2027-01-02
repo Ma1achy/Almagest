@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { KAPPA_D } from './gas/light/metallicity';
 import type { AnalyticDiscGas } from './gas/field';
 import { verticalAt } from './gas/flow/vertical';
@@ -8,7 +9,7 @@ export function columnArea(sx: number, sy: number, sz: number) {
 }
 
 export function cloudOpticalDepth(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
-  return KAPPA_D * massDust / (2 * Math.PI * columnArea(sx, sy, sz) * (1000 * kpcPerUnit) ** 2);
+  return KAPPA_D * massDust / (2 * Math.PI * columnArea(sx, sy, sz) * det.whole((1000 * kpcPerUnit), 2));
 }
 
 // source: 16-point Gauss-Legendre quadrature
@@ -24,7 +25,7 @@ export function sandwich(tau: number, zeta: number) {
   let escape = 0;
   for (const [node, weight] of nodes) for (const sign of [-1, 1]) {
     const depth = 2 * tau / (1 + sign * node);
-    escape += weight * ((1 - zeta) / 2 * (1 + Math.exp(-depth)) - zeta * Math.expm1(-depth) / depth);
+    escape += weight * ((1 - zeta) / 2 * (1 + det.exp(-depth)) - zeta * det.expm1(-depth) / depth);
   }
   return escape / 2;
 }
@@ -35,7 +36,7 @@ export function ringDust(t: DiscTables, a: DiscTables['rings'][number]) {
   const v = verticalAt(t.vertical, a.r), ep = t.mH2 > 0 ? t.ep * t.dustMass * a.lift * a.mH2 / t.mH2 : 0, coldHI = a.mHI * a.coldMean;
   const dust = (1 - t.ep) * a.dg * (coldHI + a.mH2) + ep;
   const moment = (1 - t.ep) * a.dg * (coldHI * v.HI.mean + a.mH2 * v.H2.mean) + ep * 1000 * t.epHeight;
-  return { dust, moment, tau: KAPPA_D * dust / (Math.PI * 1e6 * (a.hi ** 2 - a.lo ** 2)), zeta: dust ? Math.min(1, moment / (dust * t.vertical.hStarPc)) : 0 };
+  return { dust, moment, tau: KAPPA_D * dust / (Math.PI * 1e6 * (det.whole(a.hi, 2) - det.whole(a.lo, 2))), zeta: dust ? Math.min(1, moment / (dust * t.vertical.hStarPc)) : 0 };
 }
 
 export function absorbedLuminosity(annuli: Float64Array, field: AnalyticDiscGas) {

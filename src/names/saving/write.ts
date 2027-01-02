@@ -1,18 +1,19 @@
-import type { Start } from '../../session/galaxy/start';
+import { isStart, type Start } from '../../universe/starts';
 import { validMoment } from '../../universe/time/clock';
-import { commonIn, setCommon, type Settings } from '../../universe/common';
+import { commonIn, invalidLawIn, setCommon, type Settings } from '../../universe/common';
 import type { StarSystem } from '../../universe/systems/record';
-import { cloneAddress } from '../change/address';
+import { cloneAddress, galaxyAddrKey, type ChangeStar } from '../change/address';
+import { compactChange } from '../change/record';
 import { cloneChange, soundChange, UniverseChanges, type ChangeRecord, type UnplacedChange } from '../change/updates';
 import { applySystem } from '../change/system';
-import { cloneGroundTile, deserializeGroundTile, isZeroTile, serializeGroundTile, type GroundTileDiff } from '../place/ground-tile';
+import { cloneGroundTile, compactGroundTile, deserializeGroundTile, isZeroTile, serializeGroundTile, type GroundTileDiff } from '../place/ground-tile';
 import { packSave, readSaveHash, saveHash, unpackSave } from './archive';
 import { WORLD } from '../place/description/text';
 import type { PlaceCamera, PlaceRecord } from '../place/index';
 import { isUniverse } from '../../core/random/universe';
-import { describe, MOST_CHANGES, MOST_JSON, MOST_POINTS, MOST_TILES, refusal, type Refused } from './check';
+import { describe, MOST_CHANGES, MOST_JSON, MOST_POINTS, MOST_TILES, refusal, soundView, type Refused } from './check';
 import type { GalaxyAt } from '../../universe/address/index';
-import type { StarAt } from '../place/where';
+import { starKey } from '../place/where';
 import { attempt } from '../../core/result';
 import type { SaveFault } from './fault';
 import { SAVE_FORMAT } from './format';
@@ -20,7 +21,6 @@ import { SAVE_FORMAT } from './format';
 export { packSave, readSaveHash, saveHash, unpackSave };
 
 export { SAVE_FORMAT };
-const STARTS: readonly Start[] = ['spiral', 'barred', 'elliptical', 'cluster', 'void'];
 
 export interface SaveView {
   scene: PlaceRecord['scene'];
@@ -64,6 +64,8 @@ export interface BuildSaveInput {
   world?: number;
 }
 
+const isDefaultSight = (c: ChangeRecord) => c.op === 'set' && c.field === '@saving.sight' && c.value === 'everywhere';
+
 export function buildSave({ changes, moment, view, start, name, world }: BuildSaveInput): UniverseSave {
   const { changes: list, tiles } = changes.folded();
   const how: Settings = {};
@@ -77,14 +79,15 @@ export function buildSave({ changes, moment, view, start, name, world }: BuildSa
     ...(start ? { start } : {}),
     ...(name ? { name: name.trim().slice(0, 40) } : {}),
     ...(view ? { view: structuredClone(view) } : {}),
-    changes: list,
-    tiles,
+    changes: list.filter(c => !isDefaultSight(c)).map(compactChange),
+    tiles: tiles.map(compactGroundTile),
   };
 }
 
 export function saveToJson(save: UniverseSave): string {
   const how: Settings = {};
   setCommon(how, commonIn(save));
+  const changes = save.changes.filter(c => !isDefaultSight(c)).map(compactChange);
   const payload: Record<string, unknown> = {
     almagest: 'universe',
     version: save.format,
@@ -95,7 +98,7 @@ export function saveToJson(save: UniverseSave): string {
     ...how,
     moment: String(save.moment),
     ...(save.view ? { view: save.view } : {}),
-    ...(save.changes.length ? { changes: save.changes } : {}),
+    ...(changes.length ? { changes } : {}),
     ...(save.tiles.length ? { tiles: save.tiles.map(serializeGroundTile) } : {}),
   };
   return JSON.stringify(payload);
@@ -121,7 +124,8 @@ export function readUniverseSave(raw: unknown): UniverseSave | null {
   if (!validMoment(momentRaw)) return null;
   const moment = BigInt(momentRaw);
   const name = typeof x.name === 'string' && x.name.trim() ? x.name.trim().slice(0, 40) : undefined;
-  const start = typeof x.start === 'string' && STARTS.includes(x.start as Start) ? x.start as Start : undefined;
+  const start: Start | undefined = isStart(x.start) ? x.start : undefined;
+  if (invalidLawIn(x as Settings)) return null;
   const how: Settings = {};
   setCommon(how, commonIn(x as Settings));
 
@@ -135,7 +139,9 @@ export function readUniverseSave(raw: unknown): UniverseSave | null {
   if (x.changes !== undefined) {
     if (!Array.isArray(x.changes) || x.changes.length > MOST_CHANGES) return null;
     for (const item of x.changes) {
-      if (soundChange(item)) changes.push(cloneChange(item)); else refused.push({ what: describe(item), why: 'not a change that can be read' });
+      if (soundChange(item)) {
+        if (!isDefaultSight(item)) changes.push(compactChange(item));
+      } else refused.push({ what: describe(item), why: 'not a change that can be read' });
     }
   }
 
@@ -166,12 +172,6 @@ export function readUniverseSave(raw: unknown): UniverseSave | null {
     ...(refused.length ? { refused } : {}),
   };
 }
-const triple = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
-function soundView(v: unknown): v is SaveView {
-  const x = v as Partial<SaveView> | null, c = x?.camera;
-  return !!x && typeof x === 'object' && !!x.scene && typeof x.scene === 'object' && !!c && triple(c.offset) && Array.isArray(c.turn) && c.turn.length === 4 && c.turn.every(Number.isFinite)
-    && Number.isFinite(c.fov) && c.fov > 0 && c.fov < 180 && (c.mode === 'orbit' || c.mode === 'fly');
-}
 function tileSide(item: unknown): number {
   const data = (item as { data?: unknown } | null)?.data;
   if (typeof data !== 'string') return 0;
@@ -181,7 +181,7 @@ function tileSide(item: unknown): number {
 
 export interface SaveResolvers {
   galaxyExists?(galaxy: GalaxyAt): boolean;
-  makeSystem?(galaxy: GalaxyAt, star: StarAt): StarSystem | null;
+  makeSystem?(galaxy: GalaxyAt, star: ChangeStar): StarSystem | null;
 }
 
 export function openSave(input: UniverseSave | string | Uint8Array, resolvers?: SaveResolvers): OpenSaveResult | null {
@@ -207,14 +207,14 @@ export function openSave(input: UniverseSave | string | Uint8Array, resolvers?: 
         continue;
       }
       if (rec.address.star && resolvers.makeSystem) {
-        const sk = JSON.stringify([rec.address.galaxy, rec.address.star.in ?? [rec.address.star.seed, ...rec.address.star.at]]);
+        const sk = `${galaxyAddrKey(rec.address.galaxy)}|${starKey(rec.address.star)}`;
         if (checkedStars.has(sk)) continue;
         checkedStars.add(sk);
         const base = resolvers.makeSystem(rec.address.galaxy, rec.address.star);
         if (!base) {
           for (const c of changes) {
             if (!c.address.star) continue;
-            const ck = JSON.stringify([c.address.galaxy, c.address.star.in ?? [c.address.star.seed, ...c.address.star.at]]);
+            const ck = `${galaxyAddrKey(c.address.galaxy)}|${starKey(c.address.star)}`;
             if (ck === sk) unplaced.push({ change: cloneChange(c), why: 'Star is no longer at this address under the current rules' });
           }
         } else {

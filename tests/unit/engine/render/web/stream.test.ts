@@ -1,4 +1,5 @@
 import { succeeded } from '../../../../../src/core/result';
+import { nextTurn } from '../../../../../src/core/workers/turn';
 import { recording } from '../gpu/recording';
 import { valueOf } from '../../../names/value';
 import { describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,8 @@ import { EndlessWeb, type WebRule } from '../../../../../src/session/web/stream'
 import { addressRow, keyOf, NOW, openCatalogue, webTileOf } from '../../../../../src/universe/catalogue/index';
 import { LEAST } from '../../../../../src/universe/catalogue/hosts';
 import { pickRows } from '../../../../../src/universe/catalogue/entries';
-import type { FarEntries, LatticeCell, Vec3 } from '../../../../../src/universe/interface';
+import { ENTRY_BYTES, type FarEntries, type LatticeCell, type Vec3 } from '../../../../../src/universe/interface';
+import { placeEntry } from '../../../../../src/universe/time/light';
 import { standsPerOctant } from '../../../../../src/universe/web/stands';
 import { testRows } from '../../simulate/web/tiles';
 
@@ -140,7 +142,13 @@ describe('a tree that gains and loses tiles', () => {
 
   it('keeps two marks a parsec apart before and after rebasing the web', () => {
     const farMpc = 1500, tree = new WebTree([0, 0, 0], UNIVERSE_CELL_PC);
-    tree.setPositions(Float64Array.of(farMpc + 1 / UNIVERSE_CELL_PC, 0, 0, farMpc + 2 / UNIVERSE_CELL_PC, 0, 0), 2);
+    const key = tile(12, Math.floor(farMpc / 8)), rows = testRows(key, 2), packed = new DataView(rows.gpu);
+    for (let i = 0; i < rows.count; i++) {
+      const offset: Vec3 = [(i + 1) / UNIVERSE_CELL_PC, 0, 0];
+      rows.offset.set(offset, 3 * i);
+      valueOf(placeEntry(packed, i * ENTRY_BYTES, [farMpc, 0, 0], offset, 0, 1));
+    }
+    tree.addTile(key, rows);
     const markPositionsMpc = () => {
       tree.ensureBuilt();
       return tree.roots.flatMap(root => {
@@ -285,7 +293,7 @@ describe('what is late', () => {
 });
 
 describe('the web flown through', () => {
-  it('goes ten regions of 256 Mpc one way with no jump, no edge and nothing late, and back another way to the same web', async () => {
+  it('returns to the same synthetic web after a 2560 Mpc trip with settled tile counts within a fifth per step', async () => {
     const { web, settle } = rig(SMALL);
     await settle(eye(3, 5, 7));
     const start = places(web.tree), held = [...web.tilesHeld].map(tileName).sort();
@@ -360,16 +368,46 @@ describe('the web flown through', () => {
   });
 
   it('asks again for what failed, and says why when it goes on failing', async () => {
-    let calls = 0;
-    const web = new EndlessWeb(() => { calls++; return Promise.reject(Error('no maker')); }, () => {}, { reach: [0, 0, 0, 0, 0, 0, 0], hands: 1 });
-    web.look(eye(1, 1, 1));
-    await new Promise(done => setTimeout(done, 0));
-    expect(web.late).toBeGreaterThan(0);
-    const first = calls;
-    web.look(eye(1, 1, 1));
-    await new Promise(done => setTimeout(done, 0));
-    expect(calls).toBeLessThanOrEqual(first + 1);
-    web.destroy();
+    const at = eye(1, 1, 1), tried: string[] = [], wake = vi.fn();
+    const deadlines: { waitMs: number; expiry: AbortController }[] = [];
+    let nowMs = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(waitMs => {
+      const expiry = new AbortController();
+      deadlines.push({ waitMs, expiry });
+      return expiry.signal;
+    });
+    const web = new EndlessWeb(tile => {
+      tried.push(tileName(tile));
+      return Promise.reject(Error('no maker'));
+    }, wake, { reach: [0], hands: 1 });
+    try {
+      web.look(at);
+      await nextTurn();
+      const first = tried[0]!;
+      expect(first).toBeDefined();
+      expect(web.late).toBeGreaterThan(0);
+      for (const times of [1, 2]) {
+        web.look(at);
+        await nextTurn();
+        expect(tried.filter(name => name === first)).toHaveLength(times);
+        expect(deadlines.length).toBeGreaterThan(0);
+        // source: engine/run/jobs/setbacks.ts, one second and then two; the catalogue of the tests before has a rest of its own under way
+        const due = deadlines.filter(({ waitMs }) => Math.abs(waitMs - 1000 * times) < 50).at(-1)!;
+        nowMs += due.waitMs;
+        wake.mockClear();
+        due.expiry.abort();
+        expect(wake).toHaveBeenCalled();
+        web.look(at);
+        await nextTurn();
+        expect(tried.filter(name => name === first)).toHaveLength(times + 1);
+      }
+      expect(web.faults).toContain(`web tile ${first}: Error: no maker (3 times, tried again)`);
+    } finally {
+      web.destroy();
+      timeout.mockRestore();
+      clock.mockRestore();
+    }
   });
 });
 

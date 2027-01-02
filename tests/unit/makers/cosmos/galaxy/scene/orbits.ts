@@ -1,7 +1,8 @@
 import { galaxyLightPlan } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { valueOf } from '../../../../names/value';
 import { describe, expect, it } from 'vitest';
-import { cameraRotationMatrix, defaultCamera, enterFlyFromOrbit, stepFlyCamera, zoomOrbitAtScreenPoint } from '../../../../../../src/engine/render/camera/flight/state';
+import { cameraRotationMatrix, defaultCamera, enterFlyFromOrbit } from '../../../../../../src/engine/render/camera/flight/state';
+import { stepFlyCamera, zoomOrbitAtScreenPoint } from '../../../../../../src/engine/render/camera/flight/steering';
 import { compileLensAndSkyUniforms } from '../../../../../../src/engine/render/light/lens/lensing';
 import { defaultParams, makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { ciottiSersicBn, evalMgeSurfaceBrightness, solveSersicMge15 } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/diffuse/profile';

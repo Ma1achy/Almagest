@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import worlds from './data/worlds.json';
+import worlds from '../../makers/shared/atlas-worlds.json';
 
 type SolarMass = number;
 type SolarLuminosity = number;

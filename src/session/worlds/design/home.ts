@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { draw } from '../../../core/random/chain';
-import { galaxySeed } from '../../../universe/address';
+import { galaxySeed, starPlace, type StarPlace } from '../../../universe/address';
 import { webCentreMpc, webRadiusMpc } from '../../flight/web';
 import type { GalaxyWish } from '../../galaxy/search';
 import places from './places.json';
@@ -12,6 +12,13 @@ export interface DesignPlace { readonly seed: number; readonly at: Readonly<Vec3
 export interface DesignHome { readonly wish: GalaxyWish; readonly spot: Vec3 }
 
 export const designSeed = (name: string, seed: number) => galaxySeed(seed, { scene: name, seed });
+
+export function starOfDesign(name: string): StarPlace | undefined {
+  const recorded: Readonly<Record<string, readonly number[]>> = places;
+  if (!Object.hasOwn(recorded, name)) return;
+  const [seed, x, y, z] = recorded[name]!;
+  return starPlace(seed!, [x!, y!, z!]);
+}
 
 export function designHome(name: string, { seed: own, at: [x, y, z] }: Pick<DesignPlace, 'seed' | 'at'>): DesignHome {
   const seed = designSeed(name, own), turn = 2 * Math.PI * draw(seed, 'chain.place'), out = QUIET[0] + (QUIET[1] - QUIET[0]) * draw(seed, 'chain.place', 1);

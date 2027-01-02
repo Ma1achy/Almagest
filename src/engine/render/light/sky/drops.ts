@@ -4,7 +4,6 @@ import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import type { DropSizes } from '../../../../universe/systems/air/gives';
 import { phaseAnglesRad, skyBandsUm } from './bands';
 
-
 // source: planet-air/phases.py, visible water dispersion fit at 400, 590 and 700 nm.
 function indexAt(um: number, index: number): number {
   return index === WATER_VAPOUR.refractiveIndex ? 1.3199 + 0.00653 / um ** 2 - 0.0001 / um ** 4 : index;

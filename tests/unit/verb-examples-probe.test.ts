@@ -57,6 +57,9 @@ it('reads the animal census and whether a pose can stand there', async () => {
   if (pose.ok) {
     expect(pose.value.value).toMatchObject({ frame: { originM: expect.any(Array), axes: expect.any(Array) } });
   } else {
-    expect(pose.error.cause).toMatchObject({ status: 2, message: `There is no solid ground within reach of the foot at ${address}` });
+    // source: src/engine/simulate/creatures/face.ts, a kind that no drawn body is near to says so by its name
+    const gaps = [`There is no solid ground within reach of the foot at ${address}`, `Not in yet: a body near ${species}`];
+    expect(pose.error.cause).toMatchObject({ status: 2 });
+    expect(gaps).toContain((pose.error.cause as Error).message);
   }
 }, 120_000);

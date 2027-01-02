@@ -2,7 +2,7 @@ import { CORAL_RECORDS } from '../../../../../src/makers/life/reef/records';
 import { expect, it, vi } from 'vitest';
 import { reefJobs, type ReefRequest } from '../../../../../src/makers/life/reef/standing';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { succeeded } from '../../../../../src/core/result';
+import { failed, succeeded } from '../../../../../src/core/result';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import type { Eye } from '../../../../../src/engine/render/level/world';
 import type { WorldAsk } from '../../../../../src/engine/render/level/open-world';
@@ -15,11 +15,16 @@ import { KELP_RECORD } from '../../../../../src/makers/life/reef/records';
 import reef from '../../../../../src/makers/life/reef/plug';
 import { steps } from '../../../../../src/universe/time/clock';
 import type { Spot, Take } from '../../../../../src/universe/address/faces';
+import type { WetAsk } from '../../../../../src/session/waters/ahead-jobs';
 import { placeKey } from '../../../../../src/universe/address/place-key';
+import { standIns } from '../../../names/stand-in';
 import { valueOf } from '../../../names/value';
 
+const sea = vi.hoisted((): { take?: Take } => ({}));
 vi.mock('../../../../../src/engine/run/jobs', () => ({
-  work: () => ({ request: async (source: typeof reefJobs, job: 'grow', request: ReefRequest) => source.jobs[job].run(request) }),
+  hasWorkers: () => true,
+  work: () => ({ request: async (source: typeof reefJobs, job: 'grow' | 'wet', request: ReefRequest | WetAsk) => job === 'wet'
+    ? (await import('../../../../../src/session/waters/ahead-jobs')).waterJobs(() => sea.take!).jobs.wet.run(request as WetAsk) : source.jobs[job].run(request as ReefRequest) }),
 }));
 
 it('places seeded sea growth and a moving school through the standing host on an inhabited bed', async () => {
@@ -35,14 +40,18 @@ it('places seeded sea growth and a moving school through the standing host on an
   const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A3', ground: tile });
   const pointsM = Array.from({ length: (GROUND_SIDE + 1) ** 2 }, (): [number, number, number] => [radiusM - 7, 0, 0]);
   const parent = { address, pictureKey: address, frame, picturePage: () => ({ tile, radiusM, pointsM, names: [], shares: new Float32Array() }) };
-  const take = (async (name: string) => succeeded({ of: async () => succeeded({
-    evolution: { stage: 'animals' },
-    incident: () => succeeded({ directNmgy: [1, 1, 1], skyNmgy: [1, 1, 1] }),
-    at: ({ direction, cellM }: Spot) => name === 'waters'
-      ? water.at({ dir: direction, footprintM: cellM }, 0n)
-      : succeeded({ normal: direction, reliefM: -7, figureRiseM: 0, looseM: 0, rockId: 'basalt',
-        kelvin: 299, annualMeanKelvin: 299, warmestMonthKelvin: 300, coldestMonthKelvin: 298 }),
-  }) })) as Take;
+  const take = standIns({
+    life: { evolution: { stage: 'reef' } },
+    light: { incident: () => succeeded({ directNmgy: [1, 1, 1], skyNmgy: [1, 1, 1] }) },
+    waters: { at: ({ direction, cellM }: Spot) => {
+      const read = water.at({ dir: direction, footprintM: cellM }, 0n);
+      return read.ok ? read : failed({ kind: 'outside-law', law: 'waters', says: read.error.kind });
+    } },
+    ground: { radiusM, at: ({ direction }: Spot) => succeeded({ normal: direction, reliefM: -7, figureRiseM: 0, looseM: 0, rockId: 'basalt' }) },
+    substances: { at: () => succeeded({ why: 'basalt' }) },
+    climate: { at: () => succeeded({ kelvin: 299, annualMeanKelvin: 299, warmestMonthKelvin: 300, coldestMonthKelvin: 298 }) },
+  });
+  sea.take = take;
   const at = async (time: bigint) => {
     let wake: () => void;
     const next = () => new Promise<void>(resolve => { wake = resolve; });
@@ -52,14 +61,15 @@ it('places seeded sea growth and a moving school through the standing host on an
     const source = world.levels({ request: { pictureBands: {} } } as WorldAsk).reef!;
     expect([...source.here(parent, eye)]).toEqual([]);
     await watersReady;
-    const site = [...source.here(parent, eye)][0]!;
-    expect(site).toBeDefined();
+    // the sea answers first, then the job of its wet places
+    const site = await vi.waitFor(() => { const [found] = source.here(parent, eye); expect(found).toBeDefined(); return found!; });
     const out = new FlatScene();
     const habitatReady = next();
     expect(source.flat(site, eye, out, 10, 0)).toEqual([site.address]);
     await habitatReady;
-    const grown = next();
-    expect(source.flat(site, eye, out, 10, 0)).toEqual([site.address]);
+    const grown = next(), waits = source.flat(site, eye, out, 10, 0);
+    expect(world.faults).toEqual([]);
+    expect(waits).toEqual([site.address]);
     await grown;
     out.clear();
     source.flat(site, eye, out, 10, 0);

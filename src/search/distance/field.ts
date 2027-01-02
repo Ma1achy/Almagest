@@ -45,8 +45,9 @@ export class StarField {
   private readonly model = new CameraStarfieldRefiner();
   private readonly prepare;
   protected indexed?: ReturnType<typeof drawFor>;
+  private shape?: Pick<ReturnType<typeof drawFor>, 'ctx' | 'decoded'>;
 
-  constructor(params: ProceduralGalaxyParams, protected readonly galaxy: number, protected readonly oldest = Infinity,
+  constructor(readonly params: ProceduralGalaxyParams, protected readonly galaxy: number, protected readonly oldest = Infinity,
     allRanks = false, private prepared?: StellarDraw) {
     this.prepare = () => drawFor(this.model, params, galaxy, oldest, allRanks, this.prepared);
   }
@@ -55,12 +56,28 @@ export class StarField {
     if (!this.indexed) this.prepared = draw;
   }
 
-  private get draw() { return this.indexed ??= this.prepare(); }
+  // source: OURS, a star in a cell of its own hangs on the shape of its galaxy and the clusters beside it, so nothing else of it is made for one
+  onlyCells(anchors: Float64Array) {
+    if (this.indexed || this.prepared || this.shape) return;
+    const ctx = buildGalaxyStructureContext(this.params);
+    ctx.anchors = Array.from({ length: anchors.length / 4 }, (_, n) => ({ x: anchors[4 * n]!, y: anchors[4 * n + 1]!, z: anchors[4 * n + 2]!, radius: anchors[4 * n + 3]!, lum1e6Lsun: 0, logAge: 0, logZ: 0, kind: 0 }));
+    this.shape = { ctx, decoded: new WeakMap() };
+    this.model.setWorkerContext('one cell', ctx);
+  }
+
+  private get draw() {
+    if (!this.indexed) { this.indexed = this.prepare(); this.shape = undefined; }
+    return this.indexed;
+  }
+  private get cells() {
+    if (this.prepared) return this.draw;
+    return this.shape ?? this.draw;
+  }
   get refiner() {
-    this.indexed ??= this.prepare();
+    void this.cells;
     return this.model;
   }
-  get ctx(): GalaxyStructureContext { return this.draw.ctx; }
+  get ctx(): GalaxyStructureContext { return this.cells.ctx; }
   get unitPc() { return this.ctx.units.kpcPerUnit * PC_PER_KPC; }
 
   get bright() { return this.draw.bright; }
@@ -80,10 +97,10 @@ export class StarField {
 
   candidates(level: number, x: number, y: number, z: number): readonly LocatedStar[] {
     const block = level ? this.refiner.candidates(level, x, y, z) : this.bright;
-    const cached = this.draw.decoded.get(block);
+    const { decoded: known } = this.cells, cached = known.get(block);
     if (cached) return cached;
     const stars = [...decoded(this.galaxy, this.ctx, this.oldest, block)];
-    this.draw.decoded.set(block, stars);
+    known.set(block, stars);
     return stars;
   }
 

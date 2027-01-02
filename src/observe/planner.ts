@@ -12,7 +12,7 @@ import type { Gear } from './gear';
 import { STEP_NM, SUNLIGHT, WAVES, blackBody, kelvinOf, luminance, ofMagnitude, surfaceMagnitude, type Spectrum } from './light';
 import { faintest, pixelArcsec2, skyLimited, starSignal } from './measure';
 import { airMass } from '../core/physics/light/gas/air-mass';
-import { depths, seeingAt, transmission, usualHaze, usualSeeing } from './sky/air';
+import { depths, dustHaze, seeingAt, transmission, usualHaze, usualSeeing } from './sky/air';
 import { night, type Town } from './sky/night';
 import { TARGETS } from './sky/targets';
 import type { ObservingWeather } from './weather';
@@ -233,7 +233,7 @@ export function planObservations(query: ObservingPlanQuery): Answer<ObservingPla
   const heightM = query.weather?.altitudeM ?? query.heightM ?? 0;
   const sunAltDeg = query.sunAltDeg ?? query.weather?.solarElevationDeg ?? -25;
   const cloudCover = query.weather?.cloudCover ?? 0;
-  const haze = query.weather ? Math.max(0.02, 0.06 + query.weather.dustOpticalDepth) : usualHaze(heightM);
+  const haze = query.weather ? dustHaze(query.weather.dustOpticalDepth) : usualHaze(heightM);
   const ambientC = query.weather?.ambientC ?? 10;
   const isSpace = query.gear.mount.kind === 'space';
 

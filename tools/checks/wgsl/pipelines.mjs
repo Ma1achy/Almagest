@@ -56,19 +56,20 @@ export async function buildPipeline({ code, plan, label }) {
   await Promise.race([build, device.lost.then(info => { throw Error('Device lost. ' + info.message); })]);
 }
 
-export const deadlineMs = 10000;
+// source: OURS, a program that is not made after five minutes is not made; how long it takes before that is told and not judged, for it is the time of a loaded machine and of a processor in the place of the chip. What a program may cost is held by laid-out.mjs
+export const deadlineMs = 300_000;
 export async function timedBuild(page, request) {
   let timer;
   const start = performance.now();
   try {
     const deadline = new Promise(resolve => {
-      timer = setTimeout(() => resolve({ kind: 'slow', message: 'Exceeded ' + deadlineMs + ' ms' }), deadlineMs);
+      timer = setTimeout(() => resolve({ kind: 'slow', ms: deadlineMs, message: 'Exceeded ' + deadlineMs + ' ms' }), deadlineMs);
     });
     const result = await Promise.race([deadline, page.evaluate(buildPipeline, request).then(() => ({ kind: 'built' }))]);
     const ms = Math.round(performance.now() - start);
-    return result.kind === 'built' && ms > deadlineMs ? { kind: 'slow', message: 'Took ' + ms + ' ms' } : { ...result, ms };
+    return result.kind === 'built' && ms > deadlineMs ? { kind: 'slow', ms, message: 'Took ' + ms + ' ms' } : { ...result, ms };
   } catch (cause) {
-    return { kind: 'refused', message: String(cause) };
+    return { kind: 'refused', ms: Math.round(performance.now() - start), message: String(cause) };
   } finally {
     clearTimeout(timer);
   }

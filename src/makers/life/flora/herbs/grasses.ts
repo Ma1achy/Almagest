@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { type Mesh, type Rand, TAU, type Vector3, add, along, basis, cross, mad, mix, scale, unit } from '../kit';
 import { blade } from '../leaf';
 import type { Want } from './index';
@@ -35,7 +36,7 @@ const LEANS_OUT = 0.6;
 const SOWN = 1.25;
 export function wantOf({ leafM: [least, most], plots, wet: [middle, bears], patchM }: TallGrass): Want {
   const reachM = FOOT_M + LEANS_OUT * (least + most) / 2, covers = plots.flatMap((count, at) => Array<number>(count).fill(CLASS_COVER[at]!)), best = covers.at(-1)!;
-  return { n: best / (Math.PI * reachM ** 2) / SOWN, wet: [middle, bears], light: [1, 0.3], T: [10, 6], patch: patchM, plots: covers.map(cover => cover / best) };
+  return { n: best / (Math.PI * (reachM * reachM)) / SOWN, wet: [middle, bears], light: [1, 0.3], T: [10, 6], patch: patchM, plots: covers.map(cover => cover / best) };
 }
 
 function spikelet(M: Mesh, R: Rand, at: Vector3, way: Vector3, side: Vector3, { spikeletM, awnM }: Head, mat: number): void {
@@ -47,14 +48,14 @@ function spikelet(M: Mesh, R: Rand, at: Vector3, way: Vector3, side: Vector3, { 
 function head(M: Mesh, R: Rand, culm: readonly { p: Vector3; d: Vector3 }[], fromShare: number, grass: Head, mat: number, stem: number): void {
   const one = basis(culm.at(-1)!.d)[0], face = R.u() * TAU;
   const at = (t: number) => { const x = Math.min((fromShare + (1 - fromShare) * t) * (culm.length - 1), culm.length - 1.001), i = Math.floor(x); return { p: mad(culm[i]!.p, add(culm[i + 1]!.p, scale(culm[i]!.p, -1)), x - i), d: culm[i]!.d }; };
-  const out = (d: Vector3, turn: number) => { const [a, b] = basis(d); return mad(scale(a, Math.cos(turn)), b, Math.sin(turn)); };
-  const branch = (p: Vector3, way: Vector3, reachM: Metres, droop: number): Vector3 => { const tip = add(mad(p, way, reachM), [0, 0, -droop * reachM]); blade(M, { shape: 'linear', L: Math.hypot(...[0, 1, 2].map(k => tip[k]! - p[k]!)), W: 0.0005 }, along(unit([tip[0] - p[0], tip[1] - p[1], tip[2] - p[2]]), one, p), stem, [1, 1, 1], 1); return tip; };
+  const out = (d: Vector3, turn: number) => { const [a, b] = basis(d); return mad(scale(a, det.cos(turn)), b, det.sin(turn)); };
+  const branch = (p: Vector3, way: Vector3, reachM: Metres, droop: number): Vector3 => { const tip = add(mad(p, way, reachM), [0, 0, -droop * reachM]); blade(M, { shape: 'linear', L: det.hypot(...[0, 1, 2].map(k => tip[k]! - p[k]!)), W: 0.0005 }, along(unit([tip[0] - p[0], tip[1] - p[1], tip[2] - p[2]]), one, p), stem, [1, 1, 1], 1); return tip; };
   const { form, wideM, spikelets } = grass;
   if (form === 'clusters') {
     // source: Kew, GrassBase imp02702, the panicle of Dactylis is one-sided, broken below and gathered in bundles; the lowest branches are bare up to theirs
     const bundles = 7, each = Math.ceil(spikelets / bundles);
     for (let i = 0; i < bundles; i++) {
-      const t = (i / bundles) ** 0.8, { p, d } = at(t), way = unit(add(out(d, face + 0.5 * (R.u() - 0.5)), scale(d, 1.1))), end = branch(p, way, wideM * (1 - t) ** 1.3, 0.1);
+      const t = det.pow((i / bundles), 0.8), { p, d } = at(t), way = unit(add(out(d, face + 0.5 * (R.u() - 0.5)), scale(d, 1.1))), end = branch(p, way, wideM * det.pow((1 - t), 1.3), 0.1);
       for (let k = 0; k < each; k++) { const turn = k * 2.4, side = out(way, turn), q = Math.sqrt((k + 0.5) / each); spikelet(M, R, mad(mad(end, side, 0.007 * q), way, 0.014 * (1 - q)), unit(mad(way, side, 0.7 * q)), side, grass, mat); }
     }
     return;
@@ -62,7 +63,7 @@ function head(M: Mesh, R: Rand, culm: readonly { p: Vector3; d: Vector3 }[], fro
   for (let i = 0; i < spikelets; i++) {
     const t = (i + R.u()) / spikelets, { p, d } = at(t), turn = i * 2.39996, side = out(d, turn);
     if (form === 'spike') { spikelet(M, R, mad(p, side, 0.6 * wideM), unit(mad(d, side, 0.45)), side, grass, mat); continue; }
-    const taper = form === 'plume' ? Math.sin(Math.PI * (0.12 + 0.86 * t)) : (1 - 0.85 * t), reachM = wideM * taper * (0.25 + 0.75 * Math.sqrt(R.u())), way = unit(mad(d, side, form === 'plume' ? 0.8 : 1.3));
+    const taper = form === 'plume' ? det.sin(Math.PI * (0.12 + 0.86 * t)) : (1 - 0.85 * t), reachM = wideM * taper * (0.25 + 0.75 * Math.sqrt(R.u())), way = unit(mad(d, side, form === 'plume' ? 0.8 : 1.3));
     const end = form === 'open' && i % 3 === 0 ? branch(p, way, reachM, 0.25) : add(mad(p, way, reachM), [0, 0, form === 'open' ? -0.25 * reachM : 0]);
     spikelet(M, R, end, unit(add(way, [0, 0, form === 'open' ? -0.3 : 0.4])), side, grass, mat);
   }

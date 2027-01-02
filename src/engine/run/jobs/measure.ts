@@ -1,8 +1,10 @@
+import type { DearWork } from '../../../core/tape/dear';
 import { ERROR_PX } from '../level/choose';
-import type { SpanLog } from '../profile/span-log.dev';
 
 export const makerMs = new WeakMap<object, number>();
-export const jobTimes: { log?: SpanLog } = {};
+// source: OURS, when the hand itself began, on the clock of the thread that asked; a hand may hold what it was given behind other work
+export const workedFromMs = new WeakMap<object, number>();
+export const dearWork = new WeakMap<object, readonly DearWork[]>();
 
 export interface WorkSample {
   maker: string;
@@ -39,6 +41,21 @@ export class WorkMeasures {
     let row = this.rows.get(key);
     if (!row) this.rows.set(key, row = { maker, level, made: 0, ms: 0, bytes: 0, unsized: 0, hits: 0, guesses: 0, used: 0, kept: 0, latePxS: 0 });
     return row;
+  }
+
+  // source: a rocky world with soils took 123 to 316 ms for a page of relief that was planned at 12 from an icy one without; the work on a world is planned by what it took there, and on a new one by what it took on the last
+  private readonly learnt = new Map<string, { last: number; worlds: WeakMap<object, Map<number | null, number>> }>();
+  learn({ maker, level }: WorkSample, world: object, ms: number) {
+    const kind = this.learnt.get(maker) ?? { last: ms, worlds: new WeakMap() }, levels = kind.worlds.get(world) ?? new Map<number | null, number>();
+    const closer = (had: number | undefined) => had === undefined ? ms : (3 * had + ms) / 4;
+    for (const at of level === null ? [null] : [level, null]) levels.set(at, closer(levels.get(at)));
+    kind.last = levels.get(null)!;
+    kind.worlds.set(world, levels);
+    this.learnt.set(maker, kind);
+  }
+  tookMs({ maker, level }: WorkSample, world: object): number | undefined {
+    const kind = this.learnt.get(maker), levels = kind?.worlds.get(world);
+    return levels?.get(level) ?? levels?.get(null) ?? kind?.last;
   }
 
   made(row: WorkSample, value: object, ms: number, bytes: number | undefined, guessed: boolean, firstUse?: () => void) {

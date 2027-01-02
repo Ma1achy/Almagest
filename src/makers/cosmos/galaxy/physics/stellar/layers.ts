@@ -16,6 +16,7 @@
  * Older stars, and those of 100 Myr on, have crossed the plane too often to
  * follow a ripple and keep the warp.
  */
+import * as det from '../../../../../core/math/det';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalDiscWarpZ, evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import { dispersionH2, verticalAt } from '../gas/flow/vertical';
@@ -26,11 +27,11 @@ export const SECH2_RMS = Math.PI / Math.sqrt(12);
 const ROWS = 1024;
 
 /** Vertical speed of stars near the Sun by age, km/s (Aumer & Binney 2009). */
-export const sigmaW = (ageGyr: number) => 23.831 * ((ageGyr + .001) / 10.001) ** .445;
+export const sigmaW = (ageGyr: number) => 23.831 * det.pow(((ageGyr + .001) / 10.001), .445);
 export const HEATED = (() => {
   let w = 0, v = 0;
-  for (let i = 0; i < 90; i++) { const age = 105 + 10 * i, l = lightPerFormed(age); w += l; v += l * sigmaW(age / 1000) ** 2; }
-  return Math.max(0, v / w - measured.mwSigma ** 2);
+  for (let i = 0; i < 90; i++) { const age = 105 + 10 * i, l = lightPerFormed(age); w += l; v += l * det.whole(sigmaW(age / 1000), 2); }
+  return Math.max(0, v / w - det.whole(measured.mwSigma, 2));
 })();
 
 export function youngHeight(ctx: GalaxyStructureContext): (r: number) => readonly [number, number] {
@@ -38,7 +39,7 @@ export function youngHeight(ctx: GalaxyStructureContext): (r: number) => readonl
   if (!t || !g) { const flat = .25 * Math.max(.01, ctx.params.thick); return () => [flat, flat]; }
   const rows = Array.from({ length: ROWS }, (_, i) => {
     const kpc = Math.max(i / 64, .01) * k, h = verticalAt(t, kpc).H2.rms / 1000 / k / SECH2_RMS;
-    return [h, h * Math.sqrt(1 + HEATED / dispersionH2(kpc / g.r25, g) ** 2)] as const;
+    return [h, h * Math.sqrt(1 + HEATED / det.whole(dispersionH2(kpc / g.r25, g), 2))] as const;
   });
   return r => {
     const u = Math.min(ROWS - 1.001, r * 64), i = Math.floor(u), a = rows[i]!, b = rows[i + 1]!;
@@ -51,7 +52,7 @@ export function starLayers(ctx: GalaxyStructureContext | undefined, n: number, a
   if (!ctx) return out.fill(.01);
   const height = youngHeight(ctx);
   for (let i = 0; i < n; i++) {
-    const [x, y] = at(i), r = Math.hypot(x, y), phi = Math.atan2(y, x);
+    const [x, y] = at(i), r = det.hypot(x, y), phi = det.atan2(y, x);
     out[4 * i] = evalYoungMidplaneZ(ctx, r, phi, x, y);
     out[4 * i + 1] = evalDiscWarpZ(ctx, r, phi);
     out.set(height(r), 4 * i + 2);
@@ -76,7 +77,7 @@ function toHalf(v: Float32Array): Uint16Array<ArrayBuffer> {
   for (let i = 0; i < v.length; i++) {
     f[0] = v[i]!;
     const b = u[0]!, e = ((b >>> 23) & 255) - 112, s = (b >>> 16) & 0x8000;
-    out[i] = e <= 0 ? s | Math.round(Math.abs(f[0]!) * 2 ** 24) : s | Math.min(0x7bff, (e << 10 | (b >>> 13) & 1023) + ((b >>> 12) & 1));
+    out[i] = e <= 0 ? s | Math.round(Math.abs(f[0]!) * det.whole(2, 24)) : s | Math.min(0x7bff, (e << 10 | (b >>> 13) & 1023) + ((b >>> 12) & 1));
   }
   return out;
 }

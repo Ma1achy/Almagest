@@ -1,5 +1,6 @@
 // source: cloud/ringed-giants views.py and invented.py, cloud/planet-giants finals.sh, near.py and giants.py: the cameras and stars of the original pictures
 import { add, cross, dot, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
+import { meanRadiusM } from '../../../../core/physics/dynamics/figure';
 import { childFrame, PC_PER_KM } from '../../../../core/physics/frames/coordinates';
 import { AU_M, livingSphere, SUN_RADIUS_M, type BodyScene } from '../../../../engine/simulate/worlds/scene';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../../../makers/cosmos/galaxy/catalogue/milky-way';
@@ -9,7 +10,7 @@ import { sceneFrame } from '../../../../universe/time/scene-frames';
 
 type Known = 'jupiter' | 'saturn' | 'uranus' | 'neptune';
 type Place = readonly [latitudeDeg: number, longitudeDeg: number];
-interface Giant { readonly planet: Planet; readonly radiusM: number; readonly au: number; readonly ring?: Ring }
+interface Giant { readonly planet: Planet; readonly equatorM: number; readonly au: number; readonly ring?: Ring }
 export interface GiantView {
   readonly id: string;
   readonly name: string;
@@ -27,12 +28,12 @@ const RAD = Math.PI / 180;
 const upright = { tilt: 0, lean: 0 };
 const ringed = (radiusM: number, inner: number, outer: number, depth: number, ice: number, like: NonNullable<Ring['like']>): Ring =>
   ({ inner: inner * radiusM, outer: outer * radiusM, depth, ice, seed: 7, like });
-// source: NASA planetary fact sheets, equatorial radii and distances; views.py AU
+// source: NASA planetary fact sheets, equatorial radii, flattenings and distances; views.py AU
 const GIANTS: Record<Known, Giant> = {
-  jupiter: { planet: { ...JUPITER, ...upright }, radiusM: 7.1492e7, au: 5.2 },
-  saturn: { planet: { ...WORLDS.giant, ...upright }, radiusM: 6.0268e7, au: 9.58, ring: ringed(6.0268e7, 1.11, 2.35, 1.1, .93, 'saturn') },
-  uranus: { planet: { ...WORLDS.giant, ...upright, like: 'uranus', seed: 6, gravity: 8.87, warmth: 59, day: 62064 }, radiusM: 2.5559e7, au: 19.2, ring: ringed(2.5559e7, 1.6, 2.02, .4, .05, 'uranus') },
-  neptune: { planet: { ...WORLDS.giant, ...upright, like: 'neptune', seed: 9, gravity: 11.15, warmth: 59, day: 57996 }, radiusM: 2.4764e7, au: 30.1, ring: ringed(2.4764e7, 1.65, 2.57, .004, .05, 'neptune') },
+  jupiter: { planet: { ...JUPITER, ...upright }, equatorM: 7.1492e7, au: 5.2 },
+  saturn: { planet: { ...WORLDS.giant, ...upright }, equatorM: 6.0268e7, au: 9.58, ring: ringed(6.0268e7, 1.11, 2.35, 1.1, .93, 'saturn') },
+  uranus: { planet: { ...WORLDS.giant, ...upright, like: 'uranus', seed: 6, gravity: 8.87, warmth: 59, day: 62064, flattening: 0.02293 }, equatorM: 2.5559e7, au: 19.2, ring: ringed(2.5559e7, 1.6, 2.02, .4, .05, 'uranus') },
+  neptune: { planet: { ...WORLDS.giant, ...upright, like: 'neptune', seed: 9, gravity: 11.15, warmth: 59, day: 57996, flattening: 0.01708 }, equatorM: 2.4764e7, au: 30.1, ring: ringed(2.4764e7, 1.65, 2.57, .004, .05, 'neptune') },
 };
 const REACH: Partial<Record<NonNullable<Ring['like']>, readonly [number, number]>> = { young: [1.25, 3.1] };
 
@@ -108,17 +109,17 @@ export const GIANT_VIEWS: readonly GiantView[] = [
 ].map(view => ({ ...view, id: 'giant-' + view.id }));
 
 export function giantScene({ id, body, ring: like, eye, look, up, star, acrossDeg, shape }: GiantView): BodyScene {
-  const { planet, radiusM, au, ring } = GIANTS[body];
+  const { planet, equatorM, au, ring } = GIANTS[body];
   // source: ESTIMATE, a place among the stars near the Sun, off the plane of the galaxy
   const away = galacticDirection(75, 18), pc = 4.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT);
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: add(SUN_POSITION, away, pc), radius: 40 * AU_M });
   const reach = like && REACH[like];
-  const rings = like && reach ? ringed(radiusM, ...reach, 1, .8, like) : ring;
+  const rings = like && reach ? ringed(equatorM, ...reach, 1, .8, like) : ring;
   const forward = unit(sub(look, eye)), level = unit(sub(up, scale(forward, dot(up, forward))));
   return { frame, detailed: 1, time: 0n, seenIn: 'eye',
-    look: { eye: scale(eye, radiusM), fwd: forward, up: level, fov: 2 * Math.atan(Math.tan(acrossDeg * RAD / 2) * shape) / RAD },
+    look: { eye: scale(eye, equatorM), fwd: forward, up: level, fov: 2 * Math.atan(Math.tan(acrossDeg * RAD / 2) * shape) / RAD },
     spheres: [
       { id: 'sun a', position: scale(star, au * AU_M), radiusM: SUN_RADIUS_M, temperatureK: 5772 },
-      { ...livingSphere(planet, 'world', [0, 0, 0], radiusM), ...rings && { ring: { ...rings, kelvin: planet.warmth } } },
+      { ...livingSphere(planet, 'world', [0, 0, 0], meanRadiusM(equatorM, planet.flattening ?? 0)), ...rings && { ring: { ...rings, kelvin: planet.warmth } } },
     ] };
 }

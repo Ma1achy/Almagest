@@ -1,3 +1,4 @@
+import { dearly } from '../../../../core/tape/dear';
 import { eastNorth } from '../../../../core/physics/frames/stand';
 import { atan2, cos, exp, hypot, pow, pow2, sin } from '../../../../core/math/det';
 import { bellDraw, childOf, draw } from '../../../../core/random/chain';
@@ -53,12 +54,12 @@ export function crustCause(p: Planet, inside?: InsideProfile, dated?: WorldState
 const PULL = 90;
 export function crustOf(p: Planet, radiusM: number, coarse = COARSE, fine = CELLS_ACROSS): Crust {
   const c: CrustCause = p.tectonics!;
-  const m = crustMaps({
+  const m = dearly('crust', JSON.stringify([p, radiusM, coarse, fine]), () => crustMaps({
     seed: c.seed, radiusM, gravity: p.gravity, age: p.age, heat: c.heat, warmth: p.warmth, swing: 45,
     sea: p.water, land: clamp(1.95 * (1 - p.water), .12, .85), grain: c.grain,
     rain: c.interior && !p.water ? 0 : 1, air: p.pressure / 1e5, pull: c.interior?.plateSpeedMmYr ?? PULL,
     ice: c.ice, interior: c.interior,
-  }, coarse, fine, EVERY);
+  }, coarse, fine, EVERY));
   return { ...crustFields(m, p.water), ...byCell(m.vents, radiusM) };
 }
 export { EDGE_ROW, PLATE_ROW, VENT_ROW };
@@ -84,7 +85,19 @@ function byCell(vents: Float32Array, radiusM: number): { start: Uint32Array; nea
   const start = new Uint32Array(cells.length + 1), near: number[] = []; cells.forEach((c, k) => { start[k] = near.length; near.push(...c); }); start[cells.length] = near.length;
   return { start, near: Uint32Array.from(near) };
 }
-export function ventsNear(c: Crust, places: Iterable<Vector3>, texelM: number): number[] { const ids = new Set<number>(); for (const d of places) { const k = cellAt(d); for (let i = c.start[k]!; i < c.start[k + 1]!; i++) ids.add(c.near[i]!); } return [...ids].filter(i => c.vents[i * VENT_ROW + 6]! > 1.2 * texelM).sort((a, b) => c.vents[b * VENT_ROW + 3]! - c.vents[a * VENT_ROW + 3]!); }
+type VentIndex = Pick<Crust, 'start' | 'near' | 'vents'>;
+
+export function ventsAtScale(crust: VentIndex, texelM: number) {
+  const cells = new Array<readonly number[]>(crust.start.length - 1);
+  const empty: readonly number[] = [];
+  return (direction: Vector3): readonly number[] => {
+    const cell = cellAt(direction);
+    if (crust.start[cell] === crust.start[cell + 1]) return empty;
+    return cells[cell] ??= ventsNear(crust, [direction], texelM);
+  };
+}
+
+export function ventsNear(c: VentIndex, places: Iterable<Vector3>, texelM: number): number[] { const ids = new Set<number>(); for (const d of places) { const k = cellAt(d); for (let i = c.start[k]!; i < c.start[k + 1]!; i++) ids.add(c.near[i]!); } return [...ids].filter(i => c.vents[i * VENT_ROW + 6]! > 1.2 * texelM).sort((a, b) => c.vents[b * VENT_ROW + 3]! - c.vents[a * VENT_ROW + 3]!); }
 
 export function volcano(c: Crust, i: number, d: Vector3, radiusM: number, bare: number, texelM: number): number {
   const v = c.vents, o = i * VENT_ROW, r = v[o + 6]!, high = v[o + 7]!, age = v[o + 3]!, hot = v[o + 5] === 0, e = [d[0] - v[o]!, d[1] - v[o + 1]!, d[2] - v[o + 2]!], l = hypot(e[0]!, e[1]!, e[2]!), far = l * radiusM / r; if (far > FOOT[v[o + 5]!]! * 1.08) return bare;

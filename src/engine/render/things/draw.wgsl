@@ -1,4 +1,5 @@
-// #import ../crowds/cover.wgsl
+// #import ./covered.wgsl
+// #import ./whole.wgsl
 // #import ../crowds/thin.wgsl
 // #import ../crowds/passing.wgsl
 // #import ../picture/grain/ray-start.wgsl
@@ -60,8 +61,8 @@ fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f {
   return turned(local, item.quat);
 }
 // source: host.gpu.ts lay, where the names of the soil stand for a ground
-fn bodyCentre(index: u32) -> vec3f { return bitcast<vec4f>(sunlight[6u * index + 2u]).xyz; }
-fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + body.spheres]).xyz; }
+fn bodyCentre(index: u32) -> vec3f { return bitcast<vec4f>(sunlight[7u * index + 2u]).xyz; }
+fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + 2u * body.spheres]).xyz; }
 
 fn standing(item: PlacedItem) -> Standing {
   let v = eyes[placedCells[item.cellIndex].frameIndex];
@@ -86,7 +87,7 @@ fn standing(item: PlacedItem) -> Standing {
   it.item = item.emitterId;
   it.up = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   it.sun = vec3f(dot(ax, sun), dot(ay, sun), dot(az, sun));
-  it.rise_km = (length(fromMiddleM) - body.radiusM) * 1e-3;
+  it.rise_km = (length(fromMiddleM) - body.radiusM - figureRiseM(body, up)) * 1e-3;
   it.gives = unpack2x16unorm(placedCells[item.cellIndex].gives);
   it.shown = 1.0;
   it.joints = item.joints;
@@ -109,9 +110,10 @@ struct ThingCorner {
   @location(5) @interpolate(perspective, centroid) sky: f32,
   @location(6) @interpolate(perspective, centroid) share: f32,
   @location(7) @interpolate(perspective, centroid) blade: vec2f,
+  @location(8) @interpolate(perspective, centroid) backM: vec3f,
 }
 
-struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32, shares: u32 }
+struct Put { corner: Vertex, offsetM: vec3f, backM: vec3f, item: u32, grow: u32, shares: u32 }
 fn putCorner(v: u32, shown: u32) -> Put {
   let first = select(crowdCounters[bucket.firstsOffset + bucket.index], 0u, bucket.indirectFirst != 0u);
   let seen = shownItems[first + shown];
@@ -121,11 +123,12 @@ fn putCorner(v: u32, shown: u32) -> Put {
   corner_share = 1.0;
   corner_cover = vec2f(1.0, 0.0);
   corner_blade = vec2f(0.0);
+  swayed_back = vec3f(0.0);
   wind_axes = mat3x3f(placedTurn(item, vec3f(1.0, 0.0, 0.0)), placedTurn(item, vec3f(0.0, 1.0, 0.0)), placedTurn(item, vec3f(0.0, 0.0, 1.0)));
   wind_from = own.offsetM;
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
-  return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits, (seen.bucketIndex & 0xffff0000u) | cover_word(corner_cover.x, corner_cover.y));
+  return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), own.swell * placedTurn(item, swayed_back), seen.instanceIndex, seen.growBits, (seen.bucketIndex & 0xffff0000u) | covered_word());
 }
 
 @vertex fn thingVertex(@builtin(vertex_index) v: u32, @builtin(instance_index) shown: u32) -> ThingCorner {
@@ -140,6 +143,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   sent.n = c.n;
   sent.wear = vec4f(c.uv, c.edge, c.own);
   sent.fromEyeM = put.offsetM;
+  sent.backM = put.backM;
   sent.sky = corner_sky;
   sent.share = corner_share;
   sent.blade = corner_blade;
@@ -155,11 +159,9 @@ fn putCorner(v: u32, shown: u32) -> Put {
 
 fn shownNow(passing: u32, pos: vec4f) -> bool { return passing_shows(passing, grain_ray_start(u32(pos.x), u32(pos.y), lookNow.x)); }
 
-fn coverStart(shares: u32, blade: vec2f) -> f32 { return cover_start(shares, blade, max(length(dpdx(blade)), length(dpdy(blade))), lookNow.x); }
-
 @fragment fn thingPassing(c: ThingCorner) {
-  let start = coverStart(c.item.w, c.blade);
-  if (!shownNow(c.item.w, c.pos) || !cover_shows(c.item.w, start)) { discard; }
+  let covered = covered_shows(c.item.w, c.blade);
+  if (!shownNow(c.item.w, c.pos) || !covered) { discard; }
 }
 
 struct ShadeCorner { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) shares: u32, @location(1) blade: vec2f }
@@ -169,8 +171,8 @@ struct ShadeCorner { @builtin(position) pos: vec4f, @location(0) @interpolate(fl
   return ShadeCorner(shadeClip(put.offsetM, bucket.square), put.shares, corner_blade);
 }
 @fragment fn shadePassing(c: ShadeCorner) {
-  let start = coverStart(c.shares, c.blade);
-  if (!shownNow(c.shares, c.pos) || !cover_shows(c.shares, start)) { discard; }
+  let covered = covered_shows(c.shares, c.blade);
+  if (!shownNow(c.shares, c.pos) || !covered) { discard; }
 }
 
 // source: mean reflectance of land without snow, Cess and Vulis (1989)
@@ -235,8 +237,13 @@ fn thingSeen(c: ThingCorner) -> vec4f {
 struct SharedPixel { @location(0) light: vec4f, @builtin(sample_mask) mask: u32 }
 @fragment fn thingPassingPixel(c: ThingCorner) -> SharedPixel {
   let light = thingSeen(c);
-  let covers = cover_mask(c.item.w, coverStart(c.item.w, c.blade), SEEN_SAMPLES);
+  let covers = covered_mask(c.item.w, c.blade);
   return SharedPixel(light, select(0u, covers, shownNow(c.item.w, c.pos)));
+}
+
+// source: merge.wgsl nearerThing reads it back
+fn thing_shape(n: vec3f, share: f32, motionPx: vec2f, distanceM: f32) -> vec4u {
+  return vec4u(pack2x16snorm(n.xy), (pack2x16snorm(vec2f(n.z, 0.0)) & 0xffffu) | (pack2x16unorm(vec2f(0.0, share)) & 0xffff0000u), pack2x16float(motionPx), bitcast<u32>(distanceM));
 }
 
 struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
@@ -249,6 +256,8 @@ struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
   let s = thingLight(c, false);
   let item = placedItems[c.item.x];
   let eye = eyes[placedCells[item.cellIndex].frameIndex];
-  let normal = normalize(inFrame(eye, s.normal)) * clamp(c.share, 1.0 / 255.0, 1.0);
-  return ThingHit(bitcast<vec4u>(vec4f(normal, length(c.fromEyeM))), vec4u(bitcast<vec3u>(s.leaving), item.emitterId));
+  let now = inFrame(eye, c.fromEyeM);
+  let past = inFrame(eye, c.fromEyeM + c.backM);
+  let motionPx = eye.focalPx * (past.xy / min(past.z, -1e-6) - now.xy / min(now.z, -1e-6));
+  return ThingHit(thing_shape(normalize(inFrame(eye, s.normal)), clamp(c.share, 1.0 / 255.0, 1.0), motionPx, length(c.fromEyeM)), vec4u(bitcast<vec3u>(s.leaving), item.emitterId));
 }

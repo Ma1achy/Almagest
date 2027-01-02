@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { broken } from '../../../../core/result';
 import { coupledDisc, GasProfiles } from './gas/profiles';
 import type { GasMasses } from './gas/masses';
@@ -52,10 +53,10 @@ export class ContractedHalo extends Halo {
   override circularSpeed(r: number) { return Math.sqrt(Math.max(0, haloSpeedSquared(this.dark, r))); }
   override sigma(r: number) {
     if (r === 0) return 0;
-    const step = .05, rho = (x: number) => this.dark.terms.reduce((a, t) => a+t.w/(Math.PI*(t.s*t.s+x*x)**2), 0);
+    const step = .05, rho = (x: number) => this.dark.terms.reduce((a, t) => a+t.w/(Math.PI*det.whole((t.s*t.s+x*x), 2)), 0);
     let sum = 0;
     for (let i = 0; i <= 240; i++) {
-      const x = r*Math.exp(i*step);
+      const x = r*det.exp(i*step);
       sum += (i === 0 || i === 240 ? 1 : i%2 ? 4 : 2)*rho(x)*G*enclosedOf(this.dark.terms, x)/x;
     }
     return Math.sqrt(sum*step/3/rho(r));
@@ -63,7 +64,7 @@ export class ContractedHalo extends Halo {
   plane(r: number) {
     const w = haloSpeedSquared(this.dark, r)/(r*r), h = 1e-3;
     const at = (x: number) => haloSpeedSquared(this.dark, x)/(x*x);
-    const slope = -(at(r*Math.exp(h))-at(r*Math.exp(-h)))/(2*h);
+    const slope = -(at(r*det.exp(h))-at(r*det.exp(-h)))/(2*h);
     return { w, slope, vertical: 4*Math.PI*G*haloDensity(this.dark, r)-2*w+slope };
   }
 }
@@ -82,7 +83,7 @@ function crossings(r: Float64Array, y: Float64Array, level: number): number[] {
   const roots: number[] = [];
   for (let i = 1; i < r.length; i++) {
     const a = y[i - 1]! - level, b = y[i]! - level;
-    if (a * b < 0 || b === 0) roots.push(r[i - 1]! * Math.exp(logStep * a / (a - b)));
+    if (a * b < 0 || b === 0) roots.push(r[i - 1]! * det.exp(logStep * a / (a - b)));
   }
   return roots;
 }
@@ -136,7 +137,7 @@ export class GalaxyPotential {
       for (const [u, weight] of quadrature) {
         const r = rd * u;
         sum += weight * Math.sqrt(stars.speedSquared(r) + gas.speedSquared(r) +
-          bulge.circularSpeed(r) ** 2 + this.halo.circularSpeed(r) ** 2);
+          det.whole(bulge.circularSpeed(r), 2) + det.whole(this.halo.circularSpeed(r), 2));
       }
       const next = base * 2 * virial / sum;
       if (Math.abs(next - rd) < rd * 1e-7) break;
@@ -159,7 +160,7 @@ export class GalaxyPotential {
       const discs = joint ? [[this.stars.mass, rd], [this.gas.mass, this.profiles!.lH2], [this.atomic!.mass, this.profiles!.rHIeff]]
         : [[this.stars.mass, rd], [this.gas.mass, GAS_RD_RATIO*rd]];
       this.halo = new ContractedHalo(m200, c200, r => this.bulge.enclosedMass(r)+
-        discs.reduce((m, [mass, l]) => m+mass!*(1-(1+r/l!)*Math.exp(-r/l!)), 0));
+        discs.reduce((m, [mass, l]) => m+mass!*(1-(1+r/l!)*det.exp(-r/l!)), 0));
     }
     this.fill();
     this.barLength = barLengthRd * rd;
@@ -168,13 +169,13 @@ export class GalaxyPotential {
     this.omegaSpiral = this.sample('omega', spiralCrRd * rd);
     this.resonances = this.findResonances(this.omegaBar);
     const gamma = this.sample('gamma', 2 * rd);
-    this.swingPitchRad = Math.atan(swingTanPitch(gamma));
+    this.swingPitchRad = det.atan(swingTanPitch(gamma));
     const pitch = this.swingPitchRad + (input.pitchOffsetDeg ?? 0) * Math.PI / 180;
     this.pitchRad = Math.min(58 * Math.PI / 180, Math.max(4.5 * Math.PI / 180, pitch));
   }
 
   circularSpeed(r: number): number {
-    return Math.sqrt(this.halo.circularSpeed(r) ** 2 + this.bulge.circularSpeed(r) ** 2 +
+    return Math.sqrt(det.whole(this.halo.circularSpeed(r), 2) + det.whole(this.bulge.circularSpeed(r), 2) +
       this.stars.speedSquared(r) + this.gas.speedSquared(r) + (this.atomic?.speedSquared(r) ?? 0));
   }
 
@@ -187,10 +188,10 @@ export class GalaxyPotential {
     const t = myr / MYR_PER_KPC_PER_KMS;
     const { barStrength = 0, armStrength = 0, arms = 2 } = this.input;
     const m = Math.floor(arms), u = arms - m, w = u * u * (3 - 2 * u);
-    const v2 = this.circularSpeed(2 * this.rd) ** 2;
+    const v2 = det.whole(this.circularSpeed(2 * this.rd), 2);
     const mode = (n: number) => spiral(r / this.rd, phi - t * this.omegaSpiral, n,
-      Math.tan(this.pitchRad), armStrength, v2);
-    return bar(r, phi - t * this.omegaBar, this.barLength, barStrength * this.circularSpeed(this.barLength) ** 2) +
+      det.tan(this.pitchRad), armStrength, v2);
+    return bar(r, phi - t * this.omegaBar, this.barLength, barStrength * det.whole(this.circularSpeed(this.barLength), 2)) +
       (w === 0 ? mode(m) : (1 - w) * mode(m) + w * mode(m + 1));
   }
 
@@ -211,10 +212,10 @@ export class GalaxyPotential {
     const discs = [this.stars, this.gas];
     if (this.atomic) discs.push(this.atomic);
     for (let i = 0; i < N; i++) {
-      const r = this.rd * 0.001 * Math.exp(i * logStep);
+      const r = this.rd * 0.001 * det.exp(i * logStep);
       let w = 0, slope = 0, vertical = 0;
       for (const { a, mass, q } of spheres) {
-        const f = G * mass / (r * (r + a) ** 2);
+        const f = G * mass / (r * det.whole((r + a), 2));
         w += f;
         slope += f * (1 + 2 * r / (r + a));
         vertical += f / (q * q);
@@ -228,7 +229,7 @@ export class GalaxyPotential {
       t.nuZSph[i] = Math.sqrt(vertical);
       for (const { terms, b } of discs) {
         for (const { a, gm } of terms) {
-          const s = r * r + (a + b) ** 2;
+          const s = r * r + det.whole((a + b), 2);
           const f = gm / (s * Math.sqrt(s));
           w += f;
           slope += 3 * r * r * f / s;
@@ -252,12 +253,12 @@ export class GalaxyPotential {
 }
 
 export function sampleTable(t: GalaxyPotential['table'], key: keyof typeof t, r: number): number {
-  const x = Math.max(0, Math.min(N - 1, Math.log(r / t.r[0]!) / logStep));
+  const x = Math.max(0, Math.min(N - 1, det.log(r / t.r[0]!) / logStep));
   const i = Math.min(N - 2, Math.floor(x)), v = t[key];
   return v[i]! + (x - i) * (v[i + 1]! - v[i]!);
 }
 
-const logStep = Math.log(32000) / (N - 1);
+const logStep = det.log(32000) / (N - 1);
 const quadrature = [
   [0.69933039, 0.224797752], [1.8988165, 0.799530959], [3.67761477, 0.713670609],
   [6.09929455, 0.231541146], [9.26742581, 0.0291357867], [13.36073827, 0.00130770015],

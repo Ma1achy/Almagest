@@ -71,6 +71,12 @@ export interface StarTree {
   starsPerPc3(atPc: Vec3, cellPc: number): Answer<number>;
 }
 
+export interface StarsNearAsk { readonly points: readonly Vec3[]; readonly withinPc: number; readonly most: number }
+export interface StarAround {
+  readonly star: TreeStar;
+  near(ask: StarsNearAsk): Promise<Answer<readonly (readonly StarNear[])[]>>;
+}
+
 declare module '../../../../../universe/address/faces' {
-  interface Faces { readonly 'star-tree': Face<StarTree> }
+  interface Faces { readonly 'star-tree': Face<StarTree>; readonly 'star-around': Face<StarAround> }
 }

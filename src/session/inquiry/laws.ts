@@ -1,5 +1,3 @@
-import { sourceOfKind } from '../../kinds/shared/registry/world';
-
 const read = (load: () => Promise<{ default: string }>) => async () => (await load()).default;
 const system = read(() => import('../../engine/render/level/system.ts?raw'));
 const things = read(() => import('../things/index.ts?raw'));
@@ -20,6 +18,6 @@ export const LAWS: Readonly<Record<string, readonly Law[]>> = {
 export async function lawsOf(level: string, kind?: string) {
   const found = await Promise.all((LAWS[level.split('/')[0]!] ?? []).map(async ([decides, file, text, at]) =>
     ({ decides, at: `${file}:${(await text()).split('\n').findIndex(line => line.includes(at)) + 1}` })));
-  const at = kind && sourceOfKind(kind);
+  const at = kind && (await import('../../kinds/shared/registry/world')).sourceOfKind(kind);
   return at ? [...found, { decides: 'record, size and growth', at }] : found;
 }

@@ -47,6 +47,25 @@ const lineOf = (tree, node) => tree.getLineAndCharacterOfPosition(node.getStart(
 const typeOnly = node => ts.isImportTypeNode(node) || node.isTypeOnly || node.importClause?.isTypeOnly
   || !node.importClause?.name && !!(node.importClause?.namedBindings ?? node.exportClause)?.elements?.length && (node.importClause?.namedBindings ?? node.exportClause).elements.every(e => e.isTypeOnly);
 
+function emulatedDispatch(tree, { name, expression }) {
+  if (name.text !== 'dispatchWorkgroups' || !ts.isNewExpression(expression) || !ts.isIdentifier(expression.expression)) return false;
+  const constructor = expression.expression.text;
+  for (const statement of tree.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.moduleSpecifier.text !== 'wgsl_reflect/wgsl_reflect.module.js' || typeOnly(statement)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    const imported = bindings.elements.find(binding => !binding.isTypeOnly &&
+      (binding.propertyName ?? binding.name).text === 'WgslExec' && binding.name.text === constructor);
+    if (!imported) continue;
+    let shadowed = false;
+    walk(tree, node => {
+      if (ts.isIdentifier(node) && node !== imported.name && node.text === constructor && ts.isDeclarationName(node)) shadowed = true;
+    });
+    return !shadowed;
+  }
+  return false;
+}
+
 const ADDRESS = /\?worker&url$/;
 /** `new Worker(new URL('./x.ts', import.meta.url))`, or the address of './x.worker?worker&url': the files so started. */
 function started(files, file, tree) {
@@ -230,7 +249,7 @@ export function suffixPlaces(files, resolved) {
     while (stack.length && !device) {
       const n = stack.pop();
       if (ts.isIdentifier(n) && DEVICE_NAMES.test(n.text)) device = n;
-      else if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && DEVICE_CALLS.has(n.expression.name.text)) device = n;
+      else if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && DEVICE_CALLS.has(n.expression.name.text) && !emulatedDispatch(tree, n.expression)) device = n;
       ts.forEachChild(n, c => { stack.push(c); });
     }
     if (has(file, 'twin') && TWIN_LINE.test(first) && !used.has(file)) at('twin-idle', file, 1, 'is used by nothing in src');

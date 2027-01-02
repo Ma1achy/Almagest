@@ -7,6 +7,7 @@ import { LAND_USE_CODE } from '../../../makers/built/settlements/siting/sites';
 import { gridPointOf } from '../../../makers/built/settlements/siting/terrain';
 import { polygonAreaM2, polygonCentroid, SQUARE_METRES_PER_HA } from '../../../makers/built/settlements/units';
 import { localToSphereDir, type WorldCivilisation, type WorldRegionPatch } from '../../../makers/built/settlements/world';
+import { waterOn } from '../../../core/physics/matter/weather/wet';
 import type { Waters } from '../../../makers/land/waters/gives';
 import type { Answer } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
@@ -73,9 +74,9 @@ export async function layFarmRegion(world: WorldCivilisation, region: WorldRegio
         let wet = false;
         for (const point of [centreM, ...ringM]) {
           const direction = localToSphereDir(centre, ...point, radiusM);
-          const water = waters.at({ direction: [...direction], cellM: Math.sqrt(planAreaM2) });
+          const water = waterOn(waters, { direction: [...direction], cellM: Math.sqrt(planAreaM2) });
           if (!water.ok) return water;
-          if (water.value.surfacePresent) { wet = true; break; }
+          if (water.value) { wet = true; break; }
         }
         if (wet) continue;
         const suffix = part ? `${index}/${part}` : String(index);

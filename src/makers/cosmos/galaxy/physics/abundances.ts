@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import HD21_ISM from '../../../../core/physics/light/spectrum/ism-ppm.json';
 import { ISM_OFFSET } from '../../../../core/physics/light/spectrum/abundances';
 import { atomicMassU, atomsPerH, type Inventory } from '../../../../universe/elements';
@@ -55,7 +56,7 @@ export type Phase = 'ionised' | 'warm' | 'cold';
  */
 export function depletionStrength(phase: Phase, nH: number) {
   if (phase === 'ionised') return 0.5;
-  return Math.min(Math.max(0.772 + 0.461 * Math.log10(Math.max(nH, 1e-4)), 0), 1);
+  return Math.min(Math.max(0.772 + 0.461 * det.log10(Math.max(nH, 1e-4)), 0), 1);
 }
 
 /**
@@ -66,7 +67,7 @@ export function depletionStrength(phase: Phase, nH: number) {
  * the same factor, so the atoms that do not condense stay in the gas.
  */
 export function growthEfficiency(oh: number) {
-  return 10 ** (Math.min(0, oh - p.breakOH) * (p.lowSlope - 1));
+  return det.pow10((Math.min(0, oh - p.breakOH) * (p.lowSlope - 1)));
 }
 
 /**
@@ -83,13 +84,13 @@ export function alphaFePrior(oh: number) {
 export function totalAbundances(oh: number, alphaFe: number): Record<Element, number> {
   const o = oh + ISM_OFFSET;
   const logOH = o - 12;
-  const zeta = 10 ** (o - CONCORDANCE.O);
+  const zeta = det.pow10((o - CONCORDANCE.O));
   // Nicholls et al. 2017 Eq. 3: primary plus secondary nitrogen and carbon.
-  const logNO = Math.log10(10 ** -1.732 + 10 ** (logOH + 2.19));
-  const logCO = Math.log10(10 ** -0.8 + 10 ** (logOH + 2.72));
+  const logNO = det.log10(det.pow10(-1.732) + det.pow10((logOH + 2.19)));
+  const logCO = det.log10(det.pow10(-0.8) + det.pow10((logOH + 2.72)));
   // source: Eq. 4 (helium)
-  const he = -1.0783 + Math.log10(1 + 0.17031 * zeta) + 12;
-  const toO = (ppm: number) => o + Math.log10(ppm / HD21_ISM.O);
+  const he = -1.0783 + det.log10(1 + 0.17031 * zeta) + 12;
+  const toO = (ppm: number) => o + det.log10(ppm / HD21_ISM.O);
   return {
     He: he, C: o + logCO, N: o + logNO, O: o,
     Ne: o + CONCORDANCE.Ne - CONCORDANCE.O, Ar: o + CONCORDANCE.Ar - CONCORDANCE.O,
@@ -114,9 +115,9 @@ export function composition(oh: number, phase: Phase, nH: number, alphaFe: numbe
   const logTotal = inherited ? undefined : totalAbundances(oh, alphaFe);
   const total = {} as Record<Element, number>, gas = {} as Record<Element, number>, solid = {} as Record<Element, number>;
   for (const el of ELEMENTS) {
-    total[el] = inherited ? atomsPerH(inherited, el) : 10 ** (logTotal![el] - 12);
+    total[el] = inherited ? atomsPerH(inherited, el) : det.pow10((logTotal![el] - 12));
     const j = JENKINS[el];
-    const condensed = j ? (1 - Math.min(1, 10 ** (j.B + j.A * (fStar - j.z)))) * growth : 0;
+    const condensed = j ? (1 - Math.min(1, det.pow10((j.B + j.A * (fStar - j.z))))) * growth : 0;
     solid[el] = total[el] * condensed;
     gas[el] = total[el] - solid[el];
   }
@@ -131,7 +132,7 @@ export function composition(oh: number, phase: Phase, nH: number, alphaFe: numbe
 
 export function gasPhase(oh: number, alphaFe: number, phase: Phase = 'ionised', nH = 100) {
   const g = composition(oh, phase, nH, alphaFe).gas;
-  return Object.fromEntries(ELEMENTS.map((el) => [el, 12 + Math.log10(g[el])])) as Record<Element, number>;
+  return Object.fromEntries(ELEMENTS.map((el) => [el, 12 + det.log10(g[el])])) as Record<Element, number>;
 }
 
 /** Dust-to-gas mass ratio relative to its value at the Rémy-Ruyer et al. (2014) solar O/H. */

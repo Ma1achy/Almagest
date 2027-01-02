@@ -34,7 +34,7 @@ it('draws no complex of a galaxy in the worker of the frame, and has the same cl
   expect(read.ok ? undefined : read.error).toBeUndefined();
   const { clusters, regions } = valueOf(read).branches!, fronts = valueOf(regions());
   jobs.stopWork();
-  expect(asks).toContain('young-stars');
+  expect(asks).toContain('region-share');
   expect(inCrew.mock.calls.length).toBeGreaterThan(4096);
   expect(inFrame.mock.calls.length).toBe(0);
   // the crew is stopped, and with it the reader of the page: whoever draws the clusters alone searches the catalogue alone

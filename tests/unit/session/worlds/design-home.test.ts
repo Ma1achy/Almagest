@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { parsecM } from '../../../../src/core/physics/constants';
-import { childFrame, positionAt, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
+import { childFrame, PC_PER_KM, positionAt, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import type { Eye } from '../../../../src/engine/render/level/world';
 import type { StarHome } from '../../../../src/engine/render/star-life/level';
 import { designNamed, designNames, designSystem, seatOf } from '../../../../src/session/worlds/design';
@@ -22,18 +22,22 @@ it('keeps the place of every design as its maker gives it', () => {
   for (const name of ['star-pulsar-nebula', 'star-jet', 'star-nova-shell']) expect(designNamed(name)!.place.reachM, name).toBeLessThan(10 * parsecM);
 });
 
-it('stands an unvisited design at its home, in the galaxy that the search gives and in no other', () => {
-  const root = flightFrames(1).scene, asked: string[] = [];
+it('stands an unvisited design at its home, in the galaxy that the search gives and in no other', async () => {
+  const root = flightFrames(1).scene, asked: string[] = [], wake = vi.fn();
   const { home, reachM } = homedDesigns().find(({ name }) => name === 'mars-ground')!;
   const galaxyAt = (id: string, fromMpc = home.wish.fromMpc) => ({ address: id, radiusM: 1, distanceM: 1, camera: {}, galaxy: { address: id, stars: {}, frame: childFrame(root.parent!, { id, kind: 'galaxy', unitPc: root.unitPc, ...placeOf(fromMpc), radius: 40 }) } }) as unknown as StarHome;
   const found = galaxyAt('10/1/2/3/0'), other = galaxyAt('10/4/5/6/0'), far = galaxyAt(found.address, [home.wish.fromMpc[0] + 50, home.wish.fromMpc[1], home.wish.fromMpc[2]]);
-  const designs = new StandingDesigns(wish => { asked.push(wish.start); return wish === home.wish ? found.address : undefined; });
+  const designs = new StandingDesigns(wish => { asked.push(wish.start); return wish === home.wish ? found.address : undefined; }, wake);
   const seen = (galaxy: StarHome, away = 0, shown = new Map<string, unknown>(), time = 0n) => {
     const { frame } = galaxy.galaxy, at = [home.spot[0] + away, home.spot[1], home.spot[2]] as Vec3;
     return [...designs.in(galaxy, { at: positionAt(frame, at), time, focalPx: 500 } as Eye, shown)];
   };
   expect(seen(found, 1)).toEqual([]);
   expect(asked).toEqual([]);
+  const near = 5 * reachM * 500 / (found.galaxy.frame.unitPc * 1000 / PC_PER_KM);
+  expect(seen(found, near), 'its makers are fetched before it can be seen').toEqual([]);
+  await vi.waitFor(() => { expect(wake).toHaveBeenCalledOnce(); }, 20_000);
+  expect(seen(found, near)).toEqual([]);
   const [scene, ...rest] = seen(found);
   expect(rest).toEqual([]);
   expect(scene!.frame.radius * scene!.frame.unitPc).toBeCloseTo(reachM * 3.24e-17, 6);

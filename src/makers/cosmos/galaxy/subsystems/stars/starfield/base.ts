@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { barPoint } from '../../../physics/stellar/bar';
 import { BAR_Q } from '../../../physics/stellar/bar.twin';
 import { maxPhysicalStarLum1e6LsunR } from '../../../scene/stellar/luminosity';
@@ -38,7 +39,7 @@ export function writeBaseStars(
   const hubs = ctx.sfComplexes.map(hub => ({
     ...hub,
     drift: evalSpiralKinematics(ctx, hub.rShock).driftPerUnitTime,
-    cos: Math.cos(hub.tangentAngle), sin: Math.sin(hub.tangentAngle),
+    cos: det.cos(hub.tangentAngle), sin: det.sin(hub.tangentAngle),
   }));
   const scratch = ensureBaseStarScratch(nMade);
   const draws = baseDraws(seed, nMade);
@@ -50,7 +51,7 @@ export function writeBaseStars(
   const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
   const polar = Math.min(Math.max(p.polarRing ?? 0, 0), 1.0);
   const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.0);
-  const aBlend = Math.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
+  const aBlend = det.pow(Math.min(Math.max(p.armStrength, 0.0), 1.0), 0.72);
   const aPos = smoothstep01(0, .55, p.armStrength) * smoothstep01(0, 1, p.arms);
   const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
   const haloShare = ctx.wEllip * (1 - .45 * polar);
@@ -77,8 +78,8 @@ export function writeBaseStars(
       const lx = g1 * sig;
       const ly = g2 * sig * (p.prolate ? qFlat : 0.93);
       const lz = gZ * sig * (p.prolate ? qFlat * 0.96 : qFlat);
-      const cB = Math.cos(ctx.barAngleRad);
-      const sB = Math.sin(ctx.barAngleRad);
+      const cB = det.cos(ctx.barAngleRad);
+      const sB = det.sin(ctx.barAngleRad);
       x = cB * lx - sB * ly;
       y = sB * lx + cB * ly;
       z = lz;
@@ -98,21 +99,21 @@ export function writeBaseStars(
         const rRimBase = 2.34;
         const qRim = 0.85;
         const paRim = 0.34;
-        const cPa = Math.cos(paRim);
-        const sPa = Math.sin(paRim);
+        const cPa = det.cos(paRim);
+        const sPa = det.sin(paRim);
         const phi = 2 * Math.PI * u1;
         if (u2 < 0.74) {
-          const dr = 0.32 * Math.pow(u3, 1.5);
-          const rLoc = rRimBase - dr + g1 * 0.036 + 0.04 * Math.sin(3.0 * phi + 1.1);
-          const lx = rLoc * Math.cos(phi);
-          const ly = rLoc * qRim * Math.sin(phi);
+          const dr = 0.32 * det.pow(u3, 1.5);
+          const rLoc = rRimBase - dr + g1 * 0.036 + 0.04 * det.sin(3.0 * phi + 1.1);
+          const lx = rLoc * det.cos(phi);
+          const ly = rLoc * qRim * det.sin(phi);
           x = cxRim + cPa * lx - sPa * ly;
           y = cyRim + sPa * lx + cPa * ly;
           age = 6.42 + 2.1 * dr;
         } else {
           const r = 0.56 + u3 * 1.72;
-          x = cxRim * u3 + r * Math.cos(phi);
-          y = cyRim * u3 + r * qRim * Math.sin(phi);
+          x = cxRim * u3 + r * det.cos(phi);
+          y = cyRim * u3 + r * qRim * det.sin(phi);
           age = 8.55 + 0.9 * u3;
         }
         z = g2 * 0.024;
@@ -122,43 +123,43 @@ export function writeBaseStars(
       } else if (sepShare > 1e-4 && uSub < collShare + sepShare) {
         const sepSafe = Math.max(sep, 0.35);
         const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
-        const cx = sepSafe * Math.cos(mAng);
-        const cy = sepSafe * Math.sin(mAng);
-        const cz = sepSafe * 0.16 * Math.sin(mAng * 1.5);
+        const cx = sepSafe * det.cos(mAng);
+        const cy = sepSafe * det.sin(mAng);
+        const cz = sepSafe * 0.16 * det.sin(mAng * 1.5);
         const compScale =
           Math.sqrt(Math.min(Math.max(p.mergerMassRatio ?? 0.55, 0.15), 1.0)) * 0.78;
         if (u3 < 0.32) {
           const isT1 = i % 2 === 0;
           const s = u1;
           const launch = isT1 ? mAng + Math.PI * 0.85 : mAng - 0.22;
-          const sweep = launch + (isT1 ? 1.55 : -1.45) * Math.pow(s, 0.85);
-          const rad = (0.65 + 3.8 * Math.pow(s, 1.08)) * (isT1 ? 1 : 0.92);
-          x = (isT1 ? 0 : cx) + rad * Math.cos(sweep) + g1 * 0.11;
-          y = (isT1 ? 0 : cy) + rad * Math.sin(sweep) + g2 * 0.11;
+          const sweep = launch + (isT1 ? 1.55 : -1.45) * det.pow(s, 0.85);
+          const rad = (0.65 + 3.8 * det.pow(s, 1.08)) * (isT1 ? 1 : 0.92);
+          x = (isT1 ? 0 : cx) + rad * det.cos(sweep) + g1 * 0.11;
+          y = (isT1 ? 0 : cy) + rad * det.sin(sweep) + g2 * 0.11;
           z = (isT1 ? 0 : cz) + (isT1 ? 0.55 : -0.62) * s * (1.2 - 0.5 * s);
           age = 8.4 + 1.1 * s;
         } else {
-          const r = Math.min(-(Math.log(u1) + Math.log(u2)) * 0.46 * compScale, 2.3 * compScale);
+          const r = Math.min(-(det.log(u1) + det.log(u2)) * 0.46 * compScale, 2.3 * compScale);
           const phi = 2 * Math.PI * u3;
           const tiltC = 0.58;
-          const ly = r * Math.sin(phi);
+          const ly = r * det.sin(phi);
           const lz = g2 * 0.03 * compScale;
-          x = cx + r * Math.cos(phi);
-          y = cy + Math.cos(tiltC) * ly - Math.sin(tiltC) * lz;
-          z = cz + Math.sin(tiltC) * ly + Math.cos(tiltC) * lz;
+          x = cx + r * det.cos(phi);
+          y = cy + det.cos(tiltC) * ly - det.sin(tiltC) * lz;
+          z = cz + det.sin(tiltC) * ly + det.cos(tiltC) * lz;
           age = 6.7 + 2.6 * u2;
         }
         w = maxPhysicalStarLum1e6LsunR(age) * relative;
       } else if (polarShare > 1e-4 && uSub < collShare + sepShare + polarShare) {
         const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
         const r = 1.48 + 0.86 * u2;
-        const armP = (i % 2) * Math.PI + 3.2 * Math.log(Math.max(r / 1.5, 0.2));
+        const armP = (i % 2) * Math.PI + 3.2 * det.log(Math.max(r / 1.5, 0.2));
         const phi = u1 < 0.65 ? armP + g1 * 0.22 : 2 * Math.PI * u1;
-        const ly = r * Math.sin(phi);
-        const lz = 0.06 * (r - 1.5) * Math.sin(phi) + g2 * 0.032;
-        x = r * Math.cos(phi);
-        y = Math.cos(tilt) * ly - Math.sin(tilt) * lz;
-        z = Math.sin(tilt) * ly + Math.cos(tilt) * lz;
+        const ly = r * det.sin(phi);
+        const lz = 0.06 * (r - 1.5) * det.sin(phi) + g2 * 0.032;
+        x = r * det.cos(phi);
+        y = det.cos(tilt) * ly - det.sin(tilt) * lz;
+        z = det.sin(tilt) * ly + det.cos(tilt) * lz;
         age = 6.8 + 1.8 * u3;
         logZ = -0.35;
         w = maxPhysicalStarLum1e6LsunR(age) * relative;
@@ -177,24 +178,24 @@ export function writeBaseStars(
             const tMyr = cohort.ageMyr;
             const phiHub = hub.phiShock + hub.drift * (0.22 + tMyr * 0.032);
             const birth = births.length ? births[i % births.length] : undefined;
-            const hx = birth?.x ?? hub.rShock * Math.cos(phiHub);
-            const hy = birth?.y ?? hub.rShock * Math.sin(phiHub);
+            const hx = birth?.x ?? hub.rShock * det.cos(phiHub);
+            const hy = birth?.y ?? hub.rShock * det.sin(phiHub);
             const uEff = Math.max(u2, 0.11);
             const rLoc = Math.min(
-              0.46 * hub.radius * Math.sqrt(Math.max(Math.pow(uEff, -1.15) - 1.0, 0.0)),
+              0.46 * hub.radius * Math.sqrt(Math.max(det.pow(uEff, -1.15) - 1.0, 0.0)),
               2.8 * hub.radius,
             );
-            const ageDisp = 0.0028 * Math.pow(tMyr, 0.85);
+            const ageDisp = 0.0028 * det.pow(tMyr, 0.85);
             const ctH = hub.cos;
             const stH = hub.sin;
-            const dPar = rLoc * Math.cos(2.0 * Math.PI * u3) * 1.55 + g1 * (hub.radius * 0.25 + ageDisp);
-            const dPerp = rLoc * Math.sin(2.0 * Math.PI * u3) * 0.70 + g2 * (hub.radius * 0.20 + ageDisp);
+            const dPar = rLoc * det.cos(2.0 * Math.PI * u3) * 1.55 + g1 * (hub.radius * 0.25 + ageDisp);
+            const dPerp = rLoc * det.sin(2.0 * Math.PI * u3) * 0.70 + g2 * (hub.radius * 0.20 + ageDisp);
             const tx = hx + ctH * dPar - stH * dPerp;
             const ty = hy + stH * dPar + ctH * dPerp;
-            x = (1 - aPos) * r * Math.cos(phi) + aPos * tx;
-            y = (1 - aPos) * r * Math.sin(phi) + aPos * ty;
-            r = Math.hypot(x, y);
-            phi = Math.atan2(y, x);
+            x = (1 - aPos) * r * det.cos(phi) + aPos * tx;
+            y = (1 - aPos) * r * det.sin(phi) + aPos * ty;
+            r = det.hypot(x, y);
+            phi = det.atan2(y, x);
             inArm = true;
             usedHubPos = true;
           } else {
@@ -218,21 +219,21 @@ export function writeBaseStars(
           const bLen = Math.max(p.barLen, 0.25);
           const [u, v] = barPoint(u1, u3, p.barWidth ?? BAR_Q);
           const lx = u * bLen, ly = v * bLen;
-          x = Math.cos(ctx.barAngleRad) * lx - Math.sin(ctx.barAngleRad) * ly;
-          y = Math.sin(ctx.barAngleRad) * lx + Math.cos(ctx.barAngleRad) * ly;
-          r = Math.hypot(x, y);
-          phi = Math.atan2(y, x);
+          x = det.cos(ctx.barAngleRad) * lx - det.sin(ctx.barAngleRad) * ly;
+          y = det.sin(ctx.barAngleRad) * lx + det.cos(ctx.barAngleRad) * ly;
+          r = det.hypot(x, y);
+          phi = det.atan2(y, x);
           comp = GalacticComponent.BAR;
         }
 
         if ((p.lopsidedM1 ?? 0) > 0 && comp === GalacticComponent.DISC) {
-          r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * Math.tanh(r) * Math.cos(phi - 0.6);
+          r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * det.tanh(r) * det.cos(phi - 0.6);
           usedHubPos = false;
         }
 
         if (comp !== GalacticComponent.BAR && !usedHubPos) {
-          x = r * Math.cos(phi);
-          y = r * Math.sin(phi);
+          x = r * det.cos(phi);
+          y = r * det.sin(phi);
         }
         const flare = mixing * smoothstep01(1.45, 2.65, r);
         const zScale = inArm ? Math.max(p.thick * (.34 + .39 * flare), .014)
@@ -250,16 +251,16 @@ export function writeBaseStars(
         const youngGate = knotsCont * qGate * (inArm ? aPos : .012);
         const association = cohort && uHr < .58;
         if (comp === GalacticComponent.BAR) age = 9.45 + .55 * uHr;
-        else if (association) { age = 6 + Math.log10(1 + cohort.ageMyr); cohortBorn = true; }
+        else if (association) { age = 6 + det.log10(1 + cohort.ageMyr); cohortBorn = true; }
         else age = Math.min(baseAge, 8.24 + 1.72 * uHr);
         if (association && comp !== GalacticComponent.BAR) z += evalCorrugationZ(ctx, x, y);
 
         if (ram > 1e-4 && age < 7.9 && r > 1.02) {
-          const windDot = Math.cos(phi - ctx.ramAngleRad);
+          const windDot = det.cos(phi - ctx.ramAngleRad);
           if (windDot > 0) {
-            const tail = ram * 0.92 * Math.pow(r - 1.0, 1.2) * windDot * (1.0 - smoothstep01(7.2, 7.9, age));
-            x += Math.cos(ctx.ramAngleRad) * tail;
-            y += Math.sin(ctx.ramAngleRad) * tail;
+            const tail = ram * 0.92 * det.pow(r - 1.0, 1.2) * windDot * (1.0 - smoothstep01(7.2, 7.9, age));
+            x += det.cos(ctx.ramAngleRad) * tail;
+            y += det.sin(ctx.ramAngleRad) * tail;
             z -= 0.14 * tail;
           }
         }

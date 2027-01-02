@@ -1,4 +1,6 @@
-import { record, tape, type StatePicture, type Step } from '../../core/tape/record';
+import { catalogueOf } from '../../universe/catalogue/shared';
+import { record, type StatePicture, type Step } from '../../core/tape/record.dev';
+import { tape } from '../../core/tape/writer';
 import { CELLS, direction, nodeAt, texelM } from '../../core/math/geometry/cube';
 import { formSystem } from '../../universe/systems/make';
 import type { Body, Spec, StarSystem } from '../../universe/systems/record';
@@ -7,15 +9,17 @@ import { geologySoon } from '../../makers/land/terrain/geology/index';
 import { world, sheet, matter, DRY, listOf } from '../../makers/land/planet-sites/land/ground/relief';
 import { steep } from '../../kinds/land/planet/land/page/index';
 import { globe } from '../../makers/land/planet-sites/living/globe';
-import { globeOf, hold, keyOf, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { globeOf, hold, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../makers/land/planet-sites/living/globe';
 import { growing } from '../../makers/land/planet-sites/living/ground/growing';
 import { livingMatter } from '../../makers/land/planet-sites/living/ground/soils';
 import { TREES } from '../../makers/life/flora/trees/all';
 import { grow } from '../../makers/life/flora/growth/grow';
-import { openCatalogue, NOW } from '../../universe/catalogue/index';
+import { NOW } from '../../universe/catalogue/index';
 import { HOME } from '../../universe/address/home';
 import { drawnSeed } from '../../universe/address/index';
 import { catalogueAddress, galaxyScene } from '../../session/galaxy/scene';
+import { ARMS } from '../../makers/cosmos/galaxy/physics/gas/flow/arms/response';
 import { makeGalaxyPopulation } from '../../makers/cosmos/galaxy/presets/procedural/index';
 import { STELLAR_POINT_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { base64Of, pngOf } from '../picture/png.dev';
@@ -103,7 +107,7 @@ function galaxy(words: string[], inputs: Changes) {
   const destination = words.length ? catalogueAddress(words.join('/')) : undefined;
   if (destination && !destination.ok) usage('Choose a galaxy in the catalogue');
   const address = destination?.value ?? HOME;
-  const found = openCatalogue({ seed: universe }).recordNow(address, NOW.etaNow);
+  const found = catalogueOf(universe).recordNow(address, NOW.etaNow);
   if (!found.ok) usage(found.error.message);
   const entry = found.value;
   tape?.step('web: the record at this address', { universe, address }, entry);
@@ -235,6 +239,10 @@ async function why(address: string, species: string | undefined, change?: string
 export async function making([action, ...args]: string[], flags: Record<string, string>) {
   if (action === 'things') return THINGS;
   const address = args[0] ?? usage('Give an address. Ask gen things for the forms');
+  if (address.startsWith('galaxy')) {
+    const arms = await ARMS.soon();
+    if (!arms.ok) usage(arms.error.message);
+  }
   if ([address, args[1]].some(asked => asked?.startsWith('ground:'))) {
     const ready = await geologySoon();
     if (!ready.ok) usage(ready.error.message);
@@ -255,11 +263,16 @@ export async function making([action, ...args]: string[], flags: Record<string, 
     return { address, change: flags.change, ...await compared(make(address).steps, make(address, flags.change).steps) };
   }
   if (action === 'part') return { a: address, b: args[1], ...await compared(make(address).steps, make(args[1] ?? usage('Give two addresses')).steps) };
+  if (action === 'diff') {
+    const second = args[1] ?? usage('Use gen diff SEED SEED or gen diff A.json B.json');
+    const toAddress = (word: string) => word.includes(':') ? word : 'system:' + word;
+    return { a: address, b: second, ...await compared(make(toAddress(address)).steps, make(toAddress(second)).steps) };
+  }
   if (action === 'twice') {
     const first = make(address).steps;
     make(args[1] ?? (address.includes('here') ? 'system:1' : address.replace(/(\d+)(?!.*\d)/, n => String(+n + 1))));
     const second = make(address).steps;
     return { address, ...await compared(first, second), faults: faultsOf(first), drawnAgain: { count: againOf(first).length, first: againOf(first).slice(0, 4) } };
   }
-  usage('Choose things, steps, again, part, twice or why');
+  usage('Choose things, steps, again, part, diff, twice or why');
 }

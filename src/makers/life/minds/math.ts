@@ -5,6 +5,7 @@ import { streamOf } from '../../../core/stream';
 
 export type Vec2M = readonly [number, number];
 export type Vec3M = readonly [number, number, number];
+export type FlatM = readonly [number, number];
 
 // source: 2 * pi and pi in IEEE 754 binary64
 export const TAU_RAD = 6.283185307179586;
@@ -80,6 +81,7 @@ export const scaleVec3 = (v: Vec3M, factor: number): Vec3M => [v[0] * factor, v[
 
 export const dotVec3 = (a: Vec3M, b: Vec3M): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+export const unraised = ([x, y]: FlatM): Vec3M => [x, y, 0];
 export const flatVec3 = (v: Vec3M): Vec3M => [v[0], v[1], 0];
 
 export const lengthVec3 = (v: Vec3M): number => hypot3(v[0], v[1], v[2]);

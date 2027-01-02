@@ -8,8 +8,8 @@ import { censusMark } from '../../../../../src/engine/simulate/minds/census-mark
 import { censusTileAt } from '../../../../../src/engine/simulate/minds/inventory';
 import type { AnimalGroup, AnimalInventory } from '../../../../../src/makers/life/minds/inventory';
 import { censusWorld, CENSUS_VIEW } from '../../../../../src/session/things/census-world';
-import type { Take } from '../../../../../src/universe/address/faces';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
+import { standIns } from '../../../names/stand-in';
 
 const bodyAddress = '10/252/234/254/0>14/0/0/0/16>B3';
 const radiusM = 6_400_000;
@@ -19,7 +19,7 @@ const body = placeParts(bodyAddress);
 if (!body.ok) expect.fail('Expected the generated world address.');
 const address = placeKey({ ...body.value, ground: tile });
 const group = { count: 7 } as AnimalGroup;
-const inventory: AnimalInventory = { address, tile, spot, count: 7, groups: [group], moment: 0n, areaM2: 1e6 };
+const inventory: AnimalInventory = { address, tile, spot, count: 7, groups: [group], moment: 0n, populations: [], areaM2: 1e6 };
 
 it('draws one counted mark when multiple visible ground pages share its census tile, and updates after an edit', async () => {
   const frame = childFrame(universeFrame(), { id: 'ground', kind: 'body', unitPc: PC_PER_KM / 1000 });
@@ -27,10 +27,13 @@ it('draws one counted mark when multiple visible ground pages share its census t
   const heightM = 12;
   let moved: ((places: readonly string[]) => void) | undefined;
   const open = vi.fn(async () => succeeded(inventory));
-  const take = (async name => name === 'minds' ? succeeded({
-    of: async () => succeeded({ inventory: open }),
-    moved: (hear: typeof moved) => { moved = hear; return () => { moved = undefined; }; },
-  }) : succeeded({ of: async () => succeeded({ at: () => succeeded({ reliefM: heightM, figureRiseM: 0 }) }) })) as Take;
+  const take = standIns({
+    minds: {
+      of: async () => succeeded({ inventory: open }),
+      moved: (hear: typeof moved) => { moved = hear; return () => { moved = undefined; }; },
+    },
+    ground: { at: () => succeeded({ reliefM: heightM, figureRiseM: 0 }) },
+  });
   const wake = vi.fn(), world = censusWorld({ take, wake });
   const ask = { request: { time: 0n, debug: { system: CENSUS_VIEW } } } as WorldAsk;
   const pages = [0, 1].map(offset => ({

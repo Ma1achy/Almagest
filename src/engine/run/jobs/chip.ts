@@ -1,8 +1,13 @@
 import { attemptAsync, failed, type Result } from '../../../core/result';
 import { answering } from '../../../core/workers/spawn';
-export interface ChipHand { open(program: string): Promise<void>; make(program: string, ask: object, errorPx: number): Promise<ArrayBuffer> }
+export interface ChipMade { readonly texels: ArrayBuffer; readonly chipMs?: number }
+export interface ChipHand {
+  readonly numbers?: Readonly<Record<string, number>>;
+  open(program: string): Promise<void>;
+  make(program: string, ask: object, errorPx: number): Promise<ChipMade>;
+}
 type Asked = { open: string } | { id: number; program: string; ask: object; errorPx: number };
-type Told = { opened: string } | { id: number; reply: Result<ArrayBuffer, ChipFault> };
+type Told = { opened: string } | { id: number; reply: Result<ChipMade, ChipFault> };
 export interface ChipFault { readonly kind: 'chip'; readonly why: string }
 const chipFault = (cause: unknown): ChipFault => ({ kind: 'chip', why: String(cause) });
 
@@ -17,29 +22,37 @@ export function serveChip(port: MessagePort, hand: () => ChipHand | undefined) {
     }
     const { id, program, ask, errorPx } = data;
     const reply = at ? await attemptAsync(() => at.make(program, ask, errorPx), chipFault) : failed(chipFault('The page has no chip now'));
-    tell({ id, reply }, reply.ok ? [reply.value] : []);
+    tell({ id, reply }, reply.ok ? [reply.value.texels] : []);
   });
 }
 
 export class Chip {
   private readonly opened = new Set<string>();
   private readonly asked = new Set<string>();
-  private readonly waiting = new Map<number, (reply: Result<ArrayBuffer, ChipFault>) => void>();
+  private readonly waiting = new Map<number, { program: string; done(reply: Result<ChipMade, ChipFault>): void }>();
+  private readonly times = new Map<string, number>();
   private next = 0;
   constructor(private readonly port: MessagePort) {
     port.onmessage = ({ data }: MessageEvent<Told>) => {
       if ('opened' in data) { this.opened.add(data.opened); return; }
-      this.waiting.get(data.id)?.(data.reply);
+      const wish = this.waiting.get(data.id);
+      if (!wish) return;
       this.waiting.delete(data.id);
+      const { reply } = data;
+      if (reply.ok && reply.value.chipMs !== undefined) this.times.set(wish.program, reply.value.chipMs);
+      wish.done(reply);
     };
   }
-  has(program: string): boolean {
-    if (!this.asked.has(program)) { this.asked.add(program); this.port.postMessage({ open: program } satisfies Asked); }
-    return this.opened.has(program);
+  open(program: string): void {
+    if (this.asked.has(program)) return;
+    this.asked.add(program);
+    this.port.postMessage({ open: program } satisfies Asked);
   }
-  make(program: string, ask: object, errorPx: number): Promise<Result<ArrayBuffer, ChipFault>> {
+  has(program: string): boolean { return this.opened.has(program); }
+  estimateMs(program: string): number | undefined { return this.times.get(program); }
+  make(program: string, ask: object, errorPx: number): Promise<Result<ChipMade, ChipFault>> {
     const id = ++this.next;
-    return new Promise(done => { this.waiting.set(id, done); this.port.postMessage({ id, program, ask, errorPx } satisfies Asked); });
+    return new Promise(done => { this.waiting.set(id, { program, done }); this.port.postMessage({ id, program, ask, errorPx } satisfies Asked); });
   }
 }
 

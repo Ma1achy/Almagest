@@ -14,7 +14,7 @@ import { openAddress } from '../../../../src/session/workers/address';
 import { NONE } from '../../../../src/universe/common';
 import { steps } from '../../../../src/universe/time/clock';
 import { litNowAt } from '../../../../src/universe/time/now';
-import { markPositions } from '../../engine/render/debug-picture/mark-positions';
+import { markPositions } from '../../../../src/engine/render/debug-picture/mark-positions.dev';
 import { valueOf } from '../../names/value';
 import { visit } from '../visit';
 
@@ -42,11 +42,12 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
   const faults: unknown[] = [];
   vi.stubGlobal('reportError', (cause: unknown) => { faults.push(cause); });
   await import('../../../../src/session/workers/crew');
-  const { session, turn } = await visit(destination);
+  const opened = await visit(destination), { session, settle, turn } = opened;
   session.debug.system = 'bare';
   const flat = session.flat!;
   const until = async (ready: () => boolean) => {
-    for (let i = 0; i < 240 && !ready(); i++) {
+    // source: OURS, the hands work in slices of time, so a slow machine needs more turns for the same work: only turns in which no hand was given any are counted
+    for (let still = 0, works = opened.works; still < 240 && !ready(); still = opened.works === works ? still + 1 : 0, works = opened.works) {
       await turn();
       if (flat.numbers.requests === flat.numbers.replies) await vi.dynamicImportSettled();
     }
@@ -85,6 +86,8 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
   };
 
   try {
+    // source: by hand in Node, 2 January 2027, the galaxy comes after some 500 turns of a page with one hand
+    await settle();
     await until(() => flat.starFrame === session.address && localMarks(1).length > 0);
     const originalFrame = structuredClone(scene()), originalEye = structuredClone(eye()), marks = localMarks(), at = pixels(marks);
     const first = await openAddress({ ...destination, at: session.address });

@@ -6,7 +6,6 @@ export default {
   ticket: '244',
   verbs: [{
     name: 'chip-memory',
-    calculates: true,
     words: '[status|owners|leaks|why|budget]',
     inputs: 'action?',
     actions: { status: [0, 0], owners: [0, 0], leaks: [0, 0], why: [0, 0], budget: [0, 0] },
@@ -17,7 +16,7 @@ export default {
   fields: { open: async () => [(await import('./inspect')).chipMemoryField] },
   doctor: async () => (await import('./inspect')).checkChipMemory(),
   views: [
-    { id: 'owners', label: 'Chip owners', sentence: 'Show bytes held on the chip by each owner and resource kind.', flat: true },
-    { id: 'leaks', label: 'Unreleased chip holds', sentence: 'Flag stale pins and owners whose chip bytes keep growing without release.', flat: true },
+    { id: 'owners', label: 'Chip owners', sentence: 'Show bytes held on the chip by each owner and resource kind.', flat: true, onBare: { panel: 'chip-owners' } },
+    { id: 'leaks', label: 'Unreleased chip holds', sentence: 'Flag stale pins and owners whose chip bytes keep growing without release.', flat: true, onBare: { panel: 'chip-leaks' } },
   ],
 } satisfies Plug;

@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { succeeded, failed } from '../../../../../src/core/result';
 import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import type { Stuff } from '../../../../../src/core/physics/matter/substances/tables/numbers';
-import type { Face, Take } from '../../../../../src/universe/address/faces';
+import type { Face } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { steps } from '../../../../../src/universe/time/clock';
 import { NONE } from '../../../../../src/universe/common';
@@ -76,13 +77,13 @@ function given(work?: VehicleWorks) {
     windMS: () => succeeded([0, 0, 0]),
   };
   const face = <T>(value: T): Face<T> => ({ async of() { return succeeded(value); } });
-  const faces = { networks: face(network), peoples: face(peoples), substances: face(substances), weather: face(weather) };
-  return (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
+  const networks: Face<Networks> = face(network);
+  return standIns({ networks, peoples: face(peoples), substances: face(substances), weather: face(weather) });
 }
 
 async function opened(work?: VehicleWorks) {
   const face = await vehicle.gives.vehicles.open(given(work), { seed, how });
-  const take = (async () => succeeded(face)) as Take;
+  const take = standIns({ vehicles: face });
   const verb = (args: string[], flags: Record<string, string> = {}) => vehicle.verbs[0]!.answer({ args, flags, seed, how, moment, address: world, take });
   return { face, take, verb };
 }

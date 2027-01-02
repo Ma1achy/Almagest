@@ -55,31 +55,30 @@ it('shows the other face until the new one is made when the eye jumps to the far
   expect(after.sheets[0]!.keys).not.toEqual(before.sheets[0]!.keys);
 }, 120_000);
 
-it('keeps the old light of the rings until all of the new one is made when the sun has moved', async () => {
+it('keeps the old light of the rings until the new one is made when the sun has moved, and changes starlight and exchanged light once each', async () => {
   const look = planet(), eye: Vector3 = [0, -4, 4], before = await settled(() => look(eye, [1, 0, .45]));
-  let changes = 0, keys = before.sheets.map(s => s.keys.join()).join();
+  const exchanged = (key: string) => /(shine|back)$/.test(key), named = (sheets: typeof before.sheets, of: boolean) => sheets.flatMap(({ keys }) => keys.filter(key => exchanged(key) === of)).join();
+  const last = [true, false].map(of => named(before.sheets, of)), changes = [0, 0];
   for (let i = 0; i < 20_000; i++) {
-    const now = look(eye, [1, 0, .48]), next = now.sheets.map(s => s.keys.join()).join();
+    const now = look(eye, [1, 0, .48]);
     expect(now.sheets.map(s => s.keys.length)).toEqual(before.sheets.map(s => s.keys.length));
-    if (next !== keys) changes++;
-    keys = next;
-    if (changes && !now.late.length) break;
+    [true, false].forEach((of, k) => { const keys = named(now.sheets, of); if (keys !== last[k]) changes[k]!++; last[k] = keys; });
+    if (changes[1] && !now.late.length) break;
     await scheduler.yield();
   }
-  expect(changes).toBe(1);
+  expect(changes).toEqual([1, 1]);
 }, 120_000);
 
 const FRAME_S = 1 / 60, MOST = FRAME_S / ARRIVES_S + 1e-6;
-it('lets the rings in whole, with the light of their planet, by no more than a frame of the arrival', async () => {
-  const look = planet(), sun: Vector3 = [1, 0, .45], shares: number[] = [];
-  for (let i = 0; i < 20_000 && shares.at(-1) !== 1; i++) {
+it('lays the rings whole in their starlight as soon as it is made, and adds the light of their planet without taking any away', async () => {
+  const look = planet(), sun: Vector3 = [1, 0, .45], seen: { come: number; exchanged: boolean }[] = [];
+  for (let i = 0; i < 20_000 && !seen.at(-1)?.exchanged; i++) {
     const { sheets } = look([0, -4, 4], sun, 10 + i * FRAME_S);
-    if (sheets.length) expect(sheets[0]!.keys.some(key => key.endsWith('shine'))).toBe(true);
-    shares.push(sheets[0]?.come ?? 0);
+    if (sheets.length || seen.length) seen.push({ come: sheets[0]?.come ?? 0, exchanged: !!sheets[0]?.keys.some(key => key.endsWith('shine')) });
     await scheduler.yield();
   }
-  expect(shares.at(-1)).toBe(1);
-  expect(Math.max(...shares.slice(1).map((share, i) => Math.abs(share - shares[i]!)))).toBeLessThanOrEqual(MOST);
+  expect(seen.at(-1)?.exchanged).toBe(true);
+  expect(new Set(seen.map(({ come }) => come))).toEqual(new Set([1]));
 }, 120_000);
 
 it('has the ringlets near the eye ready on the other side before it crosses, and lets late ones in without a jump', async () => {

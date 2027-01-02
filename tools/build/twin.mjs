@@ -52,7 +52,7 @@ export const TWINS = {
   },
   'src/core/random/lattice.twin.rs': { from: lattice, functions: ['lattice_star', 'lattice_weather', 'lattice_water', 'lattice_skin', 'lattice_flight'], emit: rustWords },
   'src/engine/simulate/surface/skin.twin.ts': { from: 'src/kinds/life/herb/skin.wgsl', functions: ['herb_even'], wide: true },
-  'src/engine/simulate/life/tree/spray.twin.ts': { from: 'src/kinds/life/tree/spray.wgsl', common: 'src/engine/render/shaders/flora.wgsl', functions: ['LIMB_SIDES', 'tree_limb_corner', 'tree_strewn', 'tree_spray_basis', 'tree_spray_vertex', 'tree_spray_corner'], wide: true },
+  'src/engine/simulate/life/tree/spray.twin.ts': { from: 'src/kinds/life/tree/spray.wgsl', common: 'src/engine/render/shaders/flora.wgsl', functions: ['LIMB_SIDES', 'tree_limb_corner', 'tree_strewn', 'tree_spray_basis', 'tree_spray_vertex', 'tree_spray_corner'], wide: true, exact: true },
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
   },
@@ -87,12 +87,12 @@ export const TWINS = {
     from: 'src/core/math/integration/erf.wgsl', functions: ['erf', 'erfc'], emit: scalarLaw,
   },
   'src/makers/cosmos/galaxy/physics/remnant/front.twin.ts': {
-    from: 'src/engine/render/volume/nebulae/shaders/sheet-build.wgsl',
+    from: 'src/engine/render/volume/nebulae/shaders/sheet-build.wgsl', exact: true,
     functions: ['rb_around', 'rb_blast', 'rb_steps_r', 'rb_layer', 'rb_density', 'rb_target', 'rb_weight', 'rb_blend', 'rb_column', 'rb_lines'],
     inputs: { rb_lines: 'RB_SPEEDS: u32, RB_DONES: u32, RB_SPEED: array<f32>, RB_DONE: array<f32>, RB_LINES: array<vec4f>' },
   },
   'src/makers/cosmos/galaxy/physics/gas/flow/profile.twin.ts': {
-    from: 'src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl',
+    from: 'src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl', exact: true,
     functions: ['hash', 'gaussian', 'barWeight', 'measured_share'],
     buffers: { barWeight: ['data'] },
     uses: { lattice_debris: 'src/core/random/lattice.twin.ts' },
@@ -102,14 +102,14 @@ export const TWINS = {
     functions: ['INV_FOUR_PI', 'THREE_OVER_EIGHT_PI', 'phase_span', 'phase_hg', 'phase_hg3', 'phase_cs'],
   },
   'src/makers/cosmos/galaxy/physics/stellar/bar.twin.ts': {
-    from: 'src/makers/cosmos/galaxy/physics/stellar/bar.wgsl', wide: true,
+    from: 'src/makers/cosmos/galaxy/physics/stellar/bar.wgsl', wide: true, exact: true,
     functions: ['BAR_N', 'BAR_C', 'BAR_Q', 'BAR_K', 'LENS_SHARE', 'LENS_LENGTH', 'LENS_C', 'BAR_THIN', 'lens_axis', 'bar_part', 'bar_shape'],
   },
   'src/engine/render/matter/feature.twin.ts': { from: 'src/engine/render/matter/feature.wgsl', functions: ['largest_feature'] },
   'src/engine/render/volume/clouds/voxels.twin.ts': { from: 'src/engine/render/volume/clouds/voxels.wgsl', functions: ['vox_slot'] },
   'src/engine/render/volume/clouds/puffs.twin.ts': { from: 'src/engine/render/volume/clouds/puffs.wgsl', functions: ['PUFF_ROUND', 'PUFF_SEEN', 'CLOCK_TURN_S', 'puff_radius', 'puff_thick', 'puff_shown'] },
   'src/core/physics/light/srgb.twin.ts': {
-    from: 'src/engine/render/shaders/srgb.wgsl',
+    from: 'src/engine/render/shaders/srgb.wgsl', exact: true,
     functions: ['REC709_LUMA', 'rec709_luma', 'linear_to_srgb_scalar', 'linear_to_srgb', 'srgb_to_linear_scalar', 'srgb_to_linear'],
   },
   'src/engine/simulate/surface/ball.twin.ts': { from: 'src/engine/render/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
@@ -165,7 +165,8 @@ function op(o, t, a, b) {
   return wrap(`(${a} ${o} ${b})`);
 }
 
-export function translate(source, functions, buffers = {}, inputs = {}, uses = {}, wide = false, samples = {}) {
+export function translate(source, functions, buffers = {}, inputs = {}, uses = {}, wide = false, samples = {}, exact = false) {
+  const transcendental = exact ? 'det' : 'Math';
   const decimals = new Map();
   if (wide) {
     source = source.replace(/\* \((\d+\.\d+) \/ (\d+\.\d+)\)/g, '* $1 / $2')
@@ -247,13 +248,12 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
     const widest = a.find(x => x.type.kind === 'vec')?.type ?? a[0]?.type, f = widest && scalar(widest);
     const one = { kind: f }, dot = (x, y) => `[${Array.from({ length: x.type.n }, (_, i) => op('*', f, `p[${i}]!`, `q[${i}]!`)).reduce((s, v) => op('+', f, s, v))}]`;
     if (name === 'abs') return each(a, widest, x => `Math.abs(${x})`);
-    if (name === 'atan2') return each(a, widest, (y, x) => `Math.fround(Math.atan2(${y}, ${x}))`);
+    if (name === 'atan2' || name === 'pow') return each(a, widest, (x, y) => `Math.fround(${transcendental}.${name}(${x}, ${y}))`);
     if (name === 'mix') return each(a, widest, (x, y, t) =>
       `((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(${x}, ${y}, ${t})`);
     if (name === 'smoothstep') return each(a, widest, (lo, hi, x) =>
       `((t: number) => Math.fround(Math.fround(t * t) * Math.fround(3 - Math.fround(2 * t))))(Math.min(1, Math.max(0, Math.fround(Math.fround(${x} - ${lo}) / Math.fround(${hi} - ${lo})))))`);
-    if (['sin', 'cos', 'cosh', 'exp', 'log', 'log2'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
-    if (name === 'pow') return each(a, widest, (x, y) => `Math.fround(Math.pow(${x}, ${y}))`);
+    if (['sin', 'cos', 'cosh', 'exp', 'log', 'log2'].includes(name)) return each(a, widest, x => `Math.fround(${transcendental}.${name}(${x}))`);
     if (name === 'fract') return each(a, widest, x => `Math.fround(${x} - Math.floor(${x}))`);
     if (name === 'sqrt') return each(a, widest, x => `Math.fround(Math.sqrt(${x}))`);
     if (name === 'ceil') return each(a, widest, x => 'Math.ceil(' + x + ')');
@@ -263,7 +263,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
     if (name === 'select') { const t = a[1].type.kind === 'vec' ? a[1].type : a[0].type; return each(a, t, (no, yes, c) => `(${c} ? ${yes} : ${no})`); }
     if (name === 'dot') return { type: one, code: `((p: readonly number[], q: readonly number[]) => ${dot(a[0], a[1])}[0]!)(${a[0].code}, ${a[1].code})` };
     if (name === 'cross') { const part = (i, j) => `Math.fround(Math.fround(p[${i}]! * q[${j}]!) - Math.fround(p[${j}]! * q[${i}]!))`; return { type: a[0].type, code: `((p: readonly number[], q: readonly number[]) => [${part(1, 2)}, ${part(2, 0)}, ${part(0, 1)}])(${a[0].code}, ${a[1].code})` }; }
-    if (wide && name === 'length') return { type: one, code: 'Math.hypot(...' + a[0].code + ')' };
+    if (wide && name === 'length') return { type: one, code: transcendental + '.hypot(...' + a[0].code + ')' };
     if (name === 'length' || name === 'normalize') {
       const sum = dot(a[0], a[0]).slice(1, -1), length = `Math.fround(Math.sqrt(${sum}))`;
       return name === 'length' ? { type: one, code: `((p: readonly number[], q = p) => ${length})(${a[0].code})` }
@@ -382,7 +382,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
 }
 
 export function write(root, path) {
-  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples, resolveImports } = TWINS[path];
+  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples, resolveImports, exact } = TWINS[path];
   const readSource = file => readFileSync(join(root, file), 'utf8');
   const source = (common ? readSource(common) : '') + (resolveImports ? resolveWgslImports(from, readSource) : readSource(from));
   const imports = Object.entries(uses).map(([fn, file]) => {
@@ -390,8 +390,9 @@ export function write(root, path) {
     const location = posix.relative(posix.dirname(path), file).replace(/\.ts$/, '');
     return "import { " + camel(fn) + " } from '" + (location.startsWith('.') ? '' : './') + location + "';\n";
   }).join('');
-  const body = emit ? emit(source, functions, camel, declaration, path) : translate(source, functions, buffers, inputs, uses, wide, samples);
-  return `// Generated by tools/build/twin.mjs from ${from} (${functions.join(', ')}). Do not edit.\n${imports}${body}\n`;
+  const body = emit ? emit(source, functions, camel, declaration, path) : translate(source, functions, buffers, inputs, uses, wide, samples, exact);
+  const detImport = exact ? `import * as det from '${posix.relative(posix.dirname(path), 'src/core/math/det')}';\n` : '';
+  return `// Generated by tools/build/twin.mjs from ${from} (${functions.join(', ')}). Do not edit.\n${imports}${detImport}${body}\n`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

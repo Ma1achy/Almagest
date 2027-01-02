@@ -40,7 +40,7 @@ fn puff_reach(slot: u32, p: vec3f) -> f32 {
   return 4.0 * puff_bin(slot, p).wide;
 }
 
-// source: OURS, the forms of smoke, from 100 m down to 1.3 m by turns of 2.05 as pack.ts `wisps` lays them, lie still in the air, and a puff that widens takes ever larger ones: most of its form is in lumps of 0.4 of its half width, a fifth of the trail's width as in NASA KSC01pp0824; how deep they are is an ESTIMATE by eye
+// source: OURS, the forms of smoke, from 100 m down to 1.3 m by turns of 2.05 as pack.ts `wisps` lays them, lie still in the air, and a puff that widens takes ever larger ones. Each stands out by the root of its size, as MEASURED on the outline of the trail in NASA KSC01pp0824, 300 to 680 m over the pad: bumps of 4, 8, 16, 32 and 64 m stand out 0.35, 0.67, 1.1, 1.5 and 1.5 m
 const LUMP_KM: f32 = 0.1;
 var<private> puffFootKm: f32;
 // source: OURS, one where the smoke itself is asked, nought where only the way to it is
@@ -61,7 +61,7 @@ fn puff_lumps(base: u32, slot: u32, p: vec3f, asked: u32) -> PuffLumps {
   return PuffLumps(lumps[0], lumps[1]);
 }
 fn puff_weights(x: vec4f) -> vec4f {
-  let y = 4.0 * x * x;
+  let y = 1.5 * x * x;
   return 1.5 * sqrt(x) / (1.0 + y * y);
 }
 // source: pack.ts `wisps`, LUMP_KM and each of the next over 2.05

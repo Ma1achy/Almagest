@@ -1,4 +1,5 @@
 // source: cloud/rivers-lakes planet-rivers/bank.ts
+import * as det from '../../../../core/math/det';
 import { aboutPlace, bankAt, type Maker } from '../../../land/local-ground/core';
 import { noise, sat, smooth } from '../kit';
 import type { Setup } from '../places/setup';
@@ -45,8 +46,8 @@ class BankPlace implements Living {
     const S: Site = { seed: 40, cover: b.cover, land: (x, y) => smooth(b.open - 0.1, b.open + 0.14, noise(x / b.patch, y / b.patch, 3.3, 49) + 0.4 * noise(x / b.patch * 3.1, y / b.patch * 3.1, 1.3, 50)),
       at: (x, y): Spot => { const up = read(x, y, 2); return { z: read(x, y, 0), gx: (read(x + e, y, 0) - read(x - e, y, 0)) / (2 * e), gy: (read(x, y + e, 0) - read(x, y - e, 0)) / (2 * e), T: b.T, wet: Math.max(sat(b.wet + 0.06 * noise(x / 9, y / 9, 6, 40)), up < 0.5 ? 1 - 0.55 * sat((up - 0.03) / 0.5) : 0), soil: sat(read(x, y, 1)) * dry(up) }; } };
     const M: Site = { ...S, seed: 77, at: (x, y) => { const q = S.at(x, y), up = read(x, y, 2), band = smooth(-0.40, -0.12, up) * smooth(0.45, 0.12, up); return { ...q, soil: band * sat(read(x, y, 1) + (up < 0.12 ? 0.8 * smooth(0, 0.5, noise(x / 11, y / 11, 2, 61)) : 0)), wet: up < 0.05 ? 1 : q.wet }; } };
-    const to = [Math.atan2(a.look[1] - a.eye[1], a.look[0] - a.eye[0]) * 180 / Math.PI, 0] as [number, number], common = { eye: [...eye] as [number, number], high: 2, to, reach: b.reach, stones: 0 };
-    this.main = new LivingPlace(maker, { ...common, site: S, trees: b.trees, ...b.bushes && { bushes: b.bushes }, herbs: b.herbs, herb: b.herb, litter: b.litter ?? 1, keep: s => { const r = Math.hypot(s.x - eye[0], s.y - eye[1]); return r > 7 && r < b.reach; } } satisfies Setup);
+    const to = [det.atan2(a.look[1] - a.eye[1], a.look[0] - a.eye[0]) * 180 / Math.PI, 0] as [number, number], common = { eye: [...eye] as [number, number], high: 2, to, reach: b.reach, stones: 0 };
+    this.main = new LivingPlace(maker, { ...common, site: S, trees: b.trees, ...b.bushes && { bushes: b.bushes }, herbs: b.herbs, herb: b.herb, litter: b.litter ?? 1, keep: s => { const r = det.hypot(s.x - eye[0], s.y - eye[1]); return r > 7 && r < b.reach; } } satisfies Setup);
     this.margin = b.margin ? new LivingPlace(maker, { ...common, site: M, trees: [], herbs: b.margin, herb: Math.min(b.herb, 60), more: 1.5, litter: 0 } satisfies Setup, (x, y) => Math.max(0.35, this.main.light(x, y))) : null;
     this.herbs = [...b.herbs, ...b.margin ?? []]; this.sheds = this.main.sheds; this.view = { eye: a.eye, look: a.look, fov: a.fov };
   }
@@ -60,13 +61,13 @@ class BankPlace implements Living {
   litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> { return this.moved((...q) => this.main.litter(...q), x0, y0, x1, y1); }
   *logs(x0: number, y0: number, x1: number, y1: number): Iterable<Log> {
     yield* this.moved((...q) => this.main.logs(...q), x0, y0, x1, y1);
-    const { b, eye, view } = this, dir = [view.look[0] - view.eye[0], view.look[1] - view.eye[1]] as const, l = Math.hypot(...dir), half = view.fov * Math.PI / 360 + 0.12;
+    const { b, eye, view } = this, dir = [view.look[0] - view.eye[0], view.look[1] - view.eye[1]] as const, l = det.hypot(...dir), half = view.fov * Math.PI / 360 + 0.12;
     for (let k = 0, m = 0; k < 400 && m < (b.logs ?? 0); k++) {
-      const h = (q: number) => 0.5 + 0.5 * Math.sin(k * 127.1 + q * 311.7), r = 5 + 26 * h(1), w = (h(2) - 0.5) * 2 * half, x = eye[0] + r * (dir[0] * Math.cos(w) - dir[1] * Math.sin(w)) / l, y = eye[1] + r * (dir[1] * Math.cos(w) + dir[0] * Math.sin(w)) / l, up = this.read(x, y, 2);
+      const h = (q: number) => 0.5 + 0.5 * det.sin(k * 127.1 + q * 311.7), r = 5 + 26 * h(1), w = (h(2) - 0.5) * 2 * half, x = eye[0] + r * (dir[0] * det.cos(w) - dir[1] * det.sin(w)) / l, y = eye[1] + r * (dir[1] * det.cos(w) + dir[0] * det.sin(w)) / l, up = this.read(x, y, 2);
       if (up < 0.05 || up > 0.5 || this.read(x, y, 1) > 0.4) continue; m++;
       if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
-      const turn = h(3) * 0.8 + Math.atan2(dir[1], dir[0]), L = 1.8 + 4 * h(5), z = this.read(x, y, 0), species = b.trees.map((_, i) => b.trees[(k + i) % b.trees.length]!).find(t => t in TREES)!;
-      yield { x, y, z, turn, species, log: { r: Math.round(1000 * (0.06 + 0.13 * h(4))) / 1000, L, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.read(x + Math.cos(turn) * L * t, y + Math.sin(turn) * L * t, 0) - z)) / 1000), id: 900 + k } };
+      const turn = h(3) * 0.8 + det.atan2(dir[1], dir[0]), L = 1.8 + 4 * h(5), z = this.read(x, y, 0), species = b.trees.map((_, i) => b.trees[(k + i) % b.trees.length]!).find(t => t in TREES)!;
+      yield { x, y, z, turn, species, log: { r: Math.round(1000 * (0.06 + 0.13 * h(4))) / 1000, L, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.read(x + det.cos(turn) * L * t, y + det.sin(turn) * L * t, 0) - z)) / 1000), id: 900 + k } };
     }
   }
 }

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { Mesh, Rand, TAU, type Vector3, dot, mix, noise, resmooth, sat, scale } from '../kit';
 
 export function cutStone(seed: number, round: number, n: number, material: number): Mesh {
@@ -6,10 +7,10 @@ export function cutStone(seed: number, round: number, n: number, material: numbe
   const stretch: Vector3 = [0.7 + 0.5 * random.u(), 0.8 + 0.3 * random.u(), 0.5 + 0.35 * random.u()];
   const k = 0.012 + 0.10 * round, width = 2 * n + 1;
   for (let j = 0; j <= n; j++) {
-    const t = Math.PI * j / n, sin = Math.sin(t), cos = Math.cos(t);
+    const t = Math.PI * j / n, sin = det.sin(t), cos = det.cos(t);
     for (let i = 0; i <= 2 * n; i++) {
       const a = TAU * (i % (2 * n)) / (2 * n);
-      const d: Vector3 = [sin * Math.cos(a), sin * Math.sin(a), cos];
+      const d: Vector3 = [sin * det.cos(a), sin * det.sin(a), cos];
       let r = 0.55;
       for (const plane of planes) {
         const q = dot(d, plane.normal);

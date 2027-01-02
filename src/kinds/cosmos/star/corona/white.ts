@@ -1,7 +1,8 @@
 // source: cloud/stars-look-3 others.h, scenes.py, threads.py
 import { draw } from '../../../../core/random/chain';
+import { digestText } from '../../../../core/random/mix';
 import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
-import type { JobSource } from '../../../../engine/run/jobs/queue';
+import { recordText, type JobSource } from '../../../../engine/run/jobs/queue';
 import { steps, window, words, type Moment } from '../../../../universe/time/clock';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { dice, POINTS, wave } from './threads/lines';
@@ -48,7 +49,11 @@ export function* followSteps(a: LineAsk): Generator<void, LinesMade> {
   const rms = Math.sqrt(sum / many) || 1; for (let n = 0; n < beltLat * beltLon; n++) belt[4 * n]! /= rms;
   return { lines, belt };
 }
-export const lineJobs: JobSource & { jobs: { follow: { estimateMs: number; sliceMs(): number; run(r: LineAsk): LinesMade; steps(r: LineAsk): Generator<void, LinesMade> } } } = { id: 'white-corona', jobs: { follow: { estimateMs: 12000, sliceMs: () => 8, run: followLines, steps: followSteps } } };
+// source: MEASURED with node on an M3 under load (1 January 2027): 2.0 s (0 poles) to 5.4 s (69 binned poles), 864 KB
+export const lineJobs: JobSource & { jobs: { follow: { estimateMs: number; keep: string; key(r: LineAsk): string; sliceMs(): number; run(r: LineAsk): LinesMade; steps(r: LineAsk): Generator<void, LinesMade> } } } = {
+  id: 'white-corona',
+  jobs: { follow: { estimateMs: 5000, keep: 'stellar-follow-1', key: (ask: LineAsk) => digestText(recordText(ask)), sliceMs: () => 8, run: followLines, steps: followSteps } },
+};
 
 // source: cloud/stars-look-3 scenes.py (v_cme)
 export const EJECTION: Eruption = { way: unit([.25, -1, .3]), along: [1, .3, .55], nose: 7.6, wide: 3.2, deep: 2.4, mass: 1e8, shock: 1.17, seed: 5, top: 5.2, rope: 9e6, twist: 1.1, core: .42 };

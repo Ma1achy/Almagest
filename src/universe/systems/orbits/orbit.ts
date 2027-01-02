@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { axes } from '../../../core/physics/orbits/conic';
 import { along, eccentricAnomaly } from '../../../core/physics/orbits/ellipse';
 import { add, cross, dot, len, scale, TAU, unit } from '../../../core/math/vec';
@@ -36,7 +37,15 @@ function worldReflex(s: StarSystem, t: Moment): Map<string, Vector3> {
   return new Map(Array.from(groups, ([id, group]) => [id, scale(group.momentKgM, -1 / group.massKg)]));
 }
 
-export function places(s: StarSystem, t: Moment): Map<string, Vector3> {
+// source: 1,256 districts of one page of ground asked for the tide of one moment each, a seventh of their time went into the same places of the same worlds
+const placed = new WeakMap<StarSystem, BoundedMap<Moment, ReadonlyMap<string, Vector3>>>();
+const MOMENTS_KEPT = 8;
+export function places(s: StarSystem, t: Moment): ReadonlyMap<string, Vector3> {
+  let kept = placed.get(s);
+  if (!kept) placed.set(s, kept = new BoundedMap(MOMENTS_KEPT));
+  return kept.getOrMake(t, () => placesAt(s, t));
+}
+function placesAt(s: StarSystem, t: Moment): Map<string, Vector3> {
   const out = new Map<string, Vector3>(), inPair = new Map(s.pairs.flatMap(p => p.members.map(m => [m, p] as const)));
   const reflex = worldReflex(s, t);
   const find = (id: string, deep = 0): Vector3 => {

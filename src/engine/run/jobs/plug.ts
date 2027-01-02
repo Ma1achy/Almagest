@@ -1,5 +1,5 @@
 import type { ToolPlug as Plug } from '../../../session/plug/cards';
-import type { Waiting } from '../../../session/inquiry';
+import type { Waiting } from '../../../session/inquiry/aside';
 
 export default {
   id: 'work-queue', name: 'Work queue', ticket: '281',
@@ -38,16 +38,18 @@ export default {
       },
     },
     {
-      name: 'arrival', example: 'arrival start', words: '[start]', inputs: 'action?', actions: { start: [0, 0] },
-      help: 'Read when each kind of piece was first asked, begun, done and drawn since the last start, with counts, worker ms, ms waited, and ms whose piece was never drawn. Use start, then go PLACE --arrive, then arrival. Pieces of ground and of things say when they are drawn, others leave seen at 0.',
+      name: 'arrival', example: 'arrival start', words: '[start|stands]', inputs: 'action?', actions: { start: [0, 0], stands: [0, 0] },
+      help: 'Read when each kind of piece was first asked, begun, done and drawn since the last start, with counts, worker ms, ms waited, ms whose piece was never drawn, and in `again` what was made more than once with the ms thrown away. Use stands to read only what stands in the picture, which costs the picture little. Use start, then go PLACE --arrive, then arrival. Pieces of ground and of things say when they are drawn, others leave seen at 0.',
       answer: async ask => {
         const { liveIn, inquired } = await import('../../../session/agent-tools/answer');
         const live = liveIn(ask);
         if (!live.ok) return live;
-        const result = await inquired<Waiting>(live.value, { of: 'late', ...ask.args[0] === 'start' && { restart: true } });
-        if (!result.ok) return result;
-        const { arrival, standing, late, grounds } = result.value ?? {};
-        return arrival ? { ok: true, value: { ...arrival, standing, grounds, late, units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
+        const brief = ask.args[0] === 'stands', result = await inquired<Waiting>(live.value, { of: 'late', ...brief && { brief }, ...ask.args[0] === 'start' && { restart: true } });
+        if (!result.ok || brief) return result;
+        const { arrival, standing, grounds, late, longPieces, waits = [] } = result.value ?? {}, [{ existingWork }, { tellWaits, watchWaits }, { madeAgain }, { workerFaults }] = await Promise.all([import('./index'), import('../../../core/tape/waits'), import('../../../core/tape/dear'), import('../../../core/workers/spawn')]);
+        const own = existingWork(), dear = [...arrival?.dear ?? [], ...(own?.arrival().dear ?? []).map(work => ({ ...work, by: 'page, ' + work.by }))];
+        if (ask.args[0] === 'start') { own?.restartTimeline(); watchWaits(); }
+        return arrival ? { ok: true, value: { ...arrival, dear, again: madeAgain(dear), waits: [...tellWaits().map(wait => ({ ...wait, by: 'page' })), ...waits.map(wait => ({ ...wait, by: 'frame' }))], standing, grounds, late, longPieces, told: [...workerFaults], units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
     },

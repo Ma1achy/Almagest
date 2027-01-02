@@ -4,6 +4,9 @@ import { scale, unit } from '../../../../../src/core/math/vec';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import type { FrameReading } from '../../../../../src/engine/render/level/world';
+import { makeFrame } from '../../../../../src/engine/render/frame/world';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { ACROSS, BORDER, DEPOSIT_WORDS, FACETS, FACET_WORDS, GROUND_SIDE, HEADER, NODE_WORDS, ROCK_AT, ROCK_WORDS, SOIL_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
 
 const radiusM = 1e6;
@@ -47,6 +50,38 @@ it('links heights across a page, a coarser neighbour and a cube seam, transferri
   made.push({ ...made[0]!, page: fine, ends: [5 * FACETS * 3] });
   send();
   expect(next(-1,0)).toBe(4);
+});
+
+it.each([
+  { from: [0, 1], face: 3, fine: (n: number) => [0, n], wide: (n: number) => [n, GROUND_SIDE] },
+  { from: [7, 1], face: 2, fine: (n: number) => [GROUND_SIDE, n], wide: (n: number) => [n, GROUND_SIDE] },
+  { from: [1, 0], face: 5, fine: (n: number) => [n, 0], wide: (n: number) => [GROUND_SIDE, n] },
+  { from: [1, 7], face: 4, fine: (n: number) => [n, GROUND_SIDE], wide: (n: number) => [GROUND_SIDE, n] },
+])('joins soil deposits across the face edge next to face $face', ({ from: [i, j], face, fine, wide }) => {
+  const scene = new FlatScene(), frames = flightFrames(1), across = GROUND_SIDE + 1;
+  const body = '10/273/448/247/0>8/12/3/0/17>A1';
+  const reading = makeFrame({ roots: [], levels: {} },
+    { address: body, camera: defaultCamera(320, 240), frames, time: 0n }, { budget: 1, errorPx: 1 }, scene);
+  const deposit = (x = 0, y = 0) => ROCK_AT + ROCK_WORDS + DEPOSIT_WORDS * (y * across + x);
+  const block = (face: number, level: number, i: number, j: number, slot: number) => {
+    const rows = new Uint32Array(SOIL_WORDS - HEADER), floats = new Float32Array(rows.buffer);
+    for (let y = 0; y < across; y++) for (let x = 0; x < across; x++)
+      floats[deposit(x, y) - HEADER] = slot ? (x + y + 1) / (2 * across) : 1;
+    return {
+      address: body + '>ground ' + [face, level, i, j].join('/'), level: 'ground', ends: [(slot + 1) * FACETS * 3],
+      page: { tile: { face, level, i, j }, radiusM, pointsM: cornersOf(face, level, i, j), names: ['dust'], rows,
+        shares: new Float32Array(across ** 2).fill(1) },
+    };
+  };
+  const narrow = block(0, 3, i!, j!, 0), coarse = block(face, 0, 0, 0, 1);
+  reading.made = [narrow, coarse];
+  gatherSoil(reading, scene);
+  const slot = scene.soilSlots.get(narrow.page.rows)!;
+  for (let node = 0; node < across; node++) {
+    const [u = 0, v = 0] = wide((GROUND_SIDE + node) / 8);
+    const expected = Math.fround((u + v + 1) / (2 * across));
+    expect(scene.soil.floats[slot * SOIL_WORDS + deposit(...fine(node))]).toBeCloseTo(expected, 6);
+  }
 });
 
 it('gives a page the corner values of a wider one on their common line, and its own again when that one is gone', () => {

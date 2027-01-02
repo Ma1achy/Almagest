@@ -36,3 +36,19 @@ it('follows one seed from the cloud to the remnant and back to the same bits', (
   expect(worldHistory.between(timeline[0]!, timeline[4]!).map(event => event.what)).toContain('planetary nebula');
   expect(worldHistory.missing).toContainEqual({ kind: 'part-not-in-yet', what: 'dated changes of the interior, crust, sea, air and life' });
 });
+
+it('gives a young system the same bodies and the same disc at its date as a year before and after', () => {
+  const near = (of: Spec) => [-YEAR_STEPS, 0n, YEAR_STEPS].map(moment => valueOf(stateAt({ spec: of }, moment)));
+  for (const seed of [5, 23]) {
+    const [before, now, after] = near({ seed, mass: 1, age: 2e-3, metals: 0, stars: 1 }).map(({ stage, system }) => ({ stage, system: system!.system, disc: system!.formation!.discs[0]! }));
+    for (const other of [before!, after!]) {
+      expect(now!.stage).toBe(other.stage);
+      expect(now!.system.bodies.map(({ id, make }) => id + make)).toEqual(other.system.bodies.map(({ id, make }) => id + make));
+      for (const [i, body] of now!.system.bodies.entries()) expect(body.mass / other.system.bodies[i]!.mass).toBeCloseTo(1, 3);
+      expect(now!.disc.alive).toBe(other.disc.alive);
+      expect(now!.disc.gasMassKg / other.disc.gasMassKg).toBeCloseTo(1, 3);
+    }
+    expect(now!.disc.alive).toBe(true);
+  }
+  expect(near({ seed: 7, mass: 1, age: 4.6, metals: 0, stars: 1 }).map(({ system }) => system!.formation)).toEqual([undefined, undefined, undefined]);
+});

@@ -57,6 +57,6 @@ export async function designAir(asked: PlaceAsked, design: Design, body: string 
   if (!clouds.ok) return clouds;
   const material = airMaterial(recipe);
   if (!material) return failed({ kind: 'part-not-in-yet', what: 'gas optics at this pressure and gravity' });
-  return airOver({ recipe, seed, lighting, state: airUnder(weather.value, material),
+  return airOver({ recipe, seed, lighting, state: airUnder(weather.value, material, recipe),
     cells: (point, radiusM) => airCellSteps(clouds.value, weather.value, undefined, point, radiusM, true) });
 }

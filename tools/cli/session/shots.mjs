@@ -10,8 +10,10 @@ export function shotNamed(name) {
   return findShot(name) ?? usage('Unknown shot ' + name + '. Run shots for the names');
 }
 
+export const universeOf = ({ seed, settings }) => ({ ...seed !== null && { seed: String(seed) }, change: Object.entries(settings).map(([name, value]) => name + '=' + value).join(',') });
+
 export function shotStart(shot) {
-  return { ...shot.seed !== null && { seed: String(shot.seed) }, change: Object.entries(shot.settings).map(([name, value]) => name + '=' + value).join(','), size: shot.size ?? '960x600', ...shot.view && { view: shot.view } };
+  return { ...universeOf(shot), size: shot.size ?? '960x600', ...shot.view && { view: shot.view } };
 }
 
 export function shotFlight(shot, within, arrive = false) {

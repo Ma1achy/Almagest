@@ -46,7 +46,8 @@ it('covers a world with filled ground from the first pages on, when its land com
     };
     for (let k = 0; k < 3; k++) expect(await look(without, k)).toEqual([]);
     let drawn: Awaited<ReturnType<typeof look>> = [];
-    for (let k = 0, since = 0; since < frames && k < 400; k++) {
+    // source: OURS, a choice of ground goes on over several pictures by time, so a slow machine has fewer choices in as many pictures
+    for (let k = 0, since = 0; (since < frames || drawn.length <= 20) && k < 400; k++) {
       drawn = await look(landed, 3 + k / 20);
       if (!drawn.length) continue;
       since++;

@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { Mesh, Rand } from '../kit';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { holdingCover } from '../growth/cover';
@@ -8,6 +9,7 @@ import './index';
 import './litter';
 import './hang';
 import './hill';
+import './tropics';
 
 // source: OURS, how far the outline of a leaf may be off at each level, each some two fifths of the one before
 export const FORMS = 3, THIN = 8, OFF_M = [0.005, 0.002, 0] as const;
@@ -51,7 +53,7 @@ export function slotsOf(name: string): Slot[] {
       const c = M.at(M.f.a[3 * i + 2]!);
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      const A = Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+      const A = det.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
       s.high = (s.high * s.area + A * a[2]) / (s.area + A || 1);
       s.area += A;
       for (let k = 0; k < 3; k++) {

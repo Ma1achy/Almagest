@@ -1,18 +1,19 @@
+import * as det from '../../../../../../core/math/det';
 import { type TreeCell } from '../../../../../../universe/web/octree';
 import { starCells } from '../star-cells';
 import { STELLAR_POINT_FLOATS, Word, packHalf2x16AsU32 } from '../../../types';
 import { smoothstep01 } from '../../galaxy-field';
 import { invSoftplusF32, StellarPointWriter } from '../../writer';
 
-export const pointLum1e6LsunR = (logAmp: number) => logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
+export const pointLum1e6LsunR = (logAmp: number) => logAmp > 20 ? logAmp : det.log1p(det.exp(logAmp));
 export const lightOf = (logAmp: number) => logAmp <= -22 ? 0 : pointLum1e6LsunR(logAmp);
 
 export const EMPTY_CELL_F32 = new Float32Array(0);
 
 export function stellarAgeLogYears(ageLogYears: number, elapsedMyr: number): number | undefined {
   if (elapsedMyr === 0) return ageLogYears;
-  const years = 10 ** ageLogYears + elapsedMyr * 1e6;
-  return years > 0 ? Math.log10(years) : undefined;
+  const years = det.pow10(ageLogYears) + elapsedMyr * 1e6;
+  return years > 0 ? det.log10(years) : undefined;
 }
 
 export function writePoint(writer: StellarPointWriter, x: number, y: number, z: number,

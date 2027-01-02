@@ -1,5 +1,6 @@
 import type { View } from '../../engine/render/views/debug/views.dev';
 import { groundColour } from '../../engine/render/debug-picture/cells';
+import { CATALOGUE_STAR, NEAR_STAR, OLD_STAR } from '../../engine/render/debug-picture/points/stars';
 import { planetColour } from '../../engine/render/level/system';
 import { forms } from '../../session/flight/marks.dev';
 import { beltColour, moonColour, orbitColour, shipColour } from '../../session/map/ink';
@@ -21,11 +22,9 @@ export function viewKey(view: View, levels: Record<number, number> = {}, reading
   if (view.channel) return [{ label: view.sentence }];
   return [
     ...forms.map(f => ({ label: 'Far galaxy, ' + f.label, colour: css(f.colour) })),
-    { label: 'This galaxy (diamond)', colour: css(0xff84d6ff) },
-    // source: engine/render/debug-picture/points/stars.ts, the colours of its three lists
-    { label: 'Star of the catalogue', colour: css(0xffffffff) },
-    { label: 'Star every eye sees', colour: css(0xffffd8ad) },
-    { label: 'Near star of one cell', colour: css(0xffa0a0ff) },
+    { label: 'Star of the catalogue', colour: css(CATALOGUE_STAR) },
+    { label: 'Star every eye sees', colour: css(OLD_STAR) },
+    { label: 'Near star of one cell', colour: css(NEAR_STAR) },
     { label: 'Sun (cross), coloured by heat' },
     { label: 'Planet (disc)', colour: css(planetColour) },
     { label: 'Moon (diamond)', colour: css(moonColour) },

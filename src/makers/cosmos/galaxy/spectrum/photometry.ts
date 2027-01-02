@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { SED_TABLE, stellarGrid } from './emission/stellar-spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from './band-table';
 import { filmDevice, layerBasis } from './film-device';
@@ -24,7 +25,7 @@ export const galaxyRedshifts = (params: Pick<ProceduralGalaxyParams, 'placements
   params.placements?.length ? params.placements.map((p) => p.redshiftZ ?? obs.redshiftZ) : [obs.redshiftZ];
 
 export const observationAt = (obs: ObsState, z: number): ObsState => z === obs.redshiftZ ? obs :
-  { ...obs, redshiftZ: z, distanceMpc: obs.distanceMpc * ((1 + z) / (1 + obs.redshiftZ)) ** 2 };
+  { ...obs, redshiftZ: z, distanceMpc: obs.distanceMpc * det.whole(((1 + z) / (1 + obs.redshiftZ)), 2) };
 
 export function channelGrainOptics(obs: BandObservation, restUm: readonly [number, number, number]): [BandOptics, BandOptics, BandOptics] {
   if (obs.presentMode === 1 && obs.filmDevice && obs.filmDevice !== 'telescope') return filmGrainOptics(obs.filmDevice, obs.redshiftZ);

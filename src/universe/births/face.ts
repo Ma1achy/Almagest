@@ -7,7 +7,7 @@ import { NONE, specIn, withLife, type Common } from '../common';
 import { enrich } from '../elements';
 import type { Address } from '../interface';
 import { solar } from '../time/solar';
-import { formSystem } from '../systems/make';
+import { systemOf } from '../systems/make';
 import { AU, SUN_KG, luminosity, massOf, starsUnder, type Spec, type StarSystem } from '../systems/record';
 import { room } from '../systems/orbits/stable';
 import { deadSunWorldsOf, trojansAt } from './satellites/company';
@@ -245,7 +245,7 @@ export function systemAt(
   if (refused) return failed(refused);
 
   const specWithLaws = specIn(target.spec, options.how ?? target.how);
-  const matureBase = formSystem(specWithLaws);
+  const matureBase = systemOf(specWithLaws);
   const matureSystem = withLife(matureBase, options.how ?? target.how);
   const elements = matureSystem.spec.elements ?? enrich(solar, matureSystem.spec.metals);
 

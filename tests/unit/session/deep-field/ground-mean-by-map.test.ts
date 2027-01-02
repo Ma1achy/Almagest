@@ -51,7 +51,8 @@ it.each(['A2', 'A3', 'A4-a'])('weighs the dry world %s without a sea, and counts
   const figureM = meanAt(way => land.datum ? datumRadiusM(land.datum, way) - radiusM : 0), ownM = figureM + meanAt(high);
   expect(map).toBeUndefined();
   expect(mean.seaShare).toBe(0);
-  expect(!!land.datum).toBe(id !== 'A2');
+  // source: measured, A2 is flattened by 1.3 and A3 by 26 per cent, and the locked moon A4-a stays nearly a ball
+  expect(land.datum!.figure.flattening).toBeCloseTo({ A2: .0125, A3: .2567, 'A4-a': 0 }[id]!, 3);
   // source: measured, 975 m of the 109 km by which the strongly flattened A3 lies lower on the mean, 14 m on the others
   expect(Math.abs(mean.heightM - ownM)).toBeLessThan(50 + .01 * Math.abs(figureM));
 }, 600_000);

@@ -14,7 +14,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('shares the draw and root in the frame crew and sends the opened star before work on each hand', { timeout: 120000 }, async () => {
+it('opens a star from its own cell before its galaxy is made, and sends it before work on each hand', { timeout: 120000 }, async () => {
   const ask = { seed: 1, how: NONE, address: '10/35/-9/-16/0>9/0/1/1/69', moment: 0n };
   const seen = new Map<object, string[]>(), calls: string[] = [];
   const worker = await frameWorker({ at: null, seed: ask.seed, start: 'barred' }, async call => {
@@ -26,16 +26,17 @@ it('shares the draw and root in the frame crew and sends the opened star before 
     if ('job' in message) seen.get(hand)!.push(message.job);
   });
   await worker.next((m): m is { webOpened: WebOpening } => 'webOpened' in m);
-  installJobPort();
+  installJobPort('frame worker');
   const close = shareDraws(worker as unknown as Worker, ask.seed, ask.how);
   try {
     const other = { ...ask, address: '10/35/-9/-16/0>9/0/1/1/2' };
     const results = await Promise.all([readStar(ask), readStar(other)]);
     expect(results[0]).toMatchObject({ ok: true, value: { star: { in: [9, 0, 1, 1, 69] } } });
     expect(results[1]).toMatchObject({ ok: true, value: { star: { in: [9, 0, 1, 1, 2] } } });
-    expect(calls.filter(name => name === 'made')).toHaveLength(1);
-    expect(calls.filter(name => name === 'stellarRoot')).toHaveLength(1);
-    expect(calls.filter(name => name === 'star')).toHaveLength(2);
+    // source: generated/offered.gen.json holds rank 69, so only rank 2 is made
+    expect(calls.filter(name => name === 'cellStar')).toHaveLength(1);
+    expect(calls.filter(name => name === 'made').length).toBeLessThan(2);
+    expect(calls.filter(name => name === 'stellarRoot' || name === 'star')).toEqual([]);
     const frame = await import('../../../../src/search/distance/notes');
     expect(frame.starNote(ask)).toStrictEqual(starNote(ask));
     const { work } = await import('../../../../src/engine/run/jobs');

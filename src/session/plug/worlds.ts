@@ -32,7 +32,11 @@ export class OpenWorlds {
   private readonly inactive = new Set<string>();
   private readonly under = new Map<string, readonly string[]>([['things', ['ground']]]);
   private items?: BareRequest['items'];
+  private changeMarks?: BareRequest['changeMarks'];
   private told: string[] = [];
+  private readonly broken = new Set<string>();
+  private readonly threw = new Set<string>();
+  private readonly newsThrew = new Map<string, string>();
 
   constructor(open: Readonly<Record<string, OpenWorld>> = {}, private readonly later?: Later, readonly groundTake?: WorldHost['take']) {
     this.worlds = Object.entries(open);
@@ -77,30 +81,66 @@ export class OpenWorlds {
     return ready;
   }
 
+  // source: OURS, what one kind throws costs that kind and no other, and is told with the picture
+  private within(id: string, does: () => void): boolean {
+    const done = attempt(does, why => ({ kind: 'threw', why: String(why) }));
+    if (!done.ok) this.tellThrown(id, done.error.why);
+    return done.ok;
+  }
+  private tellThrown(id: string, why: string) {
+    const fault = `${id}: ${why.replaceAll('\n', ' ')}`;
+    this.told.push(fault);
+    this.threw.add(fault);
+  }
+  // source: OURS, a kind that throws the same again brings nothing new, so the picture without it may stand until something else changes
+  onlyThrew(faults: string): boolean { return faults.split('\n').every(fault => this.threw.has(fault)); }
+
   begin(request: BareRequest) {
     this.told = [];
+    this.broken.clear();
+    this.threw.clear();
+    for (const [id, why] of this.newsThrew) this.tellThrown(id, why);
     if (request.items) this.items = request.items;
+    if (request.changeMarks !== undefined) this.changeMarks = request.changeMarks;
     if (this.later) for (const plug of this.later.plugs) {
       if (!plug.world?.when) continue;
       if (!neededAt(plug.id, plug.world.when, request, this.later.universe.how)) this.inactive.add(plug.id);
       else {
-        this.inactive.delete(plug.id);
+        if (this.inactive.delete(plug.id)) {
+          const existing = this.worlds.find(([id]) => id === plug.id)?.[1];
+          if (existing) this.fresh.add(existing);
+        }
         if (!plug.world.under) this.ask(plug);
       }
     }
     for (const [id, world] of this.worlds) if (!this.inactive.has(id)) {
       const own = viewForWorld(id, request);
-      world.begin?.(this.fresh.delete(world) && this.items ? { ...own, items: this.items } : own);
+      const fresh = this.fresh.delete(world);
+      const withItems = fresh && this.items && own.items === undefined ? { items: this.items } : undefined;
+      const withMarks = fresh && this.changeMarks !== undefined && own.changeMarks === undefined ? { changeMarks: this.changeMarks } : undefined;
+      if (!this.within(id, () => world.begin?.(withItems || withMarks ? { ...own, ...withItems, ...withMarks } : own))) {
+        this.broken.add(id);
+        if (fresh) this.fresh.add(world);
+      }
     }
   }
-  news(request: BareRequest) { return this.worlds.some(([id, world]) => !this.inactive.has(id) && world.news?.(request)); }
+  news(request: BareRequest) {
+    return this.worlds.some(([id, world]) => {
+      if (this.inactive.has(id)) return false;
+      const news = attempt(() => world.news?.(request), why => ({ kind: 'threw', why: String(why) }));
+      if (news.ok) return this.newsThrew.delete(id) || !!news.value;
+      const before = this.newsThrew.get(id);
+      this.newsThrew.set(id, news.error.why);
+      return before !== news.error.why;
+    });
+  }
 
   levels(ask: WorldAsk): { roots: string[]; spaces: FlatSpace[]; levels: Levels } {
     const roots: string[] = [], spaces: FlatSpace[] = [], levels: Levels = {};
     for (const [id, world] of this.worlds) {
-      if (this.inactive.has(id)) continue;
+      if (this.inactive.has(id) || this.broken.has(id)) continue;
       const made = attempt(() => world.levels({ ...ask, request: viewForWorld(id, ask.request) }), why => ({ kind: 'threw', why: String(why) }));
-      if (!made.ok) { this.told.push(`${id}: ${made.error.why}`); continue; }
+      if (!made.ok) { this.tellThrown(id, made.error.why); continue; }
       for (const [name, level] of Object.entries(made.value)) {
         if (mayName(id, name)) levels[name] = name === 'things' ? systemThings(world, ask) : level;
         else this.told.push(`${id}: name the level ${name} ${id} or ${id}/...`);
@@ -138,23 +178,35 @@ export class OpenWorlds {
 
   draw(out: FlatScene, request: BareRequest, reading?: FrameReading) {
     const collection = out.markCollection;
-    for (const [id, world] of this.worlds) if (!this.inactive.has(id)) {
-      const overlays = collection?.rows.filter(({ marks }) => marks.world?.startsWith(id + '/')) ?? [];
-      if (overlays.length && collection && world.drawView) {
-        for (const overlay of overlays) {
-          const before = out.groups.map(rows => rows.count);
-          const [, view] = overlay.marks.world!.split('/');
-          out.markLayers = new Set((['lines', 'marks', 'letters', 'patches'] as const).filter(layer => drawsMarkLayer(overlay.marks, layer)));
-          world.drawView(out, view!, request, reading, overlay.marks);
-          collection.add(overlay, before, out.groups.map(rows => rows.count));
-        }
-        out.markLayers = collection.layersAt('');
-      } else {
-        const [owner, view] = request.debug.system?.split('/') ?? [];
-        if (owner === id && view) world.drawView?.(out, view, request, reading);
-      }
-      world.drawPicture?.(out);
+    for (const [id, world] of this.worlds) if (!this.inactive.has(id) && !this.broken.has(id)) {
+      const before = out.groups.map(rows => rows.count), spaces = out.spaces.length, spectra = out.spectra.count, { length: told } = this.told;
+      if (this.within(id, () => this.drawOne(id, world, out, request, reading))) continue;
+      out.spaces.length = spaces;
+      out.spectra.discardAfter(spectra);
+      out.groups.forEach((rows, i) => rows.discardAfter(before[i]!));
+      if (collection) out.markLayers = collection.layersAt('');
+      reading?.faults.push(...this.told.slice(told));
     }
+  }
+  private drawOne(id: string, world: OpenWorld, out: FlatScene, request: BareRequest, reading?: FrameReading) {
+    const collection = out.markCollection, overlays = collection?.rows.filter(({ marks }) => marks.world?.startsWith(id + '/')) ?? [];
+    const drawn: (() => void)[] = [];
+    if (overlays.length && collection && world.drawView) {
+      for (const overlay of overlays) {
+        const before = out.groups.map(rows => rows.count);
+        const [, view] = overlay.marks.world!.split('/');
+        out.markLayers = new Set((['lines', 'marks', 'letters', 'patches'] as const).filter(layer => drawsMarkLayer(overlay.marks, layer)));
+        world.drawView(out, view!, request, reading, overlay.marks);
+        const after = out.groups.map(rows => rows.count);
+        drawn.push(() => collection.add(overlay, before, after));
+      }
+      out.markLayers = collection.layersAt('');
+    } else {
+      const [owner, view] = request.debug.system?.split('/') ?? [];
+      if (owner === id && view) world.drawView?.(out, view, request, reading, request.debug.markView);
+    }
+    world.drawPicture?.(out);
+    for (const add of drawn) add();
   }
 
   about(key: string) {

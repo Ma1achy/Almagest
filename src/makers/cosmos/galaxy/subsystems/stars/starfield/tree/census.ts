@@ -14,6 +14,8 @@ import { population, type BrightPositions } from './population';
 export interface StellarRoot {
   readonly rest: StellarSum;
   readonly positions: BrightPositions;
+  // source: starfield/cells.ts, a thin cell holds stars of its own only beside a cluster or a region, x, y, z and radius of each
+  readonly anchors: Float64Array;
 }
 
 export interface StellarPath {
@@ -26,6 +28,7 @@ interface PointSource {
   root?: StellarRoot;
   parts(): ReturnType<typeof families>;
   bright(): StellarSum & BrightPositions;
+  anchors(): Float64Array;
 }
 
 function remaining(laws: GalaxyLaws, resolved: StellarSum): Answer<StellarSum & { rest: StellarSum }> {
@@ -60,7 +63,7 @@ export function census(galaxy: string, laws: GalaxyLaws, seed: number, moment: M
       if (!resolved.ok) return resolved;
       const budget = remaining(laws, resolved.value);
       if (!budget.ok) return budget;
-      point.root = { positions, rest: budget.value.rest };
+      point.root = { positions, rest: budget.value.rest, anchors: point.anchors() };
     }
     const cells = population(galaxy, laws, field, point.root.rest, drifter, [], moment, point.root.positions);
     return succeeded<StellarPath>({ root: point.root, block: resolvedBlock(cells), faint: (place, address) => faintIn(cells, place, address) });

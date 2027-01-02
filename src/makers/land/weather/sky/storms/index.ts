@@ -23,6 +23,7 @@ import {
   spinDayS,
 } from '../../records';
 import { failed, succeeded, type Result } from '../../../../../core/result';
+import { BoundedMap } from '../../../../../core/memory/cache';
 import type { WeatherError } from '../../faults';
 
 export * from './storm-record';
@@ -64,6 +65,15 @@ export function stormShare(world: WeatherWorld, climate: ClimateMean): number {
   const share = shearMS / EARTH_SHEAR_MS * smoothRange(0.5, 1.5, wavesRound(world));
   shears.set(climate, share);
   return share;
+}
+
+// source: an arrival on the twin (1 January 2027), a track reads all storms of a world at nine moments of one storm's life, and the climate at the birth of each was asked anew every time, a tenth of all work
+const births = new WeakMap<ClimateMean, BoundedMap<string, ReturnType<ClimateMean['sampleAt']>>>();
+const MOST_BIRTHS = 1024;
+function birthClimate(climate: ClimateMean, dir: Vector3, moment: Moment) {
+  let known = births.get(climate);
+  if (!known) births.set(climate, known = new BoundedMap(MOST_BIRTHS));
+  return known.getOrMake([...dir, moment].join(), () => climate.sampleAt(dir, moment));
 }
 
 function synopticLifeS(world: WeatherWorld): number {
@@ -111,7 +121,7 @@ function buildSynopticPair(
   const lonRad = lonBirthDeg * (Math.PI / 180);
   const birthDir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 
-  const baseClimate = climate.sampleAt(birthDir, birthMoment);
+  const baseClimate = birthClimate(climate, birthDir, birthMoment);
   const way = world.sky.spinWay;
   const jetScale = clampValue(
     (starFluxWm2(world) / 1361) ** 0.25 * (101325 / Math.max(world.surfacePressurePa, 500)) ** 0.12,
@@ -209,7 +219,7 @@ function tropicalCyclonesAt(world: WeatherWorld, climate: ClimateMean, moment: M
     const birthDir: Vector3 = [Math.cos(lat0Rad) * Math.cos(lon0Rad), Math.cos(lat0Rad) * Math.sin(lon0Rad), Math.sin(lat0Rad)];
 
     const birthMoment = win.number * lifeTicks + offset;
-    const cBirth = climate.sampleAt(birthDir, birthMoment);
+    const cBirth = birthClimate(climate, birthDir, birthMoment);
     if (cBirth.seaShare < 0.65 || cBirth.seaLevelTemperatureK < warmThresholdK) continue;
 
     const steerEastMS = -6.2 * world.sky.spinWay * (1 - 1.5 * age) + 0.35 * cBirth.meanWindEastMS;
@@ -277,7 +287,7 @@ function dustStormsAt(world: WeatherWorld, climate: ClimateMean, moment: Moment)
     const birthDir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 
     const birthMoment = win.number * lifeTicks + offset;
-    const cBirth = climate.sampleAt(birthDir, birthMoment);
+    const cBirth = birthClimate(climate, birthDir, birthMoment);
     if (cBirth.seaShare > 0.25 || cBirth.relativeHumidity > 0.45) continue;
 
     const steerEastMS = cBirth.meanWindEastMS + (drawUnit(seed, 4) - 0.3) * 14;

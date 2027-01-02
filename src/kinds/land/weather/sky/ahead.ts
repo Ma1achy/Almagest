@@ -1,12 +1,14 @@
-import { attemptAsync, type Result } from '../../../../core/result';
+import { attemptAsync, succeeded, type Result } from '../../../../core/result';
+import { BoundedMap } from '../../../../core/memory/cache';
 import { rest } from '../../../../core/memory/rested';
 import { heard, noteFailure } from '../../../../core/workers/spawn';
 import type { VolumeBoundRecord } from '../../../../engine/render/volume/march/layout';
-import type { SkySeen } from '../../../../engine/render/volume/clouds/gives';
-import { jobKey, type Jobs } from '../../../../engine/run/jobs/queue';
+import type { SkyAirStrip, SkySeen } from '../../../../engine/render/volume/clouds/gives';
+import { jobKey, type Jobs, type Reason } from '../../../../engine/run/jobs/queue';
 import type { AnswerFault, UniverseAsked } from '../../../../universe/address/faces';
 import { SECOND, written, type Moment } from '../../../../universe/time/clock';
-import { skyJobs, type SkyRequest } from './jobs';
+import { AIR_STRIPS } from './globe';
+import { skyJobs, type AirRequest, type MadeAir, type MadeSky, type ReadyRequest, type SkyRequest } from './jobs';
 import { SHARPNESS } from './plan';
 
 // source: OURS, clouds are laid afresh for every ten minutes of the world's clock
@@ -15,16 +17,43 @@ const LAID_EVERY = 600n * SECOND;
 const MOST_RESTED = 4;
 
 type Made = Result<VolumeBoundRecord | undefined, AnswerFault>;
+type Air = Result<readonly SkyAirStrip[] | undefined, AnswerFault>;
 interface Held { used: boolean; stands?: Made; sharp: number; place: string; asked?: { key: string; stop: AbortController } }
 
-export function skiesAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>, wake: () => void) {
-  const held = new Map<string, Held>();
+export function readySky(jobs: Pick<Jobs, 'request'>, world: ReadyRequest, reason: Reason, errorPx?: () => number): void {
+  const asked = attemptAsync(() => jobs.request(skyJobs, 'sky-ready', world, { reason, of: world.address }, undefined, errorPx), why => ({ kind: 'not-ready', why: String(why) } as const));
+  heard(asked, 'The hand for the sky of ' + world.address);
+}
+
+export function skiesAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request' | 'kept'>, wake: () => void) {
+  const held = new Map<string, Held>(), airs = new BoundedMap<string, Promise<Air>>(MOST_RESTED);
   let revision = 0;
+  async function read({ seen: omitted, ...world }: SkyRequest, radiusPx: number): Promise<Air> {
+    readySky(jobs, world, 'screen', () => radiusPx);
+    const strips = await Promise.all(Array.from({ length: AIR_STRIPS }, (_, strip) => jobs.request<MadeAir>(skyJobs, 'sky-air', { ...world, strip } satisfies AirRequest, 'screen', undefined, () => radiusPx)));
+    const air: SkyAirStrip[] = [];
+    for (const { result } of strips) {
+      if (!result.ok) return result;
+      if (result.value) air.push(result.value);
+    }
+    return succeeded(air.length ? air : undefined);
+  }
+  async function airFor(request: SkyRequest, radiusPx: number) {
+    const air = await attemptAsync(() => read(request, radiusPx), (why): AnswerFault => ({ kind: 'not-loaded', face: 'clouds', why: String(why) }));
+    return air.ok ? air.value : air;
+  }
+  async function laid(request: SkyRequest, radiusPx: number, signal: AbortSignal): Promise<Made> {
+    const known = await jobs.kept<MadeSky>(skyJobs, 'sky', request);
+    if (known) return known.result;
+    const { address, ticks } = request, key = JSON.stringify([address, ticks, revision]), air = await airs.getOrMake(key, () => airFor(request, radiusPx));
+    if (!air.ok) { airs.delete(key); return air; }
+    if (!air.value) return succeeded(undefined);
+    return (await jobs.request<MadeSky>(skyJobs, 'sky', { ...request, air: air.value }, 'screen', signal, () => radiusPx)).result;
+  }
   async function send(sky: Held, request: SkyRequest, radiusPx: number, stop: AbortController) {
-    const answer = await attemptAsync(() => jobs.request<{ result: Made }>(skyJobs, 'sky', request, 'screen', stop.signal, () => radiusPx),
-      (why): AnswerFault => ({ kind: 'not-loaded', face: 'clouds', why: String(why) }));
+    const answer = await attemptAsync(() => laid(request, radiusPx, stop.signal), (why): AnswerFault => ({ kind: 'not-loaded', face: 'clouds', why: String(why) }));
     if (stop.signal.aborted) return;
-    const made = answer.ok ? answer.value.result : answer;
+    const made = answer.ok ? answer.value : answer;
     // source: OURS, a sky that could not be laid anew leaves the one before it standing
     if (made.ok || !sky.stands?.ok) sky.stands = made;
     else noteFailure('A sky could not be laid anew, and the one before it stands', made.error);
@@ -53,7 +82,7 @@ export function skiesAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>,
       held.set(address, sky);
       sky.used = true;
       // source: OURS, a sky beside one that stands is laid at the middle sharpness first, so that a flight does not see it fall back to the coarsest
-      if (sky.place !== place) { sky.place = place; sky.sharp = sky.stands ? 0 : -1; }
+      if (sky.place !== place) { sky.place = place; sky.sharp = sky.stands ? 1 : -1; }
       if (sky.stands?.ok === false || sky.sharp >= SHARPNESS.length - 1) return sky.stands;
       const request: SkyRequest = { seed: universe.seed, how: universe.how, address, ticks, revision, seen: { ...seen, sharp: sky.sharp + 1 } };
       const key = jobKey(skyJobs, 'sky', request);

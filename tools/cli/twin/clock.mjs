@@ -31,6 +31,7 @@ export function laneClock() {
     due.splice(due.indexOf(first), 1);
     const beganMs = startOf(first);
     let restMs = 0;
+    const sinceMs = performance.now();
     running = { startMs: beganMs, usedMs: usedMs(), lane: first.lane };
     first.run();
     for (let still = 0; still < QUIET_BEATS || reading || first.over && !first.over();) {
@@ -47,7 +48,7 @@ export function laneClock() {
       still = 0;
     }
     atMs = Math.max(atMs, beganMs);
-    done.push({ lane: first.lane, what: first.what, startMs: beganMs, ms: now() - beganMs - restMs, restMs, waitedMs: beganMs - first.atMs });
+    done.push({ lane: first.lane, what: first.what, startMs: beganMs, ms: now() - beganMs - restMs, restMs, waitedMs: beganMs - first.atMs, wallMs: [sinceMs, performance.now()] });
     free.set(first.lane, now());
     running = undefined;
     return true;
@@ -64,7 +65,7 @@ export function laneClock() {
       try { return await work(); }
       finally { reading--; if (running) running.usedMs += usedMs() - since; }
     },
-    /** Every piece of work that ran: its thread, its name, when it began, how long it worked and rested, and how long it had waited for its thread. */
+    /** Every piece of work that ran: its thread, its name, when it began, how long it worked and rested, how long it had waited for its thread, and between which times of this Mac it ran. */
     done,
   };
 }

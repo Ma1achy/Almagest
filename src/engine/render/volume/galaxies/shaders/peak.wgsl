@@ -15,7 +15,7 @@ fn galStarPeak(slot: u32, r: f32, stars: vec4f, heights: vec2f) -> vec3f {
   var light = vec3f(0.0);
   for (var i = 0u; i < 8u; i++) { light += weights[i] * volume_store[spectra + i].xyz; }
   // source: galGrain, 0 <= sqrt(variance) <= 1. Maximise the quadratic exponent for this ray's actual draw.
-  let draw = galGrainDraw(slot);
+  let draw = gal_rays[slot].draw;
   let sigma = clamp(draw, 0.0, 1.0);
   return light * exp(sigma * (draw - 0.5 * sigma));
 }

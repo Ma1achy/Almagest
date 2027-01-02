@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { unit } from '../../../../core/math/vec';
 import { placedOver, plumbUp } from '../../../../makers/land/planet-sites/land/ground/datum';
 import type { Cell, PlaceContext, Tally } from '../../../run/things/kind';
@@ -13,7 +14,8 @@ import { grownAt } from '../../../../makers/life/flora/sites/all';
 import type { Grown } from '../../../../makers/life/flora/sites/places';
 import { sharedForms } from '../../../../makers/life/flora/sites/wood';
 import { SPECIES, suits, type SpeciesId } from '../../../../makers/life/flora/species';
-import { INVENTED, TREES } from '../../../../makers/life/flora/trees/all';
+import { earthBushes, earthTrees } from '../../../../makers/life/flora/growth/species/earth';
+import { TREES } from '../../../../makers/life/flora/trees/all';
 import { wetness } from '../../../../makers/life/flora/wet';
 import { alienTrees } from '../../../../makers/life/alien/species/stems';
 import { isAlien } from '../../../../makers/land/local-ground/makers';
@@ -47,10 +49,9 @@ export interface Standing {
   afloat?: true;
   open?: number }
 
-const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith(
-  'dusk') && !S.name.startsWith('heavy') && !INVENTED.has(S.name)).map(S => S.name).sort();
+const WHOLE = [...earthTrees, ...earthBushes].filter(S => S.form === 'crown' || S.form === 'whorl').map(S => S.name).sort();
 const RIVER: Readonly<Record<string, number>> = { willow: 0.45, alder: 0.35, ash: 0.2, elder: 0.15, hawthorn: 0.15 };
-const bell = (x: number) => Math.exp(-0.5 * x * x);
+const bell = (x: number) => det.exp(-0.5 * x * x);
 // source: living-ground/place.ts (suits)
 function sortAt(sorts: string, at: (m: number, seed: number) => number, kelvin: number, wet: number, u: number): string | null {
   const names = sorts === 'river' ? Object.keys(RIVER) : WHOLE,
@@ -76,7 +77,7 @@ export const cover: OwnerOf = { id: 'tree', field: 'cover', reads: ['climate', '
 
 type Sowing = { amount: number; sorts: string };
 /** source: sharedForm() gives bushes age 0.8, zero crowd and at most 1.25 times their shared height. */
-const bushFromM = (large: boolean, fromM: number, gravity: number) => large ? Math.min(fromM, 20) / (1.25 * (Math.max(1, Math.round(gravity / 0.981)) / 10) ** -0.33) : 0;
+const bushFromM = (large: boolean, fromM: number, gravity: number) => large ? Math.min(fromM, 20) / (1.25 * det.pow((Math.max(1, Math.round(gravity / 0.981)) / 10), -0.33)) : 0;
 export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, within?: Box): Generator<undefined, void> {
   const body = ctx.body;
   if (!body || beforeLandPlants(body.land)) return;
@@ -102,7 +103,7 @@ export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, large: boolean
   else {
     const looks = Array.from({ length: LOOKS * LOOKS }, (_, i) => [(i % LOOKS + 0.5) / LOOKS, (Math.floor(i / LOOKS) + 0.5) / LOOKS] as const);
     // source: `lattice`: one tree a square of ROOM a side, where a number falls below the share of cover.
-    const squares = 2 * cellMiddle(cell, body.radiusM).reachM ** 2 / ROOM ** 2 / looks.length, g = Math.max(1, Math.round(body.gravity / 9.81 * 10));
+    const squares = 2 * det.whole(cellMiddle(cell, body.radiusM).reachM, 2) / (ROOM * ROOM) / looks.length, g = Math.max(1, Math.round(body.gravity / 9.81 * 10));
     for (const [u, v] of looks) {
       yield;
       const here = { body: body.id, dir: inCell(cell, u, v), radiusM: body.radiusM };
@@ -128,11 +129,11 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
     return heightM >= fromM && heightM < toM;
   }) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
   const grown = made?.grown ?? (maker && grownAt(maker));
-  const shaded = (t: { x: number; y: number }) => shade && grown?.open && (made?.grown ? !large : Math.hypot(t.x, t.y) < SHADED_M);
+  const shaded = (t: { x: number; y: number }) => shade && grown?.open && (made?.grown ? !large : det.hypot(t.x, t.y) < SHADED_M);
   if (made) for (const t of stems) {
     const p = made.there(t.x, t.y, t.z), dir = unit([...p]);
     if (!made.uv(p) || madeShareAt(dir) < 0.5) continue;
-    const at = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? placedOver(body, dir, ctx.fields.at('land.relief', { body: body.id, dir, radiusM: R }) - 0.05) : p,
+    const at = !t.up && det.hypot(t.x, t.y) > made.wholeM ? placedOver(body, dir, ctx.fields.at('land.relief', { body: body.id, dir, radiusM: R }) - 0.05) : p,
       bare = t.look?.bare ?? 0,
       gees = isAlien(made.maker) || made.grown ? g : 10,
       form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
@@ -153,13 +154,13 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
       ...shaded(t) && { open: grown!.open!(t.x, t.y) } };
   }
   if (made?.grown) return;
-  const level = cellLevel(R, CELL), up = cell.level - level, [face, i0, j0] = cell.at, wide = 2 ** Math.max(0, -up);
+  const level = cellLevel(R, CELL), up = cell.level - level, [face, i0, j0] = cell.at, wide = det.pow2(Math.max(0, -up));
   for (let b = 0; b < wide; b++) for (let a = 0; a < wide; a++) {
-    const own: Cell = { frame: cell.frame, level, layer: 0, at: up > 0 ? [face, Math.floor(i0 / 2 ** up), Math.floor(j0 / 2 ** up)] : [face, i0 * wide + a, j0 * wide + b] };
+    const own: Cell = { frame: cell.frame, level, layer: 0, at: up > 0 ? [face, Math.floor(i0 / det.pow2(up)), Math.floor(j0 / det.pow2(up))] : [face, i0 * wide + a, j0 * wide + b] };
     yield* lattice(
       ctx,
       own,
-      up > 0 ? dir => { const f = faceOf([...dir]), n = 2 ** cell.level;
+      up > 0 ? dir => { const f = faceOf([...dir]), n = det.pow2(cell.level);
       return f.face === face && Math.floor((f.u + 1) / 2 * n) === i0 && Math.floor((f.v + 1) / 2 * n) === j0; } : () => true,
       madeShareAt
     );

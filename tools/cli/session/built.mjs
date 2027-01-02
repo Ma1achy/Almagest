@@ -1,15 +1,18 @@
-// The built page of this tree as it stands: made once for what its commit and the changes over it hold of the page, beside the tree and not in it, and used by every visit of the same state.
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { preview } from 'vite';
-import { freePort } from '../browser/free-port.mjs';
+import { pageUrl } from '../../../src/ui/agent/verbs.dev.mjs';
+import { serveStatic } from '../browser/static-server.mjs';
 
 const INPUTS = ['index.html', 'package.json', 'vite.config.ts', 'tsconfig.json', 'public', 'src', 'tools/build/page'];
 // source: OURS, the state at work and the one it is compared with
 const KEPT = 2;
 const POLL_MS = 1000;
+
+export const BUILD_RECORD_FILE = 'build-source.json';
+export const ENV_BUILT = 'ALMAGEST_BUILT';
+export const ENV_BUILT_COMMIT = 'ALMAGEST_BUILT_COMMIT';
 
 export const buildsFolder = (root = process.cwd()) => process.env.ALMAGEST_BUILDS ?? join(dirname(resolve(root)), '.almagest-builds');
 
@@ -18,6 +21,112 @@ export function treeState(root = process.cwd()) {
   const hash = createHash('sha256').update(git('ls-tree', 'HEAD', '--', ...INPUTS)).update(git('diff', 'HEAD', '--binary', '--', ...INPUTS));
   for (const file of git('ls-files', '-z', '--others', '--exclude-standard', '--', ...INPUTS).split('\0').filter(Boolean).sort()) hash.update('\0' + file + '\0').update(readFileSync(join(root, file)));
   return hash.digest('hex').slice(0, 16);
+}
+
+export function headCommit(root = process.cwd()) {
+  try {
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return /^[0-9a-f]{7,40}$/i.test(commit)
+      ? { ok: true, value: commit }
+      : { ok: false, error: { kind: 'unknown-expected-commit', message: `Could not read a valid commit from ${root}.` } };
+  } catch {
+    return { ok: false, error: { kind: 'unknown-expected-commit', message: `Could not read the current commit of ${root}. Run inside a git checkout or set ${ENV_BUILT_COMMIT}.` } };
+  }
+}
+
+export function readBuildRecord(dir) {
+  const folder = resolve(dir);
+  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+    return { ok: false, error: { kind: 'missing-dir', message: `The built page folder ${folder} does not exist.` } };
+  }
+  const indexPath = join(folder, 'index.html');
+  if (!existsSync(indexPath) || !statSync(indexPath).isFile()) {
+    return { ok: false, error: { kind: 'missing-index', message: `The built page folder ${folder} has no index.html.` } };
+  }
+  const recordPath = join(folder, BUILD_RECORD_FILE);
+  if (!existsSync(recordPath) || !statSync(recordPath).isFile()) {
+    return { ok: false, error: { kind: 'missing-build-record', message: `The built page in ${folder} has no build record (${BUILD_RECORD_FILE}), so its commit cannot be checked.` } };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(recordPath, 'utf8'));
+  } catch {
+    return { ok: false, error: { kind: 'invalid-build-record', message: `The build record in ${folder} (${BUILD_RECORD_FILE}) is not valid JSON.` } };
+  }
+  if (!parsed || typeof parsed !== 'object' || typeof parsed.commit !== 'string' || !/^[0-9a-f]{7,40}$/i.test(parsed.commit)) {
+    return { ok: false, error: { kind: 'invalid-build-record', message: `The build record in ${folder} (${BUILD_RECORD_FILE}) does not name a valid commit.` } };
+  }
+  return {
+    ok: true,
+    value: {
+      dir: folder,
+      mode: parsed.mode === 'build' ? 'build' : 'unknown',
+      commit: parsed.commit.toLowerCase(),
+      dirty: typeof parsed.dirty === 'boolean' ? parsed.dirty : null,
+    },
+  };
+}
+
+export function verifyBuiltFolder(dir, { commit, root = process.cwd(), env = process.env, readHead = headCommit } = {}) {
+  const record = readBuildRecord(dir);
+  if (!record.ok) return record;
+  const askedRaw = commit ?? env[ENV_BUILT_COMMIT];
+  let expected;
+  if (askedRaw !== undefined) {
+    const trimmed = String(askedRaw).trim().toLowerCase();
+    if (!/^[0-9a-f]{7,40}$/i.test(trimmed)) {
+      return { ok: false, error: { kind: 'invalid-expected-commit', message: `The asked commit "${askedRaw}" is not a valid commit hash.` } };
+    }
+    expected = trimmed;
+  } else {
+    const head = readHead(root);
+    if (!head.ok) return head;
+    expected = head.value.toLowerCase();
+  }
+  if (record.value.commit !== expected) {
+    return {
+      ok: false,
+      error: {
+        kind: 'commit-mismatch',
+        actual: record.value.commit,
+        expected,
+        message: `The built page in ${record.value.dir} is for commit ${record.value.commit.slice(0, 12)}, not ${expected.slice(0, 12)}.`,
+      },
+    };
+  }
+  return record;
+}
+
+export function choosePageSource(flags = {}, env = process.env, { screen = false } = {}) {
+  const builtFlag = typeof flags.built === 'string' && flags.built.trim() ? flags.built.trim() : undefined;
+  const pageFlag = flags.page;
+  const isBareOrBuilt = typeof pageFlag === 'string' && /^(bare(\?.*)?|built(\?.*)?)$/.test(pageFlag);
+  if (builtFlag) {
+    if (typeof pageFlag === 'string' && !isBareOrBuilt) {
+      throw Object.assign(Error('Use --built alone or with --page bare, not with another page URL'), { status: 2, kind: 'conflicting-page-source' });
+    }
+    return { mode: 'built-dir', dir: resolve(builtFlag) };
+  }
+  if (pageFlag === 'local') return { mode: 'vite' };
+  if (typeof pageFlag === 'string' && !isBareOrBuilt) return { mode: 'remote', target: pageUrl(pageFlag) };
+  const envBuilt = typeof env[ENV_BUILT] === 'string' && env[ENV_BUILT].trim() ? env[ENV_BUILT].trim() : undefined;
+  if (envBuilt) return { mode: 'built-dir', dir: resolve(envBuilt) };
+  const builtPageWord = typeof pageFlag === 'string' && /^built(\?.*)?$/.test(pageFlag) ? pageFlag : undefined;
+  if (screen || wantsBuilt(builtPageWord, env)) return { mode: 'built-local' };
+  return { mode: 'vite' };
+}
+
+export async function serveBuiltFolder(dir, { headers = {}, commit, root = process.cwd(), env = process.env, readHead = headCommit } = {}) {
+  const verified = verifyBuiltFolder(dir, { commit, root, env, readHead });
+  if (!verified.ok) {
+    throw Object.assign(Error(verified.error.message), { status: 2, kind: verified.error.kind });
+  }
+  const server = await serveStatic(verified.value.dir, { headers });
+  return { ...server, build: verified.value, built: true };
 }
 
 export function alive(pid) {
@@ -47,7 +156,6 @@ function claim(folder) {
 }
 function abandoned(folder) {
   const file = join(folder, 'pid');
-  // The one who claims writes its number a moment after the folder.
   if (!existsSync(file)) return existsSync(folder) && Date.now() - statSync(folder).mtimeMs > 60_000;
   return !alive(Number(readFileSync(file, 'utf8')));
 }
@@ -81,13 +189,19 @@ export async function builtPage({ root = process.cwd(), builds = buildsFolder(ro
 
 const sizeOf = folder => readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
 
-/** A server of the built page, closed as the one of the development page is. */
-export async function serveBuilt() {
+export async function serveBuilt({ headers = {} } = {}) {
   const page = await builtPage();
   try {
-    const server = await preview({ configFile: false, logLevel: 'error', build: { outDir: page.folder }, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
-    return { resolvedUrls: server.resolvedUrls, async close() { try { await server.close(); } finally { page.release(); } } };
+    const server = await serveStatic(page.folder, { headers });
+    return {
+      resolvedUrls: server.resolvedUrls,
+      url: server.url,
+      built: true,
+      async close() {
+        try { await server.close(); } finally { page.release(); }
+      },
+    };
   } catch (error) { page.release(); throw error; }
 }
 
-export const wantsBuilt = page => /^built(\?.*)?$/.test(page ?? process.env.ALMAGEST_PAGE ?? '');
+export const wantsBuilt = (page, env = process.env) => /^built(\?.*)?$/.test(page ?? env.ALMAGEST_PAGE ?? '');

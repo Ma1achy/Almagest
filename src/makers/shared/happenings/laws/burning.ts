@@ -1,5 +1,6 @@
 import { draw } from '../../../../core/random/chain';
 import { seconds, steps, YEAR_S } from '../../../../universe/time/clock';
+import { MOST_FLASHES_PER_KM2_H } from '../../../../core/physics/matter/weather/storm-flashes';
 import { seenOn } from '../../../land/local-ground/effects/lying';
 import { FUEL_PROFILES, type FuelProfile } from '../../fire/fuels';
 import { fuelMoisturePct, HOUR_S, regrowthShare, spreadFire, type Burn, type FireHour } from '../fire';
@@ -34,12 +35,15 @@ export function fireHourOf(place: PlaceHours, hour: number): FireHour {
   };
 }
 
+const chanceOfFire = (flashesPerKm2H: number): number => 1 - Math.exp(-flashesPerKm2H * WATCHED_KM2 * STROKES_THAT_LIGHT);
+const MOST_CHANCE = chanceOfFire(MOST_FLASHES_PER_KM2_H);
+
 export function lights(seed: number, place: PlaceHours, hour: number): boolean {
-  const there = place.at(hour);
-  const flashes = there?.sample.sky.storm.flashRatePerKm2H ?? 0;
-  if (!(flashes > 0)) return false;
-  const chance = 1 - Math.exp(-flashes * WATCHED_KM2 * STROKES_THAT_LIGHT);
-  if (draw(seed, 'happenings.date', hour) >= chance) return false;
+  const lot = draw(seed, 'happenings.date', hour);
+  // source: OURS, the weather of an hour is dear and its lot is not, so the hours no storm could light are never read
+  if (lot >= MOST_CHANCE) return false;
+  const flashes = place.at(hour)?.sample.sky.storm.flashRatePerKm2H ?? 0;
+  if (lot >= chanceOfFire(flashes)) return false;
   const now = fireHourOf(place, hour);
   return fuelMoisturePct({ ...now, rainMmH: 0 }) < DRY_PCT && now.snowCover < 0.5;
 }
@@ -72,13 +76,14 @@ export function fireLaws(address: string, seed: number, fuelAt: (direction: Dire
       if (!span.area) return { happenings: [], tooMany: [] };
       const hours = seconds(span.to - span.from) / HOUR_S;
       if (hours > MOST_HOURS) return { happenings: [], tooMany: [{ kind, about: hours, what: 'hours of weather to look through for fire' }] };
-      const fuel = fuelAt(span.area.middle);
-      if (!fuel) return { happenings: [], tooMany: [] };
       const place = placeFor(span.area.middle), where = span.area.middle.map(x => x.toFixed(4)).join(',');
       const found: Happening[] = [];
       let out = -Infinity;
       for (let hour = hourNumber(span.from) - BURNS_FOR_H; hour <= hourNumber(span.to - 1n); hour++) {
         if (hour <= out || !lights(seed, place, hour)) continue;
+        // source: OURS, what grows at a place is dear to know, and most hours have no lightning that could set it on fire
+        const fuel = fuelAt(span.area.middle);
+        if (!fuel) break;
         const burn = burnAt(`${where}/${hour}`, fuel, place, hour);
         out = hour + Math.ceil(burn.endS / HOUR_S);
         const start = hourStart(hour), end = start + steps(burn.endS);

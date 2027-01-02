@@ -9,11 +9,18 @@ fn nearerThing(prior: PictureHit, shape: vec4u, light: vec4u, scale: vec3f) -> P
     layered.transmission.w = distanceM;
     return layered;
   }
+  return nearerSolid(prior, distanceM, normalize(vec3f(unpack2x16snorm(shape.x), unpack2x16snorm(shape.y).x)), unpack2x16unorm(shape.y).y, unpack2x16float(shape.z), light, scale);
+}
+
+fn nearerSolid(prior: PictureHit, distanceM: f32, normal: vec3f, share: f32, motionPx: vec2f, light: vec4u, scale: vec3f) -> PictureHit {
   let priorM = prior.depthMotionEmitter.x;
   if (distanceM <= 0.0 || (priorM > 0.0 && priorM <= distanceM)) { return prior; }
-  let normal = bitcast<vec3f>(shape.xyz);
-  let share = length(normal);
-  var hit = opaqueHit(distanceM, normal / share, light.w, scale * bitcast<vec3f>(light.xyz));
+  var hit = opaqueHit(distanceM, normal, light.w, scale * bitcast<vec3f>(light.xyz));
+  if (any(motionPx != vec2f(0.0))) {
+    hit.depthMotionEmitter.y = motionPx.x;
+    hit.depthMotionEmitter.z = motionPx.y;
+    hit.normalFlags.w = bitcast<f32>(bitcast<u32>(hit.normalFlags.w) | 1u); // source: picture/radiance.wgsl FLAG_HAS_MOTION
+  }
   if (share < 0.999) {
     let behind = prior.emitted.xyz + prior.reflected.xyz;
     let own = share * hit.reflected.xyz;
@@ -36,8 +43,7 @@ fn nearerThing(prior: PictureHit, shape: vec4u, light: vec4u, scale: vec3f) -> P
 
 fn nearerGround(prior: PictureHit, shape: vec4u, light: vec4u, scale: vec3f) -> PictureHit {
   let normal = normalize(vec3f(unpack2x16snorm(shape.x), bitcast<f32>(shape.y)));
-  let geometry = vec4u(bitcast<vec3u>(normal), shape.w);
-  var next = nearerThing(prior, geometry, vec4u(light.xyz, 0u), scale);
+  var next = nearerSolid(prior, bitcast<f32>(shape.w), normal, 1.0, vec2f(0.0), vec4u(light.xyz, 0u), scale);
   if (next.depthMotionEmitter.x != prior.depthMotionEmitter.x) {
     next.emitted.w = bitcast<f32>(shape.z);
     next.reflected.w = bitcast<f32>(light.w);

@@ -28,7 +28,7 @@ export function greenEntries(at: Floor): CensusEntry[] {
   return fits.map(({ row, fit }): CensusEntry => {
     const group = groupOfGreen(row), radiusM = Math.min(row.rmaxMm, row.rateMmYr * Math.min(row.spanYr || 100, 100)) / 1000;
     // source: PRIOR, coats share the bare floor by how well each does; thrive as far as the room lets their patches grow
-    const cover = fit * fit / Math.max(all, 1), perM2 = cover / (Math.PI * radiusM ** 2);
+    const cover = fit * fit / Math.max(all, 1), perM2 = cover / (Math.PI * (radiusM * radiusM));
     const one = form(row.name, row.name, group, { heightM: row.highMm / 1000, widthM: 2 * radiusM, patchM: Math.max(2, 40 * radiusM), lifeYr: Math.max(row.spanYr, row.tauYr * 3), medium: group === 'seaweed' ? 'sea-floor' : 'ground' });
     return { form: one, perM2, cover, leaf: seasonOf('evergreen', at.face, at.yearPhase), why: `wet ${at.face.wetness.toFixed(2)}, light ${at.under.toFixed(2)}, coldest ${at.face.coldestMonthC.toFixed(0)} C` };
   });

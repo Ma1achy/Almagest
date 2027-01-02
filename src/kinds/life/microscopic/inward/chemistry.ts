@@ -1,5 +1,6 @@
+import { LIQUID_RECORDS, type LiquidKind } from '../../../../core/physics/matter/solvents';
 import { stuffById } from '../../../../core/physics/matter/substances/face';
-import { STUFF_ATOMIC_MASS_U, STUFF_ELEMENTS, type ElementShares, type StuffElement } from '../../../../core/physics/matter/substances/tables/elements';
+import { formulaElements, STUFF_ATOMIC_MASS_U, STUFF_ELEMENTS, type ElementShares, type StuffElement } from '../../../../core/physics/matter/substances/tables/elements';
 import type { Stuff } from '../../../../core/physics/matter/substances/tables/numbers';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault } from '../../../../universe/address/faces';
@@ -12,12 +13,30 @@ export interface MoleculeSpec {
   readonly elements: readonly StuffElement[];
 }
 
+export interface InwardStuff {
+  readonly id: string;
+  readonly formula?: string;
+  readonly elements: ElementShares;
+  readonly density: { readonly value: number };
+  readonly sound: { readonly speedMps: { readonly value: number } };
+  readonly structure: { readonly grainM: { readonly known: true; readonly value: number } | { readonly known: false } };
+}
+
+const WATERY: ReadonlySet<LiquidKind> = new Set<LiquidKind>(['water', 'brine', 'ammonia-water']);
+// source: Newton and Laplace, the speed of sound is the root of bulk modulus over density
+export function liquidStuff(kind: LiquidKind): Result<InwardStuff, AnswerFault> {
+  if (!WATERY.has(kind)) return failed({ kind: 'part-not-in-yet', what: `the way inward through liquid ${kind}` });
+  const { id, baseDensityKgM3, bulkModulusPa } = LIQUID_RECORDS[kind];
+  return succeeded({ id: `liquid ${id}`, formula: 'H2 O', elements: formulaElements('H2 O'), density: { value: baseDensityKgM3 },
+    sound: { speedMps: { value: Math.sqrt(bulkModulusPa / baseDensityKgM3) } }, structure: { grainM: { known: false } } });
+}
+
 interface InwardSample {
   readonly address: string;
   readonly seed: number;
   readonly subject: InwardSubject;
   readonly stuffId: string;
-  readonly stuff: Stuff;
+  readonly stuff: InwardStuff;
   readonly temperatureK: number;
   readonly cause: string;
 }
@@ -69,7 +88,8 @@ export function dominantElementOf(shares: readonly InwardShare[], subject: Inwar
   return top ?? 'Si';
 }
 
-export function subjectForStuff(stuff: Stuff): InwardSubject {
+export function subjectForStuff(stuff: InwardStuff & Partial<Pick<Stuff, 'kind'>>): InwardSubject {
+  if (stuff.id.startsWith('liquid ')) return 'water';
   if (stuff.kind === 'alien') return 'alien';
   if (stuff.kind === 'plant') return stuff.id.includes('leaf') || stuff.id === 'moss' ? 'leaf' : 'wood';
   if (stuff.kind === 'wood') return 'wood';
@@ -107,13 +127,13 @@ export function defaultStuffIdForSubject(subject: InwardSubject): string {
     case 'ice': return 'clear ice';
     case 'soil': return 'silt';
     case 'rock': return 'quartz';
-    case 'water': return 'clear ice';
+    case 'water': return 'liquid water';
     case 'air': return 'n2 ice';
     case 'alien': return 'silicone gel';
   }
 }
 
-export function moleculeForProfile(subject: InwardSubject, stuff: Stuff): MoleculeSpec {
+export function moleculeForProfile(subject: InwardSubject, stuff: InwardStuff): MoleculeSpec {
   if (subject === 'leaf') {
     // source: chlorophyll a porphyrin ring diameter ~1.5 nm with central Mg and phytol tail (~2.8 nm)
     return { name: 'Chlorophyll a', formula: 'C55 H72 O5 N4 Mg', sizeM: 1.5e-9, elements: ['Mg', 'N', 'C', 'O', 'H'] };
@@ -159,7 +179,7 @@ export function moleculeForProfile(subject: InwardSubject, stuff: Stuff): Molecu
   };
 }
 
-function dominantElementsFromStuff(stuff: Stuff): readonly StuffElement[] {
+function dominantElementsFromStuff(stuff: InwardStuff): readonly StuffElement[] {
   const shares = elementSharesFromTable(stuff.elements);
   return shares.slice(0, 4).map(s => s.id as StuffElement);
 }
@@ -263,7 +283,9 @@ export function buildInwardProfile(source: ProfileSource): InwardProfile {
   };
 }
 
-export function resolveStuff(stuffId: string, address: string): Result<Stuff, AnswerFault> {
+export function resolveStuff(stuffId: string, address: string): Result<InwardStuff, AnswerFault> {
+  const liquid = Object.values(LIQUID_RECORDS).find(({ id }) => stuffId === `liquid ${id}`);
+  if (liquid) return liquidStuff(liquid.kind);
   const found = stuffById(stuffId);
   if (!found.ok) return failed({ kind: 'nothing-there', address, what: `substance '${stuffId}'` });
   return succeeded(found.value);

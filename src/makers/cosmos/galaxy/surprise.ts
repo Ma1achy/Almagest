@@ -1,3 +1,4 @@
+import * as det from '../../../core/math/det';
 import { succeeded, type Result } from '../../../core/result';
 import { lightFor, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ORIGIN_SCENARIOS, type GalaxyScenarioSpec } from './presets';
@@ -66,7 +67,7 @@ export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showc
   const baseScenario = ALL_SCENARIOS.find(s => s.id === NEAREST[g.kind]) ?? ALL_SCENARIOS[0]!;
   return succeeded({
     galaxy: g, baseScenario, params: drawnParams(g), obsPatch: { artefactMode: 'none' },
-    camera: { inclDeg: Math.acos(r()) * 180 / Math.PI, azDeg: Math.round((r() - 0.5) * 180), paDeg: Math.round((r() - 0.5) * 180), zoom: 0.9 },
+    camera: { inclDeg: det.acos(r()) * 180 / Math.PI, azDeg: Math.round((r() - 0.5) * 180), paDeg: Math.round((r() - 0.5) * 180), zoom: 0.9 },
   });
 }
 
@@ -87,7 +88,7 @@ export function generateSurpriseGalaxy(
   p.seed = 1 + Math.floor(r() * 99999);
   p.winding = r() < 0.5 ? -1 : 1;
   p.vary = round2(0.32 + 0.68 * r());
-  cam.inclDeg = base.params.prolate || base.id === 'edge_on' ? cam.inclDeg : Math.acos(r()) * 180 / Math.PI;
+  cam.inclDeg = base.params.prolate || base.id === 'edge_on' ? cam.inclDeg : det.acos(r()) * 180 / Math.PI;
   cam.azDeg = Math.round((r() - 0.5) * 180);
   cam.paDeg = Math.round((r() - 0.5) * 180);
 
@@ -102,13 +103,13 @@ export function generateSurpriseGalaxy(
     } else {
       const u = Array.from({length: 23}, r);
       const logM = 8.65 + 2.95 * Math.sqrt(u[0]!);
-      const massive = 1 / (1 + Math.exp(-3.4 * (logM - 10.3)));
+      const massive = 1 / (1 + det.exp(-3.4 * (logM - 10.3)));
       const tides = Math.min(1, p.companions ?? 0);
       p.lookbackGyr = 1.4 * u[1]!;
       const epoch = p.lookbackGyr / 1.4;
-      const gas = p.gasFraction = 1 / (1 + 10 ** (.59 * (logM - 9.25) +
-        .85 * (u[2]! - .5) + .25 * tides - .19 * epoch));
-      p.bulge = .035 + (.15 + .39 * massive) * u[3]! ** 1.6 + .06 * tides;
+      const gas = p.gasFraction = 1 / (1 + det.pow10((.59 * (logM - 9.25) +
+        .85 * (u[2]! - .5) + .25 * tides - .19 * epoch)));
+      p.bulge = .035 + (.15 + .39 * massive) * det.pow(u[3]!, 1.6) + .06 * tides;
       p.sersicN = 1.05 + 3.8 * p.bulge + .5 * u[4]!;
       p.bulgeSize = .09 + .4 * p.bulge + .09 * u[5]!;
       p.arms = sampleLitArms(u[6]!, tides > .1);
@@ -129,7 +130,7 @@ export function generateSurpriseGalaxy(
       p.flocc = .08 + .46 * gas + .34 * u[21]!;
       p.dust = .35 + .6 * gas + .29 * massive;
       p.knots = (.19 + .71 * gas + .19 * u[22]!) * (p.arms ? 1 : .35);
-      p.intrinsicLum1e6LsunR = lightFor(p, 10 ** logM) / 1e6;
+      p.intrinsicLum1e6LsunR = lightFor(p, det.pow10(logM)) / 1e6;
     }
 
     if (r() < 0.18) {

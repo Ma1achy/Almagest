@@ -7,6 +7,7 @@ import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/surface
 import type { GroundSamples } from '../../../../src/engine/render/matter/gives';
 import { drawWaterTile } from '../../../../src/engine/render/waters/surface/mesh';
 import { waterTile } from '../../../../src/engine/render/waters/tile';
+import { figureRiseM } from '../../../../src/makers/land/planet-sites/land/ground/datum-radius';
 import { globeOf, livingSheet } from '../../../../src/makers/land/planet-sites/living/ground/relief';
 import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
 import { wet } from '../../../../src/makers/land/planet-sites/wet';
@@ -90,5 +91,6 @@ it.each(worlds)('samples a generated waterline across sizes for system seed $see
   drawWaterTile(scene, 0, mesh, mesh.pointsM, 'surface');
   expect(scene.patches.count).toBeGreaterThan(0);
   const crest = mesh.pointsM[0]!;
-  expect(dot(crest, directionAt) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM - fine.wave.oscillationM, 6);
+  // source: session/waters/face.ts, the level of water is told over the figure of its world
+  expect(dot(crest, directionAt) - radiusM - figureRiseM(surface.land?.datum, radiusM, directionAt)).toBeCloseTo(floating.sampledSurfaceLevelM - fine.wave.oscillationM, 6);
 }, 120_000);

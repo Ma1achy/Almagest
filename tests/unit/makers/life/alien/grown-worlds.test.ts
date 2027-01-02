@@ -3,8 +3,9 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell } from '../../../../../src/engine/run/fields/near';
 import { cellLevel, placeContext, type NearGround } from '../../../../../src/engine/run/things/place';
 import type { Cell } from '../../../../../src/engine/run/things/kind';
-import { WANTS } from '../../../../../src/makers/life/flora/places/place';
-import { AGES_OF_WOOD, Ground, Growth, HERBS, companyOf, growthOf } from '../../../../../src/makers/life/flora/sites/grown';
+import { WANTS as DRAWN } from '../../../../../src/makers/life/flora/places/place';
+import { TROPICS } from '../../../../../src/makers/life/flora/herbs/tropics';
+import { AGES_OF_WOOD, Ground, Growth, HERBS, WANTS, companyOf, growthOf, shedOf } from '../../../../../src/makers/life/flora/sites/grown';
 import { SPECIES } from '../../../../../src/makers/life/flora/growth/species';
 import { faceOf, texelM } from '../../../../../src/core/math/geometry/cube';
 import { makePage } from '../../../../../src/kinds/land/planet/land/page/index';
@@ -74,6 +75,18 @@ describe('who is there follows from the needs', () => {
       expect(shares.reduce((a, b) => a + b) / shares.length, n + ' ' + shares.map(x => x.toFixed(2)).join(' ')).toBeGreaterThan(0.85);
     }
     const mild = at(spots.get('mild')!), dry = at(spots.get('dry')!); expect(mild.size).toBeGreaterThan(4); for (const id of ['moss', 'feather-moss', 'sedge']) expect(dry.get(id) ?? 0).toBe(0);
+  });
+});
+describe('hot wet ground', () => {
+  it('under a young wood at the equator is green and has fallen leaves, thinly', () => {
+    const o = -170 * Math.PI / 180, wet = { planet: WORLDS.wet as Planet, radiusM: R, globe: globeOf(WORLDS.wet as Planet, R) }, own = new Growth(wet), f = faceOf([Math.cos(o), Math.sin(o), 0]), [x, y] = own.causes.onFace(f.face, f.u, f.v), g = new Ground(own, f.face, level), S = 12, area = (2 * S) ** 2, by = new Map<string, number>();
+    let held = 0; HERBS.forEach((id, q) => { let n = 0; for (const p of g.plants(q, 0, x - S, y - S, x + S, y + S)) { n++; held += Math.PI * (p.size * PLANT[id as PlantId].reach) ** 2; } if (n) by.set(id, n); });
+    const leaves = [...g.litter(x - S, y - S, x + S, y + S)];
+    expect(by.size).toBeGreaterThan(5); expect(held / area).toBeGreaterThan(0.6); expect(leaves.length).toBeGreaterThan(20); expect(leaves.length).toBeLessThan(0.8 * area);
+  }, 240000);
+  it('has kinds that no drawn place reads, and leaves that go by the nearest in shape', () => {
+    for (const k of Object.keys(TROPICS)) { expect(DRAWN[k], k).toBeUndefined(); expect(HERBS).toContain(k); }
+    expect(shedOf(SPECIES.oak!)).toBe('oak'); expect(shedOf(SPECIES.spruce!)).toBeNull(); expect(shedOf(SPECIES.palm!)).toBeNull(); expect(shedOf(SPECIES.cecropia!)).toBe('kapok');
   });
 });
 describe('the kinds ask the world and not a name', () => {

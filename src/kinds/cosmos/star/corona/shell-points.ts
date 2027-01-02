@@ -64,8 +64,24 @@ export function* shellSteps(a: ShellAsk): Generator<void, ShellMade> {
     const q = ball(d), t = three(q, 3.1, 1081, 2), e = unit([q[0] + .03 * t[0], q[1] + .03 * t[1], q[2] + .03 * t[2]]), [m, belt, cap] = mask(e), f = three(e, 2.6, 1083), fold = Math.exp(-Math.abs(noise([e[0] + .12 * f[0], e[1] + .12 * f[1], e[2] + .12 * f[2]], 5.2, 1085, 5, .62)) / .16), l = m * (.1 + fold) * Math.exp(.7 * noise(e, 17, 1087, 4) - .3), r = radius(e) * (1 + .01 * noise(e, 9, 1089) + .0035 * d.n());
     sheet.push({ x: [e[0] * r, e[1] * r, e[2] * r], w: .006 + .007 * d.u(), l, h: clamp(hue(e, belt, cap) * .8 + .15, 0, 1) }); all += l;
   }
-  for (const s of sheet) speck(s.x, s.w, .55 * inThreads * s.l / all / 1.25, s.h);
-  const reach: number[] = []; let run = 0; for (const s of seeds) reach.push(run += s.l); const many = Math.round(5200 * Math.sqrt(a.density)), knots = Array.from({ length: many }, () => { const x = run * d.u(); let lo = 0, hi = reach.length - 1; while (lo < hi) { const m = lo + hi >> 1; if (reach[m]! < x) lo = m + 1; else hi = m; } const s = seeds[lo]!, b = Math.min(1 / Math.max(1 - d.u(), 1e-9), 500); return { e: s.e, r: s.r * (1 + .01 * d.n()), b, size: .0008 * b ** .3 * Math.exp(.35 * d.n()) }; }), K = 1.05 * inThreads / 1.25 / knots.reduce((s, k) => s + k.b, 0);
+  for (let k = 0; k < sheet.length; k++) {
+    if ((k & 2047) === 0) yield;
+    const s = sheet[k]!;
+    speck(s.x, s.w, .55 * inThreads * s.l / all / 1.25, s.h);
+  }
+  const reach: number[] = []; let run = 0;
+  for (let k = 0; k < seeds.length; k++) {
+    if ((k & 8191) === 0) yield;
+    reach.push(run += seeds[k]!.l);
+  }
+  const many = Math.round(5200 * Math.sqrt(a.density)), knots: { e: Vector3; r: number; b: number; size: number }[] = [];
+  for (let k = 0; k < many; k++) {
+    if ((k & 511) === 0) yield;
+    const x = run * d.u(); let lo = 0, hi = reach.length - 1; while (lo < hi) { const m = lo + hi >> 1; if (reach[m]! < x) lo = m + 1; else hi = m; }
+    const s = seeds[lo]!, b = Math.min(1 / Math.max(1 - d.u(), 1e-9), 500);
+    knots.push({ e: s.e, r: s.r * (1 + .01 * d.n()), b, size: .0008 * b ** .3 * Math.exp(.35 * d.n()) });
+  }
+  const K = 1.05 * inThreads / 1.25 / knots.reduce((s, k) => s + k.b, 0);
   for (const k of knots) {
     yield;
     const [, belt, cap] = mask(k.e), h = clamp(hue(k.e, belt, cap) + .1 * d.n(), .03, .85), side = unit(cross(k.e, [d.n(), d.n(), d.n()])), s2 = cross(k.e, side), lumps = Math.trunc(clamp(9 * k.b ** .42, 9, 130)), sa = Math.exp(.45 * d.n()), sb = Math.exp(.45 * d.n());
@@ -75,7 +91,15 @@ export function* shellSteps(a: ShellAsk): Generator<void, ShellMade> {
       const an = 2.1 * j + 6.28 * d.u(), wx = wave(d, 3), wy = wave(d, 3), pts = Array.from({ length: ALONG }, (_, i) => { const u = i / (ALONG - 1), sp = k.size * .6 * (1 - .5 * u), bend = tail * .16 * u; return { x: go(go(go([0, 0, 0], k.r + u * tail, k.e), Math.cos(an) * sp + bend * wx(u), side), Math.sin(an) * sp + bend * wy(u), s2), w: k.size * (.35 + .35 * u), light: K * k.b ** .85 / tail * Math.exp(-2.4 * u), h: clamp(h + .22 * u, 0, .9) }; }); line(pts, tail);
     }
   }
-  const done = (r: Room) => { const o = r.data.slice(0, r.n); for (let i = 0; i < o.length; i += SIX) { o[i + 4]! /= sum; o[i + 5]! /= sum; } return o; };
-  return { threads: done(threads), dots: done(dots) };
+  function* done(r: Room): Generator<void, Float32Array<ArrayBuffer>> {
+    yield;
+    const o = r.data.slice(0, r.n);
+    for (let i = 0; i < o.length; i += SIX) {
+      if ((i & 0x3ffff) === 0) yield;
+      o[i + 4]! /= sum; o[i + 5]! /= sum;
+    }
+    return o;
+  }
+  return { threads: yield* done(threads), dots: yield* done(dots) };
 }
-export const shellJobs: JobSource & { jobs: { points: { estimateMs: number; sliceMs(): number; run(r: ShellAsk): ShellMade; steps(r: ShellAsk): Generator<void, ShellMade> } } } = { id: 'nova-shell', jobs: { points: { estimateMs: 15000, sliceMs: () => 8, run: makeShell, steps: shellSteps } } };
+export const shellJobs: JobSource & { jobs: { points: { estimateMs: number; keep: string; sliceMs(): number; run(r: ShellAsk): ShellMade; steps(r: ShellAsk): Generator<void, ShellMade> } } } = { id: 'nova-shell', jobs: { points: { estimateMs: 15000, keep: 'stellar-points-1', sliceMs: () => 8, run: makeShell, steps: shellSteps } } };

@@ -1,4 +1,5 @@
 // source: commit f69cebb74
+import * as det from '../../../../../core/math/det';
 import { params as p } from '../params';
 import type { GalaxyPotential } from '../../physics/potential';
 import { bins, normalise, ringAngle, turn } from '../../physics/gas/structure/azimuth';
@@ -54,7 +55,7 @@ const LANE_KPC = .04;
 export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, n: number) {
   const params = spiralRing(ctx, m, g, r, ctx.winding);
   const { arms, sin } = params;
-  const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12), LANE_KPC / (r * Math.max(sin, .1)));
+  const sheetWidth = det.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12), LANE_KPC / (r * Math.max(sin, .1)));
   return { ...params, sheetWidth };
 }
 
@@ -71,7 +72,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     if (capture) sheet[i] = captured;
     const fl = ctx.wFlocc || activity ? evalFlocculentResponse(local, sceneR, phi).fleece : 0;
     lanes[i] = lane * compression;
-    fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
+    fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * (fl * fl);
 
     let wake = 0;
     if (activity && ctx.spurs.length) {
@@ -92,8 +93,8 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
 export function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: number) {
   const radius = r / c.units.kpcPerUnit;
   const phase = c.arms[k]!.wigglePhase;
-  const bend = c.hand * (.035 * Math.sin(6 * r + phase) + .012 * Math.sin(15 * r - phase)) /
-    Math.max(.35, r * Math.sin(Math.atan(c.tanPitch)));
+  const bend = c.hand * (.035 * det.sin(6 * r + phase) + .012 * det.sin(15 * r - phase)) /
+    Math.max(.35, r * det.sin(det.atan(c.tanPitch)));
   return spiralArmAngleAtR(c, k, radius, phaseShift + bend);
 }
 
@@ -106,12 +107,12 @@ export function featherFrame(c: GalaxyStructureContext) {
   // through the other 12 galaxies' 46 spacings gives 0.36 kpc +
   // 0.073 R (rms 0.32 kpc). Integrate dR/dn = sin(pitch) * that.
   const start = .22 + c.wBar * (length - .22);
-  const pitch = Math.atan(c.tanPitch);
+  const pitch = det.atan(c.tanPitch);
   let rank = 0;
   const spurs = c.spurs.map((sp, i) => {
     if (!i || c.spurs[i - 1]!.armIdx !== sp.armIdx) rank = 0;
     rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
-    const r0 = start + (start + .36 / (.073 * scale)) * Math.expm1(.073 * Math.sin(pitch) * rank);
+    const r0 = start + (start + .36 / (.073 * scale)) * det.expm1(.073 * det.sin(pitch) * rank);
     const kinematics = evalSpiralKinematics(c, r0);
     return { ...sp, r0, kinematics, length: (.48 + 1.18 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 57)) / scale,
       launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad };
@@ -123,7 +124,7 @@ export function spurIndex(frame: ReturnType<typeof featherFrame>) {
   const { spurs } = frame;
   const byRadius = new Map<number, { i: number; dr: number }[]>();
   for (const [i, sp] of spurs.entries()) {
-    const dr = Math.tanh(8 * sp.kinematics.deltaOmega / sp.kinematics.omega) * sp.length;
+    const dr = det.tanh(8 * sp.kinematics.deltaOmega / sp.kinematics.omega) * sp.length;
     if (dr <= 0) continue;
     const end = sp.r0 + dr;
     for (let j = Math.floor(10 * Math.min(sp.r0, end)); j <= 10 * Math.max(sp.r0, end); j++) {
@@ -138,11 +139,11 @@ export function spurIndex(frame: ReturnType<typeof featherFrame>) {
 export function scatterRing(HI: Float64Array, H2: Float64Array, seed: number, index: number, hand: 1 | -1 = 1) {
   for (let j = 0; j < bins; j++) {
     const id = index * bins + (hand < 0 ? bins - 1 - j : j);
-    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, randF32(seed, STREAM_PHOTO_DUST, id, 54)))) *
-      Math.cos(turn * randF32(seed, STREAM_PHOTO_DUST, id, 55));
-    const log = .3 * z + .12 * Math.max(0, z - 1.5) ** 2;
-    HI[j]! *= Math.exp(.45 * log);
-    H2[j]! *= Math.exp(log);
+    const z = Math.sqrt(-2 * det.log(Math.max(1e-9, randF32(seed, STREAM_PHOTO_DUST, id, 54)))) *
+      det.cos(turn * randF32(seed, STREAM_PHOTO_DUST, id, 55));
+    const log = .3 * z + .12 * det.whole(Math.max(0, z - 1.5), 2);
+    HI[j]! *= det.exp(.45 * log);
+    H2[j]! *= det.exp(log);
   }
   normalise(HI);
   normalise(H2);

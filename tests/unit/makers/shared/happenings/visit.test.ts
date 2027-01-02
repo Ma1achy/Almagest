@@ -34,6 +34,6 @@ it('tells an agent what happens at a visited star or address, asks the clock alo
   expect(span.happenings.map((h: { id: string }) => h.id)).toContain(next.id);
   const why = await ask('why', '--address', worldAddress);
   expect(why.laws.some((l: { kind: string }) => l.kind === 'flare')).toBe(true);
-  await expect(ask('next', 'migration', '--address', worldAddress)).rejects.toThrow('Not in yet');
+  await expect(ask('next', 'work', '--address', worldAddress)).rejects.toThrow('Not in yet');
   await expect(ask('span', 'soon', '--address', worldAddress)).rejects.toThrow('Give hour, day, year');
 });

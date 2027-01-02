@@ -11,11 +11,14 @@ const noMarks = new MarkCollection(false, []);
 const allMarks = new MarkCollection(true, []);
 const standalone = (marks: MarkView): MarkOverlay => ({ id: '', marks, strength: 1, through: false });
 
-export function frameMarks({ debug, inquire }: BareRequest) {
+export const CAUSE_PANEL = 'cause-panel';
+
+export function frameMarks({ debug, inquire, cause }: BareRequest) {
   const light = !!pictureMode(debug.system);
   const asked = light ? debug.overlays ?? [] : debug.markView ? [standalone(debug.markView)] : [];
   const axes = light && debug.showAxesAndDustBox && !asked.some(({ marks }) => marks.axes);
-  const overlays = axes ? [...asked, standalone({ axes: true })] : asked;
+  const overlays = [...asked, ...axes ? [standalone({ axes: true })] : [],
+    ...cause && (light || debug.markView) ? [{ id: CAUSE_PANEL, marks: { levels: [CAUSE_PANEL] }, strength: 1, through: true }] : []];
   const readsMarks = inquire?.of === 'what' || inquire?.of === 'galaxy' || inquire?.of === 'pixel';
   const all = !light && !debug.markView || !!readsMarks || !!debug.items;
   return overlays.length ? new MarkCollection(all, overlays) : all ? allMarks : noMarks;

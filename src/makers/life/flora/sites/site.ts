@@ -1,4 +1,5 @@
 // source: makers/life/flora/places/sites.ts, makers/life/flora/places/place.ts, makers/life/flora/forest/index.ts
+import * as det from '../../../../core/math/det';
 import { hash4 } from '../../../land/terrain/noise';
 import { smooth } from '../kit';
 import { stand } from '../forest/index';
@@ -14,8 +15,8 @@ export const denseAt = (site: Site, x: number, y: number, p: Spot, dense = 1, fp
       * (site.water !== undefined ? smooth(-0.35, 0.15, p.z - site.water) : 1),
     x,
     y,
-    Math.hypot(p.gx, p.gy),
+    det.hypot(p.gx, p.gy),
     site.seed + 40,
     fp,
   );
-export const u01 = (i: number, j: number, k: number, s: number) => hash4(i, j, k, s) / 4294967296, bell = (x: number) => Math.exp(-0.5 * x * x);
+export const u01 = (i: number, j: number, k: number, s: number) => hash4(i, j, k, s) / 4294967296, bell = (x: number) => det.exp(-0.5 * x * x);

@@ -23,9 +23,7 @@ export default {
   verbs: [{
     name: 'near', words: '[kind]', help: 'Find nearby bodies by surface distance',
     example: 'near', needs: 'a visited star (go star)', options: ['kind', 'distance'], photographExample: 'near --distance 100000000',
-    answer: async ({ bodies }) => bodies
-      ? { ok: true, value: bodies.map(({ id, name, kind }) => ({ id, name, kind })) }
-      : { ok: false, error: { kind: 'usage', say: 'Visit a star first with go star' } },
+    answer: async ask => (await import('./query/near')).nearBodies(ask),
   }, {
     name: 'births', words: '[at|timeline|disc|rings|double|company|drifter|levels|why|picture] [address]', inputs: 'action? more?',
     help: 'How the visited system came to be, at the clock or at --ageMyr: cloud, disc, growing and thrown-out worlds, rings, pairs, moons. double takes masses in Earths, distance in km, star in suns and orbit in AU',

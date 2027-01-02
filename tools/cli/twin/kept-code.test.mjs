@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { keptCode } from './kept-code.mjs';
@@ -40,4 +40,22 @@ it('makes another for another question, and takes over from one that died at it'
 it('keeps nothing of a build that fails, and lets the next one try', async () => {
   await expect(keptCode(['bad'], async () => { throw Error('no such file'); }, at)).rejects.toThrow('no such file');
   expect(String((await keptCode(['bad'], async () => ({ code: Buffer.from('well'), map: '' }), at)).code)).toBe('well');
+}, 60_000);
+
+it('makes new code when a file of src or of data has changed, and keeps none that read a file besides', async () => {
+  const tree = join(at, 'tree'), put = (file, text) => { mkdirSync(dirname(join(tree, file)), { recursive: true }); writeFileSync(join(tree, file), text); };
+  for (const file of ['package-lock.json', 'bundle.mjs', 'file-patterns.mjs', 'kept-code.mjs'].map((name, i) => i ? 'tools/cli/twin/' + name : name)) put(file, '');
+  put('src/film.json', '1');
+  put('data/parts/film.json', '1');
+  const ask = async (text, outside = []) => (await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    const { keptCode, outsideSum } = await import(${JSON.stringify(resolve('tools/cli/twin/kept-code.mjs'))});
+    const { code } = await keptCode(['one'], async () => ({ code: Buffer.from(${JSON.stringify(text)}), map: '', outside: outsideSum(${JSON.stringify(outside)}) }), ${JSON.stringify(join(at, 'kept'))});
+    console.log(String(code));`], { cwd: tree })).stdout.trim();
+  expect(await ask('loose', ['src/film.json', 'node_modules/a/b.js', 'notes/film.json'])).toBe('loose');
+  expect(await ask('first')).toBe('first');
+  expect(await ask('same')).toBe('first');
+  put('data/parts/film.json', '22');
+  expect(await ask('second')).toBe('second');
+  put('src/film.json', '22');
+  expect(await ask('third')).toBe('third');
 }, 60_000);

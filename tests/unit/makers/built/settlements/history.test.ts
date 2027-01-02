@@ -3,8 +3,8 @@ import { succeeded } from '../../../../../src/core/result';
 import { ALL_PEOPLE_BASES, deriveWorldPeople, evaluateCivilisationAt } from '../../../../../src/makers/built/settlements';
 import { historyOf } from '../../../../../src/makers/built/settlements/people/history';
 import plug from '../../../../../src/makers/built/settlements/plug';
-import type { Take } from '../../../../../src/universe/address/faces';
 import { NONE } from '../../../../../src/universe/common';
+import { standIns } from '../../../names/stand-in';
 import { EARTH, EARTH_GIVES, WORLDS } from './civilisation-worlds';
 
 const human = ALL_PEOPLE_BASES.find(base => base.family === 'human')!;
@@ -36,7 +36,7 @@ it.each(worlds)('reads twenty ordered dates for the $name people and through aba
 
 it('exposes the dated plan through the settlement command', async () => {
   const people = deriveWorldPeople(EARTH, { peoplesRarity: 1 }, { forcePresent: true, baseRecord: human })!;
-  const take = (async () => succeeded({ of: async () => succeeded({ people }) })) as Take;
+  const take = standIns({ peoples: { people } });
   expect(await plug.verbs[0]!.answer({ address: EARTH.bodyAddress, args: ['history'], flags: {}, seed: 1, how: NONE, moment: 0n, take }))
     .toEqual(succeeded({ address: EARTH.bodyAddress, dates: historyOf(people) }));
 });

@@ -3,6 +3,7 @@ import { succeeded } from '../../../../../core/result';
 import type { Clouds } from '../../../../../engine/render/volume/clouds/gives';
 import { localEastNorth } from '../../../../../makers/land/weather/math';
 import type { Weather } from '../../../../../makers/land/weather/gives';
+import { waterOn } from '../../../../../core/physics/matter/weather/wet';
 import type { Waters } from '../../../../../makers/land/waters/gives';
 import type { Answer, Spot } from '../../../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../../../universe/web/lattice';
@@ -42,9 +43,9 @@ export function* airCellSteps(clouds: Clouds, weather: Weather, waters: Waters |
   const originM = center.value.surfaceM;
   let sea = !giant && (center.value.surfaceReflection ?? 0) > 0;
   if (!giant && waters) {
-    const water = waters.at({ direction, cellM });
+    const water = waterOn(waters, { direction, cellM });
     if (!water.ok) return water;
-    sea = water.value.surfacePresent && water.value.iceCoverShare < 1;
+    sea = water.value !== undefined && water.value.iceCoverShare < 1;
   }
   const { east, north } = localEastNorth(direction);
   const width = VT_INTERIOR, plane = width * width, volume = plane * width, half = width * cellM / 2;

@@ -1,3 +1,4 @@
+import { waterOn } from '../../../../core/physics/matter/weather/wet';
 import { sayFault } from '../../../../universe/address/faces';
 import { scale, unit } from '../../../../core/math/vec';
 import { byName } from '../../../../core/random/chain';
@@ -28,8 +29,8 @@ export function stepLayer(here: Around): Layer {
     ground = at.value.recipe;
     state.wet = at.value.wet;
   }
-  const wet = waters.ok ? waters.value.at({ direction: up, cellM: 1 }) : undefined;
-  if (wet?.ok && wet.value.surfacePresent && !(wet.value.iceCarriesKg >= WALKER_KG) && wet.value.surfaceLevelM > heightOf(here, walker.atM) - EARS_M) {
+  const wet = waters.ok ? waterOn(waters.value, { direction: up, cellM: 1 }) : undefined;
+  if (wet?.ok && wet.value && !(wet.value.iceCarriesKg >= WALKER_KG) && wet.value.surfaceLevelM > heightOf(here, walker.atM) - EARS_M) {
     return quiet('steps', 'wading has no sound law yet');
   }
   const strideS = Math.min(3, Math.max(0.2, Math.round(STRIDE_M / speed * 20) / 20));

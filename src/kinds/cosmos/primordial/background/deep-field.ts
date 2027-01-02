@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../../../universe/catalogue/shared';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { nextTurn } from '../../../../core/workers/turn';
 import { cross, dot, len, unit, type Vector3 } from '../../../../core/math/vec';
@@ -16,7 +17,6 @@ import { DEEP, WEIGHT } from '../deep';
 import { clumps } from '../gas/young/stars';
 import { earlyHash } from '../gas/young/noise.twin';
 import { applyGlareRgba, blurBandSeparable, EARLY_GLARE_RECORD } from '../shaders/glare';
-import { held } from '../web/map';
 
 // source: 1 nJy = 1e-35 W m^-2 Hz^-1; 1 rad = 206264.806247 arcsec; FWHM / sigma = 2 * sqrt(2 ln 2) = 2.35482.
 const ARCSEC_PER_RAD = 206264.806247;
@@ -207,7 +207,7 @@ function deepFieldPlan(ask: DeepFieldAsk) {
   return { telescope, cosmology, basis, aspect, cosHalf, farMpc, nearMpc, sliceCount, apex, sliceKey };
 }
 
-export async function warmDeepFieldSlices(ask: DeepFieldAsk, sky: Sky = held(ask.seed).sky): Promise<void> {
+export async function warmDeepFieldSlices(ask: DeepFieldAsk, sky: Sky = catalogueOf(ask.seed)): Promise<void> {
   const { telescope, basis: [, , ahead], cosHalf, farMpc, nearMpc, sliceCount, apex, sliceKey } = deepFieldPlan(ask);
   for (let slice = 0; slice < sliceCount; slice++) {
     const fromMpc = nearMpc + slice * telescope.sliceMpc;
@@ -225,7 +225,7 @@ export async function warmDeepFieldSlices(ask: DeepFieldAsk, sky: Sky = held(ask
   }
 }
 
-export function deepFieldFromCatalogue(ask: DeepFieldAsk, sky: Sky = held(ask.seed).sky): Result<DeepFieldPicture, AnswerFault> {
+export function deepFieldFromCatalogue(ask: DeepFieldAsk, sky: Sky = catalogueOf(ask.seed)): Result<DeepFieldPicture, AnswerFault> {
   const { width, height, seed } = ask;
   if (!(width > 0 && height > 0)) {
     return failed({ kind: 'outside-law', law: 'deep-field', says: 'Supply positive image dimensions.' });
@@ -458,7 +458,7 @@ export async function loadDeepFieldBackground(
 export function addDeepFieldToScene(
   scene: LightScene,
   ask: Omit<DeepFieldAsk, 'width' | 'height'>,
-  sky: Sky = held(ask.seed).sky,
+  sky: Sky = catalogueOf(ask.seed),
 ): Answer<DeepFieldPicture> {
   const { width, height } = scene.view;
   const built = deepFieldFromCatalogue({ ...ask, width, height, resolvedOnlyInGrid: true }, sky);

@@ -12,7 +12,8 @@ export function lightStillComing(scene: FlatScene, atWeb = false) {
 }
 
 export function firstLightWaiting({ debug, flat }: { debug: Pick<DebugOverlayConfig, 'system'>; flat?: BareRenderer }) {
-  if (pictureMode(debug.system) !== 'light' || flat?.startup.firstLightMs !== undefined) return;
+  if (pictureMode(debug.system) !== 'light') return flat?.host.drawsWaiting;
+  if (flat?.startup.firstLightMs !== undefined) return;
   if (!flat) return 'Waiting for the graphics device';
   if (!flat.answer) return 'Waiting for coarse web light and the galaxy preview from the frame worker';
   const missing = lightStillComing(flat.scene, !flat.answer.reading.eye.address);

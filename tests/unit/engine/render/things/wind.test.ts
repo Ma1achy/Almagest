@@ -19,11 +19,16 @@ const code = reachableShader(windCode.replace('var<uniform> windNow: WindNow', '
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   wind_axes = mat3x3f(vec3f(${east.join()}), vec3f(${north.join()}), vec3f(${up.join()}));
   let p = places[id.x];
-  outPoints[3u * id.x] = vec4f(wind_push(p.xyz, p.w, 0.08), 0.0);
+  outPoints[3u * id.x] = vec4f(wind_push(p.xyz, p.w, 0.08).now, 0.0);
   outPoints[3u * id.x + 1u] = vec4f(tree_swayed(vec3f(3.0, 1.0, 14.0 * f32(id.x) / 3.0), 18.0, 0.4), 0.0);
   outPoints[3u * id.x + 2u] = vec4f(herb_swayed(vec3f(0.0, 0.0, 0.3 * f32(id.x)), vec3f(1.0, 2.0, 0.0), 0.9), 0.0);
+  outPoints[12u + 3u * id.x + 2u] = vec4f(swayed_back, 0.0);
+  let crown = tree_swayed(vec3f(3.0, 1.0, 14.0 * f32(id.x) / 3.0), 18.0, 0.4);
+  outPoints[12u + 3u * id.x + 1u] = vec4f(swayed_back, 0.0);
+  let far = far_leaned(vec3f(0.0, 0.0, 4.0 * f32(id.x)), vec3f(1.0, 2.0, 0.0), 18.0, 0.4);
+  outPoints[12u + 3u * id.x] = vec4f(swayed_back, far.x);
 }`);
-const at = (timeS: number, blows = true) => runNative(code, [windWords(blows ? breeze(3) : undefined, eyeM, timeS), Float32Array.from([[0, 0, 0, 0.4], [12, -7, 0, 0.4], [-30, 18, 0, 1.2], [5, 5, 0, 3]].flat()), new Float32Array(48)], 4);
+const at = (timeS: number, blows = true, sinceS = 0) => runNative(code, [windWords(blows ? breeze(3) : undefined, eyeM, timeS, sinceS), Float32Array.from([[0, 0, 0, 0.4], [12, -7, 0, 0.4], [-30, 18, 0, 1.2], [5, 5, 0, 3]].flat()), new Float32Array(96)], 4);
 
 it.runIf(able)('pushes plants on the ground of a world as the law of motion does', () => {
   const wind = breeze(3), timeS = 31_557_600.5, seen = at(timeS), eye: Vector3 = [dot(eyeM, east), dot(eyeM, north), 0];
@@ -44,4 +49,16 @@ it.runIf(able)('moves crowns and stems between two moments and leaves their feet
   expect(moved(11)).toBeLessThan(0.3);
   expect([...point(still, 10)]).toEqual([3, 1, 14]);
   expect(windWords(undefined, eyeM, 0)).toHaveLength(WIND_FLOATS);
+});
+
+it.runIf(able)('tells how far what sways has come since the last picture, as the wind of that moment had laid it', () => {
+  for (const sinceS of [1 / 60, .5]) {
+    const now = at(101.5, true, sinceS), before = at(101.5 - sinceS);
+    for (let i = 0; i < 12; i++) for (const k of [0, 1, 2]) {
+      if (i % 3 === 0) continue;
+      expect(now[48 + 4 * i + k]!, `${i} ${k}`).toBeCloseTo(before[4 * i + k]! - now[4 * i + k]!, 4);
+    }
+    for (let i = 0; i < 4; i++) expect(now[48 + 12 * i]!).toBeCloseTo(before[48 + 12 * i + 3]! - now[48 + 12 * i + 3]!, 4);
+  }
+  expect(Math.abs(at(101.5, true, .5)[48 + 4 * 10]!)).toBeGreaterThan(1e-3);
 });

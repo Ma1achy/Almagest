@@ -3,6 +3,9 @@ import { childFrame, PC_PER_KM, universeFrame } from '../../../src/core/physics/
 import { dot } from '../../../src/core/math/vec';
 import { gravityM3KgS2, solarLuminosityW } from '../../../src/core/physics/constants';
 import { bornDiscs } from '../../../src/session/star-systems/disc';
+import { datedScene, type SystemDate } from '../../../src/session/star-systems/births/dated';
+import { beltsAbout } from '../../../src/kinds/cosmos/birth-disc/from-birth';
+import { evolvedBeltsAt } from '../../../src/universe/births/history';
 import { placed } from '../../../src/session/star-systems/scene';
 import { systemAt } from '../../../src/universe/births/face';
 import { AU } from '../../../src/universe/systems/record';
@@ -45,4 +48,19 @@ it('shows the flow of every named disc whose record has a jet, by the law of the
     // source: births/infall.ts, what left 297 years ago is the end of a flow
     expect(outflow.lengthUnit * outflow.unitM / 2 / (outflow.speedMs! * YEAR_S)).toBeCloseTo(297, 3);
   }
+});
+
+it('shows the belts of a grown system about the star they go round, thinner with its years, and none that could not be seen', () => {
+  const dated = (ageGyr: number) => {
+    const { system } = valueOf(systemAt({ seed: 3, mass: 1, age: 4.5, metals: 0 }, 0n)), date = { ageGyr, moment: 0n, system } as unknown as SystemDate;
+    return { system, spheres: datedScene(date, frame, null).spheres };
+  };
+  const now = dated(4.5), early = dated(.1), beltsOf = ({ spheres }: typeof now, id: string) => { const disc = spheres.find(sphere => sphere.id === id)!.birth!.disc; return 'belts' in disc ? disc.belts : []; };
+  for (const host of ['A', 'B']) {
+    const own = now.system.belts.filter(({ about }) => about === host);
+    expect(beltsOf(now, host).map(belt => belt[0]!.toFixed(6))).toEqual(own.map(({ inner, outer }) => (.5 * (inner + outer) / AU).toFixed(6)));
+    expect(beltsOf(early, host)[0]![7]!).toBeGreaterThan(2 * beltsOf(now, host)[0]![7]!);
+  }
+  const star = now.system.bodies.find(({ id }) => id === 'A')!, evolved = evolvedBeltsAt(now.system, [], 4500);
+  expect(beltsAbout(star, evolved.map(belt => ({ ...belt, opticalDepth: 1e-12 })))).toBe(null);
 });

@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { add } from '../../../../../core/math/vec';
 import { parsecCm } from '../../../../../core/physics/constants';
 import { postShockK, WR_RINGS } from '../../../../../core/physics/dynamics/remnant';
@@ -26,7 +27,7 @@ const KEY = 1;
 export function shellsLeftBy({ seed, form, massMsun, ageKyr, densityHCm3, oxygenOh12, zPc }: DeathAsk): Shell[] {
   const { explode, blow } = shellLaws({ seed, pc: 1, around: () => densityHCm3,
     // source: ESTIMATE, population.ts, secondary N/O scaling (~1.5 power)
-    nitrogenAt: () => 10 ** (1.5 * Math.max(-.5, Math.min(.35, oxygenOh12 - params.solarOH))) });
+    nitrogenAt: () => det.pow10((1.5 * Math.max(-.5, Math.min(.35, oxygenOh12 - params.solarOH)))) });
   if (form === 'supernova-remnant') return explode(KEY, [0, 0, zPc], massMsun, Math.max(.15, ageKyr)).shells;
   return random(seed, KEY, 30) < WR_RINGS ? blow(KEY, [0, 0, zPc]) : [];
 }
@@ -37,8 +38,8 @@ const PRESSED = 4, THICK = 1 / 12, ELECTRONS = 1.2;
 const COOLS_KMS = 200;
 function hotOf(shell: Shell, oxygenOh12: number): NebulaNear['hot'] {
   if ((shell.kind !== ShellKind.OLD && shell.kind !== ShellKind.BALMER) || shell.speed < COOLS_KMS) return;
-  const warm = shell.kind === ShellKind.OLD ? 1 - shell.cover : 1, volumeCm3 = 4 * Math.PI * (shell.radiusPc * parsecCm) ** 3 * THICK;
-  return { temperatureK: postShockK(shell.speed), emissionCm3: warm * ELECTRONS * (PRESSED * shell.n) ** 2 * volumeCm3, oxygenOh12 };
+  const warm = shell.kind === ShellKind.OLD ? 1 - shell.cover : 1, volumeCm3 = 4 * Math.PI * det.whole((shell.radiusPc * parsecCm), 3) * THICK;
+  return { temperatureK: postShockK(shell.speed), emissionCm3: warm * ELECTRONS * det.whole((PRESSED * shell.n), 2) * volumeCm3, oxygenOh12 };
 }
 // source: Willmer (2018), ApJS 236, 47: the sun's r is 4.65 AB, 6.0e18 erg/s/Hz
 const SUN_RED_ERG_S_HZ = 6.0e18;

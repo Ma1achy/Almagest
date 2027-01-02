@@ -91,12 +91,6 @@ impl Coarse {
         Coarse { nr, nt, nf, r, th, ph, ct2, edge, rho }
     }
 
-    pub fn of(r: Vec<f64>, th: Vec<f64>, nf: usize, rho: Vec<f64>) -> Coarse {
-        let ph: Vec<f64> = (0..=nf).map(|k| 2.0 * PI * k as f64 / nf as f64).collect();
-        let ct2 = th.iter().map(|t| t.cos() * t.cos().abs()).collect();
-        let edge = ph.iter().map(|p| (p.cos(), p.sin())).collect();
-        Coarse { nr: r.len() - 1, nt: th.len() - 1, nf, r, th, ph, ct2, edge, rho }
-    }
     #[inline(always)]
     pub fn walk(&self, x: f64, y: f64, z: f64, dx: f64, dy: f64, dz: f64, c0: At) -> (f64, At) {
         let (i, j, k) = c0;

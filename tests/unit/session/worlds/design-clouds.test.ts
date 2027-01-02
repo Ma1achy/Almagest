@@ -3,7 +3,7 @@ import { failed, succeeded } from '../../../../src/core/result';
 import { unit } from '../../../../src/core/math/vec';
 import type { VolumeBoundRecord } from '../../../../src/engine/render/volume/march/layout';
 import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
-import { childFrame, PC_PER_KM, universeFrame } from '../../../../src/core/physics/frames/coordinates';
+import { childFrame, PC_PER_KM, universeFrame, type Frame } from '../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { VT_BUDGET } from '../../../../src/engine/render/volume/scene/index';
 import { VtTree } from '../../../../src/engine/render/volume/tree';
@@ -128,6 +128,9 @@ it('gives a body the tree of its galaxy when the body is asked first', () => {
   expect(slots.over(system)).toBeUndefined();
 });
 
+// an eye too far from the world for any falling drop to be seen
+const farFrom = (frame: Frame) => ({ at: { frame, cell: [0, 0, 0], offset: [1e12, 0, 0] }, focalPx: 1 });
+
 it('says that the air of a world waits for its galaxy, and does not call it a fault', async () => {
   const galaxy = childFrame(universeFrame(), { id: '10/1/2/3/0', kind: 'galaxy', unitPc: 1000 }), system = childFrame(galaxy, { id: 'a system', kind: 'system', unitPc: 1 });
   const tree = new VtTree(), stars = { tree: { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] } };
@@ -137,7 +140,7 @@ it('says that the air of a world waits for its galaxy, and does not call it a fa
   const seen = (...parents: object[]) => {
     world.begin!(request as never);
     const { 'cloud-volumes': bodies } = world.levels({ request } as never);
-    return parents.flatMap(parent => [...bodies!.here(parent as never, { time: steps(0) } as never) ?? []]) as { atmosphere?: { galaxy: string } }[];
+    return parents.flatMap(parent => [...bodies!.here(parent as never, { ...farFrom(system), time: steps(0) } as never) ?? []]) as { atmosphere?: { galaxy: string } }[];
   };
   seen(body);
   await new Promise(done => setTimeout(done, 0));
@@ -156,7 +159,7 @@ it('keeps the clouds it has while those of a new date are under way', async () =
   const late = (seconds: number) => {
     const request = { picture: true, time: steps(seconds), debug: { system: 'light-picture/plain' } } as never;
     world.begin!(request);
-    [...world.levels({ request } as never)['cloud-volumes']!.here(body as never, { time: steps(seconds) } as never) ?? []];
+    [...world.levels({ request } as never)['cloud-volumes']!.here(body as never, { ...farFrom(system), time: steps(seconds) } as never) ?? []];
     return world.late;
   };
   const known = ['the galaxy round the air of g>0/0/0/0/0>b'];

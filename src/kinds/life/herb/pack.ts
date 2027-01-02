@@ -3,6 +3,7 @@ import { noteFault } from '../../../core/workers/spawn';
 import type { Made } from '../../../makers/shared/records/things';
 import '../../../makers/life/flora/forest/more';
 import { PLANT, type PlantId } from '../../../makers/life/flora/herbs/records';
+import { TROPICS } from '../../../makers/life/flora/herbs/tropics';
 import { WANTS } from '../../../makers/life/flora/herbs/wants';
 import { ALL_WORDS, STROKES, strokes } from './strokes';
 
@@ -10,6 +11,7 @@ import { ALL_WORDS, STROKES, strokes } from './strokes';
 export function packOf(id: PlantId): string {
   const [world, own] = id.split(':'), wants = WANTS[id];
   if (own) return world!;
+  if (id in TROPICS) return 'tropics';
   if (!wants) return PLANT[id].low < -1 ? 'hanging' : /^(litter|fallen)-/.test(id) ? 'litter' : 'apart';
   const [wet] = wants.wet, [warmC] = wants.T, [light] = wants.light;
   return wet > 0.9 ? 'water' : warmC < 3 ? 'cold' : light < 0.5 ? 'shade' : wet < 0.3 ? 'dry' : 'meadow';

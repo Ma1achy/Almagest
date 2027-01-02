@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { lightSpeedUmS } from '../../../../../core/physics/constants';
 import { raw } from './stellar-spectra';
 import { caseBPerPhoton, lineRestUm } from '../../../../../core/physics/light/gas/recombination';
@@ -15,11 +16,11 @@ import { params as gasParams } from '../../physics/data/params';
 // source: Byler+17; Case B hydrogen
 export const NEB_LOG_U = gridLogU(stromgrenLogU(1e50, 10));
 export const NEBULA_LOG_AGE = 6.3;
-export const NEB_MAX_LOG_AGE = Math.log10(2e7);
+export const NEB_MAX_LOG_AGE = det.log10(2e7);
 export const HA_E = (() => {
   const grid = raw.scrubber.wavelength_um;
   const i = grid.findIndex(x => x >= .65);
-  const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
+  const width = .5 * det.log(grid[i + 1]! / grid[i - 1]!);
   return raw.scrubber.star_neb_delta.map(row => row.map(v => width * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
 })();
 const RAW_GRID = raw.scrubber.wavelength_um;
@@ -28,7 +29,7 @@ const fromTable = (um: number) => um > TABLE_FROM_UM && um < TABLE_TO_UM && !(um
 export const NEB_CONT = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {
   const ha = (HA_E[iz]?.[ia] ?? 0) * lightSpeedUmS / lineRestUm('Ha');
   const table = raw.scrubber.star_neb_delta[iz]![ia]!;
-  return continuumOverHa(gasParams.solarOH + logZ, 10 ** age).map((v, i) => fromTable(RAW_GRID[i]!) ? table[i]! : v * ha);
+  return continuumOverHa(gasParams.solarOH + logZ, det.pow10(age)).map((v, i) => fromTable(RAW_GRID[i]!) ? table[i]! : v * ha);
 }));
 const HE_I_UM = 1.0833;
 const HE_I_SHARE = (() => {
@@ -40,14 +41,14 @@ const HE_I_SHARE = (() => {
     let e = 0;
     for (let i = lo + 1; i < hi; i++) {
       const base = v[lo]! + (v[hi]! - v[lo]!) * (i - lo) / (hi - lo);
-      e += .5 * Math.log(RAW_GRID[i + 1]! / RAW_GRID[i - 1]!) * (v[i]! - base);
+      e += .5 * det.log(RAW_GRID[i + 1]! / RAW_GRID[i - 1]!) * (v[i]! - base);
     }
     return Math.max(0, e / ha - paG);
   }));
 })();
 export const LINE_SHARE = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {
   const oh = gasParams.solarOH + logZ;
-  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh, ageYr: 10 ** age, neCm3: 10 });
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh, ageYr: det.pow10(age), neCm3: 10 });
   const lines = NEBULAR_LINES.map(name => [nebularRestUm(name), l[name] * nebularRestUm(name) / (l.Ha * nebularRestUm('Ha'))] as const);
   const te = nebularTemperature(oh);
   const more = (['Pag', 'Bra'] as const).map(name =>

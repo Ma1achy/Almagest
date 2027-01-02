@@ -20,13 +20,15 @@ afterEach(() => { vi.restoreAllMocks(); });
 const sky = openCatalogue({ seed: 1 });
 const digest = (data: ArrayBufferView) => createHash('sha256').update(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)).digest('hex').slice(0,16);
 
-// source: Seed 1 at clock zero with the live equilibrium gas and molecular birth records, measured by this test.
+// source: Seed 1 at clock zero with the live equilibrium gas and molecular birth records, measured by this test
+// source: the exact arithmetic of e62d8564f moved its gas and young clusters by 3 in 10^9 at most
+// source: 973e2f882 gives each galaxy of a merger its share of the star formation, so the two have half as many young clusters.
 const baseline = {
-  group: ['5a46691a7b32626f','81b01704a1cd9890','8128ba2d60e0077a','59fb62ba1bd6370a','25bed5384c160b14','040d6f4912706a2c'],
+  group: ['5a46691a7b32626f','81b01704a1cd9890','8128ba2d60e0077a','59fb62ba1bd6370a','5386997cac319761','040d6f4912706a2c'],
   // source: 1e92702e0 gave bars their lens and took the young stars from beside them, 468e28325 weighs the swept gas on the disc's own rings
-  'compact-group': ['1374df6f4f6c470e','b66f229898d1ead6','557df2aa80808b99','fa8083b6b960e7d1','0cb8181f90e80ff4','213e5615cdf011c2'],
-  cluster: ['35e542467029b4dd','b8727a27a16abedc','c378d036dcc6c8d5','96f7e31d403a7662','456d9e602f8aca00','58a425ef91a92433'],
-  merger: ['74c41355e7343f35','921556fd3d6c3cfa','af3ae9cf001563a0','c14b18039d313183','97b881dc22d85dae','2aaddf05e22a805d','3abe03484f24dec2'],
+  'compact-group': ['1374df6f4f6c470e','b66f229898d1ead6','557df2aa80808b99','fa8083b6b960e7d1','85ebe8d835e21579','213e5615cdf011c2'],
+  cluster: ['35e542467029b4dd','b8727a27a16abedc','c378d036dcc6c8d5','96f7e31d403a7662','505d43df8946169a','58a425ef91a92433'],
+  merger: ['74c41355e7343f35','921556fd3d6c3cfa','af3ae9cf001563a0','c14b18039d313183','97b881dc22d85dae','f4470b3288250e9f','3abe03484f24dec2'],
 };
 
 for (const [name, expected] of Object.entries(baseline)) it(name, () => {

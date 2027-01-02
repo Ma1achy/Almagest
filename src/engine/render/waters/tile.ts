@@ -9,8 +9,12 @@ import { GROUND_SIDE } from '../debug-picture/surface/sphere';
 import { BOUNDS_WORDS } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
 
+// source: OURS, a reading works out its tides, sounds and words when they are asked for, and sending or weighing a tile would ask for them all
+export type DrawnWater = Pick<WaterReading, 'surfacePresent' | 'bodyKind' | 'depthM' | 'surfaceLevelM' | 'stillLevelM' | 'bedHeightM' | 'figureRiseM' | 'levelUp' | 'flowSpeedMS' | 'liquidRecord' | 'iceCoverShare' | 'iceThicknessM' | 'ice' | 'wave' | 'column'>;
+const drawnOf = ({ surfacePresent, bodyKind, depthM, surfaceLevelM, stillLevelM, bedHeightM, figureRiseM, levelUp, flowSpeedMS, liquidRecord, iceCoverShare, iceThicknessM, ice, wave, column }: WaterReading): DrawnWater => ({ surfacePresent, bodyKind, depthM, surfaceLevelM, stillLevelM, bedHeightM, figureRiseM, levelUp, flowSpeedMS, liquidRecord, iceCoverShare, iceThicknessM, ice, wave, column });
+
 export interface WaterCorner {
-  readonly reading: WaterReading;
+  readonly reading: DrawnWater;
   readonly clearanceM: number;
   readonly light?: WaterLight;
 }
@@ -20,6 +24,7 @@ export interface WaterTile {
   readonly pointsM: Vector3[];
   readonly corners: readonly WaterCorner[];
   readonly raisedM?: readonly number[];
+  readonly crestM?: number;
 }
 // source: OURS, a bay may lie between dry corners; the lowest place of the page then stands behind the 25 corners as one more, and its water is laid on under all of them
 
@@ -46,7 +51,30 @@ export function seaCorner(way: Vector3, cellM: number, waters: Waters, lightAt?:
   const spot = { direction: way, cellM }, reading = waters.at(spot);
   if (!reading.ok) return reading;
   const light = lightAt ? lightAt(spot, reading.value) : succeeded(null);
-  return light.ok ? succeeded({ reading: reading.value, clearanceM: 0, ...light.value && { light: light.value } }) : light;
+  return light.ok ? succeeded({ reading: drawnOf(reading.value), clearanceM: 0, ...light.value && { light: light.value } }) : light;
+}
+
+const lowestM = ({ pointsM, relief }: Bed) => pointsM && relief ? len(pointsM[0]!) - relief[BOUNDS_WORDS + STORE + 1]! + relief[0]! : undefined;
+// source: OURS, a tile reads its ground at its corners, and where all of them are dry and it was made beside its relief, at the lowest place of the page too; ground that has moved there by less than is seen leaves it as it is
+export function standsOn({ page, made: { tile } }: { readonly page: Bed; readonly made: { readonly tile: Pick<WaterTile, 'corners'> } }, now: Bed, leastM: number, readsLowest: boolean): boolean {
+  if (page === now) return true;
+  const { pointsM: was } = page, { pointsM: is } = now;
+  if (page.radiusM !== now.radiusM || !was !== !is) return false;
+  if (was && is && was.some((point, n) => Math.hypot(...point.map((x, k) => x - is[n]![k]!)) > leastM)) return false;
+  if (!readsLowest || tile.corners.some(({ clearanceM }, n) => n < (GROUND_SIDE + 1) ** 2 && clearanceM > 0)) return true;
+  const low = lowestM(page), lowNow = lowestM(now);
+  return low === lowNow || low !== undefined && lowNow !== undefined && Math.abs(low - lowNow) <= leastM;
+}
+
+// source: OURS, a dry place may hold a pond that is narrower than the way between two corners, and it comes once the ground stands
+const POND_PX = .9;
+// source: OURS, water shows whole where no wider tile stands for it. Where one does, a finer tile moves its surface and its shore by the half of the way between two corners of the wider one, and only where that one tells of water
+export function waterChangesPx(radiusPx: number, { i, j }: Pick<Bed['tile'], 'i' | 'j'>, wider?: Pick<WaterTile, 'corners'>): number {
+  if (!wider) return radiusPx;
+  const half = GROUND_SIDE / 2, row = GROUND_SIDE + 1, places = (half + 1) ** 2;
+  let wet = 0;
+  for (let n = 0; n < places; n++) wet += Number(wider.corners[((j & 1) * half + Math.floor(n / (half + 1))) * row + (i & 1) * half + n % (half + 1)]!.clearanceM > 0);
+  return Math.max(POND_PX, radiusPx * Math.SQRT2 / GROUND_SIDE * wet / places);
 }
 
 export function waterTile(page: Bed, waters: Waters, lightAt?: WaterLightAt): Answer<WaterTile> {
@@ -69,7 +97,7 @@ export function waterTile(page: Bed, waters: Waters, lightAt?: WaterLightAt): An
       : Math.min(0, figureM + water.stillLevelM - Math.max(groundRadiusM, figureM + water.bedHeightM));
     const light = clearanceM > 0 && lightAt ? lightAt(spot, water) : succeeded(null);
     if (!light.ok) return light;
-    corners.push({ reading: water, clearanceM, ...(light.value && { light: light.value }) });
+    corners.push({ reading: drawnOf(water), clearanceM, ...(light.value && { light: light.value }) });
     if (water.surfacePresent) {
       pointsM.push(scale(way, surfaceRadiusM));
     } else pointsM.push(bedM);

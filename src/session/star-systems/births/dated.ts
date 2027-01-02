@@ -9,9 +9,10 @@ import { systemWithAge } from '../../../universe/systems/dated';
 import { systemReachM } from '../../../engine/simulate/worlds/system/reach';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { orbitAxesInScene, sceneOrbits, systemFrame, type Axes } from '../placement';
+import { evolvedBeltsAt } from '../../../universe/births/history';
 import { outward } from '../../../universe/systems/orbits/outward';
 import { placed } from '../scene';
-import { bornDiscs } from '../disc';
+import { beltDust, bornDiscs } from '../disc';
 import type { BodyLand } from '../lands';
 import type { BodyOval } from '../ovals';
 import type { SmallBodies } from '../../../makers/cosmos/small-bodies/gives';
@@ -79,8 +80,9 @@ export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, fo
     scene.spheres.push(...pieces.spheres);
     if (pieces.owed) scene.piecesOwed = true;
   }
+  if (date.formation) bornDiscs(scene.spheres, date.formation, system);
+  beltDust(scene.spheres, system, date.formation?.debrisBelts ?? evolvedBeltsAt(system, [], 1e3 * date.ageGyr));
   if (!date.formation) return scene;
-  bornDiscs(scene.spheres, date.formation, system);
   return { ...scene, formation: date.formation };
 }
 

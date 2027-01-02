@@ -22,9 +22,16 @@ import type { Side } from '../../engine/run/level/gives-way';
 import { SolidGather } from '../../engine/render/things/gather';
 import { ROOM_BYTES } from '../../engine/render/things/scene';
 import { visibleBands } from '../../engine/render/matter/surface/answers';
+import { failed, succeeded, type Result } from '../../core/result';
 
 const MOVES_KEPT = 128, PIN_PX = 5, STAND_IN = 0xff8a8a8a;
 const FOOT: Vec3 = [0, 0, 0], TOP: Vec3 = [0, 0, 0];
+
+type UnknownKind = { kind: 'unknown-kind'; id: string };
+function itemKind(id: string): Result<AnyKind, UnknownKind> {
+  const found = WORLD_KINDS.find(kind => kind.id === id);
+  return found ? succeeded(found) : failed({ kind: 'unknown-kind', id });
+}
 
 function along([x, y, z]: Vec3, { axes }: Seen, i: number) { return x || y || z ? x * axes[0][i]! + y * axes[1][i]! + z * axes[2][i]! : 0; }
 
@@ -37,20 +44,26 @@ function markAt(out: FlatScene, frame: number, [x, y, z]: Readonly<Vec3>, offset
   out.line(frame, FOOT, TOP, colour);
 }
 
+// source: OURS, a piece of the worker that makes the pictures ends within 8 ms, and the last cells begun may take two of them
+const SHARE_MS = 6;
+
 export class FlatThings implements OpenWorld {
   readonly roots = ['things'];
   private readonly things = new Things();
+  private itemFaults = new Map<string, UnknownKind>();
   private hand = new Map<string, { cell: GroundCell; kind: AnyKind; text: string }>();
   private readonly places = placing(WORLD_KINDS);
   private batch = false;
   readonly skeletons: Skeletons;
   readonly solids: SolidGather;
   private ahead?: { eyes?: readonly EyeThen[]; override: Chosen | null; seen: SeenGrounds };
+  private placing = false;
   constructor(private readonly jobs: Jobs, wake: () => void) {
     this.things.placer.tallies = true;
     this.skeletons = new Skeletons(WORLD_KINDS, jobs);
     this.solids = new SolidGather(jobs, sourceOfKind);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });
+    this.things.onPlaced = wake;
   }
 
   set({ override, entries }: FlatItems) {
@@ -63,12 +76,13 @@ export class FlatThings implements OpenWorld {
       byCell.get(key)!.push(e);
     }
     const hand: FlatThings['hand'] = new Map();
+    this.itemFaults.clear();
     for (const [key, list] of byCell) {
-      const { cell, kind } = list[0]!, found = WORLD_KINDS.find(k => k.id === kind);
-      if (!found) continue;
+      const { cell, kind } = list[0]!, found = itemKind(kind);
+      if (!found.ok) { this.itemFaults.set(kind, found.error); continue; }
       const items = list.map(e => e.item), text = JSON.stringify(items);
-      if (this.hand.get(key)?.text !== text) things.put(cell, found, items);
-      hand.set(key, { cell, kind: found, text });
+      if (this.hand.get(key)?.text !== text) things.put(cell, found.value, items);
+      hand.set(key, { cell, kind: found.value, text });
     }
     for (const [key, { cell, kind }] of this.hand) if (!hand.has(key)) { things.drop(cell, kind); things.placer.forget(cell, kind); }
     this.hand = hand;
@@ -84,7 +98,7 @@ export class FlatThings implements OpenWorld {
       return { kind: kind.id, cell, heightM: kind.heightM?.(item.data), record: item.data };
   }
 
-  get faults() { return this.jobs.faults; }
+  get faults() { return [...this.jobs.faults, ...Array.from(this.itemFaults.values(), fault => 'Unknown kind of thing: ' + fault.id)]; }
   get leftOut() { return this.solids.numbers.dropped; }
   private readonly moves: RoomMove[] = [];
   private movesKept() {
@@ -113,7 +127,7 @@ export class FlatThings implements OpenWorld {
         const marked = out.marksLayer('marks') || out.marksLayer('lines');
         const marks = marked ? this.draw(out, camera, now, byKind ?? new Map()) : 0;
         this.count += pictured ? this.solids.numbers.things : marks;
-        return [...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...missing.map(what => `${address}/${what}`)];
+        return [...this.placing ? [`${address}/places`] : [], ...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...missing.map(what => `${address}/${what}`)];
       },
     };
   }
@@ -127,10 +141,11 @@ export class FlatThings implements OpenWorld {
       this.ahead = { eyes, override: things.override, seen: groundsInView(things, views, jobs) };
     }
     const ahead = this.ahead.seen;
-    things.placer.update([...new Set([...seen.kinds, ...ahead.kinds])], seen.grounds, (kind, ground) => {
+    const placed = things.placer.updateWithin(this.batch ? Infinity : SHARE_MS, [...new Set([...seen.kinds, ...ahead.kinds])], seen.grounds, (kind, ground) => {
       const chosen = (seen.choices.get(ground) ?? ahead.choices.get(ground))?.[kind.with ?? kind.id];
       return chosen ? settingsOf(kind, chosen) : undefined;
     }, () => jobs, this.places, cameraFocalPx(camera), ahead.grounds);
+    this.placing = placed === undefined;
     return new FramesNow(camera, frames, scene.time);
   }
 

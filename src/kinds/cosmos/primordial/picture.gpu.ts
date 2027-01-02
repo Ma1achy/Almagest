@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../../universe/catalogue/shared';
 import { len, type Vector3 } from '../../../core/math/vec';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { sayFault, type Answer, type Take } from '../../../universe/address/faces';
@@ -37,7 +38,6 @@ import {
 } from './shaders/code';
 import { EARLY_UNIVERSE_DISPLAY, RECOMBINATION_DISPLAY } from '../../../engine/render/camera/graph/display-response';
 import { packDevelopParams } from './shaders/develop';
-import { held } from './web/map';
 import { EarlyWeb } from './web/pass.gpu';
 import type { WebView } from './web/view';
 
@@ -373,7 +373,7 @@ class PrimordialGpuHost implements Host<FlatFrame> {
         telescope: SPACE_TELESCOPE_10MIN,
         hiddenAddresses: openGalaxies,
         meanTable: context.deepFieldMean,
-      }, held(context.seed).sky);
+      }, catalogueOf(context.seed));
       if (!built.ok) return failed(gpuError('deep-field', JSON.stringify(built.error)));
       const lBuf = this.upload('linear', built.value.filmLinearRgba, GPUBufferUsage.STORAGE);
       if (!lBuf.ok) return lBuf;

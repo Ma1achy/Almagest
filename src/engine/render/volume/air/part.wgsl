@@ -78,6 +78,11 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   if (!own && !asks) { return VolumePart(vec3f(0.0), vec3f(1.0), 0u); }
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
   let base = blocks.x * 4u;
+  let clouds = volume_store[blocks.y + AIR_ROW_SHOWN].yz;
+  airCloudsShown = clouds.x;
+  airCloudsTurned = clouds.y;
+  // source: OURS, a lot of its own for each ray, drawn from the same seed as the place of its steps and even within any part of it
+  airLot = fract(path.seed * 97.0);
   let escaped = last && !path.solidDepth && path.localSky;
   let sea = airHeadU32(base, AIR_H_SEA) != 0u;
   var seen = VolumePart(vec3f(0.0), vec3f(1.0), 0u);

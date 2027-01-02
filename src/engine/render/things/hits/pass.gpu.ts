@@ -19,6 +19,9 @@ type HitPass = 'geometry' | 'hits';
 export interface HitParts { readonly geometry: number; readonly hits: number; readonly strips?: (kind: HitPass, part: number, whole: readonly Strip[]) => readonly Piece[] }
 const ONE_PART: HitParts = { geometry: 1, hits: 1 };
 
+// source: the ground, the waters and the things lay their hits by the same two programs
+const compiled = new WeakMap<GPUDevice, Promise<[Pipeline, Pipeline]>>();
+
 export class ThingHits {
   passes = 0;
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
@@ -28,13 +31,19 @@ export class ThingHits {
   constructor(private readonly device: GPUDevice, private readonly whole: Pipeline, private readonly look: Pipeline = whole) {}
 
   static async open(device: GPUDevice) {
+    let programs = compiled.get(device);
+    if (!programs) compiled.set(device, programs = this.compile(device));
+    return new ThingHits(device, ...await programs);
+  }
+
+  private static compile(device: GPUDevice) {
     const label = 'Things in light';
     const open = async (code: string) => {
       const module = attempt(() => device.createShaderModule({ label, code }),
         cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the solid hit shader' } as const));
       return module.ok ? await computePipeline(device, label, { label, layout: 'auto', compute: { module: module.value, entryPoint: 'joinThingHits' } }) : module;
     };
-    return new ThingHits(device, ...await Promise.all([open(thingHitsCode), open(thingLooksCode)]));
+    return Promise.all([open(thingHitsCode), open(thingLooksCode)]);
   }
 
   get drawn() { return this.textures?.geometry; }

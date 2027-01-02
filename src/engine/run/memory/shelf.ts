@@ -1,38 +1,20 @@
-import { noteFault } from '../../../core/workers/spawn';
-import { attempt, attemptAsync, unhandled } from '../../../core/result';
+import { attempt, attemptAsync } from '../../../core/result';
 import { Memory, MOST_BYTES, pieceBytes, type Residence } from './usage';
+import { noteShelf } from './held';
 export { MOST_BYTES };
+export { browserShelf, keepWork, noteShelf, saysOfShelf, type PageShelf, type ShelfFault, type WorkShelf } from './held';
 
-export type Cost = Pick<Residence, 'ms' | 'coarse'>;
+export interface Cost extends Pick<Residence, 'ms' | 'coarse'> { ofView?: boolean }
 export interface Note extends Cost { name: string; bytes: number; used: number }
 export interface Room { get(name: string): Promise<object | undefined>; put(note: Note, made: object): Promise<void>;   touch(name: string, used: number): Promise<void>; drop(names: readonly string[]): Promise<void>; notes(): Promise<Note[]> }
-
-
-export type ShelfFault = { kind: 'absent' } | { kind: 'full'; name: string } | { kind: 'denied' | 'blocked' | 'unreadable' | 'unwritable' | 'unsized' | 'uncopied'; cause: unknown };
-
-export function saysOfShelf(fault: ShelfFault): string {
-  switch (fault.kind) {
-    case 'absent': return 'This browser has no store for finished work. It will be made again at the next visit.';
-    case 'denied': return 'This browser cannot keep finished work for another visit';
-    case 'blocked': return 'The store of finished work is held by another page. Work will be made again.';
-    case 'unreadable': return 'Saved work cannot be read. It will be made again.';
-    case 'unwritable': return 'Finished work cannot be kept for another visit';
-    case 'full': return 'Storage is full. Clearing older work and trying again.';
-    case 'unsized': return 'This result cannot be sized for disk. It will be made again.';
-    case 'uncopied': return 'The finished work could not be copied for another visit';
-    default: return unhandled(fault);
-  }
-}
-const detailOf = (fault: ShelfFault) => 'cause' in fault ? String(fault.cause) : 'name' in fault ? fault.name : '';
-export const noteShelf = (fault: ShelfFault) => { noteFault(saysOfShelf(fault), detailOf(fault)); };
-
-export type WorkShelf = Pick<Shelf, 'through' | 'take' | 'give'>;
-export interface PageShelf extends WorkShelf { share(port: MessagePort, lost: (why: string) => void): void }
 
 // source: a quarter of what a browser still gives, so that saves and films keep room; without a figure the least that a private window gives
 const SHARE = 1 / 4;
 const LARGEST_BYTES = 2 ** 30;
 export const roomBytes = (freeBytes: number | undefined) => freeBytes === undefined ? MOST_BYTES : Math.min(LARGEST_BYTES, Math.floor(freeBytes * SHARE));
+
+// source: ESTIMATE, room for some ten views of a star, which pass with the eye; they push out only each other, and never a land
+const VIEWS_SHARE = 1 / 16;
 
 export class BlockedStore extends Error {}
 
@@ -44,6 +26,8 @@ export class Shelf {
   private used?: number;
   private readonly saving = new Map<string, Promise<void>>();
   constructor(private readonly room: Room, private readonly most = MOST_BYTES, private readonly now?: () => number) {}
+
+  private mostOf({ ofView }: Cost) { return ofView ? this.most * VIEWS_SHARE : this.most; }
 
   private async nextUse() {
     if (this.now) return this.now();
@@ -73,7 +57,7 @@ export class Shelf {
       return;
     }
     const bytes = size.value;
-    if (bytes > this.most / 4) return;
+    if (bytes > this.mostOf(cost ?? {}) / 4) return;
     const copy = attempt(() => structuredClone(made), cause => ({ kind: 'copy', name, cause } as const));
     if (!copy.ok) {
       this.onFault({ kind: 'uncopied', cause: name + ' ' + String(copy.error.cause) });
@@ -109,7 +93,7 @@ export class Shelf {
 
   private async keep(note: Note, made: object): Promise<void> {
     const notes = (await this.room.notes()).filter(item => item.name !== note.name);
-    const gone = Memory.disk([...notes, note], this.most);
+    const gone = Memory.disk([...notes.filter(({ ofView }) => !ofView === !note.ofView), note], this.mostOf(note));
     if (gone.includes(note.name)) return;
     if (gone.length) await this.room.drop(gone);
     const saved = await attemptAsync(() => this.room.put(note, made), cause => ({ kind: 'put', cause } as const));
@@ -123,7 +107,3 @@ export class Shelf {
     await this.room.put(note, made);
   }
 }
-
-let shelf: PageShelf | undefined;
-export const browserShelf = () => shelf;
-export function keepWork(store: PageShelf | undefined): void { shelf = store; }

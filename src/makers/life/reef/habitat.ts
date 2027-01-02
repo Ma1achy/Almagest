@@ -4,7 +4,7 @@ import { standing, inFrame } from '../../../core/physics/frames/stand';
 import { solarTemperatureK } from '../../../core/physics/constants';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { byName, childOf } from '../../../core/random/chain';
-import { failed, succeeded } from '../../../core/result';
+import { succeeded } from '../../../core/result';
 import type { Kelvin, Metres, MetresPerSecond, MetresPerSecond2, Seconds, UnitInterval } from '../../../core/units';
 import type { Answer, AnswerFault, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import type { PlaceKey } from '../../../universe/address/place-key';
@@ -346,126 +346,58 @@ export function habitatFromReadings(input: FaceHabitatInputs): SeaHabitat {
   };
 }
 
-export async function readHabitatFromFaces(
-  take: Take,
-  asked: PlaceAsked,
-  spot: Spot,
-  universeSeed: number,
-  how: Common,
-): Promise<Answer<SeaHabitat>> {
-  const missing: MissingFaceNote[] = [];
+export type HabitatReader = (spot: Spot, universeSeed: number, how: Common) => Answer<SeaHabitat>;
+
+export async function readHabitatFromFaces(take: Take, asked: PlaceAsked, spot: Spot, universeSeed: number, how: Common): Promise<Answer<SeaHabitat>> {
+  const reader = await openHabitat(take, asked);
+  return reader.ok ? reader.value(spot, universeSeed, how) : reader;
+}
+
+export async function openHabitat(take: Take, asked: PlaceAsked): Promise<Answer<HabitatReader>> {
   const watersFace = await take('waters');
-  if (!watersFace.ok) return failed(watersFace.error);
-  const watersWorld = await watersFace.value.of(asked);
-  if (!watersWorld.ok) return failed(watersWorld.error);
-  const waterRes = watersWorld.value.at(spot);
-  if (!waterRes.ok) return failed(waterRes.error);
+  const watersWorld = watersFace.ok ? await watersFace.value.of(asked) : watersFace;
+  if (!watersWorld.ok) return watersWorld;
+  const climateFace = await take('climate'), climateWorld = climateFace.ok ? await climateFace.value.of(asked) : climateFace;
+  const groundFace = await take('ground'), groundWorld = groundFace.ok ? await groundFace.value.of(asked) : groundFace;
+  const lifeFace = await take('life'), lifeWorld = lifeFace.ok ? await lifeFace.value.of(asked) : lifeFace;
+  const lightFace = await take('light'), lightWorld = lightFace.ok ? await lightFace.value.of(asked) : lightFace;
+  const substancesFace = await take('substances'), substancesWorld = substancesFace.ok ? await substancesFace.value.of(asked) : substancesFace;
 
-  let climate: ClimateSample | undefined;
-  let starWarmthK: Kelvin | undefined;
-  const climateFace = await take('climate');
-  if (!climateFace.ok) {
-    missing.push({ face: 'climate', reason: faultSummary(climateFace.error) });
-  } else {
-    const climateWorld = await climateFace.value.of(asked);
-    if (!climateWorld.ok) {
-      missing.push({ face: 'climate', reason: faultSummary(climateWorld.error) });
-    } else {
-      const sample = climateWorld.value.at(spot);
-      if (sample.ok) climate = sample.value;
-      else missing.push({ face: 'climate', reason: faultSummary(sample.error) });
-    }
-  }
-
-  let floorRadiusM: Metres | undefined;
-  let bedNormal: Vector3 | undefined;
-  let looseM: Metres | undefined;
-  let rockId: string | undefined;
-  const groundFace = await take('ground');
-  if (!groundFace.ok) {
-    missing.push({ face: 'ground', reason: faultSummary(groundFace.error) });
-  } else {
-    const groundWorld = await groundFace.value.of(asked);
-    if (!groundWorld.ok) {
-      missing.push({ face: 'ground', reason: faultSummary(groundWorld.error) });
-    } else {
-      const place = groundWorld.value.at(spot);
-      if (place.ok) {
-        const turn = standing(spot.direction);
-        const normal = place.value.normal;
-        bedNormal = [dot(normal, [...inFrame(turn, [1, 0, 0])]), dot(normal, [...inFrame(turn, [0, 1, 0])]), dot(normal, [...spot.direction])];
-        floorRadiusM = groundWorld.value.radiusM + place.value.figureRiseM + place.value.reliefM;
-        looseM = place.value.looseM;
-        rockId = place.value.rockId;
-      } else {
-        missing.push({ face: 'ground', reason: faultSummary(place.error) });
-      }
-    }
-  }
-
-  let lifeStage: LifeStage | undefined;
-  const lifeFace = await take('life');
-  if (!lifeFace.ok) {
-    missing.push({ face: 'life', reason: faultSummary(lifeFace.error) });
-  } else {
-    const lifeWorld = await lifeFace.value.of(asked);
-    if (!lifeWorld.ok) {
-      missing.push({ face: 'life', reason: faultSummary(lifeWorld.error) });
-    } else {
-      lifeStage = lifeWorld.value.evolution?.stage;
-    }
-  }
-
-  let isNight: boolean | undefined;
-  const lightFace = await take('light');
-  if (!lightFace.ok) {
-    missing.push({ face: 'light', reason: faultSummary(lightFace.error) });
-  } else {
-    const lightWorld = await lightFace.value.of(asked);
-    if (!lightWorld.ok) {
-      missing.push({ face: 'light', reason: faultSummary(lightWorld.error) });
-    } else {
-      const incident = lightWorld.value.incident(spot, VISIBLE_THREE_BANDS);
-      if (incident.ok) {
-        const directSum = incident.value.directNmgy[0] + incident.value.directNmgy[1] + incident.value.directNmgy[2];
-        const skySum = incident.value.skyNmgy[0] + incident.value.skyNmgy[1] + incident.value.skyNmgy[2];
-        isNight = directSum + skySum < 1e-4;
-      } else {
-        missing.push({ face: 'light', reason: faultSummary(incident.error) });
-      }
-    }
-  }
-
-  const substancesFace = await take('substances');
-  if (!substancesFace.ok) {
-    missing.push({ face: 'substances', reason: faultSummary(substancesFace.error) });
-  } else {
-    const substancesWorld = await substancesFace.value.of(asked);
-    if (!substancesWorld.ok) {
-      missing.push({ face: 'substances', reason: faultSummary(substancesWorld.error) });
-    } else {
-      const subSample = substancesWorld.value.at(spot);
-      if (subSample.ok && !rockId) rockId = subSample.value.why;
-      else if (!subSample.ok) missing.push({ face: 'substances', reason: faultSummary(subSample.error) });
-    }
-  }
-
-  const localSeed = byName(universeSeed, 'land', asked.address || 'sea');
-  return succeeded({ floorRadiusM, ...habitatFromReadings({
-    seed: localSeed,
-    address: asked.address,
-    moment: asked.moment,
-    water: waterRes.value,
-    climate,
-    bedNormal,
-    looseM,
-    rockId,
-    lifeStage,
-    starWarmthK,
-    isNight,
-    imaginedLife: how.imagined > 0,
-    missingFaces: missing,
-  }) });
+  return succeeded((spot, universeSeed, how) => {
+    const water = watersWorld.value.at(spot);
+    if (!water.ok) return water;
+    const missingFaces: MissingFaceNote[] = [];
+    const told = <T>(face: string, answer: Answer<T>): T | undefined => {
+      if (answer.ok) return answer.value;
+      missingFaces.push({ face, reason: faultSummary(answer.error) });
+      return undefined;
+    };
+    const climate = told('climate', climateWorld.ok ? climateWorld.value.at(spot) : climateWorld);
+    const place = told('ground', groundWorld.ok ? groundWorld.value.at(spot) : groundWorld);
+    const life = told('life', lifeWorld);
+    const incident = told('light', lightWorld.ok ? lightWorld.value.incident(spot, VISIBLE_THREE_BANDS) : lightWorld);
+    const substance = told('substances', substancesWorld.ok ? substancesWorld.value.at(spot) : substancesWorld);
+    const turn = standing(spot.direction), up = [...spot.direction] as Vector3;
+    const ground = place && groundWorld.ok ? {
+      floorRadiusM: groundWorld.value.radiusM + place.figureRiseM + place.reliefM,
+      bedNormal: [dot(place.normal, [...inFrame(turn, [1, 0, 0])]), dot(place.normal, [...inFrame(turn, [0, 1, 0])]), dot(place.normal, up)] as Vector3,
+      looseM: place.looseM,
+    } : undefined;
+    return succeeded({ floorRadiusM: ground?.floorRadiusM, ...habitatFromReadings({
+      seed: byName(universeSeed, 'land', asked.address || 'sea'),
+      address: asked.address,
+      moment: asked.moment,
+      water: water.value,
+      climate,
+      bedNormal: ground?.bedNormal,
+      looseM: ground?.looseM,
+      rockId: place?.rockId || substance?.why,
+      lifeStage: life?.evolution?.stage,
+      isNight: incident && [...incident.directNmgy, ...incident.skyNmgy].reduce((sum, v) => sum + v, 0) < 1e-4,
+      imaginedLife: how.imagined > 0,
+      missingFaces,
+    }) });
+  });
 }
 
 // source: NOAA Coral Reef Watch bleaching threshold (MMM + 1 C, Alert 1 at 4 DHW, Alert 2 at 8 DHW) and recovery timescale (months to decade)

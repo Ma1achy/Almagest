@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { move, universeFrame, UNIVERSE_CELL_PC, type Vec3 } from '../../core/physics/frames/coordinates';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
@@ -31,7 +32,7 @@ import { systemFrames } from '../../engine/simulate/worlds/scene';
 import type { GroundBody } from '../../engine/render/level/system';
 import type { Eye } from '../../engine/render/level/world';
 import { HOME } from '../../universe/address/home';
-import { NOW, openCatalogue, placeOf } from '../../universe/catalogue';
+import { NOW, placeOf } from '../../universe/catalogue';
 import { LEAST } from '../../universe/catalogue/hosts';
 import { AU } from '../../universe/systems/record';
 import { makeSystem } from '../../universe/systems/make';
@@ -138,7 +139,7 @@ function extractWebMarks(tree: WebTree, origin: Vec3, chosen: ReturnType<typeof 
 }
 
 function runWebWay(seed: number): WaySummary {
-  const sky = openCatalogue({ seed, fieldRoom: 90e6 });
+  const sky = catalogueOf(seed);
   const root = universeFrame();
   const origin = placeOf(webCentreMpc).cell;
   const space = { frame: root, cell: origin };
@@ -184,7 +185,7 @@ function runWebWay(seed: number): WaySummary {
 }
 
 function runIntoGalaxyWay(seed: number): WaySummary {
-  const sky = openCatalogue({ seed, fieldRoom: 90e6 });
+  const sky = catalogueOf(seed);
   const root = universeFrame();
   const home = galaxyIn(sky, root, HOME);
   if (!home.ok) return summarizeWay('into-galaxy', 0, [], [], 0);
@@ -296,6 +297,8 @@ function runToStarWay(seed: number): WaySummary {
   return summarizeWay('to-star', distancesAu.length, comparisons, lateMs, stillCmp.popCount + stillCmp.travelledMarks);
 }
 
+// source: ESTIMATE, a choice of ground goes on over as many passes as the machine is slow: 40 on an M3
+const MOST_PASSES = 4000;
 async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
   const root = universeFrame();
   const system = makeSystem({ seed: seed * 17 + 3, mass: 1, age: 4.6, metals: 0 });
@@ -351,7 +354,7 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
         }
         ground.end();
       };
-      for (let settle = 0; settle < 16; settle++) {
+      for (let settle = 0; settle < MOST_PASSES; settle++) {
         runPass();
         late = ground.late;
         if (!late && !ground.passing && !ground.roomWaits.pages) break;
@@ -414,7 +417,7 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
 }
 
 function runTurnWay(seed: number): WaySummary {
-  const sky = openCatalogue({ seed, fieldRoom: 90e6 });
+  const sky = catalogueOf(seed);
   const root = universeFrame();
   const origin = placeOf(webCentreMpc).cell;
   const space = { frame: root, cell: origin };

@@ -8,6 +8,7 @@ import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { placeParts } from '../../universe/address/place-key';
 import type { SystemCharts } from '../map/charts';
 import type { FormationScene } from '../star-systems/births/dated';
+import { isDesignBranch } from './design/branches';
 import type { StandingDesigns } from './design/standing';
 import type { NearbySystems } from './nearby';
 
@@ -16,17 +17,8 @@ type Field = ReturnType<typeof stars> extends WorldLevel<infer T, StarHome> ? T 
 interface ChartStar extends SystemStar { orbit: Orbit; charts: SystemCharts; catalogued: boolean; radiusM?: number }
 type Star = ChartStar | SystemStar & { scene: BodyScene };
 
-export interface DesignBranch extends Cell {
-  readonly designedSystem: BodyScene;
-  readonly distanceM: number;
-}
-
-export function isDesignBranch(cell: Cell & { readonly designedSystem?: BodyScene }): cell is DesignBranch {
-  return !!cell.designedSystem;
-}
-
 export function starBranches(request: BareRequest, selection: StarSelection, delivered: ReadonlyMap<string, BodyScene>,
-  scenes: Map<string, SystemView>, charts: SystemCharts | undefined, nearby: NearbySystems | undefined, designs: StandingDesigns | undefined, shot: boolean, ground?: { shownOf(body: string): UnitInterval }) {
+  scenes: Map<string, SystemView>, charts: SystemCharts | undefined, nearby: NearbySystems | undefined, designs: StandingDesigns, shot: boolean, ground?: { shownOf(body: string): UnitInterval }) {
   const field = stars(request, selection, shot);
   const known = charts?.byFrame;
   function* chartStars(source: SystemCharts, eye: Eye, placeNearby?: () => SystemView, radiusM?: number): Generator<ChartStar> {
@@ -44,11 +36,11 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
         } };
     }
   }
-  function suppliedStar(bodies: BodyScene, eye: Eye, designed = false): Star {
+  function suppliedStar(bodies: BodyScene, eye: Eye): Star {
     const address = [bodies.frame.parent?.id ?? eye.address, bodies.frame.id].join('/');
     return { scene: bodies, address, materialize: () => {
-      const frames = designs && designed && !eye.frames.known.some(frame => frame.id === bodies.frame.id)
-        ? { ...eye.frames, known: [...eye.frames.known, ...designs.frames(bodies).known] } : eye.frames;
+      const frames = bodies.designed && !eye.frames.known.some(frame => frame.id === bodies.frame.id)
+        ? { ...eye.frames, known: [...eye.frames.known, ...bodies.designed] } : eye.frames;
       const made = { scene: bodies, frames };
       scenes.set(bodies.frame.id, made);
       return made;
@@ -57,18 +49,18 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
   const layer: WorldLevel<Field | Star, Cell> = {
     steady: true,
     *here(parent, eye) {
-      if (isDesignBranch(parent)) { const scene = parent.designedSystem; yield suppliedStar(delivered.get(scene.frame.id) ?? scene, eye, true); return; }
+      if (isDesignBranch(parent)) { const scene = parent.designedSystem; yield suppliedStar(delivered.get(scene.frame.id) ?? scene, eye); return; }
       if ('galaxy' in parent) {
         const home = parent as StarHome;
         yield* field.here(home, eye);
         if (nearby) for (const star of nearby.in(home, eye, known)) yield* chartStars(star.charts, star.eye, star.place, star.radiusM);
-        if (designs) for (const scene of designs.in(home, eye, delivered)) yield suppliedStar(scene, eye, true);
+        for (const scene of designs.in(home, eye, delivered)) yield suppliedStar(scene, eye);
         return;
       }
       if (charts) yield* chartStars(charts, eye);
       for (const bodies of delivered.values()) {
         if (known?.has(bodies.frame.id)) continue;
-        if (designs?.has(bodies.frame.id)) continue;
+        if (bodies.designed) continue;
         yield suppliedStar(bodies, eye);
       }
     },

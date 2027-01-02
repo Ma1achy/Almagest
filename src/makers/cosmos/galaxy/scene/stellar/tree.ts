@@ -1,9 +1,10 @@
 // Gerome (2026), algorithms 1 and 2. Use the 15 clipmap levels in
 // the principal frame of each SSP. One .8 root spans +/-4 dispersions.
+import * as det from '../../../../../core/math/det';
 import { CLIPMAP_CELL, CLIPMAP_DEPTH } from '../../../../../universe/web/clipmap';
 import { erf } from '../../../../../core/math/integration/erf';
 
-const cellPitch = CLIPMAP_CELL * 2 ** (1 - CLIPMAP_DEPTH);
+const cellPitch = CLIPMAP_CELL * det.pow2((1 - CLIPMAP_DEPTH));
 export const SIDE = CLIPMAP_CELL / cellPitch;
 const cdf = Float64Array.from(
   { length: SIDE + 1 },
@@ -33,13 +34,13 @@ export function binomial(n: number, p: number, key: number) {
     return k;
   }
   if (n * Math.min(p, 1 - p) < 5) {
-    const step = Math.log1p(-Math.min(p, 1 - p));
+    const step = det.log1p(-Math.min(p, 1 - p));
     let k = 0,
       trials = 0;
-    while ((trials += 1 + Math.floor(Math.log(uniform(key + k)) / step)) <= n) k++;
+    while ((trials += 1 + Math.floor(det.log(uniform(key + k)) / step)) <= n) k++;
     return p > 0.5 ? n - k : k;
   }
-  const z = Math.sqrt(-2 * Math.log(uniform(key))) * Math.cos(2 * Math.PI * uniform(key + 1));
+  const z = Math.sqrt(-2 * det.log(uniform(key))) * det.cos(2 * Math.PI * uniform(key + 1));
   return Math.min(n, Math.max(0, Math.round(n * p + Math.sqrt(n * p * (1 - p)) * z)));
 }
 

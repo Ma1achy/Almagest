@@ -5,6 +5,7 @@ export default {
   name: 'Gravitational lensing',
   ticket: 'light-lens',
   reads: ['gravity', 'lens'],
+  jobs: async () => [(await import('./sky/jobs')).spaceMapJobs],
   gives: {
     lens: { from: ['gravity'], open: async take => (await import('../../../simulate/light/lens/face')).lensFace(take) },
   },

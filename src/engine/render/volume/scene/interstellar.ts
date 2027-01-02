@@ -5,11 +5,10 @@ import { GalaxyMatters, type MatterQueue } from './matters';
 import { GalaxyNebulae, sameNebulae } from './nebulae';
 import { NO_NEBULAE } from '../nebulae/points';
 import { pictureMode } from '../../picture/mode';
-import { bandsKey, channelsOf, powerW } from '../../picture/bands';
+import { bandsKey, channelsOf, powerW, type Channels } from '../../picture/bands';
 import type { LightOf } from '../../../../makers/shared/light/gives';
 import { attemptAsync } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
-import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { GasLevels, Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import { sayFault, type Answer, type AnswerFault, type PlaceAsked } from '../../../../universe/address/faces';
 import { catalogueAddress } from '../../../../universe/catalogue/address';
@@ -41,7 +40,6 @@ interface Pending extends PlaceAsked {
   leastShare?: number;
   named?: number;
   naming?: AbortController;
-  wattsByBands: Map<string, Answer<Vec3>>;
 }
 
 const MAX_KEPT_ENTRIES = 32;
@@ -50,7 +48,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
   const pending = new BoundedMap<string, Pending>(MAX_KEPT_ENTRIES);
   const drawn = new Map<string, object>();
   const faults: string[] = [];
-  let changed = false;
+  let changed = false, seenIn: Answer<Channels> | undefined;
   const wakeAll = () => { changed = true; host.wake(); };
   const bodies = new BodyLight(host, wakeAll);
   const revisions = new Map<string, number>();
@@ -108,6 +106,9 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     const result = await attemptAsync(async () => (await Promise.all([dated(), queue && makeSpectrum(entry, queue)]))[0],
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
     entry.light = result.ok ? result.value : result;
+    // source: an arrival on the twin (1 January 2027), the light of all galaxies that came since the last picture was summed within one, .165 s
+    const power = entry.light.ok && seenIn?.ok ? powerW(entry.light.value, seenIn.value) : undefined;
+    if (power && !power.ok) entry.light = power;
   }
 
   async function readRegions(entry: Pending, queue: MatterQueue) {
@@ -168,7 +169,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       entry = undefined;
     }
     if (!entry) {
-      entry = { address, moment, used: false, face, lit, radiusPx: radiusPx ?? 0, leastShare: radiusPx === undefined ? undefined : shareToName(radiusPx), wattsByBands: new Map() };
+      entry = { address, moment, used: false, face, lit, radiusPx: radiusPx ?? 0, leastShare: radiusPx === undefined ? undefined : shareToName(radiusPx) };
       pending.set(address, entry);
       heard(load(entry), 'Interstellar matter at ' + address);
     }
@@ -222,6 +223,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const lit = !!pictureMode(view);
       const fronts = view === 'interstellar/fronts' || lit && request.debug.overlays?.some(({ marks }) => marks.levels?.includes('interstellar/fronts'));
       const bands = lit && request.pictureBands && channelsOf(request.pictureBands);
+      if (bands) seenIn = bands;
       const skies = lit ? daySkies(scene, camera, request.frames) : [];
       const bKey = lit && request.pictureBands ? bandsKey(request.pictureBands) : '';
       if (!lit && view !== 'interstellar/fronts' && view !== 'interstellar/layers') return {};
@@ -248,8 +250,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
             if (!entry.light.ok) { tell(entry.light.error); return; }
             if (!bands) { tell({ kind: 'part-not-in-yet', what: 'picture bands' }); return; }
             if (!bands.ok) { tell(bands.error); return; }
-            const power = entry.wattsByBands.get(bKey) ?? powerW(entry.light.value, bands.value);
-            entry.wattsByBands.set(bKey, power);
+            const power = powerW(entry.light.value, bands.value);
             if (!power.ok) { tell(power.error); return; }
             const whole = nebulae.all(address);
             const light = { address, bands: bKey, watts: power.value, own: matters.ownShare(address, radiusPx, eye.passing), ...home.dot && { dotW: webBandLuminosityW(bands.value, home.dot.lightSun, home.dot.form, 0) }, regions: NO_NEBULAE, parts: [] };

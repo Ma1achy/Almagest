@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { failed, succeeded } from '../../../../../src/core/result';
+import { failed } from '../../../../../src/core/result';
 import type { FaceName, Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 import { atmosphereOptics, starRgbTint } from '../../../../../src/makers/cosmos/strange/air';
 import {
@@ -137,51 +138,46 @@ describe('face reader, verb, doctor, and fields', () => {
   });
 
   it('combines upstream interior face with missing-face notices', async () => {
-    const mockTake = (async <K extends FaceName>(name: K) => {
-      if (name === 'interior') {
-        return succeeded({
-          of: async () => succeeded({
-            id: 'A1',
-            seed: 9,
-            faceSeed: 9,
-            bodyClass: 'rocky',
-            massKg: 6e24,
-            ageGyr: 4.5,
-            spinPeriodS: 10800,
-            surfaceWarmthK: 310,
-            surfacePressurePa: 2e5,
-            shape: {
-              meanRadiusM: 6.3e6,
-              equatorialRadiusM: 7.1e6,
-              polarRadiusM: 5.5e6,
-              flattening: 0.22,
-              momentOfInertiaFactor: 0.33,
-              rotationalParameterQ: 0.19,
-            },
-            heat: {
-              radiogenicW: 1e13, primordialCoolingW: 1e13, tidalW: 0, nuclearW: 0,
-              coreOutflowW: 1e13, coreAdiabaticW: 5e12, coreBuoyancyFluxWm2: 0.02,
-              surfaceOutflowW: 2e13, surfaceFluxWm2: 0.09, tectonicRegime: 'stagnant-lid',
-              plateSpeedMmYr: 0, volcanicFluxKm3Yr: 1,
-            },
-            dynamo: {
-              active: true, ancientActive: true, shellKind: 'iron-core',
-              innerRadiusM: 1.2e6, outerRadiusM: 3.4e6, meanDensityKgM3: 11000,
-              convectivePowerW: 5e12, convectiveVelocityMs: 0.001, rossbyNumber: 0.01,
-            },
-            zones: [{
-              name: 'Diamond layer', innerRadiusM: 3.4e6, outerRadiusM: 6.3e6,
-              massShare: 0.68, matter: 'silicate-rock', mineral: 'diamond',
-              phase: 'solid', convection: 'conductive', burning: 'none',
-              meanDensityKgM3: 3500, electricalConductivitySm: 1e-3,
-              elements: {} as never,
-            }],
-            grid: {} as never,
-          }),
-        });
-      }
-      return failed({ kind: 'not-in-yet', face: name, asker: 'strange-worlds' } as const);
-    }) as unknown as Take;
+    const mockTake = standIns({
+      interior: {
+        id: 'A1',
+        seed: 9,
+        faceSeed: 9,
+        bodyClass: 'rocky',
+        massKg: 6e24,
+        ageGyr: 4.5,
+        spinPeriodS: 10800,
+        surfaceWarmthK: 310,
+        surfacePressurePa: 2e5,
+        shape: {
+          meanRadiusM: 6.3e6,
+          equatorialRadiusM: 7.1e6,
+          polarRadiusM: 5.5e6,
+          flattening: 0.22,
+          momentOfInertiaFactor: 0.33,
+          rotationalParameterQ: 0.19,
+        },
+        heat: {
+          radiogenicW: 1e13, primordialCoolingW: 1e13, tidalW: 0, nuclearW: 0,
+          coreOutflowW: 1e13, coreAdiabaticW: 5e12, coreBuoyancyFluxWm2: 0.02,
+          surfaceOutflowW: 2e13, surfaceFluxWm2: 0.09, tectonicRegime: 'stagnant-lid',
+          plateSpeedMmYr: 0, volcanicFluxKm3Yr: 1,
+        },
+        dynamo: {
+          active: true, ancientActive: true, shellKind: 'iron-core',
+          innerRadiusM: 1.2e6, outerRadiusM: 3.4e6, meanDensityKgM3: 11000,
+          convectivePowerW: 5e12, convectiveVelocityMs: 0.001, rossbyNumber: 0.01,
+        },
+        zones: [{
+          name: 'Diamond layer', innerRadiusM: 3.4e6, outerRadiusM: 6.3e6,
+          massShare: 0.68, matter: 'silicate-rock', mineral: 'diamond',
+          phase: 'solid', convection: 'conductive', burning: 'none',
+          meanDensityKgM3: 3500, electricalConductivitySm: 1e-3,
+          elements: {} as never,
+        }],
+        grid: {} as never,
+      },
+    }, face => ({ kind: 'not-in-yet', face, asker: 'strange-worlds' }));
 
     const read = await readStrangeFromFaces(
       { address: '10/273/448/247/0>8/12/3/0/17>A1', moment: 0n },

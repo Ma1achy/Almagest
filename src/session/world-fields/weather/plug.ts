@@ -1,3 +1,4 @@
+import type { RainTable } from '../../../makers/land/weather/sky/rain-share';
 import type { Plug } from '../../plug/contract';
 
 export default {
@@ -11,6 +12,11 @@ export default {
     { names: ['world with seas, clouds and storms', 'seas, clouds and storms', 'seas clouds and storms'], read: async ask => (await import('./find')).findWeather(ask, 'wet') },
     { names: ['clouds and storms', 'world with clouds and storms'], read: async ask => (await import('./find')).findWeather(ask, 'both') },
   ],
+  jobs: {
+    topics: ['rain by latitude'],
+    open: async (_group, takeFor) => [(await import('./rain-job')).rainJobs(takeFor!)],
+    news: async (_topic, value) => { (await import('../../../makers/land/weather/sky/rain-share')).takeRain(value as RainTable); },
+  },
   gives: { weather: { from: ['planet', 'crust', 'climate'], open: async take => (await import('./face')).weatherFrom(take) } },
   fields: { science: 'climate', open: () => import('./fields').then(m => m.weatherFields) },
   verbs: [{

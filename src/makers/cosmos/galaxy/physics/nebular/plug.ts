@@ -14,6 +14,7 @@ export default {
   ],
   gives: {
     'gas-levels': { from: ['galaxy'], open: async take => (await import('./face')).gasLevels(take) },
+    'nebula-location': { from: ['galaxy'], open: async take => (await import('./face')).nebulaPlaces(take) },
     nebulae: { from: ['galaxy'], open: async take => (await import('./face')).nebulae(take) },
   },
   fields: { open: async () => (await import('../../../../../search/field/space/gas')).gasFields },

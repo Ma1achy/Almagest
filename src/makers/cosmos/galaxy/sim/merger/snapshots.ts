@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { MERGER_DT, SHEET_NPHI } from './settings';
 import { clamp, circularSpeed3D } from './dynamics/gravity';
 import type { MergerRun } from './records';
@@ -41,7 +42,7 @@ export function prepareSnapshots({ inputs, orbit, cores, tracers }: MergerRun) {
     const sepC = COALESCED_SEP_RD * (gals[0].rd + gals[1].rd);
     for (let k = 0; k <= totalSteps; k++) {
       const o = k * 6;
-      if (Math.hypot(coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
+      if (det.hypot(coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
         coreTrackPos[o + 5]! - coreTrackPos[o + 2]!) < sepC) {
         coalescedStep = k;
         break;
@@ -52,7 +53,7 @@ export function prepareSnapshots({ inputs, orbit, cores, tracers }: MergerRun) {
   {
     const sepAt = (k: number): number => {
       const o = k * 6;
-      return Math.hypot(coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
+      return det.hypot(coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
         coreTrackPos[o + 5]! - coreTrackPos[o + 2]!);
     };
     const sepP = 2.5 * (gals[0].rd + gals[1].rd);
@@ -61,15 +62,15 @@ export function prepareSnapshots({ inputs, orbit, cores, tracers }: MergerRun) {
     const o = kP * 6;
     const d = [coreTrackPos[o + 3]! - coreTrackPos[o]!, coreTrackPos[o + 4]! - coreTrackPos[o + 1]!,
       coreTrackPos[o + 5]! - coreTrackPos[o + 2]!];
-    const l = Math.hypot(d[0]!, d[1]!, d[2]!);
+    const l = det.hypot(d[0]!, d[1]!, d[2]!);
     if (l > 1e-9) for (let a = 0; a < 3; a++) plungeAxis[a] = d[a]! / l;
   }
   const remnantR = new Float64Array(40);
   const remnantVc = new Float64Array(40);
   for (let k = 0; k < 40; k++) {
-    const r = 0.02 * Math.pow(30 / 0.02, k / 39);
+    const r = 0.02 * det.pow(30 / 0.02, k / 39);
     remnantR[k] = r;
-    remnantVc[k] = Math.hypot(circularSpeed3D(gals[0], r, 1.0), circularSpeed3D(gals[1], r, satHaloShare[totalSteps]!));
+    remnantVc[k] = det.hypot(circularSpeed3D(gals[0], r, 1.0), circularSpeed3D(gals[1], r, satHaloShare[totalSteps]!));
   }
   const ringPeriod = sheetsMeta.map((sm) => Array.from(sm.rInit, (r) => (2 * Math.PI * r) / circularSpeed3D(gals[sm.gal], r, 1.0)));
   const ringMaterial = new Float64Array(nRefRings);
@@ -107,12 +108,12 @@ export function snapshotWriter(
       const x = refX[k * 3]!, y = refX[k * 3 + 1]!, z = refX[k * 3 + 2]!;
       const a = x * G.e1[0] + y * G.e1[1] + z * G.e1[2];
       const b = x * G.e2[0] + y * G.e2[1] + z * G.e2[2];
-      refSnaps[ro + k * 3 + 0] = Math.hypot(a, b);
+      refSnaps[ro + k * 3 + 0] = det.hypot(a, b);
       refSnaps[ro + k * 3 + 1] = refPhase[k]!;
       refSnaps[ro + k * 3 + 2] = x * G.n[0] + y * G.n[1] + z * G.n[2];
     }
     shockSnaps[snapIdx] = collisions.shockRate;
-    gasSnaps[snapIdx] = Math.exp(-collisions.gasConsumed);
+    gasSnaps[snapIdx] = det.exp(-collisions.gasConsumed);
     for (const sm of sheetsMeta) {
       const c = sm.gal === 0 ? 0 : 3;
       const cx = coreTrackPos[co + c]!, cy = coreTrackPos[co + c + 1]!, cz = coreTrackPos[co + c + 2]!;
@@ -120,7 +121,7 @@ export function snapshotWriter(
         const k = sm.refBase + ir;
         for (let ip = 0; ip < sm.nPhi; ip++) {
           const o = (sm.offset + ir * sm.nPhi + ip) * 3;
-          ringStretch[ip] = Math.hypot(xs[o]! - cx, xs[o + 1]! - cy, xs[o + 2]! - cz) / sm.rInit[ir]!;
+          ringStretch[ip] = det.hypot(xs[o]! - cx, xs[o + 1]! - cy, xs[o + 2]! - cz) / sm.rInit[ir]!;
         }
         ringStretch.sort();
         const q90 = ringStretch[Math.floor(0.9 * (sm.nPhi - 1))]!;
@@ -145,7 +146,7 @@ export function snapshotWriter(
           for (let ip = 0; ip < sm.nPhi; ip++) {
             const node = sm.offset + ir * sm.nPhi + ip;
             const o = node * 3;
-            const d = Math.hypot(xs[o]! - cx, xs[o + 1]! - cy, xs[o + 2]! - cz) / rd;
+            const d = det.hypot(xs[o]! - cx, xs[o + 1]! - cy, xs[o + 2]! - cz) / rd;
             const b = clamp((RELAX_BOUND_RD[1] - d) / (RELAX_BOUND_RD[1] - RELAX_BOUND_RD[0]), 0, 1);
             nodeRelax[node] = Math.max(nodeRelax[node]!, clock * b * b * (3 - 2 * b));
           }

@@ -8,7 +8,8 @@ import { LandUnder } from '../ground/under';
 import { MAP } from '../../../../../engine/render/worlds/weather-files';
 void GLOBE_SIDE;
 
-export function weatherMap(p: Planet, g: Globe): Uint8Array<ArrayBuffer> {
+export type WeatherFields = Pick<Globe, 'seed' | 'crust' | 'warmth' | 'rain' | 'east' | 'north' | 'heaps' | 'decks' | 'high'>;
+export function weatherMap(p: Planet, g: WeatherFields): Uint8Array<ArrayBuffer> {
   const [W, H] = MAP, out = new Uint8Array(W * H * 8), c = (x: number) => Math.round(255 * sat(x));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const z = 2 * (y + 0.5) / H - 1, a = 2 * Math.PI * ((x + 0.5) / W - 0.5), r = Math.sqrt(1 - z * z), d: Vector3 = [r * Math.cos(a), r * Math.sin(a), z], o = 4 * (y * W + x), T = readAt(g.warmth, CLIMATE_SIDE, d);

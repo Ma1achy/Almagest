@@ -88,6 +88,7 @@ export class FlatScene {
   readonly patches = new FlatRows(8);
   readonly letters = new FlatRows(16);
   readonly groups = [this.patches, this.lines, this.marks, this.letters];
+  readonly tables = [...this.groups, this.spectra, this.soil, this.water, this.waves, this.relief];
   readonly spaces: FlatSpace[] = [];
   private readonly placed: number[] = [];
   private turn = 0;
@@ -97,12 +98,12 @@ export class FlatScene {
     for (const c in font) this.signs.set(c, glyph(font[c]!));
   }
 
-  take(transfer: ArrayBuffer[]) {
-    const groups = this.relief.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves, this.relief] :
+  take(transfer: ArrayBuffer[], full = false) {
+    const groups = full || this.relief.changed ? this.tables :
       this.water.changed || this.waves.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves] :
       this.soil.changed ? [...this.groups, this.spectra, this.soil] : this.litStars || this.spectra.changed ? [...this.groups, this.spectra] : this.groups;
     return groups.map(rows => {
-      const edit = rows.take();
+      const edit = rows.take(full);
       if (edit) transfer.push(edit.spans.buffer, edit.data.buffer);
       return edit;
     });
@@ -131,7 +132,7 @@ export class FlatScene {
   applyRows(edits: readonly (FlatEdits | undefined)[], ahead?: readonly (Ahead | undefined)[]) {
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i];
-      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves, this.relief][i - this.groups.length]!).apply(edit, ahead?.[i]);
+      if (edit) this.tables[i]!.apply(edit, ahead?.[i]);
     }
   }
 

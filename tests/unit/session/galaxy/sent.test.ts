@@ -13,7 +13,7 @@ it.each([['a single galaxy', null], ['two that merge', '10/203/436/210/0']])('dr
   for (const zoom of [.9, 4, 30]) {
     stars.select({ ...camera, zoom }, false);
     stars.drawCatalogue(out, 0, 20_000);
-    stars.drawField(out, 0, { ...camera, zoom }, 20_000);
+    stars.drawField(out, 0, { ...camera, zoom });
   }
   expect(out.marks.count).toBeGreaterThan(10_000);
 });

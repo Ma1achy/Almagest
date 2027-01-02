@@ -1,3 +1,4 @@
+import * as det from '../../../core/math/det';
 import { draw, inCell as cellChainSeed } from '../../../core/random/chain';
 import { inCell } from '../../run/things/place';
 import { succeeded, type Result } from '../../../core/result';
@@ -48,7 +49,7 @@ export function standsInCell(life: WorldLife, { cell, date, fields, lapseKM, mos
       if (wet !== high < 0 || evaluateNeeds(record, placeAt(web.place, dir, high, lapseKM), isTall(record) || isAnimal(record) ? undefined : web.cover.understoryLight).fit <= 0) continue;
       const aboveM = wet ? high * draw(seed, 'place.sub') : draw(seed, 'place.medium') < record.media.feeds.air * activity ? 8 + 25 * draw(seed, 'place.alt') : high < 0 ? 0 : high, size = 0.85 + 0.3 * draw(seed, 'place.size');
       const reliefM = wet ? aboveM : Math.max(high, 0) + (aboveM === high ? 0 : aboveM), place: Place = { frame: cell.frame, offset: placedOver(ground, [...dir], reliefM), turn: standingOver(ground, [...dir], 2 * Math.PI * draw(seed, 'place.yaw')) }, { body } = record, high1 = variant.heightScale * size;
-      items.push({ n: items.length, place, size, data: { species: record, variant, heightM: body.heightM.value * high1, lengthM: body.lengthM.value * high1, canopyRadiusM: body.canopyRadiusM.value * high1, massKg: body.massKg.value * variant.massScale * size ** 3, groupSize, activity } });
+      items.push({ n: items.length, place, size, data: { species: record, variant, heightM: body.heightM.value * high1, lengthM: body.lengthM.value * high1, canopyRadiusM: body.canopyRadiusM.value * high1, massKg: body.massKg.value * variant.massScale * det.whole(size, 3), groupSize, activity } });
     }
   }
   return succeeded({ cell, areaM2, web, items, expectedByRole });

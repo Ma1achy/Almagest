@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { profileMs } from '../../../../../core/tape/profile';
 import {
@@ -100,7 +101,7 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const midX = w0Frame * coreTrackPos[coChosen + 0]! + w1Frame * coreTrackPos[coChosen + 3]!;
   const midY = w0Frame * coreTrackPos[coChosen + 1]! + w1Frame * coreTrackPos[coChosen + 4]!;
   const midZ = w0Frame * coreTrackPos[coChosen + 2]! + w1Frame * coreTrackPos[coChosen + 5]!;
-  const chosenSep = Math.hypot(
+  const chosenSep = det.hypot(
     coreTrackPos[coChosen + 3]! - coreTrackPos[coChosen + 0]!,
     coreTrackPos[coChosen + 4]! - coreTrackPos[coChosen + 1]!,
     coreTrackPos[coChosen + 5]! - coreTrackPos[coChosen + 2]!,
@@ -190,7 +191,7 @@ export function evaluateDynamicalMerger(
     (m0 * rawC0z + m1 * rawC1z) * invMt,
   ];
   const unframedSep = Math.max(
-    Math.hypot(rawC1x - rawC0x, rawC1y - rawC0y, rawC1z - rawC0z),
+    det.hypot(rawC1x - rawC0x, rawC1y - rawC0y, rawC1z - rawC0z),
     0.04,
   );
 
@@ -204,14 +205,14 @@ export function evaluateDynamicalMerger(
     (rawC1y - fcy) * sc,
     (rawC1z - fcz) * sc,
   ];
-  const sep = Math.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]);
+  const sep = det.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]);
 
   const rJacobi0 = Math.max(
-    unframedSep * Math.pow(m0 / (3.0 * m1 + m0), 1.0 / 3.0),
+    unframedSep * det.pow(m0 / (3.0 * m1 + m0), 1.0 / 3.0),
     0.45 * sim.gals[0].rd,
   );
   const rJacobi1 = Math.max(
-    unframedSep * Math.pow(m1 / (3.0 * m0 + m1), 1.0 / 3.0),
+    unframedSep * det.pow(m1 / (3.0 * m0 + m1), 1.0 / 3.0),
     0.45 * sim.gals[1].rd,
   );
 
@@ -246,8 +247,8 @@ export function evaluateDynamicalMerger(
           const node = ir * sm.nPhi + ip;
           const o = (sm.offset + node) * 3;
           const th = (2.0 * Math.PI * ip) / sm.nPhi + ph;
-          const ct = Math.cos(th);
-          const st = Math.sin(th);
+          const ct = det.cos(th);
+          const st = det.sin(th);
           let r2 = 0.0;
           for (let a = 0; a < 3; a++) {
             const rel = sim.posSnaps[po + o + a]! - core[a]!;

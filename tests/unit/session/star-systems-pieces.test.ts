@@ -4,14 +4,14 @@ import { formOf } from '../../../src/makers/cosmos/small-bodies/form';
 import { expect, it } from 'vitest';
 import { len, sub, type Vector3 } from '../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../src/core/physics/frames/coordinates';
-import { succeeded } from '../../../src/core/result';
 import { smallBodyFace } from '../../../src/makers/cosmos/small-bodies/face';
 import { birthAt } from '../../../src/universe/births/answer';
 import { worldLandAt } from '../../../src/session/deep-field/dated-surface';
 import { datedScene, systemDateWithPieces } from '../../../src/session/star-systems/births/dated';
 import { outward } from '../../../src/universe/systems/orbits/outward';
 import { places } from '../../../src/universe/systems/orbits/orbit';
-import type { Take } from '../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../src/universe/address/faces';
+import { standIns } from '../names/stand-in';
 import { placeKey } from '../../../src/universe/address/place-key';
 import { stateAt } from '../../../src/universe/ages/face';
 import { NONE } from '../../../src/universe/common';
@@ -25,12 +25,16 @@ const frame = childFrame(universeFrame(), { id: address, kind: 'system', unitPc:
 
 function takeOf(withDebris = true) {
   const asked: string[] = [];
-  const take = (async (face: string) => {
+  let debrisFace: ReturnType<typeof smallBodyFace> | undefined;
+  const base: Take = standIns({
+    ages: (at: PlaceAsked) => valueOf(stateAt({ spec }, at.moment)),
+    births: { of: (at: PlaceAsked) => birthAt(take, { seed: 1, how: NONE }, at) },
+    'small-bodies': withDebris ? { of: (at: PlaceAsked) => (debrisFace ??= smallBodyFace(take)).of(at) } : undefined,
+  }, face => ({ kind: 'not-in-yet', face, asker: 'test' }));
+  const take: Take = face => {
     asked.push(face);
-    if (face === 'ages') return succeeded({ of: async (at: { moment: bigint }) => { const state = valueOf(stateAt({ spec }, at.moment)); return succeeded(state); } });
-    if (face === 'births') return succeeded({ of: (at: never) => birthAt(take, { seed: 1, how: NONE }, at) });
-    return withDebris ? succeeded(smallBodyFace(take)) : { ok: false, error: { kind: 'not-in-yet', face, asker: 'test' } };
-  }) as unknown as Take;
+    return base(face);
+  };
   return { take, asked };
 }
 const dateWith = async (withDebris = true) => { const { take, asked } = takeOf(withDebris); return { date: valueOf(await systemDateWithPieces(take, { address, moment })), asked }; };
@@ -85,7 +89,7 @@ it('keeps a piece where it is, as large and turned as it was, when its ground co
 
 it('owes the picture a belt until its orbits are laid out, and shows the same pieces from then on', async () => {
   const { date } = await dateWith(), [belt, ...others] = date.system.belts, system = { ...date.system, belts: [{ ...belt!, thick: belt!.thick * 1.01 }, ...others] };
-  const ages = (async () => succeeded({ of: async () => succeeded({ system: { ...date, system } }) })) as unknown as Take, debris = await smallBodyFace(ages).of({ address, moment });
+  const ages = standIns({ ages: { system: { system } } }), debris = await smallBodyFace(ages).of({ address, moment });
   const at = outward(system)(valueOf(valueOf(debris).member(belt!.id, 300)).posM), late = (scene: BodyScene) => lateness({ flat: { answer: { reading: { late: [] } }, numbers: {} }, gpu: { faults: {} }, travel: { stars: scene } } as never).late;
   const look = () => datedScene({ ...date, system, debris }, frame, [at[0] + 2e4, at[1], at[2] + 2e6], FOCAL), pieces = ({ spheres }: BodyScene) => spheres.filter(({ id }) => id.includes('>thing')).map(({ id, position }) => [id, ...position]);
   let scene = look(), frames = 1;

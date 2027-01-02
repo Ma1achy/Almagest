@@ -1,4 +1,4 @@
-import { soundChange, isTile, type ChangeItem } from './record';
+import { compactChange, soundChange, isTile, type ChangeItem } from './record';
 import { deserializeGroundTile, serializeGroundTile, type SerializedGroundTile } from '../place/ground-tile';
 
 export interface KeyedChange { key: string; before?: ChangeItem; after?: ChangeItem }
@@ -8,7 +8,7 @@ export interface Snapshot { v: 1; world: number; items: ChangeItem[]; undo: Step
 export interface ChangeLog { append(entry: LogEntry): void }
 
 type Written = ChangeItem | SerializedGroundTile;
-export const writeItem = (x: ChangeItem): Written => isTile(x) ? serializeGroundTile(x) : x;
+export const writeItem = (x: ChangeItem): Written => isTile(x) ? serializeGroundTile(x) : compactChange(x);
 export function readItem(x: unknown): ChangeItem | undefined {
   if (!x || typeof x !== 'object') return undefined;
   if ('data' in x) return deserializeGroundTile(x) ?? undefined;

@@ -121,6 +121,9 @@ async function frame(host, request) {
 }
 
 async function hot(host, { args: [, frames], flags }) {
+  if (host.built) {
+    throw Object.assign(Error('profile hot needs source paths and inline source maps from the development server, or --on twin. A built page ships bundled files without them.'), { status: 2, kind: 'dev-server-only' });
+  }
   if (!host.turn && !host.profiled) usage('profile hot needs a visit the tool opened: on twin, soft or chip');
   if (frames !== undefined && !(Number.isSafeInteger(+frames) && +frames > 0)) usage('Give a whole number of frames, such as profile hot 20');
   await settle(host, Number(flags.within ?? 30) * 1000);
@@ -146,6 +149,9 @@ export async function profileBare(host, request, early) {
   if (action === 'frame') return frame(host, request);
   if (action === 'hot') return hot(host, request);
   if (action !== 'cpu' && action !== 'load') usage('Try profile cpu, frame, load, hot or diff');
+  if (host.built) {
+    throw Object.assign(Error(`profile ${action} needs source paths and inline source maps from the development server, or --on twin. A built page ships bundled files without them.`), { status: 2, kind: 'dev-server-only' });
+  }
   if (!host.turn && !host.profiled) usage('profile ' + action + ' needs a visit the tool opened: on twin, soft or chip');
   const sampler = early ?? (host.profiled ? await browserSampler(host.profiled) : await twinSampler());
   const began = performance.now();

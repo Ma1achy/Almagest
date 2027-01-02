@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { type MergerGalFrame } from '../records';
 
 export function clamp(x: number, lo: number, hi: number): number {
@@ -70,7 +71,7 @@ export function localHaloBaryonDensity(g: MergerGalFrame, r: number, haloShare: 
   const rs = Math.sqrt(r * r + g.soft * g.soft);
   const ah = g.aHalo;
   const ab = Math.max(g.aDisc, g.aBulge);
-  const rhoHalo = ((g.mHalo * haloShare) * ah) / (2.0 * Math.PI * rs * Math.pow(rs + ah, 3));
-  const rhoBar = (g.mass * ab) / (2.0 * Math.PI * rs * Math.pow(rs + ab, 3));
+  const rhoHalo = ((g.mHalo * haloShare) * ah) / (2.0 * Math.PI * rs * det.whole(rs + ah, 3));
+  const rhoBar = (g.mass * ab) / (2.0 * Math.PI * rs * det.whole(rs + ab, 3));
   return rhoHalo + rhoBar;
 }

@@ -1,3 +1,4 @@
+import { heard } from '../../../../../core/workers/spawn';
 import { alongAxes } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { toBall } from '../../../../../makers/cosmos/strange/radius';
 import { len, unit, type Vector3 } from '../../../../../core/math/vec';
@@ -60,7 +61,15 @@ export function airWorld(host: WorldHost): OpenWorld {
     entry.reading.clear();
   }
 
-  async function solve({ address, abort }: PendingAir, request: AirRequest, radiusPx: number): Promise<Answer<AirOverSpot>> {
+  function standFirst(entry: PendingAir, request: AirRequest, radiusPx: number) {
+    const { signal } = entry.abort;
+    heard(work().request<Answer<SolvedAir | undefined>>(airJobs, 'first', { ...request, first: true }, 'screen', signal, () => radiusPx).then(made => {
+      if (made.ok && !entry.reading.answer && !signal.aborted) stand(entry, succeeded({ solved: made.value, up: request.spot.direction }));
+    }), 'The first air at ' + entry.address);
+  }
+
+  async function solve(entry: PendingAir, request: AirRequest, radiusPx: number): Promise<Answer<AirOverSpot>> {
+    const { address, abort } = entry;
     mark('air asked');
     const made = await attemptAsync(async (): Promise<Answer<SolvedAir | undefined>> => {
       const face = await host.take('air');
@@ -82,6 +91,7 @@ export function airWorld(host: WorldHost): OpenWorld {
       const optics = await ask<AirOptics | undefined>('optics', named);
       if (!optics.ok) return optics;
       if (!optics.value) return ask<SolvedAir | undefined>('solve', named);
+      if (!entry.column) standFirst(entry, named, radiusPx);
       const { solves, drop, rain } = optics.value;
       const [dropLight, rainLight, ...solved] = await Promise.all([ask<Float32Array>('phase', drop), rain && ask<Float32Array>('phase', rain),
         ...solves.map(({ ask: { profile, radiusRad } }) => ask<Float32Array>('keep', { profile, radiusRad }))]);
@@ -98,8 +108,8 @@ export function airWorld(host: WorldHost): OpenWorld {
     return solved.ok ? succeeded({ solved: solved.value, up: request.spot.direction }) : solved;
   }
 
-  function stand(entry: PendingAir) {
-    const { address, toBall, reading: { answer } } = entry, over = answer?.ok ? answer.value : undefined, solved = over?.solved, up = over && unit(alongAxes([...over.up], toBall));
+  function stand(entry: PendingAir, answer = entry.reading.answer) {
+    const { address, toBall } = entry, over = answer?.ok ? answer.value : undefined, solved = over?.solved, up = over && unit(alongAxes([...over.up], toBall));
     if (solved) entry.block = { key: 'air/' + address, revision: ++revision, data: solved.data };
     if (solved) mark('air solved');
     entry.column = solved && { address, key: entry.block!.key, toBall, east: localEastNorth(up!).east, up: up!, radiusM: solved.radiusM, outerKm: solved.outerKm };
@@ -158,8 +168,8 @@ export function airWorld(host: WorldHost): OpenWorld {
         flat({ body, entry }, _eye, out) {
           const { own } = body;
           const { answer, fault: lost } = entry.reading, shown = entry.arrival.step(!!entry.column, context.request.passing);
-          if (!own || !answer) return;
-          if (!answer.ok) {
+          if (!own) return;
+          if (answer && !answer.ok) {
             const fault = answer.error;
             if (fault.kind !== 'nothing-there' || fault.what !== 'a world for air') tell(sayFault(fault));
             return;

@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import machines from '../../../../../src/makers/built/made/plug';
 import type { MachineFittings, MachineJob, MachinePlacement } from '../../../../../src/makers/built/made/gives';
-import type { FaceName, PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../../../src/universe/address/faces';
+import { inWordsOf, standIns } from '../../../names/stand-in';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { YEAR_STEPS } from '../../../../../src/universe/time/clock';
 
@@ -13,24 +14,28 @@ const shop = placeKey({ ...frame, star: [...frame.star], thing: 'region/1/settle
 const at = YEAR_STEPS * 100n;
 const asked = { address: world, moment: at + YEAR_STEPS * 40n };
 
-const takeWith = (machineFitting?: MachineFittings['machineFitting'], fall?: bigint) => (async (name: FaceName) => {
-  if (name === 'ground') return succeeded({ of: async () => succeeded({
-    radiusM: 6_371_000, at: () => succeeded({ reliefM: 27, figureRiseM: 0, flowM3S: 2.2 }),
-  }) });
-  if (name === 'networks') return succeeded({ of: async (date: PlaceAsked) => succeeded({
-    machineFitting,
-    infrastructure: () => fall !== undefined && date.moment >= fall ? succeeded({
-      worldCiv: { regions: [{ settlements: { beforeAbandonment: { moment: fall - 1n } } }] }, regions: [],
-    }) : succeeded({ worldCiv: { regions: [] }, regions: [{
-      centreDir: [0, 0, 1], grid: { stepM: 30 },
-      towns: [{ site: { foundedMoment: at }, town: {
-        works: [{ id: mill, kind: 'water-mill', at: [0, 0], builtYear: 40, why: 'At the descending part of the stream.' }],
-        plots: [{ id: 'p0-2', building: { id: shop }, use: 'work-smith', centre: [30, 0], builtYear: 20, why: 'Work on the plot.' }],
-      }, slots: [{ at: [0, 0], workKind: 'water-mill', netKind: 'power', powerW: 1400 }], houses: [{ plotId: 'p0-2', powerW: 75 }] }],
-    }] }),
-  }) });
-  return failed({ kind: 'not-in-yet', face: name, asker: 'test' });
-}) as Take;
+const takeWith = (machineFitting?: MachineFittings['machineFitting'], fall?: bigint): Take => {
+  const infra = inWordsOf({
+    networks: (date: PlaceAsked) => ({
+      infrastructure: () => fall !== undefined && date.moment >= fall ? succeeded({
+        worldCiv: { regions: [{ settlements: { beforeAbandonment: { moment: fall - 1n } } }] }, regions: [],
+      }) : succeeded({ worldCiv: { regions: [] }, regions: [{
+        centreDir: [0, 0, 1], grid: { stepM: 30 },
+        towns: [{ site: { foundedMoment: at }, town: {
+          works: [{ id: mill, kind: 'water-mill', at: [0, 0], builtYear: 40, why: 'At the descending part of the stream.' }],
+          plots: [{ id: 'p0-2', building: { id: shop }, use: 'work-smith', centre: [30, 0], builtYear: 20, why: 'Work on the plot.' }],
+        }, slots: [{ at: [0, 0], workKind: 'water-mill', netKind: 'power', powerW: 1400 }], houses: [{ plotId: 'p0-2', powerW: 75 }] }],
+      }] }),
+    }),
+  });
+  const base = standIns({
+    ground: { radiusM: 6_371_000, at: () => succeeded({ reliefM: 27, figureRiseM: 0, flowM3S: 2.2 }) },
+    networks: infra.networks,
+  }, face => ({ kind: 'not-in-yet', face, asker: 'test' }));
+  return machineFitting
+    ? (async name => name === 'networks' ? succeeded({ of: async (date: PlaceAsked) => succeeded({ machineFitting, ...infra.networks(date) }) }) : base(name)) as Take
+    : base;
+};
 
 it('gives dated machine sites only where the real plan holds a mill or workshop', async () => {
   const face = await machines.gives['machine-sites'].open(takeWith());

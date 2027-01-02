@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { lightSpeedUmS } from '../../../../core/physics/constants';
 import { broken } from '../../../../core/result';
 import {
@@ -69,7 +70,7 @@ export function gridLineWeight(w: Float64Array) {
     while (i < grid.length - 1 && grid[i]! < restUm) i++;
     const lo = Math.sqrt(grid[i - 1]! * grid[i]!);
     const k = restUm < lo ? i - 1 : i;
-    const dln = Math.log(grid[Math.min(k + 1, grid.length - 1)]! / grid[Math.max(k - 1, 0)]!) / 2;
+    const dln = det.log(grid[Math.min(k + 1, grid.length - 1)]! / grid[Math.max(k - 1, 0)]!) / 2;
     return (w[k] ?? 0) / dln;
   };
 }
@@ -133,17 +134,17 @@ function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: numbe
       logU.forEach((_, u) => { tail.dust[u]! += q * l.dust[u]!; tail.spin[u]! += q * l.spin[u]! / SED_TABLE.units.lum_1e6_lsun_r_to_nmgy_mpc2; });
       return;
     }
-    const x = Math.min(Math.max(Math.log(um / grid[0]!) / Math.log(grid[last]! / grid[0]!) * last, 0), last - 1e-9), j = Math.floor(x);
+    const x = Math.min(Math.max(det.log(um / grid[0]!) / det.log(grid[last]! / grid[0]!) * last, 0), last - 1e-9), j = Math.floor(x);
     w[j]! += q * (1 - (x - j)); w[j + 1]! += q * (x - j);
   });
   const dot = (v: number[]) => { let s = 0; for (let l = 0; l <= last; l++) s += w[l]! * v[l]!; return s; };
-  const s = SED_TABLE.scrubber, edge = b.nu.length > 1 ? Math.log(b.nu[b.nu.length - 1]! / b.nu[0]!) / (b.nu.length - 1) / 2 : 0;
-  const lo = b.nu[0]! * Math.exp(-Math.abs(edge)), hi = b.nu[b.nu.length - 1]! * Math.exp(Math.abs(edge)), dln = Math.abs(Math.log(hi / lo));
+  const s = SED_TABLE.scrubber, edge = b.nu.length > 1 ? det.log(b.nu[b.nu.length - 1]! / b.nu[0]!) / (b.nu.length - 1) / 2 : 0;
+  const lo = b.nu[0]! * det.exp(-Math.abs(edge)), hi = b.nu[b.nu.length - 1]! * det.exp(Math.abs(edge)), dln = Math.abs(det.log(hi / lo));
   const inside = (um: number) => { const nu = lightSpeedUmS / um; return dln > 0 && nu >= Math.min(lo, hi) && nu < Math.max(lo, hi); };
   const neb = nebularTable((um) => {
     if (!inside(um)) return 0;
     let k = 0;
-    while (k < b.nu.length - 1 && Math.abs(Math.log(b.nu[k + 1]! * um / lightSpeedUmS)) <= Math.abs(Math.log(b.nu[k]! * um / lightSpeedUmS))) k++;
+    while (k < b.nu.length - 1 && Math.abs(det.log(b.nu[k + 1]! * um / lightSpeedUmS)) <= Math.abs(det.log(b.nu[k]! * um / lightSpeedUmS))) k++;
     return b.weight[k]! / total / (dln / b.nu.length);
   }, w);
   const dust = (t: number[][][]) => t.map((row) => row.map((v, u) => dot(v) + v[last]! * tail.dust[u]! + tail.spin[u]!));

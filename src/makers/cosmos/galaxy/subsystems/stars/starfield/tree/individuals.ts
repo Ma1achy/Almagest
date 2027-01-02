@@ -1,3 +1,4 @@
+import * as det from '../../../../../../../core/math/det';
 import type { Moment } from '../../../../../../../universe/time/clock';
 import { stellarMasses } from '../../../../physics/stars/masses';
 import { add } from '../../../../../../../core/math/vec';
@@ -14,7 +15,7 @@ import type { StarCell, TreeStar } from '../../gives';
 import { stellarBirth } from '../birth';
 
 // source: births/drifters reserves ranks 8192..9215, nebular/families starts clusters at 2^31.
-export const FAINT_RANK = 2 ** 14;
+export const FAINT_RANK = det.whole(2, 14);
 export const inOwnCell = ([level, , , , rank]: StarPlace) => level > 0 && rank < FAINT_RANK;
 
 export function individuals(galaxy: string, laws: GalaxyLaws, node: StarCell, moment: Moment): TreeStar[] {

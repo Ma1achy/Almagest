@@ -1,11 +1,16 @@
 import type { BareRenderer } from '../../engine/render/frame/render.gpu';
+import type { Refusal } from '../../engine/render/gpu/recovery/faults';
+import { bareStatus, formatStatusLines } from '../../ui/agent/subjects/status.dev';
 
-export function bareReading(flat: BareRenderer) {
+export function bareReading(flat: BareRenderer, refusal?: Refusal) {
   const { numbers: n, host: { stats: s, time } } = flat;
   const boot = flat.startup;
   const chip = time?.ms == null ? 'not in yet' : time.ms.toFixed(2) + ' ms';
+  const current = bareStatus(flat, refusal);
+  const lateText = 'Late ' + current.late + (current.coming ? '   ' + current.coming + ' still coming' : '');
+  const faultText = current.faults.length ? '   not in yet   ' + current.faults[0] : '';
   return [
-    (flat.host.offscreen ? 'Bare   Uncapped   ' : 'Bare   ') + (n.error ? 'not in yet   ' + n.error : 'Late ' + n.late + (n.coming ? '   ' + n.coming + ' still coming' : '')),
+    (flat.host.offscreen ? 'Bare   Uncapped   ' : 'Bare   ') + lateText + faultText,
     n.framesPerSecond ? n.framesPerSecond.toFixed(1) + ' fps   99% ' + n.p99Ms.toFixed(2) + ' ms   Worst ' + n.worstMs.toFixed(2) + ' ms' : 'Rate not in yet',
     'First ' + (n.firstMs?.toFixed(1) ?? '…') + ' ms   Detail ' + (boot.detailMs ? boot.detailMs.toFixed(1) : '…') + ' ms',
     'Device ' + boot.deviceMs.toFixed(1) + '   Open ' + boot.openMs.toFixed(1) + '   Record ' + boot.recordMs.toFixed(1) + ' ms',
@@ -18,17 +23,18 @@ export function bareReading(flat: BareRenderer) {
     s.marks + ' marks   ' + s.lines + ' lines   ' + n.patches + ' patches   ' + s.letters + ' letters',
     n.visited + ' cells   galaxies drawn ' + n.galaxies + ', stand for ' + (n.standsFor ?? n.galaxies) + '   ' + n.things + ' things',
     s.written + ' bytes written   ' + s.bytes + ' bytes used',
-    ...flat.memory ? ['Buffer bytes ' + Object.values(flat.memory).reduce((a, b) => a + b, 0),
-      ...Object.entries(flat.memory).map(([name, bytes]) => name.replace(/[A-Z]/g, c => ' ' + c.toLowerCase()) + ' ' + bytes)] : [],
+    ...formatStatusLines(current),
+    ...current.bytes.byOwner ? ['Buffer bytes ' + Object.values(current.bytes.byOwner).reduce((a, b) => a + b, 0),
+      ...Object.entries(current.bytes.byOwner).map(([name, bytes]) => name.replace(/[A-Z]/g, c => ' ' + c.toLowerCase()) + ' ' + bytes)] : [],
   ].join('\n');
 }
 
-export function barePanel(session: { readonly flat?: BareRenderer }) {
+export function barePanel(session: { readonly flat?: BareRenderer; readonly gpu?: { readonly faults: { readonly refusal?: Refusal } } }) {
   let panel: HTMLOutputElement | undefined, previous: BareRenderer | undefined;
   let queued = false;
   const write = () => {
     queued = false;
-    if (previous && panel) panel.textContent = bareReading(previous);
+    if (previous && panel) panel.textContent = bareReading(previous, session.gpu?.faults.refusal);
   };
   const show = () => {
     if (queued) return;

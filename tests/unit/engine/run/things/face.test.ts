@@ -3,7 +3,8 @@ import { failed, succeeded } from '../../../../../src/core/result';
 import type { GroundMeasurements } from '../../../../../src/kinds/land/planet/land/ground/face';
 import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gives';
 import { template } from '../../../../../src/kinds/shared/template/world';
-import type { Face, Take } from '../../../../../src/universe/address/faces';
+import type { Face } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 import { changesFace } from '../../../../../src/names/change/face';
 import { UniverseChanges } from '../../../../../src/names/change/updates';
@@ -38,7 +39,7 @@ it('uses the seeded placement maker for the same thing and shape at different pi
   const groundFace: Face<Ground> = { of: async () => succeeded(ground) };
   const store = new UniverseChanges();
   const changes = changesFace(store);
-  const take = (async (name: string) => succeeded(name === 'ground' ? groundFace : changes)) as Take;
+  const take = standIns({ ground: groundFace, changes });
   const face = await openThings(take, [kind]);
   const things = await face.of({ address, moment });
   if (!things.ok) expect.fail(JSON.stringify(things.error));
@@ -51,7 +52,7 @@ it('uses the seeded placement maker for the same thing and shape at different pi
   expect(placeParts(close.value[0]!.address)).toMatchObject({ ok: true, value: { body: 'A1', ground: { face: 0, level: 3, i: 4, j: 4 } } });
   expect(things.value.solids([direction[0] * radiusM, direction[1] * radiusM, direction[2] * radiusM], 4))
     .toMatchObject({ ok: true, value: [{ what: kind.id, name: close.value[0]!.address }] });
-  const toolTake = (async () => succeeded(face)) as Take;
+  const toolTake = standIns({ things: face });
   await expect(plug.verbs[0]!.answer({
     args: [address, ...direction.map(String), '4', '1', '2'], flags: {},
     seed: 9, how: NONE, moment, address: null, take: toolTake,

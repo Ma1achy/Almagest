@@ -97,7 +97,7 @@ export class RenewedPlaces {
   recent(): readonly Change[] { return this.changes; }
 
   // source: OURS, `drawnBy` names the program that draws the volumes of a kind: one that is still being compiled draws none, and its bodies are not there yet
-  since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined = () => ''): readonly PixelRect[] | 'goes on' | undefined {
+  since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number, frame: number) => string | undefined = () => ''): readonly PixelRect[] | 'goes on' | undefined {
     const found = this.compared(scene, view, filled, drawnBy), sightOf = frameSight(view), before = this.seenTables, atMs = profileMs();
     this.seenTables = new Map(scene.customVolumes.flatMap(({ address, blocks = [] }) => blocks.map(block => [address + '\n' + block.key, turnOf(block)] as const)));
     const steady = new Map(scene.customVolumes.flatMap(({ blocks = [] }) => blocks.flatMap(({ key, steady, revision }) => steady === undefined ? [] : [[key, revision] as const])));
@@ -113,7 +113,7 @@ export class RenewedPlaces {
     return found;
   }
 
-  private compared(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined): readonly PixelRect[] | 'goes on' | undefined {
+  private compared(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number, frame: number) => string | undefined): readonly PixelRect[] | 'goes on' | undefined {
     const before = this.places, struck = !!scene.surfaceHits || scene.hitEmitters.size > 0, plain = !scene.surfaces.length && balls(scene.volumes) && !struck;
     const seen = JSON.stringify(scene.view), same = seen === this.seen, { width, height } = scene.view;
     this.seen = seen;
@@ -132,8 +132,8 @@ export class RenewedPlaces {
         ...(volume.inside ?? []).map(({ key, at, radius }) => [name(volume) + '|' + key, place([at[0] - radius, at[1] - radius, at[2] - radius], 2 * radius)] as const)];
     }));
     // source: OURS, an air that is solved finer is the same body with other tables, and no surface tells of it
-    this.near = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId) && drawnBy(hookId) !== undefined).map(volume => {
-      const { least, edge, unitM, frame, params, more = [] } = volume, numbers = volume.bySurface ? [] : [...params, ...more], held = closer?.get(name(volume)), tables = drawnBy(volume.hookId) + '|' + (volume.bySurface ? '' : tablesOf(volume));
+    this.near = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId, frame }) => !this.alone.has(hookId) && drawnBy(hookId, frame) !== undefined).map(volume => {
+      const { least, edge, unitM, frame, params, more = [] } = volume, numbers = volume.bySurface ? [] : [...params, ...more], held = closer?.get(name(volume)), tables = drawnBy(volume.hookId, volume.frame) + '|' + (volume.bySurface ? '' : tablesOf(volume));
       return [name(volume), held?.tables === tables && near(held.numbers, numbers) ? held : { rect: boxPx(sightOf(frame), least, edge, scene.view), numbers, wideM: edge * unitM, tables }] as const;
     }));
     if (!plain) {
@@ -149,7 +149,7 @@ export class RenewedPlaces {
     const places = new Map<string, Place>();
     if (scene.far.length) set('far ' + scene.far.map(({ address }) => address).join('|'), [0, 0, width, height], Infinity, scene.far.flatMap(({ radianceWm2Sr }) => radianceWm2Sr));
     for (const volume of scene.customVolumes) {
-      const alone = this.alone.has(volume.hookId), by = alone ? '' : drawnBy(volume.hookId);
+      const alone = this.alone.has(volume.hookId), by = alone ? '' : drawnBy(volume.hookId, volume.frame);
       if (by === undefined) continue;
       const { least, edge, frame, address, unitM } = volume, sight = sightOf(frame), box = (at: Vector3, wide: number) => boxPx(sight, at, wide, scene.view);
       set(volumeKey(volume, filled) + (alone ? '' : by + '|' + (volume.bySurface ? '' : tablesOf(volume))), box(least, edge), edge * unitM, volume.bySurface ? [] : [...volume.params, ...volume.more ?? []]);

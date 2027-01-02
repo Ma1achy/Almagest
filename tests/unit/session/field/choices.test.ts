@@ -1,9 +1,9 @@
 import { valueOf } from '../../names/value';
 import { broken } from '../../../../src/core/result';
-import { UniverseChanges } from '../../../../src/names/change/updates';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
+import { BareSteer } from '../../../../src/app/flight/steer';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import { universeFrame } from '../../../../src/core/physics/frames/coordinates';
@@ -11,7 +11,6 @@ import { WebTree } from '../../../../src/engine/render/web/tree';
 import { workerCrew } from '../../../../src/engine/run/jobs/crew';
 import { SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { Jobs } from '../../../../src/engine/run/jobs/queue';
-import { STELLAR_POINT_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list.dev';
 import { addressedFieldService, type FieldRequest } from '../../../../src/search/field/service';
 import { fields } from '../../../../src/search/fields';
@@ -25,12 +24,11 @@ import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { OpenUniverse } from '../../../../src/session/world';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
 import { BareSelection } from '../../../../src/session/selection';
-import type { BareSession } from '../../../../src/session/index';
+import { sessionFor } from '../../engine/render/frame/session';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { LEAST } from '../../../../src/universe/catalogue/hosts';
-import { wordOf } from '../../../../src/universe/address/index';
+import { placeKey } from '../../../../src/universe/address/place-key';
 import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/index';
-import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
 import { fieldCommand } from '../../../../src/ui/commands/fields.dev';
 
@@ -65,17 +63,16 @@ const sky = openCatalogue({ seed: place.seed }), star = resolveStar(place, sky, 
 const address = keyOf(place.where.galaxy);
 
 function world(asked: FieldRequest[], failures: string[] = []) {
-  const camera = defaultCamera(640, 480), record = new Float32Array(STELLAR_POINT_FLOATS);
-  record.set(star.at);
-  new Uint32Array(record.buffer)[Word.seed_id] = wordOf(star.in!);
-  Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
+  const session = sessionFor(place.seed, defaultCamera(640, 480)), { camera } = session;
   const { frame: scene, params, record: { place: stands } } = valueOf(galaxyIn(sky, universeFrame(), place.where.galaxy)), tree = new WebTree([...stands.cell]);
   sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
   const galaxies = new OpenGalaxies(sky, universeFrame());
-  const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),
-    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, anticipate() {}, markDirty: () => {},
-    notice(message: string) { failures.push(message); } };
-  const trip = new BareTravel(session as unknown as BareSession, place.seed);
+  session.orbitIn({ frame: scene, params }, false);
+  Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
+  vi.spyOn(session, 'notice').mockImplementation(message => { failures.push(message); });
+  const trip = session.travel = new BareTravel(session, place.seed);
+  const steer = new BareSteer(session);
+  const expectPlaces = vi.spyOn(session, 'expect');
   const jobs = new Jobs(workerCrew(() => { throw Error('No worker of the crew samples fields'); }, 2));
   const service = addressedFieldService(session.changes);
   const views = new FieldViews(() => jobs, async request => {
@@ -115,7 +112,7 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   };
   const triangles = () => selection.out.patches.count / 3;
   const letters = () => selection.out.letters.count;
-  return { failures, trip, frame, settle, triangles, letters, selection, views, camera };
+  return { failures, trip, steer, frame, settle, triangles, letters, selection, views, camera, expectPlaces };
 }
 
 let asked: FieldRequest[], at: ReturnType<typeof world>, bare: number, plain: number;
@@ -162,14 +159,18 @@ it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened syst
   const ready = await at.trip.stars.ready;
   if (!ready) broken('An opened star has a date');
   valueOf(ready);
-  expect(at.trip.go(place.where.body!)).toBe(true);
+  const body = place.where.body!;
+  expect(at.steer.go(body, valueOf(at.trip.berth(body)).at)).toBe(true);
+  at.steer.finishCourse();
   expect(at.trip.stars.scene?.of).toEqual(star.in);
+  expect(at.expectPlaces).toHaveBeenCalledWith('chosen', [{ address: placeKey({ galaxy: address, star: star.in!, body: place.where.body }) }]);
   const landed = () => at.trip.stars.scene?.spheres.find(({ id }) => id === place.where.body)?.land;
   await vi.waitFor(() => { at.frame(undefined, true); expect(landed(), 'the land of a world comes after its star').toBeDefined(); }, { timeout: 300_000, interval: 50 });
   const before = at.triangles(), lines = at.selection.out.lines.count, n = asked.length;
   const result = await at.settle('star.mass,system.axis,planet.range,planet.height', true);
   expect(result.error).toBe('');
   const made = asked.slice(n), of = (id: string) => made.filter(r => r.field === id);
+  expect(of('star.mass')).not.toHaveLength(0);
   expect(of('star.mass').every(r => r.address.sun && r.address.star)).toBe(true);
   expect(of('planet.height').some(r => r.address.body === place.where.body && r.view.face === 5)).toBe(true);
   expect(at.triangles()).toBeGreaterThan(before);

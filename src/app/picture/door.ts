@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../engine/render/gpu/processor';
 import { failed, succeeded, type Result } from '../../core/result';
 import { seedOf } from '../../core/random/universe';
 import { doorLink } from '../../names/picture/doors/codec';
@@ -9,6 +10,9 @@ import type { BareSession } from '../../session';
 import { eyeOf } from '../flight/eye';
 import { commonIn, sameLaws } from '../../universe/common';
 import { addressOfVisit } from '../../session/inquiry/visit-address';
+import { sightFromRecords } from '../../session/saving/sight';
+import { eyeState, sightInView } from '../../session/saving/view';
+import type { Destination } from '../../session/workers/address';
 import { PictureAlbum } from '../../ui/picture/album';
 import { picturePort } from '../../ui/picture/port';
 
@@ -27,14 +31,28 @@ export async function restorePicture(session: BareSession, save: UniverseSave): 
   return failed({ kind: 'saved place', message: 'message' in opened.error ? opened.error.message : 'The saved universe could not be opened' });
 }
 
-export function pictureDestination(save: UniverseSave) {
+export function pictureDestination(save: UniverseSave): Destination {
   const scene = save.view?.scene;
   const at = scene && 'galaxy' in scene ? galaxyKey(scene.galaxy) : null;
-  return { seed: save.seed, at, start: save.start, how: commonIn(save) };
+  const fromRecords = sightFromRecords(save.changes);
+  const fromView = sightInView(save.view);
+  const sight = fromRecords.ok && fromRecords.value.mode !== 'everywhere'
+    ? fromRecords.value
+    : fromView.ok && fromView.value
+      ? fromView.value
+      : undefined;
+  return {
+    seed: save.seed,
+    at,
+    start: save.start,
+    how: commonIn(save),
+    ...(sight && sight.mode !== 'everywhere' ? { mode: sight.mode } : {}),
+    ...(sight?.mode === 'light-stopped' ? { stoppedAt: sight.stoppedAt } : {}),
+  };
 }
 
 async function capturePicture(session: BareSession): Promise<Result<CapturedPicture, CaptureFault>> {
-  if (session.gpu.adapter?.info.vendor === 'twin') return failed({ kind: 'no picture', message: 'The processor twin draws no pixels' });
+  if (drawsNothing(session.gpu.adapter?.info)) return failed({ kind: 'no picture', message: 'The processor twin draws no pixels' });
   if (session.held) return failed({ kind: 'held picture', message: 'Run the universe before taking a picture' });
   const [kept, { replayFrame, colourOf }] = await Promise.all([session.keeping(), import('../../ui/picture/replay.gpu')]);
   await kept.shelf.read(kept.store);
@@ -43,7 +61,7 @@ async function capturePicture(session: BareSession): Promise<Result<CapturedPict
   const view = kept.save(), address = addressOfVisit(session);
   if (!view.view || !address) return failed({ kind: 'no place', message: 'Wait for the picture to show this place' });
   const eye = eyeOf(session);
-  const save = { ...view, ...kept.store.visible(), view: { ...view.view, state: JSON.stringify({ ...eye, address }) } };
+  const save = { ...view, ...kept.store.visible(), view: { ...view.view, state: eyeState(eye, view.view.system !== undefined, address) } };
   const opened = replayFrame(session);
   if (!opened.ok) return opened;
   try {

@@ -2,6 +2,7 @@ import { phase, rate, seconds, steps, turns, type Moment, type Rate } from '../.
 import { clamp, datan2, dexp, dsin, ease5, ease5Rate, frac, hermiteScalar, mix, smoothStep, vLen, vSub, wrapRad, type Vec3 } from './det';
 import { tableAt, shareAtStrides, strideTable, type StrideTable } from './stride-table';
 import type { CompiledBody } from './record';
+import { trackAt, trackShareAtStride, trackTableOf, type TrackWay } from './track';
 
 export interface StrideCoordinate {
   stepBase: bigint;
@@ -77,7 +78,8 @@ export interface DescentWay {
   descentDurationS: number;
 }
 
-export type MotionWay = StillWay | LoopWay | PiecesWay | DescentWay;
+export type { TrackWay };
+export type MotionWay = StillWay | LoopWay | PiecesWay | DescentWay | TrackWay;
 
 const EMPTY_TARGETS: Readonly<Record<string, Vec3>> = {};
 const HERE: Travelled = { laps: 0n, lapM: 0, alongM: 0 };
@@ -110,6 +112,12 @@ function perBody<W extends object, T>(build: (way: W, body: CompiledBody, gravit
     return had;
   };
 }
+
+const trackTable = perBody(trackTableOf);
+const onTrack = (way: TrackWay, table: ReturnType<typeof trackTable>, share: number): WaySample => {
+  const { posM, yawRad, ...rest } = trackAt(way, table, share);
+  return { ...standingAt(posM, yawRad), ...rest };
+};
 
 const LOOP_SAMPLES = 256;
 
@@ -314,6 +322,8 @@ export function evaluateWayAt(way: MotionWay, body: CompiledBody, gravityMps2: n
       const leg = legs.find(l => atS < l.startS + l.spanS) ?? legs.at(-1)!;
       return legAt(leg, clamp((atS - leg.startS) / leg.spanS, 0, 1));
     }
+    case 'track':
+      return onTrack(way, trackTable(way, body, gravityMps2), seconds(t - way.originMoment) / (way.stepS * (way.xM.length - 1)));
     case 'descent':
       return descentAt(way, body, t);
   }
@@ -331,6 +341,10 @@ export function evaluateWayAtStride(
     case 'still':
     case 'descent':
       return evaluateWayAt(way, body, gravityMps2, nearMoment);
+    case 'track': {
+      const table = trackTable(way, body, gravityMps2);
+      return onTrack(way, table, trackShareAtStride(way, table, stepNumber, strideShare));
+    }
     case 'loop': {
       const table = loopTable(way, body, gravityMps2);
       if (!table.stridesPerLap) return evaluateWayAt(way, body, gravityMps2, nearMoment);

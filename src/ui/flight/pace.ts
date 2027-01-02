@@ -23,6 +23,11 @@ export class Pace {
   constructor(private readonly mover: Mover) {}
 
   get walkingMs(): number | undefined { return this.walkMs ?? undefined; }
+  setWalkingMs(speedMs: number | undefined): void {
+    this.walkMs = speedMs !== undefined && Number.isFinite(speedMs)
+      ? Math.min(WALK_MAX_SPEED_MS, Math.max(MIN_SPEED_MS, speedMs))
+      : null;
+  }
   reset(): void { this.walkMs = null; this.flySet = false; }
   noted(): () => void { const { walkMs, flySet } = this; return () => { this.walkMs = walkMs; this.flySet = flySet; }; }
 

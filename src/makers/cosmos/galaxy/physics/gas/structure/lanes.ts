@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import { randF32 } from '../../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../../universe/stream/names';
@@ -39,8 +40,8 @@ function barCourse(flow: BarFlow, nuclear: number): Lane {
   const start = ridge[first]!.r, from = mean(first);
   for (let k = 0; k < 24 && nuclear < start; k++) {
     const u = k / 24;
-    r.push(nuclear * (start / nuclear) ** u);
-    theta.push(from + (1 - u) ** 1.5 * Math.PI / 2);
+    r.push(nuclear * det.pow((start / nuclear), u));
+    theta.push(from + det.pow((1 - u), 1.5) * Math.PI / 2);
   }
   for (let k = first; k < ridge.length; k++) { r.push(ridge[k]!.r); theta.push(mean(k)); }
   lanesOf.set(flow, lane = { r, theta });
@@ -65,7 +66,7 @@ export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, scen
   const slope = (theta[k]! - theta[k - 1]!) / (r[k]! - r[k - 1]!);
   const { offset } = discStructure(ctx), u = at / flow.length;
   // source: ESTIMATE, cloud/galaxy-real
-  const back = .6 * Math.min(1, unevenScale(ctx.params)) * smoothstep01(.7, 1.1, u) ** 1.5;
+  const back = .6 * Math.min(1, unevenScale(ctx.params)) * det.pow(smoothstep01(.7, 1.1, u), 1.5);
   return [0, 1].map(side => {
     const rough = (lane: number) => (gamerNoise(at / BAR_PATCH + offset[0], 9.5 * side + 3.5, lane + .5) +
       .5 * gamerNoise(2 * at / BAR_PATCH + offset[1], 9.5 * side + 3.5, lane + 1.5)) /
@@ -74,7 +75,7 @@ export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, scen
     const wander = 1.3 * BAR_LANE.width * rough(110) / at;
     return {
       centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander - back),
-      width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
+      width: Math.min(.5 * at, thick * det.hypot(1, at * slope)),
       front: .5 * BAR_LANE.share * ctx.wBar * Math.min(1.8, patchGain(BAR_LANE_SIGMA, rough(120), 1))
         * smoothstep01(r[0]!, 1.1 * r[0]!, at) * (1 - .5 * smoothstep01(.4, .9, u)) * (1 - smoothstep01(.8, 1.1, u)),
     };
@@ -102,10 +103,10 @@ export function barFeathers(ctx: GalaxyStructureContext, flow: BarFlow | null, s
       if (s < 0 || s > reach) continue;
       const lane = barFront(ctx, flow, sceneR, ringed)[side]!;
       if (!lane.front) continue;
-      const sigma = Math.hypot(.045, .5 * cell), slope = Math.sqrt(1 - lean * lean) / (lean * r);
+      const sigma = det.hypot(.045, .5 * cell), slope = Math.sqrt(1 - lean * lean) / (lean * r);
       out.push({ phi: lane.centre - barSense(ctx) * s * Math.sqrt(1 - lean * lean) / r,
         gain: ctx.wBar * gain * smoothstep01(1, 3.5, s * Math.sqrt(1 - lean * lean) / lane.width) * (1 - smoothstep01(.4, 1, s / reach)) * .045 / sigma,
-        width: sigma * Math.hypot(1, r * slope) / r, slope: -barSense(ctx) * slope, site: -1 - i });
+        width: sigma * det.hypot(1, r * slope) / r, slope: -barSense(ctx) * slope, site: -1 - i });
     }
   }
   return out;

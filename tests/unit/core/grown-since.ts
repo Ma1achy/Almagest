@@ -1,2 +1,2 @@
-// source: 9775ead23, the six tall grasses of the meadows have paints of their own in the middle of the table, and what was kept before them names a stuff by its place
-export const GROWN_SINCE = /oat-grass|cocksfoot|yorkshire-fog|meadow-foxtail|red-fescue/;
+// source: 9775ead23, the six tall grasses of the meadows have paints of their own in the middle of the table, and what was kept before them names a stuff by its place; 5338f10dc, the herbs of hot wet ground and the leaf litter of evergreens, in the same middle
+export const GROWN_SINCE = /oat-grass|cocksfoot|yorkshire-fog|meadow-foxtail|red-fescue|bunch-grass|spear-grass|petalcane-grass|petaltouchwort|petalrunning-bell|old (kapok|banana|fig|mahogany|eucalyptus) leaf/;

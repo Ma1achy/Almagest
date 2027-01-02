@@ -83,7 +83,11 @@ export function prepareMatter(ctx: GalaxyStructureContext, haloMsun: number) {
       for (const [i, part] of parts.entries()) made.push(yield* matterSteps(part, side, older?.map(band => band[i]!)));
       return made;
     },
-    older: (side: number, from: number, to: number) => parts.map(({ ctx, pattern, half }) => atOnce(olderRowSteps(ctx, pattern, starSideOf(side), STAR_MAP_SPAN * half, from, to))),
+    *older(side: number, from: number, to: number): Generator<void, readonly Float32Array[]> {
+      const rows: Float32Array[] = [];
+      for (const { ctx, pattern, half } of parts) rows.push(yield* olderRowSteps(ctx, pattern, starSideOf(side), STAR_MAP_SPAN * half, from, to));
+      return rows;
+    },
   };
 }
 

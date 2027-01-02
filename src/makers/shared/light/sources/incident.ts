@@ -20,7 +20,8 @@ import { pathsTo } from './paths';
 import { sourcesForPlace } from './place';
 
 import { lampChannels } from './channels';
-import { skyShares } from './sky-share';
+import { airLightAsk, heldAirLight, skyShares, type AirLightAsk } from './sky-share';
+import { visibleBands } from '../../../../core/physics/matter/substances/paint';
 import { daylightAt, type Lamp, type Illumination, type Daylight } from './daylight';
 
 export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, body: Body, centre: Vector3,
@@ -30,7 +31,7 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
     const { candidates, observerVelocityMS } = orbit();
     const paths = lightAnswer(pathsTo(candidates, centre, moment, observerVelocityMS, body.id));
     if (!paths.ok) return paths;
-    const occluders = paths.value.occluders.map(o => ({ ...o, positionM: local(sub(o.positionM, centre)) }));
+    const occluders = paths.value.occluders.map(o => ({ ...o, positionM: local(sub(o.positionM, centre)), ...o.stretch && { stretch: local(o.stretch) } }));
     const lamps: Lamp[] = [];
     for (const star of stars(system)) {
       if (star.id === body.id) continue;
@@ -58,6 +59,8 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
     ? failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' }) : illuminate(bands), () => figureOfBody(system, body));
 }
 
+let pictured: Bands = visibleBands;
+
 export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: AirWindowsRecord | undefined,
   illuminate: (bands: Bands) => Answer<Illumination>, figure: () => Datum | undefined = () => undefined) {
   const held = new WeakMap<Bands, Answer<Illumination>>();
@@ -69,6 +72,7 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
 
   const tables = new WeakMap<Bands, Answer<Daylight>>();
   function daylight(bands: Bands): Answer<Daylight> {
+    pictured = bands;
     const table = tables.get(bands);
     if (table) return table;
     const sky = field(bands);
@@ -76,6 +80,18 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     const made = daylightAt(radius, air, sky.value);
     tables.set(bands, made);
     return made;
+  }
+
+  function airLights(bands: Bands = pictured): Answer<AirLightAsk[]> {
+    const sky = air ? field(bands) : succeeded({ lamps: [] });
+    if (!sky.ok) return sky;
+    const asks: AirLightAsk[] = [];
+    for (const { channels } of sky.value.lamps) {
+      const ask = airLightAsk(radius, air!, channels.map(({ band }) => band));
+      if (!ask.ok) return ask;
+      if (!heldAirLight(ask.value.key)) asks.push(ask.value);
+    }
+    return succeeded(asks);
   }
 
   const dusks = new WeakMap<Bands, Map<string, ReturnType<typeof skyShares>>>();
@@ -86,6 +102,16 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     held.set(lamp.id, made);
     return made;
   }
+
+  // source: OURS, what asks only where the star stands does not wait for the light of dusk, .2 s of each hand
+  const sunAt: NonNullable<LightOf['sunAt']> = ({ direction, heightM = 0 }) => {
+    const sky = field(pictured);
+    if (!sky.ok) return sky;
+    const world = { radiusM: radius, land: { datum: figure() } }, way = unit(direction), observerPositionM = placedOver(world, way, heightM), lamp = sky.value.lamps[0]!;
+    const seen = defaultContactOcclusion.visibility({ observerPositionM, observerNormal: levelUp(world, way), observerBodyRadiusM: len(observerPositionM),
+      sourceId: lamp.id, sourcePositionM: lamp.positionM, sourceRadiusM: lamp.radiusM, occluders: sky.value.occluders, moment });
+    return succeeded([...seen.effectiveDirection]);
+  };
 
   const incident: LightOf['incident'] = ({ direction, heightM = 0, cellM, eyeM, horizonSine }, bands): Answer<Incident> => {
     if (!(len(direction) > 0 && Number.isFinite(len(direction)) && cellM > 0 && Number.isFinite(cellM) && Number.isFinite(heightM) && (!eyeM || Number.isFinite(len(eyeM)))))
@@ -142,5 +168,5 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     }
     return succeeded({ ...beams[0]!, skyNmgy, ...path && { path }, ...beams.length > 1 && { others: beams.slice(1) } });
   };
-  return { incident, daylight };
+  return { incident, sunAt, daylight, airLights };
 }

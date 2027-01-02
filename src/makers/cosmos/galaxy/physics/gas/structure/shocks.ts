@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../../core/physics/dynamics/units';
 import { randF32 } from '../../../../../../core/random/rng';
@@ -22,7 +23,7 @@ function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: numb
 }
 
 function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas, catalogue: boolean) {
-  const pitch = Math.atan(c.tanPitch);
+  const pitch = det.atan(c.tanPitch);
   const length = Math.max(.25, c.params.barLen);
   const bar: { r: number; phi: number; slope: number; width: number; depth: number }[] = [];
   const flow = field.tables.bar, sense = barSense(c), toScene = flow ? length / flow.length : 0;
@@ -53,7 +54,7 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas, catalog
         const dr = next.r - last.r;
         if (sign && Math.sign(dr) !== sign) break;
         sign = Math.sign(dr) || sign;
-        travelled += Math.hypot(dr, .5 * (next.r + last.r) * (next.theta - last.theta));
+        travelled += det.hypot(dr, .5 * (next.r + last.r) * (next.theta - last.theta));
         r.push(last.r * toScene);
         phi.push(c.barAngleRad + sense * last.theta);
         last = next;
@@ -68,7 +69,7 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas, catalog
   const patternSpeed = field.model.sample('omega', c.rCorotation * field.kpcPerUnit);
   const frame = catalogue ? accepted.featherFrame(c) : undefined;
   const byRadius = frame && accepted.spurIndex(frame);
-  return { frame: frame ?? c, length, bar, barSpurs, byRadius, pitch, sin: Math.sin(pitch), patternSpeed };
+  return { frame: frame ?? c, length, bar, barSpurs, byRadius, pitch, sin: det.sin(pitch), patternSpeed };
 }
 
 const catalogueGeometry = new WeakMap<AnalyticDiscGas, ReturnType<typeof laneGeometryWithWeights>>();
@@ -114,7 +115,7 @@ export function shockSite(
       const angle = a.phi + (radius - a.r) * slope;
       const u = (radius - a.r) / (b.r - a.r);
       const gradient = a.slope * (1 - u) + b.slope * u;
-      const tangent = -c.winding * Math.atan2(1, c.winding * radius * gradient);
+      const tangent = -c.winding * det.atan2(1, c.winding * radius * gradient);
       const depth = a.depth * (1 - u) + b.depth * u, width = a.width * (1 - u) + b.width * u;
       const collect = smoothstep01(1.2, 3, depth);
       const strength = weight * barred * collect * smoothstep01(bar[0]!.r, bar[0]!.r + .1 * length, radius);
@@ -130,8 +131,8 @@ export function shockSite(
           const s = (k - 1 + f) / (n - 1);
           const g = (sp.phi[k]! - sp.phi[k - 1]!) / (sp.r[k]! - sp.r[k - 1]! || 1);
           const fade = weight * barred * (1 - smoothstep01(.6, 1, s));
-          attract(offset(at), reach, .95 * fade, -c.winding * Math.atan2(1, c.winding * radius * g));
-          attract(offset(at + Math.PI), reach, .95 * fade, -c.winding * Math.atan2(1, c.winding * radius * g));
+          attract(offset(at), reach, .95 * fade, -c.winding * det.atan2(1, c.winding * radius * g));
+          attract(offset(at + Math.PI), reach, .95 * fade, -c.winding * det.atan2(1, c.winding * radius * g));
         }
       }
       attract(offset(angle), reach, .98 * strength, tangent);
@@ -154,7 +155,7 @@ export function shockSite(
         const trailing = smoothstep01(0, .09, lag * r * sin) *
           (1 - smoothstep01(.35, .5, lag * c.armsEff / turn));
         const relative = pt.tangentAngle - pt.phi;
-        const tangent = Math.atan2(Math.sin(relative), Math.cos(relative)) - c.winding * Math.PI / 2;
+        const tangent = det.atan2(det.sin(relative), det.cos(relative)) - c.winding * Math.PI / 2;
         const fade = smoothstep01(0, .06, dr) *
           trailing * (1 - smoothstep01(.55, 1, s));
         attract(d, reach, activity * fade * (.95 + .05 * launch.shockGate), tangent);
@@ -163,7 +164,7 @@ export function shockSite(
       const reach = Math.min(1.1, 1.2 / r), bow = wanderWidth(r) / leverArm(c, r) * structureAt(discStructure(c), r, phi, 0).shift;
       for (const f of feathersAt(c, field.model, r, 1)) {
         if (f.site % 2 !== stream) continue;
-        const relative = -c.winding * Math.atan2(1, c.winding * r * f.slope);
+        const relative = -c.winding * det.atan2(1, c.winding * r * f.slope);
         attract(offset(f.phi + bow), reach, activity * smoothstep01(0, .6, f.gain), relative);
       }
     } else {
@@ -176,7 +177,7 @@ export function shockSite(
         const d = offset(angle);
         if (Math.abs(d) >= reach) continue;
         const slope = (shockFront(c, k, r + .02, next.dustPhaseRad + lead) - angle) / .02;
-        attract(d, reach, .99 * activity, -c.winding * Math.atan2(1, c.winding * r * slope), catalogue ? 1 : ARM_GATHER);
+        attract(d, reach, .99 * activity, -c.winding * det.atan2(1, c.winding * r * slope), catalogue ? 1 : ARM_GATHER);
       }
     }
   }

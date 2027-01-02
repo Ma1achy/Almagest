@@ -1,4 +1,5 @@
 import { faceOf } from '../../core/math/geometry/cube';
+import { failed, succeeded, type Result } from '../../core/result';
 import { universeFrame, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
@@ -25,6 +26,7 @@ interface Galaxy { kind: 'galaxy'; address: string; at: Frame; radiusPx: number 
 interface Body { kind: 'body'; address: string; body: GroundBody; radiusPx: number }
 interface Ground { kind: 'patch'; address: string; frame: string; scene: number; points: Vec3[]; level: number; face: number; i: number; j: number; widthPx: number; squares: Float64Array }
 type Node = Galaxy | Body | Ground;
+type AddressFault = { kind: 'missing-seed' | 'missing-place'; message: string };
 
 // source: a cell of a field stays wide enough to read its colour
 const CELL_PX = 8;
@@ -43,8 +45,8 @@ const MOST_NAMED = 12;
 
 export interface Entry { text: string; colour?: number; grey?: boolean }
 
-export function fieldPageName(field: string, node: string, part: string, depthBar: number | undefined, ticks: string, changes: number): string {
-  return [field, node, part, depthBar ?? '', ticks, changes].join('|');
+export function fieldPageName(field: string, node: string, part: string): string {
+  return JSON.stringify([field, node, part]);
 }
 
 export class FieldViews {
@@ -88,9 +90,6 @@ export class FieldViews {
           for (const item of items) this.note(name, level, item, eye);
           return items;
         },
-        size: (item, eye) => level.size(item, eye),
-        children: (item, eye) => level.children(item, eye),
-        flat: (item, eye, scene, radiusPx, errorPx) => level.flat(item, eye, scene, radiusPx, errorPx),
       };
     }
     return { ...world, levels };
@@ -134,25 +133,26 @@ export class FieldViews {
     return shape === 'globe' ? worlds.filter(n => n.body.sphere.land || n.body.sphere.planet?.giant) : worlds;
   }
 
-  private where(node: Node): FieldAddress | string {
-    const { data } = this, seed = data!.seed ?? 1, ticks = String(data!.time), changes = this.changeCount;
+  private where(node: Node, { seed, time }: BareRequest): Result<FieldAddress, AddressFault> {
+    if (seed === undefined) return failed({ kind: 'missing-seed', message: 'No universe seed for this field' });
+    const ticks = String(time), changes = this.changeCount;
     const at = { seed, ticks, changes, how: this.recipe };
     const owner = node.kind === 'patch' ? this.bodies().find(b => b.body.own?.id === node.frame) : node;
-    if (!owner) return 'not in yet: no body for this ground';
+    if (!owner) return failed({ kind: 'missing-place', message: 'not in yet: no body for this ground' });
     if (owner.kind === 'galaxy') {
       const galaxy = catalogueAddress(owner.address);
-      return galaxy.ok ? { ...at, galaxy: galaxy.value } : 'not in yet: ' + galaxy.error.kind;
+      return galaxy.ok ? succeeded({ ...at, galaxy: galaxy.value }) : failed({ kind: 'missing-place', message: 'not in yet: ' + galaxy.error.kind });
     }
     const place = owner.body.place;
-    if (!place?.star) return 'not in yet for a system without a catalogue place';
+    if (!place?.star) return failed({ kind: 'missing-place', message: 'not in yet for a system without a catalogue place' });
     const { star } = place, galaxy = catalogueAddress(place.galaxy);
-    if (!galaxy.ok) return 'not in yet: ' + galaxy.error.kind;
+    if (!galaxy.ok) return failed({ kind: 'missing-place', message: 'not in yet: ' + galaxy.error.kind });
     const { sphere } = owner.body;
     if (node.kind === 'patch') {
       const { face, level, i, j } = node;
-      return { ...at, galaxy: galaxy.value, star, body: sphere.id, ground: { face, level, i, j } };
+      return succeeded({ ...at, galaxy: galaxy.value, star, body: sphere.id, ground: { face, level, i, j } });
     }
-    return { ...at, galaxy: galaxy.value, star, ...sphere.albedo === undefined ? { sun: sphere.id } : { body: sphere.id } };
+    return succeeded({ ...at, galaxy: galaxy.value, star, ...sphere.albedo === undefined ? { sun: sphere.id } : { body: sphere.id } });
   }
 
   private views(field: Chosen, node: Node, side: number): { part: string; view: FieldView }[] {
@@ -191,8 +191,7 @@ export class FieldViews {
   }
 
   private slot(field: Chosen, node: Node, part: string) {
-    const name = node.kind === 'patch' ? [node.frame, node.level, node.face, node.i, node.j].join('/') : node.address;
-    return fieldPageName(field.id, name, part, field.shape === 'globe' ? this.data!.depthBar : undefined, String(this.data!.time), this.changeCount);
+    return fieldPageName(field.id, node.address, part);
   }
 
   draw(out: FlatScene) {
@@ -224,21 +223,24 @@ export class FieldViews {
       const ladder = LADDERS[field.shape] ?? [2];
       if (!nodes.get(field.id)!.length) notes.set(field.id, 'nothing of it in the picture');
       for (const node of nodes.get(field.id)!) {
-        const address = this.where(node);
-        if (typeof address === 'string') { notes.set(field.id, address); continue; }
+        const address = this.where(node, data);
+        if (!address.ok) { notes.set(field.id, address.error.message); continue; }
         const px = this.nodePx(field, node);
         for (const { part } of this.views(field, node, ladder[0]!)) {
-          const slot = this.slot(field, node, part), held = this.queue.page(slot), failure = this.queue.failure(slot);
-          if (failure) notes.set(field.id, 'failed: ' + failure);
+          const slot = this.slot(field, node, part), held = this.queue.page(slot);
           if (held) scales.get(field.id)!.add(held.page);
           let step = held ? ladder.indexOf(held.side) : 0;
-          if (held && held.ticks === String(data.time) && held.changes === this.changeCount && step + 1 < ladder.length && 2 * px / (held.side - 1) > CELL_PX) step++;
+          if (held && step + 1 < ladder.length && 2 * px / (held.side - 1) > CELL_PX) step++;
           const view = this.views(field, node, ladder[step]!).find(v => v.part === part)!.view;
-          wants.push({ slot, side: ladder[step]!, errorPx: 2 * px / (ladder[step]! - 1), request: { address, field: field.id, view, edits: this.fieldState?.edits } });
+          wants.push({ slot, side: ladder[step]!, errorPx: 2 * px / (ladder[step]! - 1), request: { address: address.value, field: field.id, view, edits: this.fieldState?.edits } });
         }
       }
     }
     this.queue.want(wants);
+    for (const { slot, request } of wants) {
+      const failure = this.queue.failure(slot);
+      if (failure) notes.set(request.field, 'failed: ' + failure);
+    }
     return { fields, nodes, scales, notes };
   }
 
@@ -247,7 +249,7 @@ export class FieldViews {
       if (field.shape !== 'ground') continue;
       const range = seenRange(this.patchNodes.flatMap(node => {
         const page = this.queue.page(this.slot(field, node, ''))?.page;
-        return page && !page.labels.length ? [{ squares: node.squares, values: page.values.map((v, i) => page.rgba[4 * i + 3] ? v : NaN) }] : [];
+        return page && !page.labels.length ? [{ side: page.side, squares: node.squares, values: page.values.map((v, i) => page.rgba[4 * i + 3] ? v : NaN) }] : [];
       }));
       if (range) scales.get(field.id)!.keep(range);
     }

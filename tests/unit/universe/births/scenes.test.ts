@@ -2,9 +2,8 @@ import { describe, expect, it, test } from 'vitest';
 import { birthScene, isDisc, starOf, starRadius, youngDisc } from '../../../../src/engine/simulate/worlds/scene';
 import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { systemOf } from '../../../../src/engine/run/worlds/work';
-import { birthAt, cellsOf, birthOf } from '../../../../src/makers/cosmos/discs/planet-forming-disc';
+import { birthAt, birthOf } from '../../../../src/makers/cosmos/discs/planet-forming-disc';
 import { waves, white } from '../../../../src/kinds/cosmos/birth-disc/bands';
-import { keptOf } from '../../../../src/kinds/cosmos/birth-disc/belts/packets';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { readSystem } from '../../../../src/session/star-systems/system';
 import { written } from '../../../../src/universe/time/clock';
@@ -29,10 +28,6 @@ describe('ready scenes of discs', () => {
 });
 test('a disc stands as its record says until years go by, then turns with its planets', () => {
   const b = birthOf('main'); expect(birthAt(b, .2)).toBe(b); const later = birthAt(b, 60).params; expect(later.time).toBeCloseTo(2 * Math.PI * 60, 9); expect(later.rot).toBeCloseTo(60 * 2 * Math.PI * 52 ** -1.5, 9);
-});
-test('only cells that can hold dust are kept', () => {
-  const b = birthOf('heavy'), c = cellsOf(b, 'whole'), k = keptOf(b, c); expect(k.radii).toBeLessThan(c.shape[0]); expect(k.rows).toBeLessThan(.7 * c.shape[1]); expect(k.from * 2 + k.rows).toBe(c.shape[1]);
-  const y = birthOf('young'); expect(keptOf(y, cellsOf(y, 'whole'))).toEqual({ radii: 648, from: 0, rows: 160 });
 });
 test('a channel of many wavelengths is seen at their mean, with all their light', () => {
   const one = { channels: [[[.66, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, two = { channels: [[[.6, .5], [.72, .5]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 };

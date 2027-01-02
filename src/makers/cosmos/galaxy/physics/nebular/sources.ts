@@ -1,5 +1,5 @@
 import type { StarPlace } from '../../../../../universe/address';
-import { placeOfCensus } from '../../laws/nebulae';
+import { placeOfCensus } from '../../laws/birth-place';
 import type { Complex, Member } from './census';
 import { clusterPlace, type Family } from './families';
 

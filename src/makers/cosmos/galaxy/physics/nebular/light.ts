@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { alphaB, caseBEmissivity, caseBPerPhoton, CASE_B_LINES, lineRestUm } from '../../../../../core/physics/light/gas/recombination';
 import { freeFreeEmissivity } from '../../../../../core/physics/light/gas/freefree';
 import { interpolateAt } from '../../../../../core/physics/light/emission/bands';
@@ -28,7 +29,7 @@ const TABLE_TO_UM = 2.25;
 let solar: readonly number[] | undefined;
 export function continuumOverHAlpha(nuHz: number, temperatureK: number): number {
   const um = umOfNu(nuHz), axis = raw.scrubber.wavelength_um;
-  if (um >= axis[0]! && um < TABLE_TO_UM) return interpolateAt(axis, solar ??= continuumOverHa(SOLAR_OH, 10 ** 6.3), um);
+  if (um >= axis[0]! && um < TABLE_TO_UM) return interpolateAt(axis, solar ??= continuumOverHa(SOLAR_OH, det.pow10(6.3)), um);
   return freeFreeEmissivity(nuHz, temperatureK) / caseBEmissivity('Ha', temperatureK, 100);
 }
 function nebularContinuum(hAlphaErgPerS: number, temperatureK: number): Continuum {
@@ -39,7 +40,7 @@ function nebularContinuum(hAlphaErgPerS: number, temperatureK: number): Continuu
 // source: Storey & Hummer (1995) case B, every tabulated line of hydrogen at the gas's own temperature and density.
 const hydrogenRatios = new Map<string, readonly (readonly [number, number])[]>();
 export function hydrogenSpectrum(hAlphaErgPerS: number, temperatureK: number, densityCm3: number): GasSpectrum {
-  const t = 100 * Math.round(temperatureK / 100), n = 10 ** (Math.round(4 * Math.log10(Math.max(densityCm3, 1))) / 4), key = t + '/' + n;
+  const t = 100 * Math.round(temperatureK / 100), n = det.pow10((Math.round(4 * det.log10(Math.max(densityCm3, 1))) / 4)), key = t + '/' + n;
   let ratios = hydrogenRatios.get(key);
   if (!ratios) {
     const alpha = caseBPerPhoton('Ha', t, n);
@@ -58,7 +59,7 @@ function photoionised(child: NebulaNear, hAlphaErgPerS: number): LineGroups {
     const own = share[group], scale = own === undefined ? 1 / lines.Ha : own / strongest[group];
     return { lines: NEBULAR_LINES.flatMap((name, i) => inGroup[i] === group ? [[nebularRestUm(name), lines[name] * scale * hAlphaErgPerS] as const] : []) };
   };
-  return [part('high'), hydrogenSpectrum(hAlphaErgPerS, temperatureK, neCm3), { ...part('low'), continuum: grainHeat(q, neCm3, child.radiusPc, 10 ** (oh - SOLAR_OH)) }, part('rim')];
+  return [part('high'), hydrogenSpectrum(hAlphaErgPerS, temperatureK, neCm3), { ...part('low'), continuum: grainHeat(q, neCm3, child.radiusPc, det.pow10((oh - SOLAR_OH))) }, part('rim')];
 }
 
 // source: [N II] 6548/6584 = 1/2.96, Osterbrock & Ferland (2006).
@@ -84,18 +85,18 @@ function measured(child: NebulaNear, helium: number): LineGroups {
 
 // source: makers/shared/light/adapters/sky/gas.ts 'hot-halo', lines of heavy elements over the continuum of thin hot gas
 function hotSpectrum({ temperatureK, emissionCm3, oxygenOh12 }: NonNullable<NebulaNear['hot']>): GasSpectrum {
-  const logT = Math.round(20 * Math.log10(Math.min(1e9, Math.max(1e5, temperatureK)))) / 20, dex = Math.round(10 * (oxygenOh12 - SOLAR_OH)) / 10;
-  const metal = logT < 7 ? Math.max(1, lineDeficit() * 10 ** dex) : 1.3;
+  const logT = Math.round(20 * det.log10(Math.min(1e9, Math.max(1e5, temperatureK)))) / 20, dex = Math.round(10 * (oxygenOh12 - SOLAR_OH)) / 10;
+  const metal = logT < 7 ? Math.max(1, lineDeficit() * det.pow10(dex)) : 1.3;
   return { lines: [], continuum: { key: `hot ${logT} ${dex}`, amount: emissionCm3, unit(nuHz) {
     const ev = evOfNu(nuHz);
-    return hotGasContinuum(nuHz, 10 ** logT) * (ev >= 50 && ev <= 3000 ? metal : 1);
+    return hotGasContinuum(nuHz, det.pow10(logT)) * (ev >= 50 && ev <= 3000 ? metal : 1);
   } } };
 }
 
 // source: Hester (2008), ARA&A 46, 127: the Crab's spectrum falls as nu^-0.3 in the radio, as nu^-0.73 through the visible and as nu^-1.1 in X-rays
 const RED_HZ = 4.87e14, RADIO_TO_HZ = 1e13, VISIBLE_TO_HZ = 1e16;
 export function pulsarWindOverRed(nuHz: number): number {
-  const at = (from: number, to: number, slope: number) => (to / from) ** -slope;
+  const at = (from: number, to: number, slope: number) => det.pow((to / from), -slope);
   if (nuHz < RADIO_TO_HZ) return at(RED_HZ, RADIO_TO_HZ, .73) * at(RADIO_TO_HZ, nuHz, .3);
   if (nuHz < VISIBLE_TO_HZ) return at(RED_HZ, nuHz, .73);
   return at(RED_HZ, VISIBLE_TO_HZ, .73) * at(VISIBLE_TO_HZ, nuHz, 1.1);

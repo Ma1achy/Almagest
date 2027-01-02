@@ -58,6 +58,14 @@ it('gives a cool sun and a hot one their own colours', () => {
   expect(blue[2]).toBe(255);
   expect(blue[0]).toBeLessThan(blue[1]);
 });
+
+it('reads the visible field at the corners of the supplied grid', () => {
+  const squares = Float64Array.of(1, 0, 0, 1);
+  const values = Float64Array.of(10, 20, 30, 40, 50, 60, 70, 80, 90);
+  const tile = { side: 3, squares, values };
+  expect(seenRange([tile])).toEqual([10, 50]);
+});
+
 it('takes the colours of a field from the ground in the picture alone, and a finer level moves them little', () => {
   const R = 6.4e6, high = (d: readonly number[]) => Math.min(Math.abs(d[0]!) * R, 5e4) * .1 * Math.sign(d[0]!);
   const maker: PageMaker<Patch> = { stop() {}, ask: ({ face, level, i, j }, done) => {
@@ -68,10 +76,10 @@ it('takes the colours of a field from the ground in the picture alone, and a fin
   const ground = new FlatGround({} as never, R, () => {}, maker), ranges: number[][] = [];
   for (const upM of [500, 470, 440, 410, 380, 350, 320, 290, 260]) {
     const view: GroundView = { eye: [0, 0, R / 1e3 + upM / 1e3], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 1000, widthPx: 1920, heightPx: 1080 };
-    let tiles: { squares: Float64Array; values: Float64Array }[] = [];
+    let tiles: { side: number; squares: Float64Array; values: Float64Array }[] = [];
     for (let n = 0; n < 200; n++) {
       tiles = [];
-      ground.draw(new FlatScene(), 0, view, { add: (_f, _p, _l, page, squares) => { tiles.push({ squares, values: page.heightM }); } });
+      ground.draw(new FlatScene(), 0, view, { add: (_f, _p, _l, page, squares) => { tiles.push({ side: SIDE + 1, squares, values: page.heightM }); } });
       if (!ground.late) break;
     }
     expect(ground.late).toBe(0); const [low, most] = seenRange(tiles)!; ranges.push([low / upM, most / upM]);

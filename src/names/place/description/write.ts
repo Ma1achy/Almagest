@@ -1,21 +1,20 @@
 import { linkText } from '../link';
 import { positionInCore } from '../frame';
-import { type NameFault, putBig, putText, putF32 } from '../fields';
+import { type NameFault, putBig, putText, putF32, putLawValue, putPositiveLawValue } from '../fields';
 import { putSystem } from '../system';
 import { finite3 } from '../../../core/math/geometry/finite3';
 import { MOST_STATE } from './text';
+import { compactChange } from '../../change/record';
 import { serializeGroundTile } from '../ground-tile';
 import { USUAL_UNIVERSE, isUniverse } from '../../../core/random/universe';
-import { lawStep } from '../../law-steps';
-import { commonIn, KINDS, LAW_KEYS } from '../../../universe/common';
-import { BORN } from '../../../universe/systems/stars/remnant';
+import { commonIn, COSMIC_KEYS, cosmicSystemKey, invalidLawIn, KINDS, LAW_IDS, LAW_KEYS, type CosmicKey } from '../../../universe/common';
 import { BitWriter, crc } from '../../picture/bits';
 import { ROOM } from '../../picture/tile';
 import type { Layers } from '../../picture/words';
 import { packGalaxy } from '../../saving/pack';
 import { type Vector3 } from '../where';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { FORMAT, MOMENT, PLACE, NAMED, sceneKey, sceneKeys, LAYER, wide } from './format';
+import { FORMAT, MOMENT, PLACE, NAMED, sceneKey, sceneKeys, LAYER } from './format';
 import type { PlaceRecord } from '../index';
 
 export type PlaceFault = NameFault | { kind: 'camera'; message: string } | { kind: 'place'; message: string }
@@ -35,7 +34,7 @@ function putTurn(w: BitWriter, q: readonly number[], fov: number): Result<void, 
   return succeeded(undefined);
 }
 const frameParts = (f: string) => { const m = /^(?:system-\d+|[a-z][a-z0-9 -]{1,30})(?:\/([^/]+)(\/ground)?)?$/.exec(f); return m && { body: m[1], ground: !!m[2] }; };
-function first(r: PlaceRecord): Result<Uint8Array, PlaceFault> {
+function first(r: PlaceRecord): Result<{ bytes: Uint8Array; deadSpilled?: number }, PlaceFault> {
   const w = new BitWriter().put(FORMAT, 4), c = r.camera;
   if (!Number.isInteger(r.world) || r.world < 0 || r.world > 255) return failed({ kind: 'place', message: 'Not a world version' });
   w.put(r.world, 8).put(r.changed || r.changes?.length || r.tiles?.length ? 1 : 0, 1);
@@ -75,11 +74,23 @@ function first(r: PlaceRecord): Result<Uint8Array, PlaceFault> {
   const u = r.universe ?? USUAL_UNIVERSE; if (!isUniverse(u)) return failed({ kind: 'place', message: 'Not the seed of a universe' });
   const own = r.system && typeof r.system !== 'string' && r.system.crowd !== undefined ? r.system : null;
   if (u !== USUAL_UNIVERSE) w.put(1, 1).put(u, 31); else if (own) w.put(0, 1);
-  if (own) { w.put(1, 1).put(own.crowd!, 5).put(own.dead ? 1 : 0, 1); if (own.dead) w.put(BORN.indexOf(own.dead), 8); }
+  let deadSpilled: number | undefined;
+  if (own) {
+    const hasDead = own.dead !== undefined;
+    w.put(1, 1).put(own.crowd!, 5).put(hasDead ? 1 : 0, 1);
+    if (hasDead) {
+      if (!Number.isFinite(own.dead) || own.dead! <= 0) return failed({ kind: 'place', message: 'Not a remnant mass' });
+      const massBits = new BitWriter();
+      const mass = putPositiveLawValue(massBits, own.dead!);
+      if (!mass.ok) return mass;
+      if (w.length + 1 + massBits.length <= ROOM.core.at(-1)! * 8) w.put(1, 1).append(massBits);
+      else { w.put(0, 1); deadSpilled = own.dead!; }
+    }
+  }
   const size = ROOM.core.find(n => n * 8 >= w.length); if (!size) return failed({ kind: 'place', message: 'The place does not fit in a picture' });
-  return succeeded(w.bytes(size));
+  return succeeded({ bytes: w.bytes(size), deadSpilled });
 }
-function second(r: PlaceRecord): Result<Uint8Array, PlaceFault> {
+function second(r: PlaceRecord, hasLayerThree: boolean): Result<Uint8Array, PlaceFault> {
   const w = new BitWriter(), c = r.camera; if (!(c.fov > 0 && c.fov < 180)) return failed({ kind: 'place', message: 'The lens is out of range' });
   putF32(w, c.fov); w.put(r.moment & 0xffffffffn, 32).put(c.pivot ? 1 : 0, 1);
   if (c.pivot) { if (!finite3(c.pivot)) return failed({ kind: 'place', message: 'The pivot is not a number' }); for (const x of c.pivot) putF32(w, x); }
@@ -87,30 +98,105 @@ function second(r: PlaceRecord): Result<Uint8Array, PlaceFault> {
     const name = putText(w, c.about.slice(0, 15));
     if (!name.ok) return name;
   }
-  const how = commonIn(r), more = LAW_KEYS.some(k => how[k] !== undefined); if (more || how.imagined || how.peoples) { for (const k of KINDS) w.put(Math.round(100 * how[k]), 7); w.put(more ? 1 : 0, 1); }
+  const how = commonIn(r); if (hasLayerThree || how.imagined || how.peoples) { for (const k of KINDS) w.put(Math.round(100 * how[k]), 7); w.put(hasLayerThree ? 1 : 0, 1); }
   return succeeded(w.bytes(LAYER.view));
 }
-function third(r: PlaceRecord): Uint8Array {
+const COSMIC_BY_SYSTEM = new Map<string, CosmicKey>(COSMIC_KEYS.map(key => [cosmicSystemKey(key), key]));
+function third(r: PlaceRecord, deadSpilled?: number): Result<{ bytes: Uint8Array; hasData: boolean }, PlaceFault> {
   const w = new BitWriter(), how = commonIn(r);
-  for (const k of LAW_KEYS) w.put(lawStep(k, how), wide(k));
-  return w.bytes(LAYER.edits);
+  const entries: [number, number][] = LAW_KEYS
+    .flatMap(key => how[key] === undefined ? [] : [[LAW_IDS[key], how[key]!] as [number, number]]);
+  const extraSystems: [string, number][] = [];
+  for (const [key, value] of Object.entries(how.systems ?? {})) {
+    const cosmicKey = COSMIC_BY_SYSTEM.get(key);
+    if (cosmicKey) entries.push([LAW_IDS[cosmicKey], value]);
+    else extraSystems.push([key, value]);
+  }
+  entries.sort(([a], [b]) => a - b);
+  extraSystems.sort(([a], [b]) => a < b ? -1 : 1);
+  const instrument = r.camera.instrument;
+  const walkMs = r.camera.walkMs;
+  if (instrument !== undefined && (!instrument.length || instrument.length > 31)) {
+    return failed({ kind: 'camera', message: 'The camera instrument name cannot fit in a picture' });
+  }
+  if (walkMs !== undefined && (!Number.isFinite(walkMs) || walkMs <= 0 || walkMs > 1000)) {
+    return failed({ kind: 'camera', message: 'The walking pace is out of range' });
+  }
+  const hasTail = deadSpilled !== undefined || extraSystems.length > 0 || instrument !== undefined || walkMs !== undefined;
+  const hasData = entries.length > 0 || hasTail;
+  if (hasData) {
+    if (entries.length > 31 || extraSystems.length > 15) {
+      return failed({ kind: 'place', message: 'The universe laws do not fit in a picture layer' });
+    }
+    w.put(entries.length, 5);
+    for (const [id, value] of entries) {
+      w.put(id, 8);
+      const written = putLawValue(w, value);
+      if (!written.ok) return written;
+    }
+    if (hasTail) {
+      w.put(deadSpilled !== undefined ? 1 : 0, 1);
+      if (deadSpilled !== undefined) {
+        const mass = putPositiveLawValue(w, deadSpilled);
+        if (!mass.ok) return mass;
+      }
+      if (extraSystems.length > 0 || instrument !== undefined || walkMs !== undefined) {
+        w.put(extraSystems.length > 0 ? 1 : 0, 1);
+        if (extraSystems.length > 0) {
+          w.put(extraSystems.length, 4);
+          for (const [key, value] of extraSystems) {
+            const keyWritten = putText(w, key);
+            if (!keyWritten.ok) return keyWritten;
+            const valWritten = putLawValue(w, value);
+            if (!valWritten.ok) return valWritten;
+          }
+        }
+        if (instrument !== undefined || walkMs !== undefined) {
+          w.put(instrument !== undefined ? 1 : 0, 1);
+          if (instrument !== undefined) {
+            const instWritten = putText(w, instrument);
+            if (!instWritten.ok) return instWritten;
+          }
+          if (walkMs !== undefined) {
+            w.put(1, 1);
+            const paceWritten = putPositiveLawValue(w, walkMs);
+            if (!paceWritten.ok) return paceWritten;
+          }
+        }
+      }
+    }
+  }
+  if (w.length > LAYER.edits * 8) return failed({ kind: 'place', message: 'The universe laws do not fit in a picture layer' });
+  return succeeded({ bytes: w.bytes(LAYER.edits), hasData });
 }
 export function layersOf(r: PlaceRecord): Result<Required<Layers>, PlaceFault> {
-  const view = second(r);
-  if (!view.ok) return view;
+  const badLaw = invalidLawIn(r);
+  if (badLaw) return failed({ kind: 'place', message: `Law ${badLaw.key} is out of its range` });
   const core = first(r);
   if (!core.ok) return core;
-  return succeeded({ core: core.value, view: view.value, edits: third(r) });
+  const edits = third(r, core.value.deadSpilled);
+  if (!edits.ok) return edits;
+  const view = second(r, edits.value.hasData);
+  if (!view.ok) return view;
+  return succeeded({ core: core.value.bytes, view: view.value, edits: edits.value.bytes });
 }
 export function writePlace(r: PlaceRecord, size: 'whole' | 'core'): Result<Uint8Array, PlaceFault> {
+  const how = commonIn(r);
   const hasUniverseEdits = !!(r.changes?.length || r.tiles?.length);
-  const extraEdits = hasUniverseEdits ? [{ ...(r.changes?.length ? { changes: r.changes } : {}), ...(r.tiles?.length ? { tiles: r.tiles.map(serializeGroundTile) } : {}) }] : [];
+  const hasExtra = !!(hasUniverseEdits || r.camera.instrument || r.camera.walkMs !== undefined || how.systems);
+  const extraEdits = hasExtra ? [{
+    ...(r.changes?.length ? { changes: r.changes.map(compactChange) } : {}),
+    ...(r.tiles?.length ? { tiles: r.tiles.map(serializeGroundTile) } : {}),
+    ...(r.camera.instrument ? { instrument: r.camera.instrument } : {}),
+    ...(r.camera.walkMs !== undefined ? { walkMs: r.camera.walkMs } : {}),
+    ...(how.systems ? { systems: how.systems } : {}),
+  }] : [];
   const layers = layersOf(hasUniverseEdits && !r.changed ? { ...r, changed: true } : r);
   if (!layers.ok) return layers;
   const l = layers.value;
   const tail = r.camera.cell
     ? [r.camera.cell, r.camera.frame, ...extraEdits]
-    : hasUniverseEdits ? [null, null, ...extraEdits] : [];
+    : hasExtra ? [null, null, ...extraEdits] : [];
   const text = size === 'core' ? '' : JSON.stringify([r.state ?? null, r.system && typeof r.system !== 'string' ? r.system : null, r.camera.offset, r.camera.turn, r.camera.pivot ?? null, r.camera.fov, ...tail]);
   const more = new TextEncoder().encode(text);
   if (more.length > MOST_STATE) return failed({ kind: 'settings', message: 'Too many settings', bytes: more.length });

@@ -41,7 +41,7 @@ it('shares the landing map and makes ground on demand on four workers', async ()
       sheets += data.parts.sheetN ?? 0;
       points += data.parts.pointN ?? 0;
       outside += 4 * (data.parts.outsideN ?? 0);
-      causes += data.parts.causeN ?? 0;
+      causes += data.parts.causePointN ?? 0;
       port.onmessage?.({ data });
     });
     worker.on('error', (e: Error) => port.onerror?.(e));
@@ -64,8 +64,8 @@ it('shares the landing map and makes ground on demand on four workers', async ()
     expect(pages).toBeLessThanOrEqual(requested);
     expect(sheets).toBeGreaterThan(0);
     expect(sheets).toBeLessThanOrEqual(pages);
-    // source: src/makers/land/planet-sites/living/ground/causes.ts, 12 cells round a page
-    const asked = points - outside - causes * (CELLS + 1 + 2 * 12) ** 2;
+    // source: src/makers/land/planet-sites/living/ground/causes.ts makes the blocks that are asked for since d422ff2d7, so their own points are counted and not those of whole pages
+    const asked = points - outside - causes;
     expect(asked).toBeGreaterThan(0);
     expect(asked).toBeLessThan(.55 * sheets * (CELLS + 1) ** 2);
     expect(worlds).toEqual([1, 1, 1, 1]);

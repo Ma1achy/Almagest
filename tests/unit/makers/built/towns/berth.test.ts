@@ -3,7 +3,8 @@ import { berthOf } from '../../../../../src/makers/built/towns/buildings/boat/be
 import type { Body, Mass } from '../../../../../src/makers/built/towns/buildings/boat/float';
 import buildings from '../../../../../src/makers/built/towns/buildings/plug';
 import { succeeded } from '../../../../../src/core/result';
-import type { FaceName, Take } from '../../../../../src/universe/address/faces';
+import type { PlaceAsked } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { NONE } from '../../../../../src/universe/common';
 
 const hull: Body = { stations: [-1, 1].map(x => ({ x, p: [[-1, 0], [1, 0], [1, 1], [-1, 1]] })) };
@@ -23,12 +24,16 @@ it('floats the same load deeper in a lighter liquid and refuses a shallow berth'
 
 it('takes berth depth and density from the addressed waters at the visit date', async () => {
   const asked: { face: string; address: string; moment: bigint }[] = [];
-  const take = (async (face: FaceName) => succeeded({
-    of: async (place: { address: string; moment: bigint }) => {
-      asked.push({ face, ...place });
-      return succeeded(face === 'waters' ? { at: () => succeeded(water) } : { people: { causes: { gravityMs2: 3 } } });
+  const take = standIns({
+    waters: (place: PlaceAsked) => {
+      asked.push({ face: 'waters', ...place });
+      return { at: () => succeeded(water) };
     },
-  })) as Take;
+    peoples: (place: PlaceAsked) => {
+      asked.push({ face: 'peoples', ...place });
+      return { people: { causes: { gravityMs2: 3 } } };
+    },
+  });
   const verb = buildings.verbs.find(card => card.name === 'boat-berth')!;
   const moment = 17n;
   const reply = await verb.answer({ address, moment, seed: 101, how: NONE, args: ['rowing', '1', '0', '0', '2', '75'], flags: { centre: '0,0,0.3' }, take });

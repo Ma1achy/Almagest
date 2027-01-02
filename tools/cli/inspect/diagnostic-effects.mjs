@@ -32,6 +32,8 @@ export const diagnosticEffects = {
     d.worst.length <= Number(args[args.indexOf('--most') + 1]) && d.worst.every(fault =>
       fault.of === 'crack' && count(fault.x) && fault.x < d.widthPx && count(fault.y) && fault.y < d.heightPx) &&
     d.summary.groundPixels + ' ground pixels inspected for cracks',
+  'world-view': (d, { args }) => args[0] === 'depth' && typeof d?.showCauses === 'boolean' && d.depthBar === Number(args[1]) &&
+    'the giant is drawn at ' + d.depthBar + ' bar',
   known: d => Array.isArray(d?.faults) && d.faults[0]?.id === 'wind-at-its-cap' &&
     d.faults[0].cause && d.faults[0].mend && d.faults[0].checks?.includes('at a cap') &&
     d.faults[0].tests?.length && 'sea foam traced to capped winds',

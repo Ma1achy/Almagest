@@ -4,6 +4,8 @@ import type { Spec } from '../systems/record';
 import type { Moment } from '../time/clock';
 import type { SystemAgeFault } from './system';
 
+// source: ../births/history.ts systemSettledAgeMyr and ../births/disc.ts, the last impacts end by 110 million years and no disc lives for longer than 26
+const ALL_SETTLED_GYR = .11;
 export class SystemFormation {
   private held?: Result<SystemAtMoment, SystemBirthFault>;
   constructor(private readonly spec: Spec) {}
@@ -13,6 +15,7 @@ export class SystemFormation {
   }
 
   at(moment: Moment, ageGyr: number, firstChangeGyr: number): Result<SystemAtMoment | null, SystemAgeFault> {
+    if (ageGyr >= Math.min(ALL_SETTLED_GYR, firstChangeGyr)) return succeeded(null);
     const reference = this.reference();
     if (!reference.ok) return refusal(reference.error);
     const { cloud, settledAgeMyr } = reference.value;

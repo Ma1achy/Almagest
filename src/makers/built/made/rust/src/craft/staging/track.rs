@@ -139,9 +139,9 @@ thread_local! {
 }
 // source: OURS, so many births stand for one that they are no nearer than six half widths of a young puff, for it is drawn out to touch the next and grows thirtyfold
 const NEAREST: f64 = 6.0;
-// source: MEASURED in two photographs of NASA. STS-121, KSC-06pp1467, by the 56.4 m of its stack: the smoke and flame behind both boosters is 28, 40 and 49 m across at 60, 93 and 135 m behind the nozzles, some 8 s after lift-off. STS-100, KSC01pp0824, by the hydrogen sphere of the pad, 18.3 m for its 3218 m3: 41, 74, 84, 95 and 128 m across at 92, 280, 400, 640 and 800 m, some 21 s after lift-off.
-// source: fitted to these in the mean: how much faster than over a pad it widens, and behind a slow craft less, for there the gas still runs on, ESTIMATE, at 300 m/s; held within a tenth by design-trail.test.ts; the single ones scatter, for the lumps differ in size. That a wider craft follows the root of its stream is an ESTIMATE, not measured
-const STREAM: (f64, f64, f64, f64) = (48.0, 1.7, 0.6, 300.0);
+// source: MEASURED in two photographs of NASA, each width the mean over some 90 m of the trail: STS-100, KSC01pp0824, some 21 s after lift-off, by the hydrogen sphere of the pad, 18.3 m for its 3218 m3: 85, 87, 83, 97, 105, 136, 137 and 149 m across at 262, 390, 505, 620, 720, 810, 905 and 1000 m behind the nozzles, and 41 m at 92. STS-121, KSC-06pp1467, some 8 s, by the 56.4 m of its stack: 28 and 40 m at 60 and 93 m
+// source: fitted to these in the mean and held by design-trail.test.ts: how much faster than over a pad it widens; the speed of the craft changes nothing that they show. That a wider craft follows the root of its stream is an ESTIMATE, not measured
+const STREAM: (f64, f64, f64) = (27.5, 1.7, 0.6);
 // source: en.wikipedia.org, Space Shuttle Solid Rocket Booster: 16 % of the propellant is aluminium, so 30 % of what a booster burns leaves as alumina; grains of 2 to 3 um behind a small motor, extract, page re.public.polimi.it/bitstream/11311/1180489 in a web search, and 3970 kg/m3, ESTIMATE, from memory: each kilogram burnt covers 90 m2
 const SOLID_M2_KG: f64 = 90.0;
 // source: ESTIMATE from an extract, page elib.dlr.de/220272 in a web search: engines on kerosene and oxygen send out 0.2 to 0.4 % of soot, in grains of some 1 um; at 1800 kg/m3, from memory, each kilogram burnt covers 5 m2. Nothing of the F-1 itself was found
@@ -149,10 +149,8 @@ const KERO_M2_KG: f64 = 5.0;
 // source: OURS, how much of what a puff shows was burnt, the rest is water; above nought it is alumina, below it soot
 const ALUMINA: f64 = 1.0;
 const SOOT: f64 = -1.0;
-// source: ESTIMATE, a fifth of what the cloud of the pad of a booster shows, and for kerosene less by what its soot covers: 300 000 gallons of water fall there, extract of a web search for the sound suppression of the Shuttle, and how much of it flies as drops is not known
-const PAD_BURNT: f64 = 0.2;
-// source: ESTIMATE, what lies round the pad first is the steam of the hydrogen engines and of the water; the boosters burn from nought on and have filled the trench after so many seconds
-const PAD_BURNS_S: f64 = 4.0;
+// source: MEASURED in NASA KSC-06pp1467, STS-121 some 8 s after lift-off: red over blue in the middle of the cloud of the pad is 1.2 times that of its right bank in the sun and 1.55 times in the shade, so by the root of the share, as closure.wgsl has it, a third of what it shows is the smoke of the boosters, whose own is 1.7 times in KSC01pp0824. What was sent out before they burn is steam. For kerosene less by what its soot covers, ESTIMATE
+const PAD_BURNT: f64 = 0.34;
 // source: OURS, seconds after which two neighbours of a trail become one with the mass of both, and each doubling of that age again, as long as the one is shorter than it is wide; the end of the last is only a bound on their number, for puffs.wgsl lets each go when it is too thin to be seen
 const MERGES_S: f64 = 6.0;
 const LEVELS: usize = 8;
@@ -230,8 +228,7 @@ fn smokers_of(id: &str) -> Option<Smokers> {
             b.p = mouth + way * (wide * 20.0);
             // source: MEASURED by eye in NASA KSC01pp0824, the lumps of a trail differ by three to one in size
             b.grow *= 3f64.powf(R::new(hash2(7 + n as u64, 79), i as u64).u() - 0.5);
-            let speed = goes / pad::BIRTH_S;
-            b.grow *= STREAM.0 * (STREAM.1 / b.wide).powf(STREAM.2) * (speed / (speed + STREAM.3)).sqrt();
+            b.grow *= STREAM.0 * (STREAM.1 / b.wide).powf(STREAM.2);
             let covers = if first.burn == Burn::Solid { SOLID_M2_KG } else { KERO_M2_KG };
             b.stuff = covers * e.thrust / (e.isp * super::super::size::G0) * along(&e.share, b.t) * pad::BIRTH_S * many as f64;
             if b.p.len() > f.air.r {
@@ -245,7 +242,7 @@ fn smokers_of(id: &str) -> Option<Smokers> {
         let east = v(0.0, 1.0, 0.0).cross(up).norm();
         let start = (up * f.air.r, up, east, up.cross(east));
         let births = (0..pad::PAD_BIRTHS).map(|i| pad::pad_birth(i, push, across, 7, f.lit, start));
-        births.map(|born| Laid { engine: f.engines.len(), born, long: born.wide, until: -LASTS_S, burnt: if burnt > 0.0 { ALUMINA * PAD_BURNT * (born.t / PAD_BURNS_S).clamp(0.0, 1.0) } else { SOOT * PAD_BURNT * KERO_M2_KG / SOLID_M2_KG } }).collect()
+        births.map(|born| Laid { engine: f.engines.len(), born, long: born.wide, until: -LASTS_S, burnt: if burnt > 0.0 { ALUMINA * PAD_BURNT * f64::from(born.t > 0.0) } else { SOOT * PAD_BURNT * KERO_M2_KG / SOLID_M2_KG } }).collect()
     } else {
         vec![]
     };

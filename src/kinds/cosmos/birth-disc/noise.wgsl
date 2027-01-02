@@ -60,15 +60,6 @@ fn disc_layers(x: f32, y: f32, z: f32, start: i32, end: i32, s: i32) -> f32 {
   return total;
 }
 
-fn gnoise(p: vec3f, s: i32) -> f32 {
-  return disc_sample(p.x, p.y, p.z, 0, s);
-}
-fn gnoise_round(p: vec3f, wrap: i32, s: i32) -> f32 {
-  return disc_sample(p.x, p.y, p.z, wrap, s);
-}
 fn fbm(p: vec3f, o1: i32, s: i32) -> f32 {
   return disc_layers(p.x, p.y, p.z, 0, o1, s);
 }
-var<private> dice: u32;
-fn cast_dice(texel: vec2u, pass_: u32) { dice = hsh(i32(texel.x), i32(texel.y), i32(pass_), 7); }
-fn chance() -> f32 { dice = dice * 747796405u + 2891336453u; let w = ((dice >> ((dice >> 28u) + 4u)) ^ dice) * 277803737u; return f32(((w >> 22u) ^ w) >> 8u) / 16777216.0; }

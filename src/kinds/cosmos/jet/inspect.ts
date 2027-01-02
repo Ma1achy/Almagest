@@ -4,7 +4,7 @@ import { lobeRadio } from '../../../makers/cosmos/holes/radio';
 import { jetBandPower } from '../../../makers/cosmos/jets/march';
 import type { JetSystemRecord } from '../../../makers/cosmos/jets/record';
 import { loadYoungStarFlow, type StoredFlowFault } from '../../../makers/cosmos/jets/stored-flow';
-import type { AnswerFault, Take } from '../../../universe/address/faces';
+import { sayFault, type AnswerFault, type Take } from '../../../universe/address/faces';
 import type { Common } from '../../../universe/common';
 import type { Moment } from '../../../universe/time/clock';
 import { jetLightPicture, packStoredFlowGpu } from './picture';
@@ -195,14 +195,9 @@ export async function jetsAsked(ask: JetVerbAsk): Promise<Result<unknown, JetVer
     const parsedBands = parseBands(ask.flags.band);
     if (!parsedBands.ok) return parsedBands;
     const lightFace = await ask.take('light');
-    const lightReading = lightFace.ok ? await lightFace.value.of({ address: place, moment: ask.moment }) : null;
+    const light = lightFace.ok ? await lightFace.value.of({ address: place, moment: ask.moment }) : lightFace;
     const rows = parsedBands.value.map(band => {
-      const own = jetBandPower(record, band);
-      let faceWatts: number | null = null;
-      if (lightReading && lightReading.ok) {
-        const given = lightReading.value.gives(band);
-        if (given.ok) faceWatts = given.value.totalWatts;
-      }
+      const own = jetBandPower(record, band), host = light.ok ? light.value.gives(band) : light;
       return {
         band: band.id,
         label: band.label,
@@ -210,7 +205,7 @@ export async function jetsAsked(ask: JetVerbAsk): Promise<Result<unknown, JetVer
         jetWatts: own.jetWatts,
         dustRingWatts: own.dustRingWatts,
         cavityWatts: own.cavityWatts,
-        ...(faceWatts !== null ? { hostFaceWatts: faceWatts } : {}),
+        ...(host.ok ? { hostFaceWatts: host.value.totalWatts } : { hostFaceMissing: sayFault(host.error) }),
       };
     });
     return succeeded({ address: record.address, domain: record.domain, bands: rows });

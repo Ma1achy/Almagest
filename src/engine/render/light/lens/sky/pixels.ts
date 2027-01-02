@@ -1,7 +1,5 @@
 import { HITS, ON_BALL, ROW, spaceRays, type SpaceView } from '../../../../simulate/light/lens/metric';
 
-export interface SpaceAsk { id: number; view: SpaceView; ways: Float64Array<ArrayBuffer> }
-export interface SpaceTold { id: number; rays: Float32Array<ArrayBuffer> | null }
 // source: metrics study draw.py (Disc, K)
 const DISC_K = 38000;
 export function spacePixels(view: SpaceView, ways: ArrayLike<number>): Float32Array<ArrayBuffer> | null {

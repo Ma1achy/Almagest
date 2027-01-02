@@ -47,7 +47,15 @@ function makePlane(nx: number, ny: number, nz: number): Plane {
   return { nx: ux, ny: uy, nz: uz, ax: Math.abs(ux), ay: Math.abs(uy), az: Math.abs(uz) };
 }
 
-export function webFrustum(camera: CameraState, frames: FlightFrames, space: FlatSpace, originCell: Vec3): Frustum & { right: Vec3; down: Vec3; back: Vec3 } {
+export interface WebView extends Frustum { right: Vec3; down: Vec3; back: Vec3; tx: number; ty: number }
+
+// source: OURS, a cut stands while the eye has moved a twentieth of the way to its nearest cell
+const MOVES = 0.05;
+// source: OURS, an eye that moves or turns takes 3 degrees more on every side
+const TURNS = 3 * Math.PI / 180;
+const STILL = 1e-9;
+
+export function webFrustum(camera: CameraState, frames: FlightFrames, space: FlatSpace, originCell: Vec3): WebView {
   const focalPx = cameraFocalPx(camera);
   let frame = space.frame;
   if (frame.id !== frames.scene.id) {
@@ -65,10 +73,12 @@ export function webFrustum(camera: CameraState, frames: FlightFrames, space: Fla
   const right: Vec3 = [axes[0]![0]!, axes[0]![1]!, axes[0]![2]!];
   const down: Vec3 = [axes[1]![0]!, axes[1]![1]!, axes[1]![2]!];
   const back: Vec3 = [axes[2]![0]!, axes[2]![1]!, axes[2]![2]!];
-  const fx = -back[0], fy = -back[1], fz = -back[2];
   // source: 4 px screen margin so a 3.2 px mark whose centre just leaves the edge is not clipped early
-  const tx = (0.5 * camera.width + 4) / focalPx;
-  const ty = (0.5 * camera.height + 4) / focalPx;
+  return cone({ eyeMpc, right, down, back, tx: (0.5 * camera.width + 4) / focalPx, ty: (0.5 * camera.height + 4) / focalPx });
+}
+
+function cone(view: Omit<WebView, 'planes'>): WebView {
+  const { right, down, back, tx, ty } = view, fx = -back[0], fy = -back[1], fz = -back[2];
   const planes: Plane[] = [
     makePlane(fx, fy, fz),
     makePlane(tx * fx + right[0], tx * fy + right[1], tx * fz + right[2]),
@@ -76,7 +86,23 @@ export function webFrustum(camera: CameraState, frames: FlightFrames, space: Fla
     makePlane(ty * fx + down[0], ty * fy + down[1], ty * fz + down[2]),
     makePlane(ty * fx - down[0], ty * fy - down[1], ty * fz - down[2]),
   ];
-  return { eyeMpc, planes, right, down, back };
+  return { ...view, planes };
+}
+
+const wider = <T extends Omit<WebView, 'planes'>>(view: T, rad: number): T =>
+  ({ ...view, tx: Math.tan(Math.atan(view.tx) + rad), ty: Math.tan(Math.atan(view.ty) + rad) });
+
+function within({ right, down, back, tx, ty }: WebView, { planes }: WebView) {
+  for (const u of [-tx, tx]) for (const v of [-ty, ty]) {
+    const x = u * right[0] + v * down[0] - back[0], y = u * right[1] + v * down[1] - back[1], z = u * right[2] + v * down[2] - back[2];
+    for (const { nx, ny, nz } of planes) if (x * nx + y * ny + z * nz < -1e-9) return false;
+  }
+  return true;
+}
+
+function nearestTo(node: WebNode, eyeMpc: Vec3) {
+  return Math.hypot(Math.max(0, node.loX - eyeMpc[0], eyeMpc[0] - node.hiX), Math.max(0, node.loY - eyeMpc[1], eyeMpc[1] - node.hiY),
+    Math.max(0, node.loZ - eyeMpc[2], eyeMpc[2] - node.hiZ));
 }
 
 const NONE: readonly WebCell[] = [];
@@ -135,7 +161,9 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   private drawnBuf?: Uint32Array;
   private drawnCount = 0;
   private readonly levelCounts = new Int32Array(DEEPEST + 1);
-  private cachedFrustum?: Frustum;
+  private cachedFrustum?: WebView;
+  private readonly opened: WebCell[] = [];
+  private reused = false;
   private spaceIndex = -1;
 
   constructor({ tree, space, camera, selection, sent, maxDelivery = Infinity, opensM }: WebLevelOptions) {
@@ -162,7 +190,26 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   }
 
   private frustumOf(eye: Eye) {
-    return this.cachedFrustum ??= webFrustum(this.camera, eye.frames, this.space, this.tree.originCell);
+    if (this.cachedFrustum) return this.cachedFrustum;
+    const now = webFrustum(this.camera, eye.frames, this.space, this.tree.originCell), { kept } = this.tree;
+    if (!kept) return this.cachedFrustum = now;
+    const moved = Math.hypot(...now.eyeMpc.map((v, i) => v - kept.view.eyeMpc[i]!)) / kept.nearestMpc;
+    const seen = moved <= MOVES && within(wider(now, moved), kept.view);
+    this.reused = seen && kept.built === this.tree.built && kept.maxDelivery === this.maxDelivery &&
+      kept.originCell.every((v, i) => v === this.tree.originCell[i]) && Math.abs(eye.focalPx / kept.focalPx - 1) < MOVES;
+    return this.cachedFrustum = seen && moved < STILL ? now : cone(wider(now, TURNS));
+  }
+
+  keep(chosen: readonly WebCell[], eye: Eye) {
+    const { tree, maxDelivery, opened, reused } = this;
+    if (reused) return;
+    const near = chosen.filter(cell => cell.marks), view = this.frustumOf(eye);
+    let nearestMpc = Infinity;
+    for (const { node } of near) {
+      const mpc = nearestTo(node, view.eyeMpc);
+      if (mpc > 0) nearestMpc = Math.min(nearestMpc, mpc);
+    }
+    tree.kept = { built: tree.built, originCell: [...tree.originCell], maxDelivery, focalPx: eye.focalPx, view, nearestMpc, cells: [...near, ...opened] };
   }
 
   private boxFit(node: WebNode, frustum: Frustum): -1 | 1 | 2 {
@@ -219,6 +266,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     if (!tree.count || this.maxDelivery <= 0) return NONE;
     const frustum = this.frustumOf(eye);
     if (!('node' in parent)) {
+      if (this.reused) return tree.kept!.cells;
       const out = this.scratchOut;
       out.length = 0;
       for (let i = 0; i < tree.roots.length; i++) {
@@ -229,7 +277,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     }
     const cell = parent as WebCell;
     const { node } = cell;
-    if (this.opens(cell)) { this.singleOut[0] = cell.marks!; return this.singleOut; }
+    if (this.opens(cell)) { this.opened.push(cell); this.singleOut[0] = cell.marks!; return this.singleOut; }
     if (node.level === DEEPEST) {
       if (!cell.resolved && node.errorMpc > 0) {
         this.singleOut[0] = tree.cellOf(node, true);
@@ -260,12 +308,8 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   size(item: WebCell, eye: Eye) {
     const { node, resolved } = item;
     const { eyeMpc } = this.frustumOf(eye);
-    const ax = Math.max(0, node.loX - eyeMpc[0], eyeMpc[0] - node.hiX);
-    const ay = Math.max(0, node.loY - eyeMpc[1], eyeMpc[1] - node.hiY);
-    const az = Math.max(0, node.loZ - eyeMpc[2], eyeMpc[2] - node.hiZ);
-    const nearMpc = Math.hypot(ax, ay, az);
     // source: 1 pc minimum distance floor so a camera inside a cell has finite non-negative distance and opens it
-    const distanceM = mpcToMetres(Math.max(1e-6, nearMpc));
+    const distanceM = mpcToMetres(Math.max(1e-6, nearestTo(node, eyeMpc)));
     const { radiusM } = node;
     const splitLoading = node.lastDelivery >= this.maxDelivery && node.children.length > 0;
     sharedExtent.distanceM = distanceM;

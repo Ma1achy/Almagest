@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { birthSites } from '../../../generator';
 import { goldenStep, molecularSite, random } from '../clouds';
 import type { AnalyticDiscGas } from '../field';
@@ -9,8 +10,8 @@ export const birthSite = (field: AnalyticDiscGas, index: number, seed: number): 
 
 function columnSite(field: AnalyticDiscGas, index: number, seed: number) {
   const { tables } = field;
-  const exponential = -Math.log(Math.max(1e-10, random(seed, index, 7) * random(seed, index, 8)));
-  const r = tables.profiles.molecularRadius((1 + exponential) * Math.exp(-exponential), tables.profiles.lH2 * exponential);
+  const exponential = -det.log(Math.max(1e-10, random(seed, index, 7) * random(seed, index, 8)));
+  const r = tables.profiles.molecularRadius((1 + exponential) * det.exp(-exponential), tables.profiles.lH2 * exponential);
   const ring = radialPair(tables, r);
   const rank = (random(seed, 0, 1) + index * goldenStep) % 1;
   // source: A centred triangular basis is the convolution of two equal-width uniform kernels.

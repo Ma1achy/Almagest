@@ -5,7 +5,8 @@ import { groundHeight, sheet, world } from '../../../../../src/makers/land/plane
 import { eastNorth } from '../../../../../src/core/physics/frames/stand';
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
 import { airSteps, charterSteps, globeSteps } from '../../../../../src/makers/land/planet-sites/living/globe';
-import { hold, keyOf, livingSheet, type Forming, type Living } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { hold, livingSheet, type Forming, type Living } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { LIVE, livingMatter, type LivingMatter } from '../../../../../src/makers/land/planet-sites/living/ground/soils';
 import { livingPlanet } from '../../../../../src/makers/land/planet-sites/living/of-body';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';

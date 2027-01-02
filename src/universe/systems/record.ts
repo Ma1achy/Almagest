@@ -6,7 +6,6 @@ import { astronomicalUnitM, solarMassKg, solarRadiusM, solarTemperatureK, stefan
  */
 import { kepler3, gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { Vector3 as Triple } from '../../core/math/vec';
-import { byName, childOf } from '../../core/random/chain';
 import type { Gone } from './stars/remnant';
 import type { Compact } from './stars/compact';
 import type { DiscState } from './stars/hole';
@@ -80,9 +79,8 @@ export interface StarSystem { discs?: Record<string, import('./orbits/birth-disc
 
 export const AU = astronomicalUnitM, SUN_KG = solarMassKg, SUN_M = solarRadiusM, SUN_K = solarTemperatureK, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = stefanWm2K4;
 
-export const ownSeed = (s: StarSystem, b: Body): number => b.seed ?? byName(s.spec.seed, 'body', b.id);
-export const faceSeed = (s: StarSystem, b: Body): number => (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0;
-export const worldSeed = (s: StarSystem, b: Body): number => childOf(ownSeed(s, b), 'world');
+export { faceSeed, ownSeed, worldSeed } from './seed';
+export const specKey = (spec: Spec): string => JSON.stringify(spec);
 export const bodyOf = (s: StarSystem, id: string) => s.bodies.find(b => b.id === id);
 export const pairOf = (s: StarSystem, id: string) => s.pairs.find(p => p.id === id);
 export function massOf(s: StarSystem, id: string): number {

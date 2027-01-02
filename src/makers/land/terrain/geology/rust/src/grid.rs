@@ -256,28 +256,29 @@ impl Grid {
         }
     }
     pub fn blur(&self, a: &[f32], k: usize) -> Vec<f32> {
-        let mut s = a.to_vec();
+        let [out] = self.blurs([(a, k)]);
+        out
+    }
+    /// source: OURS, fields spread over the same neighbours in one walk, each taken out after its own number of steps
+    pub fn blurs<const N: usize>(&self, fields: [(&[f32], usize); N]) -> [Vec<f32>; N] {
+        let mut s: Vec<[f32; N]> = (0..self.c).map(|i| fields.map(|(a, _)| a[i])).collect();
         let mut t = s.clone();
-        for _ in 0..k {
-            let p = P(t.as_mut_ptr());
-            let sr = &s;
-            self.each(
-                |i, o| {
-                    o[0] = {
-                        let b = &self.nb[i];
-                        0.4 * sr[i]
-                            + 0.15
-                                * (sr[b[0] as usize]
-                                    + sr[b[1] as usize]
-                                    + sr[b[2] as usize]
-                                    + sr[b[3] as usize])
-                    }
-                },
-                p,
-            );
+        let mut out = fields.map(|(a, k)| if k == 0 { a.to_vec() } else { vec![] });
+        for step in 1..=fields.iter().map(|f| f.1).max().unwrap_or(0) {
+            for (o, (own, b)) in t.iter_mut().zip(s.iter().zip(&self.nb)) {
+                let [b0, b1, b2, b3] = b.map(|j| &s[j as usize]);
+                for z in 0..N {
+                    o[z] = 0.4 * own[z] + 0.15 * (b0[z] + b1[z] + b2[z] + b3[z])
+                }
+            }
             std::mem::swap(&mut s, &mut t);
+            for (z, field) in out.iter_mut().enumerate() {
+                if fields[z].1 == step {
+                    *field = s.iter().map(|x| x[z]).collect()
+                }
+            }
         }
-        s
+        out
     }
     pub fn each<F: Fn(usize, &mut [f32]) + Sync>(&self, f: F, out: P) {
         let b = self.n * self.n / 4;

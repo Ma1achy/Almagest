@@ -29,4 +29,10 @@ export function validateDiagnostics(name,args,flags,usage) {
     if (flags.session || flags.on === 'twin' || flags.march) usage('Use --page with --on soft, chip or screen when starting a page');
     flags.on ??= 'soft';
   }
+  if (flags.built) {
+    if (flags.session || flags.on === 'twin' || flags.march) usage('Use --built with --on soft, chip or screen when starting a page');
+    if (flags.page && flags.page !== true && !/^(bare(\?.*)?|built(\?.*)?)$/.test(flags.page))
+      usage('Use --built alone or with --page bare, not with another page URL');
+    flags.on ??= 'soft';
+  }
 }

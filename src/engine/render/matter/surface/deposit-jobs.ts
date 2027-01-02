@@ -1,5 +1,6 @@
 import { BoundedMap } from '../../../../core/memory/cache';
 import { attemptAsync, failed } from '../../../../core/result';
+import { atTheEnd } from '../../../../core/workers/steps';
 import type { Answer, PlaceAsked, Take, UniverseAsked } from '../../../../universe/address/faces';
 import { WHOLE_UNIVERSE } from '../../../../universe/address/place-key';
 import { work } from '../../../run/jobs';
@@ -14,12 +15,12 @@ interface Query {
 
 const plan = { id: 'surface', jobs: {
   // source: the same dated minerals, waters and climate as the ground district.
-  deposits: { estimateMs: 1000, sliceMs: () => 100, keep: 'surface-deposits-1', alone: ({ address }: Query) => 'ground ' + address },
+  deposits: { world: (asked: Query) => asked, estimateMs: 1000, sliceMs: () => 100, keep: 'surface-deposits-1', alone: ({ address }: Query) => 'ground ' + address },
 } } satisfies Plan;
 
-export function depositJobs(takeFor: (universe: UniverseAsked, dated: boolean) => Take) {
+export function depositJobs(takeFor: (universe: UniverseAsked) => Take) {
   async function open({ universe, address, ticks }: Query) {
-    const face = await takeFor(universe, true)('substances');
+    const face = await takeFor(universe)('substances');
     if (!face.ok) return face;
     const moment = BigInt(ticks);
     const base = await face.value.of({ address: WHOLE_UNIVERSE, moment });
@@ -36,10 +37,7 @@ export function depositJobs(takeFor: (universe: UniverseAsked, dated: boolean) =
     yield;
     return yield* depositSteps(catalogue.value.deposits, tile, radiusM, stored);
   }
-  async function run(query: Query) {
-    const work = steps(query);
-    for (;;) { const step = await work.next(); if (step.done) return step.value; }
-  }
+  const run = (query: Query) => atTheEnd(steps(query));
   return [{ ...plan, jobs: { deposits: { ...plan.jobs.deposits, run, steps } } }];
 }
 

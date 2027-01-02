@@ -1,15 +1,20 @@
-import type { Start } from '../../session/galaxy/start';
+import { startOf, type Start } from '../../universe/starts';
 import { LEFT, readLeft, type Left } from '../saving/left';
+import { compactMadeLast, savedWorldViewOf, viewOfSavedWorld } from '../saving/view';
 import { commonIn, setCommon, type Settings } from '../../universe/common';
+import { compactChange } from '../../names/change/record';
 import { cloneChange, soundChange, type ChangeRecord } from '../../names/change/updates';
-import { cloneGroundTile, deserializeGroundTile, isZeroTile, serializeGroundTile, type GroundTileDiff } from '../../names/place/ground-tile';
-import { buildSave, openSave, packSave, readUniverseSave, type SaveResolvers } from '../../names/saving/write';
+import { cloneGroundTile, compactGroundTile, deserializeGroundTile, isZeroTile, serializeGroundTile, type GroundTileDiff } from '../../names/place/ground-tile';
+import { buildSave, packSave, readUniverseSave, unpackSave, type SaveResolvers, type UniverseSave } from '../../names/saving/write';
+import { MAX_PACKED_SAVE_BYTES } from '../../names/saving/archive';
+import { MAGIC } from '../../names/saving/bytes';
 import type { UniverseChanges } from '../../names/change/updates';
 import { MOST_CHANGES, MOST_JSON, MOST_TILES, refusal } from '../../names/saving/check';
-import { WORLD } from '../../names/place/description/text';
+import { fromText, WORLD } from '../../names/place/description/text';
 import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
 import type { SavedWorldView as SavedView } from '../../session/world-face';
 import { SAVE_FORMAT } from '../../names/saving/format';
+import { openSavedChanges } from '../../session/saving/history';
 import { readSaveHeader, readShelf, SHELF, type SaveHeader } from './shelf';
 import { storageFault, type SaveFault } from '../../names/saving/fault';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
@@ -21,7 +26,7 @@ export interface Made extends SaveHeader {
 }
 export const STARTING: readonly [Start, string][] = [['spiral', 'Spiral galaxy'], ['barred', 'Barred galaxy'], ['elliptical', 'Elliptical galaxy'], ['cluster', 'Cluster'], ['void', 'Void']];
 export const MOST_SAVES = 200;
-export const FIRST: Made = { id: 0, name: 'First', seed: USUAL_UNIVERSE, start: 'spiral' };
+export const FIRST: Made = { id: 0, name: 'First', seed: USUAL_UNIVERSE, start: 'spiral', world: WORLD };
 
 export function readMade(raw: unknown, validated?: Pick<Made, 'changes' | 'tiles'>): Made | null {
   const header = readSaveHeader(raw);
@@ -124,47 +129,95 @@ export class Universes {
   drop(id: number): Result<void, SaveFault> { return this.write(this.list.filter(m => m.id !== id)); }
   of(id: number): Made | undefined { return id === FIRST.id ? FIRST : this.list.find(m => m.id === id); }
 }
-const serial = (m: Made) => m.tiles?.length ? { ...m, tiles: m.tiles.map(serializeGroundTile) } : m;
-export const toFile = (m: Made) => {
-  const { last, name, seed, start, world, changes, tiles } = m;
-  const { when: _when, name: _name, ...rest } = last ?? {} as SavedView;
-  const how: Settings = {}; void _when; void _name; setCommon(how, commonIn(m));
-  return JSON.stringify({
-    almagest: 'universe', version: SAVE_FORMAT, ...(world !== undefined ? { world } : {}), name, seed, start, ...how,
-    ...(last ? { last: rest } : {}),
-    ...(changes?.length ? { changes } : {}),
-    ...(tiles?.length ? { tiles: tiles.map(serializeGroundTile) } : {}),
-  });
-};
-type FileHeader = { almagest?: unknown; version?: unknown; last?: object };
-function openedFile(raw: FileHeader | null, resolvers?: SaveResolvers) {
-  const save = readUniverseSave(raw);
-  const opened = save && openSave(save, resolvers);
-  if (!opened) return null;
-  const made = readMade({ ...raw, ...(raw?.last ? { last: { when: 0, name: '', ...raw.last } } : {}) }, opened.save);
-  return made ? { made, opened } : null;
+const serial = (m: Made) => ({
+  ...m,
+  ...(m.changes?.length ? { changes: m.changes.map(compactChange) } : {}),
+  ...(m.tiles?.length ? { tiles: m.tiles.map(serializeGroundTile) } : {}),
+});
+
+export function saveOfMade(made: Made, store?: UniverseChanges): UniverseSave {
+  const { moment, view } = viewOfSavedWorld(made.last);
+  const folded = store ? store.folded() : {
+    changes: made.changes ? made.changes.map(compactChange) : [],
+    tiles: made.tiles ? made.tiles.map(compactGroundTile) : [],
+  };
+  const how: Settings = {};
+  setCommon(how, store ? store.recipe : commonIn(made));
+  const name = made.name.trim().slice(0, 40);
+  return {
+    format: SAVE_FORMAT,
+    ...(made.world !== undefined ? { world: made.world } : {}),
+    seed: made.seed,
+    moment,
+    ...how,
+    ...(made.start !== 'spiral' ? { start: made.start } : {}),
+    ...(name ? { name } : {}),
+    ...(view ? { view } : {}),
+    changes: folded.changes,
+    tiles: folded.tiles,
+  };
 }
 
-export const fromFile = (json: string): Made | null => openUniverseFile(json)?.made ?? null;
-
-export function openUniverseFile(json: string, resolvers?: SaveResolvers) {
-  if (json.length > MOST_JSON) return null;
-  const data = attempt(() => JSON.parse(json) as FileHeader | null, cause => ({ kind: 'damaged file', cause } as const));
-  return data.ok ? openedFile(data.value, resolvers) : null;
+export function madeFromSave(save: UniverseSave): Made {
+  const how: Settings = {};
+  setCommon(how, commonIn(save));
+  const rawLast = savedWorldViewOf(save);
+  const last = rawLast ? compactMadeLast(rawLast) : undefined;
+  return {
+    id: 0,
+    name: save.name || `Universe ${save.seed}`,
+    seed: save.seed,
+    start: startOf(save.start ?? null),
+    ...how,
+    ...(save.world !== undefined ? { world: save.world } : {}),
+    ...(last ? { last } : {}),
+    ...(save.changes.length ? { changes: save.changes.map(compactChange) } : {}),
+    ...(save.tiles.length ? { tiles: save.tiles.map(compactGroundTile) } : {}),
+  };
 }
-export interface ReadFile { made: Made; refused: number; newerWorld: boolean }
-export function readFile(text: string): Result<ReadFile, SaveFault> {
+
+type FileHeader = { almagest?: unknown; version?: unknown };
+export interface ReadFile { save: UniverseSave; made: Made; refused: number; newerWorld: boolean }
+
+function readSaveLinkText(text: string): Result<UniverseSave, SaveFault> {
+  const match = /#save=([A-Za-z0-9_-]+)/.exec(text);
+  if (!match) return failed({ kind: 'foreign file' });
+  const bytes = fromText(match[1]!, MAX_PACKED_SAVE_BYTES);
+  if (!bytes) return failed({ kind: 'damaged file' });
+  if (bytes.length >= 5 && MAGIC.every((byte, index) => bytes[index] === byte) && bytes[4]! > SAVE_FORMAT) {
+    return failed({ kind: 'newer format' });
+  }
+  const unpacked = unpackSave(bytes);
+  return unpacked ? succeeded(unpacked) : failed({ kind: 'damaged file' });
+}
+
+export function readFile(text: string, resolvers?: SaveResolvers): Result<ReadFile, SaveFault> {
   if (text.length > MOST_JSON) return failed({ kind: 'file too large' });
   const damaged: SaveFault = { kind: 'damaged file' }, foreign: SaveFault = { kind: 'foreign file' };
-  const parsed = attempt(() => JSON.parse(text) as FileHeader | null, () => /"almagest"\s*:\s*"universe"/.test(text) ? damaged : foreign);
-  if (!parsed.ok) return parsed;
-  if (parsed.value?.almagest !== 'universe') return failed(foreign);
-  if (Number(parsed.value.version) > SAVE_FORMAT) return failed({ kind: 'newer format' });
-  const read = openedFile(parsed.value);
-  if (!read) return failed(damaged);
-  const mismatch = read.opened.worldMismatch?.saved;
-  return succeeded({ made: read.made, refused: read.opened.refused.length, newerWorld: typeof mismatch === 'number' && mismatch > WORLD });
+  let save: UniverseSave | null;
+  if (!text.trimStart().startsWith('{') && text.includes('#save=')) {
+    const linked = readSaveLinkText(text);
+    if (!linked.ok) return linked;
+    save = linked.value;
+  } else {
+    const parsed = attempt(() => JSON.parse(text) as FileHeader | null, () => /"almagest"\s*:\s*"universe"/.test(text) ? damaged : foreign);
+    if (!parsed.ok) return parsed;
+    if (!parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value) || parsed.value.almagest !== 'universe') return failed(foreign);
+    if (Number(parsed.value.version) > SAVE_FORMAT) return failed({ kind: 'newer format' });
+    save = readUniverseSave(parsed.value);
+    if (!save) return failed(damaged);
+  }
+  const opened = openSavedChanges(save, resolvers);
+  if (!opened.ok) return failed(damaged);
+  const mismatch = opened.value.worldMismatch?.saved;
+  return succeeded({
+    save: opened.value.save,
+    made: madeFromSave(opened.value.save),
+    refused: opened.value.refused.length,
+    newerWorld: typeof mismatch === 'number' && mismatch > WORLD,
+  });
 }
+
 export interface SaveRow { id: number; name: string; when?: number; where?: SavedView; changes: number; bytes: number }
 export function saveRow(m: Made, store: UniverseChanges): SaveRow {
   return { id: m.id, name: m.name, ...m.last?.when ? { when: m.last.when } : {}, ...m.last ? { where: m.last } : {}, changes: store.size, bytes: packSave(buildSave({ changes: store, moment: 0n })).length };

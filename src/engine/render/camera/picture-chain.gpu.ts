@@ -2,6 +2,7 @@ import { attempt, failed, succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
 import { FilmPass, type FilmStageSwitches } from '../film/pass.gpu';
 import { REC709_LUMA } from '../../../core/physics/light/srgb.twin';
+import neutralFilmWgsl from '../shaders/neutral-film.wgsl?raw';
 import srgbWgsl from '../shaders/srgb.wgsl?raw';
 import { blursOverRad, needsDefocus } from './lens/defocus';
 import { DefocusPass, type RearLayer } from './lens/defocus.gpu';
@@ -52,7 +53,7 @@ export const pictureBridgeSource = srgbWgsl + unsoundWgsl + spreadWgsl + bridgeW
 export const focusMotionSource = focusMotionWgsl;
 export const glareSource = glareWgsl;
 export const sensorSource = numbersWgsl + sensorWgsl;
-export const lookPackSource = numbersWgsl + srgbWgsl + lookPackWgsl;
+export const lookPackSource = numbersWgsl + srgbWgsl + neutralFilmWgsl + lookPackWgsl;
 
 export interface GpuRadianceTarget {
   readonly width: number;

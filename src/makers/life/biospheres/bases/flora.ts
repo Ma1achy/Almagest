@@ -1,5 +1,5 @@
 import { byName } from '../../../../core/random/chain';
-import { BUSHES, SPECIES } from '../../flora/growth/species';
+import { earthBushes, earthTrees } from '../../flora/growth/species/earth';
 import { leafFor } from '../../../land/terrain/patterns/biomes';
 import { GUTS, quantity, tolerance, type SpeciesNeeds, type SpeciesRecord } from '../record';
 import {
@@ -18,12 +18,8 @@ import {
 export function earthFloraBases(worldSeed: number, starTempK: number): SpeciesRecord[] {
   const leaf = leafFor(starTempK);
   const out: SpeciesRecord[] = [];
-  const entries = [
-    ...Object.values(SPECIES).filter(s => !/^(dusk|heavy)-/.test(s.name)),
-    ...Object.values(BUSHES),
-  ];
-  for (const s of entries) {
-    const isBush = s.name in BUSHES;
+  for (const s of [...earthTrees, ...earthBushes]) {
+    const isBush = earthBushes.includes(s);
     const isSalt = Boolean((s.niche as { salt?: boolean }).salt);
     const nT = s.niche.T;
     const dT = s.niche.dT;

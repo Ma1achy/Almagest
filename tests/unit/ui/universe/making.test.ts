@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { record, tape } from '../../../../src/core/tape/record';
+import { record } from '../../../../src/core/tape/record.dev';
+import { tape } from '../../../../src/core/tape/writer';
 import { stream } from '../../../../src/core/stream/index';
 import { againOf, faultsOf, firstParting } from '../../../../src/ui/universe/making-faults.dev';
 import { make } from '../../../../src/ui/universe/making.dev';

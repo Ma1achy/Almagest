@@ -7,13 +7,14 @@
  * r^-(VAR / ln 2) from the smallest to the largest patch: slope -0.55, between those of young stars in the SMC, LMC, M33 and M31
  * (-0.2, -0.4, -0.6, -1.0; Odekon 2008, SECONDHAND). One strength for every galaxy.
  */
+import * as det from '../../../../../core/math/det';
 import { CYCLE } from './chain';
 
 export const PATCHES = [1024, 512, 256, 128, 64] as const;
 export const PATCH_VAR = 0.55;
 export const WIDE = 2;
 /** How long a patch of that size goes on forming stars, Myr: ages of LMC clusters differ by 3.3 S^0.33 (Efremov & Elmegreen 1998 ABS). */
-export const patchMyr = (pc: number) => 3.3 * pc ** 0.33;
+export const patchMyr = (pc: number) => 3.3 * det.pow(pc, 0.33);
 const STEPS = PATCHES.map(s => Math.max(2, Math.round(CYCLE / patchMyr(s))));
 
 function mix(a: number, b: number, c: number, d: number) {
@@ -41,7 +42,7 @@ function wideTable(seed: number) {
 }
 const fade = (t: number) => t * t * (3 - 2 * t);
 
-const COS = PATCHES.map((p, o) => Math.cos(1 + 2.4 * o) * 1000 / p), SIN = PATCHES.map((p, o) => Math.sin(1 + 2.4 * o) * 1000 / p);
+const COS = PATCHES.map((p, o) => det.cos(1 + 2.4 * o) * 1000 / p), SIN = PATCHES.map((p, o) => det.sin(1 + 2.4 * o) * 1000 / p);
 function octave(seed: number, o: number, x: number, y: number, cycle: number) {
   const n = STEPS[o]!, u = COS[o]! * x - SIN[o]! * y + 19.7 * o, v = SIN[o]! * x + COS[o]! * y - 7.3 * o, w = cycle * n;
   const i = Math.floor(u), j = Math.floor(v), k = Math.floor(w) % n, m = (k + 1) % n, a = fade(u - i), b = fade(v - j), d = fade(w - Math.floor(w)), a0 = 1 - a, b0 = 1 - b, d0 = 1 - d;
@@ -61,5 +62,5 @@ function octave(seed: number, o: number, x: number, y: number, cycle: number) {
 export function burst(seed: number, x: number, y: number, myr: number, from = 0, to: number = PATCHES.length) {
   const cycle = myr / CYCLE - Math.floor(myr / CYCLE); let sum = 0;
   for (let o = from; o < to; o++) sum += octave(seed, o, x, y, cycle);
-  return Math.exp(Math.sqrt(PATCH_VAR) * sum - PATCH_VAR / 2 * (to - from));
+  return det.exp(Math.sqrt(PATCH_VAR) * sum - PATCH_VAR / 2 * (to - from));
 }

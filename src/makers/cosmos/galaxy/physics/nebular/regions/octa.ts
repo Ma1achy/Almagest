@@ -1,4 +1,5 @@
 
+import * as det from '../../../../../../core/math/det';
 export function octEncode(d: readonly number[]): [number, number] {
   const s = Math.abs(d[0]!) + Math.abs(d[1]!) + Math.abs(d[2]!) || 1e-30;
   let x = d[0]! / s, y = d[1]! / s;
@@ -9,7 +10,7 @@ export function octDecode(u: number, v: number): [number, number, number] {
   let x = 2 * u - 1, y = 2 * v - 1;
   const z = 1 - Math.abs(x) - Math.abs(y);
   if (z < 0) { const a = (1 - Math.abs(y)) * (x < 0 ? -1 : 1), b = (1 - Math.abs(x)) * (y < 0 ? -1 : 1); x = a; y = b; }
-  const n = Math.hypot(x, y, z);
+  const n = det.hypot(x, y, z);
   return [x / n, y / n, z / n];
 }
 export function octWrap(i: number, j: number, n: number): [number, number] {

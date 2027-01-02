@@ -1,12 +1,13 @@
 import { TWELVE_BANDS } from '../../../../core/physics/light/spectrum/bands';
-import { attemptAsync, succeeded, unhandled } from '../../../../core/result';
+import { attemptAsync, failed, succeeded, unhandled } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
-import { touches } from '../../../../universe/address/place-key';
+import { bodyKeyOf, touches } from '../../../../universe/address/place-key';
 import { readSources } from '../../../../makers/shared/light/inspect/sources';
 import type { LightOf } from '../../../../makers/shared/light/gives';
 import { flatGround } from '../../debug-picture/cells';
 import { SCREEN } from '../../debug-picture/scene';
+import { eyeSpotOnBody, sameSpotDirection, type EyeSpot } from '../../level/eye-spot';
 import type { OpenWorld, WorldHost } from '../../level/open-world';
 
 function faultLine(fault: AnswerFault): string {
@@ -28,11 +29,12 @@ interface Panel {
 }
 interface Reading extends PlaceAsked {
   readonly view: string;
+  readonly spot?: EyeSpot;
   answer?: Answer<Panel>;
   stop?: () => void;
 }
 
-async function panel(light: LightOf, { view, address, moment }: Reading): Promise<Answer<Panel>> {
+async function panel(light: LightOf, { view, address, moment, spot }: Reading): Promise<Answer<Panel>> {
   const lines = [address || 'Sky per square metre'];
   if (view === 'sources') {
     const result = readSources(light, TWELVE_BANDS);
@@ -49,6 +51,28 @@ async function panel(light: LightOf, { view, address, moment }: Reading): Promis
     }
     return succeeded({ lines, data: { address, momentTicks: String(moment), sources } });
   }
+  if (view === 'glow-sources') {
+    if (!spot) return failed({ kind: 'nothing-there', address: address || 'the sky', what: 'surface spot under the eye' });
+    if (!light.glowAt) return failed({ kind: 'part-not-in-yet', what: 'local glow sources at ' + (address || 'the sky') });
+    const gathered = await light.glowAt({ direction: spot.direction, cellM: spot.cellM }, { includeSpace: true });
+    if (!gathered.ok) return gathered;
+    const { glowOverlaySample, glowWhyRows } = await import('../../../../makers/shared/light/feeds/inspect');
+    const emitters = [...gathered.value.emitters, ...gathered.value.systemEmitters];
+    const band = TWELVE_BANDS[5]!;
+    const sample = glowOverlaySample(emitters, spot.cellM * spot.cellM, moment, band);
+    if (!sample.ok) return failed({ kind: 'outside-law', law: 'Light', says: sample.error.kind });
+    const rows = glowWhyRows(emitters, moment, band);
+    if (!rows.ok) return failed({ kind: 'outside-law', law: 'Light', says: rows.error.kind });
+    const overlay = sample.value;
+    lines.push(`Glowing sources (${band.label})   ${overlay.fluxWm2.toExponential(3)} W/m2   ${overlay.emitterCount} emitters   peak ${Math.round(overlay.peakTemperatureK)} K`);
+    if (!rows.value.length) lines.push('No local glowing emitters at this address');
+    for (const row of rows.value.slice(0, 8)) {
+      const temp = row.temperatureK != null ? `   ${Math.round(row.temperatureK)} K` : '';
+      lines.push(`${row.label}   ${row.totalWatts.toExponential(3)} W${temp}   ${row.cause}`);
+    }
+    return succeeded({ lines, data: { address, momentTicks: String(moment), overlay, rows: rows.value } });
+  }
+  if (view !== 'spectrum') return failed({ kind: 'nothing-there', address: address || 'the sky', what: 'light view ' + view });
   const { dominantPart, readSpectrum } = await import('../../../../makers/shared/light/inspect/pointer');
   const report = readSpectrum(address, moment, TWELVE_BANDS, light);
   if (!report.ok) return report;
@@ -91,11 +115,33 @@ export function spectrumView(host: WorldHost, source: 'light' | 'air' = 'light',
   return {
     roots: [], levels: () => ({}),
     begin(request) {
-      if (shown && (request.debug.system !== systemId + '/' + shown.view || request.address !== shown.address || request.time !== shown.moment)) clear();
-      changed = false;
       const view = request.debug.system?.split('/');
+      const asksSpot = view?.[0] === systemId && view[1] === 'glow-sources';
+      const bodyKey = asksSpot ? bodyKeyOf(request.address) : undefined;
+      const spotResult = asksSpot ? eyeSpotOnBody(request, bodyKey) : undefined;
+      const nextSpot = spotResult?.ok ? spotResult.value : undefined;
+      if (shown && (
+        request.debug.system !== systemId + '/' + shown.view
+        || request.address !== shown.address
+        || request.time !== shown.moment
+        || (shown.view === 'glow-sources' && !sameSpotDirection(shown.spot?.direction, nextSpot?.direction))
+      )) clear();
+      changed = false;
       if (!shown && view?.[0] === systemId && view[1]) {
-        shown = { view: view[1], address: request.address, moment: request.time };
+        if (view[1] === 'glow-sources' && !nextSpot) {
+          shown = {
+            view: view[1],
+            address: request.address,
+            moment: request.time,
+            answer: failed({
+              kind: 'nothing-there',
+              address: request.address || 'the sky',
+              what: bodyKey && spotResult && !spotResult.ok ? spotResult.error.message : 'surface spot under the eye',
+            }),
+          };
+          return;
+        }
+        shown = { view: view[1], address: request.address, moment: request.time, spot: nextSpot };
         heard(load(shown), 'Spectrum');
       }
     },
@@ -106,6 +152,7 @@ export function spectrumView(host: WorldHost, source: 'light' | 'air' = 'light',
     drawView(out, view, request) {
       if (shown?.view !== view) return;
       const { answer } = shown;
+      if (view === 'glow-sources' && answer && !answer.ok && answer.error.kind === 'nothing-there') return;
       const lines = !answer ? ['Reading ' + source] : answer.ok ? answer.value.lines : [faultLine(answer.error)];
       const width = Math.max(...lines.map(line => out.textWidth(line)));
       const dotPx = Math.min(2, (request.camera.width - 16) / width, (request.camera.height - 16) / (lines.length * 12));

@@ -24,7 +24,8 @@ it('gives a world made by the seed its heights and soils at every texel', () => 
     const near = sheet(w, tile.face, tile.level, a - 1, b - 1, 3, 3);
     expect(page.relief![BOUNDS_WORDS + k]).toBe(Math.fround(near.h[4]! - middleM));
     matter(w, direction(tile.face, nodeAt(tile.level, a), nodeAt(tile.level, b)), near, 4, steep(w, tile.face, tile.level, near, 1, 1), texel, soil);
-    expect(coverOf(page.relief!)[k]).toBe(packCoverShares(soil.share));
+    const told = coverOf(page.relief!)[k]!, own = packCoverShares(soil.share);
+    for (let bits = 0; bits < 4 * DRY.length; bits += 4) expect(Math.abs((told >>> bits & 15) - (own >>> bits & 15)), 'the slow waves are passed on between nodes, which moves a soil by one step at most').toBeLessThanOrEqual(1);
     if (x & 1 || y & 1) continue;
     const kept = fields[y / 2 * FIELD_SIDE + x / 2]!;
     expect((kept & 255) / 255, 'the slope finer than a texel is kept').toBeCloseTo(Math.sqrt(near.lost[4]!), 2);

@@ -36,12 +36,12 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
       return columns.getOrMake(key, () => openColumn(weather.value, waters, light, bodySeed, spot, column, read, resolve));
     };
     const planet = crust.ok ? crust.value.surface?.planet : undefined;
-    const sky = grow && planet && waters.ok && light.ok
+    const skies = grow && planet && waters.ok && light.ok
       ? skyOf({ weather: weather.value, waters: waters.value, light: light.value, moment: asked.moment, dayS: planet.day, gravityMS2: planet.gravity,
         toBall: crust.ok && crust.value.surface ? toBall(crust.value.surface) : undefined }) : undefined;
     return succeeded({
       column,
-      sky,
+      ...skies,
       brick(box, cellM) {
         if (box.radiusM === undefined && !crust.ok) return crust;
         const radiusM = box.radiusM ?? (crust.ok ? crust.value.surface?.radiusM : undefined);

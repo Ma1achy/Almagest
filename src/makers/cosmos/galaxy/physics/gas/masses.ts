@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { params as p } from '../data/params';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 
@@ -11,13 +12,13 @@ export function interpolate(rows: number[][], x: number) {
 }
 
 export function gasMasses(stars: number, bulge: number, knots: number, seed: number, quenchRadius = 0) {
-  const logM = Math.log10(stars);
+  const logM = det.log10(stars);
   const z = Math.max(-p.zMax, Math.min(p.zMax, (knots - p.knotsRef) / p.knotsSpan));
-  const mHIH = stars * 10 ** (interpolate(p.xgassHI, logM) + z * p.hiScatter);
+  const mHIH = stars * det.pow10((interpolate(p.xgassHI, logM) + z * p.hiScatter));
   const x = Math.max(0, quenchRadius) / (SCENE_RD * p.lH2OverRd);
   const early = Math.min(1, Math.max(0, (bulge - 0.5) / (p.quenchBulge - 0.5)));
-  const quenched = p.quenchedFraction * (1 - (1 - early) * (1 + x) * Math.exp(-x));
-  const mH2 = stars * 10 ** (interpolate(p.xcoldH2, logM) + z * p.h2Scatter) * (1 - quenched);
+  const quenched = p.quenchedFraction * (1 - (1 - early) * (1 + x) * det.exp(-x));
+  const mH2 = stars * det.pow10((interpolate(p.xcoldH2, logM) + z * p.h2Scatter)) * (1 - quenched);
   // source: Leroy+2013 (depletion time, yr)
   return { stars, mHIH, mHI: p.helium * mHIH, mH2, seed, depletion: p.depletion as number, measured: false,
     metallicity: undefined as { centre: number; slopePerKpc: number;

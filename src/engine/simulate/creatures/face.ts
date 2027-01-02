@@ -29,11 +29,12 @@ export function openBodies(take: Take, { seed, how }: UniverseAsked): Face<Bodie
         const { media, habits } = speciesMedia(found.record);
         const conditions = habitat.value.at(web.value, found, media, spot);
         if (!conditions.ok) return conditions;
-        const { world, windVectorMS, orbitalPeriodS } = conditions.value;
-        const input = speciesFromWeb(found, media, habits, world);
+        const { world, home, windVectorMS, orbitalPeriodS } = conditions.value, worldSeed = byName(seed, 'world', web.value.address);
+        const input = speciesFromWeb(found, media, habits, world, { ...home, seed: worldSeed });
+        if (!input.ok) return failed({ kind: 'part-not-in-yet', what: 'a body near ' + input.error.species });
         const name = String(individual);
-        const individualSeed = byName(byName(byName(seed, 'world', web.value.address), 'species', species), 'individual', name);
-        const built = bodyOf(input, { id: name, seed: individualSeed, ageShare, windVectorMS, orbitalPeriodS }, asked.moment);
+        const individualSeed = byName(byName(worldSeed, 'species', species), 'individual', name);
+        const built = bodyOf(input.value, { id: name, seed: individualSeed, ageShare, windVectorMS, orbitalPeriodS }, asked.moment);
         return built.ok ? built : failed({
           kind: 'outside-law', law: built.error.kind,
           says: 'reason' in built.error ? String(built.error.reason) : `Cannot grow the body of ${species}`,

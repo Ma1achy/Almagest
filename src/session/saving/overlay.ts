@@ -13,7 +13,7 @@ import { routesFromRecords, type SavedRoute } from './routes';
 import { parseSavingField, savingGroupKey, SIGHT_FIELD } from './schema';
 import { describeSight, sightFromRecords } from './sight';
 
-const SCOPE_COLOUR = { galaxy: '#ffd166', star: '#ffb703', body: '#ff8c42', ground: '#00f5d4', thing: '#72efdd' } as const;
+export const SCOPE_COLOUR = { galaxy: '#ffd166', star: '#ffb703', body: '#ff8c42', ground: '#00f5d4', thing: '#72efdd' } as const;
 
 export function canonicalSavingAddress(address: string | null | undefined): string {
   return !address || address === WHOLE_UNIVERSE ? placeKey({ galaxy: galaxyAddrKey(HOME) }) : address;

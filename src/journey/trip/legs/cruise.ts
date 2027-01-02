@@ -2,7 +2,7 @@ import { across, add, dot, len, sub, unit } from '../../../core/math/vec';
 import { lightSpeedMS, parsecM } from '../../../core/physics/constants';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { succeeded } from '../../../core/result';
-import type { StarTree } from '../../../makers/cosmos/galaxy/subsystems/stars/gives';
+import type { StarAround } from '../../../makers/cosmos/galaxy/subsystems/stars/gives';
 import type { Answer } from '../../../universe/address/faces';
 import { thrustAt, thrustLeg } from '../../ship/powered';
 import type { Leg, TripPass } from '../leg';
@@ -34,20 +34,22 @@ export function cruiseLeg(fromM: Vec3, toM: Vec3, apartM: Vec3, pushMps2: number
   });
 }
 
-export function passing(tree: StarTree, fromPc: Vec3, toPc: Vec3, whenS: (share: number) => number, skip: readonly string[]): TripPass[] {
+export async function passing({ near }: Pick<StarAround, 'near'>, fromPc: Vec3, toPc: Vec3, whenS: (share: number) => number, skip: readonly string[]): Promise<Answer<TripPass[]>> {
   const way = sub(toPc, fromPc), lengthPc = len(way);
   const spheres = Math.min(MOST_SPHERES, Math.max(1, Math.ceil(lengthPc / PASSING_PC))), radius = Math.hypot(PASSING_PC, lengthPc / spheres / 2);
   const seen = new Map<string, { share: number; offPc: number }>();
-  for (let i = 0; i < spheres; i++) {
-    for (const star of tree.near(add(fromPc, way, (i + .5) / spheres), radius, NEAR_EACH)) {
+  const found = await near({ points: Array.from({ length: spheres }, (_, i) => add(fromPc, way, (i + .5) / spheres)), withinPc: radius, most: NEAR_EACH });
+  if (!found.ok) return found;
+  for (const stars of found.value) {
+    for (const star of stars) {
       if (seen.has(star.address) || skip.includes(star.address)) continue;
       const share = dot(sub(star.atPc, fromPc), way) / (lengthPc * lengthPc);
       const offPc = len(sub(star.atPc, add(fromPc, way, share)));
       if (share > 0 && share < 1 && offPc <= PASSING_PC) seen.set(star.address, { share, offPc });
     }
   }
-  return [...seen].sort((a, b) => a[1].offPc - b[1].offPc).slice(0, MOST_PASSES).sort((a, b) => a[1].share - b[1].share)
-    .map(([address, { share, offPc }]) => ({ atS: whenS(share), what: 'Pass star ' + address, distanceM: offPc * parsecM }));
+  return succeeded([...seen].sort((a, b) => a[1].offPc - b[1].offPc).slice(0, MOST_PASSES).sort((a, b) => a[1].share - b[1].share)
+    .map(([address, { share, offPc }]) => ({ atS: whenS(share), what: 'Pass star ' + address, distanceM: offPc * parsecM })));
 }
 
 export function whenAt(leg: Leg, fromM: Vec3, lengthM: number, apartM: Vec3) {

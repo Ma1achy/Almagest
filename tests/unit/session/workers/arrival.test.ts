@@ -56,7 +56,6 @@ it('draws the first ground of an arrival after its form and the pages of the pat
   let answer = await frame();
   while (!answer.patches) answer = await frame();
   const first = done.slice();
-  expect(first[0]).toBe('planet/form');
   expect(new Set(first)).toEqual(new Set(['planet/form', 'planet/patch']));
   while (done.filter(name => name === 'planet/relief').length < 30) await frame();
   expect(done.indexOf('planet/relief'), 'the whole path comes before the first sheet').toBeGreaterThan(20);

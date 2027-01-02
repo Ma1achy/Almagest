@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../../../universe/stream/names';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
@@ -40,16 +41,16 @@ export function fieldInput(ctx: GalaxyStructureContext): FieldInput {
   const accepted = isAccepted(p);
   const plan = galaxyLightPlan(ctx);
   const { stellarML, discAge, light: modelLight, field, dispersed, isPureIrregular, trapping, wDisc, totalStellarLum1e6LsunR } = plan;
-  const lowMass = 1 / (1 + (modelLight.stellarMass / 1e10) ** .68);
+  const lowMass = 1 / (1 + det.pow((modelLight.stellarMass / 1e10), .68));
   const thickLight = isPureIrregular ? 0 : .065 + .21 * lowMass;
   const breakRadius = p.discBreakRadius === undefined
     ? 2.15 + .88 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0)
     : Math.max(1.2, Math.min(4, p.discBreakRadius));
-  const slope = p.discBreak ?? 1.05 + .75 * Math.sin(seed * 1.33);
+  const slope = p.discBreak ?? 1.05 + .75 * det.sin(seed * 1.33);
   const aStr = Math.min(Math.max(p.armStrength, 0), 1) * smoothstep01(0, 1, p.arms);
   const focus = smoothstep01(0, .45, p.scaffoldOnly ? 0 : aStr);
   const youngestOld = !accepted && field > 0 ? 9.01 : 0;
-  const massMetallicity = .24 * Math.tanh(Math.log10(modelLight.stellarMass) - 10.4);
+  const massMetallicity = .24 * det.tanh(det.log10(modelLight.stellarMass) - 10.4);
 
   const ages = lightByAge(ctx);
   const oldSamples: { age: number; logZ: number; ml: number; weight: number; r: number }[] = [];
@@ -66,12 +67,12 @@ export function fieldInput(ctx: GalaxyStructureContext): FieldInput {
     const r = (ir + .5) * (4 / radialSteps);
     const ringArea = 2 * Math.PI * r * (4 / radialSteps);
     const edge = Math.max(0, Math.min(9, r / SCENE_RD) - breakRadius);
-    const breakCut = Math.exp(-slope * edge * edge / (.26 + edge));
+    const breakCut = det.exp(-slope * edge * edge / (.26 + edge));
     const rim = trapping * focus * smoothstep01(2.65, 3.85, r / SCENE_RD);
     const swept = isPureIrregular ? 0 : trapping * (1 - smoothstep01(.78, 1.26, r / Math.max(.25, p.barLen)));
 
-    const wThinRing = ringArea * thinNorm * Math.exp(-r / thinScale) * (1 - thickLight) * breakCut * (1 - .55 * rim) * (1 - .39 * swept);
-    const wThickRing = ringArea * thickNorm * Math.exp(-r / thickScale) * thickLight * (1 - .36 * rim);
+    const wThinRing = ringArea * thinNorm * det.exp(-r / thinScale) * (1 - thickLight) * breakCut * (1 - .55 * rim) * (1 - .39 * swept);
+    const wThickRing = ringArea * thickNorm * det.exp(-r / thickScale) * thickLight * (1 - .36 * rim);
     if (wThickRing > 0) {
       const zThick = accepted
         ? Math.min(-.32, Math.max(-1.45, massMetallicity - .24 * Math.min(r, 2)))
@@ -109,7 +110,7 @@ export function fieldInput(ctx: GalaxyStructureContext): FieldInput {
     for (let ir = 0; ir < midRadii; ir++) {
       const r = (ir + .5) * (4 / midRadii);
       const tableRow = Math.min(AGE_ROWS - 1, Math.floor(r / AGE_ROW_STEP));
-      const w = 2 * Math.PI * r * (accepted ? Math.exp(-r / (SCENE_RD * .92)) : ages[4 * tableRow + 2]!);
+      const w = 2 * Math.PI * r * (accepted ? det.exp(-r / (SCENE_RD * .92)) : ages[4 * tableRow + 2]!);
       rWeights[ir] = w;
       rSum += w;
     }
@@ -128,7 +129,7 @@ export function fieldInput(ctx: GalaxyStructureContext): FieldInput {
           w = rw / midAges;
         } else {
           const ageMyr = YOUNG_LIFE + (1000 - YOUNG_LIFE) * u;
-          logAge = 6 + Math.log10(ageMyr);
+          logAge = 6 + det.log10(ageMyr);
           logZ = discMetals(modelLight.stellarMass, r / SCENE_RD);
           w = rw / (midAges * stellarML(logAge, 0));
         }
@@ -188,7 +189,7 @@ export function fieldInput(ctx: GalaxyStructureContext): FieldInput {
     let fieldInner = 0, fw = 0;
     for (let ir = 0; ir < 32; ir++) {
       const r = (ir + .5) * (4 / 32);
-      const w = 2 * Math.PI * r * Math.exp(-r / (SCENE_RD * .92));
+      const w = 2 * Math.PI * r * det.exp(-r / (SCENE_RD * .92));
       fw += w;
       fieldInner += w * (1 - smoothstep01(.33, .73, r));
     }

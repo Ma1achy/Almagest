@@ -1,6 +1,5 @@
-import { HitTrace } from '../things/hits/trace.gpu';
 import { AsideViews } from './aside.gpu';
-import { holdsOf, HoldsWatch } from '../picture/shown/holds';
+import { FirstHolds, holdsOf, HoldsWatch } from '../picture/shown/holds';
 import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
 import type { OverlayRows } from './marks';
 import type { openMarks } from './marks/pass.gpu';
@@ -15,8 +14,10 @@ import { isUnderWay, Passing } from '../../run/level/passing';
 import { cameraRotationMatrix, cameraViewKey, type CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { Hosts, type FlatFrame, type HitsLack, type Host } from '../frame/hosts';
+import { CopyBudget } from '../memory/room';
 import { freeRetired } from '../gpu/memory/retired.gpu';
-import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
+import { compiled } from '../gpu/pipelines.gpu';
+import { drawsNothing } from '../gpu/processor';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
 import { rayReading, type LightMode } from '../picture/mode';
@@ -27,11 +28,10 @@ import type { tellLost } from '../picture/work-bounds';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
 import { FlatTime } from './time.gpu';
-import { FlatView, NEAR_M } from './view';
-import { RowTable, type FlatRows } from './rows/upload.gpu';
+import { FlatView } from './view';
+import { prepareRowTables, RowTable, type FlatRows } from './rows/upload.gpu';
 import type { FlatScene } from './scene';
 import { surfacePass } from './surface/pass.gpu';
-import { flat as code } from './code';
 import { keepsShown, lostSince, type ShownLaying } from './kept-laying';
 import { BareLayers, type BareLayer, type Draw, kinds } from './draws';
 
@@ -41,39 +41,18 @@ export interface FlatLook {
   submitted(): void;
 }
 
-const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, Promise<Compiled<GPURenderPipeline[]>>>>();
-export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
-  let formats = pipelines.get(device);
-  if (!formats) pipelines.set(device, formats = new Map());
-  const previous = formats.get(format);
-  if (previous) return previous;
-  const module = device.createShaderModule({ label: 'Flat', code });
-  const blend: GPUBlendState = {
-    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
-  };
-  const made = compiled(kinds.map(([name, topology, [vertex, fragment]]) => renderPipeline(device, name, {
-    label: name, layout: 'auto', primitive: { topology },
-    vertex: { module, entryPoint: vertex, constants: { nearM: NEAR_M } },
-    fragment: { module, entryPoint: fragment, targets: [{ format, blend }] },
-    depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
-  })));
-  formats.set(format, made);
-  heard(made.then(result => { if (!result.ok) formats.delete(format); }), 'The marks could not start');
-  return made;
-}
-
 class Storage {
   table?: RowTable;
   group?: GPUBindGroup;
   again = 0;
   private held = 0;
+  private bound = 0;
   get buffer() { return this.table?.buffer; }
   upload(device: GPUDevice, rows: FlatRows, name: string) {
-    const table = this.table ??= new RowTable(device, name), first = !table.buffer, { made } = table;
+    const table = this.table ??= new RowTable(device, name), first = !table.buffer;
     if (first && !rows.count) return 0;
     const bytes = table.send(rows);
-    if (table.made !== made) this.group = undefined;
+    if (table.made !== this.bound) { this.group = undefined; this.bound = table.made; }
     this.again = first ? 0 : Math.max(0, bytes - Math.max(0, rows.bytes - this.held));
     this.held = Math.max(this.held, rows.bytes);
     return bytes;
@@ -115,6 +94,10 @@ export class FlatHost implements Host<FlatFrame> {
   private occluders?: GpuSurfaceHitTarget;
   private laid?: { readonly by: LightScreen; readonly key: string; readonly target: GpuSurfaceHitTarget; readonly lack: readonly HitsLack[]; readonly misses: number; readonly atMs: number } & ShownLaying & { readonly tried?: string; readonly keptFromMs?: number };
   private heldFrame = false;
+  private drawsFault?: string;
+  private drawsHold = false;
+  // source: OURS, a bare picture that stands still for its draws says so, on a slow line as well as when they never come
+  get drawsWaiting() { return this.screenMode || !this.drawsHold ? undefined : this.drawsFault ?? 'Waiting for the draws of this view'; }
 
   get catalogueMarks() {
     return this.screenMode ? !!this.markOverlays?.some(({ marks }) => marks.catalogue) : !this.markView || !!this.markView.catalogue;
@@ -162,20 +145,29 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
-  get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
+  get adapting() { return !!this.screenMode && !this.silent && !!this.instrument?.reading.look?.following; }
   get undrawn() { return this.screenMode && this.screen?.undrawn || []; }
   private get laysAgain(): boolean { return this.hitsLack.length > 0 && (this.laid!.misses < MOST_MISSES || profileMs() - this.laid!.atMs >= RETRY_MS); }
-  holds(): readonly string[] {
-    return holdsOf({ light: this.screen?.drawnScene, flat: this.prepared?.scene, laidRows: part => this.picture.laidRows(part), carried: this.picture.surfacesThere });
+  holds(byPart = false): readonly string[] {
+    return holdsOf({ parts: byPart ? this.picture.volumeShaderParts() : undefined, light: this.screen?.drawnScene, flat: this.prepared?.scene, laidRows: part => this.picture.laidRows(part), carried: this.picture.surfacesThere });
   }
   private watch?: HoldsWatch;
+  private firsts?: FirstHolds;
+  private stampedMs = 0;
+  private readonly stamped = () => { this.stampedMs += this.time?.ms ?? 0; this.onTime?.(); };
+  watchFirsts(starts: boolean) {
+    const { camera } = this.prepared ?? {};
+    if (starts && camera) this.firsts = new FirstHolds({ holds: this.holds(true), view: cameraViewKey(camera), ms: profileMs(), chipMs: this.chipSoFarMs });
+    return this.firsts?.told;
+  }
+  private get chipSoFarMs() { return this.stampedMs + (this.screen?.stats.lightRayMs ?? 0); }
   watchHolds(starts: boolean) {
     if (starts && this.prepared) this.watch = new HoldsWatch(this.holds(), cameraRotationMatrix(this.prepared.camera));
     return this.watch?.told;
   }
   get hitsLack() { return this.screenMode ? this.laid?.lack ?? [] : []; }
   get lightOlder() { return !!this.screenMode && !!this.screen?.showsOlder; }
-  get lightWaiting() { return isUnderWay(this.passing) || this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
+  get lightWaiting() { return isUnderWay(this.passing) || this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && !this.silent && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightGathers() { return !!this.screenMode && !!this.screen?.gathers; }
   get lightTableComes() { return !!this.screenMode && !!this.screen?.tableComes; }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
@@ -184,6 +176,7 @@ export class FlatHost implements Host<FlatFrame> {
   async traceHits(x: number, y: number) {
     const { picture } = this;
     if (picture.trace?.isAt(x, y)) return picture.trace.read();
+    const { HitTrace } = await import('../things/hits/trace.gpu');
     picture.trace?.destroy();
     picture.trace = new HitTrace(this.device, [x, y]);
     return [];
@@ -218,12 +211,12 @@ export class FlatHost implements Host<FlatFrame> {
   readonly webMarks: WebMarks;
   get chipMs() { return this.time?.ms ?? null; }
   get bytes() {
-    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0) + (this.instrument?.bytes ?? 0);
+    let bytes = (this.camera.table?.bytes ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0) + (this.instrument?.bytes ?? 0);
     for (const host of this.picture.readings) bytes += host.bytes;
-    for (const group of this.groups) bytes += group.buffer?.size ?? 0;
+    for (const group of this.groups) bytes += group.table?.bytes ?? 0;
     // source: depth32float, the flat colour targets and the two timestamp buffers
     if (this.depth) bytes += this.depth.width * this.depth.height * 4;
-    return bytes + (this.time ? 32 : 0) + (this.targets?.bytes ?? 0);
+    return bytes + (this.time?.bytes ?? 0) + (this.targets?.bytes ?? 0);
   }
   look?: FlatLook;
   private seen?: Pick<FlatFrame, 'camera' | 'frames'>;
@@ -238,18 +231,22 @@ export class FlatHost implements Host<FlatFrame> {
   private depth?: GPUTexture;
   private readonly passes: FlatPasses;
   private readonly commands = new Array<GPUCommandBuffer>(1);
+  private readonly silent: boolean;
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
-    context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
+    context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: (GPURenderPipeline | undefined)[], overlay: boolean, timing: boolean) {
+    this.silent = drawsNothing(device.adapterInfo);
     this.webMarks = new WebMarks(device);
     this.aside = new AsideViews(device);
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
     this.light.onBands = this.wake;
+    this.picture.joined = this.wake;
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
-  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true):
+  // source: OURS, `drawsLater` opens without the draws of the bare view, which a picture in light has none of; a bare picture waits for those that it has rows for
+  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true, drawsLater = false):
     Promise<Result<FlatHost, { kind: 'canvas' | 'setup'; message: string; cause?: unknown }>> {
     const opened = attempt(() => canvas.getContext('webgpu'),
       cause => ({ kind: 'canvas', message: 'WebGPU canvas unavailable', cause } as const));
@@ -259,11 +256,27 @@ export class FlatHost implements Host<FlatFrame> {
     const setup = (cause: unknown) => ({ kind: 'setup', message: 'Could not prepare the picture. ' + String(cause), cause } as const);
     const format = attempt(() => navigator.gpu.getPreferredCanvasFormat(), setup);
     if (!format.ok) return format;
-    const ready = await attemptAsync(() => flatPipelines(device, format.value), setup);
-    if (!ready.ok) return ready;
-    const pipes = ready.value;
-    if (!pipes.ok) return failed({ kind: 'setup', message: pipes.error.message, cause: pipes.error.cause });
-    return attempt(() => new FlatHost(device, canvas, context, format.value, pipes.value, overlay, timing), setup);
+    const draws = attemptAsync(() => import('./bare-draws.gpu').then(({ flatPipelines }) => flatPipelines(device, format.value)), setup);
+    const asked = drawsLater ? undefined : await draws;
+    if (asked && !asked.ok) return asked;
+    const all = asked && await compiled(asked.value.slice());
+    if (all && !all.ok) return failed({ kind: 'setup', message: all.error.message, cause: all.error.cause });
+    const pipes: (GPURenderPipeline | undefined)[] = all ? all.value : kinds.map(() => undefined);
+    const host = attempt(() => new FlatHost(device, canvas, context, format.value, pipes, overlay, timing), setup);
+    if (host.ok && !all) heard(draws.then(later => {
+      if (!later.ok) {
+        host.value.drawsFault = 'The draws of this view did not come. Reload the page to ask for them again';
+        noteFault(later.error.message);
+        return;
+      }
+      later.value.forEach((one, i) => heard(one.then(made => {
+        if (!made.ok) { host.value.drawsFault = made.error.message; noteFault(made.error.message); return; }
+        pipes[i] = made.value;
+        if (host.value.destroyed) return;
+        host.value.wake();
+      }), 'The marks could not start'));
+    }), 'The marks could not start');
+    return host;
   }
 
   private targets?: FlatTargets;
@@ -277,6 +290,7 @@ export class FlatHost implements Host<FlatFrame> {
   }
   private redirected = false;
   redraw() { this.redirected = true; }
+  tablesMoved() { this.refresh = true; this.redraw(); }
   present() { this.targets?.present(this.context); }
   private openLight() {
     if (this.screen || this.openingScreen || this.screenFault) return;
@@ -319,7 +333,13 @@ export class FlatHost implements Host<FlatFrame> {
     this.passed = moves;
     passing.frame(profileMs() / 1000);
     if (moves) this.view.nowS = passing.nowS;
-    const draws = this.lay({ ...frame, passing }, goesOn);
+    const copies = frame.copies ?? new CopyBudget();
+    if (!frame.copies) {
+      const ready = prepareRowTables(frame.scene.tables, [], copies, passing.nowS);
+      if (ready.changed) this.tablesMoved();
+      if (ready.waiting) { this.wake(); return false; }
+    }
+    const draws = this.lay({ ...frame, passing, copies }, goesOn);
     if (moves || isUnderWay(passing)) this.onStir?.();
     return draws;
   }
@@ -331,7 +351,10 @@ export class FlatHost implements Host<FlatFrame> {
     const resize = this.depth?.width !== width || this.depth.height !== height || canvas.width !== width || canvas.height !== height;
     this.view.update(camera, frames, scene.spaces);
     if (this.look) this.seen = { camera, frames };
-    const views = this.view.rows;
+    const views = this.view.rows, previous = this.camera.buffer;
+    const ready = prepareRowTables([views], [], frame.copies!, this.passing.nowS);
+    if (ready.changed) this.tablesMoved();
+    if (ready.waiting) { this.wake(); return false; }
     const marks = this.requestedMarks(frame);
     const marksKey = JSON.stringify(marks?.map(({ id, strength, through }) => [id, strength, through]));
     if (this.marksKey !== marksKey) { this.marksKey = marksKey; this.redraw(); }
@@ -358,6 +381,8 @@ export class FlatHost implements Host<FlatFrame> {
     const screenNeedsWork = !!lit && (!this.screen || this.screen.waiting || changed || overlay || this.revision !== this.light.revision);
     if (!guests || !changed) this.tellAgain(frame);
     if (!changed && !overlay && !screenNeedsWork) { stats.written = stats.markWrittenBytes = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
+    this.drawsHold = !lit && kinds.some((_, i) => !this.pipes[i] && rowsForPicture(i) && (scene.groups[i]!.count || i === 2 && catalogueCount));
+    if (this.drawsHold) { this.redraw(); return false; }
     const limit = device.limits.maxStorageBufferBindingSize;
     if (views.bytes > limit) { noteFault('Reduce the number of Flat view rows to fit this device'); return false; }
     for (let i = 0; i < kinds.length; i++) if (rowsForPicture(i) && scene.groups[i]!.bytes > limit) {
@@ -372,7 +397,6 @@ export class FlatHost implements Host<FlatFrame> {
       this.depth = device.createTexture({ label: 'Flat depth', size: [width, height], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
       this.passes.depthView = this.depth.createView();
     }
-    const previous = this.camera.buffer;
     stats.written = this.note(kinds.length, this.camera, this.camera.upload(device, views, 'Flat view'));
     stats.bytes = views.bytes;
     for (let i = 0; i < kinds.length; i++) {
@@ -381,8 +405,9 @@ export class FlatHost implements Host<FlatFrame> {
       if (!rowsForPicture(i)) { this.writtenBy[i] = this.againBy[i] = 0; continue; }
       stats.bytes += rows.bytes;
       stats.written += this.note(i, group, group.upload(device, rows, kind[0]));
-      if (rows.count && !group.group) group.group = device.createBindGroup({
-        layout: this.pipes[i]!.getBindGroupLayout(0), entries: [
+      const pipe = this.pipes[i];
+      if (pipe && rows.count && !group.group) group.group = device.createBindGroup({
+        layout: pipe.getBindGroupLayout(0), entries: [
           { binding: 0, resource: { buffer: this.camera.buffer! } },
           { binding: kind[3], resource: { buffer: group.buffer! } },
         ],
@@ -400,7 +425,7 @@ export class FlatHost implements Host<FlatFrame> {
       this.saidBefore = new Set(frame.reading === previousReading ? this.saidBefore : frame.reading?.faults);
       if (lightOnly) this.picture.prepareForLight(frame);
       else this.picture.prepare(frame);
-      if (lightOnly && this.waitsForSolids(frame)) {
+      if (this.picture.firstWaits || lightOnly && this.waitsForSolids(frame)) {
         this.refresh = true;
         this.redraw();
         return false;
@@ -468,7 +493,7 @@ export class FlatHost implements Host<FlatFrame> {
         if (this.screen.asksLook && this.prepared && !this.layLook(encoder, this.screen, laid, width, height, input)) encoder = device.createCommandEncoder();
       }
       else if (this.picture.hasSurfaceHitEncoders && this.prepared && !keepsHits) {
-        const target = this.screen.beginSurfaceHits(width, height, !!laid);
+        const target = this.screen.beginSurfaceHits(width, height, !!laid, this.prepared.reading?.eye.time);
         if (target.ok) {
           const hitSent = this.aside.through(encoder, this.camera.buffer!, this.view.rows, target.value.turn!,
             () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder, volumes: this.screen!.volumeRows }));
@@ -529,7 +554,8 @@ export class FlatHost implements Host<FlatFrame> {
     this.look?.submitted();
     stats.frame++;
     if (this.watch && this.prepared) this.watch.see(this.holds(), this.hitsLack.map(({ part, says }) => `${part}: ${says}`), cameraRotationMatrix(this.prepared.camera));
-    time?.measure(stats.frame, this.onTime);
+    if (this.firsts && this.prepared) this.firsts.see({ holds: this.holds(true), undrawn: [...this.undrawn, ...this.hitsLack.map(({ part, says }) => `${part}: ${says}`)], view: cameraViewKey(this.prepared.camera), shows: this.lightShown || !this.screenMode, ms: profileMs(), chipMs: this.chipSoFarMs });
+    time?.measure(stats.frame, this.stamped);
     stats.submitMs = profileMs() - submit;
     return true;
   }
@@ -636,7 +662,7 @@ export class FlatHost implements Host<FlatFrame> {
   get rows() { return { camera: this.camera.buffer, buffers: this.groups.map(group => group.buffer), web: this.webMarks }; }
 
   *held() {
-    yield { name: 'Flat view', binding: 0, rows: this.view.rows, bytes: this.camera.buffer?.size ?? 0 };
+    yield { name: 'Flat view', binding: 0, rows: this.view.rows, bytes: this.camera.table?.bytes ?? 0 };
     for (let i = 0; i < kinds.length; i++) yield { name: kinds[i]![0], binding: kinds[i]![3], bytes: this.groups[i]!.buffer?.size ?? 0 };
   }
 
@@ -656,7 +682,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.context.unconfigure();
     this.depth?.destroy();
     this.time?.destroy();
-    this.camera.buffer?.destroy();
-    for (const group of this.groups) group.buffer?.destroy();
+    this.camera.table?.destroy();
+    for (const group of this.groups) group.table?.destroy();
   }
 }

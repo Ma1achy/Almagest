@@ -8,7 +8,7 @@ it('reads a held picture without advancing the queue for late work', async () =>
   Object.assign(encoder, { copyTextureToBuffer: vi.fn() });
   const answer = (late: string[]) => ({ reading: { late, ms: {}, made: [] } });
   const flat = {
-    host: { stats: { frame: 1 }, held: () => [], replay: () => [] }, scene: { groups: [] },
+    host: { stats: { frame: 1 }, held: () => [], replay: () => [], picture: { readings: [] } }, scene: { groups: [] },
     answer: answer([]), look: false, draw() {}, numbers: { late: 0 },
   };
   const session = {

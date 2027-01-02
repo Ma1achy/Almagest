@@ -133,18 +133,18 @@ export class PointPlaces {
     return moved;
   }
 
-  stage(mostBytes: number): Piece[] {
+  stage(mostBytes: number, separate = false): Piece[] {
     const out: Piece[] = [];
     let left = Math.floor(mostBytes / 16) * VEC4_FLOATS, done = 0;
     for (const piece of this.queue) {
       if (left <= 0) break;
       const data = piece.data.subarray(0, left), vec4s = Math.ceil(data.length / VEC4_FLOATS);
       left -= data.length;
-      if (piece.aside) {
+      if (piece.aside && !separate) {
         this.aside.push({ from: this.asideVec4s, to: piece.vec4, vec4s });
         out.push({ vec4: this.asideVec4s, data, aside: true });
         this.asideVec4s += vec4s;
-      } else out.push({ ...piece, data });
+      } else out.push({ ...piece, data, aside: false });
       if (data.length < piece.data.length) {
         this.queue[done] = { ...piece, vec4: piece.vec4 + vec4s, data: piece.data.subarray(data.length) };
         break;

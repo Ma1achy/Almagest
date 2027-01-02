@@ -20,6 +20,8 @@ import { sunHeightAt, type ClimateSky } from '../../../../universe/systems/air/c
 import { initialWetCloudShare } from '../../../../core/physics/light/gas/planet-albedo';
 
 export const MONTHS = 12;
+// source: limits of the grey radiation solve in runYears, K.
+export const MIN_TEMPERATURE_K = 40, MAX_TEMPERATURE_K = 2000;
 
 // source: day-to-day temperature spread within a month, K (positive-degree-day melt models, PRIOR 3 to 6 K)
 export const WEATHER_SPREAD_K = 4.5;
@@ -36,6 +38,12 @@ export interface WaterBudget {
   groundChange: number;
   airChange: number;
   clipped: number;
+}
+
+export interface AnnualBudget {
+  readonly returnHeatWm2: number;
+  readonly radiationBalanceWm2: number;
+  readonly budget: WaterBudget;
 }
 
 export interface ClimateSolution {
@@ -91,6 +99,7 @@ export interface ClimateSolution {
 }
 
 export interface SolveOptions {
+  accelerate?: boolean;
   n?: number;
   coarseYears?: number;
   fineYears?: number;
@@ -159,10 +168,9 @@ export function monthlySun(sky: ClimateSky, dx: number, dz: number, places: read
   return [fluxSum, dayWeight > 0 ? Math.max(0.05, cosSum / dayWeight) : 0.05];
 }
 
-export function evalLostRadiation(st: SolverState, greenhouse: number, pScale: number, kelvin: number): void {
-  const tc = clamp(kelvin, 40, 2000), tau = greyDepth(greenhouse, pScale, tc);
-  st.olrVal = lostWm2(tau, tc);
-  st.olrSlope = Math.max(0.3, lostSlope(tau, tc));
+export function evalLostRadiation(greenhouse: number, pScale: number, kelvin: number) {
+  const tc = clamp(kelvin, MIN_TEMPERATURE_K, MAX_TEMPERATURE_K), tau = greyDepth(greenhouse, pScale, tc);
+  return { lostWm2: lostWm2(tau, tc), slopeWm2K: Math.max(0.3, lostSlope(tau, tc)) };
 }
 
 // source: saturated water vapour column capacity, kg/m^2, ~2.5 km scale height on Earth (photoreal/tools/objects/planet-climate)
@@ -211,11 +219,6 @@ export interface SolverState {
   low: Float32Array;
   parch: Float32Array;
   store: Float32Array;
-  back: number;
-  balance: number;
-  bud: WaterBudget;
-  olrVal: number;
-  olrSlope: number;
   sDif: Float32Array;
   overStep: Float64Array;
   overHeight: Float64Array;
@@ -241,13 +244,13 @@ export interface SolverState {
 export function makeState(
   record: ClimateRecord,
   greenhouse: number,
-  n: number,
+  mesh: number | ClimateGrid,
   h: Float32Array,
   depth: Float32Array,
   sea: Float32Array,
 ): SolverState {
-  const grid = gridOf(n);
-  const tower = towerOf(n);
+  const grid = typeof mesh === 'number' ? gridOf(mesh) : mesh;
+  const tower = typeof mesh === 'number' ? towerOf(mesh) : new Tower(grid);
   const c = grid.c;
   const zero12 = (fill = 0) => Array.from({ length: MONTHS }, () => {
     const a = new Float32Array(c);
@@ -302,11 +305,6 @@ export function makeState(
     low: new Float32Array(c),
     parch: new Float32Array(c),
     store: new Float32Array(c),
-    back: 0,
-    balance: 0,
-    bud: emptyBudget(),
-    olrVal: 0,
-    olrSlope: 0,
     sDif: new Float32Array(4 * c),
     overStep,
     overHeight,

@@ -72,10 +72,13 @@ it('leaves what was placed standing when a thing is put or taken by hand', () =>
   things.index.put(cell(1), kinds[0]!, [item as never]);
   const placed = [...things.index.all()][0]!;
   const sent = { cell: cell(1), kind: placed.kind.id, item: placed.item };
-  flat.set({ override: null, entries: [sent, { cell: cell(2), kind: marker.id, item: item as never }] });
+  flat.set({ override: null, entries: [sent, { cell: cell(2), kind: marker.id, item: item as never },
+    { ...sent, kind: 'unknown-kind' }] });
   expect([...things.index.all()].map(e => cellKey(e.cell))).toEqual([cellKey(cell(1)), cellKey(cell(2))]);
+  expect(flat.faults).toContain('Unknown kind of thing: unknown-kind');
   flat.set({ override: null, entries: [sent] });
   expect([...things.index.all()].map(e => cellKey(e.cell))).toEqual([cellKey(cell(1))]);
+  expect(flat.faults).toEqual([]);
   expect(flat['things']).toBe(things);
   jobs.stop();
 });

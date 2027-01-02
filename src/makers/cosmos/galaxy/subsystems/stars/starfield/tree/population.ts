@@ -71,7 +71,7 @@ export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, 
       };
       const sum = totalOf([rest, ...rows]);
       let last: boolean | undefined;
-      const leaf = () => last ??= level === VT_LEVEL_MAX || level > 0 && fitsLeaf(positions, cell, edgePc, VT_INTERIOR ** 2 - sum.count);
+      const leaf = () => last ??= level === VT_LEVEL_MAX || level > 0 && fitsLeaf(positions, cell, edgePc, (VT_INTERIOR * VT_INTERIOR) - sum.count);
       let held: ReturnType<typeof resolveBlock> | undefined;
       const draw = () => held ??= resolveBlock(field, level, cell, rest, leaf(), upperMassSun);
       let smaller: StarCell[] | undefined;

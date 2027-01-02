@@ -1,5 +1,5 @@
 import { overDesign } from './design';
-import { failed, succeeded, type Result } from '../../../../core/result';
+import { attemptAsync, failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault, Face, Take, UniverseAsked } from '../../../../universe/address/faces';
 import { catalogueAddress } from '../../../../universe/catalogue/address';
 import { keyOf } from '../../../../universe/rows';
@@ -11,7 +11,6 @@ import { holeLight } from '../adapters/system';
 import { galaxyRecordOf } from '../resolve';
 import { recordLight } from './answer';
 import { systemLight } from './system';
-import { builtLight } from './works';
 
 import type { Moment } from '../../../../universe/time/clock';
 import type { FirstLightRecord } from '../records';
@@ -46,7 +45,9 @@ export function openLight(take: Take, { how }: UniverseAsked, includeWorks = fal
     if (phase === 'not yet' || phase === 'gone') return failed({ kind: 'nothing-there', address, what: 'source at this date' });
     if (parts.star && system) {
       if (!includeWorks) return systemLight(asked, parts, system, take);
-      const built = await builtLight(take, parts, moment, system.system.bodies);
+      const works = await attemptAsync(() => import('./works'), cause => ({ kind: 'not-loaded' as const, face: 'light', why: String(cause) }));
+      if (!works.ok) return works;
+      const built = await works.value.builtLight(take, parts, moment, system.system.bodies);
       if (!built.ok) return built;
       return systemLight(asked, parts, system, take, built.value);
     }

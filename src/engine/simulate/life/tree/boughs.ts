@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import type { Made } from '../../../../makers/shared/records/things';
 import { boughsOf, flareAt, type Skel, type Species } from '../../../../makers/life/flora/grow';
 import { FLAT } from '../../../../makers/life/flora/leaf';
@@ -48,7 +49,7 @@ const branches = (key: FormKey) => key.bare || key.log ? 0 : branchShare(key.spe
 export function boughs(key: FormKey, measured = true): Made {
   const S = placedSpecies(key.species), E = placeOf(key), { K, marks, spreadM, hangM, leafM2 } = key.log ? { K: lying(key.log), marks: [], spreadM: 0, hangM: 0, leafM2: 0 } : boughsOf(S, E), R = new Rand(E.seed * 31 + 5);
   if (marks.length > 0 && marks.length < FEW) return sprays(key, measured);
-  const open = (p: Readonly<Vector3>) => { const t = Math.min(1, Math.max(0, (p[2] - K.base) / Math.max(0.1, K.H - K.base))), out = Math.hypot(p[0], p[1]) / (K.R * Math.max(0.2, S.profile(t))); return Math.min(1, Math.max(out, 0.9 * t)); };
+  const open = (p: Readonly<Vector3>) => { const t = Math.min(1, Math.max(0, (p[2] - K.base) / Math.max(0.1, K.H - K.base))), out = det.hypot(p[0], p[1]) / (K.R * Math.max(0.2, S.profile(t))); return Math.min(1, Math.max(out, 0.9 * t)); };
   // source: MEASURED on birch, willow, oak, beech and hawthorn (1 January 2027), few limbs reach down into the lowest eighth of a crown, and it has some half of the leaves that its marks ask for
   const reached = (z: number) => Math.min(1, 0.3 + 0.7 * Math.max(0, z - K.base) / (LOWEST * Math.max(0.1, K.H - K.base)));
   const shown = marks.filter(p => R.u() < (0.25 + 0.75 * open(p)) * reached(p[2]));
@@ -69,7 +70,7 @@ export function sprays(key: FormKey, measured = true): Made {
 
 interface Limb { readonly main: boolean; readonly from: Vector3; readonly fromM: number; readonly to: Vector3; readonly toM: number; readonly leaves: Vector3; readonly arrives: Vector3 }
 // source: Cauchy, an outline of few corners shows its length over pi as its width, so it is drawn as much larger as it is shorter than a round one
-const ROUND = Math.PI / (SIDES * Math.sin(Math.PI / SIDES));
+const ROUND = Math.PI / (SIDES * det.sin(Math.PI / SIDES));
 // source: OURS, rings so many diameters above the ground, for the foot widens within one
 const FOOT = [0.15, 0.4, 0.9] as const;
 function footed(S: Species, K: Skel, limbs: readonly Limb[]): Limb[] {
@@ -101,13 +102,13 @@ function limbsIn(S: Species, K: Skel, longestM: number): Limb[] {
   const goesOn = new Int32Array(K.n).fill(-1);
   for (let i = 1; i < K.n; i++) { const u = K.up[i]!; if (u < 0 || K.ord[i]! > 1 || K.ord[u] !== K.ord[i]) continue; ends[u] = 0; if (goesOn[u]! < 0 || K.r[i]! > K.r[goesOn[u]!]!) goesOn[u] = i; }
   // source: Leonardo's rule as in thickening(), a limb by its share of what the foot carries; it narrows to a fifth at its end
-  const limbs = K.up.filter((u, i) => u >= 0 && K.ord[i] === 1 && K.ord[u] === 0).length, limbM = 0.5 * K.D * Math.min(0.6, Math.max(1, limbs) ** (-1 / 2.4));
+  const limbs = K.up.filter((u, i) => u >= 0 && K.ord[i] === 1 && K.ord[u] === 0).length, limbM = 0.5 * K.D * Math.min(0.6, det.pow(Math.max(1, limbs), (-1 / 2.4)));
   for (let i = 0; i < K.n; i++) most[i] = Math.max(0.1, K.ord[i] === 0 ? K.H : K.R);
   const run = new Float64Array(K.n), thick = (i: number) => grown ? Math.max(0, K.r[i]!) : K.ord[i] === 0 ? 0.5 * K.D * (1 - 0.8 * Math.min(1, Math.max(0, K.P[i]![2]) / K.H)) : limbM * (1 - 0.8 * Math.min(1, run[i]! / most[i]!));
   for (let i = 1; i < K.n; i++) {
     const u = K.up[i]!;
     if (u < 0 || K.ord[i]! > 1 || K.r[i]! < 0) { from[i] = i; continue; }
-    const starts = goesOn[u] !== i, piece = Math.hypot(...sub(K.P[i]!, K.P[u]!));
+    const starts = goesOn[u] !== i, piece = det.hypot(...sub(K.P[i]!, K.P[u]!));
     run[i] = (starts ? 0 : run[u]!) + piece;
     from[i] = starts || length[u]! >= longestM ? u : from[u] || u;
     // source: OURS, a limb leaves its trunk as thick as the limb is and not as the trunk

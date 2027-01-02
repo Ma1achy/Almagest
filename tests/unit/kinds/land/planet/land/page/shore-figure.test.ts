@@ -24,7 +24,7 @@ it('solves a shore of a world that spins fast as that of a round one, and sets i
     tile = { face: 0, level, i: land, j };
   }
   expect(tile, 'a coast on the first face').toBeDefined();
-  const ask = { radiusM, tile: tile!, levelM: 0, sea: { heightM: 1.5, periodS: 8, directionRad: 0.4 } };
+  const ask = { radiusM, tile: tile!, levelM: 0, sea: { heightM: 1.5, periodS: 8, directionRad: 0.4, windMS: 0, windRad: 0 } };
   const plain = shoreOf({ ...ask, land: round }), flattened = shoreOf({ ...ask, land: { ...round, datum } });
   expect(plain.figureRiseM).toBeUndefined();
   expect(flattened.frame.middle.map(x => x.toFixed(7))).toEqual(plain.frame.middle.map(x => x.toFixed(7)));

@@ -1,4 +1,5 @@
 
+import * as det from '../../../../core/math/det';
 import { brightTail, resolvedStarFracOf, sfActivityOf } from '../scene/stellar/populations';
 import { smoothstep01, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { acceptedBudget as stellarBudget } from './budget';
@@ -18,7 +19,7 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const duty = .25 + .75 * Math.min(1, Math.max(0, burst));
   const recent = duty * Math.min(disc * .32, budget.recentLight + disc * .16 * Math.max(0, activity - budget.activity));
   const trapped = smoothstep01(.1, .9, p.bar) * (1 - ctx.wEllip);
-  const fieldDisc = Math.min(.21, .032 + (.155 - .055 * trapped) * activity ** .85 + .022 * (1 - p.bulge));
+  const fieldDisc = Math.min(.21, .032 + (.155 - .055 * trapped) * det.pow(activity, .85) + .022 * (1 - p.bulge));
   const field = p.scaffoldOnly ? 0 : disc * (1 - ctx.wEllip) *
     (fieldDisc - (resolved > 0 ? brightTail(activity) : 0));
   const fieldAge = 9.9 * ctx.wEllip + (1 - ctx.wEllip) * (9.45 - .65 * activity);

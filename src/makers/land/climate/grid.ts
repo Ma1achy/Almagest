@@ -43,6 +43,11 @@ const _p: [number, number, number] = [0, 0, 0];
 const _near = new Int32Array(4);
 const _share = new Float64Array(4);
 
+export function interpolateCell(field: Float32Array, cells: Int32Array, weights: Float64Array, offset: number): number {
+  return field[cells[offset]!]! * weights[offset]! + field[cells[offset + 1]!]! * weights[offset + 1]!
+    + field[cells[offset + 2]!]! * weights[offset + 2]! + field[cells[offset + 3]!]! * weights[offset + 3]!;
+}
+
 export class ClimateGrid {
   readonly n: number;
   readonly c: number;
@@ -236,6 +241,7 @@ export class ClimateGrid {
   private over(f: number, a: number, b: number): number {
     const n = this.n;
     const ox = a < 0 || a >= n, oy = b < 0 || b >= n;
+    if (!ox && !oy) return f * n * n + b * n + a;
     const a1 = clamp(a, 0, n - 1), b1 = clamp(b, 0, n - 1);
     const cell = f * n * n + b1 * n + a1;
     if (ox) return this.nb[4 * cell + (a >= n ? 1 : 0)]!;
@@ -243,28 +249,26 @@ export class ClimateGrid {
     return cell;
   }
 
-  four(dx: number, dy: number, dz: number, idx: Int32Array, w: Float32Array | Float64Array): void {
-    const n = this.n, n2 = n * n;
+  four(dx: number, dy: number, dz: number, idx: Int32Array, w: Float32Array | Float64Array, offset = 0): void {
+    const n = this.n;
     placeDir(dx, dy, dz, _p);
     const f = _p[0];
     const x = _p[1] * n - 0.5, y = _p[2] * n - 0.5;
     const i = Math.floor(x), j = Math.floor(y);
     const px = x - i, py = y - j;
-    const at = (a: number, b: number) =>
-      a >= 0 && b >= 0 && a < n && b < n ? f * n2 + b * n + a : this.over(f, a, b);
-    idx[0] = at(i, j);
-    idx[1] = at(i + 1, j);
-    idx[2] = at(i, j + 1);
-    idx[3] = at(i + 1, j + 1);
-    w[0] = (1 - px) * (1 - py);
-    w[1] = px * (1 - py);
-    w[2] = (1 - px) * py;
-    w[3] = px * py;
+    idx[offset] = this.over(f, i, j);
+    idx[offset + 1] = this.over(f, i + 1, j);
+    idx[offset + 2] = this.over(f, i, j + 1);
+    idx[offset + 3] = this.over(f, i + 1, j + 1);
+    w[offset] = (1 - px) * (1 - py);
+    w[offset + 1] = px * (1 - py);
+    w[offset + 2] = (1 - px) * py;
+    w[offset + 3] = px * py;
   }
 
   read(field: Float32Array, dx: number, dy: number, dz: number): number {
     this.four(dx, dy, dz, _near, _share);
-    return field[_near[0]!]! * _share[0]! + field[_near[1]!]! * _share[1]! + field[_near[2]!]! * _share[2]! + field[_near[3]!]! * _share[3]!;
+    return interpolateCell(field, _near, _share, 0);
   }
 
   // source: least-squares tangent-plane gradient across 4 neighbours (photoreal/tools/objects/planet-climate/src/grid.rs)
@@ -311,7 +315,7 @@ export class ClimateGrid {
     }
   }
 
-  blur(a: Float32Array, rounds: number): Float32Array {
+  blur(a: Float32Array, rounds: number, out: Float32Array = new Float32Array(this.c)): Float32Array {
     const c = this.c, nb = this.nb;
     let src = this.blurScratchA, dst = this.blurScratchB;
     src.set(a);
@@ -322,11 +326,12 @@ export class ClimateGrid {
       }
       const tmp = src; src = dst; dst = tmp;
     }
-    return src.slice();
+    out.set(src);
+    return out;
   }
 
-  wide(a: Float32Array, rounds: number): Float32Array {
-    if (rounds < 32 || this.n < 64) return this.blur(a, rounds);
+  wide(a: Float32Array, rounds: number, out: Float32Array = new Float32Array(this.c)): Float32Array {
+    if (rounds < 32 || this.n < 64) return this.blur(a, rounds, out);
     const m = this.n >> 2;
     const q = gridOf(m);
     const n = this.n, n2 = n * n, m2 = m * m;
@@ -340,7 +345,6 @@ export class ClimateGrid {
     }
     for (let i = 0; i < q.c; i++) sum[i] = sum[i]! / Math.max(weight[i]!, 1e-20);
     const blurred = q.blur(sum, Math.max(1, rounds >> 4));
-    const out = new Float32Array(this.c);
     for (let i = 0; i < this.c; i++) {
       out[i] = q.read(blurred, this.dir[3 * i]!, this.dir[3 * i + 1]!, this.dir[3 * i + 2]!);
     }

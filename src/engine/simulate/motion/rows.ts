@@ -1,7 +1,7 @@
 import { qConj, qEulerZyx, qMul, qTurn, vAdd, vScale, vSub } from '../../../makers/shared/motion/det';
 import type { CompiledBody } from '../../../makers/shared/motion/record';
 import { JOINT_WORDS, setJoint } from '../../run/things/joints';
-import { jointLimitMarginRad } from './ik';
+import { jointLimitMarginRad } from './limbs/ik';
 import type { PosedJoint } from './reach';
 
 export function jointRows(

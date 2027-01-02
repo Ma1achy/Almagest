@@ -6,6 +6,9 @@ import { heldGlobes, letGlobesGo } from '../../../../../src/makers/land/planet-s
 import { heldWorlds } from '../../../../../src/engine/run/fields/near';
 import { direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/math/vec';
+import { recordedPlace } from '../../../../../src/makers/land/local-ground/kept';
+import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
+import { animal } from '../../../../../src/kinds/life/animal/world';
 
 it('places the herbs and trees of a designed place before anything of its world is made', () => {
   const world = placeWorld('here', 'meadow', 0n).spheres.find(s => s.land?.place)!, { land, radiusM, id: body, gravity = 0 } = world;
@@ -25,3 +28,18 @@ it('places the herbs and trees of a designed place before anything of its world 
   expect(items).toBeGreaterThan(20);
   expect([heldGlobes().size, heldWorlds().size]).toEqual([0, 0]);
 }, 60_000);
+
+it('places the recorded animal cast without opening the globe', () => {
+  const maker = 'l-nest-film', { at, level: highM } = recordedPlace(maker), planet = WORLDS.wet, radiusM = 6.2e6;
+  const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: planet.age, planet, place: { maker, level: highM, at, heading: 0 } } as const;
+  const eyeM = direction(...at).map(x => x * (radiusM + highM + 2)) as Vector3;
+  const ground = { body: 'world', frame: 'ground', radiusM, gravity: planet.gravity, seed: planet.seed, land, eyeM, highM, early: true as const };
+  const layer = animal.place!.layers[0]!, jobs = placing([animal]).jobs!;
+  const sites = cellsRound(ground, layer.cellM, layer.reachM);
+  const body = { id: ground.body, radiusM, gravity: ground.gravity, land };
+  letGlobesGo();
+  const items = sites.filter(cell => layer.early?.(body, cell)).flatMap(cell =>
+    (jobs.cell!.run({ kind: animal.id, cell, ground, settings: {}, on: [] }) as { items: unknown[] }).items);
+  expect(items.length).toBeGreaterThan(0);
+  expect(heldGlobes().size).toBe(0);
+});

@@ -63,7 +63,10 @@ export function measuredWorldLife(world: LifeWorld, conditions: ConditionsDoor, 
     solvePlaceWeb({ world, list: listAt(place.date), barriers, place, ...editsFor(place.dir, upTo, gone) });
   const past = (date: Moment) => changes.filter(c => c.sinceMoment <= date).length;
   const at = <T>(dir: Dir3, date: Moment, of: (place: Place) => T, cellM?: number): Asked<T> => { const place = conditions.at(dir, date, cellM); return place.ok ? succeeded(of(place.value)) : place; };
-  const settled = (place: Place): PlaceWeb => {
+  let last: { readonly place: Place; readonly web: PlaceWeb } | undefined;
+  // source: OURS, whoever counts the animals of a place asks next for its web, which is the one they were counted from
+  const settled = (place: Place): PlaceWeb => (last?.place === place ? last : last = { place, web: settle(place) }).web;
+  const settle = (place: Place): PlaceWeb => {
     let web = solve(place, 0);
     const density = new Map(web.species.map(s => [s.record.id, s.densityPerKm2]));
     for (let k = 1; k <= past(place.date); k++) {

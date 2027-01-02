@@ -1,6 +1,6 @@
 import { globSync, readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { failed, succeeded } from '../../../../src/core/result';
+import { failed } from '../../../../src/core/result';
 import { parsecM } from '../../../../src/core/physics/constants';
 import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
 import { cameraFocalPx, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
@@ -19,6 +19,7 @@ import { DAY, SUN_K, SUN_M } from '../../../../src/universe/systems/record';
 import { SECOND, type Moment } from '../../../../src/universe/time/clock';
 import { strictGpuDevice } from '../../engine/render/picture/strict-device';
 import { valueOf } from '../../names/value';
+import { standIns } from '../../names/stand-in';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -38,7 +39,7 @@ function framed(space: object, distanceM: number, { yaw, nearer = 1, moment = 0n
 
 const sun = { id: 'sol', position: [0, 0, 0] as [number, number, number], radiusM: SUN_M, temperatureK: SUN_K, star: { seed: 3, day: 25.38 * DAY, gravity: 274, axes: AXES } };
 const none: Take = () => Promise.resolve(failed({ kind: 'not-loaded', face: 'ages', why: 'no face in this test' } as never));
-const unspotted = (name => name === 'stars' ? Promise.resolve(succeeded({ of: async () => succeeded({}) })) : none(name)) as Take;
+const unspotted = standIns({ stars: {} }, undefined, none);
 const kinds: Readonly<Record<string, () => { open(lease: Lease): Promise<Host<FlatFrame>>; frame(look: Look): FlatFrame }>> = {
   hole() {
     const bytes = readFileSync(new URL('../../../../src/kinds/cosmos/black-hole/hole-disc.wasm', import.meta.url));

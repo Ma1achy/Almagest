@@ -1,3 +1,4 @@
+import * as det from '../../../math/det';
 import { avogadroPerMol } from '../../constants';
 import { ISM_OFFSET } from './abundances';
 import { broken } from '../../../result';
@@ -18,8 +19,8 @@ const VERNER = {
 export function photoionisation(ion: keyof typeof VERNER, eV: number) {
   const [eTh, e0, s0, ya, p, yw, y0, y1] = VERNER[ion];
   if (eV < eTh) return 0;
-  const x = eV / e0 - y0, y = Math.hypot(x, y1);
-  return 1e-18 * s0 * ((x - 1) ** 2 + yw * yw) * y ** (0.5 * p - 5.5) * (1 + Math.sqrt(y / ya)) ** -p;
+  const x = eV / e0 - y0, y = det.hypot(x, y1);
+  return 1e-18 * s0 * (det.whole((x - 1), 2) + yw * yw) * det.pow(y, (0.5 * p - 5.5)) * det.pow((1 + Math.sqrt(y / ya)), -p);
 }
 
 /**
@@ -57,22 +58,22 @@ export function bethellBergin(eV: number, column: 0 | 1 | 2) {
   let r: (typeof BB11)[number] = BB11[0];
   for (const q of BB11) if (e >= q[0]) r = q;
   const k = 1 + 3 * column;
-  return 1e-24 * (r[k]! + r[k + 1]! * e + r[k + 2]! * e * e) / e ** 3;
+  return 1e-24 * (r[k]! + r[k + 1]! * e + r[k + 2]! * e * e) / det.whole(e, 3);
 }
 
 export function gasMetals(eV: number, oh = 8.69) {
   if (eV < VERNER.HI[0]) return 0;
   const e = Math.min(Math.max(eV, BB_LO), BB_HI);
   const s = Math.max(0, bethellBergin(e, 1) - bethellBergin(e, 0));
-  return s * (eV > BB_HI ? (BB_HI / eV) ** 3 : 1) * 10 ** (oh + ISM_OFFSET - BB_OH);
+  return s * (eV > BB_HI ? det.whole((BB_HI / eV), 3) : 1) * det.pow10((oh + ISM_OFFSET - BB_OH));
 }
 
 // source: Klein–Nishina total cross section.
 export function kleinNishina(eV: number) {
   const x = eV / MEC2_EV;
-  if (x < 1e-2) return SIGMA_T * (1 - 2 * x + 5.2 * x * x - 13.3 * x ** 3 + 1144 / 35 * x ** 4);
-  const l = Math.log1p(2 * x);
-  return 0.75 * SIGMA_T * ((1 + x) / x ** 3 * (2 * x * (1 + x) / (1 + 2 * x) - l) + l / (2 * x) - (1 + 3 * x) / (1 + 2 * x) ** 2);
+  if (x < 1e-2) return SIGMA_T * (1 - 2 * x + 5.2 * x * x - 13.3 * det.whole(x, 3) + 1144 / 35 * det.whole(x, 4));
+  const l = det.log1p(2 * x);
+  return 0.75 * SIGMA_T * ((1 + x) / det.whole(x, 3) * (2 * x * (1 + x) / (1 + 2 * x) - l) + l / (2 * x) - (1 + 3 * x) / det.whole((1 + 2 * x), 2));
 }
 
 // source: Particle Data Group (g cm^-2)
@@ -91,15 +92,15 @@ export function pairOnAtom(eV: number, atom: keyof typeof PAIR) {
     if (k <= 2) return 0;
     if (k < 4) {
       const r = (2 * k - 4) / (k + 2 + 2 * Math.sqrt(2 * k));
-      return 2 * Math.PI / 3 * ((k - 2) / k) ** 3 * (1 + r / 2 + 23 * r * r / 40 + 11 * r ** 3 / 60 + 29 * r ** 4 / 960);
+      return 2 * Math.PI / 3 * det.whole(((k - 2) / k), 3) * (1 + r / 2 + 23 * r * r / 40 + 11 * det.whole(r, 3) / 60 + 29 * det.whole(r, 4) / 960);
     }
-    const l = Math.log(2 * k), q = (2 / k) ** 2;
-    return 28 / 9 * l - 218 / 27 + q * (6 * l - 7 / 2 + 2 / 3 * l ** 3 - l * l - Math.PI ** 2 / 3 * l + 2 * 1.2020569 + Math.PI ** 2 / 6);
+    const l = det.log(2 * k), q = det.whole((2 / k), 2);
+    return 28 / 9 * l - 218 / 27 + q * (6 * l - 7 / 2 + 2 / 3 * det.whole(l, 3) - l * l - det.whole(Math.PI, 2) / 3 * l + 2 * 1.2020569 + det.whole(Math.PI, 2) / 6);
   };
   const k = eV / MEC2_EV;
-  const bare = ALPHA * R_E ** 2 * (z * z * born(k) + z * born(k / 2));
+  const bare = ALPHA * (R_E * R_E) * (z * z * born(k) + z * born(k / 2));
   const limit = 7 / 9 * a / (avogadroPerMol * x0);
-  return bare / (1 + (bare / limit) ** 4) ** 0.25;
+  return bare / det.pow((1 + det.whole((bare / limit), 4)), 0.25);
 }
 
 export interface GasState {
@@ -133,16 +134,16 @@ const EV_EDGE = H * C / (UM_LO * 1e-4) / EV;
 export const DUST_BETA = 1.68;
 
 /** tau_sca / tau_V: 0.15 A_V (E / keV)^-1.8 (Draine & Bond 2004). X-ray halos measure 2-4 times less (Predehl & Schmitt 1995). */
-const xrayScatter = (keV: number) => 0.15 * 1.0857 * keV ** -1.8;
+const xrayScatter = (keV: number) => 0.15 * 1.0857 * det.pow(keV, -1.8);
 const logMix = (x: number, x0: number, y0: number, x1: number, y1: number) =>
-  y0 * (y1 / y0) ** (Math.log(x / x0) / Math.log(x1 / x0));
+  y0 * det.pow((y1 / y0), (det.log(x / x0) / det.log(x1 / x0)));
 
 /** Median scattering angle in X-rays, arcsec (Draine 2003, ApJ 598, 1026, Eq. 9; E > 0.5 keV). */
 export const xrayHaloArcsec = (keV: number) => 360 / keV;
 function xrayG(keV: number) {
-  const t = xrayHaloArcsec(keV) / 206264.806, X = (Math.PI / t) ** 2;
+  const t = xrayHaloArcsec(keV) / 206264.806, X = det.whole((Math.PI / t), 2);
   // <theta^2> / 2 of dsigma/dOmega ~ (1 + theta^2 / theta_50^2)^-2 (Draine 2003 Eq. 10).
-  return 1 - 0.5 * t * t * (Math.log1p(X) - X / (1 + X));
+  return 1 - 0.5 * t * t * (det.log1p(X) - X / (1 + X));
 }
 
 export interface DustOptics { k: number; albedo: number; g: number; basis: Basis }
@@ -151,14 +152,14 @@ export function dustOptics(nu: number, rV = 3.1): DustOptics {
   assertInDomain(nu, 'dust optics');
   const um = umOfNu(nu);
   if (um >= UM_LO && um <= UM_HI) return { k: grainK(um, rV), albedo: grainAlbedo(um, rV), g: grainG(um, rV), basis: 'measured' };
-  if (um > UM_HI) return { k: grainK(UM_HI, rV) * (UM_HI / um) ** DUST_BETA, albedo: 0, g: 0, basis: 'extrapolated' };
+  if (um > UM_HI) return { k: grainK(UM_HI, rV) * det.pow((UM_HI / um), DUST_BETA), albedo: 0, g: 0, basis: 'extrapolated' };
   const eV = evOfNu(nu), keV = eV / 1e3;
   const k0 = grainK(UM_LO, rV), a0 = grainAlbedo(UM_LO, rV);
   const absAt = (e: number) => bethellBergin(e, 2) / TAU_V_PER_H;
   const abs = eV < BB_LO ? logMix(eV, EV_EDGE, k0 * (1 - a0), BB_LO, absAt(BB_LO))
-    : eV <= BB_HI ? absAt(eV) : absAt(BB_HI) * (BB_HI / eV) ** 3;
+    : eV <= BB_HI ? absAt(eV) : absAt(BB_HI) * det.whole((BB_HI / eV), 3);
   const sca = keV < 0.8 ? logMix(eV, EV_EDGE, k0 * a0, 800, xrayScatter(0.8))
-    : keV <= 10 ? xrayScatter(keV) : xrayScatter(10) * (10 / keV) ** 2;
+    : keV <= 10 ? xrayScatter(keV) : xrayScatter(10) * det.whole((10 / keV), 2);
   const g = keV < 0.5 ? 1 - logMix(eV, EV_EDGE, 1 - grainG(UM_LO, rV), 500, 1 - xrayG(0.5)) : xrayG(keV);
   const k = abs + sca;
   return { k, albedo: k > 0 ? sca / k : 0, g, basis: eV >= 800 && eV <= BB_HI ? 'theory' : 'extrapolated' };
@@ -167,24 +168,24 @@ export function dustOptics(nu: number, rV = 3.1): DustOptics {
 export function breitWheeler(s: number) {
   if (s <= 1) return 0;
   const b2 = 1 - 1 / s, b = Math.sqrt(b2);
-  return 3 / 16 * SIGMA_T * (1 / s) * ((3 - b2 * b2) * Math.log((1 + b) ** 2 * s) - 2 * b * (2 - b2));
+  return 3 / 16 * SIGMA_T * (1 / s) * ((3 - b2 * b2) * det.log(det.whole((1 + b), 2) * s) - 2 * b * (2 - b2));
 }
 const PHI_N = 1200, PHI_MAX = 60;
 const PHI = (() => {
   const t = new Float64Array(PHI_N + 1), h = PHI_MAX / PHI_N;
-  const f = (l: number) => { const s = Math.exp(l); return s * s * breitWheeler(s); };
+  const f = (l: number) => { const s = det.exp(l); return s * s * breitWheeler(s); };
   for (let i = 1; i <= PHI_N; i++) t[i] = t[i - 1]! + h / 6 * (f((i - 1) * h) + 4 * f((i - 0.5) * h) + f(i * h));
   return t;
 })();
 function phi(x: number) {
   if (x <= 1) return 0;
-  const u = Math.log(x) / PHI_MAX * PHI_N, i = Math.min(Math.floor(u), PHI_N - 1);
+  const u = det.log(x) / PHI_MAX * PHI_N, i = Math.min(Math.floor(u), PHI_N - 1);
   return PHI[i]! + (u - i) * (PHI[i + 1]! - PHI[i]!);
 }
 
 export interface PhotonField { name: string; T: number; u: number }
 const A_RAD = 7.5657e-15;
-export const CMB: PhotonField = { name: 'CMB', T: T_CMB, u: A_RAD * T_CMB ** 4 };
+export const CMB: PhotonField = { name: 'CMB', T: T_CMB, u: A_RAD * det.whole(T_CMB, 4) };
 // source: ESTIMATE, round direct counts (24, 5, 27 nW m^-2 sr^-1)
 export const EBL: PhotonField[] = [[3500, 24], [250, 5], [24, 27]].map(([T, nW]) =>
   ({ name: 'EBL', T: T!, u: 4 * Math.PI / C * nW! * 1e-6 }));
@@ -194,12 +195,12 @@ export function photonPairOpacity(nu: number, field: PhotonField) {
   const e = H * nu, kT = KB * field.T;
   const eMin = MEC2 * MEC2 / e;
   if (eMin / kT > 600) return 0;
-  const norm = field.u / (A_RAD * field.T ** 4) * 8 * Math.PI / (H * C) ** 3;
-  const lo = Math.log(eMin), hi = Math.log(Math.max(60 * kT, eMin * 1.0001) + eMin), n = 600, h = (hi - lo) / n;
+  const norm = field.u / (A_RAD * det.whole(field.T, 4)) * 8 * Math.PI / det.whole((H * C), 3);
+  const lo = det.log(eMin), hi = det.log(Math.max(60 * kT, eMin * 1.0001) + eMin), n = 600, h = (hi - lo) / n;
   let s = 0;
   for (let i = 0; i <= n; i++) {
-    const eps = Math.exp(lo + i * h);
-    s += (i % n ? 1 : 0.5) * eps / Math.expm1(eps / kT) * phi(eps / eMin);
+    const eps = det.exp(lo + i * h);
+    s += (i % n ? 1 : 0.5) * eps / det.expm1(eps / kT) * phi(eps / eMin);
   }
   return 2 * eMin * eMin * norm * s * h;
 }

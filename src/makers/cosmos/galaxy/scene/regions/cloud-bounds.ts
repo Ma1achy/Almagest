@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/math/vec';
 import type { SceneDust } from '../../physics/gas/birthplace';
 import { GAMER_BAND, GAMER_BANDS, LUT_N, gamerLut, gamerResolve, type GamerParams } from '../../physics/dust/gamer';
@@ -37,7 +38,7 @@ export function cloudFastBound(p: SceneDust, scale: readonly number[], rowMax: F
     const j = Math.min(LUT_N - 1, Math.floor(suMin * (LUT_N - 1)));
     log += rowMax[b * LUT_N + j]!;
   }
-  return Math.exp(log) * 1.001;
+  return det.exp(log) * 1.001;
 }
 
 export function ringBounds(gas: AnalyticDiscGas) {
@@ -63,7 +64,7 @@ export function cloudMeanBound(
   site: Vector3,
   padPc: number,
 ): number {
-  const t = gas.tables, g = t.profiles, rSite = Math.hypot(site[0], site[1]) * gas.kpcPerUnit;
+  const t = gas.tables, g = t.profiles, rSite = det.hypot(site[0], site[1]) * gas.kpcPerUnit;
   const padKpc = padPc / 1000;
   const rLo = Math.max(0, rSite - padKpc), rHi = Math.min(t.maxR, rSite + padKpc);
   let modHI = 0, modH2 = 0;

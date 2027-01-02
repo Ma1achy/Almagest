@@ -33,6 +33,7 @@ export function blackHoleInside(input: InsideBodyInput): InsideProfile {
       polarRadiusM: horizonM,
       flattening: 0,
       momentOfInertiaFactor: 0.4,
+      evenShare: 1,
       rotationalParameterQ: 0,
     },
     heat: coolingHeatBudget(hawkingW, horizonM, 0),

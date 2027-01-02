@@ -1,5 +1,6 @@
 import * as det from '../../../../core/math/det';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
+import { evenShareOf } from '../../../../core/physics/dynamics/figure';
 import type { InsideProfile } from '../records';
 
 export interface Figure { readonly faceM: number; readonly sideM: number; readonly poleM: number; readonly love: number }
@@ -9,7 +10,6 @@ export interface Figure { readonly faceM: number; readonly sideM: number; readon
 export function tidalFigure(inside: InsideProfile): Figure {
   const radiusM = inside.shape.meanRadiusM, omega = 2 * Math.PI / Math.abs(inside.spinPeriodS);
   const q = omega * omega * det.whole(radiusM, 3) / (G * inside.massKg);
-  const lambda = 2.5 * (1 - 1.5 * inside.shape.momentOfInertiaFactor);
-  const love = 5 / (1 + lambda * lambda), qh = q * love;
+  const love = 2.5 * evenShareOf(inside.shape.momentOfInertiaFactor), qh = q * love;
   return { faceM: radiusM * 7 * qh / 6, sideM: -radiusM * qh / 3, poleM: -radiusM * 5 * qh / 6, love };
 }

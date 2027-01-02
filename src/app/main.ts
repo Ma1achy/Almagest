@@ -1,17 +1,17 @@
-import { keepWork } from '../engine/run/memory/shelf';
+import { keepWork } from '../engine/run/memory/held';
 import { ENGINE_EVENT, type EngineNews } from '../engine/render/gpu/recovery/state';
 import { recordBuild } from '../core/runtime/build';
 import { linkedStore } from './storage/work/link';
 import { recovery } from './storage/recovery';
-import { visitControls } from './visit';
+import { asksForTools, visitControls } from './visit';
 import { heard, noteFault } from '../core/workers/spawn';
+import { thisIsThePage } from '../core/workers/page-thread';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';
 import { read, type Moment } from '../universe/time/clock';
 import { litNowAt, timeLimitWords } from '../universe/time/now';
 import { NONE } from '../universe/common';
 import { attempt, succeeded } from '../core/result';
-import { holdEye, readEye } from './flight/eye';
 import { openingSaves, saveFor, worldDestination, worldQuery } from './destination';
 import { pictureMode } from './picture/mode';
 import { firstLightWaiting } from '../engine/render/frame/light-readiness';
@@ -22,7 +22,8 @@ import { pageReader } from '../session/workers/page-reader';
 import { keepOffCatalogue } from '../universe/catalogue/access';
 import { supplyCatalogue } from '../universe/catalogue/read';
 
-installJobPort();
+thisIsThePage();
+installJobPort('page');
 supplyCatalogue(pageReader());
 keepOffCatalogue(() => { noteFault('The page searches the catalogue itself and stands still meanwhile', Error().stack); });
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
@@ -36,6 +37,7 @@ const startsOutside = !location.search && !door;
 const { shelf, fault } = openingSaves(location.search, store);
 if (fault) noteFault('The list of saves could not be read', fault.kind);
 const query = worldQuery(location.search, shelf);
+const eyeText = query.get('eye'), eyes = eyeText ? await import('./flight/eye') : undefined;
 const { uncapped, lightView } = pictureMode(query);
 const destination = door ? succeeded((await import('./picture/door')).pictureDestination(door)) : worldDestination(query, shelf);
 const time = read(door ? String(door.moment) : query.get('time') ?? '0');
@@ -57,10 +59,11 @@ function launch(place: import('../session/workers/address').Destination, time: M
   session.debug.system = lightView;
   const waitingForLight = firstLightWaiting(session);
   if (!startsOutside && waitingForLight) status.value = waitingForLight;
-  const slot = saveFor(query, shelf)?.id ?? 0;
+  const savedHeader = saveFor(query, shelf), slot = savedHeader?.id ?? 0;
   session.saveOf = () => slot;
-  const eye = readEye(query.get('eye'));
-  if (eye) holdEye(session, eye);
+  session.saveName = () => savedHeader?.name;
+  const eye = eyes?.readEye(eyeText);
+  if (eye) eyes?.holdEye(session, eye);
   let kept = linked && !linked.ok ? linked.error.message : '';
   session.onStores = shelf => {
     const database = import('./storage/changes').then(({ keepChanges }) => keepChanges(shelf, words => { kept = words; session.markDirty(); }, () => session.changesMoved()));
@@ -106,12 +109,13 @@ function launch(place: import('../session/workers/address').Destination, time: M
           'This galaxy has no place at this time, so its last position is kept.';
       }
       else if (session.startFault) status.value = session.startFault;
-      else if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
+      else if (flat?.numbers.error) status.value = flat.numbers.error;
       else if (openingLight && !title?.digicam.outside) status.value = openingLight;
       else if (session.findingStart) status.value = 'Finding the opening galaxy';
       else if (kept) status.value = kept;
       else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
     }, undefined, () => performance.now());
+    session.openPlace();
     await session.gpu.connect();
     if (door) {
       await session.whenOpened();
@@ -120,7 +124,7 @@ function launch(place: import('../session/workers/address').Destination, time: M
       else if (linked?.ok && linked.value.missing.length) session.notice('Opened with missing parts: ' + linked.value.missing.join(', '));
     }
   }
-  if (import.meta.env.DEV) window.almagest = {
+  if (asksForTools(query)) window.almagest = {
     get ready() { return !!session.flat?.answer; },
     console: { entries: [] },
     run: async line => (await import('../ui/agent/console-answer.dev')).consoleAnswer(await window.almagest!.ask(line.trim().split(/\s+/))),

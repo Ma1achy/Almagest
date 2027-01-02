@@ -1,9 +1,11 @@
+import { digestText } from '../../../core/random/mix';
 import { failed, succeeded, unhandled } from '../../../core/result';
 import { weatherWorldFromPlanet } from '../../../kinds/land/planet/living/air/weather-climate';
 import { giantPlanet } from '../../../makers/land/planet-sites/living/of-body';
-import { activeStormsAt, stormTrack, weatherAt, windAt, type ClimateMean, type StormTrackPoint, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
+import { activeStormsAt, stormTrack, weatherAt, windAt, windOfColumn, type ClimateMean, type StormTrackPoint, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
 import type { Weather } from '../../../makers/land/weather/gives';
 import { specificGasConstant } from '../../../makers/land/weather/records';
+import { nameRain, rainSteps, type RainTable } from '../../../makers/land/weather/sky/rain-share';
 import type { PrecipitationState } from '../../../makers/land/weather/sky/cloud-kinds';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
@@ -33,33 +35,51 @@ function liquidRainMmH(precipitation: PrecipitationState): number {
   }
 }
 
+interface Causes { readonly world: WeatherWorld; readonly forcing?: ClimateMean; readonly rainOf?: string }
+
+async function causesOf(take: Take, asked: PlaceAsked): Promise<Answer<Causes>> {
+  const planets = await take('planet');
+  if (!planets.ok) return planets;
+  const found = await planets.value.of(asked);
+  if (!found.ok) return found;
+  const { system, body } = found.value;
+  if (body.make === 'giant' || body.make === 'neptune') {
+    const giant = giantPlanet(system, body);
+    return giant.sky ? succeeded({ world: weatherWorldFromPlanet(giant, body.radius, giant.sky) })
+      : failed({ kind: 'part-not-in-yet', what: 'orbital sunlight for this atmosphere' });
+  }
+  const crust = await take('crust');
+  if (!crust.ok) return crust;
+  const opened = await crust.value.of(asked);
+  if (!opened.ok) return opened;
+  const surface = opened.value.surface;
+  if (!surface?.planet) return failed({ kind: 'part-not-in-yet', what: 'the surface and atmospheric inputs to the weather' });
+  const { planet, land, radiusM } = surface;
+  if (!(planet.pressure > 0)) return failed({ kind: 'nothing-there', address: asked.address, what: 'an atmosphere' });
+  const climates = await take('climate');
+  if (!climates.ok) return climates;
+  const climate = await climates.value.of(asked);
+  if (!climate.ok) return climate;
+  const { forcing, sky } = climate.value, rainOf = digestText(JSON.stringify([planet, land, radiusM]));
+  nameRain(sky, rainOf);
+  return succeeded({ world: weatherWorldFromPlanet(planet, radiusM, sky), forcing, rainOf });
+}
+
 export function weatherFrom(take: Take): Faces['weather'] {
   return { of: async (asked): Promise<Answer<Weather>> => {
-    const planets = await take('planet');
-    if (!planets.ok) return planets;
-    const found = await planets.value.of(asked);
-    if (!found.ok) return found;
-    const { system, body } = found.value;
-    if (body.make === 'giant' || body.make === 'neptune') {
-      const giant = giantPlanet(system, body);
-      return giant.sky ? openWeather(weatherWorldFromPlanet(giant, body.radius, giant.sky), undefined, asked)
-        : failed({ kind: 'part-not-in-yet', what: 'orbital sunlight for this atmosphere' });
-    }
-    const crust = await take('crust');
-    if (!crust.ok) return crust;
-    const opened = await crust.value.of(asked);
-    if (!opened.ok) return opened;
-    const surface = opened.value.surface;
-    if (!surface?.planet) return failed({ kind: 'part-not-in-yet', what: 'the surface and atmospheric inputs to the weather' });
-    const { planet, radiusM } = surface;
-    if (!(planet.pressure > 0)) return failed({ kind: 'nothing-there', address: asked.address, what: 'an atmosphere' });
-    const climates = await take('climate');
-    if (!climates.ok) return climates;
-    const climate = await climates.value.of(asked);
-    if (!climate.ok) return climate;
-    const { forcing, sky } = climate.value;
-    return openWeather(weatherWorldFromPlanet(planet, radiusM, sky), forcing, asked);
+    const causes = await causesOf(take, asked);
+    return causes.ok ? openWeather(causes.value.world, causes.value.forcing, asked) : causes;
   } };
+}
+
+// source: OURS, what falls in a year in each band of latitude, over what the climate gives there: nothing where no climate is solved
+export async function* rainTableSteps(take: Take, asked: PlaceAsked): AsyncGenerator<void, Answer<RainTable | undefined>> {
+  const causes = await causesOf(take, asked);
+  if (!causes.ok) return causes;
+  const { world, forcing, rainOf } = causes.value;
+  if (!forcing || rainOf === undefined) return succeeded(undefined);
+  const made = yield* rainSteps(world, forcing, weatherAt);
+  return made.ok ? succeeded({ of: rainOf, bands: made.value }) : failed(weatherFault(made.error, asked.address));
 }
 
 export function openWeather(world: WeatherWorld, forcing: ClimateMean | undefined, asked: PlaceAsked): Answer<Weather> {
@@ -86,6 +106,10 @@ export function openWeather(world: WeatherWorld, forcing: ClimateMean | undefine
       return wind.ok ? succeeded(wind.value.velocityMS) : failed(weatherFault(wind.error, asked.address));
     },
     ...!world.giant && {
+      windAt({ direction, cellM, heightM = 10 }: Spot) {
+        const wind = windOfColumn(world, forcing, direction, heightM, asked.moment, { detailM: cellM, storms: datedStorms, includeGusts: false });
+        return wind.ok ? succeeded({ ...wind.value.wind, pressureAnomalyPa: wind.value.stormOut.pressureAnomalyPa }) : failed(weatherFault(wind.error, asked.address));
+      },
       rainAt(spot: Spot, moment: Moment) {
         const sample = atDate(spot, moment, 'sustained');
         return sample.ok ? succeeded(liquidRainMmH(sample.value.sky.precipitation)) : sample;

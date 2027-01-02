@@ -44,7 +44,8 @@ export class FlatView {
     for (let n = 0; n < Math.max(spaces.length, 1); n++) {
       const space = spaces[n];
       let frame = space?.frame ?? frames.scene;
-      const local = frame.id === frames.scene.id;
+      // source: cameraFrame tells the eye from the scene's own middle, so a space that lies in another cell of the same frame is not the scene's
+      const local = frame.id === frames.scene.id && !space?.cell.some(x => x);
       if (!local) for (const known of frames.known) if (known.id === frame.id) { frame = known; break; }
       const place = local ? null : convert(eye ??= cameraPlace(camera, frames), frame);
       const axes = local ? null : viewAxes(camera, frames, frame);

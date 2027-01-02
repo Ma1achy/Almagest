@@ -34,7 +34,7 @@ export interface AirSpace extends FlatSpace {
   readonly airColumns: AirColumnBlock[];
 }
 
-// source: OURS, the rows of what the picture asks of an air: its light in three colours, what it lets through in them, the share of it that has come, and the stretch in which its world is a ball
+// source: OURS, the rows of what the picture asks of an air: its light in three colours, what it lets through in them, the share of it and of its clouds that has come, and the stretch in which its world is a ball
 const ROWS = { light: 0, through: 3, shown: 6, toBall: 7 } as const, ROW = skyBandsUm.length, ALL_ROWS = 8;
 const ROUND: Vector3 = [1, 1, 1];
 const text = Object.entries(ROWS).map(([name, row]) => `const AIR_ROW_${name.toUpperCase()}: u32 = ${row}u;\n`).join('') + part;
@@ -47,9 +47,9 @@ export const airPart = { ...air, id: 'air', modules: [...airLaws, ...cloudModule
 // source: OURS, a band as wide as a colour of the eye is read at so many places
 const PLACES = 5;
 
-export function cameraBands({ windows }: Channels, shown: UnitInterval, kelvin: number, toBall: Vector3 = ROUND): VolumeBlock {
+export function cameraBands({ windows }: Channels, shown: UnitInterval, kelvin: number, toBall: Vector3 = ROUND, cloudsShown: UnitInterval = 1, cloudsTurned: UnitInterval = 1): VolumeBlock {
   const data = new Float32Array(ALL_ROWS * ROW);
-  data[ROWS.shown * ROW] = shown;
+  data.set([shown, cloudsShown, cloudsTurned], ROWS.shown * ROW);
   data.set(toBall, ROWS.toBall * ROW);
   for (const { channel, band, weight } of windows) {
     const partUm = (band.umHi - band.umLo) / PLACES;
@@ -109,8 +109,8 @@ function markOf(record: VolumeBoundRecord): number {
 }
 
 const airs = ({ scene }: FlatFrame): readonly LitBody[] => scene.spaces.flatMap(space => {
-  const { airColumns = [], volumes = [] } = space as Partial<AirSpace & VolumeSpace>;
-  const clouds = volumes.length + '/' + volumes.filter(({ live }) => !live).map(markOf).join(',');
+  const { airColumns = [], volumes = [], cloudsTurned = 1 } = space as Partial<AirSpace & VolumeSpace>;
+  const clouds = volumes.length + '/' + volumes.filter(({ live }) => !live).map(markOf).join(',') + '/' + Math.floor(SHOWN_STEPS * cloudsTurned);
   return airColumns.map(({ address, shown = 1 }) => ({ hookId: airPart.hookId, address, turn: Math.floor(SHOWN_STEPS * shown) + '/' + clouds }));
 });
 
@@ -131,7 +131,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, lives: Lives, { scene, r
       const block = scene.volumes.get(key);
       if (!block) { picture.comesLate(airPart.hookId, { address, what: 'solved air', waitsFor: [key] }); continue; }
       const radius = (radiusM + outerKm * 1e3) / Math.min(...toBall) / unitM;
-      const seenBands = cameraBands(channels, shown, starKelvin(starLight(block.data)), toBall);
+      const seenBands = cameraBands(channels, shown, starKelvin(starLight(block.data)), toBall, picture.cloudsShown?.(frame), (space as Partial<VolumeSpace>).cloudsTurned);
       const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;
@@ -139,7 +139,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, lives: Lives, { scene, r
       picture.add({
         kind: 'custom-volume', address, frame, emitterId: 0, hookId: airPart.hookId, unitM,
         least: [-radius, -radius, -radius], edge: 2 * radius,
-        params: [...east, outerKm], more: [...up, detail?.count ?? 0], blocks: detail ? [block, seenBands, detail.block, liveBlock(lives, address, liveRows(flamesIn(scene.spaces, space.frame), detail.live ? reading?.eye.time : undefined, { east, up, radiusM }, detail.live))] : [block, seenBands],
+        params: [...east, outerKm], more: [...up, detail?.count ?? 0], blocks: detail ? [block, seenBands, detail.block, liveBlock(lives, address, liveRows(flamesIn(scene.spaces, space.frame), detail.live ? reading?.eye.time : undefined, { east, up, radiusM, toBall }, detail.live))] : [block, seenBands],
       });
     }
   }

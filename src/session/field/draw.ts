@@ -17,7 +17,6 @@ export interface Stand {
 }
 export interface Raise { page: FieldPage; scale: FieldScale }
 
-// source: a fifth of the half width lifts the field clearly and leaves the plane's shape
 const LIFT = .3;
 const UNDERSIDE = 2.4;
 

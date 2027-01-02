@@ -47,7 +47,7 @@ export const redDeer = worldKind({
   under: ['body'],
   settings: { amount: { default: 0, range: [0, 3], help: 'Herds where they find food, times what the land would feed.' } },
   place: {
-    layers: [{ cellM: CELL, reachM: SEEN_M }],
+    layers: [{ cellM: CELL, reachM: SEEN_M, local: 'climate' }],
     *items(ctx, cell) {
       const body = ctx.body;
       if (!body) return;

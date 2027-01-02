@@ -9,7 +9,7 @@ import { arrivalOrbit, choose, MANNERS, orbitNear } from '../route/choice';
 import { period, through } from '../../core/physics/orbits/conic';
 import { rootOf, systemOf } from '../worlds/bodies';
 import type { System } from '../worlds/system';
-import { add, asin, clamp, cross, dot, ease, facing, len, qangle, qdot, rotate, scale, slerp, sub, unit, type Quat, type Vector3 } from '../../core/math/vec';
+import { add, asin, clamp, cross, dot, ease, facing, len, qangle, qdot, rotate, scale, slerp, unit, type Quat, type Vector3 } from '../../core/math/vec';
 
 type Seconds = number;
 type Metres = number;
@@ -90,7 +90,7 @@ export function down(s: StarSystem, now: Moment, id: string, r: Vector3, ground:
   const q = Math.max(len(r), sys.clear(id) * 1.02), u = unit(r), side = cross(w.pole, u), go = len(side) > 1e-3 ? unit(side) : unit(cross(u, [1, 0, 0])), orbit = through(w.mu, { r: scale(u, q), v: scale(go, Math.sqrt(w.mu / q)) }, 0), T = period(orbit), low = Math.min(15000, w.radius * .01);
   let best: ReturnType<typeof land> | null = null, score = -Infinity;
   for (let i = 2; i <= 16; i++) {
-    const l = land(sys, id, orbit, T * i / 16, low, eyes), spot = unit(sys.spot(id, l.lat, l.lon, 0, l.t).r), sun = sys.stars()[0], high = sun ? dot(spot, unit(sub(sys.from(id, sun.id, l.t).r, scale(spot, w.radius)))) : 1, good = -Math.abs(high - .35) - i * .004;
+    const l = land(sys, id, orbit, T * i / 16, low, eyes), sun = sys.stars()[0], high = sun ? sys.highOver(id, sys.spot(id, l.lat, l.lon, 0, l.t), sun.id, l.t) : 1, good = -Math.abs(high - .35) - i * .004;
     if (good > score) { score = good; best = l; }
   }
   if (!best) return null;

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { HOLM_TREES } from '../../../../../src/makers/life/flora/trees/invent';
-import { INVENTED, TREES } from '../../../../../src/makers/life/flora/trees/all';
+import { earthBushes, earthTrees } from '../../../../../src/makers/life/flora/growth/species/earth';
+import { TREES } from '../../../../../src/makers/life/flora/trees/all';
 import { HOLM, body, frameOf, isles } from '../../../../../src/makers/land/local-ground/isles/index';
 import { strandsOf, treesOn } from '../../../../../src/makers/land/local-ground/isles/growth';
 
@@ -19,7 +20,7 @@ it('stands every tree on rock, upright on the land\'s axes', () => {
   const i = all[8]!, B = body(i), from = frameOf(i).from;
   for (const t of treesOn(HOLM, i)) { const [x, y, z] = from(t.at); expect(B.f(x, y, z - 0.4)).toBeGreaterThan(0); expect(B.f(x, y, z + 1.2)).toBeLessThanOrEqual(0); expect(t.stem.S.name).not.toBe('holm-giant'); }
 });
-it('its kinds are known to the tree maker, with matter of their own', () => { for (const k of Object.keys(HOLM_TREES)) { expect(TREES[k]).toBe(HOLM_TREES[k]); expect(INVENTED.has(k)).toBe(true); } });
+it('its kinds are known to the tree maker, with matter of their own', () => { for (const k of Object.keys(HOLM_TREES)) { expect(TREES[k]).toBe(HOLM_TREES[k]); expect([...earthTrees, ...earthBushes]).not.toContain(HOLM_TREES[k]); } });
 it('hangs vines and roots from rock, down and never up through the piece', () => {
   const i = all[3]!, B = body(i), from = frameOf(i).from, s = strandsOf(i), sorts = new Set(s.map(x => x.plant));
   const held = s.filter(x => { const [a, b, z] = from(x.at); return B.f(a * 0.985, b * 0.985, z - 0.3) > -1.5; }).length;

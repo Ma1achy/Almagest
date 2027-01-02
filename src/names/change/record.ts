@@ -1,4 +1,4 @@
-import { addressKey, cloneAddress, soundAddress, type ChangeAddress } from './address';
+import { addressKey, cloneAddress, compactAddress, soundAddress, type ChangeAddress } from './address';
 import type { GroundTileDiff } from '../place/ground-tile';
 import { validMoment } from '../../universe/time/clock';
 
@@ -35,6 +35,10 @@ export function sameValue(a: ChangeValue | undefined, b: ChangeValue | undefined
 
 export function cloneChange(c: ChangeRecord): ChangeRecord {
   return { op: c.op, address: cloneAddress(c.address), field: c.field, since: c.since, order: c.order, ...(c.value !== undefined ? { value: c.value } : {}) };
+}
+
+export function compactChange(c: ChangeRecord): ChangeRecord {
+  return { op: c.op, address: compactAddress(c.address), field: c.field, since: c.since, order: c.order, ...(c.value !== undefined ? { value: c.value } : {}) };
 }
 
 export const soundStamp = (x: Partial<Stamp>): boolean => validMoment(x.since) && Number.isSafeInteger(x.order) && x.order! >= 0;

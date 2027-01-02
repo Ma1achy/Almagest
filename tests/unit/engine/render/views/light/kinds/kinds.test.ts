@@ -12,7 +12,7 @@ it.runIf(able)('names ground, water, things and sky in the hits that the joining
   const told = drawNative(naming.replace(/@group[^\n]*kinds: array<u32>;/, '@group(0) @binding(2) var<storage, read_write> kinds: array<vec4u>;') + joins + `
 fn bare() -> PictureHit { return PictureHit(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0)); }
 fn ground(prior: PictureHit, farM: f32) -> PictureHit { return nearerGround(prior, vec4u(0u, bitcast<u32>(1.0), bitcast<u32>(0.4), bitcast<u32>(farM)), vec4u(0u, 0u, 0u, 7u), vec3f(1.0)); }
-fn thing(prior: PictureHit, farM: f32, share: f32) -> PictureHit { return nearerThing(prior, bitcast<vec4u>(vec4f(0.0, 0.0, share, farM)), vec4u(0u), vec3f(1.0)); }
+fn thing(prior: PictureHit, farM: f32, share: f32) -> PictureHit { return nearerThing(prior, vec4u(0u, (pack2x16snorm(vec2f(1.0, 0.0)) & 0xffffu) | (pack2x16unorm(vec2f(0.0, share)) & 0xffff0000u), 0u, bitcast<u32>(farM)), vec4u(0u), vec3f(1.0)); }
 fn water(prior: PictureHit) -> PictureHit { return nearerThing(prior, bitcast<vec4u>(vec4f(0.3, 0.2, 0.0, -5.0)), vec4u(0u), vec3f(1.0)); }
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   var all = array<PictureHit, 8>(bare(), ground(bare(), 50.0), water(ground(bare(), 50.0)), ground(water(bare()), 50.0), thing(ground(bare(), 50.0), 20.0, 1.0), ground(thing(bare(), 20.0, 1.0), 50.0), thing(bare(), 20.0, 0.6), thing(ground(bare(), 50.0), 20.0, 0.6));

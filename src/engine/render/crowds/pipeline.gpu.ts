@@ -1,3 +1,6 @@
+import { retire } from '../gpu/memory/retired.gpu';
+import { Underuse } from '../memory/room';
+import { RebuiltBuffers } from '../memory/rebuilt.gpu';
 import { CAMERA_FRONT_FACE } from '../camera/flight/orientation';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
@@ -167,6 +170,7 @@ export async function openCrowdPipeline(
 }
 
 export class CrowdPipeline {
+  private readonly tables: RebuiltBuffers;
   private hizUniform?: GPUBuffer;
   private cullUniform?: GPUBuffer;
   private compactUniform?: GPUBuffer;
@@ -205,7 +209,7 @@ export class CrowdPipeline {
     readonly hasIndirectFirstInstance: boolean,
     private readonly pipes: CrowdPipelines,
     private readonly placedBy?: CrowdPipeline,
-  ) {}
+  ) { this.tables = new RebuiltBuffers(device); }
 
   beside(): CrowdPipeline {
     return new CrowdPipeline(this.device, this.store, false, this.hasIndirectFirstInstance, this.pipes, this.placedBy ?? this);
@@ -233,10 +237,30 @@ export class CrowdPipeline {
 
   get indirectBuffer(): GPUBuffer | undefined { return this.indirectBuf; }
 
+  private readonly idle = new Underuse();
+  due(nowS: number) { return this.idle.due(nowS) || this.tables.due(nowS); }
+
+  rest(nowS: number) {
+    if (!this.viewsBuf) return;
+    this.idle.since(nowS);
+    this.tables.clear();
+    if (!this.idle.due(nowS)) return;
+    for (const buffer of this.allBuffers()) if (buffer !== this.readbackBuf) retire(this.device, buffer);
+    this.hizUniform = this.cullUniform = this.compactUniform = this.drawUniform = undefined;
+    this.viewsBuf = this.cellsBuf = this.instancesBuf = this.lodsBuf = undefined;
+    this.depthInputBuf = this.hizBuf = this.scratchBuf = this.countersBuf = undefined;
+    this.indirectBuf = this.visibleBuf = this.written = undefined;
+    this.hizGroup = this.cullGroup = this.compactGroup = this.drawGroup = undefined;
+    this.idle.clear();
+  }
+
   prepare(
     packed: PackedCrowd,
     depthInput?: { readonly data: Float32Array<ArrayBuffer>; readonly width: number; readonly height: number },
+    nowS?: number,
   ): Result<void, CrowdFault> {
+    this.idle.clear();
+    this.tables.nowS = nowS;
     if (this.destroyed) return failed({ kind: 'invalid-crowd', says: 'CrowdPipeline is destroyed.' });
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     const uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
@@ -252,39 +276,39 @@ export class CrowdPipeline {
       let compactDirty = false;
       let drawDirty = false;
 
-      const hu = this.ensureBuffer(this.hizUniform, hizSlots * UNIFORM_STRIDE_BYTES, uniform, 'Crowd Hi-Z uniform');
+      const hu = this.tables.ensure(this.hizUniform, hizSlots * UNIFORM_STRIDE_BYTES, uniform, 'Crowd Hi-Z uniform');
       this.hizUniform = hu.buffer; hizDirty ||= hu.changed;
-      const cu = this.ensureBuffer(this.cullUniform, sliceCount * UNIFORM_STRIDE_BYTES, uniform, 'Crowd cull uniform');
+      const cu = this.tables.ensure(this.cullUniform, sliceCount * UNIFORM_STRIDE_BYTES, uniform, 'Crowd cull uniform');
       this.cullUniform = cu.buffer; cullDirty ||= cu.changed;
-      const mu = this.ensureBuffer(this.compactUniform, sliceCount * UNIFORM_STRIDE_BYTES, uniform, 'Crowd compact uniform');
+      const mu = this.tables.ensure(this.compactUniform, sliceCount * UNIFORM_STRIDE_BYTES, uniform, 'Crowd compact uniform');
       this.compactUniform = mu.buffer; compactDirty ||= mu.changed;
-      const du = this.ensureBuffer(this.drawUniform, Math.max(1, packed.bucketCount) * UNIFORM_STRIDE_BYTES, uniform, 'Crowd draw uniform');
+      const du = this.tables.ensure(this.drawUniform, Math.max(1, packed.bucketCount) * UNIFORM_STRIDE_BYTES, uniform, 'Crowd draw uniform');
       this.drawUniform = du.buffer; drawDirty ||= du.changed;
 
-      const vw = this.ensureBuffer(this.viewsBuf, packed.views.byteLength, storage, 'Crowd views');
+      const vw = this.tables.ensure(this.viewsBuf, packed.views.byteLength, storage, 'Crowd views');
       this.viewsBuf = vw.buffer; cullDirty ||= vw.changed; drawDirty ||= vw.changed;
-      const cl = this.sharedBuffer('cellsBuf') ?? this.ensureBuffer(this.cellsBuf, packed.cells.byteLength, storage, 'Crowd cells');
+      const cl = this.sharedBuffer('cellsBuf') ?? this.tables.ensure(this.cellsBuf, packed.cells.byteLength, storage, 'Crowd cells');
       this.cellsBuf = cl.buffer; cullDirty ||= cl.changed; drawDirty ||= cl.changed;
-      const ins = this.sharedBuffer('instancesBuf') ?? this.ensureBuffer(this.instancesBuf, packed.instances.byteLength, storage, 'Crowd instances');
+      const ins = this.sharedBuffer('instancesBuf') ?? this.tables.ensure(this.instancesBuf, packed.instances.byteLength, storage, 'Crowd instances');
       this.instancesBuf = ins.buffer; cullDirty ||= ins.changed; drawDirty ||= ins.changed;
-      const ld = this.ensureBuffer(this.lodsBuf, packed.lods.byteLength, storage, 'Crowd lods');
+      const ld = this.tables.ensure(this.lodsBuf, packed.lods.byteLength, storage, 'Crowd lods');
       this.lodsBuf = ld.buffer; cullDirty ||= ld.changed; compactDirty ||= ld.changed; drawDirty ||= ld.changed;
 
-      const di = this.ensureBuffer(this.depthInputBuf, depthInput ? depthInput.data.byteLength : 16, storage, 'Crowd depth input');
+      const di = this.tables.ensure(this.depthInputBuf, depthInput ? depthInput.data.byteLength : 16, storage, 'Crowd depth input');
       this.depthInputBuf = di.buffer; hizDirty ||= di.changed;
-      const hz = this.ensureBuffer(this.hizBuf, this.hizLayout.totalFloats * 4, storage, 'Crowd Hi-Z pyramid');
+      const hz = this.tables.ensure(this.hizBuf, this.hizLayout.totalFloats * 4, storage, 'Crowd Hi-Z pyramid');
       this.hizBuf = hz.buffer; hizDirty ||= hz.changed; cullDirty ||= hz.changed;
 
-      const sc = this.ensureBuffer(this.scratchBuf, packed.scratchWords * 4, storage, 'Crowd cull scratch');
+      const sc = this.tables.ensure(this.scratchBuf, packed.scratchWords * 4, storage, 'Crowd cull scratch');
       this.scratchBuf = sc.buffer; cullDirty ||= sc.changed; compactDirty ||= sc.changed;
-      const ct = this.ensureBuffer(this.countersBuf, packed.counterWords * 4, storage | GPUBufferUsage.COPY_SRC, 'Crowd counters');
+      const ct = this.tables.ensure(this.countersBuf, packed.counterWords * 4, storage | GPUBufferUsage.COPY_SRC, 'Crowd counters');
       this.countersBuf = ct.buffer; cullDirty ||= ct.changed; compactDirty ||= ct.changed; drawDirty ||= ct.changed;
-      const ind = this.ensureBuffer(this.indirectBuf, packed.indirectWords * 4, storage | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC, 'Crowd indirect args');
+      const ind = this.tables.ensure(this.indirectBuf, packed.indirectWords * 4, storage | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC, 'Crowd indirect args');
       this.indirectBuf = ind.buffer; compactDirty ||= ind.changed;
-      const vis = this.ensureBuffer(this.visibleBuf, packed.visibleWords * 4, storage, 'Crowd visible instances');
+      const vis = this.tables.ensure(this.visibleBuf, packed.visibleWords * 4, storage, 'Crowd visible instances');
       this.visibleBuf = vis.buffer; compactDirty ||= vis.changed; drawDirty ||= vis.changed;
 
-      if (!this.mapping) this.readbackBuf = this.ensureBuffer(this.readbackBuf, (STATS_WORDS + packed.indirectWords) * 4, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, 'Crowd stats readback').buffer;
+      if (!this.mapping) this.readbackBuf = this.tables.ensure(this.readbackBuf, (STATS_WORDS + packed.indirectWords) * 4, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, 'Crowd stats readback').buffer;
 
       const slices = packed.slices.length > 0 ? packed.slices : [{ firstInstance: 0, instanceCount: 0, workgroups: 0 }];
 
@@ -495,17 +519,5 @@ export class CrowdPipeline {
   private sharedBuffer(name: 'cellsBuf' | 'instancesBuf') {
     const buffer = this.placedBy?.[name];
     return buffer && { buffer, changed: buffer !== this[name] };
-  }
-
-  private ensureBuffer(
-    current: GPUBuffer | undefined,
-    size: number,
-    usage: GPUBufferUsageFlags,
-    label: string,
-  ): { readonly buffer: GPUBuffer; readonly changed: boolean } {
-    const aligned = Math.max(16, Math.ceil(size / 16) * 16);
-    if (current && current.size >= aligned) return { buffer: current, changed: false };
-    current?.destroy();
-    return { buffer: this.device.createBuffer({ label, size: aligned, usage }), changed: true };
   }
 }

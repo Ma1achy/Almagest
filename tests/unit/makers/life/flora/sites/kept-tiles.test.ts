@@ -31,3 +31,29 @@ it('keeps of a tile what lies on it and shades it, and nothing of what it was ch
   // source: measured for the rainforest, 0.5 MB for 1,100 trees where a tile held 2.9 MB
   expect(each).toBeLessThan(1000);
 });
+
+it('asks only stands that can shade a small part of a tile and preserves the shade across edges', () => {
+  const species = TREES.oak!;
+  const stems = [
+    { x: 46, y: 49, R: 9, S: species, bush: false },
+    { x: 47, y: 51, R: 9, S: species, bush: true },
+    { x: 49, y: 46, R: 8, S: species, bush: false },
+    { x: -12, y: 0, R: 18, S: species, bush: false },
+    { x: 39, y: 0, R: 18, S: species, bush: false },
+    { x: 98, y: -2, R: 10, S: species, bush: false },
+    { x: 96, y: 97, R: 12, S: species, bush: true },
+  ] as ReturnType<typeof grow>['stems'];
+  let grown = 0;
+  const ask = () => { grown++; return { stems }; };
+  const local = new Stems(ask, 96, 48, undefined, 18);
+  const wide = new Stems(ask);
+  for (const _ of local.readyLight(40, 40, 56, 56)) {}
+  expect(grown).toBe(1);
+  let dim = 0;
+  for (const y of [-2, 0, 42, 48, 55, 92, 96, 98]) for (let x = -4; x <= 101; x++) {
+    const light = local.light(x + 0.5, y + 0.5);
+    expect(light).toBe(wide.light(x + 0.5, y + 0.5));
+    if (light < 1) dim++;
+  }
+  expect(dim).toBeGreaterThan(100);
+});

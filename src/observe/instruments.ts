@@ -3,17 +3,15 @@ import { bandFromUm, photonEnergyErg, WATTS_PER_ERG_S, type SpectralBand } from 
 import { failed, succeeded, unhandled } from '../core/result';
 import type { Answer, Face, Spot, Take } from '../universe/address/faces';
 import type { LightOf } from '../makers/shared/light/gives';
-import { validateInstrumentRecord, type CapturedPicture } from '../engine/render/camera/capture/meter';
+import type { CapturedPicture } from '../engine/render/camera/capture/meter';
 import { listInstrumentRecords, resolveInstrumentRecord } from '../engine/render/camera/capture/presets';
-import { validateLightPicture, type CaptureFault } from '../engine/render/camera/capture/input';
+import type { CaptureFault } from '../engine/render/camera/capture/input';
 import { answer, area, type Gear } from './gear';
 import type { CaptureRequest, Comparison, Counts, Exposed, Exposure, Instruments } from './gives';
 import { STEP_NM, WAVES, spectrum, type Spectrum } from './light';
 import { electrons, pixelSr, shares } from './measure';
 import { directionalSky, planObservations } from './planner';
 import { readDetector } from './readout';
-import { sampleStarsFromTree } from './scene';
-import { atmosphereFromWeather, weatherAboveTelescope } from './weather';
 
 const missingSky = ['Directional sky background', 'Field clipping', 'Peak charge per pixel'];
 const wavelengthBins = WAVES.map(wavelengthNm => bandFromUm(
@@ -160,6 +158,7 @@ export function instrumentFace(take: Take): Face<Instruments> {
     const weather = async (spot: Spot) => {
       const valid = surface(spot);
       if (!valid.ok) return valid;
+      const { weatherAboveTelescope } = await import('./weather');
       return weatherAboveTelescope(take, asked, valid.value!);
     };
     const capture = async (request: CaptureRequest): Promise<Answer<CapturedPicture>> => {
@@ -171,10 +170,14 @@ export function instrumentFace(take: Take): Face<Instruments> {
       }
       let picture = request.picture;
       if (request.spot && !picture.atmosphere && record.mount.kind !== 'space') {
-        const cond = await weather(request.spot);
+        const [{ atmosphereFromWeather }, cond] = await Promise.all([import('./weather'), weather(request.spot)]);
         if (!cond.ok) return cond;
         picture = { ...picture, atmosphere: atmosphereFromWeather(cond.value, picture.bands) };
       }
+      const [{ validateLightPicture }, { validateInstrumentRecord }] = await Promise.all([
+        import('../engine/render/camera/capture/input'),
+        import('../engine/render/camera/capture/meter'),
+      ]);
       const validPicture = validateLightPicture(picture);
       if (!validPicture.ok) return captureErrorToAnswer(validPicture.error);
       const validInstrument = validateInstrumentRecord(record);
@@ -194,7 +197,7 @@ export function instrumentFace(take: Take): Face<Instruments> {
       sky: directionalSky,
       plan: planObservations,
       catalogue: listInstrumentRecords,
-      nearbyStars: (middlePc, radiusPc, most) => sampleStarsFromTree(take, asked, middlePc, radiusPc, most),
+      nearbyStars: async (middlePc, radiusPc, most) => (await import('./scene')).sampleStarsFromTree(take, asked, middlePc, radiusPc, most),
     });
   } };
 }

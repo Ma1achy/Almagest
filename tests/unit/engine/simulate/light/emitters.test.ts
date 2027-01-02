@@ -4,8 +4,8 @@ import { succeeded } from '../../../../../src/core/result';
 import { stationLights, townLights } from '../../../../../src/engine/simulate/light/built';
 import { surfaceLight } from '../../../../../src/engine/simulate/light/surface';
 import { TWELVE_BANDS, gives } from '../../../../../src/makers/shared/light';
-import type { Take } from '../../../../../src/universe/address/faces';
 import { placeKey } from '../../../../../src/universe/address/place-key';
+import { standIns } from '../../../names/stand-in';
 
 const parts = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as const, body: 'A1' };
 const world = { address: placeKey(parts), moment: 0n };
@@ -17,8 +17,8 @@ function providers(solarElevationDeg: number, surfacePresent: boolean, rockId = 
   const radiusM = 6e6;
   const town = { townAddress, nightLightPowerW: 40000, wasteHeatPowerW: 100000,
     site: { centre: [0, 0], urbanRadiusM: 100, elevationM: 20, populationCount: 1000 } };
-  const answers: Record<string, unknown> = {
-    ground: { radiusM, at: () => succeeded({ rockId, normal: [1, 0, 0], heightM: 0 }) },
+  return standIns({
+    ground: { radiusM, at: () => succeeded({ rockId, normal: [1, 0, 0], reliefM: 0, figureRiseM: 0 }) },
     waters: { at: () => succeeded({ surfacePresent, liquid: 'lava', warmthK: 1450, depthM: 50, surfaceLevelM: 50, iceCoverShare: 0 }) },
     weather: { at: () => succeeded({ solarElevationDeg, surfaceTemperatureK: 280 }) },
     life: { web: () => succeeded({ cover: { heightM: 17, share: .25 } }) },
@@ -28,8 +28,7 @@ function providers(solarElevationDeg: number, surfacePresent: boolean, rockId = 
         thermal: [{ address: shell, radiusM: 200, temperatureK: 300, powerW: 250000 }] }], worlds: [] },
       stations: [{ activeHeatOutW: 12000, orbitState: { systemPositionM: [20, 30, 40] },
       record: { address: station, thermal: { radiatorTempK: 380, radiatorAreaM2: 10 } } }] },
-  };
-  return (async (name: string) => succeeded({ of: async () => succeeded(answers[name]) })) as Take;
+  });
 }
 
 it('uses the measured surface, sea and canopy areas and refuses an unknown rock', async () => {

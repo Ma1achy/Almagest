@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { able, runNative } from '../../../helpers/native';
 import { validateWgsl } from '../../../helpers/native/validate';
 import { clearHitsCode } from '../../../../../src/engine/render/clear/shader-code';
-import { thingHitsCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
+import { thingHitsCode, thingLooksCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
 import { createSurfaceHitGrid, writeSurfaceHit, type SurfaceHitSample } from '../../../../../src/engine/render/picture/contract';
 import { shaders } from './codes';
 
@@ -19,11 +19,17 @@ it('validates each standing form, shadow, light hit and resolve shader', async (
   }
 }, 120000);
 
+// source: 4c2795948 cut the end of merge.wgsl off, and no ground, water or thing was laid for the light on any page
+it.each([['whole', thingHitsCode], ['look', thingLooksCode]])('has the program that lays the solids for the light: %s', (_, code) => {
+  expect(code).toMatch(/@compute @workgroup_size\(8, 8\)\s*fn joinThingHits\(/);
+  expect(code.match(/@group\(0\) @binding\(\d\)/g)).toHaveLength(4);
+});
+
 it.runIf(able)('keeps nearer matter, converts unexposed light to watts and writes the picture grid layout', () => {
   const code = thingHitsCode.slice(0, thingHitsCode.indexOf('@group')) + `
 @group(0) @binding(0) var<storage, read_write> cells: array<PictureHit>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let shape = bitcast<vec4u>(vec4f(0, 1, 0, 5));
+  let shape = vec4u(pack2x16snorm(vec2f(0.0, 1.0)), (pack2x16snorm(vec2f(0.0, 0.0)) & 0xffffu) | (pack2x16unorm(vec2f(0.0, 1.0)) & 0xffff0000u), 0u, bitcast<u32>(5.0));
   let light = vec4u(bitcast<vec3u>(vec3f(32, 8, 2)), 73u);
   cells[id.x] = nearerThing(cells[id.x], shape, light, vec3f(0.25, 0.5, 1));
 }`;
@@ -41,7 +47,7 @@ it.runIf(able)('gives a part thinner than a pixel its covered share of the light
   const run = (share: number, cells: Float32Array) => runNative(thingHitsCode.slice(0, thingHitsCode.indexOf('@group')) + `
 @group(0) @binding(0) var<storage, read_write> cells: array<PictureHit>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  cells[id.x] = nearerThing(cells[id.x], bitcast<vec4u>(vec4f(0, ${share}, 0, 5)), vec4u(bitcast<vec3u>(vec3f(10, 20, 40)), 73u), vec3f(1));
+  cells[id.x] = nearerThing(cells[id.x], vec4u(pack2x16snorm(vec2f(0.0, 1.0)), (pack2x16snorm(vec2f(0.0, 0.0)) & 0xffffu) | (pack2x16unorm(vec2f(0.0, ${share})) & 0xffff0000u), 0u, bitcast<u32>(5.0)), vec4u(bitcast<vec3u>(vec3f(10, 20, 40)), 73u), vec3f(1));
 }`, [cells], 2);
   const grid = () => {
     const made = createSurfaceHitGrid(2, 1);
@@ -51,9 +57,10 @@ it.runIf(able)('gives a part thinner than a pixel its covered share of the light
   for (const share of [0.25, 0.75]) {
     const got = run(share, grid()), light = (at: number) => [0, 1, 2].map(c => got[at + 8 + c]! + got[at + 12 + c]!);
     [10, 20, 40].forEach((own, c) => {
-      expect(light(0)[c]!).toBeCloseTo(share * own + (1 - share) * 4, 4);
-      expect(light(20)[c]!).toBeCloseTo(share * own, 4);
-      expect(got[20 + 16 + c]!).toBeCloseTo(1 - share, 6);
+      // source: draw.wgsl thing_shape, a share is told in steps of a 65535th
+      expect(Math.abs(light(0)[c]! - (share * own + (1 - share) * 4))).toBeLessThan(own / 65535);
+      expect(Math.abs(light(20)[c]! - share * own)).toBeLessThan(own / 65535);
+      expect(Math.abs(got[20 + 16 + c]! - (1 - share))).toBeLessThan(1 / 65535);
     });
     expect(got[0]).toBe(share < 0.5 ? 8 : 5);
     expect(got[20 + 5]).toBeCloseTo(1, 6);
@@ -76,4 +83,17 @@ it('preserves earlier writers only after a host actually contributes hits', asyn
     target: { width: 1, height: 1, buffer: {} as GPUBuffer, strideFloats: 20, markWritten() {} } });
   expect(sent.ok).toBe(true);
   expect(kept).toEqual([false, false, true]);
+});
+
+it.runIf(able)('writes how far a thing has come since the last picture, and says so only of one that moves', () => {
+  const code = thingHitsCode.slice(0, thingHitsCode.indexOf('@group')) + `
+@group(0) @binding(0) var<storage, read_write> cells: array<PictureHit>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let motion = select(vec2f(0.0), vec2f(1.5, -0.25), id.x == 1u);
+  cells[id.x] = nearerThing(cells[id.x], vec4u(pack2x16snorm(vec2f(0.0, 1.0)), (pack2x16snorm(vec2f(0.0, 0.0)) & 0xffffu) | (pack2x16unorm(vec2f(0.0, 1.0)) & 0xffff0000u), pack2x16float(motion), bitcast<u32>(5.0)), vec4u(0u), vec3f(1));
+}`;
+  const grid = runNative(code, [createSurfaceHitGrid(2, 1).data], 2), flags = new Uint32Array(grid.buffer, grid.byteOffset);
+  expect([...grid.slice(0, 3)]).toEqual([5, 0, 0]);
+  expect([...grid.slice(20, 23)]).toEqual([5, 1.5, -.25]);
+  expect([flags[7]! & 1, flags[27]! & 1]).toEqual([0, 1]);
 });

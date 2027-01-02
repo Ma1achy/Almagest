@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { steps } from '../../../../../src/universe/time/clock';
-import type { Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
@@ -11,6 +11,7 @@ import type { GpuCameraChain, GpuRadianceTarget, GpuScreenTarget } from '../../.
 import { buildMotionScenario } from '../../../../../src/engine/render/motion/bench';
 import type { MotionSpace } from '../../../../../src/engine/render/motion/contract';
 import { applyLiveDaylight, extractFrameMotionScene } from '../../../../../src/engine/render/motion/live-scene';
+import { wholePart } from '../../../helpers/whole-part';
 import { MotionHost, openMotionHost } from '../../../../../src/engine/render/motion/pass.gpu';
 import motionRenderPlug from '../../../../../src/engine/render/motion/plug';
 import { valueOf } from '../../../names/value';
@@ -65,8 +66,8 @@ function makeDevice(withCompute: boolean) {
 describe('MotionHost live-page wiring (plug -> host -> LightScene -> blur)', () => {
   it('opens cleanly on a headless twin device without compute pipelines and reports zero faults on bare view', async () => {
     const twin = makeDevice(false);
-    const emptyTake = (async () => failed({ kind: 'part-not-in-yet', what: 'light' })) as unknown as Take;
-    const host = await motionRenderPlug.picture!.open({ device: twin.device, active: true } as never, emptyTake);
+    const emptyTake = standIns({});
+    const host = await wholePart(await motionRenderPlug.picture!.open({ device: twin.device, active: true } as never, emptyTake));
     expect(host.name).toBe('body');
     const faults: string[] = [];
     const emptyScene = new FlatScene();
@@ -144,7 +145,7 @@ describe('MotionHost live-page wiring (plug -> host -> LightScene -> blur)', () 
     expect(lit.lighting.atmosphere?.verticalTransmission[0]).toBeCloseTo(0.92, 5);
     expect(lit.lighting.atmosphere?.planetRadiusM).toBeLessThanOrEqual(60_000);
 
-    const missingTake = (async () => failed({ kind: 'part-not-in-yet', what: 'live sunlight' })) as unknown as Take;
+    const missingTake = standIns({ light: { of: async () => failed({ kind: 'part-not-in-yet', what: 'live sunlight' }) } });
     const twin = makeDevice(false);
     const host = await openMotionHost({ device: twin.device, active: true } as never, missingTake) as MotionHost;
     const flatScene = new FlatScene();

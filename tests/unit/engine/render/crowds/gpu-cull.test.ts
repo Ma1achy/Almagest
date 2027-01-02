@@ -372,6 +372,15 @@ describe('GPU crowd shaders and exact slow reference parity', () => {
     pipe.submitted();
     await new Promise(resolve => setTimeout(resolve, 5));
     expect(pipe.latestCounts?.drawnInstances).toBe(6);
+    const prior = pipe.rows!;
+    pipe.rest(1);
+    expect(pipe.due(60.99)).toBe(false);
+    expect(pipe.rows!.instances).toBe(prior.instances);
+    expect(pipe.due(61)).toBe(true);
+    pipe.rest(61);
+    expect(pipe.rows).toBeUndefined();
+    expect(pipe.prepare(packed.value, undefined, 62).ok).toBe(true);
+    expect(pipe.rows!.instances).not.toBe(prior.instances);
     pipe.destroy();
   });
 

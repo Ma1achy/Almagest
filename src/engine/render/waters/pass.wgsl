@@ -75,7 +75,7 @@ struct WaterPixel { @location(0) colour: vec4f, @builtin(frag_depth) depth: f32 
   let sea = sea_read(0u, vec2f(0.0), water_round_foot(max(wide.x, max(wide.y, wide.z))), WAVE_SLOPES | WAVE_FINE);
   let normal = normalize(up - seaPlaces[0].along * sea.slope.x - seaPlaces[0].across * sea.slope.y);
   let w = WaterAt(up, max(f.more.x, 0.0), normal, max(sea.spread, 0.0), normalize(f.sun), f.extinction.w,
-    f.beam.rgb, f.beam.w, f.sky.rgb, f.sky.w, water_loss(f.extinction, f.spread, f.returned, f.returnedSpread), f.deep.w, f.deep.rgb);
+    f.beam.rgb, f.beam.w, f.sky.rgb, f.sky.w, water_loss(f.extinction, f.spread, f.returned, f.returnedSpread), f.deep.w, f.deep.rgb, 0.0, 1.0, 1.0);
   let further = water_to_ball(-f.toEyeM, up * length(a.point.high) * views[a.point.frame].metres, water_under_ball(weights, sidesM2(a.point, b.point, c.point)));
   let eyeM = length(f.toEyeM) * further;
   let toEye = normalize(f.toEyeM);

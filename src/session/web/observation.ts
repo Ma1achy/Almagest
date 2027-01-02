@@ -1,7 +1,8 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { failed, succeeded } from '../../core/result';
 import type { Answer, PlaceAsked } from '../../universe/address/faces';
 import type { Eye } from '../../universe/ages/seen';
-import { openCatalogue, placeOf, type Sky } from '../../universe/catalogue';
+import { placeOf, type Sky } from '../../universe/catalogue';
 import { WHOLE_UNIVERSE } from '../../universe/address/place-key';
 import { catalogueCauses, recipeNow } from './recipe';
 import { timeLimitWords, type DarkTime, type Now } from '../../universe/time/now';
@@ -20,7 +21,7 @@ export function galaxyPlace(sky: Sky, address: string, etaMpc: number): Answer<E
 }
 
 export function observation({ seed, how, mode = 'everywhere', stoppedAt }: WebRequest) {
-  const sky = openCatalogue({ seed, causes: catalogueCauses(how) });
+  const sky = catalogueOf(seed, catalogueCauses(how));
   return (asked: PlaceAsked): Answer<{ sky: Sky; now: Now; eye: Eye }> => {
     const stopped = mode === 'light-stopped' ? stoppedAt : undefined;
     if (mode === 'light-stopped' && !stopped) return failed({ kind: 'part-not-in-yet', what: 'The place and date where light stopped' });

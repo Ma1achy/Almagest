@@ -280,7 +280,7 @@ describe('CPU proof pictures: OLD vs NEW stored flow, YSO visible/IR, radio lobe
 
   it('renders an FR-II double lobe in radio with curved head shocks, smooth beamed jet and rolled cocoon clouds', () => {
     const axis = unit([0.92, 0.36, 0.14]);
-    const record = buildGalacticHeartJet({
+    const record = valueOf(buildGalacticHeartJet({
       address: '10/24/-26/-27/0',
       seed: 13,
       moment: 0n,
@@ -299,7 +299,7 @@ describe('CPU proof pictures: OLD vs NEW stored flow, YSO visible/IR, radio lobe
       ambientTemperatureK: 3.5e7,
       ambientMagneticMicroG: 8,
       galaxyVelocityKmS: [35, 0, 0],
-    });
+    }));
     expect(record.causes.sourceKind).toBe('edge-brightened-double');
     const cam = {
       eyeUnit: [0, 160, 10] as Vec3,
@@ -333,7 +333,7 @@ describe('CPU proof pictures: OLD vs NEW stored flow, YSO visible/IR, radio lobe
   }, 240_000);
 
   it('renders a ram-pressure bent tail in radio and a clumpy nuclear dusty ring in visible vs mid-IR', () => {
-    const tail = buildGalacticHeartJet({
+    const tail = valueOf(buildGalacticHeartJet({
       address: '10/24/-26/-27/1',
       seed: 109,
       moment: 0n,
@@ -352,7 +352,7 @@ describe('CPU proof pictures: OLD vs NEW stored flow, YSO visible/IR, radio lobe
       ambientTemperatureK: 5e7,
       ambientMagneticMicroG: 6,
       galaxyVelocityKmS: [1450, 0, 0],
-    });
+    }));
     expect(tail.causes.sourceKind).toBe('bent-radio-tail');
     const tailBox = recordsBoundingBox([tail]);
     const tailMidX = 0.5 * (tailBox.min[0] + tailBox.max[0]);
@@ -383,7 +383,7 @@ describe('CPU proof pictures: OLD vs NEW stored flow, YSO visible/IR, radio lobe
   }, 180_000);
 
   it('renders a clumpy nuclear dusty ring in visible vs mid-IR with one shared density march', () => {
-    const heart = buildGalacticHeartJet({
+    const heart = valueOf(buildGalacticHeartJet({
       address: '10/24/-26/-27/1',
       seed: 109,
       moment: 0n,
@@ -402,7 +402,7 @@ describe('CPU proof pictures: OLD vs NEW stored flow, YSO visible/IR, radio lobe
       ambientTemperatureK: 5e7,
       ambientMagneticMicroG: 6,
       galaxyVelocityKmS: [1450, 0, 0],
-    });
+    }));
     const ring = heart.dustRing!;
     const rSub = ring.sublimationRadiusPc;
     const torusW = PROOF_DIR ? 640 : 60;

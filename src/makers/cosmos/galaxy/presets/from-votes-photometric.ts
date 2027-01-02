@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { mulberry32 } from '../../../../core/random/mulberry';
 import { broken } from '../../../../core/result';
 import { absolutePitchOffset, stellarBudget, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
@@ -45,7 +46,7 @@ function clamp(x: number, lo: number, hi: number): number {
 
 export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: number, extent?: number) {
   const budget = stellarBudget(p);
-  const logMass = Math.log10(budget.stellarMass);
+  const logMass = det.log10(budget.stellarMass);
   const mass = smoothstep01(9.2, 11.1, logMass);
   const draw = mulberry32(p.seed ^ 0x67ac12);
   const support = a2 === undefined ? .5 : smoothstep01(.04, .25, a2);
@@ -235,7 +236,7 @@ export function fromVotesPhotometricFull(
   } else if (v.edge > 0.5) {
     const bs = Math.max(v.bround + v.bboxy + v.bnone, 1e-5);
     const qe = Math.sqrt(Math.max(0, (qIn * qIn - 0.12 * 0.12) / (1 - 0.12 * 0.12)));
-    inclDeg = Math.max(84.5, Math.round((Math.acos(clamp(qe, 0, 1)) * 180) / Math.PI));
+    inclDeg = Math.max(84.5, Math.round((det.acos(clamp(qe, 0, 1)) * 180) / Math.PI));
     params.thick = clamp(0.16 * qIn, 0.055, 0.13);
     params.bulge = clamp((0.6 * (0.42 * v.bround + 0.34 * v.bboxy + 0.03 * v.bnone)) / bs + 0.15 * cB, 0.04, 0.55);
     params.bulgeSize = 0.24 + 0.18 * cB;
@@ -251,7 +252,7 @@ export function fromVotesPhotometricFull(
   } else {
     const q0 = 0.15;
     const cInc = Math.sqrt(Math.max(0, (qIn * qIn - q0 * q0) / (1 - q0 * q0)));
-    inclDeg = extras.q !== undefined ? Math.round((Math.acos(clamp(cInc, 0, 1)) * 180) / Math.PI) : 30;
+    inclDeg = extras.q !== undefined ? Math.round((det.acos(clamp(cInc, 0, 1)) * 180) / Math.PI) : 30;
     const bsum = Math.max(v.b0 + v.b1 + v.b2 + v.b3, 1e-5);
     const vb = (0.04 * v.b0 + 0.16 * v.b1 + 0.34 * v.b2 + 0.58 * v.b3) / bsum;
     params.bulge = clamp(0.62 * vb + 0.18 * cB + 0.08 * fdev, 0.03, 0.68);

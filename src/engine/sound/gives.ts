@@ -22,6 +22,7 @@ export interface SoundRay {
 export interface SoundHit extends Stopped { readonly distanceM: number }
 export interface Echo { readonly hit: SoundHit; readonly delayS: number; readonly returnedByBand: Bands8 }
 export interface Sound {
+  readonly missing?: readonly string[];
   universe?(address: string): Promise<Answer<import('../../universe/address/faces').UniverseAsked>>;
   readonly world: Answer<SoundWorld>;
   ray(asked: SoundRay): Answer<SoundHit | null>;

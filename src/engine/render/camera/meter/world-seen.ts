@@ -29,6 +29,7 @@ export interface WorldSeen {
 
 export type Daylight = readonly [card: number, film: number, white: number, gain: number, turned: number];
 // source: films.ts planet-surfaces and auto-exposure-hist.wgsl KEEPS_DETAIL, 1.7 times the unit of light through a gain of .72 stands at .93 of white
+// source: OURS, a grey card of 18 % in the sun is shown at 33 % of white; shown at 18 % by its definition it was tried on 16 scenes on 1 January 2027 and left, lava, the Moon and a launch's sky came out too dark
 const CARD_ON_FILM = CARD_OVER_UNIT * .72, CARD_ON_NEUTRAL = 1;
 
 function daylightOn(scene: BodyScene, look: Look, bands: Parameters<typeof cardInSun>[2], gain: number, camera: CameraState, frames: FlightFrames, ground: number): Daylight | undefined {

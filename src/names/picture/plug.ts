@@ -16,11 +16,12 @@ export default {
     science: 'generation',
     open: () => import('./doors/fields').then(m => m.doorFields),
   },
+  world: { when: {}, open: async () => (await import('./doors/view.dev')).doorsMarksView() },
   views: [{
     id: 'marks',
     label: 'Door marks',
-    sentence: 'Show hidden watermark tile period, alpha stego blocks and printed code regions.',
-    scale: 'Amber for printed codes, green for alpha blocks, blue for watermark tiles',
+    sentence: 'Show hidden watermark tile period and alpha stego block grid for this viewport.',
+    scale: 'Blue for watermark tiles, green for alpha blocks',
   }],
   verbs: [{
     name: 'picture',

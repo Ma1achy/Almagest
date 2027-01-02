@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { lightSpeedCmS } from '../../../../../core/physics/constants';
 import { starTeff } from '../../scene/regions/hii-clusters';
 import { clusterSources } from '../../scene/regions/sources';
@@ -32,7 +33,7 @@ const FILLING = 0.03;
 const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun, 0.5), oldestMass(ageMyr));
 function linesOf(c: HiiCluster): LineMix {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr), n = ionisedDensity(q, R) / Math.sqrt(FILLING);
-  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * lightSpeedCmS));
+  const u = det.log10(q / (4 * Math.PI * det.whole((R * PC_CM), 2) * n * lightSpeedCmS));
   const ownGas = c.elements && lineAbundance(regionOxygen(c.logZ), c.elements);
   const at = (log10U: number, ageMyr: number, logZ: number | null) => {
     const l = nebularLines({ q: 1, log10U, oh: regionOxygen(logZ ?? 0), abundance: logZ === null ? undefined : ownGas, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
@@ -56,27 +57,27 @@ export function hiiRegions(gas: AnalyticDiscGas, dust: SceneDust, donors: readon
     born += d.birthMsun;
     const slot = d.id.candidateIndex, key = 7919 * slot + 104729 * (d.id.generation ?? 0);
     const site = d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3;
-    const cloudPc = Math.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
+    const cloudPc = det.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
     const here: HiiCluster[] = [];
     const { left, drawn, sources } = clusterSources(d, seed, key);
     for (const { k, m, i, age, now, nPeak } of sources) {
       const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
-      const birth = clusterGas(gas.tables.profiles, Math.hypot(site[0], site[1]) * gas.kpcPerUnit, Math.max(0, age) / 1000, i);
+      const birth = clusterGas(gas.tables.profiles, det.hypot(site[0], site[1]) * gas.kpcPerUnit, Math.max(0, age) / 1000, i);
       here.push({ ...birth && { elements: birth.elements }, key: i, others: [],
         id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now,
         logZ: birth ? birth.oh - regionOxygen(0) : d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc, eddy: LARSON_KMS,
-        nPeak, sigmaPc: Math.cbrt(m / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
+        nPeak, sigmaPc: det.cbrt(m / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
     here.sort((a, b) => b.q - a.q);
     const regions: HiiCluster[] = [], size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr);
     for (const c of here) {
-      const host = regions.find(r => Math.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < 2 * (size(r) + size(c)));
+      const host = regions.find(r => det.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < 2 * (size(r) + size(c)));
       if (host) { host.q += c.q; host.massMsun += c.massMsun; host.others.push(c); } else regions.push(c);
     }
     const bright = regions.filter(r => r.q >= HII_MIN_Q);
     if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
-      + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);
+      + bright.reduce((s, c) => s + det.pow((2 * Math.PI), 1.5) * c.nPeak * det.whole(c.sigmaPc, 3), 0);
     for (const r of regions) if (r.q >= HII_MIN_Q) clusters.push(r); else smooth(r);
     const rest = clusterQ(left, d.ageMyr);
     q += drawn + rest;

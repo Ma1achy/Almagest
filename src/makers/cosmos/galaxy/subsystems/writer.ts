@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import type { Fraction, MillionSolarLuminosities } from '../laws/types';
 import {
   Word,
@@ -10,7 +11,7 @@ import {
 
 export function invSoftplusF32(yIn: number): number {
   const y = Math.max(yIn, 1e-8);
-  return y > 20.0 ? y : Math.log(Math.expm1(y));
+  return y > 20.0 ? y : det.log(det.expm1(y));
 }
 
 export interface EmitPrimitiveArgs {

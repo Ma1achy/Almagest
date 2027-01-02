@@ -12,6 +12,7 @@ import { makeSystem } from '../../universe/systems/make';
 import { EARTH_M, SUN_K, type Body, type StarSystem } from '../../universe/systems/record';
 import { Namer } from '../../names/name';
 import { namedPlacesOf, renamed } from '../../names/own';
+import { isFullStar } from '../../names/change/address';
 import { applySystem } from '../../names/change/system';
 import type { UniverseChanges } from '../../names/change/updates';
 import { isNumber, numberOf, readNumber } from '../../names/number';
@@ -214,7 +215,12 @@ export class Finder {
     if (isNumber(t)) { yield* this.byNumber(t); return; }
     if (this.changes) for (const { name, where } of namedPlacesOf(this.changes)) {
       const words = t.toLowerCase(), same = name.toLowerCase() === words;
-      const hit = same || words.includes(',') ? this.about(where) : null;
+      const star = !where.star ? undefined
+        : isFullStar(where.star) ? where.star
+          : isAddress(where.galaxy) ? this.atHandAs(where.galaxy, where.star.in) : undefined;
+      if (where.star && !star) continue;
+      const resolved = { galaxy: where.galaxy, ...(star ? { star } : {}), ...(where.body ? { body: where.body } : {}) };
+      const hit = same || words.includes(',') ? this.about(resolved) : null;
       if (hit && (same || hit.full.toLowerCase() === words)) yield hit;
     }
     const { question, rest } = read(t);

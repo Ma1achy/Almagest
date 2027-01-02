@@ -16,6 +16,7 @@ export interface CandidateLightSource extends DirectionAxes {
   readonly address: LightAddress;
   readonly positionAt: Vec3 | ((emittedMoment: Moment) => Vec3);
   readonly radiusM?: number;
+  readonly covers?: Pick<OccluderSphere, 'radiusM' | 'stretch'>;
   readonly emittingRadiusM?: number;
   readonly surroundsId?: string;
   readonly dated?: DatedLight;

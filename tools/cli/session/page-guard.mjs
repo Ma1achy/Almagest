@@ -14,9 +14,9 @@ export const bareGuard = (job, build) => ({ probing: true, march: false, job, bu
 
 const drawn = page => page.evaluate(async () => { await globalThis.paced?.idle(); });
 
-export async function barePage({ page, chip, size, url, flags, close, state, lock, browser }, tools) {
+export async function barePage({ page, chip, size, url, flags, close, state, lock, browser, built = false }, tools) {
   await page.setViewportSize(size);
-  const host = { ...await tools.published(page, url, flags, close), profiled: page };
+  const host = { ...await tools.published(page, url, flags, close, built ? { tools: true } : undefined), profiled: page, ...built && { built: true } };
   if (!chip) return host;
   const costs = () => page.evaluate(async () => { await globalThis.paced.idle(); return globalThis.paced.costs(true); });
   await tools.probe(async scale => {

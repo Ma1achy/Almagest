@@ -45,7 +45,7 @@ impl Sky {
         Sky::with(dir, name, drop, bend, 4)
     }
     pub fn with(dir: &str, name: &str, drop: &str, bend: bool, order: usize) -> Sky {
-        Self::from_tables(dir, &format!("{dir}/{name}.air"), drop, air::Opt { nodes_mu: 40, ups: 8, around: 8, order, bend, delta: 1.0, beta: 0.7, quality: 0.6 })
+        Self::from_tables(dir, &format!("{dir}/{name}.air"), drop, air::Opt { nodes_mu: 40, ups: 8, around: 8, order, bend, delta: 1.0, beta: 0.7, quality: 0.6, few_rays: false })
     }
     pub fn from_tables(dir: &str, path: &str, drop: &str, opt: air::Opt) -> Sky {
         let mut solved = air::Air::load(&path);
@@ -67,7 +67,7 @@ impl Sky {
             kept.haze
         });
         if known.is_none() {
-            raw.sunlight(opt.bend);
+            if solved.twhole.is_empty() { raw.sunlight(opt.bend) } else { raw.lit_as(&solved) }
         }
         let four = |v: &air::V| [v[0], v[1], v[2], v[3]];
         let k = raw.scat.len();

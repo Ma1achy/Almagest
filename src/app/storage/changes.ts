@@ -1,7 +1,7 @@
 import { keepStore, type ChangeDb, type Keeper, type Kept } from '../../names/change/keeper';
 import type { ChangeShelf } from '../../names/change/shelf';
 import { attemptAsync, failed } from '../../core/result';
-import { heard } from '../../core/workers/spawn';
+import { heard, noteFault } from '../../core/workers/spawn';
 import { saysOfSave, storageFault } from '../../names/saving/fault';
 
 const NAME = 'almagest.changes', LOG = 'log', FOLD = 'fold', META = 'meta';
@@ -75,9 +75,16 @@ export function keepChanges(shelf: ChangeShelf, say: (words: string) => void, mo
     settled: store => keepers.get(store.key)!.settled(),
     plant: (store, snapshot) => keepers.get(store.key)!.plant(snapshot),
     remove: async key => {
-      await keepers.get(key)?.settled();
-      keepers.delete(key);
-      return attemptAsync(() => db.remove(key), storageFault);
+      const keeper = keepers.get(key);
+      if (keeper) {
+        const flushed = await keeper.settled();
+        if (!flushed.ok && flushed.error.kind !== 'storage full' && flushed.error.kind !== 'storage refused' && flushed.error.kind !== 'newer format') {
+          noteFault('Changes could not settle before removal', saysOfSave(flushed.error));
+        }
+      }
+      const removed = await attemptAsync(() => db.remove(key), storageFault);
+      if (removed.ok) keepers.delete(key);
+      return removed;
     },
   };
   shelf.onOpen = store => {

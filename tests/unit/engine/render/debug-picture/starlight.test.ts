@@ -8,6 +8,7 @@ import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { Lease } from '../../../../../src/engine/render/gpu/lease.gpu';
 import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 import { plugs } from '../../../../../src/session/plug/cards';
+import { wholePart } from '../../../helpers/whole-part';
 import { picturesOf } from '../../../../../src/session/plug/pictures';
 import { NONE } from '../../../../../src/universe/common';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
@@ -21,7 +22,7 @@ it('carries the selected spectra to a held picture and shares the surface exposu
   const flat = valueOf(await FlatHost.create(device, canvas));
   const lease = new Lease(device, 1, vi.fn());
   const part = picturesOf(plugs, { seed: 1, how: NONE }).find(p => p.host === 'point')!;
-  flat.picture.add(await part.open(lease));
+  flat.picture.add(await wholePart(await part.open(lease)));
   const worker = new FlatScene(), scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n },
     { budget: 1, errorPx: 1 }, worker, true);

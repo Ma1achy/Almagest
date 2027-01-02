@@ -14,6 +14,7 @@ export default {
       const { catalogueField } = await import('../../../../../search/distance/tree');
       return (await import('./starfield/tree/face')).treeOfStars(take, universe, catalogueField);
     } },
+    'star-around': { from: ['star-tree'], open: async (take, universe) => (await import('../../../../../search/distance/around')).starAround(take, universe) },
   },
   fields: { open: async () => [(await import('./starfield/tree/field')).catalogueLight] },
   doctor: ({ address, seed, moment }, take?: Take) => {

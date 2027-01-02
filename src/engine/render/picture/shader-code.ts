@@ -37,7 +37,7 @@ import { rec709Luma, srgbToLinearScalar } from '../../../core/physics/light/srgb
 import { throughCones } from '../../../core/physics/light/filters/cones';
 import { lookMatrix, SUNLIGHT } from '../camera/graph/white';
 import { rayReading, type LightMode } from './mode';
-import { MAX_BODY_SPACES, METER_BLOCK_PX } from './work-bounds';
+import { METER_BLOCK_PX } from './work-bounds';
 
 const radiance = unsound + pixels;
 
@@ -61,16 +61,6 @@ export const shownCode = (numbers: string) => [radiance, earlier, numbers, shown
 
 const partKey = ({ id, hookId }: VolumeShaderPart) => `${id}:${hookId}`;
 export const partsKey = (parts: readonly VolumeShaderPart[]) => parts.map(partKey).join(',');
-
-export function partsHeld<P extends VolumeShaderPart>(offered: readonly P[], held: readonly { readonly hookId: number }[], builtKey: string): P[] {
-  const hooks = new Set(held.map(volume => volume.hookId)), built = new Set(builtKey.split(','));
-  return offered.filter(part => hooks.has(part.hookId) || built.has(partKey(part)));
-}
-
-export const bodySpaces = (parts: readonly VolumeShaderPart[], held: readonly { readonly hookId: number; readonly frame: number }[]) => {
-  const hooks = new Set(parts.map(part => part.hookId));
-  return Math.min(MAX_BODY_SPACES, new Set(held.filter(volume => hooks.has(volume.hookId)).map(volume => volume.frame)).size);
-};
 
 export function composeCode(volumeParts: readonly VolumeShaderPart[] = [], space: Space = 'deep'): string {
   const cases = (call: (part: VolumeShaderPart) => string) =>

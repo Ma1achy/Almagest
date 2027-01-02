@@ -105,6 +105,7 @@ export interface CloudSkyInput {
   readonly billowSide?: number;
   readonly sheets: readonly CloudPageInput[];
   readonly billows: Float32Array;
+  readonly isHalved?: true;
   readonly vox?: readonly CloudVoxInput[];
   readonly fog?: CloudFogInput;
   readonly relief?: CloudReliefInput;
@@ -155,7 +156,7 @@ function align4(n: number): number {
 }
 
 const halved = new WeakMap<Float32Array, Float32Array>();
-function inHalves(billows: Float32Array): Float32Array {
+export function inHalves(billows: Float32Array): Float32Array {
   const before = halved.get(billows);
   if (before) return before;
   const words = new Uint32Array(Math.max(4, billows.length / 2));
@@ -498,7 +499,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   return {
     config, offsets,
     pages: new Float32Array(pagesU32.buffer),
-    billows: inHalves(input.billows),
+    billows: input.isHalved ? input.billows : inHalves(input.billows),
     voxWords: new Float32Array(voxU32.buffer),
     fields,
     sheetCount: input.sheets.length,

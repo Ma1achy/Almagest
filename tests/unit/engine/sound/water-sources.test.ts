@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import type { Take } from '../../../../src/universe/address/faces';
+import type { PlaceAsked, Take } from '../../../../src/universe/address/faces';
+import { standIns } from '../../names/stand-in';
 import { commonIn } from '../../../../src/universe/common';
 import plug from '../../../../src/engine/sound/plug';
 import { failed, succeeded } from '../../../../src/core/result';
@@ -40,16 +41,19 @@ it('passes on missing bed material and leaves dry patches silent', () => {
 
 it('exposes the footprint command through the sound card without the page', async () => {
   const taken: unknown[] = [];
-  const take = (async (name: string) => {
-    taken.push(name);
-    return succeeded({ of: async (place: typeof asked) => {
+  const base = standIns({
+    sound: (place: PlaceAsked) => {
       taken.push(place);
-      return succeeded({ sources: (sample: typeof spot, reachM: number, most: number) => {
+      return { sources: (sample: typeof spot, reachM: number, most: number) => {
         taken.push({ sample, reachM, most });
         return succeeded([]);
-      } });
-    } });
-  }) as Take;
+      } };
+    },
+  });
+  const take: Take = name => {
+    taken.push(name);
+    return base(name);
+  };
   const args = ['sources', asked.address, '0', '0', '1', '8', '2', '4', '1000', '20'];
   expect(await plug.verbs[0]!.answer({ args, take, moment: asked.moment, seed: 3, address: null, flags: {}, how: commonIn({}) })).toEqual(succeeded([]));
   expect(taken).toEqual(['sound', asked, { sample: spot, reachM: 20, most: 1 }]);

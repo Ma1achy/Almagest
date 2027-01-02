@@ -1,5 +1,6 @@
 import { add, dot, len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import { seconds, steps, type Moment } from '../../../../universe/time/clock';
+import { alongAxes } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { eastNorth } from '../../../../core/physics/frames/stand';
 import type { VolumeBoundRecord } from '../march';
 import { PUFF_ROUND, PUFF_SEEN, CLOCK_TURN_S, puffRadius, puffShown, puffThick } from './puffs.twin';
@@ -59,8 +60,10 @@ function sorted(born: readonly Born[], untilS: number, cellKm: number, radiusKm:
   return { start, along, binKm, bins, rowsAt, cellKm, fields, albedo: ALBEDO[born.some(({ burnt }) => burnt > 0) ? 'alumina' : 'soot'] };
 }
 
-export interface PuffCloud { readonly born: readonly Born[]; readonly up: Vector3; readonly cellM: number; readonly untilS: number }
-export function packPuffVolume({ born, up, cellM, untilS }: PuffCloud, radiusM: number, star: Vector3): VolumeBoundRecord {
+export interface PuffCloud { readonly born: readonly Born[]; readonly up: Vector3; readonly cellM: number; readonly untilS: number; readonly toBall?: Vector3 }
+// source: air/part.wgsl airToBall, the smoke is marched with the air where the figure of the world is a ball, and so are its places, ways and winds; that a puff is drawn out there by as much as the world is flat is left
+export function packPuffVolume({ born: given, up: stands, cellM, untilS, toBall }: PuffCloud, radiusM: number, beam: Vector3): VolumeBoundRecord {
+  const turned = (v: Vector3) => alongAxes(v, toBall), up = unit(turned(stands)), star = turned(beam), born = given.map(one => ({ ...one, atM: turned(one.atM), drift: turned(one.drift), windMS: turned(one.windMS) }));
   const radiusKm = radiusM / 1000, [east, north] = eastNorth(up), puffs = sorted(born, untilS, cellM / 1000, radiusKm, v => [dot(v, east), dot(v, north), dot(v, up)], up);
   const held = born.map(one => { const { wideM, grow, drift, longM, windMS } = one, wide = puffRadius(ends(one, untilS), wideM, grow); return { atM: rides(one, untilS), reachM: PUFF_ROUND * Math.max(wide, longM, 1.25 * cellM) + len(drift) * wide + len(windMS) * MADE_AGAIN_S }; });
   const edge = (side: number) => [0, 1, 2].map(i => side * Math.max(...held.map(({ atM, reachM }) => side * atM[i]! + reachM))) as Vector3, leastM = edge(-1), mostM = edge(1);

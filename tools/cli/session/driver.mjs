@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, usage, devices } from '../../../src/ui/verbs.mjs';
 import { handPage, startHand } from './hand-page.mjs';
-import { checkShots, findShot, shotFlight, shotList, shotNamed, shotStart } from './shots.mjs';
+import { checkShots, findShot, shotFlight, shotList, shotNamed, shotStart, universeOf } from './shots.mjs';
 import { onlySession, restingBrowser } from '../rest.mjs';
 
 export const settings = {
@@ -15,14 +15,18 @@ export const settings = {
 export async function start(ask, connected) {
   const { name } = ask;
   const shot = !connected && (name === 'go' || name === 'look') ? findShot(ask.args.join(' ')) : undefined;
-  const flags = shot?.address ? { ...shotStart(shot), ...ask.flags } : ask.flags;
+  const scene = !connected && name === 'open' && ask.flags.scene ? findShot(ask.flags.scene) : undefined;
+  const flags = shot?.address ? { ...shotStart(shot), ...ask.flags } : scene?.address ? { ...universeOf(scene), ...ask.flags } : ask.flags;
   if (!connected && name === 'shots') {
     if (flags.on && flags.on !== 'twin') usage('Use --on twin with shots');
     return { on: 'twin', close() {}, run: request => runShots(request) };
   }
   if (!connected && name === 'look' && flags.shot) return shotVisit(ask);
-  if (!connected && (name === 'first-bad' || name === 'compare' && ask.args.length > 2)) return { on: 'twin', close() {}, run: async (request, progress) => name === 'compare'
+  if (!connected && (name === 'first-bad' || name === 'compare' && ask.args.length > 2)) {
+    if (flags.built) throw Object.assign(Error('Two commits cannot share one --built folder.'), { status: 2, kind: 'unsupported-with-built' });
+    return { on: 'twin', close() {}, run: async (request, progress) => name === 'compare'
     ? (await import('../commits/compare.mjs')).compareCommits(process.cwd(), request) : (await import('../commits/first-bad.mjs')).firstBad(process.cwd(), request, progress) };
+  }
   if (!connected && name === 'replay') return { on: 'twin', close() {}, run: async request => (await import('../capture/replay.mjs')).replay(request) };
   if (!connected && name === 'proof' && ask.args[0] === 'bones') {
     const on = flags.on ?? 'twin';
@@ -45,8 +49,8 @@ export async function start(ask, connected) {
   const leave = name === 'open' && on === 'soft' && !connected ? onlySession('software browser') : () => {};
   const host = await opened().catch(async e => { leave(); await early?.stop(); throw e; });
   async function opened() {
-    if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945' }, settings, 'screen');
-    return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ['pattern', 'pictures'].includes(ask.args[0]) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+    if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945', ...flags.built && { built: flags.built } }, settings, 'screen');
+    return connected ?? (flags.file || ['compare','sheet','diff','join-check'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ['pattern', 'pictures'].includes(ask.args[0]) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     : on === 'screen' ? await startHand({...flags,page:'bare?menu=0'},settings,on)
     : on === 'twin' ? await (await import('../twin/page.mjs')).bareTwin(flags, settings.define, undefined, !!flags.title)
@@ -78,7 +82,21 @@ export async function start(ask, connected) {
     if (name==='inspect' && args[0]==='pictures') { const { judgePictures, pictureFiles } = await import('../inspect/pictures.mjs'); return judgePictures(pictureFiles(args.slice(1)), { before: flags.before }); }
     if (name==='inspect' && args[0]==='pattern') return (await import('../inspect/pattern.mjs')).patternReport(args.slice(1));
     if (name==='sheet') return (await import('../inspect/evidence.mjs')).sheet(args,flags.out);
-    if (name==='diff' || name==='stats' && args.length) return (await import('../inspect/metrics.mjs')).readRecordings(args);
+    if (name === 'join-check') {
+      const checked = await (await import('../inspect/join-check.mjs')).joinCheck(process.cwd(), {
+        base: flags.base ?? 'main',
+        full: !!flags.full,
+        typesRunner: process.env.ALMAGEST_TYPES_RUNNER,
+        testRunner: process.env.ALMAGEST_TEST_RUNNER,
+      });
+      if (!checked.ok) usage(checked.error.reason || checked.error.kind);
+      return checked.value;
+    }
+    if (name==='diff') return (await import('../inspect/metrics.mjs')).readRecordings(args);
+    if (name==='stats') {
+      const metrics = await import('../inspect/metrics.mjs');
+      return args.length ? metrics.readRecordings(args) : metrics.analyse([await metrics.recordFrames(host, { ...flags, n: '1' })]);
+    }
     if (name === 'compare' || name === 'gen' && args[0] === 'diff' && args.slice(1).every(x=>x.endsWith('.json')))
       return (await import('../inspect/compare.mjs')).compare(name==='compare'?args:args.slice(1), flags);
     if (flags.scene && host.run && name !== 'open') await host.run(toScene(flags));
@@ -150,7 +168,7 @@ async function shotVisit(ask) {
   const { shot: name, ...captureFlags } = flags;
   const setup = shotStart(shot);
   const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true || flags.page === 'bare' ? openingPage(shot) : flags.page,
-    size: flags.size ?? setup.size, march: flags.march, within: flags.within, passing: true } };
+    size: flags.size ?? setup.size, march: flags.march, within: flags.within, passing: true, ...flags.built && { built: flags.built } } };
   const visit = await start(open);
   try {
     await visit.run(shotFlight(shot, flags.within, true));

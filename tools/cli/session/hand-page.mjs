@@ -1,13 +1,12 @@
 import { writeFileSync } from 'node:fs';
-import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 import { freePort } from '../browser/free-port.mjs';
 import { chipBrowser, screenBrowser, softBrowser } from '../browser/soft-browser.mjs';
 import { buildId, guardPage, softCanvas, judge } from '../gpu-safe/guard.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
-import { usage } from '../../../src/ui/verbs.mjs';
+import { writeOutputFile } from '../remote.mjs';
 import { bareQuery } from '../twin/query.mjs';
-import { serveBuilt, wantsBuilt } from './built.mjs';
+import { choosePageSource, serveBuilt, serveBuiltFolder } from './built.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
@@ -22,10 +21,13 @@ export async function startHand(flags, settings, on = 'soft') {
   if (flags.seed !== undefined || flags.change !== undefined) {
     for (const [key, value] of new URLSearchParams(bareQuery({ seed: flags.seed, change: flags.change }))) startup.set(key, value);
   }
-  const query = startup.toString();
   const [width, height] = (flags.size ?? '1280x800').split('x').map(Number);
   const timeout = 1000 * Number(flags.within ?? 180);
   const soft = on !== 'chip' && on !== 'screen', screen = on === 'screen', scale = Number(process.env.GPU_PROBE ?? 0);
+  const source = choosePageSource(flags, process.env, { screen });
+  const isBuilt = source.mode === 'built-dir' || source.mode === 'built-local';
+  if (isBuilt && !screen && !startup.has('tools')) startup.set('tools', '1');
+  const query = startup.toString();
   let server, browser, visible, guard, closed = false;
   const costs = new Map();
   /** What each piece of work held the chip for at most, since the visit began. */
@@ -47,12 +49,14 @@ export async function startHand(flags, settings, on = 'soft') {
     }
   };
   try {
-    if (screen || wantsBuilt(asked === 'built' ? asked : undefined)) server = await serveBuilt();
-    else {
+    if (source.mode === 'built-dir') server = await serveBuiltFolder(source.dir, { headers: settings?.server?.headers });
+    else if (source.mode === 'built-local') server = await serveBuilt({ headers: settings?.server?.headers });
+    else if (source.mode === 'vite') {
+      const { createServer } = await import('vite');
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
       await server.listen();
     }
-    const root = server.resolvedUrls.local[0], url = root + pagePaths[kind] + (query ? '?' + query : '');
+    const root = server ? server.resolvedUrls.local[0] : source.target, url = root + pagePaths[kind] + (query ? '?' + query : '');
     if (screen) { visible = await screenBrowser(chromium, { width, height }); browser = visible.browser; }
     else browser = await (soft ? softBrowser : chipBrowser)(chromium);
     const context = await browser.newContext({ viewport: screen ? null : { width, height }, serviceWorkers: 'block', acceptDownloads: false });
@@ -66,7 +70,6 @@ export async function startHand(flags, settings, on = 'soft') {
     const note = text => { if (errors.length < 40) errors.push(String(text).slice(0, 300)); };
     page.on('pageerror', e => note(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/websocket/i.test(m.text())) note(m.text()); });
-    // What a press may do outside the page's document.
     for (const kind of ['download', 'filechooser', 'dialog', 'popup']) page.on(kind, thing => { events.push(kind); if (kind === 'dialog') void thing.dismiss(); if (kind === 'popup') void thing.close(); });
     if (!screen) await page.addInitScript(padInThePage);
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(root).origin ? route.continue() : route.abort());
@@ -74,18 +77,19 @@ export async function startHand(flags, settings, on = 'soft') {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
       await page.waitForFunction(() => !window.almagest || window.almagest.ready, null, { timeout, polling: 100 });
       if (soft && !flags.passing) await page.waitForFunction(() => !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
-      // The first picture of a page that is still making its shaders can take a minute: it is paid here, not by the first press.
       if (soft && !flags.passing) await picture(page, timeout);
     };
     await open();
-    // A film's hand only acts: reading the page and taking its picture between two moves would hold the frames that are being filmed.
     const hand = await hands({ page, context, errors, events, open, timeout, only: !soft || /\bstamp=1\b/.test(query) });
     const release = screen && releaseVisit(page, timeout);
     const command = async request => {
       if (release && ['go', 'view', 'where'].includes(request.name)) return (await release(request)).value;
-      if (!await page.evaluate(() => !!window.almagest?.ask)) usage(request.name + ' is not in yet on this page. Use see and hand');
+      if (!await page.evaluate(() => !!window.almagest?.ask))
+        throw Object.assign(Error(`${request.name} is unavailable because this page does not expose window.almagest tools. Use see and hand, or open with ?tools=1.`), { status: 2, kind: 'missing-tool' });
       const reply = await page.evaluate(words => window.almagest.ask(words), pageWords(request));
-      return reply.value;
+      const value = reply.value;
+      writeOutputFile(request, value);
+      return value;
     };
     const run = async ({ name, args, flags }) => {
       if (name === 'see') {
@@ -108,7 +112,7 @@ export async function startHand(flags, settings, on = 'soft') {
       if (name === 'faults') return (await import('./faults.mjs')).faults({ page, hand: { ...hand, open }, args, flags, events, on });
       return command({ name, args, flags });
     };
-    return { run, close, page, ...soft && { profiled: page }, info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'bare', ...page.viewportSize() ?? { width, height } } }),
+    return { run, close, page, ...soft && { profiled: page }, ...isBuilt && { built: true }, info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'bare', ...page.viewportSize() ?? { width, height } } }),
       onDeath: stop => { browser.on('disconnected', stop); page.on('crash', stop); } };
   } catch (error) { await close(); throw error; }
 }

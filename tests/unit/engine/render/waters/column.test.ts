@@ -31,7 +31,7 @@ it.runIf(able)('CHECK-ice turns transmitted sunlight into diffuse light below a 
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let up = vec3f(0, 0, 1);
   let dark = vec3f(0.0);
-  let w = WaterAt(up, 3, up, 0, up, 1.33, vec3f(CLR_PI), 0, dark, 0, water_even_loss(dark), 1, dark);
+  let w = WaterAt(up, 3, up, 0, up, 1.33, vec3f(CLR_PI), 0, dark, 0, water_even_loss(dark), 1, dark, 0, 1, 1);
   let eye = normalize(vec3f(f32(id.x), 0, -1));
   result[id.x] = vec4f(water_window(w, eye, dark, 0.01, 0.125), 1);
 }`;
@@ -46,7 +46,7 @@ it.runIf(able)('CHECK-leads focuses the direct beam only through open water', ()
   let up = vec3f(0, 0, 1);
   let dark = vec3f(0.0);
   let cover = f32(id.x) * 0.5;
-  let w = WaterAt(up, 3, up, 0, up, 1.33, vec3f(1.0), 0, dark, 0, water_even_loss(dark), cover, dark);
+  let w = WaterAt(up, 3, up, 0, up, 1.33, vec3f(1.0), 0, dark, 0, water_even_loss(dark), cover, dark, 0, 1, 1);
   let through = mix(1.0, 0.125, cover);
   result[id.x] = vec4f(water_down(w, through, 0.0).x, water_down(w, through, 1.0).x,
     water_down(w, through, 2.0).x, water_ice_light(w, through).x);

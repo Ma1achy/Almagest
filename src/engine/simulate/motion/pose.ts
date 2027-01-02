@@ -25,7 +25,8 @@ import { toU64 } from './spring';
 import type { Ground } from './footholds';
 import { windOver, sharedPhase, IDLE_BEAT_S, wingRate } from './rhythm';
 import { JOINT_WORDS, setJoint } from '../../run/things/joints';
-import { jointLimitMarginRad, clampRotationToLimits, solveChainIk, solveLookChain } from './ik';
+import { jointLimitMarginRad, clampRotationToLimits, solveChainIk, solveLookChain } from './limbs/ik';
+import { solveFoldedLimb } from './limbs/fold';
 import { rootAccelerations, solveSwingChain } from './swing';
 import { swimWave, vogelWindPush } from '../../../makers/shared/motion/law.twin';
 import { windFeltByOscillator } from '../../../makers/shared/motion/wind';
@@ -71,6 +72,9 @@ export function chooseMotionLevel(
   const blend = smoothStep(0.75 * maxErrorPx, 1.35 * maxErrorPx, secondaryPx);
   return { level: 'full', errorM: 0, errorPx: 0, detailBlend: blend };
 }
+
+// source: ESTIMATE from films of walking horses, a lifted hoof trails by some forty degrees
+const SOLE_TRAILS = 2;
 
 const errorOfLevelM = (body: CompiledBody, level: MotionLevel): number =>
   ({ full: 0, coarse: body.secondaryExcursionM, mark: body.limbExcursionM })[level];
@@ -305,7 +309,9 @@ export function poseBodyOn<E extends Fault>(
     const poleWorld = qTurn(leg.chain.poleDir, placement.worldRot);
     const swingFlex = foot.down ? 0 : 0.35 * dsin(PI * foot.phaseInState);
 
-    const sol = solveChainIk(body, leg.jointIndices, hipWorldPos, parentRot, foot.worldPosM, poleWorld, swingFlex);
+    const sol = leg.limb
+      ? solveFoldedLimb(body, leg.limb, leg.jointIndices, hipWorldPos, parentRot, foot.worldPosM, SOLE_TRAILS * swingFlex)
+      : solveChainIk(body, leg.jointIndices, hipWorldPos, parentRot, foot.worldPosM, poleWorld, swingFlex);
     ikIterations += sol.iterations;
     for (let k = 0; k < leg.jointIndices.length; k++) {
       localRots[leg.jointIndices[k]!] = sol.localRotations[k]!;

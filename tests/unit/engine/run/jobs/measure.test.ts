@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { WorkMeasures } from '../../../../../src/engine/run/jobs/measure';
 import type { Reason } from '../../../../../src/engine/run/jobs/priority';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { Memory } from '../../../../../src/engine/run/memory/usage';
@@ -124,4 +125,18 @@ it('registers ahead and prints the live worker measurements or a named reason', 
   expect(await read({})).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
   expect(await read({ queue: jobs.status() })).toEqual({ ok: true, value: jobs.status().ahead });
   jobs.stop();
+});
+
+it('plans the work on a world by what it took there, at another level too, and on a new world by what it took on the last', () => {
+  const measures = new WorkMeasures(), icy = {}, rocky = {}, relief = (level: number) => measures.row('planet', 'relief', { level });
+  expect(measures.tookMs(relief(9), icy)).toBeUndefined();
+  measures.learn(relief(9), icy, 12);
+  measures.learn(relief(9), rocky, 120);
+  expect([9, 10].map(level => measures.tookMs(relief(level), icy))).toEqual([12, 12]);
+  expect([9, 10].map(level => measures.tookMs(relief(level), rocky))).toEqual([120, 120]);
+  measures.learn(relief(10), rocky, 200);
+  expect(measures.tookMs(relief(10), rocky)).toBe(200);
+  expect(measures.tookMs(relief(9), rocky)).toBe(120);
+  expect(measures.tookMs(relief(9), {})).toBe(140);
+  expect(measures.tookMs(measures.row('planet', 'patch', { level: 9 }), rocky)).toBeUndefined();
 });

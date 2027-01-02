@@ -21,7 +21,7 @@ import { SoundStage, type Doors } from './stage';
 export interface Ear { readonly address: PlaceKey; readonly atM: Vec3; readonly forward: Vec3; readonly up: Vec3 }
 export interface PageHears {
   ear(): Ear | undefined;
-  sound(address: PlaceKey, moment: Moment): Promise<Answer<Pick<Sound, 'around' | 'universe'>>>;
+  sound(address: PlaceKey, moment: Moment): Promise<Answer<Pick<Sound, 'around' | 'universe' | 'missing'>>>;
 }
 
 const ASK_AFTER_S = 8, CUE_LASTS_S = 2.5, CUE_AWAY_M = 0.3, CUE_AHEAD_S = 0.03;
@@ -171,36 +171,49 @@ export class PageSound {
     const walker: Walker = { atM: ear.atM, forward: ear.forward, up: ear.up, speedMps: this.speedMps };
     const face = await this.page.sound(WHOLE_UNIVERSE, moment);
     if (!current()) return;
+    let local = face;
+    let missingNote: string | undefined;
     if (face.ok && face.value.universe) {
       const universe = await face.value.universe(ear.address);
       if (!current()) return;
-      if (!universe.ok) { this.world = undefined; this.cues = []; this.why = sayFault(universe.error); return; }
-      const jobs = work(), query = soundRequest(universe.value, ear.address, moment, walker);
-      const near = jobs.peek<Answer<Soundscape>>(soundPlan, 'near', query);
-      if (near?.ok) this.admit(near.value);
-      else {
-        const sum = await requestSound(jobs, query, 'sum', false, signal);
+      if (!universe.ok) {
+        if (universe.error.kind !== 'part-not-in-yet' || !this.clock) {
+          this.world = undefined;
+          this.cues = [];
+          this.why = sayFault(universe.error);
+          return;
+        }
+        missingNote = sayFault(universe.error);
+        local = await this.page.sound(ear.address, moment);
         if (!current()) return;
-        if (!sum.ok) { this.world = undefined; this.cues = []; this.why = sayFault(sum.error); return; }
-        this.admit(sum.value);
-        if (!sum.value.scene.medium) return;
+      } else {
+        const jobs = work(), query = soundRequest(universe.value, ear.address, moment, walker);
+        const near = jobs.peek<Answer<Soundscape>>(soundPlan, 'near', query);
+        if (near?.ok) this.admit(near.value);
+        else {
+          const sum = await requestSound(jobs, query, 'sum', false, signal);
+          if (!current()) return;
+          if (!sum.ok) { this.world = undefined; this.cues = []; this.why = sayFault(sum.error); return; }
+          this.admit(sum.value);
+          if (!sum.value.scene.medium) return;
+        }
+        if (this.heading) {
+          const ahead = soundRequest(universe.value, ear.address, moment, { ...walker, atM: add(ear.atM, this.heading, ROOM_CELL_M) });
+          heard(requestSound(jobs, ahead, 'sum', true, signal).then(reply => {
+            if (!reply.ok && current()) this.why = sayFault(reply.error);
+          }), 'Preparing sound ahead');
+        }
+        if (!near?.ok && this.clock) {
+          const detail = await requestSound(jobs, query, 'near', false, signal);
+          if (!current()) return;
+          if (!detail.ok) { this.why = sayFault(detail.error); return; }
+          this.admit(detail.value);
+        }
+        return;
       }
-      if (this.heading) {
-        const ahead = soundRequest(universe.value, ear.address, moment, { ...walker, atM: add(ear.atM, this.heading, ROOM_CELL_M) });
-        heard(requestSound(jobs, ahead, 'sum', true, signal).then(reply => {
-          if (!reply.ok && current()) this.why = sayFault(reply.error);
-        }), 'Preparing sound ahead');
-      }
-      if (!near?.ok && this.clock) {
-        const detail = await requestSound(jobs, query, 'near', false, signal);
-        if (!current()) return;
-        if (!detail.ok) { this.why = sayFault(detail.error); return; }
-        this.admit(detail.value);
-      }
-      return;
     }
     if (!this.clock) return;
-    const here = face.ok ? await face.value.around(walker) : face;
+    const here = local.ok ? await local.value.around(walker) : local;
     if (!current()) return;
     if (!here.ok) {
       this.world = undefined;
@@ -210,13 +223,15 @@ export class PageSound {
     }
     const world = await this.listener.prepare(here.value, this.stage.measure, current);
     if (!world || !current()) return;
-    this.admit(world);
+    const localMissing = local.ok && local.value.missing?.length ? `missing: ${local.value.missing.join(', ')}` : undefined;
+    this.admit(world, localMissing ?? missingNote);
   }
 
-  private admit(world: Soundscape): void {
+  private admit(world: Soundscape, note?: string): void {
     this.world = world;
     if (!world.scene.medium) this.cues = [];
-    this.why = world.scene.sources.length ? `${world.scene.sources.length} sounds about` : world.silent.map(s => s.why).join(', ');
+    const base = world.scene.sources.length ? `${world.scene.sources.length} sounds about` : world.silent.map(s => s.why).join(', ');
+    this.why = note ? (base ? `${base} (${note})` : note) : base;
   }
 
   private scene(ear: Ear): SoundScene {

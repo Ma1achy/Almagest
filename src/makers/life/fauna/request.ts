@@ -17,7 +17,7 @@ export function checkAnimal(b: Being): Result<void, AnimalFault> {
     if (!kind.ok) return kind;
     const size = sizeOfAloft(b.aloft);
     if (!size.ok) return size;
-  } else if (!b.beast && !b.swims && !b.sea && !b.cousin) {
+  } else if (!b.grown && !b.beast && !b.swims && !b.sea && !b.cousin) {
     const id = b.design, record = design(id);
     if (!record.ok) return record;
     if (b.pose === 'clip') {

@@ -1,6 +1,7 @@
 import { scale, unit } from '../../core/math/vec';
 import { broken, failed, succeeded } from '../../core/result';
 import { byName } from '../../core/random/chain';
+import { waterOn } from '../../core/physics/matter/weather/wet';
 import type { Waters } from '../../makers/land/waters/gives';
 import { SOUND_RECORDS } from '../../makers/shared/sound/records/catalogue';
 import { causesOf, type SoundRecord } from '../../makers/shared/sound/records/form';
@@ -30,10 +31,10 @@ export function waterSources(
   }
   if (!most) return succeeded([]);
   if (!waters.ok) return waters;
-  const sampled = waters.value.at(spot);
+  const sampled = waterOn(waters.value, spot);
   if (!sampled.ok) return sampled;
   const water = sampled.value;
-  if (!water.surfacePresent) return succeeded([]);
+  if (!water) return succeeded([]);
   const broken_ = breakingOf(water);
   if (!broken_) return succeeded([]);
   const { river, law, powerWm2 } = broken_;

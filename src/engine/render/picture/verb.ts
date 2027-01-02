@@ -7,7 +7,7 @@ export type LightPictureFault = AnswerFault | { readonly kind: 'usage'; readonly
 
 export interface LightPictureAsk {
   readonly args: readonly string[];
-  readonly live?: { passes?(): boolean; numbers(): Readonly<Record<string, number>>; failure?(): string; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; holds?(): readonly string[]; watchHolds?(starts: boolean): object | undefined; refused?(): { readonly count: number; readonly said: readonly string[] } };
+  readonly live?: { passes?(): boolean; numbers(): Readonly<Record<string, number>>; failure?(): string; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; holds?(): readonly string[]; watchHolds?(starts: boolean): object | undefined; watchFirsts?(starts: boolean): object | undefined; refused?(): { readonly count: number; readonly said: readonly string[] } };
 }
 
 // source: OURS, a standing eye is judged after so long, and its chip must be at rays for at least this share of the time in which pixels lack their first ray
@@ -29,8 +29,12 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
   if (!['status', 'waits', 'holds'].includes(action)) return failed({ kind: 'usage', say: 'Use light-picture status, light-picture waits or light-picture holds.' });
   const n = ask.live?.numbers();
   if (!n) return failed({ kind: 'part-not-in-yet', what: 'live light picture statistics' });
+  if (action === 'holds' && (also === 'arrive' || also === 'arrived')) {
+    const told = ask.live?.watchFirsts?.(also === 'arrive');
+    return succeeded(told ? { ...told, units: { ms: 'ms since the start', chipMs: 'ms of the chip since the start, stamped, all passes' } } : 'nothing is watched');
+  }
   if (action === 'holds' && also) {
-    if (also !== 'watch' && also !== 'watched') return failed({ kind: 'usage', say: 'Use light-picture holds, holds watch to begin to count the frames that lack something, or holds watched to read the count.' });
+    if (also !== 'watch' && also !== 'watched') return failed({ kind: 'usage', say: 'Use light-picture holds, holds watch to begin to count the frames that lack something, holds watched to read the count, holds arrive before a jump, or holds arrived to read when each thing was first held and first shown.' });
     return succeeded(ask.live?.watchHolds?.(also === 'watch') ?? 'nothing is watched');
   }
   if (action === 'holds') return succeeded({ frame: n.frame ?? 0, holds: ask.live?.holds?.() ?? [], lacks: ask.live?.lacks?.() ?? [], failure: ask.live?.failure?.() ?? '', passes: ask.live?.passes?.() ?? false });

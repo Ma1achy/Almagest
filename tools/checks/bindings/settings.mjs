@@ -4,8 +4,8 @@
 const F = 'bgra8unorm', HDR = 'rgba16float';
 export const settings = {
   'the universe': async t => {
-    const { flatPipelines } = await t.load('engine/render/debug-picture/pass.gpu.ts');
-    await flatPipelines(t.device(), F);
+    const { flatPipelines } = await t.load('engine/render/debug-picture/bare-draws.gpu.ts');
+    await Promise.all(flatPipelines(t.device(), F));
   },
   'gas maps': async t => {
     const gas = await t.load('engine/render/volume/gas/dust.gpu.ts'); await gas.createGasMapBuilder(t.device());

@@ -63,6 +63,7 @@ pub struct Opt {
     pub delta: f32,
     pub beta: f32,
     pub quality: f32,
+    pub few_rays: bool,
 }
 pub struct Air {
     pub r: f64,
@@ -83,11 +84,13 @@ pub struct Air {
     pub n: usize,
     pub nc: usize,
     pub quality: f32,
+    pub few_rays: bool,
     pub tz: usize,
     pub tm: usize,
     pub emin: Vec<f32>,
     pub tsun: Vec<V>,
     pub tglow: Vec<V>,
+    pub twhole: Vec<V>,
     pub beta: f32,
     pub halo: (f32, f32),
     pub ax: Vec<f32>,
@@ -100,6 +103,7 @@ pub struct Air {
 pub struct Local {
     pub peak: V,
     pub ext: V,
+    pub kept: V,
     pub sca: [f32; 8],
 }
 
@@ -167,11 +171,13 @@ impl Air {
             n: 0,
             nc: 0,
             quality: 1.,
+            few_rays: false,
             tz: 0,
             tm: 0,
             emin: vec![],
             tsun: vec![],
             tglow: vec![],
+            twhole: vec![],
             beta: 0.,
             halo: (5., 2.),
             ax: vec![],
@@ -232,7 +238,7 @@ impl Air {
     #[inline(always)]
     pub fn local(&self, z: f32) -> Local {
         let (i, f) = self.at(z);
-        let mut o = Local { peak: ZERO, ext: ZERO, sca: [0.; 8] };
+        let mut o = Local { peak: ZERO, ext: ZERO, kept: ZERO, sca: [0.; 8] };
         for (p, s) in &self.absorb {
             let d = p[i] + f * (p[i + 1] - p[i]);
             for l in 0..NL {
@@ -244,7 +250,10 @@ impl Air {
             o.sca[k] = d;
             for l in 0..NL {
                 o.ext[l] += d * (c.sca[l] + c.abs[l]);
-                o.peak[l] += d * c.peak[l]
+                o.peak[l] += d * c.peak[l];
+                if !c.eddington[l] {
+                    o.kept[l] += d * c.peak[l]
+                }
             }
         }
         o
@@ -293,19 +302,20 @@ impl Air {
         o
     }
 
-    pub fn bent(&self, z0: f64, a0: f64, lam: usize, bend: bool) -> Option<(f64, V, V)> {
-        let mut t2 = ZERO;
+    pub fn bent(&self, z0: f64, a0: f64, lam: usize, bend: bool) -> Option<(f64, V, V, V)> {
+        let (mut t2, mut t3) = (ZERO, ZERO);
         let (mut r, mut a, mut t, mut turned) = (self.r + z0, a0, ZERO, 0f64);
         let mut steps = 0;
         let clear = self.r + self.top;
         let n0 = if bend { self.refr[lam] as f64 } else { 0. };
+        let stride = if self.few_rays { 2. } else { 0.5 };
         loop {
             steps += 1;
             if steps > 6000 || t[NL - 1] > 60. || a < -0.5 && r < clear && z0 < 1. {
                 return None;
             }
             let z = r - self.r;
-            let h = (self.step(z, a.sin()) * 0.5).min(3000. + 0.03 * z).min(self.r * 0.02);
+            let h = (self.step(z, a.sin()) * stride).min(3000. + 0.03 * z).min(self.r * 0.02);
             let l = self.local(z as f32);
             let (d, g) = self.index(z);
             let k1 = a.cos() * (1. / r + n0 * g / (1. + n0 * d));
@@ -319,15 +329,21 @@ impl Air {
             let l2 = self.local((r - self.r).max(0.) as f32);
             for i in 0..NL {
                 t[i] += 0.5 * h as f32 * (l.ext[i] + l2.ext[i]);
-                t2[i] += 0.5 * h as f32 * (l.peak[i] + l2.peak[i])
+                t2[i] += 0.5 * h as f32 * (l.peak[i] + l2.peak[i]);
+                t3[i] += 0.5 * h as f32 * (l.kept[i] + l2.kept[i])
             }
             if r < self.r {
                 return None;
             }
             if r > self.r + self.top {
-                return Some((turned, t, t2));
+                return Some((turned, t, t2, t3));
             }
         }
+    }
+    pub fn lit_as(&mut self, solved: &Air) {
+        self.emin = solved.emin.clone();
+        self.tsun = solved.twhole.clone();
+        self.tglow = solved.twhole.clone();
     }
     pub fn sunlight(&mut self, bend: bool) {
         let (tz, tm) = (self.tz, self.tm);
@@ -336,7 +352,9 @@ impl Air {
         let hp = std::f64::consts::FRAC_PI_2;
         let mut rows = Vec::with_capacity(tz);
         let me: &Air = self;
-        for i in 0..tz {
+        // source: ESTIMATE, a quarter of the heights and a third of the rays for an air that stands until the whole one is there
+        let (every, n) = if me.few_rays { (4, 90) } else { (1, 260) };
+        for i in (0..tz).step_by(every).chain((every > 1).then_some(tz - 1)) {
             let z = me.top * (i as f64 / (tz - 1) as f64).powi(2);
             let z = z.min(me.top * 0.99999);
             let mut lo = -(me.r / (me.r + z)).acos() - 0.02;
@@ -353,42 +371,44 @@ impl Air {
                     lo = m
                 }
             }
-            let n = 260;
-            let mut s: Vec<(f64, f64, V, V)> = (0..n)
+            let mut s: Vec<(f64, f64, V, V, V)> = (0..n)
                 .map(|k| {
                     let a = hi + (hp - hi) * (k as f64 / (n - 1) as f64).powf(3.);
-                    let (b, t, t2) = me.bent(z, a, 3, bend).unwrap_or((0., [60.; NL], ZERO));
-                    (a - b, a, t, t2)
+                    let (b, t, t2, t3) = me.bent(z, a, 3, bend).unwrap_or((0., [60.; NL], ZERO, ZERO));
+                    (a - b, a, t, t2, t3)
                 })
                 .collect();
             s.sort_by(|a, b| a.0.total_cmp(&b.0));
             let q = me.sun.max(1e-5);
             let e0 = s[0].0 - q;
-            let val = |e: f64| -> (V, V) {
+            let val = |e: f64| -> (V, V, V) {
                 if e < s[0].0 {
-                    return (ZERO, ZERO);
+                    return (ZERO, ZERO, ZERO);
                 }
                 let k = s.partition_point(|p| p.0 <= e).clamp(1, n - 1);
                 let (a, b) = (&s[k - 1], &s[k]);
                 let w = (b.0 - a.0).max(1e-12);
                 let f = ((e - a.0) / w).min(1.) as f32;
                 let thin = ((b.1 - a.1) / w).clamp(0., 1.) as f32;
-                let (mut t, mut u) = (ZERO, ZERO);
+                let (mut t, mut u, mut x) = (ZERO, ZERO, ZERO);
                 for l in 0..NL {
                     t[l] = a.2[l] + f * (b.2[l] - a.2[l]);
-                    u[l] = t[l] + me.beta * (a.3[l] + f * (b.3[l] - a.3[l]))
+                    u[l] = t[l] + me.beta * (a.3[l] + f * (b.3[l] - a.3[l]));
+                    let (p, q) = (a.2[l] + a.4[l], b.2[l] + b.4[l]);
+                    x[l] = p + f * (q - p)
                 }
-                let (mut o, mut g) = (expm(&t), expm(&u));
+                let (mut o, mut g, mut y) = (expm(&t), expm(&u), expm(&x));
                 for l in 0..NL {
                     o[l] *= thin;
-                    g[l] *= thin
+                    g[l] *= thin;
+                    y[l] *= thin
                 }
-                (o, g)
+                (o, g, y)
             };
-            let row: Vec<(V, V)> = (0..tm)
+            let row: Vec<(V, V, V)> = (0..tm)
                 .map(|k| {
                     let e = e0 + (hp - e0) * (k as f64 / (tm - 1) as f64).powi(2);
-                    let (mut o, mut g) = (ZERO, ZERO);
+                    let (mut o, mut g, mut y) = (ZERO, ZERO, ZERO);
                     let mut ws = 0f32;
                     for j in 0..15 {
                         let x = (j as f64 + 0.5) / 7.5 - 1.;
@@ -397,24 +417,39 @@ impl Air {
                         ws += w;
                         for l in 0..NL {
                             o[l] += w * v.0[l];
-                            g[l] += w * v.1[l]
+                            g[l] += w * v.1[l];
+                            y[l] += w * v.2[l]
                         }
                     }
                     for l in 0..NL {
                         o[l] /= ws;
-                        g[l] /= ws
+                        g[l] /= ws;
+                        y[l] /= ws
                     }
-                    (o, g)
+                    (o, g, y)
                 })
                 .collect();
             rows.push((i, e0, row));
         }
         self.tglow = vec![ZERO; tz * tm];
+        self.twhole = vec![ZERO; tz * tm];
         for (i, e0, row) in rows {
             self.emin[i] = e0 as f32;
             for (k, r) in row.iter().enumerate() {
                 self.tsun[i * tm + k] = r.0;
-                self.tglow[i * tm + k] = r.1
+                self.tglow[i * tm + k] = r.1;
+                self.twhole[i * tm + k] = r.2
+            }
+        }
+        for i in (0..tz - 1).filter(|i| i % every > 0) {
+            let (from, to) = (i - i % every, (i - i % every + every).min(tz - 1));
+            let f = (i - from) as f32 / (to - from) as f32;
+            self.emin[i] = self.emin[from] + f * (self.emin[to] - self.emin[from]);
+            for table in [&mut self.tsun, &mut self.tglow, &mut self.twhole] {
+                for k in 0..tm {
+                    let (a, b) = (table[from * tm + k], table[to * tm + k]);
+                    table[i * tm + k] = std::array::from_fn(|l| a[l] + f * (b[l] - a[l]))
+                }
             }
         }
     }
@@ -490,6 +525,7 @@ impl Air {
         self.n = o.order;
         self.nc = (o.order + 1) * (o.order + 2) / 2;
         self.quality = o.quality;
+        self.few_rays = o.few_rays;
         self.beta = o.beta;
         let n = o.order;
         let nt = 4096;

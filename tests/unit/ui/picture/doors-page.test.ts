@@ -55,7 +55,7 @@ describe('pictures as doors on the page', () => {
     };
     const edit: ChangeRecord = {
       op: 'set',
-      address: { galaxy: HOME, star: { seed: 77, at: [0, 0, 0], light: 1, age: 4.6, metals: 0, in: [8, 12, 3, 0, 17] }, body: 'A1' },
+      address: { galaxy: HOME, star: { in: [8, 12, 3, 0, 17] }, body: 'A1' },
       field: '@stars.temperature',
       value: 5900,
       since: String(moment),

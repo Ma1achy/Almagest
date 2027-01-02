@@ -1,4 +1,4 @@
-import { globeSoon } from '../../deep-field/globe';
+import { dryClimateSoon, globeSoon } from '../../deep-field/globe';
 import { failed, succeeded } from '../../../core/result';
 import { len, unit } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
@@ -10,7 +10,6 @@ import { groundRelief } from '../../../makers/land/planet-sites/land/ground/reli
 import { finerClimate, type Globe } from '../../../makers/land/planet-sites/living/globe';
 import type { Climate } from '../../../makers/land/climate/gives';
 import type { ClimateMean } from '../../../makers/land/weather';
-import { climateOver } from '../../../search/field/site';
 import type { Answer, Face, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { climateUnderWorks } from './shade';
@@ -59,7 +58,7 @@ async function localClimate(take: Take, asked: PlaceAsked): Promise<Answer<{
   if (!surface?.planet) return failed({ kind: 'part-not-in-yet', what: 'the surface and atmospheric inputs to the climate' });
   const { planet, land, radiusM } = surface;
   if (land.planet) {
-    const held = await globeSoon(planet, radiusM);
+    const held = await globeSoon(planet, radiusM, asked.address);
     if (!held.ok) return held;
     const globe = held.value;
     const heightM = (direction: Vec3) => broadGroundM(planet, globe, direction);
@@ -67,7 +66,9 @@ async function localClimate(take: Take, asked: PlaceAsked): Promise<Answer<{
       forcing: () => forcingOf(globe.seasonal, () => climateFromGlobe(planet, globe)) });
   }
   const world = worldFor(land, radiusM);
-  const climate = climateOver(world, planet);
+  const solved = await dryClimateSoon(land, radiusM, planet, asked.address);
+  if (!solved.ok) return solved;
+  const climate = solved.value;
   const heightM = groundRelief(world, 0);
   return succeeded({ climate, heightM, system, bodyId: body.id,
     forcing: () => forcingOf(climate, () => climateOverDryGround(climate, heightM)) });

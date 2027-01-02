@@ -559,14 +559,11 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
         }
         let r = (260.0 / size) as f32;
         let wide = ((r * r * 1.6) as usize).max(2);
-        let add = g.blur(&add, wide);
-        let close2 = g.blur(&close, wide);
-        let thin = g.blur(&open, (wide / 3).max(1));
+        let arc = ((130.0 / size) * (130.0 / size) * 1.6) as usize + 1;
+        let [add, close2, thin, near] =
+            g.blurs([(&add, wide), (&close, wide), (&open, (wide / 3).max(1)), (&close, arc)]);
         // source: Syracuse & Abers 2006 (search: 105 km depth, 240 km arc)
-        let ring: Vec<f32> = {
-            let near = g.blur(&close, ((130.0 / size) * (130.0 / size) * 1.6) as usize + 1);
-            (0..cells).map(|i| (close2[i] * 1.35 - near[i]).max(0.0)).collect()
-        };
+        let ring: Vec<f32> = (0..cells).map(|i| (close2[i] * 1.35 - near[i]).max(0.0)).collect();
         let ow = &owner;
         let (gr, ad, cl2, th, rg) = (&g, &add, &close2, &thin, &ring);
         let fin = now;

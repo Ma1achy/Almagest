@@ -316,6 +316,7 @@ export class LightScene {
   readonly hitEmitters = new Set<number>();
   readonly late: LateBody[] = [];
   standing?: (hookId: number, address: string) => CustomVolumeGiver | undefined;
+  cloudsShown?: (frame: number) => number;
   private readonly ids = new Map<string, number>();
 
   constructor(readonly view: Projection, readonly bands: Bands, readonly channels: Channels) {}

@@ -1,5 +1,6 @@
 import { failed, succeeded } from '../../../core/result';
 import type { LightOf } from '../../../makers/shared/light/gives';
+import { withAirLight } from '../../simulate/light/air-light';
 import type { Daylight, WithDaylight } from '../../../makers/shared/light/sources/daylight';
 import { vUnit } from '../../../makers/shared/motion/det';
 import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
@@ -79,7 +80,10 @@ export class LiveLightReader {
   private readonly readings: Readings<LightOf & WithDaylight>;
 
   constructor(take: Take, wake: () => void = () => {}) {
-    this.readings = new Readings({ face: 'light', lasts: DAYLIGHT_LASTS, wake, read: (asked, watch) => readFace<LightOf & WithDaylight>(take('light'), asked, watch) });
+    this.readings = new Readings({ face: 'light', lasts: DAYLIGHT_LASTS, wake, read: async (asked, watch) => {
+      const light = await readFace<LightOf & WithDaylight>(take('light'), asked, watch);
+      return light.ok ? withAirLight(light.value) : light;
+    } });
   }
 
   read(asked: PlaceAsked, channels: Channels): Answer<Daylight | undefined> {

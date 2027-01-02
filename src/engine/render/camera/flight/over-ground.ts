@@ -15,6 +15,8 @@ export interface Raised { readonly frame: string; readonly radiusM: number; read
 // source: OURS, ground that still passes into its last form may stand over an eye whose place is true; the eye of the picture then stands over that ground and comes down with it
 export class EyeOverGround {
   raisedM = 0;
+  // source: OURS, an eye that is held over wide ground whose finer page has not come stands still there, however high it is raised
+  moving = false;
   private overM = EYES;
   private was?: readonly number[];
   private lastS = 0;
@@ -26,7 +28,9 @@ export class EyeOverGround {
     if (leaps) this.overM = EYES;
     if (groundM !== undefined && whole) this.overM = Math.min(EYES, altitudeM - groundM);
     const needM = groundM === undefined ? 0 : Math.max(0, groundM + this.overM - altitudeM), leftM = leaps ? 0 : this.raisedM * Math.exp(-pausedS / FALL_S);
-    this.raisedM = Math.max(needM, leftM) < NONE_M ? 0 : Math.max(needM, leftM);
+    const raisedM = Math.max(needM, leftM) < NONE_M ? 0 : Math.max(needM, leftM);
+    this.moving = raisedM !== this.raisedM;
+    this.raisedM = raisedM;
   }
 }
 

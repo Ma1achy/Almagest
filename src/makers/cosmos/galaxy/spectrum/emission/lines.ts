@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { lightSpeedKmS, lightSpeedUmS, solarLuminosityErgS } from '../../../../../core/physics/constants';
 import { attenuationKLambda, integratedBlend, scrubberWeights, SED_TABLE, solarLnu } from './stellar-spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_Z, BAND_LUT_N_AGE, BAND_LUT_N_STAR, BAND_LUT_N_UMIN, BAND_LUT_N_DUST } from '../band-table';
@@ -30,7 +31,7 @@ export const idealSpectralView = (obs: BandObservation, cameraId: string) =>
 // source: Optically thin 21 cm emission h ν A per upper-state atom, upper-state fraction 3/4 for h ν ≪ k T_s.
 export function hydrogenLineFlux(obs: BandObservation): [number, number, number] {
   const perAtom = 0.75 * H * H21.nu * H21.A;
-  const area = 4 * Math.PI * (Math.max(obs.distanceMpc, 1e-6) * 1e6 * PC) ** 2;
+  const area = 4 * Math.PI * det.whole((Math.max(obs.distanceMpc, 1e-6) * 1e6 * PC), 2);
   return [0, 1, 2].map((c) => {
     const b = customBand(obs, c);
     return b ? (1 + obs.redshiftZ) * perAtom / area * lineResponse(b, H21.nu) / 3.631e-29 : 0;
@@ -39,10 +40,10 @@ export function hydrogenLineFlux(obs: BandObservation): [number, number, number]
 export const drawsClearGas = (obs: BandObservation, kExt: readonly number[]) =>
   obs.surveyPreset === 'custom_lambda' && kExt.some((k) => k < 0.1);
 function lineResponse(b: Passband, nu: number) {
-  const n = b.nu.length, step = n > 1 ? Math.abs(Math.log(b.nu[n - 1]! / b.nu[0]!)) / (n - 1) : 0;
+  const n = b.nu.length, step = n > 1 ? Math.abs(det.log(b.nu[n - 1]! / b.nu[0]!)) / (n - 1) : 0;
   let k = 0;
-  for (let i = 1; i < n; i++) if (Math.abs(Math.log(b.nu[i]! / nu)) < Math.abs(Math.log(b.nu[k]! / nu))) k = i;
-  if (!step || Math.abs(Math.log(b.nu[k]! / nu)) > step / 2) return 0;
+  for (let i = 1; i < n; i++) if (Math.abs(det.log(b.nu[i]! / nu)) < Math.abs(det.log(b.nu[k]! / nu))) k = i;
+  if (!step || Math.abs(det.log(b.nu[k]! / nu)) > step / 2) return 0;
   return b.weight[k]! / b.weight.reduce((s, x) => s + x, 0) / step / nu;
 }
 

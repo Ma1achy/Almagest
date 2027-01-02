@@ -4,10 +4,10 @@ export default {
   id: 'world-events',
   name: 'Happenings',
   ticket: 'happenings',
-  reads: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'minds', 'peoples', 'works', 'life', 'changes', 'happenings'],
+  reads: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'peoples', 'works', 'life', 'changes', 'happenings'],
   gives: {
     happenings: {
-      from: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'minds', 'peoples', 'works', 'life', 'changes'],
+      from: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'peoples', 'works', 'life', 'changes'],
       open: async (take, universe) => (await import('./face')).openHappenings(take, universe),
     },
   },
@@ -42,7 +42,7 @@ export default {
     checks: [
       { holds: ({ flags }) => flags.distance === undefined || Number(flags.distance) > 0, say: 'Give --distance as a positive number of metres.' },
     ],
-    help: 'What happens at an address and when: storms, flares, eclipses, tides, quakes, eruptions, falls, novae, supernovae, kilonovae, torn stars, migrations, works, and saved changes. At a place on a world (--lat, --lon): rain, snow and hail, bows and halos, mirage, aurora, snow lying, flood, landslide and fire. Units: seconds, m, m/s, Mw, VEI, J, W, kg.',
+    help: 'What happens at an address and when: storms, flares, eclipses, tides, quakes, eruptions, falls, novae, supernovae, kilonovae, torn stars, works, and saved changes. At a place on a world (--lat, --lon): rain, snow and hail, bows and halos, mirage, aurora, snow lying, flood, landslide and fire. Units: seconds, m, m/s, Mw, VEI, J, W, kg.',
     example: 'happenings kinds',
     photographExample: 'happenings next eclipse',
     needs: 'a visited star (go star) or --address',

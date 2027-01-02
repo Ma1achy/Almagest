@@ -6,7 +6,7 @@ import { deserializeGroundTile, isZeroTile, type GroundTileDiff } from './ground
 import { readSystem, type SavedSystem } from '../../session/star-systems/system';
 import { readEdits } from '../../universe/systems/edit';
 import type { Address } from '../../universe/interface';
-import type { Settings } from '../../universe/common';
+import { commonIn, invalidLawIn, setCommon, type Settings } from '../../universe/common';
 import { crc } from '../picture/bits';
 import { ROOM } from '../picture/tile';
 import type { Vector3 } from './where';
@@ -28,10 +28,12 @@ export interface PlaceCamera {
   fov: Degrees;
   mode: 'orbit' | 'fly';
   walking?: boolean;
+  walkMs?: number;
   level?: boolean;
   about?: string;
   pivot?: Vector3;
   mirror?: boolean;
+  instrument?: string;
 }
 export interface PlaceRecord extends Settings {
   world: number;
@@ -67,7 +69,7 @@ export function readPlace(b: Uint8Array): ReadPlace | null {
   if (Array.isArray(turn) && turn.length === 4 && turn.every(Number.isFinite) && Math.abs(Math.hypot(...turn as number[]) - 1) < 1e-6) r.camera.turn = turn as PlaceCamera['turn'];
   if (typeof fov === 'number' && fov > 0 && fov < 180) r.camera.fov = fov;
   if (editsBlob && typeof editsBlob === 'object' && !Array.isArray(editsBlob)) {
-    const eb = editsBlob as { changes?: unknown; tiles?: unknown };
+    const eb = editsBlob as { changes?: unknown; tiles?: unknown; instrument?: unknown; walkMs?: unknown; systems?: unknown };
     if (Array.isArray(eb.changes)) {
       const list = eb.changes.filter(soundChange).map(cloneChange);
       if (list.length) { r.changes = list; got.missing = got.missing.filter(m => m !== 'settings' && m !== 'edits'); }
@@ -75,6 +77,12 @@ export function readPlace(b: Uint8Array): ReadPlace | null {
     if (Array.isArray(eb.tiles)) {
       const list = eb.tiles.map(deserializeGroundTile).filter((t): t is GroundTileDiff => !!t && !isZeroTile(t.deltas));
       if (list.length) { r.tiles = list; got.missing = got.missing.filter(m => m !== 'settings' && m !== 'edits'); }
+    }
+    if (typeof eb.instrument === 'string' && eb.instrument.length > 0 && eb.instrument.length < 64) r.camera.instrument = eb.instrument;
+    if (typeof eb.walkMs === 'number' && Number.isFinite(eb.walkMs) && eb.walkMs > 0 && eb.walkMs <= 1000) r.camera.walkMs = eb.walkMs;
+    if (eb.systems && typeof eb.systems === 'object' && !Array.isArray(eb.systems)) {
+      if (invalidLawIn({ systems: eb.systems })) return null;
+      setCommon(r, commonIn({ ...r, systems: { ...r.systems, ...(eb.systems as Record<string, number>) } }));
     }
   }
   if (r.system && typeof r.system !== 'string') {

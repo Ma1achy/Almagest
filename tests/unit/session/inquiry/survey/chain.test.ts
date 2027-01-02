@@ -27,3 +27,14 @@ it('keeps spans only from a start that asks for them, and draws bars of what wai
   const [bar] = barsOf(rows, sinceMs);
   expect(bar).toMatch(/^planet\/form 0 \|\.{30}={30} \| 1\/1, 500 ms of work, longest 500, done 1000 to 1000 ms$/);
 });
+it('tells of every piece when it was first drawn, and nothing of one never drawn', () => {
+  const line = new WorkTimeline(), drawn = { a: 1 }, kept = { b: 1 };
+  line.restart(100, true);
+  for (const [key, value] of [['drawn', drawn], ['kept', kept]] as const) {
+    line.done('page', 3, 150, { key, ms: 5, value, ahead: false });
+    line.ended({ ...span('page', 110, 120, 150), level: 3, key });
+  }
+  line.seen(drawn, 180);
+  line.seen(drawn, 190);
+  expect(line.report(200).spans?.map(({ key, seenMs }) => [key, seenMs])).toEqual([['drawn', 80], ['kept', undefined]]);
+});

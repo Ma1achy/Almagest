@@ -8,7 +8,7 @@ import { makeSystem } from '../../../../../src/universe/systems/make';
 import { luminosity, starsUnder, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
 import { globe, level } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { wet } from '../../../../../src/makers/land/planet-sites/living/record';
-import { keyOf } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { keyOf } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { livingPlanet } from '../../../../../src/makers/land/planet-sites/living/of-body';
 import { CLIMATES } from './worlds';
 

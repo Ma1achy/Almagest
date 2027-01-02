@@ -8,7 +8,8 @@ import { WANTS } from '../../../../../src/makers/life/flora/places/place';
 import { livingPlace, type LivingId } from '../../../../../src/makers/life/flora/sites/all';
 import { country } from '../../../../../src/makers/life/flora/sites/causes/land';
 import { wood } from '../../../../../src/makers/life/flora/sites/causes/stand';
-import { INVENTED, TREES } from '../../../../../src/makers/life/flora/trees/all';
+import { earthBushes, earthTrees } from '../../../../../src/makers/life/flora/growth/species/earth';
+import { TREES } from '../../../../../src/makers/life/flora/trees/all';
 import old from './ages.reference.json';
 
 // source: cloud/dinosaurs, ages.ts
@@ -20,7 +21,7 @@ it.each(Object.entries(old))('%s has its wood and its ground as in the old progr
   POINTS.forEach(([a, b], i) => expect(L.high(a, b, 0.1)).toBeCloseTo(was.high[i]!, 4));
 });
 it('keeps the plants of those ages out of the woods of today, and the wants of its ferns to itself', () => {
-  expect(AGE_PLANTS.length).toBe(18); for (const n of AGE_PLANTS) { expect(TREES[n], n).toBeDefined(); expect(INVENTED.has(n), n).toBe(true); }
+  expect(AGE_PLANTS.length).toBe(18); const today = [...earthTrees, ...earthBushes].map(({ name }) => name); for (const n of AGE_PLANTS) { expect(TREES[n], n).toBeDefined(); expect(today, n).not.toContain(n); }
   const own = AGES['hell-creek']!().wants!; expect(own.fern!.light).toEqual([0.7, 0.7]); expect(WANTS.fern!.light).not.toEqual([0.7, 0.7]);
 });
 it('stands the casts on the heights of their place, and sees them from where the old pictures were taken', () => {

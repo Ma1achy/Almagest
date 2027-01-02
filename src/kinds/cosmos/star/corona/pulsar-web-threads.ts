@@ -184,6 +184,7 @@ export function* pulsarWebSteps(ask: PulsarWebThreadAsk): Generator<void, Pulsar
     }
 
     if (spec.fingers > 0 && wallSamples.length > 0) {
+      yield;
       const roots: { dir: Vector3; depth: number; corner: boolean }[] = [];
       if (netIdx === 0) {
         for (const v of uniqueVerts) {
@@ -248,9 +249,11 @@ export function* pulsarWebSteps(ask: PulsarWebThreadAsk): Generator<void, Pulsar
     }
   }
 
+  yield;
   const norm = Math.max(totalFlux, 1e-30);
   const out = room.data.slice(0, room.n);
   for (let i = 0; i < out.length; i += SIX) {
+    if ((i & 0x3ffff) === 0) yield;
     out[i + 4] = out[i + 4]! / norm;
     out[i + 5] = out[i + 5]! / norm;
   }

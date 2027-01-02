@@ -31,6 +31,14 @@ const edges = Array.from({ length: 8 }, (_, n) => [1, 2, 4].filter(bit => !(n & 
 const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 4, 6, 2], [1, 5, 7, 3]] as const;
 
 export const faded = (colour: number, opacity: number) => ((colour & 0xffffff) | Math.round(255 * opacity) << 24) >>> 0;
+
+export function hexToAbgr(hex: string, alpha = 255): number {
+  const digits = hex.startsWith('#') ? hex.slice(1) : hex;
+  const red = parseInt(digits.slice(0, 2), 16);
+  const green = parseInt(digits.slice(2, 4), 16);
+  const blue = parseInt(digits.slice(4, 6), 16);
+  return (((alpha & 0xff) << 24) | ((blue & 0xff) << 16) | ((green & 0xff) << 8) | (red & 0xff)) >>> 0;
+}
 const outer = (a: FlatPoint, b: FlatPoint, { low, high }: CellBounds) =>
   [0, 1, 2].filter(k => a[k] === b[k] && (a[k] === low[k] || a[k] === high[k])).length === 2;
 
@@ -91,4 +99,17 @@ export function flatGround(out: FlatScene, width: number, height: number, x = 0,
   const c: FlatPoint = [x + width, y + height, 0], d: FlatPoint = [x, y + height, 0];
   out.triangle(SCREEN, a, b, c, 0xff000000);
   out.triangle(SCREEN, a, c, d, 0xff000000);
+}
+
+export interface PanelLine { readonly text: string; readonly colour?: number }
+
+export function flatPanel(out: FlatScene, widthPx: number, heightPx: number, lines: readonly (string | PanelLine)[]) {
+  if (!lines.length) return;
+  const rows = lines.map(entry => typeof entry === 'string'
+    ? { text: entry, colour: 0xffffffff }
+    : { text: entry.text, colour: entry.colour ?? 0xffffffff });
+  const textWidth = Math.max(1, ...rows.map(row => out.textWidth(row.text)));
+  const dotPx = Math.max(0.5, Math.min(2, (widthPx - 16) / textWidth, (heightPx - 16) / (rows.length * 12)));
+  flatGround(out, textWidth * dotPx + 16, rows.length * 12 * dotPx + 16);
+  rows.forEach((row, index) => out.text(SCREEN, zero, row.text, row.colour, 8, 8 + 12 * dotPx * index, dotPx));
 }

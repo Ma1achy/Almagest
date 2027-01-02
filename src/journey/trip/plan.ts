@@ -4,7 +4,7 @@ import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { failed, succeeded } from '../../core/result';
 import { directionFromLatLon } from '../../makers/built/ways/ground-sample';
 import { wayBase } from '../../makers/built/ways/record';
-import type { StarTree } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
+import type { StarAround } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
 import type { Answer, Take } from '../../universe/address/faces';
 import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { StarSystem } from '../../universe/systems/record';
@@ -47,18 +47,12 @@ async function endOf(take: Take, stop: Stop, moment: Moment): Promise<Answer<End
   return succeeded({ address, ...body && { body }, record });
 }
 
-async function treeAt(take: Take, galaxy: PlaceKey, moment: Moment): Promise<Answer<StarTree>> {
-  const face = await take('star-tree');
-  return face.ok ? face.value.of({ address: galaxy, moment }) : face;
-}
-async function starAt(take: Take, address: PlaceKey, moment: Moment): Promise<Answer<{ readonly tree: StarTree; readonly star: TripStar }>> {
-  const parts = placeParts(address);
-  if (!parts.ok) return failed({ kind: 'nothing-there', address, what: 'a star' });
-  const tree = await treeAt(take, parts.value.galaxy, moment);
-  if (!tree.ok) return tree;
-  const found = tree.value.branches?.star(address);
-  if (!found) return failed({ kind: 'part-not-in-yet', what: 'the star branches of this galaxy' });
-  return found.ok ? succeeded({ tree: tree.value, star: { address, atPc: found.value.atPc } }) : found;
+interface Found extends TripStar { readonly near: StarAround['near'] }
+async function starAt(take: Take, address: PlaceKey, moment: Moment): Promise<Answer<Found>> {
+  const face = await take('star-around');
+  if (!face.ok) return face;
+  const around = await face.value.of({ address, moment });
+  return around.ok ? succeeded({ address, atPc: around.value.star.atPc, near: around.value.near }) : around;
 }
 
 async function groundHeight(take: Take, address: PlaceKey, latRad: number, lonRad: number, moment: Moment): Promise<Answer<number>> {
@@ -127,14 +121,14 @@ export async function planTrip(take: Take, order: TripOrder): Promise<Answer<Tri
     const way = flown(a.record, start, { worldId: b.body, kind: 'orbit' }, now());
     if (!way.ok) return way;
     flyOn(wayLeg('transfer', `Fly to ${systemOf(a.record, departMoment).get(b.body).name}`, a.record, way.value, now()));
-    return succeeded(assembled(order, [origin.value.star, origin.value.star], [0, 0, 0], legs));
+    return succeeded(assembled(order, [origin.value, origin.value], [0, 0, 0], legs));
   }
 
   const target = b.body ?? (b.record.bodies.find(body => body.kind === 'planet') ?? b.record.bodies.find(body => body.kind === 'star'))?.id;
   if (!target) return failed({ kind: 'nothing-there', address: order.to.address, what: 'a world or star to go round' });
   const first = await starAt(take, b.address, departMoment);
   if (!first.ok) return first;
-  const towards = sub(first.value.star.atPc, origin.value.star.atPc);
+  const towards = sub(first.value.atPc, origin.value.atPc);
 
   let parked = undefined;
   if (start.kind === 'ground') {
@@ -151,13 +145,16 @@ export async function planTrip(take: Take, order: TripOrder): Promise<Answer<Tri
   flyOn(leave.value.leg);
 
   // source: the flight to a star takes the same time to a part in a billion whichever orbit it ends in, so each pass gains nine places
-  let arriveS = elapsedS, destination = first.value.star, capture, cruise, apartM: Vec3 = [0, 0, 0];
+  let arriveS = elapsedS, destination: TripStar = first.value, capture, cruise, apartM: Vec3 = [0, 0, 0];
   for (let pass = 0; pass < 4; pass++) {
     const at = departMoment + steps(arriveS);
-    const later = await starAt(take, b.address, at);
-    if (!later.ok) return later;
-    destination = later.value.star;
-    apartM = scale(sub(destination.atPc, origin.value.star.atPc), parsecM);
+    // source: OURS, the second pass asks where the star stands at the arrival; later ones move that by a part in a billion of the flight, in which a star goes some kilometres
+    if (pass === 1) {
+      const later = await starAt(take, b.address, at);
+      if (!later.ok) return later;
+      destination = later.value;
+    }
+    apartM = scale(sub(destination.atPc, origin.value.atPc), parsecM);
     capture = captureLeg(around(b.record, at, target, arrivalOrbit(systemOf(b.record, at), target)), pushMps2);
     if (!capture.ok) return capture;
     cruise = cruiseLeg(leave.value.restM, add(apartM, capture.value.restM), apartM, pushMps2);
@@ -165,14 +162,14 @@ export async function planTrip(take: Take, order: TripOrder): Promise<Answer<Tri
     arriveS = elapsedS + cruise.value.durationS;
   }
   if (!cruise?.ok || !capture?.ok) return failed({ kind: 'outside-law', law: 'route', says: 'No crossing was found' });
-  const tree = origin.value.tree;
   const lengthM = Math.hypot(...sub(add(apartM, capture.value.restM), leave.value.restM));
-  const passes = passing(tree, origin.value.star.atPc, destination.atPc, whenAt(cruise.value, leave.value.restM, lengthM, apartM), [a.address, b.address]);
-  flyOn({ ...cruise.value, passes });
+  const passes = await passing(origin.value, origin.value.atPc, destination.atPc, whenAt(cruise.value, leave.value.restM, lengthM, apartM), [a.address, b.address]);
+  if (!passes.ok) return passes;
+  flyOn({ ...cruise.value, passes: passes.value });
   const at = now();
   flyOn(capture.value.leg);
   const there = around(b.record, at, target, arrivalOrbit(systemOf(b.record, at), target));
   flyOn(orbitLeg(there, capture.value.shiftS, capture.value.leg.durationS));
-  return succeeded(assembled(order, [origin.value.star, destination], apartM, legs));
+  return succeeded(assembled(order, [origin.value, destination], apartM, legs));
 }
 

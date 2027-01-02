@@ -1,3 +1,4 @@
+import { scale } from '../../../core/math/vec';
 import { cbrt, pow, pow10 } from '../../../core/math/det';
 import { solarLuminosityW } from '../../../core/physics/constants';
 import { byName, childOf, draw, bellDraw } from '../../../core/random/chain';
@@ -42,6 +43,9 @@ export function smallBodyOf(s: StarSystem, b: Body): SmallBodyDescriptor {
   descriptorCache.set(b, cached);
   return cached;
 }
+
+// source: OURS, a system moves the middle of the mass, and the shape is told from its own middle, on the axes of the body
+export const shapeMiddleM = (s: StarSystem, b: Body): Vector3 => scale(smallBodyOf(s, b).form.mass, -b.radius);
 
 export const keepSmallBody = (b: Body, descriptor: SmallBodyDescriptor): void => { descriptorCache.set(b, descriptor); };
 

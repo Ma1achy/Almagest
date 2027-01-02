@@ -9,7 +9,7 @@ import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { catalogueStar, locatedStar } from './reading';
 import { broken, succeeded } from '../../core/result';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
-import { regionsAtSteps } from '../../makers/cosmos/galaxy/laws/nebulae';
+import { keepRegions, regionsAtSteps, type Regions } from '../../makers/cosmos/galaxy/laws/nebulae';
 import { reading } from '../../makers/cosmos/galaxy/physics/reading';
 import { CLUSTER_RANK, families } from '../../makers/cosmos/galaxy/physics/nebular/families';
 import { groupsOf, inGroup } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/groups';
@@ -115,13 +115,28 @@ export class CatalogueField extends StarField {
     return this.parts ??= families(this.structure ??= this.source.laws(this.indexed?.ctx), this.source.moment);
   }
 
-  *rootSteps(): Generator<void, Answer<StellarRoot>> {
+  // source: OURS, the young stars of a galaxy are drawn before its tree is asked for, for that draws what is not there in one piece
+  *branchSteps(young?: readonly (Regions | null)[]): Generator<void, Answer<StellarBranches>> {
+    const regions = yield* this.regionSteps(young);
+    if (!regions.ok) return regions;
+    yield;
+    return this.branches();
+  }
+
+  private *regionSteps(young?: readonly (Regions | null)[]): Generator<void, Answer<void>> {
     this.pointLaws();
+    if (young) this.families().forEach((part, i) => { if (young[i]) keepRegions(part.laws, part.moment, young[i]); });
     yield;
     for (const { laws, moment } of this.families()) {
       const regions = reading(yield* regionsAtSteps(laws, moment));
       if (!regions.ok) return regions;
     }
+    return succeeded(undefined);
+  }
+
+  *rootSteps(young?: readonly (Regions | null)[]): Generator<void, Answer<StellarRoot>> {
+    const regions = yield* this.regionSteps(young);
+    if (!regions.ok) return regions;
     this.summary ??= yield* brightSteps(...this.brightOf());
     const found = this.fieldPath();
     return found.ok ? succeeded(found.value.root) : found;
@@ -134,7 +149,8 @@ export class CatalogueField extends StarField {
   private fieldPath(cache?: PointCache) {
     if (!this.path) {
       const { galaxy, seed, moment } = this.source;
-      const point = { root: cache?.root, parts: () => this.families(), bright: () => this.summary ?? brightSummary(...this.brightOf()) };
+      const point = { root: cache?.root, parts: () => this.families(), bright: () => this.summary ?? brightSummary(...this.brightOf()),
+        anchors: () => Float64Array.from(this.ctx.anchors.flatMap(({ x, y, z, radius }) => [x, y, z, radius])) };
       const block = countedBlock((level, x, y, z) => {
         const rows: TreeStar[] = [];
         const raw = this.refiner.candidates(level, x, y, z);

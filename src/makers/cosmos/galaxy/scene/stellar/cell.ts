@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { PC_PER_KPC, type Vec3 } from '../../../../../core/physics/frames/coordinates';
 import { failed, succeeded } from '../../../../../core/result';
 import type { Answer } from '../../../../../universe/address/faces';
@@ -61,11 +62,11 @@ function spheroidOldDensity(spheroids: readonly MovedSpheroid[], pointKpc: Vec3K
   let massMsunPc3 = 0, lightLsunPc3 = 0;
   for (const s of spheroids) {
     const dx = pointKpc[0] - s.coreKpc[0], dy = pointKpc[1] - s.coreKpc[1], dz = pointKpc[2] - s.coreKpc[2];
-    const r = Math.hypot(dx, dy);
-    const mBulge = Math.max(0.03, Math.hypot(r, dz / s.qBulge));
-    const rhoBulge = ((s.bulgeMassMsun * s.aBulgeKpc) / (2 * Math.PI * s.qBulge * mBulge * (mBulge + s.aBulgeKpc) ** 3)) * 1e-9;
-    const rHalo = Math.max(0.2, Math.hypot(r, dz / 0.75));
-    const rhoHalo = ((s.haloMassMsun * s.aHaloKpc) / (2 * Math.PI * 0.75 * rHalo * (rHalo + s.aHaloKpc) ** 3)) * 1e-9;
+    const r = det.hypot(dx, dy);
+    const mBulge = Math.max(0.03, det.hypot(r, dz / s.qBulge));
+    const rhoBulge = ((s.bulgeMassMsun * s.aBulgeKpc) / (2 * Math.PI * s.qBulge * mBulge * det.whole((mBulge + s.aBulgeKpc), 3))) * 1e-9;
+    const rHalo = Math.max(0.2, det.hypot(r, dz / 0.75));
+    const rhoHalo = ((s.haloMassMsun * s.aHaloKpc) / (2 * Math.PI * 0.75 * rHalo * det.whole((rHalo + s.aHaloKpc), 3))) * 1e-9;
     const m = rhoBulge + rhoHalo;
     massMsunPc3 += m;
     lightLsunPc3 += m / s.oldMl;
@@ -74,7 +75,7 @@ function spheroidOldDensity(spheroids: readonly MovedSpheroid[], pointKpc: Vec3K
 }
 
 export function stellarCell(laws: GalaxyLaws, moment: Moment, atPc: Vec3, cellPc: number, divide = true): Answer<StellarDensity> {
-  if (!(cellPc > 0 && Number.isFinite(cellPc ** 3)) || !atPc.every(Number.isFinite)) {
+  if (!(cellPc > 0 && Number.isFinite(det.whole(cellPc, 3))) || !atPc.every(Number.isFinite)) {
     return failed({ kind: 'outside-law', law: 'star-tree', says: 'Give finite coordinates and a positive cell width in parsecs.' });
   }
   let starsPerPc3 = 0, massSunPc3 = 0, lightLsunRPc3 = 0, oldMassSunPc3 = 0, oldLightLsunRPc3 = 0;

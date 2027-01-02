@@ -86,3 +86,16 @@ export function decodePngBuffer(buffer, label = 'PNG') {
 export function readPng(path) {
   return decodePngBuffer(readFileSync(path), path);
 }
+
+// source: OURS, a step of 8 in 255 is seen, and one pixel in a thousand is a thin line across the picture
+const SEEN_STEP = 8;
+export const SEEN_SHARE = .001;
+
+export function changedShare(a, b) {
+  if (a.w !== b.w || a.h !== b.h) return 1;
+  let changed = 0;
+  for (let at = 0; at < a.data.length; at += a.ch) {
+    for (let k = 0; k < Math.min(3, a.ch); k++) if (Math.abs(a.data[at + k] - b.data[at + k]) > SEEN_STEP) { changed++; break; }
+  }
+  return changed / (a.w * a.h);
+}

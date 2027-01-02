@@ -52,7 +52,7 @@ it('lets a tile of the far web weigh less than any sheet of ground in view of a 
 it('asks for no far web that daylight hides, whichever way the eye looks, and for all of it in the dark', () => {
   const askedBy = (whiteWm2Sr: number) => {
     const asked: LatticeCell[] = [], eye = { frame: universeFrame(), cell: [0, 0, 0] as [number, number, number], offset: [.5, .5, .5] as [number, number, number] };
-    const web = new EndlessWeb(tile => { asked.push(tile); return new Promise(() => {}); }, undefined, { hands: 1e6 });
+    const web = new EndlessWeb(tile => { asked.push(tile); return new Promise(() => {}); }, undefined, { hands: 1e6, perField: Infinity });
     web.look(eye, { nowS: 0, now: { whiteWm2Sr, solids: [] } });
     web.destroy();
     return asked;
@@ -65,7 +65,7 @@ it('asks for no far web that daylight hides, whichever way the eye looks, and fo
 it('asks for the far web bit by bit as the daylight goes, the brightest first', () => {
   const counts = [100, ...Array.from({ length: 11 }, (_, i) => 10 ** (-2 - i)), 0].map(whiteWm2Sr => {
     const asked: LatticeCell[] = [], eye = { frame: universeFrame(), cell: [0, 0, 0] as [number, number, number], offset: [.5, .5, .5] as [number, number, number] };
-    const web = new EndlessWeb(tile => { asked.push(tile); return new Promise(() => {}); }, undefined, { hands: 1e6 });
+    const web = new EndlessWeb(tile => { asked.push(tile); return new Promise(() => {}); }, undefined, { hands: 1e6, perField: Infinity });
     web.look(eye, { nowS: 0, now: { whiteWm2Sr: 100, solids: [] } });
     web.look(eye, { nowS: 1, now: { whiteWm2Sr, solids: [] } });
     web.destroy();

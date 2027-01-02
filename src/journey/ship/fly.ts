@@ -40,7 +40,7 @@ export function join(list: AnyPiece[], k: Kick, until: number, name: string, shi
 }
 
 function groundwise(sys: System, id: string, o: Elements, t: number) {
-  const see = (x: number): Vector3 => { const g = sys.ground(id, x), r = atTime(o, x, frameOf(o)).r; return [dot(r, g.x), dot(r, g.y), dot(r, g.z)]; }, h = 1;
+  const see = (x: number): Vector3 => { const g = sys.ground(id, x), at = atTime(o, x, frameOf(o)).r, middle = sys.middle(id, g), r = middle ? sub(at, middle) : at; return [dot(r, g.x), dot(r, g.y), dot(r, g.z)]; }, h = 1;
   const p = see(t), v = scale(sub(see(t + h), see(t - h)), 1 / (2 * h)), from = unit(p), ahead = unit(add(v, from, -dot(v, from))), side = cross(from, ahead);
   const three = (x: number): Vector3 => { const r = see(x), R = len(r); return [atan2(dot(r, ahead), dot(r, from)), asin(dot(r, side) / R), R - sys.riseM(id, scale(r, 1 / R))]; }, a = three(t - h), b = three(t), c = three(t + h);
   return { from, ahead, value: b, speed: scale(sub(c, a), 1 / (2 * h)), push: scale(add(add(c, a), b, -2), 1 / (h * h)) };

@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { MERGER_GRID_N, MERGER_GRID_BOUND, VOL_NR, VOL_NPHI, VOL_R_MAX, VOL_Z } from '../../volume-grid';
 import { buildGalaxyScene, type GalaxyScene } from '../../../scene/galaxy-spec';
 import { type ProceduralGalaxyParams } from '../../../types';
@@ -13,7 +14,7 @@ export function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly Galax
   const dens = new Float32Array(tot);
   const sf = new Float32Array(tot);
   const invSpan = N / (2.0 * MERGER_GRID_BOUND);
-  const voxelVol = Math.pow((2.0 * MERGER_GRID_BOUND) / N, 3);
+  const voxelVol = det.whole((2.0 * MERGER_GRID_BOUND) / N, 3);
   const dZ = VOL_Z.map((_, k) => {
     const lo = k === 0 ? VOL_Z[0]! - (VOL_Z[1]! - VOL_Z[0]!) * 0.5 : 0.5 * (VOL_Z[k - 1]! + VOL_Z[k]!);
     const hi =
@@ -66,8 +67,8 @@ export function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly Galax
       const area = (Math.PI * (r1 * r1 - r0 * r0)) / VOL_NPHI;
       for (let ip = 0; ip < VOL_NPHI; ip++) {
         const phi = ((ip + 0.5) * 2.0 * Math.PI) / VOL_NPHI;
-        const cx = r * Math.cos(phi);
-        const cy = r * Math.sin(phi);
+        const cx = r * det.cos(phi);
+        const cy = r * det.sin(phi);
         const column = evalSpiralResponse(ctx, r, phi, 0);
         for (let iz = 0; iz < VOL_Z.length; iz++) {
           const cz = VOL_Z[iz]!;

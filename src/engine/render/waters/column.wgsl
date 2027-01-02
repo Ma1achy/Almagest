@@ -54,16 +54,19 @@ fn waterBedAt(view: PictureView, placeM: vec3f, surfaceM: vec3f, up: vec3f) -> B
 const BED_STEPS = 32u;
 const BED_REFINE = 6u;
 // source: Snell law at the surface, then the first bed of the picture that the bent ray meets; a bed hidden from the eye leaves the last one seen
-fn waterBed(view: PictureView, w: WaterAt, frameRay: vec3f, surfaceM: f32, straightM: f32) -> WaterBed {
+fn waterBed(view: PictureView, w: WaterAt, frameRay: vec3f, surfaceM: f32, straightM: f32, waveM: f32) -> WaterBed {
   let size = vec2f(f32(compose_cfg.width), f32(compose_cfg.height));
   let straightPx = 0.5 * size - vec2f(dot(view.right, frameRay), dot(view.down, frameRay)) * compose_cfg.focalPx / dot(view.back, frameRay);
   let ray = refract(frameRay, w.normal, 1.0 / w.ior);
   let sinks = -dot(ray, w.up);
   let straight = WaterBed(frameRay, straightM, 1.0, straightPx);
-  if (straightM <= 0.0 || sinks <= 0.0 || dot(frameRay, w.up) >= 0.0) { return straight; }
+  // source: OURS, the steep face of a breaker bends even a level ray down to the bed
+  let falls = -dot(frameRay, w.up);
+  if (straightM <= 0.0 || sinks <= 0.0 || (falls <= 0.0 && (w.coast == 0.0 || sinks < 0.05))) { return straight; }
+  let underM = select(straightM * max(falls, 1e-3), w.depthM + max(waveM, 0.0), falls < 0.02 && w.coast > 0.0);
   let start = frameRay * surfaceM;
   // source: the bed under the straight ray, met by the bent one after an eighth of the steps for each of its depths
-  let stepM = 8.0 * straightM * max(-dot(frameRay, w.up), 1e-3) / (sinks * f32(BED_STEPS));
+  let stepM = 8.0 * underM / (sinks * f32(BED_STEPS));
   var openM = 0.0;
   var openPx = straightPx;
   var shutM = 0.0;
@@ -81,7 +84,7 @@ fn waterBed(view: PictureView, w: WaterAt, frameRay: vec3f, surfaceM: f32, strai
     atM = select(atM + stepM, 0.5 * (openM + shutM), shutM > 0.0);
   }
   // source: OURS, a bed that the bent ray meets outside the picture lies as deep as the one straight behind the surface
-  let lengthM = select(max(openM, straightM * -dot(frameRay, w.up) / sinks), 0.5 * (openM + shutM), shutM > 0.0);
+  let lengthM = select(max(openM, underM / sinks), 0.5 * (openM + shutM), shutM > 0.0);
   if (lengthM <= 0.0) { return straight; }
   return WaterBed(ray, lengthM, lengthM / straightM, openPx);
 }
@@ -155,7 +158,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let footM = surfaceM / (compose_cfg.focalPx * sqrt(max(abs(dot(frameRay, up)), 1.0 / compose_cfg.focalPx)));
   let spectrum = waterCornerRow(first, weights, WATER_SPECTRUM);
   let grain = waterCornerRow(first, weights, WATER_GRAINS);
-  var found = WaterFound(surfaceM, up, spectrum.x, 0.0, vec2f(0.0), beam.w, sky.w, 0.0, vec2f(beam.w, 0.0), boundary.w > 1.2 * footM);
+  var found = WaterFound(surfaceM, up, spectrum.x, 0.0, vec2f(0.0), beam.w, sky.w, 0.0, vec2f(beam.w, 0.0), boundary.w > 1.2 * footM, 0.0, false);
   if (crossed) {
     let at = u32(volume_store[blocks.w].x) + WATER_FOUND_ROWS * (pixel.y * compose_cfg.width + pixel.x);
     found = water_found(volume_store[at], volume_store[at + 1u], up);
@@ -166,7 +169,8 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   if (below && found.resolved) { waterPlace(slot, blocks.y, first, weights); }
   let water = WaterAt(up, location.w, found.normal, found.spread, normalize(sun.xyz), loss.w,
     beam.xyz * bands.xyz, found.life, sky.xyz * bands.xyz, found.fresh, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
-    waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz);
+    waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz, found.coast,
+    select(1.0, found.atM.x, found.film), select(1.0, found.atM.y, found.film));
   let bottomM = surfaceM + location.w / water_below_cos(max(0.0, dot(-frameRay, up)), loss.w);
   let beginM = select(surfaceM, 0.0, below);
   // source: OURS, water reaches to what the ray meets; the bed read at the corners stands in only where nothing is met, for the ground between them lies deeper or higher
@@ -177,11 +181,15 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     if (down > 0.0 && opaqueM >= FAR_DEPTH_M) { endM = (location.w - immersed.w) / down; }
     if (endM >= FAR_DEPTH_M) { return vec2f(0.0); }
   }
+  // source: OURS, a film and the mist of a breaker have no water of their own depth behind them, only the sky
+  if (found.film && opaqueM >= FAR_DEPTH_M) { endM = beginM + 0.01; }
   if (endM <= beginM) { return vec2f(0.0); }
   var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
-  if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM); }
+  if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM, found.heightM); }
+  // source: OURS, a level ray that no bed stops stays in the water of its wave, whatever the depth under the still sea
+  if (!below && found.coast > 0.0 && !found.film && opaqueM >= FAR_DEPTH_M && bed.perM == 1.0) { bed.perM = 60.0 / (endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    seaPlaces[slot].along, seaPlaces[slot].across, found.atM, grain, u32(spectrum.y), immersed.w, hit, found.resolved, found.lace, found.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), found.heightM, bed, blocks.z);
+    seaPlaces[slot].along, seaPlaces[slot].across, select(found.atM, vec2f(9.0, 0.0), found.film), grain, u32(spectrum.y), immersed.w, hit, found.resolved, found.lace, found.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), found.heightM, bed, blocks.z);
   airDisplace(slot, frame, endM);
   let skyward = water_sky_ray(water, -frameRay, below);
   // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
@@ -280,7 +288,9 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
       // source: cloud/ocean-2 render.rs wet, 0.48 of the plume at its fullest
       let bubbles = sea_bubbles(path.bubbles, 0.48 * path.plume, w.depthM);
       let under = water_join(water_bubbles(bubbles, water_down(w, path.iceTransmission, 1.0)), seen);
-      seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), under);
+      let lip = f32(w.coast > 0.0) * smoothstep(2.6, 1.2, path.atM.x) * smoothstep(0.2, 0.8, path.atM.y);
+      let thin = WaterSeen(mix(under.light, water_lip(w, path.eye, path.atM.x, path.atM.y, path.plume), lip), under.lets * (1.0 - lip));
+      seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), thin);
       seen.light += waterCrest(path);
     }
   }
@@ -289,7 +299,9 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     let window = water_window(w, path.eye, select(sky, vec3f(0.0), handed), path.radiusRad, path.iceTransmission);
     seen = water_join(seen, WaterSeen(window, select(vec3f(0.0), water_window_share(w, path.eye), handed)));
   }
-  if (last && !leaving && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
+  // source: OURS, a level ray that the front of a breaker has bent down ends on a bed that stands lower in the picture
+  let bentDown = w.coast > 0.0 && !path.below && surface_grid[path.hit].x <= 0.0 && dot(path.bed.ray, path.eye) > -0.9999;
+  if (last && !leaving && (surface_grid[path.hit].x == toM || bentDown) && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
     let bedFocus = waterFocus(slot, toM);
     let illumination = water_down(w, path.iceTransmission, bedFocus);
     var ratio = illumination / max(vec3f(1e-30), water_below_beam(w, 1.0));
@@ -302,6 +314,7 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     if (!path.below) {
       let bent = waterBedLight(path);
       if (bent.found) { light = bent; }
+      light.lit *= water_wet_ground(w, light.lit);
     }
     seen = water_join(seen, WaterSeen(light.given + light.lit * ratio, vec3f(0.0)));
   }

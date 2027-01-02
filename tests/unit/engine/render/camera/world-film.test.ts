@@ -25,12 +25,10 @@ describe('the film of worlds', () => {
     });
   });
 
-  // source: OURS, above this light the old curve flattens, and there three curves side by side drew the colours to one
-  const FLATTENS = .6;
-  it('gives every card the brightness the old shader gave it, and its colour below the shoulder, in sunlight, at dusk, at night and with half a world in the view', () => {
+  it('gives the strongest colour of every card the light the old shader gave it, in sunlight, at dusk, at night and with half a world in the view', () => {
     cases.forEach(({ name }, i) => { shown[i]!.forEach((row, k) => {
       const old = before[i]!.screen[k]!, top = Math.max(...old);
-      row.forEach((x, c) => { if (top < (name === 'half a world' ? .5 : FLATTENS) || old[c] === top && name !== 'half a world') expect(Math.abs(x - old[c]!), `${name} ${k}`).toBeLessThan(1e-4); });
+      row.forEach((x, c) => { if (old[c] === top && (name !== 'half a world' || top < .5)) expect(Math.abs(x - old[c]!), `${name} ${k}`).toBeLessThan(1e-4); });
     }); });
   });
 
@@ -48,12 +46,22 @@ describe('the film of worlds', () => {
     expect(b / r).toBeGreaterThan(.93);
   });
 
+  it('keeps a weak colour weak in the dark', () => {
+    const { look, state, pixels } = cases[0]!, white = pixels[0]!.light, linear = (x: number) => x > .04045 ? ((x + .055) / 1.055) ** 2.4 : x / 12.92;
+    // source: the same light of linear sRGB 1, .62, .47 as round the low sun
+    for (const over of [.01, .03, .08, .15, .3]) {
+      const [r, g, b] = screenOf(tone, 'look_encoded', look, state, [{ light: white.map((v, c) => v * (.45 + .91 * STONES.ochre[c]!) * over), at: [240, 135] }])[0]!.map(linear) as [number, number, number];
+      expect(Math.abs(g / r - .62), `green at ${over}`).toBeLessThan(.03);
+      expect(Math.abs(b / r - .47), `blue at ${over}`).toBeLessThan(.03);
+    }
+  });
+
   it('keeps a white card white, and ochre ochre', () => {
     const { look, state, pixels } = cases[0]!, linear = (x: number) => ((x + .055) / 1.055) ** 2.4;
     const white = shown[0]![0]!, [r, g, b] = screenOf(tone, 'look_encoded', look, state, stonesIn(pixels[0]!.light))[1]!.map(linear) as [number, number, number];
     expect(Math.max(...white) - Math.min(...white)).toBeLessThan(.004);
     // source: the stone itself has .305 of its red in green and .026 in blue
-    expect(Math.abs(g / r - .305)).toBeLessThan(.08);
+    expect(Math.abs(g / r - .305)).toBeLessThan(.04);
     expect(b / r).toBeLessThan(.08);
   });
 

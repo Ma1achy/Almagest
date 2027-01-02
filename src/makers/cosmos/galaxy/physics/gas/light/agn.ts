@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { lightSpeedCmS } from '../../../../../../core/physics/constants';
 import nlr from '../../data/gas/agn-nlr.json';
 import { caseBPerPhoton, lineFilterWeight } from '../../../../../../core/physics/light/gas/recombination';
@@ -11,7 +12,7 @@ import { caseBPerPhoton, lineFilterWeight } from '../../../../../../core/physics
 
 export type NlrLine = keyof typeof nlr.ratioToHb;
 export const NLR_LINES = Object.keys(nlr.ratioToHb) as NlrLine[];
-export const NLR_Z = nlr.zSolar.map(Math.log10);
+export const NLR_Z = nlr.zSolar.map(det.log10);
 export const NLR_ALPHA = nlr.alpha;
 export const NLR_LOG_U = nlr.log10U0;
 export const nlrRestUm = (line: NlrLine) => nlr.airUm[line];
@@ -40,9 +41,9 @@ export function nlrRatio(line: NlrLine, s: Pick<NlrState, 'log10Z' | 'alpha' | '
   let acc = 0;
   for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) for (let dk = 0; dk < 2; dk++) {
     const w = (di ? fi : 1 - fi) * (dj ? fj : 1 - fj) * (dk ? fk : 1 - fk);
-    acc += w * Math.log(Math.max(t[i0 + di]![j0 + dj]![k0 + dk]!, 1e-30));
+    acc += w * det.log(Math.max(t[i0 + di]![j0 + dj]![k0 + dk]!, 1e-30));
   }
-  return Math.exp(acc);
+  return det.exp(acc);
 }
 
 export function agnNlrLines(s: NlrState): Record<NlrLine, number> {

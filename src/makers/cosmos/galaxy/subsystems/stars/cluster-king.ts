@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { f16BitsToF32 } from '../../presets/procedural/half';
 import { pointLum1e6LsunR } from './starfield/points';
 import { metaArchetype } from '../../../../../generated/abi.gen';
@@ -30,14 +31,14 @@ function kingDensity3d(s: number, xt: number): number {
   const x = s * xt;
   const z = Math.sqrt((1 + x * x) / (1 + xt * xt));
   const zz = Math.min(z, 1);
-  return (Math.acos(zz) / zz - Math.sqrt(1 - zz * zz)) / (zz * zz);
+  return (det.acos(zz) / zz - Math.sqrt(1 - zz * zz)) / (zz * zz);
 }
 
 export function kingTable(c: number): KingTable {
   const key = Math.round(c * 100) / 100;
   const hit = tables.get(key);
   if (hit) return hit;
-  const xt = 10 ** key;
+  const xt = det.pow10(key);
   const rho = new Float64Array(GRID + 1);
   const cdf = new Float64Array(GRID + 1);
   for (let i = 0; i <= GRID; i++) rho[i] = kingDensity3d(i / GRID, xt);
@@ -54,7 +55,7 @@ export function kingTable(c: number): KingTable {
     cdf[i]! /= acc;
     rho[i]! /= acc;
   }
-  const surf = (X: number) => Math.max(0, 1 / Math.sqrt(1 + X * X) - 1 / Math.sqrt(1 + xt * xt)) ** 2;
+  const surf = (X: number) => det.whole(Math.max(0, 1 / Math.sqrt(1 + X * X) - 1 / Math.sqrt(1 + xt * xt)), 2);
   const n = 8192;
   const enc = new Float64Array(n + 1);
   for (let i = 1; i <= n; i++) {
@@ -132,7 +133,7 @@ export function associationOffset(seed: number, group: number): [number, number,
   const a = group & 1 ? -1 : 1, b = group & 2 ? -1 : 1;
   const x = a*z + a*b*r;
   const scale = .22243021;
-  return [scale*(x*Math.cos(az)-b*Math.sin(az)), scale*(x*Math.sin(az)+b*Math.cos(az)),
+  return [scale*(x*det.cos(az)-b*det.sin(az)), scale*(x*det.sin(az)+b*det.cos(az)),
     scale*(a*b*z-a*r)];
 }
 
@@ -157,7 +158,7 @@ export function clusterUnresolvedEmissivity(
     let value = 0;
     for (let j = 0; j < (loose ? 4 : 1); j++) {
       const offset = loose ? associationOffset(s.seed,j) : [0,0,0];
-      const u = Math.hypot(x-offset[0]!,y-offset[1]!,z-offset[2]!) * (loose ? 2 : 1);
+      const u = det.hypot(x-offset[0]!,y-offset[1]!,z-offset[2]!) * (loose ? 2 : 1);
       if (u >= 1) continue;
       const f = u * GRID, i = Math.floor(f);
       value += (rho[i]! + (f-i)*(rho[i+1]! - rho[i]!)) * (loose ? 2 : 1);

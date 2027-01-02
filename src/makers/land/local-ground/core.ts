@@ -114,6 +114,11 @@ export function aboutPlace(m: Maker): About {
 export const baseAt = (m: Maker, points: ArrayLike<number>): Float32Array =>
   new Float32Array(asked(m, points, c => c.base(of(m), points.length / 2)));
 
+export function dryOrLevel(m: Maker, points: ArrayLike<number>): Float32Array {
+  const { water } = aboutPlace(m), z = baseAt(m, points);
+  return water === null ? z : z.map(x => Math.max(x, water));
+}
+
 export const groundAt = (m: Maker, points: ArrayLike<number>, sample: number): Float32Array =>
   new Float32Array(asked(m, points, c => c.ground(of(m), points.length / 2, sample)));
 

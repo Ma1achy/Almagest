@@ -4,6 +4,7 @@ import { verbs } from './words.mjs';
 const columns = {
   help:'verbs, common options, exit codes, devices and defaults', open:'session and engine capabilities', close:'closed session',
   state:'scene, universe, seed, causes, where, clock, params, camera, obs, debug, frame, ground and counts',
+  status:'active systems with counts, light picture progress, job queue depth, running and failed jobs, chip and worker bytes, and standing faults',
   where:'place, name, address, frame, cell, offset, unitPc, seconds, body and heightM',
   frame:'telemetry, ground, bricks, memory, performance, counts and errors', lod:'channel, available, cells, pages, added and dropped',
   doctor:'frame and checks of camera, bodies, orbits and ground', survey:'law, spread, outliers and rows of address, bodies, planets and stars',
@@ -43,7 +44,7 @@ const dataFields={
   help:{verbs:list(object),common:object,exitCodes:object,devices:object,defaults:string},
   proof:{rows:list(object),lines:list(string),names:list(string),catalogueSeed:count},
   bench:{route:string,version:string,runs:count,widthPx:count,heightPx:count,device:string,build:string,lines:list(string),rows:list(object),real:list(object)},
-  frame,doctor:{frame:{...object,properties:frame},field:object,address:string,checks:list(object),lines:list(string)},record:{files:object,agrees:{type:'boolean'},frames:count,seconds:number},watch:{...metrics,lines:list(string),overhead:object,causes:list(object),overMs:number},
+  frame,status:{systems:object,systemCount:count,totalChosen:count,light:object,jobs:object,bytes:object,faults:list(string),late:count,coming:count,leftOut:count,frame:count},doctor:{frame:{...object,properties:frame},field:object,address:string,checks:list(object),lines:list(string)},record:{files:object,agrees:{type:'boolean'},frames:count,seconds:number},watch:{...metrics,lines:list(string),overhead:object,causes:list(object),overMs:number},
   dump:{kind:string,fields:list(string),rows:list({anyOf:[list(numeric),object]}),shape,measures,source:string,
     region:{enum:['line','plane','sphere','box']},radius:number,centre:list(number),coordinateUnit:string,order:string,
     edge:object,image:artifact,numbers:artifact},

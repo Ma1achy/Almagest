@@ -58,6 +58,7 @@ export interface LightOf {
   glowAt?(spot: Spot, options?: GlowAskOptions): Promise<Answer<GatheredWorldGlow>>;
   matterEmission?(spot: Spot, recipe?: PatternHeatRecipe): Promise<Answer<readonly MatterEmission[]>>;
   incident(spot: Spot & { eyeM?: Vec3; horizonSine?(sun: Vec3): number }, bands: Bands): Answer<Incident>;
+  sunAt?(spot: Pick<Spot, 'direction' | 'heightM'>): Answer<Vec3>;
   gives(band: SpectralBand): Answer<GivesReading>;
   givesUnderClouds?(band: SpectralBand): Answer<GivesReading>;
   takes(band: SpectralBand): Answer<TakesReading>;

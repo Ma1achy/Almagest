@@ -7,11 +7,13 @@ import ts from 'typescript';
 import { bareImports, drawing, worldFiles } from './architecture/bare-imports.mjs';
 import { slopAgainst, slopCounts, SLOP_SAYS } from './slop/index.mjs';
 import { FAILURE_SAYS, failurePlaces } from './code/failures.mjs';
+import { FALLBACK_SAYS, fallbackPlaces } from './code/fallbacks.mjs';
 import { PLUG_SAYS, isPlug, plugPlaces, TABLES } from './architecture/plug.mjs';
 import { STOPWATCH_SAYS, stopwatchPlaces } from './code/stopwatch.mjs';
 import { MARCH_SAYS, marchPlaces } from './wgsl/marches.mjs';
 import { OPERATOR_SAYS, operatorPlaces } from './wgsl/operators.mjs';
 import { HOOK_SAYS, hookPlaces } from './wgsl/hooks.mjs';
+import { PROGRAM_SAYS, programPlaces } from './wgsl/entries.mjs';
 import { APART_SAYS, apartPlaces } from './wgsl/apart.mjs';
 import { COMMAND_SAYS, commandPlaces } from './code/commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './code/private.mjs';
@@ -28,8 +30,10 @@ import { CAST_TAKE_SAYS, castTakes } from './code/cast-takes.mjs';
 import { HOARD_SAYS, hoardPlaces } from './code/hoards.mjs';
 import { BARE_CALL_SAYS, bareCallPlaces } from './code/bare-calls.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
+import { CATALOGUE_SAYS, cataloguePlaces } from './architecture/catalogues.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
 import { WORLD_RECIPE_SAYS, worldRecipePlaces } from './architecture/world-recipe.mjs';
+import { REGISTRY_SAYS, registryPlaces } from './architecture/registries.mjs';
 import { SYSTEM_SAYS, systemPlaces } from './architecture/systems.mjs';
 import { entryPlaces, MACHINERY_SAYS, machineryPlaces } from './architecture/machinery.mjs';
 import { LIGHT_LAW_SAYS, lightLawPlaces } from './architecture/light-laws.mjs';
@@ -38,6 +42,8 @@ import { ENGINE_SAYS, enginePlaces } from './architecture/engine-layers.mjs';
 import { resolveRuntime as resolved, triageRules } from './architecture/triage.mjs';
 import { STUFF_SAYS, stuffPlaces } from './code/stuffs.mjs';
 import { SUFFIX_SAYS, suffixPlaces } from './architecture/suffixes.mjs';
+import { TOOL_SAYS, toolsPlaces } from './code/tools/index.mjs';
+import { THREAD_SAYS, threadPlaces } from './architecture/threads.mjs';
 
 /** The layers of src, lowest first: each imports only from its own and from those before it. */
 export const LAYERS = [['core'], ['generated'], ['universe'], ['makers'], ['engine'], ['kinds'], ['session', 'journey', 'names', 'search', 'guide', 'observe'], ['ui', 'app']];
@@ -90,20 +96,22 @@ export const SAYS = {
   unchecked: 'The type check passes over this place, so a name that is not there stops the page and nobody says so before. Take the marker out and mend what the check then says.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
   ...ENGINE_SAYS,
+  ...CATALOGUE_SAYS,
   ...COSMOLOGY_SAYS,
   ...LIMIT_SAYS,
   ...HOARD_SAYS, ...ASKED_NAME_SAYS, ...CAST_TAKE_SAYS,
-  ...MACHINERY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
+  ...FALLBACK_SAYS, ...MACHINERY_SAYS, ...REGISTRY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
   ...MATH_SAYS,
   ...LIGHT_LAW_SAYS,
   ...PHYSICS_SAYS,
-  ...SUFFIX_SAYS, ...STUFF_SAYS,
+  ...SUFFIX_SAYS, ...STUFF_SAYS, ...THREAD_SAYS,
   ...FAILURE_SAYS,
   ...PLUG_SAYS,
   ...SWITCH_SAYS,
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
-  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...OPERATOR_SAYS, ...APART_SAYS, ...HOOK_SAYS,
+  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...OPERATOR_SAYS, ...APART_SAYS, ...HOOK_SAYS, ...PROGRAM_SAYS,
+  ...TOOL_SAYS,
 };
 
 function insideType(node) {
@@ -188,13 +196,17 @@ function* uses(tree, file) {
 }
 
 const INEXACT = /^(a?(sin|cos|tan)h?|atan2|exp|expm1|pow|log|log10|log1p|log2|cbrt|hypot)$/;
+const mathObject = node => node && ts.isIdentifier(node) && node.text === 'Math';
 
 /** Arithmetic whose last bit the language leaves to the machine. */
 function* inexact(tree) {
   const stack = [tree];
   while (stack.length) {
     const n = stack.pop();
-    if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Math' && INEXACT.test(n.name.text)) yield n.parent;
+    if (ts.isPropertyAccessExpression(n) && mathObject(n.expression) && INEXACT.test(n.name.text)) yield n.parent;
+    else if (ts.isElementAccessExpression(n) && mathObject(n.expression) && ts.isStringLiteralLike(n.argumentExpression) && INEXACT.test(n.argumentExpression.text)) yield n.parent;
+    else if (ts.isVariableDeclaration(n) && mathObject(n.initializer) && ts.isObjectBindingPattern(n.name) &&
+      n.name.elements.some(element => INEXACT.test((element.propertyName ?? element.name).getText(tree).replace(/^['"]|['"]$/g, '')))) yield n;
     else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken) yield n;
     ts.forEachChild(n, c => { stack.push(c); });
   }
@@ -215,10 +227,35 @@ const EXACT_PREFIXES = [
   'src/makers/land/planet-sites/living/',
   'src/makers/land/climate/',
   'src/makers/cosmos/small-bodies/',
+  'src/makers/cosmos/galaxy/',
+  'src/makers/life/flora/',
+  'src/engine/simulate/life/',
   'src/kinds/land/planet/land/page/',
 ];
 const EXACT_FILES = new Set([
   'src/core/random/chain.ts',
+  'src/core/physics/dynamics/blast.ts',
+  'src/core/physics/dynamics/friction.ts',
+  'src/core/physics/dynamics/remnant.ts',
+  'src/core/physics/light/dust/composition.ts',
+  'src/core/physics/light/cie.ts',
+  'src/core/physics/light/colour/pigment.ts',
+  'src/core/physics/light/dust/grain.ts',
+  'src/core/physics/light/emission/bands.ts',
+  'src/core/physics/light/emission/lines.ts',
+  'src/core/physics/light/gas/freefree.ts',
+  'src/core/physics/light/gas/lines.ts',
+  'src/core/physics/light/gas/recombination.ts',
+  'src/core/physics/light/planck.ts',
+  'src/core/physics/light/spectrum/abundances.ts',
+  'src/core/physics/light/spectrum/cosmic-rays.ts',
+  'src/core/physics/light/spectrum/domain.ts',
+  'src/core/physics/light/spectrum/opacity.ts',
+  'src/core/physics/light/srgb.twin.ts',
+  'src/core/physics/matter/substances/leaves.ts',
+  'src/core/physics/matter/substances/wild.ts',
+  'src/session/galaxy/star.ts',
+  'src/session/star-systems/elements.ts',
   'src/core/physics/matter/vapour.ts',
   'src/makers/land/terrain/gradient.ts',
   'src/makers/land/terrain/craters-law.ts',
@@ -272,7 +309,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(hoardPlaces(files), bareCallPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), registryPlaces(files), fallbackPlaces(files), bareCallPlaces(files), hookPlaces(files), programPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), cataloguePlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), threadPlaces(files), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -311,7 +348,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), path = join(root, 'tools/checks/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files), program = programOf(root);
   const paths = trackedPaths(root), tree = trackedFiles(root, undefined, paths), nonSrc = new Map([...tree].filter(([path]) => !files.has(path)));
-  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(program, root), ...askedNames(program, root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree), ...castTakes(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(program, root), ...askedNames(program, root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree), ...castTakes(tree), ...toolsPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));

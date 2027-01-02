@@ -4,6 +4,7 @@ import { failed, succeeded } from '../../../../src/core/result';
 import { overDesign } from '../../../../src/makers/shared/light/sources/design';
 import { designNamed } from '../../../../src/session/worlds/design';
 import { giantClouds, giantOf, giantWeather } from '../../../../src/session/worlds/design/giant';
+import { equatorM } from '../../../../src/makers/land/planet-sites/land/ground/datum-radius';
 import { giantRecordOf } from '../../../../src/kinds/land/planet/giants/profile';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { steps } from '../../../../src/universe/time/clock';
@@ -20,7 +21,7 @@ it('shows Jupiter behind Europa as large and as far as it stands there', () => {
   const world = scene.spheres.find(s => s.land)!, farM = Math.hypot(...sub(giant.position, world.position));
   expect(farM).toBeGreaterThan(6.4e8);
   expect(farM).toBeLessThan(7.1e8);
-  expect(Math.asin(giant.radiusM / farM)).toBeCloseTo(0.10297, 5);
+  expect(Math.asin(equatorM(giant) / farM)).toBeCloseTo(0.10297, 5);
 });
 
 it('gives the planet behind Europa the weather of a giant, and no clouds in boxes', async () => {

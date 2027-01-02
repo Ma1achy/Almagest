@@ -1,7 +1,12 @@
 import { lightSpeedUmS } from '../../../core/physics/constants';
 import { CONE_XYZ, throughCones } from '../../../core/physics/light/filters/cones';
-import { W_M2_HZ_PER_NMGY } from '../../../core/physics/light/planck';
+import { observer } from '../../../core/physics/light/cie';
+import type { Bands } from '../../../core/physics/light/emission/bands';
+import { responseAt, responseWindows } from '../../../core/physics/light/filters/windows';
+import { planckHz, planckUm, W_M2_HZ_PER_NMGY } from '../../../core/physics/light/planck';
+import { integrateBandWatts } from '../../../core/physics/light/spectrum/bands';
 import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
+import { filmDevice, layerResponse, type FilmId } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import { SURVEY_PRESETS } from '../../../makers/cosmos/galaxy/spectrum/spectra';
 import type { Channels } from '../picture/bands';
 import { DEFAULT_VISIBLE_BANDS, PHOTOPIC_LM_PER_W, type LightBand } from './capture/input';
@@ -14,13 +19,25 @@ import type { Projection3 } from './picture-layout';
 
 const inColour = ({ medium, tone }: InstrumentRecord) => medium.kind === 'eye' || (medium.kind === 'digital' && (tone.kind === 'natural' || tone.kind === 'look'));
 
-export function lightAsked(record: InstrumentRecord, page: ObsState | undefined): ObsState {
+function layerFilters(id: FilmId) {
+  const { stock } = filmDevice(id);
+  return [0, 1, 2].map(layer => {
+    const response = layerResponse(stock, layer), { um, t } = response, sum = t.reduce((a, b) => a + b, 0);
+    return { id: `${stock.id}.${layer}`, centreUm: um.reduce((a, x, i) => a + x * t[i]!, 0) / sum, windows: responseWindows(response, rest => responseAt(response, rest)) };
+  });
+}
+
+export function lightAsked(record: InstrumentRecord, page: ObsState | undefined): ObsState & Pick<Bands, 'filters'> {
   const asked: ObsState = { ...makeDefaultObs(), ...page };
   if (inColour(record)) {
     installLook(asked, 'eye');
     return asked;
   }
   Object.assign(asked, { look: undefined, showAtRest: undefined, presentMode: 2, filmDevice: undefined, bandPalette: undefined, halphaNarrowbandWeight: 0, redshiftZ: 0 });
+  if (record.medium.kind === 'film') {
+    const filters = layerFilters(record.medium.stockId);
+    return Object.assign(asked, { surveyPreset: 'custom_lambda', bandWavelengthsUm: filters.map(({ centreUm }) => centreUm), filters });
+  }
   const { survey } = record;
   if (survey && survey !== 'custom_bands' && survey !== 'custom_lambda') {
     const { id, bandIds, wavelengthsUm, bandLabels } = SURVEY_PRESETS[survey];
@@ -46,4 +63,14 @@ export function coneProjection({ bands, wm2PerNmgy }: Channels, { tone, medium }
   const kelvin = tone.kind === 'eye-vision' ? tone.photopicWhiteKelvin : tone.kind === 'natural' || tone.kind === 'look' ? tone.whiteKelvin : 5772;
   const rows = lookMatrix(kelvin), at = (row: number, c: number) => (rows[row]![c]! * CD_PER_NMGY_SR) / wm2PerNmgy[c]!;
   return [at(0, 0), at(0, 1), at(0, 2), at(1, 0), at(1, 1), at(1, 2), at(2, 0), at(2, 1), at(2, 2)];
+}
+
+// source: the light at which a film is balanced, a black body of its kelvin, gives each layer the exposure of its own luminance
+export function filmProjection({ windows }: Channels, { medium }: InstrumentRecord): Projection3 | undefined {
+  if (medium.kind !== 'film') return undefined;
+  const { kelvin } = medium, lit: [number, number, number] = [0, 0, 0];
+  for (const { band, weight, channel } of windows) lit[channel]! += weight * integrateBandWatts(band, nu => planckHz(nu, kelvin)).watts;
+  let cd = 0;
+  for (let nm = 360; nm <= 830; nm++) cd += PHOTOPIC_LM_PER_W * observer(nm)[1] * planckUm(nm / 1000, kelvin) / 1000;
+  return [cd / lit[0], 0, 0, 0, cd / lit[1], 0, 0, 0, cd / lit[2]];
 }

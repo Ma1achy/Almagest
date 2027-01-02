@@ -1,4 +1,5 @@
 
+import * as det from '../../../../core/math/det';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from '../sim/merger/sim';
@@ -120,6 +121,7 @@ export function mergerProgenitorParams(
     nStellar: Math.round(p.nStellar * share),
     nDustEmit: gIdx === 0 ? primaryDust : p.nDustEmit - primaryDust,
     intrinsicLum1e6LsunR: p.intrinsicLum1e6LsunR * share,
+    ...(p.starFormationRate !== undefined ? { starFormationRate: p.starFormationRate * share } : {}),
     nFgStars: gIdx === 0 ? p.nFgStars : 0,
   };
   if (inp.type === 'elliptical') {
@@ -191,7 +193,7 @@ export function groupMembers(p: ProceduralGalaxyParams): GroupMember[] {
   const n = Math.min(4, Math.round(p.groupMembers ?? 0)), u = (i: number, l: number) => randF32(p.seed >>> 0, STREAM_PHOTO_VARIATION, 15100 + i, l);
   return Array.from({ length: n }, (_, i) => {
     if (!i) return { mass: 1, type: p.bulge > .8 && !p.arms ? 'elliptical' : 'spiral', bulge: p.bulge };
-    const mass = .15 * (.9 / .15) ** u(i, 0), early = u(i, 1);
+    const mass = .15 * det.pow((.9 / .15), u(i, 0)), early = u(i, 1);
     return { mass, type: early < .12 ? 'elliptical' : early < .25 ? 'lenticular' : 'spiral', bulge: .1 + .3 * u(i, 2) };
   });
 }
@@ -220,14 +222,15 @@ function groupScene(params: ProceduralGalaxyParams): GalaxyScene {
   const galaxies = members.map((m, i): PlacedGalaxy => {
     const G = paths.frames[i]!, share = m.mass / all, s = simPerCanonical(G.rd), seed = childSeed(params.seed, i), u = (l: number) => randF32(seed, STREAM_PHOTO_VARIATION, 15200, l);
     const own: ProceduralGalaxyParams = { ...params, groupMembers: 0, seed, tidalProgenitor: true, companions: 0, kpcPerUnit: kpc * scale * s,
-      nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share), intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share, nFgStars: i ? 0 : params.nFgStars,
+      nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share), intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share,
+      ...(params.starFormationRate !== undefined ? { starFormationRate: params.starFormationRate * share } : {}), nFgStars: i ? 0 : params.nFgStars,
       ...(i && (m.type === 'elliptical' ? ELLIPTICAL_STRUCTURE : {
         bulge: m.bulge, bar: .7 * Math.max(0, u(0) - .4),
         barAngleDeg: 360 * u(1), arms: m.type === 'lenticular' ? 0 : 2 + Math.floor(1.4 * u(2)), flocc: u(3),
         pitchDeg: 13 + 14 * u(4)
       })) };
     const rot = canonicalToDiscBasis(G.e1, G.e2, G.n, windingOf(own)), flow = flows[i]!, core = cores[i]!;
-    const near = Math.min(...cores.map((c, j) => j === i ? Infinity : Math.hypot(c[0] - core[0], c[1] - core[1], c[2] - core[2]) * Math.cbrt(m.mass / (m.mass + members[j]!.mass) / 2)));
+    const near = Math.min(...cores.map((c, j) => j === i ? Infinity : det.hypot(c[0] - core[0], c[1] - core[1], c[2] - core[2]) * det.cbrt(m.mass / (m.mass + members[j]!.mass) / 2)));
     return { spec: { key: i, params: own },
       map: flow ? new TidalMap({
         coreSim: core, frameCentre: [0, 0, 0], frameScale: scale, simPerCanonical: s, rot,
@@ -251,7 +254,9 @@ export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
       return { starburstGain: 1, dynamics: null, galaxies: displacedParts(params, galaxyScale(params)).map(({ key, params: own, map, share }) => ({
         map: map ?? (key ? new RigidMap([-2.35, 1, 1.4], Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), .38) : new RigidMap([0, 0, 0], Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), 1)),
         spec: { key, params: { ...own, seed: childSeed(params.seed, key), nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share),
-          intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share, nFgStars: key ? 0 : params.nFgStars } } })) };
+          intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share,
+          ...(own.starFormationRate !== undefined ? { starFormationRate: own.starFormationRate * share } : {}),
+          nFgStars: key ? 0 : params.nFgStars } } })) };
     }
     const group = params.placements;
     if (group?.length) {
@@ -259,12 +264,13 @@ export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
       const dust = sceneDustBudget(params, params.nStellar <= 1800);
       const galaxies = group.map(({ centre, angleDeg, scale }, key) => {
         const a = angleDeg * Math.PI / 180;
-        const c = Math.cos(a), s = Math.sin(a);
+        const c = det.cos(a), s = det.sin(a);
         const map = new RigidMap(centre, Float64Array.of(c,-s,0,s,c,0,0,0,1), scale);
         const child = {
           ...params, placements: undefined, seed: (params.seed + Math.imul(key, 2654435761)) >>> 0,
           nStellar: Math.round(params.nStellar / n), nDustEmit: Math.round(dust / n),
           intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR / n,
+          ...(params.starFormationRate !== undefined ? { starFormationRate: params.starFormationRate / n } : {}),
         };
         return { spec: { key, params: child }, map };
       });

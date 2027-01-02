@@ -276,10 +276,15 @@ fn sea_broken(slot: u32, shiftM: vec2f, footM: f32) -> Broken {
 }
 
 // source: OURS, near a shore its own waves stand for the main ones of the sea, `share` of them from `longestM` on, and the shorter lie calmer in the surf
+// A ray can pass from the open sea into the surf, so it may say anew at each place what is left
+var<private> seaLeft: vec2f = vec2f(1.0);
 fn sea_ashore(slot: u32, share: f32, calm: f32, longestM: f32) {
+  let now = max(vec2f(calm, 1.0 - share), vec2f(1e-3));
+  let ratio = now / seaLeft;
+  seaLeft = now;
   for (var octave = 0u; octave < SEA_OCTAVES; octave++) {
-    let left = select(calm, 1.0 - share, wave_longest(octave) > longestM);
+    let left = select(ratio.x, ratio.y, wave_longest(octave) > longestM);
     for (var lane = 0u; lane < seaPlaces[slot].laneCount; lane++) { seaPlaces[slot].lanes[lane].strengths[octave >> 2u][octave & 3u] *= left; }
   }
-  seaPlaces[slot].finer *= calm * calm;
+  seaPlaces[slot].finer *= ratio.x * ratio.x;
 }

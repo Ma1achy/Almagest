@@ -10,3 +10,7 @@ export const gasSoundMS = (heatRatio: number, pressurePerDensityM2S2: number): n
 
 // source: equipartition for a diatomic molecule with frozen vibration.
 export const diatomicHeatRatio = 7 / 5;
+
+// source: the barometric law of an even temperature, above the level whose pressure is known and below it
+export const pressureAtPa = (levelPa: number, overM: number, scaleM: number): number => levelPa * Math.exp(-overM / scaleM);
+export const heightAtM = (levelPa: number, pressurePa: number, scaleM: number): number => scaleM * Math.log(levelPa / pressurePa);

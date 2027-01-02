@@ -1,10 +1,11 @@
 import { gasScaleM, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
 import { atan2, log, pow } from '../../core/math/det';
 import type { Moment } from '../../universe/time/clock';
-import { bodyOf, gravity, luminosity, massOf, periodOf, type Body, type Orbit as Way, type StarSystem } from '../../universe/systems/record';
+import { bodyOf, gravity, isSmallBody, luminosity, massOf, periodOf, type Body, type Orbit as Way, type StarSystem } from '../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { equator, orbitAxes } from '../../universe/systems/orbits/orbit';
-import { figureOfBody } from '../../makers/cosmos/strange/of-body';
+import { shapeMiddleM } from '../../makers/cosmos/small-bodies/population';
+import { farthestRadiusM, figureOfBody } from '../../makers/cosmos/strange/of-body';
 import { System, type Air, type Orbit, type World } from './system';
 import { across, acos, clamp, cross, dot, TAU, type Vector3 } from '../../core/math/vec';
 
@@ -43,8 +44,8 @@ export function worldsOf(s: StarSystem): World[] {
   for (const b of s.bodies) {
     const [x, , pole] = equator(s, b), x0 = across(pole), from = atan2(dot(x, cross(pole, x0)), dot(x, x0)) / TAU, locked = b.locked && b.orbit, giant = b.make === 'giant' || b.make === 'neptune', air = airOf(b), figure = figureOfBody(s, b);
     out.push({ id: b.id, name: b.name, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : giant ? 'giant' : 'planet', ...place(b.id, twins.get(b.id)?.id ?? b.about, b.orbit), mu: G * b.mass, radius: b.radius, pole,
-      day: locked ? periodOf(s, b.id) : b.day, dayTurn: from + (locked ? b.orbit!.phase + .5 : b.turn), ...(air ? { air } : {}), ...(b.kind === 'star' ? { light: luminosity(b) } : giant ? {} : { relief: 9000 }),
-      ...(figure ? { datum: figure } : {}),
+      day: locked ? periodOf(s, b.id) : b.day, dayTurn: from + (locked ? b.orbit!.phase + .5 : b.turn), ...(air ? { air } : {}), ...(b.kind === 'star' ? { light: luminosity(b) } : giant ? {} : { relief: isSmallBody(b) ? farthestRadiusM(s, b) - b.radius : 9000 }),
+      ...(figure ? { datum: figure } : {}), ...(b.kind !== 'star' && isSmallBody(b) ? { middle: shapeMiddleM(s, b) } : {}),
       ...(b.ring ? { rings: [{ name: 'Ring', inner: b.ring.inner, outer: b.ring.outer, tau: b.ring.depth }] } : {}) });
   }
   return out;

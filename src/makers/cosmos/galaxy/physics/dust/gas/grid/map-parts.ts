@@ -1,3 +1,4 @@
+import * as det from '../../../../../../../core/math/det';
 import { parsecCm } from '../../../../../../../core/physics/constants';
 import { params as p } from '../../../data/params';
 import type { Complex } from '../../../../subsystems/local-ism';
@@ -15,7 +16,7 @@ export const HALPHA_UNIT = 1e41;
 // while they reach 1 kpc (gas.json digHeight).
 export const DIG_FRACTION = .5;
 export const DIG_GRID = 64;
-export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
+export const logVariance = (mach: number) => det.log(1 + det.whole(p.drivingB, 2) * mach * mach);
 // source: V-band optical depth at solar dust abundance, 4.88e-22 cm² per H.
 export const TAU_PER_H = 4.88e-22 * parsecCm;
 export function packClouds<T extends Complex>(clouds: T[]): Float32Array {

@@ -1,4 +1,4 @@
-import { tape } from '../../../../core/tape/record';
+import { tape } from '../../../../core/tape/writer';
 import { Mesh, type Scene, type Vector3 } from '../growth/kit';
 import { stoneMesh } from '../herbs/plants';
 

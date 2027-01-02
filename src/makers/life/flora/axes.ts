@@ -1,3 +1,4 @@
+import * as det from '../../../core/math/det';
 import type { Lines, Skeleton } from '../../shared/skeleton/index';
 import type { Skel } from './grow';
 import type { Vector3 } from './kit';
@@ -24,7 +25,7 @@ export function skeletonOf(K: Skel): Skeleton {
   evenly(shoots).forEach((from, i) => { const { m } = K.at[Math.floor(from * K.at.length / shoots)]!; leaves.set([m[3]!, m[7]!, m[11]!], 3 * i); });
   return { levels: ERRORS_M.map(errorM => lines(axes, errorM)), leaves, crownM: K.at.length ? [K.R, K.base, K.H] : null };
 }
-const far = (a: Vector3, b: Vector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const far = (a: Vector3, b: Vector3) => det.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 function lines(axes: readonly Axis[], errorM: number): Lines {
   const ends: number[] = [], radiiM: number[] = [];
@@ -42,7 +43,7 @@ function lines(axes: readonly Axis[], errorM: number): Lines {
   return { errorM, ends: Float32Array.from(ends), radiiM: Float32Array.from(radiiM) };
 }
 function besideM(p: Vector3, a: Vector3, b: Vector3): number {
-  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const, e = [p[0] - a[0], p[1] - a[1], p[2] - a[2]] as const, l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const, e = [p[0] - a[0], p[1] - a[1], p[2] - a[2]] as const, l = det.whole(d[0], 2) + det.whole(d[1], 2) + det.whole(d[2], 2);
   const t = l > 0 ? Math.min(1, Math.max(0, (d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) / l)) : 0;
-  return Math.hypot(e[0] - t * d[0], e[1] - t * d[1], e[2] - t * d[2]);
+  return det.hypot(e[0] - t * d[0], e[1] - t * d[1], e[2] - t * d[2]);
 }

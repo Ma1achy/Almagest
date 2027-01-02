@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
 import { type GalaxyStructureContext } from '../galaxy-field';
@@ -15,14 +16,14 @@ export function emitGlobulars(input: {
   const { ctx, budgets, p, seed, exact } = input;
   const gcStr = Math.min(Math.max(budgets.gcStrength, 0.0), 1.2);
   if (budgets.nGcMax > 0 && budgets.gcLum1e6LsunR > 1e-9 && (exact || gcStr > 1e-4)) {
-    const gGc = exact ? 1.0 : Math.pow(Math.min(gcStr, 1.0), 0.72);
+    const gGc = exact ? 1.0 : det.pow(Math.min(gcStr, 1.0), 0.72);
     const nGcEff = gGc * budgets.nGcMax;
     const nGcActive = exact ? budgets.nGcMax : Math.min(budgets.nGcMax, Math.ceil(nGcEff));
     if (nGcActive > 0) {
       const qFlat = Math.min(Math.max(p.bulgeFlat, 0.22), 1.0);
       const isProlate = Boolean(p.prolate);
-      const cB = Math.cos(ctx.barAngleRad);
-      const sB = Math.sin(ctx.barAngleRad);
+      const cB = det.cos(ctx.barAngleRad);
+      const sB = det.sin(ctx.barAngleRad);
       const rScale =
         Math.max(p.bulgeSize * (1.0 + 0.38 * ctx.wEllip), 0.08) * (1.0 + 0.35 * Math.min(gcStr, 1.0));
 
@@ -35,7 +36,7 @@ export function emitGlobulars(input: {
           randF32(seed, STREAM_PHOTO_KNOTS, id, 3),
           randF32(seed, STREAM_PHOTO_KNOTS, id, 4),
         );
-        const wGclf = Math.pow(10.0, Math.min(Math.max(0.38 * gMag, -0.85), 0.95));
+        const wGclf = det.pow10(Math.min(Math.max(0.38 * gMag, -0.85), 0.95));
         const entrance = exact ? 1.0 : Math.min(Math.max(nGcEff - i, 0.0), 1.0);
         gcWActiveSum += entrance * wGclf;
 
@@ -44,17 +45,17 @@ export function emitGlobulars(input: {
         const phi = ctx.hand * 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
         const uColor = randF32(seed, STREAM_PHOTO_KNOTS, id, 5);
 
-        const r3 = rScale * (0.16 + 3.4 * Math.pow(uR, 1.18));
+        const r3 = rScale * (0.16 + 3.4 * det.pow(uR, 1.18));
         const sinTh = Math.sqrt(Math.max(1 - uCos * uCos, 0));
-        const lx = r3 * sinTh * Math.cos(phi);
-        const ly = r3 * sinTh * Math.sin(phi) * (isProlate ? qFlat : 0.92);
+        const lx = r3 * sinTh * det.cos(phi);
+        const ly = r3 * sinTh * det.sin(phi) * (isProlate ? qFlat : 0.92);
         const lz = r3 * uCos * (isProlate ? qFlat * 0.96 : 0.52 + 0.48 * qFlat);
 
         let wx = cB * lx - sB * ly;
         let wy = sB * lx + cB * ly;
         let wz = lz;
 
-        const isRedGc = uColor < 0.62 * Math.exp(-r3 / Math.max(1.8 * rScale, 0.15));
+        const isRedGc = uColor < 0.62 * det.exp(-r3 / Math.max(1.8 * rScale, 0.15));
         const sz = 0.0018 + 0.0022 * Math.min(Math.sqrt(wGclf) * 0.4, 1.0);
         const o = i * 6;
         gcRecs[o + 0] = wx;

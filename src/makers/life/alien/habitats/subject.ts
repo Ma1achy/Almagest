@@ -1,4 +1,4 @@
-import { tape } from '../../../../core/tape/record';
+import { tape } from '../../../../core/tape/writer';
 import type { Affine, Vector3 } from '../living-ground/kit';
 
 interface Candidate {

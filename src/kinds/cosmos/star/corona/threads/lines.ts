@@ -57,6 +57,7 @@ function* bundles(L: Lines, a: ThreadAsk, out: Out): Generator<void, void> {
     for (let k = 0; k < many; k++) { yield; const l = L.line(go([0, 0, 0], 1.0004, unit(go(go(f, rad * .62 * d.n(), e), rad * .62 * d.n(), g))), M); if (l.open !== axis.open || Math.abs(l.length / axis.length - 1) >= .45) continue; const A = axis.at, same = len(go(l.at[0]!, -1, A[0]!)) ** 2 + len(go(l.at[M - 1]!, -1, A[M - 1]!)) ** 2, other = len(go(l.at[0]!, -1, A[M - 1]!)) ** 2 + len(go(l.at[M - 1]!, -1, A[0]!)) ** 2; if (same > other) l.at.reverse(); own.push(l); }
     if (!own.length) continue; const rms = U.map((_, i) => Math.sqrt(own.reduce((s, l) => s + Math.min(len(go(l.at[i]!, -1, axis.at[i]!)), 6 * rad) ** 2, 0) / own.length) + 1e-9), frames = axis.at.map(x => level(unit(x)));
     for (const l of own) {
+      yield;
       const w1 = wave(d, 4), w2 = wave(d, 4), P = l.at.map((x, i) => { const u = U[i]!, hump = Math.sin(Math.PI * u), k = Math.min(1, rad * .88 * (1 + swell * hump) / rms[i]!), c = axis.at[i]!, y = go(c, k, go(x, -1, c)); return go(go(y, w1(u) * .16 * rad * hump, frames[i]![0]), w2(u) * .16 * rad * hump, frames[i]![1]); });
       if (P.some((x, i) => len(go(x, -1, axis.at[i]!)) >= 10.8 * rad)) continue;
       const lm = lm0, clock = t / period + ph + .055 * d.n(), k = Math.floor(clock), s0 = clock - k, age = s0 * period, tc = (.3 + .42 * lm / 100) * Math.exp(.12 * d.n()), T0 = hot ? top / (1 + age / tc) ** 1.9 : Math.max(top * (1 - .45 * s0), 5e5), late = clamp((s0 - .45) / .5, 0, 1), n2 = hot ? (T0 / top) ** .72 : .55 * (1 - .5 * s0), Hp = 1.7 * 47 * Math.max(T0, 4e5) / 1e6;
@@ -77,6 +78,7 @@ function* fans(L: Lines, a: ThreadAsk, out: Out): Generator<void, void> {
     const r = unit(go(go(mid, .62 * sep * d.n(), e0), .55 * sep * d.n(), f0)), z = Math.abs(L.up(r)); if (z <= 60 || z >= 1500) continue; n++; if (L.line(go([0, 0, 0], 1.0004, r), 4).length * mm <= 70) continue;
     const [e, f] = level(r), size = d.log(2.6, .4) / mm, far = d.log(42, .45), T = d.log(8.2e5, .08), amp = 1.7 * Math.exp(-.3 + .7 * d.n());
     for (let j = 0; j < Math.max(3, Math.round(14 * a.per / 26)); j++) {
+      yield;
       const s0 = unit(go(go(r, size * .5 * d.n(), e), size * .5 * d.n(), f)), l = L.line(go([0, 0, 0], 1.0004, s0), 160), lm = l.length * mm; if (lm <= 60) continue; if (len(go(l.at[0]!, -1, s0)) > len(go(l.at[159]!, -1, s0))) l.at.reverse(); const reach = Math.min(3.2 * far, .97 * lm), w0 = Math.exp(.3 * d.n()), w1 = .3 * Math.exp(.3 * d.n()), own = Math.exp(.5 * d.n());
       for (const u of U) { const x = u ** 1.3 * reach, g = clamp(x / lm * 159, 0, 158.99), i = Math.floor(g), p = go(l.at[i]!, g - i, go(l.at[i + 1]!, -1, l.at[i]!)), h = Math.max(len(p) - 1, 0) * mm, w = (.3 + .012 * x) * w0; out.add(p, w / mm, 26 / a.per * amp * own * Math.exp(-x / far) * clamp(h / 1.3, 0, 1) ** .7 * (w1 / w) ** 1.2 * clamp((1 - x / reach) / .35, 0, 1), T); }
     }
@@ -88,7 +90,7 @@ function* links(L: Lines, a: ThreadAsk, out: Out): Generator<void, void> {
   for (let k = 0, n = 0; k < 260 && n < 14; k++) { yield;
     const l = L.line(go([0, 0, 0], 1.0004, unit(go(go(mid, .9 * sep * d.n(), e), .9 * sep * d.n(), f))), M); if (l.open || l.length <= .18) continue; const far = len(go(l.at[0]!, -1, mid)) > len(go(l.at[M - 1]!, -1, mid)) ? l.at[0]! : l.at[M - 1]!, own = len(go(far, -1, mid)), near = Math.min(...a.others.map(o => len(go(far, -1, unit(o))))); if (near > own || near > .16) continue; n++;
     const frames = threadsRound(d, l.at), R = d.log(3, .5) / mm, T0 = d.log(1.15e6, .22), amp = .2 * Math.exp(.8 * d.n());
-    for (let j = 0; j < Math.max(5, Math.round(30 * a.per / 26)); j++) { const p = .5 * d.n(), q = .5 * d.n(), w1 = wave(d, 3), w2 = wave(d, 3), w3 = wave(d, 6), own2 = 26 / a.per * amp * Math.exp(-.2 + .6 * d.n()), wide = .34 * Math.exp(.3 * d.n()) / mm; l.at.forEach((x, i) => { const u = U[i]!, k2 = R * (.35 + 1.1 * Math.sin(Math.PI * u)), y = go(go(x, (p + .22 * w1(u)) * k2, frames[i]![0]), (q + .22 * w2(u)) * k2, frames[i]![1]), h = Math.max(len(y) - 1, 0) * mm, half = Math.abs(u - .5) * 2; out.add(y, wide, own2 * Math.exp(.35 * w3(u)) * Math.exp(-h / (47 * T0 / 1e6) / 1.6) * clamp(h / 2, 0, 1), T0 * (.6 + .4 * (1 - half ** 4))); }); }
+    for (let j = 0; j < Math.max(5, Math.round(30 * a.per / 26)); j++) { yield; const p = .5 * d.n(), q = .5 * d.n(), w1 = wave(d, 3), w2 = wave(d, 3), w3 = wave(d, 6), own2 = 26 / a.per * amp * Math.exp(-.2 + .6 * d.n()), wide = .34 * Math.exp(.3 * d.n()) / mm; l.at.forEach((x, i) => { const u = U[i]!, k2 = R * (.35 + 1.1 * Math.sin(Math.PI * u)), y = go(go(x, (p + .22 * w1(u)) * k2, frames[i]![0]), (q + .22 * w2(u)) * k2, frames[i]![1]), h = Math.max(len(y) - 1, 0) * mm, half = Math.abs(u - .5) * 2; out.add(y, wide, own2 * Math.exp(.35 * w3(u)) * Math.exp(-h / (47 * T0 / 1e6) / 1.6) * clamp(h / 2, 0, 1), T0 * (.6 + .4 * (1 - half ** 4))); }); }
   }
 }
 function* steady(L: Lines, a: ThreadAsk, out: Out): Generator<void, void> {
@@ -96,7 +98,7 @@ function* steady(L: Lines, a: ThreadAsk, out: Out): Generator<void, void> {
   for (let n = 0, k = 0; n < want && k < 8 * want; k++) { yield;
     const r = unit(go(go(mid, .55 * sep * d.n(), e), .5 * sep * d.n(), f)), z = Math.abs(L.up(r)); if (z <= 80 || d.u() >= clamp(z / 900, .1, 1)) continue; const l = L.line(go([0, 0, 0], 1.0004, r), M); if (l.open || l.length <= .05 || l.length >= 2.2 || l.from * l.to >= 0) continue; n++;
     const frames = threadsRound(d, l.at), R = .02 * Math.sqrt(l.length / .5) * Math.exp(.4 * d.n()), hot0 = Math.exp(d.even(Math.log(2.2e6), Math.log(9e6))), press = Math.exp(.8 * d.n()) * (l.length / .4) ** -.8;
-    for (let j = 0; j < per; j++) { const p = .55 * d.n(), q = .55 * d.n(), w1 = wave(d, 3), w2 = wave(d, 3), w3 = wave(d, 6), hot = hot0 * Math.exp(.12 * d.n()), own = press * Math.exp(-.2 + .6 * d.n()), wide = .055 * .02 * Math.exp(.3 * d.n());
+    for (let j = 0; j < per; j++) { yield; const p = .55 * d.n(), q = .55 * d.n(), w1 = wave(d, 3), w2 = wave(d, 3), w3 = wave(d, 6), hot = hot0 * Math.exp(.12 * d.n()), own = press * Math.exp(-.2 + .6 * d.n()), wide = .055 * .02 * Math.exp(.3 * d.n());
       l.at.forEach((x, i) => { const u = U[i]!, hump = Math.sin(Math.PI * u), k2 = R * (.4 + .9 * hump); let y = go(go(x, (p + .18 * w1(u) * hump) * k2, frames[i]![0]), (q + .18 * w2(u) * hump) * k2, frames[i]![1]); const ry = len(y), h1 = Math.max(1, hump * ry + (1 - hump) * len(x)); y = [y[0] / ry * h1, y[1] / ry * h1, y[2] / ry * h1]; const T = Math.max(hot * clamp(4 * u * (1 - u), 2e-4, 1) ** (2 / 7), 2e4); out.add(y, wide, own * (3e6 / T) ** 2 * Math.exp(-(h1 - 1) / .55) * Math.exp(.25 * w3(u)), T); }); }
   }
 }

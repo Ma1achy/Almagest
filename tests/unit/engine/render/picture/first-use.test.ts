@@ -30,7 +30,7 @@ it('uses the large pipelines once before the light picture opens, and waits for 
   expect(screen).toBeUndefined();
   waits.shift()!();
   let woken = 0;
-  (await opening).syncVolumeParts([airPart], () => { woken++; });
+  (await opening).syncBodies([airPart.steamy], [{ hookId: airPart.hookId, frame: 1 }], [], () => { woken++; });
   await vi.waitFor(() => expect(waits).toHaveLength(1), 60_000);
   expect(uses().at(-1)).toBe('Compose body space');
   expect(woken).toBe(0);

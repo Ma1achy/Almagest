@@ -1,13 +1,13 @@
 import type { Digicam } from '../camera/digicam';
 import type { Row } from '../drawing/rows/index';
 import { readFile, type Made } from './list';
-import { copySave, deleteSave, fileOfSave, renameSave, takeSave } from '../saving/saves';
+import { copySave, deleteSave, fileOfSave, newSave, renameSave, takeSave } from '../saving/saves';
 import { saysOfSave, type SaveFault } from '../../names/saving/fault';
 import { attemptAsync, type Result } from '../../core/result';
 import { heard, noteFault } from '../../core/workers/spawn';
 import { plugs } from '../../session/plug/cards';
 import type { Plug } from '../../session/plug/contract';
-import { hasCode, readCode, universeCode } from './code';
+import { hasCode, readCode, writeUniverseCode } from './code';
 import { causeRows, commonRows, kindName, readyIndex } from './causes';
 import { barren, commonIn, setCommon, type Settings } from '../../universe/common';
 
@@ -76,7 +76,8 @@ export class UniversePage {
     const e = this.m.world, first = u === e.universes.first, sure = this.m.sure === 'made-' + u.id;
     const drop = () => {
       if (!sure) { this.m.sure = 'made-' + u.id; this.m.sound('no'); this.m.touch(); return; }
-      this.answer(deleteSave(e, u.id), 'Deleted'); this.m.sure = ''; this.m.esc(); this.m.sound('back');
+      this.m.sure = '';
+      this.answer(deleteSave(e, u.id), 'Deleted', () => { this.m.esc(); this.m.sound('back'); });
     };
     const updateCommon = (next: Settings) => {
       const before = commonIn(u);
@@ -99,9 +100,9 @@ export class UniversePage {
       ...(first ? [] : [{ id: 'delete-made', name: 'Delete', ...(sure ? { text: 'Sure?' } : {}), run: drop, does: 'Delete', apart: true }]),
     ];
   }
-  private answer(work: Promise<Result<unknown, SaveFault>>, done: string) {
+  private answer(work: Promise<Result<unknown, SaveFault>>, done: string, onOk?: () => void) {
     heard(work.then(result => {
-      if (result.ok) this.m.tell(done, 'green'); else { this.m.sound('no'); this.m.tell(saysOfSave(result.error), 'amber', 8000); }
+      if (result.ok) { onOk?.(); this.m.tell(done, 'green'); } else { this.m.sound('no'); this.m.tell(saysOfSave(result.error), 'amber', 8000); }
       this.m.touch();
     }), 'The universe could not be saved');
   }
@@ -114,8 +115,10 @@ export class UniversePage {
     const e = this.m.world;
     this.stamp();
     const id = e.shelf.newId();
-    this.answer(copySave(e, u, u.name + ' 2', id), 'Copied');
-    if (e.shelf.of(id)) { this.m.sound('ok'); this.m.page!.slot = String(id); }
+    this.answer(copySave(e, u, u.name + ' 2', id), 'Copied', () => {
+      this.m.sound('ok');
+      if (this.m.page?.id === 'made') this.m.page.slot = String(id);
+    });
     this.m.touch();
   }
   private saveFile(u: Made) {
@@ -133,7 +136,13 @@ export class UniversePage {
     };
     const { out } = this.m;
     if (!out.copyText) return copied(false);
-    const pending = attemptAsync(() => out.copyText!(universeCode(u)), cause => ({ kind: 'copy', cause } as const));
+    const written = writeUniverseCode(u);
+    if (!written.ok) {
+      this.m.sound('no');
+      this.m.tell(written.error.message, 'amber');
+      return;
+    }
+    const pending = attemptAsync(() => out.copyText!(written.value), cause => ({ kind: 'copy', cause } as const));
     heard(pending.then(result => {
       if (!result.ok) noteFault('Could not copy the code', String(result.error.cause));
       copied(result.ok && result.value);
@@ -148,7 +157,7 @@ export class UniversePage {
   private create() {
     const m = this.m, d = this.draft!, how = commonIn(d);
     const u: Omit<Made, 'id'> = { name: d.name || (d.words || 'Universe ' + d.seed), seed: d.seed, start: d.start }; setCommon(u, how);
-    const made = m.world.shelf.add(u);
+    const made = newSave(m.world, u);
     if (!made.ok) { m.sound('no'); m.tell(saysOfSave(made.error), 'amber', 8000); return; }
     this.draft = null;
     this.enter(made.value);
@@ -169,9 +178,12 @@ export class UniversePage {
     const read = readFile(json);
     if (!read.ok) { this.m.sound('no'); this.m.tell(saysOfSave(read.error), 'amber', 8000); return false; }
     const id = e.shelf.newId(), taken = takeSave(e, read.value, id);
-    if (e.shelf.of(id)) { if (!this.m.outside) this.m.menu!.out(); this.m.open('universes', {}, true); this.m.open('made', { slot: String(id) }, true); }
     const { refused, newerWorld } = read.value;
-    this.answer(taken, refused ? `Universe added. ${refused} ${refused === 1 ? 'change' : 'changes'} could not be read` : newerWorld ? 'Universe added. It is from a newer version; some changes may find no place' : 'Universe added');
+    this.answer(taken, refused ? `Universe added. ${refused} ${refused === 1 ? 'change' : 'changes'} could not be read` : newerWorld ? 'Universe added. It is from a newer version; some changes may find no place' : 'Universe added', () => {
+      if (!this.m.outside) this.m.menu!.out();
+      this.m.open('universes', {}, true);
+      this.m.open('made', { slot: String(id) }, true);
+    });
     return true;
   }
 }

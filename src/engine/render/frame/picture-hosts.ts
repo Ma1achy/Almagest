@@ -20,7 +20,7 @@ export class PictureHosts {
   private readonly list = new Hosts<FlatFrame | PhotographFrame>();
   private pendingChain?: unknown;
   flat?: BareRenderer;
-  constructor(private readonly parts: (BareParts & { Renderer?: typeof BareRenderer; cameraChain?: unknown }) | undefined, public primary: 'flat' | 'photograph' = 'flat') {
+  constructor(private readonly parts: (BareParts & { cameraChain?: unknown }) | undefined, public primary: 'flat' | 'photograph' = 'flat') {
     this.pendingChain = parts?.cameraChain;
   }
 
@@ -36,7 +36,7 @@ export class PictureHosts {
     let flat: FlatHost;
     return this.list.open([
       { name: 'flat', load: async () => {
-        const opened = await FlatHost.create(lease.device, canvas);
+        const opened = await FlatHost.create(lease.device, canvas, false, true, true);
         if (!opened.ok || !lease.active) return opened;
         flat = opened.value;
         const joined = await openPictures(flat.picture, lease, this.parts?.pictures);
@@ -48,14 +48,15 @@ export class PictureHosts {
         return opened;
       }, attached: () => {
         if (!lease.active) return;
-        const { Renderer = BareRenderer } = this.parts!;
         let sheets: Promise<GroundSheets> | undefined;
-        const ground = () => sheets ??= import('../ground/sheet.gpu').then(({ GroundSheets }) => new GroundSheets(lease.device, profileMs));
+        let sheetsOnChip: GroundSheets | undefined;
+        const ground = () => sheets ??= import('../ground/sheet.gpu').then(({ GroundSheets }) => sheetsOnChip = new GroundSheets(lease.device, profileMs));
         const chip: ChipHand | undefined = makesOnChip(lease.device.adapterInfo) ? {
+          get numbers() { return sheetsOnChip?.numbers; },
           async open(program) { await (await ground()).open(program); },
           async make(program, ask, errorPx) { return (await ground()).make(program, ask, errorPx); },
         } : undefined;
-        this.flat = new Renderer(flat, gpu, this.parts!, this.list, chip);
+        this.flat = new BareRenderer(flat, gpu, this.parts!, this.list, chip);
       } },
       ...load ? [{ name: 'photograph' as const, load: () => attemptAsync(load,
         cause => ({ kind: 'setup', message: 'Could not open the photograph', cause } as const)) }] : [],

@@ -5,6 +5,8 @@ interface LevelBuffers {
   c: number;
   nb: Int32Array;
   parent: Int32Array;
+  firstChild: Int32Array;
+  inside: Float64Array;
   dif: Float32Array;
   adv: Float32Array;
   ownIn: Float32Array;
@@ -28,6 +30,7 @@ export class Tower {
       const c = 6 * n * n;
       const canCoarsen = n > 4 && (n & 1) === 0;
       const parent = new Int32Array(canCoarsen ? c : 0);
+      const firstChild = new Int32Array(canCoarsen ? c / 4 : 0);
       if (canCoarsen) {
         const m = n >> 1, n2 = n * n, m2 = m * m;
         for (let s = 0; s < 6; s++) {
@@ -43,9 +46,11 @@ export class Tower {
         c,
         nb,
         parent,
+        firstChild,
+        inside: new Float64Array(levels.length ? c : 0),
         dif: new Float32Array(4 * c),
-        adv: new Float32Array(4 * c),
-        ownIn: new Float32Array(c),
+        adv: new Float32Array(levels.length ? 4 * c : 0),
+        ownIn: new Float32Array(levels.length ? c : 0),
         w: new Float32Array(4 * c),
         own: new Float32Array(c),
         x: new Float32Array(c),
@@ -63,6 +68,7 @@ export class Tower {
             const c00 = s * n2 + (2 * y) * n + 2 * x;
             const c10 = c00 + 1;
             const c01 = c00 + n;
+            firstChild[k] = c00;
             nextNb[4 * k] = parent[nb[4 * c00]!]!;
             nextNb[4 * k + 1] = parent[nb[4 * c10 + 1]!]!;
             nextNb[4 * k + 2] = parent[nb[4 * c00 + 2]!]!;
@@ -77,55 +83,55 @@ export class Tower {
   }
 
   prepare(dif: Float32Array, adv: Float32Array, own: Float32Array): void {
+    this.prepareEdges(dif, adv);
+    this.prepareOwn(own);
+  }
+
+  prepareEdges(dif: Float32Array, adv: Float32Array): void {
     const levels = this.levels;
-    const L = levels.length;
     levels[0]!.dif.set(dif);
-    levels[0]!.adv.set(adv);
-    levels[0]!.ownIn.set(own);
-
-    for (let l = 0; l < L; l++) {
+    for (let l = 0; l < levels.length; l++) {
       const lv = levels[l]!;
-      const c = lv.c, ld = lv.dif, la = lv.adv, lo = lv.ownIn, lw = lv.w, lOwn = lv.own;
-      for (let i = 0; i < c; i++) {
-        const o4 = 4 * i;
-        const d0 = ld[o4]!, d1 = ld[o4 + 1]!, d2 = ld[o4 + 2]!, d3 = ld[o4 + 3]!;
-        lw[o4] = d0 + la[o4]!;
-        lw[o4 + 1] = d1 + la[o4 + 1]!;
-        lw[o4 + 2] = d2 + la[o4 + 2]!;
-        lw[o4 + 3] = d3 + la[o4 + 3]!;
-        lOwn[i] = lo[i]! + d0 + d1 + d2 + d3;
+      const ld = lv.dif, la = l === 0 ? adv : lv.adv;
+      const weights = lv.w;
+      for (let k = 0; k < weights.length; k++) weights[k] = ld[k]! + la[k]!;
+
+      const next = levels[l + 1];
+      if (!next) break;
+      const { dif: downDif, adv: downAdv, inside } = next;
+      for (let i = 0; i < next.c; i++) {
+        const c00 = 4 * lv.firstChild[i]!, c10 = c00 + 4;
+        const c01 = c00 + 4 * lv.n, c11 = c01 + 4;
+        const k = 4 * i;
+        downDif[k] = 0.5 * (ld[c00]! + ld[c01]!);
+        downDif[k + 1] = 0.5 * (ld[c10 + 1]! + ld[c11 + 1]!);
+        downDif[k + 2] = 0.5 * (ld[c00 + 2]! + ld[c10 + 2]!);
+        downDif[k + 3] = 0.5 * (ld[c01 + 3]! + ld[c11 + 3]!);
+        downAdv[k] = la[c00]! + la[c01]!;
+        downAdv[k + 1] = la[c10 + 1]! + la[c11 + 1]!;
+        downAdv[k + 2] = la[c00 + 2]! + la[c10 + 2]!;
+        downAdv[k + 3] = la[c01 + 3]! + la[c11 + 3]!;
+        inside[i] = la[c00 + 1]! + la[c00 + 3]! + la[c10]! + la[c10 + 3]!
+          + la[c01 + 1]! + la[c01 + 2]! + la[c11]! + la[c11 + 2]!;
       }
-      if (l + 1 === L) break;
-      const next = levels[l + 1]!;
-      const n = lv.n, m = next.n, n2 = n * n, m2 = m * m;
-      const d2 = next.dif, a2 = next.adv, o2 = next.ownIn;
-      for (let s = 0; s < 6; s++) {
-        for (let y = 0; y < m; y++) {
-          for (let q = 0; q < m; q++) {
-            const k = s * m2 + y * m + q;
-            const c00 = s * n2 + (2 * y) * n + 2 * q;
-            const c10 = c00 + 1;
-            const c01 = c00 + n;
-            const c11 = c01 + 1;
-            const k4 = 4 * k;
-            d2[k4] = 0.5 * (ld[4 * c00]! + ld[4 * c01]!);
-            d2[k4 + 1] = 0.5 * (ld[4 * c10 + 1]! + ld[4 * c11 + 1]!);
-            d2[k4 + 2] = 0.5 * (ld[4 * c00 + 2]! + ld[4 * c10 + 2]!);
-            d2[k4 + 3] = 0.5 * (ld[4 * c01 + 3]! + ld[4 * c11 + 3]!);
+    }
+  }
 
-            a2[k4] = la[4 * c00]! + la[4 * c01]!;
-            a2[k4 + 1] = la[4 * c10 + 1]! + la[4 * c11 + 1]!;
-            a2[k4 + 2] = la[4 * c00 + 2]! + la[4 * c10 + 2]!;
-            a2[k4 + 3] = la[4 * c01 + 3]! + la[4 * c11 + 3]!;
-
-            const inside =
-              la[4 * c00 + 1]! + la[4 * c00 + 3]! +
-              la[4 * c10]! + la[4 * c10 + 3]! +
-              la[4 * c01 + 1]! + la[4 * c01 + 2]! +
-              la[4 * c11]! + la[4 * c11 + 2]!;
-            o2[k] = lo[c00]! + lo[c10]! + lo[c01]! + lo[c11]! - inside;
-          }
-        }
+  prepareOwn(own: Float32Array): void {
+    const levels = this.levels;
+    for (let l = 0; l < levels.length; l++) {
+      const lv = levels[l]!;
+      const ld = lv.dif, lo = l === 0 ? own : lv.ownIn;
+      for (let i = 0; i < lv.c; i++) {
+        const k = 4 * i;
+        lv.own[i] = lo[i]! + ld[k]! + ld[k + 1]! + ld[k + 2]! + ld[k + 3]!;
+      }
+      const next = levels[l + 1];
+      if (!next) break;
+      const { inside, ownIn } = next;
+      for (let i = 0; i < next.c; i++) {
+        const c00 = lv.firstChild[i]!, c01 = c00 + lv.n;
+        ownIn[i] = lo[c00]! + lo[c00 + 1]! + lo[c01]! + lo[c01 + 1]! - inside[i]!;
       }
     }
   }
@@ -167,10 +173,10 @@ export class Tower {
     const lv = this.levels[l]!;
     const last = l + 1 === this.levels.length;
     const c = lv.c;
-    let x = lv.x, t = lv.t;
-    x.set(x0);
+    let x = lv.t, t = lv.x;
+    this.sweep(lv, b, x0, x);
     const sweeps = last ? 24 : 2;
-    for (let s = 0; s < sweeps; s++) {
+    for (let s = 1; s < sweeps; s++) {
       this.sweep(lv, b, x, t);
       const tmp = x; x = t; t = tmp;
     }

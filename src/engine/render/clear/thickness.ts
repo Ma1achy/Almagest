@@ -22,7 +22,7 @@ export interface WaterColumn {
   transmissionRgb?: Vector3;
 }
 
-export function waterColumn(waters: Waters, spot: Spot, reading: WaterReading): Answer<WaterColumn> {
+export function waterColumn(waters: Waters, spot: Spot, reading: Pick<WaterReading, 'depthM' | 'iceThicknessM' | 'ice' | 'column'>): Answer<WaterColumn> {
   const bed = waters.at({ ...spot, heightM: -reading.depthM });
   if (!bed.ok) return bed;
   const top = reading.column.optics.blueGreenRedWm2;

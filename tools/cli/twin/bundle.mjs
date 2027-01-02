@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { Worker as Thread } from 'node:worker_threads';
 import { withFiles } from './file-patterns.mjs';
 import { importCode } from './import-code.mjs';
-import { keptCode } from './kept-code.mjs';
+import { keptCode, outsideSum } from './kept-code.mjs';
 
 /** A profile cuts an address off after so many characters (seen in Node 22). */
 export const URL_KEPT = 1024;
@@ -39,7 +39,7 @@ async function builtOnce(contents,define,head) {
 function builtApart(...asked) {
   return new Promise((resolve, reject) => {
     const thread = new Thread(new URL('./bundle-thread.mjs', import.meta.url), { workerData: asked, execArgv: [] });
-    thread.once('message', ({ code, map }) => { resolve({ code: Buffer.from(code), map }); });
+    thread.once('message', ({ code, map, outside }) => { resolve({ code: Buffer.from(code), map, outside }); });
     thread.once('error', reject);
     thread.once('exit', code => reject(Error('The bundler ended with ' + code)));
   });
@@ -63,12 +63,13 @@ export async function built(contents,define,head) {
     },
   };
   const banner = `import { readFileSync as readTable } from 'node:fs';` + head;
-  const {outputFiles} = await build({
+  const {outputFiles,metafile} = await build({
     stdin:{contents,resolveDir:process.cwd()}, platform:'node', format:'esm', bundle:true,write:false,
     plugins:[inputs],loader:{'.wgsl':'text','.css':'empty'},banner:{js:banner},logLevel:'error',
-    sourcemap:'external',sourcesContent:false,outfile:'bundle.js',
+    metafile:true,sourcemap:'external',sourcesContent:false,outfile:'bundle.js',
     define:{...define,'import.meta.env.DEV':'true','import.meta.env':'{}','import.meta.url':JSON.stringify(import.meta.url)},
   });
   const map = outputFiles.find(f => f.path.endsWith('.map'));
-  return {code:outputFiles.find(f => f !== map).contents, map:map.text};
+  return {code:outputFiles.find(f => f !== map).contents, map:map.text,
+    outside:outsideSum(Object.keys(metafile.inputs).filter(file => !/^(<|url:)/.test(file)).map(file => file.replace(/^raw:/,'')))};
 }

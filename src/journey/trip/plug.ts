@@ -4,7 +4,7 @@ export default {
   id: 'route',
   name: 'Routes',
   ticket: '71, 209',
-  reads: ['births', 'star-tree', 'ground', 'ways'],
+  reads: ['births', 'star-around', 'ground', 'ways'],
   doctor: () => ({ of: 'routes', state: 'late', says: 'Routes are planned and sampled at any date; the page does not yet fly them', next: 'route plan FROM TO' }),
   verbs: [{
     name: 'route', words: 'plan|at|arc|save|why|ride FROM TO', inputs: 'action from-or-saved to?', calculates: true,

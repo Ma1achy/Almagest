@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { ageGyr as ageAt } from '../../../../core/physics/cosmology';
 import { formation } from '../../../../universe/census/formation';
 import { pathOf } from '../../../../universe/census/population';
@@ -18,10 +19,10 @@ function steady(fe: number): number[] {
 export function drawPool(): Float64Array {
   const out = new Float64Array(POOL * FIELDS);
   for (let i = 0; i < POOL; i++) {
-    const name = { hi: 0x5e1f, lo: i }, f = formation({ name, path: pathOf(name, 10 ** (FIRST + SPAN * (i + .5) / POOL), 0), t: ageAt(0) }), g = f.galaxy;
+    const name = { hi: 0x5e1f, lo: i }, f = formation({ name, path: pathOf(name, det.pow10((FIRST + SPAN * (i + .5) / POOL)), 0), t: ageAt(0) }), g = f.galaxy;
     const one = steady(f.at(g.discScale)[0]!.metals), [now, ...before] = one.map((v, k) => g.byAge[k * BAND_COUNT + R_BAND]! / v);
-    const at = SHAPE_KNOTS.map(x => f.at(x * g.discScale)), unit = [2, 3].map(c => f.disc[c * BAND_COUNT + R_BAND]! / g.discScale ** 2 || 1);
-    out.set([Math.log10(g.stars), Math.log10(now!), g.bulge, ...before.map(v => v / now!), ...[0, 1].flatMap(c => at.map(p => Math.log(Math.max(1e-24, p[2 + c]!.light / unit[c]!))))], i * FIELDS);
+    const at = SHAPE_KNOTS.map(x => f.at(x * g.discScale)), unit = [2, 3].map(c => f.disc[c * BAND_COUNT + R_BAND]! / det.whole(g.discScale, 2) || 1);
+    out.set([det.log10(g.stars), det.log10(now!), g.bulge, ...before.map(v => v / now!), ...[0, 1].flatMap(c => at.map(p => det.log(Math.max(1e-24, p[2 + c]!.light / unit[c]!))))], i * FIELDS);
   }
   return out;
 }

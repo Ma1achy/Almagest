@@ -17,8 +17,7 @@ import { newTone, screenOf } from './world-film';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-// source: world-film.test.ts, above this light the old film drew the colours to one
-const SIDE = 32, FLATTENS = .6;
+const SIDE = 32;
 
 async function pageOn(chosen?: string) {
   const { scene: bodies } = present(designNamed('kind-spring-air') ?? null), world = present(bodies.spheres.find(({ albedo }) => albedo !== undefined) ?? null);
@@ -62,7 +61,8 @@ it('develops the ground of a world on the film of worlds when the visitor has ch
   expect(state[148]! / white).toBeLessThan(3);
   state[148] = sunlit.level[4]!;
   state[154] = 1;
-  screenOf(newTone(), 'look_encoded', look, state, pixels).forEach((row, k) => { const old = sunlit.screen[k]!, top = Math.max(...old); row.forEach((shown, c) => { if (top < FLATTENS || old[c] === top) expect(Math.abs(shown - old[c]!), String(k)).toBeLessThan(1e-4); }); });
+  // source: a3ea7ad00, the curve is taken of the strongest colour and the others keep their shares, so the strongest alone is that of the old film, as in world-film.test.ts
+  screenOf(newTone(), 'look_encoded', look, state, pixels).forEach((row, k) => { const old = sunlit.screen[k]!, top = Math.max(...old); row.forEach((shown, c) => { if (old[c] === top) expect(Math.abs(shown - old[c]!), String(k)).toBeLessThan(1e-4); }); });
 }, 60_000);
 
 it('leaves a look the visitor has chosen alone on the same ground', async () => {

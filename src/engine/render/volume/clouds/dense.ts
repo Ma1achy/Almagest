@@ -63,7 +63,7 @@ interface DenseGrid {
   readonly lowM: number;
   readonly topM: number;
   readonly cellM: number;
-  extinctionPerKm(eastM: number, northM: number, heightM: number): number;
+  column(eastM: number, northM: number): (heightM: number) => number;
 }
 
 const FAR_CELLS = 1e3;
@@ -94,13 +94,17 @@ function freeWays(filled: Uint8Array, nx: number, nz: number): Float32Array {
   return out;
 }
 
-function denseBlock({ up, halfM, lowM, topM, cellM, extinctionPerKm }: DenseGrid): CloudVoxInput {
+function denseBlock({ up, halfM, lowM, topM, cellM, column }: DenseGrid): CloudVoxInput {
   const nx = Math.ceil(2 * halfM / cellM) + 4, nz = Math.ceil((topM - lowM) / cellM) + 3, halfKm = nx * cellM / 2000;
   const rawPairs = new Float32Array(2 * nx * nx * nz), filled = new Uint8Array(nx * nx * nz);
-  for (let k = 0, o = 0; k < nz; k++) for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++, o++) {
-    const perKm = extinctionPerKm((i + 0.5 - nx / 2) * cellM, (j + 0.5 - nx / 2) * cellM, lowM + k * cellM);
-    rawPairs[2 * o] = perKm;
-    filled[o] = Number(perKm > 0);
+  for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) {
+    const extinctionPerKm = column((i + 0.5 - nx / 2) * cellM, (j + 0.5 - nx / 2) * cellM);
+    for (let k = 0; k < nz; k++) {
+      const o = (k * nx + j) * nx + i;
+      const perKm = extinctionPerKm(lowM + k * cellM);
+      rawPairs[2 * o] = perKm;
+      filled[o] = Number(perKm > 0);
+    }
   }
   freeWays(filled, nx, nz).forEach((cells, o) => { rawPairs[2 * o + 1] = Math.max(0, cells - 1) * cellM * 1e-3; });
   return { c: up, halfKm, nx, nz, cellKm: cellM * 1e-3, rawPairs, foot: new Float32Array(nx * nx), dense: true };

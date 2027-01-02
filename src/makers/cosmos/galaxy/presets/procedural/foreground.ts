@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { DUST_RD_RATIO, SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_FGSTARS } from '../../../../../universe/stream/names';
@@ -62,7 +63,7 @@ export function starSubject(
       qy: 0,
       qz: 0,
       qw: 1,
-      lum1e6Lsun: (params.intrinsicLum1e6LsunR / 18000) * (12 + 65 * Math.pow(uL, 2.6)),
+      lum1e6Lsun: (params.intrinsicLum1e6LsunR / 18000) * (12 + 65 * det.pow(uL, 2.6)),
       u0: uA > 0.92 ? 8.85 + 0.35 * uA : 9.42 + 0.68 * uA,
       u1: -0.08,
       tauV0: 0,
@@ -116,7 +117,7 @@ export function foregroundStars(
       qy: 0,
       qz: 0,
       qw: 1,
-      lum1e6Lsun: fgLumBase * (0.35 + 2.4 * Math.pow(uLum, 2.2)),
+      lum1e6Lsun: fgLumBase * (0.35 + 2.4 * det.pow(uLum, 2.2)),
       u0: uAge > 0.92 ? 8.75 + 0.45 * uAge : 9.38 + 0.72 * uAge,
       u1: 0.0,
       tauV0: 0,

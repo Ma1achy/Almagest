@@ -5,11 +5,11 @@ import type { NamedRows } from '../../../../../engine/render/picture/named-rows'
 import { packHalf2 } from '../../../../../engine/render/volume/march/half';
 import { sumsOf } from '../../../../../engine/simulate/light/visible-bands';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
-import { ACROSS, DOWN, PHASES, tile, type Columns } from '../columns';
+import { ACROSS, DOWN, PHASES, tile, type Columns } from '../../../../../engine/simulate/light/columns';
 import type { MapWork, PieceWork } from '../jobs/work';
 import { KINDS, type KindName } from '../kinds';
 import { auroraOf, flashList, flashOf } from '../night';
-import { flatOf, heatOf, kindOf, STEEP } from '../look';
+import { heatOf, kindOf, STEEP } from '../look';
 
 // source: columns.bin, two columns of air without cloud
 const CLEARINGS = 2;
@@ -24,9 +24,8 @@ export const columnsOf = (kind: KindName) => KINDS[kind].far ? 0 : KINDS[kind].d
 const lightColumnsOf = (kind: KindName) => columnsOf(kind) + (kind === 'jupiter' ? CLEARINGS : 0);
 const flashesAt = (kind: KindName) => Math.ceil(PHASES.length * lightColumnsOf(kind) * ACROSS * DOWN / 2);
 export const turnShareOf = (planet: Planet) => planet.like ? 0 : planet.seed * .61803398875 % 1;
-const inverseOf = (planet: Planet, radiusM: number) => 1 / (1 - flatOf(planet, radiusM));
 const packed = (from: Uint8Array, i: number) => (from[i]! | from[i + 1]! << 8 | from[i + 2]! << 16 | Math.round(from[i + 3]! / 255 * 126) << 24) >>> 0;
-export const globeShape = (planet: Planet, radiusM: number) => [radiusM, inverseOf(planet, radiusM), 0, KINDS[kindOf(planet)].airM / radiusM] as const;
+export const globeShape = (planet: Planet, wideM: number) => [wideM, 1 / (1 - (planet.flattening ?? 0)), 0, KINDS[kindOf(planet)].airM / wideM] as const;
 
 export function globeMap({ levels }: MapWork, finest: number): { data: Float32Array; firsts: number[] } {
   const firsts = levels.map(() => 0);
@@ -86,7 +85,7 @@ export function globeRows(planet: Planet, radiusM: number, map: MapWork, finest:
   const kind = kindOf(planet), K = KINDS[kind], own = columnsOf(kind), out = new Float32Array(4 * (LAMPS + 2 * Math.max(1, lamps.length))), words = new Uint32Array(out.buffer);
   const row = (at: number, ...values: number[]) => out.set(values, 4 * at);
   const [cool, warm] = heatOf(planet), far = K.far, scale = K.airM / radiusM;
-  row(0, turnShareOf(planet), inverseOf(planet, radiusM), 0, lamps.length);
+  row(0, turnShareOf(planet), 1 / (1 - (planet.flattening ?? 0)), 0, lamps.length);
   row(1, map.rows, far ? 1 : K.depths.length - 1, far ? 1 : K.dyes.length - 1, STEEP);
   row(2, 0, map.levels.length, finest, own + (kind === 'jupiter' ? CLEARINGS : 0));
   row(3, ...far ? far.cloud : [0, 0, 0], planet.warmth);

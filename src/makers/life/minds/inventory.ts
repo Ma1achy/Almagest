@@ -1,6 +1,6 @@
 import { failed, succeeded } from '../../../core/result';
 import type { Answer, Spot } from '../../../universe/address/faces';
-import { placeKey, type PlaceParts, type TileAt } from '../../../universe/address/place-key';
+import { placeKey, thingPart, WITHIN, type PlaceParts, type TileAt } from '../../../universe/address/place-key';
 import type { Moment } from '../../../universe/time/clock';
 import type { MindsSummary } from '../biospheres/minds';
 import { slotsInGroup } from './yield';
@@ -22,13 +22,17 @@ export interface AnimalInventory {
   readonly moment: Moment;
   readonly areaM2: number;
   readonly count: number;
+  readonly populations: readonly AnimalPopulation[];
   readonly groups: readonly AnimalGroup[];
 }
+
+const speciesKey = ({ speciesId }: Pick<AnimalPopulation, 'speciesId'>, groupIndex: number) => `${encodeURIComponent(speciesId)}/${groupIndex}`;
+export const memberAddress = (tileAddress: string, population: Pick<AnimalPopulation, 'speciesId'>, groupIndex: number, slotIndex: number) =>
+  `${tileAddress}${WITHIN}${thingPart(`animal/${speciesKey(population, groupIndex)}/${slotIndex}`)}`;
 
 export function animalInventory(body: PlaceParts, tile: TileAt, spot: Spot, census: MindsSummary): Answer<AnimalInventory> {
   const place = { galaxy: body.galaxy, star: body.star, body: body.body, ground: tile };
   const address = placeKey(place);
-  const groups: AnimalGroup[] = [];
   let count = 0;
   for (const population of census.populations) {
     const { speciesId, count: capacityTotal, groupCount } = population;
@@ -36,18 +40,20 @@ export function animalInventory(body: PlaceParts, tile: TileAt, spot: Spot, cens
         groupCount > capacityTotal || (capacityTotal > 0 && groupCount === 0)) {
       return failed({ kind: 'outside-law', law: 'animal census groups', says: `Each group of ${speciesId} needs at least one member.` });
     }
-    const slotsPerGroup = Math.ceil(capacityTotal / Math.max(1, groupCount));
-    const species = encodeURIComponent(speciesId);
-    for (let groupIndex = 0; groupIndex < groupCount; groupIndex++) {
-      const key = `${species}/${groupIndex}`;
-      const members = slotsInGroup({ capacityTotal, groupCount, slotsPerGroup }, groupIndex);
-      groups.push({
-        address: placeKey({ ...place, thing: `herd/${key}` }),
-        groupIndex, count: members, population,
-        memberAddress: slotIndex => placeKey({ ...place, thing: `animal/${key}/${slotIndex}` }),
-      });
-    }
     count += capacityTotal;
   }
-  return succeeded({ address, tile, spot, moment: census.moment, areaM2: census.areaM2, count, groups });
+  const { populations } = census;
+  let groups: readonly AnimalGroup[] | undefined;
+  return succeeded({ address, tile, spot, moment: census.moment, areaM2: census.areaM2, count, populations,
+    // source: OURS, a tile may hold 18 000 groups of small animals, and a picture wants the members of some tens
+    get groups() { return groups ??= populations.flatMap(population => groupsOf(address, population)); } });
+}
+
+function groupsOf(address: string, population: AnimalPopulation): AnimalGroup[] {
+  const { count: capacityTotal, groupCount } = population, slotsPerGroup = Math.ceil(capacityTotal / Math.max(1, groupCount));
+  return Array.from({ length: groupCount }, (_, groupIndex) => ({
+    address: `${address}${WITHIN}${thingPart(`herd/${speciesKey(population, groupIndex)}`)}`,
+    groupIndex, count: slotsInGroup({ capacityTotal, groupCount, slotsPerGroup }, groupIndex), population,
+    memberAddress: (slotIndex: number) => memberAddress(address, population, groupIndex, slotIndex),
+  }));
 }

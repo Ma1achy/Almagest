@@ -23,6 +23,10 @@ export function stockdonSetupAndSwashM(beachSlope: number, deepHsM: number, deep
   };
 }
 
+// source: OURS, ground more than three swashes and half a metre above the still water is never wetted
+export const clearOfSwash = (stillDepthM: number, beachSlope: number, hsM: number, wavelengthM: number): boolean =>
+  stillDepthM < -3 * Math.max(stockdonSetupAndSwashM(beachSlope, hsM, wavelengthM).swashScaleM, 0.25) - 0.5;
+
 // source: Battjes 1974 Iribarren surf similarity xi = tan(beta) / sqrt(H / L_0), src/makers/land/sea/rust/src/coast/sea.rs throws
 export function classifyBreaker(iribarren: number, breakingShare: number): BreakerKind {
   if (breakingShare < 0.05) return 'none';

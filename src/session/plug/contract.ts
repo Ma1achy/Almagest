@@ -10,7 +10,7 @@ import type { PictureVisit } from '../../names/picture/gives';
 import type { ChangeValue } from '../../names/change/record';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
-import type { JobSource } from '../../engine/run/jobs/queue';
+import type { JobPlan, JobSource } from '../../engine/run/jobs/queue';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/render/level/open-world';
 import type { FinderCard } from '../../universe/address/find';
 import type { Field, Science } from '../../search/field';
@@ -20,7 +20,7 @@ import type { Answer, AnswerFault, FaceName, Faces, Take, UniverseAsked } from '
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;
-export type TakeFor = (universe: UniverseAsked, dated?: boolean) => Take;
+export type TakeFor = (universe: UniverseAsked) => Take;
 
 export interface Giving<F extends FaceName> {
   readonly from?: readonly FaceName[];
@@ -37,6 +37,7 @@ export interface Live {
   lacks?(): readonly { readonly part: string; readonly says: string }[];
   holds?(): readonly string[];
   watchHolds?(starts: boolean): object | undefined;
+  watchFirsts?(starts: boolean): import('../../engine/render/picture/shown/holds').FirstHolds['told'] | undefined;
   passes?(): boolean;
   refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
   refused?(): { readonly count: number; readonly said: readonly string[] };
@@ -48,6 +49,7 @@ export interface Live {
 export interface Visit {
   readonly tools?: VisitTools;
   readonly pictures?: PictureVisit;
+  worldView?(args: readonly string[]): Result<{ readonly showCauses: boolean; readonly depthBar: number }, VerbFault>;
   camera(): CameraState;
   look(camera: CameraState): void;
   seenThrough?(): object | undefined;
@@ -70,6 +72,8 @@ export interface VerbAsk extends AddressedVerbAsk {
   readonly how: Common;
   readonly bodies?: readonly Body[];
   readonly system?: StarSystem;
+  readonly systemEyeM?: import('../../core/math/vec').Vector3;
+  readonly spherePositions?: ReadonlyMap<string, { readonly position: import('../../core/math/vec').Vector3; readonly radiusM: number }>;
   page?(verb: string): Promise<Result<unknown, VerbFault>>;
   readonly visit?: Visit;
 }
@@ -99,12 +103,16 @@ export interface Change {
   readonly name: string;
   readonly unit: string;
   readonly range?: readonly [number, number];
+  readonly usual?: ChangeValue;
 }
 export type Changes = Readonly<Record<string, Change>>;
 export interface JobPlug {
   readonly fallback?: boolean;
   readonly topics?: readonly string[];
   readonly eager?: readonly string[];
+  readonly first?: string;
+  readonly resting?: { readonly job: string; readonly estimateMs: number; readonly sector: number; readonly alone?: string };
+  atRest?(): Promise<{ job: string; plan: JobPlan & { atRest: true; inPieces: true } }>;
   open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;
 }

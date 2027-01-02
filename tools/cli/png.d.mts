@@ -14,3 +14,5 @@ export function pngBytes(width: number, height: number, pixels: Uint8Array, opti
 export function writePng(path: string, width: number, height: number, pixels: Uint8Array, options?: PngOptions): void;
 export function decodePngBuffer(buffer: Buffer, label?: string): DecodedPng;
 export function readPng(path: string): DecodedPng;
+export const SEEN_SHARE: number;
+export function changedShare(a: DecodedPng, b: DecodedPng): number;

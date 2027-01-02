@@ -1,7 +1,7 @@
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { whole } from '../../../../../core/math/det';
 import { FIELD_SIDE, coverOf, packCoverShares, packFields, packPaint, pageRelief, setPaint, toneCode, toneOf, type TexelFields } from '../../../../../engine/render/ground/relief';
-import { listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { broadOver, listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { PAINT_UM } from '../../../../../makers/land/planet-sites/land/paint';
 import { groundPainting } from '../../../../../makers/land/planet-sites/made/heights';
 import { siteGrid } from '../../../../../makers/land/planet-sites/made/site-grid';
@@ -24,6 +24,7 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
   const frost = world.minerals?.frost;
   const height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), tone = new Uint8Array(STORE * STORE), fields: TexelFields[] = [], sent = soilsSend(names);
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
+  const broad = broadOver(world, { face, level, i, j }, -1, STORE);
   for (let first = 0; first < STORE; first += BAND) {
     yield;
     const rows = Math.min(BAND, STORE - first);
@@ -37,7 +38,7 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
         continue;
       }
       if (world.minerals) { cover[texelAt] = packCoverShares([1]); continue; }
-      matter(world, up, page, at, steep(world, face, level, page, x, y), texel, soil);
+      matter(world, up, page, at, steep(world, face, level, page, x, y), texel, soil, broad?.(x - 2, first + y - 2));
       const water = paintSoils(page, at, soil.share, soil.water ?? 0);
       const a = x - 2, b = first + y - 2;
       if (a >= 0 && b >= 0 && a <= CELLS && b <= CELLS && !(a & 1 | b & 1)) fields.push({ slopeVariance: page.lost[at]!, wet: soil.wet ?? 0, pebbles: soil.cover[3], water });

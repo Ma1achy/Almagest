@@ -211,7 +211,10 @@ it('passes an air that is solved finer over as one, under a still eye, and never
     if (frame % 300 === 0) { revision++; scene.volumes.hold(air()); }
     composed.mockClear(); written.mockClear(); sim.dispatches.length = 0;
     show();
-    const tables = written.mock.calls.filter(([, , data]) => data instanceof Float32Array && data.length > 1000 && data[0] === revision && data[999] === revision);
+    const tables = written.mock.calls.filter(([, , data, from = 0, bytes]) => {
+      const sent = data instanceof ArrayBuffer ? new Float32Array(data, from, bytes === undefined ? undefined : bytes / 4) : data as Float32Array;
+      return sent.length > 1000 && sent[0] === revision && sent[999] === revision;
+    });
     if (tables.length && stands !== revision) had = new Set();
     for (const [, first, count, , , , , , , spread = 1, area] of composed.mock.calls) for (let i = first; i < first + count; i++) had.add(i * spread % ((area?.wide ?? 0) * (area?.high ?? 0) || tiles));
     if (tables.length) stands = revision;

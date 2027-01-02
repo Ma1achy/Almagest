@@ -1,7 +1,6 @@
 import { WHOLE_UNIVERSE } from '../../../universe/address/place-key';
-import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { openCatalogue } from '../../../universe/catalogue';
+import { catalogueOf } from '../../../universe/catalogue/shared';
 import type { Moment } from '../../../universe/time/clock';
 import { NONE, type Common } from '../../../universe/common';
 import { catalogueAddress } from '../../../universe/catalogue/address';
@@ -15,12 +14,6 @@ import { resolveSample } from './samples/records';
 export interface ResolveOptions {
   readonly seed?: number;
   readonly how?: Common;
-}
-
-const CATALOGUE_CACHE = new BoundedMap<number, ReturnType<typeof openCatalogue>>(8);
-
-function catalogueFor(seed: number): ReturnType<typeof openCatalogue> {
-  return CATALOGUE_CACHE.getOrMake(seed, () => openCatalogue({ seed }));
 }
 
 export function galaxyRecordOf(address: string, { galaxy, nucleus }: GalaxyRecord): WebRegionRecord {
@@ -59,7 +52,7 @@ export function resolveLightAddress(
   }
   const halo = catalogueAddress(trimmed.slice('galaxy:'.length));
   if (!halo.ok) return failed({ kind: 'invalid-address', address, why: 'a galaxy is galaxy:LEVEL/X/Y/Z/SLOT with LEVEL 6 to 12' });
-  const found = catalogueFor(seed).recordNow(halo.value, nowIn(how, moment).eta);
+  const found = catalogueOf(seed).recordNow(halo.value, nowIn(how, moment).eta);
   if (!found.ok) return failed({ kind: 'unknown-target', address: trimmed, missing: `galaxy (${found.error.message})` });
   return succeeded(galaxyRecordOf(trimmed, found.value));
 }

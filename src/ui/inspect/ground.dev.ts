@@ -1,3 +1,4 @@
+import { drawsNothing } from '../../engine/render/gpu/processor';
 import { attemptAsync, succeeded } from '../../core/result';
 import { readingOf } from '../../engine/render/views/ground/decode.dev';
 import { groundReport, PARTS, say, type Part } from '../../engine/render/views/ground/report.dev';
@@ -40,7 +41,7 @@ export async function inspectGround(session: BareSession, waits: Waits, steer: (
 
 async function measure(session: BareSession, waits: Waits, part: Part, most: number, flags: Readonly<Record<string, string>>) {
   const wasHeld = session.held;
-  if (session.gpu.adapter?.info.vendor === 'twin') return unusable('The twin draws nothing, so there is no ground to measure. Open with on soft or chip');
+  if (drawsNothing(session.gpu.adapter?.info)) return unusable('The twin draws nothing, so there is no ground to measure. Open with on soft or chip');
   const picture = session.flat?.host.picture, opened = await picture?.openGround();
   if (!picture || !opened) return unusable('The ground is not here yet');
   if (!opened.ok) return unusable(sayFault(opened.error));

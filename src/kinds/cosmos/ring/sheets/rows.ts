@@ -1,6 +1,7 @@
 import type { Vector3 } from '../../../../core/math/vec';
 import type { NamedRows } from '../../../../engine/render/picture/named-rows';
 import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
+import type { RingPicture } from '../jobs';
 import type { RingBook } from '../book';
 
 // source: ./sheet.wgsl and engine/render/volume/rings/cast.wgsl, the rows of one sheet
@@ -14,7 +15,7 @@ export interface Rungs { readonly rung: number; readonly each: number; readonly 
 export interface NearRows { readonly come?: number; readonly r0: number; readonly wide: number; readonly across: number; readonly common: VolumeBlock; readonly lit: readonly Rungs[] }
 export interface SheetLamp { readonly way: Vector3; readonly wideRad: number; readonly wm2: Vector3 }
 export interface SheetTold {
-  readonly book: RingBook;
+  readonly book: RingPicture | RingBook;
   readonly sheet: number;
   readonly inv: number;
   readonly haze: number;
@@ -31,10 +32,12 @@ export interface SheetTold {
 }
 
 export function sheetRows({ book, sheet, inv, haze, turnRad, glow, lamps, common, edge, shine, back, lit, near, come = 1 }: SheetTold): Pick<NamedRows, 'data' | 'points' | 'light'> {
-  const out = new Float32Array(4 * ROWS), points: { word: number; key: string }[] = [], { rings } = book, { sheet: S, across } = book.sheets[sheet]!;
+  const out = new Float32Array(4 * ROWS), points: { word: number; key: string }[] = [], { rings } = book, ringsheet = book.sheets[sheet]!;
+  const { r0, dr, count } = 'sheet' in ringsheet
+    ? { r0: ringsheet.sheet.r0, dr: ringsheet.sheet.dr, count: ringsheet.sheet.tau.length } : ringsheet;
   const row = (at: number, ...values: number[]) => out.set(values, 4 * at);
   const point = (word: number, block?: VolumeBlock) => { if (block) points.push({ word, key: block.key }); };
-  row(0, S.r0 - .5 * S.dr, S.tau.length * S.dr, across, sheet ? 0 : rings.kind);
+  row(0, r0 - .5 * dr, count * dr, ringsheet.across, sheet ? 0 : rings.kind);
   row(1, ...rings.par);
   row(2, book.scale, rings.power, rings.surge, inv);
   row(3, ...book.dust[sheet]!, haze);

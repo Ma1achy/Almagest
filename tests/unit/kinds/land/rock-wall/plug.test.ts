@@ -3,75 +3,64 @@ import { failed, succeeded } from '../../../../../src/core/result';
 import rockWallPlug from '../../../../../src/kinds/land/rock-wall/plug';
 import { plugCards } from '../../../../../src/core/plugs/cards';
 import type { Take } from '../../../../../src/universe/address/faces';
+import { standIns } from '../../../names/stand-in';
 
 function makeTake(missingFace?: string): Take {
-  return (async (face: string) => {
-    if (face === missingFace) return failed({ kind: 'not-in-yet', face, asker: 'rock-wall' });
-    const wrap = <T>(value: T) => succeeded({ of: async () => succeeded(value) });
-    if (face === 'ground') {
-      return wrap({
-        radiusM: 6_371_000,
-        at: () => succeeded({
-          reliefM: 42,
-          figureRiseM: 0,
-          normal: [0.7, 0.1, 0.707] as [number, number, number],
-          rockId: 'basalt',
-          looseM: 0.3,
-          incisionM: 65,
-          flowM3S: 2.5,
-        }),
-      });
-    }
-    if (face === 'crust') {
-      return wrap({
-        at: () => succeeded({
-          edge: 'spreading',
-          edgeM: 18_000,
-          heatWm2: 0.23,
-          crustMyr: 22,
-          continental: false,
-          driftMS: [0.02, 0, 0] as [number, number, number],
-          nearVent: true,
-        }),
-      });
-    }
-    if (face === 'substances') {
-      return wrap({
-        at: () => succeeded({
-          recipe: {} as never,
-          sound: {} as never,
-          wet: 0.5,
-          kelvin: 282,
-          age: 0.3,
-          why: 'columnar volcanic wall',
-          minerals: { basalt: 0.9, albite: 0.06, calcite: 0.04 },
-        }),
-      });
-    }
-    if (face === 'climate') {
-      return wrap({
-        sky: {} as never,
-        forcing: {} as never,
-        at: () => succeeded({
-          kelvin: 282,
-          annualRainMYr: 1.25,
-          snowCover: 0,
-          isSea: true,
-          windSpeedMS: 9,
-          soilWetness: 0.4,
-        }),
-      });
-    }
-    if (face === 'weather') {
-      return wrap({
-        at: () => succeeded({
-          relativeHumidity: 0.78,
-          sky: { precipitation: { groundRateMmH: 1.1, kind: 'rain' } },
-        }),
-      });
-    }
-    return failed({ kind: 'not-in-yet', face, asker: 'rock-wall' });
-  }) as unknown as Take;
+  const take = standIns({
+    ground: {
+      radiusM: 6_371_000,
+      at: () => succeeded({
+        reliefM: 42,
+        figureRiseM: 0,
+        normal: [0.7, 0.1, 0.707] as [number, number, number],
+        rockId: 'basalt',
+        looseM: 0.3,
+        incisionM: 65,
+        flowM3S: 2.5,
+      }),
+    },
+    crust: {
+      at: () => succeeded({
+        edge: 'spreading',
+        edgeM: 18_000,
+        heatWm2: 0.23,
+        crustMyr: 22,
+        continental: false,
+        driftMS: [0.02, 0, 0] as [number, number, number],
+        nearVent: true,
+      }),
+    },
+    substances: {
+      at: () => succeeded({
+        recipe: {} as never,
+        sound: {} as never,
+        wet: 0.5,
+        kelvin: 282,
+        age: 0.3,
+        why: 'columnar volcanic wall',
+        minerals: { basalt: 0.9, albite: 0.06, calcite: 0.04 },
+      }),
+    },
+    climate: {
+      sky: {} as never,
+      forcing: {} as never,
+      at: () => succeeded({
+        kelvin: 282,
+        annualRainMYr: 1.25,
+        snowCover: 0,
+        isSea: true,
+        windSpeedMS: 9,
+        soilWetness: 0.4,
+      }),
+    },
+    weather: {
+      at: () => succeeded({
+        relativeHumidity: 0.78,
+        sky: { precipitation: { groundRateMmH: 1.1, kind: 'rain' } },
+      }),
+    },
+  }, face => ({ kind: 'not-in-yet', face, asker: 'rock-wall' }));
+  return async face => face === missingFace ? failed({ kind: 'not-in-yet', face, asker: 'rock-wall' }) : take(face);
 }
 
 describe('rock-wall plug, verb, field, view, and doctor', () => {

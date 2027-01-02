@@ -5,6 +5,7 @@ it('settles at a star and at the galaxy while the far web goes on coming', async
   await opens();
   for (const place of ['star', 'galaxy']) {
     const went = await agent.tool('do', { verb: 'go', args: [place, '--within', '150'] });
+    if (!went.ok) console.log(((await agent.tool('do', { verb: 'timeline', args: [] })).data?.lines ?? ['No timeline']).join('\n'));
     expect(went.ok, went.error).toBe(true);
     const { data } = await agent.tool('do', { verb: 'state', args: [] });
     expect(data.late).toBe(0);

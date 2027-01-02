@@ -129,3 +129,28 @@ it('throws the same young into the ground that is wanted as if all of them were 
     expect([...clumps(7, 3, .05, kids, wideM, ...all, within(box))]).toEqual(whole);
   }
 });
+
+it('has coarse ground all round a resting eye, so that a sudden turn finds no hole', () => {
+  const R = 6.4e6, told: (() => void)[] = [], reasons = new Set<string | undefined>();
+  const flat = { heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined };
+  const maker: PageMaker<Patch> = { stop() {}, ask: (_job, done, _failed, reason) => { reasons.add(reason); told.push(() => done(flat, 0)); return () => {}; } };
+  const looking = (turn: number): GroundView => { const c = Math.cos(turn), s = Math.sin(turn), tilt = 0.3, C = Math.cos(tilt), D = Math.sin(tilt);
+    return { eye: [0, 0, R / 1e3 + 0.1], axes: [[c, s, 0], [s * D, -c * D, -C], [s * C, -c * C, D]], focalPx: 800, widthPx: 1000, heightPx: 600 }; };
+  const open = (round: boolean) => {
+    const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, maker), out = new FlatScene();
+    const levels = (at: GroundView) => { const all: number[] = []; ground.draw(out, 0, at, { add: (_f, _p, level) => { all.push(level); } }); ground.end([], round); return all; };
+    for (let i = 0; i < 400; i++) { levels(looking(0)); if (!told.length) break; for (const tell of told.splice(0)) tell(); }
+    const whole = Math.max(...levels(looking(0)));
+    const turned = Math.max(...levels(looking(Math.PI)));
+    told.length = 0;
+    ground.close();
+    return { whole, turned };
+  };
+  const without = open(false);
+  expect(reasons).toEqual(new Set(['screen']));
+  const kept = open(true);
+  expect(reasons).toContain('perhaps');
+  expect(kept.whole).toBe(without.whole);
+  expect(kept.whole - kept.turned).toBeLessThanOrEqual(4);
+  expect(without.whole - without.turned).toBeGreaterThan(kept.whole - kept.turned);
+});

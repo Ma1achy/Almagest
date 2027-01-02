@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatHost } from '../../../../../src/engine/render/debug-picture/pass.gpu';
-import { ROWS_A_FRAME_BYTES } from '../../../../../src/engine/render/debug-picture/rows/places';
+import { MOST_ROOM_FRAMES, ROWS_A_FRAME_BYTES } from '../../../../../src/engine/render/debug-picture/rows/places';
+import { SentBytes } from '../../../../../src/engine/render/memory/sent.gpu';
 import type { BareAnswer } from '../../../../../src/engine/render/frame/choice';
 import { Hosts, type FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { BareRenderer } from '../../../../../src/engine/render/frame/render.gpu';
@@ -98,4 +99,28 @@ it('shows the whole picture again on a new device when the old one is lost while
   for (const [table, rows] of after.scene.groups.entries()) expect(rows.count).toBe(whole.edits[table]?.count ?? 0);
   expect(after.scene.patches.words.subarray(0, whole.edits[PATCHES]!.data.length)).toEqual(whole.edits[PATCHES]!.data);
   expect(after.scene.patches.ahead).toBeUndefined();
+});
+
+it('asks for what the frames since the last question left free, after a picture that stood for two seconds no more than the cap, and never sends more in a frame than the bound', async () => {
+  const { flat, visit, render, reply, sent, device } = await flight(), chip = SentBytes.on(device.queue);
+  const turn = () => { visit.camera.azDeg += 3; render(); };
+  turn();
+  const asked = sent.length;
+  for (let frame = 0; frame < 120; frame++) render();
+  expect(sent.length, 'the worker is still at the last question').toBe(asked);
+  reply(0);
+  turn();
+  const room = sent.at(-1)!.freeRowsBytes!;
+  expect(room).toBe(MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES);
+  const answer = reply(room);
+  let frames = 0, most = 0, before = chip.total;
+  const other = device.createBuffer({ size: 4096, usage: GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(other, 0, new Uint8Array(other.size));
+  for (; flat.answer?.reading !== answer.reading && frames < 60; frames++) { render(); most = Math.max(most, chip.total - before); before = chip.total; }
+  other.destroy();
+  console.log('room MB', room / 2 ** 20, 'frames until it stands', frames, 'most MB sent in a frame', most / 2 ** 20);
+  expect(frames).toBeLessThanOrEqual(MOST_ROOM_FRAMES + 2);
+  expect(most).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
+  turn();
+  expect(sent.at(-1)!.freeRowsBytes!, 'frames that were full leave nothing').toBeLessThan(MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES);
 });

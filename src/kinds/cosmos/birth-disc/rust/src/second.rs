@@ -1,5 +1,5 @@
 // source: photoreal/tools/objects/planet-discs-2/volume.py (lumps, disc_at)
-use crate::disc::{tilted, Rec, K::*};
+use crate::disc::{hard_at, tilted, Fall, Rec, FINE_MM, K::*, MEDIUM_MM};
 use crate::noise::*;
 
 fn lumps(lr: f64, phi: f64, zeta: f64, h: f64, t: f64, o0: i64, o1: i64, seed: i64) -> f64 {
@@ -48,7 +48,7 @@ fn lumps(lr: f64, phi: f64, zeta: f64, h: f64, t: f64, o0: i64, o1: i64, seed: i
     out / w2.sqrt()
 }
 
-pub fn disc_at(p: &Rec, m: &Map, ht: &Map, x: f64, y: f64, z: f64, r: f64, o0: i64, o1: i64) -> (f64, f64) {
+pub fn disc_at(p: &Rec, fall: &Fall, m: &Map, ht: &Map, x: f64, y: f64, z: f64, r: f64, o0: i64, o1: i64) -> (f64, f64) {
     let (x, y, z) = tilted(p, r, x, y, z);
     let rr = (x * x + y * y).sqrt() + 1e-9;
     if rr < p[RIN] * 0.9 || rr > p[RD] * 7.0 {
@@ -104,11 +104,17 @@ pub fn disc_at(p: &Rec, m: &Map, ht: &Map, x: f64, y: f64, z: f64, r: f64, o0: i
     let n = if p[TURB] > 0.0 { lumps(lr, phi, ze, hh, p[TIME], o0, o1, sd) } else { 0.0 };
     let sg = p[TURB] * (0.35 + 1.5 * up);
     let lum = (sg * n * 2.2 - 0.25 * sg * sg).exp();
+    let k = s * lum / (2.5066 * hz);
+    if fall.warm() {
+        let hard = hard_at(p, rr);
+        return (
+            p[SIG_S] * k * fall.at(az, FINE_MM * hard).exp(),
+            p[SIG_M] * k * fall.at(az, MEDIUM_MM * hard).exp(),
+        );
+    }
     let xt = p[TAIL];
     let g = if az < xt { -0.5 * az * az } else { -0.5 * xt * xt - 0.62 * xt * (az - xt) };
-    let k = s * lum / (2.5066 * hz);
-    let zm = az / p[HM];
-    let gm = -0.5 * zm * zm;
+    let gm = -0.5 * (az / p[HM]).powi(2);
     (
         p[SIG_S] * k * g.exp()
             + p[SIG_S] * p[WIND] * s / (2.5066 * hz) * (-az / 3.5).exp() * f64::max(1.0 + 1.6 * n, 0.05) * up,

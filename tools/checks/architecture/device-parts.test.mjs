@@ -5,7 +5,6 @@ import { resolvedIn, suffixPlaces } from './suffixes.mjs';
 it.each([
   ['src/ui/agent/frames/data.gpu.ts', 'src/ui/agent/frames/values.dev.ts'],
   ['src/kinds/cosmos/primordial/background/first-light-pass.gpu.ts', 'src/kinds/cosmos/primordial/background/pieces.ts'],
-  ['src/kinds/cosmos/birth-disc/belts/field.gpu.ts', 'src/kinds/cosmos/birth-disc/belts/rows.ts'],
   ['src/kinds/land/weather/columns/maps.gpu.ts', 'src/kinds/land/weather/columns/windows.ts'],
   ['src/kinds/land/weather/columns/pass.gpu.ts', 'src/kinds/land/weather/columns/pages.ts'],
   ['src/kinds/cosmos/star/corona/nova-shell.gpu.ts', 'src/kinds/cosmos/star/corona/shell.ts'],
@@ -42,7 +41,6 @@ it.each([
   ['src/engine/render/light/lens/view/layer.gpu.ts', 'src/engine/render/light/lens/view-rows.ts'],
   ['src/engine/render/volume/carried.gpu.ts', 'src/engine/render/volume/tree/bricks.ts'],
   ['src/engine/render/worlds/tables.gpu.ts', 'src/engine/render/worlds/layers.ts'],
-  ['src/kinds/cosmos/birth-disc/made.gpu.ts', 'src/kinds/cosmos/birth-disc/belts/packets.ts'],
 ])('keeps the device calls of %s out of %s', (device, plain) => {
   const files = new Map([device, plain].map(file => [file.replace('.gpu.ts', '.ts'), readFileSync(file, 'utf8')]));
   const calls = suffixPlaces(files, resolvedIn).filter(row => row.rule === 'gpu');

@@ -10,6 +10,7 @@ import { answerFor, engineFailure, localBuild } from './answer.mjs';
 import { encode, save } from './artifacts.mjs';
 import { readPart, maxPartBytes } from './part.mjs';
 import { start } from './session/driver.mjs';
+import { startVisit } from './session/apart.mjs';
 
 const string={type:'string'}, args={type:'array',items:string};
 /** Verbs that `do` does not take, each with why. A verb is in this list or offered (tests/unit/ui/agent/mcp.test.mjs). */
@@ -20,7 +21,7 @@ export const left={
 export const names=verbs.filter(v=>v.on.length && !Object.hasOwn(left,v.name)).map(v=>v.name);
 const tool=(name,description,properties={},required=[])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}});
 export const tools=[
-  tool('open','Open a private visit with an optional seed and settings such as imagined=1,peoples=1, or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},page:string,scene:string,size:string,view:string,seed:string,change:string,code:string,arrive:{type:'boolean'},within:string,distance:string,height:string,aim:string,lens:string,at:string,ticks:string,spot:string,stand:string}),
+  tool('open','Open a private visit with an optional seed and settings such as imagined=1,peoples=1, or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},page:string,built:string,scene:string,size:string,view:string,seed:string,change:string,code:string,arrive:{type:'boolean'},within:string,distance:string,height:string,aim:string,lens:string,at:string,ticks:string,spot:string,stand:string}),
   tool('do','Run a verb. Supply arguments as individual command line words. Use --schema for the answer form.',{verb:{enum:names},args},['verb']),
   tool('look','Capture the picture and its numbers.',{args}),
   tool('read','Read bytes from a returned file. Continue with the next offset. Contents are base64.',{file:string,offset:{type:'integer',minimum:0},count:{type:'integer',minimum:1,maximum:maxPartBytes}},['file']),
@@ -51,7 +52,7 @@ function content(answer,png) {
   return {content,structuredContent:body,isError:!body.ok};
 }
 
-export function mcp({flags={},pair,launch=start,spawnJob}={}) {
+export function mcp({flags={},pair,launch=startVisit,spawnJob}={}) {
   const files=new Map(), long=jobs(spawnJob);
   const register=(file,raw)=>files.set(file,raw);
   let engine,phase='new';
@@ -122,7 +123,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           const channel=await pageHost(pair.open(input.code));
           engine={...await start(parse(['open','--on','soft']),channel),on:'visitor'};
         } else {
-          for (const key of ['on','page','scene','size','view','seed','change','arrive','within','distance','height','aim','lens','at','ticks','spot','stand']) {
+          for (const key of ['on','page','built','scene','size','view','seed','change','arrive','within','distance','height','aim','lens','at','ticks','spot','stand']) {
             const value=input[key] ?? flags[key];
             if (value === true) words.push('--'+key);
             else if (value) words.push('--'+key,value);
@@ -137,7 +138,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (ask.flags.schema) return content(await answerFor(ask,words));
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
-      if (ask.name === 'first-bad' || !engine && (ask.name === 'shots' || ask.name === 'look' && ask.flags.shot)) {
+      if (ask.name === 'first-bad' || !engine && (ask.name === 'shots' || ask.name === 'join-check' || ask.name === 'look' && ask.flags.shot)) {
         const standalone = await launch(ask);
         try {
           const answer = await answerFor(ask, words, standalone, register);
@@ -145,7 +146,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         } finally { await standalone.close(); }
       }
       if (!engine) usage('Open a visit first');
-      if (['session','out','with','previous','page','scene','on','march'].some(key=>key in ask.flags))
+      if (['session','out','with','previous','page','built','scene','on','march'].some(key=>key in ask.flags))
         usage('Choose the device and scene at open. Files are assigned by the server');
       if (ask.name==='shader' && ask.args[0]==='run' || ask.name==='gen' && ask.args[0]==='diff' && ask.args.slice(1).some(x=>!/^\d+$/.test(x)))
         usage('Use a numeric seed or a read-only shader request');
@@ -192,6 +193,11 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         value.artifact=save(bytes,'png',undefined,[value.height,value.width],register);
         value.out=value.artifact.file;
         for (const picture of value.pictures ?? []) picture.file??=value.out;
+      }
+      if (value?.f32) {
+        value.artifact=save(Buffer.from(value.f32,'base64'),'f32',undefined,[value.height,value.width,value.channels ?? 1],register);
+        delete value.f32;
+        value.out=value.artifact.file;
       }
       if (value?.wav) {
         value.artifact=save(Buffer.from(value.wav,'base64'),'wav',undefined,[value.sampleRateHz],register);

@@ -20,8 +20,8 @@ it('has a body in sight while its ball or its ring is wider than a point', () =>
 it('expects the programs of a ringed giant from its body alone, and of no other matter', () => {
   const hosts = new Hosts<FlatFrame>();
   for (const host of [airHost(), giantHost(), sheetHost()] as Host<FlatFrame>[]) hosts.add(host);
-  const ids = (bodies: readonly Sphere[]) => hosts.expectedParts(bodies).map(({ id }) => id);
-  expect(ids([body({ planet: { giant: true, pressure: 1e5 }, ring: { inner: 2, outer: 3 } })])).toEqual(['giants', 'ring-sheets']);
-  expect(ids([body({ planet: { pressure: 1e5 } })])).toEqual(['air']);
-  expect(ids([body({}), body({ planet: { pressure: 0 } })])).toEqual([]);
+  const ids = (bodies: readonly Sphere[]) => hosts.expectedBodies(bodies).map(parts => parts.map(({ id }) => id));
+  expect(ids([body({ planet: { giant: true, pressure: 1e5 }, ring: { inner: 2, outer: 3 } })])).toEqual([['giants', 'ring-sheets']]);
+  expect(ids([body({ planet: { pressure: 1e5 } })])).toEqual([['air']]);
+  expect(ids([body({}), body({ planet: { pressure: 0 } })])).toEqual([[], []]);
 });

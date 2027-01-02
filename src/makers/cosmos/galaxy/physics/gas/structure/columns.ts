@@ -1,9 +1,10 @@
+import * as det from '../../../../../../core/math/det';
 import { atomicColumn, molecularColumn, type GasProfiles } from '../profiles';
 import type { Phase, GasFieldTables } from '../field';
 import { bins, turn } from './azimuth';
 
 export const ringIndex = (t: GasFieldTables, r: number) =>
-  Math.min(bins - 1, Math.floor(bins * (r / t.maxR) ** (2 / 3)));
+  Math.min(bins - 1, Math.floor(bins * det.pow((r / t.maxR), (2 / 3))));
 
 function weight(a: Float64Array, u: number) {
   const i = Math.floor(u);
@@ -16,7 +17,7 @@ export function blendRings(a: Float64Array, b: Float64Array, f: number, u: numbe
 
 export function radialPair(t: GasFieldTables, r: number) {
   const x = r / t.maxR;
-  let j = Math.max(0, Math.min(bins - 2, Math.floor(bins * Math.cbrt(x*x) - .5)));
+  let j = Math.max(0, Math.min(bins - 2, Math.floor(bins * det.cbrt(x*x) - .5)));
   while (j > 0 && r < t.rings[j]!.r) j--;
   while (j < bins - 2 && r >= t.rings[j+1]!.r) j++;
   const a = t.rings[j]!, b = t.rings[j + 1]!;

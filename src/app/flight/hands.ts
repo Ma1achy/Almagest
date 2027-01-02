@@ -46,6 +46,7 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
     steer,
     frame(now: number) {
       hands.frame(now, said => { if (!session.held && !muted()) steer.take(said, STEP_SECONDS); });
+      if (!session.held) steer.follow();
       steer.shown();
       if (!session.held && steer.moving) session.markDirty();
       refresh();

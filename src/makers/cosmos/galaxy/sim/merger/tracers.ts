@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { MERGER_GAS_JITTER_KEY, SHEET_NR, SHEET_NPHI, GAS_NR, GAS_NPHI } from './settings';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../../../universe/stream/names';
@@ -63,7 +64,7 @@ export function seedTracers(orbit: ReturnType<typeof initialOrbit>, cores: Retur
 
     for (let ir = 0; ir < sm.nR; ir++) {
       const fr = Math.min(ir / (SHEET_NR - 1), 1);
-      const R = (rMin + (rMax - rMin) * (0.34 * fr + 0.66 * Math.pow(fr, 1.55))) * SHEET_OUTER_RATIO ** Math.max(ir - SHEET_NR + 1, 0);
+      const R = (rMin + (rMax - rMin) * (0.34 * fr + 0.66 * det.pow(fr, 1.55))) * det.pow(SHEET_OUTER_RATIO, Math.max(ir - SHEET_NR + 1, 0));
       const vc = circularSpeed3D(G, R, 1.0);
       sm.rInit[ir] = R;
 
@@ -78,8 +79,8 @@ export function seedTracers(orbit: ReturnType<typeof initialOrbit>, cores: Retur
         const idx = sm.offset + ir * sm.nPhi + ip;
         const o = idx * 3;
         const th = (2.0 * Math.PI * ip) / sm.nPhi;
-        const ct = Math.cos(th);
-        const st = Math.sin(th);
+        const ct = det.cos(th);
+        const st = det.sin(th);
         for (let a = 0; a < 3; a++) {
           const radDir = ct * G.e1[a]! + st * G.e2[a]!;
           const tanDir = -st * G.e1[a]! + ct * G.e2[a]!;
@@ -100,7 +101,7 @@ export function seedTracers(orbit: ReturnType<typeof initialOrbit>, cores: Retur
 
     for (let ir = 0; ir < gm.nR; ir++) {
       const fr = (ir + 0.35) / gm.nR;
-      const R = rMinG + (rMaxG - rMinG) * (0.38 * fr + 0.62 * Math.pow(fr, 1.35));
+      const R = rMinG + (rMaxG - rMinG) * (0.38 * fr + 0.62 * det.pow(fr, 1.35));
       const vc = circularSpeed3D(G, R, 1.0);
       const thickG = 0.011 * Math.sqrt(G.mass);
 
@@ -109,8 +110,8 @@ export function seedTracers(orbit: ReturnType<typeof initialOrbit>, cores: Retur
         const idx = gm.offset + localIdx;
         const o = idx * 3;
         const th = (2.0 * Math.PI * ip) / gm.nPhi;
-        const ct = Math.cos(th);
-        const st = Math.sin(th);
+        const ct = det.cos(th);
+        const st = det.sin(th);
         const zz = (randF32(MERGER_GAS_JITTER_KEY, STREAM_PHOTO_VARIATION, 12000 + idx - nStellar, 0) - 0.5) * 2.0 * thickG;
 
         for (let a = 0; a < 3; a++) {

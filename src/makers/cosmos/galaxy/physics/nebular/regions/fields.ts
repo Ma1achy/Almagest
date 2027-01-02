@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { lightSpeedCmS } from '../../../../../../core/physics/constants';
 import grid from '../../data/gas/nebular-lines.json';
 import sedTable from '../../../../../../generated/default_sed_v2.json';
@@ -13,10 +14,10 @@ export function compositionTable() {
   const out = new Float32Array(COMP_NOH * COMP_NF * 4);
   for (let i = 0; i < COMP_NOH; i++) for (let j = 0; j < COMP_NF; j++) {
     const oh = COMP_OH0 + i * COMP_DOH, fStar = j / (COMP_NF - 1);
-    const c = composition(oh, 'cold', 10 ** ((fStar - 0.772) / 0.461), 0);
+    const c = composition(oh, 'cold', det.pow10(((fStar - 0.772) / 0.461)), 0);
     const perDust = c.dustToGas / ELEMENTS.reduce((d, el) => d + c.solid[el] * MASS[el], 0);
-    const part = (els: readonly Element[]) => Math.log10(Math.max(els.reduce((d, el) => d + c.solid[el] * MASS[el], 0) * perDust, 1e-30));
-    out.set([12 + Math.log10(c.gas.O), part(['C']), part(ELEMENTS.filter((el) => el !== 'C' && el !== 'Fe')), part(['Fe'])],
+    const part = (els: readonly Element[]) => det.log10(Math.max(els.reduce((d, el) => d + c.solid[el] * MASS[el], 0) * perDust, 1e-30));
+    out.set([12 + det.log10(c.gas.O), part(['C']), part(ELEMENTS.filter((el) => el !== 'C' && el !== 'Fe')), part(['Fe'])],
       (i * COMP_NF + j) * 4);
   }
   return out;
@@ -24,7 +25,7 @@ export function compositionTable() {
 
 export function compDust(table: Float32Array, oh: number, fStar: number, alphaFe: number) {
   const [, c, sil, fe] = compSample(table, oh, fStar);
-  const carbon = 10 ** c, silicate = 10 ** sil + 10 ** (fe - alphaFe);
+  const carbon = det.pow10(c), silicate = det.pow10(sil) + det.pow10((fe - alphaFe));
   return { dustToGas: carbon + silicate, silicate: silicate / (carbon + silicate) };
 }
 
@@ -55,17 +56,17 @@ export function gasPhaseOH(table: Float32Array, oh: number, rho: [number, number
   const f = phaseFStar();
   let num = 0, den = 0;
   for (let p = 0; p < 4; p++) {
-    num += rho[p]! * 10 ** (compSample(table, oh, f[p]!)[0] - 12);
+    num += rho[p]! * det.pow10((compSample(table, oh, f[p]!)[0] - 12));
     den += rho[p]!;
   }
-  const neutral = den > 0 ? num / den : 10 ** (compSample(table, oh, f[2]!)[0] - 12);
-  const ionised = 10 ** (compSample(table, oh, 0.5)[0] - 12);
-  return 12 + Math.log10((1 - xIon) * neutral + xIon * ionised);
+  const neutral = den > 0 ? num / den : det.pow10((compSample(table, oh, f[2]!)[0] - 12));
+  const ionised = det.pow10((compSample(table, oh, 0.5)[0] - 12));
+  return 12 + det.log10((1 - xIon) * neutral + xIon * ionised);
 }
 
 /** Nebular band table axes: the Byler et al. (2017) grid's own nodes. */
 export const NEB_LOG_Z = grid.log10ZSolar;
-export const NEB_LOG_AGE = grid.ageYr.map(Math.log10);
+export const NEB_LOG_AGE = grid.ageYr.map(det.log10);
 export const NEB_LOG_U = grid.log10U;
 const GRID_SOLAR_OH = 8.69;
 
@@ -88,16 +89,16 @@ export function nebBandTable(bandIds: readonly [string, string, string], redshif
   const nz = NEB_LOG_Z.length, na = NEB_LOG_AGE.length, nu = NEB_LOG_U.length;
   const out = new Float32Array(nz * na * nu * 4);
   const lam = sedTable.scrubber.wavelength_um;
-  const lnLam = lam.map(Math.log);
+  const lnLam = lam.map(det.log);
   for (let i = 0; i < nz; i++) for (let j = 0; j < na; j++) {
-    const oh = GRID_SOLAR_OH + NEB_LOG_Z[i]!, age = 10 ** NEB_LOG_AGE[j]!;
+    const oh = GRID_SOLAR_OH + NEB_LOG_Z[i]!, age = det.pow10(NEB_LOG_AGE[j]!);
     const cont = continuumOverHa(oh, age);
     const contAt = (um: number) => {
-      const x = Math.log(um);
+      const x = det.log(um);
       let k = 1;
       while (k < lnLam.length - 1 && lnLam[k]! < x) k++;
       const f = Math.min(Math.max((x - lnLam[k - 1]!) / (lnLam[k]! - lnLam[k - 1]!), 0), 1);
-      return Math.exp((1 - f) * Math.log(Math.max(cont[k - 1]!, 1e-300)) + f * Math.log(Math.max(cont[k]!, 1e-300)));
+      return det.exp((1 - f) * det.log(Math.max(cont[k - 1]!, 1e-300)) + f * det.log(Math.max(cont[k]!, 1e-300)));
     };
     const contBands = bandIds.map((b) => bandMean(b, contAt, redshiftZ));
     for (let k = 0; k < nu; k++) {
@@ -127,7 +128,7 @@ function axis(nodes: readonly number[], x: number) {
 export function nebWeight(table: Float32Array, oh: number, ageYr: number, logU: number): [number, number, number, number] {
   const na = NEB_LOG_AGE.length, nu = NEB_LOG_U.length;
   const [i0, fi] = axis(NEB_LOG_Z, oh - GRID_SOLAR_OH);
-  const [j0, fj] = axis(NEB_LOG_AGE, Math.log10(ageYr));
+  const [j0, fj] = axis(NEB_LOG_AGE, det.log10(ageYr));
   const [k0, fk] = axis(NEB_LOG_U, logU);
   const out: [number, number, number, number] = [0, 0, 0, 0];
   for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) for (let dk = 0; dk < 2; dk++) {
@@ -180,21 +181,21 @@ export const DUST_IR_Q_PAH = dustIr.qPAH;
  */
 export function dustIrBandTable(bandIds: readonly [string, string, string], redshiftZ = 0) {
   const nu = DUST_IR_LOG_U.length, nq = DUST_IR_Q_PAH.length;
-  const lam = dustIr.lambdaUm, lnLam = lam.map(Math.log);
+  const lam = dustIr.lambdaUm, lnLam = lam.map(det.log);
   const out = new Float32Array(nu * nq * 4);
   for (let i = 0; i < nu; i++) for (let j = 0; j < nq; j++) {
     const row = dustIr.log10LnuPerP[i]![j]!;
     const f = (um: number) => {
       if (um <= lam[0]! || um >= lam[lam.length - 1]!) return 0;
-      const x = Math.log(um);
+      const x = det.log(um);
       let k = 1;
       while (k < lnLam.length - 1 && lnLam[k]! < x) k++;
       const t = (x - lnLam[k - 1]!) / (lnLam[k]! - lnLam[k - 1]!);
-      return 10 ** ((1 - t) * row[k - 1]! + t * row[k]!);
+      return det.pow10(((1 - t) * row[k - 1]! + t * row[k]!));
     };
     const o = (i * nq + j) * 4;
     bandIds.forEach((b, c) => { out[o + c] = bandMean(b, f, redshiftZ); });
-    out[o + 3] = dustIr.powerPerH[i]![j]! / 10 ** DUST_IR_LOG_U[i]!;
+    out[o + 3] = dustIr.powerPerH[i]![j]! / det.pow10(DUST_IR_LOG_U[i]!);
   }
   return out;
 }
@@ -204,7 +205,7 @@ export function dustIrEmit3(table: Float32Array, pAbsPerGram: number, rhoDust: n
   const nq = DUST_IR_Q_PAH.length;
   const [j0, fj] = axis(DUST_IR_Q_PAH, qPah);
   const p1 = (1 - fj) * table[(j0) * 4 + 3]! + fj * table[(j0 + 1) * 4 + 3]!;
-  const [i0, fi] = axis(DUST_IR_LOG_U, Math.log10(Math.max(pAbsPerGram * DUST_MASS_PER_H / p1, 1e-30)));
+  const [i0, fi] = axis(DUST_IR_LOG_U, det.log10(Math.max(pAbsPerGram * DUST_MASS_PER_H / p1, 1e-30)));
   const out: [number, number, number] = [0, 0, 0];
   for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) {
     const w = (di ? fi : 1 - fi) * (dj ? fj : 1 - fj), o = ((i0 + di) * nq + j0 + dj) * 4;

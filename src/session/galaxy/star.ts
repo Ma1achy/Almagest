@@ -1,3 +1,4 @@
+import * as det from '../../core/math/det';
 import { lightOf } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/points';
 import { unpackHalf2x16Bits } from '../../makers/cosmos/galaxy/presets/procedural/half';
 import { starElements } from '../star-systems/elements';
@@ -28,7 +29,7 @@ export interface HeldStar {
 export { lightOf };
 export function held(b: Float32Array, words: Uint32Array, o: number): HeldStar {
   const [logYears, metals] = unpackHalf2x16Bits(words[o + Word.spec01]!);
-  return { at: [b[o]!, b[o + 1]!, b[o + 2]!], light: lightOf(b[o + Word.log_amp]!) * 1e6, age: Math.min(13.5, Math.max(1e-3, 10 ** (logYears - 9))), metals: Math.min(.5, Math.max(-3, metals)), word: words[o + Word.seed_id]!, pixels: 0, distance: 0 };
+  return { at: [b[o]!, b[o + 1]!, b[o + 2]!], light: lightOf(b[o + Word.log_amp]!) * 1e6, age: Math.min(13.5, Math.max(1e-3, det.pow10((logYears - 9)))), metals: Math.min(.5, Math.max(-3, metals)), word: words[o + Word.seed_id]!, pixels: 0, distance: 0 };
 }
 export const catalogueAgeGyr = (ageGyr: number) => Number(ageGyr.toPrecision(6));
 export const catalogueMassSun = (light: number, ageGyr: number) => stellarBody(light, ageGyr).mass;
@@ -36,7 +37,7 @@ export const catalogueMassSun = (light: number, ageGyr: number) => stellarBody(l
 export function starOf(galaxy: number, ctx: GalaxyStructureContext | null, s: Omit<HeldStar, 'pixels' | 'distance'>): StarAt & { in: StarPlace; massSun: number } {
   const place = starPlace(s.word, s.at), crowd = ctx ? { crowd: crowdAt(ctx, s.at) } : {};
   const age = catalogueAgeGyr(s.age), elements = starElements(galaxy, ctx, place, s.at, age);
-  const metals = elements ? Math.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')) : s.metals;
+  const metals = elements ? det.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')) : s.metals;
   let massSun: number | undefined;
   const light = s.light;
   return {
@@ -54,7 +55,7 @@ export function deadBeside(galaxy: number, s: Partial<StarAt> & Pick<StarAt, 'ag
   const mass = birth(draw(seed, 'star.born')), born = BORN.find(m => m >= mass) ?? 150, wide = vtCellSize(level), crowd = s.crowd ?? 8;
   const at = [x, y, z].map((c, i) => Math.fround((c + draw(seed, 'star.at', i)) * wide)) as Vector3;
   const elements = starElements(galaxy, ctx, place, at, age);
-  const metals = elements ? Number(Math.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')).toPrecision(4)) : s.metals;
+  const metals = elements ? Number(det.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')).toPrecision(4)) : s.metals;
   const b = remnant(born, age, metals, draw(seed, 'star.left'));
   return { age, metals, ...elements && { elements }, crowd, seed, in: place, at, dead: born, massSun: b.mass / SUN_KG, light: b.temperature ? redLight(b.radius / SUN_M, b.temperature) : 0 };
 }

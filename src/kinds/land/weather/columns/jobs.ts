@@ -1,11 +1,12 @@
 import { BoundedMap } from '../../../../core/memory/cache';
 import { failed } from '../../../../core/result';
 import { profileMs } from '../../../../core/tape/profile';
-import { atPlace } from '../../../../engine/run/fields/addressed';
+import { atPlace, worldOf } from '../../../../engine/run/fields/addressed';
 import type { Clouds } from '../../../../engine/render/volume/clouds/gives';
 import type { Answer, Take, UniverseAsked } from '../../../../universe/address/faces';
 import { read } from '../../../../universe/time/clock';
-import { openSkyJob, type SkyRequest } from '../sky/jobs';
+import { LAYER, openSkyJobs } from '../sky/jobs';
+import { openFallJob } from '../falls/jobs';
 import { fillVolume, type Fill, type Filled } from './fill';
 
 type TakeFor = (universe: UniverseAsked) => Take;
@@ -45,9 +46,11 @@ async function fill(request: BrickRequest, takeFor?: TakeFor): Promise<MadeBrick
   return { result, fillMs: profileMs() - start };
 }
 
-export const cloudJobs = { id: 'cloud-volumes', jobs: { brick: { estimateMs: 20, run: (request: BrickRequest) => fill(request) } } };
+// source: seed 1 A2 in Node on an M3, 7 to 13 ms a brick in the middle, and .3 to .7 s with 32 MB for the noise in a hand that has none yet; so one hand lays them all, between the slices of the sky, which wait for them
+const brick = { world: worldOf, estimateMs: 20, sector: () => LAYER.sector, alone: () => LAYER.alone };
+export const cloudJobs = { id: 'cloud-volumes', jobs: { brick: { ...brick, run: (request: BrickRequest) => fill(request) } } };
 
 export const openCloudJobs = (takeFor: TakeFor) => ({
   id: cloudJobs.id,
-  jobs: { brick: { estimateMs: 20, run: (request: BrickRequest) => fill(request, takeFor) }, sky: openSkyJob((request: SkyRequest) => cloudsFor(request, takeFor)) },
+  jobs: { brick: { ...brick, run: (request: BrickRequest) => fill(request, takeFor) }, ...openSkyJobs(request => cloudsFor(request, takeFor)), fall: openFallJob(takeFor) },
 });

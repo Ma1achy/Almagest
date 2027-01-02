@@ -22,17 +22,13 @@ fn film_curve(x: vec3f, look: LookUniform) -> vec3f {
 // source: ESTIMATE, a film or a sensor is full a stop and a quarter over a white thing, each colour for itself, and what lies two stops further is burnt to white
 const FILLS = 4.0;
 
-// source: OURS, where the curve flattens, three curves side by side draw all colours to one and orange to yellow: there the curve is taken of the strongest colour alone and the others keep their shares of it
+// source: OURS, the curve is taken of the strongest colour alone and the others keep their shares of it. Three curves side by side draw all colours to one where they flatten, and orange to yellow; in the dark, where they are steeper than the light, they draw them apart, and a faint brown sky to orange
 fn true_lights(x: vec3f, look: LookUniform) -> vec3f {
-  let each = film_curve(x, look);
   let top = max(x.r, max(x.g, x.b));
-  if (!(top > 0.0)) { return each; }
-  let rise = (2.0 * look.curve.x * top + look.curve.y) / (look.curve.x * top + look.curve.y)
-    - top * (2.0 * look.curve.z * top + look.curve.w) / (top * (look.curve.z * top + look.curve.w) + look.curve_.x);
+  if (!(top > 0.0)) { return vec3f(0.0); }
   let filled = x / sqrt(1.0 + x * x / (FILLS * FILLS));
   let burnt = top * top / (top * top + 16.0 * FILLS * FILLS);
-  let whole = film_curve(vec3f(top), look) * mix(filled / max(filled.r, max(filled.g, filled.b)), vec3f(1.0), burnt);
-  return mix(each, whole, clamp(2.0 * (1.0 - rise), 0.0, 1.0));
+  return film_curve(vec3f(top), look) * mix(filled / max(filled.r, max(filled.g, filled.b)), vec3f(1.0), burnt);
 }
 
 // source: Narkowicz (2015) for the curve, ITU-R BT.2087 for the wide primaries

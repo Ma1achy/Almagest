@@ -57,6 +57,26 @@ function discSpectralPowerWPerHz(nuHz: number, r: HoleJetRecord): number {
   return sum;
 }
 
+// source: Relativistic synchrotron + inverse-Compton jet (Blandford & Konigl 1979; flow-spectra.ts RADIO.slope = 0.65; Ghisellini et al. 2017 blazar sequence).
+const nuSsaHz = 8e7;
+const nuSyncCutHz = (1e4 * EV) / H;
+const jetShape = (nuHz: number) => {
+  const eV = evOfNu(nuHz);
+  if (eV > 1e13) return 0;
+  let sync = 0;
+  if (nuHz <= nuSyncCutHz * 40) {
+    const ssa = nuHz < nuSsaHz ? (nuHz / nuSsaHz) ** 2.5 : (nuHz / nuSsaHz) ** -RADIO.slope;
+    sync = ssa * Math.exp(-nuHz / nuSyncCutHz);
+  }
+  let ssc = 0;
+  if (eV >= 1e3) {
+    const mev = eV / 1e6;
+    ssc = 0.08 * Math.pow(Math.max(mev, 1e-3), -0.75) * Math.exp(-eV / 2e11);
+  }
+  return sync / (8.5 * nuSsaHz) + (0.25 * ssc * (H / (1e6 * EV))) / 18;
+};
+const JET_SHAPE_WATTS = integrateBandWatts(FULL_SPECTRUM_BAND, jetShape).watts;
+
 export function holeJetGives(
   r: HoleJetRecord,
   moment: Moment,
@@ -164,29 +184,10 @@ export function holeJetGives(
 
   const jetStrength = Math.max(0, r.jetStrength ?? 0);
   if ((r.jetPowerW ?? jetStrength) > 0) {
-    // source: Relativistic synchrotron + inverse-Compton jet (Blandford & Konigl 1979; flow-spectra.ts RADIO.slope = 0.65; Ghisellini et al. 2017 blazar sequence).
     const jetBaseW = r.jetPowerW ?? (totalBolometricW > 0
         ? 0.12 * jetStrength * totalBolometricW
         : jetStrength * 1e-4 * EDDINGTON_W_PER_MSUN * r.massSun);
-    const nuSsaHz = 8e7;
-    const nuSyncCutHz = (1e4 * EV) / H;
-    const jetShape = (nuHz: number) => {
-      const eV = evOfNu(nuHz);
-      if (eV > 1e13) return 0;
-      let sync = 0;
-      if (nuHz <= nuSyncCutHz * 40) {
-        const ssa = nuHz < nuSsaHz ? (nuHz / nuSsaHz) ** 2.5 : (nuHz / nuSsaHz) ** -RADIO.slope;
-        sync = ssa * Math.exp(-nuHz / nuSyncCutHz);
-      }
-      let ssc = 0;
-      if (eV >= 1e3) {
-        const mev = eV / 1e6;
-        ssc = 0.08 * Math.pow(Math.max(mev, 1e-3), -0.75) * Math.exp(-eV / 2e11);
-      }
-      return sync / (8.5 * nuSsaHz) + (0.25 * ssc * (H / (1e6 * EV))) / 18;
-    };
-    const normalization = integrateBandWatts(FULL_SPECTRUM_BAND, jetShape).watts;
-    const jetWatts = jetBaseW * (integrateBandWatts(band, jetShape).watts / normalization);
+    const jetWatts = jetBaseW * (integrateBandWatts(band, jetShape).watts / JET_SHAPE_WATTS);
     if (jetWatts > 0) {
       parts.push({
         name: 'Relativistic synchrotron and IC jet',

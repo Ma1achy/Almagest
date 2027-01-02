@@ -10,6 +10,8 @@ export interface Air {
 }
 /** Haze of an ordinary clear night by height: .1 at sea level, falling e-fold in 1.5 km (Hayes and Latham 1975 use that scale; .1 is ours). */
 export const usualHaze = (heightM: number) => Math.max(.02, .1 * exp(-heightM / 1500));
+// source: ESTIMATE, background clear-air aerosol 0.06 plus column dust optical depth, floored at 0.02
+export const dustHaze = (dustOpticalDepth: number) => Math.max(0.02, 0.06 + dustOpticalDepth);
 
 // source: ESTIMATE, ozone Chappuis band (1e-21 cm2, ~10%)
 const ozone = curve([[430, 0], [450, .17], [480, .7], [500, 1.2], [525, 2.1], [550, 3.3], [575, 4.7], [602, 5.1], [625, 4], [650, 2.5], [675, 1.6], [700, .87], [750, .4], [800, .15], [850, 0]]);

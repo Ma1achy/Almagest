@@ -1,12 +1,11 @@
 // source: Tickets #169 and #182 reef map fields, CLI/MCP verb, and doctor check
 import { solarTemperatureK } from '../../../core/physics/constants';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
-import type { Bands } from '../../../core/physics/light/emission/bands';
-import { byName } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { Answer, AnswerFault, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
+import { noteFault } from '../../../core/workers/spawn';
+import { sayFault, type Answer, type AnswerFault, type PlaceAsked, type Spot, type Take } from '../../../universe/address/faces';
 import type { PlaceKey } from '../../../universe/address/place-key';
-import type { Common } from '../../../universe/common';
+import { NONE, type Common } from '../../../universe/common';
 import type { Moment } from '../../../universe/time/clock';
 import { FISH } from '../fauna/reef/swim';
 import type { Vector3 } from '../flora/growth/kit';
@@ -19,7 +18,7 @@ import {
   bleachingAndAgeState,
   coverAtSpot,
   explainHabitat,
-  habitatFromReadings,
+  openHabitat,
   patchFromHabitat,
   readHabitatFromFaces,
 } from './habitat';
@@ -49,7 +48,6 @@ import {
 import { BANDS, FLUO, fluorescenceEmissionSpec } from './stuff';
 
 const KELVIN_ZERO_C = 273.15;
-const VISIBLE_THREE_BANDS: Bands = { channels: [[[0.465, 1]], [[0.550, 1]], [[0.610, 1]]], z: 0 };
 
 export interface ReefFieldSite {
   readonly point: { readonly dir?: readonly [number, number, number]; readonly depthM?: number; readonly groundLevel?: number };
@@ -122,61 +120,6 @@ function estimateGlowWm2(habitat: SeaHabitat, cover: CoverSummary): number {
   return coralGlow + drifterGlow + ventGlow;
 }
 
-async function openFieldHabitatSampler(
-  asked: PlaceAsked,
-  take: Take,
-): Promise<Answer<(site: ReefFieldSite) => { readonly habitat: SeaHabitat; readonly cover: CoverSummary; readonly dynamics: ThermalDynamics } | null>> {
-  const watersFace = await take('waters');
-  if (!watersFace.ok) return failed(watersFace.error);
-  const watersWorld = await watersFace.value.of(asked);
-  if (!watersWorld.ok) return failed(watersWorld.error);
-
-  const climateFace = await take('climate');
-  const climateWorld = climateFace.ok ? await climateFace.value.of(asked) : undefined;
-  const groundFace = await take('ground');
-  const groundWorld = groundFace.ok ? await groundFace.value.of(asked) : undefined;
-  const lifeFace = await take('life');
-  const lifeWorld = lifeFace.ok ? await lifeFace.value.of(asked) : undefined;
-  const lightFace = await take('light');
-  const lightWorld = lightFace.ok ? await lightFace.value.of(asked) : undefined;
-
-  const lifeStage = lifeWorld?.ok ? lifeWorld.value.evolution?.stage : undefined;
-  const baseSeed = byName(1, 'land', asked.address || 'sea');
-
-  return succeeded((site: ReefFieldSite) => {
-    const dir = site.point.dir;
-    if (!dir) return null;
-    const spot: Spot = { direction: [dir[0], dir[1], dir[2]], cellM: 100 };
-    const waterRes = watersWorld.value.at(spot);
-    if (!waterRes.ok) return null;
-    const climateRes = climateWorld?.ok ? climateWorld.value.at(spot) : undefined;
-    const groundRes = groundWorld?.ok ? groundWorld.value.at(spot) : undefined;
-    const lightRes = lightWorld?.ok ? lightWorld.value.incident(spot, VISIBLE_THREE_BANDS) : undefined;
-    const isNight = lightRes?.ok
-      ? (lightRes.value.directNmgy[0] + lightRes.value.directNmgy[1] + lightRes.value.directNmgy[2]
-        + lightRes.value.skyNmgy[0] + lightRes.value.skyNmgy[1] + lightRes.value.skyNmgy[2]) < 1e-4
-      : undefined;
-    const seed = site.address?.seed !== undefined ? byName(site.address.seed, 'land', asked.address || 'sea') : baseSeed;
-    const imaginedLife = (site.address?.how?.imagined ?? 0) > 0;
-    const habitat = habitatFromReadings({
-      seed,
-      address: asked.address,
-      moment: asked.moment,
-      water: waterRes.value,
-      climate: climateRes?.ok ? climateRes.value : undefined,
-      bedNormal: groundRes?.ok ? [groundRes.value.normal[0], groundRes.value.normal[1], groundRes.value.normal[2]] : undefined,
-      looseM: groundRes?.ok ? groundRes.value.looseM : undefined,
-      rockId: groundRes?.ok ? groundRes.value.rockId : undefined,
-      lifeStage,
-      isNight,
-      imaginedLife,
-    });
-    const cover = coverAtSpot(habitat);
-    const dynamics = bleachingAndAgeState(habitat, seed);
-    return { habitat, cover, dynamics };
-  });
-}
-
 const COMMUNITY_LEGEND: readonly SeaCommunityKind[] = [
   'dry',
   'coral-reef',
@@ -223,11 +166,15 @@ function makeReefField(spec: {
     faces: REEF_READS,
     ...spec.legend && { legend: spec.legend },
     async from(asked: PlaceAsked, take: Take): Promise<Answer<ReefFieldSampler>> {
-      const opened = await openFieldHabitatSampler(asked, take);
-      if (!opened.ok) return failed(opened.error);
-      return succeeded(site => {
-        const hit = opened.value(site);
-        return hit ? spec.pick(hit) : null;
+      const reader = await openHabitat(take, asked);
+      if (!reader.ok) return reader;
+      return succeeded(({ point, address }) => {
+        if (!point.dir) return null;
+        const seed = address?.seed ?? 1, read = reader.value({ direction: [...point.dir], cellM: 100 }, seed, address?.how ?? NONE);
+        if (!read.ok) return sayFault(read.error);
+        const habitat = read.value;
+        for (const { face, reason } of habitat.missingFaces) noteFault(`A reef is read without its ${face}`, reason);
+        return spec.pick({ habitat, cover: coverAtSpot(habitat), dynamics: bleachingAndAgeState(habitat, habitat.seed) });
       });
     },
   };

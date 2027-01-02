@@ -1,6 +1,7 @@
+import * as det from '../../../../../core/math/det';
 import { Rand, hash4 } from '../../../../land/terrain/noise';
-export function count(R: Rand, m: number): number { if (m <= 0) return 0; if (m > 40) return Math.max(0, Math.round(m + Math.sqrt(m) * gauss(R))); const L = Math.exp(-m); let k = 0, p = R.u(); while (p > L) { k++; p *= R.u(); } return k; }
-const normal = (a: number, b: number): number => Math.sqrt(-2 * Math.log(1 - a)) * Math.cos(6.2831853 * b);
+export function count(R: Rand, m: number): number { if (m <= 0) return 0; if (m > 40) return Math.max(0, Math.round(m + Math.sqrt(m) * gauss(R))); const L = det.exp(-m); let k = 0, p = R.u(); while (p > L) { k++; p *= R.u(); } return k; }
+const normal = (a: number, b: number): number => Math.sqrt(-2 * det.log(1 - a)) * det.cos(6.2831853 * b);
 export const gauss = (R: Rand): number => normal(R.u(), R.u());
 export interface SitePoint { x: number; y: number;   id: number }
 const cellRand = (i: number, j: number, k: number, seed: number): Rand => { const R = new Rand(hash4(i, j, k, seed)); R.u(); return R; };
@@ -30,7 +31,7 @@ export function* clumps(seed: number, k: number, per: number, kids: number, s: n
   const clip = wanted?.box;
   const lam = per / kids, c = Math.max(3 * s, Math.sqrt(1.5 / lam)), m = Math.ceil(4.2 * s / c);
   // source: Rand.u() is a 32-bit fraction. The Box-Muller radius cannot exceed sqrt(2 * log(2^32)).
-  const far = s * 1.4 * 2.2 * Math.sqrt(2 * Math.log(2 ** 32));
+  const far = s * 1.4 * 2.2 * Math.sqrt(2 * det.log(det.whole(2, 32)));
   const left = Math.max(Math.floor(x0 / c) - m, clip ? Math.floor((clip[0] - far) / c) : -Infinity);
   const bottom = Math.max(Math.floor(y0 / c) - m, clip ? Math.floor((clip[1] - far) / c) : -Infinity);
   const left0 = Math.max(x0, clip?.[0] ?? -Infinity), bottom0 = Math.max(y0, clip?.[1] ?? -Infinity), right0 = Math.min(x1, clip?.[2] ?? Infinity), top0 = Math.min(y1, clip?.[3] ?? Infinity);
@@ -56,7 +57,7 @@ export interface Gap {
 }
 // source: ESTIMATE, canopy gap area^-2 power law (25–1500 m^2)
 export function* gaps(seed: number, share: number, x0: number, y0: number, x1: number, y1: number, wind = 0): Generator<Gap> {
-  const lo = 25, hi = 1500, mean = Math.log(hi / lo) / (1 / lo - 1 / hi), per = -Math.log(1 - Math.min(0.6, share)) / mean; for (const p of even(seed, 9001, per, x0 - 40, y0 - 40, x1 + 40, y1 + 40)) { const u = (p.id & 65535) / 65536, A = 1 / (1 / lo - u * (1 / lo - 1 / hi)), e = 1.2 + 1.3 * ((p.id >>> 16 & 255) / 255), b = Math.sqrt(A / Math.PI / e); yield { x: p.x, y: p.y, a: b * e, b, turn: wind + 0.9 * ((p.id >>> 24) / 255 - 0.5), age: 45 * (p.id >>> 8 & 255) / 255, id: p.id }; }
+  const lo = 25, hi = 1500, mean = det.log(hi / lo) / (1 / lo - 1 / hi), per = -det.log(1 - Math.min(0.6, share)) / mean; for (const p of even(seed, 9001, per, x0 - 40, y0 - 40, x1 + 40, y1 + 40)) { const u = (p.id & 65535) / 65536, A = 1 / (1 / lo - u * (1 / lo - 1 / hi)), e = 1.2 + 1.3 * ((p.id >>> 16 & 255) / 255), b = Math.sqrt(A / Math.PI / e); yield { x: p.x, y: p.y, a: b * e, b, turn: wind + 0.9 * ((p.id >>> 24) / 255 - 0.5), age: 45 * (p.id >>> 8 & 255) / 255, id: p.id }; }
 }
-export function inside(g: Gap, x: number, y: number): number { const c = Math.cos(g.turn), s = Math.sin(g.turn), u = ((x - g.x) * c + (y - g.y) * s) / g.a, v = ((y - g.y) * c - (x - g.x) * s) / g.b, w = Math.atan2(v, u), r = 1 + 0.22 * Math.sin(3 * w + (g.id & 63)) + 0.13 * Math.sin(5 * w + (g.id >>> 6 & 63)); return 1 - Math.hypot(u, v) / r; }
+export function inside(g: Gap, x: number, y: number): number { const c = det.cos(g.turn), s = det.sin(g.turn), u = ((x - g.x) * c + (y - g.y) * s) / g.a, v = ((y - g.y) * c - (x - g.x) * s) / g.b, w = det.atan2(v, u), r = 1 + 0.22 * det.sin(3 * w + (g.id & 63)) + 0.13 * det.sin(5 * w + (g.id >>> 6 & 63)); return 1 - det.hypot(u, v) / r; }
 

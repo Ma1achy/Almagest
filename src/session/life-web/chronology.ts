@@ -1,6 +1,7 @@
 import { failed, succeeded } from '../../core/result';
 import { nextTurn } from '../../core/workers/turn';
-import { BARRIER_GRID, barrierRows } from '../../makers/life/biospheres/habitat/barriers';
+import { BoundedMap } from '../../core/memory/cache';
+import { BARRIER_GRID, barrierRows, type BarrierGraph } from '../../makers/life/biospheres/habitat/barriers';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { lifeWorldOf } from '../../kinds/land/planet/living/life-of-body';
 import { planetOf } from '../deep-field/dated-surface';
@@ -8,12 +9,21 @@ import { conditionsDoor, measuredWorldLife, type WorldLife } from '../../makers/
 import type { ConditionsFault } from '../../makers/life/biospheres/habitat/conditions';
 import { burialWindows, type BurialWindow } from '../../makers/life/biospheres/habitat/fuels';
 import { lifeStageAt, type LifeChange } from '../../makers/life/biospheres/habitat/world';
-import type { Answer, Faces, PlaceAsked, Take } from '../../universe/address/faces';
+import { noteFault } from '../../core/workers/spawn';
+import { sayFault, type Answer, type Faces, type PlaceAsked, type Take } from '../../universe/address/faces';
 import type { Common } from '../../universe/common';
-import { worldSeed } from '../../universe/systems/record';
+import { worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
 import { elapsedGyr, momentFromDeltaGyr } from '../../universe/time/now';
 import { habitatAt, type DatedHabitat } from './habitat';
+
+// source: OURS, the land of a world at its date holds its planet, and a hand is told of it; only a world without one is worked out here
+export async function planetAt(take: Take, asked: PlaceAsked, system: StarSystem, body: Body): Promise<ReturnType<typeof planetOf>> {
+  const land = await atPlace(take, 'world-land', asked);
+  if (land.ok) return land.value.recipe?.planet ?? planetOf(system, body, asked.moment);
+  if (land.error.kind !== 'nothing-there' && land.error.kind !== 'not-in-yet') noteFault('Could not read the land of a world. Its planet is worked out here', sayFault(land.error));
+  return planetOf(system, body, asked.moment);
+}
 
 export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, edits: readonly LifeChange[],
   ages?: Faces['ages']): Promise<Answer<DatedHabitat>> {
@@ -23,7 +33,7 @@ export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, e
   if (!body || body.kind === 'star' || ageGyr === null || !system || phase === 'gone' || phase === 'not yet') {
     return failed({ kind: 'nothing-there', address: asked.address, what: 'a world at this date' });
   }
-  const planet = planetOf(system.system, body, asked.moment);
+  const planet = await planetAt(take, asked, system.system, body);
   if (!planet) return failed({ kind: 'part-not-in-yet', what: 'the inside or past of this world' });
   if (planet.giant || planet.pressure <= 0) {
     return failed({ kind: 'part-not-in-yet', what: planet.giant ? 'life in giant atmospheres' : 'life without air' });
@@ -40,14 +50,19 @@ export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, e
   });
 }
 
+// source: OURS, the lands and seas of a world are the same from day to day, and a herd asks for its life of today and of yesterday
+const lands = new BoundedMap<string, BarrierGraph>(4);
+
 export async function lifeFromHabitat(habitat: DatedHabitat): Promise<Answer<WorldLife>> {
-  const { world } = habitat;
+  const { world, heightsOf } = habitat, key = heightsOf && `${world.liquidSea}${heightsOf}`, known = key ? lands.get(key) : undefined;
   const conditions = conditionsDoor(habitat);
+  if (known) return measuredWorldLife(world, conditions, BARRIER_GRID, known);
   const rows = barrierRows(conditions.heightAt, world.radiusM, BARRIER_GRID, world.liquidSea);
   for (;;) {
     const row = rows.next();
     if (row.done) {
       const measured = row.value;
+      if (key && measured.ok) lands.set(key, measured.value);
       return measured.ok ? measuredWorldLife(world, conditions, BARRIER_GRID, measured.value) : measured;
     }
     await nextTurn();

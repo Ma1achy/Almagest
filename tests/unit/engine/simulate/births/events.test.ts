@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { Spec } from '../../../../../src/universe/systems/record';
 import { systemAt, momentAtAgeMyr, bareHistoryEpochs } from '../../../../../src/universe/births/face';
-import { birthRecordFromHostDisc, fieldDiscFromHostDisc, boiledRowFromHostDisc, beltsRecordFromSnapshot } from '../../../../../src/kinds/cosmos/birth-disc/from-birth';
+import { birthRecordFromHostDisc, beltsAbout } from '../../../../../src/kinds/cosmos/birth-disc/from-birth';
 import { recordOf } from '../../../../../src/makers/cosmos/discs/planet-forming-disc';
-import { FieldRows, fieldNumbers, fieldRows } from '../../../../../src/kinds/cosmos/birth-disc/belts/rows';
 import { formationHappenings } from '../../../../../src/makers/shared/happenings/births';
 
 describe('young discs, <5 Myr rule, published disc fractions, grains, boiled proplyds, and young-disc bridge', () => {
@@ -98,25 +97,10 @@ describe('young discs, <5 Myr rule, published disc fractions, grains, boiled pro
       expect(d.grainsAtSnowLine.smallDustScaleHeightAu).toBeLessThanOrEqual(d.grainsAtSnowLine.gasScaleHeightAu);
 
       const birthRec = birthRecordFromHostDisc(d);
-      expect(recordOf(birthRec)).toHaveLength(54);
+      expect(recordOf(birthRec)).toHaveLength(61);
       expect(recordOf(birthRec).every(Number.isFinite)).toBe(true);
       expect(birthRec.flow).toBeUndefined();
-      const fieldRec = fieldDiscFromHostDisc(d);
-      expect(fieldNumbers(fieldRec).length).toBe(41 + 4 * fieldRec.gaps.length);
-      const origin = [0, 0, 0] as [number, number, number];
-      const { data } = fieldRows(fieldRec, [0.45, 0.55, 0.65], false,
-        { near: origin, away: 0, right: origin, up: origin, fwd: origin, pixel: 1, width: 1, height: 1 });
-      const gapSlot = FieldRows.float('gaps');
-      for (const [index, gap] of d.gaps.slice(0, fieldRec.gaps.length).entries()) {
-        const i = gapSlot + 4 * index;
-        expect(data[i]).toBe(Math.fround(gap.radiusAu));
-        expect(data[i + 2]).toBe(Math.fround(1 - gap.depthShare));
-        expect(data[i + 3]).toBe(Math.fround(1 - (gap.depthShare + gap.pebbleExtraDepthShare)));
-      }
-
-      const boiledRow = boiledRowFromHostDisc(d);
-      expect(boiledRow).not.toBeNull();
-      expect(boiledRow).toHaveLength(16);
+      expect(birthRec.front).toBeDefined();
       expect(d.boiled!.awayFromHotStar[0] * 0.6 + d.boiled!.awayFromHotStar[1] * 0.8).toBeCloseTo(-1, 6);
 
       if (d.gaps.length > 0) checkedGaps++;
@@ -127,9 +111,8 @@ describe('young discs, <5 Myr rule, published disc fractions, grains, boiled pro
     const matureWithBelts = systemAt({ seed: 79, mass: 1.0, age: 0.02, metals: 0.12 }, 0n);
     expect(matureWithBelts.ok).toBe(true);
     if (matureWithBelts.ok && matureWithBelts.value.debrisBelts.length > 0) {
-      const beltsRec = beltsRecordFromSnapshot(matureWithBelts.value);
-      expect(beltsRec).not.toBeNull();
-      expect(beltsRec!.belts[0]).toHaveLength(16);
+      const { system, debrisBelts } = matureWithBelts.value, star = system.bodies.find(body => body.id === debrisBelts[0]!.belt.about)!;
+      expect(beltsAbout(star, debrisBelts)!.belts[0]).toHaveLength(16);
     }
   });
 });

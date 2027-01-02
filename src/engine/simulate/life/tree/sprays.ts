@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { STANDS } from './form';
 import rows from './sprays.json';
 
@@ -25,7 +26,7 @@ export const halfSide = (sprays: number): number => Math.sqrt(Math.PI / sprays);
 // source: OURS, a step that does not keep the look of its tree tells no less than the coarser one, so the next finer one stands in its place as far as the coarser one begins; where there is none, more than the whole crown
 const UNFIT = 2, AGAIN = 0.9999;
 export function sprayError(species: string, sprays: number): number {
-  const row = rowOf(species), at = SPRAY_STEPS.indexOf(sprays as never), own = Math.hypot(halfSide(sprays), row.off[at] ?? 0);
+  const row = rowOf(species), at = SPRAY_STEPS.indexOf(sprays as never), own = det.hypot(halfSide(sprays), row.off[at] ?? 0);
   return row.unfit?.includes(sprays) ? Math.max(own, at ? AGAIN * sprayError(species, SPRAY_STEPS[at - 1]!) : UNFIT) : own;
 }
 // source: boughs.ts, a spray six times as long as wide has its tip so many of its sides from its place
@@ -35,7 +36,7 @@ const LARGER = 1.6;
 export function spraysReachM([radiusM, baseM, topM]: readonly [number, number, number], species: string, age: number): number {
   const half = (topM - baseM) / 2, cornerM = 2 * halfSide(SPRAY_STEPS[0]) * CORNER * LARGER * Math.max(1, ...spraySizes(species, age)[0]!) * radiusM;
   let most = 0;
-  for (let i = 0; i <= TURNS; i++) { const a = i / TURNS * Math.PI; most = Math.max(most, Math.hypot(radiusM * Math.sin(a), baseM + half * (1 + Math.cos(a)))); }
+  for (let i = 0; i <= TURNS; i++) { const a = i / TURNS * Math.PI; most = Math.max(most, det.hypot(radiusM * det.sin(a), baseM + half * (1 + det.cos(a)))); }
   return most + cornerM;
 }
 // source: ESTIMATE, a ball in place of a crown is off by a tenth of its radius at the least

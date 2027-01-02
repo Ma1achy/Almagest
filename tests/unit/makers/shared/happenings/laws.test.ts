@@ -3,7 +3,6 @@ import { succeeded } from '../../../../../src/core/result';
 import { HappeningCalendar } from '../../../../../src/makers/shared/happenings/calendar';
 import { changesAsHappenings, PREVENT_FIELD } from '../../../../../src/makers/shared/happenings/laws/changes';
 import { crustLaws } from '../../../../../src/makers/shared/happenings/laws/crust';
-import { mindMigrations } from '../../../../../src/makers/shared/happenings/laws/migrations';
 import { peopleHappenings, workHappenings } from '../../../../../src/makers/shared/happenings/laws/peoples';
 import { waterHappenings } from '../../../../../src/makers/shared/happenings/laws/waters';
 import { weatherLightning, weatherStorms } from '../../../../../src/makers/shared/happenings/laws/weather';
@@ -12,7 +11,6 @@ import type { SystemSpaceWorks } from '../../../../../src/makers/built/space-wor
 import type { Crust } from '../../../../../src/makers/land/planet-sites/living/gives';
 import type { Waters } from '../../../../../src/makers/land/waters/gives';
 import type { Weather } from '../../../../../src/makers/land/weather/gives';
-import type { Minds } from '../../../../../src/makers/life/minds/gives';
 import { SECOND, steps, YEAR_S } from '../../../../../src/universe/time/clock';
 
 const DAY = steps(86400);
@@ -101,20 +99,6 @@ describe('face-backed happening laws', () => {
     const nextEruption = cal.next(0n, { kind: 'eruption' });
     expect(nextQuake.ok && nextQuake.value.unit).toBe('Mw');
     expect(nextEruption.ok && nextEruption.value.unit).toBe('VEI');
-  });
-
-  it('groups migrating individuals from the Minds face', () => {
-    const minds: Minds = {
-      near: () => succeeded([
-        { individual: 1, species: 'caribou', atM: [6.371e6, 100, 0], doing: 'migrating north', why: 'seasonal forage' },
-        { individual: 2, species: 'caribou', atM: [6.371e6, 120, 0], doing: 'migrating north', why: 'seasonal forage' },
-        { individual: 3, species: 'fox', atM: [6.371e6, 50, 0], doing: 'resting', why: 'sheltered' },
-      ]),
-    };
-    const law = mindMigrations('w', 0n, minds);
-    const found = law.between({ from: 0n, to: SECOND, area: { middle: [1, 0, 0], radiusM: 5000 } });
-    expect(found.happenings).toHaveLength(1);
-    expect(found.happenings[0]).toMatchObject({ kind: 'migration', strength: 2, unit: 'individuals', label: 'caribou migration' });
   });
 
   it('turns Peoples milestones/shocks and SpaceWorks builds into calendar laws', () => {

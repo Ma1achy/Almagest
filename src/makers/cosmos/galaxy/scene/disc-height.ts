@@ -1,7 +1,8 @@
+import * as det from '../../../../core/math/det';
 const absMoment = Float64Array.from({ length: 25 }, (_, k) => {
   let sum = 0;
   for (let j = -24; j <= 24; j++)
-    sum += Math.abs(k + j) / 4 * Math.exp(-(j ** 2) / 32) / (4 * Math.sqrt(2 * Math.PI));
+    sum += Math.abs(k + j) / 4 * det.exp(-((j * j)) / 32) / (4 * Math.sqrt(2 * Math.PI));
   return sum;
 });
 

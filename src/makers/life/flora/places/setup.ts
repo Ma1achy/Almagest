@@ -1,4 +1,5 @@
 // source: cloud/living-places adea8756b living-ground/scenes.ts
+import * as det from '../../../../core/math/det';
 import { type Vector3, mix, smooth } from '../growth/kit';
 import { type Draw, type Site, type Spot, type Stem, type floor } from './place';
 import type { Scene } from '../growth/kit';
@@ -49,7 +50,7 @@ export interface Setup {
   far?: Metres;
   tint?: (x: Metres, y: Metres, p: Spot, c: Vector3) => Vector3;
 }
-export function clearing(site: Site, e: [number, number], r: number): [number, number] { let best = 1e9, at = e; for (let k = 0; k < 900; k++) { const a = k * 2.399963, d = Math.max(4, r * 0.8) * Math.sqrt(k), x = e[0] + d * Math.cos(a), y = e[1] + d * Math.sin(a); let m = 0; for (let q = 0; q < 12; q++) for (const f of [0.35, 0.7, 1]) { const X = x + r * f * Math.cos(q * 0.524), Y = y + r * f * Math.sin(q * 0.524), p = site.at(X, Y); m = Math.max(m, stand(site.cover * (site.land?.(X, Y) ?? 1) * smooth(0.02, 0.2, p.soil), X, Y, Math.hypot(p.gx, p.gy), site.seed + 40, 1)); } if (site.water !== undefined && site.at(x, y).z <= site.water) continue; if (m < 0.10) return [x, y]; if (m < best) { best = m; at = [x, y]; } } return at; }
+export function clearing(site: Site, e: [number, number], r: number): [number, number] { let best = 1e9, at = e; for (let k = 0; k < 900; k++) { const a = k * 2.399963, d = Math.max(4, r * 0.8) * Math.sqrt(k), x = e[0] + d * det.cos(a), y = e[1] + d * det.sin(a); let m = 0; for (let q = 0; q < 12; q++) for (const f of [0.35, 0.7, 1]) { const X = x + r * f * det.cos(q * 0.524), Y = y + r * f * det.sin(q * 0.524), p = site.at(X, Y); m = Math.max(m, stand(site.cover * (site.land?.(X, Y) ?? 1) * smooth(0.02, 0.2, p.soil), X, Y, det.hypot(p.gx, p.gy), site.seed + 40, 1)); } if (site.water !== undefined && site.at(x, y).z <= site.water) continue; if (m < 0.10) return [x, y]; if (m < best) { best = m; at = [x, y]; } } return at; }
 export const scene = (o: Setup): Setup => o;
 
 // source: cloud/buildings 18d744f11 living-ground/scenes.ts

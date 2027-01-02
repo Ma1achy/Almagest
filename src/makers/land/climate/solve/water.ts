@@ -123,6 +123,7 @@ export function waterMonth(
   x.set(vap); old.set(vap);
   const own = st.sOwn, b = st.sB, ks = st.sKs;
 
+  st.tower.prepareEdges(dif, adv);
   for (let iter = 0; iter < 4; iter++) {
     g.skewInto(x, dif, ks);
     for (let i = 0; i < c; i++) {
@@ -144,7 +145,8 @@ export function waterMonth(
       own[i] = out[i]! + (dp + ek[i]! + 1 / dt) * cellArea;
       b[i] = (ev0[i]! - p1 + dp * w + old[i]! / dt) * cellArea + ks[i]!;
     }
-    st.tower.solve(dif, adv, own, b, x, 1);
+    st.tower.prepareOwn(own);
+    st.tower.run(b, x, 1);
     for (let i = 0; i < c; i++) if (x[i]! < 0) x[i] = 0;
   }
 

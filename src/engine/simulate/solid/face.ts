@@ -146,7 +146,9 @@ export async function openContact(take: Take, sample?: Underfoot): Promise<Face<
         return water.ok ? motion(who, wish, gravityMS2, eyesM, water.value) : water;
       },
     });
-    return succeeded<Contact>({ near, sweepBody, step: motion,
+    return succeeded<Contact>({
+      ...(placed.missing?.length ? { missing: placed.missing } : {}),
+      near, sweepBody, step: motion,
       sweep: (atM, wayM, r) => sweepBody(atM, wayM, { r, tall: 0, up: unit(atM) }),
       waterAt: spot => water.value?.at(spot) ?? failed({ kind: 'nothing-there', address: place.address, what: 'surface liquid' }),
     });

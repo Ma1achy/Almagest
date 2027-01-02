@@ -94,7 +94,9 @@ pub extern "C" fn air_begin(nodes: usize, angles: usize, order: usize, rows: usi
             bend: true,
             delta: if order == 2 { 0.5 } else { 1. },
             beta: 0.7,
+            // source: ESTIMATE, an air asked for with few nodes stands only until the whole one is there
             quality: 0.6,
+            few_rays: nodes < 12,
         };
         let mut solved = Air::load(TABLES[0]);
         solved.across(rows);

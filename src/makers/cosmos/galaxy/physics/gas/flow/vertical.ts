@@ -1,10 +1,11 @@
+import * as det from '../../../../../../core/math/det';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
 import { G } from '../../../../../../core/physics/dynamics/units';
 import type { GasProfiles } from '../profiles';
 
 export const dispersionHI = (u: number) =>
-  Math.max(p.sigmaMin, Math.min(p.sigmaMax, p.sigmaMax * (p.sigma25 / p.sigmaMax) ** u));
+  Math.max(p.sigmaMin, Math.min(p.sigmaMax, p.sigmaMax * det.pow((p.sigma25 / p.sigmaMax), u)));
 // source: Marasco CO layer (Milky Way)
 // source: Mogotsi+2016 (HI/CO dispersion ratio)
 export const dispersionH2 = (u: number, g: GasProfiles) =>
@@ -20,10 +21,10 @@ export function layer(hi: number, h2: number, stars: number, z0: number, nu: num
   radial?: (heightPc: number) => number) {
   const ext = nu * nu + gravity * stars / (2 * z0);
   const self = gravity * (hi + h2) / 4;
-  const estimate = (v: number) => 2 * v * v / (self + Math.sqrt(self ** 2 + 4 * ext * v * v));
+  const estimate = (v: number) => 2 * v * v / (self + Math.sqrt((self * self) + 4 * ext * v * v));
   const dz = 8 * Math.max(estimate(va), estimate(vb)) / (n - 1);
   const factor = gravity * dz * dz / 2;
-  const ia = -1 / va ** 2, ib = -1 / vb ** 2;
+  const ia = -1 / (va * va), ib = -1 / (vb * vb);
   let correction = 0, delta = radial ? -radial(0) * dz * dz / 2 : 0;
   for (let i = 0; i < n; i++) {
     const z = i * dz;
@@ -31,7 +32,7 @@ export function layer(hi: number, h2: number, stars: number, z0: number, nu: num
       correction += delta;
       delta -= radial(z) * dz * dz;
     }
-    external[i] = correction + (nu * z) ** 2 / 2 + gravity * stars * z0 / 2 * (z / z0 + Math.log1p(Math.exp(-2 * z / z0)) - Math.LN2);
+    external[i] = correction + det.whole((nu * z), 2) / 2 + gravity * stars * z0 / 2 * (z / z0 + det.log1p(det.exp(-2 * z / z0)) - Math.LN2);
   }
   let ra = hi / (2 * estimate(va)), rb = h2 / (2 * estimate(vb));
   let sa = 0, sb = 0, iterations = 0;
@@ -42,7 +43,7 @@ export function layer(hi: number, h2: number, stars: number, z0: number, nu: num
     for (let i = 1; i < n; ++i) {
       phi += step;
       const total = external[i]! + phi;
-      const x = a[i] = Math.exp(ia * total), y = b[i] = Math.exp(ib * total);
+      const x = a[i] = det.exp(ia * total), y = b[i] = det.exp(ib * total);
       sa += x;
       sb += y;
       step += 2 * factor * (ra * x + rb * y);
@@ -69,15 +70,15 @@ export function layer(hi: number, h2: number, stars: number, z0: number, nu: num
     }
     return { rho, hwhm, mean: first * dz / sum, rms: dz * Math.sqrt(second / sum), cdf, step: dz * 17 };
   }
-  return { HI: moments(a, sa, ra), H2: moments(b, sb, rb), pMid: ra * va ** 2 + rb * vb ** 2, iterations };
+  return { HI: moments(a, sa, ra), H2: moments(b, sb, rb), pMid: ra * (va * va) + rb * (vb * vb), iterations };
 }
 
 export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = g.rd * 1000 / p.legacyFlatten) {
   const buf = scratch();
   const start = .02 * g.rd;
-  const step = Math.log(3 * g.rHI / start) / 95;
+  const step = det.log(3 * g.rHI / start) / 95;
   const rows = Array.from({ length: 96 }, (_, i) => {
-    const r = start * Math.exp(i * step), u = r / g.r25;
+    const r = start * det.exp(i * step), u = r / g.r25;
     const discs = model.atomic ? [model.stars, model.gas, model.atomic] : [model.stars, model.gas];
     const radial = (z: number) => {
       let laplacian = 0;
@@ -85,10 +86,10 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
       const r2 = r * r;
       for (let k = 0; k < discs.length; ++k) {
         const disc = discs[k]!;
-        const d = Math.sqrt(disc.b ** 2 + z2);
+        const d = Math.sqrt(det.whole(disc.b, 2) + z2);
         for (let j = 0; j < disc.terms.length; ++j) {
           const { gm, a } = disc.terms[j]!;
-          const s = r2 + (a + d) ** 2;
+          const s = r2 + det.whole((a + d), 2);
           laplacian += gm * (2 - 3 * r2 / s) / (s * Math.sqrt(s));
         }
       }
@@ -103,7 +104,7 @@ export function solveVertical(model: GalaxyPotential, g: GasProfiles, hStarPc = 
 export type VerticalTable = ReturnType<typeof solveVertical>;
 
 export function verticalPair(t: VerticalTable, r: number) {
-  const u = Math.max(0, Math.min(t.rows.length - 1, Math.log(r / t.start) / t.step));
+  const u = Math.max(0, Math.min(t.rows.length - 1, det.log(r / t.start) / t.step));
   const i = Math.min(t.rows.length - 2, Math.floor(u));
   const a = t.rows[i]!, b = t.rows[i + 1]!;
   return { a, b, blend: u - i };

@@ -12,8 +12,11 @@ import region from './region.wgsl?raw';
 const cell = new Table('CLOUD_CELL', {
   least: ['xM', 'yM', 'zM', 'config:u32'],
   size: ['xM', 'yM', 'zM', 'minStepM'],
-  joined: ['faces', 'pad1', 'pad2', 'pad3'],
+  joined: ['faces', 'turn', 'pad2', 'pad3'],
 } as const);
+
+// source: region.wgsl, a ray reads the sky that comes or the one that goes, and every other cloud
+const TURNS = { comes: 1, goes: 2 } as const;
 
 export function joinedFaces(boxes: readonly Pick<VolumeBoundRecord, 'leastM' | 'sizeM'>[]): number[] {
   const place = (atM: readonly number[], edgeM: number) => [edgeM, ...atM.map(x => Math.floor(x / edgeM))].join('/');
@@ -67,7 +70,7 @@ export function cloudBlock(space: FlatSpace, address: string, revision: number):
     const config = at[0]! / 4;
     const [xM, yM, zM] = record.leastM;
     const [dx, dy, dz] = record.sizeM;
-    cell.write({ least: { xM, yM, zM, config }, size: { xM: dx, yM: dy, zM: dz, minStepM: record.minStepM }, joined: { faces: joined[i]!, pad1: 0, pad2: 0, pad3: 0 } }, data, i * cell.rows);
+    cell.write({ least: { xM, yM, zM, config }, size: { xM: dx, yM: dy, zM: dz, minStepM: record.minStepM }, joined: { faces: joined[i]!, turn: record.turn ? TURNS[record.turn] : 0, pad2: 0, pad3: 0 } }, data, i * cell.rows);
     if (placed.has(config)) continue;
     placed.add(config);
     placeVolumeOffsets(record, at, data.subarray(at[0]!));

@@ -37,6 +37,8 @@ const TURNS_A_FRAME = 40;
 
 export interface Asked { readonly source: string; readonly job: string; readonly data: unknown; made?: object }
 
+const wishOf = ({ source, job, data }: CrewCall) => source + '|' + job + '|' + JSON.stringify(data);
+
 export function standingIn(name: string, widthPx = 320, heightPx = 200) {
   const design = designNamed(name)!, { look, frame } = design.scene, camera = defaultCamera(widthPx, heightPx), scene = { ...flightFrames(1).scene, id: HOME };
   let find: (axes: unknown) => void = () => {};
@@ -53,14 +55,17 @@ export function standingIn(name: string, widthPx = 320, heightPx = 200) {
   trip.openDesign(design);
   trip.put({ at: look!.eye, rows: facingRows(look!.fwd, look!.up).flat() }, frame);
   const run = slices([...thingJobs(WORLD_KINDS), { id: planetPlan.id, jobs: groundJobs }]);
-  const asked: string[] = [], hands: Asked[][] = [];
+  const asked: string[] = [], unanswered = new Set<string>(), hands: Asked[][] = [];
   const makeHand = (): CrewPort => {
     const mine: Asked[] = [], own = hands.push(mine), waiting: CrewCall[] = [];
     let busy = false;
     const port: CrewPort = { terminate() {}, postMessage(message) {
       if (!('source' in message)) return;
       waiting.push(message);
-      asked.push(message.source + '|' + message.job + '|' + JSON.stringify(message.data));
+      const wish = wishOf(message);
+      // source: engine/run/jobs/crew.ts `relieve`, a first form that stands behind other work is given anew to a free hand and is still one wish
+      if (!unanswered.has(wish)) asked.push(wish);
+      unanswered.add(wish);
       if (!busy) void work();
     } };
     async function work() {
@@ -72,6 +77,7 @@ export function standingIn(name: string, widthPx = 320, heightPx = 200) {
         const answer = await run({ id, source, job, data } as never), reply = answer && 'reply' in answer ? answer.reply : { id, error: 'no answer' };
         if ('made' in reply) told.made = reply.made as object;
         await new Promise(done => setImmediate(done));
+        unanswered.delete(wishOf(call));
         port.onmessage?.({ data: reply } as MessageEvent);
       }
       busy = false;

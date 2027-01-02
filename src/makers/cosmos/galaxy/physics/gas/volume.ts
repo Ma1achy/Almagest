@@ -1,3 +1,4 @@
+import * as det from '../../../../../core/math/det';
 import { PC_PER_KPC } from '../../../../../core/physics/frames/coordinates';
 import { footprint } from './footprint';
 import { add, scale } from '../../../../../core/math/vec';
@@ -12,7 +13,7 @@ import type { GasPlace } from '../nebular/gives';
 import { inKiloparsecs, reading } from '../reading';
 
 export function volumeAt(laws: GalaxyLaws, moment: Moment, atPc: Vec3, cellPc: number): Answer<GasPlace> {
-  if (!(cellPc > 0 && Number.isFinite(cellPc ** 3)) || !atPc.every(Number.isFinite)) {
+  if (!(cellPc > 0 && Number.isFinite(det.whole(cellPc, 3))) || !atPc.every(Number.isFinite)) {
     return failed({ kind: 'outside-law', law: 'gas', says: 'Give a positive cell width in parsecs.' });
   }
   let atomic = 0, molecular = 0, ionised = 0, small = 0, large = 0, verySmall = 0;

@@ -1,3 +1,4 @@
+import * as det from '../../../../../../core/math/det';
 import { galacticDirection, MILKY_WAY } from '../../../catalogue/milky-way';
 import { evalYoungMidplaneZ } from '../../../subsystems/disc/warp';
 import { sunScene } from '../../../subsystems/local-ism';
@@ -34,15 +35,15 @@ export function reynoldsLayer(gas: AnalyticDiscGas): Region[] {
     const mass = gas.annulusMass('H2', i * step, (i + 1) * step);
     for (let j = 0; j < n; ++j) {
       const phi = 2 * Math.PI * (j + .5 * (i % 2)) / n;
-      regions.push({ x: r * Math.cos(phi) / k, y: r * Math.sin(phi) / k,
+      regions.push({ x: r * det.cos(phi) / k, y: r * det.sin(phi) / k,
         z: evalYoungMidplaneZ(gas.frame, r / k, phi), sigma, vertical,
         share: mass / n / gas.tables.mH2, diffuse: true });
     }
   }
   // WHAM diffuse EM sin|b| (Hill+2008, arXiv:0805.0155), geometric
   // mean 10^0.146 pc cm^-6 per hemisphere. Q/A = 2 alpha_B EM.
-  const meanEm = 10 ** .146 * Math.exp(.5 * (.190 * Math.LN10) ** 2);
-  const column = 2 * ALPHA_B * meanEm * PC_CM * (1000 * PC_CM) ** 2;
+  const meanEm = det.pow10(.146) * det.exp(.5 * det.whole((.190 * Math.LN10), 2));
+  const column = 2 * ALPHA_B * meanEm * PC_CM * det.whole((1000 * PC_CM), 2);
   const qMW = ABSORBED_PER_SFR * MILKY_WAY.sfrMsunPerYr;
   const solar = gas.tables.profiles.sigmaH2(MILKY_WAY.r0Kpc) * 1e6 / gas.tables.mH2;
   const fraction = Math.min(DIG_FRACTION, column / (solar * qMW));
@@ -53,7 +54,7 @@ export function reynoldsLayer(gas: AnalyticDiscGas): Region[] {
   if (local > 0) for (const [l, b, distance, radius, q] of associations) {
     const [x, y, z] = galacticDirection(l, b);
     const d = distance / (1000 * k);
-    const size = d * Math.sin(radius * Math.PI / 180) / Math.sqrt(radius >= 20 ? 3 : 5);
+    const size = d * det.sin(radius * Math.PI / 180) / Math.sqrt(radius >= 20 ? 3 : 5);
     regions.push({ x: sun[0] + d * x, y: sun[1] + d * y, z: sun[2] + d * z,
       sigma: size, vertical: size, share: local * q * 1e49 / qMW, diffuse: false });
   }

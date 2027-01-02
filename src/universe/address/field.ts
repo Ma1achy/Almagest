@@ -1,3 +1,4 @@
+import { atOnce } from '../../core/workers/steps';
 // source: early-universe/web.py
 import { TILE, type Vec3 } from '../interface';
 import { defaultCosmology } from '../../core/physics/cosmology';
@@ -150,10 +151,13 @@ export function parentBox(lo: Vec3, n: number): { lo: Vec3; n: number } {
   return { lo: a, n: Math.max(...b.map((v, i) => v - a[i]!)) };
 }
 
-export function above(seed: number, level: number, lo: Vec3, n: number, law: Cosmology = defaultCosmology()): Packed {
-  const p = level ? parentBox(lo, n) : undefined, r = region(seed, level, lo, n, p && above(seed, level - 1, p.lo, p.n, law), false, law);
-  return pack(r.total, lo, n, lo, n);
+export function* aboveSteps(seed: number, level: number, lo: Vec3, n: number, law: Cosmology = defaultCosmology()): Generator<void, Packed> {
+  const p = level ? parentBox(lo, n) : undefined, over = p && (yield* aboveSteps(seed, level - 1, p.lo, p.n, law));
+  const packed = pack(region(seed, level, lo, n, over, false, law).total, lo, n, lo, n);
+  yield;
+  return packed;
 }
+export const above = (seed: number, level: number, lo: Vec3, n: number, law?: Cosmology): Packed => atOnce(aboveSteps(seed, level, lo, n, law));
 
 let greenGain: { n: number; gain: Float64Array } | undefined;
 export function secondOrder(r: Region, level: number): { lo: Vec3; n: number; fields: number[] } {
