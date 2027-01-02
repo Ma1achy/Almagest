@@ -5,10 +5,11 @@ import { failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Answer } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
-import { add, clamp, sat, scale, smooth, unit } from '../terrain/noise';
+import { clamp, sat, smooth } from '../terrain/noise';
 import { currentAt, measureStrait, upwellingAt } from './sea/currents';
 import { depthColumnAt } from './depth';
-import { dryWaterReading, groundFlowAt, STILL_CURRENT } from './dry';
+import { dryWaterReading, groundFlowAt, STILL_CURRENT } from './dry/reading';
+import { groundAround, mostWindSea } from './dry/reach';
 import { illuminationAt } from './light/daylight';
 import { fetchM as fetchOf } from './sea/fetch';
 import { NO_INLAND, inlandWaterAt } from './rivers/inland';
@@ -27,10 +28,10 @@ import {
   liquidDensityKgM3,
 } from './liquids';
 import { openWaterMatter } from './light/optics';
-import { significantWaveHeightM, waveShape, type GasOverLiquid, type SwellTrain } from './light/spectrum';
-import { readSwell, type StormSwellTrack } from './sea/storm-swell';
-import { stockdonSetupAndSwashM } from './sea/swash';
-import { swellExposure, type WindBelt } from './sea/swell';
+import type { GasOverLiquid, SwellTrain } from './light/spectrum';
+import { mostSwellM, readSwell, type StormSwellTrack } from './sea/storm-swell';
+import { clearOfSwash } from './sea/swash';
+import { LEAST_OPEN, LONGEST_TRAIN_M, swellExposure, type WindBelt } from './sea/swell';
 import { tideScheduleAt } from './sea/tides';
 import { waterWavesAt } from './sea/waves';
 import type {
@@ -88,20 +89,8 @@ export function sampleWaterPlace(
     override: world.liquidOverride,
   });
 
-  const gradStepM = clamp(Math.max(footprintM * 2, 250), 120, Math.max(8000, world.radiusM * 0.002));
-  const dAng = gradStepM / world.radiusM;
-  const dirPlusE = unit(add(dir, scale(east, dAng)));
-  const dirMinusE = unit(add(dir, scale(east, -dAng)));
-  const dirPlusN = unit(add(dir, scale(north, dAng)));
-  const dirMinusN = unit(add(dir, scale(north, -dAng)));
-
-  const bedPlusE = bedFn(dirPlusE);
-  const bedMinusE = bedFn(dirMinusE);
-  const bedPlusN = bedFn(dirPlusN);
-  const bedMinusN = bedFn(dirMinusN);
-  const bedGradEast = (bedPlusE - bedMinusE) / (2 * gradStepM);
-  const bedGradNorth = (bedPlusN - bedMinusN) / (2 * gradStepM);
-  const gradMag = Math.hypot(bedGradEast, bedGradNorth);
+  const around = groundAround(world.radiusM, dir, footprintM, bedFn), gradStepM = around.stepM;
+  const { plusE: dirPlusE, minusE: dirMinusE, plusN: dirPlusN, minusN: dirMinusN, eastward: bedGradEast, northward: bedGradNorth, steepness: gradMag } = around;
   const shoreNormalEast = gradMag > 1e-6 ? bedGradEast / gradMag : 0;
   const shoreNormalNorth = gradMag > 1e-6 ? bedGradNorth / gradMag : 0;
 
@@ -172,39 +161,19 @@ export function sampleWaterPlace(
   let farAboveSwash = false;
   let deepAndUnresolved = false;
   if (inland.kind === 'none' && !pool.hasPool && (stillDepthM < -0.5 || stillDepthM > 0 && footprintM >= 20)) {
-    const maxFetchM = Math.max(300, Math.min(2500000, 0.8 * world.radiusM * Math.max(world.waterShare, 0.05)));
-    const maxWindShape = waveShape({
-      liquid: worldLiquid,
-      liquidDensityKgM3: refDensity,
-      gas,
-      gravityMS2: world.gravityMS2,
-      windSpeed10mMS: windSpeedMS,
-      fetchM: maxFetchM,
-      durationHours: 24,
-      depthM: 1000,
-    });
-    const maxWindHsM = significantWaveHeightM(maxWindShape) * ice.shortWaveCalmShare;
-    const maxWindWavelengthM = (2 * Math.PI) / Math.max(maxWindShape.peakWavenumberPerM, 1e-5);
+    const windSea = mostWindSea(world, { liquid: worldLiquid, liquidDensityKgM3: refDensity, gas, windMS: windSpeedMS });
+    const maxWindHsM = windSea.heightM * ice.shortWaveCalmShare, maxWindWavelengthM = windSea.wavelengthM;
     const openSwell = swellExposure(world.waterShare, climate.inlandShare, airDensity, worldLiquid);
-    let maxSwellHsM = 0;
-    if (openSwell > 0.02) {
-      if (stormTracks) {
-        const tracks = stormTracks();
-        if (!tracks.ok) return failed({ kind: 'surface-forcing', cause: tracks.error });
-        const maxTrains = tracks.value.reduce((count, track) => count + Math.max(0, track.wind.length - 1), 0);
-        maxSwellHsM = openSwell * 7.5 * Math.sqrt(maxTrains);
-      } else {
-        maxSwellHsM = openSwell * 7.5 * Math.SQRT2;
-      }
-    }
+    const tracks = openSwell > LEAST_OPEN ? stormTracks?.() : undefined;
+    if (tracks && !tracks.ok) return failed({ kind: 'surface-forcing', cause: tracks.error });
+    const maxSwellHsM = mostSwellM(openSwell, tracks?.value);
     const maxCombinedHsM = Math.hypot(maxWindHsM, maxSwellHsM);
     if (stillDepthM < -0.5) {
-      const maxWavelengthM = maxSwellHsM > 0 ? Math.max(maxWindWavelengthM, 480) : maxWindWavelengthM;
-      const { swashScaleM } = stockdonSetupAndSwashM(gradMag, maxCombinedHsM, maxWavelengthM);
-      farAboveSwash = stillDepthM < -3 * Math.max(swashScaleM, 0.25) - 0.5;
+      const maxWavelengthM = maxSwellHsM > 0 ? Math.max(maxWindWavelengthM, LONGEST_TRAIN_M) : maxWindWavelengthM;
+      farAboveSwash = clearOfSwash(stillDepthM, gradMag, maxCombinedHsM, maxWavelengthM);
     } else {
       const maxWindModeWavelengthM = maxWindHsM > 0 ? Math.min(520 * gScale, 5.5 * maxWindWavelengthM) : 0;
-      const maxModeWavelengthM = Math.max(maxWindModeWavelengthM, maxSwellHsM > 0 ? 480 : 0);
+      const maxModeWavelengthM = Math.max(maxWindModeWavelengthM, maxSwellHsM > 0 ? LONGEST_TRAIN_M : 0);
       const maxBreakerDepthM = Math.max(0.25, maxCombinedHsM / 0.78);
       deepAndUnresolved = 1.2 * footprintM >= maxModeWavelengthM && stillDepthM >= 1.4 * maxBreakerDepthM + 0.5;
     }
@@ -397,10 +366,10 @@ export function sampleWaterPlace(
     }
     if (bodyKind === 'ground-water') {
       return cachedCurrent = groundFlowAt(dir, gradStepM, [
-        waterTableHeightM(bedPlusE, lvl.seaStillLevelM, climateFn(dirPlusE), NO_INLAND),
-        waterTableHeightM(bedMinusE, lvl.seaStillLevelM, climateFn(dirMinusE), NO_INLAND),
-        waterTableHeightM(bedPlusN, lvl.seaStillLevelM, climateFn(dirPlusN), NO_INLAND),
-        waterTableHeightM(bedMinusN, lvl.seaStillLevelM, climateFn(dirMinusN), NO_INLAND),
+        waterTableHeightM(around.beds.plusE, lvl.seaStillLevelM, climateFn(dirPlusE), NO_INLAND),
+        waterTableHeightM(around.beds.minusE, lvl.seaStillLevelM, climateFn(dirMinusE), NO_INLAND),
+        waterTableHeightM(around.beds.plusN, lvl.seaStillLevelM, climateFn(dirPlusN), NO_INLAND),
+        waterTableHeightM(around.beds.minusN, lvl.seaStillLevelM, climateFn(dirMinusN), NO_INLAND),
       ]);
     }
     return cachedCurrent = STILL_CURRENT;

@@ -85,7 +85,19 @@ function byCell(vents: Float32Array, radiusM: number): { start: Uint32Array; nea
   const start = new Uint32Array(cells.length + 1), near: number[] = []; cells.forEach((c, k) => { start[k] = near.length; near.push(...c); }); start[cells.length] = near.length;
   return { start, near: Uint32Array.from(near) };
 }
-export function ventsNear(c: Crust, places: Iterable<Vector3>, texelM: number): number[] { const ids = new Set<number>(); for (const d of places) { const k = cellAt(d); for (let i = c.start[k]!; i < c.start[k + 1]!; i++) ids.add(c.near[i]!); } return [...ids].filter(i => c.vents[i * VENT_ROW + 6]! > 1.2 * texelM).sort((a, b) => c.vents[b * VENT_ROW + 3]! - c.vents[a * VENT_ROW + 3]!); }
+type VentIndex = Pick<Crust, 'start' | 'near' | 'vents'>;
+
+export function ventsAtScale(crust: VentIndex, texelM: number) {
+  const cells = new Array<readonly number[]>(crust.start.length - 1);
+  const empty: readonly number[] = [];
+  return (direction: Vector3): readonly number[] => {
+    const cell = cellAt(direction);
+    if (crust.start[cell] === crust.start[cell + 1]) return empty;
+    return cells[cell] ??= ventsNear(crust, [direction], texelM);
+  };
+}
+
+export function ventsNear(c: VentIndex, places: Iterable<Vector3>, texelM: number): number[] { const ids = new Set<number>(); for (const d of places) { const k = cellAt(d); for (let i = c.start[k]!; i < c.start[k + 1]!; i++) ids.add(c.near[i]!); } return [...ids].filter(i => c.vents[i * VENT_ROW + 6]! > 1.2 * texelM).sort((a, b) => c.vents[b * VENT_ROW + 3]! - c.vents[a * VENT_ROW + 3]!); }
 
 export function volcano(c: Crust, i: number, d: Vector3, radiusM: number, bare: number, texelM: number): number {
   const v = c.vents, o = i * VENT_ROW, r = v[o + 6]!, high = v[o + 7]!, age = v[o + 3]!, hot = v[o + 5] === 0, e = [d[0] - v[o]!, d[1] - v[o + 1]!, d[2] - v[o + 2]!], l = hypot(e[0]!, e[1]!, e[2]!), far = l * radiusM / r; if (far > FOOT[v[o + 5]!]! * 1.08) return bare;

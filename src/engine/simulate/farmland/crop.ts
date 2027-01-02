@@ -1,3 +1,4 @@
+import { waterOn } from '../../../makers/land/waters/gives';
 import { failed, succeeded } from '../../../core/result';
 import type { CultivatedLife, FarmRegion, FieldSeason } from '../../../makers/built/farmland/gives';
 import { cropCalendar, cropStage } from '../../../makers/built/farmland/season';
@@ -52,9 +53,9 @@ export async function fieldSeason(take: Take, asked: PlaceAsked, regions: readon
       }
       const water = await atPlace(take, 'waters', asked);
       if (!water.ok) return water;
-      const surface = water.value.at(spot);
+      const surface = waterOn(water.value, spot);
       if (!surface.ok) return surface;
-      const stage = surface.value.surfacePresent ? 'flooded' : cropStage(calendar.value, seasonStateAt(sky, asked.moment).yearTurn);
+      const stage = surface.value ? 'flooded' : cropStage(calendar.value, seasonStateAt(sky, asked.moment).yearTurn);
       return succeeded({ stage, calendar: calendar.value });
     }
     return failed({ kind: 'nothing-there', address: fieldAddress, what: 'an edible crop suited to this field' });

@@ -4,7 +4,7 @@ import type { Answer } from '../../../../universe/address/faces';
 import { seconds, steps, type Moment } from '../../../../universe/time/clock';
 import type { LiquidRecord } from '../liquids';
 import type { SwellTrain } from '../light/spectrum';
-import { swellExposure, swellTrain, swellsAt, type WindBelt } from './swell';
+import { swellExposure, swellTrain, swellsAt, type WindBelt, LEAST_OPEN, MOST_TRAIN_M } from './swell';
 
 export interface DatedWind extends WindBelt {
   readonly moment: Moment;
@@ -61,7 +61,7 @@ const ARRIVALS = 8;
 export function stormSwellsAt(probe: Probe, tracks: readonly StormSwellTrack[]): SwellTrain[] {
   const { dir, moment, radiusM, gravityMS2, airDensityKgM3, liquid } = probe;
   const exposure = swellExposure(probe.waterShare, probe.inlandShare, airDensityKgM3, liquid);
-  if (exposure <= 0.02) return [];
+  if (exposure <= LEAST_OPEN) return [];
   const swells: SwellTrain[] = [];
   for (const [track, { radiusM: stormRadiusM, wind }] of tracks.entries()) {
     let before: Arrival | undefined, arrivals = 0;
@@ -88,6 +88,10 @@ export function stormSwellsAt(probe: Probe, tracks: readonly StormSwellTrack[]):
 }
 
 
+// source: OURS, the climate sends a train from each half of the world, and the storms one from every length of their ways
+export const mostSwellM = (open: number, tracks?: readonly StormSwellTrack[]): number => open > LEAST_OPEN
+  ? open * MOST_TRAIN_M * Math.sqrt(tracks ? tracks.reduce((count, track) => count + Math.max(0, track.wind.length - 1), 0) : 2) : 0;
+
 interface SwellReading {
   readonly trains: readonly SwellTrain[];
   readonly source?: 'active-storm-tracks' | 'climate';
@@ -98,7 +102,7 @@ export function readSwell(probe: Probe, local: boolean, belts: () => readonly Wi
   if (local) return succeeded({ trains: [] });
   const { dir, waterShare, inlandShare, gravityMS2, airDensityKgM3, liquid } = probe;
   const source = tracks ? 'active-storm-tracks' : 'climate';
-  if (swellExposure(waterShare, inlandShare, airDensityKgM3, liquid) <= 0.02) return succeeded({ source, trains: [] });
+  if (swellExposure(waterShare, inlandShare, airDensityKgM3, liquid) <= LEAST_OPEN) return succeeded({ source, trains: [] });
   if (!tracks) return succeeded({ source, trains: swellsAt(dir, belts(), waterShare, inlandShare, gravityMS2, airDensityKgM3, liquid) });
   const history = tracks();
   return history.ok ? succeeded({ source, trains: stormSwellsAt(probe, history.value) }) : history;

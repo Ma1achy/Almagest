@@ -7,12 +7,13 @@ import { profileMs } from '../../../../core/tape/profile';
 import { tape } from '../../../../core/tape/writer';
 import { atOnce } from '../../../cosmos/galaxy/slices';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain/noise';
-import { warmthAcross, warmthFromAfar, type WarmthFromAfar, worldClimateSteps, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../climate';
+import { warmthAcross, warmthFromAfar, type WarmthFromAfar, worldClimateSteps, routeClimateSteps, solveClimateCycleSteps, gridOf, climateRecordFromPlanet, type ClimateCycle, type FinerMaps, type WorldClimate } from '../../climate';
+import { interpolateCell } from '../../climate/grid';
 import { vapourShare } from '../../../../core/physics/matter/vapour';
 import { climbOf, FALLS_WITHIN_KM, rainOfClimb, shareOfRain } from '../../../../core/physics/matter/weather/hill-climate';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { wet, type Planet, type PlanetSort } from './record';
-import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
+import { crustOf, smoothAt, ventsAtScale, volcano, type Crust } from './crust';
 import { balance, basinsOf, raised, settle, settledLift, type Basins } from './basins';
 import { flood, netOf, nodesOf, place, readAt, type Net } from './net';
 import type { RiverRouting } from '../../waters/rivers/runoff';
@@ -73,11 +74,11 @@ const TWO32 = two(32);
 const WIND_STEP = 0.0069;
 // source: MEASURED on 200,000 pairs of `noise`, likeness of two places r cells apart: 0.97 at 0.1, 0.73 at 0.3, 0.25 at 0.6
 const alikeAt = (r: number) => exp(-3.35 * r * r);
-
+const heightOf = ({ broadM, wave, swellM }: Swell) => broadM + wave * swellM;
 
 export function shape(c: Crust, p: Planet, d: Vector3): { h: number; range: number; rough: number; swell: Swell } {
-  const swell = swellAt(c, p.seed, d), { broadM, range, swellM, wave } = swell;
-  return { h: broadM + wave * swellM, range, rough: sat(.22 + .9 * range + .18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, p.seed + 270)), swell };
+  const swell = swellAt(c, p.seed, d), { range } = swell;
+  return { h: heightOf(swell), range, rough: sat(.22 + .9 * range + .18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, p.seed + 270)), swell };
 }
 
 export const REACH = 10;
@@ -90,7 +91,7 @@ export interface Air {
   thirst: Float32Array;
   moist: Float32Array; flows: Float32Array;
   inland: Float32Array;
-  seasonal: WorldClimate;
+  seasonal: ClimateCycle | WorldClimate;
 }
 interface GlobeGround {
   shore: number;
@@ -99,7 +100,7 @@ interface GlobeGround {
   start: Uint32Array; list: Uint32Array;
   crust?: Crust; basins?: Basins; shut?: Uint8Array; lift?: Float32Array;
 }
-export interface Globe extends Air, GlobeGround { seed: number; ms: number }
+export interface Globe extends Air, GlobeGround { seasonal: WorldClimate; seed: number; ms: number }
 type DrainageGround = Pick<Ground, 'h' | 'basins'>;
 export type GroundClimate = { air: Air } & (
   { groundMap: Globe; drainage?: never } | { drainage: DrainageGround; groundMap?: never }
@@ -170,10 +171,11 @@ function* continents(p: Planet, shore: number) {
 
 function* plates(p: Planet, radiusM: number, crust: Crust) {
   const side = GLOBE_SIDE, n1 = nodesOf(side), h = new Float32Array(n1), cell = radiusM * Math.PI / 2 / side;
+  const vents = ventsAtScale(crust, cell);
   for (let i = 0; i < n1; i++) {
     const d = place(side, i);
-    h[i] = shape(crust, p, d).h;
-    for (const v of ventsNear(crust, [d], cell)) h[i] = volcano(crust, v, d, radiusM, h[i]!, cell);
+    h[i] = heightOf(swellAt(crust, p.seed, d));
+    for (const v of vents(d)) h[i] = volcano(crust, v, d, radiusM, h[i]!, cell);
     if ((i + 1) % (nodesOf(side) / 6) === 0) yield;
   }
   toldShore(p, 0, h, side);
@@ -212,13 +214,17 @@ function* climateGround(p: Planet, radiusM: number, charter: Charter) {
   return { ground, air: yield* airOver(p, radiusM, ground) };
 }
 
-export function* airSteps(p: Planet, radiusM: number, charter: Charter): Generator<void, Air> {
-  return (yield* climateGround(p, radiusM, charter)).air;
+export function* airSteps(p: Planet, radiusM: number, charter: Charter): Generator<void, Air & { seasonal: WorldClimate }> {
+  const { air } = yield* climateGround(p, radiusM, charter);
+  return { ...air, seasonal: yield* routeClimateSteps(air.seasonal) };
 }
 
 export function* groundClimateSteps(p: Planet, radiusM: number, charter: Charter): Generator<void, GroundClimate> {
   const startMs = profileMs(), { ground, air } = yield* climateGround(p, radiusM, charter);
-  if (!routesWater(p)) return { air, groundMap: finishMap(p, radiusM, charter, ground, air, startMs) };
+  if (!routesWater(p)) {
+    const groundMap = yield* finishMap(p, radiusM, charter, ground, air, startMs);
+    return { air: { ...air, seasonal: groundMap.seasonal }, groundMap };
+  }
   const { h, basins } = ground;
   return { air, drainage: { h, basins } };
 }
@@ -229,11 +235,12 @@ function drainageGround({ h, basins }: DrainageGround): Ground {
   } };
 }
 
-function finishMap(p: Planet, radiusM: number, charter: Charter, { net, h, basins }: Ground, air: Air, startMs: number): Globe {
+function* finishMap(p: Planet, radiusM: number, charter: Charter, { net, h, basins }: Ground, air: Air, startMs: number): Generator<void, Globe> {
   const { shore, crust, lift } = charter;
-  const { rivers, lakes } = routesWater(p) ? watersOf(p, radiusM, h, air.seasonal.solution, air.warmth, basins, net) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+  const seasonal = 'rivers' in air.seasonal ? air.seasonal : yield* routeClimateSteps(air.seasonal);
+  const { rivers, lakes } = routesWater(p) ? watersOf(p, radiusM, h, seasonal.solution, air.warmth, basins, net) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
   tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, { rivers, lakes });
-  return { seed: p.seed, shore, ...air, rivers, lakes, ...sorted(rivers, lakes, radiusM), crust, basins, shut: charter.shut,
+  return { seed: p.seed, shore, ...air, seasonal, rivers, lakes, ...sorted(rivers, lakes, radiusM), crust, basins, shut: charter.shut,
     lift: lift && basins && settledLift(lift, crust!.h, crust!.n, basins, net), ms: profileMs() - startMs };
 }
 
@@ -244,7 +251,7 @@ export function* globeSteps(p: Planet, radiusM: number, told?: Charter & Partial
   yield;
   const air = charter.air ?? (yield* airOver(p, radiusM, ground));
   yield;
-  return finishMap(p, radiusM, charter, ground, air, t0);
+  return yield* finishMap(p, radiusM, charter, ground, air, t0);
 }
 
 export function routingOf(p: Planet, radiusM: number, { shore, crust, lift, shut, seasonal, warmth }: Globe): RiverRouting | undefined {
@@ -258,34 +265,35 @@ export const climateUnderSteps = (p: Planet, radiusM: number, high: (d: Vector3)
 
 function* climate(p: Planet, radiusM: number, h: Float32Array): Generator<void, Air> {
   const side = GLOBE_SIDE, climateSide = CLIMATE_SIDE, n = nodesOf(climateSide), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), thirst = f(), east = f(), north = f(), flows = f(), shores = f(), moist = f(), wetWorld = wet(p);
-  const seasonal = yield* buildWorldClimateSteps(climateRecordFromPlanet(p, radiusM, { lapseKM: lapse(p), hasWater: wetWorld }), d => readAt(h, side, d), { n: 16 });
+  const seasonal = yield* solveClimateCycleSteps(climateRecordFromPlanet(p, radiusM, { lapseKM: lapse(p), hasWater: wetWorld }), d => readAt(h, side, d), { n: 16 });
   const sol = seasonal.solution, grid = gridOf(sol.cellsAFace);
+  const cells = new Int32Array(4), weights = new Float64Array(4);
+  const atCell = (field: Float32Array) => interpolateCell(field, cells, weights, 0);
   for (let i = 0; i < n; i++) {
-    const d = place(climateSide, i), E = eastOf(d), M = cross(d, E);
-    const dx = d[0], dy = d[1], dz = d[2];
-    const e = grid.read(sol.meanWindEastMS, dx, dy, dz), v = grid.read(sol.meanWindNorthMS, dx, dy, dz);
+    const d = place(climateSide, i);
+    grid.four(d[0], d[1], d[2], cells, weights);
+    const e = atCell(sol.meanWindEastMS), v = atCell(sol.meanWindNorthMS);
     east[i] = e;
     north[i] = v;
-    warmth[i] = grid.read(sol.meanSeaLevelK, dx, dy, dz);
-    thirst[i] = grid.read(sol.annualPetMYr, dx, dy, dz) / vapourShare(grid.read(sol.meanTempK, dx, dy, dz), p.pressure);
-    const rHum = sat(grid.read(sol.meanHumidity, dx, dy, dz));
+    warmth[i] = atCell(sol.meanSeaLevelK);
+    thirst[i] = atCell(sol.annualPetMYr) / vapourShare(atCell(sol.meanTempK), p.pressure);
+    const rHum = sat(atCell(sol.meanHumidity));
     moist[i] = rHum;
     if (wetWorld) {
+      const E = eastOf(d), M = cross(d, E);
       let land = 0;
       for (const [ce, sm] of SHORE_RING) land += smooth(-60, 60, readAt(h, side, unit(add(d, add(scale(E, ce), scale(M, sm)))))) / 8;
       shores[i] = land;
-      flows[i] = grid.read(sol.currentWarmingK, dx, dy, dz) * (1 - land);
+      flows[i] = atCell(sol.currentWarmingK) * (1 - land);
       const upwind = unit(add(d, add(scale(E, -WIND_STEP * e), scale(M, -WIND_STEP * v))));
       const hHere = Math.max(readAt(h, side, d), 0), hUp = Math.max(readAt(h, side, upwind), 0);
       const upSlope = climbOf(hHere - hUp);
       const lee = 1 - 0.65 * sat(-upSlope), lift = Math.max(upSlope, 0);
-      rain[i] = Math.max(0, grid.read(sol.annualRainMYr, dx, dy, dz) * rainOfClimb(upSlope));
-      heaps[i] = clamp((grid.read(sol.meanHeaps, dx, dy, dz) + 0.14 * lift * rHum) * lee, 0.01, 0.55);
-      decks[i] = clamp((grid.read(sol.meanDecks, dx, dy, dz) + 0.40 * lift * rHum) * lee, 0, 0.88);
-      high[i] = sat(grid.read(sol.meanHigh, dx, dy, dz));
-    } else {
-      high[i] = sat(grid.read(sol.meanHigh, dx, dy, dz));
+      rain[i] = Math.max(0, atCell(sol.annualRainMYr) * rainOfClimb(upSlope));
+      heaps[i] = clamp((atCell(sol.meanHeaps) + 0.14 * lift * rHum) * lee, 0.01, 0.55);
+      decks[i] = clamp((atCell(sol.meanDecks) + 0.40 * lift * rHum) * lee, 0, 0.88);
     }
+    high[i] = sat(atCell(sol.meanHigh));
   }
   const air = { warmth, rain, thirst, heaps, decks, high, east, north, moist, flows, inland: shores, seasonal };
   tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);

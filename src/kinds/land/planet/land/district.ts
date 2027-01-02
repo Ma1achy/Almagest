@@ -15,25 +15,22 @@ import { DISTRICT_M, deposits, resolvesDistrict, type District } from '../../../
 import type { ReliefSite } from '../../../../makers/land/terrain/landforms/erosion/profiles';
 import type { World as Weather } from '../../../../makers/land/terrain/history/world';
 import type { Answer } from '../../../../universe/address/faces';
-import { groundPart } from '../../../../universe/address/place-key';
-import { groundFootprint } from './ground/footprint';
+import { groundFootprint, type FootprintCell } from './ground/footprint';
 import { elevation } from './ground/weathering';
-
-type Cell = ReturnType<typeof groundFootprint>[number];
 
 export function districts(terrain: World, weather: Weather, minerals: Minerals, climate: Answer<Climate>, waters: Answer<Waters>) {
   const { radiusM, seed } = terrain;
   const sites = new BoundedMap<string, ReliefSite>(1024);
   const observations = new BoundedMap<string, District>(1024);
-  function sample(cell: Cell): Answer<District> {
-    const key = groundPart(cell.tile);
+  function sample(cell: FootprintCell): Answer<District> {
+    const { key } = cell;
     const known = observations.get(key);
     if (known) return succeeded(known);
     const result = observe(cell);
     if (result.ok) observations.set(key, result.value);
     return result;
   }
-  function observe({ tile, dir, reachM }: Cell): Answer<District> {
+  function observe({ key, dir, reachM }: FootprintCell): Answer<District> {
     if (!climate.ok) return climate;
     if (!waters.ok) return waters;
     const { page, rise, level } = elevation(terrain, dir, reachM);
@@ -60,7 +57,7 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
       sink: water.value.surfacePresent ? 1 : air.value.soilWetness,
     });
     if (!cover.ok) return cover;
-    return succeeded({ seed: byName(seed, 'land', groundPart(tile)), centre: dir, gradient: rise, heightM, hollow,
+    return succeeded({ seed: byName(seed, 'land', key), centre: dir, gradient: rise, heightM, hollow,
       incisionM: terrain.living ? (page as IncisedSheet).incisionM[4]! : 0, ageYr: local.age,
       exposure: cover.value, air: air.value, material: rock.value, water: water.value });
   }
@@ -68,7 +65,7 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
     const result: ReliefSite[] = [];
     if (!resolvesDistrict(cellM)) return succeeded(result);
     for (const cell of groundFootprint(radiusM, d, widthM + DISTRICT_M, DISTRICT_M)) {
-      const key = groundPart(cell.tile);
+      const { key } = cell;
       let site = sites.get(key);
       if (!site) {
         yield;

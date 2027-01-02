@@ -21,6 +21,9 @@ export class PlaneGrid {
 
   at(xM: number, yM: number): number {
     const u = xM / this.cellM, v = yM / this.cellM, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
-    return (this.node(i, j) * (1 - a) + this.node(i + 1, j) * a) * (1 - b) + (this.node(i, j + 1) * (1 - a) + this.node(i + 1, j + 1) * a) * b;
+    // source: OURS, a place on a line of the grid has no share of the nodes beside it, and a node may be dear to read
+    const near = a ? this.node(i, j) * (1 - a) + this.node(i + 1, j) * a : this.node(i, j);
+    if (!b) return near;
+    return near * (1 - b) + (a ? this.node(i, j + 1) * (1 - a) + this.node(i + 1, j + 1) * a : this.node(i, j + 1)) * b;
   }
 }

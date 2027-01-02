@@ -203,11 +203,14 @@ export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
       landWithinM: landWithin.value, waterWithinM: waterWithin.value,
     });
   };
+  let last: { readonly made: object; readonly place: Place } | undefined;
   return {
     heightAt: (dir, cellM) => from.heightAt(dir, cellM),
     at(dir, date, cellM = PATCH_M) {
       const since = spanStart(date), made = kept.getOrMake(`${dir.join()}@${since}/${cellM}`, () => make(dir, since, cellM));
-      return made.ok ? succeeded({ ...made.value, date }) : made;
+      if (!made.ok) return made;
+      if (last?.made !== made.value || last.place.date !== date) last = { made: made.value, place: { ...made.value, date } };
+      return succeeded(last.place);
     },
     dryAt(dir, date, cellM = PATCH_M) {
       const since = spanStart(date), key = `${dir.join()}@${since}/${cellM}`;

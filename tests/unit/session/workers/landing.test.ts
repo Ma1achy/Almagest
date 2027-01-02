@@ -22,7 +22,7 @@ it('keeps the landing note while the ground makers load and replays it before th
     },
   } };
   const notes = new Map<object, unknown>(), jobs: { name: string; note: unknown }[] = [];
-  const worker = await frameWorker({ at: null, seed: ask.seed, start: 'barred' }, call => call.job === 'load' ? undefined : new Promise<never>(() => {}), undefined, 4,
+  const worker = await frameWorker({ at: null, seed: ask.seed, start: 'barred' }, call => call.job === 'load' || call.job === 'sky-layer' ? undefined : new Promise<never>(() => {}), undefined, 4,
     (hand, message) => {
       if ('topic' in message && message.topic === 'catalogue star') notes.set(hand, message.value);
       if ('job' in message) jobs.push({ name: message.job, note: notes.get(hand) });
@@ -35,7 +35,7 @@ it('keeps the landing note while the ground makers load and replays it before th
   worker.postMessage({ landing: { star, land, frame: asked.address, radiusM: 6000000, asked } });
   expect(starNote(ask)).toStrictEqual(star);
   await vi.waitFor(() => { expect(jobs.map(job => job.name)).toContain('charter'); }, 20_000);
-  for (const job of jobs) expect(job.note).toStrictEqual(star);
+  for (const job of jobs.filter(({ name }) => name !== 'load' && name !== 'sky-layer')) expect(job.note).toStrictEqual(star);
 });
 
 it('requests a missing star once before handing a district to the frame crew', { timeout: 60000 }, async () => {

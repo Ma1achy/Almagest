@@ -3,10 +3,14 @@ import { atOnce } from '../../../../../../src/core/workers/steps';
 import { withLayer, type Layer } from '../../../../../../src/kinds/land/weather/sky/layer';
 
 const made = vi.hoisted(() => ({ cores: 0 }));
-vi.mock('../../../../../../src/kinds/land/weather/core', () => ({ weatherCore: { own: () => {
-  made.cores++;
-  return { memory: { buffer: new ArrayBuffer(64) }, lumps() {}, at: () => 0, size: () => 16 };
-} } }));
+vi.mock('../../../../../../src/kinds/land/weather/core', () => {
+  const own = () => {
+    made.cores++;
+    return { memory: { buffer: new ArrayBuffer(64) }, lumps() {}, at: () => 0, size: () => 16 };
+  };
+  let shared: ReturnType<typeof own> | undefined;
+  return { weatherCore: { own, ask: (of: (core: ReturnType<typeof own>) => unknown) => of(shared ??= own()), drop() { shared = undefined; } } };
+});
 
 function* lay(layer: Layer) { yield; yield; return layer; }
 

@@ -33,10 +33,13 @@ export interface JobPlan<R = unknown> {
   opens?: number;
   // source: OURS, a plan without its maker says here that the work can be put aside, so that hands at rest may begin it
   inPieces?: true;
+  atRest?: true;
   sliceMs?(data: R): number;
   // source: OURS, set for the cheap true form that a kind shows before its fine ones
   first?: true;
   keep?: string;
+  // source: OURS, work that leaves its hand ready and answers nothing else has nothing to keep
+  readies?: true;
   // source: OURS, an answer whose key holds the eye is seldom asked for twice, and has a small share of the shelf to itself
   ofView?: true;
   into?: string;
@@ -57,8 +60,7 @@ export interface Job<R = unknown, M extends object = object> extends JobPlan<R> 
 export interface Plan { id: string; revision?: number; jobs?: Readonly<Record<string, JobPlan>>;
     run?(job: string, data: unknown, errorPx?: number): Promise<object> }
 export interface JobSource extends Plan { jobs?: Readonly<Record<string, Job>> }
-// source: OURS, the queue says by lacked that the picture still lacks what rests here
-export interface Slice { ready(): boolean; resume(): void; drop(): void; lacked?(): boolean }
+export interface Slice { ready(): boolean; resume(): void; drop(): void }
 export interface Crew {
   readonly size: number;
   readonly hands?: number;
@@ -84,7 +86,9 @@ export interface Crew {
     behind?: boolean,
     through?: (stop: () => void) => void,
     unbroken?: boolean,
-    first?: boolean
+    first?: boolean,
+    // source: OURS, told for work that is made in slices: whether the picture still lacks it, so that nothing in one piece takes its hand in a pause
+    lacked?: () => boolean
   ): Promise<object>;
   stop(): void;
 }
@@ -496,7 +500,6 @@ export class Jobs {
         for (const f of this.hear) f();
       }
       if (needed(w) && !this.stopped) {
-        slice.lacked = () => !canWait(w);
         w.slice = slice;
         this.pend(w);
       } else slice.drop();
@@ -510,7 +513,7 @@ export class Jobs {
       w.startedMs = this.clockMs();
       return needed(w) && !this.stopped
       ? w.source.run?.(w.job, w.data, lack(w)) ?? this.crew.run(id, w.job, w.data, estimateMs, w.alone, w.sector, move?.(w.data), pause, hungMs, w.plan.shared, w.behind,
-        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined, !givesWay(w), isFirstForm(w)) : Promise.reject(workCancelled);
+        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined, !givesWay(w), isFirstForm(w), w.plan.sliceMs || w.plan.steps ? () => !canWait(w) : undefined) : Promise.reject(workCancelled);
     };
     const cached = this.memory?.get(w.key, !guessed);
     (cached ? Promise.resolve(cached) : run()).then(made => {
@@ -585,6 +588,7 @@ export class Jobs {
     return true;
   }
   private mayStart(w: Wish): boolean {
+    if (w.plan.atRest && (this.running.size || [...this.pending.values()].some(other => !other.plan.atRest))) return false;
     if (this.hands > 1 && rank(w) === urgency.going && this.long >= this.hands - 1 &&
         ![...this.running.values()].some(other => rank(other) >= urgency.screen)) return false;
     if (canStart(w)) return true;

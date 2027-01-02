@@ -16,19 +16,20 @@ const cases = {
 // source: Packed rows and IEEE-754 values from the original galaxy maker for the inputs below.
 // source: the stars of spiral, barred, merger and Milky Way changed with 1e92702e0, the lens of the bar and few young stars beside it;
 // those of the Milky Way also with dcb043bcb, births on the ridges of its shocks, 207248539, the real stars near the Sun on their side, and f6e77e50e, its mirror
+// source: the exact arithmetic of e62d8564f moved no number of the five by more than a part in 10^11
 const checksums = {
   spiral: {
     stars: 'b859dae5689addc4464630ae2436f3375d34394403c96271c13138144a14747d',
     order: 'e90e41df585d597e4368027fa467f367301de8e0a9080900a55700f3a9d33ba7',
-    donors: '63ba193ec083ff649fb46f41ad6586ac63045f08bf74e9c7b38f5b4c25dc830a',
-    clusters: 'b6a2a25e41f29c261c6b030e229adfa64d892ad4a7792c450ebaf0740aab9e35',
-    discs: '84661ad15f47f20b2e5a9def5993c96303c1fb0933e4110458fe4ee5a379cdcb',
+    donors: '7ba786dd029f27d91670d448ea76a17eb5a0b7eb96ee5b4eb4eb2633989735ce',
+    clusters: 'e43a89dfffc347ea173ec6412d61d3baa7f94666b85d52323699ff645dfd7dbf',
+    discs: 'ff827988dade3641db197b035cade5dcc32c08a38952f121d5fb44d561e24cdb',
   },
   barred: {
     stars: '592c09b85093e04b0be8747374374486eca6999cb0435d15675a125e35cf8910',
     order: '6e78fda343a328784a30168318b19a7d4e04a1a8e99c6ed6f7486dcc686593b9',
-    donors: '0e3528d54e4e0fb0270ac64478e9031800ea5646b7100f51c5699e2b70bc489c',
-    clusters: '6ec6e9f7337477cca1fe55001e37fef605ce27a2c8022a566ce088bfaa254355',
+    donors: 'cb8c861a19175f69bceaf6219fea3bed36c5ac905e78afa896ced2a4cc24e850',
+    clusters: 'e3ab922021a10e0808c8cc6949e03f91941668b2f5a14f29aeeb8284b87d2755',
     discs: 'c2c36b86a563c786f58eb5553d6ab0e07389a29a33036bfd1f7c68f1162e6cf1',
   },
   elliptical: {
@@ -36,21 +37,21 @@ const checksums = {
     order: 'd241251880815d36f5352144a9866c07d19d2f00624a94c80dc0fc7c1de761a3',
     donors: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
     clusters: '3645c490182a0107e3b9ed4989cb959e08c16c8391d4fb9dad48d315c5fcb53d',
-    discs: '33020840721b02b749a712b89633343d5791f0e7f5b1553f70859c6b0c2c84f5',
+    discs: '2a42cd70adf8d2aff6cd5555593689d33e2335ee095d794f69612c85eb8b419a',
   },
   merger: {
     stars: '04d2f968ee1b0b2ca44467f600033f374063caed53272fcf69e6869e344df739',
     order: 'd7e0c2f285fd2411478555df16a57921259d803bb65e36fc994a2fbe47bcc0d0',
-    donors: 'b6fa3a40e1c265d6c18032dae309346b79601a12e1ae706fdbcb277ef96a3675',
-    clusters: '5cbd7e6da60363974afba1c85b0edb6c5164ff98c7e9876c1d252b643be5e44d',
-    discs: 'c862bd5afed2dc18bba8d26e13132b97dbac1ec1c752dcbd08cc2e75534cc4e2',
+    donors: '08416d04da3473518c0e47fc95c37a6361e14176a15beab98cce3b6fe270648a',
+    clusters: '0ecd9d3e9f8ecb14e852b76a2b7fa2572771d73a7d6dbe93fbaa265b775008e9',
+    discs: '6b01475118481fcf5a0dcd879ef766a59f2622765825229447b57b4762c6a748',
   },
   milky_way: {
     stars: 'ee10176698da5de456e79dea638c784614029397bdf492052bed861791c19779',
-    order: 'eb1a17db6187e21d62ba8b201bf8874d2583a004e99bff5b533f5d9ecf315f91',
-    donors: 'bde2b9189ce0966823b2c111592608df462f7317bf6156b3a14f21c2e1375566',
-    clusters: '5c0296a157ce54f5b20d1ab705ce30dbe7f71bfd88ba9899a006fe605c4a767c',
-    discs: 'da2becf96ce4ca12e746b63dccd9ddcebb697f60ef61789d024cd51912a38041',
+    order: 'af42cae619ecb289defba004271f03a07ade54e2ce71ce33b0dbcf060a2ebbca',
+    donors: '4c2c813e34c58eb9ed616c8acfc544b97449df36312271f6ccee11f8af09bae9',
+    clusters: '89aa57aaf86da8d0fdb0fba8c3e9d5922df6ce795cd914b4bfc76fc829138d9c',
+    discs: '19d98584c559d98534567b568744caf080db7ce8668fbcb2c82df6b8f009b2f1',
   },
 };
 

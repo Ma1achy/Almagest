@@ -90,9 +90,9 @@ it('opens the live cloud tree and particle frames during a generated storm over 
   const system = universeFrame();
   const own = childFrame(system, { id: address, kind: 'body', unitPc: PC_PER_KM / 1000 });
   const body: GroundBody = { address, place, system, own, distanceM: radiusM, ring: false,
-    sphere: { id: place.body!, radiusM, temperatureK: planet.warmth, albedo: 0,
+    sphere: { id: place.body!, radiusM, land: site.land(), temperatureK: planet.warmth, albedo: 0,
       gravity: gravity(planet) as GroundBody['sphere']['gravity'], position: [0, 0, 0] } };
-  const eye = { time: moment, at: positionAt(own, scale(direction, surfaceM + 50)), focalPx: 800 } as Eye;
+  const eye = { time: moment, at: positionAt(own, scale(direction, surfaceM + (water.figureRiseM ?? 0) + 50)), focalPx: 800 } as Eye;
   const ask = { request: { debug: { system: 'cloud-volumes/cells' }, time: moment } } as WorldAsk;
   let woke: (() => void) | undefined;
   const nextWake = () => new Promise<void>(resolve => { woke = resolve; });

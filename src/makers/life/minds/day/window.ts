@@ -139,14 +139,18 @@ function pickScoredAnchorM(
     }
   }
 
-  for (let attempt = 0; attempt < 32; attempt++) {
+  const feeds = record.needs.diet === 'graze' || record.needs.diet === 'forage';
+  // source: OURS, no place can score higher than this, so the first that does is the best of all: the food of even ground, every bloom at its middle and the lowest shelter
+  const bestOfAll = feeds && (!ground.face.feedsEvenly || lures.length) ? Infinity
+    : (feeds ? 1 : 0.5) + happenings.reduce((sum, hap) => hap.kind === 'bloom' ? sum + 1.4 * Math.max(0, hap.strength) : sum, 0) + (wantShelter ? 0.8 : 0);
+  for (let attempt = 0; attempt < 32 && bestScore < bestOfAll; attempt++) {
     const angle = TAU_RAD * windowChance(seed, attempt * 2);
     const radius = home.radiusM * Math.sqrt(windowChance(seed, attempt * 2 + 1));
     const x = home.centerM[0] + radius * cos(angle);
     const y = home.centerM[1] + radius * sin(angle);
     if (!ground.isOpenAt(x, y, changes)) continue;
 
-    let score = record.needs.diet === 'graze' || record.needs.diet === 'forage'
+    let score = feeds
       ? ground.foodAt(x, y, changes)
       : 0.5;
     let note = '';

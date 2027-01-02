@@ -8,6 +8,7 @@ import type { Gases } from '../../../universe/systems/air/sea';
 import { unit } from '../terrain/noise';
 import { floatOnWaters, worldAnnualBudget } from './budget';
 import type { DepthColumnReading } from './depth';
+import { surelyDry } from './dry/reach';
 import type { DissolvedMatter } from './light/optics';
 import type {
   HarbourReading,
@@ -176,6 +177,7 @@ export interface WaterReading {
 export interface WatersFace {
   readonly world: WatersWorld;
   at(query: WaterPlaceQuery, at: Moment): Result<WaterReading, WatersFault>;
+  dryAt(query: WaterPlaceQuery, at: Moment): boolean;
   float(body: FloatingBodyRecord, query: WaterPlaceQuery, at: Moment): Result<BuoyancyReading, WatersFault>;
   runoff(query: WaterPlaceQuery, at: Moment): Result<RiverRunoffReading, WatersFault>;
   annualBudget(stepsInYear?: number): AnnualWaterBudget;
@@ -269,9 +271,14 @@ export function openWaters(world: WatersWorld): Result<WatersFace, WatersFault> 
     return sampleWaterPlace(world, EARTH_HEAT_WM2, windBeltsOfWorld, resolved.value, momentNow, tracksOfWorld);
   };
 
+  const dry = surelyDry(world, tracksOfWorld);
   return succeeded({
     world,
     at,
+    dryAt(query, momentNow) {
+      const resolved = resolveWaterQuery(world, query);
+      return resolved.ok && dry(resolved.value.dir, resolved.value.footprintM, momentNow);
+    },
     float: (body, query, momentNow) => floatOnWaters(world, at, body, query, momentNow),
     runoff: (query, momentNow) => readRunoff(world, at, query, momentNow),
     annualBudget: (stepsInYear = 24) => worldAnnualBudget(world, EARTH_HEAT_WM2, stepsInYear),

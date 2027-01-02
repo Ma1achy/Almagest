@@ -70,6 +70,10 @@ export function flashesPerKm2H(world: WeatherWorld, stormIntensity: number, rain
   const landKg = LAND_KG * (TROPICAL_LAND_KG / LAND_KG) ** tropicalShare;
   return rainMmH * wetShare * 1e6 * (landShare / landKg + (1 - landShare) / SEA_KG) / TO_GROUND;
 }
+export const MOST_STORM_RAIN_MMH = 180;
+// source: the law above at its greatest: the strongest storm, the most rain, the middle of a continent outside the tropics; the depth of the air falls out of it, and the last factor is for rounding
+export const MOST_FLASHES_PER_KM2_H = (1 + 1e-9) * MOST_STORM_RAIN_MMH * 1e6 / LAND_KG / TO_GROUND
+  * GENERATIONS * cellChance(1) / (CELL_SPACING_M / 1000) ** 2 * ALIVE * Math.PI * (STORM_RADIUS_M / 1000) ** 2;
 
 export function convectiveCellsAt(
   world: WeatherWorld,

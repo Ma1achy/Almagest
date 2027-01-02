@@ -37,9 +37,10 @@ export function levelUp(world: Figured, direction: Vector3): Vector3 {
 export function radialGroundM(world: Figured, direction: Vector3): number {
   const datum = world.land?.datum;
   if (datum) return datumRadiusM(datum, direction);
-  const ball = toBall(world);
-  return ball ? world.radiusM / len(alongAxes(unit(direction), ball)) : world.radiusM;
+  return radialM(world.radiusM, toBall(world), direction);
 }
+
+export const radialM = (radiusM: number, ball: Vector3 | undefined, direction: Vector3): number => ball ? radiusM / len(alongAxes(unit(direction), ball)) : radiusM;
 
 export const placedOver = (world: Figured, direction: Vector3, heightM: number): Vector3 =>
   scale(direction, radialGroundM(world, direction) + heightM);

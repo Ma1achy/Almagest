@@ -78,7 +78,8 @@ export function openLife(take: Take, { how }: UniverseAsked): Face<Life> {
         const { stage, why } = lifeStageAt(life.world, ageGyr);
         const toolUsers = how.peoples <= 0 ? failed({ kind: 'off', face: 'native-peoples', giver: 'settlements' } as const)
           : complexLifeSince === null ? succeeded([])
-          : await lineages(on, life.world, complexLifeSince, edits.value, kept.value.version);
+          // source: OURS, the life of a day holds whoever took up tools on that day; who asks for an hour of it compares the dates
+          : await lineages({ ...on, moment: on.moment + SURVEY - 1n }, life.world, complexLifeSince, edits.value, kept.value.version);
         const history = async (): Promise<Answer<PeopleLifeHistory>> => {
           if (!feeds.value.burialReach) {
             const fields = surveyGrowingLand(life.world.radiusM, web);

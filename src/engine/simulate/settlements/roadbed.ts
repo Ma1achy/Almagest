@@ -1,3 +1,4 @@
+import { waterOn } from '../../../makers/land/waters/gives';
 import { succeeded } from '../../../core/result';
 import type { RegionalWay } from '../../../makers/built/settlements/routes';
 import { greatCircleDistanceM } from '../../../makers/built/ways/ground-sample';
@@ -91,9 +92,9 @@ export function waterway(waters: Waters, route: FoundWay): Answer<RegionalWay['v
     const previous = route.knots[index === 0 ? 1 : index - 1]!;
     const cellM = Math.abs(knot.cumulativeDistanceM - previous.cumulativeDistanceM);
     if (!(cellM > 0) || knot.layer !== 'water') return succeeded(undefined);
-    const wet = waters.at({ direction: knot.dir, cellM });
+    const wet = waterOn(waters, { direction: knot.dir, cellM });
     if (!wet.ok) return wet;
-    if (!wet.value.surfacePresent) return succeeded(undefined);
+    if (!wet.value) return succeeded(undefined);
     minWaterDepthM = Math.min(minWaterDepthM, wet.value.depthM);
   }
   return succeeded({ medium: 'water', minWaterDepthM, lanesPerDirection: 1, sweptClearanceM: OPEN_WATER_CLEARANCE_M });

@@ -45,3 +45,32 @@ it('gives each of the pieces that open the way a hand of its own while there are
   crew.stop();
   vi.unstubAllGlobals();
 });
+
+function givenBy(hands: number, ask: (crew: ReturnType<typeof workerCrew>) => void) {
+  const given: string[] = [], made: CrewPort[] = [];
+  vi.stubGlobal('Worker', class {});
+  const crew = workerCrew(() => {
+    const at = made.length, port: CrewPort = { terminate() {}, postMessage(call: object) { if ('job' in call) given.push(`${String(call.job)} ${at}`); } };
+    made.push(port);
+    return port;
+  }, hands);
+  ask(crew);
+  crew.stop();
+  vi.unstubAllGlobals();
+  return given;
+}
+const through = () => {}, pause = () => {};
+
+it('lays nothing short behind a piece that opens the way in one go, for that lets nobody in', () => {
+  const run = (crew: ReturnType<typeof workerCrew>, job: string, ms: number, unbroken: boolean) => void crew.run('world', job, {}, ms, undefined, undefined, undefined, pause, undefined, undefined, undefined, unbroken ? through : undefined, unbroken).catch(() => {});
+  expect(givenBy(2, crew => { run(crew, 'record', 500, true); run(crew, 'page', 9, false); run(crew, 'page', 9, false); })).toEqual(['record 0', 'page 1', 'page 1']);
+});
+
+it('lays nothing in one piece behind a slice of what the picture still lacks', () => {
+  const sky = (crew: ReturnType<typeof workerCrew>, lacked: boolean) => void crew.run('world', 'sky', {}, 100, undefined, undefined, undefined, pause, undefined, undefined, undefined, undefined, false, true, () => lacked).catch(() => {});
+  const galaxy = (crew: ReturnType<typeof workerCrew>) => void crew.run('world', 'galaxy', {}, 6000, undefined, undefined, undefined, pause, undefined, undefined, undefined, through, true).catch(() => {});
+  const web = (crew: ReturnType<typeof workerCrew>) => void crew.run('world', 'web', {}, 200, undefined, undefined, undefined, pause).catch(() => {});
+  const last = (lacked: boolean) => givenBy(2, crew => { sky(crew, lacked); web(crew); expect(crew.available!(undefined, undefined, true, true)).toBe(false); galaxy(crew); }).at(-1);
+  expect(last(false)).toBe('galaxy 0');
+  expect(last(true)).toBe('galaxy 1');
+});

@@ -1,3 +1,4 @@
+import { waterOn } from '../../makers/land/waters/gives';
 import { failed, succeeded } from '../../core/result';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import { atPlace } from '../run/fields/addressed';
@@ -12,8 +13,8 @@ export const soundFields = [{
     if (!waters.value.at) return failed({ kind: 'part-not-in-yet', what: 'water readings' });
     return succeeded(({ point }) => {
       if (!point.dir) return undefined;
-      const read = waters.value.at({ direction: [...point.dir], cellM: 100 });
-      if (!read.ok || !read.value.surfacePresent) return undefined;
+      const read = waterOn(waters.value, { direction: [...point.dir], cellM: 100 });
+      if (!read.ok || !read.value) return undefined;
       return read.value.sound.surfAcousticPowerWm2 + read.value.sound.streamTurbulencePowerWm2;
     });
   },

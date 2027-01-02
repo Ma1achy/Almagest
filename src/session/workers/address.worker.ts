@@ -1,5 +1,5 @@
 import { supplyCatalogue } from '../../universe/catalogue/read';
-import { codeAhead } from '../plug/code';
+import { codeAhead, codeAtRest } from '../plug/code';
 import { crewReader } from './reader';
 import { webTileJobs, type TileAnswer } from '../../engine/simulate/web/work';
 import { keepOffCatalogue } from '../../universe/catalogue/access';
@@ -223,6 +223,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     if (first && fromWeb) heard(openGalaxy(), 'Could not open the starting galaxy');
     if (first && !fromWeb) lookRound();
     if (!crew) heard(crew = startCrew(), 'Could not open the ground makers');
+    if (first) heard(crew.then(() => codeAtRest(jobs)), 'Preparing the makers after the first picture');
     if (galaxies.make(MAKE_MS) || selection.underWay) wake();
   });
   for (const event of early.splice(0)) scope.onmessage(event);

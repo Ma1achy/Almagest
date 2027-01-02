@@ -101,7 +101,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           const address = placeKey(place);
           shown.add(address);
           const asked = { address, moment: eye.time }, clouds = opened.at(asked);
-          const contact = outlines ? touched.at(asked) : undefined, round = (outlines || request.picture) && fallSeen(body, eye.focalPx), particles = round && (outlines || !falls) ? grains.at(asked) : undefined;
+          const contact = outlines ? touched.at(asked) : undefined, round = (outlines || request.picture) && fallSeen(body, eye), particles = round && (outlines || !falls) ? grains.at(asked) : undefined;
           for (const reading of [clouds, particles]) if (reading && !reading.ok && reading.error.kind !== 'nothing-there') tell(JSON.stringify(reading.error));
           let atmosphere: Atmosphere | undefined, sky: SkyBody | undefined;
           if (clouds?.ok) {

@@ -1,3 +1,4 @@
+import { waterOn } from '../../../../makers/land/waters/gives';
 import { direction } from '../../../../core/math/geometry/cube';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Answer, AnswerFault, Face, PlaceAsked, Spot, Take, UniverseAsked } from '../../../../universe/address/faces';
@@ -71,12 +72,12 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
       const watersFace = await take('waters');
       const waters = watersFace.ok ? await watersFace.value.of(bodyAsked) : undefined;
       const covered = (spot: Spot): boolean | undefined => {
-        const here = waters?.ok ? waters.value.at(spot) : undefined;
-        return here?.ok ? here.value.surfacePresent : undefined;
+        const here = waters?.ok ? waterOn(waters.value, spot) : undefined;
+        return here?.ok ? here.value !== undefined : undefined;
       };
       const liquidAt = (spot: Spot): string => {
-        const here = waters?.ok ? waters.value.at(spot) : undefined;
-        return `liquid ${here?.ok && here.value.surfacePresent && here.value.liquid ? here.value.liquid : 'water'}`;
+        const here = waters?.ok ? waterOn(waters.value, spot) : undefined;
+        return `liquid ${here?.ok && here.value?.liquid ? here.value.liquid : 'water'}`;
       };
       const stuffOf = (id: string): Answer<InwardStuff> => id.startsWith('liquid ') ? resolveStuff(id, asked.address) : substances.value.stuff({ id });
 

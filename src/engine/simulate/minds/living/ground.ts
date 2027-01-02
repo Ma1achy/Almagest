@@ -2,7 +2,7 @@ import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { PlaneGrid } from '../../../../core/memory/plane-grid';
 import { eastNorthAt } from '../../../../makers/land/waters/compass';
 import { landHeightM } from '../../motion/contact-ground';
-import type { Waters } from '../../../../makers/land/waters/gives';
+import { waterOn, type Waters } from '../../../../makers/land/waters/gives';
 import type { DrinkingPlace, PlaceGround } from '../../../../makers/life/minds/faces';
 import type { Answer, AnswerFault, Faces, Spot } from '../../../../universe/address/faces';
 
@@ -37,9 +37,9 @@ export function herdGround(ground: HerdLand, waters: Waters, { originM, axes: [e
   });
   const heightM = (x: number, y: number) => heights.at(x, y);
   const cells = new PlaneGrid(OPEN_M, (i, j) => {
-    const wet = read(waters.at({ direction: directionAt(i * OPEN_M, j * OPEN_M), cellM: OPEN_M }));
-    if (!wet) return LAND;
-    if (wet.surfacePresent) return wet.liquid === 'water' && wet.saltGKg <= MOST_SALT_G_KG && wet.iceCoverShare < 1 ? WATER : SALT_WATER;
+    const wet = read(waterOn(waters, { direction: directionAt(i * OPEN_M, j * OPEN_M), cellM: OPEN_M }));
+    if (fault) return LAND;
+    if (wet) return wet.liquid === 'water' && wet.saltGKg <= MOST_SALT_G_KG && wet.iceCoverShare < 1 ? WATER : SALT_WATER;
     const cx = i * OPEN_M, cy = j * OPEN_M, half = OPEN_M / 2;
     return Math.hypot(heightM(cx + half, cy) - heightM(cx - half, cy), heightM(cx, cy + half) - heightM(cx, cy - half)) / OPEN_M < STEEPEST ? OPEN : LAND;
   });
@@ -71,6 +71,6 @@ export function herdGround(ground: HerdLand, waters: Waters, { originM, axes: [e
     if (!banks) known.set(key, banks = nearestBanks(x, y, reachM));
     return banks;
   };
-  const place: PlaceGround = { sideM, openShare: 1, heightM, foodShare: (x, y) => Number(openAt(x, y)), openAt, drinkingPlaces };
+  const place: PlaceGround = { sideM, openShare: 1, feedsEvenly: true, heightM, foodShare: (x, y) => Number(openAt(x, y)), openAt, drinkingPlaces };
   return { place, get fault() { return fault; } };
 }

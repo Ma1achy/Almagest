@@ -1,3 +1,4 @@
+import { climateSector, preparation } from './living/prepare';
 import type { PageName } from './land/page/table';
 import type { Solved } from '../../../makers/land/terrain/landforms/store';
 import { latticePage } from '../../../core/random/lattice.twin';
@@ -58,7 +59,8 @@ export const planetPlan = { id: 'planet', jobs: {
   // source: OURS, the first ground of a world needs its charter and its widest pages and no more; the climate brings colours and plants after it
   charter: { first: true, estimateMs: 1100, opens: 4800, key: fixed, keep: 'charter-6', remember: true },
   // source: worlds of seeds 1, 52 and 58 in Node on a loaded Mac, 1400 to 2900 ms of processor time
-  climate: { estimateMs: 1900, opens: 2900, key: fixed, keep: 'climate-3', remember: true },
+  [preparation.job]: preparation.plan,
+  climate: { sector: climateSector, estimateMs: 1900, opens: 2900, key: fixed, keep: 'climate-3', remember: true },
   // source: a visit to the meadow of a design in the twin, 321 ms for the crust and 219 ms for the climate of a world without a globe
   crust: { estimateMs: 320, key: fixed, keep: 'crust-1', remember: true },
   'dry-climate': { estimateMs: 220, key: ({ planet, ...ground }: DryClimateAsk) => JSON.stringify([surfaceKey(ground), planet]), keep: 'dry-climate-1', remember: true },

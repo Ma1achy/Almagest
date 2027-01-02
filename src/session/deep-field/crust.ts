@@ -1,6 +1,6 @@
 import { isSmallBody } from '../../universe/systems/record';
 import { eastNorth } from '../../core/physics/frames/stand';
-import { add, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { add, len, scale, unit, type Vector3 } from '../../core/math/vec';
 import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
@@ -48,8 +48,8 @@ function crustSampler(crust: CrustGrid, radiusM: number): Crust {
     for (let row = 0; row < crust.vents.length; row += VENT_ROW) {
       const radius = crust.vents[row + 6]!;
       if (crust.vents[row + 5] === 3 || radius < cellM / 2) continue;
-      const vent = [crust.vents[row]!, crust.vents[row + 1]!, crust.vents[row + 2]!] as const;
-      if (len(sub(up, vent)) * radiusM <= radius + cellM / 2) {
+      const x = up[0] - crust.vents[row]!, y = up[1] - crust.vents[row + 1]!, z = up[2] - crust.vents[row + 2]!;
+      if (Math.sqrt(x * x + y * y + z * z) * radiusM <= radius + cellM / 2) {
         nearVent = true;
         break;
       }

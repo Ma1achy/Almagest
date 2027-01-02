@@ -32,7 +32,10 @@ export const unseen = (w: Wish) => rank(w) === urgency.going && changesNothing(w
 export const isFirstForm = (w: Wish) => !!w.plan.first && (rank(w) >= urgency.screen || rank(w) === urgency.going && !changesNothing(w));
 export const isAhead = (w: Wish) => isFirstForm(w) || leads(w);
 export function order(w: Wish) {
+  if (w.plan.atRest) return -2;
   const priority = rank(w);
+  // source: a cold jump to Mars on the twin (1 January 2027), the first sky lacked 346 px and stood 3.6 s behind far web, gas and spectra that were asked for with frame, and of which daylight showed nothing: whoever tells what a picture lacks goes by that, and the word alone counts only where nobody can
+  if (priority === urgency.frame && lack(w) > 0) return changesNothing(w) ? -1 : urgency.standing + 1;
   if (priority >= urgency.pressed || priority === urgency.finer) return priority;
   if (unseen(w)) return -1;
   return isAhead(w) || priority >= urgency.going && lack(w) > ERROR_PX ? urgency.standing + 1 : priority;

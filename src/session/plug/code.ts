@@ -38,3 +38,11 @@ export function codeAhead(jobs: Pick<Jobs, 'hands' | 'request'>, list: readonly 
     heard(jobs.request({ id, jobs: { [job]: { estimateMs, sector: () => sector } } }, job, {}, 'preview'), 'Making ahead what ' + id + ' always needs');
   }
 }
+
+export async function codeAtRest(jobs: Pick<Jobs, 'request'>, list: readonly Plug[] = plugs) {
+  for (const plug of list) {
+    if (typeof plug.jobs !== 'object' || !plug.jobs.atRest) continue;
+    const { job, plan } = await plug.jobs.atRest();
+    await jobs.request({ id: plug.id, jobs: { [job]: plan } }, job, {}, 'perhaps');
+  }
+}

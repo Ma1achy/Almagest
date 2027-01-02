@@ -58,6 +58,7 @@ it('reads both underwater depths through the addressed waters sampler', async ()
   const take = standIns({
     ground: { reliefAt: () => succeeded(-60), heatAt: () => succeeded(0.1) },
     climate: { yearAt: () => succeeded([]) },
+    changes: { version: 0, records: [] },
     minerals: { profile: {} },
     waters: { at: (spot: Spot) => {
       samples.push(spot);

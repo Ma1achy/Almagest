@@ -37,9 +37,9 @@ export interface Herd { readonly members: readonly HerdMember[]; readonly notInY
 
 interface Stretch { readonly from: string; readonly errorM: number }
 export type FeetAsked = Pick<HerdMember, 'address' | 'body' | 'way' | 'frame'> & Pick<HerdAsked, 'universe' | 'tile'> & Stretch;
-export type StepsAsked = Pick<HerdMember, 'address' | 'body' | 'way' | 'environment' | 'wind'> & Stretch & { readonly underfoot: Underfoot };
+export type StepsAsked = Pick<HerdMember, 'address' | 'body' | 'way' | 'environment' | 'wind'> & Pick<HerdAsked, 'universe'> & Stretch & { readonly underfoot: Underfoot };
 
-const stretchKey = ({ address, from, errorM }: Stretch & Pick<HerdMember, 'address'>) => [address, from, errorM].join(' ');
+const stretchKey = ({ universe, address, from, errorM }: Stretch & Pick<HerdMember, 'address'> & Pick<HerdAsked, 'universe'>) => [JSON.stringify(universe), address, from, errorM].join(' ');
 // source: ESTIMATE, one hand keeps what it has read of a world for all its herds
 const worldHand = ({ tile }: Pick<HerdAsked, 'tile'>) => 'herds of ' + tile.split('>ground')[0];
 

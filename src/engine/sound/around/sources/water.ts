@@ -1,3 +1,4 @@
+import { waterOn } from '../../../../makers/land/waters/gives';
 import { sayFault } from '../../../../universe/address/faces';
 import { byName } from '../../../../core/random/chain';
 import { unit } from '../../../../core/math/vec';
@@ -33,9 +34,9 @@ export function waterLayer(here: Around, submerged = false): Layer {
     const bearing = spoke * 2 * Math.PI / spokes;
     for (const step of STEPS_M) {
       const direction = directionAway(here, bearing, step), cellM = Math.max(2, step / 4);
-      const read = waters.value.at({ direction, cellM });
+      const read = waterOn(waters.value, { direction, cellM });
       if (!read.ok) { silent.add(sayFault(read.error)); break; }
-      if (!read.value.surfacePresent) continue;
+      if (!read.value) continue;
       const atM = placedM(here, direction, read.value.surfaceLevelM), widthM = step * 2 * Math.PI / spokes;
       edges.push({ bearing, atM, water: read.value, awayM: farM(here, atM), widthM, areaM2: widthM * cellM });
       break;

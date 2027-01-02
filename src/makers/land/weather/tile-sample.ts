@@ -1,3 +1,4 @@
+import { pressureAtPa } from '../../../core/physics/matter/gas-scale';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import { failed, succeeded, type Result } from '../../../core/result';
@@ -213,7 +214,7 @@ export function sampleWeatherTile(
 
   const temperatureK = Math.max(0.5 * world.meanTemperatureK, surfaceTempK - lapseKM * altitudeM);
   const avgTempK = 0.5 * (surfaceTempK + temperatureK);
-  const pressurePa = surfacePressurePa * Math.exp(-altitudeM / Math.max(scaleHeightM(world, avgTempK), 100));
+  const pressurePa = pressureAtPa(surfacePressurePa, altitudeM, Math.max(scaleHeightM(world, avgTempK), 100));
   const aloftRefAltM = world.giant ? 15000 : 6000;
   const aloftBlend = clamp01(altitudeM / aloftRefAltM);
 

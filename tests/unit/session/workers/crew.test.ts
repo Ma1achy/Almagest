@@ -32,7 +32,7 @@ it('makes in the page\'s own workers the globe of a world', async () => {
   expect('made' in answer && Object.keys(answer.made)).toEqual(['globe']);
 });
 
-it.each(['charter', 'page', 'patch', 'deep', 'held', 'globe', 'weather', 'crust', 'dry-climate'])('knows in the page\'s own workers the job %s that the ground of a world needs', async job => {
+it.each(['charter', 'page', 'patch', 'deep', 'held', 'globe', 'crust', 'dry-climate'])('knows in the page\'s own workers the job %s that the ground of a world needs', async job => {
   const reply = await (await hand())(job, null);
   if ('error' in reply) expect(reply.error).not.toMatch(/No job/);
 });

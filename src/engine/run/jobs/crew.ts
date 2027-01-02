@@ -28,6 +28,7 @@ export type CrewReply = { id: number; made: object; ms?: number; atMs?: number; 
 interface Call {
   through?: (stop: () => void) => void;
   unbroken?: boolean;
+  lacked?: () => boolean;
   first?: boolean;
   givenMs?: number;
   behind?: boolean;
@@ -210,14 +211,16 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const heard = (endedMs: number) => { const ms = Math.min(MOST_AWAY_MS, Math.max(0, performance.timeOrigin + profileMs() - endedMs)); awayMs = Math.max(ms, (7 * awayMs + ms) / 8); };
   const costMs = (source: string, job: string, estimateMs: number) => took.get(source + '|' + job) ?? estimateMs;
   const cost = (h: Hand, counts: (c: Call) => boolean) => { let ms = 0; for (const c of h.calls.values()) if (counts(c)) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  // source: a cold jump to Mars on the twin (1 January 2027), the widest pages of the ground stood 2.4 s behind the record of a galaxy, which is made in one piece, while another hand had nothing to do
+  const letsIn = (c: Call) => !!c.through && !c.unbroken;
   // source: slices.ts, short work on a hand that makes one of the longest ways waits until that lets it in
-  const load = (h: Hand) => cost(h, c => !c.through) + ([...h.calls.values()].some(c => c.through) ? THROUGH_MS : 0), whole = (h: Hand) => cost(h, () => true);
-  // source: a cold jump to Mars on the twin (1 January 2027), the first page of the ground rested between two slices when a galaxy of 14.8 s took its hand, and what has begun on a hand goes on only there
-  const isKept = (h: Hand) => [...h.paused.values()].some(({ slice }) => slice.lacked?.());
+  const load = (h: Hand) => cost(h, c => !letsIn(c)) + ([...h.calls.values()].some(letsIn) ? THROUGH_MS : 0), whole = (h: Hand) => cost(h, () => true);
+  // source: a cold jump to Mars on the twin (1 January 2027), the first page of the ground rested between two slices when a galaxy of 14.8 s took its hand, and what has begun on a hand goes on only there; one to the meadow, where the galaxy was laid behind the first piece of the sky and took the hand for 6.6 s in its first pause
+  const isKept = (h: Hand) => [...h.calls.values()].some(c => c.estimateMs > SHORT_MS && c.lacked?.()) || [...h.paused.values()].some(({ call }) => call.lacked?.());
   let shortHands = hands;
-  const isLong = (c: Call) => c.estimateMs > SHORT_MS && !c.through;
+  const isLong = (c: Call) => c.estimateMs > SHORT_MS && !letsIn(c);
   const forShort = () => {
-    const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => [...h.calls.values()].some(c => !c.through));
+    const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => [...h.calls.values()].some(c => !letsIn(c)));
     return held.length < shortHands ? free : held.slice(0, shortHands);
   };
   const isLate = (h: Hand) => h.calls.size > 0 && load(h) <= awayMs;
@@ -225,8 +228,8 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const give = (c: Call, hand?: Hand) => {
     try {
       const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
-      const long = isLong(c) || !!c.through, weight = long ? whole : load, local = preferred(c.sector), at = long ? all : forShort(), some = at.length ? at : all, open = c.unbroken ? some.filter(x => !isKept(x)) : some, from = open.length ? open : some;
-      const more = all.length < hands && (long || at.filter(x => x.calls.size).length < shortHands);
+      const long = isLong(c) || !!c.through, weight = long ? whole : load, local = preferred(c.sector), at = long ? all : forShort(), some = at.length ? at : all, open = c.unbroken ? some.filter(x => !isKept(x)) : some;
+      const more = all.length < hands && (long || at.filter(x => x.calls.size).length < shortHands), from = open.length || more ? open : some;
       const h = hand ?? own ?? (c.behind ? all.filter(isLate).sort((a, b) => load(a) - load(b))[0] : undefined) ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => x.ready && !x.calls.size) ?? from.find(x => !x.calls.size)
         ?? (more || !from.length ? start() : from.reduce((a, b) => weight(b) < weight(a) ? b : a)),
         id = next++;
@@ -289,7 +292,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken, first) => new Promise((yes, no) => give({ first, unbroken, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
+    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken, first, lacked) => new Promise((yes, no) => give({ first, unbroken, lacked, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
     stop: () => {
       for (const h of all.splice(0)) {
         h.deadline.cancel();

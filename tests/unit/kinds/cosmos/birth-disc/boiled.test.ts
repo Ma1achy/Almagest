@@ -28,7 +28,7 @@ function seen(way: readonly number[]): { at: (x: number, y: number) => number[];
   valueOf(birthHost().giveLight!({ scene: flat } as never, scene, channels));
   const row = Float32Array.from(defaultViewRows(scene.view)), back = way, right = [0, 1, 0], down = [back[1]! * right[2]! - back[2]! * right[1]!, back[2]! * right[0]! - back[0]! * right[2]!, back[0]! * right[1]! - back[1]! * right[0]!], eye = back.map(x => x * awayAu * AU) as [number, number, number];
   row.set(eye); row.set(right, 8); row.set(down.map(x => -x), 12); row.set(back, 16);
-  const out = drawSplit(scene, { rows: { floats: row, count: 1, stride: 24 }, eye: () => eye } as never, { deep: [], body: [boiledPart], runs: 4 });
+  const out = drawSplit(scene, { rows: { floats: row, count: 1, stride: 24 }, eye: () => eye } as never, { deep: [], body: [boiledPart], runs: 1 });
   return { at: (x, y) => [...out.slice(12 * (y * W + x), 12 * (y * W + x) + 3)], perNmgy: channels.wm2PerNmgy };
 }
 

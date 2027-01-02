@@ -1,7 +1,7 @@
 import { stabilityN2 } from './scorer';
 import { extinctionPerKm } from '../../../../core/physics/light/dust/extinction';
 import { waveLayers } from './wave-ice';
-import { flashesPerKm2H } from './storms/lightning';
+import { flashesPerKm2H, MOST_STORM_RAIN_MMH } from './storms/lightning';
 import { flowingSky } from './flow';
 import {
   clamp01,
@@ -282,7 +282,7 @@ export function diagnoseSky(
     const pileusCap = smoothRange(0.7, 0.92, readProfile(col.heightsM, col.relativeHumidity, lclM + 0.55 * (topM - lclM))) * smoothRange(8, 20, updraughtMS);
     const rho0 = col.pressurePa[0]! / (specificGasConstant(world) * Math.max(col.temperatureK[0]!, 30));
     const qsBase = saturationMixingRatio(world, col.lift.baseTemperatureK, readProfile(col.heightsM, col.pressurePa, lclM));
-    const stormRain = Math.min(180, 14 * stormIntensity * Math.log(1 + col.lift.capeJKg / 300) * clampValue((qsBase / 0.012) * (rho0 / 1.2), 0, 6));
+    const stormRain = Math.min(MOST_STORM_RAIN_MMH, 14 * stormIntensity * Math.log(1 + col.lift.capeJKg / 300) * clampValue((qsBase / 0.012) * (rho0 / 1.2), 0, 6));
     const hailIndex = smoothRange(18, 34, updraughtMS) * smoothRange(5200 * depthScale, 2800 * depthScale, col.lift.freezingLevelM);
     // source: OURS, the storms of the tropics are those within the first belt of the air, whose edge wavers by a tenth, and those of a cyclone
     const tropicalShare = Math.max(col.tropicalWetness, smoothRange(1.1, 0.9, col.absLatDeg * Math.PI / 180 / hadleyEdgeRad(world)));

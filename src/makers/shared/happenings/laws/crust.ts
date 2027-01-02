@@ -27,7 +27,19 @@ function yearlyQuakeDensity(place: CrustPlace): number {
   return edgeRateMultiplier(place.edge) * speedScale * exp(-Math.max(0, place.edgeM) / EDGE_DECAY_M);
 }
 
-export function crustLaws(world: WorldGround, crust: Crust): { readonly quakes: HappeningLaw; readonly eruptions: HappeningLaw } | null {
+interface CrustLaws { readonly quakes: HappeningLaw; readonly eruptions: HappeningLaw }
+// source: OURS, a crust is probed once for its laws, however many places and hours of its world ask what happens there; each hour opens its own reader over the one grid
+const kept = new WeakMap<object, { readonly of: WorldGround; readonly laws: CrustLaws | null }>();
+
+export function crustLaws(world: WorldGround, crust: Crust): CrustLaws | null {
+  const grid = crust.grid ?? crust, known = kept.get(grid);
+  if (known && known.of.address === world.address && known.of.seed === world.seed && known.of.radiusM === world.radiusM) return known.laws;
+  const laws = probed(world, crust);
+  kept.set(grid, { of: world, laws });
+  return laws;
+}
+
+function probed(world: WorldGround, crust: Crust): CrustLaws | null {
   const stride = PROBE_NODES + 1;
   const yearlyPer10000Km2 = new Float32Array(6 * stride * stride);
   const volcanoes: Volcano[] = [];

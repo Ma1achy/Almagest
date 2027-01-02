@@ -78,9 +78,9 @@ export async function watersAtDate(take: Take, asked: PlaceAsked, universe?: Uni
       const spot = { direction, cellM, heightM: 10 };
       const season = climate.value.at(spot);
       if (!season.ok) return season;
-      const presentAir = air?.at(spot, 'sustained');
+      const presentAir = air && (air.windAt?.(spot) ?? failed({ kind: 'part-not-in-yet', what: 'the wind over the water' }));
       if (presentAir && !presentAir.ok) return presentAir;
-      const wind = presentAir?.value.wind;
+      const wind = presentAir?.value;
       return succeeded({
         warmthK: season.value.seaLevelKelvin,
         rainMYr: season.value.rainMYr,
@@ -117,7 +117,7 @@ export function watersFrom(take: Take, universe?: UniverseAsked): Faces['waters'
         : succeeded({ ...sample.value, figureRiseM: waters.value.riseM(spot.direction), levelUp: waters.value.levelUp(spot.direction) });
     };
     return succeeded({
-      at, ...swellsSoon && { swellsSoon },
+      at, dryAt: ({ direction, cellM }) => waters.value.dryAt({ dir: direction, footprintM: cellM }, asked.moment), ...swellsSoon && { swellsSoon },
       accessAt(spot) {
         const sample = at(spot);
         return sample.ok ? succeeded(waterAccess(sample.value, asked.moment)) : sample;

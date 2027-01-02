@@ -296,6 +296,8 @@ function runToStarWay(seed: number): WaySummary {
   return summarizeWay('to-star', distancesAu.length, comparisons, lateMs, stillCmp.popCount + stillCmp.travelledMarks);
 }
 
+// source: ESTIMATE, a choice of ground goes on over as many passes as the machine is slow: 40 on an M3
+const MOST_PASSES = 4000;
 async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
   const root = universeFrame();
   const system = makeSystem({ seed: seed * 17 + 3, mass: 1, age: 4.6, metals: 0 });
@@ -351,7 +353,7 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
         }
         ground.end();
       };
-      for (let settle = 0; settle < 16; settle++) {
+      for (let settle = 0; settle < MOST_PASSES; settle++) {
         runPass();
         late = ground.late;
         if (!late && !ground.passing && !ground.roomWaits.pages) break;

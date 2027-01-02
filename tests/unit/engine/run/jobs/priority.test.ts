@@ -286,3 +286,14 @@ it('keeps no hand for short work that cannot begin, and gives it to the first fo
   expect(begun).toEqual(['galaxy', 'galaxy', 'galaxy', 'page', 'air']);
   jobs.stop();
 });
+
+it('makes a first sky before far web and gas that are asked for with the frame and lack less, and what no pixel shows last', async () => {
+  const order: string[] = [], jobs = new Jobs({ size: 1, stop() {}, run: async (_, job) => { order.push(job); return {}; } });
+  const source = { id: 'arrival', jobs: { held: { estimateMs: 50 }, sky: { estimateMs: 300, first: true as const }, web: { estimateMs: 40 }, gas: { estimateMs: 60 }, hidden: { estimateMs: 40 }, page: { estimateMs: 60 } } };
+  const ask = (job: string, reason: 'frame' | 'screen', px: number) => jobs.request(source, job, {}, reason, undefined, () => px);
+  await Promise.all([ask('held', 'frame', 0), ask('hidden', 'frame', .01), ask('web', 'frame', 1), ask('gas', 'frame', 40), ask('page', 'screen', 2), ask('sky', 'screen', 346)]);
+  jobs.stop();
+  expect(order[0]).toBe('held');
+  expect(order[1]).toBe('sky');
+  expect(order.at(-1)).toBe('hidden');
+});

@@ -123,6 +123,7 @@ export function seasonalStorageOffsetM(inputs: LevelInputs, yearTurn: number): {
   };
 }
 
+export const MOST_SURGE_M = 4.5;
 // source: Pugh 1987 inverse barometer (-deltaP / (rho g)) + coastal wind setup tau_w L_shelf / (rho g H_shelf)
 export function stormSurgeAt(
   inputs: LevelInputs,
@@ -142,7 +143,7 @@ export function stormSurgeAt(
   const windSetupM = coastalProximity * climate.airDensityKgM3 * dragCoeff * windSpeed * onshoreWind * shelfLengthM
     / Math.max(inputs.liquidDensityKgM3 * inputs.gravityMS2 * effectiveShelfDepthM, 500);
 
-  return clamp(inverseBarometerM + windSetupM, -4.5, 4.5);
+  return clamp(inverseBarometerM + windSetupM, -MOST_SURGE_M, MOST_SURGE_M);
 }
 
 // source: OURS: the table stands at the sea, a river or a lake where they meet the ground, and inland lies deeper the drier the place; no flow of the ground is solved.

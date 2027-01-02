@@ -4,7 +4,7 @@ export default {
   id: 'life-web',
   name: 'Web of life',
   ticket: 'life-web',
-  reads: ['life', 'crowds', 'ages', 'changes', 'ground', 'climate', 'waters', 'minerals', 'star-tree'],
+  reads: ['life', 'crowds', 'ages', 'changes', 'world-land', 'ground', 'climate', 'waters', 'minerals', 'star-tree'],
   finders: [
     { names: ['forest', 'forests'], read: async ask => (await import('./find')).findForest(ask) },
   ],

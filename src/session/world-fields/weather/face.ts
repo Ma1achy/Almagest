@@ -2,7 +2,7 @@ import { digestText } from '../../../core/random/mix';
 import { failed, succeeded, unhandled } from '../../../core/result';
 import { weatherWorldFromPlanet } from '../../../kinds/land/planet/living/air/weather-climate';
 import { giantPlanet } from '../../../makers/land/planet-sites/living/of-body';
-import { activeStormsAt, stormTrack, weatherAt, windAt, type ClimateMean, type StormTrackPoint, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
+import { activeStormsAt, stormTrack, weatherAt, windAt, windOfColumn, type ClimateMean, type StormTrackPoint, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
 import type { Weather } from '../../../makers/land/weather/gives';
 import { specificGasConstant } from '../../../makers/land/weather/records';
 import { nameRain, rainSteps, type RainTable } from '../../../makers/land/weather/sky/rain-share';
@@ -106,6 +106,10 @@ export function openWeather(world: WeatherWorld, forcing: ClimateMean | undefine
       return wind.ok ? succeeded(wind.value.velocityMS) : failed(weatherFault(wind.error, asked.address));
     },
     ...!world.giant && {
+      windAt({ direction, cellM, heightM = 10 }: Spot) {
+        const wind = windOfColumn(world, forcing, direction, heightM, asked.moment, { detailM: cellM, storms: datedStorms, includeGusts: false });
+        return wind.ok ? succeeded({ ...wind.value.wind, pressureAnomalyPa: wind.value.stormOut.pressureAnomalyPa }) : failed(weatherFault(wind.error, asked.address));
+      },
       rainAt(spot: Spot, moment: Moment) {
         const sample = atDate(spot, moment, 'sustained');
         return sample.ok ? succeeded(liquidRainMmH(sample.value.sky.precipitation)) : sample;

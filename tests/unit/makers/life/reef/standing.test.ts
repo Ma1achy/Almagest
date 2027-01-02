@@ -14,14 +14,17 @@ import { openWaters } from '../../../../../src/makers/land/waters/face';
 import { KELP_RECORD } from '../../../../../src/makers/life/reef/records';
 import reef from '../../../../../src/makers/life/reef/plug';
 import { steps } from '../../../../../src/universe/time/clock';
-import type { Spot } from '../../../../../src/universe/address/faces';
+import type { Spot, Take } from '../../../../../src/universe/address/faces';
+import type { WetAsk } from '../../../../../src/session/waters/ahead-jobs';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { standIns } from '../../../names/stand-in';
 import { valueOf } from '../../../names/value';
 
+const sea = vi.hoisted(() => ({ take: undefined as unknown }));
 vi.mock('../../../../../src/engine/run/jobs', () => ({
   hasWorkers: () => true,
-  work: () => ({ request: async (source: typeof reefJobs, job: 'grow', request: ReefRequest) => source.jobs[job].run(request) }),
+  work: () => ({ request: async (source: typeof reefJobs, job: 'grow' | 'wet', request: ReefRequest | WetAsk) => job === 'wet'
+    ? (await import('../../../../../src/session/waters/ahead-jobs')).waterJobs(() => sea.take as Take).jobs.wet.run(request as WetAsk) : source.jobs[job].run(request as ReefRequest) }),
 }));
 
 it('places seeded sea growth and a moving school through the standing host on an inhabited bed', async () => {
@@ -47,6 +50,7 @@ it('places seeded sea growth and a moving school through the standing host on an
     ground: { radiusM, at: ({ direction }: Spot) => succeeded({ normal: direction, reliefM: -7, figureRiseM: 0, looseM: 0, rockId: 'basalt' }) },
     climate: { at: () => succeeded({ kelvin: 299, annualMeanKelvin: 299, warmestMonthKelvin: 300, coldestMonthKelvin: 298 }) },
   });
+  sea.take = take;
   const at = async (time: bigint) => {
     let wake: () => void;
     const next = () => new Promise<void>(resolve => { wake = resolve; });

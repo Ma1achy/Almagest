@@ -13,6 +13,7 @@ export {
   type ClimateMonthEntry,
   type ClimateSample,
   type FinerMaps,
-  type WorldClimate,
 } from './sample';
 export { warmthAcross, warmthFromAfar, type WarmthFromAfar } from '../../../universe/systems/air/climate/from-afar';
+export { solveClimateCycleSteps, type ClimateCycle } from './cycle';
+export { routeClimateSteps, type WorldClimate } from './river-season';

@@ -111,6 +111,11 @@ export function balancedTideM({ system, world }: SkyOf, onGround: Vector3, t: Mo
 }
 // source: the ground of a world that keeps one face to another has settled into the standing part of that one's pull, so the sea does not stand above it there; the other stays over the ground's first axis (orbit.ts turnOf).
 const raisedM = (world: Body, b: Body, awayM: number, cosine: number): number => equilibriumRangeM(b.mass, world.mass, world.radius, awayM) * (cosine * cosine - 1 / 3);
+export function mostTideM({ system, world }: SkyOf, t: Moment): number {
+  const all = places(system, t), middle = all.get(world.id)!;
+  return system.bodies.reduce((sum, b) => !pullsOn(world, b) ? sum
+    : sum + raisedM(world, b, len(sub(all.get(b.id)!, middle)), 1) - (world.locked && world.orbit && world.about === b.id ? raisedM(world, b, world.orbit.a, 0) : 0), 0);
+}
 const LEAST_TIDE_M = 0.01;
 export function tides(of: SkyOf): HappeningLaw {
   const dayS = of.world.locked ? periodOf(of.system, of.world.id) : Math.abs(of.world.day), every = everyStep(dayS);

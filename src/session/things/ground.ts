@@ -328,6 +328,7 @@ export class FlatGround {
     const from = JSON.stringify(view), same = this.seenFrom === from, stoodS = this.pictures.next(nowS);
     this.seenFrom = from;
     this.rests &&= same;
+    this.finerDue = false;
     this.stood = undefined;
     const state = this.stateOf(blended);
     const waiting: typeof answers = [];
@@ -464,7 +465,7 @@ export class FlatGround {
     if (!this.offScreen) this.standEye(view, pages, nowS);
     if (!this.lateNow && !this.moves && (this.waits.size || this.asks >= MOST_ASKED)) this.wake();
     if (same && !this.rests && this.whole && !this.lateNow && !this.moves) {
-      this.rests = true;
+      this.rests = this.finerDue = true;
       this.wake();
     }
     const laid = keptPlaces(shown, ({ slot }) => this.places.get(slot));
@@ -707,7 +708,9 @@ export class FlatGround {
   }
 
   private get moves() { return !!this.terms.moving || !!this.agreed?.moving || this.growsFromS !== undefined || this.eye.raisedM > 0; }
-  get passing() { return this.moves || !!this.front; }
+  // source: OURS, ground before a still eye is chosen once more with finer texels, and is not at rest before that
+  private finerDue = false;
+  get passing() { return this.moves || !!this.front || this.finerDue; }
 
   bareShare = 0;
   private growsFromS?: number;
@@ -1038,6 +1041,7 @@ export class FlatGround {
   // source: OURS, a choice that is still being made would put back what is let go here, so it ends first
   letGo() {
     this.newToEye = true;
+    this.finerDue = false;
     this.stood = undefined;
     this.places.clear();
     this.waits.clear();

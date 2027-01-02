@@ -83,6 +83,7 @@ describe('true-picture architectural rules, bare imports and three-cause optical
     for (const extra of ['src/core/result.ts', 'src/session/plug/cards.ts', 'src/session/plug/contract.ts']) {
       if (files.has(extra)) scopedFiles.set(extra, files.get(extra)!);
     }
+    for (const [path, text] of files) if (path.endsWith('.wgsl') || path === 'src/engine/render/camera/lens/defocus.gpu.ts') scopedFiles.set(path, text);
     const allPlaces = places(scopedFiles, bare, scopedFiles).filter(p => ownedSet.has(p.file));
     expect(allPlaces).toEqual([]);
 

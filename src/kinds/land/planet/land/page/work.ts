@@ -1,3 +1,4 @@
+import { rehearseGround } from '../../../../../makers/land/planet-sites/living/rehearse';
 import { SIDE } from '../ground/under';
 import { withSheet } from './samples';
 import { showsDistricts } from './districted';
@@ -73,6 +74,7 @@ function* climateSteps({ planet, radiusM, told }: LifeAsk) {
 }
 
 export const groundJobs = {
+  rehearse: { ...planetPlan.jobs.rehearse, steps: rehearseGround, run: () => atOnce(rehearseGround()) },
   form: { ...planetPlan.jobs.form, run: firstGround },
   solve: { ...planetPlan.jobs.solve, run: solve },
   charter: { ...planetPlan.jobs.charter, steps: ({ planet, radiusM }: LifeAsk) => charterSteps(planet, radiusM), run: ({ planet, radiusM }: LifeAsk) => atOnce(charterSteps(planet, radiusM)) },

@@ -118,14 +118,14 @@ describe('a species of the web of life', () => {
   it.each(['land', 'water', 'air'] as const)('grows a body for %s from the published media', medium => {
     const source = earthLandFaunaBases(9, EARTH.gravityMS2).find(({ baseDesign }) => baseDesign.originalName === (medium === 'land' ? 'steppe horse' : 'ground beetle'))!;
     const record = { ...source, id: 'web-1', baseDesign: { ...source.baseDesign, originalName: 'none here' },
-      media: alike({ [medium]: 1 }), body: medium === 'land' ? { ...body, massKg: q(60, 'kg') } : body };
+      media: alike({ [medium]: 1 }), body: medium === 'land' ? source.body : body };
     const local = { record, variant: { massScale: 1.5, heightScale: 1.25 } } as PlaceSpecies;
     const { media, habits } = speciesMedia(record);
     const input = speciesFromWeb(local, media, habits, { ...EARTH, medium: medium === 'water' ? 'water' : 'air' }, { seed: 1, gravityMS2: 9.81, airKgM3: 1.2, pressurePa: 1e5, oxygenShare: 0.21, starTempK: 5772, fluxWm2: 1361, tidallyLocked: false });
     if (!input.ok) expect.fail(input.error.kind);
     const built = grown(input.value);
     expect(built.living.ways[medium].share).toBeGreaterThan(0.4);
-    expect(built.totalMassKg).toBeCloseTo(medium === 'land' ? 90 : 4.5, 6);
+    expect(built.totalMassKg).toBeCloseTo(1.5 * record.body.massKg.value, 6);
   });
   it('keeps different media for feeding, resting and breeding', () => {
     const source = earthLandFaunaBases(9, EARTH.gravityMS2)[0]!;

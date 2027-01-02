@@ -44,11 +44,11 @@ const OTHER_SEED_FAILURES: readonly { readonly seed: number; readonly address: s
   { seed: 3, address: '12/-10/-30/-67/0' },
 ];
 
-// source: pre-fix SHA-256 digests of every cluster (address, kind, count, mass, light, age, radius, position, first)
+// source: pre-fix SHA-256 digests of every cluster (address, kind, count, mass, light, age, radius, position, first); the exact arithmetic of e62d8564f moved no number by more than 6 in 10^8 of itself
 const SPIRAL_DIGESTS: readonly { readonly address: string; readonly sha256: string; readonly gcCount: number; readonly ycCount: number }[] = [
-  { address: '10/273/448/247/0', sha256: '751ee6f61d6f724d18d4f3b67eb2e586b18913b55fa6077e102c4e7b10fc7777', gcCount: 178, ycCount: 22085 },
-  { address: 'record/milky-way', sha256: 'cb6df6115bb885a019c59107352ec815fa047d67aa952ae058b287457f63db6b', gcCount: 94, ycCount: 35989 },
-  { address: 'record/usual-spiral', sha256: 'f82b48931a45d5464f2e0e80a2e4073a3ab2955d051785b6963f2d72c21db11d', gcCount: 165, ycCount: 19447 },
+  { address: '10/273/448/247/0', sha256: '6a43bbf7656c340a9e25e1ee9b1222a5b55e300f18a08e6ba8ad5dbec380bfd9', gcCount: 178, ycCount: 22085 },
+  { address: 'record/milky-way', sha256: '9de0f3847c48c4db97b437e5588f526458b0731a7243b96c72b330faff671357', gcCount: 94, ycCount: 35989 },
+  { address: 'record/usual-spiral', sha256: '27d8ce8644e5a81837a3bbaeb8e9bcd97d8f3361d144a536b88244de9275411b', gcCount: 165, ycCount: 19447 },
 ];
 
 function digestClusters(clusters: readonly StarCluster[]): string {

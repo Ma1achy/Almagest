@@ -137,7 +137,8 @@ it('asks the crew for all six named ground roots once before opening their detai
   const world = new BareSelection(new FlatBodies(() => {}, () => pageMaker(undefined, jobs)), undefined, undefined, openWeb());
   const first = world.answer(request).result;
   expect(first.reading.faults).toEqual([]);
-  expect(first.reading.late).toEqual(['ground detail', `ground ${frames.scene.id}/system/moon`]);
+  // source: session/things/ground.ts choiceShareMs, a slow machine carries the first choice on into the next picture and says so
+  expect(first.reading.late.filter(what => what !== 'ground passing to finer')).toEqual(['ground detail', `ground ${frames.scene.id}/system/moon`]);
   expect(first.patches).toBe(0);
   world.answer(request);
   while (jobs.count.made < 6) { crewDone.shift()?.(); await new Promise(resolve => setImmediate(resolve)); }

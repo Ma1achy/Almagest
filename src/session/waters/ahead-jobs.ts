@@ -4,7 +4,7 @@ import { GROUND_SIDE } from '../../engine/render/debug-picture/surface/sphere';
 import { cellMiddle } from '../../engine/run/things/place';
 import { hasWorkers, work } from '../../engine/run/jobs/index';
 import type { Plan } from '../../engine/run/jobs/queue';
-import type { Waters } from '../../makers/land/waters/gives';
+import { waterOn, type Waters } from '../../makers/land/waters/gives';
 import type { StormSwellTrack } from '../../makers/land/waters/sea/storm-swell';
 import type { Answer, PlaceAsked, Take, UniverseAsked } from '../../universe/address/faces';
 import { swellTracks } from './storms';
@@ -19,14 +19,14 @@ const plan = { id: 'waters/ahead', jobs: {
 
 export interface WetAsk { sea: SwellAsk; face: number; i: number; j: number; level: number; radiusM: number }
 
-export function wetPlaces(waters: Pick<Waters, 'at'>, { face, i, j, level, radiusM }: Omit<WetAsk, 'sea'>): Answer<readonly number[]> {
+export function wetPlaces(waters: Pick<Waters, 'at' | 'dryAt'>, { face, i, j, level, radiusM }: Omit<WetAsk, 'sea'>): Answer<readonly number[]> {
   const wet: number[] = [];
   for (let x = 0; x < GROUND_SIDE; x++) for (let y = 0; y < GROUND_SIDE; y++) {
     const { dir, reachM } = cellMiddle({ frame: '', level, at: [face, i * GROUND_SIDE + x, j * GROUND_SIDE + y] }, radiusM);
-    const water = waters.at({ direction: [...dir], cellM: reachM });
+    const water = waterOn(waters, { direction: [...dir], cellM: reachM });
     if (!water.ok) return water;
-    const { surfacePresent, bodyKind } = water.value;
-    if (surfacePresent && (bodyKind === 'sea' || bodyKind === 'pool')) wet.push(y * (GROUND_SIDE + 1) + x);
+    const kind = water.value?.bodyKind;
+    if (kind === 'sea' || kind === 'pool') wet.push(y * (GROUND_SIDE + 1) + x);
   }
   return succeeded(wet);
 }

@@ -4,7 +4,7 @@ import { moment, seconds, steps, type Moment } from '../../../../universe/time/c
 import { places } from '../../../../universe/systems/orbits/orbit';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
 import { bodyOf, periodOf, type Body, type StarSystem, type Vector3 } from '../../../../universe/systems/record';
-import { balancedTideM, lowsOf, pullsOn } from '../../../shared/happenings/sky';
+import { balancedTideM, lowsOf, mostTideM, pullsOn } from '../../../shared/happenings/sky';
 
 export interface TideContributor {
   readonly id: string;
@@ -63,6 +63,11 @@ function alongGround(of: Pull, dir: Vector3, at: Moment): [eastMS2: number, nort
   const slope = (way: Vector3) => (balancedTideM(of, unit3([dir[0] + PROBE_RAD * way[0], dir[1] + PROBE_RAD * way[1], dir[2] + PROBE_RAD * way[2]]), at)
     - balancedTideM(of, unit3([dir[0] - PROBE_RAD * way[0], dir[1] - PROBE_RAD * way[1], dir[2] - PROBE_RAD * way[2]]), at)) / (2 * PROBE_RAD * of.world.radius);
   return [gravityMS2 * slope(east), gravityMS2 * slope(north)];
+}
+
+export function highestTideM(system: StarSystem | undefined, bodyId: string | undefined, at: Moment): number {
+  const of = pullOf(system, bodyId);
+  return of ? mostTideM(of, at) : 0;
 }
 
 export function tideAt(system: StarSystem | undefined, bodyId: string | undefined, dir: Vector3, at: Moment): TideReading {

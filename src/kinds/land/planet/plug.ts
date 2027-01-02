@@ -61,7 +61,8 @@ export default {
     { order: 53, id: 'part', label: 'Body path', sentence: 'Show the highest numbered part reached by the ray.', scale: ['None', 'Ball test', 'Point', 'Face', 'Land', 'Air', 'Cloud', 'Reflection'] },
   ],
   jobs: {
-    eager: ['form', 'solve', 'crust', 'dry-climate', 'charter', 'climate', 'feet', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
+    atRest: async () => (await import('./living/prepare')).preparation,
+    eager: ['rehearse', 'form', 'solve', 'crust', 'dry-climate', 'charter', 'climate', 'feet', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
     first: 'charter',
     topics: ['ground map', 'solved place'],
     open: async (group, takeFor) => {

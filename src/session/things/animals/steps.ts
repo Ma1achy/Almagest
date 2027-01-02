@@ -48,7 +48,7 @@ export class AnimalSteps {
     const run = async (): Promise<Answer<KeptSteps>> => {
       const feet: FeetAsked = { ...stretched, frame, ...where }, underfoot = await work().request<Answer<Underfoot>>(herdPlan, 'feet', feet, 'going');
       if (!underfoot.ok) return underfoot;
-      const asked: StepsAsked = { ...stretched, environment, wind, underfoot: underfoot.value };
+      const asked: StepsAsked = { ...stretched, universe: where.universe, environment, wind, underfoot: underfoot.value };
       return work().request<Answer<KeptSteps>>(herdPlan, 'steps', asked, 'going');
     };
     heard(attemptAsync(run, (why): AnswerFault => ({ kind: 'not-loaded', face: 'motion', why: String(why) })).then(reply => {

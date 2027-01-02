@@ -1,22 +1,22 @@
-import { iceGrip } from '../../../core/physics/matter/ice-bearing';
-import { eastNorthAt } from './compass';
-import type { Vector3 } from '../../../core/physics/light/sunlight';
-import type { Moment } from '../../../universe/time/clock';
-import { NO_PARTS, currentAt, type CurrentReading } from './sea/currents';
-import { depthColumnAt } from './depth';
-import type { CrustSeamAtPlace } from './sea/zones';
+import { iceGrip } from '../../../../core/physics/matter/ice-bearing';
+import { eastNorthAt } from '../compass';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
+import type { Moment } from '../../../../universe/time/clock';
+import { NO_PARTS, currentAt, type CurrentReading } from '../sea/currents';
+import { depthColumnAt } from '../depth';
+import type { CrustSeamAtPlace } from '../sea/zones';
 import {
   harbourAt,
   particlesWaterAt,
   soundWaterAt,
   waterHappeningAt,
-} from './givers';
-import { iceAt } from './sea/ice';
-import type { InlandWaterHit, LevelReading } from './sea/level';
-import type { LiquidRecord } from './liquids';
-import { tideScheduleAt } from './sea/tides';
-import { waterWavesAt } from './sea/waves';
-import type { LocalClimateSample, WaterReading, WatersWorld } from './face';
+} from '../givers';
+import { iceAt } from '../sea/ice';
+import type { InlandWaterHit, LevelReading } from '../sea/level';
+import type { LiquidRecord } from '../liquids';
+import { tideScheduleAt } from '../sea/tides';
+import { waterWavesAt } from '../sea/waves';
+import type { LocalClimateSample, WaterReading, WatersWorld } from '../face';
 
 export const STILL_CURRENT: CurrentReading = {
   eastMS: 0,

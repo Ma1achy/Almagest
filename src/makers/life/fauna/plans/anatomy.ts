@@ -1,5 +1,6 @@
 import { broken } from '../../../../core/result';
 import { skinOf } from '../flesh/core';
+import { hideOf } from '../../creatures/hide/core';
 import { TAU, hash4, type Vector3, add, clamp, cross, dot, held, len, mad, mix, rot, scale, sub, unit } from './kit';
 
 type Metres = number;
@@ -143,7 +144,7 @@ export const REC = 32;
 export interface GrownStrand { hide: string; k: number; slack: number; carve: boolean; n: number; st: Station[] }
 export function grow(P: Plan, o: { cell?: number; limbs?: Limb[]; plain?: boolean; flesh?: readonly GrownStrand[] } = {}): Skin {
   const L = o.limbs ?? limbs(P), cell = o.cell ?? P.cell, out: number[] = [], strands: Skin['strands'] = [], nl = Math.max(...L.map(l => l.limb)) + 1, join = new Array(nl).fill(0) as number[]; for (const l of L) if (l.limb && !join[l.limb]) join[l.limb] = l.a.join ?? 0.9 * l.st[0]!.w; let count = 0;
-  const put = (limb: number, k: number, carve: boolean, st: Station[], n: number, hide: string, l?: Limb, flesh?: number, slack?: number) => { out.push(limb, k, (carve ? 1 : 0) + (slack === undefined ? 0 : 2), st.length, slack ?? 0); for (const s of st) out.push(...s.p, ...s.s, ...s.u, s.w, s.d, s.square ?? n, ...s.b, s.bw); strands.push({ hide, limb: l, flesh }); count++; };
+  const put = (limb: number, k: number, carve: boolean, st: Station[], n: number, hide: string, l?: Limb, flesh?: number, slack?: number) => { out.push(limb, k, (carve ? 1 : 0) + (slack === undefined ? 0 : 2), st.length, ...o.flesh ? [slack ?? 0] : []); for (const s of st) out.push(...s.p, ...s.s, ...s.u, s.w, s.d, s.square ?? n, ...s.b, s.bw); strands.push({ hide, limb: l, flesh }); count++; };
   for (const l of L) { if (l.a.hidden || l.a.thread) continue; l.strand = count; put(l.a.carve ? 0 : l.limb, l.a.k ?? 0.5 * Math.min(...l.st.filter((_, i) => i % 5 === 0).map(s => Math.max(s.w, cell))), !!l.a.carve, l.st, l.a.n ?? 2, l.a.hide ?? l.parent?.a.hide ?? 'body', l); }
   for (const l of L) if (l.a.sole !== undefined && !l.a.hidden) { const e = l.joints[l.joints.length - 1]!, r = 2.2 * Math.max(...l.st.slice(-20).map(s => s.w)), z = e[2] - l.a.sole - r, b = l.st[l.st.length - 1]!.b; put(0, 0.12 * r, true, [-1, 1].map(x => ({ p: [e[0] + x * r, e[1], z] as Vector3, s: [0, 1, 0] as Vector3, u: Z, t: [1, 0, 0] as Vector3, w: r, d: r, b, bw: 0 })), 12, 'sole', undefined, -2); }
   for (const l of L) if (l.a.socket && l.parent && !l.a.hidden) { const q = l.st[0]!, w = Math.max(q.w, q.d), [r, h] = l.a.socket, pq = where(l.parent, l.at), e = w * h, st = [-0.6, 0, 0.35, 0.7, 1].map((x): Station => ({ ...q, p: mad(q.p, q.t, x * e), w: r * w * (1 - 0.72 * Math.max(0, x)) , d: r * w * (1 - 0.72 * Math.max(0, x)), b: [pq.b[0], pq.b[1]], bw: pq.bw })); put(l.parent.limb, 0.8 * r * w, false, st, 2, l.parent.a.hide ?? 'body', undefined, -3); }
@@ -155,7 +156,7 @@ export function grow(P: Plan, o: { cell?: number; limbs?: Limb[]; plain?: boolea
     const h = (e.e.open ?? 0.6) * e.r, w = (e.e.wide ?? 0.95) * e.r, c = Math.cos((e.e.tilt ?? 0) * Math.PI / 180), z = Math.sin((e.e.tilt ?? 0) * Math.PI / 180), ax = add(scale(e.side, c), scale(e.up, z)), uy = add(scale(e.up, c), scale(e.side, -z)), st = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((x): Station => ({ p: mad(mad(e.c, ax, x * w), e.look, e.r * 0.80), s: e.look, u: uy, t: ax, w: e.r * 0.80, d: h * Math.sqrt(Math.max(0.02, 1 - x * x * 0.97)), b, bw: 0 })); put(0, 0.10 * e.r, true, st, 2, 'lid', undefined, -1); }
   const balls = o.plain ? [] : (P.fine ?? []).flatMap(f => L.filter(l => l.a.id === f.on).map(l => ({ c: where(l, f.at).p, r: f.r, k: f.k })));
   const one = (cell: number, net: 0 | 1 | 2, B: typeof balls) => {
-    const buf = skinOf([cell, net, B.length, ...B.flatMap(b => [...b.c, b.r]), nl, ...join, count, ...out]);
+    const buf = (o.flesh ? hideOf : skinOf)([cell, net, B.length, ...B.flatMap(b => [...b.c, b.r]), nl, ...join, count, ...out]);
     const head = new Uint32Array(buf, 0, 2);
     const n = head[0]!, nt = head[1]!;
     return { n, nt, rec: new Float32Array(buf, 8, n * REC), tri: new Uint32Array(buf, 8 + 4 * n * REC, 3 * nt) };

@@ -25,7 +25,7 @@ it('uses dated local bodies and preserves missing and limiting conditions', asyn
         }] }),
       };
     },
-    planet: (where: PlaceAsked) => { check(where); return { gravityMS2: 13, airShares: { n2: 0.79, o2: 0.21 } }; },
+    planet: (where: PlaceAsked) => { check(where); return { gravityMS2: 13, airPa: 1e5, meanK: 280, airShares: { n2: 0.79, o2: 0.21 }, body: { locked: false } }; },
     climate: (where: PlaceAsked) => {
       check(where);
       return {

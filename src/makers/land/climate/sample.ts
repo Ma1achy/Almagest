@@ -1,22 +1,16 @@
 import { dearSteps } from '../../../core/tape/dear';
 import { atOnce } from '../../../core/workers/steps';
 import { phase, rate, type Moment, type Rate } from '../../../universe/time/clock';
-import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from '../../../universe/systems/air/climate/math';
+import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, sat } from '../../../universe/systems/air/climate/math';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import { gridOf } from './grid';
+import { gridOf, interpolateCell } from './grid';
 import type { ClimateRecord } from '../../../universe/systems/air/climate/record';
-import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';
+import { riverSwellAt } from './rivers';
+import { solveClimateCycleSteps } from './cycle';
+import { routeClimateSteps, type WorldClimate } from './river-season';
 import { noonTurnAt, share, sunHeightAt, type ClimateSky } from '../../../universe/systems/air/climate/sky';
-import { solveClimateSteps } from './solve';
 import { MONTHS, type ClimateSolution, type SolveOptions } from './solve/state';
 import { CLIMATE_ZONES, classifyClimateZone, drynessIndex, type ClimateZoneName } from './zones';
-
-export interface WorldClimate {
-  readonly record: ClimateRecord;
-  readonly solution: ClimateSolution;
-  readonly rivers: RiverNetwork;
-  readonly diurnalBaseAmpK: number;
-}
 
 export interface SeasonState {
   readonly yearTurn: number;
@@ -84,34 +78,8 @@ export function* buildWorldClimateSteps(
   elevationM: (dir: Vector3) => number,
   options: BuildClimateOptions = {},
 ): Generator<void, WorldClimate> {
-  const solution = yield* solveClimateSteps(record, elevationM, options);
-  const riverN = options.riverN ?? solution.cellsAFace;
-  const riverGrid = gridOf(riverN);
-  let riverHeight: Float32Array;
-  if (riverN === solution.cellsAFace) {
-    riverHeight = new Float32Array(riverGrid.c);
-    for (let i = 0; i < riverGrid.c; i++) {
-      riverHeight[i] = solution.seaMask[i]! > 0.5 ? -solution.seaDepthM[i]! : solution.heightM[i]!;
-    }
-  } else {
-    riverHeight = new Float32Array(riverGrid.c);
-    for (let i = 0; i < riverGrid.c; i++) {
-      riverHeight[i] = elevationM([riverGrid.dir[3 * i]!, riverGrid.dir[3 * i + 1]!, riverGrid.dir[3 * i + 2]!]);
-    }
-  }
-  yield;
-  const rivers = routeRivers(solution, riverN, riverHeight);
-  yield;
-  // source: thermal-inertia diurnal swing scaling with air column mass (src/makers/land/terrain/history/world.ts)
-  const colKgM2 = record.pressurePa / Math.max(record.gravityMS2, 0.2);
-  const airDamp = 1 / (1 + pow(Math.max(colKgM2, 0) / 80, 0.55));
-  const dayScale = Math.min(2.5, pow(Math.max(Math.abs(record.sky.spinS), 600) / EARTH_DAY_S, 0.35));
-  return {
-    record,
-    solution,
-    rivers,
-    diurnalBaseAmpK: 120 * airDamp * dayScale,
-  };
+  const cycle = yield* solveClimateCycleSteps(record, elevationM, options);
+  return yield* routeClimateSteps(cycle, { n: options.riverN ?? cycle.solution.cellsAFace, elevationM });
 }
 
 export const worldClimateSteps = (record: ClimateRecord, elevationM: (dir: Vector3) => number, options: BuildClimateOptions = {}): Generator<void, WorldClimate> =>
@@ -147,21 +115,14 @@ const WARMEST_AFTER_NOON_RAD = 0.52;
 const _idx = new Int32Array(4);
 const _w = new Float64Array(4);
 
-function read4(arr: Float32Array): number {
-  return (
-    arr[_idx[0]!]! * _w[0]! +
-    arr[_idx[1]!]! * _w[1]! +
-    arr[_idx[2]!]! * _w[2]! +
-    arr[_idx[3]!]! * _w[3]!
-  );
+function read4(field: Float32Array): number {
+  return interpolateCell(field, _idx, _w, 0);
 }
 
-function readMonth(arrs: readonly Float32Array[], m0: number, m1: number, frac: number): number {
-  const a0 = arrs[m0]!, a1 = arrs[m1]!;
-  const v0 = a0[_idx[0]!]! * _w[0]! + a0[_idx[1]!]! * _w[1]! + a0[_idx[2]!]! * _w[2]! + a0[_idx[3]!]! * _w[3]!;
+function readMonth(fields: readonly Float32Array[], m0: number, m1: number, frac: number): number {
+  const v0 = read4(fields[m0]!);
   if (frac === 0) return v0;
-  const v1 = a1[_idx[0]!]! * _w[0]! + a1[_idx[1]!]! * _w[1]! + a1[_idx[2]!]! * _w[2]! + a1[_idx[3]!]! * _w[3]!;
-  return v0 + (v1 - v0) * frac;
+  return v0 + (read4(fields[m1]!) - v0) * frac;
 }
 
 function soilMonth(sol: ClimateSolution, m0: number, m1: number, frac: number): number {

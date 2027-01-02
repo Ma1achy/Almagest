@@ -10,7 +10,7 @@ import type { PictureVisit } from '../../names/picture/gives';
 import type { ChangeValue } from '../../names/change/record';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
-import type { JobSource } from '../../engine/run/jobs/queue';
+import type { JobPlan, JobSource } from '../../engine/run/jobs/queue';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/render/level/open-world';
 import type { FinderCard } from '../../universe/address/find';
 import type { Field, Science } from '../../search/field';
@@ -112,6 +112,7 @@ export interface JobPlug {
   readonly eager?: readonly string[];
   readonly first?: string;
   readonly resting?: { readonly job: string; readonly estimateMs: number; readonly sector: number };
+  atRest?(): Promise<{ job: string; plan: JobPlan & { atRest: true; inPieces: true } }>;
   open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;
 }

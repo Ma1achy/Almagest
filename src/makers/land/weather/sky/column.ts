@@ -1,3 +1,4 @@
+import { pressureAtPa } from '../../../../core/physics/matter/gas-scale';
 import { coldTrap } from './stratosphere';
 import { stabilityN2 } from './scorer';
 import { activeStrokes, type ActiveStroke } from './storms/strokes';
@@ -96,6 +97,18 @@ export function weatherAt(world: WeatherWorld, climate: ClimateMean | undefined,
   return strokes.ok ? succeeded({ ...sample.value, strokes: strokes.value }) : strokes;
 }
 
+// source: OURS, a reader of the wind alone gets the very wind of the whole column, to the last digit
+export function windOfColumn(world: WeatherWorld, climate: ClimateMean | undefined, dir: Vector3, altitudeM: number, moment: Moment, options: WeatherOptions = {}) {
+  const place = properPlace(world, dir, altitudeM);
+  if (!place.ok) return place;
+  if (!climate) return failed({ kind: 'climate-not-in-yet' } as const);
+  const climateSample = options.climateSample ?? climate.sampleAt(place.value, moment);
+  const active = options.storms ? succeeded(options.storms) : activeStormsAt(world, climate, moment);
+  if (!active.ok) return active;
+  const wind = windAt(world, climate, place.value, altitudeM, moment, { ...options, storms: active.value, climateSample });
+  return wind.ok ? succeeded({ wind: wind.value, storms: active.value, climateSample, stormOut: stormVelocityAt(world, active.value, place.value) }) : wind;
+}
+
 function columnAt(
   world: WeatherWorld,
   climate: ClimateMean | undefined,
@@ -114,22 +127,16 @@ function columnAt(
   }
   if (!climate) return failed({ kind: 'climate-not-in-yet' });
 
-  const climateSample = options.climateSample ?? climate.sampleAt(d, moment);
-  const active = options.storms ? succeeded(options.storms) : activeStormsAt(world, climate, moment);
-  if (!active.ok) return active;
-  const storms = active.value;
-
-  const windRes = windAt(world, climate, d, altitudeM, moment, { ...options, storms, climateSample });
+  const windRes = windOfColumn(world, climate, dir, altitudeM, moment, options);
   if (!windRes.ok) return windRes;
-  const wind = windRes.value;
+  const { wind, storms, climateSample, stormOut } = windRes.value;
 
   const sfcWindRes = altitudeM === 10
-    ? windRes
+    ? succeeded(wind)
     : windAt(world, climate, d, 10, moment, { detailM: options.detailM, includeGusts: false, storms, climateSample });
   if (!sfcWindRes.ok) return sfcWindRes;
   const sfcWind = sfcWindRes.value;
 
-  const stormOut = stormVelocityAt(world, storms, d);
   const { front, storm: frontStorm } = dominantFrontAt(world, storms, d);
   const depthScale = clampValue(depthScaleRatio(world), 0.4, 6);
   const sinLat = clampValue(d[2], -1, 1);
@@ -164,9 +171,11 @@ function columnAt(
     ? sstK
     : surfaceTemperatureK + 0.025 * sensibleHeatFluxWM2 - 0.35 * nightChillK;
 
+  // source: OURS, the height told over a sea is that of its bed, and its face stands at the zero level
+  const overZeroM = climateSample.seaShare > 0.5 ? elevationAboveSeaM : climateSample.elevationM;
   const surfacePressurePa = Math.max(
     10,
-    world.surfacePressurePa * Math.exp(-elevationAboveSeaM / Math.max(scaleHeightM(world, surfaceTemperatureK), 100))
+    pressureAtPa(world.surfacePressurePa, overZeroM, Math.max(scaleHeightM(world, surfaceTemperatureK), 100))
       + stormOut.pressureAnomalyPa,
   );
 

@@ -6,6 +6,8 @@ import { childFrame, convert } from '../../../core/physics/frames/coordinates';
 import { particleAxes } from '../../../makers/shared/particles/birth';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { describeParticleFault } from '../../../makers/shared/particles/faults';
+import { toBall } from '../../../makers/cosmos/strange/radius';
+import { altitudeOver, radialM } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { ParticleReading, Particles, ParticleSpot } from '../../../makers/shared/particles/gives';
 import type { ParticleSourceRecord } from '../../../makers/shared/particles/types';
 import type { ParticleAsk } from '../../simulate/particles/work';
@@ -22,16 +24,18 @@ const cellM = Math.max(...Object.values(PARTICLE_DESIGNS)
   .filter(design => design.causes.birth === 'drops' || design.causes.birth === 'flakes')
   .map(design => 2 * design.parts.emission.halfExtentM[0]));
 
-export const fallSeen = ({ distanceM, sphere }: Pick<GroundBody, 'distanceM' | 'sphere'>, focalPx: number) => Math.abs(distanceM - sphere.radiusM) <= cellM * focalPx;
+export const fallSeen = (body: GroundBody, eye: Eye) => !!fallPlace(body, eye);
 
-export interface FallPlace { readonly direction: Vector3; readonly heightM: number; readonly radiusM: number; readonly gravityMS2?: number; readonly molarKgMol?: number }
+export interface FallPlace { readonly direction: Vector3; readonly heightM: number; readonly radiusM: number; readonly toBall?: Vector3; readonly gravityMS2?: number; readonly molarKgMol?: number }
 export interface Falls extends Omit<ParticleReading, 'settled'> { readonly glints?: readonly (Glint | undefined)[] }
 
-export function fallPlace({ own, sphere, distanceM }: GroundBody, eye: Eye): FallPlace | undefined {
+export function fallPlace({ own, sphere }: GroundBody, eye: Eye): FallPlace | undefined {
   if (!own) return;
   const eyeM = convert(eye.at, own).offset, awayM = len(eyeM);
-  if (!awayM || !fallSeen({ distanceM, sphere }, eye.focalPx)) return;
-  return { direction: unit(eyeM, awayM), heightM: awayM - sphere.radiusM, radiusM: sphere.radiusM,
+  if (!awayM) return;
+  const heightM = altitudeOver(sphere, eyeM);
+  if (Math.abs(heightM) > cellM * eye.focalPx) return;
+  return { direction: unit(eyeM, awayM), heightM, radiusM: sphere.radiusM, toBall: toBall(sphere),
     gravityMS2: sphere.gravity ?? sphere.planet?.gravity ?? sphere.land?.gravity, molarKgMol: sphere.air?.molarKg };
 }
 
@@ -51,7 +55,7 @@ export function fallsRound(particles: Particles, place: FallPlace, contact?: Par
   if (!sample.ok) return sample;
   const { settled: _, ...reading } = sample.value;
   if (!lit) return succeeded(reading);
-  const { direction, heightM, radiusM } = place, column = lit.clouds.column({ direction, heightM, cellM });
+  const { direction, heightM } = place, radiusM = radialM(place.radiusM, place.toBall, direction), column = lit.clouds.column({ direction, heightM, cellM });
   if (!column.ok) return column;
   const eyeM = scale(direction, radiusM + heightM), glints: (Glint | undefined)[] = [];
   for (const { anchor, originM, parts } of reading.sources) {
