@@ -42,11 +42,12 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
   const faults: unknown[] = [];
   vi.stubGlobal('reportError', (cause: unknown) => { faults.push(cause); });
   await import('../../../../src/session/workers/crew');
-  const { session, settle, turn } = await visit(destination);
+  const opened = await visit(destination), { session, settle, turn } = opened;
   session.debug.system = 'bare';
   const flat = session.flat!;
   const until = async (ready: () => boolean) => {
-    for (let i = 0; i < 240 && !ready(); i++) {
+    // source: OURS, the hands work in slices of time, so a slow machine needs more turns for the same work: only turns in which no hand was given any are counted
+    for (let still = 0, works = opened.works; still < 240 && !ready(); still = opened.works === works ? still + 1 : 0, works = opened.works) {
       await turn();
       if (flat.numbers.requests === flat.numbers.replies) await vi.dynamicImportSettled();
     }

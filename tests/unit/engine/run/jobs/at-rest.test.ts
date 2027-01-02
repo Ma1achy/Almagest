@@ -31,3 +31,21 @@ it('waits for requested work on every hand and yields again at the next slice', 
   expect(await jobs.kept(plan, preparation.job, {})).toBeUndefined();
   jobs.stop();
 });
+
+it('waits between two requests of an arrival, and goes on once a picture lacks nothing', async () => {
+  const events: string[] = [], finish: (() => void)[] = [];
+  const jobs = new Jobs({ size: 3, stop() {}, run: (_, name) => new Promise(resolve => { events.push(name); finish.push(() => { resolve({}); }); }) });
+  const plan = { id: 'test', jobs: { requested: { estimateMs: 20 }, [preparation.job]: preparation.plan } };
+  jobs.pictureLacks(true);
+  const first = jobs.request(plan, 'requested', 1, 'screen'), idle = jobs.request(plan, preparation.job, {}, 'perhaps');
+  finish[0]!();
+  await first;
+  expect(events).toEqual(['requested']);
+  jobs.pictureLacks(true);
+  expect(events).toEqual(['requested']);
+  jobs.pictureLacks(false);
+  expect(events).toEqual(['requested', preparation.job]);
+  finish[1]!();
+  await idle;
+  jobs.stop();
+});

@@ -39,3 +39,21 @@ it('shares the cancellation value when a flight leaves many requests behind', as
     expect(workCancelled.name).toBe('AbortError');
   } finally { web.destroy(); jobs.stop(); }
 });
+
+it('makes nothing again whose answer came between the asking and the beginning', async () => {
+  let made = 0;
+  const calls: ((value: object) => void)[] = [];
+  const jobs = new Jobs({ size: 2, stop() {}, run: () => { made++; return new Promise(resolve => { calls.push(resolve); }); } });
+  jobs.ask(template, 'fine', {}, 1);
+  jobs.begin(template);
+  jobs.ask(template, 'fine', {}, 1);
+  calls[0]!({ whole: true });
+  await Promise.resolve();
+  jobs.begin(template);
+  expect(made).toBe(1);
+  expect(jobs.active).toBe(0);
+  expect(jobs.take(template, Infinity).map(d => d.made)).toEqual([{ whole: true }]);
+  jobs.ask(template, 'fine', {}, 1);
+  jobs.begin(template);
+  expect(made).toBe(2);
+});

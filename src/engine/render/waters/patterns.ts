@@ -1,4 +1,5 @@
 import { attemptAsync } from '../../../core/result';
+import { heard } from '../../../core/workers/spawn';
 import type { Answer, AnswerFault } from '../../../universe/address/faces';
 import type { WorldHost } from '../level/open-world';
 import { waterPlan } from './requests';
@@ -17,11 +18,11 @@ export class Pattern {
   ask(jobs: NonNullable<Hands>, reason: 'going' | 'screen', sizePx: number) {
     if (this.made || this.asked === 'screen' || this.asked === reason) return;
     this.asked = reason;
-    void attemptAsync(() => jobs.request<Float32Array<ArrayBuffer>>(waterPlan, this.job, undefined, reason, undefined, () => sizePx), notMade).then(answer => {
+    heard(attemptAsync(() => jobs.request<Float32Array<ArrayBuffer>>(waterPlan, this.job, undefined, reason, undefined, () => sizePx), notMade).then(answer => {
       if (this.made) return;
       this.asked = undefined;
       this.made = answer;
       this.wake();
-    });
+    }), 'The pattern of a sea could not be taken');
   }
 }

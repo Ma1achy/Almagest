@@ -19,7 +19,7 @@ const parts = (session: BareSession): readonly (() => Promise<unknown>)[] => [
 
 const nextQuiet = () => new Promise<void>(done => {
   if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { done(); });
-  else void nextTurn().then(done);
+  else heard(nextTurn().then(done), 'The next turn of the page did not come');
 });
 
 export function loadInQuiet(session: BareSession) {

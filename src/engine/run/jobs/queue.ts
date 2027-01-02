@@ -285,9 +285,11 @@ export class Jobs {
     });
   }
 
+  private isMade(source: string, key: string): boolean { return !!this.done.get(source)?.some(d => d.key === key && !d.part); }
+
   ask(source: JobSource, job: string, data: unknown, priority: number, sector?: number, late = false, screen = false): string {
     const key = jobKey(source, job, data);
-    if (this.stopped || this.setbacks.waits(key) || this.done.get(source.id)?.some(d => d.key === key && !d.part)) return key;
+    if (this.stopped || this.setbacks.waits(key) || this.isMade(source.id, key)) return key;
     const w = this.asked.get(key) ?? this.wish(key, source, job, data);
     w.screen ||= screen;
     w.priority = Math.max(w.priority ?? -Infinity, priority);
@@ -318,7 +320,8 @@ export class Jobs {
     for (const [key, w] of this.asked) if (ids.has(w.source.id)) {
       this.asked.delete(key);
       const had = this.running.get(key) ?? this.pending.get(key);
-      if (!had) this.pend(w);
+      // source: OURS, whoever asks in steps may have had the answer come between its asking and this
+      if (!had) { if (!this.isMade(w.source.id, key)) this.pend(w); }
       else {
         if (this.pending.has(key) && !had.slice) {
           this.waiting += Number(w.short) - Number(had.short);
@@ -592,7 +595,7 @@ export class Jobs {
     return true;
   }
   private mayStart(w: Wish): boolean {
-    if (w.plan.atRest && (this.running.size || [...this.pending.values()].some(other => !other.plan.atRest))) return false;
+    if (w.plan.atRest && (this.lacks || this.running.size || [...this.pending.values()].some(other => !other.plan.atRest))) return false;
     if (this.hands > 1 && rank(w) === urgency.going && this.long >= this.hands - 1 &&
         ![...this.running.values()].some(other => rank(other) >= urgency.screen)) return false;
     if (canStart(w)) return true;
@@ -676,6 +679,12 @@ export class Jobs {
   hopeless(key: string): boolean { return this.setbacks.waits(key); }
   get faults() { return this.setbacks.told; }
   get active(): number { return this.running.size + this.pending.size; }
+  // source: OURS, an arrival asks for one thing after another, and between two of them no hand has work: the hands are at rest only once a picture came out that lacks nothing
+  private lacks = false;
+  pictureLacks(lacks: boolean): void {
+    this.lacks = lacks;
+    if (!lacks) this.next();
+  }
   stamp(nowMs: number) {
     this.memory?.trim();
     this.measures.elapsed(nowMs - (this.nowMs ?? nowMs));

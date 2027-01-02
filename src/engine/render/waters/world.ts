@@ -1,3 +1,4 @@
+import { heard } from '../../../core/workers/spawn';
 import type { Frame } from '../../../core/physics/frames/coordinates';
 import { seaCore } from '../../../makers/land/sea/core';
 import { octaveTiles } from '../../../makers/land/sea/octaves';
@@ -110,13 +111,13 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
     asking.set(key, ask);
     const { tile, above, radiusM, pointsM } = page, { address, moment } = asked;
     const wish: WaterAsk = { universe: { seed: host.seed, how: host.how }, address, ticks: String(moment), lit: isLit, page: { tile, above, radiusM, ...pointsM && { pointsM } } };
-    void attemptAsync(() => jobs.request<Answer<MadeWater>>(waterPlan, 'tile', wish, 'screen', ask.stop.signal, () => sizePx),
+    heard(attemptAsync(() => jobs.request<Answer<MadeWater>>(waterPlan, 'tile', wish, 'screen', ask.stop.signal, () => sizePx),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'waters', why: String(why) })).then(answer => {
       if (asking.get(key) !== ask) return;
       asking.delete(key);
       keep(answer.ok ? answer.value : answer);
       host.wake();
-    });
+    }), 'A water tile could not be taken');
   }
   let now: Moment = 0n;
 

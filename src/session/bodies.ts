@@ -142,7 +142,7 @@ export class FlatBodies {
       loading.set(k, radiusPx);
       if (visible || sooner) this.chains.began(k, planet, this.nowS);
       if (sooner) this.globesSoon.add(k);
-      void attemptAsync(async () => {
+      heard(attemptAsync(async () => {
         const { terrainOf } = await import('../kinds/land/planet/requests');
         return terrainOf(this.jobs() ?? work(), planet, radiusM, reason, signal, () => loading.get(k) ?? 0, map => this.wake(undefined, map));
       }, why => ({ kind: 'not-loaded', face: 'ground', why: String(why) } as const)).then(answer => {
@@ -160,7 +160,7 @@ export class FlatBodies {
         loading.delete(k);
         this.globesAhead.delete(k);
         this.wake();
-      });
+      }), 'The land of a globe could not be taken');
     }
     return false;
   }

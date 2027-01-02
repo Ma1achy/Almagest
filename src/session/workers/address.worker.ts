@@ -178,6 +178,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
       scope.postMessage(result, { transfer });
       return;
     }
+    jobs.pictureLacks(true);
     const observer = currentSight.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
     galaxies.useEpoch(epoch.value, observer);
     const bodies = request.bodies === undefined ? selection.scene : request.bodies, picture = galaxyPicture(galaxies, request, bodies);
@@ -218,6 +219,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     const { late, chosen } = result.reading;
     for (const [owed, what] of [[finding, 'opening galaxy'], [!selection.ground && !!chosen.systems, 'ground makers']] as const) if (owed && !late.includes(what)) late.push(what);
     result.late = late.length;
+    jobs.pictureLacks(late.length > 0);
     const { structure, ...rest } = result;
     scope.postMessage(rest, { transfer });
     if (structure) for (const structurePiece of structurePieces(result.reading.eye.address, structure)) scope.postMessage({ structurePiece } satisfies BareMessage);

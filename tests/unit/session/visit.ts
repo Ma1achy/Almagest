@@ -65,7 +65,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   device.queue.submit = () => {};
 
   const jobs: (() => unknown)[] = [];
-  let tiles = 0;
+  let tiles = 0, works = 0;
   let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
   const scopes = new WeakMap<object, Scope>();
@@ -85,6 +85,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
       }
       const scope = scopes.get(worker);
       if (scope) jobs.push(() => {
+        if (name !== 'address.worker.ts') works++;
         const reply = scope.onmessage?.({ data });
         if (reply) heard(reply, 'Worker reply');
       });
@@ -165,5 +166,5 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
     session.frame(width, height);
   }
 
-  return { session, settle, turn, picture, get tiles() { return tiles; } };
+  return { session, settle, turn, picture, get tiles() { return tiles; }, get works() { return works; } };
 }

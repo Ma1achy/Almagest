@@ -71,7 +71,7 @@ export class ChipStore {
     private readonly textureCols: number,
     private readonly textureTilesPerLayer: number,
   ) {
-    if (device.lost) {
+    if ('lost' in device) {
       const ref = new WeakRef(this);
       heard(device.lost.then(info => {
         const store = ref.deref();
