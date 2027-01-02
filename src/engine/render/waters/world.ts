@@ -7,7 +7,7 @@ import { profileMs } from '../../../core/tape/profile';
 import type { WaterLightAt } from '../../../makers/land/waters/light/incident';
 import type { Waters } from '../../../makers/land/waters/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
-import { bodyKeyOf, placeKey, placeParts } from '../../../universe/address/place-key';
+import { bodyKeyOf, groundPart, placeKey, placeParts, WITHIN } from '../../../universe/address/place-key';
 import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import type { Moment } from '../../../universe/time/clock';
 import { answerWords } from '../../simulate/settlements/face-fault';
@@ -24,7 +24,9 @@ import { waterPlan, type MadeWater, type WaterAsk } from './requests';
 import { Shores } from './shores';
 import { washed } from './wash';
 import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
-import { seaCorner, waterTile, type Bed, type WaterTile } from './tile';
+import { seaCorner, standsOn, waterChangesPx, waterTile, type Bed, type WaterTile } from './tile';
+import { EYES } from '../camera/flight/over-ground';
+import { UNSEEN_PX } from '../../run/level/texels';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';
 
 interface SurfaceReading {
@@ -87,8 +89,9 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
   let picture = 0;
 
   function make(key: string, page: Bed, visit: SurfaceReading, asked: PlaceAsked, isLit: boolean, sizePx: number) {
+    // source: OURS, a tile on its way is taken even where its ground has moved on since: ground that passes changes in every picture, and a tile given up each time would never come
     const before = asking.get(key);
-    if (before?.page === page && before.visit === visit) { before.picture = picture; return; }
+    if (before?.visit === visit) { before.picture = picture; return; }
     before?.stop.abort();
     asking.delete(key);
     const jobs = host.jobs?.();
@@ -133,8 +136,9 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         if (!pictured || reading.error.kind !== 'nothing-there') faults.add(address + ' ' + answerWords(reading.error));
         return;
       }
+      if (reading.value.water.holdsNone) return;
       const visit = reading.value, before = tiles.get(key), { distanceM, radiusM: reachM } = parent.patch;
-      if (before?.page !== page || before.visit !== visit) make(key, page, visit, asked, isLit, eye.focalPx * reachM / Math.max(distanceM - reachM, reachM));
+      if (!before || before.visit !== visit || !standsOn(before, page, UNSEEN_PX * Math.max(distanceM - reachM, EYES) / eye.focalPx, !host.jobs?.())) make(key, page, visit, asked, isLit, waterChangesPx(eye.focalPx * reachM / Math.max(distanceM - reachM, reachM), page.tile, page.above && tiles.get(address + WITHIN + groundPart(page.above))?.made.tile));
       const held = tiles.get(key), why = refused.get(key);
       if (why) faults.add(key + ' ' + why);
       if (!held) { waiting++; return; }

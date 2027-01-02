@@ -56,5 +56,5 @@ export function beltsAbout(star: Pick<Body, 'id' | 'radius' | 'temperature'>, be
   const lum = luminosityW(star.radius, star.temperature) / SUN_W, seen = belts.filter(({ belt, opticalDepth, beltsRow }) => belt.about === star.id && opticalDepth * lum >= LEAST_GLOW * beltsRow[0]! ** 2);
   // source: OURS, two digits: a belt is laid anew when it or its star has changed by a hundredth, not with every second that goes by
   const held = (x: number) => Number(x.toPrecision(2));
-  return seen.length ? { belts: seen.map(({ beltsRow }) => beltsRow.map((x, i) => i === DEPTH ? held(x) : x)), lum: held(lum), teff: held(star.temperature), steps: 64 } : null;
+  return seen.length ? { belts: seen.map(({ beltsRow }) => beltsRow.map((x, i) => i === DEPTH ? held(x) : x)), lum: held(lum), teff: held(star.temperature) } : null;
 }

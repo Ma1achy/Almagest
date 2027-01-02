@@ -1,5 +1,6 @@
 import { valueOf } from '../../../names/value';
 import { expect, it, vi } from 'vitest';
+import { LEDGER_BYTES, ledger } from '../../../../../src/core/memory/ledger';
 import { ofBunches, ofSprays, ofTimber, ofWood, offFrom, seenBySize, seenFrom } from '../../../../../tools/measure/trees/shows';
 import { boughs, sprays } from '../../../../../src/engine/simulate/life/tree/boughs';
 import { limbSurface, spraySurface } from '../../../../../src/engine/simulate/life/tree/drawn';
@@ -69,12 +70,13 @@ it('trees own the cover: woods and clearings, dark under the one and light in th
 });
 it('ferns fit a submission each and the pool together', () => { const m = [library(2), library(1), library(0)]; for (const x of m) expect(x.index.length).toBeLessThan(5e5); expect(m.reduce((a, x) => a + x.index.byteLength + x.words.byteLength, 0)).toBeLessThan(14 * 2 ** 20); });
 
-it('keeps a bounded weight of grown trees, not a number of them', () => {
+it('keeps a grown tree until its bytes are wanted for something else', () => {
   const grown = (seed: number) => formOf({ species: 'beech', stand: 0, g: 10, as: { age: 0.6, crowd: 0.5, seed } });
   const first = grown(1);
   expect(first.K.at).toHaveLength(0);
   expect(grown(1)).toBe(first);
-  for (let seed = 2; seed < 12; seed++) grown(seed);
-  expect(grown(11)).toBe(grown(11));
+  const others = ledger.map<string, string>('others', () => LEDGER_BYTES);
+  others.set('a', '');
+  others.delete('a');
   expect(grown(1)).not.toBe(first);
 });

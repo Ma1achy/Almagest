@@ -117,7 +117,7 @@ export function watersFrom(take: Take, universe?: UniverseAsked): Faces['waters'
         : succeeded({ ...sample.value, figureRiseM: waters.value.riseM(spot.direction), levelUp: waters.value.levelUp(spot.direction) });
     };
     return succeeded({
-      at, dryAt: ({ direction, cellM }) => waters.value.dryAt({ dir: direction, footprintM: cellM }, asked.moment), ...swellsSoon && { swellsSoon },
+      at, holdsNone: waters.value.holdsNone, dryAt: ({ direction, cellM }) => waters.value.dryAt({ dir: direction, footprintM: cellM }, asked.moment), ...swellsSoon && { swellsSoon },
       accessAt(spot) {
         const sample = at(spot);
         return sample.ok ? succeeded(waterAccess(sample.value, asked.moment)) : sample;

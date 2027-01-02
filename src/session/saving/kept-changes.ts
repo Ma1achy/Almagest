@@ -13,6 +13,7 @@ import { placeKey } from '../../universe/address/place-key';
 import type { Sight } from '../../universe/time/sight';
 import type { Plug } from '../plug/contract';
 import { visitEye } from '../flight/eye';
+import { designNamed } from '../worlds/design';
 import { eyeIn, savedView, sightInView } from './view';
 import { addressOf } from '../galaxy/scene';
 import { bareChangeList, ChangeMarks, type BareChangeEntry } from './changes';
@@ -149,7 +150,7 @@ export class BareChanges {
       return failed({ kind: 'foreign universe', expected: store.universe, actual: result.changes.universe });
     }
     const { view, moment } = result.save, previous = session.clock.now, scene = view?.scene;
-    if (scene && (!('galaxy' in scene) || !soundGalaxy(scene.galaxy) || !('cell' in scene.galaxy))) {
+    if (scene && ('galaxy' in scene ? !soundGalaxy(scene.galaxy) || !('cell' in scene.galaxy) : !designNamed(scene.id))) {
       return failed({ kind: 'saved scene', message: 'Choose a saved view of the catalogue' });
     }
     const viewSight = sightInView(view);

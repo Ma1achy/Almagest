@@ -36,13 +36,20 @@ export interface LiquidCauses {
   readonly override?: LiquidRecord;
 }
 
+const holdsMethane = ({ pressurePa, gases, hazeKind }: Pick<LiquidCauses, 'pressurePa' | 'gases' | 'hazeKind'>) =>
+  pressurePa >= LIQUID_RECORDS.methane.triplePressurePa && ((gases?.ch4 ?? 0) >= 0.005 || hazeKind === 'tar');
+
+// source: a ball without air that always turns one face to its star has .4 of its hottest warmth in the mean, for the fourth root of the height of the star has a mean of .8 over the lit half
+const HOTTEST = 1 / .4;
+// source: OURS, true only where chooseWorldLiquid finds no liquid at any place, however warm
+export const holdsNoLiquid = (causes: Pick<LiquidCauses, 'warmthK' | 'pressurePa' | 'waterShare' | 'gases' | 'hazeKind' | 'override'>): boolean =>
+  !causes.override && causes.waterShare <= 0 && !holdsMethane(causes) && HOTTEST * causes.warmthK < solvents.rock.melt;
+
 // source: basalt solidus 1400 K (src/engine/simulate/worlds/grown.ts MELTS), Titan methane liquid span ~85-135 K under CH4/N2 air
 export function chooseWorldLiquid(causes: LiquidCauses): LiquidRecord | null {
   if (causes.override) return causes.override;
   if (Math.max(causes.localWarmthK, causes.warmthK) >= solvents.rock.melt) return LIQUID_RECORDS.lava;
-  const methaneShare = causes.gases?.ch4 ?? 0;
-  const hasTarHaze = causes.hazeKind === 'tar';
-  if (causes.pressurePa >= LIQUID_RECORDS.methane.triplePressurePa && (methaneShare >= 0.005 || hasTarHaze)) {
+  if (holdsMethane(causes)) {
     const methaneBoil = boilingWarmthK(LIQUID_RECORDS.methane, causes.pressurePa);
     if (causes.localWarmthK >= 82 && causes.localWarmthK < methaneBoil + 8) {
       return LIQUID_RECORDS.methane;

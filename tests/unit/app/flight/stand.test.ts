@@ -11,7 +11,7 @@ it('keeps the eye over the ground that is drawn, from the picture in which it is
   const reading: { feet?: { frame: string; eye: Vector3; heightM: number }[] } = {};
   const travel = { camera: { mode: 'fly' }, stars: {}, place: () => ({ at, rows: [1, 0, 0, 0, 1, 0, 0, 0, 1] }), flightFrames: () => ({ known: [frame] }),
     put: (to: { at: Vector3 }) => { at = [...to.at]; puts++; } };
-  const session = { travel, camera: {}, flat: { answer: { reading } }, clock: {}, flightStance: {}, markDirty() {} } as unknown as BareSession;
+  const session = { travel, camera: { mode: 'fly', height: 1080, fovYDeg: 40 }, flat: { answer: { reading } }, clock: {}, flightStance: {}, markDirty() {} } as unknown as BareSession;
   const steer = new BareSteer(session), draw = (heightM: number, eye: Vector3 = at) => { reading.feet = [{ frame: 'ground', eye, heightM }]; steer.follow(); return at[2] - RADIUS_M - heightM; };
   steer.standOn(frame, RADIUS_M, OVER_M, [0, 0, 1]);
   reading.feet = [{ frame: 'ground', eye: [1, 0, 0], heightM: 900 }];
@@ -27,4 +27,22 @@ it('keeps the eye over the ground that is drawn, from the picture in which it is
   expect(puts, 'an eye at rest stays at rest').toBe(stood);
   steer.halt();
   expect(draw(900)).toBeCloseTo(309.2 + OVER_M - 900, 6);
+});
+
+it('keeps the first height that is told to an eye higher up than any ground, whatever the ground below it becomes, and follows lower down only a step that is seen', () => {
+  const stands = (overM: number) => {
+    let at: Vector3 = [0, 0, RADIUS_M + overM], puts = 0;
+    const reading: { feet?: { frame: string; eye: Vector3; heightM: number }[] } = {};
+    const travel = { camera: { mode: 'fly' }, stars: {}, place: () => ({ at, rows: [1, 0, 0, 0, 1, 0, 0, 0, 1] }), flightFrames: () => ({ known: [frame] }), put: (to: { at: Vector3 }) => { at = [...to.at]; puts++; } };
+    const steer = new BareSteer({ travel, camera: { mode: 'fly', height: 1080, fovYDeg: 40 }, flat: { answer: { reading } }, clock: {}, flightStance: {}, markDirty() {} } as unknown as BareSession);
+    steer.standOn(frame, RADIUS_M, overM, [0, 0, 1]);
+    return (heightM: number) => { reading.feet = [{ frame: 'ground', eye: at, heightM }]; steer.follow(); return { heightM: at[2] - RADIUS_M - overM, puts }; };
+  };
+  const high = stands(3_301_060);
+  expect(high(-2000).heightM).toBeCloseTo(-2000, 6);
+  for (const heightM of [-3100, 900, -2400]) expect(high(heightM).puts).toBe(1);
+  const low = stands(300);
+  expect(low(50).puts).toBe(1);
+  expect(low(50.01).puts, 'a step of a twentieth of a pixel').toBe(1);
+  expect(low(50.1).heightM).toBeCloseTo(50.1, 6);
 });

@@ -1,11 +1,5 @@
 [
  {"key":"Sphere.aurora","status":"unread","for":"auroral curtains and polar ovals on a world"},
- {"key":"Sphere.birth.disc as text","status":"unread","for":"boiled, debris belt, and field disc names"},
- {"key":"Sphere.birth.disc.blur","status":"unread","for":"smoothing width of the planet-carved disc flow"},
- {"key":"Sphere.birth.disc.flow","status":"unread","for":"hydrodynamic gap and spiral flow table name"},
- {"key":"Sphere.birth.disc.other","status":"unread","for":"companion star luminosity and temperature inside the disc"},
- {"key":"Sphere.birth.disc.planets","status":"unread","for":"embedded protoplanet point sources in the disc"},
- {"key":"Sphere.birth.disc.second.shown","status":"unread","for":"visible share of the star over the second-pass disc"},
  {"key":"Sphere.inertia","status":"unread","for":"surface thermal inertia for day-night heat lag"},
  {"key":"Sphere.lamps","status":"unread","for":"extra local light sources placed on a sphere"},
  {"key":"Sphere.land.close","status":"unread","for":"near-ground close-range terrain detail flag"},

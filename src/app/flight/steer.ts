@@ -3,7 +3,7 @@ import { WAIT_HIGH_M } from '../../session/things/landing';
 import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { clearLock } from '../../engine/render/camera/flight/lens/lock';
 import { heard } from '../../core/workers/spawn';
-import { cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly } from '../../engine/render/camera/flight/state';
+import { cameraEye, cameraFocalPx, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly } from '../../engine/render/camera/flight/state';
 import { orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint } from '../../engine/render/camera/flight/steering';
 import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import { parsecM } from '../../core/physics/constants';
@@ -26,11 +26,12 @@ import { walked, walkingGravityMS2 } from '../../ui/flight/walk';
 import { BareCourse, rowsOf } from './course';
 import { findFlight } from './pick';
 import { contactForFlight } from './ground-face';
+import { UNSEEN_PX } from '../../engine/run/level/texels';
 import { nextTurn } from '../../core/workers/turn';
 
 const NEAR_GROUND = .2;
-// source: OURS, the ground under the eye is that of its goal once it is less of its own height away to the side than this, and a step a hundred times less than an eye sees from its own height is none
-const NEAR_GOAL = .05, LEAST_MOVE_M = 1e-4;
+// source: OURS, the ground under the eye is that of its goal once it is less of its own height away to the side than this
+const NEAR_GOAL = .05;
 
 const level = (v: Vector3, up: Vector3): Vector3 => add(v, up, -dot(v, up));
 
@@ -40,7 +41,7 @@ function horizon(r: Rows, up: Vector3): Rows {
   return facing(add(unit(ahead), up, -.08), up);
 }
 
-interface Stand { readonly ground: Frame; readonly radiusM: number; readonly clearanceM: number; readonly up: Vector3; heightM: number }
+interface Stand { readonly ground: Frame; readonly radiusM: number; readonly clearanceM: number; readonly up: Vector3; heightM: number; told: boolean }
 interface Under { sphere: Sphere; ground: Frame; up: Vector3; heightM: number }
 
 export class BareSteer {
@@ -262,17 +263,19 @@ export class BareSteer {
     return this.trip.seconds;
   }
 
-  standOn(ground: Frame, radiusM: number, clearanceM: number, up: Vector3, heightM = 0) { this.stand = { ground, radiusM, clearanceM, up, heightM }; }
+  standOn(ground: Frame, radiusM: number, clearanceM: number, up: Vector3, heightM?: number) { this.stand = { ground, radiusM, clearanceM, up, heightM: heightM ?? 0, told: heightM !== undefined }; }
 
-  // source: OURS, the eye stands over the ground that is drawn, in the same picture, so it can neither sink in nor float, and goes where that ground goes; until ground is drawn it stands as high as the charter tells
+  // source: OURS, the eye stands over the ground that is drawn, in the same picture, so it can neither sink in nor float, and goes where that ground goes; until ground is drawn it stands as high as the charter tells. Higher up than any ground reaches it keeps the first height that it is told, for no ground can come to it there
   follow(guessM?: number) {
     const { stand, trip, travel } = this;
-    if (!stand || !travel) return;
+    if (!stand || !travel || stand.told && stand.clearanceM > WAIT_HIGH_M) return;
     const ground = travel.flightFrames().known.find(({ id }) => id === stand.ground.id) ?? stand.ground;
     const at = travel.place(ground).at, overM = Math.max(stand.clearanceM, len(at) - stand.radiusM - stand.heightM), { feet } = this.session.flat?.answer?.reading ?? {};
     const drawn = feet?.find(({ frame, eye }) => frame === ground.id && len(add(unit(eye), stand.up, -1)) * stand.radiusM <= overM * NEAR_GOAL), heightM = drawn?.heightM ?? guessM;
-    if (heightM === undefined || Math.abs(heightM - stand.heightM) < LEAST_MOVE_M) return;
+    if (heightM === undefined) return;
     const byM = heightM - stand.heightM;
+    stand.told = true;
+    if (Math.abs(byM) * cameraFocalPx(this.camera) <= UNSEEN_PX * stand.clearanceM) return;
     stand.heightM = heightM;
     if (trip) { trip.lift(scale(convertVector(stand.up, ground, travel.stars.frame ?? ground), byM)); return; }
     this.put({ at: scale(unit(at), stand.radiusM + heightM + stand.clearanceM), rows: this.rows() }, ground);

@@ -25,7 +25,7 @@ it.each([
     if (holds || name.level > 2) late.push(() => { new3.add(key(name)); answer(); }); else answer();
   } } as PageMaker<Patch>);
   const view = { ...over([1, .2, .1], upM, R), focalPx: 260, widthPx: 400, heightPx: 260 }, foot = view.eye.map(x => x / Math.hypot(...view.eye));
-  const picture = (s: number) => { const shown = ground.select(view, true, nowS += s, new RowRoom(1 << 30)); ground.end(); return shown; };
+  const picture = (s: number) => { const shown = ground.select(view, true, nowS += s, new RowRoom(1 << 30, 1 << 30)); ground.end(); return shown; };
   for (let n = 0; n < 600; n++) picture(FRAME_S);
   expect(ground.passing).toBe(false);
   holds = true;

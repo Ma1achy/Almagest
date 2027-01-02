@@ -178,6 +178,9 @@ export class FlatGround {
   private picture = 0;
   private readonly pending = new Map<string, Asked>();
   private asks = 0;
+  private sent = 0;
+  // source: OURS, what may be new in one picture; a wish that waits already keeps its place in the queue, and only its rank changes
+  private mayAsk(name: PageName, most: number) { return this.sent < most || this.pending.get(nameKey(name))?.ahead === false; }
   private arrivals = 0;
   private lastView?: GroundView;
   private pageMs = PAGE_MS;
@@ -413,7 +416,7 @@ export class FlatGround {
     const { pages: chosen, texelPx } = room.leftBytes === Infinity || !this.agreed ? this.read(view, most) : this.around(view, most);
     const pages = [...this.admit(chosen, view, nowS, room, rowsHeld), ...this.leaving(chosen, room, most)];
     this.wanted = chosen.length;
-    this.count = this.beneath = this.lateNow = this.sheets = this.asks = 0;
+    this.count = this.beneath = this.lateNow = this.sheets = this.asks = this.sent = 0;
     this.lateNow = held + this.waitsSeen;
     const unseen = unseenUnderWater(this.heights, [view], radiusM / 1000);
     const here = this.here(view), dry = new Set<string>();
@@ -479,7 +482,7 @@ export class FlatGround {
       (slot < 0 ? lacking : shown).push({ name, slot, edges, ...slot < 0 && drowned(read) && { drowned: true as const }, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
     }
     if (!this.offScreen) this.standEye(view, pages, nowS);
-    if (!this.lateNow && !this.moves && (this.waits.size && !rowsHeld.count || this.asks >= MOST_ASKED)) this.wake();
+    if (!this.lateNow && !this.moves && (this.waits.size && !rowsHeld.count || this.sent >= MOST_ASKED)) this.wake();
     if (same && !this.rests && this.whole && !this.lateNow && !this.moves) {
       this.rests = this.finerDue = true;
       this.wake();
@@ -620,7 +623,7 @@ export class FlatGround {
     const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.terms.solving, this.terms.told, this.maker.districted, this.expecting, most].join();
     if (seenFrom === this.contentFrom) return;
     const renew = function* (this: FlatGround, most: number, bare: boolean): Generator<void, void> {
-      for (const { slot, name } of pages) if (slot >= 0 && this.asks < most && (this.fields[slot]?.stage === 'form') === bare && this.needsTerms(slot) && !answered.has(nameKey(name))) {
+      for (const { slot, name } of pages) if (slot >= 0 && (this.fields[slot]?.stage === 'form') === bare && this.needsTerms(slot) && !answered.has(nameKey(name)) && this.mayAsk(name, most)) {
         this.asks++;
         this.ask(name, this.fields[slot]?.stage === 'plain' ? FORMS_PX : view.focalPx, false, false, !!this.texels[slot]);
         yield;
@@ -634,10 +637,11 @@ export class FlatGround {
     this.arriving = (wishes[0]?.errorPx ?? 0) > ARRIVING_PX;
     for (const { name, slot, errorPx, relief } of wishes) {
       if (slot >= 0 && relief) this.sheets++;
-      // source: OURS, the way down to the feet comes first, and no sheet, ten times as dear as a page, takes a hand from it
-      if (slot >= 0 && path || answered.has(nameKey(name)) || this.asks >= MOST_ASKED) continue;
+      // source: OURS, the way down to the feet comes first, and no sheet, ten times as dear as a page, takes a hand from it: none is asked for, and one that waits already stands last
+      const later = slot >= 0 && path;
+      if (answered.has(nameKey(name)) || !this.mayAsk(name, later ? 0 : MOST_ASKED)) continue;
       this.asks++;
-      this.ask(name, errorPx, false, false, relief && !path);
+      this.ask(name, later ? 0 : errorPx, false, false, relief && !path);
       yield;
     }
     yield* renew(MOST_ASKED, false);
@@ -678,8 +682,10 @@ export class FlatGround {
   private openFor(view: GroundView, nowS: number, elsewhere: boolean): { heightM?: number; fault?: string } {
     const fault = this.faults[0], { eye, focalPx } = view;
     if (!this.prepare(focalPx, undefined, nowS, !this.expecting)) return { fault };
-    const feet = landingTiles(this.radiusM, eye), names = this.feetOf(view, 1000 * Math.hypot(...eye) - this.radiusM), lacks = [...FACES.map(root), ...names].some(name => !this.holds(name));
-    if (lacks && (this.askFeet(view, focalPx, this.expecting ? 'chosen' : 'pressed', names) || !this.whole && this.askRoots(focalPx))) return { fault };
+    const feet = landingTiles(this.radiusM, eye), names = this.feetOf(view, 1000 * Math.hypot(...eye) - this.radiusM), rootsLack = FACES.some(face => !this.holds(root(face)));
+    if ((rootsLack || names.some(name => !this.holds(name))) && this.askFeet(view, focalPx, this.expecting ? 'chosen' : 'pressed', names)) return { fault };
+    // source: OURS, a widest page that is made and not chosen yet is there: only the choice below puts it in the table, so a goal too high for the column to its feet would wait for that choice for ever
+    if (rootsLack) { this.askRoots(focalPx); return { fault }; }
     const heightM = this.heldUnder(eye, feet);
     if (elsewhere) {
       this.offScreen = true;
@@ -731,7 +737,7 @@ export class FlatGround {
     return looks[0]!.nowS <= nowS - FADE ? looks[0]!.view : undefined;
   }
 
-  private get moves() { return !!this.terms.moving || !!this.agreed?.moving || this.growsFromS !== undefined || this.eye.raisedM > 0; }
+  private get moves() { return !!this.terms.moving || !!this.agreed?.moving || this.growsFromS !== undefined || this.eye.moving; }
   // source: OURS, ground before a still eye is chosen once more with finer texels, and is not at rest before that
   private finerDue = false;
   get passing() { return this.moves || !!this.front || this.finerDue; }
@@ -970,6 +976,7 @@ export class FlatGround {
     }
     const asked: Asked = { picture, errorPx, ahead, chosen, expected: this.ending };
     pending.set(key, asked);
+    if (!ahead) this.sent++;
     const request = pageRequest(land, radiusM, name, this.depthBar);
     asked.drop = this.maker.ask({ ...request, ...this.terms.preview && { preview: this.terms.preview }, ...this.terms.solving === 'coarse' && { coarse: true }, ...relief && { relief: true } }, (page, ms) => {
       if (pending.get(key) !== asked) return;

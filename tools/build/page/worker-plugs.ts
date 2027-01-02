@@ -16,13 +16,16 @@ const WORKER_PLUG_KEPT: Readonly<Record<string, ReadonlySet<string>>> = {
 
 export const FORBIDDEN_IN_WORKERS: Readonly<{
   readonly all: readonly RegExp[];
+  readonly ofThePage: readonly RegExp[];
   readonly byWorker: Readonly<Record<string, readonly RegExp[]>>;
 }> = {
   all: [
     /^src\/(?:engine\/render\/(?:motion\/pass|waters\/pass|things\/host|star-life\/host|matter\/surface\/picture)|kinds\/.+\/(?:host|picture|pass))\.gpu\.ts$/,
+    /^src\/(?:engine|kinds|session)\/.*\/doctor\.ts$/,
+  ],
+  ofThePage: [
     /^src\/(?:app|ui)\/(?!.*\/plug\.ts$)/,
     /^src\/session\/agent-tools\/(?!plug\.ts$)/,
-    /^src\/(?:engine|kinds|session)\/.*\/doctor\.ts$/,
     /^src\/(?:session\/(?:profile|substances)\/.*\.dev\.ts|session\/surface\/readings\.dev\.ts|engine\/render\/views\/debug\/views\.dev\.ts)$/,
   ],
   byWorker: {
@@ -39,6 +42,32 @@ export const FORBIDDEN_IN_WORKERS: Readonly<{
       /^src\/makers\/cosmos\/galaxy\/subsystems\/near\/groups\.worker\.ts$/,
     ],
   },
+};
+
+// source: OURS, the two workers of the developer: one answers the verbs that take long, one samples a field on a grid, each with these files of the page and no others
+const PAGE_FILES_READ: Readonly<Record<string, ReadonlySet<string>>> = {
+  'src/ui/agent/apart.worker.ts': new Set([
+    'src/engine/render/views/debug/views.dev.ts',
+    'src/session/agent-tools/answer.ts',
+    'src/session/agent-tools/plugs.dev.ts',
+    'src/session/agent-tools/until.dev.ts',
+    'src/session/agent-tools/visit.dev.ts',
+    'src/session/agent-tools/what.dev.ts',
+    'src/session/agent-tools/why.dev.ts',
+    'src/session/profile/frame-line.dev.ts',
+    'src/session/profile/spikes.dev.ts',
+    'src/session/substances/places.dev.ts',
+    'src/session/substances/sheet.dev.ts',
+    'src/session/surface/readings.dev.ts',
+  ]),
+  'src/ui/field/grid/field.worker.ts': new Set([
+    'src/session/agent-tools/answer.ts',
+    'src/ui/drawing/rows/spectrum.dev.ts',
+    'src/ui/inspect/diagnostic-options.mjs',
+    'src/ui/place/ground-edge.dev.ts',
+    'src/ui/verb-parse.dev.mjs',
+    'src/ui/verbs.mjs',
+  ]),
 };
 
 const toPosix = (filePath: string) => filePath.split(sep).join('/');
@@ -157,9 +186,12 @@ export function forbiddenWorkerModules(workerRelPath: string, moduleRelPaths: re
     ...FORBIDDEN_IN_WORKERS.all,
     ...(FORBIDDEN_IN_WORKERS.byWorker[normalizedWorker] ?? []),
   ];
+  // source: OURS, a worker stands beside the files it is made of
+  const ownFolder = normalizedWorker.slice(0, normalizedWorker.lastIndexOf('/') + 1), reads = PAGE_FILES_READ[normalizedWorker];
+  const isOfThePage = (modulePath: string) => !modulePath.startsWith(ownFolder) && !reads?.has(modulePath) && FORBIDDEN_IN_WORKERS.ofThePage.some(pattern => pattern.test(modulePath));
   return moduleRelPaths
     .map(toPosix)
-    .filter(modulePath => patterns.some(pattern => pattern.test(modulePath)))
+    .filter(modulePath => patterns.some(pattern => pattern.test(modulePath)) || isOfThePage(modulePath))
     .sort();
 }
 

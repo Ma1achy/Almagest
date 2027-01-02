@@ -209,3 +209,13 @@ it('forbids picture hosts, verbs, doctors, and leaked dev files in real crew, ad
     expect(forbiddenWorkerModules(worker, [...files, ...spawnedWorkers]), worker).toEqual([]);
   }
 });
+
+it('lets a worker hold the files of its own folder, and the two of the developer what they are named with, but no picture and no doctor', () => {
+  const archive = 'src/app/storage/work/archive.worker.ts', apart = 'src/ui/agent/apart.worker.ts', field = 'src/ui/field/grid/field.worker.ts';
+  expect(forbiddenWorkerModules(archive, [archive, 'src/app/storage/work/index.ts'])).toEqual([]);
+  expect(forbiddenWorkerModules(archive, ['src/app/storage/changes.ts', 'src/ui/verbs.mjs'])).toEqual(['src/app/storage/changes.ts', 'src/ui/verbs.mjs']);
+  expect(forbiddenWorkerModules(apart, [apart, 'src/session/agent-tools/why.dev.ts', 'src/session/surface/readings.dev.ts'])).toEqual([]);
+  expect(forbiddenWorkerModules(field, [field, 'src/ui/field/grid/sample.dev.ts', 'src/ui/verbs.mjs'])).toEqual([]);
+  expect(forbiddenWorkerModules(field, ['src/session/agent-tools/why.dev.ts'])).toEqual(['src/session/agent-tools/why.dev.ts']);
+  for (const worker of [apart, field]) expect(forbiddenWorkerModules(worker, ['src/app/main.ts', 'src/engine/render/waters/pass.gpu.ts', 'src/session/waters/doctor.ts']), worker).toHaveLength(3);
+});

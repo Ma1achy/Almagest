@@ -21,13 +21,15 @@ export function eyeState(eye: Eye, hasSystem: boolean, address?: string): string
 
 export function savedView(session: BareSession): SaveView | undefined {
   const { address, camera } = session;
-  if (!address) return undefined;
+  // source: OURS, a design is at home in a galaxy that is found only after it stands; until then its own name says where the view is
+  const design = session.travel?.stars.focus.design, scene = address ? { galaxy: addressOf(address) } : design && { id: design.scene.frame.parent!.id, seed: design.seed };
+  if (!scene) return undefined;
   const eye = eyeOf(session), position = eye.position;
-  const system = !session.travel?.stars.focus.design && session.travel?.stars.saved
+  const system = !design && session.travel?.stars.saved
     ? compactSavedSystem(session.travel.stars.saved)
     : undefined;
   return {
-    scene: { galaxy: addressOf(address) },
+    scene,
     ...(system !== undefined ? { system } : {}),
     state: eyeState(eye, system !== undefined),
     camera: {

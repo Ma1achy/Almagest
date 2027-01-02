@@ -4,8 +4,9 @@ import type { WorldAsk, WorldHost } from '../../../../src/engine/render/level/op
 import type { Eye } from '../../../../src/engine/render/level/world';
 import { tileWaves } from '../../../../src/engine/render/waters/record';
 import type { MadeWater, WaterAsk } from '../../../../src/engine/render/waters/requests';
-import { waterTile, type Bed } from '../../../../src/engine/render/waters/tile';
+import { waterChangesPx, waterTile, type Bed } from '../../../../src/engine/render/waters/tile';
 import { openWaterWorld } from '../../../../src/engine/render/waters/world';
+import { holdsNoLiquid } from '../../../../src/makers/land/waters/liquids';
 import { waterJobs } from '../../../../src/session/waters/tile-job';
 import { NONE } from '../../../../src/universe/common';
 import type { Answer, Spot } from '../../../../src/universe/address/faces';
@@ -46,7 +47,7 @@ it('asks the hands for the tiles in view, keeps the old one until the new one is
   const made = (n: number) => ({ tile: { groundM: [], pointsM: [], corners: [] }, corners: [], n }) as unknown as MadeWater;
   asks[0]!.give(made(1));
   await vi.waitFor(() => expect(see(page)).toMatchObject([{ made: { n: 1 } }]));
-  const finer = { ...page };
+  const at = (upM: number): Bed => ({ ...page, pointsM: Array.from({ length: 25 }, () => [radiusM + upM, 0, 0]) }), finer = at(0);
   expect(see(finer)).toMatchObject([{ made: { n: 1 } }]);
   expect(asks).toHaveLength(2);
   see();
@@ -80,4 +81,61 @@ it('has the pattern of the foam made before any foam is near, asks for it anew w
   expect(asks).toHaveLength(3);
   expect(here).not.toHaveBeenCalled();
   here.mockRestore();
+});
+
+it('asks nobody for the water of a world that holds no liquid anywhere', async () => {
+  const asks: string[] = [], request = (_plan: unknown, job: string) => { asks.push(job); return new Promise(() => {}); };
+  const of = vi.fn(async () => succeeded({ ...waters, holdsNone: true })), wake = vi.fn();
+  const world = await openWaterWorld({ seed: 1, how: NONE, wake, take: async () => succeeded({ of }), jobs: () => ({ request }) } as unknown as WorldHost, vi.fn(), async () => succeeded(() => succeeded(null as never)));
+  const request0 = { pictureBands: {}, debug: {}, time: 0n } as unknown as WorldAsk['request'];
+  const see = () => {
+    world.begin!(request0);
+    return [...world.levels({ request: request0 } as WorldAsk).waters!.here({ pictureKey: address + '>ground 0/9/100/120', tile: page.tile, radiusM, frame: {}, patch: { distanceM: 2e4, radiusM: 1e4 }, picturePage: () => page } as never, { time: 0n, focalPx: 1000 } as never) as Iterable<object>];
+  };
+  see();
+  await vi.waitFor(() => expect(wake).toHaveBeenCalled());
+  expect(see()).toEqual([]);
+  expect(asks.filter(job => job === 'tile')).toEqual([]);
+  expect(world.late).toEqual([]);
+});
+
+it('finds no liquid on a world without water and air, but on one whose day side may melt or whose air rains methane', () => {
+  const moon = { warmthK: 250, pressurePa: 0, waterShare: 0, gases: {} };
+  expect(holdsNoLiquid(moon)).toBe(true);
+  expect(holdsNoLiquid({ ...moon, waterShare: .01 })).toBe(false);
+  expect(holdsNoLiquid({ ...moon, warmthK: 700 })).toBe(false);
+  expect(holdsNoLiquid({ ...moon, warmthK: 94, pressurePa: 1.5e5, gases: { ch4: .05 } })).toBe(false);
+});
+
+it('ranks a water tile by what it changes: whole where none stands, by its own corners where a wider one shows water, and behind the ground where that one is dry', () => {
+  const wider = (wet: (x: number, y: number) => boolean) => ({ corners: Array.from({ length: 25 }, (_, n) => ({ clearanceM: wet(n % 5, Math.floor(n / 5)) ? 3 : -3 })) }) as never;
+  expect(waterChangesPx(80, { i: 2, j: 2 })).toBe(80);
+  expect(waterChangesPx(80, { i: 2, j: 2 }, wider(() => true))).toBeCloseTo(80 * Math.SQRT2 / 4, 9);
+  expect(waterChangesPx(80, { i: 2, j: 2 }, wider(() => false))).toBeLessThan(1);
+  const east = wider(x => x > 2);
+  expect(waterChangesPx(80, { i: 2, j: 3 }, east)).toBeLessThan(1);
+  expect(waterChangesPx(80, { i: 3, j: 2 }, east)).toBeGreaterThan(10);
+});
+
+it('keeps a tile while the ground it stands on moves by less than is seen, takes one on its way though the ground passes on, and asks anew only for ground that has moved', async () => {
+  const asks: { signal: AbortSignal; give(made: MadeWater): void }[] = [];
+  const request = (_plan: unknown, job: string, _ask: WaterAsk, _reason: string, signal: AbortSignal) => new Promise(give => { if (job === 'tile') asks.push({ signal, give: made => { give(succeeded(made)); } }); });
+  const wake = vi.fn(), world = await openWaterWorld({ seed: 1, how: NONE, wake, take: async () => succeeded({ of: async () => succeeded(waters) }), jobs: () => ({ request }) } as unknown as WorldHost, vi.fn(), async () => succeeded(() => succeeded(null as never)));
+  const request0 = { pictureBands: {}, debug: {}, time: 0n } as unknown as WorldAsk['request'];
+  const at = (upM: number): Bed => ({ ...page, pointsM: Array.from({ length: 25 }, () => [radiusM + upM, 0, 0]) });
+  const see = (bed: Bed) => {
+    world.begin!(request0);
+    return [...world.levels({ request: request0 } as WorldAsk).waters!.here({ pictureKey: address + '>ground 0/9/100/120', tile: page.tile, radiusM, frame: {}, patch: { distanceM: 2e4, radiusM: 1e4 }, picturePage: () => bed } as never, { time: 0n, focalPx: 1000 } as never) as Iterable<object>];
+  };
+  see(at(0));
+  await vi.waitFor(() => expect(wake).toHaveBeenCalled());
+  for (let n = 1; n <= 10; n++) see(at(n));
+  expect([asks.length, asks[0]!.signal.aborted]).toEqual([1, false]);
+  asks[0]!.give({ tile: { groundM: [], pointsM: [], corners: [] }, corners: [] } as unknown as MadeWater);
+  await vi.waitFor(() => expect(see(at(0))).toHaveLength(1));
+  // a tenth of a pixel from 10 km is a metre here
+  for (let n = 0; n < 10; n++) see(at(1 + n % 2 * .9));
+  expect(asks).toHaveLength(1);
+  see(at(12));
+  expect(asks).toHaveLength(2);
 });

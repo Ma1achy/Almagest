@@ -16,7 +16,7 @@ import type {
   SoundWaterReading,
   WaterHappeningReading,
 } from './givers';
-import type { LiquidKind, LiquidRecord } from './liquids';
+import { holdsNoLiquid, type LiquidKind, type LiquidRecord } from './liquids';
 import { sampleWaterPlace, type ResolvedWaterQuery } from './sample';
 import type { CurrentReading } from './sea/currents';
 import type { BuoyancyFault, BuoyancyReading, FloatingBodyRecord } from './sea/float';
@@ -176,6 +176,7 @@ export interface WaterReading {
 
 export interface WatersFace {
   readonly world: WatersWorld;
+  readonly holdsNone: boolean;
   at(query: WaterPlaceQuery, at: Moment): Result<WaterReading, WatersFault>;
   dryAt(query: WaterPlaceQuery, at: Moment): boolean;
   float(body: FloatingBodyRecord, query: WaterPlaceQuery, at: Moment): Result<BuoyancyReading, WatersFault>;
@@ -271,13 +272,14 @@ export function openWaters(world: WatersWorld): Result<WatersFace, WatersFault> 
     return sampleWaterPlace(world, EARTH_HEAT_WM2, windBeltsOfWorld, resolved.value, momentNow, tracksOfWorld);
   };
 
-  const dry = surelyDry(world, tracksOfWorld);
+  const dry = surelyDry(world, tracksOfWorld), holdsNone = holdsNoLiquid({ ...world, override: world.liquidOverride });
   return succeeded({
     world,
+    holdsNone,
     at,
     dryAt(query, momentNow) {
       const resolved = resolveWaterQuery(world, query);
-      return resolved.ok && dry(resolved.value.dir, resolved.value.footprintM, momentNow);
+      return resolved.ok && (holdsNone || dry(resolved.value.dir, resolved.value.footprintM, momentNow));
     },
     float: (body, query, momentNow) => floatOnWaters(world, at, body, query, momentNow),
     runoff: (query, momentNow) => readRunoff(world, at, query, momentNow),

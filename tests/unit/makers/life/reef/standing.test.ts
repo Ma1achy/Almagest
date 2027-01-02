@@ -48,6 +48,7 @@ it('places seeded sea growth and a moving school through the standing host on an
       return read.ok ? read : failed({ kind: 'outside-law', law: 'waters', says: read.error.kind });
     } },
     ground: { radiusM, at: ({ direction }: Spot) => succeeded({ normal: direction, reliefM: -7, figureRiseM: 0, looseM: 0, rockId: 'basalt' }) },
+    substances: { at: () => succeeded({ why: 'basalt' }) },
     climate: { at: () => succeeded({ kelvin: 299, annualMeanKelvin: 299, warmestMonthKelvin: 300, coldestMonthKelvin: 298 }) },
   });
   sea.take = take;
@@ -66,8 +67,9 @@ it('places seeded sea growth and a moving school through the standing host on an
     const habitatReady = next();
     expect(source.flat(site, eye, out, 10, 0)).toEqual([site.address]);
     await habitatReady;
-    const grown = next();
-    expect(source.flat(site, eye, out, 10, 0)).toEqual([site.address]);
+    const grown = next(), waits = source.flat(site, eye, out, 10, 0);
+    expect(world.faults).toEqual([]);
+    expect(waits).toEqual([site.address]);
     await grown;
     out.clear();
     source.flat(site, eye, out, 10, 0);

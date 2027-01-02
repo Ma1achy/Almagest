@@ -41,7 +41,8 @@ it('has nothing to pass where new ground comes with the heights that stand there
     const at = (x: number) => Math.floor((x + 1) / 2 * 2 ** level) >> 1 << 1;
     for (let q = 0; q < 4; q++) { const name = { ball: 0, face, level, i: at(u) + (q & 1), j: at(v) + (q >> 1) }; inside.answers.push({ name, page: { ...pageOf(R, name, true, 1), stage: 'climate' }, ms: 0 }); }
   }
-  for (let n = 0; n < 90; n++) look();
+  // each level passes in once the wider one is whole
+  for (let n = 0; n < 15 * (FINEST - WIDE + 1); n++) look();
   expect(new Set(shares(FINEST))).toEqual(new Set([1]));
   const stood = look().m;
   bring(WIDE, FINEST);

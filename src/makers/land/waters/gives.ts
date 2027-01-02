@@ -9,6 +9,8 @@ import type { Answer, Spot } from '../../../universe/address/faces';
 export interface Waters {
   at(spot: Spot & { readonly mean?: boolean }): Answer<WaterReading>;
   dryAt?(spot: Spot): boolean;
+  // source: OURS, no place of this world holds a liquid, so nobody has to ask it place by place
+  readonly holdsNone?: boolean;
   // source: OURS, whoever reads the waves of a sea in a picture waits for the storms behind its swell first, which a hand follows back
   swellsSoon?(): Promise<void>;
   channelAt?(spot: Spot): Answer<ChannelReading>;
