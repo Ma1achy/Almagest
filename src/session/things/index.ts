@@ -15,12 +15,15 @@ import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { MARK_PX, Skeletons, type Plant } from '../skeletons';
 import { Things, type Chosen } from '../../engine/run/things';
 import type { BareRequest, EyeThen, FlatItems } from '../../engine/render/frame/choice';
-import type { ByKind, OpenWorld, WorldAsk } from '../../engine/render/level/open-world';
+import { profileMs } from '../../core/tape/profile';
+import type { ByKind, OpenWorld, RoomMove, WorldAsk } from '../../engine/render/level/open-world';
 import { groundsInView, type SeenGrounds } from './placement-view';
+import type { Side } from '../../engine/run/level/gives-way';
 import { SolidGather } from '../../engine/render/things/gather';
+import { ROOM_BYTES } from '../../engine/render/things/scene';
 import { visibleBands } from '../../engine/render/matter/surface/answers';
 
-const PIN_PX = 5, STAND_IN = 0xff8a8a8a;
+const MOVES_KEPT = 128, PIN_PX = 5, STAND_IN = 0xff8a8a8a;
 const FOOT: Vec3 = [0, 0, 0], TOP: Vec3 = [0, 0, 0];
 
 function along([x, y, z]: Vec3, { axes }: Seen, i: number) { return x || y || z ? x * axes[0][i]! + y * axes[1][i]! + z * axes[2][i]! : 0; }
@@ -82,6 +85,15 @@ export class FlatThings implements OpenWorld {
   }
 
   get faults() { return this.jobs.faults; }
+  get leftOut() { return this.solids.numbers.dropped; }
+  private readonly moves: RoomMove[] = [];
+  private movesKept() {
+    const { things, placed, dropped, errorPx, bytes } = this.solids.numbers, last = this.moves.at(-1);
+    if (last?.things === things && last.dropped === dropped && last.errorPx === errorPx) return;
+    this.moves.push({ atMs: profileMs(), things, placed, dropped, errorPx, bytes });
+    if (this.moves.length > MOVES_KEPT) this.moves.shift();
+  }
+  get room() { return { ...this.solids.numbers, roomBytes: ROOM_BYTES, moves: this.moves }; }
   count = 0;
 
   level(scene: BodyScene | null, camera: CameraState, { ahead, picture, pictureBands, debug }: BareRequest, shown: boolean, byKind?: ByKind, systems?: WorldAsk['systems']): WorldLevel<Cell> {
@@ -118,14 +130,26 @@ export class FlatThings implements OpenWorld {
     things.placer.update([...new Set([...seen.kinds, ...ahead.kinds])], seen.grounds, (kind, ground) => {
       const chosen = (seen.choices.get(ground) ?? ahead.choices.get(ground))?.[kind.with ?? kind.id];
       return chosen ? settingsOf(kind, chosen) : undefined;
-    }, () => jobs, this.places, undefined, cameraFocalPx(camera), ahead.grounds);
+    }, () => jobs, this.places, cameraFocalPx(camera), ahead.grounds);
     return new FramesNow(camera, frames, scene.time);
   }
 
   private solid(out: FlatScene, camera: CameraState, now: FramesNow, ahead: readonly EyeThen[] = [], bands = visibleBands) {
     const later = ahead.flatMap(({ bodies, camera, frames }) => bodies ? [new FramesNow(camera, frames, bodies.time)] : []);
-    this.solids.show(out.solidsOut, { entries: out.standing.length ? [...this.things.index.all(), ...out.standing] : this.things.index.all(), now, ahead: later, camera, focalPx: cameraFocalPx(camera), bands });
-    for (const id of out.solidsOut.frames()) { const frame = now.frame(id); if (frame) out.space(frame); }
+    const { wished, awaiting } = this.things.placer;
+    for (const kind of wished) {
+      const source = sourceOfKind(kind.id), { layers } = kind.place!;
+      const takers = (side: Side) => layers.flatMap(({ givesWay }) => givesWay?.[side] ?? []), near = takers('near'), far = takers('far');
+      if (source) out.solidsOut.program(kind.id, () => source, near.length || far.length ? { near, far } : undefined);
+    }
+    out.solidsOut.await(awaiting);
+    this.solids.show(out.solidsOut, { entries: out.standing.length ? [...this.things.index.all(), ...out.standing] : this.things.index.all(), ...!out.standing.length && { version: this.things.index.version }, now, ahead: later, camera, focalPx: cameraFocalPx(camera), bands });
+    this.movesKept();
+    for (const id of out.solidsOut.frames()) {
+      const frame = now.frame(id);
+      if (frame) out.space(frame);
+      for (let body = frame?.parent; body; body = body.parent) { const ground = now.frame(body.id + '/ground'); if (ground && ground !== frame) out.space(ground); }
+    }
   }
 
   private draw(out: FlatScene, camera: CameraState, now: FramesNow, byKind: ByKind) {

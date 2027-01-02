@@ -6,7 +6,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { sheet } from '../../../../src/makers/land/planet-sites/land/ground/relief';
 import { scales } from '../../../../src/search/field';
 import { CELLS, direction, texelM } from '../../../../src/core/math/geometry/cube';
-import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/slope-warmth';
 import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/leaks';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../src/universe/time/clock';
@@ -61,8 +61,13 @@ function fixture() {
   expect(host.regions().get(host.address.region!)!.elements!.Fe).toBeGreaterThan(0);
   expect(host.system()!.belts.some(b => b.id === host.address.belt)).toBe(true);
   const level = causeLevel(host.body()!.radius), step = 2 / (CELLS * 2 ** level);
-  // source: woodland on A1 at 139 m, on shared nodes at the cause level and finer.
-  const face = 1, u = .75 + 8 * step, v = -.75 + 8 * step;
+  const wooded = [4, 2, 5, 0, 1, 3].flatMap(face => [.5, 0, -.5, .25, -.25, .75, -.75].flatMap(u => [.5, 0, -.5, .25, -.25, .75, -.75].map(v => ({ face, u: u + 8 * step, v: v + 8 * step }))))
+    .find(({ face, u, v }) => {
+      const at = { dir: direction(face, u, v), groundLevel: level };
+      return Number(valueOf(fieldPage(host, 'things.trees', { side: 5, centre: { groundLevel: level }, pointer: at, face, u, v, halfFace: 2 * step })).pointer?.value) > .5;
+    });
+  if (!wooded) expect.fail('No woodland among 294 places of A1');
+  const { face, u, v } = wooded;
   const radius = host.record()!.galaxy.discScale;
   const point = {
     webMpc: mpcOf(host.record()!.place), discKpc: [radius, 0, 0] as [number, number, number],

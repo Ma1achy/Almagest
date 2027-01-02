@@ -93,5 +93,6 @@ export interface LaidRecord {
   poolWords?: number;
   way?: OrbitWay;
   alone?: true;
+  rides?: string;
   find?: { id: string; address: string };
 }

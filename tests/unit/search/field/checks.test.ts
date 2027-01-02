@@ -2,7 +2,7 @@ import { woodland } from './woodland';
 import { expect, it } from 'vitest';
 import { CELLS, direction, nodeAt, texelM } from '../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../src/core/physics/frames/coordinates';
-import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/slope-warmth';
 import type { Field, FieldValue } from '../../../../src/search/field';
 import { fields, readField } from '../../../../src/search/fields';
 import { fieldSite, type FieldPoint } from '../../../../src/search/field/site';

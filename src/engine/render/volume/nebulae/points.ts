@@ -1,8 +1,10 @@
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
+import { each } from '../../../../core/math/geometry/components';
 import { HYDROGEN } from '../../../../core/physics/light/emission/lines';
 import { integrateBandWatts, narrowLineShare, WATTS_PER_ERG_S } from '../../../../core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
 import { embeddedStars } from '../../../../makers/cosmos/galaxy/physics/spectrum/galaxy';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Channels } from '../../picture/bands';
 import { gasColours } from './colours';
@@ -32,9 +34,14 @@ export function galaxyHydrogenShare(channels: Channels): Vec3 {
   return share;
 }
 
-export function nebulaWatts(nebulae: readonly NebulaNear[], channels: Channels): Float32Array {
+export const nebulaWatts = (nebulae: readonly NebulaNear[], channels: Channels): Float32Array => atOnce(nebulaWattsSteps(nebulae, channels));
+
+export function* nebulaWattsSteps(nebulae: readonly NebulaNear[], channels: Channels): Generator<void, Float32Array> {
   const colours = gasColours(channels), watts = new Float32Array(3 * nebulae.length);
-  nebulae.forEach((nebula, i) => watts.set(colours.power(nebula), 3 * i));
+  for (const [i, nebula] of nebulae.entries()) {
+    watts.set(colours.power(nebula), 3 * i);
+    yield;
+  }
   return watts;
 }
 
@@ -66,11 +73,10 @@ export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts:
   return { key, base: key, count: nebulae.length, rows, takenW: [hydrogen[0]! * erg + stars[0], hydrogen[1]! * erg + stars[1], hydrogen[2]! * erg + stars[2]] };
 }
 
-/** Two lists of the same galaxy at once, each with its share of its own light. */
 export function betweenPoints(key: string, from: NebulaPoints, to: NebulaPoints, share: number): NebulaPoints {
   const rows = new Float32Array(from.rows.length + to.rows.length);
   rows.set(from.rows);
   rows.set(to.rows, from.rows.length);
   for (let i = 0; i < from.count + to.count; i++) for (let c = 4; c < NEBULA_POINT_FLOATS; c++) rows[NEBULA_POINT_FLOATS * i + c]! *= i < from.count ? 1 - share : share;
-  return { key, base: key, count: from.count + to.count, rows, takenW: from.takenW.map((w, c) => (1 - share) * w + share * to.takenW[c]!) as unknown as Vec3 };
+  return { key, base: key, count: from.count + to.count, rows, takenW: each(c => (1 - share) * from.takenW[c]! + share * to.takenW[c]!) };
 }

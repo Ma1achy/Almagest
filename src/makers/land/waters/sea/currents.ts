@@ -100,6 +100,15 @@ export function measureStrait(
   };
 }
 
+// source: water rises where the wind draws the surface from a coast and from the equator, and sinks where it is cold and dense at the poles
+export function upwellingAt(sinLat: number, gyreWarmingK: number, windEastMS: number, warmthK: number) {
+  return {
+    coastMS: clamp(-gyreWarmingK / 5, -1, 1) * 1.8e-4,
+    equatorMS: Math.exp(-((sinLat / 0.12) ** 2)) * clamp(-windEastMS / 8, -0.5, 1) * 1.2e-4,
+    poleMS: -smooth(0.75, 0.95, Math.abs(sinLat)) * smooth(276, 270, warmthK) * 2.2e-4,
+  };
+}
+
 // source: Ekman 1905 spiral, Stommel 1948 western boundary intensification, thermal wind shear g/(rho f) (k x grad rho), and Manning open-channel profile
 export function currentAt(dir: Vector3, env: CurrentEnvironment): CurrentReading {
   const [east, north] = eastNorthAt(dir);
@@ -289,13 +298,10 @@ export function currentAt(dir: Vector3, env: CurrentEnvironment): CurrentReading
   const [eastMS, northMS] = composeAt(z);
   const [surfaceEastMS, surfaceNorthMS] = z === 0 ? [eastMS, northMS] : composeAt(0);
 
-  // source: vertical upwelling/downwelling from coastal Ekman pumping, equatorial divergence, and polar dense-water convection
   const verticalProfile = Math.sin(Math.PI * clamp(depthFrac, 0, 1));
-  const coastalUpwelling = clamp(-env.climateGyreWarmingK / 5, -1, 1) * 1.8e-4;
-  const equatorialUpwelling = Math.exp(-((dir[2] / 0.12) ** 2)) * clamp(-env.windEastMS / 8, -0.5, 1) * 1.2e-4;
-  const polarSinking = -smooth(0.75, 0.95, Math.abs(dir[2])) * smooth(276, 270, env.warmthK) * 2.2e-4;
+  const { coastMS, equatorMS, poleMS } = upwellingAt(dir[2], env.climateGyreWarmingK, env.windEastMS, env.warmthK);
   const topoLift = -(eastMS * env.bedGradEast + northMS * env.bedGradNorth) * (1 - depthFrac) * 0.25;
-  const upMS = (coastalUpwelling + equatorialUpwelling + polarSinking) * verticalProfile + topoLift * smooth(0.4, 0.95, depthFrac);
+  const upMS = (coastMS + equatorMS + poleMS) * verticalProfile + topoLift * smooth(0.4, 0.95, depthFrac);
 
   const tempFront = Math.hypot(env.warmthGradEastPerM, env.warmthGradNorthPerM) * 1.2e5;
   const saltFront = Math.hypot(env.saltGradEastPerM, env.saltGradNorthPerM) * 2.5e5;

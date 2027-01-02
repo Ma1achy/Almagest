@@ -69,7 +69,7 @@ export function obstacles(sys: System, list: AnyPiece[], may: Leave = {}): Hit[]
   for (const p of list) {
     for (const w of sys.worlds.values()) {
       if (w.kind === 'middle' || (p.kind === 'ground' && p.frame === w.id)) continue;
-      const g = w.radius + (w.relief ?? 0), a = may.air?.includes(w.id) ? g : Math.max(g, w.radius + (w.air?.top ?? 0)) + (w.kind === 'star' ? w.radius * 2 : 0), h = touches(sys, p, w.id, a);
+      const g = sys.clear(w.id, false), a = may.air?.includes(w.id) ? g : sys.clear(w.id) + (w.kind === 'star' ? w.radius * 2 : 0), h = touches(sys, p, w.id, a);
       if (h) out.push({ world: w.id, t: h.t, room: h.d - a, what: h.d < g ? 'ground' : 'air' });
     }
     if (!may.rings) for (const c of crossings(sys, p)) if (!c.open) out.push({ world: c.world, t: c.t, room: -1, what: 'rings' });

@@ -1,4 +1,5 @@
 import { WAY_FIELD_SPECS, wayBase, type WayBaseId, type WayBodyRecord, type WayParts } from '../../../built/ways/record';
+import { LEAST_STEP } from '../../../../core/physics/dynamics/stride';
 import { maxFlierMassForAirKg } from '../growth/mass';
 import { MEDIA, type Medium } from '../media';
 import type { GrownBody, WorldLimitsInput } from '../growth/types';
@@ -18,7 +19,7 @@ export function wayPartsOf({ living, joints, trunkHalfWidthM, heightM, lengthM, 
   const wingM = chains.reduce((sum, c) => sum + (c.role === 'wing' ? c.spanM : 0), 0);
   return inRange({
     body: { widthM: 2 * trunkHalfWidthM, heightM, lengthM, massKg: totalMassKg, turnRadiusM: lengthM / 2 },
-    land: { enabled: has('land'), speedMps: speed('land'), gradeSlopeTan: LAND.gradeSlopeTan, maxSlopeTan: clawed ? LAND.clawed : LAND.bare, maxStepM: OVER_HIP * hipM, minGrip: LAND.grip, baseEffort: effort('land') },
+    land: { enabled: has('land'), speedMps: speed('land'), gradeSlopeTan: LAND.gradeSlopeTan, maxSlopeTan: clawed ? LAND.clawed : LAND.bare, maxStepM: OVER_HIP * hipM, minGrip: LAND.grip, ...feet.length && { leastStep: LEAST_STEP }, baseEffort: effort('land') },
     water: { canWade: feet.length > 0, wadeDepthM: WADES_TO * hipM, wadeEffort: WADING, canSwim: ways.water.can, swimMinDepthM: heightM / 2, swimMaxDepthM: ways.water.can ? dives : 0, swimSpeedMps: speed('water'), swimEffort: effort('water') },
     climb: { enabled: has('climb'), maxClimbM: has('climb') ? 40 : 0, treeCoverMin: 0.25, buildingWall: false, speedMps: speed('climb'), effort: effort('climb') },
     air: { enabled: has('air'), minClearanceM: Math.max(0.1, wingM), maxAltitudeM: CEILING_M, minAirDensityKgM3: world.airDensityKgM3 * Math.min(1, totalMassKg / Math.max(1e-9, maxFlierMassForAirKg(world.gravityMS2, world.airDensityKgM3))), speedMps: speed('air'), climbEffortPerM: 0.14, effort: effort('air') },

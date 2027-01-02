@@ -1,4 +1,4 @@
-import { keepWork } from '../engine/run/jobs/index';
+import { keepWork } from '../engine/run/memory/shelf';
 import { ENGINE_EVENT, type EngineNews } from '../engine/render/gpu/recovery/state';
 import { recordBuild } from '../core/runtime/build';
 import { linkedStore } from './storage/work/link';
@@ -18,21 +18,25 @@ import { firstLightWaiting } from '../engine/render/frame/light-readiness';
 import { barePlace } from './place-reading';
 import { addressedVisit } from './flight/addressed-visit';
 import { installJobPort } from '../session/workers/job-port';
+import { pageReader } from '../session/workers/page-reader';
+import { keepOffCatalogue } from '../universe/catalogue/access';
+import { supplyCatalogue } from '../universe/catalogue/read';
 
 installJobPort();
+supplyCatalogue(pageReader());
+keepOffCatalogue(() => { noteFault('The page searches the catalogue itself and stands still meanwhile', Error().stack); });
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
 const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', cause } as const));
 if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));
 const store = storage.ok ? storage.value : undefined;
-const build = recordBuild();
-if (build) keepWork(linkedStore(build));
+if (recordBuild()) keepWork(linkedStore());
 const linked = /^#(?:save|at)=/.test(location.hash) ? await import('../names/picture/doors/codec').then(({ readDoorLink }) => readDoorLink(location.hash)) : undefined;
 const door = linked?.ok ? linked.value.save : undefined;
 const startsOutside = !location.search && !door;
 const { shelf, fault } = openingSaves(location.search, store);
 if (fault) noteFault('The list of saves could not be read', fault.kind);
 const query = worldQuery(location.search, shelf);
-const { font, uncapped, lightView } = pictureMode(query);
+const { uncapped, lightView } = pictureMode(query);
 const destination = door ? succeeded((await import('./picture/door')).pictureDestination(door)) : worldDestination(query, shelf);
 const time = read(door ? String(door.moment) : query.get('time') ?? '0');
 if (!destination.ok) status.value = destination.error.why;
@@ -40,7 +44,7 @@ else if (!time.ok) status.value = time.error.message;
 else launch(destination.value, time.value);
 
 function launch(place: import('../session/workers/address').Destination, time: Moment) {
-  const session = new BareSession(canvas, { ...place, time }, font, text => { status.value = text; }, recovery(store));
+  const session = new BareSession(canvas, { ...place, time }, text => { status.value = text; }, recovery(store));
   const visibility = (hidden: boolean) => {
     session.control(hidden ? 'hidden' : 'visible');
   };

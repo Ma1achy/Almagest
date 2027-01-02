@@ -1,11 +1,12 @@
 import { WORLD_GLOBE_START_PX } from '../../run/level/field-levels';
-import { datumBoundsM } from '../../../makers/land/planet-sites/land/ground/datum';
+import { figureBoundsM } from '../../../makers/cosmos/strange/radius';
 import { galaxySeed, placeOf, starPlace } from '../../../universe/address';
 import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
 import { catalogueAddress } from '../../../universe/catalogue/address';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { broken } from '../../../core/result';
+import type { UnitInterval } from '../../../core/units';
 import type { Frame, Vec3 } from '../../../core/physics/frames/coordinates';
 import { radiance } from '../../../core/physics/light/planck';
 import type { BodyScene, Sphere } from '../../simulate/worlds/scene';
@@ -32,6 +33,8 @@ export interface GroundBody extends Cell {
   own?: Frame;
   distanceM: number;
   ring: boolean;
+  readonly suns?: readonly Sphere[];
+  readonly groundShown?: UnitInterval;
   view?: { eye: Vec3; axes: [Vec3, Vec3, Vec3]; widthPx: number; heightPx: number; focalPx: number };
 }
 
@@ -58,7 +61,8 @@ export function designPlace(frame: Frame, sphere: Sphere): PlaceParts | undefine
     return { galaxy: frame.id, star: starPlace(sphere.land.seed, frame.offset), body: sphere.id };
 }
 
-export function systems(leastPx: ((sun: boolean) => number) | undefined, groundAvailable: boolean): WorldLevel<GroundBody, SystemStar> {
+export function systems(leastPx: ((sun: boolean) => number) | undefined, groundAvailable: boolean, groundShown?: (body: string) => UnitInterval): WorldLevel<GroundBody, SystemStar> {
+  const opens = (body: GroundBody) => groundAvailable && !!body.view && !body.ring && !!(body.sphere.land || body.sphere.planet?.giant), comes = ({ groundShown: shown = 1 }: GroundBody) => shown < 1;
   const ballPx = (sun: boolean, chart?: ChartedBodies) => chart ? systemMarkPx / 2 : leastPx ? leastPx(sun) / 2 : 1;
   return {
     steady: true,
@@ -75,6 +79,7 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       const parentKey = galaxy && catalogueAddress(galaxy);
       const star = scene.of ?? (parentKey && parentKey.ok && chart?.record && eye.seed !== undefined
         ? placeOf(galaxySeed(eye.seed, parentKey.value), chart.record.spec.seed, scene.frame.offset) : undefined);
+      const suns = scene.spheres.filter(({ albedo, temperatureK, hole }) => albedo === undefined && temperatureK > 0 && !hole);
       for (const sphere of scene.spheres) {
         const own = now.frame(groundOf(scene, sphere.id)), ground = own && now.in(own.id);
         const distanceM = ground ? Math.hypot(...ground.eye) : Math.hypot(...local.eye.map((x, i) => x - sphere.position[i]!));
@@ -82,7 +87,7 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
           widthPx: camera.width, heightPx: camera.height, focalPx } : undefined;
         const address = [parent.address, sphere.id].join('/');
         const place = galaxy && star ? { galaxy, star, body: sphere.id } : designPlace(scene.frame, sphere);
-        const body = { address, place, pictureKey: place && placeKey(place), chart, sphere, own, view, system: scene.frame, distanceM, ring: false };
+        const body = { address, place, pictureKey: place && placeKey(place), chart, sphere, own, view, system: scene.frame, distanceM, ring: false, suns, groundShown: groundShown?.([parent.address, sphere.id].join('/')) };
         const resolved = sphere.radiusM * focalPx >= distanceM * ballPx(sphere.albedo === undefined, chart);
         chart?.spheres.set(sphere.id, sphere);
         if (resolved) chart?.resolved.add(sphere.id);
@@ -91,11 +96,14 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       }
     },
     size({ sphere, distanceM, ring }) {
-      const radiusM = ring ? sphere.ring!.outer : sphere.land?.datum ? datumBoundsM(sphere.land.datum).high : sphere.radiusM;
+      const figure = sphere.land?.datum?.figure;
+      const radiusM = ring ? sphere.ring!.outer : figure ? figureBoundsM(figure).high : sphere.radiusM;
       const patchable = !ring && !!(sphere.land || sphere.planet?.giant);
       return { radiusM, distanceM, errorM: patchable ? radiusM / WORLD_GLOBE_START_PX : 0 };
     },
-    children: body => groundAvailable && body.view && !body.ring && (body.sphere.land || body.sphere.planet?.giant) ? ['ground'] : [],
+    children: body => opens(body) && !comes(body) ? ['ground'] : [],
+    // source: OURS, a body stands until its ground has passed in over it
+    attached: body => opens(body) && comes(body) ? ['ground'] : [],
     flat({ sphere, chart, system, own, ring: isRing }, _, out, radiusPx) {
       if (chart && !isRing && !chart.resolved.has(sphere.id)) return;
       const { position, radiusM } = sphere;

@@ -275,7 +275,17 @@ fn galFillBands(cell: u32) {
   for (var l = 0u; l < 4u; l++) {
     let a = layers[2u * l];
     let b = layers[2u * l + 1u];
-    volume_store[table + l] = bitcast<vec4f>(vec4u(pack2x16float(a.xy), pack2x16float(a.zw), pack2x16float(b.xy), pack2x16float(b.zw)));
+    let pairWords = vec4u(pack2x16float(a.xy), pack2x16float(a.zw), pack2x16float(b.xy), pack2x16float(b.zw));
+    volume_store[table + l] = bitcast<vec4f>(pairWords);
+    layers[2u * l] = abs(vec4f(unpack2x16float(pairWords.x), unpack2x16float(pairWords.y)));
+    layers[2u * l + 1u] = abs(vec4f(unpack2x16float(pairWords.z), unpack2x16float(pairWords.w)));
+  }
+  // source: galLitDust, triangle inequality with |xy| <= 1/2 and |3z²-1| <= 2. The beam peaks forward, |b| <= |g| as spread <= .97.
+  let g = abs(volume_store[gal_fill.colour + GALAXY_COLOUR_PHASE].xyz);
+  let high = 4.0 * GAL_PI * phase_hg3(vec3f(1.0), g) + 3.0 * g + 2.5 * g * g;
+  let peak = galLightSum(layers, array<f32, 9>(1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 1.0, 2.0), g, high);
+  for (var c = 0u; c < 3u; c++) {
+    gal_work[3u * cell + c] = bitcast<u32>(peak[c]);
   }
 }
 
@@ -291,6 +301,20 @@ fn galFillBands(cell: u32) {
   if (gal_fill.first + id.x < GAL_LIGHT_CELLS) { galFillBands(gal_fill.first + id.x); }
 }
 
-@compute @workgroup_size(1) fn galaxyLightKnown() {
-  volume_store[gal_fill.colour + GALAXY_COLOUR_LIT] = vec4f(1.0, 0.0, 0.0, 0.0);
+// source: galFillGrid scratch is free once the moments have been gathered. Positive IEEE floats sort as unsigned words.
+fn galLightPeak(first: u32, end: u32, stride: u32) -> vec3u {
+  var peak = vec3u(0u);
+  for (var i = first; i < end; i += stride) {
+    peak = max(peak, vec3u(gal_work[3u * i], gal_work[3u * i + 1u], gal_work[3u * i + 2u]));
+  }
+  return peak;
+}
+
+@compute @workgroup_size(256) fn galaxyLightKnown(@builtin(local_invocation_index) lane: u32) {
+  let peak = galLightPeak(lane, GAL_LIGHT_CELLS, 256u);
+  for (var c = 0u; c < 3u; c++) { gal_work[3u * lane + c] = peak[c]; }
+  storageBarrier();
+  if (lane == 0u) {
+    volume_store[gal_fill.colour + GALAXY_COLOUR_LIT] = vec4f(1.0, bitcast<vec3f>(galLightPeak(0u, 256u, 1u)));
+  }
 }

@@ -21,7 +21,7 @@ export const rough = (radiusM: number): Height => (face, level, u, v) => {
 };
 export const key = (n: PageName) => [n.face, n.level, n.i, n.j].join('/');
 
-export interface Drawn { name: PageName; points: Vec3[]; cut?: number }
+export interface Drawn { name: PageName; points: Vec3[]; cut?: number; relief?: Float32Array }
 function nameOf(points: Vec3[], level: number): PageName {
   const m = points[12]!, f = faceOf([m[0], m[1], m[2]]), n = 2 ** level;
   return { ball: 0, face: f.face, level, i: Math.floor((f.u + 1) / 2 * n), j: Math.floor((f.v + 1) / 2 * n) };
@@ -31,7 +31,7 @@ export function picture(ground: FlatGround, view: GroundView) {
   const out = new FlatScene();
   for (const patch of ground.select(view)) ground.flat(out, 0, patch, view, { add: (_f, points, level) => {
     const name = nameOf(points, level);
-    drawn.set(key(name), { name, points, cut: patch.edges >> COVERED_AT & 15 });
+    drawn.set(key(name), { name, points, cut: patch.edges >> COVERED_AT & 15, relief: ground.page(patch)?.relief });
   } });
   ground.end();
   return drawn;

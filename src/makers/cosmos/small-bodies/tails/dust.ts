@@ -1,12 +1,15 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { crowded_row } from '../../../../core/math/geometry/crowded.twin';
 import { atan2, cos, exp, hypot, log, sin, whole } from '../../../../core/math/det';
 import { len, PI, sub, TAU } from '../../../../core/math/vec';
 import { gravityM3KgS2 } from '../../../../core/physics/constants';
 import { atTime, axes, through } from '../../../../core/physics/orbits/conic';
 import { pushed } from '../../../../core/physics/orbits/pushed';
+import { waterIce } from '../../../../core/physics/matter/sublimation';
 import { AU } from '../../../../universe/systems/record';
-import { comesOff, dustBeta, dustSpeedMs } from '../comet';
+import { comesOff, dustBeta, dustLight, dustSpeedMs } from '../comet';
 import { COARSEST_M, FINEST_M, grainKgM3, grainSteps, sizesBetween, type Grain } from './grains';
+import { grainMake, type GrainMake } from './makes';
 import { inTailAxes, tailAxes, type TailAsk } from './axes';
 
 export interface DustTail { readonly radii: number; readonly turns: number; readonly leastM: number; readonly mostM: number; readonly cells: Float32Array<ArrayBuffer> }
@@ -23,33 +26,33 @@ const NONE = -200;
 
 // source: planet-discs-2/volume.py, rows crowd about the middle: turn = pi (.42 u + .58 u^3); core/math/geometry/crowded.wgsl is the way back
 export const turnAt = (u: number) => PI * u * (.42 + .58 * u * u);
-// source: Harker et al. 2002 as in arXiv:1703.00928, the numbers of Hale-Bopp's grains fell with the 3.4th power of their size near 3 au and with the 3.7th within three months of its perihelion, some 1.5 au
-const FALLS = { far: 3.4, near: 3.7, farM: 3 * AU, nearM: 1.5 * AU } as const;
-export const sizeIndex = (distanceM: number) => FALLS.near + (FALLS.far - FALLS.near) * Math.min(1, Math.max(0, log(distanceM / FALLS.nearM) / log(FALLS.farM / FALLS.nearM)));
-// source: Hanner 1983 as in arXiv:astro-ph/0607416, none below .1 um and most at the peak; Harker, AAS 195 (2000) 58.03, in Hale-Bopp it stood at .2 um
-const PEAK_M = 2e-7;
-export const grainNumber = (grainM: number, falls: number) => grainM > FINEST_M ? exp(falls * (PEAK_M / FINEST_M - 1) * log(1 - FINEST_M / grainM) + falls * log(FINEST_M / grainM)) : 0;
+const FAR_M = 3 * AU, NEAR_M = 1.5 * AU;
+export const sizeIndex = ({ falls, fallsFar = falls }: GrainMake, distanceM: number) => falls + (fallsFar - falls) * Math.min(1, Math.max(0, log(distanceM / NEAR_M) / log(FAR_M / NEAR_M)));
+// source: Hanner 1983 as in arXiv:astro-ph/0607416, none below .1 um and most at the peak
+export const grainNumber = (grainM: number, falls: number, peakM: number) => grainM > FINEST_M ? exp(falls * (peakM / FINEST_M - 1) * log(1 - FINEST_M / grainM) + falls * log(FINEST_M / grainM)) : 0;
 
-// source: OURS, the same grains leave every comet
-let known: readonly Grain[] | undefined;
+const known = new BoundedMap<number, readonly Grain[]>(8);
 
+// source: arXiv:2503.05291, the dust of comets sends back .04 of the light at no phase; A'Hearn et al. 1995, 1.36 waters to an OH
+export const SENDS_BACK = .04;
+const WATERS_TO_OH = 1.36;
 interface Shell { readonly x: number; readonly y: number; readonly wideM: number; readonly areaM2S: number; readonly ageS: number }
 
 export function* dustSteps(ask: TailAsk): Generator<void, DustTail> {
   const mu = gravityM3KgS2 * ask.starKg, frame = tailAxes(ask), path = through(mu, { r: ask.fromStarM, v: ask.velocityMs }, 0), basis = axes(path);
   const most = COARSEST_M, least = FINEST_M, perAge = log(OLDEST_S / YOUNGEST_S) / (AGES - 1);
-  const sizes = sizesBetween(least, most, SIZES), heavy = sizes.map(grainKgM3), grains: Grain[] = [...known ?? []];
-  if (!known) for (const grainM of sizes) { yield; grains.push(yield* grainSteps(grainM)); }
-  known = grains;
+  const sizes = sizesBetween(least, most, SIZES), make = ask.grains ?? grainMake(ask.seed), heavy = sizes.map(grainM => grainKgM3(grainM, make.fractal)), grains = known.get(make.fractal) ?? (yield* grainSteps(sizes, make.fractal)), light = ask.dustLight ?? dustLight(ask.seed);
+  known.set(make.fractal, grains);
   const pushes = sizes.map((grainM, j) => grains[j]!.pushed * dustBeta(ask.starWatts, ask.starKg, grainM, heavy[j]!));
   const shells: Shell[][] = [];
   for (let i = 0; i < AGES; i++, yield) {
     const ageS = YOUNGEST_S * exp(i * perAge), left = atTime(path, -ageS, basis), distanceM = len(left.r), gives = comesOff(ask, distanceM);
-    const weight = sizes.map((grainM, j) => heavy[j]! * whole(grainM, 4) * grainNumber(grainM, sizeIndex(distanceM))), all = weight.reduce((sum, w) => sum + w, 0);
-    shells.push(sizes.map((grainM, j) => {
+    const sizeOf = sizes.map((grainM, j) => whole(grainM, 3) * grainNumber(grainM, sizeIndex(make, distanceM), make.peakM) * grains[j]!.sends), speeds = sizes.map((grainM, j) => dustSpeedMs(gives, ask.radiusM, grainM, heavy[j]!));
+    // source: A'Hearn et al. 1984, a coma that goes out at a steady speed v has A f rho = 4 p S / 2 v, S the cross-section let go a second and p what it sends back
+    const many = light * gives.waterKgS / waterIce.moleculeKg / WATERS_TO_OH / (2 * SENDS_BACK) / sizeOf.reduce((sum, area, j) => sum + (speeds[j]! > 0 ? area / speeds[j]! : 0), 0);
+    shells.push(sizes.map((_, j) => {
       const [x, y] = inTailAxes(frame, sub(pushed(mu, pushes[j]!, left, ageS).r, ask.fromStarM));
-      // source: arXiv:2503.05291 eqs. 6 to 8, so much dust of a size has pi a^2 / (4/3 pi a^3 rho) of cross-section a kilogram
-      return { x, y, wideM: dustSpeedMs(gives, ask.radiusM, grainM, heavy[j]!) * ageS, areaM2S: gives.dustKgS * weight[j]! / all * 3 / (4 * heavy[j]! * grainM) * grains[j]!.sends, ageS };
+      return { x, y, wideM: speeds[j]! * ageS, areaM2S: many > 0 && many < Infinity ? many * sizeOf[j]! : 0, ageS };
     }));
   }
   const perRadius = log(MOST_M / LEAST_M) / RADII, radii = Float64Array.from({ length: RADII }, (_, a) => LEAST_M * exp((a + .5) * perRadius));

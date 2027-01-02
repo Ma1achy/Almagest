@@ -15,6 +15,7 @@ export function reportRecord(fault: VisitFault) {
     case 'merged':
     case 'hidden':
     case 'halo':
+    case 'no-reader':
     case 'light-cone': noteFault(fault.message, keyOf(fault.address)); return fault.message;
     case 'record': noteFault(fault.message, fault.why); return fault.message;
     case 'worker': noteFault(fault.message, String(fault.cause)); return fault.message;

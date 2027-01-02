@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { currentGraph, library } from '../../../../../../src/engine/render/camera/graph/observe';
 import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
-import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
+import { DEFAULT_LOOK, LOOKS, lookFor, lookLevels, lookWeights, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
+import { LUMA, lookMatrix } from '../../../../../../src/engine/render/camera/graph/white';
 import { EYE_BANDS, eyeBands, HYDROGEN, coneBands } from '../../../../../../src/core/physics/light/filters/cones';
 import { bandMean, lineFilterWeight } from '../../../../../../src/core/physics/light/gas/recombination';
 import { bandRedshift, compileBandLut, transportKey } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';

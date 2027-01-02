@@ -223,7 +223,7 @@ describe('unified motion proofs (herd, canopy-gale, coupled-rail, rock-fall)', (
     expect(fields[0]!.id).toBe('ground.motion');
     expect(fields[0]!.unit).toBe('m/s');
     const worldTake = (async (name: string) => {
-      if (name === 'ground') return succeeded({ of: async () => succeeded({ radiusM: 6.371e6, at: () => succeeded({ heightM: 12 }) }) });
+      if (name === 'ground') return succeeded({ of: async () => succeeded({ radiusM: 6.371e6, at: () => succeeded({ reliefM: 12, figureRiseM: 0 }) }) });
       if (name === 'weather') return succeeded({ of: async () => succeeded({ at: () => succeeded({ pressurePa: 101325, temperatureK: 288, wind: { velocityMS: [0, 9, 0], roughnessM: 0.08 } }) }) });
       if (name === 'planet') return succeeded({ of: async () => succeeded({ gravityMS2: 9.81, airShares: { o2: 0.21 } }) });
       return failed({ kind: 'part-not-in-yet', what: name });

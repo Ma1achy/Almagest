@@ -10,7 +10,7 @@ const cloud = { address, atPc: [1, 2, 3], radiusPc: 4 };
 it('takes a nebula from the work that the picture of its galaxy asks for, and names one that is not there', async () => {
   const request = vi.fn(async () => ({ result: succeeded([{ ...cloud, address: 'another' }, cloud]) }));
   expect(await nebulaAt(universe, { address, galaxy, moment: 0n }, { request } as never)).toEqual(succeeded(cloud));
-  expect(request).toHaveBeenCalledWith(interstellarJobs, 'regions', { seed: 1, how: {}, address: galaxy, ticks: '0', revision: 0 }, 'standing');
+  expect(request).toHaveBeenCalledWith(interstellarJobs, 'regions', { seed: 1, how: {}, address: galaxy, ticks: '0', revision: 0, leastShare: 0 }, 'standing');
   expect(await nebulaAt(universe, { address: galaxy + '>0/3/0/0/1>dark-cloud', galaxy, moment: 0n }, { request } as never)).toMatchObject({ ok: false, error: { kind: 'nothing-there' } });
   expect(await nebulaAt(universe, { address, galaxy, moment: 0n }, { request: async () => { throw Error('gone'); } } as never)).toMatchObject({ ok: false, error: { kind: 'not-loaded' } });
 });

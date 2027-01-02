@@ -16,10 +16,12 @@ interface Sweep extends SplitFrame {
   readonly sparse?: Float32Array;
   readonly lose?: number;
   readonly reading?: number;
+  readonly clockRound?: number;
+  readonly oneCodeWm2Sr?: number;
   readonly batches?: readonly { readonly first: number; readonly count: number }[];
 }
 
-export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse, lose, batches, reading = 0 }: Sweep): Float32Array {
+export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse, lose, batches, reading = 0, clockRound = 0, oneCodeWm2Sr = 0 }: Sweep): Float32Array {
   const packed = valueOf(packLightScene(scene, view, 512 << 20, TILE)), { width, height, tileCount } = packed;
   const crowded = packed.tileData.slice();
   if (lose !== undefined) for (let t = 0; t < tileCount; t++) {
@@ -30,7 +32,7 @@ export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep,
   let walked = sparse ?? new Float32Array(width * height * RADIANCE_PIXEL_BYTES / 4), spaces: Float32Array = new Float32Array(Math.max(1, most * blocks * blocks * runs) * SPACE_PIXEL_BYTES / 4);
   for (const { first, count } of sent) {
     const across = [count * blocks, blocks] as const;
-    const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, reading, { run, runs }), packed.views, tiles, packed.primitives,
+    const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, reading, { run, runs }, 1, undefined, undefined, clockRound, oneCodeWm2Sr), packed.views, tiles, packed.primitives,
       spaces, packed.surfaceHits, walked, packed.volumeStore];
     for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(body, 'body')), buffers(run, crowded), across, 2, 4);
     walked = drawNative(edit(composeCode(deep, 'deep')), buffers(runs), across, 2, 6);

@@ -11,7 +11,7 @@ const ROWS = LAMPS + 2 * LAMPS_HELD;
 export const SHEET_CONSTANTS = [`const RING_RUNG_ROWS: u32 = ${RUNG_ROWS}u;`, `const RING_NEAR: u32 = ${NEAR}u;`, `const RING_LAMPS: u32 = ${LAMPS}u;`].join('\n');
 
 export interface Rungs { readonly rung: number; readonly each: number; readonly blocks: readonly VolumeBlock[] }
-export interface NearRows { readonly r0: number; readonly wide: number; readonly across: number; readonly common: VolumeBlock; readonly lit: readonly Rungs[] }
+export interface NearRows { readonly come?: number; readonly r0: number; readonly wide: number; readonly across: number; readonly common: VolumeBlock; readonly lit: readonly Rungs[] }
 export interface SheetLamp { readonly way: Vector3; readonly wideRad: number; readonly wm2: Vector3 }
 export interface SheetTold {
   readonly book: RingBook;
@@ -26,10 +26,11 @@ export interface SheetTold {
   readonly shine?: VolumeBlock;
   readonly back?: VolumeBlock;
   readonly lit: readonly Rungs[];
+  readonly come?: number;
   readonly near?: NearRows;
 }
 
-export function sheetRows({ book, sheet, inv, haze, turnRad, glow, lamps, common, edge, shine, back, lit, near }: SheetTold): Pick<NamedRows, 'data' | 'points' | 'light'> {
+export function sheetRows({ book, sheet, inv, haze, turnRad, glow, lamps, common, edge, shine, back, lit, near, come = 1 }: SheetTold): Pick<NamedRows, 'data' | 'points' | 'light'> {
   const out = new Float32Array(4 * ROWS), points: { word: number; key: string }[] = [], { rings } = book, { sheet: S, across } = book.sheets[sheet]!;
   const row = (at: number, ...values: number[]) => out.set(values, 4 * at);
   const point = (word: number, block?: VolumeBlock) => { if (block) points.push({ word, key: block.key }); };
@@ -38,17 +39,17 @@ export function sheetRows({ book, sheet, inv, haze, turnRad, glow, lamps, common
   row(2, book.scale, rings.power, rings.surge, inv);
   row(3, ...book.dust[sheet]!, haze);
   row(4, ...glow, 11);
-  row(5, Math.cos(turnRad), Math.sin(turnRad), Math.min(lamps.length, lit.length));
+  row(5, Math.cos(turnRad), Math.sin(turnRad), Math.min(lamps.length, lit.length), come);
   [common, edge, shine, back].forEach((block, i) => point(4 * 6 + i, block));
-  const rungs = (from: number, all: readonly Rungs[]) => all.forEach(({ rung, each, blocks }, sun) => {
-    row(from + 3 * sun, rung, each, blocks.length);
+  const rungs = (from: number, all: readonly Rungs[], come = 1) => all.forEach(({ rung, each, blocks }, sun) => {
+    row(from + 3 * sun, rung, each, blocks.length, come);
     blocks.forEach((block, i) => point(4 * (from + 3 * sun + 1) + i, block));
   });
   rungs(RUNG_ROWS, lit);
   if (near) {
     row(NEAR, near.r0, near.wide, near.across);
     point(4 * NEAR + 3, near.common);
-    rungs(NEAR + 1, near.lit);
+    rungs(NEAR + 1, near.lit, near.come);
   }
   lamps.slice(0, LAMPS_HELD).forEach(({ way, wideRad, wm2 }, i) => { row(LAMPS + 2 * i, ...way, wideRad); row(LAMPS + 2 * i + 1, ...wm2.map(x => x / Math.PI)); });
   return { data: out, points, light: [4, ...lamps.slice(0, LAMPS_HELD).map((_, i) => LAMPS + 2 * i + 1)] };

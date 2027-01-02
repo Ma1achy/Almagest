@@ -14,10 +14,10 @@ const MADE_OF: readonly { readonly share: number; readonly kgM3: number; readonl
   { share: .101, kgM3: 4830, index: [[4.95, 1.139], [5.24, 1.41], [5.33, 1.69], [6.05, 2.17], [6.55, 2.62]] },
 ];
 const SOLID_KG_M3 = MADE_OF.reduce((sum, part) => sum + part.share * part.kgM3, 0);
-// source: arXiv:astro-ph/0607416 eq. 5 after Harker et al. 2002, a grain is the emptier the larger it is; Hale-Bopp's fractal dimension by Harker, AAS 195 (2000) 58.03, which goes with the peak in ./dust.ts; the law was used from .1 to 100 um
-const WHOLE_M = 1e-7, EMPTIEST_M = 1e-4, FRACTAL = 2.5;
-const filled = (grainM: number) => grainM <= WHOLE_M ? 1 : exp((FRACTAL - 3) * log(Math.min(grainM, EMPTIEST_M) / WHOLE_M));
-export const grainKgM3 = (grainM: number) => SOLID_KG_M3 * filled(grainM);
+// source: arXiv:astro-ph/0607416 eq. 5 after Harker et al. 2002, a grain is the emptier the larger it is; the law was used from .1 to 100 um
+const WHOLE_M = 1e-7, EMPTIEST_M = 1e-4;
+const filled = (grainM: number, fractal: number) => grainM <= WHOLE_M ? 1 : exp((fractal - 3) * log(Math.min(grainM, EMPTIEST_M) / WHOLE_M));
+export const grainKgM3 = (grainM: number, fractal: number) => SOLID_KG_M3 * filled(grainM, fractal);
 
 const times = (a: Complex, b: Complex): Complex => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
 const over = (a: Complex, b: Complex): Complex => { const s = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / s, (a[1] * b[0] - a[0] * b[1]) / s]; };
@@ -49,11 +49,18 @@ function efficiencies(grainM: number, full: number, wave: number): { readonly sc
 }
 
 export interface Grain { readonly sends: number; readonly pushed: number }
-export function* grainSteps(grainM: number): Generator<void, Grain> {
-  const sizeM = Math.min(grainM, LARGE_M), full = filled(grainM), weights = WAVES_UM.map((um, i) => radiance(solarTemperatureK, um, 0) / um * log(WAVES_UM[Math.min(i + 1, WAVES_UM.length - 1)]! / WAVES_UM[Math.max(i - 1, 0)]!));
-  let push = 0, all = 0, scatters = 0;
-  for (const [i, weight] of weights.entries()) { const each = efficiencies(sizeM, full, i); push += weight * each.pushed; all += weight; if (i === SEEN) scatters = each.scatters; yield; }
-  return { sends: scatters / (large ??= efficiencies(LARGE_M, filled(LARGE_M), SEEN).scatters), pushed: push / all };
+// source: OURS, what grains send is told beside a large one of Hale-Bopp's, which comes last, when the sums run warm
+export function* grainSteps(sizes: readonly number[], fractal: number): Generator<void, Grain[]> {
+  const weights = WAVES_UM.map((um, i) => radiance(solarTemperatureK, um, 0) / um * log(WAVES_UM[Math.min(i + 1, WAVES_UM.length - 1)]! / WAVES_UM[Math.max(i - 1, 0)]!)), all = weights.reduce((sum, w) => sum + w, 0), out: Grain[] = [];
+  for (const grainM of sizes) {
+    const sizeM = Math.min(grainM, LARGE_M), full = filled(grainM, fractal);
+    let pushed = 0, sends = 0;
+    for (const [i, weight] of weights.entries()) { yield; const each = efficiencies(sizeM, full, i); pushed += weight / all * each.pushed; if (i === SEEN) sends = each.scatters; }
+    out.push({ sends, pushed });
+  }
+  yield;
+  large ??= efficiencies(LARGE_M, filled(LARGE_M, 2.5), SEEN).scatters;
+  return out.map(({ sends, pushed }) => ({ sends: sends / large!, pushed }));
 }
 let large: number | undefined;
 // source: arXiv:1703.00928, pieces up to 1.8 m left Hale-Bopp; ESTIMATE, a tenth of a metre for comets at large, past which light no longer moves a piece from its comet's own path

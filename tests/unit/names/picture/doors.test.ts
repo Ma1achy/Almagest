@@ -156,7 +156,7 @@ describe('doors codec and face', () => {
       gives: {
         changes: {
           open: async () => ({
-            of: async () => succeeded({ version: 1, records: [sampleChange], value: () => 6100, tile: () => undefined }),
+            of: async () => succeeded({ version: 1, state: 'one', records: [sampleChange], value: () => 6100, tile: () => undefined }),
           }),
         },
       },
@@ -251,7 +251,7 @@ describe('doors codec and face', () => {
     };
     const changesGiver: Plug = {
       id: 'mock-changes', name: 'Mock changes', ticket: 'test',
-      gives: { changes: { open: async () => ({ of: async () => succeeded({ version: 1, records: [sampleChange], value: () => 6100, tile: () => undefined }) }) } },
+      gives: { changes: { open: async () => ({ of: async () => succeeded({ version: 1, state: 'one', records: [sampleChange], value: () => 6100, tile: () => undefined }) }) } },
     };
     const take = facesFor([doorsPlug, changesGiver], { seed: SEED, how: NONE })(doorsPlug);
     const ask = (args: string[], flags: Record<string, string> = {}) => pictureAsked({

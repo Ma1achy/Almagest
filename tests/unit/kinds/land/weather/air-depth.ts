@@ -9,8 +9,9 @@ export function airDepth(picture: LightScene, part: VolumeShaderPart, depthM = 2
   const packed = valueOf(packLightScene(picture, undefined, 64 << 20));
   const source = composeCode([galaxyPart, part]);
   const count = rays ? rays.length / 2 : 3;
-  const probe = source.slice(0, source.indexOf('fn pic_ray_seed')) + `
-var<private> pic_ray_px: f32 = 1.0;
+  const laws = source.slice(0, source.indexOf('fn pic_ray_seed')), [rayWidth] = /^var<private> pic_ray_px.*$/m.exec(source)!;
+  const probe = laws + `
+${laws.includes(rayWidth!) ? '' : rayWidth}
 @group(0) @binding(8) var<storage, read> rays: array<vec2f>;
 @group(0) @binding(9) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn probeDepth(@builtin(global_invocation_id) id: vec3u) {

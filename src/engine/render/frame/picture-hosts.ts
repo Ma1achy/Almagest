@@ -7,6 +7,10 @@ import { Hosts, type FlatFrame, type Host } from './hosts';
 import type { PhotographFrame } from './photograph';
 import { openPictures } from './guests';
 import { showFrame } from './show';
+import type { GroundSheets } from '../ground/sheet.gpu';
+import type { ChipHand } from '../../run/jobs/chip';
+import { makesOnChip } from '../gpu/processor';
+import { profileMs } from '../../../core/tape/profile';
 
 interface ChainConsumer {
   setCameraChain?(chain?: unknown): void;
@@ -45,7 +49,13 @@ export class PictureHosts {
       }, attached: () => {
         if (!lease.active) return;
         const { Renderer = BareRenderer } = this.parts!;
-        this.flat = new Renderer(flat, gpu, this.parts!, this.list);
+        let sheets: Promise<GroundSheets> | undefined;
+        const ground = () => sheets ??= import('../ground/sheet.gpu').then(({ GroundSheets }) => new GroundSheets(lease.device, profileMs));
+        const chip: ChipHand | undefined = makesOnChip(lease.device.adapterInfo) ? {
+          async open(program) { await (await ground()).open(program); },
+          async make(program, ask, errorPx) { return (await ground()).make(program, ask, errorPx); },
+        } : undefined;
+        this.flat = new Renderer(flat, gpu, this.parts!, this.list, chip);
       } },
       ...load ? [{ name: 'photograph' as const, load: () => attemptAsync(load,
         cause => ({ kind: 'setup', message: 'Could not open the photograph', cause } as const)) }] : [],

@@ -1,5 +1,6 @@
 import { BoundedMap } from '../../../../core/memory/cache';
-import type { UnitInterval } from '../../../../core/units';
+import type { Seconds, UnitInterval } from '../../../../core/units';
+import { passes, type Passing } from '../../../../engine/run/level/passing';
 import type { FlowMade } from './flow';
 import type { StarMaps } from './star';
 
@@ -19,10 +20,10 @@ export class TakeOver {
   }
   get share(): UnitInterval { return (this.passes === undefined ? undefined : this.turns.peek(this.passes))?.share ?? 0; }
 
-  step(by: number): void {
+  step(passing: Passing | undefined, beforeS?: Seconds): void {
     const turn = this.passes === undefined ? undefined : this.turns.peek(this.passes);
     if (!turn?.comes) { this.passes = undefined; return; }
-    turn.share = Math.min(1, turn.share + by);
+    turn.share = passes(passing, turn.share, 1, beforeS);
     if (turn.share < 1) return;
     turn.stands = turn.comes;
     turn.comes = undefined;

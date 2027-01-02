@@ -1,6 +1,8 @@
 import { ERROR_PX } from '../level/choose';
+import type { SpanLog } from '../profile/span-log.dev';
 
 export const makerMs = new WeakMap<object, number>();
+export const jobTimes: { log?: SpanLog } = {};
 
 export interface WorkSample {
   maker: string;

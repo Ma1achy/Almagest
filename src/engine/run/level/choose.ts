@@ -41,7 +41,7 @@ export function sphereInView([x, y, z]: Seen['at'], r: number, camera: { width: 
 export const inView = (s: Seen, camera: { width: number; height: number }, focalPx: number): boolean => sphereInView(s.at, s.entry.reachM, camera, focalPx);
 
 export const outOfRange = (s: Seen): boolean => { const r = s.entry.kind.rangeM?.(s.entry.item.data);
-return !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
+return !s.entry.holds && !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
 const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reachM / s.originM;
 export function pick(
   all: Iterable<Seen>,

@@ -5,8 +5,7 @@ import { openWaterLight } from '../../../../src/session/waters/light';
 import { designNamed } from '../../../../src/session/worlds/design';
 import { designWaters } from '../../../../src/session/worlds/design/waters';
 import { siteOf, there } from '../../../../src/makers/land/planet-sites/site-place';
-import { recordedSite } from '../../../../src/makers/land/terrain/site';
-import { PAINT_UM } from '../../../../src/makers/land/planet-sites/land/paint';
+import { wateredPlace } from '../../../../src/makers/land/terrain/site';
 import { unit } from '../../../../src/core/math/vec';
 import { steps } from '../../../../src/universe/time/clock';
 
@@ -14,7 +13,7 @@ it('fills the basin of a hot spring to the level its land keeps, hot and tinted 
   const design = designNamed('kind-spring-air')!, body = design.scene.spheres.find(s => s.id === design.body)!;
   const opened = await designWaters({ address: design.address, moment: steps(0) }, design, design.body);
   if (!opened.ok) throw new Error(JSON.stringify(opened.error));
-  const place = recordedSite(siteOf(body.land!.made)!.site, PAINT_UM);
+  const place = wateredPlace(siteOf(body.land!.made)!.site)!;
   const read = (x: number, y: number) => {
     const direction = unit(there({ R: body.radiusM, from: [0, 0] }, x, y, 0));
     expect(place.flat(direction).slice(0, 2).map(v => Math.round(v as number))).toEqual([x, y]);

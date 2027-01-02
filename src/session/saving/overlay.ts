@@ -151,8 +151,8 @@ export async function changesWhy(take: Take, asked: PlaceAsked): Promise<Answer<
       if (opened.ok) {
         const spot = opened.value.at({ direction: groundTileDirection(g), cellM: texelM(opened.value.radiusM, g.level) });
         if (spot.ok) {
-          heightM = spot.value.heightM;
-          measuredNote = `surface height ${spot.value.heightM.toFixed(2)} m`;
+          heightM = spot.value.reliefM;
+          measuredNote = `surface height ${spot.value.reliefM.toFixed(2)} m`;
         } else {
           measuredNote = `ground sample: ${spot.error.kind === 'part-not-in-yet' ? 'not in yet' : spot.error.kind}`;
         }

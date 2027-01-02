@@ -19,12 +19,16 @@ it('has one example and a specific effect test for every registered verb', () =>
     const calls = examples(on);
     expect(calls.map(words => words[0]).sort()).toEqual(names);
     expect(calls.at(-1)).toEqual(['close']);
+    for (const name of ['first-bad', 'capture', 'replay', 'gate', 'inspect', 'known', 'timeline']) {
+      expect(parse(calls.find(words => words[0] === name)).name).toBe(name);
+    }
   }
   expect(Object.keys(effects).sort()).toEqual(names);
 });
 
 it('defines each verb effect once across the inspection tables', () => {
-  const tables = { 'verb-effects': 'effects', 'built-effects': 'builtEffects', 'land-effects': 'landEffects', 'sky-effects': 'skyEffects' };
+  const tables = { 'verb-effects': 'effects', 'built-effects': 'builtEffects', 'land-effects': 'landEffects', 'sky-effects': 'skyEffects',
+    'diagnostic-effects': 'diagnosticEffects' };
   const keys = Object.entries(tables).flatMap(([file, table]) => {
     const url = new URL(`../../../../tools/cli/inspect/${file}.mjs`, import.meta.url);
     const source = ts.createSourceFile(file, readFileSync(url, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -35,6 +39,48 @@ it('defines each verb effect once across the inspection tables', () => {
       ts.isStringLiteral(name) ? name.text : name.getText());
   });
   expect(keys.sort()).toEqual(verbs.map(verb => verb.name).sort());
+});
+
+it('checks the effect of each added diagnostic and rejects a planted fault', () => {
+  const argsFor = name => examples('soft').find(words => words[0] === name).slice(1);
+  const check = (name, answer, gives, observed = {}) => {
+    const context = { args: argsFor(name), ...observed };
+    expect(judged(name, answer, context).holds, name).toBe(true);
+    expect(judged(name, gives, context).holds, name).toBe(false);
+  };
+
+  const found = 'b'.repeat(40), firstBad = {
+    found, view: 'meadow', check: 'doctor refused work', asked: 2, says: 'refused work: no maker',
+    log: [{ commit: 'a'.repeat(9), is: 'good' }, { commit: found.slice(0, 9), is: 'bad', says: 'refused work: no maker' }],
+  };
+  check('first-bad', firstBad, { ...firstBad, found: 'c'.repeat(40) });
+
+  const capture = { bytes: 256, folder: 'capture-meadow', passes: ['body', 'light', 'expose'], late: 0, next: 'replay capture-meadow' };
+  check('capture', capture, { ...capture, passes: ['body', 'expose'] });
+  const ray = { lightWm2Sr: [1, 2, 3], through: [0.5, 0.5, 0.5] };
+  const replay = { x: 160, y: 120, replayed: ray, captured: { ray, resolved: ray } };
+  check('replay', replay, { ...replay, x: 161 });
+  check('replay', replay, { ...replay, captured: { ray } });
+
+  const arrival = {
+    frames: 4, stoodMs: 2, settledMs: 5, whole: { curve: [{ atMs: 5, share: 0 }] }, jumps: [],
+    thrown: { rays: 1, raysSent: 4, thrownMs: 1, workMs: 2 },
+  };
+  const gate = { place: 'meadow', by: 'cut', units: { byMs: 'ms since the place was asked for' },
+    arrivals: [{ ...arrival, name: 'first' }, { ...arrival, name: 'again' }] };
+  check('gate', gate, { ...gate, arrivals: gate.arrivals.slice(0, 1) });
+
+  const cracks = { widthPx: 10, heightPx: 10, worst: [{ of: 'crack', x: 5, y: 6 }],
+    summary: { groundPixels: 50, 'cracks judged': 25, 'rims seen': 12, 'sky where the ground stands': 1 } };
+  check('inspect', cracks, { ...cracks, worst: [{ ...cracks.worst[0], x: cracks.widthPx }] });
+
+  const wind = { id: 'wind-at-its-cap', cause: 'wind at cap', mend: 'balance drag', checks: ['at a cap'], tests: ['caps.test.ts'] };
+  check('known', { faults: [wind] }, { faults: [{ ...wind, checks: [] }] });
+
+  const started = { started: true, next: 'go PLACE --arrive, then timeline' };
+  const timeline = { sinceMs: 3, units: { waitedMs: 'ms' }, chain: [], waits: [], rows: [] };
+  check('timeline', started, { ...started, started: false }, { timeline });
+  expect(judged('timeline', started, { timeline: { ...timeline, units: {} } }).holds).toBe(false);
 });
 
 it('rejects a stale setting, a wrong unit, a moved visitor, a false sum and an absent file', () => {
@@ -237,6 +283,34 @@ it('checks sky, light and life answers against the laws they state', () => {
   const ms = { pageLightMs: 1, gatherMs: 0, packMs: 0, uploadMs: 0 };
   refuses('light-picture', { pixels: 4, tiles: 1, passes: 1, samples: 9, primitiveCount: 2, matterUploadedBytes: 64, stride: 1, exact: false, settled: true, ...ms, units: Object.fromEntries(Object.keys(ms).map(key => [key, 'ms'])) },
     ['status'], [{ gatherMs: -1 }, { samples: 1.5 }, { units: {} }]);
+});
+
+it('searches commits through MCP in a separate tool session', async () => {
+  const found = 'b'.repeat(40);
+  const launched = [], closed = [];
+  const server = mcp({ launch: async ({ name }) => {
+    launched.push(name);
+    return {
+      on: 'twin', close() { closed.push(name); },
+      run({ args }) {
+        if (name === 'open') return { address: 'the open visit' };
+        return { found, asked: 2, view: args[2], check: args[3], says: 'refused work: no maker',
+          log: [{ commit: 'a'.repeat(9), is: 'good' }, { commit: found.slice(0, 9), is: 'bad', says: 'refused work: no maker' }] };
+      },
+    };
+  } });
+  const visit = verbVisit(server);
+  try {
+    await visit.start();
+    await visit.call('open', { on: 'twin' });
+    const [name, ...args] = examples('twin').find(words => words[0] === 'first-bad');
+    const answer = await visit.run(name, args);
+    expect(answer.ok, answer.error).toBe(true);
+    expect(judged(name, answer.data, { args }).holds).toBe(true);
+    expect(launched).toEqual(['open', 'first-bad']);
+    expect(closed).toEqual(['first-bad']);
+    expect((await visit.run('where', [])).data.address).toBe('the open visit');
+  } finally { await server.close(); }
 });
 
 it('reads a bare page picture through MCP and refuses a file outside that visit', async () => {

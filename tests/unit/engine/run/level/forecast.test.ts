@@ -14,7 +14,7 @@ it('sends the chosen arrival and motion in cloneable frames without advancing th
   camera.goToFlight = { startPos: camera.flyPos, endPos: [9, 2, 3], targetPos: [10, 2, 3],
     startQuat: [0, 0, 0, 1], endQuat: [0, 1, 0, 0], startBankRad: 0, elapsedSec: 1, durationSec: 3 };
   const scene = universeFrame(), requests: BareRequest[] = [];
-  const host = { see: () => false, picture: { needs: () => false }, view: { nowS: 0 }, light: { observe: () => false } };
+  const host = { see: () => false, picture: { needs: () => false, laidRows: () => 0 }, view: { nowS: 0 }, light: { observe: () => false } };
   const worker = { postMessage: (request: BareRequest) => requests.push(structuredClone(request)), terminate() {} };
   const renderer = new BareRenderer(host as never, {} as never, { worker: () => worker } as never, {} as never);
   renderer.render({ camera, address: scene.id, debug: DEBUG, clock: { now: 0n },
@@ -66,7 +66,7 @@ it('limits a planned step by the measured time to make the next level and keeps 
 it('sends a cloneable route and a rested search address with the forecast', () => {
   const camera = defaultCamera(), scene = universeFrame();
   const requests: BareRequest[] = [];
-  const host = { see: () => false, picture: { needs: () => false }, view: { nowS: 0 }, light: { observe: () => false } };
+  const host = { see: () => false, picture: { needs: () => false, laidRows: () => 0 }, view: { nowS: 0 }, light: { observe: () => false } };
   const frames = { scene, known: [], near: [{ frame: scene, least: 0, way: () => 0 }] };
   const route = [{ camera, frames, inS: 1 }];
   const address = '10/273/448/247/0>8/12/3/0/17>A1';

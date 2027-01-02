@@ -8,6 +8,7 @@ import { workerPending } from './pending.mjs';
 import { pieceTimer } from './pieces.mjs';
 import { Worker as Thread } from 'node:worker_threads';
 import { bundle, bundled, workerBundle } from './bundle.mjs';
+import { importCode } from './import-code.mjs';
 import { laneClock } from './clock.mjs';
 import { pageHost } from '../remote.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
@@ -134,7 +135,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
           clock.outside(async () => {
             if (!threadCode.has(name)) threadCode.set(name, bundled(`import './${found[1]}';`, define, '\nconst document = undefined, window = undefined;'));
             const head = Buffer.from(`const self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew() + '\n');
-            await import('data:text/javascript;base64,' + Buffer.concat([head, await threadCode.get(name)]).toString('base64'));
+            await importCode(Buffer.concat([head, await threadCode.get(name)]));
           }).then(() => { this.pending.started(); }, failed).finally(() => { loaded = true; });
         }, { over: () => loaded });
         return;
@@ -299,6 +300,11 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
     // A step of the mouse wheel on the picture, as the page hears it.
     const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
       clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
-    return { ...host, faults, turn, wheel, ...clock && { nowMs: clock.now, work: clock.done }, directory: resolve('.') };
+    const resize = (wide, high) => {
+      Object.assign(page.canvas, { clientWidth: wide, clientHeight: high });
+      set('innerWidth', wide); set('innerHeight', high);
+      window.dispatchEvent(new Event('resize'));
+    };
+    return { ...host, faults, turn, wheel, resize, ...clock && { nowMs: clock.now, work: clock.done }, directory: resolve('.') };
   } catch (error) { close(); throw error; }
 }

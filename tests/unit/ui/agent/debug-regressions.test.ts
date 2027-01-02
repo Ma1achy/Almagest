@@ -12,7 +12,8 @@ it('reports one frame fault once and includes the worker fault for a missing fra
   const session = {
     debug: { ...DEBUG },
     flat: {
-      startup: {}, scene: new FlatScene(), numbers: { error: 'Frame rows failed' }, host: { stats: {} },
+      startup: {}, scene: new FlatScene(), numbers: { error: 'Frame rows failed' }, host: { stats: {}, picture: { states: () => ({}) }, scanLight() {} },
+      askAside: async () => ({ ok: true, value: { late: [], coarse: [], caps: [], stages: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, chosen: {} } }),
       answer: { reading: { eye: { address: '' }, faults: ['Frame rows failed'], late: [] } },
     },
     camera: { mode: 'orbit', width: 24, height: 24 }, gpu: { phase: 'ready', faults: {} }, clock: { now: 0n }, obs: {}, faces: async () => ({ cards: [], take: vi.fn() }),

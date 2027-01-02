@@ -184,6 +184,15 @@ export function youngStarFlow({ seed, axis, lengthAu, lineLuminositySuns, starLu
   };
 }
 
+// source: tools/studies/birth/pack-root.py, the half-length of the solved jet and the share of its light that comes from within 300 au of the star
+const ROOT = { halfAu: 600, within300Au: .822 } as const;
+// source: ESTIMATE, a quarter of the light in the lines of a flow comes from within 300 au of its star. Were it less, the flow of the record `young` would tell of more gas falling in than that star has light for
+export const WITHIN_300_AU = .25;
+export function rooted<F extends Pick<StoredFlowPlacement, 'lineLuminosityW'> & { readonly unitM: number }>(flow: F, halfAu: number = ROOT.halfAu): F & { readonly root: Pick<StoredFlowPlacement, 'piece' | 'lengthUnit' | 'lineLuminosityW'> } {
+  const share = WITHIN_300_AU / ROOT.within300Au;
+  return { ...flow, lineLuminosityW: (1 - share) * flow.lineLuminosityW, root: { piece: 'young-star-root', lengthUnit: 2 * halfAu * astronomicalUnitM / flow.unitM, lineLuminosityW: share * flow.lineLuminosityW } };
+}
+
 export const envelopeTauV = (isActive: boolean) => isActive ? 3.8 : 0.9;
 
 export function buildYoungStarJet(input: YoungStarJetInput): JetSystemRecord {

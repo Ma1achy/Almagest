@@ -6,24 +6,26 @@ import { LightScene } from '../../../../../../src/engine/render/picture/contract
 import { galaxyScene, packNebulaPoints, type MarchFrom } from '../../../../../../src/engine/render/picture/galaxy';
 import { NEBULA_POINT_FLOATS } from '../../../../../../src/engine/render/volume/nebulae/points';
 import { GalaxyNebulae, type NebulaeSeen } from '../../../../../../src/engine/render/volume/scene/nebulae';
-import { Passing, TAKES_MS } from '../../../../../../src/engine/render/volume/scene/passing';
+import { Looks } from '../../../../../../src/engine/render/volume/scene/passing';
+import { ARRIVES_S, isUnderWay, Passing } from '../../../../../../src/engine/run/level/passing';
 import type { GalaxyLight } from '../../../../../../src/engine/render/volume/scene/radiance';
 import { NONE } from '../../../../../../src/universe/common';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../../names/value';
 
-const FRAME_MS = 1000 / 60, channels = valueOf(channelsOf(visibleBands));
+const FRAME_S = 1 / 60, channels = valueOf(channelsOf(visibleBands));
 
 it('hands the light from look to look without losing or adding any, and turns back from where it is', () => {
-  const passing = new Passing();
-  let nowMs = 0, held = 0;
+  const handed = new Looks(), clock = new Passing();
+  let held = 0;
   const way = ['a', 'a', 'b', 'a', undefined, 'c'] as const, before = new Map<string, number>();
-  for (const look of way) for (let frame = 0; frame < 20; frame++, nowMs += FRAME_MS) {
-    const looks = passing.take(new Map(look ? [['one', look]] : []), nowMs).get('one') ?? new Map<string, number>();
+  for (const look of way) for (let frame = 0; frame < 20; frame++) {
+    const looks = handed.take(new Map(look ? [['one', look]] : []), clock.frame(clock.nowS + FRAME_S)).get('one') ?? new Map<string, number>();
     const sum = [...looks.values()].reduce((a, b) => a + b, 0);
     expect(sum).toBeLessThan(1 + 1e-9);
     if (look) expect(sum).toBeGreaterThanOrEqual(held - 1e-9);
-    for (const name of new Set([...looks.keys(), ...before.keys()])) expect(Math.abs((looks.get(name) ?? 0) - (before.get(name) ?? 0))).toBeLessThan(1.01 * FRAME_MS / TAKES_MS);
+    expect(isUnderWay(clock)).toBe(handed.moves);
+    for (const name of new Set([...looks.keys(), ...before.keys()])) expect(Math.abs((looks.get(name) ?? 0) - (before.get(name) ?? 0))).toBeLessThan(1.01 * FRAME_S / ARRIVES_S);
     held = sum;
     before.clear();
     for (const [name, share] of looks) before.set(name, share);
@@ -40,22 +42,22 @@ const sums = ({ points, drawn }: NebulaeSeen, count: number) => {
 
 it('keeps the light of every nebula while it gets its form, a finer one, and loses it, and keeps a form in view when one turns', async () => {
   const frames = flightFrames(1), frame = frames.scene, asked: { side: number; name: string; give(): void }[] = [];
-  let nowMs = 0;
+  const clock = new Passing();
   const children = [0, 1].map(i => ({ address: String(i), atPc: [i, 0, -100], radiusPc: 1, seed: 7 + i, hAlphaErgPerS: 1e36, ionisingPhotonsPerS: 1e49 }));
   const shape = { form: 2, widest: 1, meanPc: 1, holds: 1, edge: [0, 0, 0], thinCm3: 1, ageMyr: 1, eddyKmS: 1, craftedAt: 0 };
   const queue = { request: (_: unknown, job: string, wish: { side: number; nebula: { address: string } }) => job === 'stir' ? Promise.resolve({ words: new Uint32Array(4) })
     : job === 'front' ? new Promise(resolve => { asked.push({ side: wish.side, name: wish.nebula.address, give: () => resolve({ result: succeeded({ ...shape, n: wish.side, texels: new Uint32Array(4) }) }) }); }) : new Promise(() => {}) };
-  const nebulae = new GalaxyNebulae({ seed: 1, how: NONE } as never, () => {}, queue as never, () => nowMs), camera = { width: 960, height: 600, inclDeg: 90, azimDeg: 0, mode: 'fly', flyPos: [0, 0, 0], flyQuat: [0, 0, 0, 1] };
+  const nebulae = new GalaxyNebulae({ seed: 1, how: NONE } as never, () => {}, queue as never), camera = { width: 960, height: 600, inclDeg: 90, azimDeg: 0, mode: 'fly', flyPos: [0, 0, 0], flyQuat: [0, 0, 0, 1] };
   let was: Map<string, number> | undefined, whole = 0;
   const look = async (radiusPx: number, count: number) => {
     let seen: NebulaeSeen | undefined;
-    for (let i = 0; i < count; i++, nowMs += FRAME_MS) {
-      const eye = { at: { frame, cell: [0, 0, 0], offset: [0, 0, 0] }, time: 0n, frames, focalPx: 100 * radiusPx };
+    for (let i = 0; i < count; i++) {
+      const eye = { at: { frame, cell: [0, 0, 0], offset: [0, 0, 0] }, time: 0n, frames, passing: clock.frame(clock.nowS + FRAME_S), focalPx: 100 * radiusPx };
       seen = nebulae.of({ address: 'galaxy', galaxy: { frame }, radiusM: 1e3, distanceM: 1, camera } as never, eye as never, children as never, 0, channels, 'bands', frame);
       const points = { ...seen.points, rows: seen.points.rows.slice() };
       for (let n = 0; n < points.count; n++) points.rows[NEBULA_POINT_FLOATS * n + 4] = 1;
       const light = sums({ ...seen, points }, children.length);
-      for (const [name, sum] of light) expect(sum, `${name} at ${nowMs}`).toBeCloseTo(1, 5);
+      for (const [name, sum] of light) expect(sum, `${name} at ${clock.nowS}`).toBeCloseTo(1, 5);
       was = light;
       await new Promise(resolve => setTimeout(resolve, 0));
     }

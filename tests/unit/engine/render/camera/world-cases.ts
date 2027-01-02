@@ -1,5 +1,6 @@
 import { lookedAt, lookNumbers, meterNumbers } from '../../../../../src/engine/render/camera/developed/numbers';
 import { besideLook, lookIn, worldMeter } from '../../../../../src/engine/render/camera/meter/scene-exposure';
+import { lookFor } from '../../../../../src/engine/render/camera/graph/looks';
 import type { WorldSeen } from '../../../../../src/engine/render/camera/meter/world-seen';
 import { radiance } from '../../../../../src/core/physics/light/planck';
 import { channelBands } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
@@ -9,13 +10,14 @@ import { H, histogram, step, W, type Patch } from './meter/planet';
 import type { Pixel } from './world-film';
 
 const signature = lookedAt(undefined, 'signature'), chosen = lookedAt(undefined, 'world');
-const scene = present(designNamed('kind-spring-air') ?? null).scene;
+// source: a view of a world whose meter is read, and not one exposed by the card held at its place
+const { exposed: _held, ...scene } = present(designNamed('kind-spring-air') ?? null).scene;
 const bands = { channels: channelBands(signature.obs), z: 0 };
 
 export const REFLECTS = { white: [1, 1, 1], ochre: [.42, .3, .1], cream: [.72, .66, .5], ice: [.78, .84, .9], pool: [.05, .12, .2], shade: [.012, .014, .02], deep: [1e-5, 1e-5, 2e-5] } as const;
 
 export function seenAt(share: number, obs = signature.obs, ground = 0): WorldSeen {
-  const beside = besideLook(scene, obs, bands), own = lookIn(scene, obs, bands);
+  const beside = besideLook(scene, obs, bands), own = lookIn(scene, obs, bands, lookFor(obs));
   return { own, beside, share, ground, mean: .12, sunUp: .8, system: true, meter: worldMeter(scene, beside ?? own, bands) };
 }
 // source: Planck's law through the cones of the look, the sun of the scene over a white card in light units of the meter

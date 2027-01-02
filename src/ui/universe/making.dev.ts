@@ -3,10 +3,13 @@ import { CELLS, direction, nodeAt, texelM } from '../../core/math/geometry/cube'
 import { formSystem } from '../../universe/systems/make';
 import type { Body, Spec, StarSystem } from '../../universe/systems/record';
 import { surfaceOf } from '../../session/star-systems/scene';
+import { geologySoon } from '../../makers/land/terrain/geology/index';
 import { world, sheet, matter, DRY, listOf } from '../../makers/land/planet-sites/land/ground/relief';
 import { steep } from '../../kinds/land/planet/land/page/index';
 import { globe } from '../../makers/land/planet-sites/living/globe';
-import { globeOf, growing, hold, keyOf, livingMatter, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { globeOf, hold, keyOf, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { growing } from '../../makers/land/planet-sites/living/ground/growing';
+import { livingMatter } from '../../makers/land/planet-sites/living/ground/soils';
 import { TREES } from '../../makers/life/flora/trees/all';
 import { grow } from '../../makers/life/flora/growth/grow';
 import { openCatalogue, NOW } from '../../universe/catalogue/index';
@@ -135,6 +138,11 @@ export function make(address: string, change?: string) {
     galaxy: () => galaxy(words, inputs),
   };
   const maker = makers[kind!] ?? usage(`${kind} is not in yet. Ask gen things for what can be taken apart`);
+  // source: universe/ages/system.ts makes the star system again for its past and keeps it, so the first tape of a body would hold steps that no later one has
+  if ((kind === 'ground' || kind === 'system') && words[1]) {
+    const system = systemFor(words[0], inputs);
+    surfaceOf(system, bodyOf(system, words[1]), 0n);
+  }
   const run = record(maker, draws);
   const { views } = (run.made ?? {}) as { views?: { order: number; lines: number[] }[] };
   if (views) for (const v of views) run.steps.push({ name: 'view: axes up to order ' + v.order, causes: {}, output: { segments: v.lines.length / 4 }, draws: {}, ms: 0, bytes: v.lines.length * 8, picture: { kind: 'lines', ends: v.lines } });
@@ -227,6 +235,10 @@ async function why(address: string, species: string | undefined, change?: string
 export async function making([action, ...args]: string[], flags: Record<string, string>) {
   if (action === 'things') return THINGS;
   const address = args[0] ?? usage('Give an address. Ask gen things for the forms');
+  if ([address, args[1]].some(asked => asked?.startsWith('ground:'))) {
+    const ready = await geologySoon();
+    if (!ready.ok) usage(ready.error.message);
+  }
   if (action === 'why') return why(address, args.slice(1).join(' ') || undefined, flags.change);
   if (action === 'steps') {
     const { steps } = make(address, flags.change);

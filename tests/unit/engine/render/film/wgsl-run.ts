@@ -18,6 +18,7 @@ import type { FilmTelemetryStats } from '../../../../../src/engine/render/camera
 import type { CameraStageSwitches, InstrumentRecord } from '../../../../../src/engine/render/camera/capture/records';
 import { applyTelescopeDiffraction } from '../../../../../src/engine/render/camera/telescope/optics/apply';
 import srgbWgsl from '../../../../../src/engine/render/shaders/srgb.wgsl?raw';
+import spreadWgsl from '../../../../../src/engine/render/shaders/spread.wgsl?raw';
 import readingWgsl from '../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
 import meterShader from '../../../../../src/engine/render/film/pass.wgsl?raw';
 import projectionShader from '../../../../../src/engine/render/film/shaders/projection.wgsl?raw';
@@ -134,7 +135,8 @@ fn meter_tiles(@builtin(global_invocation_id) gid: vec3u) {
   let first = 4*vec2i(bx, by);
 ${meterTilesBody}
   let fracWeight = select(0u, u32(round(255.*fract(at)*f32(blockWeight))), bin>0u);
-  tileOut[u32(by * blocks.x + bx)] = vec4u(bin, fracWeight, blockWeight, 1u);
+  let squareWeight = select(0u, u32(round(255.*fract(at)*fract(at)*f32(blockWeight))), bin>0u);
+  tileOut[u32(by * blocks.x + bx)] = vec4u(bin, fracWeight, blockWeight, 1u + squareWeight);
 }
 `;
 
@@ -143,13 +145,14 @@ const KERNEL_METER = `
 @group(0) @binding(1) var<storage,read> binsIn: array<u32>;
 @group(0) @binding(2) var<storage,read> stateIn: array<vec4f>;
 @group(0) @binding(3) var<storage,read_write> out: array<vec4f>;
-var<private> sh_counts: array<u32,128>;
+var<private> sh_counts: array<u32,192>;
 var<private> exposure: vec4f;
+${spreadWgsl}
 ${readingWgsl}
 ${meterHelpers}
 @compute @workgroup_size(1)
 fn meter(@builtin(global_invocation_id) _gid: vec3u) {
-  for (var i=0u; i<128u; i++) { sh_counts[i] = binsIn[i]; }
+  for (var i=0u; i<192u; i++) { sh_counts[i] = binsIn[i]; }
   exposure = stateIn[0];
   var measured = stateIn[1].x;
   let changed = stateIn[1].y > 0.5;
@@ -766,7 +769,7 @@ export async function runFilmWgsl(
   const runMeter = (inputPlane: Float32Array): boolean => {
     const blocksX = Math.ceil(width / 4);
     const blocksY = Math.ceil(height / 4);
-    const bins = new Uint32Array(128);
+    const bins = new Uint32Array(192);
     if (params[slotOffset(FILM_SLOT.exposure, 2)]! > 0) {
       const tileOut = new Uint32Array(blocksX * blocksY * 4);
       const rawTiles = runFilmNative(
@@ -782,7 +785,10 @@ export async function runFilmWgsl(
         const fracWeight = u32[i * 4 + 1]!;
         const blockWeight = u32[i * 4 + 2]!;
         bins[bin] = (bins[bin]! + blockWeight) >>> 0;
-        if (bin > 0) bins[64 + bin] = (bins[64 + bin]! + fracWeight) >>> 0;
+        if (bin > 0) {
+          bins[64 + bin] = (bins[64 + bin]! + fracWeight) >>> 0;
+          bins[128 + bin] = (bins[128 + bin]! + u32[i * 4 + 3]! - 1) >>> 0;
+        }
       }
     }
     const stateIn = new Float32Array(8);

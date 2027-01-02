@@ -8,7 +8,8 @@ import type { WorldState } from '../../../cosmos/interiors/past/record';
 import { EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps, type CrustCauses } from '../../terrain/geology/index';
 import { clamp, cross, dot, noise, smooth } from '../../terrain/noise';
 import { crustFields } from './crust-fields';
-import { wet, type Planet } from './record';
+import type { Planet } from './record';
+import { holdsSea } from '../wet';
 
 const COARSE = 64, EVERY = 10;
 export const CELLS_ACROSS = 128;
@@ -31,7 +32,7 @@ const glow = (gyr: number) => { const t = 4.5 - gyr; return .39 * pow2(t / 4.47)
 export const heatOf = (p: Pick<Planet, 'gravity' | 'age'>) => .092 * p.gravity / 9.81 * glow(p.age);
 export function iceBound(p: Planet, { zones }: Pick<InsideProfile, 'zones'>): boolean {
   const surface = zones.at(-1)?.matter;
-  return (surface === 'ice-ih' || surface === 'high-pressure-ice') && !wet(p);
+  return (surface === 'ice-ih' || surface === 'high-pressure-ice') && !holdsSea(p);
 }
 export function crustCause(p: Planet, inside?: InsideProfile, dated?: WorldState): CrustCause {
   const seed = childOf(p.seed, 'land', 4);

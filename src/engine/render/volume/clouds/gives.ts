@@ -2,6 +2,7 @@ import type { Vector3 } from '../../../../core/math/vec';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Incident } from '../../../../makers/shared/light/gives';
 import type { Answer, Box, Spot } from '../../../../universe/address/faces';
+import type { Moment } from '../../../../universe/time/clock';
 import type { VolumeBoundRecord } from '../march/layout';
 
 export interface AtmosphericBox extends Box {
@@ -57,7 +58,9 @@ export interface Clouds {
   sky?(seen: SkySeen): Answer<VolumeBoundRecord | undefined>;
   readonly finestM?: number;
   readonly widestM?: number;
+  // source: OURS, the one box that gives all of a small cloud; what it gave before stands until the next has come, in whatever box that is
   holds?(centreM: Vector3, reachM: number): boolean;
+  readonly moment?: Moment;
   brick(box: AtmosphericBox, cellM: number): Answer<CloudBrick>;
   column(spot: Spot): Answer<CloudColumn>;
   volume?(box: AtmosphericBox, eyeM: Vector3, bands: Bands, cellM: number): Answer<VolumeBoundRecord | undefined>;

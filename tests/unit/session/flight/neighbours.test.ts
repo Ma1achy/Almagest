@@ -1,7 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { convert, positionAt, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
-import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import { madeGalaxy } from '../../../../src/engine/render/web/galaxy-work';
 import { FlatStars } from '../../../../src/engine/render/debug-picture/points/stars';
 import { held, starOf } from '../../../../src/session/galaxy/star';
@@ -34,7 +33,7 @@ import { valueOf } from '../../names/value';
 it('gives selected catalogue systems their full place key even when seeds collide', async () => {
   const destination = { at: null, seed: 1 };
   const { opened } = valueOf(await openAddress(destination));
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+  const session = new BareSession({} as HTMLCanvasElement, destination, () => {}, recovery(undefined));
   session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const travel = await session.visit();
   const first = [14, 11265, 1, 0, 2] as const, second = [14, 11265, 1, 0, 3] as const;
@@ -50,7 +49,7 @@ it('gives selected catalogue systems their full place key even when seeds collid
 it('keeps both sets of bodies and paths while crossing between stars and retraces the same picture after a detour', async () => {
   const destination = { at: null, seed: 1 };
   const { opened, root, sky } = valueOf(await openAddress(destination));
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+  const session = new BareSession({} as HTMLCanvasElement, destination, () => {}, recovery(undefined));
   session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const travel = await session.visit();
   const scene = opened.frames.scene, at: Vec3 = [.1, .2, .3];
@@ -80,7 +79,7 @@ it('keeps both sets of bodies and paths while crossing between stars and retrace
     expect(frames.known.filter(f => f.kind === 'system').map(f => f.id).sort()).toEqual([first.id, second.id].sort());
     const place = positionAt(first, [x * AU, 0, 30 * AU]), flyPos = convert(place, scene).offset;
     const camera = { ...defaultCamera(1280, 720), mode: 'fly' as const, place: { at: place, flyPos }, flyPos };
-    const data = { font: GLYPHS, address: opened.address, frames, camera, time, debug: { ...DEBUG }, viewChanged: true,
+    const data = { afresh: true, address: opened.address, frames, camera, time, debug: { ...DEBUG }, viewChanged: true,
       systemRecords: records.changes(frames.known), bodies: null, look: true };
     const result = selection.select(data);
     result.finish();
@@ -147,7 +146,7 @@ it('opens both neighbours from the star tree without a visit or supplied systems
   const flyPos: Vec3 = [star.at[0] - PC_PER_AU / frames.scene.unitPc, star.at[1], star.at[2] + PC_PER_AU / frames.scene.unitPc];
   const camera = { ...defaultCamera(1280, 720), mode: 'fly' as const, flyPos };
   const picture = () => {
-    const result = selection.select({ address, frames, camera, time: clock, debug: { ...DEBUG }, viewChanged: true, font: GLYPHS });
+    const result = selection.select({ address, frames, camera, time: clock, debug: { ...DEBUG }, viewChanged: true, afresh: true });
     result.finish();
     return result;
   };

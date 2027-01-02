@@ -32,7 +32,7 @@ while (sinceS() < seconds) {
   for (const rest = twin.nowMs() + 100; twin.nowMs() < rest;) await twin.turn();
   last = await ask(['arrival']).catch(error => ({ error: String(error).slice(0, 200) }));
   const ground = last.standing?.ground, late = (last.late ?? []).map(({ what, count }) => `${what.split('/').slice(-2).join('/')} ${count}`);
-  trail.push({ s: sinceS(), ground, late, error: last.error });
+  trail.push({ s: sinceS(), ground, grounds: last.grounds, late, error: last.error });
   if (out) process.stderr.write(JSON.stringify(trail.at(-1)).slice(0, 400) + '\n');
   if (went && !last.error && !late.length && ground?.ready) break;
 }

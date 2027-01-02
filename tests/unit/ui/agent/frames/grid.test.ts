@@ -60,4 +60,4 @@ it('dumps a face-backed field through the processor twin with its units', () => 
   expect(answer).toMatchObject({ ok: true, units: { [field]: 'W/m²' }, summary: { samples: 2 } });
   expect(answer.data.rows[0][0]).toBeGreaterThan(0);
   expect(answer.data.rows[1]).toEqual(answer.data.rows[0]);
-}, 60_000);
+});

@@ -5,12 +5,15 @@ import stars from '../../../../../../../src/makers/cosmos/galaxy/subsystems/star
 import { FarStars } from '../../../../../../../src/search/distance/far';
 import { facesFor } from '../../../../../../../src/session/plug/faces';
 import { openCatalogue } from '../../../../../../../src/universe/catalogue';
+import { searchCatalogueHere } from '../../../../../../../src/universe/catalogue/here';
+import { supplyCatalogue } from '../../../../../../../src/universe/catalogue/read';
 import { NONE } from '../../../../../../../src/universe/common';
 import { valueOf } from '../../../../../names/value';
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  supplyCatalogue(undefined);
 });
 
 it('prepares the tree off the page and reads the bright row and a refined cell from the worker reply', async () => {
@@ -37,6 +40,9 @@ it('prepares the tree off the page and reads the bright row and a refined cell f
   }
   vi.stubGlobal('Worker', Hand);
   const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
+  searchCatalogueHere();
+  // source: star-tree's plug opens its face by a late import, which after resetModules brings a catalogue of its own
+  (await import('../../../../../../../src/universe/catalogue/here')).searchCatalogueHere();
   const face = valueOf(await facesFor([galaxy, stars], { seed, how })(stars)('star-tree'));
   const tree = valueOf(await face.of({ address, moment })).branches!;
   expect(before).toEqual([0]);

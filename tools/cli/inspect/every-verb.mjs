@@ -7,13 +7,14 @@ import { verbVisit } from './verb-visit.mjs';
 import { effects } from './verb-effects.mjs';
 
 const first = 'mcp help open state where seed time speed debug fps turn lens tp set orbit read check frame lod views view what pixel shader plugs doctor why-late spikes until dump hunt sheet stop passes step buffer texture run look profile watch stats diff compare';
-const last = 'go near happenings belts water weather climate minerals life change changes undo redo walk goto page see hand faults stamp film record export copy clear close';
+const last = 'gate inspect capture replay go near happenings belts water weather climate minerals life change changes undo redo walk goto page see hand faults stamp film record export copy clear close';
 const overrides = {
   time: 'time step 1', view: 'view patches', what: 'what 160 120', pixel: 'pixel 160 120 --why', until: 'until late>=0 --within 1',
   dump: 'dump web --grid 3 --fields density --as png', hunt: 'hunt edge --budget 1 --n 1',
   // source: seed 1, the first turning world with forests and more than five bodies beside it, outward from the galaxy's middle
   // source: the same world, by its address
   go: 'go UnS 4P6B EHH4-KV-A1-Y --arrive', sound: 'sound list', survey: 'survey systems --n 2', watch: 'watch --n 10',
+  replay: 'replay capture-meadow 160 120',
   look: 'look', see: 'see', close: 'close', record: 'record --seconds 2',
 };
 const wholePage = ['mcp','open','stamp','see','hand','faults','close'];
@@ -79,6 +80,7 @@ async function trial(visit, words, context) {
   if (name === 'hunt' || name === 'find') context.from = await read('where');
   const cameraBefore = name === 'camera' ? await read('camera', 'read') : undefined;
   if (name === 'undo' || name === 'redo') context.wasChanged = (await read('changes')).changes.some(c => c.body === 'A' && c.value === 'Home');
+  if (name === 'gate') await read('view', 'none');
   let reply;
   switch (name) {
     case 'mcp': reply = await visit.start(); break;
@@ -98,6 +100,7 @@ async function trial(visit, words, context) {
       reply = await run(name, [args[0], '--old', String(before.id), '--new', String(after.id)]);
       break;
     }
+    case 'replay': reply = await run(name, [context.captureFolder ?? args[0], ...args.slice(1)]); break;
     default: reply = await run(name,args);
   }
   if (!reply.ok) return fail(left[name] && name === 'copy' ? left[name] : reply.error ?? 'MCP rejected the request');
@@ -118,6 +121,8 @@ async function trial(visit, words, context) {
   }
   switch (name) {
     case 'open': context.width = observed.width = await read('read','camera.widthPx'); break;
+    case 'capture': context.captureFolder = data.folder; break;
+    case 'timeline': observed.timeline = await read('timeline'); break;
     case 'time': observed.seconds = (await read('time')).seconds; break;
     case 'camera': observed.camera = await read('camera', 'read'); break;
     case 'turn': case 'lens': case 'tp': case 'orbit': case 'set': case 'go': case 'goto': observed.pose = await read('where'); break;

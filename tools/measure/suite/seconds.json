@@ -504,6 +504,7 @@
   "tests/unit/kinds/shared/drawing/parts/jobs/life/alien-animal.test.ts": 110.516,
   "tests/unit/kinds/shared/drawing/parts/jobs/life/animal.test.ts": 127.642,
   "tests/unit/kinds/shared/drawing/parts/jobs/places/ground-pieces.test.ts": 197.68,
+  "tests/unit/kinds/shared/drawing/parts/jobs/places/hanging-rock.test.ts": 30.174,
   "tests/unit/kinds/shared/drawing/parts/scree.test.ts": 9.95,
   "tests/unit/kinds/shared/drawing/parts/seabed-sand.test.ts": 13.287,
   "tests/unit/kinds/shared/drawing/parts/shingle.test.ts": 18.059,

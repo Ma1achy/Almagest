@@ -50,7 +50,7 @@ export function waterSources(
   const made = waterNumbers(water, law);
   if (!made.ok) return made;
   const { record, numbers } = made.value;
-  const up = unit(spot.direction), atM = scale(up, worldRadiusM + water.surfaceLevelM);
+  const up = unit(spot.direction), atM = scale(up, worldRadiusM + (water.figureRiseM ?? 0) + water.surfaceLevelM);
   const bed = river ? succeeded(null) : ray({ fromM: atM, direction: scale(up, -1), reachM: water.depthM + cellM, cellM });
   if (!bed.ok) return bed;
   if (!river && !bed.value) return failed({ kind: 'part-not-in-yet', what: 'material beneath the breaking water' });

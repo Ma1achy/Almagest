@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { READY, workerCrew, type CrewMessage, type CrewPort } from '../../../../../src/engine/run/jobs/crew';
+import { planetPlan } from '../../../../../src/kinds/land/planet/requests';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 
 async function begun(wishes: readonly (readonly [name: string, estimateMs: number, errorPx: number])[]) {
@@ -50,4 +52,148 @@ it('puts the search for a visited star before far tiles that are wrong by many p
   await new Promise(done => { setTimeout(done, 0); });
   expect(begun.slice(before)[0]).toBe('record');
   jobs.stop();
+});
+
+// source: a cold jump to Mars on the chip (1 January 2027), whose sky waited while the hands made far web, regions and nebulae
+function sixHands() {
+  const begun: string[] = [], pauses: (() => void)[] = [];
+  const jobs = new Jobs({ size: 6, hands: 6, stop() {}, run: (_, job, ...rest) => { begun.push(job); return new Promise(() => { const pause = rest[5]; if (pause) pauses.push(() => { pause({ ready: () => true, resume() { begun.push(job); }, drop() {} }); }); }); } });
+  const source = { id: 'sky', jobs: { web: { estimateMs: 40, sliceMs: () => 20 }, gas: { estimateMs: 12_000, sliceMs: () => 100 }, form: { estimateMs: 9000 }, page: { estimateMs: 60 }, air: { estimateMs: 300, first: true as const } } };
+  const ask = (job: string, n: number, reason: 'frame' | 'finer' | 'screen' | 'going', px = 0) => { void jobs.request(source, job, { n }, reason, undefined, () => px).catch(() => undefined); };
+  return { jobs, begun, pauses, ask, count: (job: string) => begun.filter(one => one === job).length };
+}
+
+it('leaves a third of the hands free of work that the picture can wait for, while anything it lacks is under way', () => {
+  const { jobs, begun, ask } = sixHands();
+  ask('page', 0, 'screen', 40);
+  for (let n = 0; n < 8; n++) { ask('web', n, 'going'); ask('gas', n, 'finer', 400); }
+  expect(begun).toHaveLength(5);
+  ask('air', 0, 'screen', 400);
+  expect(begun.at(-1)).toBe('air');
+  jobs.stop();
+});
+
+it('gives work that cannot be put aside no more than two thirds of the hands, also while nothing else is asked for, and all hands to what can', () => {
+  const whole = sixHands(), pieces = sixHands();
+  for (let n = 0; n < 8; n++) { whole.ask('form', n, 'finer', 400); pieces.ask('gas', n, 'finer', 400); }
+  expect([whole.begun.length, pieces.begun.length]).toEqual([4, 6]);
+  whole.jobs.stop(); pieces.jobs.stop();
+});
+
+it('begins what the picture lacks when the first slice of a long work ends, and not that work again', () => {
+  const { jobs, begun, pauses, ask, count } = sixHands();
+  for (let n = 0; n < 6; n++) ask('gas', n, 'finer', 400);
+  ask('page', 0, 'screen', 40);
+  expect(count('page')).toBe(0);
+  pauses[0]!();
+  expect(begun).toHaveLength(7);
+  expect(count('page')).toBe(1);
+  pauses[1]!();
+  expect(count('gas')).toBe(6);
+  jobs.stop();
+});
+
+it('makes the first form of a kind before the fine forms of all others, however many pixels those are wrong by', async () => {
+  const order: string[] = [], jobs = new Jobs({ size: 1, stop() {}, run: async (_, job) => { order.push(job); return {}; } });
+  const source = { id: 'world', jobs: { held: { estimateMs: 50 }, page: { estimateMs: 60 }, air: { estimateMs: 300, first: true as const } } };
+  const ask = (job: string, px: number) => jobs.request(source, job, {}, 'screen', undefined, () => px);
+  await Promise.all([ask('held', 2), ask('page', 400), ask('air', 2)]);
+  jobs.stop();
+  expect(order).toEqual(['held', 'air', 'page']);
+});
+
+it('takes work that changes a hundredth of a pixel for work that no picture shows, as the far web behind daylight', () => {
+  const { jobs, begun, ask, count } = sixHands();
+  for (let n = 0; n < 8; n++) ask('web', n, 'going', .01);
+  expect(count('web')).toBe(5);
+  ask('air', 0, 'screen', 400);
+  expect(begun.at(-1)).toBe('air');
+  jobs.stop();
+});
+
+it('makes a first sky before a chain of fine ground pages that were asked for before it, also where it fills less than a pixel', async () => {
+  for (const px of [400, .5]) {
+    const order: string[] = [], jobs = new Jobs({ size: 1, stop() {}, run: async (_, job) => { order.push(job); return {}; } });
+    const source = { id: 'world', jobs: { held: { estimateMs: 50 }, page: { estimateMs: 90, opens: 1000 }, air: { estimateMs: 300, first: true as const } } };
+    const ask = (job: string, n: number, errorPx: number) => jobs.request(source, job, { n }, 'screen', undefined, () => errorPx);
+    await Promise.all([ask('held', 0, 2), ask('page', 0, 200), ask('page', 1, 200), ask('page', 2, 200), ask('air', 0, px)]);
+    jobs.stop();
+    expect(order).toEqual(['held', 'air', 'page', 'page', 'page']);
+  }
+});
+
+// source: a cold jump to the meadow on the twin (1 January 2027), four hands of the frame worker: two galaxies and two airs went through before the charter of the world began
+it('begins the charter of a world when the next hand is free, though the longest ways hold all places they may have', () => {
+  const begun: string[] = [], ends: (() => void)[] = [];
+  const jobs = new Jobs({ size: 4, hands: 4, stop() {}, run: (_, job, ...rest) => { begun.push(job); rest[9]?.(() => undefined); return new Promise(done => { ends.push(() => { done({}); }); }); } });
+  const source = { id: 'world', jobs: { galaxy: { estimateMs: 5000, opens: 12_000 }, air: { estimateMs: 6400, opens: 1500 }, stands: { estimateMs: 40 }, ...planetPlan.jobs } };
+  const ask = (job: string, n: number, px = 0) => { void jobs.request(source, job, { n, planet: { seed: n }, radiusM: 1 }, 'screen', undefined, () => px).catch(() => undefined); };
+  for (const n of [0, 1]) { ask('galaxy', n, 300); ask('air', n, 300); }
+  ask('stands', 0, 3);
+  expect(begun).toEqual(['galaxy', 'air', 'stands']);
+  ask('charter', 0, 300);
+  expect(begun.at(-1)).toBe('charter');
+  jobs.stop();
+});
+
+it('begins the charter of another world at once while the first pages of three worlds fill the hands and the queue', async () => {
+  const sent: string[] = [], waiting: (() => void)[] = [], hands = 4;
+  const jobs = new Jobs(workerCrew(() => {
+    const port: CrewPort = { terminate() {}, postMessage(call) {
+      if (!('job' in call)) return;
+      sent.push(call.job);
+      waiting.push(() => { port.onmessage!({ data: { id: call.id, made: {}, ms: 2 } } as MessageEvent<CrewMessage>); });
+    } };
+    queueMicrotask(() => { port.onmessage?.({ data: READY } as MessageEvent<CrewMessage>); });
+    return port;
+  }, hands));
+  const ask = (job: string, data: object, px: number) => { void jobs.request(planetPlan, job, data, 'screen', undefined, () => px).catch(() => undefined); };
+  const next = async () => { waiting.shift()!(); await new Promise(done => { setTimeout(done, 0); }); };
+  // source: MOST_ASKED of ground.ts, a world asks for no more pages at once
+  for (let n = 0; n < 3 * 256; n++) ask('preview', { land: {}, face: 0, level: 9, i: n, j: 0 }, 900 - n);
+  for (let n = 0; n < 2 * hands; n++) await next();
+  const before = sent.length;
+  ask('charter', { planet: { seed: 9 }, radiusM: 1 }, 4);
+  expect(sent[before]).toBe('charter');
+  jobs.stop();
+});
+
+it('lays the pages of a ground on a free hand first, and not on the one that makes the climate', async () => {
+  const sent: string[][] = [];
+  const jobs = new Jobs(workerCrew(() => {
+    const own: string[] = [], port: CrewPort = { terminate() {}, postMessage(call) { if ('job' in call) own.push(call.job); } };
+    sent.push(own);
+    queueMicrotask(() => { port.onmessage?.({ data: READY } as MessageEvent<CrewMessage>); });
+    return port;
+  }, 4));
+  const ask = (job: string, data: object) => { void jobs.request(planetPlan, job, data, 'screen', undefined, () => 300).catch(() => undefined); };
+  ask('climate', { planet: { seed: 9 }, radiusM: 1 });
+  await new Promise(done => { setTimeout(done, 0); });
+  for (let n = 0; n < 9; n++) ask('preview', { land: {}, face: 0, level: 9, i: n, j: 0 });
+  expect(sent[0]).toEqual(['climate']);
+  expect(sent.slice(1).flat()).toHaveLength(9);
+  jobs.stop();
+});
+
+it('leaves the hand where a begun page rests to that page, and gives it to a long unbroken work only when what rests can wait', async () => {
+  for (const reason of ['screen', 'finer'] as const) {
+    const sent: string[][] = [], ids: number[][] = [], ports: CrewPort[] = [];
+    const jobs = new Jobs(workerCrew(() => {
+      const own: string[] = [], called: number[] = [], port: CrewPort = { terminate() {}, postMessage(call) { if ('job' in call) { own.push(call.job); called.push(call.id); } else if ('step' in call) own.push(call.step); } };
+      sent.push(own); ids.push(called); ports.push(port);
+      queueMicrotask(() => { port.onmessage?.({ data: READY } as MessageEvent<CrewMessage>); });
+      return port;
+    }, 2));
+    const plan = { id: 'sky', jobs: { page: { estimateMs: 400, sliceMs: () => 20 }, sheet: { estimateMs: 300 }, galaxy: { estimateMs: 5000, opens: 12_000 } } };
+    const ask = (job: string, why: 'screen' | 'finer', px: number) => { void jobs.request(plan, job, {}, why, undefined, () => px).catch(() => undefined); };
+    ask('page', reason, 40);
+    ask('sheet', 'screen', 40);
+    await new Promise(done => { setTimeout(done, 0); });
+    ask('galaxy', 'screen', 300);
+    const hand = sent.findIndex(own => own.includes('page'));
+    ports[hand]!.onmessage!({ data: { id: ids[hand]![0]!, paused: true } } as MessageEvent<CrewMessage>);
+    expect(sent[hand]).toEqual(['page', reason === 'screen' ? 'resume' : 'galaxy']);
+    expect(sent[1 - hand]).toEqual(['sheet']);
+    jobs.stop();
+  }
 });

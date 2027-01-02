@@ -34,7 +34,7 @@ export function openMotion(take: Take, { seed }: UniverseAsked): Face<Motion> {
       const spot = askedBody.spot;
       const surface = ground.value.at(spot);
       if (!surface.ok) return surface;
-      const air = weather.value.at({ ...spot, heightM: Math.max(0, surface.value.heightM + body.hipHeightM) });
+      const air = weather.value.at({ ...spot, heightM: Math.max(0, surface.value.reliefM + body.hipHeightM) });
       if (!air.ok) return air;
       const { pressurePa, temperatureK, wind } = air.value;
       const { airShares, gravityMS2 } = planet.value;

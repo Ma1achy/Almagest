@@ -19,6 +19,7 @@ export interface Relief {
   matter?(d: Vector3, height: number): Matter;
   water?(d: Vector3): number | undefined;
   uncertainM?(d: Vector3): number | typeof NOT_MADE;
+  plumb?(d: Vector3): { readonly up: Vector3; readonly gravityMS2: number };
   cellM?: number; block?: 1 | 2 | 4 | 8;
 }
 

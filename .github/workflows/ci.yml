@@ -71,6 +71,7 @@ jobs:
       - run: npm ci
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - uses: ./.github/actions/design-homes
       - run: npx vite build
         env:
           # Every worker is bundled with all it uses, side by side: more than Node's own 4 GB.

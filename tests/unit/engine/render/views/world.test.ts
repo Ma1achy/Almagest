@@ -4,7 +4,9 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import meter from '../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
-import { DEFAULT_LOOK, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
+import { countLevel, countWorld, spread } from '../camera/meter/counted';
+import { DEFAULT_LOOK, lookFor, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
+import { SCATTERED } from '../../../../../src/engine/render/camera/graph/glare';
 import { OLD_FILMS } from '../../../../../src/engine/run/config/films';
 import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/optics';
@@ -27,14 +29,19 @@ const worldSystems = [{ id: 'two-suns', make: twoSuns }, ...WORLD_NAMES.map(w =>
 const worldOf = (id: string) => worldSystems.find(s => s.id === id)?.make() ?? landScene(LAND_VIEWS.find(v => v.id === id)!);
 function read(light: number[], world: readonly number[], share = 1) {
   const out = new Float32Array(2),
-    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 256>;
+    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f, tone: vec4f, cfg3: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 640>;
+${spread}
 fn wide_meter() -> bool { return true; }
-${['level_width', 'level_bin', 'world_bin', 'world_start'].map(f => take(bins, f)).join('\n')}
+${['level_bin', 'level_place', 'world_bin', 'world_start', 'world_wide', 'world_place'].map(f => take(bins, f)).join('\n')}
+${bins.slice(bins.indexOf('fn level_width'), bins.indexOf('fn level_bin'))}
+${countLevel}
+${countWorld}
+${take(meter, 'place_in')}
 ${take(meter, 'level_percentile')}
-${take(meter, 'world_light')}
+${take(meter, 'light_sent_back')}
 @compute @workgroup_size(1) fn main() { u_ae.world = vec4f(given[0], given[1], given[2], given[3]); u_ae.world_ = vec4f(given[4], 0.0, 0.0, 0.0);
-  for (var i = 5u; i < ${light.length + 5}u; i++) { sh_counts[64u + level_bin(given[i])] += 4u; sh_counts[192u + world_bin(given[i] / u_ae.world.x)] += 1u; }
-  let got = world_light(); out[0] = got.x; out[1] = got.y; }`;
+  for (var i = 5u; i < ${light.length + 5}u; i++) { count_level(given[i], 4u); count_world(given[i] / u_ae.world.x, 1u); }
+  let got = light_sent_back(); out[0] = got.x; out[1] = got.y; }`;
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [new Float32Array([...world, share, ...light]), out] });
   return { share: out[0]!, level: out[1]! };
 }
@@ -83,26 +90,26 @@ it('leaves a look alone that the visitor has chosen, in every kind of scene', ()
   for (const id of ['mars-globe', 'low-orbit', 'wet-world']) for (const look of Object.keys(LOOKS) as LookId[]) {
     const o = first(), scene = worldOf(id); installLook(o, look); o.lookChosen = true;
     expect(besideLook(scene, o, bandsOf(o))).toBeUndefined();
-    if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o))).toBe(LOOKS[look]);
+    if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o), lookFor(o))).toBe(LOOKS[look]);
   }
   const film = { ...first(), filmDevice: 'portra' as const, lookChosen: true }; expect(besideLook(worldOf('mars-globe'), film, bandsOf(film))).toBeUndefined();
-  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o)), bandsOf(o))).toEqual([16, 1, 1, 10]);
+  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o), lookFor(o)), bandsOf(o))).toEqual([16, 1, 1, 10]);
   expect(besideLook(worldOf('mars-globe'), { ...first(), whiteBalance: 'kelvin', whiteKelvin: 4000 }, bandsOf(first()))!.white).toBe(4000);
 });
 it('leaves galaxies, nebulae and holes as they were, to the bit', () => {
   const o = first(),
     bands = bandsOf(o);
   expect(besideLook(null, o, bands)).toBeUndefined();
-  expect(lookIn(null, o, bands)).toBe(LOOKS.signature);
-  expect(worldMeter(null, lookIn(null, o, bands), bands)).toEqual([0, 0, 0, 0]);
+  expect(lookIn(null, o, bands, lookFor(o))).toBe(LOOKS.signature);
+  expect(worldMeter(null, lookIn(null, o, bands, lookFor(o)), bands)).toEqual([0, 0, 0, 0]);
   const world = worldOf('two-suns'),
     hole: BodyScene = { ...world, spheres: [...world.spheres, { id: 'hole', position: [0, 0, 0], radiusM: 1e4, temperatureK: 0, hole: {} as never }] },
     sun: BodyScene = { ...world, spheres: world.spheres.filter(s => s.albedo === undefined) };
-  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands)).toBe(LOOKS.signature); }
-  // source: gallery rows in b89082df1
+  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands, lookFor(o))).toBe(LOOKS.signature); }
+  // source: gallery rows in b89082df1, and graph/glare.ts for the share that the lens scatters
   const u = lookUniform(LOOKS.gallery, 500, 1);
   expect([...u.subarray(20)].every(x => x === 0)).toBe(true);
-  expect([u[3], u[11], ...u.subarray(12, 19)].map(x => +x!.toFixed(6))).toEqual([1.75, .1, 1.5, 3, 2.4, .2, .7, .35, 5]);
+  expect([u[3], u[11], ...u.subarray(12, 19)].map(x => +x!.toFixed(6))).toEqual([1.75, +SCATTERED.toFixed(6), 1.5, 3, 2.4, .2, .7, .35, 5]);
   expect(lookLevel(o)).toEqual([.9, .072 ** (1 / 1.6), 2.5, 45]); expect(lookUniform(LOOKS.gallery, 500, 1, undefined, undefined)).toEqual(u);
 });
 it('goes over without a step from the galaxy to a world, and stays there on its ground', () => {

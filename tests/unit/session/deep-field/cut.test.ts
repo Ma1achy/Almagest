@@ -35,11 +35,18 @@ it('cuts three worlds of one seeded system and explains their fields and plates'
   expect(repeated).toMatchObject({ ok: false, error: { kind: 'usage' } });
 });
 
-it('moves no plates where the water of a world is frozen', () => {
+it('moves plates under an ocean, open or frozen over, and none on a dry world', () => {
   // source: IAPWS R14-08(2011), ice Ih melts at 269 K only above some 47 MPa; Rose 2015, at a mean of 272 to 282 K the sea freezes only beyond 40 to 50 degrees of latitude
-  const heat = (surfaceWarmthK: number, surfacePressurePa: number) => surfaceHeat({ id: 'A1', seed: 1, spinPeriodS: 86400, insolationWm2: 1361, gasShare: 0, massKg: EARTH_KG, ironShare: 0.32, waterShare: 1e-3, ageGyr: 4.5, surfaceWarmthK, surfacePressurePa }).tectonicRegime;
+  const heat = (surfaceWarmthK: number, surfacePressurePa: number, waterShare = 1e-3, tidalPowerW = 0) => surfaceHeat({ id: 'A1', seed: 1, spinPeriodS: 86400, insolationWm2: 1361, gasShare: 0, massKg: EARTH_KG, ironShare: 0.32, waterShare, tidalPowerW, ageGyr: 4.5, surfaceWarmthK, surfacePressurePa }).tectonicRegime;
   expect(heat(288, 1e5)).toBe('mobile-lid');
   expect(heat(269.4, 1e5)).toBe('mobile-lid');
-  expect(heat(250, 1e5)).toBe('stagnant-lid');
+  expect(heat(250, 1e5)).toBe('mobile-lid');
+  expect(heat(250, 1e5, 0)).toBe('stagnant-lid');
   expect(heat(269.4, 6e7)).toBe('mobile-lid');
+});
+
+it('counts no heat of the tides for plates under ice, where a small moon spends it', () => {
+  // source: Europa, 4.80e22 kg and 1.561e6 m, its tides ESTIMATE 0.05 W/m2
+  const moon = { id: 'b', seed: 1, spinPeriodS: 306822, insolationWm2: 50, gasShare: 0, massKg: 4.8e22, radiusM: 1.561e6, ironShare: 0.2, waterShare: 0.08, ageGyr: 4.5, surfaceWarmthK: 102, surfacePressurePa: 0 };
+  for (let seed = 1; seed <= 40; seed++) expect(surfaceHeat({ ...moon, seed, tidalPowerW: 0.05 * 4 * Math.PI * 1.561e6 ** 2 }).tectonicRegime).not.toBe('mobile-lid');
 });

@@ -25,7 +25,7 @@ const spots = new Map<string, Place>(), like = new Map<string, Place[]>(), LIKE 
 beforeAll(() => {
   living = { planet, radiusM: R, globe: globeOf(planet, R) }; one = new Growth(living);
   const want: Record<string, (h: Here) => boolean> = { mild: h => h.T > 7 && h.T < 14 && h.wet > 0.42 && h.wet < 0.65 && h.whole > 0.8 && Math.hypot(h.gx, h.gy) < 0.2, dry: h => h.T > 14 && h.wet > 0.1 && h.wet < 0.16, cold: h => h.T < -2 && h.T > -12 && h.snow < 0.6, hot: h => h.T > 22 && h.wet > 0.6 };
-  for (let k = 0; k < 900 && !(like.size === 4 && [...like.values()].every(all => all.length === LIKE)); k++) { const face = k % 6, h = one.causes.at(face, ((k * 0.61803) % 1 - 0.5) * 1.5 * R, ((k * 0.41421) % 1 - 0.5) * 1.5 * R); if (h.h < 10 || h.bank < 30) continue; for (const [n, is] of Object.entries(want)) { const all = like.get(n) ?? []; if (all.length === LIKE || !is(h)) continue; like.set(n, all); all.push({ face, h }); if (!spots.has(n)) spots.set(n, { face, h }); } }
+  for (let k = 0; k < 2000 && !(like.size === 4 && [...like.values()].every(all => all.length === LIKE)); k++) { const face = k % 6, h = one.causes.at(face, ((k * 0.61803) % 1 - 0.5) * 1.5 * R, ((k * 0.41421) % 1 - 0.5) * 1.5 * R); if (h.h < 10 || h.bank < 30) continue; for (const [n, is] of Object.entries(want)) { const all = like.get(n) ?? []; if (all.length === LIKE || !is(h)) continue; like.set(n, all); all.push({ face, h }); if (!spots.has(n)) spots.set(n, { face, h }); } }
 });
 const level = { high: () => 0, deep: () => 0 }, key = (t: { x: number; y: number; stem: { id: number; S: { name: string } } }) => `${t.x.toFixed(3)},${t.y.toFixed(3)},${t.stem.id},${t.stem.S.name}`;
 
@@ -82,7 +82,7 @@ describe('the kinds ask the world and not a name', () => {
   it('its trees stand in the cell that asks, on the ground there, on every face', () => {
     const { face, h } = spots.get('mild')!, d = one.causes.dir(face, h.x, h.y), lv = cellLevel(R, CELL), n = 2 ** lv, a = faceOf(d), g: NearGround = { body: 'w', frame: 'w', radiusM: R, gravity: 9.6, seed: planet.seed, eyeM: [0, 0, 0], land: land() };
     const cell: Cell = { frame: 'w', level: lv, at: [a.face, Math.floor((a.u + 1) / 2 * n), Math.floor((a.v + 1) / 2 * n)] }, fields = fieldsWith([tree], groundOfCell(g.land, R, cell)), ctx = placeContext(tree, cell, g, fields, { amount: 1, sorts: 'oak' }), all = [...treesIn(ctx, cell)];
-    expect(all.length).toBeGreaterThan(10); for (const t of all) { const q = faceOf([...t.at]), r = Math.hypot(...t.at) - R; expect(Math.floor((q.u + 1) / 2 * n)).toBe(cell.at[1]); expect(Math.floor((q.v + 1) / 2 * n)).toBe(cell.at[2]); expect(Math.abs(r + 0.05 - fields.at('land.height', { body: 'w', dir: t.up, radiusM: R }))).toBeLessThan(0.02); }
+    expect(all.length).toBeGreaterThan(10); for (const t of all) { const q = faceOf([...t.at]), r = Math.hypot(...t.at) - R; expect(Math.floor((q.u + 1) / 2 * n)).toBe(cell.at[1]); expect(Math.floor((q.v + 1) / 2 * n)).toBe(cell.at[2]); expect(Math.abs(r + 0.05 - fields.at('land.relief', { body: 'w', dir: t.up, radiusM: R }))).toBeLessThan(0.02); }
   });
   it('its ground close by shows soil and mould between the plants, and from afar what it always showed', () => {
     const { face, h } = spots.get('mild')!, d = one.causes.dir(face, h.x, h.y), a = faceOf(d), page = (texel: number, grown: boolean) => { const lv = Math.round(Math.log2(texelM(R, 0) / texel)), n = 2 ** lv; return makePage(world(grown ? land() : landOf(planet)!, R), a.face, lv, Math.floor((a.u + 1) / 2 * n), Math.floor((a.v + 1) / 2 * n)); };

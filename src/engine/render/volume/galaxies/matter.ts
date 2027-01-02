@@ -3,19 +3,21 @@ import { buildGalaxyScene, isComposed } from '../../../../makers/cosmos/galaxy/s
 import { vtPlace, VT_IDENTITY, type VtPlace } from '../../../../makers/cosmos/galaxy/scene/placement';
 import { withFrame } from '../../../../makers/cosmos/galaxy/presets/procedural/placements';
 import { solarLayer } from '../../../../makers/cosmos/galaxy/physics/dust/density';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { gamerOf } from '../../../../makers/cosmos/galaxy/physics/dust/field';
 import { LUT_N, LUT_NA, gamerLut, type GamerParams } from '../../../../makers/cosmos/galaxy/physics/dust/gamer';
-import { CALM, prepareGasMaps, rasterRows, spreadIonised, type GasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { CALM, prepareGasMaps, rasterSteps, spreadIonised, type GasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { GAS_TABLE, GasParams } from '../../../../makers/cosmos/galaxy/physics/dust/gas/rows';
 import { hasLanes, vtDustField } from '../../../../makers/cosmos/galaxy/physics/dust/gas/eddy';
 import { localCavity } from '../../../../makers/cosmos/galaxy/subsystems/local-ism';
 import { stellarPattern } from '../../../../makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { calmLoss, vtSolarLayer } from '../fill-tables';
+import { lightPeaks } from './light-peaks';
 import { peakLevels, type GalaxyPeaks } from './cells';
 import {
   GALAXY_LIGHT_GROUPS, GALAXY_THREAD_LUT_BANDS, GALAXY_THREAD_LUT_N, GalaxyHead,
 } from './layout';
-import { buildLayerMap, buildMipChain2D, buildStarMaps, cloudRows, inHalves, unevenGas } from './maps';
+import { buildLayerMap, buildMipChain2D, cloudRows, inHalves, olderRowSteps, starMapSteps, unevenGas } from './maps';
 import { params as gasLaw } from '../../../../makers/cosmos/galaxy/physics/data/params';
 import { galaxyMixture, type GalaxyMixture } from './mixture';
 
@@ -75,35 +77,50 @@ function preparePart(ctx: GalaxyStructureContext, haloMsun: number, place: VtPla
 
 export function prepareMatter(ctx: GalaxyStructureContext, haloMsun: number) {
   const parts = placedParts(ctx).map(part => preparePart(part.ctx, haloMsun, part.place));
-  return (side: number) => parts.map(part => matterAt(part, side));
+  return {
+    at: function* (side: number, older?: readonly (readonly Float32Array[])[]): Generator<void, GalaxyMatter[]> {
+      const made: GalaxyMatter[] = [];
+      for (const [i, part] of parts.entries()) made.push(yield* matterSteps(part, side, older?.map(band => band[i]!)));
+      return made;
+    },
+    older: (side: number, from: number, to: number) => parts.map(({ ctx, pattern, half }) => atOnce(olderRowSteps(ctx, pattern, starSideOf(side), STAR_MAP_SPAN * half, from, to))),
+  };
 }
+
+export const starSideOf = (side: number) => Math.min(2 * side, STAR_SIDE_MOST);
 
 export function galaxyMatter(ctx: GalaxyStructureContext, side: number, haloMsun = 1e12): GalaxyMatter {
-  return matterAt(preparePart(ctx, haloMsun, VT_IDENTITY), side);
+  return atOnce(matterSteps(preparePart(ctx, haloMsun, VT_IDENTITY), side));
 }
 
-function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMatter {
+function* matterSteps(part: ReturnType<typeof preparePart>, side: number, older?: readonly Float32Array[]): Generator<void, GalaxyMatter> {
   const { ctx, haloMsun, place, k, mixture, dustOn, radius, halfZ, pattern, half, layers } = part;
-  const p = ctx.params, gasSide = Math.min(side, GAS_SIDE_MOST), starSide = Math.min(2 * side, STAR_SIDE_MOST), tallSide = Math.min(starSide, STAR_SIDE_MOST / 2), starHalf = STAR_MAP_SPAN * half;
+  const p = ctx.params, gasSide = Math.min(side, GAS_SIDE_MOST), starSide = starSideOf(side), tallSide = Math.min(starSide, STAR_SIDE_MOST / 2), starHalf = STAR_MAP_SPAN * half;
   let gas: GasMaps | null = null;
   if (ctx.gas) {
     const prepared = prepareGasMaps(ctx.gas, ctx, gasSide, gasSide, true, false);
-    gas = rasterRows(ctx.gas, ctx, prepared.rows, prepared, gasSide, false);
-    spreadIonised(gas, prepared, gasSide, k);
-    if (ctx.uneven) gas = unevenGas(gas, ctx.uneven, gasSide);
+    gas = yield* rasterSteps(ctx.gas, ctx, prepared.rows, prepared, gasSide, false);
+    yield* spreadIonised(gas, prepared, gasSide, k);
+    if (ctx.uneven) gas = yield* unevenGas(gas, ctx.uneven, gasSide);
   }
   const none = new Float32Array(4), gasMap = gas ? buildMipChain2D(gas.map, gasSide, gasSide) : { data: none, mipCount: 1 };
   const gasAux = gas ? buildMipChain2D(gas.aux, gasSide, gasSide) : { data: none, mipCount: 1 };
-  const faces = buildStarMaps(ctx, pattern, starSide, starHalf, tallSide), stars = buildMipChain2D(faces.light, starSide, starSide), tall = buildMipChain2D(faces.tall, tallSide, tallSide);
+  yield;
+  const faces = yield* starMapSteps(ctx, pattern, starSide, starHalf, tallSide, older);
+  yield;
+  const stars = buildMipChain2D(faces.light, starSide, starSide), tall = buildMipChain2D(faces.tall, tallSide, tallSide);
   const clouds = gas && dustOn ? cloudRows(gas) : { rows: new Float32Array(0), halves: new Float32Array(0) };
+  yield;
 
-  const parts = [inHalves(gasMap.data), inHalves(gasAux.data), inHalves(stars.data), layers, threads(gamerOf({ lanes: hasLanes(ctx) })), clouds.rows, inHalves(tall.data)];
+  const dust = inHalves(gasMap.data), glow = inHalves(gasAux.data), starlight = inHalves(stars.data);
+  const parts = [dust, glow, starlight, layers, threads(gamerOf({ lanes: hasLanes(ctx) })), clouds.rows, inHalves(tall.data)];
   const firsts: number[] = [];
   let length = GalaxyHead.rows;
   for (const part of parts) { firsts.push(length); length += Math.ceil(part.length / 4); }
   const rows = new Float32Array(4 * length), words = new Uint32Array(rows.buffer);
   parts.forEach((part, i) => { if (part instanceof Uint32Array) words.set(part, 4 * firsts[i]!); else rows.set(part, 4 * firsts[i]!); });
 
+  yield;
   const gp = gas?.params, read = (at: number) => gp![at]!;
   const profile = gp ? gp.slice(GasParams.float('profile'), GasParams.float('profile') + 8 * GAS_TABLE) : new Float32Array(8 * GAS_TABLE).fill(0.02);
   const field = vtDustField(ctx, p, true, gp), shear = ctx.gas?.tables.shear;
@@ -149,6 +166,7 @@ function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMat
     haloFit: { bn: pattern[PATTERN_FIT + 4]!, slope: pattern[PATTERN_FIT + 5]!, norm: pattern[PATTERN_FIT + 6]!, floorNorm: pattern[PATTERN_FIT + 7]! },
     groups: groupRows,
     gasRows: profile,
+    ...lightPeaks(starlight, layers, dust, glow, starSide, LAYER_SIDE, gas ? gasSide : 1, starHalf, half, rMin, lnSpan),
   }, rows);
 
   const peaks: GalaxyPeaks = {

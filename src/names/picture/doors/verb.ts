@@ -1,4 +1,5 @@
 import { failed, succeeded, type Result } from '../../../core/result';
+import { lightLeft } from '../../../engine/render/picture/missed-light';
 import { defaultCamera } from '../../../engine/render/camera/flight/state';
 import type { VerbAsk, VerbFault } from '../../../session/plug/contract';
 import { seconds } from '../../../universe/time/clock';
@@ -185,6 +186,7 @@ export async function pictureAsked(ask: VerbAsk): Promise<Result<unknown, VerbFa
     if (!built.ok) return built;
     const doctor = doorsDoctor({ seed: ask.seed, address: ask.address, moment: ask.moment, how: ask.how });
     return succeeded({
+      lightLeft: ask.live && lightLeft(ask.live.numbers()),
       place: built.value.place, seed: ask.seed, moment: String(ask.moment), seconds: seconds(ask.moment),
       date: dateCaption(ask.moment), changesCount: built.value.save.changes.length + built.value.save.tiles.length,
       changesState: built.value.changesState, factsState: built.value.factsState,

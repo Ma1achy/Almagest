@@ -3,21 +3,13 @@ import type { WorldLevel, Cell } from '../../../engine/render/level/world';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { OPEN_PX } from '../../../engine/render/level/galaxies';
 import { isDesigned } from './index';
+import { isDesignBranch, type DesignBranch } from '../branches';
 
-export interface DesignBranch extends Cell {
-  readonly designedSystem: BodyScene;
-  readonly distanceM: number;
-}
-
-export function isDesignBranch(cell: Cell): cell is DesignBranch {
-  return 'designedSystem' in cell;
-}
-
-export function designBranches(galaxies: WorldLevel<Cell>, supplied: ReadonlyMap<string, BodyScene>): WorldLevel<Cell> {
+export function designBranches(galaxies: WorldLevel<Cell>, supplied: ReadonlyMap<string, BodyScene>, alone = false): WorldLevel<Cell> {
   return {
     steady: true,
     *here(parent, eye) {
-      yield* galaxies.here(parent, eye);
+      if (!alone) yield* galaxies.here(parent, eye);
       if (parent !== eye) return;
       for (const [key, scene] of supplied) {
         if (!isDesigned(key)) continue;

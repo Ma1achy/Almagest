@@ -1,9 +1,5 @@
-import { broken } from '../../core/result';
+let refuse: (() => void) | undefined;
 
-let making = true;
+export function keepOffCatalogue(refused: () => void): void { refuse = refused; }
 
-export function keepFrameOffCatalogue(): void { making = false; }
-
-export function requireCatalogueWork(): void {
-  if (!making) broken('Ask the shared crew queue for catalogue work in the frame worker');
-}
+export function requireCatalogueWork(): void { refuse?.(); }

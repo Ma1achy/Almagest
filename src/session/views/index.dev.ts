@@ -11,6 +11,7 @@ import { selectedView, whenLeft } from '../../engine/render/views/view-choice.de
 import type { Choice } from '../../engine/render/level/world';
 import { beatOf, panelOf, type Beat, type Panel } from './panels.dev';
 import type { BareSession } from '../index';
+import { cameraViewKey } from '../../engine/render/camera/flight/state';
 
 export interface UnderPointer { what: string; value?: number; metres?: number; level?: string; address?: string; cellLevel?: number; errorPx?: number; radiusPx?: number; shownS?: number }
 export interface LookReading {
@@ -22,6 +23,7 @@ export interface LookReading {
 }
 interface Shown { view: View; form?: LookForm; plan?: LookPlan; values?: LookValues; range?: readonly [number, number] }
 
+const OF_SURFACES: ReadonlySet<LookForm['what']> = new Set(['shape', 'matter', 'seam', 'surface-level', 'ground']);
 const BEATS = 600;
 // source: OURS, numbers that change faster than this are not read
 const PANEL_MS = 250, MEMORY_MS = 2000, AGES_MS = 900;
@@ -67,6 +69,7 @@ export class BareLook {
     this.lively = session.wantsFrame();
     this.choose(flat);
     if (this.panel) this.keepFresh(flat, nowMs);
+    this.paintGround(flat);
     const plans = this.shown.flatMap(s => s.plan ? [s.plan] : []);
     if (!plans.length && !limiting(session.viewing)) return;
     if (!this.rows || this.host !== flat.host) { this.make(flat); return; }
@@ -85,6 +88,8 @@ export class BareLook {
     const drawable = [main, second].filter((v): v is View => !!v && !v.onBare?.waits);
     const both = drawable.length > 1 && !!drawable[1]!.onBare?.look;
     this.shown = drawable.map((view, i) => this.showing(view, i ? split : 0, i ? 1 : both ? split : 1));
+    flat.host.picture.showPart(main?.onBare?.part);
+    this.paintedFor = '';
     session.debug.items = this.shown.some(s => s.form || s.view.onBare?.panel === 'waits') || undefined;
     this.answer = undefined;
     this.beats.length = 0;
@@ -158,6 +163,29 @@ export class BareLook {
     }).finally(() => { this.making = false; }), 'The views of the picture');
   }
 
+  private paintedFor = '';
+  private painting = false;
+  private paintGround(flat: BareRenderer) {
+    const plans = this.shown.flatMap(({ plan }) => plan?.ground ? [plan] : []), { session } = this, { picture } = flat.host;
+    if (!plans.length || this.painting) return;
+    if (flat.waiting) return;
+    const here = [cameraViewKey(session.camera), flat.answer?.reading.selectionId].join();
+    if (here === this.paintedFor) return;
+    this.paintedFor = here;
+    this.painting = true;
+    heard((async () => {
+      const opened = await picture.openGround();
+      if (!opened) { for (const plan of plans) plan.painted = undefined; return; }
+      if (!opened.ok) { noteFault('The ground is not here yet', opened.error.kind); return; }
+      const read = await picture.readGround();
+      if (!read?.ok) { for (const plan of plans) plan.painted = undefined; return; }
+      const [{ paintGround }, { readingOf }] = await Promise.all([import('../../engine/render/views/ground/painted.dev'), import('../../engine/render/views/ground/decode.dev')]), found = readingOf(read.value);
+      for (const plan of plans) plan.painted = paintGround(found, plan.ground!);
+      flat.host.redraw();
+      session.markDirty();
+    })().finally(() => { this.painting = false; }), 'Painting the ground');
+  }
+
   private take(answer: NonNullable<BareRenderer['answer']>, nowMs: number) {
     const { reading } = answer, nowS = nowMs / 1000;
     if (!reading.made) return;
@@ -198,6 +226,7 @@ export class BareLook {
     const { unit, colours, stepped } = form;
     if (this.session.gpu.adapter?.info.vendor === 'twin') return { ...reading, unit, note: 'The twin draws nothing, so there is nothing to measure. Open with on soft or chip' };
     const { least, most, median, share } = values ?? {};
+    if (OF_SURFACES.has(form.what) && !share) reading.note = this.session.flat?.waiting ? 'The ground is not here yet' : 'No surface in the picture has this reading';
     return { ...reading, unit, colours, logarithmic: shown.plan!.logarithmic, stepped, range, shown: this.census?.shown, inside: this.census?.inside, least, most, median, share, ...form.item === 'world' && { names: this.names }, under: this.under(shown) };
   }
   readings(): LookReading[] { return this.shown.map(s => this.readingOf(s)); }

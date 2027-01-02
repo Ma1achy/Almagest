@@ -15,5 +15,6 @@ function opens(p: Watered): boolean {
   return made;
 }
 export const wet = (p: Watered) => !p.giant && p.water > 0 && opens(p);
+export const holdsSea = (p: Pick<Planet, 'giant' | 'water'>): boolean => !p.giant && p.water > 0;
 export const hasPlants = (p: Omit<Planet, 'seed'>): boolean => wet(p) && (p.gases.o2 ?? 0) > LEAF_OXYGEN;
 export const liftOf = (p: Planet, field: number) => wet(p) && canLift(field, p.gravity) ? { floats: field } : {};

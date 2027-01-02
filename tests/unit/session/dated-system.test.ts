@@ -21,7 +21,7 @@ import { causalRingsOf } from '../../../src/universe/births/satellites/rings';
 import { ringsOf } from '../../../src/kinds/cosmos/ring/record';
 import ages from '../../../src/session/ages/plug';
 import { valueOf } from '../names/value';
-import { catalogueJourney } from '../universe/ages/catalogue-journey';
+import { lifeJourney } from '../universe/ages/catalogue-journey';
 
 const first = makeSystem({ seed: 5, mass: 1, age: 4.6, metals: 0 });
 const second = makeSystem({ seed: 33, mass: 1, age: 4.6, metals: 0 });
@@ -145,7 +145,11 @@ it('draws a ring only when its dated origin exists and passes its formation reco
 
 it('places the seeded catalogue cloud, disc and white dwarf and retraces the same scene', async () => {
   const catalogue = facesFor([plug, ages], universe)(plug);
-  const { address, dates, spec } = await catalogueJourney(valueOf(await catalogue('ages')));
+  // source: the first star selected by catalogueJourney in seed 1
+  const address = '10/297/449/222/0>14/-1/0/0/15';
+  const journey = await lifeJourney(valueOf(await catalogue('ages')), address);
+  if (!journey) expect.fail(address + ' must have a dated cloud, disc and white dwarf');
+  const { dates, spec } = journey;
   const of: Face<AgeState>['of'] = async asked => {
     expect(asked.address).toBe(address);
     const reading = stateAt({ spec }, asked.moment);

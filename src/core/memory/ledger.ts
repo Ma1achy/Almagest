@@ -26,6 +26,7 @@ export class Ledger {
     };
     return {
       has: (key: K) => rows.has(key),
+      delete: drop,
       get: (key: K): V | undefined => {
         const row = rows.get(key);
         if (!row) return undefined;

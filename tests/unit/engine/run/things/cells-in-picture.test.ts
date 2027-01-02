@@ -13,8 +13,11 @@ it('asks for the cells that stand in the picture before all beside and behind it
   const jobs = { take: () => [], hopeless: () => false, begin: vi.fn(), retain: vi.fn(), ask: (_s: unknown, _j: string, data: { ground: NearGround; cell: { at: number[]; level: number } }, px: number, _sector?: number, _late?: boolean, screen?: boolean) => {
     asked.push({ x: 2 * (data.cell.at[1]! + 0.5) / 2 ** data.cell.level - 1, px, screen, ground: data.ground });
   } };
-  new Placer(new ItemIndex()).update([kind], [ground], () => ({}), () => jobs as never, placing([kind]), undefined, 450);
+  const placer = new Placer(new ItemIndex());
+  expect([...placer.wished]).toEqual([]);
+  placer.update([kind], [ground], () => ({}), () => jobs as never, placing([kind]), 450);
   const shown = asked.filter(one => one.screen), beside = asked.filter(one => !one.screen);
+  expect([...placer.wished]).toEqual([kind]);
   expect(shown.length).toBeGreaterThan(20);
   expect(beside.length).toBeGreaterThan(2 * shown.length);
   expect(Math.max(...beside.map(one => one.px))).toBeLessThan(1);

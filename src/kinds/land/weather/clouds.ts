@@ -1,6 +1,7 @@
+import { toBall } from '../../../makers/cosmos/strange/radius';
 import type { StarHome } from '../../../engine/render/star-life/level';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';
-import { CloudSlots } from '../../../engine/render/volume/clouds/store';
+import { CloudTrees } from '../../../engine/render/volume/clouds/store';
 import type { Result } from '../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../engine/render/level/system';
@@ -29,7 +30,7 @@ interface DatedBody extends Cell {
 
 export function cloudWorld(host: WorldHost): OpenWorld {
   const drawn = new Map<string, object>();
-  const slots = new CloudSlots();
+  const slots = new CloudTrees();
   const faults = new Set<string>(), waiting = new Set<string>();
   const tell = (message: string) => { faults.add(message); };
   let changed = false;
@@ -96,7 +97,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           for (const reading of [clouds, particles]) if (reading && !reading.ok && reading.error.kind !== 'nothing-there') tell(JSON.stringify(reading.error));
           const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
           if (clouds?.ok && !galaxy) waiting.add('the galaxy round the air of ' + address);
-          const atmosphere = clouds?.ok && galaxy ? { address, own, place, galaxy, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
+          const atmosphere = clouds?.ok && galaxy ? { address, own, place, galaxy, radiusM: sphere.radiusM, toBall: toBall(sphere), giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
           yield { address, body, clouds: clouds?.ok ? clouds.value : undefined, contact, atmosphere, particles: particles?.ok ? particles.value : undefined };
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),

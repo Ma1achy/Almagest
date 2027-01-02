@@ -1,4 +1,5 @@
 import { builtEffects } from './built-effects.mjs';
+import { diagnosticEffects } from './diagnostic-effects.mjs';
 import { landEffects } from './land-effects.mjs';
 import { skyEffects } from './sky-effects.mjs';
 import { count, finite, positive, ticks } from './effect-numbers.mjs';
@@ -15,6 +16,7 @@ const overlayRows = d => list(d?.overlays) && new Set(d.overlays.map(row => row.
 export const effects = {
   ...builtEffects,
   ...landEffects,
+  ...diagnosticEffects,
   ...skyEffects,
   mcp: d => d.serverInfo.name === 'almagest' && ['open','do','look','read','help','job','close'].every(t => d.tools.some(x => x.name === t)) && d.tools.length + ' MCP tools',
   open: (d, c) => d.opened && c.width > 0 && c.width + ' px read from visit',
@@ -43,6 +45,7 @@ export const effects = {
   check: (d, c) => d.pass && positive(d.actual) && d.actual === c.width && d.actual + ' px > 0',
   frame: (d, c) => c.units.frameMs === 'ms' && finite(d.numbers.workerMs) && d.numbers.workerMs + ' worker ms',
   lod: d => count(d.visitedCells) && Object.values(d.levels).some(positive) && d.visitedCells + ' cells visited',
+  without: d => list(d.after) && d.after.length > 0 && !d.before.without.length && d.after.join(' and ') + ' left out',
   views: d => d.some(v => v.id === 'patches') && d.length + ' views including patches',
   view: (d, c) => moved(d) && d.after === 'patches' && c.view === d.after && 'patches read back',
   overlay: (d, c) => overlayRows(d) && same(d.overlays, c.overlays) &&

@@ -56,7 +56,7 @@ export async function siteFacts(take: Take, asked: PlaceAsked, parts: PlaceParts
     reading('Annual warmth', air.value.annualMeanKelvin, 'K'), reading('Annual rain', air.value.annualRainMYr, 'm/yr'),
   ]) : missingStep(tileAt, 'climate', air.error));
   under.push(surface.ok ? step(tileAt, 'ground', surface.value.rockId, [
-    reading('Elevation', surface.value.heightM, 'm'),
+    reading('Elevation', surface.value.reliefM, 'm'),
     ...surface.value.incisionM === undefined ? [] : [reading('Channel incision', surface.value.incisionM, 'm')],
     ...surface.value.flowM3S === undefined ? [] : [reading('River discharge', surface.value.flowM3S, 'm³/s')],
   ]) : missingStep(tileAt, 'ground', surface.error));
@@ -76,7 +76,7 @@ export async function siteFacts(take: Take, asked: PlaceAsked, parts: PlaceParts
   if (!parts.thing) {
     if (!surface.ok) return surface;
     const groundStep = under.at(-1)!;
-    const forward = await groundCauses(take, bodyAt, tileAt, spot, { ground: groundStep, elevationM: surface.value.heightM, climate: air, water, life: web });
+    const forward = await groundCauses(take, bodyAt, tileAt, spot, { ground: groundStep, elevationM: surface.value.reliefM, climate: air, water, life: web });
     return succeeded({ steps: [groundStep], nearby, unavailable, forward });
   }
   const named = nearby.find(entry => entry.address === asked.address);

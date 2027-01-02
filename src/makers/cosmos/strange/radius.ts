@@ -1,6 +1,6 @@
 import * as det from '../../../core/math/det';
 import { clamp, len, unit, type Vector3 } from '../../../core/math/vec';
-import { failed, succeeded, type Result } from '../../../core/result';
+import { broken, failed, succeeded, type Result } from '../../../core/result';
 import type { FigureSolution, StrangeFault } from './record';
 
 export function figureBoundsM({ axisXM, axisYM, axisZM, meanRadiusM, lobeSeparationM, secondLobeRadiusM }: FigureSolution) {
@@ -43,4 +43,15 @@ export function surfaceRadiusAlong(figure: FigureSolution, direction: Readonly<V
   const qz = u[2] / figure.axisZM;
   const denom = Math.sqrt(qx * qx + qy * qy + qz * qz);
   return succeeded(denom > 0 ? 1 / denom : figure.meanRadiusM);
+}
+
+export function figureRadiusM(figure: FigureSolution, direction: Vector3): number {
+  const radius = surfaceRadiusAlong(figure, direction);
+  return radius.ok ? radius.value : broken('Give the body a finite nonzero cube direction.');
+}
+
+// source: OURS, lengths along the axes of a figure times these turn its ellipsoid into the ball of its mean radius, horizons and straight rays kept; a pair of touching lobes has no such ball
+export function toBall({ radiusM, land }: { readonly radiusM: number; readonly land?: { readonly datum?: { readonly figure: FigureSolution } } }): Vector3 | undefined {
+  const figure = land?.datum?.figure;
+  return figure && !figure.lobeSeparationM ? [radiusM / figure.axisXM, radiusM / figure.axisYM, radiusM / figure.axisZM] : undefined;
 }

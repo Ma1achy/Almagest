@@ -1,0 +1,332 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import type { Vector3 } from '../../../../../src/core/math/vec';
+import { succeeded } from '../../../../../src/core/result';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
+import type { FlatFrame, Host } from '../../../../../src/engine/render/frame/hosts';
+import { makeFrame } from '../../../../../src/engine/render/frame/world';
+import * as packing from '../../../../../src/engine/render/picture/pack';
+import type { PixelRect } from '../../../../../src/engine/render/picture/pack';
+import type { VolumeBlock } from '../../../../../src/engine/render/picture/volume-store';
+import { apart, RenewedPlaces } from '../../../../../src/engine/render/picture/renew';
+import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
+import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
+import { channelsOf } from '../../../../../src/engine/render/picture/bands';
+import { LightScene } from '../../../../../src/engine/render/picture/contract';
+import { HISTORY_PIXEL_BYTES } from '../../../../../src/engine/render/picture/pack';
+import { reprojectCode } from '../../../../../src/engine/render/picture/shader-code';
+import { flightFrames } from '../../../../../src/universe/time/scene-frames';
+import { valueOf } from '../../../names/value';
+import { TileBatch } from '../../../../../src/engine/render/picture/work-bounds';
+import { strictGpuDevice } from './strict-device';
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+const WIDE = 640, HIGH = 400;
+
+async function standing() {
+  const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
+  const camera = { ...defaultCamera(WIDE, HIGH), mode: 'fly' as const }, scene = new FlatScene(), space = scene.spaces[scene.space(frames.scene)]! as LuminousSpace;
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+  const comes = (n: number) => { space.light = { address: 'galaxy', watts: [1e36, 1e36, 1e36], parts: [], regions: { key: 'regions ' + n, count: 1, rows: Float32Array.of(0, 0, -2000, 15, 1e32, 2e31, 2e31), takenW: [1e32, 2e31, 2e31] } }; };
+  const solid = { name: 'solid', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '', encodeSurfaceHits: () => succeeded(undefined) } as Host<FlatFrame> & { surfaceRevision: string };
+  host.picture.add(solid);
+  host.lightMode = 'light';
+  comes(0);
+  const input = { scene, camera, frames, reading, force: true };
+  const show = () => { host.prepare(input); host.draw(input); };
+  show();
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), 60_000);
+  await vi.waitFor(() => expect(host.instrument).toBeDefined(), 60_000);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return { sim, host, show, comes, solid, camera, scene, frame: scene.space(frames.scene) };
+}
+
+const tilesOf = ([left, top, right, bottom]: PixelRect) => {
+  const all: number[] = [];
+  for (let y = Math.floor(top / 16); y < Math.ceil(bottom / 16); y++) for (let x = Math.floor(left / 16); x < Math.ceil(right / 16); x++) all.push(y * Math.ceil(WIDE / 16) + x);
+  return all;
+};
+
+// a chip that has room for so many tiles in a frame
+const slow = (tilesAFrame: number) => {
+  const { next } = TileBatch.prototype;
+  vi.spyOn(TileBatch.prototype, 'next').mockImplementation(function (this: TileBatch, first, count, ...rest) { return next.call(this, first, Math.min(count, tilesAFrame), ...rest); });
+};
+
+it('never shows a place of which one tile has had its rays since matter came and another has not', async () => {
+  const { sim, host, show, comes } = await standing(), across = WIDE / 16, down = HIGH / 16, clock = vi.spyOn(performance, 'now');
+  let nowMs = 1e6;
+  clock.mockImplementation(() => nowMs);
+  for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { nowMs += 16; show(); }
+  slow(90);
+  const composed = vi.spyOn(packing, 'composeUniformWords'), renewed = vi.spyOn(packing, 'reprojectUniformWords'), since = vi.spyOn(RenewedPlaces.prototype, 'since');
+  // the places renewed and not whole yet, each with those of its tiles that have had rays since
+  let midway = 0;
+  let places: { readonly rect: PixelRect; readonly had: Set<number> }[] = [], shown = 0, whole = 0, n = 0;
+  const come: PixelRect[][] = [[[100, 60, 300, 200]], [[260, 150, 420, 330], [30, 300, 90, 380]], [[290, 90, 330, 130]], [[500, 40, 620, 300]]];
+  for (let frame = 0; frame < 600; frame++) {
+    nowMs += 16;
+    if (frame % 9 === 0 && n < come.length) { since.mockReturnValueOnce(come[n]!); comes(++n); }
+    composed.mockClear(); renewed.mockClear(); sim.dispatches.length = 0;
+    show();
+    // two places that meet while neither is whole are one
+    for (const rect of apart([...renewed.mock.calls[0]?.[14] ?? []], Infinity)) {
+      const [joined] = apart([rect, ...places.map(place => place.rect)], Infinity).filter(one => tilesOf(rect).every(tile => tilesOf(one).includes(tile)));
+      places = [...places.filter(place => !tilesOf(place.rect).some(tile => tilesOf(joined!).includes(tile))), { rect: joined!, had: new Set() }];
+    }
+    for (const [, first, count, , , , , , , spread = 1, area] of composed.mock.calls) for (let k = first; k < first + count; k++) {
+      const { left, top, wide, high } = area ?? { left: 0, top: 0, wide: across, high: down }, slot = k * spread % (wide * high), tile = (top + Math.floor(slot / wide)) * across + left + slot % wide;
+      for (const { rect, had } of places) if (tilesOf(rect).includes(tile)) had.add(tile);
+    }
+    midway += Number(places.some(({ rect, had }) => had.size > 0 && had.size < tilesOf(rect).length));
+    if (!sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) continue;
+    shown++;
+    for (const { rect, had } of places) expect([0, tilesOf(rect).length], `frame ${frame}, place ${rect}, ${had.size} of ${tilesOf(rect).length} tiles`).toContain(had.size);
+    whole += places.filter(({ had }) => had.size).length;
+    places = places.filter(({ had }) => !had.size);
+  }
+  expect(n).toBe(come.length);
+  expect(whole, 'each arrival has been shown').toBeGreaterThan(1);
+  expect(places).toEqual([]);
+  expect(shown).toBeGreaterThan(5);
+  expect(midway, 'frames in which a place had some of its rays').toBeGreaterThan(5);
+  vi.restoreAllMocks();
+  host.destroy();
+}, 60_000);
+
+it('gives the frame its own sweeps while a cover of all of it is asked for in every frame', async () => {
+  const { host, show, comes } = await standing(), since = vi.spyOn(RenewedPlaces.prototype, 'since').mockReturnValue('goes on');
+  for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { comes(i); show(); }
+  expect(host.lightStats!.lightRounds).toBeGreaterThan(0);
+  since.mockRestore();
+  host.destroy();
+}, 60_000);
+
+it('shows the pieces of a craft that come one after another in a still room, and throws no ray away for them', async () => {
+  const { sim, host, show, solid } = await standing(), tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16), frameMs = 20;
+  let nowMs = 1e6;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { nowMs += frameMs; show(); }
+  const composed = vi.spyOn(packing, 'composeUniformWords'), renewed = vi.spyOn(packing, 'reprojectUniformWords');
+  const waiting: { readonly sinceMs: number; readonly had: Set<number> }[] = [], { lightRaysThrown, lightRestarts } = host.lightStats!;
+  let longestMs = 0, seen = 0, asksHeld = 0;
+  for (let frame = 0, pieces = 0; frame < 25_000 / frameMs; frame++) {
+    nowMs += frameMs;
+    if (frame * frameMs >= pieces * 250 && pieces < 80) { solid.surfaceRevision = String(++pieces); waiting.push({ sinceMs: nowMs, had: new Set() }); }
+    composed.mockClear(); renewed.mockClear(); sim.dispatches.length = 0;
+    show();
+    asksHeld += Number(host.lightGathers);
+    for (const call of renewed.mock.calls) expect(call[14] ?? [], 'no place loses its rays for a piece').toEqual([]);
+    for (const [, first, count, , , live, , , , spread = 1, area] of composed.mock.calls) if (live === 'missing') for (let i = first; i < first + count; i++) {
+      const slot = i * spread % ((area?.wide ?? 0) * (area?.high ?? 0) || tiles);
+      for (const { had } of waiting) had.add(slot);
+    }
+    if (!sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) continue;
+    while (waiting[0]?.had.size === tiles) { longestMs = Math.max(longestMs, nowMs - waiting.shift()!.sinceMs); seen++; }
+  }
+  expect(seen, 'pieces shown whole').toBe(80);
+  expect(longestMs).toBeLessThanOrEqual(5000);
+  expect(host.lightStats!.lightRaysThrown).toBe(lightRaysThrown);
+  expect(host.lightStats!.lightRestarts).toBe(lightRestarts);
+  expect(asksHeld, 'frames in which the next pieces are not asked for').toBe(0);
+  host.destroy();
+}, 60_000);
+
+it('ends its picture, and brings each piece at most a picture later, while ground and matter come in every frame', async () => {
+  const { sim, host, show, comes, solid } = await standing(), taken = vi.spyOn(packing, 'packLightMatter'), tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16), frameMs = 16, aFrame = 90;
+  let nowMs = 1e6, n = 1, since = nowMs, longestMs = 0, cuts = 0, cutsInARow = 0, rounds = 0, ended = true, before = 0, restarts = 0, shownMs = nowMs, stayMs = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { nowMs += frameMs; show(); }
+  slow(aFrame);
+  // new matter changes all of the picture, and ground alone none of its rays
+  vi.spyOn(RenewedPlaces.prototype, 'since').mockImplementation(() => taken.mock.calls.length ? [[0, 0, WIDE, HIGH]] : 'goes on');
+  since = shownMs = nowMs;
+  restarts = host.lightStats!.lightRestarts!;
+  for (let frame = 0; frame < 10_000 / frameMs; frame++) {
+    nowMs += frameMs;
+    comes(++n); solid.surfaceRevision = String(n);
+    taken.mockClear(); sim.dispatches.length = 0;
+    show();
+    const { lightRestarts, lightEveryPixelMs } = host.lightStats!;
+    if (taken.mock.calls.length) { longestMs = Math.max(longestMs, nowMs - since); since = nowMs; }
+    if (lightRestarts !== restarts) { cuts = ended ? 0 : cuts + 1; cutsInARow = Math.max(cutsInARow, cuts); ended = false; }
+    restarts = lightRestarts!;
+    if (lightEveryPixelMs && lightEveryPixelMs !== before) { rounds++; ended = true; }
+    before = lightEveryPixelMs!;
+    if (sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) { stayMs = Math.max(stayMs, nowMs - shownMs); shownMs = nowMs; }
+  }
+  // source: OURS, sixteen sweeps give each pixel its ray, two fifths more go before them coarsely, and each takes turns with a sweep over what the ground has changed
+  const pictureMs = 2 * 1.4 * 16 * tiles / aFrame * frameMs;
+  expect(cutsInARow, 'pictures cut short one after another').toBeLessThan(2);
+  expect(rounds).toBeGreaterThanOrEqual(Math.floor(10_000 / pictureMs));
+  expect(longestMs).toBeLessThan(pictureMs);
+  host.destroy();
+}, 120_000);
+
+it('shows what it has by a time that is set, in a turn, at a new place and before a slow chip', async () => {
+  const { sim, host, show, comes, camera } = await standing(), frameMs = 16, aFrame = 20, tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16), sweepMs = Math.ceil(tiles / aFrame) * frameMs;
+  let nowMs = 1e6, n = 1;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { nowMs += frameMs; show(); }
+  slow(aFrame);
+  const longest = (seconds: number, each: (frame: number) => void) => {
+    let shownMs = nowMs, most = 0;
+    for (let frame = 0; frame < 1000 * seconds / frameMs; frame++) {
+      nowMs += frameMs; each(frame); sim.dispatches.length = 0; show();
+      if (sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) shownMs = nowMs;
+      most = Math.max(most, nowMs - shownMs);
+    }
+    return most;
+  };
+  const turning = longest(3, frame => { const a = frame * .004; camera.flyQuat = [0, 0, Math.sin(a / 2), Math.cos(a / 2)]; });
+  const flying = longest(3, frame => { camera.flyPos = [1e-3 * frame, -5.2, 4.2]; });
+  camera.flyPos = [40, 3, 9];
+  const arrived = longest(12, () => { comes(++n); });
+  expect(turning, 'in a turn').toBeLessThanOrEqual(2 * frameMs);
+  expect(flying, 'in a flight').toBeLessThanOrEqual(2 * frameMs);
+  expect(arrived, 'at a new place').toBeLessThanOrEqual(5000 + 2 * sweepMs);
+  host.destroy();
+}, 120_000);
+
+it('passes an air that is solved finer over as one, under a still eye, and never shows its rays beside those of the coarser one', async () => {
+  const { sim, host, show, solid, scene, frame } = await standing(), tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16);
+  let nowMs = 1e6, revision = 1;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  const air = (): VolumeBlock => ({ key: 'air/world', revision, data: new Float32Array(1 << 17).fill(revision) });
+  solid.giveLight = (_, picture) => {
+    picture.add({ kind: 'custom-volume', address: 'world', frame, hookId: 2, unitM: 1, least: [-6e6, -6e6, -6e6], edge: 1.2e7, params: [1, 0, 0, 100], more: [0, 0, 1, 0], blocks: [scene.volumes.get('air/world')!] });
+    return succeeded(undefined);
+  };
+  scene.volumes.hold(air());
+  for (let i = 0; i < 600 && !host.lightStats?.lightRounds; i++) { nowMs += 16; show(); }
+  expect(host.lightStats!.lightRounds).toBeGreaterThan(0);
+  slow(90);
+  const composed = vi.spyOn(packing, 'composeUniformWords'), written = vi.spyOn(sim.device.queue, 'writeBuffer');
+  let had = new Set<number>(), stands = revision, passed = 0;
+  for (let frame = 0; frame < 900; frame++) {
+    nowMs += 16;
+    if (frame % 300 === 0) { revision++; scene.volumes.hold(air()); }
+    composed.mockClear(); written.mockClear(); sim.dispatches.length = 0;
+    show();
+    const tables = written.mock.calls.filter(([, , data]) => data instanceof Float32Array && data.length > 1000 && data[0] === revision && data[999] === revision);
+    if (tables.length && stands !== revision) had = new Set();
+    for (const [, first, count, , , , , , , spread = 1, area] of composed.mock.calls) for (let i = first; i < first + count; i++) had.add(i * spread % ((area?.wide ?? 0) * (area?.high ?? 0) || tiles));
+    if (tables.length) stands = revision;
+    if (!sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) continue;
+    expect([0, tiles], `frame ${frame}, revision ${stands}: ${had.size} of ${tiles} tiles`).toContain(had.size);
+    if (had.size === tiles) passed = Math.max(passed, stands);
+  }
+  expect(passed, 'the last air is shown whole').toBe(revision);
+  host.destroy();
+}, 120_000);
+
+it('takes an air with other tables for a place of its own, and waters for none, whose surface hits tell of them', () => {
+  const view = { width: 960, height: 600, focalPx: 600 }, channels = valueOf(channelsOf(visibleBands)), places = new RenewedPlaces(new Set([1]));
+  const world = (air: number, sea: number, light = 1) => {
+    const one = new LightScene(view, visibleBands, channels), body = { kind: 'custom-volume' as const, address: 'world', frame: 0, unitM: 1, least: [-10, -10, -10] as Vector3, edge: 20 };
+    one.add({ ...body, hookId: 2, params: [light, 0, 0, 0], blocks: [{ key: 'air', revision: air, data: new Float32Array(4) }] });
+    one.add({ ...body, hookId: 3, params: [1, 0, 0, 0], bySurface: true, blocks: [{ key: 'sea', revision: sea, data: new Float32Array(4) }] });
+    return places.since(one, undefined, () => 'yes');
+  };
+  expect(world(1, 1)).toBeUndefined();
+  expect(world(1, 2)).toEqual([]);
+  expect(world(2, 2)).toEqual([[0, 0, 960, 600]]);
+  expect(world(2, 2)).toEqual([]);
+  expect(world(2, 2, 2)).toEqual([[0, 0, 960, 600]]);
+  expect(places.recent().map(({ block, revision, renewed }) => [block, revision, renewed])).toEqual([['air', '1', true], ['sea', '1', true], ['sea', '2', false], ['air', '2', true]]);
+});
+
+it('asks again only where a world stands when its water or its air comes or goes, and keeps the rays of the sky beside it', () => {
+  const view = { width: 960, height: 600, focalPx: 600 }, channels = valueOf(channelsOf(visibleBands)), places = new RenewedPlaces(new Set([1]));
+  let programs: Readonly<Record<number, string>> = { 2: 'air', 3: 'waters' };
+  const world = (...hooks: number[]) => {
+    const one = new LightScene(view, visibleBands, channels);
+    one.surfaceHits = { data: new Float32Array(20) } as never;
+    for (const hookId of hooks) one.add({ kind: 'custom-volume', address: 'world', frame: 0, unitM: 1, least: [-1, -1, 19], edge: 2, hookId, params: [1, 0, 0, 0], ...hookId === 3 && { bySurface: true as const }, blocks: [{ key: 'own ' + hookId, revision: 1, data: new Float32Array(4) }] });
+    return places.since(one, undefined, () => 'yes', hookId => programs[hookId]);
+  };
+  expect(world(2)).toBeUndefined();
+  const [rect] = world(2, 3) as PixelRect[];
+  expect(rect![2] - rect![0]).toBeLessThan(80);
+  expect(world(2, 3)).toBe('goes on');
+  expect(world(3)).toEqual([rect]);
+  programs = { 3: 'waters' };
+  expect(world(2, 3), 'no ray sees a body whose program is still compiled').toBe('goes on');
+  programs = { 2: 'air', 3: 'waters' };
+  expect(world(2, 3)).toEqual([rect]);
+  programs = { 2: 'air with clouds', 3: 'waters' };
+  expect(world(2, 3), 'another program for the same body').toEqual([rect]);
+});
+
+it('asks again behind a craft only for the rays that go past it when the sky comes, and for all where the gas is as near as the craft', () => {
+  const words = 12, wide = 8, count = wide * wide, hits = new Float32Array(20 * count), rays = new Float32Array(words * count), flags = new Uint32Array(rays.buffer), before = new Float32Array(HISTORY_PIXEL_BYTES / 4 * count), was = new Uint32Array(before.buffer);
+  const TRACED = 2, HISTORY = 4, OPAQUE = 16, CRAFT_M = 5;
+  for (let i = 0; i < count; i++) {
+    const craft = i % wide < 4;
+    if (craft) hits.set([CRAFT_M], 20 * i); else hits.set([0], 20 * i);
+    rays.set([1, 1, 1, craft ? CRAFT_M : 1e38, 1, 1, 1], words * i);
+    flags[words * i + 11] = TRACED | HISTORY;
+    before.set([1, 1, 1, craft ? CRAFT_M : 1e38], HISTORY_PIXEL_BYTES / 4 * i);
+    was[HISTORY_PIXEL_BYTES / 4 * i + 7] = HISTORY | (craft ? OPAQUE : 0);
+  }
+  const left = (behindM: number) => {
+    const now = rays.slice(), still = [0, 0, 0] as const;
+    new WgslExec(new WgslParser().parse(reprojectCode())).dispatchWorkgroups('renewPicture', [1, 1, 1], {
+      0: { 0: { uniform: packing.reprojectUniformWords(wide, wide, false, false, 10, 10, 0, true, still, still, still, still, 0, wide, [[0, 0, wide, wide]], behindM) }, 1: before, 2: hits, 3: new Float32Array(words * count), 4: now },
+    });
+    const kept = new Uint32Array(now.buffer);
+    return Array.from({ length: wide }, (_, x) => (kept[words * x + 11]! & TRACED) !== 0);
+  };
+  expect(left(1e12)).toEqual([true, true, true, true, false, false, false, false]);
+  expect(left(1)).toEqual(Array(wide).fill(false));
+});
+
+it('takes a change of the light of the far sky for a place behind everything, and one of a hundredth for none', () => {
+  const view = { width: 960, height: 600, focalPx: 600 }, channels = valueOf(channelsOf(visibleBands)), places = new RenewedPlaces(new Set([1]));
+  const sky = (light: number) => { const one = new LightScene(view, visibleBands, channels); one.add({ kind: 'far', address: 'web', radianceWm2Sr: [light, light, light] }); return places.since(one, undefined, () => 'yes'); };
+  expect(sky(1)).toBeUndefined();
+  expect(sky(1.01)).toEqual([]);
+  expect(sky(2)).toEqual([[0, 0, 960, 600]]);
+  expect(places.behindM).toBe(Infinity);
+});
+
+it.each([['a quick chip', Infinity, 0.3], ['a chip that takes ten seconds for a sweep', 320, 5.1]] as const)('goes on showing and gets better while maps come one a second for a minute, on %s', async (_, raysAFrame, mostS) => {
+  const { sim, host, show, comes } = await standing(), clock = vi.spyOn(performance, 'now'), frameMs = 50, tiles = Math.ceil(WIDE / 16) * Math.ceil(HIGH / 16);
+  let nowMs = 1e6, shownMs = nowMs, longestMs = 0, asked = 0;
+  clock.mockImplementation(() => nowMs);
+  const { next } = TileBatch.prototype, slowed = vi.spyOn(TileBatch.prototype, 'next').mockImplementation(function (this: TileBatch, first, count, perTile, ...rest) {
+    return next.call(this, first, Math.min(count, Math.max(1, Math.floor(raysAFrame / perTile))), perTile, ...rest);
+  });
+  const since = vi.spyOn(RenewedPlaces.prototype, 'since'), composed = vi.spyOn(packing, 'composeUniformWords'), visits = new Set<number>();
+  for (let frame = 0; frame < 60_000 / frameMs; frame++) {
+    nowMs += frameMs;
+    if (frame % 20 === 0) {
+      const n = frame / 20, left = 32 * (n * 7 % 18), top = 32 * (n * 5 % 11);
+      since.mockReset().mockReturnValueOnce([[left, top, left + 60, top + 60]]).mockReturnValue([]);
+      comes(++asked);
+    }
+    sim.dispatches.length = 0;
+    composed.mockClear();
+    show();
+    for (const [, first, count, , , , , , , spread = 1, area] of composed.mock.calls) if (!area) for (let i = first; i < first + count; i++) visits.add(i * spread % tiles);
+    if (!sim.dispatches.some(({ label }) => label === 'Resolve light radiance')) continue;
+    longestMs = Math.max(longestMs, nowMs - shownMs);
+    shownMs = nowMs;
+  }
+  longestMs = Math.max(longestMs, nowMs - shownMs);
+  expect(longestMs / 1000).toBeLessThanOrEqual(mostS);
+  expect(visits.size, 'every tile of the frame has had rays').toBe(tiles);
+  expect(host.lightStats!.lightRaysSent).toBeGreaterThan(host.lightStats!.lightRaysThrown);
+  for (const spy of [clock, slowed, since, composed]) spy.mockRestore();
+  host.destroy();
+}, 120_000);
+
+it('puts places that meet together, and those that waste least when there are too many', () => {
+  expect(apart([[0, 0, 10, 10], [20, 0, 30, 10], [8, 8, 22, 12]])).toEqual([[0, 0, 30, 12]]);
+  const two = apart([[0, 0, 10, 10], [500, 500, 510, 510], [12, 0, 22, 10]], 2);
+  expect(two).toHaveLength(2);
+  expect(two).toContainEqual([500, 500, 510, 510]);
+});

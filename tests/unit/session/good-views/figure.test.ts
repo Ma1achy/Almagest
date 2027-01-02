@@ -12,7 +12,7 @@ it('sees a plain on a world that spins fast, and no mountain in its bulge', () =
   const { shape } = STRANGE_WORLDS.find(record => record.id === 'fast-spinner')!, datum = datumOf(shape)!, radiusM = shape.meanRadiusM, plainM = 40;
   const ground: Ground = { radiusM, at({ direction }) {
     const riseM = figureRiseM(datum, radiusM, direction), up = plumbUp(datum, direction);
-    return succeeded({ surfaceRadiusM: radiusM + riseM, plumbUp: up, heightM: riseM + plainM, normal: up, rockId: 'basalt', looseM: 1 });
+    return succeeded({ figureRiseM: riseM, plumbUp: up, reliefM: plainM, normal: up, rockId: 'basalt', looseM: 1 });
   } };
   const world = { seed: 1, baseMoment: steps(0), radiusM, dayS: 9000, ground, waters: null, weather: null, things: null, age: null, lightFace: null, weatherFace: null, baseLight: null } as unknown as WorldFaces;
   const direction: Vector3 = unit([1, 0.2, 1]), riseM = figureRiseM(datum, radiusM, direction);

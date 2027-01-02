@@ -60,6 +60,25 @@ export interface AirView {
   pack?(): Answer<Float32Array>;
 }
 
+export interface DropSizes {
+  readonly radiusUm: number;
+  readonly variance: number;
+  readonly samples: number;
+  readonly refractiveIndex: number;
+}
+export interface PhaseAsk { readonly sizes: DropSizes; readonly radiusRad: number }
+export interface SolveAsk { readonly profile: Float32Array; readonly radiusRad: number }
+export interface AirOptics {
+  readonly solves: readonly { readonly ask: SolveAsk; readonly share: number }[];
+  readonly drop: PhaseAsk;
+  readonly rain?: PhaseAsk;
+}
+export interface AirKept {
+  readonly solved: readonly { readonly words: Float32Array; readonly share: number }[];
+  readonly drop: Float32Array;
+  readonly rain?: Float32Array;
+}
+
 export interface AirColumn {
   readonly pressurePa: number;
   readonly temperatureK: number;
@@ -69,6 +88,8 @@ export interface AirColumn {
   readonly hazeOpticalDepth: number;
   readonly dustOpticalDepth: number;
   readonly why: readonly string[];
+  optics?(): Generator<void, Answer<AirOptics>>;
+  opening(kept?: AirKept): Generator<void, Answer<AirView>>;
   open(): Answer<AirView>;
 }
 

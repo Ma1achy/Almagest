@@ -5,13 +5,13 @@ import { template } from '../../../../../src/kinds/shared/template/index';
 
 const here = { body: 'a', dir: [0, 0, 1], radiusM: 6e6 } as const;
 describe('shared fields', () => {
-  it('have a stub for everything', () => { const f = newFields().seal(); expect(f.at('land.height', here)).toBe(0); expect(f.at('climate', here)).toHaveLength(12); expect(f.at('water.level', here)).toBeNull(); expect(f.who('medium')).toBe('stub'); });
+  it('have a stub for everything', () => { const f = newFields().seal(); expect(f.at('land.relief', here)).toBe(0); expect(f.at('climate', here)).toHaveLength(12); expect(f.at('water.level', here)).toBeNull(); expect(f.who('medium')).toBe('stub'); });
   it('are changed in the order of the numbers, not of arrival', () => {
-    const river = { id: 'river', field: 'land.height', order: 20, value: (_: unknown, h: number) => h - 5 } as const, road = { id: 'road', field: 'land.height', order: 40, value: (_: unknown, h: number) => h * 2 } as const, land = { id: 'land', field: 'land.height', value: () => 100 } as const;
-    for (const list of [[river, road], [road, river]]) { const f = newFields().own(land); list.forEach(c => f.change(c)); expect(f.seal().at('land.height', here)).toBe(190); expect(f.who('land.height')).toBe('land + river + road'); }
+    const river = { id: 'river', field: 'land.relief', order: 20, value: (_: unknown, h: number) => h - 5 } as const, road = { id: 'road', field: 'land.relief', order: 40, value: (_: unknown, h: number) => h * 2 } as const, land = { id: 'land', field: 'land.relief', value: () => 100 } as const;
+    for (const list of [[river, road], [road, river]]) { const f = newFields().own(land); list.forEach(c => f.change(c)); expect(f.seal().at('land.relief', here)).toBe(190); expect(f.who('land.relief')).toBe('land + river + road'); }
   });
   it('refuse a second owner, two changes at one number, and who comes late', () => {
-    const land = (id: string) => ({ id, field: 'land.height', value: () => 1 }) as const, c = (id: string) => ({ id, field: 'cover', order: 40, value: (_: unknown, b: { share: number; heightM: number; light: number }) => b }) as const;
+    const land = (id: string) => ({ id, field: 'land.relief', value: () => 1 }) as const, c = (id: string) => ({ id, field: 'cover', order: 40, value: (_: unknown, b: { share: number; heightM: number; light: number }) => b }) as const;
     expect(() => newFields().own(land('a')).own(land('b'))).toThrow("belongs to 'a'"); expect(() => newFields().change(c('a')).change(c('b'))).toThrow('at 40'); expect(() => newFields().seal().own(land('a'))).toThrow('too late');
   });
   it('refuse a ring, with the names in it', () => {

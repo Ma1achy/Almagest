@@ -2,6 +2,7 @@ import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { readTile, STIR_N } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/stir';
 import { STIR_TEXELS, STIR_TILES, stirNow, stirSteps } from '../tree/stir';
 import { deathOf, shellChildren, shellsLeftBy } from '../../../../makers/cosmos/galaxy/physics/remnant/left';
+import { isCloud } from './dark-clouds';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import { mixAsk, mixOf } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/mix';
 import { octWrap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/octa';
@@ -54,12 +55,21 @@ export function makeFront(ask: FrontAsk, n: number, tile = still): Mapped<FrontS
 }
 
 // source: e0d9805e3 kinds/remnant/population.ts, every death and wind of the census with the shells it left
-export function nebulaObjects(children: readonly NebulaNear[]): NebulaNear[] {
-  const glowing = children.filter(child => child.radiusPc > 0 && !deathOf(child) && (child.hAlphaErgPerS || child.oIii5007ErgPerS));
-  return [
-    ...glowing.map(child => { const ask = mixAsk(child); return ask ? { ...child, mix: mixOf(ask) } : child; }),
-    ...children.flatMap(child => { const death = deathOf(child); return death ? shellChildren(child, shellsLeftBy(death)) : []; }),
-  ];
+export function* nebulaObjects(children: readonly NebulaNear[]): Generator<void, NebulaNear[]> {
+  const made: NebulaNear[] = [], glowing = children.filter(child => child.radiusPc > 0 && !deathOf(child) && (child.hAlphaErgPerS || child.oIii5007ErgPerS));
+  for (const child of glowing) {
+    const ask = mixAsk(child);
+    made.push(ask ? { ...child, mix: mixOf(ask) } : child);
+    yield;
+  }
+  for (const child of children) {
+    const death = deathOf(child);
+    if (!death) continue;
+    made.push(...shellChildren(child, shellsLeftBy(death)));
+    yield;
+  }
+  for (const child of children) if (isCloud(child)) made.push(child);
+  return made;
 }
 
 // source: tools/studies/nebular/craft/region.ts tileReader

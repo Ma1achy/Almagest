@@ -13,16 +13,8 @@ import { Rails } from './search/rails';
 import { populationNear, type Near, type Search } from './search/near';
 import { reflectsOf, STUFF, stuffOf, type Stuff } from './substance';
 
-// source: Lineweaver & Norman 2010, ice pulls itself round from about 200 km of radius, rock from 250 to 300 km
-const ROCK_LIMIT_M = 2.5e5;
-const ICE_LIMIT_M = 2e5;
 const SUN_W = solarLuminosityW;
 const TAU = 2 * Math.PI;
-
-export const isSmallBody = (b: Body): boolean =>
-  (b.kind === 'dwarf' || b.kind === 'comet' || b.kind === 'moon')
-  && (b.make === 'rock' ? b.radius <= ROCK_LIMIT_M : (b.make === 'ice' || b.make === 'soot') && b.radius <= ICE_LIMIT_M)
-  && !(b.air > 50);
 
 export interface SmallBodyDescriptor {
   readonly small: SmallBody;

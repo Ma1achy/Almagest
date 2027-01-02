@@ -10,7 +10,7 @@ import { ballEntry } from './ground/contact';
 import type { Put } from '../../run/things/solid';
 export type { Put } from '../../run/things/solid';
 
-export interface Body { r: number; tall: number; up: Vector3 }
+export interface Body { r: number; tall: number; up: Vector3; massKg?: number }
 export interface Touch {
     t: number; at: Vector3;
     n: Vector3;
@@ -36,6 +36,9 @@ export interface Cave { c: Vector3; r: number; hollows: readonly Cone[]; what?: 
 export interface Contents { relief: Relief; strewn?: readonly Strewn[]; groups?: readonly Group[]; movers?: readonly Mover[]; caves?: readonly Cave[] }
 
 export const SKIN: Metres = 0.001;
+// source: OURS, ground further off than this from a body in a hollow is open
+const GROUND_REACH_M = 1.5;
+interface About { readonly t: number[]; readonly balls: readonly number[]; nearest: number }
 const NEAR_M = 4;
 export const FAR_COUNT = 512, NEAR_COUNT = 64;
 export const TOO_LONG = 'too long a way', UNMADE = 'not made yet';
@@ -143,23 +146,38 @@ export class Space {
   private caveAt(p: Vector3): number | undefined { const caves = this.cavesNear(p, 0); return caves.length ? this.free(caves, p) : undefined; }
   private cavesNear(p: Vector3, near: number): readonly Cave[] { return this.contents.caves?.filter(v => len(sub(p, v.c)) < v.r + near) ?? NO_CAVES; }
   private lastWall?: Cave;
-  private free(caves: readonly Cave[], p: Vector3): number {
+  private free(caves: readonly Cave[], p: Vector3, about = this.groundAbout(p, 0)): number {
     let best = -Infinity, x = 0, y = 0, z = 1;
     for (const v of caves) for (const h of v.hollows) { const f = -gap(h, p); if (f > best) { best = f; x = -out[0]; y = -out[1]; z = -out[2]; this.lastWall = v; } }
     const l = len(p), under = l - this.contents.relief.radiusM < this.ground.height(mul(p, 1 / l));
-    if (!(under && best > 0)) { const g = this.overGround(p, 1.5); if (g > best) { this.lastWall = undefined; return g; } }
+    if (!(under && best > 0)) { const g = this.overGround(p, mul(p, 1 / l), under, about); if (g > best) { this.lastWall = undefined; return g; } }
     out[0] = x; out[1] = y; out[2] = z;
     return best;
   }
   private readonly nearby: number[] = [];
-  private overGround(p: Vector3, reach: number): number {
-    const l = len(p), d = mul(p, 1 / l), under = l - this.contents.relief.radiusM < this.ground.height(d), t = this.nearby;
-    t.length = 0; this.ground.triangles(p, reach, t); this.count.triangles += t.length / 9;
-    let c = reach; out[0] = d[0]; out[1] = d[1]; out[2] = d[2];
+  // source: OURS, all ground within reach of a way of this length from its middle, asked for once however often the way is looked at; each triangle with the ball about it, so that one further off than the nearest is passed over
+  private groundAbout(mid: Vector3, wayM: Metres): About {
+    const t: number[] = [], balls: number[] = [];
+    this.ground.triangles(mid, GROUND_REACH_M + wayM / 2, t); this.count.triangles += t.length / 9;
     for (let o = 0; o < t.length; o += 9) {
-      const f = Math.abs(gapTriangle(t, o, p, d, 0));
-      if (f < c) { c = f; const s = f > 1e-9 && under && dot(off, d) < 0 ? -1 : 1; out[0] = off[0] * s; out[1] = off[1] * s; out[2] = off[2] * s; }
+      const x = (t[o]! + t[o + 3]! + t[o + 6]!) / 3, y = (t[o + 1]! + t[o + 4]! + t[o + 7]!) / 3, z = (t[o + 2]! + t[o + 5]! + t[o + 8]!) / 3;
+      let r2 = 0;
+      for (let k = o; k < o + 9; k += 3) r2 = Math.max(r2, (t[k]! - x) ** 2 + (t[k + 1]! - y) ** 2 + (t[k + 2]! - z) ** 2);
+      balls.push(x, y, z, Math.sqrt(r2));
     }
+    return { t, balls, nearest: 0 };
+  }
+  private overGround(p: Vector3, d: Vector3, under: boolean, about: About): number {
+    const { t, balls } = about;
+    let c = GROUND_REACH_M, found = -1; out[0] = d[0]; out[1] = d[1]; out[2] = d[2];
+    const last = t.length ? Math.abs(gapTriangle(t, 9 * about.nearest, p, d, 0)) : 0;
+    for (let n = 0, o = 0; o < t.length; n++, o += 9) {
+      const x = p[0] - balls[4 * n]!, y = p[1] - balls[4 * n + 1]!, z = p[2] - balls[4 * n + 2]!, far = Math.min(c, last) + balls[4 * n + 3]! + SKIN;
+      if (x * x + y * y + z * z > far * far) continue;
+      const f = Math.abs(gapTriangle(t, o, p, d, 0));
+      if (f < c) { c = f; found = n; const s = f > 1e-9 && under && dot(off, d) < 0 ? -1 : 1; out[0] = off[0] * s; out[1] = off[1] * s; out[2] = off[2] * s; }
+    }
+    if (found >= 0) about.nearest = found;
     return under ? -c : c;
   }
 
@@ -320,19 +338,17 @@ export class Space {
     return best;
   }
   private through(caves: readonly Cave[], p: Vector3, u: Vector3, L: number, body: Body): { t: number; n: Vector3; wall?: Cave } | undefined {
-    let t = 0;
-    const bs = balls(p, body);
-    for (let n = 0; n < 2048 && t < L; n++) {
-      let c = Infinity, way: Vector3 = [0, 0, 1];
-      for (const b of bs) {
-        const f = this.free(caves, along(b, u, t)) - body.r - SKIN;
-        if (f <= 1e-4 && dot(out, u) < -1e-9) return { t, n: [...out], wall: this.lastWall };
-        if (f < c) { c = f; way = [...out]; }
+    let first: { t: number; n: Vector3; wall?: Cave } | undefined;
+    // source: OURS, each ball of the body goes its own way, so that one in the open is not looked at again at every small step of one that slides along a wall
+    for (const b of balls(p, body)) {
+      const about = this.groundAbout(along(b, u, L / 2), L);
+      for (let n = 0, t = 0; t < (first?.t ?? L); n++) {
+        const f = this.free(caves, along(b, u, t), about) - body.r - SKIN;
+        if (f <= 1e-4 && dot(out, u) < -1e-9 || n === 2047) { first = { t, n: [...out], wall: this.lastWall }; break; }
+        t += Math.max(f, 0.002);
       }
-      if (n === 2047) return { t, n: way };
-      t += Math.max(c, 0.002);
     }
-    return undefined;
+    return first;
   }
 
   pushed(p: Vector3, body: Body, riding?: string): Vector3 {

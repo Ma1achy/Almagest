@@ -46,7 +46,7 @@ it('routes through sampled terrain and returns the missing-water fault from a ti
   const waterFault = { kind: 'part-not-in-yet', what: 'river surface' } as const;
   let missingWater = false;
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: flat.radiusM, at({ direction, cellM }) {
-    const at: GroundPlace & WayGroundPlace = { heightM: 0, looseM: 0, rockId: 'rock', normal: direction,
+    const at: GroundPlace & WayGroundPlace = { reliefM: 0, figureRiseM: 0, looseM: 0, rockId: 'rock', normal: direction,
       wayTerrain: flat.sample(direction, cellM, asked.moment) };
     return succeeded(at);
   } }); } };
@@ -87,7 +87,7 @@ it('lists movers in a bare invocation and names the older actions that still nee
 it('derives slope, grip and canopy cover from ground, waters and life when wayTerrain is absent', async () => {
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: 10, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: 10, figureRiseM: 0, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () =>
     succeeded({ surfacePresent: false, bodyKind: 'none', iceCoverShare: 0, flowVectorBodyMS: [0, 0, 0] } as WaterReading) }); } };
@@ -116,7 +116,7 @@ it('derives slope, grip and canopy cover from ground, waters and life when wayTe
   expect(lifeReads).toBeGreaterThan(0);
 
   const steep: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at() {
-    return succeeded({ heightM: 10, looseM: 0.4, rockId: 'basalt', normal: [0.2, 0.98, 0] as [number, number, number] });
+    return succeeded({ reliefM: 10, figureRiseM: 0, looseM: 0.4, rockId: 'basalt', normal: [0.2, 0.98, 0] as [number, number, number] });
   } }); } };
   const steepWays = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(name === 'ground' ? steep : faces[name])) as Take);
   const steepOpen = await steepWays.of(asked);
@@ -131,7 +131,7 @@ it('samples only the cells the way search visits instead of whole tiles on block
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     groundReads++;
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: 10, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: 10, figureRiseM: 0, looseM: 0.4, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () =>
     succeeded({ surfacePresent: false, bodyKind: 'none', iceCoverShare: 0, flowVectorBodyMS: [0, 0, 0] } as WaterReading) }); } };
@@ -153,7 +153,7 @@ it('samples only the cells the way search visits instead of whole tiles on block
 it('samples air at or above the sea surface when the seabed lies below datum', async () => {
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: -25, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: -25, figureRiseM: 0, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () =>
     succeeded({ surfacePresent: true, surfaceLevelM: 0, bodyKind: 'sea', iceCoverShare: 0, flowVectorBodyMS: [0, 0, 0] } as WaterReading) }); } };
@@ -181,7 +181,7 @@ it('reads water currents only for drifting water travel and wind only for flight
   let windReads = 0;
   const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at({ direction }) {
     const l = Math.hypot(...direction);
-    return succeeded({ heightM: -2, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
+    return succeeded({ reliefM: -2, figureRiseM: 0, looseM: 0.2, rockId: 'basalt', normal: [direction[0] / l, direction[1] / l, direction[2] / l] as [number, number, number] });
   } }); } };
   const waters: Face<Waters> = { async of() { return succeeded({ at: () => succeeded({
     surfacePresent: true, surfaceLevelM: -1.8, bodyKind: 'river', iceCoverShare: 0,
@@ -217,3 +217,24 @@ it('reads water currents only for drifting water travel and wind only for flight
   expect(flowReads).toBeGreaterThan(0);
   expect(windReads).toBe(beforeBoatWind);
 });
+
+it('takes ice that carries a mover as ground at the level of the water, and leaves water to one too heavy for it', async () => {
+  const land: Face<Ground> = { async of() { return succeeded({ radiusM: 1000, at: ({ direction }) =>
+    succeeded({ reliefM: -30, figureRiseM: 0, looseM: 0, rockId: 'basalt', normal: unitOf(direction) }) }); } };
+  const waters: Face<Waters> = { async of() { return succeeded({ at: () => succeeded({
+    surfacePresent: true, surfaceLevelM: 0, bodyKind: 'sea', iceCoverShare: 0.6, iceCarriesKg: 500, iceGrip: 0.12, flowVectorBodyMS: [0, 0, 0],
+  } as unknown as WaterReading) }); } };
+  const weather: Face<Weather> = { async of() { return succeeded({
+    at: () => succeeded({ pressurePa: 101325, temperatureK: 268, densityKgM3: 1.3 } as WayWeatherSample),
+    windMS: () => succeeded([0, 0, 0]),
+  }); } };
+  const life = { async of() { return failed({ kind: 'nothing-there', address: asked.address, what: 'life' } as const); } };
+  const faces = { ground: land, waters, weather, life };
+  const ways = await wayPlug.gives.ways.open((async (name: keyof typeof faces) => succeeded(faces[name])) as Take);
+  const opened = await ways.of(asked);
+  if (!opened.ok) expect.fail(JSON.stringify(opened.error));
+  const between = (mover: string) => opened.value.between({ from: [1, 0, 0], to: [1, 0.01, 0], mover });
+  expect(await between('walker')).toMatchObject({ ok: true });
+  expect(await between('wheeled')).toMatchObject({ ok: false });
+});
+const unitOf = (v: readonly number[]): [number, number, number] => { const l = Math.hypot(...v); return [v[0]! / l, v[1]! / l, v[2]! / l]; };

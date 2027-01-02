@@ -25,7 +25,7 @@ it('flies the bare camera to the heart, the lone remnant and its binary neighbou
   const destination = { ...universe, at };
   const { opened, sky } = valueOf(await openAddress(destination));
   const far = new FarStars(sky, universe.seed);
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, vi.fn(), recovery(undefined));
+  const session = new BareSession({} as HTMLCanvasElement, destination, vi.fn(), recovery(undefined));
   session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const visit: Visit = {
     camera: () => structuredClone(session.camera), look: camera => Object.assign(session.camera, camera),

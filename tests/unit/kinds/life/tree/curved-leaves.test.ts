@@ -1,14 +1,13 @@
 import { expect, it } from 'vitest';
 import { formOf, leaves } from '../../../../../src/engine/simulate/life/tree/form';
-import { tree } from '../../../../../src/kinds/life/tree/index';
+import { LEAVES } from '../../../../../src/engine/simulate/life/tree/detail';
 import { CORNER } from '../../../../../src/makers/life/flora/pack';
 
 it('keeps a curved midrib where even a half blade chord misses the leaf by more than the near error', () => {
   const form = { species: 'banana', stand: 1, g: 10, as: { age: .12, seed: 42, crowd: 0 } };
   const { shoots } = formOf(form);
   const spans: number[] = [];
-  for (const [level, spec] of tree.levels.entries()) {
-    if (!spec.more?.[0]?.needs) continue;
+  for (let level: number = LEAVES.first; level <= LEAVES.last; level++) {
     const { words } = leaves(form, level);
     const positions = new Float32Array(words.buffer);
     const most = words[0]!, lists = words[2]!, corners = words[3]!;

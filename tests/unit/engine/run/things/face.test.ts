@@ -30,8 +30,8 @@ const kind: AnyKind = {
 };
 
 it('uses the seeded placement maker for the same thing and shape at different picture scales', async () => {
-  const ground: Ground & ThingGround & Pick<GroundMeasurements, 'heightAt'> = {
-    radiusM, heightAt: () => succeeded(0),
+  const ground: Ground & ThingGround & Pick<GroundMeasurements, 'reliefAt'> = {
+    radiusM, reliefAt: () => succeeded(0),
     at: () => failed({ kind: 'part-not-in-yet', what: 'material at the placement site' }),
     thingGround: { ground: { body: 'A1', frame: 'ground', gravity: 10, seed: 9, radiusM }, scene: { time: moment, spheres: [] }, metresPerUnit: 1 },
   };

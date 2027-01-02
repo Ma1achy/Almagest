@@ -14,17 +14,13 @@ struct Step { weight: vec4f }
 @group(0) @binding(8) var<uniform> step_: Step;
 @group(0) @binding(9) var coarser: texture_2d<f32>;
 
-fn given(c: vec3f) -> vec3f {
-  let most = select(look.m1.w,look.q2.w,look.q2.w > 0.);
-  return c*min(1.,most/max(max(c.r,max(c.g,c.b)),1e-30));
-}
+// source: IEEE 754 half floats, the textures of the pyramid
+const GLARE_MOST = 6e4;
 
-fn light(p: vec2i, size: vec2i, unit: f32) -> vec3f {
-  let q = clamp(p,vec2i(0),size-1);
-  let i = u32(q.y*size.x+q.x);
-  let even = unit*look_even(vec2f(q)+.5,vec2f(size),obs.flux_cfg.x,look);
-  if (packs_light(obs)) { return given(unpack_light(bitcast<u32>(flux[i>>2u][i&3u]))*even); }
-  return given(max(flux[i].xyz,vec3f(0))*even);
+fn light(p: vec2i, size: vec2i) -> vec3f {
+  let i = u32(p.y*size.x+p.x);
+  if (packs_light(obs)) { return unpack_light(bitcast<u32>(flux[i>>2u][i&3u])); }
+  return max(flux[i].xyz,vec3f(0));
 }
 
 @compute @workgroup_size(8,8)
@@ -37,18 +33,21 @@ fn first(@builtin(global_invocation_id) id: vec3u) {
   let w = array(.125,.375,.375,.125);
   var sum = vec4f(0);
   for (var y=0; y<4; y++) { for (var x=0; x<4; x++) {
-    let c = light(2*vec2i(id.xy)+vec2i(x,y)-1,size,unit);
-    sum += w[x]*w[y]*vec4f(c,look_log(c,black,look));
+    let p = 2*(vec2i(id.xy)-LOOK_BEYOND)+vec2i(x,y)-1;
+    let q = clamp(p,vec2i(0),size-1);
+    let c = unit*light(q,size);
+    sum += w[x]*w[y]*vec4f(select(vec3f(0),c,all(p==q)),look_log(c,black,look));
   } }
-  textureStore(target_,id.xy,sum);
+  textureStore(target_,id.xy,min(sum,vec4f(GLARE_MOST)));
 }
 
 @compute @workgroup_size(8,8)
 fn down(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(target_);
   if (any(id.xy>=dims)) { return; }
-  let uv = (vec2f(id.xy)+.5)/vec2f(dims);
-  let d = .75/vec2f(textureDimensions(source));
+  let size = vec2f(textureDimensions(source));
+  let uv = (2.*(vec2f(id.xy)+.5)-f32(LOOK_BEYOND))/size;
+  let d = .75/size;
   let sum = textureSampleLevel(source,linear,uv-d,0.)+textureSampleLevel(source,linear,uv+d,0.)+
     textureSampleLevel(source,linear,uv+vec2f(d.x,-d.y),0.)+textureSampleLevel(source,linear,uv+vec2f(-d.x,d.y),0.);
   textureStore(target_,id.xy,.25*sum);
@@ -58,11 +57,12 @@ fn down(@builtin(global_invocation_id) id: vec3u) {
 fn up(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(target_);
   if (any(id.xy>=dims)) { return; }
-  let uv = (vec2f(id.xy)+.5)/vec2f(dims);
+  let size = vec2f(textureDimensions(above));
+  let uv = (.5*(vec2f(id.xy)+.5)+.5*f32(LOOK_BEYOND))/size;
   let here = textureLoad(source,id.xy,0);
   let next = textureSampleLevel(coarser,linear,uv,0.);
   let first_ = step_.weight.z > 0.;
-  let d = .5/vec2f(textureDimensions(above));
+  let d = .5/size;
   var wide = vec3f(0);
   for (var k=0; k<4; k++) {
     let q = uv+d*vec2f(f32(k&1)*2.-1.,f32(k>>1u)*2.-1.);

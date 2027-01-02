@@ -31,7 +31,7 @@ export type SurfaceOptics =
   | { readonly form: 'leaf-slab'; readonly pigment: Pigment; readonly layers: number }
   | { readonly form: 'coat'; readonly visibleReflectance: number }
   | { readonly form: 'dielectric-liquid'; readonly refractiveIndexVis: number; readonly refractiveIndexIr: number; readonly refractiveIndexRadio: number; readonly salinityPsu?: number; readonly chlorophyllMgM3?: number; readonly cdomPerM?: number; readonly siltGM3?: number; readonly chalkPerM?: number; readonly depthM: number; readonly waterLike: boolean; readonly methaneLike?: boolean }
-  | { readonly form: 'world-surface'; readonly cloudReflectance?: number; readonly seaShare?: number; readonly baseMaterial: Material; readonly gases?: Gases; readonly pressurePa: number; readonly giantLike?: boolean; readonly ch4Dip?: number }
+  | { readonly form: 'world-surface'; readonly cloudReflectance?: number; readonly seaShare?: number; readonly baseMaterial: Material; readonly ground?: SurfaceOptics; readonly gases?: Gases; readonly pressurePa: number; readonly giantLike?: boolean; readonly ch4Dip?: number }
   | { readonly form: 'screen'; readonly coverageShare: number; readonly panel: SurfaceOptics; readonly source: string }
   | { readonly form: 'blend'; readonly parts: readonly { readonly weight: number; readonly optics: SurfaceOptics }[]; readonly basis?: Basis; readonly source: string };
 

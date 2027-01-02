@@ -42,14 +42,7 @@ pub fn stand(o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
     let h1 = move |x: f64, y: f64| if pad_ { h(x, y) * step(44.0, 70.0, (x * x + y * y).sqrt()) } else { h(x, y) };
     s.place(land::net(0.0, 0.0, 0.5, 5.0e4, 620, 0.0, TAU, 1300, &h1, &k), T::ONE);
     if ruin <= 0.0 {
-        let foot = c
-            .pieces
-            .iter()
-            .filter(|p| p.name == "stage0")
-            .flat_map(|p| p.m.t.iter())
-            .flat_map(|t| t.p.iter())
-            .map(|p| p[2] as f64)
-            .fold(1e9, f64::min);
+        let foot = c.bounds().0 .2;
         let only = o.get("only").cloned();
         c.put(&mut s, &T::at(v(0., 0., -foot + 0.02)), &|n| only.as_ref().map_or(true, |q| q.split('+').any(|a| a == n)));
         let mut m = Mesh::new();
@@ -62,8 +55,9 @@ pub fn stand(o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
             if ["escape", "adapter"].contains(&p.name.as_str()) {
                 continue;
             }
+            let solid = p.solid();
             let (mut lo, mut hi) = (V::all(1e9), V::all(-1e9));
-            for t in &p.m.t {
+            for t in &solid.t {
                 for a in t.p {
                     lo = v(lo.0.min(a[0] as f64), lo.1.min(a[1] as f64), lo.2.min(a[2] as f64));
                     hi = v(hi.0.max(a[0] as f64), hi.1.max(a[1] as f64), hi.2.max(a[2] as f64))
@@ -74,8 +68,8 @@ pub fn stand(o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
             let mut m = Mesh::new();
             let hole = q.r(0.0, TAU);
             let cut = lo.2 + l * q.r(0.4, 0.8);
-            let n = p.m.t.len();
-            for t in p.m.t.iter() {
+            let n = solid.t.len();
+            for t in solid.t.iter() {
                 let c0 = v(
                     (t.p[0][0] + t.p[1][0] + t.p[2][0]) as f64 / 3.0,
                     (t.p[0][1] + t.p[1][1] + t.p[2][1]) as f64 / 3.0,

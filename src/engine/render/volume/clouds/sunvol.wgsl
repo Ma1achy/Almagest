@@ -12,8 +12,9 @@ fn cloud_only(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
     let z = cl_height(base, p);
     for (var i = 0u; i < nv; i++) {
       let ve = vox_ext_one(base, i, p, foot);
-      if (ve.hit && ve.ext > 0.0) {
-        let ice = cl_sm(8.0, 11.0, z);
+      if (ve.ext > 0.0) {
+        // source: OURS, in the place of ice stands what was burnt, of which a trail has its own light; march/steam/sends.wgsl
+        let ice = mix(cl_sm(8.0, 11.0, z), ve.burnt, f32(vox_dense_km(base) > 0.0));
         res.drops += ve.ext * (1.0 - ice);
         res.ice += ve.ext * ice;
         res.grown = true;

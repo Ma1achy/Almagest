@@ -16,7 +16,7 @@ const TEXELS_A_ROW = 2;
 const LEAST_HELD = 0.02;
 const NOTHING_TAKEN = new Float32Array(CLOUD_KEEPS).fill(1);
 
-export interface NebulaPlaces { first(key: string): number | undefined; sheet(address: string): MadeMap | undefined }
+export interface NebulaPlaces { first(key: string): number | undefined; sheet(address: string): MadeMap | undefined; comes?(address: string): boolean }
 
 interface Laid { readonly unit: number; readonly least: number; readonly most: number; readonly shape: readonly number[]; readonly own: readonly number[]; readonly behind: number }
 
@@ -38,7 +38,7 @@ export function nebulaRows({ list, stir }: DrawnNebulae, colour: Float32Array, p
   const albedo = GalaxyColour.float('albedo'), phase = GalaxyColour.float('phase'), asymmetry = (colour[phase]! + colour[phase + 1]! + colour[phase + 2]!) / 3;
   list.forEach((nebula, i) => {
     const { at, radius, groupsW, dustToGas, share = 1, sheet, filled, map } = nebula, made = sheet || filled ? places.sheet(nebula.address) : undefined;
-    const first = places.first(made?.block.key ?? map ?? ''), shape = nebula.shape ?? made?.shape, missing = first === undefined && !sheet && !filled;
+    const first = places.first(made?.block.key ?? map ?? ''), shape = nebula.shape ?? made?.shape, missing = first === undefined && (!sheet && !filled || !!places.comes?.(nebula.address));
     const { unit, least, most, behind, own, shape: held } = laid(nebula, first === undefined ? undefined : made), perVolume = share * perArea / unit ** 3;
     const clouds = shape?.form === NEBULA_FORM.front ? shape.clouds : undefined, groups = new Float32Array(4 * groupsW.length), depth = share * DEPTH_PER_H * dustToGas;
     // source: OURS, the census counts the light of every photon that ionises, so gas that catches a part of them holds the whole of it

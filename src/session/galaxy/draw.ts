@@ -1,5 +1,6 @@
 import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer } from '../workers/catalogue-plan';
 import type { StarQuestion } from '../../search/distance/addressed';
+import { readCatalogueRecord, readGalaxyAge, type CatalogueAgeAsk, type CatalogueRecordAsk } from '../../universe/catalogue/read';
 import { catalogueKey } from '../../universe/catalogue/key';
 import { attempt, attemptAsync, failed, succeeded } from '../../core/result';
 import { galaxyJobs, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
@@ -8,13 +9,15 @@ import type { StellarDraw } from '../../search/distance/stellar-index';
 import { catalogueAddress } from '../../universe/catalogue/address';
 import { type Sky, keyOf } from '../../universe/catalogue';
 import { drawnSeed } from '../../universe/address';
+import type { Planet } from '../../makers/land/planet-sites/living/record';
 import type { Answer } from '../../universe/address/faces';
 import type { GalaxyRecord } from '../../universe/interface';
 import { galaxyScene } from './scene';
 
 export interface DrawRequest { address: string; etaMpc: number }
 export interface GalaxyDraw extends StellarDraw { record: GalaxyRecord }
-export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion }; port: MessagePort }
+export interface WorldRequest { planet: Planet; radiusM: number }
+export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { world: WorldRequest } | { record: CatalogueRecordAsk } | { age: CatalogueAgeAsk }; port: MessagePort }
 const unavailable = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
 
 export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: DrawRequest): Promise<Answer<GalaxyDraw>> {
@@ -43,10 +46,18 @@ export async function sendDraw(catalogue: CatalogueAsk, jobs: Jobs, { draw, port
   const reply = draw === 'hosts'
     ? await attemptAsync(() => jobs.request<ArrayBuffer>(catalogueJobs, 'savedHosts', catalogue, 'screen'), unavailable)
     : 'star' in draw ? await sendStar(jobs, draw.star)
+    : 'world' in draw ? await sendWorld(jobs, draw.world)
+    : 'record' in draw ? succeeded(await readCatalogueRecord(draw.record))
+    : 'age' in draw ? succeeded(await readGalaxyAge(draw.age))
     : await queuedDraw(catalogue, jobs, draw);
   const sent = attempt(() => port.postMessage(reply, reply.ok && reply.value instanceof ArrayBuffer ? [reply.value] : []), unavailable);
   if (!sent.ok) port.postMessage(sent);
   port.close();
+}
+
+async function sendWorld(jobs: Jobs, { planet, radiusM }: WorldRequest) {
+  return attemptAsync(async () => (await import('../../kinds/land/planet/requests')).climateOf(jobs, planet, radiusM, 'screen'),
+    why => ({ kind: 'not-loaded', face: 'climate', why: String(why) } as const));
 }
 
 async function sendStar(jobs: Jobs, question: StarQuestion) {

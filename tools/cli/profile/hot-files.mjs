@@ -51,8 +51,9 @@ function twinPlaces() {
     if (!known) return;
     let held = read.get(key);
     if (!held) {
-      const starts = [0];
-      for (let at = known.code.indexOf('\n'); at >= 0; at = known.code.indexOf('\n', at + 1)) starts.push(at + 1);
+      // source: twin/bundle.mjs, the code of a bundle is decoded anew each time it is asked for
+      const { code } = known, starts = [0];
+      for (let at = code.indexOf('\n'); at >= 0; at = code.indexOf('\n', at + 1)) starts.push(at + 1);
       read.set(key, held = { map: new SourceMap(known.map), starts, name: known.name });
     }
     return held;

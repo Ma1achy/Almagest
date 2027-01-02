@@ -20,7 +20,7 @@ const code = starComposeCode()
 
 function star(id: string, seed: number, radiusPx: number, asidePx: number): Omit<StarInput, 'emitterId'> {
   const distM = SUN_M * VIEW.focalPx / radiusPx, sphere: Sphere = { id, position: [0, 0, 0], radiusM: SUN_M, temperatureK: SUN_K, star: { seed, day: 25.38 * DAY, gravity: 274, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] } };
-  return { record: starRecordFromSphere(sphere, 'g>s>' + id, 'g', 0n), sight: { eye: [-asidePx * distM / VIEW.focalPx, 0, -distM], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'], laid: undefined };
+  return { record: starRecordFromSphere(sphere, 'g>s>' + id, 'g', 0n), sight: { eye: [-asidePx * distM / VIEW.focalPx, 0, -distM], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'], frame: 0, unitM: 1, laid: undefined };
 }
 function drawn(...stars: readonly Omit<StarInput, 'emitterId'>[]) {
   const packed = valueOf(packStars(stars.map((one, i) => ({ ...one, emitterId: i + 1 })), VIEW, channels, cache, true));

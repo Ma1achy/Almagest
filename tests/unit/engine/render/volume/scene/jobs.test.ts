@@ -3,14 +3,14 @@ import { planetPlan } from '../../../../../../src/kinds/land/planet/requests';
 import type { Slice } from '../../../../../../src/engine/run/jobs/queue';
 import * as clouds from '../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { failed, succeeded } from '../../../../../../src/core/result';
-import { galaxyMatter } from '../../../../../../src/engine/render/volume/galaxies/matter';
-import { interstellarJobs, matterKey, regionsKey, type GalaxyMatterAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
+import { galaxyMatter, starSideOf } from '../../../../../../src/engine/render/volume/galaxies/matter';
+import { interstellarJobs, matterKey, regionsKey, type GalaxyMatterAsk, type NebulaeAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
 import { Jobs } from '../../../../../../src/engine/run/jobs/queue';
 import { catalogueGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/catalogue';
 import { NONE } from '../../../../../../src/universe/common';
 import { valueOf } from '../../../../names/value';
 
-const ask: GalaxyMatterAsk = { seed: 1, how: NONE, address: '10/273/448/247/0', ticks: '0', revision: 0, side: 32 };
+const ask: GalaxyMatterAsk & NebulaeAsk = { leastShare: 0, seed: 1, how: NONE, address: '10/273/448/247/0', ticks: '0', revision: 0, side: 32 };
 
 it('asks for another galaxy under every other seed, setting, place, date and size', () => {
   const others: Partial<GalaxyMatterAsk>[] = [{ seed: 2 }, { how: { ...NONE, gas: 0.5 } }, { how: { ...NONE, systems: { 'cosmos.matterShare': 0.4 } } }, { address: '10/24/-26/-27/0' }, { ticks: '9' }, { side: 64 }];
@@ -23,6 +23,18 @@ it('makes the same matter from the same question, whatever was asked between', a
   const first = await made(ask.address);
   await made('10/24/-26/-27/0');
   expect(await made(ask.address)).toEqual(first);
+});
+
+it('makes the same bytes of a galaxy from bands of its older stars as in one piece', async () => {
+  const { matter, 'older-stars': older } = interstellarJobs.jobs, rows = starSideOf(ask.side) / 4;
+  const whole = valueOf((await matter.run({ ...ask })).result);
+  const bands = await Promise.all([0, 1, 2, 3].map(async i => valueOf((await older.run({ ...ask, from: i * rows, to: (i + 1) * rows })).result)));
+  expect(new Set(bands.map(band => band[0]!.length))).toEqual(new Set([2 * rows * 4 * rows]));
+  const joined = valueOf((await matter.run({ ...ask, older: bands })).result);
+  expect(joined).toEqual(whole);
+  const other = bands.map(band => band.map(part => part.map(light => 2 * light)));
+  expect(valueOf((await matter.run({ ...ask, older: other })).result)[0]!.rows).not.toEqual(whole[0]!.rows);
+  expect(matterKey({ ...ask, older: bands })).toBe(matterKey(ask));
 });
 
 it('keeps matter on the shelf, and no refusal', async () => {
@@ -50,6 +62,14 @@ it('rests while it lists the nebulae of a galaxy, and lists the same', async () 
   expect(rests).toBeGreaterThan(drawn / 64);
   expect(valueOf(step.value.result).length).toBeGreaterThan(0);
   expect((await interstellarJobs.jobs.regions.run({ ...small, revision: 1 })).result).toEqual(step.value.result);
+});
+
+it('rests while it makes the matter of a galaxy, and makes the same', async () => {
+  const work = interstellarJobs.jobs.matter.steps(ask);
+  let rests = 0, step = await work.next();
+  for (; !step.done; step = await work.next()) rests++;
+  expect(rests).toBeGreaterThan(4 * ask.side);
+  expect(await interstellarJobs.jobs.matter.run({ ...ask, revision: 1 })).toEqual(step.value);
 });
 
 it('gives the hand to the ground when the list of nebulae rests', async () => {

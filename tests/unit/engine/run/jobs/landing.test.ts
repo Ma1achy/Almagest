@@ -37,7 +37,7 @@ it('projects each count and its cell with the same lens and keeps near ground fi
   jobs.control('hidden');
   placer.tallies = true;
   const project = (focalPx: number) => {
-    placer.update([kind], [ground], () => ({}), () => jobs, source, 0, focalPx);
+    placer.update([kind], [ground], () => ({}), () => jobs, source, focalPx);
     return [...jobs.wishes()].map(w => ({ px: w.askedPx, cell: (w.data as PlaceAsk).cell, job: w.job }));
   };
   const before = project(400), after = project(800);

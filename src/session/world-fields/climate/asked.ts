@@ -14,6 +14,6 @@ export async function climateAsked(ask: VerbAsk): Promise<Result<object, VerbFau
   if (!climate.ok) return climate;
   const spot = { direction, cellM: PLACE_M }, now = climate.value.at(spot);
   if (!now.ok) return now;
-  const groundM = 'groundM' in climate.value ? (climate.value as import('./face').SeasonalClimate).groundM(spot) : undefined;
+  const groundM = climate.value.groundM?.(spot);
   return succeeded({ body: body.id, ...groundM?.ok && { heightM: groundM.value }, ...now.value });
 }

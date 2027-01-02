@@ -1,6 +1,6 @@
 import { attemptAsync } from '../../core/result';
 import { recordText, type Jobs } from '../../engine/run/jobs/queue';
-import { keyOf } from '../../universe/catalogue';
+import { keyOf } from '../../universe/rows';
 import type { CatalogueReader, GalaxyAge } from '../../universe/catalogue/read';
 import { written } from '../../universe/time/clock';
 import { catalogueJobs, type AgeAsk, type AgesAsk } from './catalogue-plan';

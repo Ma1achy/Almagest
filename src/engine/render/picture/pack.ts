@@ -18,7 +18,7 @@ import { MAX_HETERO_SUBSTEPS, MAX_PIXEL_POINT_SLOTS, type BinLayout, type Dispat
 // source: LightHistory in history.wgsl, two aligned rows.
 export const HISTORY_PIXEL_BYTES = 32;
 export const RADIANCE_PIXEL_BYTES = 48;
-export const METER_WORDS = 260;
+export { METER_WORDS } from './work-bounds';
 export const PT_FLAG_MAY_DEDUP = 16;
 
 export const PRIM_KIND = {
@@ -212,7 +212,7 @@ export function packLightMatter(
   const lampCount = packLamps(scene, prims);
   let hasOpaque = !!scene.surfaceHits;
   let generalCount = 0;
-  const nonPointEmitters = new Set<number>();
+  const nonPointEmitters = new Set(scene.hitEmitters);
   const emitEntry = (kind: number, off: number) => {
     primIndex.push(((kind & 0xf) << 28) | (off & 0x0fffffff));
   };
@@ -479,7 +479,7 @@ export function packLightScene(
   const opqCounts = new Uint32Array(tileCount);
   const nonCounts = new Uint32Array(tileCount);
   const pixelPoints = new Map<number, CpuPixelPoint[]>();
-  const nonPointEmitters = new Set<number>();
+  const nonPointEmitters = new Set(scene.hitEmitters);
 
   let primitiveCount = 0;
   let hasOpaque = !!scene.surfaceHits;
@@ -976,7 +976,7 @@ export interface SpaceRuns {
   readonly runs: number;
 }
 
-export const LIVE_RAYS = ['all', 'next', 'missing'] as const;
+export const LIVE_RAYS = ['all', 'next', 'missing', 'edges'] as const;
 export type LiveRays = typeof LIVE_RAYS[number];
 
 export function composeUniformWords(
@@ -992,6 +992,8 @@ export function composeUniformWords(
   spread = 1,
   area?: TileArea,
   into = new ArrayBuffer(COMPOSE_UNIFORM_BYTES),
+  clockRound = 0,
+  oneCodeWm2Sr = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(into, 0, COMPOSE_UNIFORM_BYTES / 4);
   words.fill(0);
@@ -1021,6 +1023,8 @@ export function composeUniformWords(
   words[22] = packed.customFirst;
   words[23] = packed.customCount;
   if (area) words.set([area.left | area.top << 16, area.wide | area.high << 16], 24);
+  words[26] = clockRound;
+  floats[27] = oneCodeWm2Sr;
   return words;
 }
 
@@ -1043,6 +1047,7 @@ export function reprojectUniformWords(
   rowStart = 0,
   rowCount = height,
   renew: readonly PixelRect[] = [],
+  behindM = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(28 + 4 * RENEW_RECTS);
   const floats = new Float32Array(words.buffer);
@@ -1069,6 +1074,7 @@ export function reprojectUniformWords(
   words[24] = rowStart >>> 0;
   words[25] = rowCount >>> 0;
   words[26] = renew.length;
+  floats[27] = Math.min(behindM, 1e37);
   renew.forEach((rect, i) => words.set(rect, 28 + 4 * i));
   return words;
 }
@@ -1084,9 +1090,12 @@ export function resolveUniformWords(
   rowCount = height,
   leftAt = 0,
   points: PointsPlace = { pxInfoOffset: 0, ptSlotsOffset: 0, focalPx: 1 },
-  apart = false,
+  tailAt = 0,
+  apart = 0,
+  white = 0,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(12);
+  const words = new Uint32Array(16);
+  words[10] = tailAt;
   words[0] = width;
   words[1] = height;
   words[2] = Math.max(1, stride);
@@ -1097,6 +1106,7 @@ export function resolveUniformWords(
   words[7] = points.pxInfoOffset >>> 0;
   words[8] = points.ptSlotsOffset >>> 0;
   new Float32Array(words.buffer)[9] = points.focalPx;
-  words[10] = Number(apart);
+  new Float32Array(words.buffer)[12] = white;
+  words[11] = apart;
   return words;
 }

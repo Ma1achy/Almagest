@@ -33,7 +33,6 @@ import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/in
 import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
 import { fieldCommand } from '../../../../src/ui/commands/fields.dev';
-import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 
 it('lists every field once, by scale and science, and takes a choice of up to six', () => {
   expect(fieldList.map(f => f.id)).toEqual(fields.map(f => f.id));
@@ -92,20 +91,25 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   const frame = (text: string | undefined, bodies = false) => {
     const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, system: 'bare', fields: text ? valueOf(chooseFields(text)) : undefined },
       address, time: session.clock.now, viewChanged: true, seed: place.seed, ...bodies && sent !== trip.stars.scene && { bodies: trip.stars.scene },
-      ...first && { font: GLYPHS } };
+      ...first && { afresh: true } };
     first = false;
     if (bodies) sent = trip.stars.scene;
     let { result } = selection.answer(data);
-    while (galaxies.make(Infinity)) ({ result } = selection.answer({ ...data, font: undefined }));
+    while (galaxies.make(Infinity)) ({ result } = selection.answer({ ...data, afresh: undefined }));
     return result;
   };
   const settle = async (text: string, bodies = false) => {
-    let result = frame(text, bodies);
+    let result = frame(text, bodies), still = 0, lastPatches = selection.out.patches.count;
     for (let turn = 0; turn < 400; turn++) {
       await new Promise(resolve => setTimeout(resolve, 0));
       const before = asked.length;
       result = frame(text, bodies);
-      if (!views.waiting && asked.length === before) return result;
+      const groundLate = bodies && result.reading.late.some(what => what.startsWith('ground') || what === 'globes');
+      const count = selection.out.patches.count;
+      if (!views.waiting && asked.length === before && !groundLate && count === lastPatches) {
+        if (++still >= 2) return result;
+      } else still = 0;
+      lastPatches = count;
     }
     throw Error('Pages did not stop coming');
   };

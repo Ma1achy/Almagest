@@ -29,7 +29,7 @@ export async function walkLeg(take: Take, record: StarSystem, address: PlaceKey,
   const sys = systemOf(record, departMoment), flip = outward(record), root = rootOf(sys);
   const bodyFixed = (i: number): Vec3 => {
     const knot = way.knots[i]!;
-    return scale(knot.dir, way.radiusM + knot.surfaceHeightM + knot.offsetFromSurfaceM + eyeM);
+    return scale(knot.dir, way.radiusM + (knot.figureRiseM ?? 0) + knot.surfaceHeightM + knot.offsetFromSurfaceM + eyeM);
   };
   const passes: TripPass[] = [];
   let last = '';

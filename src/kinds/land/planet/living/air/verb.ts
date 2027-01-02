@@ -60,8 +60,8 @@ export async function airAsked(ask: AirVerbAsk): Promise<Result<object, AirVerbF
   if (!air.ok) return air;
   const column = air.value.at({ direction: [...dir.value], heightM, cellM });
   if (!column.ok) return column;
-  const { open, why, ...facts } = column.value;
-  const view = open();
+  const { why, pressurePa, temperatureK, radiusM, scaleM, topM, hazeOpticalDepth, dustOpticalDepth } = column.value;
+  const facts = { pressurePa, temperatureK, radiusM, scaleM, topM, hazeOpticalDepth, dustOpticalDepth }, view = column.value.open();
   if (!view.ok) return view;
   const { rays, lamps, bandsUm, sky, cells, surface, emission } = view.value;
   const result = { address, momentTicks: written(moment), ...facts, heightM, cellM, eastNorthUp: ray, lamps, bandsUm, sky, cells, surface, emission,
@@ -72,7 +72,7 @@ export async function airAsked(ask: AirVerbAsk): Promise<Result<object, AirVerbF
     const image = await skyPicture(view.value, camera, ask.live && (() => ask.live!.turn()));
     return image.ok ? succeeded({ ...result, camera, linearRgbCdM2: [...image.value] }) : image;
   }
-  const pixelRad = Math.atan2(cellM, facts.radiusM + heightM);
+  const pixelRad = Math.atan2(cellM, radiusM + heightM);
   const sample = rays(Float32Array.from(ray), pixelRad, paths);
   if (!sample.ok) return sample;
   const { radianceWm2SrUm, transmission, tracedWm2SrUm } = sample.value;

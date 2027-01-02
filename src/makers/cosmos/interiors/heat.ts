@@ -2,7 +2,8 @@ import { tidalFluxWm2 as moonHeat } from '../../../core/physics/orbits/tides';
 import { log2 } from '../../../core/math/det';
 import { smoothstep01 } from '../../../core/math/smooth';
 import { draw } from '../../../core/random/chain';
-import { interiorVolumes } from '../../../core/physics/matter/lid';
+import { conductiveIceM, interiorVolumes } from '../../../core/physics/matter/lid';
+import { WATER_VAPOUR } from '../../../core/physics/matter/vapour';
 import { pureWaterCanBeLiquid } from '../../../core/physics/matter/water-phase';
 import { openSeaShare, type SeaClimate } from '../../../universe/systems/air/climate/open-sea';
 import { solid } from '../../../universe/systems/bodies';
@@ -68,10 +69,14 @@ export function surfaceHeat(input: InsideBodyInput) {
     waterShare > 5e-5
     && (pureWaterCanBeLiquid(input.surfaceWarmthK, input.surfacePressurePa) || input.surfaceWarmthK < 273.15 && openSeaShare(seaClimateOf(input)) > 0);
   const tidalFluxWm2 = tidalW / areaM2;
+  // source: OURS, plates ask for water in the crust and the mantle, and an ocean under its ice keeps the crust wet as an open one does; ESTIMATE, the tides of such a world spend their heat in the ice, so its plates have only the heat from within
+  const oceanUnderIce = !hasLiquidSurfaceWater && waterShare > 5e-5 && meanRadiusM * (1 - rRockTopShare) > conductiveIceM(Math.max(30, input.surfaceWarmthK), surfaceFluxWm2) && input.surfaceWarmthK < 273.15
+    && pureWaterCanBeLiquid(WATER_VAPOUR.triplePointK, Math.max(input.surfacePressurePa, WATER_VAPOUR.triplePressurePa));
+  const plateFluxWm2 = hasLiquidSurfaceWater ? surfaceFluxWm2 : oceanUnderIce ? surfaceFluxWm2 - tidalFluxWm2 : 0;
   let tectonicRegime: TectonicRegime = 'none';
   if (tidalFluxWm2 > 0.4) {
     tectonicRegime = 'pipe-heat';
-  } else if (hasLiquidSurfaceWater && waterShare < 0.15 && lidBreaks(input.seed, surfaceFluxWm2)) {
+  } else if (plateFluxWm2 > 0 && waterShare < 0.15 && lidBreaks(input.seed, plateFluxWm2)) {
     tectonicRegime = 'mobile-lid';
   } else if (!hasLiquidSurfaceWater && surfaceFluxWm2 > 0.055 && input.surfaceWarmthK > 500) {
     tectonicRegime = 'episodic';

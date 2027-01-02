@@ -4,7 +4,7 @@ fn fern_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = fern_piece_read(piece);
   let own = f32(one.form >> 8u) / 255.0;
   let middle = it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z;
-  let size = one.size * arrived(it, middle, one.size, fern_read(it.row).seen, own);
+  let size = one.size * arrived(middle, fern_read(it.row).seen, own);
   if (it.level == 0u) {
     let k = v / 3u;
     let a = 2.399963 * f32(k) + 6.2831853 * own;

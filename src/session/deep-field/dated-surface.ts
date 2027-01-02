@@ -9,13 +9,12 @@ import { spaceBetween, YOUNG_GYR } from '../../makers/cosmos/interiors/past/spac
 import { surfacePast, type SurfacePast } from '../../makers/cosmos/interiors/past/surface';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
 import { solveBodyEnvironment } from '../../makers/cosmos/magnetism/face';
-import { isSmallBody } from '../../makers/cosmos/small-bodies/population';
 import { livingPlanet, type PlanetFromBody } from '../../makers/land/planet-sites/living/of-body';
 import type { SurfaceRecipe, WorldLand } from '../../makers/land/planet-sites/living/gives';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import { lifeOfSystem } from '../../universe/ages/system';
 import { datedFrom, systemWithAge, todayOf } from '../../universe/systems/dated';
-import { bodyOf, type Body, type StarSystem } from '../../universe/systems/record';
+import { isSmallBody, bodyOf, type Body, type StarSystem } from '../../universe/systems/record';
 import { YEAR_STEPS, type Moment } from '../../universe/time/clock';
 import { elapsedGyr, momentFromDeltaGyr } from '../../universe/time/now';
 import { landAtDate } from '../star-systems/terrain';

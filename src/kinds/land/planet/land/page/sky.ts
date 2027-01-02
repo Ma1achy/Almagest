@@ -1,3 +1,4 @@
+import { levelUp } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { cross, dot, len, sub, unit, type Vector3 } from '../../../../../core/math/vec';
 import { gridFaces } from '../../../../../engine/render/debug-picture/surface/sphere';
 import type { GroundSamples, GroundSky } from '../../../../../engine/render/matter/gives';
@@ -48,7 +49,7 @@ export function groundSky(page: GroundSamples, pointM: Vector3, normal: Vector3)
     else returns.push({ triangle, share });
   }
   return { returns, horizonSine(sun) {
-    const up = unit(pointM), along = cross(cross(up, sun), up);
+    const up = levelUp({ radiusM: page.radiusM, land: { datum: page.datum } }, unit(pointM)), along = cross(cross(up, sun), up);
     if (len(along) === 0) return 0;
     return skyline(up, unit(along), delta.map(p => dot(p, up))).sine;
   } };

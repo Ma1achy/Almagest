@@ -24,7 +24,7 @@ export async function motionSwaySpeed(
   return succeeded((spot: Spot): Answer<number> => {
     const surface = ground.value.at(spot);
     if (!surface.ok) return surface;
-    const heightM = Math.max(0, surface.value.heightM + 2);
+    const heightM = Math.max(0, surface.value.reliefM + 2);
     const air = weather.value.at({ ...spot, heightM });
     if (!air.ok) return air;
     const up = spot.direction;

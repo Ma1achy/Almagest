@@ -37,5 +37,6 @@ for (const [index, [name, then]] of Object.entries(old.trees).entries()) it(`${n
     skeletonRow(K).forEach((v, q) => expect(Math.abs(v - was.skeleton[q]!), `skeleton ${q}`).toBeLessThanOrEqual(FORM * Math.abs(was.skeleton[q]!)));
     was.wood.forEach((row, l) => same(rowOf(measure(alone(wood(S, K, 0, l + 1, { cell: S.bark.cell, holdsGirth: false }), mats), 0)), row, `wood ${l + 1}`));
   });
-  then.shoots.forEach((row, l) => same(rowOf(measure(alone(thinnedShoot(k.shoots[0]!, { wood: 0, leaf: 1, extra: 2 }, l, 0, new Mesh()), mats), 0)), row, `shoot ${l}`));
+  // source: growth/leaf.ts, ribs and stalks are leaf now; painted as wood, as the old program did, each shoot is the old one
+  then.shoots.forEach((row, l) => same(rowOf(measure(alone(thinnedShoot(k.shoots[0]!, { wood: 0, leaf: 1, extra: 2, rib: 0 }, l, 0, new Mesh()), mats), 0)), row, `shoot ${l}`));
 }, 60_000);

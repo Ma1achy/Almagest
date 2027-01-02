@@ -5,6 +5,7 @@ import type { FlatSpace } from '../../../engine/render/debug-picture/scene';
 import type { FlatFrame, Host } from '../../../engine/render/frame/hosts';
 import type { Channels } from '../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../engine/render/picture/contract';
+import { litBodies } from '../../../engine/render/picture/lit-bodies';
 import { placedRows, type NamedRows } from '../../../engine/render/picture/named-rows';
 import type { Answer } from '../../../universe/address/faces';
 import noise from '../noise.wgsl?raw';
@@ -27,12 +28,12 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { bands, wm2PerNmg
     const unitM = space.frame.unitPc * parsecM, wide = reachM / unitM;
     picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: ringWorldPart.hookId, unitM,
       least: [middle[0] / unitM - wide, middle[1] / unitM - wide, middle[2] / unitM - wide], edge: 2 * wide, params: [0, 0, 0, 0],
-      blocks: [placedRows(rows, wm2PerNmgy as Vector3, () => undefined), { key: 'ring-world/crossing/' + crossed.join(' '), revision: 1, data: crossed }] });
+      blocks: [{ ...placedRows(rows, wm2PerNmgy as Vector3, () => undefined), steady: 'turns' }, { key: 'ring-world/crossing/' + crossed.join(' '), revision: 1, data: crossed }] });
   }
   return succeeded(undefined);
 }
 
 export function ringWorldHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [ringWorldPart], giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [ringWorldPart], wouldLight: litBodies<RingWorldSpace>(ringWorldPart.hookId, ({ ringWorlds }) => ringWorlds), giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

@@ -1,5 +1,7 @@
 // #import ./radiance.wgsl
 // #import ../shaders/srgb.wgsl
+// #import ../shaders/spread.wgsl
+// #import ../shaders/neutral-film.wgsl
 
 struct ExposeParams {
   width: u32, height: u32, mode: u32, binCount: u32,
@@ -19,16 +21,16 @@ const METER_LIT_IDX: u32 = 256u;
 const METER_SAMPLES_IDX: u32 = 257u;
 const METER_MAX_SAMPLES_IDX: u32 = 258u;
 const METER_REF_IDX: u32 = 259u;
+// source: OURS, beside the count of each bin stand the sums of the places of its light in it and of their squares
+const METER_SUMS: u32 = 260u;
+const METER_SQUARES: u32 = 516u;
+const METER_ALL: u32 = 772u;
+// source: OURS, 127 steps for each of the 33 million pixels of an 8K picture fill a word and no more
+const METER_STEPS = 127.0;
+fn meter_halvings(cfg: ExposeParams) -> u32 { return spread_halvings(f32(cfg.width) * f32(cfg.height), METER_STEPS); }
 
 fn screen_rgb(light: vec3f) -> vec3f {
   return vec3f(dot(expose_cfg.red.xyz, light), dot(expose_cfg.green.xyz, light), dot(expose_cfg.blue.xyz, light));
-}
-
-// source: neutral film response curve matching camera/graph/film-curve.ts.
-fn neutral_film_tone(y: f32, cfg: ExposeParams) -> f32 {
-  let shifted = max(y - cfg.toe, 0.0) * cfg.grey / (cfg.grey - cfg.toe) + 1e-9;
-  let q = pow(shifted, cfg.contrast);
-  return clamp(q / (q + cfg.knee) * cfg.whiteScale, 0.0, 1.0);
 }
 
 fn meter_quantile_wm2sr(share: f32, lit: u32, cfg: ExposeParams) -> f32 {
@@ -39,8 +41,11 @@ fn meter_quantile_wm2sr(share: f32, lit: u32, cfg: ExposeParams) -> f32 {
   for (var i = 0u; i < bins; i++) {
     let c = f32(atomicLoad(&meter_buf[i]));
     if (c > 0.0 && cum + c > want) {
-      let frac = clamp((want - cum + 0.5) / c, 0.0, 1.0);
-      let logVal = cfg.logMin + (f32(i) + frac) / f32(bins) * span;
+      let rank = clamp((want - cum + 0.5) / c, 0.0, 1.0);
+      let mean = f32(atomicLoad(&meter_buf[METER_SUMS + i])) / c;
+      let square = f32(atomicLoad(&meter_buf[METER_SQUARES + i])) * exp2(f32(meter_halvings(cfg))) / c;
+      let place = spread_place(mean, square, rank, METER_STEPS);
+      let logVal = cfg.logMin + (f32(i) + place) / f32(bins) * span;
       return exp2(logVal);
     }
     cum += c;
@@ -50,9 +55,17 @@ fn meter_quantile_wm2sr(share: f32, lit: u32, cfg: ExposeParams) -> f32 {
 
 @compute @workgroup_size(64, 1, 1)
 fn meterClear(@builtin(global_invocation_id) gid: vec3u) {
-  if (gid.x < 260u) {
+  if (gid.x < METER_ALL) {
     atomicStore(&meter_buf[gid.x], 0u);
   }
+}
+
+struct MeterRun { bin: u32, count: u32, sum: u32, squares: u32 }
+fn meter_add(run: MeterRun, halvings: u32) {
+  if (run.count == 0u) { return; }
+  atomicAdd(&meter_buf[run.bin], run.count);
+  atomicAdd(&meter_buf[METER_SUMS + run.bin], run.sum);
+  atomicAdd(&meter_buf[METER_SQUARES + run.bin], spread_halved(run.squares, halvings));
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -69,8 +82,8 @@ fn meterBins(@builtin(global_invocation_id) gid: vec3u) {
   var localLit = 0u;
   var localSamples = 0u;
   var localMaxSamples = 0u;
-  var lastBin = 256u;
-  var runCount = 0u;
+  let halvings = meter_halvings(expose_cfg);
+  var run = MeterRun(0u, 0u, 0u, 0u);
 
   for (var py = y0; py < yStop; py++) {
     let rowBase = py * expose_cfg.width;
@@ -79,21 +92,21 @@ fn meterBins(@builtin(global_invocation_id) gid: vec3u) {
       localSamples += pix.samples;
       localMaxSamples = max(localMaxSamples, pix.samples);
       let lum = rec709_luma(screen_rgb(pix.radiance));
-      if (lum > 0.0) {
+      if (lum > 0.0 && !pic_unsound(pix.radiance)) {
         localLit += 1u;
         let t = clamp((log2(lum) - expose_cfg.logMin) * invSpan, 0.0, 0.999999);
-        let bin = min(expose_cfg.binCount - 1u, u32(floor(t * f32(expose_cfg.binCount))));
-        if (bin == lastBin) {
-          runCount += 1u;
-        } else {
-          if (runCount > 0u) { atomicAdd(&meter_buf[lastBin], runCount); }
-          lastBin = bin;
-          runCount = 1u;
+        let place = t * f32(expose_cfg.binCount);
+        let bin = min(expose_cfg.binCount - 1u, u32(floor(place)));
+        let step = u32(round(METER_STEPS * clamp(place - f32(bin), 0.0, 1.0)));
+        if (run.count > 0u && bin != run.bin) {
+          meter_add(run, halvings);
+          run = MeterRun(bin, 0u, 0u, 0u);
         }
+        run = MeterRun(bin, run.count + 1u, run.sum + step, run.squares + step * step);
       }
     }
   }
-  if (runCount > 0u) { atomicAdd(&meter_buf[lastBin], runCount); }
+  meter_add(run, halvings);
   if (localLit > 0u) { atomicAdd(&meter_buf[METER_LIT_IDX], localLit); }
   if (localSamples > 0u) { atomicAdd(&meter_buf[METER_SAMPLES_IDX], localSamples); }
   if (localMaxSamples > 0u) { atomicMax(&meter_buf[METER_MAX_SAMPLES_IDX], localMaxSamples); }
@@ -132,9 +145,9 @@ fn developScreen(@builtin(global_invocation_id) gid: vec3u) {
   let refWm2Sr = bitcast<f32>(atomicLoad(&meter_buf[METER_REF_IDX]));
   let seen = screen_rgb(pix.radiance);
   let lum = rec709_luma(seen);
-  if (refWm2Sr > 0.0 && lum > 0.0) {
+  if (refWm2Sr > 0.0 && lum > 0.0 && !pic_unsound(pix.radiance)) {
     let scaled = lum / refWm2Sr * expose_cfg.grey * expose_cfg.gain;
-    let mapped = neutral_film_tone(scaled, expose_cfg);
+    let mapped = neutral_film(scaled, expose_cfg.grey, expose_cfg.contrast, expose_cfg.toe, expose_cfg.knee, expose_cfg.whiteScale);
     let rgb = linear_to_srgb(seen * (mapped / lum));
     screen_buf[1u + idx] = pack4x8unorm(vec4f(rgb, 1.0));
   } else {

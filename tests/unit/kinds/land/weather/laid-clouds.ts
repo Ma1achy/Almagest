@@ -792,7 +792,6 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
       seaSurface: input.seaSurface,
       sunDisc: input.sunDisc,
       sphereGround: input.sphereGround,
-      slot: input.slot,
     });
   }
 
@@ -813,7 +812,6 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
       airData: input.airData,
       flags: skyVolumeFlags(input, false),
       maxSteps: input.maxSteps ?? 192,
-      slot: input.slot,
       extras: [new Float32Array(4), new Float32Array(4), new Float32Array(4), new Float32Array(4), new Float32Array(4)],
     };
   }
@@ -868,7 +866,6 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
     seaSurface: input.seaSurface,
     sunDisc: input.sunDisc,
     sphereGround: input.sphereGround,
-    slot: input.slot,
   });
   return { ...volume, sharedBillows: true };
 }

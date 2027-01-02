@@ -1,7 +1,11 @@
-// #import ../../../../core/math/integration/ray-step.wgsl
-// #import ../../../../core/math/geometry/crowded.wgsl
-// #import ../../../../core/physics/light/emission/ratio.wgsl
+// #import ../../../core/math/integration/ray-step.wgsl
+// #import ../../../core/math/geometry/crowded.wgsl
+// #import ../../../core/physics/light/emission/ratio.wgsl
 const TAIL_STEPS: f32 = 480.0;
+// source: OURS, a ray is a fifth as thick as the tail at the head, opens by a three-hundredth of its way and waves by a three-hundredth of it
+const TAIL_RAY_HEAD: f32 = 0.2;
+const TAIL_RAY_OPENS: f32 = 0.0033;
+const TAIL_RAY_WAVES: f32 = 0.0035;
 
 struct TailRay { eye: vec3f, way: vec3f, at: f32, end: f32, seed: f32, reads: u32 }
 var<private> tail_rays: array<TailRay, CUSTOM_VOLS>;
@@ -80,6 +84,31 @@ fn tail_ions(row: u32, p: vec3f) -> f32 {
   return exp(-length(vec2f(aside, min(down, 0.0))) / (made + edge)) / (6.2831853 * (made + 2.0 * edge) * wide) * (0.5 + atan2(down, wide) / 3.14159265) / speed;
 }
 
+// source: ../../../makers/cosmos/small-bodies/tails/rays.ts; a thin straight ray has its light where the eye's ray passes it nearest, as the column of a normal spread, so that it needs no steps
+fn tail_rays_seen(row: u32, eye: vec3f, way: vec3f, begin: f32, end: f32) -> f32 {
+  let speeds = volume_store[row + 10u];
+  let star_m = volume_store[row + 3u].w;
+  let thick = TAIL_RAY_HEAD * volume_store[row + 8u].w;
+  var all = 0.0;
+  for (var k = 0u; k < TAIL_RAYS; k++) {
+    let ray = volume_store[row + 15u + 2u * k];
+    let side = volume_store[row + 16u + 2u * k];
+    let lean = dot(way, ray.xyz);
+    let sin2 = max(1.0 - lean * lean, 4e-4);
+    let s = (dot(ray.xyz, eye) - lean * dot(way, eye)) / sin2;
+    let t = lean * s - dot(way, eye);
+    let reach = length(side.xyz);
+    if (ray.w <= 0.0 || s <= 0.0 || s > 3.0 * reach || t < begin || t >= end) { continue; }
+    let normal = cross(way, ray.xyz) / sqrt(sin2);
+    let off = dot(eye, normal) - TAIL_RAY_WAVES * s * sin(6.2831853 * s / TAIL_WAVE_M - side.w) * dot(side.xyz, normal) / reach;
+    let wide = thick + TAIL_RAY_OPENS * s;
+    let speed = min(sqrt(speeds.x * speeds.x + 2.0 * speeds.y * s), speeds.z);
+    let nearer = star_m / length(s * ray.xyz + vec3f(star_m, 0.0, 0.0));
+    all += nearer * nearer * ray.w * exp(-s * s / (reach * reach) - 0.5 * off * off / (wide * wide)) / (2.5066283 * wide * sqrt(sin2) * speed);
+  }
+  return all;
+}
+
 // source: Haser 1957, radicals set free from what the nucleus gives and broken up on their way out
 fn tail_gas(row: u32, r: f32) -> vec3f {
   let lives = volume_store[row + 14u].xyz;
@@ -107,6 +136,7 @@ fn tail_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   var through = 1.0;
   var light = vec3f(0.0);
   var reads = 0u;
+  if (has_ions && to > ray.at) { light += ions * tail_rays_seen(row, ray.eye, ray.way, ray.at, to); }
   while (ray.at < to) {
     let here = ray.eye + ray.at * ray.way;
     let r = length(here) + 1.0;
@@ -134,7 +164,7 @@ fn tail_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     let nearer = star_m / star_r;
     var sent = lit.rgb * (nearer * nearer * tail_phase(dot(from_star, ray.way) / star_r) * dust);
     if (lit.w > 0.0) { sent += heat * radiation_ratio(warm.xyz / warm.w, warm.xyz / (warm.w * sqrt(nearer))) * dust; }
-    if (has_ions) { sent += ions * (nearer * nearer * tail_ions(row, p)); }
+    if (has_ions) { sent += ions * ((1.0 - TAIL_IN_RAYS) * nearer * nearer * tail_ions(row, p)); }
     if (away < gas_end) { sent += tail_gas(row, away); }
     let depth = dust * ds;
     if (depth > 1e-9) { reads += 1u; }

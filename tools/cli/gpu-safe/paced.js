@@ -50,6 +50,12 @@
   wrap(GPUDevice, 'createRenderPipeline', function (old, d) { compiling(d); const p = old.call(this, d); made.set(p, `${made.get(d?.vertex?.module) ?? ''}/${d?.fragment?.entryPoint ?? ''}`); return p })
   wrap(GPUDevice, 'createComputePipelineAsync', async function (old, d) { const over = compiling(d, true); try { const p = await old.call(this, d); made.set(p, madeOf(d)); return p } finally { over() } })
   const queue = []
+  // Buffers of a megabyte and more: made and not yet used, and what was made or written since the last submission, which bears its cost. For what is said of a long piece only.
+  const MB = 2 ** 20, unused = new WeakSet(); let heard = []
+  wrap(GPUDevice, 'createBuffer', function (old, d) { const b = old.call(this, d); if (d.size >= MB) { unused.add(b); heard.push(`made ${sized(b, d)}`) } return b })
+  const sized = (b, d = b) => `${d.label || 'unnamed'} of ${(d.size / MB).toFixed(1)} MB`
+  const using = b => { const first = unused.delete(b); return `${sized(b)}${first ? ', its first use' : ''}` }
+  const large = b => b?.size >= MB
   const dearest = new Map(), marched = new Map()
   let anew = () => { }
   globalThis.paced = {
@@ -144,8 +150,11 @@
    * runs from the begin to the end of the piece, that is read. (A small pass before and after would not do: nothing ties it to the work, and the chip runs it out of order.)
    */
   const theirs = u => (u.pass?.desc ?? u.desc)?.timestampWrites
-  /** What may go together: a copy goes alone (only so can it be sent again), one pass with a clock of the page (which is read), and all else (which is stamped). */
-  const sort = u => u.kind === 'copy' ? u : theirs(u) ? u.pass ?? u : ''
+  /**
+   * What may go together: a copy goes alone (only so can it be sent again), one pass with a clock of the page (which is read), and all else of one kind (which is stamped).
+   * Drawing and computing do not go together: with a begin stamped on the first pass and an end on the last, an M3 lost what two or more compute passes after a render pass had computed, in part or all of it, and said nothing.
+   */
+  const sort = u => u.kind === 'copy' ? u : theirs(u) ? u.pass ?? u : u.kind
   function stamps(dev, units, rec) {
     const c = clockOf(dev), a = units[0], b = units[units.length - 1], t = theirs(a)
     if (c.off) { rec.says = c.off; return null }
@@ -179,6 +188,7 @@
   }
   const pipeName = p => made.get(p) || p?.label || 'unnamed'
   const costName = u => u.pipe ? pipeName(u.pipe) : typeof u.key === 'string' ? u.key : 'unnamed' // never by its pass, which it may share with a march
+  const copied = u => u.name === 'copyBufferToBuffer' && [u.a[0], u.a[2]].some(large) ? [`from ${using(u.a[0])} to ${using(u.a[2])}, ${(u.a[4] / MB).toFixed(1)} MB copied`] : []
   const nameOf = u => u.pass?.label || u.key?.label || made.get(u.pipe) || (typeof u.key === 'string' ? u.key : 'unnamed')
   /** Waits until what was compiled before is over, so that it is not counted as time on the chip. */
   async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) compiles.delete(id); alive() } }
@@ -209,11 +219,11 @@
   async function run(q, dev, units, what, repeats = units.length === 1 && units[0].kind === 'copy') {
     await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
     flying = what ?? [...new Set(units.map(nameOf))].slice(0, 4).join(', ')
-    const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), rec = last = { wall: 0, says: 'stamps not read' }, clock = stamps(dev, units, rec), t0 = performance.now()
+    const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), rec = last = { wall: 0, says: 'stamps not read', beside: [...heard.splice(0), ...units.flatMap(copied)].slice(-6).join('; ') }, clock = stamps(dev, units, rec), t0 = performance.now()
     call(GPUQueue, 'submit', q, [encode(dev, units, clock)])
     const late = globalThis.setTimeout?.(() => stop(`a submission is not back after ${set.stall} ms`, 'limit'), set.stall)
     try { await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted]) } finally { during = null; globalThis.clearTimeout?.(late) }
-    const all = rec.wall = performance.now() - t0, meanwhile = beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : ''
+    const all = rec.wall = performance.now() - t0, meanwhile = beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : '', memory = rec.beside && `; memory: ${rec.beside}`
     stats.sent++; stats.units += units.length; stats.longest = Math.max(stats.longest, all)
     alive()
     if (all > set.stall) stop(`a submission took ${all.toFixed(0)} ms, limit ${set.stall}${meanwhile}`, 'limit')
@@ -223,10 +233,10 @@
       await readClock(q, dev, set.stall); alive() // what held up the piece may hold up its stamps too
       if (rec.end > rec.begin) {
         ms = rec.ms
-        if (all - ms > set.limit) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${rec.says}${meanwhile}`) }
+        if (all - ms > set.limit) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${rec.says}${meanwhile}${memory}`) }
         if (ms > set.stop) stop(`a submission took ${ms.toFixed(0)} ms on the chip, limit ${set.stop}${meanwhile}`, 'limit')
       } else {
-        if (repeats && beside.size) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${all.toFixed(0)} ms on the wall, ${rec.says}, sent once more${meanwhile}`); return run(q, dev, units, what, false) }
+        if (repeats && beside.size) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${all.toFixed(0)} ms on the wall, ${rec.says}, sent once more${meanwhile}${memory}`); return run(q, dev, units, what, false) }
         // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
         const usual = wait, now = await soon(ping(q, dev, true))
         if (all > set.stop) stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${meanwhile}`, 'limit')
@@ -243,7 +253,7 @@
     if (ms > set.limit) stats.over++
     alive(); return ms
   }
-  const tooLong = ms => { stop(`a piece of work that cannot be cut took ${ms.toFixed(0)} ms of its own, limit ${set.limit}; an empty submission takes ${wait.toFixed(0)} ms here`, 'limit'); alive() }
+  const tooLong = ms => { stop(`a piece of work that cannot be cut took ${ms.toFixed(0)} ms of its own, limit ${set.limit}; an empty submission takes ${wait.toFixed(0)} ms here${last?.beside ? `; memory: ${last.beside}` : ''}`, 'limit'); alive() }
   const note = (name, ms) => { if (!(ms <= dearest.get(name)?.ms)) dearest.set(name, { ms, chip: last }) }
 
   // ---- work other than marches: a piece is known by its pipeline or name and by its place among the same in one command buffer
@@ -368,9 +378,10 @@
   wrap(GPUQueue, 'writeBuffer', function (_, b, at, data, from, n) {
     const view = ArrayBuffer.isView(data), size = view ? data.BYTES_PER_ELEMENT ?? 1 : 1, o = (from ?? 0) * size, all = data.byteLength - o
     const start = (view ? data.byteOffset : 0) + o, copy = (view ? data.buffer : data).slice(start, start + (n === undefined ? all : n * size))
+    const tell = () => { if (large(b)) heard.push(`${(copy.byteLength / MB).toFixed(1)} MB written into ${using(b)}`) }
     if (set.log) heardWrite(b, at, copy)
     if (cutting) call(GPUQueue, 'writeBuffer', this, b, at, copy) // a march being cut: all that came before it is done
-    else add({ f: () => call(GPUQueue, 'writeBuffer', this, b, at, copy) })
+    else add({ f: () => { tell(); call(GPUQueue, 'writeBuffer', this, b, at, copy) } })
   })
   wrap(GPUQueue, 'writeTexture', function (_, to, data, layout, size) { const view = ArrayBuffer.isView(data), copy = view ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data.slice(0); add({ f: () => call(GPUQueue, 'writeTexture', this, to, copy, layout, size) }) })
   wrap(GPUQueue, 'onSubmittedWorkDone', function () { return later(() => { }) })

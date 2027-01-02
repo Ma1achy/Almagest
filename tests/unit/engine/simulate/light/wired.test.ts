@@ -115,7 +115,7 @@ describe('wired light face, weather cloud lamps, MatterEmission and swarm dimmin
         return succeeded({
           of: async () => succeeded({
             radiusM: planet.radius,
-            at: () => succeeded({ heightM: 120, normal: [1, 0, 0], rockId: 'oceanic-basalt' }),
+            at: () => succeeded({ reliefM: 120, figureRiseM: 0, normal: [1, 0, 0], rockId: 'oceanic-basalt' }),
           }),
         } as unknown as Faces[F]);
       }
@@ -352,7 +352,7 @@ describe('wired light face, weather cloud lamps, MatterEmission and swarm dimmin
         return succeeded({
           of: async () => succeeded({
             radiusM: planet.radius,
-            at: () => succeeded({ heightM: 80, normal: [1, 0, 0], rockId: 'continental-granite' }),
+            at: () => succeeded({ reliefM: 80, figureRiseM: 0, normal: [1, 0, 0], rockId: 'continental-granite' }),
           }),
         } as unknown as Faces[F]);
       }

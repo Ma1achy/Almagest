@@ -7,6 +7,7 @@ import { lightAtBody } from '../../../../src/engine/render/matter/surface/answer
 import { openLight } from '../../../../src/makers/shared/light/sources/open';
 import { lightHere } from '../../../../src/session/surface/sphere';
 import { designNamed } from '../../../../src/session/worlds/design';
+import { builtDesignNames } from '../../../../src/session/worlds/design/built';
 import { bodyOfFrame } from '../../../../src/engine/render/things/grounds';
 import { groundOf } from '../../../../src/engine/simulate/surface/frame';
 import { steps } from '../../../../src/universe/time/clock';
@@ -46,3 +47,23 @@ it('gives the studio the share of its lamp and the light of its walls', async ()
   expect(air[5]! * fluxNmgy[1]! / sunny.value.lamps[0]!.fluxNmgy[1]!).toBeCloseTo(26.7 / 133, 2);
   expect(sunny.value.angles).toBeGreaterThan(2);
 });
+
+it('gives the things and the smoke of every kind of built stage a daylight, with land or without', async () => {
+  // source: OURS, the light of a stage is found by what its world has; one stage of each such kind stands for its like, and every one that smokes is asked itself
+  const kinds = new Map(builtDesignNames.map(name => { const design = designNamed(name)!, { land, air, ringWorld, studio, planet, smoke, groundDesign } = design.scene.spheres.find(({ id }) => id === design.body)!;
+    return [JSON.stringify([!!land, !!air, !!ringWorld, !!studio, !!planet?.giant, !!groundDesign, smoke && 'line' in smoke && smoke.line]), name] as const; }));
+  const dark: string[] = [];
+  for (const name of kinds.values()) {
+    const lit = await lightHere(async () => succeeded(light) as never, { address: designNamed(name)!.address, moment: steps(0) }), day = lit.ok ? lit.value.daylight?.(visibleBands) : lit;
+    if (!day?.ok) dark.push(name + ' ' + JSON.stringify(day?.error));
+  }
+  expect(dark).toEqual([]);
+  expect([...kinds.values()]).toContain('made-launch-dawn');
+}, 300_000);
+
+it('reddens the low sun over the launch at dawn by the air of its stage', async () => {
+  const sunOver = async (name: string) => { const lit = await lightHere(async () => succeeded(light) as never, { address: designNamed(name)!.address, moment: steps(0) }), day = lit.ok ? lit.value.daylight?.(visibleBands) : lit; if (!day?.ok) throw new Error(JSON.stringify(day?.error)); return day.value.lamps[0]!; };
+  const dawn = await sunOver('made-launch-dawn'), bare = await sunOver('made-ring');
+  const blueKept = (lamp: typeof dawn) => lamp.air[2]! / lamp.air[0]!;
+  expect(blueKept(dawn)).toBeLessThan(blueKept(bare));
+}, 60_000);

@@ -11,7 +11,7 @@ import { cellToDirection, levelForCellWidthM, wayCellWidthM, WayTileStore, type 
 import type { Answer, AnswerFault, Face, Faces, Take } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { atPlace } from '../../run/fields/addressed';
-import { wayTerrainFromGround } from './terrain';
+import { overIce, wayTerrainFromGround } from './terrain';
 
 type Life = Extract<Awaited<ReturnType<Faces['life']['of']>>, { readonly ok: true }>['value'];
 type WeatherSample = Extract<ReturnType<Extract<Awaited<ReturnType<Faces['weather']['of']>>, { readonly ok: true }>['value']['at']>, { readonly ok: true }>['value'];
@@ -146,7 +146,7 @@ export async function openWays(take: Take): Promise<Face<Ways>> {
           if (!cover.ok) return cover;
           wayTerrain = wayTerrainFromGround(ground.value, wet.value, cover.value.share, cover.value.heightM, direction, cellM);
         }
-        const surfaceAirM = Math.max(0, (wet.value.surfacePresent ? Math.max(ground.value.heightM, wet.value.surfaceLevelM) : ground.value.heightM) - (wet.value.figureRiseM ?? 0));
+        const surfaceAirM = Math.max(0, wet.value.surfacePresent ? Math.max(ground.value.reliefM, wet.value.surfaceLevelM) : ground.value.reliefM);
         const airCellM = Math.max(cellM, weatherCellM);
         const wCell = cellKey(direction, radiusM, airCellM);
         const altitudeBandM = Math.max(0, Math.round(surfaceAirM / 100) * 100);
@@ -170,18 +170,20 @@ export async function openWays(take: Take): Promise<Face<Ways>> {
           windMS = [...wind.value];
         }
         const { temperatureK: kelvin, pressurePa } = weather.value;
-        const airDensityKgM3 = pressurePa === 0 ? 0 : 'densityKgM3' in weather.value ? weather.value.densityKgM3 : undefined;
+        const airDensityKgM3 = pressurePa === 0 ? 0 : weather.value.densityKgM3;
         if (typeof airDensityKgM3 !== 'number' || !Number.isFinite(airDensityKgM3))
           return failed({ kind: 'part-not-in-yet', what: 'air density for ways' });
-        const { surfacePresent, surfaceLevelM } = wet.value;
+        const { surfaceLevelM } = wet.value;
+        const carried = wet.value.surfacePresent && wet.value.iceCarriesKg >= who.parts.body.massKg;
+        const surfacePresent = wet.value.surfacePresent && !carried;
         const waterFlowMps: [number, number, number] = surfacePresent && needsWaterFlow ? [...wet.value.flowVectorBodyMS] : [0, 0, 0];
-        const { heightM: groundM } = ground.value;
-        return succeeded({ ...wayTerrain, heightM: groundM,
+        const { figureRiseM } = ground.value, groundM = carried ? surfaceLevelM : ground.value.reliefM;
+        return succeeded({ ...carried ? overIce(wayTerrain, surfaceLevelM, wet.value.iceGrip) : wayTerrain, heightM: groundM, figureRiseM,
           waterSurfaceM: surfacePresent ? surfaceLevelM : null,
           waterDepthM: surfacePresent ? Math.max(0, surfaceLevelM - groundM) : 0,
           waterFlowMps, pressurePa, kelvin, airDensityKgM3, ...(windMS && { windMS }) });
       } };
-      const storeKey = `${heightM ?? 0}:${needsTrees ? 1 : 0}:${needsWaterFlow ? 1 : 0}:${needsWind ? 1 : 0}`;
+      const storeKey = `${heightM ?? 0}:${needsTrees ? 1 : 0}:${needsWaterFlow ? 1 : 0}:${needsWind ? 1 : 0}:${who.parts.body.massKg}`;
       let store = stores.get(storeKey);
       if (!store) {
         store = new LazyWayStore(8192);

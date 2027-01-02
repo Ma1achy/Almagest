@@ -200,7 +200,7 @@ it('measures roadbed bearing and grade from ground normals and substances when r
   const way = corridor();
   const survey = { ...way, knots: way.knots.map((knot, i) => ({ ...knot, cumulativeDistanceM: i * 130 })) };
   const ground = { at: ({ direction }: { direction: [number, number, number] }) =>
-    succeeded({ heightM: 0, normal: direction, rockId: 'basalt', looseM: 0.2 }) } as unknown as import('../../../../../src/kinds/land/planet/land/ground/gives').Ground;
+    succeeded({ reliefM: 0, figureRiseM: 0, normal: direction, rockId: 'basalt', looseM: 0.2 }) } as unknown as import('../../../../../src/kinds/land/planet/land/ground/gives').Ground;
   const substances: Substances = {
     at: () => succeeded({ sound: { bed: { bearingPa: 50_000, pieceM: 1e-3, rattleShare: 1 }, youngPa: 1e8 } }) as never,
     stuff: () => failed({ kind: 'nothing-there', address: world, what: 'rock' }),

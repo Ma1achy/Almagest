@@ -24,8 +24,9 @@ function heightM(d: Vec3) {
   const ridge = (at: number, high: number) => high * Math.exp(-(((x + wave - at) / 330) ** 2));
   return ridge(-480, 240 + 40 * Math.sin(y / 520)) + ridge(480, 210) + 12 * Math.sin(x / 260 + y / 340);
 }
-function pageOf({ face, level, i, j }: Omit<PageName, 'ball'>) {
-  const at = (x: number, y: number) => heightM(direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y)));
+type Height = (d: Vec3) => number;
+function pageOf({ face, level, i, j }: Omit<PageName, 'ball'>, high: Height) {
+  const at = (x: number, y: number) => high(direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y)));
   const nodes = Float64Array.from({ length: (SIDE + 1) ** 2 }, (_, n) => at(n % (SIDE + 1) * CELLS / SIDE, Math.floor(n / (SIDE + 1)) * CELLS / SIDE));
   const lowM = Math.min(...nodes), highM = Math.max(...nodes), middleM = (lowM + highM) / 2, height = new Float32Array(2 * STORE * STORE);
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) height[2 * (y * STORE + x)] = at(x - 1, y - 1) - middleM;
@@ -34,8 +35,8 @@ function pageOf({ face, level, i, j }: Omit<PageName, 'ball'>) {
 
 // the finest pages stand on one side of a line through the middle of the ridges alone
 const edge = Math.floor(2 ** COARSE * (faceOf(base).u + 1) / 2);
-function land() {
-  const ground = new FlatGround({ seed: 1, gravity: 1, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => { if (job.level < FINE || job.level === FINE && job.i >> 1 >= edge) done(pageOf(job) as never, 0); } });
+function land(high: Height = heightM) {
+  const ground = new FlatGround({ seed: 1, gravity: 1, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => { if (job.level < FINE || job.level === FINE && job.i >> 1 >= edge) done(pageOf(job, high) as never, 0); } });
   const eye = scale(base, R + 6000), back = base, right = east, down = cross(back, right).map(x => -x) as Vec3;
   const view = { eye: scale(eye, 1e-3), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: 1600, widthPx: 2400, heightPx: 2400 };
   let patches = ground.select(view, false, 0);
@@ -47,6 +48,9 @@ function land() {
   gatherSoil({ made, faults: [], bytes: 0 } as never, scene);
   return scene;
 }
+
+const inBasis = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;
+const vertex = surfaceVertexCode().replace('override raised: f32 = 0.0', 'const raised: f32 = 1.0').replace('override nearM: f32', 'const nearM: f32 = 0.001').replace(/override fixedPins[^;]*;/, '').replace(/@vertex /g, '').replace(/@builtin\((?:vertex|instance)_index\) /g, '');
 
 export interface Shade { open: number; returned: number; level: number; page: number }
 /** The sky and the light sent back that a row of places sees, a pixel apart, in the shade of a low sun. */
@@ -71,8 +75,6 @@ export function shadeAlong() {
   } });
   const total = rows.length, dirs = new Float32Array(4 * total);
   lines.forEach((y, line) => { for (let n = 0; n < COUNT; n++) { const t = (n - COUNT / 2) * pixelM, way = unit(add(add(base, scale(east, (.8 * t - .3 * y) / R)), scale(north, (.6 * t + y) / R))); dirs.set(way, 4 * (line * COUNT + n)); } });
-  const inBasis = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;
-  const vertex = surfaceVertexCode().replace('override raised: f32 = 0.0', 'const raised: f32 = 1.0').replace('override nearM: f32', 'const nearM: f32 = 0.001').replace(/override fixedPins[^;]*;/, '').replace(/@vertex /g, '').replace(/@builtin\((?:vertex|instance)_index\) /g, '');
   const none = new Uint32Array(16), out = drawNative(reachableShader([vertex, `const BORDER = ${BORDER}i;\nconst ACROSS = ${ACROSS}i;`, reliefCover(), pageEntry(true), inBasis, sky.slice(sky.indexOf('var<private> placeLevel'), sky.indexOf('const SKY_KNOWN')), `
 @group(0) @binding(2) var<storage, read> dirs: array<vec4f>;
 @group(0) @binding(3) var<storage, read> asked: array<vec4f>;
@@ -106,6 +108,35 @@ export function shadeAlong() {
     asks++; missedOpen += Math.abs(truth.open - found[n]!.open); missedReturned += Math.abs(truth.returned - found[n]!.returned); truly += truth.returned; told += found[n]!.returned;
   }
   return { found, within, across, over, levels, missedOpen: missedOpen / asks, missedReturned: missedReturned / asks, truly: truly / asks, told: told / asks, seen: [Math.min(...found.map(s => s.open)), Math.max(...found.map(s => s.returned))] };
+}
+
+/** Ground a tenth of a texel apart behind a step so many texels high, with the sun over it by so much of its way: which places are dark, from the edge of the step on. */
+export function behindStep(texels: number, sunUp: number) {
+  const texel = texelM(R, FINE), wide = 2 ** FINE * CELLS, { face, u } = faceOf(base), edgeU = (Math.floor((u + 1) / 2 * wide) + .5) * 2 / wide - 1;
+  const scene = land(d => faceOf(d).face === face && faceOf(d).u > edgeU ? texels * texel : 0), used = (rows: { words: Uint32Array; count: number; stride: number }) => rows.words.slice(0, rows.count * rows.stride);
+  const soil = used(scene.soil), relief = used(scene.relief), { stride } = scene.soil, { v } = faceOf(base), COUNT = 160, dirs = new Float32Array(4 * COUNT), asked = new Float32Array(4 * COUNT);
+  const i = Math.floor((edgeU + 1) / 2 * 2 ** FINE), j = Math.floor((v + 1) / 2 * 2 ** FINE);
+  let slot = 0;
+  while ([face, FINE, i, j].some((n, k) => soil[slot * stride + 4 + k] !== n)) if (++slot === scene.soil.count) throw Error('Stand the page of the step');
+  const place = (n: number) => { const atU = edgeU - (n / 10 - 2) * 2 / wide; return { way: unit(direction(face, atU, v)), x: ((atU + 1) / 2 * 2 ** FINE - i) * CELLS, y: ((v + 1) / 2 * 2 ** FINE - j) * CELLS }; };
+  for (let n = 0; n < COUNT; n++) { const { way, x, y } = place(n); dirs.set(way, 4 * n); asked.set([x, y, slot], 4 * n); }
+  const toward = unit(sub(place(0).way, place(COUNT - 1).way)), sun = unit(add(toward, scale(base, sunUp - dot(toward, base)))), none = new Uint32Array(16);
+  const out = drawNative(reachableShader([vertex, `const BORDER = ${BORDER}i;\nconst ACROSS = ${ACROSS}i;`, reliefCover(), pageEntry(true), inBasis, `
+@group(0) @binding(2) var<storage, read> dirs: array<vec4f>;
+@group(0) @binding(3) var<storage, read> asked: array<vec4f>;
+@group(0) @binding(11) var<storage, read_write> out: array<vec4f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let a = asked[id.x];
+  let page = u32(a.z);
+  let sun = vec3f(${sun.join()});
+  pagePlace.met = true;
+  pagePlace.uv = a.xy;
+  standOver(page, dirs[id.x].xyz, 0.0);
+  let steep = pageSteep(pages[page].relief - 1u, a.xy);
+  let slope = steep.x * pagePlace.du + steep.y * pagePlace.dv;
+  out[id.x] = vec4f(pageShadow(sun, page) * f32(dot(vec3f(-slope, 1.0), inBasis(pagePlace.basis, sun)) > 0.0), 0.0, 0.0, 0.0);
+}`].join('\n')), [new Float32Array(24), used(scene.patches), dirs, asked, none, none, none, none, soil, new Float32Array(64), relief, new Float32Array(4 * COUNT)], [COUNT, 1], 2);
+  return Array.from({ length: COUNT }, (_, n) => ({ behind: n / 10 - 2, dark: out[4 * n]! < .5 }));
 }
 
 /** The same two, worked out from the land itself: sixty-four ways, fine steps, and each place in sight followed to the sun. */

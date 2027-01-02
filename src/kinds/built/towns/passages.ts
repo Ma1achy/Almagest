@@ -23,7 +23,7 @@ export async function openPassages(host: WorldHost): Promise<OpenWorld> {
       return answer?.ok ? [{ ...parent, building: answer.value }] : [];
     },
     size({ context, region, plot }, eye) {
-      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes);
       const point = localPointToBody3(tangent, plot.centre, plot.elevationM);
       return { distanceM: distanceToPointM(eyeInBodyFrame(eye, context.bodyFrame), point),
         radiusM: Math.sqrt(plot.areaM2), errorM: 0 };
@@ -31,7 +31,7 @@ export async function openPassages(host: WorldHost): Promise<OpenWorld> {
     children: () => [],
     flat({ context, region, building }, _, scene) {
       const { originM: [frontEastM, frontNorthM, baseM], along: [east, north] } = building.placement;
-      const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, context.world.causes);
       for (const passage of passagesOf(building)) {
         const plan = passage.map(([x, y]) => [frontEastM + east * x - north * y, frontNorthM + north * x + east * y] as const);
         const heightsM = passage.map(point => point[2] + baseM);

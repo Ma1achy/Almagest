@@ -1,3 +1,4 @@
+import { scheduler } from 'node:timers/promises';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
@@ -130,7 +131,7 @@ it('stands in the picture because the births gave the star a disc, coarse first 
       const level = world.levels({ request: { pictureBands: visibleBands } } as never)['birth-disc/volume'] as WorldLevel<never>, out = new FlatScene();
       for (const cell of level.here(parent as never, eye as never)) level.flat(cell, eye as never, out, 1, 0);
       discs = (out.spaces.find(space => space.frame.id === frame.id) as DiscSpace | undefined)?.birthDiscs;
-      await new Promise(done => setTimeout(done, 5));
+      await scheduler.yield();
     }
     return discs ?? [];
   };

@@ -45,8 +45,8 @@ it('keeps the same ground under a town through its lifetime and across page leve
     expect(picture.sphere.land).toEqual(body.land);
     const terrain = world(body.land!, body.radiusM);
     const heightsM = levelsM.map(cellM => {
-      const addressedM = valueOf(ground.heightAt!({ direction, cellM }));
-      const pageM = elevation(terrain, direction, cellM).heightM;
+      const addressedM = valueOf(ground.reliefAt!({ direction, cellM }));
+      const { heightM, page } = elevation(terrain, direction, cellM), pageM = page.reliefM?.[4] ?? heightM;
       if (cellM >= 512) expect(pageM).toBeCloseTo(addressedM, 3);
       return addressedM;
     });

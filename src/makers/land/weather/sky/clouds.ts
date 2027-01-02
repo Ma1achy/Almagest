@@ -14,6 +14,7 @@ import {
   smoothRange,
 } from '../math';
 import {
+  hadleyEdgeRad,
   specificGasConstant,
   WATER_VAPOUR,
   type ClimateMeanSample,
@@ -283,7 +284,9 @@ export function diagnoseSky(
     const qsBase = saturationMixingRatio(world, col.lift.baseTemperatureK, readProfile(col.heightsM, col.pressurePa, lclM));
     const stormRain = Math.min(180, 14 * stormIntensity * Math.log(1 + col.lift.capeJKg / 300) * clampValue((qsBase / 0.012) * (rho0 / 1.2), 0, 6));
     const hailIndex = smoothRange(18, 34, updraughtMS) * smoothRange(5200 * depthScale, 2800 * depthScale, col.lift.freezingLevelM);
-    const flashRatePerKm2H = anvilShare * flashesPerKm2H(world, stormIntensity, stormRain, climate.inlandShare, col.tropicalWetness);
+    // source: OURS, the storms of the tropics are those within the first belt of the air, whose edge wavers by a tenth, and those of a cyclone
+    const tropicalShare = Math.max(col.tropicalWetness, smoothRange(1.1, 0.9, col.absLatDeg * Math.PI / 180 / hadleyEdgeRad(world)));
+    const flashRatePerKm2H = anvilShare * flashesPerKm2H(world, stormIntensity, stormRain, climate.inlandShare, tropicalShare);
     const partialStorm: Omit<StormCloud, 'kindName'> = {
       intensity: stormIntensity,
       baseM: lclM,

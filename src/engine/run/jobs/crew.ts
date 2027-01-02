@@ -1,4 +1,4 @@
-import { makerMs } from './measure';
+import { jobTimes, makerMs } from './measure';
 import { noteFault, spawn } from '../../../core/workers/spawn';
 import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
@@ -6,21 +6,25 @@ import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
 import { arraysOf, SHORT_MS, type Crew, type JobSource, type Opened, type Slice } from './queue';
 import { AHEAD_MS } from '../level/forecast';
-import type { SpanLog } from '../profile/span-log.dev';
 
 export { AHEAD_MS };
 
-export const jobTimes: { log?: SpanLog } = {};
 
 export interface CrewCall { shared?: string; id: number; source: string; job: string; data: unknown; slices?: boolean; through?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
 export interface Paused { id: number; paused: true; part?: object }
 export interface Fetching { id: number; fetching: boolean }
+export interface Waiting { id: number; waits: boolean }
 export const READY = { id: 0, ready: true } as const;
+// source: OURS, a job that no one may put off still lets short work in after so long
+export const THROUGH_MS = 20;
+// source: an unlisted shore in the twin, pieces of the far web of 60 to 90 ms kept every hand full for 1.35 s before the record of the galaxy
+const LEAD_WAITS_MS = 100;
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
 interface Call {
   through?: (stop: () => void) => void;
+  unbroken?: boolean;
   behind?: boolean;
   shared?: string;
   lost?: number;
@@ -36,7 +40,7 @@ interface Call {
   pause?: (slice: Slice, part?: object) => void;
   yes: (made: object) => void;
   no: (e: Error) => void }
-export type CrewMessage = CrewReply | Paused | Fetching | typeof READY;
+export type CrewMessage = CrewReply | Paused | Fetching | Waiting | typeof READY;
 export interface CrewPort {
   terminate(): void;
   postMessage(message: CrewCall | CrewStep | CrewNews, move?: Transferable[]): void;
@@ -47,8 +51,9 @@ export interface CrewPort {
 interface Hand {
   number: number;
   worker: CrewPort;
-  paused: Map<number, Call>;
+  paused: Map<number, { call: Call; slice: Slice }>;
   calls: Map<number, Call>;
+  waiting: Map<number, { call: Call; limit: ReturnType<typeof deadlineAction> }>;
   holds: Set<string>;
   input?: object;
   ready?: boolean;
@@ -76,13 +81,32 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const all: Hand[] = [], news: { topic: string; name: string; value: unknown }[] = [];
   let next = 1, started = 0;
   const mayRestart = (call: Call) => !call.move?.length && !call.sentPart;
+  const waitsOver = (h: Hand) => [...h.waiting].map(([id, { call, limit }]) => { limit.cancel(); h.waiting.delete(id); return call; });
+  const waits = (h: Hand, { id, waits: begins }: Waiting) => {
+    const call = h.calls.get(id), before = h.waiting.get(id);
+    if (begins && call) {
+      const limit = deadlineAction(nowMs);
+      h.calls.delete(id);
+      h.waiting.set(id, { call, limit });
+      limit.at(nowMs() + START_MS, () => {
+        h.waiting.delete(id);
+        h.worker.postMessage({ id, step: 'drop' } satisfies CrewStep);
+        call.no(new Error(`${call.source} ${call.job}: what it waits for did not come in ${START_MS} ms`));
+      });
+    } else if (!begins && before) {
+      before.limit.cancel();
+      h.waiting.delete(id);
+      h.calls.set(id, before.call);
+    }
+    watch(h);
+  };
   const lose = (h: Hand, why: string) => {
     if (h.gone) return;
     h.deadline.cancel(); h.worker.terminate(); h.gone = true;
     const at = all.indexOf(h); if (at >= 0) all.splice(at, 1);
-    const [first, ...rest] = h.calls.values();
+    const [first, ...rest] = [...h.calls.values(), ...waitsOver(h)];
     h.calls.clear();
-    for (const [id, call] of h.paused) {
+    for (const [id, { call }] of h.paused) {
       if (mayRestart(call)) continue;
       h.paused.delete(id);
       call.no(new Error(why));
@@ -113,11 +137,12 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const start = (): Hand => {
     let h!: Hand;
     const worker = spawn('maker worker', make, why => lose(h, why));
-    h = { number: ++started, worker, deadline: deadlineAction(nowMs), paused: new Map(), calls: new Map(), holds: new Set(), fetching: new Set() };
+    h = { number: ++started, worker, deadline: deadlineAction(nowMs), paused: new Map(), calls: new Map(), waiting: new Map(), holds: new Set(), fetching: new Set() };
     h.worker.onmessage = ({ data: r }: MessageEvent<CrewMessage>) => {
       const first = !h.ready;
       h.ready = true;
       if ('ready' in r) { if (first) watch(h); return; }
+      if ('waits' in r) { waits(h, r); return; }
       if ('fetching' in r) {
         if (r.fetching) h.fetching.add(r.id); else h.fetching.delete(r.id);
         watch(h);
@@ -130,7 +155,6 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       if ('paused' in r && c.pause) {
         const id = r.id;
         c.sentPart ||= r.part !== undefined;
-        h.paused.set(id, c);
         const send = (step: CrewStep['step']) => {
           if (!h.paused.delete(id)) return;
           if (step === 'drop') c.no(new DOMException('Work cancelled', 'AbortError'));
@@ -139,7 +163,9 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
           try { h.worker.postMessage({ id, step } satisfies CrewStep); }
           catch (error) { lose(h, String(error)); }
         };
-        c.pause({ ready: () => !h.calls.size, resume: () => send('resume'), drop: () => send('drop') }, r.part);
+        const slice: Slice = { ready: () => !h.calls.size, resume: () => send('resume'), drop: () => send('drop') };
+        h.paused.set(id, { call: c, slice });
+        c.pause(slice, r.part);
       } else if ('made' in r) {
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
         if (r.atMs !== undefined && r.ms !== undefined) jobTimes.log?.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
@@ -157,11 +183,15 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   let awayMs = 0;
   const heard = (endedMs: number) => { const ms = Math.min(MOST_AWAY_MS, Math.max(0, performance.timeOrigin + profileMs() - endedMs)); awayMs = Math.max(ms, (7 * awayMs + ms) / 8); };
   const costMs = (source: string, job: string, estimateMs: number) => took.get(source + '|' + job) ?? estimateMs;
-  const load = (h: Hand) => { let ms = 0; for (const c of h.calls.values()) if (!c.through) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  const cost = (h: Hand, counts: (c: Call) => boolean) => { let ms = 0; for (const c of h.calls.values()) if (counts(c)) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  // source: slices.ts, short work on a hand that makes one of the longest ways waits until that lets it in
+  const load = (h: Hand) => cost(h, c => !c.through) + ([...h.calls.values()].some(c => c.through) ? THROUGH_MS : 0), whole = (h: Hand) => cost(h, () => true);
+  // source: a cold jump to Mars on the twin (1 January 2027), the first page of the ground rested between two slices when a galaxy of 14.8 s took its hand, and what has begun on a hand goes on only there
+  const isKept = (h: Hand) => [...h.paused.values()].some(({ slice }) => slice.lacked?.());
   let shortHands = hands;
   const isLong = (c: Call) => c.estimateMs > SHORT_MS && !c.through;
   const forShort = () => {
-    const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => h.calls.size);
+    const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => [...h.calls.values()].some(c => !c.through));
     return held.length < shortHands ? free : held.slice(0, shortHands);
   };
   const isLate = (h: Hand) => h.calls.size > 0 && load(h) <= awayMs;
@@ -169,10 +199,10 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const give = (c: Call, hand?: Hand) => {
     try {
       const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
-      const local = preferred(c.sector), at = isLong(c) ? all : forShort(), from = at.length ? at : all;
-      const more = all.length < hands && (isLong(c) || at.filter(x => x.calls.size).length < shortHands);
+      const long = isLong(c) || !!c.through, weight = long ? whole : load, local = preferred(c.sector), at = long ? all : forShort(), some = at.length ? at : all, open = c.unbroken ? some.filter(x => !isKept(x)) : some, from = open.length ? open : some;
+      const more = all.length < hands && (long || at.filter(x => x.calls.size).length < shortHands);
       const h = hand ?? own ?? (c.behind ? all.filter(isLate).sort((a, b) => load(a) - load(b))[0] : undefined) ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => x.ready && !x.calls.size) ?? from.find(x => !x.calls.size)
-        ?? (more || !from.length ? start() : from.reduce((a, b) => load(b) < load(a) ? b : a)),
+        ?? (more || !from.length ? start() : from.reduce((a, b) => weight(b) < weight(a) ? b : a)),
         id = next++;
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
@@ -187,7 +217,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       const sent = attempt(() => h.worker.postMessage({
         id, source: c.source, job: c.job, data, ...input && { shared }, ...c.through ? { through: true } : c.pause && { slices: true },
       } satisfies CrewCall, c.move ?? []), cause => ({ kind: 'send', cause } as const));
-      c.through?.(() => { if (h.calls.has(id)) h.worker.postMessage({ id, step: 'drop' } satisfies CrewStep); });
+      c.through?.(() => { if (h.calls.has(id) || h.waiting.has(id)) h.worker.postMessage({ id, step: 'drop' } satisfies CrewStep); });
       if (sent.ok && input) h.input = input;
       if (!sent.ok) {
         h.calls.delete(id);
@@ -203,12 +233,14 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
     get buffers() { return [news, ...all.map(hand => hand.calls)]; },
     each: (source, job) => Promise.all(all.map(hand => new Promise<object>((yes, no) =>
       give({ source, job, data: null, estimateMs: 0, yes, no }, hand)))),
-    available: (alone, sector) => {
+    available: (alone, sector, leads, unbroken) => {
       const own = alone === undefined ? undefined : all.find(h => h.holds.has(alone));
       // source: half of AHEAD_MS, so that a hand which alone keeps a place has its next short piece at hand and does not wait for whoever holds the queue
       if (own) return !own.calls.size || load(own) < AHEAD_MS / 2 + awayMs;
       const local = preferred(sector);
-      return local ? !local.calls.size : all.length < hands || all.some(h => !h.calls.size);
+      const open = unbroken ? all.filter(h => !isKept(h)) : all;
+      if (leads && open.some(h => ![...h.calls.values()].some(isLong) && load(h) <= LEAD_WAITS_MS)) return true;
+      return local && open.includes(local) ? !local.calls.size : all.length < hands || open.some(h => !h.calls.size);
     },
     behind: () => all.some(isLate),
     spare: most => { shortHands = Math.max(1, most); },
@@ -224,13 +256,13 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through) => new Promise((yes, no) => give({ sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
+    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared, behind, through, unbroken) => new Promise((yes, no) => give({ unbroken, sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, behind, through, yes, no })),
     stop: () => {
       for (const h of all.splice(0)) {
         h.deadline.cancel();
         h.worker.onmessage = h.worker.onerror = h.worker.onmessageerror = null;
         h.worker.terminate();
-        for (const c of [...h.calls.values(), ...h.paused.values()]) c.no(new DOMException('Crew stopped', 'AbortError'));
+        for (const c of [...h.calls.values(), ...[...h.paused.values()].map(({ call }) => call), ...waitsOver(h)]) c.no(new DOMException('Crew stopped', 'AbortError'));
         h.calls.clear(); h.paused.clear();
       }
       news.length = 0;

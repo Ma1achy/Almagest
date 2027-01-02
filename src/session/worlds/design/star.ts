@@ -1,3 +1,4 @@
+import { rooted } from '../../../makers/cosmos/jets/pulses';
 import { childFrame, PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import { add, cross, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { astronomicalUnitM, parsecM, solarLuminosityW } from '../../../core/physics/constants';
@@ -7,6 +8,7 @@ import { formSystem } from '../../../universe/systems/make';
 import type { Spec, StarSystem } from '../../../universe/systems/record';
 import { apart } from '../../../universe/systems/stars/feeding/record';
 import { gravityRadius } from '../../../universe/systems/stars/hole';
+import { shellRadius } from '../../../universe/systems/stars/nova';
 import { sceneFrame } from '../../../universe/time/scene-frames';
 import type { Moment } from '../../../universe/time/clock';
 import { broken } from '../../../core/result';
@@ -19,6 +21,7 @@ interface StarDesign {
   readonly name: string;
   readonly of: Made & { readonly seed?: number };
   readonly in: Ruler;
+  readonly reachM?: number;
   readonly over?: 'spots';
   readonly throws?: Outflow;
   readonly eye: Vector3;
@@ -45,12 +48,12 @@ const EDGE = unit([1, -.02, -.016]);
 // source: cloud/compact-look-4 compact-look/web.py (`crab_far`, `crab_edge`, `crab_in`), in radii of the nebula, 1.7 parsecs
 const CAGE = 1.7, VIEWED = unit([-.55, -.95, .38]), JET = unit([.29, -.55, .78]), BESIDE = unit(cross(VIEWED, JET));
 const caged = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
-  ({ name, of: { compact: 'pulsar-wind' }, in: 'parsec', eye: scale(eye, CAGE), at: scale(at, CAGE), acrossDeg, aspect: 16 / 9 });
+  ({ name, of: { compact: 'pulsar-wind' }, in: 'parsec', reachM: CAGE * parsecM, eye: scale(eye, CAGE), at: scale(at, CAGE), acrossDeg, aspect: 16 / 9 });
 // source: cloud/live-jets makers/cosmos/galaxy/physics/data/flow-young-star.flow, 768 cells of 2.424e-4 parsecs, and photoreal/docs/objects/live-jets.md; makers/cosmos/jets/pulses.ts envelopeOpticalDepthV, 3.8 through the whole cloud, half of it before the flow
-const YOUNG_FLOW: Outflow = { piece: 'young-star', spectrum: 'shock', seed: 1, axis: unit([1, .22, .06]), lengthUnit: .18617, unitM: parsecM,
-  lineLuminosityW: .04 * solarLuminosityW, dustScale: 1, veiledTauV: 1.9, starLuminosityW: .15 * solarLuminosityW, starTemperatureK: 4000 };
+const YOUNG_FLOW: Outflow = rooted({ piece: 'young-star', spectrum: 'shock', seed: 1, axis: unit([1, .22, .06]), lengthUnit: .18617, unitM: parsecM,
+  lineLuminosityW: .04 * solarLuminosityW, dustScale: 1, veiledTauV: 1.9, starLuminosityW: .15 * solarLuminosityW, starTemperatureK: 4000 });
 const thrown = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
-  ({ name, of: { mass: .6, age: .002 }, in: 'parsec', throws: YOUNG_FLOW, eye: scale(eye, YOUNG_FLOW.lengthUnit), at: scale(at, YOUNG_FLOW.lengthUnit), acrossDeg, aspect: 16 / 9 });
+  ({ name, of: { mass: .6, age: .002 }, in: 'parsec', reachM: YOUNG_FLOW.lengthUnit * YOUNG_FLOW.unitM, throws: YOUNG_FLOW, eye: scale(eye, YOUNG_FLOW.lengthUnit), at: scale(at, YOUNG_FLOW.lengthUnit), acrossDeg, aspect: 16 / 9 });
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);
 
 // source: cloud/stars-look-3 stars-look/scenes.py, cloud/disc-volume-4 disc-volume/shots.py (VIEWS), cloud/compact-look-4 compact-look/scenes3.py (VIEWS3) and star3.py
@@ -132,8 +135,10 @@ export function designedStar(id: string) {
   const inScene = (point: Vector3): Vector3 => add(sphere.position, turned(own(point)), unitM);
   const eye = inScene(design.eye), fwd = unit(sub(inScene(design.at ?? [0, 0, 0]), eye));
   const pole = turned(own(design.up ?? [0, 0, 1])), up = unit(cross(cross(fwd, pole), fwd));
-  const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [...SUN_POSITION] as Vector3,
-    radius: Math.max(40 * astronomicalUnitM, 400 * unitM) });
+  const radius = design.in === 'parsec'
+    ? Math.max(40 * astronomicalUnitM, design.reachM ?? (sphere.shell ? shellRadius(sphere.shell) : parsecM))
+    : Math.max(40 * astronomicalUnitM, 400 * unitM);
+  const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [...SUN_POSITION] as Vector3, radius });
   const at = (time: Moment, inFrame = frame): BodyScene => {
     const scene = placed(system, inFrame, time, null);
     return design.throws ? { ...scene, spheres: scene.spheres.map(one => one.id === sphere.id ? { ...one, outflow: { ...design.throws!, axis: turned(design.throws!.axis as Vector3) } } : one) } : scene;

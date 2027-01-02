@@ -14,7 +14,6 @@ import type {
   ParticlesWaterReading,
   SoundWaterReading,
   WaterHappeningReading,
-  WaysWaterReading,
 } from './givers';
 import type { LiquidKind, LiquidRecord } from './liquids';
 import { sampleWaterPlace, type ResolvedWaterQuery } from './sample';
@@ -144,6 +143,7 @@ export interface WaterReading {
   readonly depthM: number;
   readonly waterTableM: number;
   readonly figureRiseM?: number;
+  readonly levelUp?: Vector3;
   readonly aquiferDepthM: number;
   readonly flowEastMS: number;
   readonly flowNorthMS: number;
@@ -157,12 +157,13 @@ export interface WaterReading {
   readonly clearnessM: number;
   readonly iceThicknessM: number;
   readonly iceCoverShare: number;
+  readonly iceCarriesKg: number;
+  readonly iceGrip: number;
   readonly ice: IceReading;
   readonly level: LevelReading;
   readonly current: CurrentReading;
   readonly wave: WaveReading;
   readonly column: DepthColumnReading;
-  readonly ways: WaysWaterReading;
   readonly particles: ParticlesWaterReading;
   readonly sound: SoundWaterReading;
   readonly harbour: HarbourReading;

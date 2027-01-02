@@ -10,7 +10,7 @@ import { localMedium } from '../local-medium';
 import { surfaceOf, type Surface } from '../room/surface';
 import { standingFrame } from '../room';
 import type { SoundWorld, RayHit } from '../world';
-import type { Around, Substances } from './here';
+import { heightOf, type Around, type Substances } from './here';
 
 // source: PRIOR: a ray of sound is followed no farther than this, and past it the way is open.
 const MOST_RAY_M = 200;
@@ -25,11 +25,11 @@ export function matterAt(substances: Answer<Substances>, heightM: number, atM: V
 }
 
 export function contactWorld(here: Around): SoundWorld {
-  const { contact, radiusM } = here, untold = new Set<string>();
+  const { contact } = here, untold = new Set<string>();
   const known = new BoundedMap<string, Surface | null>(512), media = new BoundedMap<string, LayeredMedium | null>(512);
 
   const surface = (what: string, atM: Vec3, stuffId: string, stuff?: MaterialRow | string): Surface | undefined => {
-    const made = matterAt(here.substances, len(atM) - radiusM, atM, stuffId, stuff), key = made.ok ? JSON.stringify(made.value) : `${what} ${stuffId}`;
+    const made = matterAt(here.substances, heightOf(here, atM), atM, stuffId, stuff), key = made.ok ? JSON.stringify(made.value) : `${what} ${stuffId}`;
     const had = known.get(key);
     if (had !== undefined) return had ?? undefined;
     const solid = made.ok ? surfaceOf(solidOf(made.value.row, { ...AS_IT_LIES, wet: made.value.wet })) : null;
@@ -43,7 +43,7 @@ export function contactWorld(here: Around): SoundWorld {
     medium(atM) {
       const at: Vec3 = [atM[0], atM[1], atM[2]], key = at.map(x => Math.round(x)).join(), had = media.get(key);
       if (had !== undefined) return had;
-      const found = localMedium(here.waters, here.weather, { direction: unit(at), heightM: len(at) - radiusM, cellM: 1 }, here.atmosphere);
+      const found = localMedium(here.waters, here.weather, { direction: unit(at), heightM: heightOf(here, at), cellM: 1 }, here.atmosphere);
       if (!found.ok) untold.add('the air or water there');
       const medium = found.ok ? found.value : null;
       media.set(key, medium);

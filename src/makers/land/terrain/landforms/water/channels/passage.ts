@@ -9,6 +9,7 @@ import type { ClimateSample } from '../../../../climate/sample';
 // source: local-ground/niches/src/lands.rs Cave::ceiling, 24 m reach and 4.2 m opening
 export const PASSAGE_REACH_M = 24;
 export const OPENING_M = 4.2;
+const MOUTH_HALVINGS = 10;
 
 export interface Passage {
   readonly kind: 'cave' | 'arch';
@@ -53,10 +54,14 @@ function excavate(up: Vector3, radiusM: number, axis: Vector3, floorM: number, b
   if (!(boreM > 0 && heightM(up) > floorM + 2 * boreM)) return;
   const centre = scale(up, radiusM + floorM + boreM);
   const stations = Math.ceil(PASSAGE_REACH_M / (OPENING_M / 2));
+  const centreAt = (alongM: number) => add(centre, axis, alongM), opens = (pointM: Vector3) => len(pointM) - radiusM - heightM(unit(pointM)) >= boreM;
+  // source: OURS, a mouth stands where the floor comes out of the ground, to some millimetres, or one could not step in
   function mouth(sign: number) {
     for (let i = 1; i <= stations; i++) {
-      const pointM = add(centre, axis, sign * PASSAGE_REACH_M * i / stations);
-      if (len(pointM) - radiusM - heightM(unit(pointM)) >= boreM) return pointM;
+      let out = sign * PASSAGE_REACH_M * i / stations, covered = sign * PASSAGE_REACH_M * (i - 1) / stations;
+      if (!opens(centreAt(out))) continue;
+      for (let n = 0; n < MOUTH_HALVINGS; n++) { const middle = (out + covered) / 2; if (opens(centreAt(middle))) out = middle; else covered = middle; }
+      return centreAt(out);
     }
   }
   const downstream = mouth(1), upstream = mouth(-1);

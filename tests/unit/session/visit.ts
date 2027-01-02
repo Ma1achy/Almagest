@@ -8,7 +8,8 @@ import { heard } from '../../../src/core/workers/spawn';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { answerJobs, READY, type CrewCall } from '../../../src/engine/run/jobs/crew';
 import { galaxyJobs } from '../../../src/engine/render/web/galaxy-work';
-import { webTileJobs } from '../../../src/engine/simulate/web/work';
+import { webCatalogue, webTileJobs } from '../../../src/engine/simulate/web/work';
+import { searchCatalogueHere } from '../../../src/universe/catalogue/here';
 import solidContact from '../../../src/engine/simulate/solid/plug';
 import { thingJobs } from '../../../src/kinds/shared/registry/thing-jobs';
 import { WORLD_KINDS } from '../../../src/kinds/shared/registry/world';
@@ -17,7 +18,6 @@ import { planetPlan } from '../../../src/kinds/land/planet/requests';
 import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
 import { pluggedJobs } from '../../../src/session/plug/jobs';
-import { GLYPHS } from '../../../src/engine/render/glyphs/dots';
 import { simulated } from './device';
 import { fakeWorkerClass } from '../helpers/worker';
 import { markPositions } from '../engine/render/debug-picture/mark-positions';
@@ -56,14 +56,16 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
     end() {},
   };
   device.createCommandEncoder = () => ({ beginRenderPass: () => pass,
-    beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), finish() {}, resolveQuerySet() {}, copyBufferToBuffer() {}, copyTextureToTexture() {} });
+    beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), finish() {}, resolveQuerySet() {}, clearBuffer() {}, copyBufferToBuffer() {}, copyTextureToTexture() {} });
   device.queue.submit = () => {};
 
   const jobs: (() => unknown)[] = [];
   let tiles = 0;
   let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
-  const make = answerJobs([galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, interstellarJobs, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
+  const make = answerJobs([interstellarJobs, galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
+  // source: session/workers/crew.worker.ts, the crew searches in its own copy of the modules; one that is loaded after the frame worker's would bear its mark and refuse
+  searchCatalogueHere(webCatalogue);
   const contactJobs = pluggedJobs([solidContact]);
   const scopes = new WeakMap<object, { onmessage?: Handler; postMessage(data: unknown): void }>();
   const TestWorker = fakeWorkerClass<unknown, unknown>(
@@ -134,7 +136,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   vi.stubGlobal('Worker', TestWorker);
 
   const { BareSession } = await import('../../../src/session/index');
-  const session: BareSession = new BareSession(base.canvas, destination, GLYPHS, () => {}, recovery(undefined));
+  const session: BareSession = new BareSession(base.canvas, destination, () => {}, recovery(undefined));
   Object.assign(session.camera, defaultCamera(width, height));
   if (!globalThis.requestAnimationFrame) {
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));

@@ -17,7 +17,22 @@ it('gives a question its own answer while the picture keeps a fault', async () =
 
 it('does not take a fault of the picture for the answer to a question that nobody answered', async () => {
   const unheard = await inquired(picture(() => new Promise(() => undefined)), { of: 'late' });
-  expect(!unheard.ok && unheard.error.say).toMatch(/^The frame worker gave no answer in 10 s\. The picture itself has these faults, which need not be why: nothing-there/);
+  expect(!unheard.ok && unheard.error.say).toMatch(/^The frame worker gave no answer to '\w+', which was asked with the picture and given up after 10 s\. The picture itself has these faults, which need not be why: nothing-there/);
   const refused = await inquired(picture(async () => failed({ kind: 'picture failed', say: 'closed' })), { of: 'late' });
   expect(!refused.ok && refused.error.say).toMatch(/^The frame worker failed: closed/);
+});
+
+it('asks the frame worker again until it has chosen its first picture', async () => {
+  const told = [null, null, { late: ['web'] }], aside = vi.fn(() => Promise.resolve(succeeded(told.shift())));
+  const answer = await inquired({ aside, inquire: vi.fn(), failure: () => '', turn: () => Promise.resolve() } as never, { of: 'late' });
+  expect(answer).toEqual(succeeded({ late: ['web'] }));
+  expect(aside).toHaveBeenCalledTimes(3);
+});
+
+it('says after a while that no picture is chosen, where none comes', async () => {
+  let ms = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => ms += 100);
+  const answer = await inquired({ aside: () => Promise.resolve(succeeded(null)), inquire: vi.fn(), failure: () => '', turn: () => Promise.resolve() } as never, { of: 'late' });
+  clock.mockRestore();
+  expect(answer).toMatchObject({ ok: false, error: { say: 'The frame worker has not chosen a picture yet' } });
 });

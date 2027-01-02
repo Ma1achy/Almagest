@@ -428,35 +428,81 @@ pub fn clouds(
             },
         })
     }
-    let (kt, alt, grow) = match b {
-        Burn::Solid => (1.0, 0.985, 0.26),
-        Burn::Kero => (0.12, 0.93, 0.30),
-        Burn::Methane => (0.13, 0.985, 0.35),
-        Burn::Hydrogen => (0.05, 0.996, 0.3),
-        _ => (0.15, 0.96, 0.35),
-    };
-    let dt = 0.028;
-    let m = ((t - off).max(0.0) / dt).floor() as usize;
-    let from = m.saturating_sub(900);
-    for i in from..=m {
-        let mut r = R::new(hash2(seed, 78), i as u64);
-        let tb = off + (i as f64 + 0.5) * dt;
-        let age = t - tb;
-        if age <= 0.0 {
-            continue;
-        }
-        let (p, d) = path(tb);
-        let rr = tail * (1.0 + grow * age.powf(0.72) * r.r(0.75, 1.25)) * 0.9;
-        let p = p
-            + d * (tail * if b == Burn::Solid { r.r(13.0, 24.0) } else { r.r(14.0, 30.0) })
-            + r.ball() * (rr * 0.35)
-            + wind * age;
-        if p.2 < rr * 0.4 {
-            continue;
-        }
-        o.push(Puff { p, r: rr, k: kt * 2.6 / rr * step(0.05, 0.7, age), al: alt })
-    }
+    o.extend(trail(t, b, path, tail, seed, wind, off));
     o
+}
+#[derive(Clone, Copy)]
+pub struct Birth {
+    pub t: f64,
+    pub p: V,
+    pub off: V,
+    pub grow: f64,
+    pub wide: f64,
+    pub stuff: f64,
+}
+// source: OURS, a puff is born every 0.028 s and seen for 900 of them
+pub const BIRTH_S: f64 = 0.028;
+const SEEN: usize = 900;
+pub fn birth(i: usize, b: Burn, path: &dyn Fn(f64) -> (V, V), tail: f64, seed: u64, off: f64) -> Birth {
+    let (kt, grow) = match b {
+        Burn::Solid => (1.0, 0.26),
+        Burn::Kero => (0.12, 0.30),
+        Burn::Methane => (0.13, 0.35),
+        Burn::Hydrogen => (0.05, 0.3),
+        _ => (0.15, 0.35),
+    };
+    let mut r = R::new(hash2(seed, 78), i as u64);
+    let t = off + (i as f64 + 0.5) * BIRTH_S;
+    let (p, d) = path(t);
+    let grow = grow * r.r(0.75, 1.25);
+    let p = p + d * (tail * if b == Burn::Solid { r.r(13.0, 24.0) } else { r.r(14.0, 30.0) });
+    Birth { t, p, off: r.ball() * 0.35, grow, wide: tail * 0.9, stuff: kt * 2.6 }
+}
+// source: OURS, so few that all may stand over one place; each is as wide as a fifth of its way
+pub const PAD_BIRTHS: usize = 96;
+// source: MEASURED in photographs of NASA by the 56.4 m of the stack or the 18.3 m of the hydrogen sphere, the seconds from the height of the craft on our own climb: STS-41-D, 41d-3087, some 4 s after lift-off, 130 m high and more than 170 m to one side; STS-121, KSC-06pp1467, some 8 s, 90 m high and more than 190 m to one side; STS-100, KSC01pp0824, some 21 s, 190 m high and 370 m to each side. Counted from the first fire, that is 70 m to a side and 38 m up by the root of the age in seconds
+const PAD_WIDE: f64 = 70.0;
+const PAD_HIGH: f64 = 38.0;
+// source: `clouds`, two banks out of the trench, whose puffs go out by their own width, as those of a trail do
+pub fn pad_birth(i: usize, push: f64, rs: f64, seed: u64, lit: f64, start: (V, V, V, V)) -> Birth {
+    let (ground, up, east, north) = start;
+    let k = (push / 2.7e7).sqrt().clamp(0.02, 2.0);
+    let mut r = R::new(hash2(seed, 77), i as u64);
+    let share = (i as f64 + r.u()) / PAD_BIRTHS as f64;
+    let t = lit + (14.0 - lit) * share.powf(1.55);
+    let side = if i % 2 == 0 { 0.0 } else { PI };
+    let a = side + r.n() * (0.30 + 0.45 * step(1.5, 7.0, t - lit)) * 0.55;
+    let opens = 0.2 * r.r(0.7, 1.4);
+    let goes = k * PAD_WIDE / (1.0 + opens) * mix(0.15, 1.0, r.u().sqrt());
+    let wide = 2.4 * (push / 1.2e7).sqrt().clamp(0.02, 3.0).max(rs * 0.12);
+    // source: the same photographs, the banks are low beside the craft and highest far out
+    let rises = (PAD_HIGH / PAD_WIDE * goes * r.u() - goes * opens * 0.5).max(0.0);
+    let way = east * a.cos() + north * a.sin();
+    let off = way * (1.0 / opens) + up * (rises / (goes * opens));
+    // source: ESTIMATE, the cloud holds what the engines send into the trench in 14 s, 2.5 km/s out of the mouth, and covers 90 m2 a kilogram as the alumina of a booster does; track.rs SOLID_M2_KG
+    let covers = push / 2500.0 * 14.0 * 90.0 / PAD_BIRTHS as f64;
+    Birth { t, p: ground + way * (rs * 0.6) - off * wide, off, grow: goes * opens / wide, wide, stuff: covers }
+}
+pub fn trail(t: f64, b: Burn, path: &dyn Fn(f64) -> (V, V), tail: f64, seed: u64, wind: V, off: f64) -> Vec<Puff> {
+    let al = match b {
+        Burn::Solid | Burn::Methane => 0.985,
+        Burn::Kero => 0.93,
+        Burn::Hydrogen => 0.996,
+        _ => 0.96,
+    };
+    let m = ((t - off).max(0.0) / BIRTH_S).floor() as usize;
+    (m.saturating_sub(SEEN)..=m)
+        .filter_map(|i| {
+            let born = birth(i, b, path, tail, seed, off);
+            let age = t - born.t;
+            if age <= 0.0 {
+                return None;
+            }
+            let r = born.wide * (1.0 + born.grow * age.powf(0.72));
+            let p = born.p + born.off * r + wind * age;
+            (p.2 >= r * 0.4).then(|| Puff { p, r, k: born.stuff / r * step(0.05, 0.7, age), al })
+        })
+        .collect()
 }
 pub fn breath(c: &Craft, deck: f64, t: f64, wind: V, seed: u64) -> Vec<Puff> {
     let mut o = vec![];

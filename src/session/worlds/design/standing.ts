@@ -3,11 +3,12 @@ import { len, sub } from '../../../core/math/vec';
 import { broken } from '../../../core/result';
 import type { Eye } from '../../../engine/render/level/world';
 import type { StarHome } from '../../../engine/render/star-life/level';
-import type { BodyScene } from '../../../engine/simulate/worlds/scene';
+import { systemFrames, type BodyScene } from '../../../engine/simulate/worlds/scene';
 import { mpcOf } from '../../../universe/catalogue/place';
 import type { GalaxyWish } from '../../galaxy/search';
 import { homedDesigns, type HomedDesign } from './home';
-import { designNamed, sceneOfDesign, seatOf } from './index';
+import { designNamed, isDesigned, sceneOfDesign, seatOf } from './index';
+import { designBranches } from './branches';
 
 // source: OURS, the search for a galaxy takes some seconds, so it begins this many times farther out than the first pixel of the design
 const SEARCH_LEAD = 10;
@@ -15,6 +16,10 @@ const SEARCH_LEAD = 10;
 const HOME_REACH_MPC = 40;
 
 export class StandingDesigns {
+  readonly has = isDesigned;
+  readonly branches = designBranches;
+  readonly frames = systemFrames;
+
   private readonly stood = new WeakMap<Frame, Map<string, BodyScene>>();
 
   private readonly near = new WeakMap<Frame, readonly HomedDesign[]>();

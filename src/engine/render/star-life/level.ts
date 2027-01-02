@@ -70,18 +70,21 @@ export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelec
     },
     children: () => [],
     flat(item, _, out) {
-      const { of } = item, { galaxy, stars, home } = of, first = out.marks.count;
+      const { of } = item, { galaxy, stars, home } = of, shown = galaxy.starsCome?.shown ?? 1, first = out.marks.count;
       if (out.marksLayer('marks') && !selected.marks) out.marks.reserve(first + MOST_MARKS);
-      if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end);
+      if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end, shown);
       else {
         home.heart?.(out);
         const most = Math.floor(marksFor(of.radiusPx, selected.each));
-        stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera);
+        stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera, shown);
         if (lit && stars instanceof FlatStars) stars.drawNear(out, out.space(galaxy.frame));
         if (most > stars.catalogue && stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, most - stars.catalogue);
       }
       of.marks += out.marks.count - first;
       selected.marks += out.marks.count - first;
+      if (shown === 1 || !galaxy.stars) return;
+      galaxy.stars.again();
+      return ['stars that come'];
     },
   };
 }

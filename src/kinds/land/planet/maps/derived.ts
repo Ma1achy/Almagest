@@ -3,7 +3,7 @@ import { exposure } from '../../../../makers/land/planet-sites/land/craters';
 import { add, cross, dot, scale, unit } from '../../../../makers/land/terrain/noise';
 import { world } from '../../../../makers/land/planet-sites/land/ground/relief';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { CLIMATE_SIDE, REACH, eastOf, lapse, readAt } from '../../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, REACH, eastOf, lapse, readAt, rainAt } from '../../../../makers/land/planet-sites/living/globe';
 import { FINE } from './ground';
 import type { Known, Scale, Spot, WorldMap } from './record';
 
@@ -58,7 +58,7 @@ export function derived(w: Known, high: (d: Vector3) => number, sea: boolean, he
     if (spots.length) out.push({ id: 'craters', name: 'Large craters', group: 'Ground', unit: 'm', read: high, scale: heights, spots: { names: ['Younger', 'Older'], all: () => spots }, says: d => spots.find(s => dot(s.at, d) > Math.cos(s.wide))?.says });
   }
   if (!p || !g || !sea) return out;
-  const warm = (d: Vector3) => readAt(g.warmth, CLIMATE_SIDE, d), land = (f: (d: Vector3) => number) => (d: Vector3) => high(d) < 0 ? NaN : f(d), water = (f: (d: Vector3) => number) => (d: Vector3) => high(d) < 0 ? f(d) : NaN, air = (d: Vector3) => warm(d) - lapse(p) * Math.max(high(d), 0), rain = (d: Vector3) => 1000 * readAt(g.rain, CLIMATE_SIDE, d);
+  const warm = (d: Vector3) => readAt(g.warmth, CLIMATE_SIDE, d), land = (f: (d: Vector3) => number) => (d: Vector3) => high(d) < 0 ? NaN : f(d), water = (f: (d: Vector3) => number) => (d: Vector3) => high(d) < 0 ? f(d) : NaN, air = (d: Vector3) => warm(d) - lapse(p) * Math.max(high(d), 0), rain = (d: Vector3) => 1000 * rainAt(g, d);
   out.push({ id: 'dryness', name: 'Dryness', group: 'Climate', unit: 'times the rain', read: land(d => drynessIndex(0, rain(d) / 1000, air(d))), scale: { of: 'amount', low: .2, high: 10, log: true, ramp: 'embers' } });
   out.push({ id: 'zones', name: 'Climate zones', group: 'Climate', unit: '', read: land(d => zoneOf(air(d), rain(d))), scale: { of: 'kinds', names: ZONES, colours: ZONE_COLOURS } });
   const deep = w.ground!.heights.reduce((a, b) => Math.min(a, b), 0); if (deep < 0) out.push({ id: 'depth', name: 'Depth', group: 'Water', unit: 'm', read: water(d => -high(d)), scale: { of: 'amount', low: 0, high: -deep, ramp: 'sea' } });

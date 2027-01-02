@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { visitControls } from '../../../../src/app/visit';
 import { answerFrame } from '../../../../src/session/frames';
-import { jobTimes } from '../../../../src/engine/run/jobs/crew';
+import { jobTimes } from '../../../../src/engine/run/jobs/measure';
 import type { BareSelection } from '../../../../src/session/selection';
 import type { BareSession } from '../../../../src/session';
 import type { BareRequest } from '../../../../src/engine/render/frame/choice';

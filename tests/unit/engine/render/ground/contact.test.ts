@@ -19,7 +19,7 @@ import { MatterTable } from '../../../../../src/engine/render/matter/table';
 import { groundRows } from '../../../../../src/engine/render/matter/surface/ground';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { packSunlight, type LitGround } from '../../../../../src/engine/render/matter/surface/sunlight';
-import { GROUND_SIDE, HEADER, RELIEF_AT, ROCK_AT, SOIL_WORDS, soilRows } from '../../../../../src/engine/render/matter/surface/soil';
+import { GROUND_SIDE, HEADER, RELIEF_AT, RING_AT, ROCK_AT, SOIL_WORDS, soilRows } from '../../../../../src/engine/render/matter/surface/soil';
 import { packRock } from '../../../../../src/engine/render/ground/rocks';
 import { proofLandformHistories, rockFaceFromHistory } from '../../../../../src/makers/land/terrain/rock-look/records';
 import { pageRelief } from '../../../../../src/engine/render/ground/relief';
@@ -77,7 +77,7 @@ fn solidNormal(posM: vec3f, fp: f32) -> vec3f {
     result[o+2u] = vec4f(0);
     if (field.reachM == 0.0) {
       let row = pages[0].relief - 1u;
-      let normal = pagePlace.facet;
+      let normal = inBasis(pagePlace.basis, pages[0].facets[p.triangle].normal);
       let way = inBasis(pagePlace.basis, -normalize(p.toEyeM));
       let along = vec2f(dot(pagePlace.du, way.xy), dot(pagePlace.dv, way.xy));
       let plane = pagePlane(row, p.triangle, uv * RELIEF_CELLS);
@@ -121,7 +121,7 @@ const group: LitGround = { batch: { address: '', frame: 0, names, firstPage: 0, 
 const light = packSunlight([group], 1, { exposure: 1 }, Object.assign((row: Parameters<MatterTable['add']>[0]) => table.add(row), { inspect() {} }));
 const other = new Uint32Array(1);
 const pages = new Uint32Array(SOIL_WORDS);
-pages.fill(0xffffffff, 8, HEADER);
+pages.fill(0xffffffff, 8, RING_AT + 9);
 pages.set(soilRows({ tile: { face: 4, level: 0, i: 0, j: 0 }, radiusM, names, pointsM, shares: new Float32Array(pointsM.length).fill(1) }, new Float32Array(pointsM.length * 4)), HEADER);
 pages[RELIEF_AT] = 1;
 new Float32Array(pages.buffer)[RELIEF_AT+1] = 1;

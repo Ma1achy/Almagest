@@ -1,8 +1,9 @@
 import { magnitude, sub } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault } from '../../../../universe/address/faces';
-import { gravity, ownSeed, stars, type Body, type StarSystem } from '../../../../universe/systems/record';
+import { isSmallBody, gravity, ownSeed, stars, type Body, type StarSystem } from '../../../../universe/systems/record';
 import type { Gases } from '../../../../universe/systems/air/sea';
+import type { GroundMean } from '../../../land/planet-sites/living/gives';
 import type { Hole } from '../../../cosmos/discs/gives';
 import type { AirWindowsRecord, HoleJetRecord, PhysicalLightRecord, Vec3 } from '../records';
 import { worldEmitter } from './emit';
@@ -24,7 +25,7 @@ export function holeLight(address: string, seed: number, hole: Hole): HoleJetRec
 }
 
 export function bodyLight(address: string, body: Body, system: StarSystem, ageGyr: number,
-  positions: ReadonlyMap<string, Vec3>, hole?: Hole): Result<PhysicalLightRecord, AnswerFault> {
+  positions: ReadonlyMap<string, Vec3>, hole?: Hole, ground?: GroundMean): Result<PhysicalLightRecord, AnswerFault> {
   const seed = ownSeed(system, body);
   if (isHole(body)) {
     if (!hole) return failed({ kind: 'part-not-in-yet', what: 'accretion and jets at ' + address });
@@ -53,7 +54,7 @@ export function bodyLight(address: string, body: Body, system: StarSystem, ageGy
     illuminants.push({ starRadiusM: sun.radius, starTemperatureK: sun.temperature, starDistanceM: magnitude(sub(here, at)) });
   }
   return succeeded(worldEmitter({
-    ...common, worldMake: body.make, warmthK: body.warmth, pressurePa: body.air,
-    ...illuminants[0]!, otherSuns: illuminants.slice(1), starAgeGyr: ageGyr, tidalHeatWm2: body.tide, gases: body.mix?.gases,
+    ...common, worldMake: body.make, size: isSmallBody(body) ? 'small' : body.kind === 'dwarf' ? 'dwarf' : undefined, waterShare: body.mix?.water, warmthK: body.warmth, pressurePa: body.air,
+    ...illuminants[0]!, otherSuns: illuminants.slice(1), starAgeGyr: ageGyr, tidalHeatWm2: body.tide, gases: body.mix?.gases, ground,
   }));
 }

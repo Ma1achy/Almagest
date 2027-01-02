@@ -82,11 +82,11 @@ export function censusWorld({ take, wake }: Pick<WorldHost, 'take' | 'wake'>): O
       const mark = readings.at({ address, moment: eye.time, bodyAddress, tile });
       if (!mark) return [address];
       if (!mark.ok) { faults.add(`${address} — ${sayFault(mark.error)}`); return; }
-      const { represented, heightM } = mark.value;
+      const { represented, heightM, figureRiseM } = mark.value;
       drawn.set(address, mark.value);
       if (!represented) return;
       const space = out.space(frame);
-      const surface = add(position, direction, heightM / metresPerUnit);
+      const surface = add(position, direction, (figureRiseM + heightM) / metresPerUnit);
       const owner = out.by;
       out.by = address;
       out.mark(space, ...surface, MARK_COLOUR, MARK_PX, 2, Shape.pin);
@@ -128,5 +128,5 @@ async function readCensus(
   const surface = land.value.at(inventory.value.spot);
   if (!surface.ok) return surface;
   const mark = censusMark(inventory.value);
-  return mark.ok ? succeeded({ ...mark.value, heightM: surface.value.heightM }) : mark;
+  return mark.ok ? succeeded({ ...mark.value, heightM: surface.value.reliefM, figureRiseM: surface.value.figureRiseM }) : mark;
 }

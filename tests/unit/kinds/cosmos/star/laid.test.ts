@@ -23,6 +23,7 @@ import { formSystem } from '../../../../../src/universe/systems/make';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { steps, type Moment } from '../../../../../src/universe/time/clock';
 import { succeeded } from '../../../../../src/core/result';
+import { mockGpuDevice } from '../../../helpers/gpu';
 import { valueOf } from '../../../names/value';
 
 const spec = { seed: 23, mass: 1, age: 0.6, metals: 0 };
@@ -41,21 +42,21 @@ function drawnPoles(laid: StarInput['laid'], moment: Moment): number {
   const record = starRecordFromSphere(sphereAt(moment), address, galaxy, moment);
   const eye: [number, number, number] = [record.positionM[0], record.positionM[1], record.positionM[2] + 8 * record.radiusM];
   const sight = { eye, camera: (v: readonly number[]) => [v[0], -v[1]!, -v[2]!], ray: () => [0, 0, 1] } as unknown as StarInput['sight'];
-  const packed = valueOf(packStars([{ record, sight, emitterId: 1, laid }], { width: 320, height: 200, focalPx: 400 }, valueOf(channelsOf(visibleBands)), new StarTableCache()));
+  const packed = valueOf(packStars([{ record, sight, frame: 0, unitM: 1, emitterId: 1, laid }], { width: 320, height: 200, focalPx: 400 }, valueOf(channelsOf(visibleBands)), new StarTableCache()));
   const sunAt = new Uint32Array(packed.headers.buffer)[26]!;
   return packed.tables[4 * sunAt + SunRows.float('count')]!;
 }
 
 it('asks the dated surface for the star that stands in the picture', async () => {
   const asked: PlaceAsked[] = [], moment = dateWithSpots + 12345n, record = starRecordFromSphere(sphereAt(moment), address, galaxy, moment);
-  const device = { adapterInfo: {}, limits: {} } as unknown as GPUDevice;
+  const device = Object.assign(mockGpuDevice().device, { adapterInfo: {}, limits: {} });
   const host = await openStars({ device } as never, async face => face === 'stars'
     ? succeeded({ of: async (one: PlaceAsked) => { asked.push(one); return surfaceAt(one.moment).then(succeeded); } }) as never
     : Promise.reject(new Error('The picture of stars asks ' + face)));
   const floats = Float32Array.from([...Array(8).fill(0), 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
   const [x, y, z] = record.positionM;
   host.prepare({
-    camera: { width: 320, height: 200, sensorShortMm: 200, focalLength_mm: 400 }, scene: { spaces: [{ stars: [record] }] }, reading: { faults: [] },
+    camera: { width: 320, height: 200, sensorShortMm: 200, focalLength_mm: 400 }, scene: { spaces: [{ frame: { unitPc: 1 }, stars: [record] }] }, reading: { faults: [] },
     points: { light: { bands: visibleBands, revision: 1 }, view: { rows: { stride: 20, floats }, eye: () => [x, y, z + 8 * record.radiusM] } },
   } as never);
   await Promise.resolve();
@@ -94,7 +95,7 @@ it('asks a worker for the threads of an eruption, draws the star without them me
   let answer: ((made: { points: Float32Array }) => void) | undefined, asked = 0;
   const request = (source: typeof stellarJobs, job: StellarJob, ask: never) => job === 'rope' ? new Promise(done => { asked++; answer = done; }) : Promise.resolve(source.jobs[job].run(ask));
   const cache = new StarTableCache((() => ({ request })) as unknown as ConstructorParameters<typeof StarTableCache>[0]);
-  const pack = () => valueOf(packStars([{ record, sight, emitterId: 1, laid }], { width: 320, height: 200, focalPx: 400 }, valueOf(channelsOf(visibleBands)), cache));
+  const pack = () => valueOf(packStars([{ record, sight, frame: 0, unitM: 1, emitterId: 1, laid }], { width: 320, height: 200, focalPx: 400 }, valueOf(channelsOf(visibleBands)), cache));
   await vi.waitFor(() => { pack(); expect(asked).toBe(1); }, { timeout: 60_000, interval: 20 });
   const meanwhile = pack();
   expect(meanwhile.starCount).toBe(1);

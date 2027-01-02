@@ -6,6 +6,7 @@ import { channelsOf } from '../../../../../../src/engine/render/picture/bands';
 import { LightScene, type PackedFramePointBatch } from '../../../../../../src/engine/render/picture/contract';
 import { galaxyScene, type MarchFrom } from '../../../../../../src/engine/render/picture/galaxy';
 import { GalaxyMatters } from '../../../../../../src/engine/render/volume/scene/matters';
+import { ARRIVES_S, isUnderWay, Passing } from '../../../../../../src/engine/run/level/passing';
 import type { GalaxyLight } from '../../../../../../src/engine/render/volume/scene/radiance';
 import { NONE } from '../../../../../../src/universe/common';
 import { valueOf } from '../../../../names/value';
@@ -27,15 +28,15 @@ function lightOf(own: number, map: boolean, stars: Vector3 = [0, 0, 0]) {
 }
 
 it('opens a galaxy out of its own dot: the dot shines alone until the map has come, then gives its light over, and no frame is darker than both or brighter than both', async () => {
-  let nowMs = 0;
+  const clock = new Passing();
   let come = (_: unknown) => {};
   const wake = vi.fn(), queue = { request: () => new Promise(resolve => { come = resolve; }), peek: () => undefined };
-  const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, wake, () => 0, queue as never, () => nowMs);
+  const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, wake, () => 0, queue as never);
   const sums: Vector3[] = [], owns: number[] = [];
-  for (let frame = 0; frame < 90; frame++, nowMs += 1000 / 60) {
+  for (let frame = 0; frame < 90; frame++) {
     const radiusPx = 8 * 1.01 ** frame, kept = matters.prepare('here', 0n, radiusPx);
     if (frame === 20) { come({ result: succeeded([{ side: 64 }]) }); await vi.waitFor(() => expect(kept.parts).toHaveLength(1)); }
-    const own = matters.ownShare('here', radiusPx), { sum, dot } = lightOf(own, kept.parts.length > 0);
+    const own = matters.ownShare('here', radiusPx, clock.frame(frame / 60)), { sum, dot } = lightOf(own, kept.parts.length > 0);
     if (frame < 20) { expect(own).toBe(0); expect(sum).toEqual(DOT); }
     expect(dot).toBe(own < 1 ? 1 : 0);
     owns.push(own);
@@ -47,10 +48,11 @@ it('opens a galaxy out of its own dot: the dot shines alone until the map has co
     expect(owns[i]!).toBeGreaterThanOrEqual(owns[i - 1]!);
     for (let c = 0; c < 3; c++) {
       expect(sums[i]![c]! - sums[i - 1]![c]!).toBeGreaterThanOrEqual(-1e-6);
-      expect(sums[i]![c]! - sums[i - 1]![c]!).toBeLessThan(.06 * (WATTS[c]! - DOT[c]!));
+      expect(sums[i]![c]! - sums[i - 1]![c]!).toBeLessThan(.03 / ARRIVES_S * (WATTS[c]! - DOT[c]!));
     }
   }
-  expect(matters.ownShare('here', 8)).toBe(0);
+  expect(isUnderWay(clock)).toBe(false);
+  expect(matters.ownShare('here', 8, clock)).toBe(0);
 });
 
 it('takes the light of stars that come before the map from the dot', () => {
@@ -64,6 +66,6 @@ it('shows a galaxy whose map cannot be made in full, as before', async () => {
   const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, wake, () => 0, queue as never);
   matters.prepare('here', 0n, 10);
   await vi.waitFor(() => expect(wake).toHaveBeenCalled());
-  expect(matters.ownShare('here', 10)).toBe(1);
+  expect(matters.ownShare('here', 10, new Passing())).toBe(1);
   lightOf(1, false).sum.forEach((w, c) => expect(w).toBeCloseTo(WATTS[c]!, 6));
 });

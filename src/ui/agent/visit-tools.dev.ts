@@ -5,7 +5,7 @@ import { unusable } from '../../session/agent-tools/answer';
 import { succeeded } from '../../core/result';
 import type { VisitTools } from '../../session/agent-tools/controls';
 import * as more from './more.dev';
-import type { Waits } from './settled';
+import { turnOf, type Waits } from './settled';
 
 const apart = () => import('./frames/data.gpu');
 
@@ -23,7 +23,8 @@ export function visitTools(s: BareSession, waits: Waits, steer: () => Promise<Ba
     },
     debug: async state => succeeded(more.debug(s, state)),
     levels: async level => succeeded(more.lod(s, level)),
-    doctor: async (address, quick) => succeeded(await (await import('./doctor.dev')).doctor(s, address, quick, waits.doctorProgress)),
+    without: async levels => succeeded(more.without(s, levels)),
+    doctor: async (address, quick) => succeeded(await (await import('./doctor.dev')).doctor(s, address, quick, waits)),
     hold: async withinS => succeeded(await (await apart()).stop(s, waits, withinS)),
     step: async (unit, pass) => succeeded(await (await apart()).step(s, waits, unit, pass)),
     resume: async () => succeeded((await apart()).resume(s)),
@@ -35,6 +36,14 @@ export function visitTools(s: BareSession, waits: Waits, steer: () => Promise<Ba
     },
     picture: async withinS => succeeded(await (await apart()).look(s, waits, withinS * 1000)),
     pixel: async (args, flags) => (await import('../inspect/pixel.dev')).inspectPixel(s, waits, args, flags),
+    follow: async where => (await import('../inspect/follow/why.dev')).followVisit(s, where),
+    async capture([name = 'capture'], flags) {
+      const turn = () => turnOf(waits);
+      const { captureEnd, captureHeld, capturePiece, captureSaved } = await import('../inspect/capture/hold.gpu');
+      return flags.end ? captureEnd(s) : flags.part ? capturePiece(s, flags.part) : flags.zip ? captureSaved(s, name, turn) : captureHeld(s, name, turn);
+    },
+    ground: async (args, flags) => (await import('../inspect/ground.dev')).inspectGround(s, waits, steer, args, flags),
+    kinds: async () => (await import('../inspect/kinds.dev')).inspectKinds(s, waits),
     dump: async (args, flags) => (await import('../field/dump.dev')).dumpAsked(s, args, flags),
   };
 }

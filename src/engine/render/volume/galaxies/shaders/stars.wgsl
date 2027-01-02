@@ -1,6 +1,6 @@
 // #import ../../../../../makers/cosmos/galaxy/physics/stellar/bar.wgsl
 // source: good-march stellar-field.wgsl & Sormani et al. 2022 boxy bulge + Prugniel-Simien Sersic.
-fn galBulgeDensity(base: u32, p: vec3f, voxel: f32, dz: f32) -> f32 {
+fn galBulgeDensity(base: u32, p: vec3f, leastRadius: f32, dz: f32) -> f32 {
   let bar = galHead(base, GALAXY_HEAD_STELLAR_BAR);
   let bulge = galHead(base, GALAXY_HEAD_STELLAR_BULGE);
   let fit = galHead(base, GALAXY_HEAD_BULGE_FIT);
@@ -20,7 +20,7 @@ fn galBulgeDensity(base: u32, p: vec3f, voxel: f32, dz: f32) -> f32 {
   }
   let re = max(0.025, bulge.x);
   let flat = max(0.2, bulge.y);
-  let rb = max(0.35 * voxel, length(vec3f(p.xy, p.z / flat))) / re;
+  let rb = max(leastRadius, length(vec3f(p.xy, p.z / flat))) / re;
   let lrb = log2(max(rb, 1e-6));
   let sph = max(fit.z * exp2((-1.44269504089 * fit.x) * exp2(lrb / max(bulge.z, 0.5)) - fit.y * lrb) - fit.w, 0.0) / (flat * re * re * re);
   dens += (1.0 - bulge.w) * sph;
@@ -61,10 +61,17 @@ fn galHaloDensity(base: u32, p: vec3f, voxel: f32) -> f32 {
   return density / (flat * re * re * re);
 }
 
+fn galLayerWidths(variance: vec2f) -> vec2f { return sqrt(max(variance, vec2f(0.01))) / 0.9069; }
+
+fn galThickDisc(r: f32, layer: f32) -> f32 { return exp(-r / 0.423) * layer / (6.283185 * 0.423 * 0.423); }
+
+const GAL_THICK_HEIGHT = 2.15;
+const GAL_OLD_HEIGHT = 0.68;
+
 // source: e0d9805e3 stellar-field.wgsl own_layer, few groups of young stars stand over one place, each at its own height.
 fn galOwnLayer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
   let at = tall.xz / max(light, vec2f(1e-9));
-  let wide = sqrt(max(tall.yw / max(light, vec2f(1e-9)) - at * at, vec2f(0.01))) / 0.9069;
+  let wide = galLayerWidths(tall.yw / max(light, vec2f(1e-9)) - at * at);
   let known = vec2<bool>(tall.y > 0.0, tall.w > 0.0);
   let middle = lay.x + lay.z * select(vec2f(0.0), at, known);
   let high = lay.z * select(vec2f(1.0), wide, known);
@@ -92,7 +99,7 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, slant: f32, dz: f32
   let r = length(p.xy);
   let z = p.z - lay.y;
   let spectra = colour + GALAXY_COLOUR_POPULATIONS;
-  let thick = exp(-r / 0.423) * galSlab(z, 2.15 * h, dz) / (6.283185 * 0.423 * 0.423);
+  let thick = galThickDisc(r, galSlab(z, GAL_THICK_HEIGHT * h, dz));
   gal_young_light = vec3f(0.0);
   var j = volume_store[spectra + 4u].xyz * thick;
   if (inside && min(abs(z), abs(p.z - lay.x)) < 8.0 * h + dz) {
@@ -108,11 +115,11 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, slant: f32, dz: f32
       let own = galOwnLayer(groups, galStarStand(base, uv, max(foot, wide), half), lay);
       young = groups * vec2f(galSheet(p.z - own.x, own.y, dz), galSheet(p.z - own.z, own.w, dz));
     }
-    j += volume_store[spectra + 3u].xyz * (keeps.x * surf.x * galSlab(z, 0.68 * h, dz)) + volume_store[spectra + 6u].xyz * (keeps.w * surf.w * galSheet(z, lay.w, dz));
+    j += volume_store[spectra + 3u].xyz * (keeps.x * surf.x * galSlab(z, GAL_OLD_HEIGHT * h, dz)) + volume_store[spectra + 6u].xyz * (keeps.w * surf.w * galSheet(z, lay.w, dz));
     gal_young_light = volume_store[spectra + 5u].xyz * (keeps.y * young.x) + volume_store[spectra + 7u].xyz * (keeps.z * young.y);
     j += gal_young_light;
   }
-  j += volume_store[spectra].xyz * galBulgeDensity(base, p, foot, dz);
+  j += volume_store[spectra].xyz * galBulgeDensity(base, p, 0.35 * foot, dz);
   return j + volume_store[spectra + 2u].xyz * galBarDensity(base, p, dz) + volume_store[spectra + 1u].xyz * galHaloDensity(base, p, foot);
 }
 

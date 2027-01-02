@@ -45,10 +45,10 @@ describe('single stars near the eye in the accepted look', () => {
     }
     console.log(`light of the groups in reach ${all.toPrecision(3)}, taken from the glow ${taken.toPrecision(3)}, in points ${points.toPrecision(3)}, left out ${left.toPrecision(3)}, 1e6 Lsun`);
     expect(Math.abs((points + left) / taken - 1)).toBeLessThan(.15);
-    const input = nearInput(g.ctx, true)!, wide = pictureLimit((206264.8 / 324) ** 2, 1e-30), glow = (eye: number[], limit: number, box: number[]) => {
-      const k = keep(limit); let all = 0, kept = 0;
+    const input = nearInput(g.ctx, true)!, wide = pictureLimit((206264.8 / 324) ** 2, 1e-30), glow = (eye: number[], limit: number, box: number[], turn = 0) => {
+      const cos = Math.cos(turn), sin = Math.sin(turn), k = keep(limit); let all = 0, kept = 0;
       for (let i = 0; i < input.rows.length / 5; i++) {
-        const [x, y, z] = [input.rows[5 * i]! - eye[0]!, input.rows[5 * i + 1]! - eye[1]!, input.stars[2 * i + 1]! - eye[2]!] as [number, number, number], d2 = x * x + y * y + z * z;
+        const X = input.rows[5 * i]!, Y = input.rows[5 * i + 1]!, x = X * cos + Y * sin - eye[0]!, y = Y * cos - X * sin - eye[1]!, z = input.stars[2 * i + 1]! - eye[2]!, d2 = x * x + y * y + z * z;
         if (x > 0 || y / -x < box[0]! || y / -x > box[1]! || z / -x < box[2]! || z / -x > box[3]!) continue;
         const l = (input.rows[5 * i + 3]! * input.light[0] + input.rows[5 * i + 4]! * input.light[1]) / d2,
           q = Math.min(NEAR_ROWS - 1.001, Math.sqrt(Math.sqrt(d2) / input.reach) * (NEAR_ROWS - 1)),
@@ -67,7 +67,13 @@ describe('single stars near the eye in the accepted look', () => {
       ['flight, whole frame', EYE, VIEW.limit, [-.58, .58, -.36, .36]]
     ] as [string, number[], number, number[]][])
       console.log(`${name}: share of the near groups' light that is glow`, glow(eye, limit, box).toFixed(3), 'and by the short list', glow(eye, limit - 3, box).toFixed(3));
-    expect(glow(home, wide, [-1.17, 1.17, -.73, .73])).toBeLessThan(.65 * glow(home, wide - 3, [-1.17, 1.17, -.73, .73]));
+    // source: measured for this Milky Way under nine seeds, 8 to 16 of the 48 places lie over .65, 12.7 +- 2.6, so at most 20; one place alone tells where its nearest groups stand;
+    // before 1cae19c1d 5.3 lay over it, when all groups shone alike; its nests differ in wealth, as real ones do, and the light comes more often from a bright one farther off
+    const frame = [-1.17, 1.17, -.73, .73], round = Array.from({ length: 48 }, (_, i) => i * Math.PI / 24),
+      ratios = round.map(turn => glow(home, wide, frame, turn) / glow(home, wide - 3, frame, turn)).sort((a, b) => a - b);
+    console.log('glow of the long list over the short one, 48 places round the Sun\'s circle', ratios.map(r => r.toFixed(2)).join(' '));
+    expect((ratios[23]! + ratios[24]!) / 2).toBeLessThan(.65);
+    expect(ratios.filter(r => r >= .65).length).toBeLessThanOrEqual(20);
     const flight = new NearStars(input); flight.list(VIEW);
     console.log('light left out in the flight', flight.left.toPrecision(3), '1e6 Lsun of', flight.near.reduce((t, q) => t + q.light, 0).toPrecision(3), 'in reach');
     expect(flight.left).toBeGreaterThan(0);

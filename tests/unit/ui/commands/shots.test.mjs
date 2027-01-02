@@ -14,7 +14,7 @@ it('dispatches recorded weather flights and reports underground and unresolved s
     close() { closed++; },
   }));
   expect(closed).toBe(2);
-  expect(calls[0]).toMatchObject({ flags: { seed: '1' }, ask: { name: 'go', flags: { arrive: true, spot: '-2.9463,27.6171', height: '400', lens: '42.68', at: '43200' } } });
+  expect(calls[0]).toMatchObject({ flags: { seed: '1' }, ask: { name: 'go', args: ['10/273/448/247/0>11/-1/11/-3/4>A1'], flags: { arrive: true, spot: '-36.2229,-109.2451', height: '400', lens: '42.68', at: '43200' } } });
   expect(result.rows).toEqual(expect.arrayContaining([
     expect.objectContaining({ name: 'storm-day', state: 'checked', clearanceM: 400, picture: { chosen: { ground: 2 }, patches: 2, things: 0, late: 1, errors: [] } }),
     expect.objectContaining({ name: 'ridge-fog', state: 'failed', clearanceM: -1 }),
@@ -41,5 +41,5 @@ it('flies the same recorded eye for a named visit and a capture, with explicit s
   expect(shotFlags(shot)).toEqual(shotFlight(shot).flags);
   const flags = shotFlags(shot, { ticks: '9', lens: '45' });
   expect(flags).not.toHaveProperty('at');
-  expect(flags).toMatchObject({ ticks: '9', lens: '45', spot: '-2.9463,27.6171', aim: '190,16', height: '400' });
+  expect(flags).toEqual({ ticks: '9', lens: '45', spot: '-36.2229,-109.2451', aim: '58,16', height: '400' });
 });

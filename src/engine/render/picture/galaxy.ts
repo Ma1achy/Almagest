@@ -1,6 +1,7 @@
 import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
 import { failed, succeeded } from '../../../core/result';
+import type { UnitInterval } from '../../../core/units';
 import type { Answer } from '../../../universe/address/faces';
 import type { GalaxyColours, Observed } from '../volume/galaxies/part-colour';
 import { GALAXY_HOOK } from '../volume/galaxies/part';
@@ -59,6 +60,7 @@ export interface MarchFrom {
   readonly dark?: boolean;
   readonly pass?: number;
   sheet?(address: string): MadeMap | undefined;
+  comes?(address: string): boolean;
   readonly room?: { left: number; nebulae: number };
   readonly pack?: (points: NebulaPoints, unitPc: number, frame: number) => PackedFramePointBatch | undefined;
 }
@@ -86,10 +88,19 @@ function giveBack(scene: LightScene, { regions, nebulae }: GalaxyLight, held: Re
   scene.addFramePointBatch(packNebulaPoints({ key: '', count: lost.length, rows, takenW: [0, 0, 0] }, scene.channels, unitPc, frame));
 }
 
-function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, held: Set<string>, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room, pack }: MarchFrom): number {
+function roomFor({ parts }: GalaxyLight, { observed, colours, shelf }: MarchFrom): number {
+  return parts.reduce((sum, part) => sum + rowsOf([shelf.get(part.matter), colours.of(part, observed), shelf.get(part.tree), part.near]), 0);
+}
+
+// source: OURS, of two maps of one galaxy each ray takes the one or the other, by the share that has come, so that a change of maps costs no step more
+interface Side { readonly is: 'finer' | 'coarser'; readonly share: UnitInterval }
+
+function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, held: Set<string>, march: MarchFrom, side?: Side): number {
+  const { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, comes = () => false, room, pack } = march;
   const { address, parts, nebulae, own: shown = 1 } = field, watts = scale(field.watts, shown), whole = parts.reduce((sum, part) => sum + part.lum, 0);
+  const way = !side ? shown - 1 : (side.is === 'finer' ? -2 : -4) - side.share;
   if (room) {
-    const wanted = parts.reduce((sum, part) => sum + rowsOf([shelf.get(part.matter), colours.of(part, observed), shelf.get(part.tree), part.near]), 0);
+    const wanted = roomFor(field, march);
     if (wanted > room.left) return 0;
     room.left -= wanted;
   }
@@ -104,15 +115,15 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
     });
     given++;
     if (kept) for (const { key } of kept) held.add(key);
-    const own = whole > 0 ? part.lum / whole : 0, share = perSr * own / unitM / unitM, knots = colours.knotsOf(part, observed, scale(watts, own));
+    const own = whole > 0 ? part.lum / whole : 0, share = perSr * own / unitM / unitM, knots = colours.knotsOf(part, observed, scale(watts, own * (side?.share ?? 1)));
     if (knots) scene.addFramePointBatch(pack?.(knots, unitPc, frame) ?? packNebulaPoints(knots, scene.channels, unitPc, frame));
     scene.add({
       kind: 'custom-volume', address, emitterId: scene.emitterId(address), frame, unitM, hookId: GALAXY_HOOK,
       least: [-radius, -radius, -radius], edge: 2 * radius,
-      params: [...scale(watts, share), dark ? 1 : 0], more: [...scale(resolvedW, share), 0], beside: part.near,
+      params: [...scale(watts, share), dark ? 1 : way], more: [...scale(resolvedW, share), 0], beside: part.near,
       blocks: [matter, colour, tree],
-      ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide, share = 1 }) => ({ key: [name, map ?? '', Math.round(SHARE_STEPS * share)].join('+'), at, radius: wide })) },
-      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, shown * perSr / unitM / unitM, { first, sheet }) },
+      ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide, share = 1 }) => ({ key: [name, map ?? sheet(name)?.block.key ?? '', Math.round(SHARE_STEPS * share)].join('+'), at, radius: wide })) },
+      ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, shown * perSr / unitM / unitM, { first, sheet, comes }) },
     });
   }
   return given;
@@ -134,7 +145,7 @@ export function galaxyScene(
   march: MarchFrom,
   points = packNebulaPoints(field.regions, scene.channels, unitPc, galaxyFrameIndex),
 ): Answer<Inventory> {
-  const { channels } = scene, { address, watts, regions, own: shown = 1, dotW = watts } = field, regionsW = scale(regions.takenW, shown);
+  const { channels } = scene, { address, watts, regions, own: shown = 1, dotW = watts, older } = field, regionsW = scale(regions.takenW, shown);
   const whole = scale(watts, shown), left = sub(sub(whole, pointsW), regionsW), diffuseW = shown < 1 ? atLeastNone(left) : left;
   // source: OURS, stars that are drawn one by one before the map has come take their light from the dot too
   const stillW = atLeastNone(sub(scale(dotW, 1 - shown), sub(diffuseW, left)));
@@ -142,7 +153,10 @@ export function galaxyScene(
     says: 'Reconcile the point and line power with the parent spectrum at ' + address });
   // source: isotropic volume emissivity per steradian and Tolman surface brightness dimming.
   const perSr = 1 / (4 * Math.PI * (1 + channels.bands.z) ** 4);
-  const held = new Set<string>(), given = giveMarch(scene, field, add(pointsW, regionsW), perSr, held, march), powerW = given ? stillW : add(stillW, diffuseW);
+  const stood = older?.length ? { ...field, parts: older } : undefined, { room } = march, resolvedW = add(pointsW, regionsW), held = new Set<string>();
+  const come = stood && !(room && roomFor(field, march) + roomFor(stood, march) > room.left) ? field.shown ?? 1 : 1;
+  const given = giveMarch(scene, field, resolvedW, perSr, held, march, come < 1 ? { is: 'finer', share: come } : undefined), powerW = given ? stillW : add(stillW, diffuseW);
+  if (given && stood && come < 1) giveMarch(scene, stood, resolvedW, perSr, held, march, { is: 'coarser', share: 1 - come });
   giveBack(scene, field, given ? held : undefined, shown, unitPc, galaxyFrameIndex);
   if (powerW.some(w => w > 0)) {
     const unitM = unitPc * parsecM;

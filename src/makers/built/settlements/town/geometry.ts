@@ -1,3 +1,4 @@
+import { cos, sin } from '../../../../core/math/det';
 import { pointInPolygon } from '../../towns/settlements/land/polygon';
 export { pointInPolygon };
 import { clampUnit, distance2M, polygonAreaM2, polygonCentroid, type LocalPoint2, type Metres, type SquareMetres } from '../units';
@@ -45,8 +46,8 @@ export function makeRectRing(
   halfDepthM: Metres,
   angleRad: number,
 ): readonly LocalPoint2[] {
-  const cosA = Math.cos(angleRad);
-  const sinA = Math.sin(angleRad);
+  const cosA = cos(angleRad);
+  const sinA = sin(angleRad);
   const corners: readonly [number, number][] = [
     [-halfWidthM, -halfDepthM],
     [halfWidthM, -halfDepthM],
@@ -181,8 +182,8 @@ export function orientedBoxFrame(ring: readonly LocalPoint2[]): OrientedFrame2 {
   let bestArea = Infinity;
   for (let k = 0; k < 24; k++) {
     const theta = (Math.PI * 0.5 * k) / 24;
-    const cosT = Math.cos(theta);
-    const sinT = Math.sin(theta);
+    const cosT = cos(theta);
+    const sinT = sin(theta);
     let minU = Infinity;
     let maxU = -Infinity;
     let minV = Infinity;

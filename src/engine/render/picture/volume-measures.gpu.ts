@@ -21,6 +21,8 @@ export class VolumeMeasures {
 
   constructor(private readonly device: GPUDevice, private readonly pipes: MeasurePipes, private readonly measures: readonly PartMeasure[], private readonly wake: () => void) {}
 
+  get steps(): number { return [...this.going.values()].reduce((sum, { step }) => sum + step, 0); }
+
   get bytes(): number { return (this.uniform?.size ?? 0) + (this.back?.size ?? 0); }
 
   done(colour: string): number { return this.answered.get(colour) ?? 0; }

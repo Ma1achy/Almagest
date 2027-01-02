@@ -1,4 +1,5 @@
-import { each } from '../../../../core/math/geometry/components';
+import { unit } from '../../../../core/math/vec';
+import { placedOver, plumbUp } from '../../../../makers/land/planet-sites/land/ground/datum';
 import type { Cell, PlaceContext, Tally } from '../../../run/things/kind';
 import type { OwnerOf } from '../../../run/fields/index';
 import type { Vector3 } from '../../../../core/physics/matter/types';
@@ -129,16 +130,16 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
   const grown = made?.grown ?? (maker && grownAt(maker));
   const shaded = (t: { x: number; y: number }) => shade && grown?.open && (made?.grown ? !large : Math.hypot(t.x, t.y) < SHADED_M);
   if (made) for (const t of stems) {
-    const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = each(i => p[i]! / l);
-    if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
-    const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l,
+    const p = made.there(t.x, t.y, t.z), dir = unit([...p]);
+    if (!made.uv(p) || madeShareAt(dir) < 0.5) continue;
+    const at = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? placedOver(body, dir, ctx.fields.at('land.relief', { body: body.id, dir, radiusM: R }) - 0.05) : p,
       bare = t.look?.bare ?? 0,
       gees = isAlien(made.maker) || made.grown ? g : 10,
       form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
     const q = t.up && made.there(t.x + t.up[0], t.y + t.up[1], t.z + t.up[2]);
     yield {
-      at: [up[0] * r, up[1] * r, up[2] * r],
-      up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up,
+      at,
+      up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : plumbUp(body.land?.datum, dir),
       turn: made.heading + t.turn,
       form,
       size: t.size,
@@ -174,7 +175,7 @@ function* lattice(ctx: PlaceContext<Sowing>, cell: Cell, mine: (dir: Vector3) =>
     if (chance(k, 0) >= share * ctx.settings.amount || ctx.fields.at('water.level', here) !== null) continue;
     let species: string = best(ctx.fields.at('climate', here)).id;
     if (ctx.settings.sorts !== 'oak') {
-      const year = ctx.fields.at('climate', here), mean = (f: (m: (typeof year)[number]) => number) => year.reduce((a, m) => a + f(m), 0) / year.length, z = ctx.fields.at('land.height', here);
+      const year = ctx.fields.at('climate', here), mean = (f: (m: (typeof year)[number]) => number) => year.reduce((a, m) => a + f(m), 0) / year.length, z = ctx.fields.at('land.relief', here);
       if (water === undefined) {
         water = null;
         for (const [u, v] of ROUND) { const l = ctx.fields.at('water.level', { ...here, dir: inCell(cell, u, v) });
@@ -190,13 +191,13 @@ function* lattice(ctx: PlaceContext<Sowing>, cell: Cell, mine: (dir: Vector3) =>
       if (!sort) continue;
       species = sort;
     }
-    const r = body.radiusM + ctx.fields.at('land.height', here) - 0.05,
+    const at = placedOver(body, [...dir], ctx.fields.at('land.relief', here) - 0.05),
       stand = chance(k, 3) > 1.6 * share ? 0 : 1 + Math.floor((STANDS.length - 1) * chance(k, 7)),
       form: FormKey = { species, stand, g },
       size = 0.85 + 0.3 * chance(k, 5);
     yield {
-      at: [dir[0] * r, dir[1] * r, dir[2] * r],
-      up: dir,
+      at,
+      up: plumbUp(body.land?.datum, [...dir]),
       turn: 2 * Math.PI * chance(k, 4),
       form,
       size,

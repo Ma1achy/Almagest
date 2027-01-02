@@ -11,7 +11,7 @@ export interface NebulaAsk { readonly address: string; readonly galaxy: string; 
 export async function nebulaAt(universe: UniverseAsked | undefined, { address, galaxy, moment }: NebulaAsk, jobs: Pick<Jobs, 'request'> | undefined = existingWork()): Promise<Answer<NebulaNear>> {
   if (!universe || !jobs) return failed({ kind: 'part-not-in-yet', what: 'nebulae of ' + galaxy });
   const { seed, how } = universe;
-  const made = await attemptAsync(() => jobs.request<GalaxyRegionsResult>(interstellarJobs, 'regions', { seed, how, address: galaxy, ticks: written(moment), revision: 0 }, 'standing'),
+  const made = await attemptAsync(() => jobs.request<GalaxyRegionsResult>(interstellarJobs, 'regions', { seed, how, address: galaxy, ticks: written(moment), revision: 0, leastShare: 0 }, 'standing'),
     (why): AnswerFault => ({ kind: 'not-loaded', face: 'nebulae', why: String(why) }));
   if (!made.ok) return made;
   const { result } = made.value;

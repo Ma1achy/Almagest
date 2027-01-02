@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { visibleBands } from '../../../../../../src/core/physics/matter/substances/paint';
-import { ARRIVES_S, arrivalStep } from '../../../../../../src/engine/run/level/passing';
+import { ARRIVES_S, isUnderWay, Passing } from '../../../../../../src/engine/run/level/passing';
 import type { Sphere } from '../../../../../../src/engine/simulate/worlds/scene';
 import { channelsOf } from '../../../../../../src/engine/render/picture/bands';
 import { makeFlow } from '../../../../../../src/kinds/cosmos/star/feeding/flow';
@@ -18,18 +18,18 @@ import { valueOf } from '../../../../names/value';
 const fed = (name: string, isCoarse = false) => ({ name, isCoarse, maps: {} }) as unknown as FedLook;
 
 it('lets a coarse look of a fed star stand until the fine one has passed in, one pair at a time', () => {
-  const over = new TakeOver(), step = arrivalStep(.05, 0);
+  const over = new TakeOver(), passing = new Passing(), step = .05 / ARRIVES_S;
   expect(over.of('a', undefined)).toEqual({ stands: APART, share: 0 });
   expect(over.of('a', fed('a coarse', true))).toMatchObject({ stands: APART, comes: { name: 'a coarse' }, share: 0 });
   over.of('b', APART);
   expect(over.of('b', fed('b coarse', true)).comes).toBeUndefined();
   const shares: number[] = [];
-  for (let at = 0; over.moving; at++) { expect(at).toBeLessThan(20); over.step(step); shares.push(over.share); }
+  for (let at = 0; over.moving; at++) { expect(at).toBeLessThan(20); const beforeS = passing.nowS; over.step(passing.frame(beforeS + .05), beforeS); expect(isUnderWay(passing)).toBe(over.moving); shares.push(over.share); }
   expect(shares).toHaveLength(Math.ceil(ARRIVES_S / .05));
   expect(Math.max(...shares.slice(0, -1).map((share, i) => share - (shares[i - 1] ?? 0)))).toBeLessThanOrEqual(step + 1e-9);
   expect(over.of('a', undefined).stands.name).toBe('a coarse');
   expect(over.of('a', fed('a fine'))).toMatchObject({ stands: { name: 'a coarse' }, comes: { name: 'a fine' } });
-  over.step(1);
+  over.step(undefined);
   expect(over.of('a', fed('other coarse', true))).toMatchObject({ stands: { name: 'a fine' }, comes: undefined });
   expect(over.of('a', APART)).toMatchObject({ stands: { name: 'a fine' }, comes: { name: 'apart' } });
 });
@@ -52,7 +52,7 @@ it.skipIf(!able)('draws the change from two stars apart to a fed one as the mean
     [{ id: 'eater', position: [0, 0, 0], radiusM: eater!.radius, temperatureK: eater!.temperature, eats: { feeds, seed: 1, axes, period: giver!.day, giver: 'giver' } }, { companion }],
     [{ id: 'giver', position: at, radiusM: giver!.radius, temperatureK: giver!.temperature, star: { seed: 2, day: giver!.day, gravity: 400, axes } }, {}]];
   const sight = { eye: [-apartM / 2, 0, -apartM * VIEW.focalPx / 9], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'], channels = valueOf(channelsOf(visibleBands));
-  const inputs = spheres.map(([sphere, extras], i) => ({ record: starRecordFromSphere(sphere, 'g>s>' + sphere.id, 'g', 0n, extras), sight, emitterId: i + 1, laid: undefined }));
+  const inputs = spheres.map(([sphere, extras], i) => ({ record: starRecordFromSphere(sphere, 'g>s>' + sphere.id, 'g', 0n, extras), sight, frame: 0, unitM: 1, emitterId: i + 1, laid: undefined }));
   const pack = () => valueOf(packStars(inputs, VIEW, channels, cache));
   const draw = (packed: PackedStars) => drawNative(code, [starComposeUniformWords(packed), packed.headers, packed.tables, new Float32Array(16 * VIEW.width * VIEW.height)], [VIEW.width, VIEW.height]);
   const both = pack();
@@ -61,9 +61,9 @@ it.skipIf(!able)('draws the change from two stars apart to a fed one as the mean
   expect(first.flags & STAR_FLAG_GOES).toBeTruthy();
   expect([first.ways, first.distancesM]).toEqual([both.ways, both.distancesM]);
   const before = draw(both), begins = draw(first);
-  cache.takeOver.step(.5);
+  for (let i = 0; i < 2; i++) cache.takeOver.step(new Passing(ARRIVES_S / 4), 0);
   const half = draw(pack());
-  cache.takeOver.step(.5);
+  for (let i = 0; i < 2; i++) cache.takeOver.step(new Passing(ARRIVES_S / 4), 0);
   const whole = pack(), after = draw(whole);
   expect(whole.flags & STAR_FLAG_FEEDING).toBeTruthy();
   expect([whole.ways, whole.distancesM]).toEqual([both.ways, both.distancesM]);

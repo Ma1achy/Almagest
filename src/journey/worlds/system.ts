@@ -1,4 +1,5 @@
 import { broken } from '../../core/result';
+import { datumBoundsM, figureRiseM, type Datum } from '../../makers/land/planet-sites/land/ground/datum';
 import { cos, sin } from '../../core/math/det';
 import { rate, phase, type Moment, type Rate } from '../../universe/time/clock';
 import { stateAtTurn } from '../../core/physics/orbits/ellipse';
@@ -29,6 +30,7 @@ export interface World {
   air?: Air;
   rings?: Ring[];
   relief?: Metres;
+  datum?: Datum;
   light?: number;
   aurora?: boolean;
   storm?: { lat: Radians; lon: Radians; size: number; name: string };
@@ -74,5 +76,7 @@ export class System {
     const r = add(add(scale(g.x, R * c * cos(lonRad)), g.y, R * c * sin(lonRad)), g.z, R * sin(latRad));
     return { r, v: cross(g.w, r) };
   }
-  clear(id: string, air = true) { const w = this.get(id); return w.radius + Math.max(w.relief ?? 0, air ? w.air?.top ?? 0 : 0); }
+  riseM(id: string, direction: Vector3): Metres { const w = this.get(id); return figureRiseM(w.datum, w.radius, direction); }
+  farthestM(id: string): Metres { const w = this.get(id); return w.datum ? datumBoundsM(w.datum).high : w.radius; }
+  clear(id: string, air = true) { const w = this.get(id); return this.farthestM(id) + Math.max(w.relief ?? 0, air ? w.air?.top ?? 0 : 0); }
 }

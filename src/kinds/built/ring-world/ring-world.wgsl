@@ -23,7 +23,7 @@ var<private> hoopSteps: u32;
 
 fn hoop_row(row: u32) -> vec4f { return volume_store[hoop.first + row]; }
 fn hoop_begin() { hoopSteps = 0u; }
-fn hoop_reading(reading: u32) -> u32 { return select(0u, hoopSteps, reading == 2u); }
+fn hoop_reading(reading: u32) -> u32 { return select(select(0u, hoopSteps, reading == 2u), 256u * min(hoopSteps, 1u), reading == 254u); }
 
 fn hoop_load(first: u32) {
   hoop.first = first;

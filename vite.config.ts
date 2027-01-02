@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { fileList } from './tools/build/page/file-list';
+import { lawPlugin } from './tools/build/page/laws';
 import { workersOnce } from './tools/build/page/workers-once';
 
 function buildSource(): { commit: string | null; dirty: boolean | null } {
@@ -23,7 +24,7 @@ const once = workersOnce(fileURLToPath(new URL('.', import.meta.url)));
 export default defineConfig(({ command }) => ({
   // GitHub Pages serves the build under /<repo>/; CI sets PHOTOREAL_BASE.
   base: process.env.PHOTOREAL_BASE ?? '/',
-  plugins: [fileList(), once()],
+  plugins: [fileList(), lawPlugin(fileURLToPath(new URL('.', import.meta.url))), once()],
   define: {
     __ALMAGEST_VERSION__: JSON.stringify(
       (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version,
@@ -32,7 +33,7 @@ export default defineConfig(({ command }) => ({
       command === 'build' ? { mode: 'build', ...buildSource() } : { mode: 'development' },
     ),
   },
-  test: { testTimeout: 600000, hookTimeout: 600000, globalSetup: ['./tools/measure/suite/local.mjs'], setupFiles: ['./tools/measure/suite/interpreter.mjs'] },
+  test: { testTimeout: 600000, hookTimeout: 600000, globalSetup: ['./tools/measure/suite/local.mjs'], setupFiles: ['./tools/measure/suite/interpreter.mjs', './tools/measure/suite/catalogue.ts'] },
   server: {
     port: 5178,
   },

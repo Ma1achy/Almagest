@@ -1,0 +1,50 @@
+name: Table of coarse trees
+on:
+  workflow_dispatch:
+  push:
+    branches: ['tree-table/**']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npx vite-node tools/build/tables/tree-sprays.ts -- --slice ${{ matrix.part }}/16
+        env: { NODE_OPTIONS: '--max-old-space-size=6000' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trees-${{ matrix.part }}
+          path: |
+            src/engine/simulate/life/tree/sprays.json
+            tests/unit/engine/simulate/life/tree/shows.json
+  join:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - uses: actions/download-artifact@v4
+        with: { path: parts }
+      - run: npx vite-node tools/build/tables/tree-sprays.ts -- --join parts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tree-table
+          path: |
+            src/engine/simulate/life/tree/sprays.json
+            tests/unit/engine/simulate/life/tree/shows.json

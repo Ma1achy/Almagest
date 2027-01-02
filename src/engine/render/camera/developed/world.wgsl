@@ -1,4 +1,5 @@
 // #import ../look-common.wgsl
+// #import ../../shaders/neutral-film.wgsl
 
 // source: e0d9805e3 src/engine/light/sky/look.wgsl, the films of worlds
 fn old_film(rgb: vec3f, look: LookUniform) -> vec3f {
@@ -14,14 +15,34 @@ fn film_inside(c: vec3f) -> vec3f {
   return vec3f(y) + (c - vec3f(y)) * (y / (y - low + 1e-30));
 }
 
+fn film_curve(x: vec3f, look: LookUniform) -> vec3f {
+  return clamp(x * (look.curve.x * x + look.curve.y) / (x * (look.curve.z * x + look.curve.w) + look.curve_.x), vec3f(0.0), vec3f(1.0));
+}
+
+// source: ESTIMATE, a film or a sensor is full a stop and a quarter over a white thing, each colour for itself, and what lies two stops further is burnt to white
+const FILLS = 4.0;
+
+// source: OURS, where the curve flattens, three curves side by side draw all colours to one and orange to yellow: there the curve is taken of the strongest colour alone and the others keep their shares of it
+fn true_lights(x: vec3f, look: LookUniform) -> vec3f {
+  let each = film_curve(x, look);
+  let top = max(x.r, max(x.g, x.b));
+  if (!(top > 0.0)) { return each; }
+  let rise = (2.0 * look.curve.x * top + look.curve.y) / (look.curve.x * top + look.curve.y)
+    - top * (2.0 * look.curve.z * top + look.curve.w) / (top * (look.curve.z * top + look.curve.w) + look.curve_.x);
+  let filled = x / sqrt(1.0 + x * x / (FILLS * FILLS));
+  let burnt = top * top / (top * top + 16.0 * FILLS * FILLS);
+  let whole = film_curve(vec3f(top), look) * mix(filled / max(filled.r, max(filled.g, filled.b)), vec3f(1.0), burnt);
+  return mix(each, whole, clamp(2.0 * (1.0 - rise), 0.0, 1.0));
+}
+
 // source: Narkowicz (2015) for the curve, ITU-R BT.2087 for the wide primaries
 fn curved_film(rgb: vec3f, look: LookUniform) -> vec3f {
   let wide = look.curve_.z > 0.5;
   var c = film_inside(rgb);
   if (wide) { c = max(mat3x3f(0.627404, 0.069097, 0.016391, 0.329283, 0.91954, 0.088013, 0.043313, 0.011362, 0.895595) * rgb, vec3f(0.0)); }
   let x = max(look.curve_.y * vec3f(dot(look.mix0.xyz, c), dot(look.mix1.xyz, c), dot(look.mix2.xyz, c)), vec3f(0.0));
-  let y = clamp(x * (look.curve.x * x + look.curve.y) / (x * (look.curve.z * x + look.curve.w) + look.curve_.x), vec3f(0.0), vec3f(1.0));
-  if (!wide) { return y; }
+  if (!wide) { return true_lights(x, look); }
+  let y = film_curve(x, look);
   return film_inside(mat3x3f(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * y);
 }
 
@@ -35,9 +56,17 @@ fn coupled_film(rgb: vec3f, look: LookUniform) -> vec3f {
   return filled / (filled + pow(0.18, look.curve.x) * (1.0 / 0.18 - 1.0));
 }
 
+fn film_is_neutral(look: LookUniform) -> bool { return look.curve_.z > 2.5; }
 fn film_is_coupled(look: LookUniform) -> bool { return look.curve_.z > 1.5; }
 
+fn plain_film(rgb: vec3f, look: LookUniform) -> vec3f {
+  let light = rec709_luma(rgb);
+  if (!(light > 0.0)) { return vec3f(0.0); }
+  return rgb * (neutral_film(look.curve_.y * light, look.curve_.x, look.curve.x, look.curve.y, look.curve.z, look.curve.w) / light);
+}
+
 fn film_developed(rgb: vec3f, look: LookUniform) -> vec3f {
+  if (film_is_neutral(look)) { return plain_film(rgb, look); }
   if (film_is_coupled(look)) { return coupled_film(rgb, look); }
   if (look.curve_.y > 0.0) { return curved_film(rgb, look); }
   return old_film(rgb, look);

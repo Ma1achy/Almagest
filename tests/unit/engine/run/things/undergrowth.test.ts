@@ -16,7 +16,7 @@ it('asks for the plants at the feet before the trees of the next hill', () => {
   const jobs = { take: () => [], hopeless: () => false, begin() {}, retain() {}, ask: (_: JobSource, job: string, { kind, cell }: { kind: string; cell: { layer: number } }, px: number) => {
     if (job === 'cell') asked.push({ kind, layer: cell.layer, px });
   } } as unknown as Jobs;
-  new Placer(new ItemIndex()).update(on, [ground], k => settingsOf(k, (k.with ?? k.id) === 'herb' ? { amount: 1 } : {}), () => jobs, placing(on), undefined, 370);
+  new Placer(new ItemIndex()).update(on, [ground], k => settingsOf(k, (k.with ?? k.id) === 'herb' ? { amount: 1 } : {}), () => jobs, placing(on), 370);
   asked.sort((a, b) => b.px - a.px);
   const near = asked.filter(a => a.kind === 'herb' && a.layer === 2).map(a => asked.indexOf(a));
   expect(Math.min(...near)).toBeLessThan(10);

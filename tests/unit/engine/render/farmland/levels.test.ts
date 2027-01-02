@@ -23,7 +23,7 @@ const region: FarmRegion = { address: 'region', centre: [0, 0, 1], spanM: 80, ce
 it('uses the existing frame budget for field outlines and keeps the area mark when the budget is full', () => {
   const groundSizesM: number[] = [];
   const picture: FarmPicture = { frame, abandoned: false, surveys: farmSurveys([region]), ground: { radiusM,
-    at: spot => { groundSizesM.push(spot.cellM); return succeeded({ heightM: 42 }); },
+    at: spot => { groundSizesM.push(spot.cellM); return succeeded({ reliefM: 42, figureRiseM: 0 }); },
   } };
   const levels = farmLevels(() => [picture], (_address, fault) => { throw new Error(fault.kind); });
   const far = makeTestEye(frame, [0, 0, radiusM * 2], 0n);
@@ -59,7 +59,7 @@ it('reports unavailable ground for a survey and leaves nothing painted over it',
 it('keeps the patch mark when a fine field in the patch is still waiting for ground', () => {
   const fault = { kind: 'part-not-in-yet', what: 'fine ground' } as const;
   const picture: FarmPicture = { frame, abandoned: false, surveys: farmSurveys([region]), ground: { radiusM,
-    at: spot => spot.cellM < region.cellM && spot.direction[1] < 0 ? failed(fault) : succeeded({ heightM: 42 }),
+    at: spot => spot.cellM < region.cellM && spot.direction[1] < 0 ? failed(fault) : succeeded({ reliefM: 42, figureRiseM: 0 }),
   } };
   const missing: string[] = [];
   const levels = farmLevels(() => [picture], (address, why) => missing.push(`${address} ${why.kind}`));
