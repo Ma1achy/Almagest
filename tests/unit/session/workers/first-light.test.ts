@@ -5,7 +5,7 @@ import type { Opening } from '../../../../src/engine/render/frame/choice';
 import type { GalaxyMatterAsk } from '../../../../src/engine/render/volume/scene/jobs';
 import type { LuminousSpace } from '../../../../src/engine/render/volume/scene/radiance';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
-import type { Waiting } from '../../../../src/session/inquiry';
+import type { Waiting } from '../../../../src/session/inquiry/aside';
 import type { AgesAsk } from '../../../../src/session/workers/catalogue-plan';
 import { frameWorker } from './worker';
 

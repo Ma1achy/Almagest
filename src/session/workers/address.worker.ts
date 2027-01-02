@@ -133,7 +133,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
   };
   scope.onmessage = answering(async ({ data: request }: MessageEvent<(BareRequest & WorkPort) | DrawMessage | HeldQuestion | { landing: LandingWish } | { expected: readonly LandingWish[] } | { onlyExpected: string | undefined } | { timeSight: Sight } | AsideRequest>) => {
     if ('aside' in request) {
-      const { answerAside } = await import('../inquiry/index');
+      const { answerAside } = await import('../inquiry/aside');
       scope.postMessage({ aside: request.aside, told: answerAside(selection, request.ask) } satisfies BareMessage);
       return;
     }

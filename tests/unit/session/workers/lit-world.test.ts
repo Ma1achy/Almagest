@@ -4,7 +4,7 @@ import { cameraQuaternionFromRows, facingRows } from '../../../../src/engine/ren
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import type { Opening } from '../../../../src/engine/render/frame/choice';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
-import type { Waiting } from '../../../../src/session/inquiry';
+import type { Waiting } from '../../../../src/session/inquiry/aside';
 import { designNamed } from '../../../../src/session/worlds/design';
 import { frameWorker } from './worker';
 

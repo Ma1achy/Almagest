@@ -1,5 +1,5 @@
 import type { ToolPlug as Plug } from '../../../session/plug/cards';
-import type { Waiting } from '../../../session/inquiry';
+import type { Waiting } from '../../../session/inquiry/aside';
 
 export default {
   id: 'work-queue', name: 'Work queue', ticket: '281',

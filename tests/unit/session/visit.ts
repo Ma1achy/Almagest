@@ -1,5 +1,6 @@
 import { catalogueWork } from '../../../src/session/workers/catalogue-work';
 import { recovery } from '../../../src/app/storage/recovery';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { vi } from 'vitest';
 import { heard } from '../../../src/core/workers/spawn';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
@@ -20,17 +21,28 @@ const workers = new Map<string, () => Promise<unknown>>([
   ['star.worker.ts', () => import('../../../src/session/workers/star.worker')],
 ]);
 
+// source: vite-node/client ModuleCacheMap, the one list of the modules that a test has loaded; OURS, page and workers each have their own, as threads have, so that code which the page loads late is still the page's
+interface ModuleList { getByModuleId(path: string): object; setByModuleId(path: string, mod: object): unknown; deleteByModuleId(path: string): boolean }
+const thread = new AsyncLocalStorage<string>();
+function partModules() {
+  const list = (globalThis as unknown as { __vitest_worker__: { moduleCache: ModuleList & { parted?: true } } }).__vitest_worker__.moduleCache;
+  if (list.parted) return;
+  const { getByModuleId: get, setByModuleId: set, deleteByModuleId: remove } = Object.getPrototypeOf(list) as ModuleList;
+  const own = (path: string) => { const name = thread.getStore(); return name && !path.startsWith(name) && !/node_modules|\/vitest\//.test(path) ? name + path : path; };
+  Object.assign(list, { parted: true, getByModuleId: (path: string) => get.call(list, own(path)), setByModuleId: (path: string, mod: object) => set.call(list, own(path), mod), deleteByModuleId: (path: string) => remove.call(list, own(path)) });
+}
+
 async function openWorker(scope: Scope, load: () => Promise<unknown>) {
   const before = globalThis.self;
   vi.stubGlobal('self', scope);
   try {
-    vi.resetModules();
     await load();
   } finally {
     vi.stubGlobal('self', before);
   }
 }
 
+let threads = 0;
 export async function visit(destination: Destination = { at: null, seed: 1 }, width = 756, height = 473, crew: 'ends' | 'never ends' = 'ends') {
   const base = simulated(), device = base.device as unknown as Record<string, unknown> & { queue: Record<string, unknown> };
   const shadows = new Map<object, Uint32Array>();
@@ -68,11 +80,13 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   let tiles = 0, works = 0;
   let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
-  const scopes = new WeakMap<object, Scope>();
+  partModules();
+  const scopes = new WeakMap<object, { scope: Scope; name: string }>();
   const TestWorker = fakeWorkerClass<unknown, unknown>(
-    (message, worker, url) => {
+    (message, worker, url, move) => {
       const name = url?.pathname.split('/').pop() ?? '';
-      const data = structuredClone(message);
+      // source: HTML, structured clone: a port goes over only when it is handed along
+      const data = structuredClone(message, { transfer: move?.filter(one => one instanceof MessagePort) ?? [] });
       if (name === 'crew.worker.ts') {
         if (typeof data === 'object' && data && 'job' in data && 'source' in data) {
           const { job, source } = data;
@@ -83,26 +97,29 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
           if (source === webTileJobs.id) tiles++;
         }
       }
-      const scope = scopes.get(worker);
-      if (scope) jobs.push(() => {
+      const held = scopes.get(worker);
+      if (held) jobs.push(() => thread.run(held.name, () => {
         if (name !== 'address.worker.ts') works++;
-        const reply = scope.onmessage?.({ data });
+        const reply = held.scope.onmessage?.({ data });
         if (reply) heard(reply, 'Worker reply');
-      });
+      }));
     },
     (worker, url) => {
       const load = workers.get(url?.pathname.split('/').pop() ?? '');
       if (!load) return;
       const scope: Scope = { postMessage(data, options) {
         const sent = structuredClone(data, options);
-        jobs.push(() => worker.onmessage?.({ data: sent }));
+        jobs.push(() => thread.exit(() => worker.onmessage?.({ data: sent })));
       } };
-      scopes.set(worker, scope);
-      jobs.push(() => openWorker(scope, load));
+      const name = `worker ${++threads}|`;
+      scopes.set(worker, { scope, name });
+      jobs.push(() => thread.run(name, () => openWorker(scope, load)));
     },
   );
   vi.stubGlobal('Worker', TestWorker);
 
+  // source: app/main.ts, the page gives its own code the same hands before it opens a visit
+  (await import('../../../src/session/workers/job-port')).installJobPort('page');
   const { BareSession } = await import('../../../src/session/index');
   const session: BareSession = new BareSession(base.canvas, destination, () => {}, recovery(undefined));
   Object.assign(session.camera, defaultCamera(width, height));

@@ -1,5 +1,5 @@
 import { succeeded } from '../../core/result';
-import type { Waiting } from '../inquiry/index';
+import type { Waiting } from '../inquiry/aside';
 import type { VerbAsk } from '../plug/contract';
 import { inquired, liveIn, type Answer } from './answer';
 

@@ -4,7 +4,7 @@ import { existingWork } from '../../../engine/run/jobs/index';
 import { ShownWatch } from '../../../engine/render/picture/shown/watch.gpu';
 import { BLOCK_WORDS, blocksOf, sampleOf } from '../../../engine/render/picture/shown/record.dev';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
-import type { Waiting } from '../../../session/inquiry';
+import type { Waiting } from '../../../session/inquiry/aside';
 import { lateKinds } from '../../../session/inquiry/survey/kinds';
 import { base64Of } from '../../../ui/picture/png.dev';
 import { goToPlace } from '../../../ui/flight/moves.dev';

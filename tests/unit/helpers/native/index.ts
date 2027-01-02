@@ -67,7 +67,9 @@ function execute(code: string, buffers: readonly (Uint32Array | Float32Array | F
 #include <thread>
 #include "${HEAD}"
 namespace shader {
+namespace {
 ${metal}
+}
 static auto bindInvocation(::std::vector<::std::vector<::uint32_t>>& b) {
   return [&b${sizes}](::uint32_t i, ::uint32_t j) { ${entry[1]}(${given.join(', ')}); };
 }

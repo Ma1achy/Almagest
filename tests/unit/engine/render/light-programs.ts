@@ -7,13 +7,8 @@ import type { BodyShaderPart, Clouded, VolumeShaderPart } from '../../../../src/
 import { composeCode } from '../../../../src/engine/render/picture/shader-code';
 import { plugs } from '../../../../src/session/plug/cards';
 import { picturesOf } from '../../../../src/session/plug/pictures';
-import type { BodyScene } from '../../../../src/engine/simulate/worlds/scene';
 import { bodiesHeld } from '../../../../src/engine/render/picture/bodies';
-import { designNamed, designNames } from '../../../../src/session/worlds/design';
-import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
-import { PLACES } from '../../../../src/ui/place/index';
-import { makeSystem } from '../../../../src/universe/systems/make';
-import { sceneFrame } from '../../../../src/universe/time/scene-frames';
+import { lightScenes } from './light-scenes';
 
 const SKIES = ['clouded', 'steamy', 'cloudless'] as const;
 // A device that says yes to everything: the hosts are opened for the parts they give, not to draw.
@@ -41,15 +36,10 @@ async function opened(sky: Clouded): Promise<Hosts<FlatFrame>> {
   return Object.assign(Object.create(Hosts.prototype), { active }) as Hosts<FlatFrame>;
 }
 
-function* scenes(): Generator<BodyScene> {
-  for (const { system: { at, bent: _, ...spec } } of PLACES) { const system = makeSystem(spec); yield placed(system, systemFrame(system, sceneFrame(1), at), 0n, null); }
-  for (const name of designNames) { const design = designNamed(name); if (design) yield design.scene; }
-}
-
 /** What one body of a place or a design asks of its light, put together as the page does it: what the hosts expect of the body, the engines that burn on it, and a sea wherever it has ground of a planet, for only its own weather tells whether one stands there. */
-export async function placeSelections(sky: Clouded): Promise<readonly (readonly BodyShaderPart[])[]> {
+async function placeSelections(sky: Clouded, scenes: ReturnType<typeof lightScenes>): Promise<readonly (readonly BodyShaderPart[])[]> {
   const hosts = await hostsOf(sky), parts = await bodyParts(sky), partsNamed = (name: string) => parts.filter(part => nameOf([part]) === name), all = new Map<string, readonly BodyShaderPart[]>();
-  for (const { spheres, fires = [] } of scenes()) for (const [i, expected] of hosts.expectedBodies(spheres).entries()) {
+  for (const { spheres, fires = [] } of scenes) for (const [i, expected] of hosts.expectedBodies(spheres).entries()) {
     const { id, planet } = spheres[i]!, ids = new Set([...expected, ...planet && !planet.giant ? partsNamed('water') : [], ...fires.some(({ on }) => on === id) ? partsNamed('plume') : []].map(({ hookId }) => hookId));
     const [held] = bodiesHeld(parts, [...ids].map(hookId => ({ hookId, frame: 1 })));
     if (held) all.set(nameOf(held.parts), held.parts);
@@ -73,8 +63,9 @@ async function list(): Promise<Record<string, string>> {
     }
   }
   // The fullest that a place asks for stands beside the fullest of all.
+  const scenes = lightScenes();
   for (const sky of SKIES) {
-    const texts = (await placeSelections(sky)).map(parts => ({ parts, code: composeCode(parts, 'body') })).sort((a, b) => b.code.length - a.code.length), [most] = texts;
+    const texts = (await placeSelections(sky, scenes)).map(parts => ({ parts, code: composeCode(parts, 'body') })).sort((a, b) => b.code.length - a.code.length), [most] = texts;
     if (most && !seen.has(most.code)) { seen.add(most.code); out['light-' + called[sky] + '-place-' + nameOf(most.parts)] = most.code; }
   }
   // A smaller text may still build slowly or fail on a chip, so a few selections from the middle stand beside the fullest. Each part has coins of its own, so a new part moves no other, and a selection is named by what it holds.
